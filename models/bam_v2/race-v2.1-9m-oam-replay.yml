@@ -85,12 +85,12 @@ notes:
     race_v2/resources/mindist_train_mptrj_salex_omat24.json in BAM_V2), not from the diatomics test set.
   benchmark_runs: |
     The registered calculator is the JAX model on race_v2.inference.relax_batched.RaceEvaluator (float64, core
-    exclusion on), the evaluator of all runs below.
+    exclusion on), the evaluator of the discovery, geometry-optimization and κ runs below.
     Molecular dynamics and diatomic curves (2026-11-22): the benchmark's own code (matbench_discovery.md.run_md_benchmark,
     predict_curves / write_results of models/run_diatomics.py, commit 6d587c1) called from the authors' script
-    scripts/eval/mbd/md_diatomics.py of the repository with the same evaluator (graphs padded to the structure plus
-    6 %: cost label tight_padding, RACE_V2_PAD=tight of the registered calculator) on NVIDIA GH200; not through the
-    models/run_*.py entry points.
+    scripts/eval/mbd/md_diatomics.py with the authors' own ASE calculator around the JAX model (graphs padded to the
+    structure plus 6 %: cost label tight_padding) on NVIDIA GH200; not through the registered calculator or the
+    models/run_*.py entry points. The registered calculator's RACE_V2_PAD=tight mode was added later to match that padding.
     Discovery and geometry optimization (2026-11-22): relaxed with the same evaluator and a batched FIRE +
     FrechetCellFilter of the authors (same settings as the shared runner: fmax 0.05 eV/Å, at most 500 steps, float64),
     then converted to the canonical artifacts with matbench_discovery.discovery.write_discovery_artifacts.

@@ -1141,8 +1141,6 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     from race_v2.inference import relax_batched
     from race_v2.inference.predict import DEFAULT_CORE_EXCLUSION
 
-    # read only when the evaluator builds its Predictor; a caller's setting wins
-    os.environ.setdefault("BAM_CORE_EXCLUSION", json.dumps(DEFAULT_CORE_EXCLUSION))
     # jax 0.12 calls DCE rules with (used_outputs, live_inputs, eqn), but
     # cuequivariance-jax 0.13 registers a (used_outputs, eqn) rule (0.14 ships both)
     dce_rule = partial_eval.dce_rules[seg_poly.segmented_polynomial_p]
@@ -1156,12 +1154,19 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
         except ValueError:  # e.g. ROCm gfx90a
             fast = False
         method = "uniform_1d" if fast else "naive"
-    if method == "naive":
-        # race_v2 never passes a method, so the pure-JAX path is swapped in process-wide
+    # race_v2 never passes a method, so the pure-JAX path is swapped in process-wide;
+    # a later fused calculator in that process would run naive while labeled fused
+    tensor_product = getattr(cuex.segmented_polynomial, "__name__", "")
+    swapped = tensor_product == "naive_tensor_product"
+    if method == "uniform_1d" and swapped:
+        raise ValueError("a pure-JAX RACE v2 calculator already runs in this process")
+    if method == "naive" and not swapped:
         fused = cuex.segmented_polynomial
-        cuex.segmented_polynomial = lambda *args, **kwargs: fused(
-            *args, **{**kwargs, "method": "naive"}
-        )
+
+        def naive_tensor_product(*args: object, **kwargs: object) -> object:
+            return fused(*args, **{**kwargs, "method": "naive"})
+
+        cuex.segmented_polynomial = naive_tensor_product
 
     tight = os.getenv("RACE_V2_PAD", "ladder") == "tight"
     ladder = relax_batched._rung  # noqa: SLF001
@@ -1173,7 +1178,18 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
 
         def __init__(self, checkpoint_path: str) -> None:
             super().__init__()
-            self.evaluator = relax_batched.RaceEvaluator(checkpoint_path, max_graphs=2)
+            # the evaluator's Predictor reads the core exclusion from the environment
+            # once; export the package default only for that read, a caller's wins
+            caller_table = os.environ.get("BAM_CORE_EXCLUSION")
+            if not caller_table:
+                os.environ["BAM_CORE_EXCLUSION"] = json.dumps(DEFAULT_CORE_EXCLUSION)
+            try:
+                self.evaluator = relax_batched.RaceEvaluator(
+                    checkpoint_path, max_graphs=2
+                )
+            finally:
+                if not caller_table:
+                    os.environ.pop("BAM_CORE_EXCLUSION")
             if self.evaluator.dtype != np.float64:
                 raise RuntimeError("RACE v2 evaluator is not float64")
             self.prepare = self.evaluator.prepare_fn()

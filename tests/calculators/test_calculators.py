@@ -968,6 +968,7 @@ def test_race_v2_factory(
         "BAM_CORE_EXCLUSION": '{"H-H": 0.5}',
         "BAM_PREDICT_X64": "1",
     }
+    assert "BAM_CORE_EXCLUSION" not in os.environ  # exported only while building
     [tp_in_call] = calc.evaluator.tp_calls
     assert (tp_in_call is not _fused_tp) == naive
     if naive:
@@ -1023,12 +1024,27 @@ def test_race_v2_dce_rule_shim(
     )
 
 
+def test_race_v2_rejects_fused_after_pure_jax_calculator(
+    make_race_v2: Callable[..., Calculator], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fused calculator after a pure-JAX one in the same process fails fast."""
+    make_race_v2()  # CPU: swaps the pure-JAX tensor product in process-wide
+    naive_tp = sys.modules["cuequivariance_jax"].segmented_polynomial
+    make_calc = CALCULATORS["race_v2_1_9m_oam_replay"].make_calc
+    make_calc("cpu", checkpoint="race.pkl")  # a second pure-JAX one doesn't re-wrap
+    assert sys.modules["cuequivariance_jax"].segmented_polynomial is naive_tp
+    monkeypatch.setenv("RACE_V2_TP_METHOD", "uniform_1d")
+    with pytest.raises(ValueError, match="pure-JAX RACE v2 calculator already runs"):
+        make_calc("cpu", checkpoint="race.pkl")
+
+
 def test_race_v2_factory_keeps_caller_core_exclusion(
     make_race_v2: Callable[..., Calculator], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A caller's BAM_CORE_EXCLUSION wins over the package default."""
     monkeypatch.setenv("BAM_CORE_EXCLUSION", "{}")
     assert make_race_v2().evaluator.env["BAM_CORE_EXCLUSION"] == "{}"
+    assert os.environ["BAM_CORE_EXCLUSION"] == "{}"
 
 
 @pytest.mark.parametrize(
