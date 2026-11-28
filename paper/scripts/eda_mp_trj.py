@@ -1,14 +1,16 @@
-"""MPtrj exploratory data analysis (EDA) for the frozen paper figures in paper/figs."""
+"""MPtrj exploratory data analysis (EDA) for the frozen paper figures in paper/figs.
+
+The website builds its MPtrj histograms and element-count periodic tables from the
+payloads written by scripts/export_data_fig_payloads.py.
+"""
 
 # %%
 import os
 
 import numpy as np
 import pandas as pd
-import plotly.express as px
 import pymatviz as pmv
 from pymatgen.core import Composition
-from pymatviz.enums import ElemCountMode
 
 from matbench_discovery import MP_DIR, PDF_FIGS
 from matbench_discovery.data import df_wbm
@@ -20,6 +22,14 @@ __date__ = "2023-11-22"
 
 for directory in (MP_DIR, PDF_FIGS):
     os.makedirs(directory, exist_ok=True)
+
+
+def si_count(count: int) -> str:
+    """Integer count with SI suffix, e.g. 12k or 3M (tile labels)."""
+    for divisor, suffix in ((1e6, "M"), (1e3, "k")):
+        if count >= divisor:
+            return f"{count / divisor:.0f}{suffix}"
+    return str(count)
 
 
 # %% load MP element counts by occurrence to compute ratio with MPtrj
@@ -64,18 +74,17 @@ if srs_mp_trj_elem_magmoms is None:
 
 
 fig_ptable_magmoms = pmv.ptable_hists(
-    srs_mp_trj_elem_magmoms,  # ty: ignore[invalid-argument-type]
-    log=True,
+    srs_mp_trj_elem_magmoms,
+    log_y=True,
     bins=100,
     x_range=(-2, 2),
-    colorbar=dict(title="Magmoms (μ<sub>B</sub>)"),
-    annotations=lambda hist_vals: dict(text=pmv.si_fmt(len(hist_vals), fmt=".0f")),
-    colorscale="Viridis",
-    x_axis_kwargs=dict(nticks=3, tickformat=".0f"),
+    color_bar=dict(title="Magmoms (μ<sub>B</sub>)"),
+    labels=lambda hist_vals: si_count(len(hist_vals)),
+    color_scale="interpolateViridis",
 )
 fig_ptable_magmoms.show()
 
-pmv.save_fig(fig_ptable_magmoms, f"{PDF_FIGS}/mp-trj-magmoms-ptable-hists.pdf")
+fig_ptable_magmoms.to_img(f"{PDF_FIGS}/mp-trj-magmoms-ptable-hists.pdf")
 
 
 # %% plot per-element force histograms
@@ -103,16 +112,15 @@ if srs_mp_trj_elem_forces is None:
 max_force = 10  # eV/Å
 fig_ptable_forces = pmv.ptable_hists(
     srs_mp_trj_elem_forces.copy().map(lambda x: [val for val in x if val < max_force]),
-    log=True,
-    colorbar=dict(title="1/3 Σ|Forces| (eV/Å)"),
-    annotations=lambda hist_vals: dict(text=pmv.si_fmt(len(hist_vals), fmt=".0f")),
-    colorscale="Viridis",
-    x_axis_kwargs=dict(nticks=3, tickformat=".0f"),
+    log_y=True,
+    color_bar=dict(title="1/3 Σ|Forces| (eV/Å)"),
+    labels=lambda hist_vals: si_count(len(hist_vals)),
+    color_scale="interpolateViridis",
     x_range=(0, max_force),
 )
 fig_ptable_forces.show()
 
-pmv.save_fig(fig_ptable_forces, f"{PDF_FIGS}/mp-trj-forces-ptable-hists.pdf")
+fig_ptable_forces.to_img(f"{PDF_FIGS}/mp-trj-forces-ptable-hists.pdf")
 
 
 # %% plot histogram of number of sites per element
@@ -141,21 +149,14 @@ elif srs_mp_trj_elem_n_sites is None:
 
 fig_ptable_sites = pmv.ptable_hists(
     srs_mp_trj_elem_n_sites,
-    log=True,
-    symbol_kwargs=dict(x=0.5, y=1.1, xanchor="center"),
-    colorbar=dict(title="Number of Sites"),
-    annotations=lambda hist_vals: dict(
-        text=pmv.si_fmt(len(hist_vals), fmt=".0f"), x=1, y=0.6, xanchor="right"
-    ),
+    log_y=True,
+    color_bar=dict(title="Number of Sites"),
+    labels=lambda hist_vals: si_count(len(hist_vals)),
     x_range=(1, 300),
-    colorscale="Viridis",
-    x_axis_kwargs=dict(nticks=2, tickformat=".0f"),
+    color_scale="interpolateViridis",
 )
 fig_ptable_sites.show()
-for anno in fig_ptable_sites.layout.annotations:
-    # change text color to black for PDF
-    anno.font.color = "black"
-pmv.save_fig(fig_ptable_sites, f"{PDF_FIGS}/mp-trj-n-sites-ptable-hists.pdf")
+fig_ptable_sites.to_img(f"{PDF_FIGS}/mp-trj-n-sites-ptable-hists.pdf")
 
 
 # %%
@@ -163,90 +164,22 @@ pmv.save_fig(fig_ptable_sites, f"{PDF_FIGS}/mp-trj-n-sites-ptable-hists.pdf")
 # parsed as missing rather than sodium nitride inside build_route_element_counts.
 route_elem_counts = build_route_element_counts(df_mp, df_wbm, df_mp_trj)
 mp_occu_counts = route_elem_counts["mp-element-counts-by-occurrence"]
-trj_comp_counts = route_elem_counts["mp-trj-element-counts-by-composition"]
 trj_occu_counts = route_elem_counts["mp-trj-element-counts-by-occurrence"]
-
-
-# %% TODO https://github.com/janosh/pymatviz/issues/188 font sizes and box sizes
-count_mode = ElemCountMode.composition
-
-excl_elems = ("He", "Ne", "Ar", "Kr", "Xe") if (excl_noble := False) else ()
-
-fig = pmv.ptable_heatmap(
-    trj_comp_counts,
-    exclude_elements=excl_elems,  # drop noble gases
-    log=(log := True),
-    colorbar=dict(title="MPtrj Element Counts"),
-)
-
-img_name = f"mp-trj-element-counts-by-{count_mode}"
-if excl_noble:
-    img_name += "-excl-noble"
-if log:
-    img_name += "-log"
-pmv.save_fig(fig, f"{PDF_FIGS}/{img_name}.pdf")
-fig.show()
 
 
 # %%
 fig = pmv.ptable_heatmap(
-    {
-        elem: (trj_count / len(df_mp_trj)) / (mp_occu_counts[elem] / len(df_mp))
+    {  # skip elements missing from MP (<NA> in its Int64 counts)
+        str(elem): (trj_count / len(df_mp_trj)) / (mp_occu_counts[elem] / len(df_mp))
         for elem, trj_count in trj_occu_counts.items()
-        if elem in mp_occu_counts
-    },  # ty: ignore[invalid-argument-type]
-    colorbar=dict(title="MPtrj/MP Element Count Ratio"),
+        if pd.notna(mp_occu_counts.get(elem))
+    },
+    color_bar=dict(title="MPtrj/MP Element Count Ratio"),
 )
 
 img_name = "mp-trj-mp-ratio-element-counts-by-occurrence-normalized"
-pmv.save_fig(fig, f"{PDF_FIGS}/{img_name}.pdf")
+fig.to_img(f"{PDF_FIGS}/{img_name}.pdf")
 fig.show()
-
-
-# %% plot formation energy per atom distribution
-# pdf_kwargs defined to use the same figure size for all plots
-fig = pmv.histogram(df_mp_trj[Key.e_form_dft], bins=300, opacity=1)
-if log := False:
-    fig.update_yaxes(type="log")
-fig.layout.xaxis.title = "E<sub>form</sub> (eV/atom)"
-count_col = "Number of Structures"
-fig.layout.yaxis.title = count_col
-fig.show()
-
-pdf_kwargs = dict(width=500, height=300)
-# pmv.save_fig(
-#     fig, f"{PDF_FIGS}/mp-trj-e-form-hist{'-log' if log else ''}.pdf", **pdf_kwargs
-# )
-
-
-# %% plot forces distribution
-fig = pmv.histogram(df_mp_trj[Key.forces].explode().explode().abs(), bins=300)
-fig.layout.xaxis.title = "|Forces| (eV/Å)"
-fig.layout.yaxis.title = count_col
-fig.update_yaxes(type="log")
-fig.show()
-
-# pmv.save_fig(fig, f"{PDF_FIGS}/mp-trj-forces-hist.pdf", **pdf_kwds)
-
-
-# %% plot hydrostatic stress distribution
-fig = pmv.histogram(df_mp_trj[Key.stress_trace], bins=300)
-fig.layout.xaxis.title = "1/3 Tr(σ) (eV/Å³)"  # noqa: RUF001
-fig.layout.yaxis.title = count_col
-fig.update_yaxes(type="log")
-fig.show()
-
-# pmv.save_fig(fig, f"{PDF_FIGS}/mp-trj-stresses-hist.pdf", **pdf_kwds)
-
-
-# %% plot magmoms distribution
-fig = pmv.histogram(df_mp_trj[Key.magmoms].dropna().explode(), bins=300)
-fig.layout.xaxis.title = "Magmoms (μB)"
-fig.layout.yaxis.title = count_col
-fig.update_yaxes(type="log")
-fig.show()
-
-# pmv.save_fig(fig, f"{PDF_FIGS}/mp-trj-magmoms-hist.pdf", **pdf_kwds)
 
 
 # %%
@@ -264,93 +197,18 @@ df_arity = pd.DataFrame(
 )
 df_arity = df_arity.query("0 < index < 7")
 
-fig = px.bar(df_arity, barmode="group")
-fig.update_traces(marker_line_width=0)
-fig.layout.legend.update(x=1, y=1, xanchor="right", yanchor="top", title=None)
-fig.layout.margin = dict(l=0, r=0, b=0, t=0)
-fig.layout.yaxis.title = "Fraction of Structures in Dataset"
-fig.layout.xaxis.title = "Number of Elements in Formula"
+fig = pmv.bar_plot(
+    [  # dropna: not every dataset has every arity, str x: categorical axis
+        {"x": srs.dropna().index.astype(str).tolist(), "y": srs.dropna().tolist()}
+        | {"label": label}
+        for label, srs in df_arity.items()
+    ],
+    mode="grouped",
+    x_axis={"label": "Number of Elements in Formula"},
+    y_axis={"label": "Fraction of Structures in Dataset"},
+)
 
 fig.show()
 img_name = "mp-vs-mp-trj-vs-wbm-arity-hist"
-pmv.save_fig(fig, f"{PDF_FIGS}/{img_name}.pdf", width=450, height=280)
-
-
-# %% calc n_sites from per-site atomic numbers
-df_mp_trj[Key.n_sites] = df_mp_trj[Key.atom_nums].map(len)
-n_sites_hist, n_sites_bins = np.histogram(
-    df_mp_trj[Key.n_sites], bins=range(1, df_mp_trj[Key.n_sites].max() + 1)
-)
-
-n_struct_col = "Number of Structures"
-df_n_sites = pd.DataFrame({Key.n_sites: n_sites_bins[:-1], n_struct_col: n_sites_hist})
-log_y = False
-
-
-# %% plot n_sites distribution
-fig = px.bar(df_n_sites, x=Key.n_sites, y=n_struct_col, log_y=log_y, range_x=(1, 200))
-# SI-format y ticks (80k instead of 80000) so they don't crowd the y-axis title
-fig.layout.yaxis.tickformat = "s"
-# name the bar trace so it gets a legend entry alongside the cumulative line
-fig.data[0].name = n_struct_col
-# add inset plot with log scale
-fig.add_bar(
-    x=df_n_sites[Key.n_sites],
-    y=df_n_sites[n_struct_col],
-    showlegend=False,
-    xaxis="x2",
-    yaxis="y2",
-    marker=dict(color=fig.data[0].marker.color),  # same color as main plot
-)
-
-bin_width = n_sites_bins[1] - n_sites_bins[0]
-fig.update_traces(width=bin_width, marker_line_width=0)
-# add cumulative distribution as 2nd y axis
-fig.add_scatter(
-    x=df_n_sites[Key.n_sites],
-    y=df_n_sites[n_struct_col].cumsum() / df_n_sites[n_struct_col].sum(),
-    mode="lines",
-    # (%) clarifies the line is read on the right percentage axis
-    name="Cumulative (%)",
-    xaxis="x3",
-    yaxis="y3",
-    hovertemplate="x: %{x}<br>y: %{y:.1%}",
-)
-# add inset title 'log-scaled to show tail'
-inset_domain = [0.4, 1]
-fig.layout.xaxis2 = dict(domain=inset_domain, anchor="y2")
-fig.layout.yaxis2 = dict(
-    domain=inset_domain,
-    anchor="x2",
-    type="log",
-    title="log-scaled to show tail",
-    title_standoff=0,
-)
-
-fig.layout.yaxis3 = dict(  # move y3 axis to right side of y2
-    overlaying="y2", side="right", tickformat=".0%"
-)
-fig.layout.xaxis3 = dict(overlaying="x2", visible=False)
-
-# project line from 90% cumulative to x axis
-x_90 = df_n_sites[Key.n_sites][
-    (df_n_sites[n_struct_col].cumsum() / df_n_sites[n_struct_col].sum()) < 0.9
-].iloc[-1]
-for x0, y0, x1, y1 in (
-    (x_90, 0, x_90, 0.9),
-    (x_90, 0.9, df_n_sites[Key.n_sites].max(), 0.9),
-):
-    fig.add_shape(
-        type="line",
-        **dict(x0=x0, y0=y0, x1=x1, y1=y1),
-        line=dict(width=1, dash="dot"),
-        xref="x3",
-        yref="y3",
-    )
-fig.update_layout(yaxis3=dict(showgrid=False, rangemode="tozero"))
-
-fig.layout.margin = dict(l=5, r=5, b=5, t=5)
-fig.layout.legend.update(x=0.96, y=0.18, xanchor="right", bgcolor="rgba(0,0,0,0)")
-fig.layout.xaxis.rangemode = "tozero"  # start x-axis at 0 (no negative padding)
-fig.show()
-# pmv.save_fig(fig, f"{PDF_FIGS}/{img_name}.pdf", width=450, height=300)
+# heights below ~300 px clip the x-axis label
+fig.to_img(f"{PDF_FIGS}/{img_name}.pdf", width=450, height=320)

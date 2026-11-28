@@ -121,7 +121,8 @@ def build_arity_hist_payload(
             ("WBM", wbm_formulas),
         )
     }
-    df_arity = pd.DataFrame(arity_fractions).query("0 < index < 7")
+    # an arity absent from a dataset has a zero share, not a missing one
+    df_arity = pd.DataFrame(arity_fractions).query("0 < index < 7").fillna(0)
     return {
         "datasets": [
             {

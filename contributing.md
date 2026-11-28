@@ -205,6 +205,13 @@ To add a model to the leaderboard, open a model-submission pull request to the [
          pred_file:
            name: models/<family>/<model_key>/<yyyy-mm-dd>-phonons-kappa-103.json.gz
            url: https://figshare.com/files/<figshare_id>
+         # required scores, written by models/run_kappa.py --merge-shards --write-yaml
+         κ_SRME: 0.5
+         κ_SRE: 0.4
+         κ_SRD: -0.1
+         κ_failure_rate: 0.0
+         imaginary_mode_rate: 0.0
+         spectrum_w1: 0.9
      geo_opt: # only applicable if the model performed structure relaxation
        pred_file:
          name: models/<family>/<model_key>/<yyyy-mm-dd>-geo-opt.jsonl.gz

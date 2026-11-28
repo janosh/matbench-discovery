@@ -26,7 +26,7 @@ paper: https://arxiv.org/abs/2106.01829
 docs: https://jarvis.nist.gov/jalignn
 pypi: https://pypi.org/project/alignn
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
-checkpoint_url: https://figshare.com/files/40344436
+checkpoint_url: https://figshare.com/files/41233560 # 2023-06-02-pbenner-best-alignn-model.pth.zip, https://figshare.com/articles/dataset/Matbench_Discovery_v1_0_0/22715158?file=41233560
 license:
   code: MIT
   code_url: https://github.com/usnistgov/alignn/blob/408bb6e996/LICENSE.rst

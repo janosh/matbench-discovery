@@ -138,10 +138,9 @@ def test_build_arity_hist_payload() -> None:
         "WBM",
     ]
     assert [series["color"] for series in payload["datasets"]] == list(SERIES_COLORS)
-    assert all(
-        sum(value for value in series["y"] if value is not None) == pytest.approx(1)
-        for series in payload["datasets"]
-    )
+    # MPtrj and WBM have no unaries: absent arities are zero shares, never null
+    assert [series["y"][0] for series in payload["datasets"]] == [0.5, 0, 0]
+    assert all(sum(series["y"]) == pytest.approx(1) for series in payload["datasets"])
 
 
 def test_build_mp_trj_hist_payload() -> None:
@@ -262,6 +261,17 @@ def test_available_static_builders_match_committed_payloads() -> None:
     for name, expected in expected_payloads.items():
         with gzip.open(f"{ROOT}/site/src/figs/{name}.json.gz", "rt") as file:
             assert json.load(file) == expected
+
+    # matterviz bar series take numeric y only: null bins crash its bar labels
+    with gzip.open(f"{ROOT}/site/src/figs/mp-trj-hists.json.gz", "rt") as file:
+        bar_series = list(json.load(file).values())
+    with gzip.open(
+        f"{ROOT}/site/src/figs/mp-vs-mp-trj-vs-wbm-arity-hist.json.gz", "rt"
+    ) as file:
+        bar_series += json.load(file)["datasets"]
+    for series in bar_series:
+        assert len(series["x"]) == len(series["y"])
+        assert all(isinstance(value, int | float) for value in series["y"])
 
     route_counts = build_route_element_counts(
         df_mp,
