@@ -287,17 +287,36 @@ def test_df_discovery_metrics() -> None:
     assert df_full_discovery_metrics.isna().sum().sum() == 0, "NaNs in metrics"
 
 
+@pytest.mark.parametrize(
+    ("lifecycle", "metrics", "exit_code", "reason"),
+    [
+        ("active", {}, 0, "incomplete discovery metrics"),
+        ("pending", {}, 0, "incomplete discovery metrics"),
+        (
+            "pending",
+            {"discovery": {"pred_file": {"name": "x"}}},
+            1,
+            "lifecycle pending",
+        ),
+    ],
+)
 def test_discovery_eval_skips_incomplete_cli_model(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    lifecycle: str,
+    metrics: dict[str, object],
+    exit_code: int,
+    reason: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Discovery eval skips incomplete CLI models without loading predictions."""
+    """Named models without predictions are skipped; inactive ones with them fail."""
     from matbench_discovery import data
 
     eval_discovery = import_repo_script("eval_discovery", "scripts/evals/discovery.py")
     model = Model["alignn"]
-    metadata = {"model_name": "Fake Net", "lifecycle": "active", "metrics": {}}
+    metadata = {"model_name": "Fake Net", "lifecycle": lifecycle, "metrics": metrics}
     patch_model_metadata(monkeypatch, model, metadata)
     monkeypatch.setattr(eval_discovery.cli_args, "models", [model])
+    monkeypatch.setattr(eval_discovery, "is_full_model_run", lambda: False)
 
     def fail_load(**_kwargs: object) -> None:
         """Fail if the eval loads WBM predictions for an all-incomplete selection."""
@@ -305,9 +324,9 @@ def test_discovery_eval_skips_incomplete_cli_model(
 
     monkeypatch.setattr(data, "load_discovery_predictions", fail_load)
 
-    assert eval_discovery.main() == 0
+    assert eval_discovery.main() == exit_code
     stdout = capsys.readouterr().out
-    assert "Skipping Fake Net: incomplete discovery metrics" in stdout
+    assert f"Skipping Fake Net: {reason}" in stdout
     assert "Processing" not in stdout
 
 
