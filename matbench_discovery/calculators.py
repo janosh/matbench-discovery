@@ -1094,6 +1094,49 @@ def _mena_lam6(device: str, checkpoint: str) -> Calculator:
     )
 
 
+ILMLIP_MIN_VOLUME = 2.0  # Å^3 per atom, below any solid at ambient pressure
+
+
+def _ilmlip(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
+    """ILMlip model from a checkpoint: the compiled C++ engine on the CPU (OpenMP
+    threads, OMP_NUM_THREADS if set), the JAX engine with fused cuEquivariance
+    kernels on CUDA. float32 is plain float32 on both (no TF32).
+
+    ilmlip falls back to a slower engine or to XLA kernels with a warning when the
+    requested ones can't run (e.g. no C++ compiler, no cuEquivariance), so a fallback
+    raises here instead. A cell that collapses below ILMLIP_MIN_VOLUME per atom
+    raises, so a relaxation running away into a collapse fails instead of growing its
+    neighbor lists without bound.
+    """
+    from ilmlip import load_calculator
+
+    if device == "cpu":
+        engine, kernels = "cpp", "cpu"
+        calc = load_calculator(checkpoint, device=device, engine=engine, dtype=dtype)
+    else:
+        engine, kernels = "jax", "fused"
+        calc = load_calculator(
+            checkpoint, device=device, engine=engine, kernels=kernels, dtype=dtype
+        )
+    if (calc.engine, getattr(calc, "kernels", None)) != (engine, kernels):
+        raise RuntimeError(
+            f"ilmlip fell back to the {calc.engine} engine "
+            f"(kernels {getattr(calc, 'kernels', None)}) on {device}"
+        )
+    calculate = calc.calculate
+
+    def guarded(atoms: Atoms | None = None, *args: object, **kwargs: object) -> None:
+        """Raise for a collapsed periodic cell, else calculate as usual."""
+        if atoms is not None and atoms.pbc.all():
+            volume = atoms.get_volume() / len(atoms)
+            if volume < ILMLIP_MIN_VOLUME:
+                raise RuntimeError(f"cell collapsed to {volume:.3g} Å^3 per atom")
+        calculate(atoms, *args, **kwargs)
+
+    calc.calculate = guarded
+    return _with_acceleration(calc, "cuequivariance") if kernels == "fused" else calc
+
+
 def _emt(device: str) -> Calculator:  # noqa: ARG001 - CPU only, debug model
     """Load ASE's EMT calculator (debug model, CPU only)."""
     from ase.calculators.emt import EMT
@@ -1252,6 +1295,11 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
             "equflashv2_45m_oam", _equflash, ext=".pt"
         ),
         "mena_lam_6": _checkpoint_spec("mena_lam_6", _mena_lam6, ext=".pt"),
+        "ilmlip_s_oam_mpa": _checkpoint_spec("ilmlip_s_oam_mpa", _ilmlip, ext=".pt"),
+        "ilmlip_xl_oam_mpa": _checkpoint_spec("ilmlip_xl_oam_mpa", _ilmlip, ext=".pt"),
+        "ilmlip_xxl_oam_mpa": _checkpoint_spec(
+            "ilmlip_xxl_oam_mpa", _ilmlip, ext=".pt"
+        ),
         # Eager: no Model YAML / environment; do not wrap with _runtime_calc_spec.
         "emt": CalcSpec(_emt),
     }

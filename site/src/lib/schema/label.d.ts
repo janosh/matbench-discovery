@@ -17,6 +17,7 @@ export type HttpUrl = string
  * - BSD-3-Clause: Berkeley Software Distribution 3-Clause
  * - LGPL-3.0: GNU Lesser General Public License v3.0
  * - ASL: Academic Software License
+ * - PolyForm-Noncommercial-1.0.0: PolyForm Noncommercial License 1.0.0
  * - unreleased: No license since not released
  *
  *
@@ -35,6 +36,7 @@ export type LicenseEnum =
   | 'LGPL-3.0'
   | 'Meta Research'
   | 'ASL'
+  | 'PolyForm-Noncommercial-1.0.0'
   | 'unreleased'
 /**
  * This interface was referenced by `Label`'s JSON-Schema
