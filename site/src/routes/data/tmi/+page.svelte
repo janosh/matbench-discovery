@@ -12,10 +12,10 @@
     string_from_param,
   } from 'svelte-widgets/browser'
 
-  const raw_counts = import.meta.glob<Record<ElementSymbol, number>>(
-    `../wbm-element-counts-*=*.json`,
-    { eager: true, import: 'default' },
-  )
+  const raw_counts = import.meta.glob(`../wbm-element-counts-*=*.json`, {
+    eager: true,
+    import: 'default',
+  }) as Record<string, Record<ElementSymbol, number>>
   // key files by their `arity=N`/`batch=N` filename suffix
   const elem_counts: Record<string, Record<ElementSymbol, number>> = {}
   for (const [key, value] of Object.entries(raw_counts)) {

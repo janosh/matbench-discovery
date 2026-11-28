@@ -2,10 +2,10 @@
   import { format_num } from 'svelte-widgets/format'
   import type { ElementSymbol } from 'matterviz'
 
-  const elem_counts = import.meta.glob<Record<ElementSymbol, number>>(
+  const elem_counts = import.meta.glob(
     `../*-element-counts-by-{occurrence,composition}*.json`,
     { eager: true, import: 'default' },
-  )
+  ) as Record<string, Record<ElementSymbol, number>>
   const count_modes = [`occurrence`, `composition`]
   // static data: check every dataset/count-mode file once instead of per selection
   for (const count_mode of count_modes) {
