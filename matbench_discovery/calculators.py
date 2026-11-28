@@ -18,7 +18,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import threading
 import time
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
@@ -1095,42 +1094,28 @@ def _mena_lam6(device: str, checkpoint: str) -> Calculator:
     )
 
 
-# cuequivariance_jax.segmented_polynomial is a process-wide attribute that a pure-JAX
-# RACE v2 calculator swaps while its model call runs (and jit traces), and the
-# evaluator reads its core exclusion from the environment while it is built: every
-# RACE v2 model call, evaluator construction and read of the original function holds
-# this lock so that no concurrent call or factory sees the other's state
-_RACE_V2_LOCK = threading.Lock()
-
-
 def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
-    """Load the RACE v2 JAX model (BAM_V2, race_v2) from a .pkl checkpoint as an ASE
-    calculator on race_v2.inference.relax_batched.RaceEvaluator (float64 inputs; the
-    evaluator of the authors' relaxations and MD).
-
-    Settings: core exclusion on with the table shipped in the package (ZBL below the
-    shortest training distance of an element pair; set for this evaluator only unless
-    BAM_CORE_EXCLUSION overrides it), vesin neighbor list, float64, periodic cells.
-    JAX picks the device (JAX_PLATFORMS=cpu for a CPU run): device="cpu" is also what
-    an omitted device resolves to without torch, so it leaves the choice to JAX, while
-    device="cuda" on a JAX without a GPU backend raises.
-    Padded shapes: atoms to a multiple of 16, edges to the ladder 1024 * 2^k * {1, 1.5}
-    (few compilations over a set of different cells); RACE_V2_PAD=tight pads to the
-    structure plus 6 % instead (one shape per atom count, for MD).
-    The edge tensor product and the symmetric contraction use the fused cuEquivariance
-    CUDA kernel (method uniform_1d). Its binaries need compute capability >= 8.0 of the
-    GPU JAX runs on, so on older GPUs (e.g. V100), off GPU or with an unknown capability
-    the same polynomials run in pure JAX (method naive), set
-    only around this calculator's model calls (under a lock shared by all RACE v2
-    calculators); RACE_V2_TP_METHOD=naive|uniform_1d overrides the choice.
-    Acceleration labels: cuequivariance, tight_padding.
+    """Load the RACE v2 JAX model (BAM_V2) from a .pkl checkpoint as an ASE calculator
+    on race_v2's RaceEvaluator (the evaluator of the authors' relaxations and MD), in
+    float64 with core exclusion on (the package table unless BAM_CORE_EXCLUSION is set)
+    and fully periodic cells only. JAX picks the device; device="cuda" without a JAX GPU
+    backend raises. Padding: atoms to a multiple of 16, edges to the ladder
+    1024 * 2^k * {1, 1.5}, or RACE_V2_PAD=tight (structure + 6 %, one shape per atom
+    count, for MD). The tensor products use the fused cuEquivariance kernel on GPUs of
+    compute capability >= 8 and pure JAX otherwise (RACE_V2_TP_METHOD=naive|uniform_1d
+    overrides). Acceleration labels: cuequivariance, tight_padding.
     """
     import json
 
-    os.environ.setdefault("BAM_NEIGHBORS", "vesin")
-    os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
     if dtype != "float64":
         raise ValueError(f"RACE v2 runs in float64 only, got {dtype=}")
+    method = os.getenv("RACE_V2_TP_METHOD", "")
+    if method not in ("", "naive", "uniform_1d"):
+        raise ValueError(
+            f"RACE_V2_TP_METHOD must be naive or uniform_1d, got {method!r}"
+        )
+    os.environ.setdefault("BAM_NEIGHBORS", "vesin")
+    os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
     os.environ["BAM_PREDICT_X64"] = "1"
 
     import jax
@@ -1156,33 +1141,27 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     from race_v2.inference import relax_batched
     from race_v2.inference.predict import DEFAULT_CORE_EXCLUSION
 
-    # the benchmark's core-exclusion default, exported only while the evaluator is
-    # built (a caller's BAM_CORE_EXCLUSION wins)
-    default_core_exclusion = json.dumps(DEFAULT_CORE_EXCLUSION)
-
-    # cuequivariance-jax (0.13, 0.14) registers a DCE rule (used_outputs, eqn);
-    # jax 0.12 calls the rules with (used_outputs, live_inputs, eqn)
-    dce_rule = seg_poly.segmented_polynomial_dce
+    # read only when the evaluator builds its Predictor; a caller's setting wins
+    os.environ.setdefault("BAM_CORE_EXCLUSION", json.dumps(DEFAULT_CORE_EXCLUSION))
+    # jax 0.12 calls DCE rules with (used_outputs, live_inputs, eqn), but
+    # cuequivariance-jax 0.13 registers a (used_outputs, eqn) rule (0.14 ships both)
+    dce_rule = partial_eval.dce_rules[seg_poly.segmented_polynomial_p]
     if len(inspect.signature(dce_rule).parameters) == 2:
         partial_eval.dce_rules[seg_poly.segmented_polynomial_p] = (
-            lambda used_outputs, *rest: dce_rule(used_outputs, rest[-1])
+            lambda used_outputs, _live_inputs, eqn: dce_rule(used_outputs, eqn)
         )
-
-    method = os.getenv("RACE_V2_TP_METHOD", "")
     if not method:
-        # compute capability of the GPU JAX executes on; naive when it is unknown
-        capability = str(getattr(jax_device, "compute_capability", ""))
-        try:
-            fast = backend == "gpu" and float(capability) >= 8
-        except TypeError, ValueError:
+        try:  # the fused kernel needs CUDA compute capability >= 8 (not V100)
+            fast = backend == "gpu" and float(jax_device.compute_capability) >= 8
+        except ValueError:  # e.g. ROCm gfx90a
             fast = False
         method = "uniform_1d" if fast else "naive"
-    with _RACE_V2_LOCK:
+    if method == "naive":
+        # race_v2 never passes a method, so the pure-JAX path is swapped in process-wide
         fused = cuex.segmented_polynomial
-
-    def segmented_polynomial_naive(*args: object, **kwargs: object) -> object:
-        """cuex.segmented_polynomial with the pure-JAX method."""
-        return fused(*args, **{**kwargs, "method": "naive"})
+        cuex.segmented_polynomial = lambda *args, **kwargs: fused(
+            *args, **{**kwargs, "method": "naive"}
+        )
 
     tight = os.getenv("RACE_V2_PAD", "ladder") == "tight"
     ladder = relax_batched._rung  # noqa: SLF001
@@ -1194,26 +1173,14 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
 
         def __init__(self, checkpoint_path: str) -> None:
             super().__init__()
-            # the override check sits inside the lock, so a concurrent RACE v2
-            # factory never mistakes another's temporary default for a caller's
-            with _RACE_V2_LOCK:
-                export = not os.getenv("BAM_CORE_EXCLUSION")
-                if export:
-                    os.environ["BAM_CORE_EXCLUSION"] = default_core_exclusion
-                try:
-                    self.evaluator = relax_batched.RaceEvaluator(
-                        checkpoint_path, max_graphs=2
-                    )
-                finally:
-                    if export:
-                        os.environ.pop("BAM_CORE_EXCLUSION", None)
+            self.evaluator = relax_batched.RaceEvaluator(checkpoint_path, max_graphs=2)
             if self.evaluator.dtype != np.float64:
                 raise RuntimeError("RACE v2 evaluator is not float64")
             self.prepare = self.evaluator.prepare_fn()
             self.tight_shapes: dict[int, tuple[int, int]] = {}
 
         def padded_shape(self, n_atoms: int, n_edges: int) -> tuple[int, int]:
-            """Padded (atoms, edges) of the compiled call for this structure."""
+            """Padded (atoms, edges) of the compiled call incl. a spare node."""
             n_pad = -(-(n_atoms + 1) // 16) * 16
             if not tight:
                 return n_pad, ladder(max(n_edges, 1), 1024)
@@ -1231,11 +1198,11 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
         ) -> None:
             """Evaluate the structure in one padded, compiled model call."""
             super().calculate(atoms, properties, system_changes)
-            if not self.atoms.pbc.any():
-                # race_v2's payload needs the image shifts of a periodic cell
+            if not self.atoms.pbc.all():
+                # race_v2's payload needs the image shifts and stress of a 3D cell
                 raise ValueError(
-                    "RACE v2 calculator takes periodic cells only: set atoms.pbc and a "
-                    "cell (with vacuum around a molecule)"
+                    "RACE v2 calculator takes fully periodic cells only: set "
+                    "atoms.pbc=True and a cell (with vacuum around a molecule)"
                 )
             evaluator = self.evaluator
             try:
@@ -1247,7 +1214,6 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
             shape = self.padded_shape(
                 int(payload["n_node"][0]), int(payload["n_edge"][0])
             )
-            evaluator.shapes.add(shape)
             graph = _to_graph(
                 _cast(
                     {k: v for k, v in payload.items() if k != "numbers"},
@@ -1255,16 +1221,7 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
                 )
             )
             batch = fixed_collate_fn([graph], evaluator.max_graphs, *shape)
-            # the model looks cuex.segmented_polynomial up while jit traces a new
-            # shape: a pure-JAX calculator swaps it in only around its own calls, and
-            # the lock keeps concurrent calls of other calculators off the swap
-            with _RACE_V2_LOCK:
-                if method == "naive":
-                    cuex.segmented_polynomial = segmented_polynomial_naive
-                try:
-                    output = evaluator._step(batch)  # noqa: SLF001
-                finally:
-                    cuex.segmented_polynomial = fused
+            output = evaluator._step(batch)  # noqa: SLF001
             [(energy, forces, stress)] = evaluator.collect(
                 (output, [payload["numbers"]])
             )
@@ -1278,8 +1235,7 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     calc = RACEv2JaxCalculator(checkpoint)
     # cuEquivariance falls back to pure JAX off CUDA, so the fused kernel only runs
     # (and is only labeled) on a GPU backend
-    on_gpu = jax.default_backend() == "gpu"
-    flags = ("cuequivariance",) if method == "uniform_1d" and on_gpu else ()
+    flags = ("cuequivariance",) if method == "uniform_1d" and backend == "gpu" else ()
     return _with_acceleration(calc, *flags, *(("tight_padding",) if tight else ()))
 
 

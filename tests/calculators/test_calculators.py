@@ -847,3 +847,224 @@ def test_mena_lam6_cache_follows_info_changes(
     mol.info["charge"] = 1
     assert mol.get_potential_energy() == -2.0
     assert calc.u_flags == [0, 0]  # one evaluation per state
+
+
+def _fused_tp(*_args: object, **kwargs: object) -> dict[str, object]:
+    """Stand-in for cuequivariance_jax.segmented_polynomial echoing its kwargs."""
+    return kwargs
+
+
+class _FakeRaceEvaluator:
+    """Stand-in for race_v2's RaceEvaluator recording what the calculator passes it."""
+
+    dtype = np.float64
+    n_edges = 40
+
+    def __init__(self, _checkpoint_path: str, max_graphs: int) -> None:
+        self.env = {
+            key: os.environ.get(key)
+            for key in ("BAM_CORE_EXCLUSION", "BAM_PREDICT_X64")
+        }
+        self.max_graphs, self.shapes, self.tp_calls = max_graphs, [], []
+
+    def prepare_fn(self) -> Callable[[Atoms], dict[str, object]]:
+        def prepare(atoms: Atoms) -> dict[str, object]:
+            if 118 in atoms.numbers:
+                raise KeyError(118)
+            return {"n_node": [len(atoms)], "n_edge": [self.n_edges], "numbers": 0}
+
+        return prepare
+
+    def _step(self, batch: tuple[object, int, int]) -> None:
+        self.shapes.append(batch[1:])
+        self.tp_calls.append(sys.modules["cuequivariance_jax"].segmented_polynomial)
+
+    def collect(self, _outputs: tuple[object, list[object]]) -> list[tuple]:
+        return [(-1.5, np.full((2, 3), 2.0), np.full(6, 3.0))]
+
+
+@pytest.fixture
+def make_race_v2(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Calculator]:
+    """Stub jax, cuequivariance_jax and race_v2 for the RACE v2 factory."""
+
+    def stub(name: str, **attrs: object) -> ModuleType:
+        module = ModuleType(name)
+        module.__dict__.update(attrs)
+        monkeypatch.setitem(sys.modules, name, module)
+        return module
+
+    def make(
+        device: str = "cpu",
+        backend: str = "cpu",
+        capability: str = "",
+        dce_rule: Callable[..., object] = lambda used_outputs, eqn: (used_outputs, eqn),
+        **kwargs: str,
+    ) -> Calculator:
+        jax_device = SimpleNamespace(compute_capability=capability)
+        stub("jax", devices=lambda: [jax_device], default_backend=lambda: backend)
+        stub("jax._src")
+        partial_eval = stub(
+            "jax._src.interpreters.partial_eval", dce_rules={"seg_poly_p": dce_rule}
+        )
+        stub("jax._src.interpreters", partial_eval=partial_eval)
+        stub("cuequivariance_jax", segmented_polynomial=_fused_tp)
+        stub("cuequivariance_jax.segmented_polynomials")
+        stub(
+            "cuequivariance_jax.segmented_polynomials.segmented_polynomial",
+            segmented_polynomial_p="seg_poly_p",
+        )
+        for name in ("race_v2", "race_v2.data", "race_v2.inference"):
+            stub(name)
+        stub(
+            "race_v2.data.loaders",
+            fixed_collate_fn=lambda graphs, _max_graphs, *shape: (graphs, *shape),
+        )
+        stub("race_v2.data.stream_data", _cast=lambda d, _: d, _to_graph=lambda d: d)
+        stub(
+            "race_v2.inference.relax_batched",
+            RaceEvaluator=_FakeRaceEvaluator,
+            _rung=lambda n_edges, base: ("rung", n_edges, base),
+        )
+        stub("race_v2.inference.predict", DEFAULT_CORE_EXCLUSION={"H-H": 0.5})
+        return CALCULATORS["race_v2_1_9m_oam_replay"].make_calc(
+            device, checkpoint="race.pkl", **kwargs
+        )
+
+    for name in ("BAM_CORE_EXCLUSION", "RACE_V2_TP_METHOD", "RACE_V2_PAD"):
+        monkeypatch.delenv(name, raising=False)
+    for name in ("BAM_PREDICT_X64", "BAM_NEIGHBORS", "XLA_PYTHON_CLIENT_PREALLOCATE"):
+        monkeypatch.setenv(name, "")  # restored after the factory sets them
+    return make
+
+
+@pytest.mark.parametrize(
+    ("backend", "capability", "tp_method", "naive", "flags"),
+    [
+        ("cpu", "", "", True, ()),
+        ("gpu", "7.0", "", True, ()),  # V100: no fused kernel
+        ("gpu", "8.0", "", False, ("cuequivariance",)),  # A100 (the κ runs)
+        ("gpu", "12.0", "", False, ("cuequivariance",)),
+        ("gpu", "gfx90a", "", True, ()),  # ROCm
+        ("gpu", "9.0", "naive", True, ()),
+    ],
+)
+def test_race_v2_factory(
+    backend: str,
+    capability: str,
+    tp_method: str,
+    naive: bool,
+    flags: tuple[str, ...],
+    make_race_v2: Callable[..., Calculator],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """float64 + default core exclusion, pure-JAX tensor products off Ampere+ GPUs."""
+    monkeypatch.setenv("RACE_V2_TP_METHOD", tp_method)
+    atoms = Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], cell=[5] * 3, pbc=True)
+    atoms.calc = calc = make_race_v2(backend=backend, capability=capability)
+    assert atoms.get_potential_energy() == -1.5
+    np.testing.assert_array_equal(atoms.get_forces(), np.full((2, 3), 2.0))
+    np.testing.assert_array_equal(atoms.get_stress(), np.full(6, 3.0))
+    assert calc.evaluator.env == {
+        "BAM_CORE_EXCLUSION": '{"H-H": 0.5}',
+        "BAM_PREDICT_X64": "1",
+    }
+    [tp_in_call] = calc.evaluator.tp_calls
+    assert (tp_in_call is not _fused_tp) == naive
+    if naive:
+        assert tp_in_call(method="uniform_1d") == {"method": "naive"}
+    assert getattr(calc, calculators.ACCELERATION_ATTR) == flags
+
+
+@pytest.mark.parametrize(
+    ("pad", "n_atoms", "edge_counts", "expected_shapes"),
+    [
+        ("", 2, [40], [(16, ("rung", 40, 1024))]),
+        ("", 16, [40], [(32, ("rung", 40, 1024))]),  # race_v2 needs a spare node
+        ("tight", 2, [40, 30, 600], [(16, 512), (16, 512), (16, 1024)]),  # regrows
+    ],
+)
+def test_race_v2_padded_shapes(
+    pad: str,
+    n_atoms: int,
+    edge_counts: list[int],
+    expected_shapes: list[tuple[int, object]],
+    make_race_v2: Callable[..., Calculator],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ladder shapes by default, tight shapes per atom count that only grow."""
+    monkeypatch.setenv("RACE_V2_PAD", pad)
+    calc = make_race_v2()
+    positions = np.outer(range(n_atoms), [1, 0, 0])
+    atoms = Atoms(f"H{n_atoms}", positions=positions, cell=[40] * 3, pbc=True)
+    for n_edges in edge_counts:
+        calc.evaluator.n_edges = n_edges
+        calc.calculate(atoms)
+    assert calc.evaluator.shapes == expected_shapes
+    assert getattr(calc, calculators.ACCELERATION_ATTR) == (
+        ("tight_padding",) if pad else ()
+    )
+
+
+@pytest.mark.parametrize("n_params", [2, 3])
+def test_race_v2_dce_rule_shim(
+    n_params: int, make_race_v2: Callable[..., Calculator]
+) -> None:
+    """A 2-arg cuequivariance DCE rule is adapted to jax 0.12's 3-arg call only."""
+    rule = (
+        (lambda used_outputs, eqn: (used_outputs, eqn))
+        if n_params == 2
+        else (lambda _used_outputs, live_inputs, _eqn: (live_inputs,))
+    )
+    make_race_v2(dce_rule=rule)
+    [registered] = sys.modules["jax._src.interpreters.partial_eval"].dce_rules.values()
+    assert (registered is rule) == (n_params == 3)
+    assert registered("used", "live", "eqn") == (
+        ("used", "eqn") if n_params == 2 else ("live",)
+    )
+
+
+def test_race_v2_factory_keeps_caller_core_exclusion(
+    make_race_v2: Callable[..., Calculator], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A caller's BAM_CORE_EXCLUSION wins over the package default."""
+    monkeypatch.setenv("BAM_CORE_EXCLUSION", "{}")
+    assert make_race_v2().evaluator.env["BAM_CORE_EXCLUSION"] == "{}"
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "env", "match"),
+    [
+        ({"dtype": "float32"}, {}, "float64 only"),
+        ({"device": "cuda", "backend": "cpu"}, {}, "JAX runs on 'cpu'"),
+        ({}, {"RACE_V2_TP_METHOD": "fused"}, "must be naive or uniform_1d"),
+    ],
+)
+def test_race_v2_factory_rejects_bad_setups(
+    kwargs: dict[str, str],
+    env: dict[str, str],
+    match: str,
+    make_race_v2: Callable[..., Calculator],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """float32, CUDA without a JAX GPU backend and unknown TP methods fail fast."""
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(ValueError, match=match):
+        make_race_v2(**kwargs)
+
+
+@pytest.mark.parametrize(
+    ("atoms", "match"),
+    [
+        (Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]]), "fully periodic"),
+        (Atoms("H2", cell=[5] * 3, pbc=[True, True, False]), "fully periodic"),
+        (Atoms("HOg", cell=[5] * 3, pbc=True, positions=[[0] * 3, [1] * 3]), "Z=118"),
+    ],
+)
+def test_race_v2_rejects_unsupported_structures(
+    atoms: Atoms, match: str, make_race_v2: Callable[..., Calculator]
+) -> None:
+    """Partially periodic cells and unknown elements raise clear ValueErrors."""
+    atoms.calc = make_race_v2()
+    with pytest.raises(ValueError, match=match):
+        atoms.get_potential_energy()
