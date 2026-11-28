@@ -27,7 +27,7 @@ export const svelte_config = {
     // (which don't require browser navigation)
     {
       markup: ({ content }: { content: string }) => ({
-        code: content.replaceAll(pkg.homepage, ``),
+        code: content.replaceAll(pkg.homepage as string, ``),
       }),
     },
     markdown(

@@ -146,7 +146,7 @@ describe(`Public data downloads`, () => {
 
     expect(list_items).toHaveLength(public_files.length)
     for (const [idx, [key, file]] of public_files.entries()) {
-      if (typeof file === `string`) throw new Error(`Expected a data file: ${key}`)
+      if (typeof file === `string`) throw new TypeError(`Expected a data file: ${key}`)
       expect(doc_query(`strong code`, list_items[idx]).textContent).toBe(key)
       expect(doc_query(`a`, list_items[idx]).getAttribute(`href`)).toBe(file.url)
       expect(doc_query(`p`, list_items[idx]).textContent).toMatch(/\S/)
