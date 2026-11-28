@@ -27,7 +27,8 @@ from importlib.metadata import PackageNotFoundError, requires, version
 from typing import Any
 from urllib.parse import urlsplit
 
-from ase.calculators.calculator import Calculator
+from ase import Atoms
+from ase.calculators.calculator import Calculator, all_changes
 from filelock import FileLock
 
 from matbench_discovery import DEFAULT_CACHE_DIR, file_digest
@@ -449,6 +450,18 @@ def _mace(checkpoint: str, head: str | None = None) -> Callable[[str, str], Calc
             **kwargs,
         )
         return _with_acceleration(calc, *(("cuequivariance",) if enable_cueq else ()))
+
+    return make_calc
+
+
+def _rune_mobius() -> Callable[[str, str], Calculator]:
+    """RUNE Möbius calculator backed by the public inference checkpoint."""
+
+    def make_calc(device: str, checkpoint: str) -> Calculator:
+        """Load the checkpoint through RUNE's ASE calculator interface."""
+        from rune.mobius.plugin import build_calculator
+
+        return build_calculator(checkpoint, device=device)
 
     return make_calc
 
@@ -1040,6 +1053,48 @@ def _bam(device: str, checkpoint: str) -> Calculator:
     return RACECalculator(model=checkpoint, device=device)
 
 
+def _mena_lam6(device: str, checkpoint: str) -> Calculator:
+    """Load Mena-LAM-6 in strict FP32 with lot="mp", picking each structure's PBE or
+    PBE+U source by MP2020's composition rule (O or F with V, Cr, Mn, Fe, Co, Ni, Mo or
+    W) instead of MenaCalculator's coordination heuristic, so stretched oxides keep the
+    +U source. Per-atom +U masks stay coordination-based, as in training. Any
+    user-supplied atoms.info["u_flag"] is overridden.
+    """
+    from lam4.calc import MenaCalculator
+    from lam4.registry.hubbard import MP_HUBBARD_ANIONS, MP_HUBBARD_METALS
+
+    def with_u_flag(atoms: Atoms) -> Atoms:
+        atoms_copy = atoms.copy()  # never carries atoms' calculator
+        numbers = set(atoms_copy.numbers.tolist())
+        is_u = bool(numbers & MP_HUBBARD_ANIONS) and bool(numbers & MP_HUBBARD_METALS)
+        atoms_copy.info["u_flag"] = int(is_u)
+        return atoms_copy
+
+    class MenaMP2020Calculator(MenaCalculator):
+        def check_state(self, atoms: Atoms, tol: float = 1e-15) -> list[str]:
+            return super().check_state(with_u_flag(atoms), tol=tol)
+
+        def calculate(
+            self,
+            atoms: Atoms | None = None,
+            properties: Sequence[str] = ("energy",),
+            system_changes: Sequence[str] = tuple(all_changes),
+        ) -> None:
+            atoms = None if atoms is None else with_u_flag(atoms)
+            super().calculate(atoms, properties, system_changes)
+
+    return MenaMP2020Calculator.from_checkpoint(
+        checkpoint,
+        device=device,
+        lot="mp",
+        dtype="float32",
+        precision="fp32_ieee",
+        weights="ema",
+        add_dispersion=False,
+        compile=False,
+    )
+
+
 # cuequivariance_jax.segmented_polynomial is a process-wide attribute that a pure-JAX
 # RACE v2 calculator swaps while its model call runs (and jit traces), and the
 # evaluator reads its core exclusion from the environment while it is built: every
@@ -1093,7 +1148,6 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     import cuequivariance_jax as cuex
     import cuequivariance_jax.segmented_polynomials.segmented_polynomial as seg_poly
     import numpy as np
-    from ase import Atoms
     from ase.calculators.calculator import Calculator as AseCalculator
     from ase.calculators.calculator import all_changes
     from jax._src.interpreters import partial_eval
@@ -1278,6 +1332,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         ),
         "mace_mp_0": _runtime_calc_spec("mace_mp_0", _mace("medium")),
         "mace_mpa_0": _runtime_calc_spec("mace_mpa_0", _mace("medium-mpa-0")),
+        "mobius_oam": _checkpoint_spec("mobius_oam", _rune_mobius(), ext=".pt"),
         "orb_v2": _runtime_calc_spec("orb_v2", _orb("orb-v2")),
         "orb_v3": _runtime_calc_spec("orb_v3", _orb("orb-v3-conservative-inf-mpa")),
         "orb_v2_mptrj": _runtime_calc_spec("orb_v2_mptrj", _orb("orb-mptraj-only-v2")),
@@ -1388,6 +1443,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "equflashv2_45m_oam": _checkpoint_spec(
             "equflashv2_45m_oam", _equflash, ext=".pt"
         ),
+        "mena_lam_6": _checkpoint_spec("mena_lam_6", _mena_lam6, ext=".pt"),
         # Eager: no Model YAML / environment; do not wrap with _runtime_calc_spec.
         "emt": CalcSpec(_emt),
     }

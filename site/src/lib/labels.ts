@@ -257,7 +257,7 @@ export const HYPERPARAMS: HyperparamLabels = {
     key: `displacement_distance`,
     label: `Δx<sub>κ</sub>`,
     path: `hyperparams.evaluation.kappa`,
-    description: `Finite-difference atomic displacement for the κ force constants. The PhononDB-PBE reference uses 0.03 Å, so κ<sub>SRME</sub> of models run with 0.01 Å is not strictly comparable`,
+    description: `Finite-difference atomic displacement for the κ force constants. The PhononDB-PBE reference uses 0.03 Å, so κ<sub>SRME</sub> of models run with other step sizes (e.g. 0.01 Å) is not strictly comparable`,
     unit: `Å`,
   },
   batch_size: {
@@ -773,6 +773,8 @@ const org_logos = {
   EPFL: `/logos/ecole-polytechnique-federale-de-lausanne.svg`,
   'ShanghaiTech University': `/logos/shanghaitech-university.svg`,
   'Nanjing University': `/logos/nanjing-university.svg`,
+  'Zhongguancun Academy': `/logos/zhongguancun-academy.svg`,
+  'Zhongguancun Institute of Artificial Intelligence': `/logos/zhongguancun-institute-of-artificial-intelligence.svg`,
 } as const
 
 export function get_org_logo(affiliation: string): OrgLogo | undefined {

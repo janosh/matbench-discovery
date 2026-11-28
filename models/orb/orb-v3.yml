@@ -46,7 +46,7 @@ architecture_types: [transformer]
 train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
-training_sets: [MPtrj, Alex, OMat24]
+training_sets: [MPtrj, Orb-LINUS, Alex, OMat24]
 model_params: 25510582
 training_cost:
   entries:

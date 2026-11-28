@@ -11,7 +11,6 @@ import os
 import pandas as pd
 import pymatviz as pmv
 from pymatgen.entries.computed_entries import ComputedEntry
-from pymatviz.enums import Key
 from tqdm import tqdm
 
 from matbench_discovery import MP_DIR, ROOT, today
@@ -21,7 +20,7 @@ from matbench_discovery.energy import (
     get_elemental_ref_entries,
     mp_elemental_ref_energies,
 )
-from matbench_discovery.enums import DataFiles
+from matbench_discovery.enums import DataFiles, Key
 
 os.makedirs(MP_DIR, exist_ok=True)
 
@@ -30,7 +29,9 @@ os.makedirs(MP_DIR, exist_ok=True)
 # one ComputedStructureEntry dict per material: the functional (GGA or GGA+U) the
 # GGA/GGA+U mixing scheme picked for it
 docs = query_mp_api(
-    "materials/thermo", [Key.mat_id, "energy_type", "entries"], thermo_types="GGA_GGA+U"
+    "materials/thermo",
+    [Key.mat_id, "energy_type", "entries"],
+    thermo_types="GGA_GGA+U",
 )
 
 # save all ComputedStructureEntries to disk in the single-document JSON layout that
@@ -84,8 +85,12 @@ df_mp[e_form_us] = [
 
 
 # make sure get_form_energy_per_atom() reproduces MP formation energies
-fig = pmv.density_scatter(df=df_mp, x=Key.formation_energy_per_atom, y=e_form_us)
-fig.layout.title = "Formation Energy Comparison"
-fig.layout.xaxis.title = "MP Formation Energy (eV/atom)"
-fig.layout.yaxis.title = "Our Formation Energy (eV/atom)"
-pmv.save_fig(fig, f"{ROOT}/tmp/{today}-our-vs-mp-formation-energies.webp", dpi=300)
+fig = pmv.density_hexbin(
+    df=df_mp,
+    x=Key.formation_energy_per_atom,
+    y=e_form_us,
+    xlabel="MP Formation Energy (eV/atom)",
+    ylabel="Our Formation Energy (eV/atom)",
+    title="Formation Energy Comparison",
+)
+fig.to_img(f"{ROOT}/tmp/{today}-our-vs-mp-formation-energies.png", dpi=300)
