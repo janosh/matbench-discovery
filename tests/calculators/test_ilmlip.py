@@ -75,6 +75,39 @@ def test_ilmlip_fallback_raises(
         calculators._ilmlip(device, checkpoint="/ckpt/s.pt")  # noqa: SLF001
 
 
+def test_ilmlip_fallback_during_calculation_raises(ilmlip_stub: Mock) -> None:
+    """Fused kernels that fail to compile mid-run and switch to XLA (as ilmlip's
+    JaxCalculator does) raise and leave no results behind; fused runs are unchanged.
+    """
+
+    class SwitchingEMT(EMT):
+        switch = False
+
+        def calculate(self, *args: object, **kwargs: object) -> None:
+            super().calculate(*args, **kwargs)  # ty: ignore[invalid-argument-type]
+            if self.switch:
+                self.kernels = "xla"  # ty: ignore[missing-attribute]
+
+    calc = SwitchingEMT()
+    calc.engine, calc.kernels = "jax", "fused"  # ty: ignore[missing-attribute]
+    ilmlip_stub.side_effect = lambda *_args, **_kwargs: calc
+    wrapped = calculators._ilmlip("cuda", checkpoint="/ckpt/s.pt")  # noqa: SLF001
+
+    atoms = bulk("Cu", "fcc", a=3.6)
+    atoms.calc = wrapped
+    assert atoms.get_potential_energy() == pytest.approx(
+        EMT().get_potential_energy(atoms)
+    )
+
+    calc.switch = True
+    atoms.rattle(seed=0)
+    with pytest.raises(
+        RuntimeError, match=r"fell back to the jax engine \(kernels xla\)"
+    ):
+        atoms.get_potential_energy()
+    assert wrapped.results == {}
+
+
 @pytest.mark.usefixtures("ilmlip_stub")
 def test_ilmlip_collapse_guard() -> None:
     """A periodic cell below ILMLIP_MIN_VOLUME per atom raises, others compute."""

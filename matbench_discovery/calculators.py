@@ -1103,10 +1103,11 @@ def _ilmlip(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
     kernels on CUDA. float32 is plain float32 on both (no TF32).
 
     ilmlip falls back to a slower engine or to XLA kernels with a warning when the
-    requested ones can't run (e.g. no C++ compiler, no cuEquivariance), so a fallback
-    raises here instead. A cell that collapses below ILMLIP_MIN_VOLUME per atom
-    raises, so a relaxation running away into a collapse fails instead of growing its
-    neighbor lists without bound.
+    requested ones can't run (e.g. no C++ compiler, no cuEquivariance), at load time
+    or when a fused kernel fails to compile during a calculation, so a fallback raises
+    here instead and drops that calculation's results. A cell that collapses below
+    ILMLIP_MIN_VOLUME per atom raises, so a relaxation running away into a collapse
+    fails instead of growing its neighbor lists without bound.
     """
     from ilmlip import load_calculator
 
@@ -1118,20 +1119,28 @@ def _ilmlip(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
         calc = load_calculator(
             checkpoint, device=device, engine=engine, kernels=kernels, dtype=dtype
         )
-    if (calc.engine, getattr(calc, "kernels", None)) != (engine, kernels):
-        raise RuntimeError(
-            f"ilmlip fell back to the {calc.engine} engine "
-            f"(kernels {getattr(calc, 'kernels', None)}) on {device}"
-        )
+
+    def check_no_fallback() -> None:
+        if (calc.engine, getattr(calc, "kernels", None)) != (engine, kernels):
+            calc.results = {}
+            raise RuntimeError(
+                f"ilmlip fell back to the {calc.engine} engine "
+                f"(kernels {getattr(calc, 'kernels', None)}) on {device}"
+            )
+
+    check_no_fallback()
     calculate = calc.calculate
 
     def guarded(atoms: Atoms | None = None, *args: object, **kwargs: object) -> None:
-        """Raise for a collapsed periodic cell, else calculate as usual."""
+        """Raise for a collapsed periodic cell or an engine/kernel fallback during
+        the calculation, else calculate as usual.
+        """
         if atoms is not None and atoms.pbc.all():
             volume = atoms.get_volume() / len(atoms)
             if volume < ILMLIP_MIN_VOLUME:
                 raise RuntimeError(f"cell collapsed to {volume:.3g} Å^3 per atom")
         calculate(atoms, *args, **kwargs)
+        check_no_fallback()
 
     calc.calculate = guarded
     return _with_acceleration(calc, "cuequivariance") if kernels == "fused" else calc
