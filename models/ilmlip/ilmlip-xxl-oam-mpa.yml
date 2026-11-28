@@ -2,7 +2,7 @@ model_name: ILMlip-XXL-OAM-mpa
 model_key: ilmlip-xxl-oam-mpa
 model_version: 1.0.0
 dates:
-  benchmark_added:
+  benchmark_added: '2026-11-28'
   paper_published: '2026-11-24'
 lifecycle: pending
 authors:
@@ -25,7 +25,7 @@ doi: https://doi.org/10.5281/zenodo.24515567
 paper: https://arxiv.org/abs/2611.33538
 docs: https://jhaens.github.io/ilmlip/
 pypi: https://pypi.org/project/ilmlip
-pr_url:
+pr_url: https://github.com/janosh/matbench-discovery/pull/422
 checkpoint_url: https://github.com/jhaens/ilmlip-models/releases/download/v1.0/OAM-XXL-mpa.pt # https://github.com/jhaens/ilmlip-models/releases/tag/v1.0
 license:
   code: PolyForm-Noncommercial-1.0.0
