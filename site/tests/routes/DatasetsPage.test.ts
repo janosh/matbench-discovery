@@ -201,7 +201,15 @@ describe(`Datasets Page`, () => {
     expect(query_param(`q`)).toBe(`no-such-dataset`)
     doc_query<HTMLButtonElement>(`.empty button`).click()
     await tick()
-    expect(rows()).toHaveLength(Object.keys(DATASETS).length)
+    const n_datasets = Object.keys(DATASETS).length
+    expect(rows()).toHaveLength(n_datasets)
+    const options = (label: string) => [
+      ...document.querySelectorAll<HTMLOptionElement>(
+        `select[aria-label="${label}"] option`,
+      ),
+    ]
+    const all_option = (label: string) => options(label)[0]?.textContent
+    expect(all_option(`Method`)).toBe(`All (${n_datasets})`)
     for (const [label, key, value] of [
       [`Access`, `access`, `partial`],
       [`Role`, `role`, `training`],
@@ -214,6 +222,17 @@ describe(`Datasets Page`, () => {
       select.dispatchEvent(new Event(`change`, { bubbles: true }))
       await tick()
       expect(query_param(key)).toBe(value)
+      if (key === `access`) {
+        // counts narrow by the other filters, not by their own
+        const n_partial = Object.values(DATASETS).filter(
+          (dataset) => dataset.access === `partial`,
+        ).length
+        expect(all_option(`Role`)).toBe(`All (${n_partial})`)
+        expect(all_option(`Access`)).toBe(`All (${n_datasets})`)
+        for (const option of options(`Role`).slice(1)) {
+          expect(option.disabled).toBe(option.textContent?.endsWith(`(0)`))
+        }
+      }
     }
     plot_props().color_bar?.on_property_change?.(`role`)
     await tick()
@@ -229,9 +248,14 @@ describe(`Datasets Page`, () => {
     search.value = `MPtrj`
     search.dispatchEvent(new Event(`input`, { bubbles: true }))
     await tick()
-    doc_query<HTMLButtonElement>(
-      `.filters[role="group"][aria-label="Dataset filters"] button`,
-    ).click()
+    const reset = doc_query<HTMLButtonElement>(
+      `.filters button[aria-label="Reset filters"]`,
+    )
+    expect([reset.textContent?.trim(), reset.querySelector(`svg`) !== null]).toEqual([
+      ``,
+      true,
+    ])
+    reset.click()
     await tick()
     expect(names()[0]).toBe(`AFLOW`)
     expect(query_param(`sort`)).toBe(`Name`)

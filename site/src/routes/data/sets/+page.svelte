@@ -19,6 +19,7 @@
   import { Icon, Popover } from 'svelte-widgets'
   import {
     API,
+    Cross,
     Databases,
     DOI,
     Download,
@@ -28,6 +29,7 @@
     Optimade,
   } from 'svelte-widgets/icons'
   import { string_from_param } from 'svelte-widgets/browser'
+  import { tooltip } from 'svelte-widgets/attachments'
 
   const colors = {
     access: { public: `#25836d`, partial: `#b16c00`, unreleased: `#9771bb` },
@@ -182,14 +184,28 @@
     sort_url_entry(`sort`, sort, default_sort),
   ])
   const matches_query = $derived(create_term_matcher(filters.q))
-  const filtered = $derived(
-    datasets.filter(
-      (dataset) =>
-        filter_options.every(
-          ([key]) =>
-            !filters[key] ||
-            [dataset[key]].flat().some((value) => value === filters[key]),
-        ) && matches_query(dataset.search_text),
+  // whether a dataset passes the search and every select filter except `skip_key`
+  const matches = (dataset: (typeof datasets)[number], skip_key?: string) =>
+    filter_options.every(
+      ([key]) =>
+        key === skip_key ||
+        !filters[key] ||
+        [dataset[key]].flat().some((value) => value === filters[key]),
+    ) && matches_query(dataset.search_text)
+  const filtered = $derived(datasets.filter((dataset) => matches(dataset)))
+  // per select, how many datasets each option would show given the other filters
+  const option_counts = $derived(
+    Object.fromEntries(
+      filter_options.map(([key]) => {
+        const counts = new Map<string, number>([[``, 0]])
+        for (const dataset of datasets) {
+          if (!matches(dataset, key)) continue
+          counts.set(``, (counts.get(``) ?? 0) + 1)
+          for (const value of new Set([dataset[key]].flat()))
+            if (value) counts.set(value, (counts.get(value) ?? 0) + 1)
+        }
+        return [key, counts]
+      }),
     ),
   )
   const has_filters = $derived(Object.values(filters).some(Boolean))
@@ -315,16 +331,29 @@
       <label>
         {title_case(key)}
         <select aria-label={title_case(key)} bind:value={filters[key]}>
-          <option value="">All</option>
+          <option value="">All ({option_counts[key].get(``)})</option>
           {#each options as value (value)}
-            <option {value}>{key === `method` ? value : title_case(value)}</option>
+            {@const count = option_counts[key].get(value) ?? 0}
+            <option {value} disabled={!count && filters[key] !== value}
+              >{key === `method` ? value : title_case(value)} ({count})</option
+            >
           {/each}
         </select>
       </label>
     {/each}
     <span role="status">{filtered.length} of {datasets.length} datasets</span>
-    {#if has_filters}<button type="button" onclick={reset_filters}>Reset filters</button
-      >{/if}
+    {#if has_filters}
+      <button
+        type="button"
+        class="reset"
+        aria-label="Reset filters"
+        title="Reset filters"
+        onclick={reset_filters}
+        {@attach tooltip()}
+      >
+        <Icon icon={Cross} />
+      </button>
+    {/if}
   </div>
   <HeatmapTable
     data={filtered}
@@ -387,6 +416,10 @@
     background: var(--page-bg);
     color: inherit;
   }
+  input,
+  select {
+    height: 2em;
+  }
   input::placeholder {
     color: inherit;
     opacity: 1;
@@ -418,6 +451,18 @@
     }
     span:last-child {
       flex-shrink: 0;
+    }
+  }
+  .filters button.reset {
+    display: inline-grid;
+    place-items: center;
+    padding: 0.15em;
+    aspect-ratio: 1;
+    border: none;
+    border-radius: 50%;
+    background: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.06));
+    &:hover {
+      background: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.16));
     }
   }
   button.info {

@@ -9,7 +9,6 @@
   import {
     CommandMenu,
     CopyButton,
-    FindBar,
     Footer,
     GitHubCorner,
     Icon,
@@ -19,10 +18,10 @@
     Toc,
   } from 'svelte-widgets'
   import type { CmdAction, FooterLink } from 'svelte-widgets'
-  import { Changelog, Email, GitHub, RSS, Search, TextSearch } from 'svelte-widgets/icons'
+  import { Changelog, Email, GitHub, RSS, Search } from 'svelte-widgets/icons'
   import MODELING_TASKS from '$pkg/modeling-tasks.yml'
   import pkg from '#site/package.json'
-  import { tick, type Snippet } from 'svelte'
+  import type { Snippet } from 'svelte'
   import { heading_anchors } from 'svelte-widgets/heading-anchors'
   // MathML from markdown math, styled with the system math font
   // oxlint-disable-next-line no-unassigned-import
@@ -33,8 +32,6 @@
   let { children }: { children?: Snippet } = $props()
   let toc_desktop = $state(true)
   let search_open = $state(false)
-  let find_bar = $state<ReturnType<typeof FindBar>>()
-  let main_element = $state<HTMLElement>()
   bind_comparison_url()
   bind_score_weights()
   // Load on first use, then retain the dialog's axis/picker state across reopenings.
@@ -95,20 +92,6 @@
 
   let url = $derived(page.url.pathname)
   const heading_selector = `main :is(h2, h3, h4)`
-  let find_enabled = $derived([`/changelog`, `/contribute`].includes(url))
-  // Writable, reset whenever find_enabled flips so leaving and returning to a
-  // searchable route does not reopen the bar.
-  let find_open = $derived.by(() => {
-    void find_enabled
-    return false
-  })
-
-  const open_find = async (): Promise<void> => {
-    find_open = true
-    await tick()
-    find_bar?.focus_input()
-  }
-
   const base_description = `Matbench Discovery - ${pkg.description}`
   const descriptions: Record<string, string> = {
     '/': base_description,
@@ -203,7 +186,7 @@
     bind:desktop={toc_desktop}
     aside_props={{
       style: toc_desktop
-        ? `max-width: 22em; position: fixed; left: calc(50vw + var(--main-max-width) / 2); top: 8em;`
+        ? `max-width: 19em; position: fixed; left: calc(50vw + var(--main-max-width) / 2); top: 8em;`
         : `z-index: 1;`,
     }}
     nav_props={{
@@ -236,40 +219,17 @@
 >
   <button
     aria-label="Search models, datasets, and pages"
-    class="find-page"
+    class="search"
     onclick={() => (search_open = true)}
     title="Search (⌘K / Ctrl+K)"
     type="button"
   >
     <Icon icon={Search} />
   </button>
-  {#if find_enabled}
-    <button
-      aria-label="Find in page"
-      class="find-page"
-      onclick={open_find}
-      title="Find in page"
-      type="button"
-    >
-      <Icon icon={TextSearch} />
-    </button>
-  {/if}
   <ThemeToggle />
 </Nav>
 
-<main
-  bind:this={main_element}
-  {@attach heading_anchors({ selector: `h1, h2, h3, h4, h5, h6` })}
->
-  {#if find_open}
-    <FindBar
-      bind:this={find_bar}
-      root={main_element}
-      on_close={() => (find_open = false)}
-      also_ignore="[role='search']"
-      style="position: sticky; inset-inline: auto 0; margin-inline-start: auto; top: 0.5rem;"
-    />
-  {/if}
+<main {@attach heading_anchors({ selector: `h1, h2, h3, h4, h5, h6` })}>
   {@render children?.()}
 </main>
 
@@ -307,7 +267,7 @@
       display: none;
     }
   }
-  button.find-page {
+  button.search {
     --icon-size: 1.25em;
     display: inline-grid;
     place-items: center;
@@ -318,11 +278,7 @@
     border-radius: 50%;
     background: transparent;
   }
-  button.find-page:hover {
+  button.search:hover {
     background: light-dark(rgba(0, 0, 100, 0.1), rgba(200, 200, 255, 0.1));
-  }
-  :global(::highlight(find-match)) {
-    color: light-dark(#161000, #fff7c2);
-    background: light-dark(#ffe066, #8a6500);
   }
 </style>
