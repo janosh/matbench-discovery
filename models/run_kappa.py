@@ -2,10 +2,10 @@
 
 Examples:
     uv run models/run_kappa.py --list-models
-    uv run models/run_kappa.py --print-cmd --model mace_mp_0 --dry-run
-    uv run --with mace-torch models/run_kappa.py --model mace_mp_0 --n-shards 8 \
-        --shard-index 0
+    uv run models/run_kappa.py --model mace_mp_0 --dry-run
+    uv run models/run_kappa.py --model mace_mp_0 --n-shards 8 --shard-index 0
     uv run models/run_kappa.py --model mace_mp_0 --merge-shards --write-yaml
+    uv run models/run_kappa.py --model mace_mp_0 --print-cmd  # for job scripts
 """
 
 # /// script
@@ -21,7 +21,6 @@ Examples:
 from __future__ import annotations
 
 import argparse
-import shlex
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -51,6 +50,7 @@ from matbench_discovery.runner_cli import (
     add_shard_args,
     dependency_run_args,
     resolve_sharded_prefix,
+    run_isolated,
     validate_sharded_write_args,
 )
 
@@ -278,12 +278,11 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     ):
         parser.error(f"{model_key} requires --checkpoint")
 
-    if args.print_cmd:
-        command = CALCULATORS[model_key].uv_run_cmd(
-            "models/run_kappa.py", *print_cmd_args(args, model_key)
-        )
-        print(shlex.join(command))
-        return 0
+    command = CALCULATORS[model_key].uv_run_cmd(
+        "models/run_kappa.py", *print_cmd_args(args, model_key)
+    )
+    if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
+        return code
 
     out_dir = args.out_dir or f"{ROOT}/{model.artifact_dir}"
     try:

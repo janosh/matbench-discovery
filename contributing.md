@@ -116,25 +116,12 @@ You may include other supporting files such as metadata and model features (belo
 Models exposing an ASE calculator need no per-model scripts for discovery, phonons, molecular dynamics, or diatomics. Register the calculator once in [`matbench_discovery/calculators.py`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/calculators.py), declare its isolated dependencies in `environment`, put the verified phonon protocol under `hyperparams.evaluation.kappa`, smoke-test the exact isolated command, and run the task-specific shared runner. Model-specific phonon batching or relaxation belongs in a typed adapter under `matbench_discovery/phonons/adapters`, not a forked executable.
 
 ```sh
-# WBM discovery: relax/resume shards, then strictly merge and write YAML metrics
-uv run models/run_discovery.py --print-cmd --model <model_key> --dry-run
-eval "$(uv run models/run_discovery.py --print-cmd --model <model_key>)"
-eval "$(uv run models/run_discovery.py --print-cmd --model <model_key> --merge-shards --write-yaml)"
-
-# PhononDB thermal conductivity: resumable per-material records + strict merge
-uv run models/run_kappa.py --print-cmd --model <model_key> --dry-run
-eval "$(uv run models/run_kappa.py --print-cmd --model <model_key>)"
-eval "$(uv run models/run_kappa.py --print-cmd --model <model_key> --merge-shards --write-yaml)"
-
-# 20 ps NVT molecular dynamics. Writes observable metrics only: energy/force RMSEs need
-# the private labeled DynaMat references, so maintainers add them after submission
-uv run models/run_md.py --print-cmd --model <model_key> --dry-run
-eval "$(uv run models/run_md.py --print-cmd --model <model_key> --write-yaml)"
-
-# homonuclear diatomic curves
-uv run models/run_diatomics.py --print-cmd --model <model_key> --dry-run
-eval "$(uv run models/run_diatomics.py --print-cmd --model <model_key> --write-yaml)"
+uv run models/run_<task>.py --model <model_key> --dry-run  # task: discovery, kappa, md or diatomics
+uv run models/run_<task>.py --model <model_key>  # md and diatomics: add --write-yaml
+uv run models/run_<task>.py --model <model_key> --merge-shards --write-yaml  # discovery and kappa, once all shards finish
 ```
+
+Each runner relaunches itself in the model's isolated `uv` environment built from the YAML `environment`; `--print-cmd` prints that command instead, e.g. for Slurm job scripts.
 
 For a full contiguous Slurm discovery or kappa array, the runner infers shard selection from `SLURM_ARRAY_TASK_COUNT`, `SLURM_ARRAY_TASK_ID`, `SLURM_ARRAY_TASK_MIN`, and `SLURM_ARRAY_TASK_MAX`. Reruns of a shard subset (contiguous or sparse) must pass the original `--n-shards`; zero-based task IDs are then reused as the original shard indices. Kappa shards are balanced deterministically by atom count and resume from atomic per-material records. Only a strict, complete `--merge-shards --write-yaml` step updates model metadata, and official YAML writes reject protocol overrides and noncanonical dataset content.
 
