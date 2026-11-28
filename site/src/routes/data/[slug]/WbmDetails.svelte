@@ -195,9 +195,9 @@
 <MpElementalReferenceEnergies />
 
 <BarPlot
-  series={arity_hist.datasets}
+  series={arity_hist.datasets.map((series) => ({ ...series, bar_width: 0.85 }))}
   mode="grouped"
-  x_axis={{ label: `Number of Elements in Formula` }}
+  x_axis={{ label: `Number of Elements in Formula`, ticks: arity_hist.datasets[0].x }}
   y_axis={{ label: `Fraction of Structures in Dataset` }}
   show_legend
   show_controls={false}
@@ -221,5 +221,6 @@
 <p>
   Histogram of number of atoms per structure in MPtrj. The cumulative line (right axis)
   shows that 82% of structures have less than 50 sites and 96% less than 100 atoms. Dashed
-  lines mark the 90th percentile.
+  lines mark the 90th percentile. The inset shows the 3.2% of structures with more than
+  100 sites on a log scale.
 </p>

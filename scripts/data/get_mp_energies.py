@@ -4,8 +4,9 @@ The main purpose of this script is to produce the file at DataFiles.mp_energies.
 It writes a new dated file next to this script instead of overwriting that md5-pinned
 registry file; register the new file in data-files.yml to replace it.
 
-Related EDA of MP formation energies:
-https://github.com/janosh/pymatviz/blob/-/examples/mp_bimodal_e_form.ipynb
+Related EDA of MP formation energies (notebook since removed in
+https://github.com/janosh/pymatviz/pull/370):
+https://github.com/janosh/pymatviz/blob/6b33aa0e/examples/mp_bimodal_e_form.ipynb
 """
 
 # /// script
@@ -96,21 +97,34 @@ print(f"Wrote {out_path}; register it in data-files.yml to replace mp_energies")
 
 
 # %% reproduce fig. 1b from https://arxiv.org/abs/2001.10591 (as data consistency check)
-fig = px.scatter(
-    df_mp,
-    x=e_form_key,
-    y=e_decomp_enth_key,
-    opacity=0.1,
-    range_x=[-5, 1],
-    range_y=[-1, 1],
-    color=df_mp[e_decomp_enth_key] > STABILITY_THRESHOLD,
-    title=f"{today} - {len(df_mp):,} MP entries",
+is_unstable = df_mp[e_decomp_enth_key] > STABILITY_THRESHOLD
+fig = pmv.scatter_plot(
+    [
+        {
+            "x": df_mp[e_form_key][mask],
+            "y": df_mp[e_decomp_enth_key][mask],
+            "label": f"{e_decomp_enth_key} {'>' if unstable else '<='} "
+            f"{STABILITY_THRESHOLD}",
+            "markers": "points",
+            "point_style": {"fill_opacity": 0.1},
+        }
+        for unstable, mask in ((False, ~is_unstable), (True, is_unstable))
+    ],
+    x_range=[-5, 1],
+    y_range=[-1, 1],
+    x_axis={"label": e_form_key},
+    y_axis={"label": e_decomp_enth_key},
 )
-pmv.powerups.annotate_metrics(df_mp[e_form_key], df_mp[e_decomp_enth_key], fig=fig)
+pmv.powerups.annotate_metrics(
+    fig,
+    df_mp[e_form_key],
+    df_mp[e_decomp_enth_key],
+    prefix=f"{today} - {len(df_mp):,} MP entries\n",
+)
 fig.show()
 # result on 2023-01-10: plots match. no correlation between formation energy and
 # decomposition enthalpy. R^2 = -1.571, MAE = 1.604
-# pmv.save_fig(fig, f"{MP_DIR}/mp-decomp-enth-vs-e-form.webp", dpi=300)
+# fig.to_img(f"{MP_DIR}/mp-decomp-enth-vs-e-form.png", dpi=300)
 
 
 # %% scatter plot energy above convex hull vs decomposition enthalpy
@@ -128,7 +142,7 @@ fig = px.scatter(
     f"MP materials with<br>energy_above_hull - {e_decomp_enth_key}.clip(0) > 0.1",
 )
 fig.show()
-# pmv.save_fig(fig, f"{MP_DIR}/mp-e-above-hull-vs-decomp-enth.webp", dpi=300)
+# fig.write_image(f"{MP_DIR}/mp-e-above-hull-vs-decomp-enth.webp", scale=3)
 
 
 # %% pull all single-element entries and filter for lowest energy per atom system for
@@ -158,16 +172,20 @@ df_elem_refs = (
 
 
 # %%
-fig = pmv.density_scatter(
-    df=df_elem_refs,
-    x=Key.atomic_number,
-    y=e_per_atom_key,
-    facet_col=thermo_type_key,
-    hover_name=Key.mat_id,
-    hover_data=["formula_pretty", "energy_above_hull", potcar_spec_key],
-    n_bins=False,
-    identity_line=False,
-    best_fit_line=False,
-    stats=False,
+# one series per thermo type, points labeled by formula
+fig = pmv.scatter_plot(
+    [
+        {
+            "x": df_thermo[Key.atomic_number],
+            "y": df_thermo[e_per_atom_key],
+            "label": thermo_type,
+            "markers": "points",
+            "point_ids": df_thermo[Key.mat_id].tolist(),
+            "point_label": [{"text": text} for text in df_thermo["formula_pretty"]],
+        }
+        for thermo_type, df_thermo in df_elem_refs.groupby(thermo_type_key)
+    ],
+    x_axis={"label": Key.atomic_number},
+    y_axis={"label": e_per_atom_key},
 )
 fig.show()

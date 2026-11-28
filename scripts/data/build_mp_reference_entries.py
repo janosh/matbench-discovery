@@ -85,8 +85,12 @@ df_mp[e_form_us] = [
 
 
 # make sure get_form_energy_per_atom() reproduces MP formation energies
-fig = pmv.density_scatter(df=df_mp, x=Key.formation_energy_per_atom, y=e_form_us)
-fig.layout.title = "Formation Energy Comparison"
-fig.layout.xaxis.title = "MP Formation Energy (eV/atom)"
-fig.layout.yaxis.title = "Our Formation Energy (eV/atom)"
-pmv.save_fig(fig, f"{ROOT}/tmp/{today}-our-vs-mp-formation-energies.webp", dpi=300)
+fig = pmv.density_hexbin(
+    df=df_mp,
+    x=Key.formation_energy_per_atom,
+    y=e_form_us,
+    xlabel="MP Formation Energy (eV/atom)",
+    ylabel="Our Formation Energy (eV/atom)",
+    title="Formation Energy Comparison",
+)
+fig.to_img(f"{ROOT}/tmp/{today}-our-vs-mp-formation-energies.png", dpi=300)

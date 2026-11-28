@@ -1158,7 +1158,8 @@ describe(`MetricsTable`, () => {
           `diatomics_dft_reference`,
         ].map((key) => {
           const entry = data_files[key]
-          if (typeof entry === `string`) throw new Error(`Invalid reference file: ${key}`)
+          if (typeof entry === `string`)
+            throw new TypeError(`Invalid reference file: ${key}`)
           const { url, path, md5 } = entry
           return [key, { url, path, md5 }]
         }),

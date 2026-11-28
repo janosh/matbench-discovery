@@ -265,6 +265,12 @@
         "sha256": "169d2be7b03b54821a9c7935ec6978a3d061600a962610a712e3ff572776d977"
       }
     },
+    "mobius-oam": {
+      "parity": {
+        "asset": "energy-parity-wbm-v1-model-mobius-oam-b9d890381ca73406.json.gz",
+        "sha256": "65acbcb95e4a78563e552c41617681031155af664bf013c25d9f3769cff401f2"
+      }
+    },
     "nequip-mp-l-0.1": {
       "parity": {
         "asset": "energy-parity-wbm-v1-model-nequip-mp-l-0.1-cde5b7a1b7f5b553.json.gz",

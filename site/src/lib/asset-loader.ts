@@ -74,7 +74,7 @@ async function read_asset_text(url: string): Promise<string> {
   const { content } = await classify_payload(await response.blob(), [url], {
     wrappers_may_be_decoded: true,
   })
-  if (typeof content !== `string`) throw new Error(`Expected text asset at ${url}`)
+  if (typeof content !== `string`) throw new TypeError(`Expected text asset at ${url}`)
   return content
 }
 

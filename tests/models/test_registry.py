@@ -34,12 +34,24 @@ with open(f"{ROOT}/tests/model-schema.yml", encoding="utf-8") as file:
 
 DATASETS = load_datasets()
 MODEL_YAML_PATHS = sorted(glob(f"{ROOT}/models/[!_]*/[!_]*.yml"))
+# registry keys (what training_sets lists), not display names
 OPEN_DATASETS = {
-    dataset["name"]
-    for dataset in DATASETS.values()
+    key
+    for key, dataset in DATASETS.items()
     if isinstance(dataset, dict) and dataset.get("access") == "public"
 }
 TEST_TASK_NAMES = {"IP2E", "IS2E", "IS2RE", "IS2RE_SR"}
+with open(f"{PKG_DIR}/data-files.yml", encoding="utf-8") as file:
+    DATA_FILE_URLS = {
+        entry["url"]
+        for entry in yaml.safe_load(file).values()
+        if isinstance(entry, dict) and "url" in entry
+    }
+DATA_FILE_URLS |= {
+    dataset["download_url"]
+    for dataset in DATASETS.values()
+    if isinstance(dataset, dict) and dataset.get("download_url")
+}
 
 
 def validate_against_schema(
@@ -75,9 +87,22 @@ def test_model_yaml_schema_and_identity(yaml_path: str) -> None:
     assert os.path.normpath(yaml_path) == os.path.normpath(
         f"{ROOT}/models/{family_dir}/{model_key}.yml"
     )
+    # checkpoint_url must not point at a benchmark/training data file
+    assert metadata["checkpoint_url"] not in DATA_FILE_URLS
     expected_artifact_dir = f"models/{family_dir}/{model_key}"
     for _key_path, artifact_path in iter_file_refs(metadata):
         validate_artifact_path(artifact_path, expected_artifact_dir)
+
+
+def test_contributing_model_yaml_template_passes_schema() -> None:
+    """The model YAML template in contributing.md validates against the schema."""
+    with open(f"{ROOT}/contributing.md", encoding="utf-8") as file:
+        contributing = file.read()
+    template = re.search(r"\n   ```yml\n(.+?)\n   ```\n", contributing, re.DOTALL)
+    assert template is not None, "model YAML template not found in contributing.md"
+    validate_against_schema(
+        yaml.safe_load(template.group(1)), MODEL_SCHEMA, "contributing.md template"
+    )
 
 
 @pytest.mark.parametrize(
@@ -325,6 +350,17 @@ def test_runnable_models_have_complete_shared_settings() -> None:
     assert prediction_models - configured_models == {"matris_v050_mptrj"}
 
 
+@pytest.mark.parametrize("model", list(Model))
+def test_open_data_models_marked_od(model: Model) -> None:
+    """Models trained only on public datasets declare open data (*OD)."""
+    training_sets = set(model.metadata["training_sets"])
+    if training_sets <= OPEN_DATASETS:
+        assert model.metadata["openness"].endswith("OD"), (
+            f"{model.label} was only trained on open datasets {sorted(training_sets)} "
+            f"but is marked {model.metadata['openness']}"
+        )
+
+
 @pytest.mark.parametrize("model", Model.active())
 def test_active_model_metadata_policy(model: Model) -> None:
     """Active model metadata follows ordering, openness, and length policies."""
@@ -333,12 +369,10 @@ def test_active_model_metadata_policy(model: Model) -> None:
     assert training_set_keys <= set(DATASETS), f"Invalid training set: {training_sets}"
     expected_order = [key for key in DATASETS if key in training_set_keys]
     assert training_sets == expected_order
-    if training_set_keys <= OPEN_DATASETS:
-        assert model.metadata["openness"].endswith("OD"), (
-            f"{model.label} was only trained on open datasets but is "
-            f"marked as {model.metadata['openness']}. Should be marked as OD."
-        )
 
+    assert model.metadata["dates"]["benchmark_added"], (
+        f"{model.label} lacks benchmark_added"
+    )
     assert model.label == model.metadata["model_name"]
     assert 3 <= len(model.label) <= 50
     model_version = model.metadata["model_version"]

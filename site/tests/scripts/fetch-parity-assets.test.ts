@@ -70,7 +70,7 @@ it(`skips verified files and downloads model assets and structure bundles`, asyn
     }),
   )
   fetch_mock.mockImplementation(async (url) => {
-    if (typeof url !== `string`) throw new Error(`Expected a URL string`)
+    if (typeof url !== `string`) throw new TypeError(`Expected a URL string`)
     return new Response(url.endsWith(entries[0].asset) ? `model` : `structures`)
   })
 

@@ -184,11 +184,13 @@
   </section>
 {/if}
 
-{#if dataset.slug === `mptrj`}
-  <MPtrjTargetDistros />
-{:else if dataset.slug === `wbm`}
-  <WbmDetails />
-{/if}
+<div class="dataset-figs">
+  {#if dataset.slug === `mptrj`}
+    <MPtrjTargetDistros />
+  {:else if dataset.slug === `wbm`}
+    <WbmDetails />
+  {/if}
+</div>
 
 <p>
   See incorrect or missing data? Suggest an edit to
@@ -198,6 +200,12 @@
 <style>
   h2 {
     margin: 1em auto 0;
+  }
+  .dataset-figs {
+    display: contents;
+    :global(.axis-label) {
+      font-size: 0.9em;
+    }
   }
   .meta-info,
   .links {

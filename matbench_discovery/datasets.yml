@@ -218,6 +218,24 @@ MatterSim:
     - name: Microsoft Research AI for Science Team
       url: https://microsoft.com/research/lab/microsoft-research-ai-for-science/people
 
+Orb-LINUS:
+  name: Orb LINUS diffusion pretraining set
+  url: https://arxiv.org/html/2410.22570 # sec. 2.3.3
+  doi: https://doi.org/10.48550/arXiv.2410.22570
+  n_structures: null
+  access: unreleased
+  role: training
+  static: true
+  date_created: 2024-10-30
+  license: unreleased
+  method: [DFT, MD]
+  created_by:
+    - name: Orbital Materials
+      url: https://www.orbitalmaterials.com
+  description: Orbital Materials' denoising-diffusion pretraining set behind the Orb v2 and v3 backbones. A curated mix of minimum-energy crystal and molecular configurations "from a variety of sources", regardless of exchange-correlation functional or DFT code, including MD and GCMC trajectories and systems of up to 5000 atoms.
+  notes:
+    Access: Neither the Orb v2 nor the v3 paper names the source datasets or gives a size, and the set has not been released ([orbital-materials/orb-models#103](https://github.com/orbital-materials/orb-models/issues/103) says the diffusion training code depends on internal software). A maintainer confirmed in [orbital-materials/orb-models#98](https://github.com/orbital-materials/orb-models/issues/98) that orb-v3 reuses the same pretrained model before fine-tuning on OMat24, then Alexandria and MPtrj.
+
 Alex:
   name: Alexandria
   url: https://alexandria.icams.rub.de
