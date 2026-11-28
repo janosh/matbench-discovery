@@ -4,7 +4,7 @@ model_version: '2.1'
 dates:
   benchmark_added: '2026-11-27'
   paper_published:
-lifecycle: pending
+lifecycle: active
 authors:
 - name: Chang Woo Myung
   affiliation: Department of Energy Science, Sungkyunkwan University
@@ -43,7 +43,7 @@ architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
-training_sets: [OMat24, MPtrj, sAlex]
+training_sets: [MPtrj, OMat24, sAlex]
 fine_tune: true
 test_set_informed: [diatomics]
 model_params: 9017332
@@ -104,32 +104,32 @@ metrics:
       size: 1321129
       md5: 'f3c6be39edfe9c7d1b3c9f780609488a'
     full_test_set:
-      F1: 0.877 # fraction
-      DAF: 5.174 # dimensionless
-      Precision: 0.888 # fraction
-      Recall: 0.866 # fraction
-      Accuracy: 0.958 # fraction
-      TP: 38202 # count
-      FP: 4829 # count
-      TN: 208042 # count
-      FN: 5890 # count
+      F1: 0.882 # fraction
+      DAF: 5.209 # dimensionless
+      Precision: 0.891 # fraction
+      Recall: 0.874 # fraction
+      Accuracy: 0.96 # fraction
+      TP: 38413 # count
+      FP: 4695 # count
+      TN: 208311 # count
+      FN: 5544 # count
       MAE: 0.02 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.864 # dimensionless
+      RMSE: 0.065 # eV/atom
+      R2: 0.869 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.899 # fraction
-      DAF: 5.956 # dimensionless
-      Precision: 0.911 # fraction
-      Recall: 0.887 # fraction
-      Accuracy: 0.969 # fraction
-      TP: 29616 # count
-      FP: 2910 # count
-      TN: 179204 # count
-      FN: 3758 # count
-      MAE: 0.021 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.871 # dimensionless
+      F1: 0.904 # fraction
+      DAF: 5.999 # dimensionless
+      Precision: 0.913 # fraction
+      Recall: 0.896 # fraction
+      Accuracy: 0.971 # fraction
+      TP: 29769 # count
+      FP: 2826 # count
+      TN: 179420 # count
+      FN: 3473 # count
+      MAE: 0.02 # eV/atom
+      RMSE: 0.065 # eV/atom
+      R2: 0.876 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -137,6 +137,25 @@ metrics:
       url: https://figshare.com/files/71951641
       size: 95043876
       md5: '35f72f8f73c417e88cfdddc4686999e3'
+    rmsd_auc: 0.7908 # fraction
+    symprec=1e-2:
+      n_sym_ops_mae: 1.7943 # unitless
+      symmetry_decrease: 0.0547 # fraction
+      symmetry_match: 0.8168 # fraction
+      symmetry_increase: 0.1216 # fraction
+      symmetry_lateral: 0.007 # fraction
+      n_structures: 256963 # count
+      analysis_file:
+        name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-22-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
+    symprec=1e-5:
+      n_sym_ops_mae: 1.8812 # unitless
+      symmetry_decrease: 0.0323 # fraction
+      symmetry_match: 0.7316 # fraction
+      symmetry_increase: 0.2318 # fraction
+      symmetry_lateral: 0.0042 # fraction
+      n_structures: 256963 # count
+      analysis_file:
+        name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-22-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
   diatomics:
     pred_file:
       name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-22-diatomics.json.gz
