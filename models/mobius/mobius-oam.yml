@@ -2,7 +2,7 @@ model_name: Möbius OAM
 model_key: mobius-oam
 model_version: eq_0.1
 dates:
-  benchmark_added:
+  benchmark_added: '2026-11-14'
   paper_published:
 lifecycle: active
 authors:
