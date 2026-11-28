@@ -481,12 +481,13 @@ def test_nequip_factory_load_path(
     """NequIP/Allegro load AOTI .nequip.pt2s, except eager NequIP-OAM-XL (SIGFPEs)."""
     compile_stub = Mock()
     compiled_loader, eager_loader = Mock(return_value=EMT()), Mock(return_value=EMT())
-    nequip_ase = ModuleType("nequip.ase")
+    nequip_ase = ModuleType("nequip.integrations.ase")
     nequip_ase.NequIPCalculator = SimpleNamespace(  # ty: ignore[missing-attribute]
         from_compiled_model=compiled_loader, _from_saved_model=eager_loader
     )
-    monkeypatch.setitem(sys.modules, "nequip", ModuleType("nequip"))
-    monkeypatch.setitem(sys.modules, "nequip.ase", nequip_ase)
+    for name in ("nequip", "nequip.integrations"):
+        monkeypatch.setitem(sys.modules, name, ModuleType(name))
+    monkeypatch.setitem(sys.modules, "nequip.integrations.ase", nequip_ase)
     torch = SimpleNamespace(
         device=lambda name: SimpleNamespace(type=name.split(":")[0]),
         cuda=SimpleNamespace(get_device_capability=lambda _device: (9, 0)),

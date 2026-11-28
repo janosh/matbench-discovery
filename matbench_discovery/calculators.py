@@ -856,7 +856,7 @@ def _nequip(
 
     def make_calc(device: str) -> Calculator:
         """Load the registry model eagerly or from its cached AOTI compilation."""
-        from nequip.ase import NequIPCalculator
+        from nequip.integrations.ase import NequIPCalculator
 
         from matbench_discovery.enums import Model
 
