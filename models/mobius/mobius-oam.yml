@@ -4,7 +4,7 @@ model_version: eq_0.1
 dates:
   benchmark_added:
   paper_published:
-lifecycle: pending
+lifecycle: active
 authors:
 - name: Jiahui Liu
   affiliation: "Zhongguancun Academy, Beijing 100094, China; Zhongguancun Institute of Artificial Intelligence, Beijing 100094, China"
@@ -170,12 +170,12 @@ metrics:
   phonons:
     status: complete
     kappa_103:
-      κ_SRME: 0.29688585645623927
-      κ_SRE: 0.19170287982921577
-      κ_SRD: -0.06657768693541793
-      κ_failure_rate: 0.009708737864077669
-      imaginary_mode_rate: 0.009708737864077669
-      spectrum_w1: 0.16562912621359221
+      κ_SRME: 0.2969
+      κ_SRE: 0.1917
+      κ_SRD: -0.0666
+      κ_failure_rate: 0.0097
+      imaginary_mode_rate: 0.0097
+      spectrum_w1: 0.1656
       pred_file:
         name: models/mobius/mobius-oam/2026-11-17-phonons-kappa-103.json.gz
         url: https://figshare.com/files/71618038

@@ -328,6 +328,16 @@
         "sha256": "f3ef0f835b2b69e3ae02a17984b2241a2ff28e7a43f8f762f2a571bb8c86a72c"
       }
     },
+    "mobius-oam": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-mobius-oam-677be069951c1412.json.gz",
+        "sha256": "f4b1bf28a5b04cb4e6856955a8915ebb55a75276185014b3013edfaace405813"
+      },
+      "parity": {
+        "asset": "kappa-parity-phonondb-v1-model-mobius-oam-39479fc4abaf38e5.json.gz",
+        "sha256": "342e11fe85b7243425b5da94ca6895f7b815f339e060912d52785f07a72cc82e"
+      }
+    },
     "nequip-mp-l-0.1": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-nequip-mp-l-0.1-0c9e5afc1373ab2a.json.gz",
