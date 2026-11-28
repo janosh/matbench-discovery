@@ -9,6 +9,25 @@ Usage (works from any directory; subprocesses run from the repo root):
     uv run --with-editable . scripts/ingest_model.py <model> --archive  # + uploads
     uv run --with-editable . scripts/ingest_model.py --payloads-only --full-roster
     uv run --with-editable . scripts/ingest_model.py <models...> --payloads-only
+
+Ingesting a model PR: after review run `<model> --archive` and push the result onto the
+PR as one commit. It validates the submission, runs all evals, archives the prediction
+files to the project's Figshare articles (rewriting the YAML URLs), publishes the
+parity assets to the GitHub release, regenerates every site payload and sets
+`lifecycle: active`. `--archive` needs a Figshare token in `$FIGSHARE_TOKEN` or a
+`figshare_token=` line in site/.env; `--publish-parity` needs `gh` with release write
+access.
+
+Regenerate and commit payloads in any PR that changes their format or the roster:
+- tests/site/test_fig_payloads.py fails on roster drift: `<model> --payloads-only` after
+  adding or updating an active model, `--payloads-only --full-roster` after removing,
+  aborting, deprecating or superseding one.
+- Payloads hash the Python sources that computed them (ignoring comments, docstrings
+  and formatting), so editing such a source also needs `--payloads-only --full-roster`.
+- Parity assets live on the GitHub release: run
+  site/scripts/generate-{energy,kappa}-parity-assets.py, then `--publish-parity`, and
+  commit both manifests.
+- Data-page payloads come from scripts/export_data_fig_payloads.py instead.
 """
 
 import argparse
@@ -403,7 +422,9 @@ def activate_pending(model: Model) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Validate, evaluate, archive or refresh payloads for model submissions."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument(
         "models",
         nargs="*",

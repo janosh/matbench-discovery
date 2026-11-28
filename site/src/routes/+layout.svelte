@@ -88,15 +88,14 @@
     { href: `/`, label: `Home` },
     { href: `/benchmarks`, label: `Benchmarks`, children: task_links },
     { href: `/models`, label: `Models` },
-    { href: `/api`, label: `API` },
     { href: `/contribute`, label: `Contribute` },
     { href: `/data/sets`, label: `Datasets` },
     { href: pkg.paper, label: `Paper` },
   ]
 
   let url = $derived(page.url.pathname)
-  let heading_selector = $derived(`main :is(${url === `/api` ? `h1, ` : ``}h2, h3, h4)`)
-  let find_enabled = $derived([`/api`, `/changelog`, `/contribute`].includes(url))
+  const heading_selector = `main :is(h2, h3, h4)`
+  let find_enabled = $derived([`/changelog`, `/contribute`].includes(url))
   // Writable, reset whenever find_enabled flips so leaving and returning to a
   // searchable route does not reopen the bar.
   let find_open = $derived.by(() => {
@@ -116,7 +115,6 @@
     '/data': `Benchmark test sets have moved to the benchmark task pages.`,
     '/data/sets': `Explore datasets, access terms, licenses, and model training data.`,
     '/data/tmi': `Additional chemical-diversity analysis of the WBM test set.`,
-    '/api': `API docs for the Matbench Discovery PyPI package.`,
     '/contribute': `Steps for contributing a new model to the benchmark.`,
     '/models': `Details on each model sortable by metrics.`,
     '/benchmarks': `Benchmark tasks, test sets, reference data, and model results for ML force fields.`,

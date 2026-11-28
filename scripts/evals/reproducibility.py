@@ -1,6 +1,15 @@
 """Compare independent reruns of a task to its registered pred_file and write the
 verdict to metrics.<task>.reproducibility in the model YAML (rules in
-matbench_discovery/metrics/reproducibility.py, usage in contributing.md).
+matbench_discovery/metrics/reproducibility.py).
+
+PATH is a canonical artifact in the model dir or a subfolder like repeat/ (for MD a
+combined per-system CSV), scored with the task's own metric code. `rel_changes` lists
+each nonzero max relative change, `repeat_rel_change` (--repeat A B) the noise floor
+between identical runs. `status` is `reproduced` when every diatomic metric, or for MD
+the frame-wise energy_rmse/force_rmse (chaotic trajectory metrics are only listed),
+changed by at most 1e-3, else `drifted` (needs --cause and --note); a verdict metric
+missing from any file gives `inconclusive` (needs --note). Registering a new pred_file
+drops the block.
 
 Example:
     uv run scripts/evals/reproducibility.py --task diatomics --models mace_mp_0 \

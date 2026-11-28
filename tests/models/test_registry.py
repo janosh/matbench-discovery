@@ -94,17 +94,6 @@ def test_model_yaml_schema_and_identity(yaml_path: str) -> None:
         validate_artifact_path(artifact_path, expected_artifact_dir)
 
 
-def test_contributing_model_yaml_template_passes_schema() -> None:
-    """The model YAML template in contributing.md validates against the schema."""
-    with open(f"{ROOT}/contributing.md", encoding="utf-8") as file:
-        contributing = file.read()
-    template = re.search(r"\n   ```yml\n(.+?)\n   ```\n", contributing, re.DOTALL)
-    assert template is not None, "model YAML template not found in contributing.md"
-    validate_against_schema(
-        yaml.safe_load(template.group(1)), MODEL_SCHEMA, "contributing.md template"
-    )
-
-
 @pytest.mark.parametrize(
     ("directory", "valid"),
     [
