@@ -6,10 +6,9 @@ import type { ModelDetails } from '#lib/types.js'
 // whole modules, not `import: 'default'`: the production build compiled that option to
 // the module namespaces (so every `.model_key` read undefined and prerender failed)
 const MODEL_YAMLS = Object.values(
-  import.meta.glob(`$root/models/[^_]**/[^_]*.yml`, { eager: true }) as Record<
-    string,
-    { default: ModelMetadata }
-  >,
+  import.meta.glob<{ default: ModelMetadata }>(`$root/models/[^_]**/[^_]*.yml`, {
+    eager: true,
+  }),
 ).map((module) => module.default)
 
 export function model_details(model_key: string): ModelDetails {

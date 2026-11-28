@@ -23,12 +23,9 @@ import {
 import { bind_url_params, UrlTableFilters } from './url-state.svelte.js'
 
 // client bundles lack the ServerOnlyModelKey fields (see #lib/types.js)
-// no type argument on the glob: vitest's fsModuleCache only skips modules whose source
-// contains `import.meta.glob(`, and a cached expansion would miss newly added models
-export const MODEL_METADATA_PATHS = import.meta.glob(`$root/models/[^_]**/[^_]*.yml`, {
-  eager: true,
-  import: 'default',
-}) as Record<string, Omit<ModelMetadata, ServerOnlyModelKey>>
+export const MODEL_METADATA_PATHS = import.meta.glob<
+  Omit<ModelMetadata, ServerOnlyModelKey>
+>(`$root/models/[^_]**/[^_]*.yml`, { eager: true, import: 'default' })
 
 // Visually distinct color palette
 const MODEL_COLORS = [

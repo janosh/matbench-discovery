@@ -14,10 +14,10 @@
     color_scale?: D3InterpolateName
   } = $props()
 
-  const elem_counts = import.meta.glob(`../mp-trj-element-counts-by-*.json`, {
-    eager: true,
-    import: 'default',
-  }) as Record<string, Record<ElementSymbol, number>>
+  const elem_counts = import.meta.glob<Record<ElementSymbol, number>>(
+    `../mp-trj-element-counts-by-*.json`,
+    { eager: true, import: 'default' },
+  )
 
   const elem_counts_key = $derived(`../mp-trj-element-counts-by-${count_mode}.json`)
   let mp_trj_elem_counts = $derived(elem_counts[elem_counts_key] ?? {})

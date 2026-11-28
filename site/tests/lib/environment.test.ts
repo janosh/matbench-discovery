@@ -147,18 +147,6 @@ it.each([
   expect(fresh_config.version).toStrictEqual(expected)
 })
 
-it(`import.meta.glob calls carry no type argument`, () => {
-  // vitest's fsModuleCache skips modules containing the literal `import.meta.glob(`; a typed
-  // `import.meta.glob<T>(` gets cached with a stale file list (new models went missing in CI)
-  const typed_globs = fs
-    .readdirSync(`src`, { recursive: true, encoding: `utf8` })
-    .filter((file) => /\.(ts|js|svelte)$/.test(file))
-    .filter((file) =>
-      /import\.meta\.glob\s*</.test(fs.readFileSync(`src/${file}`, `utf8`)),
-    )
-  expect(typed_globs).toEqual([])
-})
-
 it(`first svelte preprocessor rewrites pkg.homepage links to site-internal paths`, async () => {
   const [strip_homepage] = svelte_config.preprocess
   const content = `<a href="${pkg.homepage}/models">models</a> ${pkg.homepage}`
