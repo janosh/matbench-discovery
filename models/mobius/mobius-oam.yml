@@ -13,7 +13,7 @@ authors:
 
 repo: https://github.com/Jonsnow-willow/rune
 doi:
-paper:
+paper: https://github.com/Jonsnow-willow/rune/blob/7f2a36c643bb79149b4714c04263002b7aea5f92/docs/paper.pdf
 docs: https://github.com/Jonsnow-willow/rune
 pypi:
 pr_url: https://github.com/janosh/matbench-discovery/pull/415
