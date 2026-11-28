@@ -1,7 +1,6 @@
 import adapter from '@sveltejs/adapter-static'
 import { sveltekit } from '@sveltejs/kit/vite'
 import type { JSONSchema4 } from 'json-schema'
-import type { VitestPluginContext } from 'vite-plus/test/node'
 import { compile as json_to_ts } from 'json-schema-to-typescript'
 import { create_markdown, markdown } from 'svelte-widgets/markdown'
 import { execFileSync } from 'node:child_process'
@@ -270,15 +269,6 @@ export default {
     site_yaml_plugin(),
     yaml_schema_to_typescript_plugin(),
     json_payload_plugin(),
-    {
-      // vitest's fsModuleCache skips modules containing `import.meta.glob(` but caches typed
-      // `import.meta.glob<T>(` calls with a frozen file list, hiding newly added models
-      name: `skip-typed-glob-module-cache`,
-      configureVitest: ({ defineCacheKeyGenerator }: VitestPluginContext) =>
-        defineCacheKeyGenerator(({ sourceCode }) =>
-          sourceCode.includes(`import.meta.glob<`) ? false : undefined,
-        ),
-    },
   ],
   worker: { plugins: () => [json_payload_plugin()] },
 
