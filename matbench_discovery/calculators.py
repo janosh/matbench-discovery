@@ -1188,6 +1188,8 @@ def _ilmlip(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
 
     calc.calculate = guarded
     return _with_acceleration(calc, "cuequivariance") if kernels == "fused" else calc
+
+
 def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
     """Load the RACE v2 JAX model (BAM_V2) from a .pkl checkpoint as an ASE calculator
     on race_v2's RaceEvaluator (the evaluator of the authors' relaxations and MD), in
