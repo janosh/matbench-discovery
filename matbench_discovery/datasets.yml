@@ -362,7 +362,7 @@ sAlex Validation:
   url: https://huggingface.co/datasets/fairchem/OMAT24#salex-dataset
   download_url: https://dl.fbaipublicfiles.com/opencatalystproject/data/omat/241018/sAlex/val.tar.gz
   doi: https://doi.org/10.48550/arXiv.2410.12771
-  n_materials: 170905 # approximate value! TODO confirm this
+  n_materials: 170550 # unique Alexandria IDs (sid prefix) over the 553,218 frames
   n_structures: 553218
   access: public
   role: validation

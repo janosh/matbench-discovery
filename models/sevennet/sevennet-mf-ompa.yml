@@ -52,9 +52,9 @@ license:
 
 environment:
   dependencies:
-  - sevenn
-  - torch==2.2.1
-  - torch-geometric==2.5.2
+  - sevenn==0.13.0
+  - torch==2.10.0
+  - torch-geometric==2.7.0
   - ase==3.22.1
   - pymatgen==2024.6.10
   - numpy==1.26.4
