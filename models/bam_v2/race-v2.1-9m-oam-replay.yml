@@ -6,10 +6,33 @@ dates:
   paper_published:
 lifecycle: active
 authors:
+- name: Gi Beom Sim
+  affiliation: Department of Energy Science, Sungkyunkwan University
+  email: gbsim@skku.edu
+  corresponding: true
+- name: Hyun Gyu Park
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Won Woong Choi
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Seungwon Kim
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Kwanghyeon Jo
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Jooyeon Song
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Wonho Lee
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Tae Hyeon Park
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Soohaeng Yoo Willow
+  affiliation: Department of Energy Science, Sungkyunkwan University
 - name: Chang Woo Myung
   affiliation: Department of Energy Science, Sungkyunkwan University
   email: cwmyung@skku.edu
-  corresponding: true
+trained_by:
+- name: Gi Beom Sim
+  affiliation: Department of Energy Science, Sungkyunkwan University
+  email: gbsim@skku.edu
 
 repo: https://github.com/myung-group/BAM_V2
 doi:
