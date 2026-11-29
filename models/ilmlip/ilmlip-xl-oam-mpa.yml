@@ -4,7 +4,7 @@ model_version: 1.0.0
 dates:
   benchmark_added: '2026-11-28'
   paper_published: '2026-11-24'
-lifecycle: pending
+lifecycle: active
 authors:
 - name: Jonas Hänseroth
   affiliation: Technische Universität Ilmenau
@@ -50,6 +50,7 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 fine_tune: true
+size: XL
 model_params: 6953980
 training_cost:
   reason: Includes pre-training and fine-tuning.
@@ -106,7 +107,7 @@ metrics:
   diatomics:
     pred_file:
       name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-diatomics.json.gz
-      url: https://figshare.com/files/71984938
+      url: https://figshare.com/files/72015748
       size: 247215
       md5: 23885962dfb46deb99c9f666229f874f
     cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 36.44, load_time_sec: 2.14, max_rss_gb: 0.948}
@@ -147,7 +148,7 @@ metrics:
   discovery:
     pred_file:
       name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-discovery.csv.gz
-      url: https://figshare.com/files/71984917
+      url: https://figshare.com/files/72015733
       size: 1316201
       md5: 6684cd6ef3560a3cd422ac48e3db8f92
     run_info_file:
@@ -200,7 +201,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71984935
+        url: https://figshare.com/files/72015736
         size: 6858945
         md5: bd7d9e7ca382e940c2fc2cb91fab9130
     symprec=1e-5:
@@ -212,7 +213,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71984932
+        url: https://figshare.com/files/72015739
         size: 6873821
         md5: 2edc56c212600eec6cc873b933cf153d
   phonons:
@@ -225,7 +226,7 @@ metrics:
       spectrum_w1: 0.1847
       pred_file:
         name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/71984923
+        url: https://figshare.com/files/72015742
         size: 15767717
         md5: 486dfab53d8072c6acf8ff312282337c
       force_file:
@@ -235,7 +236,7 @@ metrics:
         md5: 03dba911793686f02f1456338ae535af
       phonon_file:
         name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/71984947
+        url: https://figshare.com/files/72015745
         size: 28898418
         md5: c398bbb664bef94de7e5e36db5f0f5c5
       run_info_file:

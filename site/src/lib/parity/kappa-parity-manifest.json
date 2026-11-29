@@ -238,6 +238,36 @@
         "sha256": "e27c744ffc0209060059442f35cca10c287591e6a9700257a96977752da8dd0a"
       }
     },
+    "ilmlip-s-oam-mpa": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-ilmlip-s-oam-mpa-b8806443091fd8d8.json.gz",
+        "sha256": "fa764730093c2bcef9ba8141874e8f5d2a1010cb5093e78b78931a5d0e4566f4"
+      },
+      "parity": {
+        "asset": "kappa-parity-phonondb-v1-model-ilmlip-s-oam-mpa-a44d28ec2360b77b.json.gz",
+        "sha256": "ae48626b854f4c0df30b4ec82c9122c55c3d21a65c54c139ba918b85aefceefe"
+      }
+    },
+    "ilmlip-xl-oam-mpa": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-ilmlip-xl-oam-mpa-a7b08210c2b41a89.json.gz",
+        "sha256": "95ef5f7760e508ef32e71365b5ea30abd882f1a5a03c046460c625db786dc2c6"
+      },
+      "parity": {
+        "asset": "kappa-parity-phonondb-v1-model-ilmlip-xl-oam-mpa-532bdc9e186fff68.json.gz",
+        "sha256": "40ba7b86cd8ec73e1469951035742f6355a451415b7ef5961730916457bc56b8"
+      }
+    },
+    "ilmlip-xxl-oam-mpa": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-ilmlip-xxl-oam-mpa-abd17e49577c2b52.json.gz",
+        "sha256": "16d9701529b1ce1d7cb1ac60a710f7c2d75b9a3796f4862460028e829b97a848"
+      },
+      "parity": {
+        "asset": "kappa-parity-phonondb-v1-model-ilmlip-xxl-oam-mpa-a8facd31c4dfc14f.json.gz",
+        "sha256": "b6dd3b72afbebd2b4f445907d17756ef0d892b7ef70e2c73023fa49f1ad9e51c"
+      }
+    },
     "m3gnet": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-m3gnet-0a5a4df8496ae9ed.json.gz",

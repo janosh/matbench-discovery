@@ -205,6 +205,24 @@
         "sha256": "bc345eac81896a1d68e7c4ec30aa924730f4afd968de05f8d114045fb9b43a5b"
       }
     },
+    "ilmlip-s-oam-mpa": {
+      "parity": {
+        "asset": "energy-parity-wbm-v1-model-ilmlip-s-oam-mpa-276060364e5f5d90.json.gz",
+        "sha256": "1015e3e2e10f0333674fec12b14114eb29d82e7b39ce2570cb8245ce126dc646"
+      }
+    },
+    "ilmlip-xl-oam-mpa": {
+      "parity": {
+        "asset": "energy-parity-wbm-v1-model-ilmlip-xl-oam-mpa-ecfa3ac469b28b86.json.gz",
+        "sha256": "bcc99a2d9b9f5ac9cf2db0c29b982f5557e54fc51bc92c90c1b232b03522e268"
+      }
+    },
+    "ilmlip-xxl-oam-mpa": {
+      "parity": {
+        "asset": "energy-parity-wbm-v1-model-ilmlip-xxl-oam-mpa-fff8f1f1a0aa8c39.json.gz",
+        "sha256": "7d141b2a334c09ff132d1d42bef199532697a1b4943ae29953fd872cba776df3"
+      }
+    },
     "m3gnet": {
       "parity": {
         "asset": "energy-parity-wbm-v1-model-m3gnet-009057bb73c710ce.json.gz",
