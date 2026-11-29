@@ -123,7 +123,7 @@ it(`loads comparison on demand and retains its controls between openings`, async
   ).toBe(`added`)
 })
 
-it.each([`/api`, `/data`, `/benchmarks/diatomics`])(
+it.each([`/data`, `/benchmarks/diatomics`])(
   `shows the table of contents only with enough section headings on %s`,
   async (route) => {
     await mount_with_url(Layout, `http://localhost${route}`, {
@@ -141,7 +141,7 @@ it.each([`/api`, `/data`, `/benchmarks/diatomics`])(
     expect(document.head.innerHTML).toContain(theme_init_script)
     // /data has no command-menu entry, so its title is derived from the URL like the menu does
     expect(document.title).toBe(
-      `${{ '/api': `API`, '/data': `Data`, '/benchmarks/diatomics': `Diatomics` }[route]} • Matbench Discovery`,
+      `${{ '/data': `Data`, '/benchmarks/diatomics': `Diatomics` }[route]} • Matbench Discovery`,
     )
     if (route === `/data`) return
 
@@ -150,9 +150,7 @@ it.each([`/api`, `/data`, `/benchmarks/diatomics`])(
     await tick()
     expect(
       [...document.querySelectorAll(`.toc nav a`)].map((link) => link.textContent),
-    ).toEqual(
-      route === `/api` ? [`Overview`, `First`, `Second`] : [`First`, `Second`, `Third`],
-    )
+    ).toEqual([`First`, `Second`, `Third`])
     // jsdom renders the mobile TOC: no title margin, nav raised above page content
     const { fontSize, zIndex } = doc_query(`.toc nav`).style
     expect([fontSize, zIndex]).toEqual([`7pt`, `10`])
@@ -203,7 +201,6 @@ it.each([
         (task) => `/benchmarks/${task}`,
       ),
       `/models`,
-      `/api`,
       `/contribute`,
       `/data/sets`,
       pkg.paper,

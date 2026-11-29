@@ -1,21 +1,18 @@
 """Unified molecular dynamics benchmark runner for all MLIP models.
 
 Every model registered in matbench_discovery.calculators runs through this one script.
-Model dependency trees conflict, so each model resolves its own environment via
-``uv run --with`` rather than sharing one. Typical cluster usage:
-
-    # print the uv command that resolves <model>'s env and runs the full benchmark
-    uv run models/run_md.py --print-cmd --model orb_v3
+Model dependency trees conflict, so the script relaunches itself in the model's own
+``uv run --with`` environment (--print-cmd prints that command instead). Usage:
 
     # smoke-test a model end-to-end in seconds before committing to the long run
-    uv run --with orb-models models/run_md.py --model orb_v3 --dry-run
+    uv run models/run_md.py --model orb_v3 --dry-run
 
     # full 20 ps NVT rollout + metrics over all DynaMat v1.0 systems (auto-downloaded)
-    uv run --with orb-models models/run_md.py --model orb_v3 --write-yaml
+    uv run models/run_md.py --model orb_v3 --write-yaml
 
     # maintainer-only: add private-label energy/force diagnostics
-    MBD_MD_PRIVATE_REF_FILE=/path/to/private-ref.h5 uv run --with orb-models \
-        models/run_md.py --model orb_v3
+    MBD_MD_PRIVATE_REF_FILE=/path/to/private-ref.h5 \
+        uv run models/run_md.py --model orb_v3
 
     # one slurm array task per system: --systems "${SYSTEMS[$SLURM_ARRAY_TASK_ID]}"
 """
@@ -30,7 +27,6 @@ Model dependency trees conflict, so each model resolves its own environment via
 
 import argparse
 import os
-import shlex
 
 from matbench_discovery import ROOT, today
 from matbench_discovery.calculators import (
@@ -44,7 +40,11 @@ from matbench_discovery.md import (
     list_reference_systems,
     run_md_benchmark,
 )
-from matbench_discovery.runner_cli import add_common_runner_args, dependency_run_args
+from matbench_discovery.runner_cli import (
+    add_common_runner_args,
+    dependency_run_args,
+    run_isolated,
+)
 
 module_dir = os.path.dirname(__file__)
 
@@ -95,31 +95,27 @@ def main() -> int:
             "model metrics. Aggregate with scripts/evals/md.py --md-run-dir <dir>."
         )
 
-    if args.print_cmd:
-        run_args = dependency_run_args(
-            args,
-            args.model,
-            {
-                "out-dir": args.out_dir,
-                "ref-file": args.ref_file,
-                "private-ref-file": args.private_ref_file,
-                "n-steps": args.n_steps,
-                "time-step-fs": args.time_step_fs,
-                "record-interval": args.record_interval,
-                "seed": args.seed,
-                "dtype": args.dtype,
-                "device": args.device,
-            },
-            ("write-yaml", "dry-run", "replace-author-reported"),
-        )
-        if args.systems is not None:
-            run_args.extend(("--systems", *args.systems))
-        print(
-            shlex.join(
-                CALCULATORS[args.model].uv_run_cmd("models/run_md.py", *run_args)
-            )
-        )
-        return 0
+    run_args = dependency_run_args(
+        args,
+        args.model,
+        {
+            "out-dir": args.out_dir,
+            "ref-file": args.ref_file,
+            "private-ref-file": args.private_ref_file,
+            "n-steps": args.n_steps,
+            "time-step-fs": args.time_step_fs,
+            "record-interval": args.record_interval,
+            "seed": args.seed,
+            "dtype": args.dtype,
+            "device": args.device,
+        },
+        ("write-yaml", "dry-run", "replace-author-reported"),
+    )
+    if args.systems is not None:
+        run_args.extend(("--systems", *args.systems))
+    command = CALCULATORS[args.model].uv_run_cmd("models/run_md.py", *run_args)
+    if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
+        return code
 
     from matbench_discovery.enums import Model
 

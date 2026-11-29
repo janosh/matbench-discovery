@@ -2,7 +2,7 @@ import Page from '#routes/contribute/+page.svelte'
 import { expect, it } from 'vite-plus/test'
 import { doc_query, mount } from '../index.js'
 
-it(`renders install and troubleshooting sections with package and support links`, () => {
+it(`renders install and troubleshooting sections with venv setup and support links`, () => {
   mount(Page, { target: document.body })
   expect(document.querySelector(`h1`)?.textContent).toBe(
     `How to submit new models to Matbench Discovery`,
@@ -14,11 +14,7 @@ it(`renders install and troubleshooting sections with package and support links`
   )
   expect(install_section.textContent).toContain(`uv pip install -e ./matbench-discovery`)
   expect(document.querySelectorAll(`pre`).length).toBeGreaterThanOrEqual(2)
-  const pypi_link = doc_query(`a[href*='pypi.org/project/matbench-discovery']`)
-  expect(pypi_link.getAttribute(`href`)).toMatch(
-    /^https:\/\/pypi\.org\/project\/matbench-discovery\/?$/,
-  )
-  expect(pypi_link.textContent).not.toBe(``)
+  expect(install_section.textContent).toContain(`uv venv --python 3.14 matbench`)
 
   // the section has no community links (slack/forum/etc), so it must instruct users to
   // file an issue instead

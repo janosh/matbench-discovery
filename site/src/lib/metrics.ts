@@ -439,7 +439,7 @@ export function assemble_row_data(
     }
     if (model.test_set_informed) {
       const tasks = model.test_set_informed.map((task) => MODELING_TASKS[task].label)
-      const note = `${tasks.join(` and `)} test set${tasks.length > 1 ? `s` : ``} informed this model's development (see model notes)`
+      const note = `${new Intl.ListFormat(`en`).format(tasks)} test set${tasks.length > 1 ? `s` : ``} informed this model's development (see model notes)`
       name_markers += `<span role="img" title="${note}" aria-label="${note}">†</span>`
     }
 

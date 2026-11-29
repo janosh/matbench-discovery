@@ -26,14 +26,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v10.2.0
-        with:
-          python-version: "3.14"
-
       - uses: ./.github/actions/setup-site
-        with:
-          api-docs: "true"
 
       - name: Cache parity assets
         id: parity-cache

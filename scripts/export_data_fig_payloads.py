@@ -1,4 +1,10 @@
-"""Regenerate model-independent data-page figure payloads and element counts."""
+"""Regenerate model-independent data-page figure payloads and element counts.
+
+Rerun after changing this script or matbench_discovery/data_figs.py. Needs the MPtrj
+summary cache mp/2022-09-16-mp-trj-summary.json.bz2 in the data cache dir
+(~/.cache/matbench-discovery or $MBD_CACHE_DIR); rebuild it from the extXYZ source with
+scripts/data/build_mp_trj_summary.py.
+"""
 
 import gzip
 import json

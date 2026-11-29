@@ -2,24 +2,20 @@
 
 Every model registered in matbench_discovery.calculators runs through this one script,
 the same registry that powers ``models/run_md.py``. Model dependency trees conflict, so
-each model resolves its own environment via ``uv run --with`` rather than sharing one.
-Typical cluster usage:
-
-    # print the uv command that resolves <model>'s env and runs the full sweep
-    uv run models/run_diatomics.py --print-cmd --model orb_v3
+the script relaunches itself in the model's own ``uv run --with`` environment
+(--print-cmd prints that command instead). Usage:
 
     # smoke-test a model end-to-end in seconds before committing to the full sweep
-    uv run --with orb-models models/run_diatomics.py --model orb_v3 --dry-run
+    uv run models/run_diatomics.py --model orb_v3 --dry-run
 
     # full homonuclear sweep (H-U) + metrics written to the model YAML
-    uv run --with orb-models models/run_diatomics.py --model orb_v3 --write-yaml
+    uv run models/run_diatomics.py --model orb_v3 --write-yaml
 
     # in a Slurm array, each task predicts every n-th element into per-element shard
-    # files (--n-shards/--shard-index default to the array's task count/index):
-    eval "$(uv run models/run_diatomics.py --print-cmd --model orb_v3)"
-    # then one job merges the shards and writes the YAML
-    eval "$(uv run models/run_diatomics.py --print-cmd --model orb_v3 \
-        --merge-shards --write-yaml)"
+    # files (--n-shards/--shard-index default to the array's task count/index), then
+    # one job merges the shards and writes the YAML
+    uv run models/run_diatomics.py --model orb_v3
+    uv run models/run_diatomics.py --model orb_v3 --merge-shards --write-yaml
 """
 
 # /// script
@@ -34,7 +30,6 @@ import argparse
 import gzip
 import json
 import os
-import shlex
 import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -74,6 +69,7 @@ from matbench_discovery.runner_cli import (
     add_shard_args,
     dependency_run_args,
     resolve_sharded_prefix,
+    run_isolated,
 )
 
 
@@ -205,31 +201,27 @@ def main() -> int:
     if args.merge_shards and args.shard_index is not None:
         parser.error("--shard-index is incompatible with --merge-shards")
 
-    if args.print_cmd:
-        run_args = dependency_run_args(
-            args,
-            args.model,
-            {
-                "dtype": args.dtype,
-                "device": args.device,
-                "min-dist": args.min_dist,
-                "max-dist": args.max_dist,
-                "n-points": args.n_points,
-                "max-z": args.max_z,
-                "out-dir": args.out_dir,
-                "shard-dir": args.shard_dir,
-                "n-shards": args.n_shards,
-                "shard-index": args.shard_index,
-                "checkpoint": args.checkpoint,
-            },
-            ("dry-run", "merge-shards", "write-yaml", "replace-author-reported"),
-        )
-        print(
-            shlex.join(
-                CALCULATORS[args.model].uv_run_cmd("models/run_diatomics.py", *run_args)
-            )
-        )
-        return 0
+    run_args = dependency_run_args(
+        args,
+        args.model,
+        {
+            "dtype": args.dtype,
+            "device": args.device,
+            "min-dist": args.min_dist,
+            "max-dist": args.max_dist,
+            "n-points": args.n_points,
+            "max-z": args.max_z,
+            "out-dir": args.out_dir,
+            "shard-dir": args.shard_dir,
+            "n-shards": args.n_shards,
+            "shard-index": args.shard_index,
+            "checkpoint": args.checkpoint,
+        },
+        ("dry-run", "merge-shards", "write-yaml", "replace-author-reported"),
+    )
+    command = CALCULATORS[args.model].uv_run_cmd("models/run_diatomics.py", *run_args)
+    if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
+        return code
 
     from matbench_discovery.enums import Model
 

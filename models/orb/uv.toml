@@ -1,0 +1,5 @@
+# uv settings for the Orb model envs (CalcSpec.uv_config, passed as --config-file)
+# CMake 4 rejects the cmake_minimum_required < 3.5 of the pybind11 that dm-tree 0.1.8
+# vendors (pinned by every orb-models, no cp314 wheels)
+[extra-build-variables]
+dm-tree = { CMAKE_POLICY_VERSION_MINIMUM = "3.5" }

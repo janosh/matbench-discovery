@@ -71,7 +71,11 @@ definitions:
 
   # === Inference cost provenance ===
   # One atomic cost mapping per task section (and kappa_103.harmonic) for the run
-  # that produced the artifact next to it (see contributing.md)
+  # that produced the artifact next to it (see contributing.md). acceleration lists
+  # runner-enabled paths; max_rss_gb includes everything loaded before the timed work
+  # (for discovery mostly WBM). A new artifact replaces an author_reported cost only
+  # with --replace-author-reported; merging shards/systems with mixed or partial run
+  # labels drops the whole block with a warning.
   Cost:
     type: object
     additionalProperties: false
@@ -93,7 +97,7 @@ definitions:
         uniqueItems: true
         items:
           type: string
-          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels]
+          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding]
       n_shards: &positive_int
         type: integer
         minimum: 1
@@ -455,7 +459,7 @@ definitions:
         $ref: '#/definitions/Reproducibility'
     allOf: *task_status_reason_rule
 
-  Reproducibility: # rerun check of the section's pred_file (see contributing.md)
+  Reproducibility: # rerun check of the section's pred_file (see scripts/evals/reproducibility.py)
     type: object
     additionalProperties: false
     required: [checked, status, tolerance, runs, rel_changes]

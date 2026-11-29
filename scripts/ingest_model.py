@@ -9,20 +9,43 @@ Usage (works from any directory; subprocesses run from the repo root):
     uv run --with-editable . scripts/ingest_model.py <model> --archive  # + uploads
     uv run --with-editable . scripts/ingest_model.py --payloads-only --full-roster
     uv run --with-editable . scripts/ingest_model.py <models...> --payloads-only
+
+Off Linux the shared-runner dry runs need Docker (e.g. colima), see on_linux.
+
+Ingesting a model PR: after review run `<model> --archive` and push the result onto the
+PR as one commit. It validates the submission, runs all evals, archives the prediction
+files to the project's Figshare articles (rewriting the YAML URLs), publishes the
+parity assets to the GitHub release, regenerates every site payload and sets
+`lifecycle: active`. `--archive` needs a Figshare token in `$FIGSHARE_TOKEN` or a
+`figshare_token=` line in site/.env; `--publish-parity` needs `gh` with release write
+access.
+
+Regenerate and commit payloads in any PR that changes their format or the roster:
+- tests/site/test_fig_payloads.py fails on roster drift: `<model> --payloads-only` after
+  adding or updating an active model, `--payloads-only --full-roster` after removing,
+  aborting, deprecating or superseding one.
+- Payloads hash the Python sources that computed them (ignoring comments, docstrings
+  and formatting), so editing such a source also needs `--payloads-only --full-roster`.
+- Parity assets live on the GitHub release: run
+  site/scripts/generate-{energy,kappa}-parity-assets.py, then `--publish-parity`, and
+  commit both manifests.
+- Data-page payloads come from scripts/export_data_fig_payloads.py instead.
 """
 
 import argparse
 import hashlib
 import json
 import os
+import platform
 import shlex
 import shutil
 import subprocess
+import sys
 from collections import Counter
 from collections.abc import Sequence
 from functools import partialmethod
 
-from matbench_discovery import ROOT
+from matbench_discovery import DEFAULT_CACHE_DIR, ROOT
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.data import (
     file_ref_url,
@@ -36,6 +59,41 @@ from matbench_discovery.enums import Model
 from matbench_discovery.hpc import cost_provenance_problems
 from matbench_discovery.phonons.pipeline import KappaSettings
 from matbench_discovery.remote import figshare
+
+LINUX_IMAGE = "python:3.14-trixie"  # has gcc for source builds
+
+
+def on_linux(command: Sequence[str], *, amd64: bool) -> list[str]:
+    """The command as is on Linux, else in LINUX_IMAGE (model stacks ship Linux wheels
+    only) with the checkout, data cache and Hugging Face login at their host paths.
+    Native arch unless amd64 (x86-only project locks; QEMU lacks AVX for x86 jaxlib),
+    always explicit since a tag may hold an image pulled for the other arch.
+    """
+    if sys.platform == "linux":
+        return list(command)
+    hf_home = os.getenv("HF_HOME", os.path.expanduser("~/.cache/huggingface"))
+    volumes = (
+        *(f"{path}:{path}" for path in (ROOT, DEFAULT_CACHE_DIR)),
+        f"{hf_home}:/root/.cache/huggingface",
+        "mbd-linux-cache:/root/.cache",  # uv and pip caches
+    )
+    native = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "amd64"
+    install = 'pip install -q --root-user-action=ignore uv cmake && exec "$@"'
+    return [
+        *(
+            "docker",
+            "run",
+            "--rm",
+            "--init",
+            "--platform",
+            f"linux/{'amd64' if amd64 else native}",
+        ),
+        *(arg for volume in volumes for arg in ("--volume", volume)),
+        *("--workdir", ROOT, "--env", f"MBD_CACHE_DIR={DEFAULT_CACHE_DIR}"),
+        *("--env", "HF_TOKEN", "--env", "HUGGING_FACE_HUB_TOKEN"),  # by name: off argv
+        *(LINUX_IMAGE, "sh", "-c", install, "sh", *command),
+    ]
+
 
 PASS, FAIL, SKIP = "✓", "✗", "○"
 # task_coverage statuses that mean the task has results worth checking artifacts for
@@ -195,6 +253,21 @@ def check_submission(
         return energy_only
 
     calc_spec = CALCULATORS.get(model.name)
+    if calc_spec is not None and calc_spec.project is None and calc_spec.deps:
+        # CPU hosts dry-run CPU builds, so also resolve the YAML's CUDA stack as-is
+        command = [
+            *("uv", "pip", "compile", "-q", "-o", os.devnull, "-", "--python-version"),
+            *("3.14", "--python-platform", "x86_64-manylinux_2_28"),
+            *(f"--find-links={url}" for url in calc_spec.find_links),
+            *(f"--extra-index-url={url}" for url in calc_spec.extra_index_url),
+        ]
+        stack = "\n".join(calc_spec.runner_deps())
+        try:
+            subprocess.run(command, check=True, cwd=ROOT, input=stack, text=True)
+        except (subprocess.CalledProcessError, OSError) as exc:
+            checks.fail(f"model stack doesn't resolve for linux x86_64: {exc}")
+        else:
+            checks.ok("model stack resolves for linux x86_64")
     phonons_available = task_coverage(metadata, "phonons")[0] in COVERED_STATUSES
     for task in ("discovery", "kappa", "diatomics"):
         if energy_only and task != "discovery":
@@ -229,10 +302,10 @@ def check_submission(
             if not os.path.isfile(runner):
                 raise ValueError(f"shared runner not found: {runner}")
             if not (task == "kappa" and calc_spec.requires_checkpoint):
-                command = calc_spec.uv_run_cmd(
-                    runner, "--model", model.name, "--dry-run"
-                )
-                subprocess.run(command, check=True, cwd=ROOT)
+                # the runner relaunches itself in the model's env
+                command = ["uv", "run", runner, "--model", model.name, "--dry-run"]
+                amd64 = calc_spec.project is not None
+                subprocess.run(on_linux(command, amd64=amd64), check=True, cwd=ROOT)
             if task == "discovery":
                 RelaxationSettings.from_model(model.name)
             elif task == "kappa":
@@ -403,7 +476,9 @@ def activate_pending(model: Model) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Validate, evaluate, archive or refresh payloads for model submissions."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument(
         "models",
         nargs="*",

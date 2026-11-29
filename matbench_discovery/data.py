@@ -99,7 +99,8 @@ def task_coverage(metadata: dict[str, Any], task: str) -> tuple[str, str | None]
     """Derive task coverage from metrics, targets, and lifecycle.
 
     Precedence:
-    1. Explicit ``metrics.<task>.status`` (optional exception note)
+    1. Explicit ``metrics.<task>.status`` (optional exception note, e.g.
+       ``metrics.md: {status: pending, reason: ...}``)
     2. Metrics results present → complete
     3. ``lifecycle: aborted`` → not_available
     4. ``targets: E`` for force tasks → not_applicable
