@@ -341,6 +341,13 @@ describe(`assemble_row_data`, () => {
       diatomics: undefined,
       expected_title: `Discovery and Phonons test sets informed this model's development (see model notes)`,
     },
+    {
+      model_key: `race-v2.1-9m-oam-replay`,
+      diatomics: undefined,
+      expected_title:
+        `Discovery, Geometry Optimization, Phonons, Diatomics, and Molecular Dynamics test sets ` +
+        `informed this model's development (see model notes)`,
+    },
   ])(
     `renders name-marker tooltip for $model_key`,
     ({ model_key, diatomics, expected_title }) => {
