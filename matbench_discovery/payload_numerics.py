@@ -8,9 +8,8 @@ from typing import TYPE_CHECKING, Any, Final
 import numpy as np
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     import numpy.typing as npt
+    import pandas as pd
 
 COORD_DECIMALS: Final = 5
 
@@ -85,28 +84,33 @@ def histogram(
     }
 
 
-def sankey_payload_from_flow(flow_data: Mapping[str, Any]) -> dict[str, Any]:
-    """Canonicalize ``pymatviz.sankey.sankey_flow_data`` output (``nodes`` with ids
-    and labels, ``links`` between node ids) for a site payload: unused nodes are
-    dropped, node ids renumbered in order and links sorted.
+def sankey_payload(df: pd.DataFrame, source: str, target: str) -> dict[str, Any]:
+    """Sankey payload of (source, target) value pairs in two DataFrame columns.
+
+    Same flows as ``pymatviz.sankey.sankey_flow_data`` on pymatviz main: rows with
+    NaN in either column drop out, each side gets its own node per distinct value
+    (labeled ``value: count`` over linked rows) and links are sorted.
     """
-    nodes, links = flow_data["nodes"], flow_data["links"]
-    if not nodes or not links:
-        raise ValueError("sankey flow has no nodes or links")
-    label_by_id = {int(node["id"]): str(node["label"]) for node in nodes}
-    used_ids = sorted(
-        {int(link["source"]) for link in links}
-        | {int(link["target"]) for link in links}
+    flows = (
+        df[[source, target]]
+        .dropna()
+        .groupby([source, target], observed=True, sort=False)
+        .size()
+        .sort_values(ascending=False, kind="stable")
     )
-    remap = {old_id: new_id for new_id, old_id in enumerate(used_ids)}
+    if flows.empty:
+        raise ValueError(f"no rows with both {source=} and {target=}")
+    labels: list[str] = []
+    node_ids: list[dict[Any, int]] = [{}, {}]
+    for level, ids in enumerate(node_ids):
+        for val, count in (
+            flows.groupby(level=level, observed=True, sort=False).sum().items()
+        ):
+            ids[val] = len(labels)
+            labels.append(f"{val}: {count:d}")
     rows = sorted(
-        (remap[int(link["source"])], remap[int(link["target"])], link["value"])
-        for link in links
+        (node_ids[0][src_val], node_ids[1][tgt_val], int(count))
+        for (src_val, tgt_val), count in flows.items()
     )
     sources, targets, values = map(list, zip(*rows, strict=True))
-    return {
-        "labels": [label_by_id[node_id] for node_id in used_ids],
-        "source": sources,
-        "target": targets,
-        "value": round_list(values),
-    }
+    return {"labels": labels, "source": sources, "target": targets, "value": values}

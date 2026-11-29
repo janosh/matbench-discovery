@@ -13,7 +13,6 @@ model's match rate, and they score 0 in the AUC (metrics.geo_opt.rmsd_auc).
 # %%
 import numpy as np
 import pandas as pd
-from pymatviz.sankey import sankey_flow_data
 
 from matbench_discovery import ROOT, figs, payload_numerics
 from matbench_discovery.cli import cli_args, is_full_model_run
@@ -94,11 +93,10 @@ for model_key in model_keys:
         df_spg[Key.dft.label].isin(common_dft_spgs)
         & df_spg[model_key].isin(common_model_spgs)
     ].sort_values(by=Key.dft.label)
-    flow_data = sankey_flow_data(df_spg_common.reset_index(), Key.dft.label, model_key)
     spg_sankey_models.append(
         {
             **model_identities[model_key],
-            **payload_numerics.sankey_payload_from_flow(flow_data),
+            **payload_numerics.sankey_payload(df_spg_common, Key.dft.label, model_key),
         }
     )
 
