@@ -60,12 +60,17 @@ def download_file(
         hostname == "huggingface.co" or hostname.endswith(".huggingface.co")
     )
     request_headers = dict(headers or {})
-    if (
-        is_huggingface
-        and not any(key.casefold() == "authorization" for key in request_headers)
-        and (token := os.getenv("HF_TOKEN") or os.getenv("HUGGING_FACE_HUB_TOKEN"))
+    if is_huggingface and not any(
+        key.casefold() == "authorization" for key in request_headers
     ):
-        request_headers["Authorization"] = f"Bearer {token}"
+        # HF_TOKEN, else the token `hf auth login` saved under HF_HOME
+        token = os.getenv("HF_TOKEN") or os.getenv("HUGGING_FACE_HUB_TOKEN")
+        hf_home = os.getenv("HF_HOME", os.path.expanduser("~/.cache/huggingface"))
+        if not token and os.path.isfile(token_path := f"{hf_home}/token"):
+            with open(token_path, encoding="utf-8") as file:
+                token = file.read().strip()
+        if token:
+            request_headers["Authorization"] = f"Bearer {token}"
     file_descriptor, tmp_file_path = tempfile.mkstemp(
         dir=file_dir or ".", prefix=f".{os.path.basename(file_path)}.", suffix=".part"
     )
@@ -115,7 +120,7 @@ def download_file(
         ):
             exc.add_note(
                 "For gated HuggingFace repos, accept the model license and set "
-                "HF_TOKEN in the environment. Check the token's access to this repo."
+                "HF_TOKEN or run `hf auth login`. Check the token's repo access."
             )
         if download_finished:
             exc.add_note(f"Completed download retained at {tmp_file_path!r}")

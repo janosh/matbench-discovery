@@ -23,10 +23,14 @@ def shared_runner_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """Capture shared-runner subprocesses without executing model environments."""
     calls: list[list[str]] = []
 
-    def fake_run(command: list[str], *, check: bool, cwd: str) -> None:
+    def fake_run(
+        command: list[str], *, check: bool, cwd: str, **_kwargs: object
+    ) -> None:
         """Record a successful checked subprocess call run from the repo root."""
         assert check is True
         assert cwd == ingest.ROOT
+        if command[:3] == ["uv", "pip", "compile"]:  # CUDA-stack resolution
+            return
         calls.append(command)
 
     monkeypatch.setattr(ingest.subprocess, "run", fake_run)
@@ -73,6 +77,30 @@ def test_force_model_discovery_pipelines_pass_checklist(
         command[-3:] == ["--model", Model["mace_mpa_0"].name, "--dry-run"]
         for command in shared_runner_calls
     )
+
+
+@pytest.mark.parametrize(
+    ("host_os", "amd64"), [("linux", False), ("darwin", False), ("darwin", True)]
+)
+def test_on_linux(monkeypatch: pytest.MonkeyPatch, host_os: str, amd64: bool) -> None:
+    """Off Linux, commands run unchanged in a Linux container (amd64 on request)."""
+    monkeypatch.setattr(ingest.sys, "platform", host_os)
+    monkeypatch.setattr(ingest.platform, "machine", lambda: "arm64")
+    monkeypatch.setenv("HF_HOME", "/hf")
+    command = ["uv", "run", "models/run_discovery.py", "--dry-run"]
+    wrapped = " ".join(ingest.on_linux(command, amd64=amd64))
+    assert wrapped.endswith(" ".join(command))
+    if host_os == "linux":
+        return
+    cache = ingest.DEFAULT_CACHE_DIR
+    for part in (
+        f"docker run --rm --init --platform linux/{'amd64' if amd64 else 'arm64'}",
+        *(f"--volume {path}:{path}" for path in (ingest.ROOT, cache)),
+        "--volume /hf:/root/.cache/huggingface",
+        f"--workdir {ingest.ROOT}",
+        "--env HF_TOKEN --env HUGGING_FACE_HUB_TOKEN",  # by name: values off argv
+    ):
+        assert part in wrapped
 
 
 def test_archived_discovery_models_skip_shared_runner() -> None:
@@ -155,6 +183,9 @@ def test_shared_runner_problems_fail_checklist(
         if missing_runner:
             expected += " shared runner not found"
         assert expected in failures
+    # the CUDA-stack resolution fails with the same subprocess errors
+    stack_error = "model stack doesn't resolve for linux x86_64"
+    assert (stack_error in failures) is (process_error is not None)
 
 
 def test_energy_only_model_skips_force_tasks() -> None:
