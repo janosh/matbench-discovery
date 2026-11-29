@@ -247,22 +247,28 @@ def test_model_md_path_returns_path_for_dict_md(
 
 
 @pytest.mark.parametrize("harmonic_rerun", [True, False])
-def test_kappa_103_phonon_path_layouts(
+def test_kappa_103_sidecar_path_layouts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, harmonic_rerun: bool
 ) -> None:
-    """The phonon sidecar resolves from kappa_103.harmonic or kappa_103 itself."""
+    """Phonon and force sidecars resolve from kappa_103.harmonic or kappa_103."""
     model = Model["mace_mp_0"]
     sub_dir = "harmonic/" if harmonic_rerun else ""
-    rel_path = f"models/mace/mace-mp-0/{sub_dir}2026-09-05-phonons-kappa-103.json.gz"
-    phonon_ref = {"phonon_file": {"name": rel_path}}
-    kappa_103 = {"harmonic": phonon_ref} if harmonic_rerun else phonon_ref
+    stem = f"models/mace/mace-mp-0/{sub_dir}2026-09-05-phonons-kappa-103"
+    rel_paths = {
+        "phonon_file": f"{stem}-phonons.json.gz",
+        "force_file": f"{stem}-forces.h5",
+    }
+    refs = {key: {"name": rel_path} for key, rel_path in rel_paths.items()}
+    kappa_103 = {"harmonic": refs} if harmonic_rerun else refs
     metrics = {"phonons": {"kappa_103": kappa_103}}
     metadata = {"model_name": "MACE", "model_key": "mace-mp-0", "metrics": metrics}
     patch_model_metadata(monkeypatch, model, metadata)
     monkeypatch.setattr("matbench_discovery.enums.ROOT", str(tmp_path))
-    Path(f"{tmp_path}/{rel_path}").parent.mkdir(parents=True)
-    Path(f"{tmp_path}/{rel_path}").write_bytes(b"phonons")
-    assert model.kappa_103_phonon_path == f"{tmp_path}/{rel_path}"
+    for rel_path in rel_paths.values():
+        Path(f"{tmp_path}/{rel_path}").parent.mkdir(parents=True, exist_ok=True)
+        Path(f"{tmp_path}/{rel_path}").write_bytes(b"sidecar")
+    assert model.kappa_103_phonon_path == f"{tmp_path}/{rel_paths['phonon_file']}"
+    assert model.kappa_103_force_path == f"{tmp_path}/{rel_paths['force_file']}"
 
 
 @pytest.mark.parametrize("data_file", DataFiles)
