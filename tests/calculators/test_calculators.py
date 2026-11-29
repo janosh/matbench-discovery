@@ -1145,3 +1145,95 @@ def test_race_v2_rejects_unsupported_structures(
     atoms.calc = make_race_v2()
     with pytest.raises(ValueError, match=match):
         atoms.get_potential_energy()
+
+
+@pytest.fixture
+def ilmlip_stub(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Stub ilmlip.load_calculator returning EMT tagged with the engine and kernels
+    it would run, like ilmlip's calculators.
+    """
+
+    def load(*_args: object, engine: str, kernels: str = "", **_kwargs: object) -> EMT:
+        calc = EMT()
+        calc.engine, calc.kernels = engine, kernels or "cpu"  # ty: ignore[missing-attribute]
+        return calc
+
+    loader = Mock(side_effect=load)
+    monkeypatch.setitem(sys.modules, "ilmlip", SimpleNamespace(load_calculator=loader))
+    return loader
+
+
+@pytest.mark.parametrize(
+    ("device", "dtype", "engine_kwargs"),
+    [
+        ("cpu", "float32", {"engine": "cpp"}),
+        ("cuda", "float32", {"engine": "jax", "kernels": "fused"}),
+        ("cuda", "float64", {"engine": "jax", "kernels": "fused"}),
+    ],
+)
+def test_ilmlip_engine_and_dtype_routing(
+    ilmlip_stub: Mock, device: str, dtype: str, engine_kwargs: dict[str, str]
+) -> None:
+    """CPU runs the C++ engine, CUDA the JAX engine with fused cuEquivariance
+    kernels (recorded as acceleration), both in the requested dtype.
+    """
+    calc = calculators._ilmlip(device, checkpoint="/ckpt/s.pt", dtype=dtype)  # noqa: SLF001
+    ilmlip_stub.assert_called_once_with(
+        "/ckpt/s.pt", device=device, dtype=dtype, **engine_kwargs
+    )
+    expected = ("cuequivariance",) if device == "cuda" else None
+    assert getattr(calc, calculators.ACCELERATION_ATTR, None) == expected
+
+
+@pytest.mark.parametrize(
+    ("device", "engine", "kernels"),
+    [("cpu", "torch", "cpu"), ("cuda", "jax", "xla"), ("cuda", "torch", "cpu")],
+)
+def test_ilmlip_fallback_at_load_raises(
+    ilmlip_stub: Mock, device: str, engine: str, kernels: str
+) -> None:
+    """A silent fallback to another engine or to XLA kernels at load time raises."""
+    calc = EMT()
+    calc.engine, calc.kernels = engine, kernels  # ty: ignore[missing-attribute]
+    ilmlip_stub.side_effect = lambda *_args, **_kwargs: calc
+    with pytest.raises(RuntimeError, match=f"fell back to the {engine} engine"):
+        calculators._ilmlip(device, checkpoint="/ckpt/s.pt")  # noqa: SLF001
+
+
+def test_ilmlip_guarded_calculate(ilmlip_stub: Mock) -> None:
+    """Calculations match the wrapped model; a cell collapsed below
+    ILMLIP_MIN_VOLUME per atom raises, and fused kernels switching to XLA mid-run
+    (as ilmlip's JaxCalculator does on a compile failure) raise and leave no results.
+    """
+    from ase.build import bulk
+
+    class SwitchingEMT(EMT):
+        switch = False
+
+        def calculate(self, *args: object, **kwargs: object) -> None:
+            super().calculate(*args, **kwargs)  # ty: ignore[invalid-argument-type]
+            if self.switch:
+                self.kernels = "xla"  # ty: ignore[missing-attribute]
+
+    calc = SwitchingEMT()
+    calc.engine, calc.kernels = "jax", "fused"  # ty: ignore[missing-attribute]
+    ilmlip_stub.side_effect = lambda *_args, **_kwargs: calc
+    wrapped = calculators._ilmlip("cuda", checkpoint="/ckpt/s.pt")  # noqa: SLF001
+
+    atoms = bulk("Cu", "fcc", a=3.6)
+    atoms.calc = wrapped
+    assert atoms.get_potential_energy() == pytest.approx(
+        EMT().get_potential_energy(atoms)
+    )
+    collapsed = bulk("Cu", "fcc", a=1.5)  # 0.84 Å^3 per atom
+    collapsed.calc = wrapped
+    with pytest.raises(RuntimeError, match=r"cell collapsed to 0\.844 Å"):
+        collapsed.get_potential_energy()
+
+    calc.switch = True
+    atoms.rattle(seed=0)
+    with pytest.raises(
+        RuntimeError, match=r"fell back to the jax engine \(kernels xla\)"
+    ):
+        atoms.get_potential_energy()
+    assert wrapped.results == {}
