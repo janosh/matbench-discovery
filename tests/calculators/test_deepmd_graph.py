@@ -2,6 +2,7 @@
 
 # ruff: noqa: SLF001
 
+import platform
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -62,7 +63,8 @@ def test_deepmd_graph_export_and_load(
     (command, frozen), kwargs = fake_deepmd.exporter.call_args
     checkpoint = fake_deepmd.checkpoint
     assert command == ["dp", backend, "freeze", "-c", checkpoint, "-o", "{output}"]
-    assert frozen.endswith(f"-{backend[2:]}-NVIDIA-A800-SXM4-2-1-0.pt2")
+    host = f"{sys.platform}-{platform.machine()}"
+    assert frozen.endswith(f"-{backend[2:]}-{host}-NVIDIA-A800-SXM4-2-1-0.pt2")
     assert kwargs["env_overrides"] == {
         "DP_TRITON_INFER": "2",
         "DP_CUDA_INFER": "1",

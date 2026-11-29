@@ -13,16 +13,18 @@ import functools
 import hashlib
 import inspect
 import os
+import platform
 import re
 import shutil
 import socket
 import subprocess
 import sys
 import time
+import tomllib
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
-from importlib.metadata import PackageNotFoundError, requires, version
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -30,7 +32,7 @@ from ase import Atoms
 from ase.calculators.calculator import Calculator, all_changes
 from filelock import FileLock
 
-from matbench_discovery import DEFAULT_CACHE_DIR, file_digest
+from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, file_digest
 
 CHECKPOINT_DIR = f"{DEFAULT_CACHE_DIR}/md-checkpoints"
 # runner --dtype default; factories without a dtype parameter only accept this value
@@ -146,6 +148,18 @@ def _stage_checkpoint(source: str, dest: str) -> None:
         os.replace(tmp_dest, dest)
 
 
+def _native_target(device: str) -> str:
+    """OS, CPU arch and device (CUDA compute capability) keying compiled-model (AOTI)
+    caches, which a Linux container on a Mac or mixed-arch cluster nodes may share.
+    """
+    kind = device.split(":", 1)[0]
+    if kind == "cuda":
+        import torch
+
+        kind += "-sm" + "".join(map(str, torch.cuda.get_device_capability(device)))
+    return f"{sys.platform}-{platform.machine()}-{kind}"
+
+
 def _run_to_atomic_output(
     command: Sequence[str],
     dest: str,
@@ -229,19 +243,44 @@ def _run_to_atomic_output(
 def runner_provided_packages() -> frozenset[str]:
     """Canonical names of packages the shared runner environments already install.
 
-    These are matbench-discovery itself plus its base requirements
-    (a superset of every runner's PEP 723 header). Model YAML pins of these packages
+    These are matbench-discovery plus its unconditional pyproject.toml dependencies,
+    read from this checkout (which the runners install), not from possibly stale
+    installed metadata. Model YAML pins of these packages
     are submission provenance only: the runners need their own (Python 3.14) versions.
     """
     from packaging.requirements import Requirement
     from packaging.utils import canonicalize_name
 
-    names = {"matbench-discovery"}
-    for requirement_str in requires("matbench-discovery") or ():
-        requirement = Requirement(requirement_str)
-        if requirement.marker is None:
-            names.add(canonicalize_name(requirement.name))
-    return frozenset(names)
+    with open(f"{ROOT}/pyproject.toml", mode="rb") as file:
+        dependencies = tomllib.load(file)["project"]["dependencies"]
+    requirements = map(Requirement, dependencies)
+    return frozenset(
+        {"matbench-discovery"}
+        | {canonicalize_name(req.name) for req in requirements if req.marker is None}
+    )
+
+
+def cpu_requirement(dep: str) -> str | None:
+    """CPU build of a requirement: None for CUDA-only wheels (*-cu12, *-cuda12x,
+    *-cuda12-plugin), without CUDA extras (jax[cuda12]) and local versions (+cu126).
+    """
+    from packaging.requirements import Requirement
+    from packaging.specifiers import SpecifierSet
+    from packaging.utils import canonicalize_name
+
+    req = Requirement(dep)
+    if re.search(r"-cu(da)?\d+x?(-plugin|-pjrt)?$", canonicalize_name(req.name)):
+        return None
+    req.extras = {
+        extra
+        for extra in req.extras
+        if not re.match(r"(and-)?cu(da)?\d*$", extra, re.IGNORECASE)
+    }
+    local_cuda = r"\+[\w.]*cu\d+[\w.]*"
+    req.specifier = SpecifierSet(
+        re.sub(local_cuda, "", str(req.specifier), flags=re.IGNORECASE)
+    )
+    return str(req)
 
 
 @dataclass(frozen=True)
@@ -253,26 +292,29 @@ class CalcSpec:
     find_links: tuple[str, ...] = ()  # uv --find-links (e.g. PyG/dgl wheel pages)
     extra_index_url: tuple[str, ...] = ()  # uv --extra-index-url entries
     project: str | None = None
+    uv_config: str | None = None  # uv.toml next to the model YAML (uv --config-file)
     requires_checkpoint: bool = False
     auto_checkpoint: bool = False
     checkpoint_ext: str | None = None
 
-    def runner_deps(self) -> tuple[str, ...]:
+    def runner_deps(self, *, cpu: bool = False) -> tuple[str, ...]:
         """YAML dependencies minus packages the shared runner env already provides.
 
         Runners pin their own Python (>=3.14 per their PEP 723 headers) plus ase,
         numpy, pymatgen, etc. via matbench-discovery, so only model-specific
-        calculator packages (incl. torch) are layered on with uv --with.
+        calculator packages (incl. torch) are layered on with uv --with. cpu=True
+        swaps CUDA builds for CPU ones (see cpu_requirement).
         """
         from packaging.requirements import Requirement
         from packaging.utils import canonicalize_name
 
         provided = runner_provided_packages()
-        return tuple(
+        deps = (
             dep
             for dep in self.deps
             if canonicalize_name(Requirement(dep).name) not in provided
         )
+        return tuple(filter(None, map(cpu_requirement, deps))) if cpu else tuple(deps)
 
     def uv_run_cmd(self, script: str, *args: str) -> list[str]:
         """Uv run command that resolves this model's env and runs the script.
@@ -280,15 +322,19 @@ class CalcSpec:
         With project, that pyproject owns resolution (incl. Python and
         override-dependencies); YAML dependencies stay for display only. Otherwise
         the script's PEP 723 header picks Python and core packages, and runner_deps,
-        find_links and extra indexes add the model's calculator stack.
+        find_links and extra indexes add the model's calculator stack: CPU builds for a
+        --dry-run without an NVIDIA driver (CUDA kernel wheels fail to load there).
         """
         if self.project:
             mode = ["--project", self.project, "--isolated", "python"]
         else:
+            cpu = "--dry-run" in args and shutil.which("nvidia-smi") is None
+            url = functools.partial(re.sub, r"(?<=[+/])cu\d+", "cpu") if cpu else str
             pairs = (
-                *(("--with", dep) for dep in self.runner_deps()),
-                *(("--find-links", url) for url in self.find_links),
-                *(("--extra-index-url", url) for url in self.extra_index_url),
+                *(("--with", dep) for dep in self.runner_deps(cpu=cpu)),
+                *(("--find-links", url(link)) for link in self.find_links),
+                *(("--extra-index-url", url(index)) for index in self.extra_index_url),
+                *((("--config-file", self.uv_config),) if self.uv_config else ()),
             )
             mode = ["--no-project", *(tok for pair in pairs for tok in pair)]
         return ["uv", "run", *mode, script, *args]
@@ -312,13 +358,16 @@ def _runtime_calc_spec(
         """Build the CalcSpec from the model YAML's environment block."""
         from matbench_discovery.enums import Model
 
-        environment = Model[model_key].metadata["environment"]
+        model = Model[model_key]
+        environment = model.metadata["environment"]
+        uv_config = f"{os.path.dirname(model.yaml_path)}/uv.toml"
         return CalcSpec(
             make_calc,
             deps=tuple(environment["dependencies"]),
             find_links=tuple(environment.get("find_links", ())),
             extra_index_url=tuple(environment.get("extra_index_urls", ())),
             project=environment.get("project"),
+            uv_config=uv_config if os.path.isfile(uv_config) else None,
             requires_checkpoint=requires_checkpoint,
             auto_checkpoint=auto_checkpoint,
             checkpoint_ext=checkpoint_ext,
@@ -487,9 +536,9 @@ def _mace_soyo(head: str) -> Callable[..., Calculator]:
                     silicon = bulk("Si", "diamond", a=5.43, cubic=True)
                     write(f"{example}.tmp", silicon, format="extxyz")
                     os.replace(f"{example}.tmp", example)
-            arch = "".join(map(str, torch.cuda.get_device_capability(device)))
             digest, _state = _stable_file_sha256(checkpoint)
-            package = f"{CHECKPOINT_DIR}/mace-soyo-{digest[:16]}-sm{arch}-fp32.pt2"
+            target = _native_target(device)
+            package = f"{CHECKPOINT_DIR}/mace-soyo-{digest[:16]}-{target}-fp32.pt2"
             _run_to_atomic_output(
                 [
                     *(sys.executable, "-m", "mace_soyo.export.AOTI_export"),
@@ -697,19 +746,21 @@ def _deepmd_archive(device: str, checkpoint: str) -> Calculator:  # noqa: ARG001
     return DP(checkpoint)
 
 
-def _deepmd_freeze(device: str, checkpoint: str) -> Calculator:  # noqa: ARG001
+def _deepmd_freeze(device: str, checkpoint: str) -> Calculator:
     """Freeze a DeePMD training checkpoint (state dict) and load the frozen model."""
     from deepmd.calculator import DP
 
     if checkpoint.endswith(".pt2"):
         return DP(checkpoint)
     # deepmd 3.2's pt backend freezes to a torch-export .pt2 (not TorchScript .pth)
-    frozen = f"{os.path.splitext(checkpoint)[0]}-frozen.pt2"
+    # holding AOTInductor code for the device DeePMD picks from $DEVICE
+    frozen = f"{os.path.splitext(checkpoint)[0]}-frozen-{_native_target(device)}.pt2"
     _run_to_atomic_output(
         ["dp", "--pt", "freeze", "-c", checkpoint, "-o", "{output}"],
         frozen,
         source_paths=(checkpoint,),
         tool_packages=("deepmd-kit", "torch"),
+        env_overrides={"DEVICE": device},
     )
     return DP(frozen)
 
@@ -754,7 +805,8 @@ def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calcul
         gpu = re.sub(r"[^\w.-]+", "-", gpu).strip("-")
         digest, _state = _stable_file_sha256(checkpoint)
         frozen = (
-            f"{CHECKPOINT_DIR}/dpa4-{digest[:16]}-{backend[2:]}-{gpu}-"
+            f"{CHECKPOINT_DIR}/dpa4-{digest[:16]}-{backend[2:]}-{sys.platform}-"
+            f"{platform.machine()}-{gpu}-"
             f"{'-'.join(kernel_env.values())}.pt2"
         )
         _run_to_atomic_output(
@@ -791,10 +843,8 @@ def _tace(model_key: str, *, accelerate: bool = True) -> Callable[..., Calculato
         # or toolchain changes. The exported graph is compute-capability specific.
         compiled = checkpoint
         if not checkpoint.endswith(".pt2"):
-            import torch
-
-            arch = "".join(map(str, torch.cuda.get_device_capability(device)))
-            compiled = f"{CHECKPOINT_DIR}/{model_key}-cuda-sm{arch}-oeq-aoti.pt2"
+            target = _native_target(device)
+            compiled = f"{CHECKPOINT_DIR}/{model_key}-{target}-oeq-aoti.pt2"
             _run_to_atomic_output(
                 [
                     sys.executable,
@@ -872,13 +922,7 @@ def _nequip(
         # Python 3.14 annotations (torch<2.10 AOTI lacked the aten._linalg_det c-shim,
         # miscompiling atomic_energy on the OAM models). Cache + lock: builds once per
         # GPU arch, since the exported kernels are compute-capability specific.
-        import torch
-
-        device_tag = torch.device(device).type
-        if device_tag == "cuda":
-            arch = "".join(map(str, torch.cuda.get_device_capability(device)))
-            device_tag = f"cuda-sm{arch}"
-        compiled = f"{CHECKPOINT_DIR}/{model_key}-{device_tag}.nequip.pt2"
+        compiled = f"{CHECKPOINT_DIR}/{model_key}-{_native_target(device)}.nequip.pt2"
         _run_to_atomic_output(
             [
                 "nequip-compile",

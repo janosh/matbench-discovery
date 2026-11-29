@@ -1,8 +1,10 @@
 """Tests for calculator registry and checkpoint management."""
 
 import hashlib
+import importlib.metadata
 import inspect
 import os
+import platform
 import subprocess
 import sys
 import tomllib
@@ -24,6 +26,9 @@ from matbench_discovery import ROOT, calculators, hpc
 from matbench_discovery.calculators import CALCULATORS, load_calculator
 from matbench_discovery.enums import Model
 from tests.utils import patch_model_metadata
+
+# OS and CPU arch prefix of compiled-artifact cache names (see _native_target)
+HOST = f"{sys.platform}-{platform.machine()}"
 
 
 def test_load_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -171,9 +176,49 @@ def test_uv_command_layers_model_packages_on_runner_env(
         *("--extra-index-url", "https://example.org/simple"),
         *("models/run_md.py", "--model", "mace_mp_0"),
     ]
+    # a uv.toml next to a family's YAMLs (Orb: dm-tree's CMake policy) is passed along
+    orb_cmd = CALCULATORS["orb_v3"].uv_run_cmd("models/run_md.py")
+    assert orb_cmd[orb_cmd.index("--config-file") + 1] == f"{ROOT}/models/orb/uv.toml"
+    # stale installed metadata (e.g. an old editable install) must not change the set
+    stale = SimpleNamespace(requires=["numpy>=2"])
+    monkeypatch.setattr(importlib.metadata, "distribution", lambda _name: stale)
+    calculators.runner_provided_packages.cache_clear()
     provided = calculators.runner_provided_packages()
     assert {"ase", "numpy", "pymatgen", "phonopy", "matbench-discovery"} <= provided
     assert "torch" not in provided
+
+
+@pytest.mark.parametrize(
+    ("dep", "cpu_dep"),
+    [
+        ("torch==2.10.0+cu126", "torch==2.10.0"),  # PyPI build of the same release
+        ("Torch==2.10.0+CU126", "Torch==2.10.0"),  # local labels are case-insensitive
+        ("torch-scatter==2.1.2+pt210cu128", "torch-scatter==2.1.2"),  # PyG labels
+        ("jax[cuda12]==0.12.0.1", "jax==0.12.0.1"),
+        ("tensorflow[and-cuda]<2.17", "tensorflow<2.17"),
+        ("cuequivariance_ops_jax_cu12==0.13.0", None),  # dlopens libcuda at import
+        ("cupy-cuda12x", None),
+        ("jax-cuda12-plugin", None),
+        ('cupy; platform_system == "Linux"', 'cupy; platform_system == "Linux"'),
+    ],
+)
+def test_cpu_requirement(dep: str, cpu_dep: str | None) -> None:
+    """CPU builds drop CUDA kernel wheels, CUDA extras and CUDA local versions."""
+    assert calculators.cpu_requirement(dep) == cpu_dep
+
+
+def test_cpu_dry_run_wheel_urls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CPU dry runs point CUDA wheel pages and indexes at their CPU variants."""
+    monkeypatch.setattr(calculators.shutil, "which", lambda _name: None)
+    pyg = "https://data.pyg.org/whl/torch-2.10.0+{}.html"
+    dgl, torch = "https://data.dgl.ai/{}/repo.html", "https://download.pytorch.org/{}"
+    links, index = (pyg.format("cu126"), dgl.format("cu121")), (torch.format("cu132"),)
+    spec = calculators.CalcSpec(EMT, find_links=links, extra_index_url=index)
+    assert spec.uv_run_cmd("x.py", "--dry-run")[3:9] == [
+        *("--find-links", pyg.format("cpu"), "--find-links", dgl.format("cpu")),
+        *("--extra-index-url", torch.format("cpu")),
+    ]
+    assert spec.uv_run_cmd("x.py")[4] == links[0]  # full runs keep the YAML URLs
 
 
 def test_project_backed_yaml_deps_match_install_project() -> None:
@@ -189,6 +234,9 @@ def test_project_backed_yaml_deps_match_install_project() -> None:
             *pyproject.get("project", {}).get("dependencies", []),
             *pyproject.get("tool", {}).get("uv", {}).get("override-dependencies", []),
         }
+        # ingest emulates linux/amd64 for every project env (scripts/ingest_model.py)
+        x86_only = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+        assert pyproject["tool"]["uv"]["environments"] == x86_only, model_key
         missing = [dep for dep in calc_spec.deps if dep not in project_deps]
         assert not missing, (
             f"{model_key}: YAML environment.dependencies {missing} are not in "
@@ -374,7 +422,7 @@ def test_tace_factory_acceleration_paths(
         "torch_aot_inductor",
     )
 
-    compiled = f"{tmp_path}/tace_oam_l-cuda-sm89-oeq-aoti.pt2"
+    compiled = f"{tmp_path}/tace_oam_l-{HOST}-cuda-sm89-oeq-aoti.pt2"
     command, dest, env_overrides = export_calls[0]
     assert command[:3] == [sys.executable, "-m", "tace.scripts.export_eval"]
     assert command[-4:] == ["--backend", "aoti", "--device", "cuda"]
@@ -506,23 +554,36 @@ def test_nequip_factory_load_path(
     (command, output_path), compile_kwargs = compile_stub.call_args
     assert command[command.index("--mode") + 1] == "aotinductor"
     # AOTI kernels are arch- and torch-specific, so both key the cached package
-    assert output_path.endswith(f"{model_key}-cuda-sm90.nequip.pt2")
+    assert output_path.endswith(f"{model_key}-{HOST}-cuda-sm90.nequip.pt2")
     assert compile_kwargs["tool_packages"] == ("nequip", "torch")
     compiled_loader.assert_called_once_with(compile_path=output_path, device="cuda")
     assert getattr(calc, calculators.ACCELERATION_ATTR) == ("torch_aot_inductor",)
 
 
-def test_dpa_4_0_1_loads_eager_checkpoint(monkeypatch: pytest.MonkeyPatch) -> None:
-    """DPA-4.0.1 loads its .pt eagerly (the frozen .pt2 breaks on isolated dimers)."""
+@pytest.mark.parametrize("model_key", ["dpa_4_0_1_pro_mptrj", "dpa_4_0_pro_mptrj"])
+def test_dpa_4_0_checkpoint_loading(
+    monkeypatch: pytest.MonkeyPatch, model_key: str
+) -> None:
+    """DPA-4.0.1 loads its .pt eagerly (the frozen .pt2 breaks on isolated dimers);
+    DPA-4.0 freezes it on that device to a .pt2 cached per OS, arch and device.
+    """
     deepmd_calculator = ModuleType("deepmd.calculator")
     deepmd_calculator.DP = Mock(return_value=EMT())  # ty: ignore[missing-attribute]
     monkeypatch.setitem(sys.modules, "deepmd", ModuleType("deepmd"))
     monkeypatch.setitem(sys.modules, "deepmd.calculator", deepmd_calculator)
+    freeze = Mock()
+    monkeypatch.setattr(calculators, "_run_to_atomic_output", freeze)
 
-    spec = CALCULATORS["dpa_4_0_1_pro_mptrj"]
-    assert spec.make_calc is calculators._deepmd  # noqa: SLF001
-    assert isinstance(spec.make_calc("cuda", checkpoint="/ckpt/dpa.pt"), EMT)
-    deepmd_calculator.DP.assert_called_once_with("/ckpt/dpa.pt")  # no freeze, no .pt2
+    spec = CALCULATORS[model_key]
+    assert isinstance(spec.make_calc("cpu", checkpoint="/ckpt/dpa.pt"), EMT)
+    if model_key == "dpa_4_0_1_pro_mptrj":
+        freeze.assert_not_called()
+        deepmd_calculator.DP.assert_called_once_with("/ckpt/dpa.pt")
+        return
+    frozen = f"/ckpt/dpa-frozen-{HOST}-cpu.pt2"
+    assert freeze.call_args.args[1] == frozen
+    assert freeze.call_args.kwargs["env_overrides"] == {"DEVICE": "cpu"}
+    deepmd_calculator.DP.assert_called_once_with(frozen)
 
 
 def test_atomic_command_output_recovers_after_timeout(
@@ -717,7 +778,7 @@ def test_mace_soyo_exports_per_gpu_arch(
         command, package = exporter.call_args.args
         assert package == kwargs["package_path"]
         digest = hashlib.sha256(b"weights").hexdigest()[:16]
-        assert package.endswith(f"-{digest}-sm90-fp32.pt2")
+        assert package.endswith(f"-{digest}-{HOST}-cuda-sm90-fp32.pt2")
         assert command[command.index("--ckpt-path") + 1] == path
         assert os.path.isfile(command[command.index("--structure-file") + 1])
     with pytest.raises(ValueError, match="requires CUDA"):

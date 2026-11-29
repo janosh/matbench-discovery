@@ -6,6 +6,7 @@ import copy
 import json
 import os
 import shlex
+import shutil
 from functools import partial
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
@@ -427,6 +428,7 @@ def test_list_models_matches_calculator_registry(
     )
 
 
+@pytest.mark.parametrize("cuda_host", [True, False])
 @pytest.mark.parametrize("print_cmd", [True, False])
 @pytest.mark.parametrize(
     ("model_key", "extra_args"),
@@ -441,9 +443,11 @@ def test_dependency_isolated_command(
     model_key: str,
     extra_args: list[str],
     print_cmd: bool,
+    cuda_host: bool,
 ) -> None:
     """--print-cmd prints the isolated uv command; without it the runner relaunches
-    into that command once, marked so the relaunched process runs.
+    into that command once, marked so the relaunched process runs. Dry runs on hosts
+    without an NVIDIA driver install the CPU builds of the model stack.
     """
     relaunches: list[tuple[list[str], str | None]] = []
 
@@ -452,6 +456,8 @@ def test_dependency_isolated_command(
         raise SystemExit(0)
 
     monkeypatch.setattr(os, "execvpe", fake_execvpe)
+    nvidia_smi = "/usr/bin/nvidia-smi" if cuda_host else None
+    monkeypatch.setattr(shutil, "which", lambda _name: nvidia_smi)
     monkeypatch.delenv(ISOLATED_ENV_VAR)  # a user's shell, not a relaunched runner
     cli_args = ["--model", model_key, "--dry-run", *extra_args]
     if print_cmd:
@@ -465,8 +471,12 @@ def test_dependency_isolated_command(
         command = shlex.join(args)
         assert marker == "1"
     assert "uv run --no-project" in command
-    runner_deps = CALCULATORS[model_key].runner_deps()
-    assert all(dependency in command for dependency in runner_deps)
+    runner_deps = CALCULATORS[model_key].runner_deps(cpu=not cuda_host)
+    assert all(f"--with {shlex.quote(dep)}" in command for dep in runner_deps)
+    # MACE-MP-0's fused-kernel wheel dlopens libcuda, so CPU hosts must not get it
+    assert ("cuequivariance-ops-torch-cu12" in command) == (
+        cuda_host and model_key == "mace_mp_0"
+    )
     assert f"models/run_discovery.py --model {model_key}" in command
     assert all(arg in command for arg in extra_args)
     assert "--dry-run" in command
