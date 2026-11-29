@@ -16,7 +16,9 @@ doi:
 paper:
 docs: https://github.com/myung-group/BAM_V2/tree/main
 pr_url: https://github.com/janosh/matbench-discovery/pull/421
-checkpoint_url: https://github.com/myung-group/BAM_V2/releases/download/race-v2.1/race-v2.1-9m-oam-replay.pkl
+# weights-only file: config + EMA parameters (arrays bit-identical) of the 859 MB training checkpoint
+# race-v2.1-9m-oam-replay.pkl that the runs loaded
+checkpoint_url: https://github.com/myung-group/BAM_V2/releases/download/race-v2.1/race-v2.1-9m-oam-replay-weights.pkl
 license:
   code: MIT
   code_url: https://github.com/myung-group/BAM_V2/blob/main/LICENSE
@@ -45,7 +47,7 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 fine_tune: true
-test_set_informed: [diatomics]
+test_set_informed: [discovery, geo_opt, phonons, diatomics, md]
 model_params: 9017332
 hyperparams:
   evaluation:
@@ -71,31 +73,41 @@ notes:
   description: |
     RACE v2.1 is a layer-wise equivariant cluster expansion (5 layers, lmax 3, 128 channels, cutoff 7 Å, 9.0M
     parameters) with a bilinear layer update, a 64-channel edge tensor-product bottleneck and a C4 cutoff envelope.
-    Forces and stress are derivatives of the energy. Inference runs in float64 with the JAX training code (race_v2)
-    and a parameter-free core exclusion: below the shortest distance of an element
-    pair in the training data the learned edges are switched off and replaced by ZBL.
+    Forces and stress are derivatives of the energy. Inference runs in float64 with the JAX training code (race_v2),
+    optionally with a parameter-free core exclusion: below the shortest distance of an element pair in the training
+    data the learned edges are switched off and replaced by ZBL.
   training: |
     OMat24 pretraining from scratch (2 data epochs), fine-tuning on MPtrj ×8 + sAlex ×1 (6.2 data epochs), then a
     replay stage of about 1 data epoch on the fine-tuning stream plus 20 % of OMat24 (forces and stress only).
-    The submitted checkpoint is the last epoch of this schedule; no checkpoint selection on benchmark scores.
+    The submitted checkpoint is the last epoch of this schedule; no epoch was selected on benchmark scores.
   disclosure: |
-    diatomics: the parameter-free core exclusion (learned edges replaced by ZBL below the shortest distance of an
-    element pair in the training data) was added after the diatomic curves of the earlier RACE v2.0 model diverged at
-    short range for noble-gas dimers; its distances come from the training data only (MPtrj, sAlex, OMat24:
+    RACE-V2.1-Replay (same architecture and base schedule plus a replay stage whose settings were fixed before its
+    results) was submitted instead of RACE-V2.1 because it scored better, after both had been evaluated on the full
+    benchmark.
+
+    Diatomics: the core exclusion was added after the diatomic curves of the earlier RACE v2.0 model diverged at short
+    range for noble-gas dimers; its distances come from the training data only (MPtrj, sAlex, OMat24:
     race_v2/resources/mindist_train_mptrj_salex_omat24.json in BAM_V2), not from the diatomics test set.
   benchmark_runs: |
-    The registered calculator is the JAX model on race_v2.inference.relax_batched.RaceEvaluator (float64, core
-    exclusion on), the evaluator of the discovery, geometry-optimization and κ runs below.
+    Every run uses the JAX model on race_v2.inference.relax_batched.RaceEvaluator in float64. Core exclusion was on
+    for κ (the registered calculator always switches it on), MD and diatomics, and off for discovery and geometry
+    optimization. No atom pair of the WBM initial or model-relaxed structures or the PhononDB structures lies within
+    its range (smallest d - r_in: 0.36, 0.41 and 0.96 Å), so those geometries give identical energies and forces
+    either way.
+
     Molecular dynamics and diatomic curves (2026-11-22): the benchmark's own code (matbench_discovery.md.run_md_benchmark,
     predict_curves / write_results of models/run_diatomics.py, commit 6d587c1) called from the authors' script
-    scripts/eval/mbd/md_diatomics.py with the authors' own ASE calculator around the JAX model (graphs padded to the
-    structure plus 6 %: cost label tight_padding) on NVIDIA GH200; not through the registered calculator or the
-    models/run_*.py entry points. The registered calculator's RACE_V2_PAD=tight mode was added later to match that padding.
-    Discovery and geometry optimization (2026-11-22): relaxed with the same evaluator and a batched FIRE +
-    FrechetCellFilter of the authors (same settings as the shared runner: fmax 0.05 eV/Å, at most 500 steps, float64),
-    then converted to the canonical artifacts with matbench_discovery.discovery.write_discovery_artifacts.
+    scripts/eval/mbd/md_diatomics.py with its ASE calculator around the evaluator (graphs padded to the structure plus
+    6 %: cost label tight_padding) on NVIDIA GH200, not through the registered calculator or models/run_*.py; the
+    registered calculator's RACE_V2_PAD=tight mode matches that padding. Per-system MD results were combined with
+    matbench-discovery's scripts/evals/md.py on 2026-11-25.
+
+    Discovery and geometry optimization (2026-11-22): relaxed with a batched FIRE + FrechetCellFilter of the authors
+    (fmax 0.05 eV/Å, at most 500 steps: the shared runner's settings), converted with
+    matbench_discovery.discovery.write_discovery_artifacts.
+
     Thermal conductivity (2026-11-26/27): the shared runner models/run_kappa.py (8 shards, merged with --merge-shards)
-    with the registered calculator (fused cuEquivariance kernel, float64) on NVIDIA A100-SXM4-80GB.
+    with the registered calculator (fused cuEquivariance kernel) on NVIDIA A100-SXM4-80GB.
 metrics:
   discovery:
     pred_file:
