@@ -331,6 +331,12 @@
         "sha256": "7f2641030d2559e15514a9c51ca9f7f8499a07407918148df51bf370acb7d7c5"
       }
     },
+    "race-v2.1-9m-oam-replay": {
+      "parity": {
+        "asset": "energy-parity-wbm-v1-model-race-v2.1-9m-oam-replay-e6a4efdbf4b04b01.json.gz",
+        "sha256": "b3bc5605fc054a0e8a2e4ec34a20b7da6d7e7ca8a977d0bcd94b5c1551299f68"
+      }
+    },
     "sevennet-l3i5": {
       "parity": {
         "asset": "energy-parity-wbm-v1-model-sevennet-l3i5-82c5a5ce673ee810.json.gz",

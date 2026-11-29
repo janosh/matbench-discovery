@@ -107,11 +107,13 @@ HF_BEARER = {"Authorization": "Bearer hf_test"}
 
 
 @pytest.mark.parametrize(
-    ("url", "token_env", "headers", "status_code", "expected_headers", "hf_note"),
+    ("url", "auth_source", "headers", "status_code", "expected_headers", "hf_note"),
     [
         # token from either env var, sent to huggingface.co and its subdomains
         (HF_URL, "HF_TOKEN", None, 401, HF_BEARER, True),
         (HF_URL, "HUGGING_FACE_HUB_TOKEN", None, 404, HF_BEARER, False),
+        # else the token `hf auth login` saved under HF_HOME
+        (HF_URL, "HF_HOME", None, 200, HF_BEARER, False),
         ("https://cdn-lfs.huggingface.co/f", "HF_TOKEN", None, 200, HF_BEARER, False),
         # gated-repo note on 401/403 from HF hosts even without a token
         (HF_URL, None, None, 403, None, True),
@@ -132,7 +134,7 @@ def test_download_file_huggingface_auth(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     url: str,
-    token_env: str | None,
+    auth_source: str | None,
     headers: dict[str, str] | None,
     status_code: int,
     expected_headers: dict[str, str] | None,
@@ -142,8 +144,11 @@ def test_download_file_huggingface_auth(
     dest_path = tmp_path / "file.csv.gz"
     monkeypatch.delenv("HF_TOKEN", raising=False)
     monkeypatch.delenv("HUGGING_FACE_HUB_TOKEN", raising=False)
-    if token_env:
-        monkeypatch.setenv(token_env, "hf_test")
+    monkeypatch.setenv("HF_HOME", str(tmp_path))  # never the developer's login
+    if auth_source == "HF_HOME":
+        (tmp_path / "token").write_text("hf_test\n")
+    elif auth_source:
+        monkeypatch.setenv(auth_source, "hf_test")
 
     with (
         patch(

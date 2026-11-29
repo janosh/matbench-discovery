@@ -5,6 +5,8 @@ from __future__ import annotations
 import copy
 import json
 import os
+import shlex
+import shutil
 from functools import partial
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
@@ -44,6 +46,7 @@ from matbench_discovery.hpc import (
     partition_material_ids,
     slurm_shard_selection,
 )
+from matbench_discovery.runner_cli import ISOLATED_ENV_VAR
 from tests.utils import patch_model_metadata
 
 if TYPE_CHECKING:
@@ -425,6 +428,8 @@ def test_list_models_matches_calculator_registry(
     )
 
 
+@pytest.mark.parametrize("cuda_host", [True, False])
+@pytest.mark.parametrize("print_cmd", [True, False])
 @pytest.mark.parametrize(
     ("model_key", "extra_args"),
     [
@@ -432,16 +437,46 @@ def test_list_models_matches_calculator_registry(
         ("emt", []),
     ],
 )
-def test_dependency_isolated_print_cmd(
-    capsys: pytest.CaptureFixture[str], model_key: str, extra_args: list[str]
+def test_dependency_isolated_command(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    model_key: str,
+    extra_args: list[str],
+    print_cmd: bool,
+    cuda_host: bool,
 ) -> None:
-    """Print commands include model dependencies and forwarded run options."""
-    cli_args = ["--model", model_key, "--print-cmd", "--dry-run", *extra_args]
-    assert discovery_runner.main(cli_args) == 0
-    command = capsys.readouterr().out
+    """--print-cmd prints the isolated uv command; without it the runner relaunches
+    into that command once, marked so the relaunched process runs. Dry runs on hosts
+    without an NVIDIA driver install the CPU builds of the model stack.
+    """
+    relaunches: list[tuple[list[str], str | None]] = []
+
+    def fake_execvpe(_file: str, args: list[str], env: dict[str, str]) -> None:
+        relaunches.append((args, env.get(ISOLATED_ENV_VAR)))
+        raise SystemExit(0)
+
+    monkeypatch.setattr(os, "execvpe", fake_execvpe)
+    nvidia_smi = "/usr/bin/nvidia-smi" if cuda_host else None
+    monkeypatch.setattr(shutil, "which", lambda _name: nvidia_smi)
+    monkeypatch.delenv(ISOLATED_ENV_VAR)  # a user's shell, not a relaunched runner
+    cli_args = ["--model", model_key, "--dry-run", *extra_args]
+    if print_cmd:
+        assert discovery_runner.main([*cli_args, "--print-cmd"]) == 0
+        command = capsys.readouterr().out
+        assert relaunches == []
+    else:
+        with pytest.raises(SystemExit):
+            discovery_runner.main(cli_args)
+        [(args, marker)] = relaunches
+        command = shlex.join(args)
+        assert marker == "1"
     assert "uv run --no-project" in command
-    runner_deps = CALCULATORS[model_key].runner_deps()
-    assert all(dependency in command for dependency in runner_deps)
+    runner_deps = CALCULATORS[model_key].runner_deps(cpu=not cuda_host)
+    assert all(f"--with {shlex.quote(dep)}" in command for dep in runner_deps)
+    # MACE-MP-0's fused-kernel wheel dlopens libcuda, so CPU hosts must not get it
+    assert ("cuequivariance-ops-torch-cu12" in command) == (
+        cuda_host and model_key == "mace_mp_0"
+    )
     assert f"models/run_discovery.py --model {model_key}" in command
     assert all(arg in command for arg in extra_args)
     assert "--dry-run" in command

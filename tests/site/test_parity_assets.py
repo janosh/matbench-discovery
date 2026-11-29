@@ -268,44 +268,6 @@ def test_deploy_fetches_and_prunes_exact_parity_assets() -> None:
     assert "gh release delete-asset v1.0.0" in cleanup
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="runs the Ubuntu setup shell")
-@pytest.mark.parametrize(
-    ("api_docs", "docs_exit", "install_exit"),
-    [(False, 0, 0), (True, 0, 0), (True, 7, 0), (True, 0, 9)],
-)
-def test_site_setup_overlaps_docs_and_propagates_failures(
-    tmp_path: Path, api_docs: bool, docs_exit: int, install_exit: int
-) -> None:
-    """Site setup overlaps independent work and fails if either process fails."""
-    with open(
-        f"{ROOT}/.github/actions/setup-site/action.yml", encoding="utf-8"
-    ) as file:
-        action = yaml.safe_load(file)
-    install = next(
-        step["run"]
-        for step in action["runs"]["steps"]
-        if step.get("name") == "Install site dependencies"
-    )
-    # Waiting for pnpm catches accidental serialization; the outer timeout bounds it.
-    commands = (
-        "uv() { while [[ ! -f installed ]]; do sleep 0.01; done; "
-        f"touch docs; return {docs_exit}; }}\n"
-        f"pnpm() {{ touch installed; return {install_exit}; }}\n"
-    )
-    result = subprocess.run(
-        ["/bin/bash", "-e", "-o", "pipefail", "-c", commands + install],
-        cwd=tmp_path,
-        env=os.environ | {"BUILD_API_DOCS": str(api_docs).lower()},
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=5,
-    )
-    assert result.returncode == (install_exit or docs_exit), result.stderr
-    assert (tmp_path / "installed").is_file()
-    assert (tmp_path / "docs").is_file() == api_docs
-
-
 @pytest.mark.skipif(
     sys.platform == "win32",
     reason="runs the Ubuntu cleanup step under /bin/bash with a fake gh",

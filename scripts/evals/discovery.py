@@ -4,7 +4,7 @@ The v1 paper's metric-table PDFs are frozen publication artifacts and intentiona
 do not track the evolving online leaderboard.
 """
 
-from matbench_discovery.cli import cli_args, complete_models
+from matbench_discovery.cli import cli_args, complete_models, is_full_model_run
 from matbench_discovery.discovery import write_discovery_metrics
 from matbench_discovery.enums import Model
 from scripts.evals import evaluate_models
@@ -13,9 +13,17 @@ from scripts.evals import evaluate_models
 def main() -> int:
     """Evaluate complete discovery models and fail if any evaluation fails."""
     models = complete_models()
+    inactive = []  # predictions but not active: a named model must not pass unscored
     for model in cli_args.models:
         if model not in models:
-            print(f"\nSkipping {model.label}: incomplete discovery metrics")
+            has_preds = (model.metrics.get("discovery") or {}).get("pred_file")
+            reason = f"lifecycle {model.metadata['lifecycle']}" if has_preds else ""
+            print(
+                f"\nSkipping {model.label}: {reason or 'incomplete discovery metrics'}"
+            )
+            inactive += [model] if has_preds else []
+    if inactive and not is_full_model_run():
+        return 1
     if not models:  # nothing selected has predictions, which is not an error
         return 0
 

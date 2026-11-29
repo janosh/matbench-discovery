@@ -4,11 +4,28 @@ from __future__ import annotations
 
 import glob
 import os
+import shlex
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Mapping, Sequence
+
+
+# set in the relaunched process so it runs instead of relaunching again
+ISOLATED_ENV_VAR = "MBD_ISOLATED_RUNNER"
+
+
+def run_isolated(command: Sequence[str], *, print_only: bool) -> int | None:
+    """Print the model's dependency-isolated uv command (--print-cmd) or replace this
+    process with it, unless this process already is that command (returns None).
+    """
+    if print_only:
+        print(shlex.join(command))
+        return 0
+    if os.environ.get(ISOLATED_ENV_VAR) != "1":
+        os.execvpe(command[0], list(command), {**os.environ, ISOLATED_ENV_VAR: "1"})  # noqa: S606
+    return None
 
 
 def add_common_runner_args(
@@ -24,7 +41,7 @@ def add_common_runner_args(
     parser.add_argument(
         "--print-cmd",
         action="store_true",
-        help="Print the dependency-isolated uv command and exit",
+        help="Print the dependency-isolated uv command and exit instead of running it",
     )
     parser.add_argument("--dry-run", action="store_true", help=dry_run_help)
     parser.add_argument("--out-dir", help=out_dir_help)

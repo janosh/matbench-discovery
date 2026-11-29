@@ -391,7 +391,6 @@ describe(`bind_comparison_url`, () => {
     [`/data/sets`, false],
     [`/data/wbm`, false],
     [`/data/tmi`, false],
-    [`/api`, false],
     [`/contribute`, false],
     [`/changelog`, false],
     [`/benchmarks`, false],

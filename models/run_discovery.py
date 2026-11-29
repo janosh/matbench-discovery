@@ -2,9 +2,10 @@
 
 Examples:
     uv run models/run_discovery.py --list-models
-    uv run models/run_discovery.py --print-cmd --model mace_mp_0 --dry-run
-    uv run --with mace-torch models/run_discovery.py --model mace_mp_0
+    uv run models/run_discovery.py --model mace_mp_0 --dry-run
+    uv run models/run_discovery.py --model mace_mp_0
     uv run models/run_discovery.py --model mace_mp_0 --merge-shards --write-yaml
+    uv run models/run_discovery.py --model mace_mp_0 --print-cmd  # for job scripts
 """
 
 # /// script
@@ -27,7 +28,6 @@ from __future__ import annotations
 import argparse
 import glob
 import os
-import shlex
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -69,6 +69,7 @@ from matbench_discovery.runner_cli import (
     add_shard_args,
     dependency_run_args,
     resolve_sharded_prefix,
+    run_isolated,
     validate_sharded_write_args,
 )
 
@@ -229,12 +230,11 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         return 0
     validate_sharded_write_args(parser, args)
 
-    if args.print_cmd:
-        command = CALCULATORS[model_key].uv_run_cmd(
-            "models/run_discovery.py", *_print_cmd_args(args, model_key)
-        )
-        print(shlex.join(command))
-        return 0
+    command = CALCULATORS[model_key].uv_run_cmd(
+        "models/run_discovery.py", *_print_cmd_args(args, model_key)
+    )
+    if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
+        return code
 
     try:
         settings = RelaxationSettings.from_model(

@@ -47,7 +47,7 @@ license:
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
 environment:
-  dependencies: ['nequip>=0.14', 'allegro>=0.7.1', 'torch==2.11.0']
+  dependencies: ['nequip>=0.18', 'allegro>=0.7.1', 'torch==2.11.0']
   python_version: '3.14'
 openness: OSOD
 architecture_types: [gnn]

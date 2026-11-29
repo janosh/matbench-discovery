@@ -434,6 +434,16 @@
         "sha256": "b775924ca84711da04040e363a143d69fab344c471805c81b9b185bb43dc59f1"
       }
     },
+    "race-v2.1-9m-oam-replay": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-race-v2.1-9m-oam-replay-1d9dc3b22b308aa0.json.gz",
+        "sha256": "2f753f4eb81231805fda18e21f1b2d21cb31ec245ad7fa9b425f29581d18f27e"
+      },
+      "parity": {
+        "asset": "kappa-parity-phonondb-v1-model-race-v2.1-9m-oam-replay-a6b90cc56f3aa9c1.json.gz",
+        "sha256": "0281786b5f942079a17a6c59457207abce046c26b393b3f1dbe3753afe6a4b9e"
+      }
+    },
     "sevennet-l3i5": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-sevennet-l3i5-5b64636cf87bbf74.json.gz",
