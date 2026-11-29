@@ -73,24 +73,40 @@
       }
     },
     "dpa-4.1-air-oam": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-dpa-4.1-air-oam-21b313b5f1bd0eb8.json.gz",
+        "sha256": "fb416279801dc17578bd32ed4810cd6fc44f1e9179040e9043cc5e048bf021cd"
+      },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-dpa-4.1-air-oam-b213fa3f0b0e536c.json.gz",
         "sha256": "d5cd38ecfa5ce058b7d92015585823dcfa70c185f7678e1822b558c8b3772c7e"
       }
     },
     "dpa-4.1-max-oam": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-dpa-4.1-max-oam-c5f028ebf003695e.json.gz",
+        "sha256": "0a4401dd43d010267a9b8c96581b3d61be82e391c6668678de18f10417e7328f"
+      },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-dpa-4.1-max-oam-58383ba2c4128b11.json.gz",
         "sha256": "4f7b5c9acf4940c8a7d5a051f03a8c20f1560fca772ac94bfacc6910baf07d71"
       }
     },
     "dpa-4.1-max-oam-pft": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-dpa-4.1-max-oam-pft-9787fb3f2d3d40ce.json.gz",
+        "sha256": "0f63eb08d1fa6f8e86e274189e9a3a6252fb1c77be26f959cfdb0df489fb64cf"
+      },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-dpa-4.1-max-oam-pft-e0502d24029e1faf.json.gz",
         "sha256": "6a906a4b209db2003e7b7fa2174378f9afe2dda2bfc590db4ff78ab6d6b5620b"
       }
     },
     "dpa-4.1c-air-oam": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-dpa-4.1c-air-oam-8061bbbec295c2d1.json.gz",
+        "sha256": "5cec25ea540864d0dcc2256a0e8f4810e924cc3aac3c1e9eae133711031dc505"
+      },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-dpa-4.1c-air-oam-b020a3981526c88b.json.gz",
         "sha256": "f8eb40f3e93df0f2406bc673f56265d28fd42e55df73df71bb0ff4d4fceaa1aa"

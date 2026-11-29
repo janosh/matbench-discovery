@@ -196,6 +196,11 @@ metrics:
         size: 4991
         md5: e18401cf7413c3e9a04259f463761652
       cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, n_shards: 1, run_time_sec: 15413.45, max_rss_gb: 3.2, max_gpu_mem_gb: 62.901}
+      phonon_file:
+        name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-27-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/72017908
+        size: 28693298
+        md5: 3aa60231e50457076b4a145033241e10
   md:
     pred_file:
       name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-29-md-metrics.csv.gz

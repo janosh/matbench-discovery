@@ -133,9 +133,9 @@ metrics:
         md5: 252f2489fb88d21a4afa3637aa2890eb
       phonon_file:
         name: models/mace_soyo/mace-soyo-oam/phonon-oam/2026-10-22-phonons-kappa-103-phonons.json.gz
-        url: https://ndownloader.figshare.com/files/70547589
-        size: 1325003533
-        md5: 071701a6ae93abd3e82e5878b2bfebf9
+        url: https://figshare.com/files/72017962
+        size: 28782771
+        md5: fcaa1f00b1cd21e8d87d4601243b7bc1
       run_info_file:
         name: models/mace_soyo/mace-soyo-oam/phonon-oam/2026-10-22-phonons-kappa-103-run-info.json
         url: https://ndownloader.figshare.com/files/70537095

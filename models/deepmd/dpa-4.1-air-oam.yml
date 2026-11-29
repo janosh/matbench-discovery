@@ -199,6 +199,11 @@ metrics:
         size: 964
         md5: 5b2860e9bd507ef333026eb68669e9a4
         url: https://ndownloader.figshare.com/files/70537251
+      phonon_file:
+        name: models/deepmd/dpa-4.1-air-oam/2026-10-02-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/72017884
+        size: 28672716
+        md5: 436253d7de910411be2499909d6b468f
   md:
     pred_file:
       name: models/deepmd/dpa-4.1-air-oam/2026-10-22-md-metrics.csv.gz
