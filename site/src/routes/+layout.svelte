@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dev } from '$app/environment'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import DATASETS from '$pkg/datasets.yml'
@@ -7,12 +8,12 @@
   import { bind_comparison_url, comparison } from '#lib/model-comparison.svelte.js'
   import { to_error } from 'svelte-widgets/utils'
   import {
-    CommandMenu,
     CopyButton,
     Footer,
     GitHubCorner,
     Icon,
     Nav,
+    PageSearch,
     ThemeScript,
     ThemeToggle,
     Toc,
@@ -155,12 +156,19 @@
   let title = $derived(
     url === `/` ? `` : `${page_titles.get(url) ?? route_label(url)} • `,
   )
+  const no_pagefind_index = async () => ({ search: async () => ({ results: [] }) })
 </script>
 
-<CommandMenu
-  {actions}
+<!-- models, datasets and pages match locally; full page text comes from the Pagefind index that
+     vite.config.ts builds after prerendering. Dev has no index, so it searches an empty one
+     instead of showing a load error under the local matches -->
+<PageSearch
+  fallback_actions={actions}
+  load_pagefind={dev ? no_pagefind_index : undefined}
   bind:open={search_open}
-  placeholder="Search models, datasets, and pages…"
+  navigate={(url) => goto(url)}
+  strip_html_suffix
+  placeholder="Search models, datasets, and page text…"
   input_props={{ style: `padding: 0.3em 0.6em` }}
   style="overflow: hidden"
   li_option_props={{ style: `padding: 0.15em 0.6em` }}
@@ -229,7 +237,10 @@
   <ThemeToggle />
 </Nav>
 
-<main {@attach heading_anchors({ selector: `h1, h2, h3, h4, h5, h6` })}>
+<main
+  data-pagefind-body
+  {@attach heading_anchors({ selector: `h1, h2, h3, h4, h5, h6` })}
+>
   {@render children?.()}
 </main>
 

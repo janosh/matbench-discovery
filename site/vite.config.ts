@@ -1,4 +1,5 @@
 import adapter from '@sveltejs/adapter-static'
+import type { Adapter } from '@sveltejs/kit'
 import { sveltekit } from '@sveltejs/kit/vite'
 import type { JSONSchema4 } from 'json-schema'
 import { compile as json_to_ts } from 'json-schema-to-typescript'
@@ -17,6 +18,33 @@ import ts from 'typescript'
 import type { Alias, Plugin } from 'vite'
 import pkg from './package.json' with { type: 'json' }
 import { render_data_markdown, slim_client_model_data } from './scripts/markdown-data.ts'
+
+// adapter-static, then a Pagefind full-text index of every prerendered page (code blocks
+// included, e.g. install commands) in build/pagefind for PageSearch in +layout.svelte
+const static_adapter_with_search = (): Adapter => {
+  const static_adapter = adapter()
+  return {
+    ...static_adapter,
+    async adapt(builder) {
+      await static_adapter.adapt(builder)
+      const pagefind = await import(`pagefind`) // build-only, so dev and tests skip it
+      const check = ({ errors }: { errors: string[] }) => {
+        if (errors.length) throw new Error(`Pagefind: ${errors.join(`\n`)}`)
+      }
+      try {
+        const { index, errors } = await pagefind.createIndex()
+        check({ errors })
+        if (!index) throw new Error(`Pagefind did not create an index`)
+        const added = await index.addDirectory({ path: `build` })
+        check(added)
+        check(await index.writeFiles({ outputPath: `build/pagefind` }))
+        builder.log.success(`Pagefind indexed ${added.page_count} pages`)
+      } finally {
+        await pagefind.close()
+      }
+    },
+  }
+}
 
 // sveltekit() plugin options: svelte compiler settings plus kit options (adapter, version)
 export const svelte_config = {
@@ -79,7 +107,7 @@ export const svelte_config = {
     },
   ],
 
-  adapter: adapter(),
+  adapter: static_adapter_with_search(),
   prerender: { entries: [`*`, `/tasks`] },
   // Date.now() diverges across Vite+ SSR/client config loads and breaks hydration.
   version: process.env.NODE_ENV === `production` ? undefined : { name: `dev` },
