@@ -221,6 +221,101 @@ def test_cpu_dry_run_wheel_urls(monkeypatch: pytest.MonkeyPatch) -> None:
     assert spec.uv_run_cmd("x.py")[4] == links[0]  # full runs keep the YAML URLs
 
 
+STUB_M3GNET = """
+import os
+import numpy as np
+from ase.calculators.calculator import Calculator
+
+assert os.environ["CUDA_VISIBLE_DEVICES"] == ""  # worker pinned to CPU
+os.write(1, b"C-level banner\\n")  # must not reach the reply channel
+print("Python banner")
+
+
+class M3GNet:
+    load = staticmethod(lambda: "weights")
+
+
+class Potential:
+    def __init__(self, model):
+        self.model = model
+
+
+class M3GNetCalculator(Calculator):
+    implemented_properties = ["energy", "forces", "stress"]
+
+    def __init__(self, potential, stress_weight):
+        super().__init__()
+        self.stress_weight = stress_weight
+
+    def calculate(self, atoms=None, properties=None, system_changes=()):
+        super().calculate(atoms, properties, system_changes)
+        n_atoms, z_first = len(self.atoms), self.atoms.numbers[0]
+        if z_first == 2:  # He: the model raises, the worker stays up
+            raise ValueError("no triplets")
+        if z_first == 3:  # Li: the worker crashes
+            os._exit(3)
+        self.results = {
+            "energy": -1.5 * n_atoms,
+            "forces": np.full((n_atoms, 3), 0.1),
+            "stress": np.full(6, 160.21766208) * self.stress_weight,  # 1 GPa-ish
+        }
+"""
+
+
+def test_tf_worker_protocol_errors_crash_and_startup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real tf_worker.py on a stub m3gnet: replies, model errors, respawn, bad start."""
+    (tmp_path / "m3gnet").mkdir()
+    (tmp_path / "m3gnet" / "__init__.py").write_text("")
+    (tmp_path / "m3gnet" / "models.py").write_text(STUB_M3GNET)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    calc = calculators.WorkerCalculator(
+        [sys.executable, f"{ROOT}/models/m3gnet/tf_worker.py"]
+    )
+    atoms = Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], cell=[5] * 3, pbc=True)
+    atoms.calc = calc
+    assert atoms.get_potential_energy() == -3.0
+    np.testing.assert_array_equal(atoms.get_forces(), [[0.1] * 3] * 2)
+    np.testing.assert_allclose(atoms.get_stress(), [1.0] * 6, rtol=1e-15)  # GPa->eV/A^3
+    for symbol, match in (
+        ("He", "model worker: ValueError: no triplets"),
+        ("Li", "exited with code 3"),
+    ):
+        other = Atoms(f"{symbol}2", positions=[[0, 0, 0], [0, 0, 1]], cell=[5] * 3)
+        other.calc = calc
+        with pytest.raises(RuntimeError, match=match):
+            other.get_potential_energy()
+        first_worker = calc.worker
+        atoms.rattle(0.01, seed=0)  # serving after a model error, respawned after crash
+        assert atoms.get_potential_energy() == -3.0
+        assert (calc.worker is first_worker) == (symbol == "He")
+    # a worker that can't load fails at construction, not once per structure
+    with pytest.raises(RuntimeError, match=r"failed to start \(exit 4\)"):
+        calculators.WorkerCalculator([sys.executable, "-c", "raise SystemExit(4)"])
+
+
+def test_m3gnet_worker_spec_runs_yaml_env_outside_runner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """TF M3GNet runs its YAML env in its own interpreter; the runner layers nothing."""
+    spec = CALCULATORS["m3gnet"]
+    environment = Model["m3gnet"].metadata["environment"]
+    assert spec.worker
+    assert spec.deps == tuple(environment["dependencies"])
+    assert spec.runner_deps() == ()
+    assert "--with" not in spec.uv_run_cmd("models/run_md.py")
+    monkeypatch.setattr(calculators, "WorkerCalculator", lambda command: command)
+    with pytest.raises(ValueError, match="CPU-only worker"):
+        spec.make_calc("cuda")
+    command = spec.make_calc("cpu")
+    assert command[:5] == ["uv", "run", "--no-project", "--python", "3.11"]
+    assert [command[idx + 1] for idx, arg in enumerate(command) if arg == "--with"] == [
+        *environment["dependencies"]
+    ]
+    assert command[-2:] == ["python", f"{ROOT}/models/m3gnet/tf_worker.py"]
+
+
 def test_project_backed_yaml_deps_match_install_project() -> None:
     """Provenance pins must match the authoritative project (no silent drift)."""
     for model_key, calc_spec in CALCULATORS.items():

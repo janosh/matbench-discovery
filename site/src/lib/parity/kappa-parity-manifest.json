@@ -286,12 +286,12 @@
     },
     "m3gnet": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-m3gnet-0a5a4df8496ae9ed.json.gz",
-        "sha256": "b890c9fb9037367418c39e4dd7512b607f7a29c17ecc4f5badf0f3ad37f5dfa6"
+        "asset": "kappa-parity-phonondb-v1-modes-m3gnet-e97c6c86e6975a33.json.gz",
+        "sha256": "152071dbf874ee1c59378ac2a530c24eba598cf1ce45c085582f6ade4f32d4b2"
       },
       "parity": {
-        "asset": "kappa-parity-phonondb-v1-model-m3gnet-2f6e3f3e3236b60e.json.gz",
-        "sha256": "03ac3adf4baad052b37af936db9243b47191b0a0c12fd6acf479df24e587daa5"
+        "asset": "kappa-parity-phonondb-v1-model-m3gnet-b30014a8dcff9f16.json.gz",
+        "sha256": "c03ed649136007c15bef1747abf21097c4c61366b04d399f9c119f313311f234"
       }
     },
     "mace-mp-0": {

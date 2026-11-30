@@ -225,8 +225,8 @@
     },
     "m3gnet": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-m3gnet-009057bb73c710ce.json.gz",
-        "sha256": "99b7c78a3c8a0956945f358f40e5e7d93ef252333556d196bd98cd3572683f7c"
+        "asset": "energy-parity-wbm-v1-model-m3gnet-29d72403329e3da8.json.gz",
+        "sha256": "ca5289cabffafa429c1e38ca92ecb15c13730d33658154de244d6a6905e77b41"
       }
     },
     "mace-mp-0": {
