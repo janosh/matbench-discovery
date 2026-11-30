@@ -13,7 +13,6 @@ import contextlib
 import functools
 import hashlib
 import inspect
-import json
 import os
 import platform
 import re
@@ -22,10 +21,8 @@ import signal
 import socket
 import subprocess
 import sys
-import threading
 import time
 import tomllib
-import weakref
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
@@ -394,15 +391,7 @@ def _worker_spec(model_key: str, script: str) -> Callable[[], CalcSpec]:
         """Build the worker command from the model YAML's environment block."""
         from matbench_discovery.enums import Model
 
-        model = Model[model_key]
-        environment = model.metadata["environment"]
-        uv_config = f"{os.path.dirname(model.yaml_path)}/uv.toml"
-        unsupported = [
-            *environment.keys() & {"find_links", "extra_index_urls", "project"},
-            *([uv_config] if os.path.isfile(uv_config) else []),
-        ]
-        if unsupported:  # the command below would silently drop them
-            raise ValueError(f"{model_key} worker env doesn't support {unsupported}")
+        environment = Model[model_key].metadata["environment"]
         deps = tuple(environment["dependencies"])
         command = [
             *("uv", "run", "--no-project", "--python", environment["python_version"]),
@@ -525,10 +514,7 @@ def resolve_device(model_key: str, device: str | None = None) -> str:
     """Resolve an explicit or auto-detected calculator device."""
     if device is not None:
         return device
-    # emt and worker models (_worker_spec) only run on the CPU
-    if model_key == "emt" or CALCULATORS[model_key].worker:
-        return "cpu"
-    return _detect_device()
+    return "cpu" if model_key == "emt" else _detect_device()
 
 
 def _mace(checkpoint: str, head: str | None = None) -> Callable[[str, str], Calculator]:
@@ -1113,41 +1099,21 @@ def _chgnet(device: str) -> Calculator:
     return CHGNetCalculator(use_device=device)
 
 
-def _kill_worker(worker: subprocess.Popen[str]) -> None:
-    """SIGKILL a running worker's process group (uv run forks the model interpreter,
-    so killing uv alone would orphan it), close its pipes and reap it.
+def _kill_worker(worker: subprocess.Popen[str]) -> int:
+    """SIGKILL the worker's process group (uv run forks the model interpreter, so
+    killing uv alone would orphan it) and return its exit code.
     """
-    if worker.returncode is None:  # unreaped, so its pid (the group id) is still ours
-        # the group is gone (macOS raises EPERM if only the zombie leader is left)
+    # a reaped worker's pid may name another group by now; an unreaped one's group
+    # may be gone (macOS raises EPERM when only its zombie leader is left)
+    if worker.returncode is None:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(worker.pid, signal.SIGKILL)
-    with contextlib.suppress(BrokenPipeError):  # unflushed request to a dead worker
-        if worker.stdin is not None:
-            worker.stdin.close()
-    if worker.stdout is not None:
-        worker.stdout.close()
-    worker.wait()
-
-
-def _stop_worker(worker: subprocess.Popen[str], timeout_sec: float = 10) -> None:
-    """Close the worker's stdin so it exits once idle, killing its process group if
-    it is still running after timeout_sec.
-    """
-    with contextlib.suppress(BrokenPipeError):
-        if worker.stdin is not None:
-            worker.stdin.close()
-    with contextlib.suppress(subprocess.TimeoutExpired):
-        worker.wait(timeout_sec)
-    _kill_worker(worker)
+    return worker.wait()
 
 
 class WorkerCalculator(Calculator):
     """Energy, forces and stress from a model served by a CPU-only worker process in
     its own interpreter, one JSON line per structure each way (see _worker_spec).
-
-    backend and versions describe the worker's interpreter (run provenance), and each
-    reply's peak RSS goes to hpc.worker_max_rss for memory_peaks. close() (also run on
-    garbage collection and at exit) stops the worker.
     """
 
     implemented_properties = ["energy", "free_energy", "forces", "stress"]  # noqa: RUF012
@@ -1156,49 +1122,22 @@ class WorkerCalculator(Calculator):
         """Start the worker, raising here (not per structure) if it can't load."""
         super().__init__()
         self.command = command
-        self.lock = threading.Lock()  # one request/reply exchange at a time
         self.worker = self._start()
 
     def _start(self) -> subprocess.Popen[str]:
-        """Launch the worker in its own process group and read the ready line it
-        sends once loaded: its backend and package versions.
-        """
-        threads = (
-            "OMP_NUM_THREADS",
-            "TF_NUM_INTRAOP_THREADS",
-            "TF_NUM_INTEROP_THREADS",
-        )
-        # one thread per worker unless the caller set them (runners scale out over
-        # processes); no GPU, as the runner labels say CPU
-        env = {**dict.fromkeys(threads, "1"), **os.environ, "CUDA_VISIBLE_DEVICES": ""}
+        """Launch the worker and wait for the ready line it sends once loaded."""
         worker = subprocess.Popen(
             self.command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
-            env=env,
-            start_new_session=True,  # so _kill_worker reaches the process behind uv
+            env={**os.environ, "CUDA_VISIBLE_DEVICES": ""},  # runner labels say CPU
+            start_new_session=True,  # its own process group for _kill_worker
         )
-        self._stop = weakref.finalize(self, _stop_worker, worker)
-        line = ""
-        try:
-            line = worker.stdout.readline() if worker.stdout else ""
-            ready = json.loads(line or "{}")
-            self.backend, self.versions = ready["backend"], ready["versions"]
-        except Exception as exc:
-            _kill_worker(worker)
-            raise RuntimeError(
-                f"model worker failed to start (exit {worker.returncode}): "
-                f"{line[:500]!r}"
-            ) from exc
-        except BaseException:  # e.g. KeyboardInterrupt while the model loads
-            _kill_worker(worker)
-            raise
+        if worker.stdout is None or worker.stdout.readline() != '{"ready": true}\n':
+            exit_code = _kill_worker(worker)
+            raise RuntimeError(f"model worker failed to start (exit {exit_code})")
         return worker
-
-    def close(self) -> None:
-        """Stop the worker (stdin EOF, process-group kill after 10 s)."""
-        self._stop()
 
     def calculate(
         self,
@@ -1207,37 +1146,31 @@ class WorkerCalculator(Calculator):
         system_changes: Sequence[str] = all_changes,
     ) -> None:
         """Send the structure to the worker and read back its results."""
+        import json
+
         import numpy as np
 
-        from matbench_discovery import hpc
-
         super().calculate(atoms, properties, system_changes)
-        if (structure := self.atoms) is None:
-            raise ValueError("calculate() needs atoms")
+        if self.worker.poll() is not None:  # a crash (e.g. OOM kill) fails only the
+            self.worker = self._start()  # structure it hit, not every later one
+        worker, structure = self.worker, self.atoms
+        if worker.stdin is None or worker.stdout is None or structure is None:
+            raise RuntimeError("calculate() needs atoms and a worker with pipes")
         request = {
             "numbers": structure.numbers.tolist(),
             "positions": structure.positions.tolist(),
             "cell": structure.cell.array.tolist(),
             "pbc": structure.pbc.tolist(),
         }
-        with self.lock:
-            if self.worker.poll() is not None:  # a crash (e.g. OOM kill) fails only
-                self._stop()  # the structure it hit, not every later one
-                self.worker = self._start()
-            worker = self.worker
-            if worker.stdin is None or worker.stdout is None:
-                raise TypeError("model worker has no pipes")
-            try:
-                worker.stdin.write(json.dumps(request) + "\n")
-                worker.stdin.flush()
-                if not (reply := worker.stdout.readline()):
-                    raise RuntimeError(f"model worker exited with code {worker.wait()}")
-                result = json.loads(reply)
-            except BaseException:  # a half-read reply would shift every later result
-                _kill_worker(worker)
-                raise
-        peak_rss = hpc.worker_max_rss.get(worker.pid, 0)
-        hpc.worker_max_rss[worker.pid] = max(peak_rss, result["max_rss_bytes"])
+        try:
+            worker.stdin.write(json.dumps(request) + "\n")
+            worker.stdin.flush()
+            if not (reply := worker.stdout.readline()):
+                raise RuntimeError(f"model worker exited with code {worker.wait()}")
+            result = json.loads(reply)
+        except BaseException:  # a half-read reply would shift every later result
+            _kill_worker(worker)
+            raise
         if "error" in result:  # raised like an in-process model error
             raise RuntimeError(f"model worker: {result['error']}")
         self.results = {
@@ -1324,24 +1257,21 @@ def _ilmlip(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
     """
     from ilmlip import load_calculator
 
-    if device == "cpu":
-        engine, kernels = "cpp", "cpu"
-        calc = load_calculator(checkpoint, device=device, engine=engine, dtype=dtype)
-    else:
-        engine, kernels = "jax", "fused"
-        calc = load_calculator(
-            checkpoint, device=device, engine=engine, kernels=kernels, dtype=dtype
-        )
+    engine, kernels = ("cpp", "cpu") if device == "cpu" else ("jax", "fused")
+    jax_kwargs = {"kernels": kernels} if engine == "jax" else {}
+    calc = load_calculator(
+        checkpoint, device=device, engine=engine, dtype=dtype, **jax_kwargs
+    )
 
-    def fallback() -> str:
-        """Empty while ilmlip runs the requested engine and kernels."""
-        current = calc.engine, getattr(calc, "kernels", None)
-        if current == (engine, kernels):
-            return ""
-        return f"ilmlip fell back to the {current[0]} engine (kernels {current[1]})"
+    def check_no_fallback() -> None:
+        if (calc.engine, getattr(calc, "kernels", None)) != (engine, kernels):
+            calc.results = {}
+            raise RuntimeError(
+                f"ilmlip fell back to the {calc.engine} engine "
+                f"(kernels {getattr(calc, 'kernels', None)}) on {device}"
+            )
 
-    if message := fallback():
-        raise RuntimeError(f"{message} on {device}")
+    check_no_fallback()
     calculate = calc.calculate
 
     def guarded(atoms: Atoms | None = None, *args: object, **kwargs: object) -> None:
@@ -1353,11 +1283,7 @@ def _ilmlip(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
             if volume < ILMLIP_MIN_VOLUME:
                 raise RuntimeError(f"cell collapsed to {volume:.3g} Å^3 per atom")
         calculate(atoms, *args, **kwargs)
-        if message := fallback():
-            calc.results = {}
-            # ilmlip stays on the fallback, so the runners would record every later
-            # structure as an error: exit (runs resume) instead of raising an Exception
-            raise SystemExit(f"{message} on {device} mid-run, aborting")
+        check_no_fallback()
 
     calc.calculate = guarded
     return _with_acceleration(calc, "cuequivariance") if kernels == "fused" else calc
@@ -1854,11 +1780,6 @@ def load_calculator_with_runtime(
             *("moyopy", *model_packages),
         )
     )
-    if isinstance(calculator, WorkerCalculator):  # the model runs in the worker
-        runtime["backend"] = calculator.backend
-        runtime["versions"] |= {
-            f"worker:{name}": value for name, value in calculator.versions.items()
-        }
     print(
         f"Loaded {model_key} on {runtime['hardware']} ({runtime['device']}, "
         f"{runtime.get('dtype', 'dtype n/a')}) in {load_time_sec} s"

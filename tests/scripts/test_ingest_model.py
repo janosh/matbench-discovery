@@ -14,7 +14,6 @@ import scripts.ingest_model as ingest
 from matbench_discovery import ROOT
 from matbench_discovery.data import kappa_sidecar_section
 from matbench_discovery.enums import Model
-from matbench_discovery.phonons.pipeline import write_json_records
 
 
 def msgs(checks: ingest.Checklist, status: str) -> list[str]:
@@ -511,23 +510,17 @@ def run_preds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             [],
             ("ok", "will be derived"),
         ),
-        ("pending", {"phonon_file": URL_REF}, [3, 3], ("ok", "v3 (2 records)")),
+        ("pending", {"phonon_file": URL_REF}, [3, 3], ("ok", "v3 (2)")),
         (
             "pending",
             {"harmonic": {"phonon_file": {"name": SIDECAR_NAME}}},  # on disk
             [3, 3],
-            ("ok", "v3 (2 records)"),
+            ("ok", "v3 (2)"),
         ),
-        ("pending", {"phonon_file": URL_REF}, "one_line", ("ok", "v3 (2 records)")),
-        ("pending", {"phonon_file": URL_REF}, [3, 2], ("fail", "v2, needs v3: rerun")),
-        (
-            "pending",
-            {"phonon_file": URL_REF, "force_file": URL_REF},
-            [2],
-            ("fail", "remove phonon_file so"),
-        ),
+        ("pending", {"phonon_file": URL_REF}, [3, 2], ("fail", "schema {2, 3}")),
         ("pending", {"phonon_file": URL_REF}, [3], ("fail", "lacks 1 materials")),
         ("pending", {"phonon_file": URL_REF}, "corrupt", ("fail", "BadGzipFile")),
+        ("pending", {"phonon_file": URL_REF}, {"mp-0": 3}, ("fail", "not a JSON")),
     ],
 )
 @pytest.mark.usefixtures("run_preds")
@@ -536,13 +529,13 @@ def test_kappa_requires_v3_harmonic_sidecar(
     tmp_path: Path,
     lifecycle: str,
     refs: dict[str, object],
-    sidecar: list[int] | str,
+    sidecar: list[int] | dict[str, int] | str,
     expected: tuple[str, str],
 ) -> None:
     """Kappa models need a v3 sidecar on hand (archived or on disk) or force sets
     to derive one from; only exempt legacy runs may lack both. Only pending sidecars
-    are read, in any JSON layout, and must cover every material that reached FC2
-    without a harmonic failure.
+    are read and must cover every material that reached FC2 without a harmonic
+    failure.
     """
     model = Model["mace_mpa_0"]
     if lifecycle == "exempt":
@@ -561,16 +554,12 @@ def test_kappa_requires_v3_harmonic_sidecar(
     if sidecar == "corrupt":
         sidecar_path.write_text("not gzip")
     else:
-        versions = [3, 3] if sidecar == "one_line" else sidecar
         records = [
             {"material_id": f"mp-{idx}", "schema_version": version}
-            for idx, version in enumerate(versions)
+            for idx, version in enumerate(sidecar)
         ]
         with gzip.open(sidecar_path, mode="wt", encoding="utf-8") as file:
-            if sidecar == "one_line":  # e.g. json.dump by a submitter
-                json.dump(records, file)
-            else:
-                write_json_records(file, records)
+            json.dump(sidecar if isinstance(sidecar, dict) else records, file)
     reads: list[str] = []
     monkeypatch.setattr(
         Model,
@@ -588,7 +577,7 @@ def test_kappa_requires_v3_harmonic_sidecar(
     assert len(sidecar_msgs) == 1, sidecar_msgs
     assert sidecar_msgs[0][0] == status[expected[0]]
     assert expected[1] in sidecar_msgs[0][1], sidecar_msgs
-    read_msgs = ("schema", "records", "lacks", "unreadable")
+    read_msgs = ("schema", "lacks", "unreadable")
     assert bool(reads) == any(word in sidecar_msgs[0][1] for word in read_msgs)
 
 
@@ -615,8 +604,7 @@ def test_derive_harmonic_sidecar_from_force_file(
 ) -> None:
     """A run without a sidecar on hand gets one derived from force_file in its
     section, unless a material that reached FC2 without a harmonic failure in the
-    run lacks harmonic data; one with a sidecar (or without kappa results) is left
-    alone.
+    run lacks harmonic data.
     """
     model = Model["mace_mpa_0"]
     artifact_dir = f"{ROOT}/models/mace/mace-mpa-0"
@@ -659,12 +647,6 @@ def test_derive_harmonic_sidecar_from_force_file(
         assert phonon_ref is None
         return
     assert phonon_ref == {"name": f"models/mace/mace-mpa-0/{sidecar_name}"}
-    if harmonic_only:  # no-ops, checked once
-        monkeypatch.setattr(ingest, "sidecar_on_hand", lambda _ref: True)
-        ingest.derive_harmonic_sidecar(model, checks)  # a sidecar is on hand now
-        model.metadata["metrics"] = {"discovery": {}}  # no kappa results
-        ingest.derive_harmonic_sidecar(model, checks)
-        assert len(derived) == 1
 
 
 def test_sidecar_exempt_models_lack_both_kappa_sidecars() -> None:

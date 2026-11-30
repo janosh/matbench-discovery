@@ -2,7 +2,6 @@
 
 import hashlib
 import os
-from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +11,6 @@ from unittest.mock import MagicMock, PropertyMock
 import pytest
 
 import scripts.upload_model_preds_to_figshare as upload
-from matbench_discovery import repo_relative_path
 from matbench_discovery.data import round_trip_yaml
 from matbench_discovery.enums import Model
 
@@ -27,7 +25,6 @@ ARTIFACT_MD5 = hashlib.md5(ARTIFACT).hexdigest()  # noqa: S324
 SUBMITTER_URL = "https://example.com/geo-opt.jsonl.gz"
 FileType = Literal["all", "analysis", "force", "phonon", "pred"]
 figshare = upload.figshare
-upload_file_if_needed = figshare.upload_file_if_needed  # before stubbing
 
 
 def url_of(file_id: int) -> str:
@@ -39,12 +36,18 @@ def url_of(file_id: int) -> str:
 def archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Archive MODEL's geo_opt refs from a tmp repo into articles (1, 2), every
     Figshare call stubbed: ``listings[article_id, published]`` are the article file
-    listings; fetches, uploads and publishes are recorded.
+    listings; hashes, fetches, uploads, deletes and publishes are recorded.
     """
     yaml_path = f"{tmp_path}/models/arch/model.yml"
-    env = SimpleNamespace(
-        listings={}, fetched=[], uploads=[], published=[], yaml_path=yaml_path
+    env = SimpleNamespace(listings={}, yaml_path=yaml_path)
+    env.hashed, env.fetched, env.uploads, env.deletes, env.published = (
+        [],
+        [],
+        [],
+        [],
+        [],
     )
+    get_hash = figshare.get_file_hash_and_size
 
     def resolve(_yaml_path: str, rel_path: str) -> str:
         """Like resolve_artifact_path under tmp_path: missing files raise."""
@@ -57,29 +60,27 @@ def archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         if url is None:
             raise FileNotFoundError(f"{path} missing and no URL to fetch it from")
         env.fetched.append(url)
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_bytes(ARTIFACT)
         return path
-
-    def fake_upload(article_id: int, _path: str, **kwargs: object) -> tuple[int, bool]:
-        """Record the target article and name, return a fresh file ID."""
-        env.uploads.append((article_id, kwargs["file_name"]))
-        return 20 + len(env.uploads), True
 
     monkeypatch.setattr(Model, "yaml_path", PropertyMock(return_value=yaml_path))
     monkeypatch.setattr(upload, "ROOT", str(tmp_path))
     monkeypatch.setattr(upload, "resolve_artifact_path", resolve)
     monkeypatch.setattr(upload, "resolve_verified_file", fetch)
-    root = str(tmp_path)
-    monkeypatch.setattr(
-        upload, "repo_relative_path", lambda path: repo_relative_path(path, root)
-    )
     monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "geo_opt", (1, 2))
     for name, stub in {
         "get_article": lambda _id: {"version": 1},
-        "get_existing_files": lambda article_id, published=False: env.listings.get(
-            (article_id, published), {}
+        "get_existing_files": lambda article_id, published=False: {  # fresh copy
+            **env.listings.get((article_id, published), {})
+        },
+        "get_file_hash_and_size": lambda path: (
+            env.hashed.append(path) or get_hash(path)
         ),
-        "upload_file_if_needed": fake_upload,
+        "upload_file": lambda article_id, _path, name: (
+            env.uploads.append((article_id, name)) or 20 + len(env.uploads)
+        ),
+        "delete_file": lambda *ids: env.deletes.append(ids),
         "publish_article": env.published.append,
         "make_request": MagicMock(side_effect=AssertionError("no network")),
     }.items():
@@ -131,22 +132,37 @@ def test_process_exclusion_prefixes(
 
 
 @pytest.mark.parametrize(
-    ("file_type", "same_hash"),
-    [("all", False), ("analysis", False), ("force", False), ("all", True)],
+    ("file_type", "listed", "flags"),
+    [
+        ("all", None, {}),
+        ("analysis", None, {}),
+        ("force", None, {}),
+        ("all", "published", {}),
+        # a draft left by a failed run publishes even if the filter selects no ref
+        ("phonon", "draft", {}),
+        # dry runs hash for exact-match reporting unless a forced upload bypasses it
+        ("all", "published", dict(dry_run=True)),
+        ("all", "published", dict(dry_run=True, force_reupload=True)),
+    ],
 )
 def test_upload_writes_file_refs_back_to_yaml(
     archive: SimpleNamespace,
+    capsys: pytest.CaptureFixture[str],
     file_type: FileType,
-    same_hash: bool,
+    listed: Literal["published", "draft"] | None,
+    flags: dict[str, bool],
 ) -> None:
     """Uploads or same-hash matches write url/size/md5 to the filtered refs only."""
     existing_ids = {PRED_REL: 5, ANALYSIS_REL: 6, REPRO_REL: 7, FORCE_REL: 8}
-    if same_hash:  # all published in the newest article
+    if listed:  # all in the newest article
         listing = {
             name: {"id": file_id, "computed_md5": ARTIFACT_MD5, "size": 8}
             for name, file_id in existing_ids.items()
         }
-        archive.listings = {(2, False): listing, (2, True): listing}
+        archive.listings = {
+            (2, False): listing,
+            (2, True): {"draft": {}}.get(listed, listing),
+        }
     metrics = {
         "pred_file": {"name": PRED_REL},
         "force_file": {"name": FORCE_REL},
@@ -154,7 +170,7 @@ def test_upload_writes_file_refs_back_to_yaml(
         "reproducibility": {"runs": [{"label": "old", "file": {"name": REPRO_REL}}]},
     }
     written = archive.run(
-        metrics, dict.fromkeys(existing_ids, ARTIFACT), file_type=file_type
+        metrics, dict.fromkeys(existing_ids, ARTIFACT), file_type=file_type, **flags
     )
     refs = {
         PRED_REL: written["pred_file"],
@@ -164,87 +180,81 @@ def test_upload_writes_file_refs_back_to_yaml(
     }
     kinds = {PRED_REL: "pred", FORCE_REL: "force", ANALYSIS_REL: "analysis"}
     selected = [name for name in refs if file_type in ("all", kinds.get(name))]
-    assert archive.uploads == ([] if same_hash else [(2, nm) for nm in selected])
-    # unchanged files only get their existing URL recorded, so nothing to publish
-    assert archive.published == ([] if same_hash else [2])
+    dry_run, forced = flags.get("dry_run", False), flags.get("force_reupload", False)
+    assert len(archive.hashed) == (0 if forced else len(selected))
+    n_skipped = 0 if forced or not listed else len(selected)
+    assert (
+        f"Skipped (already exists with same hash): {n_skipped}"
+        in capsys.readouterr().out
+    )
+    assert archive.uploads == ([] if listed else [(2, nm) for nm in selected])
+    # unchanged published files only get their URL recorded, so nothing to publish
+    assert archive.published == ([] if listed == "published" else [2])
     assert written["symprec=1e-2"]["n_sym_ops_mae"] == 0.1  # sibling metrics survive
-    for idx, rel_path in enumerate(selected, start=1):
-        file_id = existing_ids[rel_path] if same_hash else 20 + idx
+    for idx, rel_path in enumerate([] if dry_run else selected, start=1):
+        file_id = existing_ids[rel_path] if listed else 20 + idx
         assert refs[rel_path] == {
             "name": rel_path,
             "url": url_of(file_id),
             "size": 8,
             "md5": ARTIFACT_MD5,
         }
-    for rel_path in set(refs) - set(selected):
-        assert refs[rel_path] == {"name": rel_path}  # filtered out: untouched
+    for rel_path in set(refs) - set([] if dry_run else selected):
+        assert refs[rel_path] == {"name": rel_path}  # filtered out or dry: untouched
 
 
 @pytest.mark.parametrize(
     ("declared_md5", "local", "archived", "dry_run", "expected"),
     [
         # name-only ref (new content, e.g. a derived sidecar): the local file
-        (False, ARTIFACT, None, False, dict(uploads=2, url=21)),
-        (False, None, None, False, dict(uploads=1, error="no URL to fetch")),
+        (False, ARTIFACT, None, False, dict(url=21)),
+        (False, None, None, False, dict(error=FileNotFoundError)),
         # published ref already in the newest article: recorded as is, no fetch;
-        # a draft upload left by a failed publish gets published
-        (True, None, "published", False, dict(uploads=0, url=5)),
-        (True, None, "draft", False, dict(uploads=0, url=5, publish=True)),
+        # a draft upload (also a same-name re-upload) left by a failed publish
+        # gets published
+        (True, None, "published", False, dict(url=5)),
+        (True, None, "draft", False, dict(url=5, publish=True)),
+        (True, None, "reuploaded", False, dict(url=5, publish=True)),
         # published ref not yet archived: fetched from its URL (dry runs never fetch)
-        (True, None, None, False, dict(uploads=2, url=21, fetch=True)),
-        (True, None, None, True, dict(uploads=0)),
+        (True, None, None, False, dict(url=21, fetch=True)),
+        (True, None, None, True, {}),
         # a differing local file is never swapped in for the declared content
-        (True, b"stale", None, False, dict(uploads=1, error="local file md5")),
+        (True, b"stale", None, False, dict(error=ValueError)),
     ],
 )
 def test_archive_resolves_refs_by_declared_md5(
     archive: SimpleNamespace,
     declared_md5: bool,
     local: bytes | None,
-    archived: Literal["published", "draft"] | None,
+    archived: Literal["published", "draft", "reuploaded"] | None,
     dry_run: bool,
     expected: dict[str, Any],
 ) -> None:
     """A ref with md5 archives exactly that content; one without uploads the local
-    file. A failing file is reported after the rest are archived and published.
+    file. Any failure raises before a YAML is written.
     """
     pred_ref = {"name": PRED_REL} | (
         {"url": SUBMITTER_URL, "md5": ARTIFACT_MD5} if declared_md5 else {}
     )
-    metrics = {  # the analysis file (local, name-only) archives alongside
-        "pred_file": pred_ref,
-        "symprec=1e-2": {"analysis_file": {"name": ANALYSIS_REL}},
-    }
     if archived:
-        listing = {
-            name: {"id": file_id, "computed_md5": ARTIFACT_MD5, "size": 8}
-            for name, file_id in ((PRED_REL, 5), (ANALYSIS_REL, 6))
+        listing = {PRED_REL: {"id": 5, "computed_md5": ARTIFACT_MD5, "size": 8}}
+        published = {"draft": {}, "reuploaded": {PRED_REL: {"id": 4}}}
+        archive.listings = {
+            (2, False): listing,
+            (2, True): published.get(archived, listing),
         }
-        archive.listings = {(2, False): listing, (2, True): {}}
-        if archived == "published":
-            archive.listings[2, True] = listing
-    local_files = {ANALYSIS_REL: ARTIFACT} | ({PRED_REL: local} if local else {})
-    with (
-        pytest.raises(RuntimeError, match=f"(?s)1 geo_opt files not archived.*{err}")
-        if (err := expected.get("error"))
-        else nullcontext()
-    ):
-        archive.run(metrics, local_files, dry_run=dry_run)
-    written = archive.written()
+    with pytest.raises(error) if (error := expected.get("error")) else nullcontext():
+        archive.run(
+            {"pred_file": pred_ref}, {PRED_REL: local} if local else {}, dry_run=dry_run
+        )
     assert archive.fetched == ([SUBMITTER_URL] if expected.get("fetch") else [])
-    assert len(archive.uploads) == expected["uploads"]
-    publishes = expected["uploads"] or expected.get("publish")
-    assert archive.published == ([2] if publishes else [])
-    if "url" in expected:
-        assert written["pred_file"] == pred_ref | {
-            "url": url_of(expected["url"]),
-            "size": 8,
-            "md5": ARTIFACT_MD5,
-        }
-    else:  # failed or dry run: untouched
-        assert written["pred_file"] == pred_ref
-    # the other file is archived (and its URL recorded) despite a failing one
-    assert ("url" in written["symprec=1e-2"]["analysis_file"]) is not dry_run
+    uploaded = expected.get("url") == 21
+    assert archive.uploads == ([(2, PRED_REL)] if uploaded else [])
+    assert archive.published == ([2] if uploaded or expected.get("publish") else [])
+    url_ref = {"url": url_of(expected.get("url", 0)), "size": 8, "md5": ARTIFACT_MD5}
+    assert archive.written()["pred_file"] == pred_ref | (
+        url_ref if "url" in expected else {}
+    )
 
 
 @pytest.mark.parametrize("failure", ["publish", "full_article"])
@@ -264,7 +274,7 @@ def test_archive_writes_no_url_before_publishing(
     else:  # get_article reads the newest article: (1, 2)[-1]
         full = {2: {"version": figshare.MAX_ARTICLE_VERSIONS}}
         monkeypatch.setattr(figshare, "get_article", full.get)
-    error = "publish failed" if failure == "publish" else "append its ID to"
+    error = "publish failed" if failure == "publish" else "cap of 50 versions"
     with pytest.raises(RuntimeError, match=error):
         archive.run(metrics, {PRED_REL: ARTIFACT})
     assert archive.written() == metrics
@@ -278,24 +288,17 @@ def test_full_article_files_count_only_once_published(
     """With a continuation article, a file published in the full older article is
     archived (no re-upload, its URL recorded) while one only in that article's
     draft, which can never publish, uploads to the newest article. A forced
-    re-upload never deletes from the older article.
+    re-upload deletes (once, when confirmed) only from the newest article.
     """
+    analysis = {ANALYSIS_REL: {"id": 6, "computed_md5": ARTIFACT_MD5, "size": 8}}
     pred_file = {PRED_REL: {"id": 5, "computed_md5": ARTIFACT_MD5, "size": 8}}
     archive.listings = {  # the older article's draft also holds the analysis
         (1, True): pred_file,
-        (1, False): pred_file
-        | {ANALYSIS_REL: {"id": 6, "computed_md5": ARTIFACT_MD5, "size": 8}},
+        (1, False): pred_file | analysis,
     }
-    deletes: list[tuple[int, int]] = []
-    monkeypatch.setattr(figshare, "upload_file_if_needed", upload_file_if_needed)
-    monkeypatch.setattr(figshare, "delete_file", lambda *ids: deletes.append(ids))
-    monkeypatch.setattr(
-        figshare,
-        "upload_file",
-        lambda article_id, _path, name: (
-            archive.uploads.append((article_id, name)) or 20 + len(archive.uploads)
-        ),
-    )
+    if force_reupload:  # the newest article holds it too: confirm its deletion
+        archive.listings[2, False] = archive.listings[2, True] = analysis
+        monkeypatch.setattr("builtins.input", lambda _prompt: "y")
     metrics = {
         "pred_file": {"name": PRED_REL},
         "symprec=1e-2": {"analysis_file": {"name": ANALYSIS_REL}},
@@ -305,46 +308,13 @@ def test_full_article_files_count_only_once_published(
         {PRED_REL: ARTIFACT, ANALYSIS_REL: ARTIFACT},
         force_reupload=force_reupload,
     )
-    assert deletes == []
+    assert archive.deletes == ([(2, 6)] if force_reupload else [])
     uploaded = [PRED_REL, ANALYSIS_REL] if force_reupload else [ANALYSIS_REL]
     assert archive.uploads == [(2, name) for name in uploaded]
     assert archive.published == [2]  # the full article is never republished
     pred_id = 21 if force_reupload else 5
     assert written["pred_file"]["url"] == url_of(pred_id)
     assert written["symprec=1e-2"]["analysis_file"]["url"] == url_of(20 + len(uploaded))
-
-
-@pytest.mark.parametrize("force_reupload", [False, True])
-def test_dry_run_hashes_only_for_exact_match(
-    archive: SimpleNamespace,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    force_reupload: bool,
-) -> None:
-    """Dry runs hash for exact-match reporting unless forced upload bypasses it, and
-    report what they would upload.
-    """
-    listing = {PRED_REL: {"id": 5, "computed_md5": ARTIFACT_MD5, "size": 8}}
-    archive.listings = {(2, False): listing, (2, True): listing}
-    get_hash: Callable[[str], tuple[str, int]] = figshare.get_file_hash_and_size
-
-    def fake_hash(file_path: str) -> tuple[str, int]:
-        """Fail if forced dry runs perform unnecessary hashing."""
-        if force_reupload:
-            pytest.fail("forced dry run hashed the artifact")
-        return get_hash(file_path)
-
-    monkeypatch.setattr(figshare, "get_file_hash_and_size", fake_hash)
-    archive.run(
-        {"pred_file": {"name": PRED_REL}},
-        {PRED_REL: ARTIFACT},
-        dry_run=True,
-        force_reupload=force_reupload,
-    )
-    out = capsys.readouterr().out
-    assert ("Skipped (already exists with same hash): 1" in out) is not force_reupload
-    assert (f"Would upload {PRED_REL} to article 2" in out) is force_reupload
-    assert archive.uploads == archive.published == []
 
 
 @pytest.mark.parametrize(

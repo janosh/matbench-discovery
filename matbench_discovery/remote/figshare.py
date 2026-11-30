@@ -240,11 +240,6 @@ def get_article(article_id: int | str) -> dict[str, Any] | None:
         raise
 
 
-def article_exists(article_id: int | str) -> bool:
-    """Whether a Figshare article (ID or API URL) exists and is accessible."""
-    return get_article(article_id) is not None
-
-
 def list_article_files(
     article_id: int, *, published: bool = False
 ) -> list[dict[str, Any]]:

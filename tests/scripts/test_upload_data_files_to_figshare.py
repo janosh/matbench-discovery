@@ -47,7 +47,7 @@ def test_sync_matches_remote_by_rel_path(
     }
     monkeypatch.setattr(upload_data, "DEFAULT_CACHE_DIR", str(tmp_path))
     figshare = upload_data.figshare
-    monkeypatch.setattr(figshare, "article_exists", lambda _id: True)
+    monkeypatch.setattr(figshare, "get_article", lambda _id: {"version": 1})
     monkeypatch.setattr(figshare, "list_article_files", lambda _id: [remote_file])
 
     def fake_upload(article_id: int, file_path: str, file_name: str = "") -> int:
@@ -116,7 +116,7 @@ def test_sync_rejects_missing_or_undescribed_files(
     write_registry(yaml_path, registry)
     monkeypatch.setattr(upload_data, "DEFAULT_CACHE_DIR", str(tmp_path))
     # reaching Figshare would raise AttributeError instead of the validation error
-    monkeypatch.delattr(upload_data.figshare, "article_exists")
+    monkeypatch.delattr(upload_data.figshare, "get_article")
     with pytest.raises(error, match=match):
         upload_data.main(str(yaml_path), 1, PYPROJECT, files=[DATA_FILE])
 

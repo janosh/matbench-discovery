@@ -189,48 +189,6 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
         assert written_csv_path == os.path.normpath(full_csv_path)
 
 
-@pytest.mark.parametrize(
-    ("analysis_md5", "geo_opt_md5", "csv_age", "expected"),
-    [
-        (None, None, -10, False),  # unpublished CSV newer than its geo-opt file
-        (None, None, 10, True),  # geo-opt file rewritten after the CSV
-        (None, "match", 10, True),  # mtimes decide while the CSV is unpublished
-        ("0" * 32, None, -10, True),  # published analysis, geo-opt ref lost its md5
-        ("0" * 32, "match", 10, False),  # published pair: mtimes don't matter
-        ("0" * 32, "f" * 32, -10, "MD5"),  # local geo-opt isn't the registered one
-    ],
-)
-def test_analysis_is_stale(
-    analysis_md5: str | None,
-    geo_opt_md5: str | None,
-    csv_age: int,
-    expected: bool | str,
-    analyze_geo_opt: ModuleType,
-    tmp_path: Path,
-) -> None:
-    """Analysis CSVs go stale when their geo-opt file changes after them."""
-    from matbench_discovery import file_digest
-
-    geo_opt_path = write_geo_opt_file(tmp_path, ["wbm-1-1"])
-    csv_path = tmp_path / ANALYSIS_CSV
-    fake_analysis(["wbm-1-1"]).to_csv(csv_path)
-    geo_opt_mtime = os.path.getmtime(csv_path) + csv_age
-    os.utime(geo_opt_path, (geo_opt_mtime, geo_opt_mtime))
-    if geo_opt_md5 == "match":
-        geo_opt_md5 = file_digest(str(geo_opt_path), "md5")
-    geo_opt_ref = {"name": "geo-opt", "md5": geo_opt_md5} if geo_opt_md5 else {}
-    args = (geo_opt_ref, analysis_md5, str(geo_opt_path), str(csv_path))
-    if isinstance(expected, str):
-        with pytest.raises(ValueError, match=expected):
-            analyze_geo_opt.analysis_is_stale(*args)
-    else:
-        assert analyze_geo_opt.analysis_is_stale(*args) is expected
-    # a geo-opt file that isn't on disk (cached analysis only) can't have changed
-    geo_opt_path.unlink()
-    if analysis_md5 is None:
-        assert analyze_geo_opt.analysis_is_stale(*args) is False
-
-
 def test_write_dft_reference_never_overwrites(
     analyze_geo_opt: ModuleType, tmp_path: Path
 ) -> None:

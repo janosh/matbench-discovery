@@ -35,7 +35,6 @@ Regenerate and commit payloads in any PR that changes their format or the roster
 import argparse
 import gzip
 import hashlib
-import itertools
 import json
 import os
 import platform
@@ -229,15 +228,12 @@ def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
     rerunning the model, band modes for the site): shipped as ``phonon_file`` or
     derived from ``force_file`` by derive_harmonic_sidecar. Of the active models only
     SIDECAR_EXEMPT_MODELS may lack both. A pending submission's sidecar (downloaded
-    if archived) must cover materials_needing_sidecar. Its records are read up to the
-    first non-v3 one, streamed line by line in write_json_records' layout, so a
-    ~1.4 GB v2 sidecar (full FC2) from the shared runner is never parsed whole.
+    if archived) must cover materials_needing_sidecar.
     """
     label = "Harmonic phonon sidecar (phonons.kappa_103.phonon_file)"
     sidecars = kappa_sidecar_section(model.metrics)
-    has_forces = bool(sidecars.get("force_file"))
     if not sidecar_on_hand(sidecars.get("phonon_file")):
-        if has_forces:
+        if sidecars.get("force_file"):
             checks.ok(f"{label} will be derived from force_file")
         elif model.key in SIDECAR_EXEMPT_MODELS:
             checks.skip(f"{label} missing: run predates sidecars, rerun to add it")
@@ -247,49 +243,33 @@ def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
     if model.metadata["lifecycle"] != "pending":
         checks.ok(f"{label} found in YAML")
         return
-    material_ids: set[str] = set()
     try:  # a missing, corrupt or md5-mismatched file is a failed check, not a crash
         if (sidecar_path := model.kappa_103_phonon_path) is None:  # narrows the type
             raise ValueError("no file name")
         with gzip.open(sidecar_path, mode="rt", encoding="utf-8") as file:
-            first_lines = file.readline(), file.readline()
-            if first_lines[0] == "[\n" and first_lines[1].startswith("{"):
-                lines = itertools.chain(first_lines[1:], file)  # streamed
-                records = (
-                    json.loads(line.rstrip().removesuffix(","))
-                    for line in lines
-                    if line.startswith("{")
-                )
-            else:  # any other layout of the JSON array (e.g. one line) is read whole
-                file.seek(0)
-                records = json.load(file)
-            for record in records:
-                if (version := record.get("schema_version")) != HARMONIC_SCHEMA_VERSION:
-                    fix = (
-                        "remove phonon_file so ingestion derives it from force_file"
-                        if has_forces
-                        else "rerun kappa with the current shared runner"
-                    )
-                    checks.fail(
-                        f"{label} has schema v{version}, needs "
-                        f"v{HARMONIC_SCHEMA_VERSION}: {fix}"
-                    )
-                    return
-                material_ids.add(record["material_id"])
+            records = json.load(file)
+        if not isinstance(records, list) or not all(
+            isinstance(record, dict) for record in records
+        ):
+            raise ValueError("not a JSON array of records")
+        versions = {record.get("schema_version") for record in records}
+        material_ids = {record["material_id"] for record in records}
         missing = sorted(materials_needing_sidecar(model) - material_ids)
     except (OSError, EOFError, KeyError, ValueError) as exc:
         checks.fail(f"{label} unreadable: {type(exc).__name__}: {exc}")
         return
-    if missing:
+    if versions != {HARMONIC_SCHEMA_VERSION}:
+        checks.fail(
+            f"{label} has schema {versions}, needs v{HARMONIC_SCHEMA_VERSION} (drop "
+            "phonon_file to derive it from force_file, or rerun kappa)"
+        )
+    elif missing:
         checks.fail(
             f"{label} lacks {len(missing)} materials that reached FC2 without a "
             f"harmonic failure, e.g. {missing[0]}"
         )
     else:
-        checks.ok(
-            f"{label} uses schema v{HARMONIC_SCHEMA_VERSION} "
-            f"({len(material_ids)} records)"
-        )
+        checks.ok(f"{label} uses schema v{HARMONIC_SCHEMA_VERSION} ({len(records)})")
 
 
 def derive_harmonic_sidecar(model: Model, checks: Checklist) -> None:

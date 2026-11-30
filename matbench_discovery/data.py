@@ -523,10 +523,8 @@ def kappa_sidecar_section(metrics: Mapping[str, Any]) -> dict[str, Any]:
     """The kappa_sidecar_key section itself (mutable for round-trip YAML), or {}
     without kappa results.
     """
-    section: Any = metrics.get("phonons") or {}
-    for key in kappa_sidecar_key(metrics).split("."):
-        section = section.get(key) or {}
-    return section
+    kappa_103 = (metrics.get("phonons") or {}).get("kappa_103") or {}
+    return kappa_103.get("harmonic") or kappa_103
 
 
 def update_yaml_file(

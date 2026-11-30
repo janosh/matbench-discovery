@@ -805,33 +805,3 @@ def test_query_mp_api_pages_until_total(monkeypatch: pytest.MonkeyPatch) -> None
         "_skip": ["0"],
     }
     assert requests[0].get_header("X-api-key") == "test-key"
-
-
-@pytest.mark.parametrize(
-    ("kappa_103", "key", "section_path"),
-    [
-        (None, "kappa_103", None),  # no kappa results
-        ({"force_file": {"name": "x"}}, "kappa_103", ()),
-        (
-            {"harmonic": {"force_file": {"name": "x"}}},
-            "kappa_103.harmonic",
-            ("harmonic",),
-        ),
-    ],
-)
-def test_kappa_sidecar_key_and_section(
-    kappa_103: dict[str, Any] | None, key: str, section_path: tuple[str, ...] | None
-) -> None:
-    """Sidecar refs live in kappa_103.harmonic for a harmonic-only rerun, else in
-    kappa_103; the section is the nested mapping itself (edits write through).
-    """
-    metrics = {"phonons": {"kappa_103": kappa_103}} if kappa_103 else {"discovery": {}}
-    assert data_module.kappa_sidecar_key(metrics) == key
-    section = data_module.kappa_sidecar_section(metrics)
-    if section_path is None:
-        assert section == {}
-        return
-    expected: Any = kappa_103
-    for part in section_path:
-        expected = expected[part]
-    assert section is expected

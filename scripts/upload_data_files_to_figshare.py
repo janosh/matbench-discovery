@@ -63,7 +63,7 @@ def main(
 
     article_is_new = False
     if article_id is not None:
-        if figshare.article_exists(article_id):
+        if figshare.get_article(article_id):
             article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
             print(f"\nFound existing article at {article_url}")
         else:

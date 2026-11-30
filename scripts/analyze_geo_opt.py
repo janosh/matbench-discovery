@@ -82,25 +82,14 @@ def load_model_structs(model: Model, debug_mode: int) -> dict[str, Structure]:
 
 
 def analysis_is_stale(
-    geo_opt_ref: object, analysis_md5: str | None, geo_opt_path: str, csv_path: str
+    geo_opt_md5: str | None, analysis_md5: str | None, geo_opt_path: str, csv_path: str
 ) -> bool:
-    """Whether a cached or published analysis CSV no longer matches the geo-opt file
-    it was derived from (e.g. a discovery merge rewrote that file under its old name).
-
-    A published analysis (``analysis_md5``) pairs with the published geo-opt file:
-    stale once that lost its md5 (rewritten), and a local copy must still match it
-    (resolve_verified_file raises otherwise). Unpublished CSVs and geo-opt files are
-    both local outputs, so a CSV older than its geo-opt file is stale.
+    """Whether an analysis CSV predates its geo-opt file (e.g. a discovery merge
+    rewrote it): a published analysis (``analysis_md5``) once the geo-opt ref lost its
+    md5, an unpublished one when older than the geo-opt file on disk.
     """
-    geo_opt_md5 = geo_opt_ref.get("md5") if isinstance(geo_opt_ref, dict) else None
     if analysis_md5:
-        if not geo_opt_md5:
-            return True
-        if os.path.isfile(geo_opt_path):  # url=None: never download over a rewrite
-            resolve_verified_file(
-                geo_opt_path, url=None, label="geo-opt file", md5=geo_opt_md5
-            )
-        return False
+        return not geo_opt_md5
     return (
         os.path.isfile(geo_opt_path)
         and os.path.isfile(csv_path)
@@ -126,7 +115,8 @@ def analyze_model_symprec(
         geo_opt_metrics: dict[str, Any] = model.metrics.get("geo_opt") or {}
 
         # only the registered name: a cached analysis never needs the multi-GB file
-        geo_opt_name = file_ref_name(geo_opt_metrics.get("pred_file"))
+        geo_opt_ref = geo_opt_metrics.get("pred_file") or {}
+        geo_opt_name = file_ref_name(geo_opt_ref)
         if not geo_opt_name:
             print(f"⚠️ {model.label} has no relaxed structures file")
             return None
@@ -143,41 +133,36 @@ def analyze_model_symprec(
             moyo_version=moyo_version,
         )
         geo_opt_dir = os.path.dirname(geo_opt_path)
-        geo_opt_ref = geo_opt_metrics.get("pred_file")
+        analysis_ref: dict[str, Any] = {}  # a published analysis at exactly this path
         if debug_mode:
             # Separate each subset size from other debug runs and the full CSV.
             geo_opt_csv_path = f"{geo_opt_dir}/debug/{debug_mode}/{analysis_name}"
-            stale = analysis_is_stale(geo_opt_ref, None, geo_opt_path, geo_opt_csv_path)
         else:
             geo_opt_csv_path = f"{geo_opt_dir}/{analysis_name}"
-
-            # only reuse/download a published analysis file if its path matches exactly
             # `or {}`: a null YAML value (symprec=1e-2: ~) must read as no metrics
             symprec_metrics = geo_opt_metrics.get(symprec_str) or {}
-            analysis_ref = symprec_metrics.get("analysis_file") or {}
-            analysis_url = file_ref_url(analysis_ref)
-            analysis_file = file_ref_name(analysis_ref)
-            analysis_file_path = f"{ROOT}/{analysis_file}" if analysis_file else ""
-
-            own_ref = analysis_file_path == geo_opt_csv_path
-            stale = analysis_is_stale(
-                geo_opt_ref,
-                analysis_ref.get("md5") if own_ref else None,
-                geo_opt_path,
+            published_ref = symprec_metrics.get("analysis_file") or {}
+            if f"{ROOT}/{file_ref_name(published_ref)}" == geo_opt_csv_path:
+                analysis_ref = published_ref
+        stale = analysis_is_stale(
+            geo_opt_ref.get("md5"),
+            analysis_ref.get("md5"),
+            geo_opt_path,
+            geo_opt_csv_path,
+        )
+        analysis_url = file_ref_url(analysis_ref)
+        if (
+            analysis_ref
+            and not overwrite
+            and not stale
+            and (os.path.isfile(geo_opt_csv_path) or analysis_url)
+        ):
+            resolve_verified_file(
                 geo_opt_csv_path,
+                url=analysis_url,
+                label=f"{model.label} {symprec_str}",
+                md5=analysis_ref.get("md5"),
             )
-            if (
-                own_ref
-                and not overwrite
-                and not stale
-                and (os.path.isfile(geo_opt_csv_path) or analysis_url)
-            ):
-                resolve_verified_file(
-                    geo_opt_csv_path,
-                    url=analysis_url,
-                    label=f"{model.label} {symprec_str}",
-                    md5=analysis_ref.get("md5"),
-                )
 
         reuse_csv = os.path.isfile(geo_opt_csv_path) and not overwrite and not stale
         if stale:
