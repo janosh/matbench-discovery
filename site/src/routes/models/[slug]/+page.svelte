@@ -198,7 +198,9 @@
     [model.docs, `Docs`, Docs, undefined],
     [model.doi, `DOI`, DOI, `Digital Object Identifier`],
     [
-      model.dirname ? `${pkg.repository}/tree/HEAD/models/${model.dirname}` : undefined,
+      model.dirname
+        ? `${pkg.repository}/tree/HEAD/matbench_discovery/models/${model.dirname}`
+        : undefined,
       `Files`,
       Directory,
       undefined,
@@ -725,7 +727,8 @@
         {#if model.docs || model.repo}
           <a href={model.docs || model.repo || ``}>upstream instructions</a>.
         {:else}
-          <a href="{pkg.repository}/tree/HEAD/models/{model.dirname}">submission files</a
+          <a href="{pkg.repository}/tree/HEAD/matbench_discovery/models/{model.dirname}"
+            >submission files</a
           >.
         {/if}
       </p>

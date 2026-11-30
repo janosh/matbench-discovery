@@ -290,7 +290,7 @@ def test_model_members_reject_global_key_collisions(
         path = tmp_path / "models" / lifecycle / "model.yml"
         path.parent.mkdir(parents=True)
         path.write_text(f"model_key: model-a\nlifecycle: {lifecycle}\n")
-    monkeypatch.setattr(enums_mod, "ROOT", str(tmp_path))
+    monkeypatch.setattr(enums_mod, "MODELS_DIR", str(tmp_path / "models"))
     with pytest.raises(ValueError, match="collides"):
         enums_mod._model_members()  # noqa: SLF001
 

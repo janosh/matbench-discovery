@@ -56,7 +56,7 @@ def archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     yaml_path = f"{tmp_path}/models/arch/model.yml"
     env = SimpleNamespace(listings={}, fetched=[], uploads=[], deletes=[], published=[])
 
-    def resolve(_yaml_path: str, rel_path: str) -> str:
+    def resolve(_model_dir: str, rel_path: str) -> str:
         if not os.path.isfile(path := f"{tmp_path}/{rel_path}"):
             raise FileNotFoundError(path)
         return path
@@ -261,18 +261,18 @@ def test_archive_writes_no_url_before_publishing(
 
 
 @pytest.mark.parametrize(
-    ("yaml_name", "rel_path", "symlink", "error"),
+    ("model_key", "rel_path", "symlink", "error"),
     [
         # a submitted symlink pointing outside the model directory
-        ("model.yml", "model/2025-01-01-discovery.csv.gz", True, "escapes model"),
+        ("model", "model/2025-01-01-discovery.csv.gz", True, "escapes model"),
         # a real file that belongs to a sibling model in the same family
-        ("model-b.yml", "model-a/2025-01-01-discovery.csv.gz", False, "must live"),
+        ("model-b", "model-a/2025-01-01-discovery.csv.gz", False, "must live"),
         # inside the model directory but not a canonical artifact filename
-        ("model.yml", "model/preds.csv.gz", False, "Not a canonical"),
+        ("model", "model/preds.csv.gz", False, "Not a canonical"),
     ],
 )
 def test_archive_rejects_artifact_escaping_model_dir(
-    yaml_name: str, rel_path: str, symlink: bool, error: str, tmp_path: Path
+    model_key: str, rel_path: str, symlink: bool, error: str, tmp_path: Path
 ) -> None:
     """Archive paths cannot escape the model directory via symlinks or siblings."""
     artifact_path = tmp_path / f"models/arch/{rel_path}"
@@ -286,7 +286,7 @@ def test_archive_rejects_artifact_escaping_model_dir(
             pytest.skip(f"Symlinks unavailable: {exc}")
     with pytest.raises(ValueError, match=error):
         upload.resolve_artifact_path(
-            f"{tmp_path}/models/arch/{yaml_name}",
+            f"models/arch/{model_key}",
             f"models/arch/{rel_path}",
             str(tmp_path),
         )

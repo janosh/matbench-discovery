@@ -69,7 +69,7 @@ managed = false # stop uv run from creating a uv.lock
 [tool.uv.build-backend]
 module-name = "matbench_discovery"
 module-root = ""
-source-include = ["matbench_discovery/**/*.yml", "models/**/*.yml"]
+source-include = ["matbench_discovery/**/*.yml"]
 
 [tool.ruff]
 output-format = "concise"

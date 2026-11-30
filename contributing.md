@@ -66,10 +66,10 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
    Custom `test_<model_key>_<task>.py` scripts must declare their dependencies as [PEP 723 inline metadata](https://docs.astral.sh/uv/guides/scripts/#declaring-script-dependencies) so `uv run test_<model_key>_<task>.py` reproduces them, and should download and cache their checkpoint on first run (e.g. under `~/.cache/<model_key>/`).
 
-3. `models/<family>/<model_key>.yml`: records the model's identity, release, provenance, environment, training data and artifacts, validated by [`tests/model-schema.yml`](https://github.com/janosh/matbench-discovery/blob/main/tests/model-schema.yml). Copy a recent model YAML (e.g. [`models/mace/mace-mp-0.yml`](https://github.com/janosh/matbench-discovery/blob/main/models/mace/mace-mp-0.yml)) and adapt it. Fields that often go wrong:
+3. `matbench_discovery/models/<family>/<model_key>.yml`: records the model's identity, release, provenance, environment, training data and artifacts, validated by [`tests/model-schema.yml`](https://github.com/janosh/matbench-discovery/blob/main/tests/model-schema.yml). Copy a recent model YAML (e.g. [`mace-mp-0.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/models/mace/mace-mp-0.yml)) and adapt it. Fields that often go wrong:
 
    - `lifecycle: pending`: ingestion sets it `active`.
-   - `model_key`: lowercase kebab-case, also the URL slug; the parent folder `models/<family>/` is lowercase snake_case.
+   - `model_key`: lowercase kebab-case, also the URL slug; the parent folder `<family>/` is lowercase snake_case.
    - `checkpoint_url`: a direct download link, while `license.checkpoint_url` points to the checkpoint's license.
    - `environment.dependencies`: your model-specific packages (see item 2).
    - `training_sets`: keys from [`datasets.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/datasets.yml) in registry order; `openness` ends in `OD` exactly when they're all public.
@@ -91,20 +91,23 @@ git checkout -b <model_key>
 
 ### Step 2: Commit model metadata and task-specific code to the repo
 
-Create the model family folder
+Create the model family folders (the YAML ships inside the Python package so `pip install matbench-discovery` sees every model; scripts and artifacts stay in `models/`)
 
 ```sh
-mkdir -p models/<family>
+mkdir -p matbench_discovery/models/<family> models/<family>
 ```
 
 and place the above files there:
 
 ```txt
 matbench-discovery-root
+├── matbench_discovery
+│   └── models
+│       └── <family>
+│           └── <model_key>.yml
 └── models
     └── <family>
         ├── readme.md  # optional
-        ├── <model_key>.yml
         ├── <model_key>/  # prediction artifacts
         ├── test_<model_key>_<task>.py  # only without a shared runner
         └── train_<family>.py  # optional
@@ -151,7 +154,7 @@ Upload the canonical prediction artifacts for each submitted task to [Figshare](
 Commit and push your files on a branch called `<model_key>`:
 
 ```sh
-git add models/<family> matbench_discovery/calculators.py  # prediction artifacts are gitignored
+git add matbench_discovery/models/<family> models/<family> matbench_discovery/calculators.py  # prediction artifacts are gitignored
 git commit -m 'add <model_key> to Matbench Discovery leaderboard'
 git push -u origin <model_key>
 ```

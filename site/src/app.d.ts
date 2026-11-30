@@ -33,12 +33,6 @@ declare module '*package.json' {
   export default pkg
 }
 
-declare module 'models/*.yml' {
-  import type { ModelMetadata } from '#lib/schema/model.d.ts'
-  const data: ModelMetadata
-  export default data
-}
-
 declare module '*/datasets.yml' {
   import type { Dataset } from '#lib/types.ts'
   const data: Record<string, Dataset>

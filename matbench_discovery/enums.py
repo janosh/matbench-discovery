@@ -342,15 +342,18 @@ class Files(StrEnum, metaclass=MetaFiles):
 
 
 MODEL_KEY_PATTERN = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
+# model YAMLs ship inside the package so pip installs see the same registry as clones;
+# per-model artifacts (predictions, envs, notes) stay in the repo's models/<family>/
+MODELS_DIR = f"{PKG_DIR}/models"
 
 
 def _model_members() -> dict[str, tuple[auto, str]]:
     """Map each non-aborted model YAML's enum name (its model_key with - and . as _)
-    to its path relative to models/, rejecting invalid or colliding keys.
+    to its path relative to MODELS_DIR, rejecting invalid or colliding keys.
     """
     members: dict[str, tuple[auto, str]] = {}
     key_owners: dict[str, str] = {}
-    for yaml_path in sorted(glob(f"{ROOT}/models/[!_]*/[!_]*.yml")):
+    for yaml_path in sorted(glob(f"{MODELS_DIR}/[!_]*/[!_]*.yml")):
         with open(yaml_path, encoding="utf-8") as file:
             # libyaml parses all model YAMLs ~8x faster than PyYAML's pure-Python loader
             metadata = yaml.load(file, Loader=yaml.CSafeLoader)
@@ -367,13 +370,13 @@ def _model_members() -> dict[str, tuple[auto, str]]:
         name = model_key.replace("-", "_").replace(".", "_")
         if not name.isidentifier() or keyword.iskeyword(name) or name in members:
             raise ValueError(f"{yaml_path} has invalid or duplicate enum name {name!r}")
-        rel_path = os.path.relpath(yaml_path, f"{ROOT}/models").replace("\\", "/")
+        rel_path = os.path.relpath(yaml_path, MODELS_DIR).replace("\\", "/")
         members[name] = auto(), rel_path
     return dict(sorted(members.items()))  # name order, as the members were written
 
 
-class Model(Files, base_dir=f"{ROOT}/models"):
-    """Registry of non-aborted model YAML files, built from models/ at import.
+class Model(Files, base_dir=MODELS_DIR):
+    """Registry of non-aborted model YAML files, built from MODELS_DIR at import.
 
     YAML ``model_key`` values determine member names. YAML metadata also provides
     lifecycle, metrics, hyperparams, package versions, links, and submission details.

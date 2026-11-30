@@ -25,7 +25,14 @@ from matbench_discovery.data import (
     validate_artifact_path,
 )
 from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS
-from matbench_discovery.enums import ArchitectureType, Model, Open, Targets, Task
+from matbench_discovery.enums import (
+    MODELS_DIR,
+    ArchitectureType,
+    Model,
+    Open,
+    Targets,
+    Task,
+)
 from matbench_discovery.hpc import cost_provenance_problems
 from tests.utils import import_repo_script
 
@@ -33,7 +40,7 @@ with open(f"{ROOT}/tests/model-schema.yml", encoding="utf-8") as file:
     MODEL_SCHEMA: dict[str, Any] = yaml.safe_load(file)
 
 DATASETS = load_datasets()
-MODEL_YAML_PATHS = sorted(glob(f"{ROOT}/models/[!_]*/[!_]*.yml"))
+MODEL_YAML_PATHS = sorted(glob(f"{MODELS_DIR}/[!_]*/[!_]*.yml"))
 # registry keys (what training_sets lists), not display names
 OPEN_DATASETS = {
     key
@@ -85,7 +92,7 @@ def test_model_yaml_schema_and_identity(yaml_path: str) -> None:
     family_dir = os.path.basename(os.path.dirname(yaml_path))
     assert re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", family_dir)
     assert os.path.normpath(yaml_path) == os.path.normpath(
-        f"{ROOT}/models/{family_dir}/{model_key}.yml"
+        f"{MODELS_DIR}/{family_dir}/{model_key}.yml"
     )
     # checkpoint_url must not point at a benchmark/training data file
     assert metadata["checkpoint_url"] not in DATA_FILE_URLS
@@ -253,7 +260,7 @@ def test_model_registry_identity() -> None:
     # normpath: Windows globs may end in `\`; basename of a trailing-sep path is "".
     model_dir_families = {
         os.path.basename(os.path.normpath(path))
-        for path in glob(f"{ROOT}/models/[!_]*/")
+        for path in glob(f"{MODELS_DIR}/[!_]*/")
     }
     # Families intentionally without an active Model enum entry.
     inactive_only_families = {"alignn"}

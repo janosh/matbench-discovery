@@ -50,7 +50,11 @@
     [model.paper, `Paper`, Paper],
     [model.docs, `Docs`, Docs],
     [model.checkpoint_url, `Checkpoint`, Download],
-    [`${pkg.repository}/tree/HEAD/models/${model.dirname}`, `Files`, Directory],
+    [
+      `${pkg.repository}/tree/HEAD/matbench_discovery/models/${model.dirname}`,
+      `Files`,
+      Directory,
+    ],
   ] as const)
   let n_model_params = $derived(format_num(model_params, `.3~s`))
 </script>

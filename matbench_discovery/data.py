@@ -545,7 +545,7 @@ def update_yaml_file(
 
     Example:
         update_yaml_file(
-            "models/mace/mace-mp-0.yml",
+            "matbench_discovery/models/mace/mace-mp-0.yml",
             "metrics.discovery",
             dict(mae=0.1, rmse=0.2),
         )

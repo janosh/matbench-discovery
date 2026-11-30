@@ -365,7 +365,7 @@ def _runtime_calc_spec(
 
         model = Model[model_key]
         environment = model.metadata["environment"]
-        uv_config = f"{os.path.dirname(model.yaml_path)}/uv.toml"
+        uv_config = f"{ROOT}/models/{model.family}/uv.toml"
         return CalcSpec(
             make_calc,
             deps=tuple(environment["dependencies"]),

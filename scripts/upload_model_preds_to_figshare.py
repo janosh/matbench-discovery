@@ -60,7 +60,7 @@ def get_article_metadata(task_info: dict[str, Any]) -> dict[str, Sequence[object
 
 
 def resolve_artifact_path(
-    model_yaml_path: str,
+    model_dir: str,
     relative_file_path: str,
     root_dir: str = ROOT,
 ) -> str:
@@ -70,8 +70,6 @@ def resolve_artifact_path(
     directory, canonical filename); the realpath check adds what only the filesystem
     can tell: a symlink inside the model directory pointing elsewhere.
     """
-    yaml_rel = os.path.relpath(model_yaml_path, root_dir).replace(os.sep, "/")
-    model_dir = os.path.splitext(yaml_rel)[0]
     validate_artifact_path(relative_file_path, model_dir)
     file_path = os.path.abspath(f"{root_dir}/{relative_file_path}")
     real_model_dir = os.path.realpath(f"{root_dir}/{model_dir}")
@@ -182,7 +180,7 @@ def update_one_modeling_task_article(
             file_hash = file_size = None
             if not declared_md5 or archived.get("computed_md5") != declared_md5:
                 try:  # validates the path before anything is written to it
-                    file_path = resolve_artifact_path(model.yaml_path, rel_file_path)
+                    file_path = resolve_artifact_path(model.artifact_dir, rel_file_path)
                 except FileNotFoundError:
                     if dry_run:
                         continue
@@ -192,7 +190,7 @@ def update_one_modeling_task_article(
                         label=f"{model.name} {task}",
                         md5=declared_md5,
                     )
-                    file_path = resolve_artifact_path(model.yaml_path, rel_file_path)
+                    file_path = resolve_artifact_path(model.artifact_dir, rel_file_path)
                 # the hash feeds the archived check (bypassed when forcing) and the
                 # upload (skipped on dry runs): a forced dry run needs neither
                 if not (dry_run and force_reupload):
