@@ -105,7 +105,7 @@ def test_clear_dry_run_outputs(tmp_path: Path) -> None:
         (tmp_path / rel_path).write_text("x")
     deleted = ingest.clear_dry_run_outputs(str(tmp_path))
     assert sorted(os.path.relpath(path, tmp_path) for path in deleted) == sorted(
-        os.path.dirname(rel_path) for rel_path in stale
+        os.path.normpath(os.path.dirname(rel_path)) for rel_path in stale
     )
     assert [rel for rel in (*stale, *kept) if (tmp_path / rel).exists()] == kept
 

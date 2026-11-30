@@ -1105,7 +1105,9 @@ def _kill_worker(worker: subprocess.Popen[str]) -> int:
     """
     # a reaped worker's pid may name another group by now; an unreaped one's group
     # may be gone (macOS raises EPERM when only its zombie leader is left)
-    if worker.returncode is None:
+    if worker.returncode is None and sys.platform == "win32":  # no process groups
+        worker.kill()
+    elif worker.returncode is None:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(worker.pid, signal.SIGKILL)
     return worker.wait()

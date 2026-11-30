@@ -308,9 +308,15 @@ def test_tf_worker_protocol_errors_crash_and_startup(
     # a worker that can't load fails at construction, not once per structure
     with pytest.raises(RuntimeError, match=r"failed to start \(exit 4\)"):
         calculators.WorkerCalculator([sys.executable, "-c", "raise SystemExit(4)"])
-    # a garbled reply kills the worker's own process group (sleep standing in for
-    # the model process behind uv run), so no half-read reply shifts later results
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+def test_tf_worker_kill_reaches_process_group() -> None:
+    """A garbled reply kills the worker's own process group (sleep standing in for
+    the model process behind uv run), so no half-read reply shifts later results.
+    """
     script = "echo '{\"ready\": true}'; sleep 60 & read line; echo garbled; wait"
+    atoms = Atoms("H3", positions=np.eye(3), cell=[5] * 3, pbc=True)
     atoms.calc = calculators.WorkerCalculator(["/bin/sh", "-c", script])
     first_worker = atoms.calc.worker
     assert os.getpgid(first_worker.pid) == first_worker.pid
