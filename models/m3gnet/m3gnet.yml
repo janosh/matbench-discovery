@@ -30,16 +30,15 @@ license:
   checkpoint_url: https://github.com/materialsvirtuallab/m3gnet/blob/3a8b14dfd59/LICENSE
 
 environment:
+  # the original TensorFlow model in its own Python 3.11 interpreter (models/m3gnet/tf_worker.py):
+  # TensorFlow has no Python 3.14 wheels, m3gnet imports ase<3.23's ExpCellFilter and Keras 3 breaks it
   dependencies:
-  - matgl==3.0.5
-  - dgl==2.4.0
-  - torch==2.4.0
-  - m3gnet==0.1.0
-  - pymatgen==2022.10.22
+  - m3gnet==0.2.4
+  - tensorflow==2.15.1
+  - ase==3.22.1
   - numpy==1.26.4
-  - pandas==1.5.1
+  - pymatgen==2024.6.10
   python_version: '3.11'
-  find_links: ['https://data.dgl.ai/wheels/torch-2.4/cu121/repo.html']
 openness: OSOD
 architecture_types: [gnn]
 train_task: S2EFS
@@ -55,7 +54,7 @@ hyperparams:
     max_force: 0.05
     kappa:
       protocol: phonondb-v1
-      displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
+      displacement_distance: 0.03 # shared-runner default (models/run_kappa.py), matching PhononDB-PBE
   architecture:
     graph_construction_radius: 5.0
   training:
@@ -73,120 +72,127 @@ notes:
   long: It thereby learns to emulate structure relaxation, MD simulations and property prediction of materials across diverse chemical spaces.
   training: Using pre-trained model released with paper. Was only trained on initial, middle and final frames of a subset of 62,783 MP relaxation trajectories in the 2018 database release (see [related issue](https://github.com/materialsvirtuallab/m3gnet/issues/20#issuecomment-1207087219)).
   testing: We also tried combining M3GNet with MEGNet where M3GNet is used to relax initial structures which are then passed to MEGNet to predict the formation energy.
+  rerun: Earlier κ, diatomics and MD results came from matgl's port of this checkpoint (M3GNet-MP-2021.2.8-PES), whose three-body update sent triplet messages to the wrong bonds when `threebody_cutoff < cutoff`, as in every pretrained M3GNet PES ([matgl#840](https://github.com/materialyzeai/matgl/pull/840)). All tasks were rerun with the original TensorFlow model on 2026-11-29 via the shared runners (models/m3gnet/tf_worker.py), dimers and other structures without bond triplets eagerly since m3gnet 0.2.4's zero-triplet guard fails under `tf.function` tracing (diatomics and the 425 discovery relaxations this affected were rerun on 2026-11-30). The 2023 relaxations used `Relaxer`'s default `stress_weight=0.01`, 1.6x the GPa to eV/Å³ factor, so part of the discovery and geo-opt change comes from correcting stress units. Run-info versions, backend and max_rss_gb of these runs describe the Python 3.14 runner, not the TF worker.
 
 metrics:
   discovery:
     pred_file:
-      name: models/m3gnet/m3gnet/2026-11-19-discovery.csv.gz
-      url: https://figshare.com/files/71653831
-      size: 1322251
-      md5: b9bcef0e065876de910516b9a1f7a777
+      name: models/m3gnet/m3gnet/2026-11-29-discovery.csv.gz
+      url: https://figshare.com/files/72034672
+      size: 1320010
+      md5: 71bbd5506edff2f2e7e29a85b4a8a227
+    run_info_file:
+      name: models/m3gnet/m3gnet/2026-11-29-discovery-run-info.json
+      url: https://figshare.com/files/72034675
+      size: 916
+      md5: 14f8d02ae881646a181a3bf4943fb689
+    cost: {source: runner, hardware: CPU (x86_64), device: cpu, acceleration: [], n_shards: 96, n_processes: 255, run_time_sec: 658274.52, load_time_sec: 784.01, max_rss_gb: 1.128}
     full_test_set:
-      F1: 0.577 # fraction
-      DAF: 2.659 # dimensionless
-      Precision: 0.455 # fraction
-      Recall: 0.787 # fraction
-      Accuracy: 0.802 # fraction
-      TP: 34591 # count
-      FP: 41452 # count
-      TN: 171554 # count
-      FN: 9366 # count
-      MAE: 0.072 # eV/atom
+      F1: 0.572 # fraction
+      DAF: 2.603 # dimensionless
+      Precision: 0.445 # fraction
+      Recall: 0.798 # fraction
+      Accuracy: 0.795 # fraction
+      TP: 35066 # count
+      FP: 43689 # count
+      TN: 169317 # count
+      FN: 8891 # count
+      MAE: 0.073 # eV/atom
       RMSE: 0.115 # eV/atom
-      R2: 0.589 # dimensionless
-      missing_preds: 355 # count
+      R2: 0.59 # dimensionless
+      missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.569 # fraction
-      DAF: 2.897 # dimensionless
-      Precision: 0.441 # fraction
-      Recall: 0.802 # fraction
-      Accuracy: 0.813 # fraction
-      TP: 26650 # count
-      FP: 33778 # count
-      TN: 148468 # count
-      FN: 6592 # count
-      MAE: 0.075 # eV/atom
+      F1: 0.563 # fraction
+      DAF: 2.834 # dimensionless
+      Precision: 0.431 # fraction
+      Recall: 0.811 # fraction
+      Accuracy: 0.806 # fraction
+      TP: 26975 # count
+      FP: 35558 # count
+      TN: 146688 # count
+      FN: 6267 # count
+      MAE: 0.076 # eV/atom
       RMSE: 0.118 # eV/atom
-      R2: 0.585 # dimensionless
-      missing_preds: 299 # count
+      R2: 0.587 # dimensionless
+      missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/m3gnet/m3gnet/2023-06-01-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70325163
-      size: 119057902
-      md5: 48afeae1de05f2d3a143999fcbefb67d
-    rmsd_auc: 0.6017 # fraction
+      name: models/m3gnet/m3gnet/2026-11-29-geo-opt.jsonl.gz
+      url: https://figshare.com/files/72034678
+      size: 102348952
+      md5: edc69ff9988ce40443a5e28a5a2700c4
+    rmsd_auc: 0.5764 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 1.8692 # unitless
-      symmetry_decrease: 0.0671 # fraction
-      symmetry_match: 0.7408 # fraction
-      symmetry_increase: 0.1869 # fraction
+      n_sym_ops_mae: 1.9332 # unitless
+      symmetry_decrease: 0.0655 # fraction
+      symmetry_match: 0.732 # fraction
+      symmetry_increase: 0.1972 # fraction
       symmetry_lateral: 0.0052 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/m3gnet/m3gnet/2023-06-01-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653111
-        size: 6661981
-        md5: 09973352b97e876f3bb07f516d21f2d0
+        name: models/m3gnet/m3gnet/2026-11-29-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/72034681
+        size: 6606686
+        md5: 4d9cf0e4e2e5d5acbedd819160938e0a
     symprec=1e-2:
-      n_sym_ops_mae: 1.9847 # unitless
-      symmetry_decrease: 0.0681 # fraction
-      symmetry_match: 0.8031 # fraction
-      symmetry_increase: 0.1217 # fraction
-      symmetry_lateral: 0.0071 # fraction
+      n_sym_ops_mae: 1.9844 # unitless
+      symmetry_decrease: 0.0653 # fraction
+      symmetry_match: 0.8026 # fraction
+      symmetry_increase: 0.1248 # fraction
+      symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/m3gnet/m3gnet/2023-06-01-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653114
-        size: 6687388
-        md5: e2c06894b79b689633627c3bedea0b7a
+        name: models/m3gnet/m3gnet/2026-11-29-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/72034684
+        size: 6625035
+        md5: 5fd02f6bf6539255bdef21b8a1d74da7
   phonons:
     kappa_103:
-      κ_SRME: 1.4094
+      κ_SRME: 1.2064
       pred_file:
-        name: models/m3gnet/m3gnet/2024-11-09-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221363
-        size: 18035177
-        md5: 015e0f09f8fe1f57009c9a9133363ef8
-      κ_SRE: 1.3404
-      κ_SRD: -1.2855
-      κ_failure_rate: 0.068
-      imaginary_mode_rate: 0.068
-      spectrum_w1: 2.0996
-      harmonic:
-        phonon_file:
-          name: models/m3gnet/m3gnet/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334502
-          size: 23183186
-          md5: df6c7b470a6d36af9c2fd1a43dba3e32
-        force_file:
-          name: models/m3gnet/m3gnet/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263192
-          size: 1951016
-          md5: cbb23237b11c2d50b203cd4fcc9605aa
-        run_info_file:
-          name: models/m3gnet/m3gnet/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334508
-          size: 8198
-          md5: 1ae693e88513425d31c29f7d9cc31b94
+        name: models/m3gnet/m3gnet/2026-11-29-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/72029416
+        size: 15694029
+        md5: 62c2cd243c80412d7d3f7b832b0aee61
+      κ_SRE: 1.1044
+      κ_SRD: -1.0758
+      κ_failure_rate: 0.0291
+      imaginary_mode_rate: 0.0291
+      spectrum_w1: 1.6662
+      force_file:
+        name: models/m3gnet/m3gnet/2026-11-29-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/72029419
+        size: 45610861
+        md5: 039c3926ec1da6926e8c562f2b50e774
+      phonon_file:
+        name: models/m3gnet/m3gnet/2026-11-29-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/72029422
+        size: 29441679
+        md5: 5adffebe36155d2d0d930b337c4f9bb5
+      run_info_file:
+        name: models/m3gnet/m3gnet/2026-11-29-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/72029425
+        size: 5109
+        md5: 95f9d1255d71e399ad95240bfa71bcaa
+      cost: {source: runner, hardware: CPU (x86_64), device: cpu, acceleration: [], n_shards: 16, n_processes: 16, run_time_sec: 95889.52, load_time_sec: 0.2, max_rss_gb: 0.465}
   diatomics:
     pred_file:
-      name: models/m3gnet/m3gnet/2026-09-12-diatomics.json.gz
-      url: https://figshare.com/files/68484286
-      size: 224598
-      md5: 51c67aa4dd56b8477fd9425378037166
-    cost: {source: salvaged, hardware: NVIDIA H100 80GB HBM3, run_time_sec: 67.28, max_rss_gb: 1.696}
+      name: models/m3gnet/m3gnet/2026-11-30-diatomics.json.gz
+      url: https://figshare.com/files/72034687
+      size: 222492
+      md5: 09de947129ce109370daffe1cf7c6c79
+    cost: {source: runner, hardware: CPU (arm), device: cpu, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 453.1, load_time_sec: 6.91, max_rss_gb: 0.298}
     pbe_wall_dist_mae: 0.1654
-    pbe_energy_mae: 1.039
-    pbe_bond_length_error: 0.3581
+    pbe_energy_mae: 1.04
+    pbe_bond_length_error: 0.3606
     pbe_well_depth_error: 0.8284
-    pbe_vib_freq_error: 694.7
-    tortuosity: 1.078
-    energy_diff_flips: 2.276
-    energy_jump: 0.4592
-    force_flips: 2.207
-    force_total_variation: 216.0
-    force_jump: 90.61
+    pbe_vib_freq_error: 728.9
+    tortuosity: 1.076
+    energy_diff_flips: 2.195
+    energy_jump: 0.4457
+    force_flips: 2.184
+    force_total_variation: 206.0
+    force_jump: 64.54
     pbe_force_mae: 1.157
     pbe_vib_freq_coverage:
       n_valid: 81
@@ -195,16 +201,15 @@ metrics:
       missing_elements: []
   md:
     pred_file:
-      name: models/m3gnet/m3gnet/2026-09-12-md-metrics.csv.gz
-      size: 4067
-      md5: 446e001cc9b1fdbb045f26017d6e2c72
-      url: https://figshare.com/files/68484316
-    energy_rmse: 2.5742 # meV/atom
-    force_rmse: 221.9537 # meV/Å
-    rdf_error: 10.4884 # %
-    adf_error: 6.3542 # %
-    vdos_error: 36.5473 # %
-    pressure_mae: 1.8433 # GPa
-    pressure_wasserstein: 1.8494 # GPa
-    pressure_error: 80.0509 # %
+      name: models/m3gnet/m3gnet/2026-11-29-md-metrics.csv.gz
+      url: https://figshare.com/files/72029428
+      size: 1516
+      md5: 59696f1182e3b0e1daf56d85908ce7a7
+    cost: {source: runner, hardware: CPU (x86_64), device: cpu, acceleration: [], n_processes: 42, run_time_sec: 273301.72, load_time_sec: 0.28, max_rss_gb: 0.874}
+    rdf_error: 10.2752 # %
+    adf_error: 6.2658 # %
+    vdos_error: 36.713 # %
+    pressure_mae: 1.7958 # GPa
+    pressure_wasserstein: 1.8021 # GPa
+    pressure_error: 79.7257 # %
     n_systems: 17 # count

@@ -3,10 +3,12 @@
 import hashlib
 import importlib.metadata
 import inspect
+import json
 import os
 import platform
 import subprocess
 import sys
+import time
 import tomllib
 import zipfile
 from collections.abc import Callable, Sequence
@@ -219,6 +221,137 @@ def test_cpu_dry_run_wheel_urls(monkeypatch: pytest.MonkeyPatch) -> None:
         *("--extra-index-url", torch.format("cpu")),
     ]
     assert spec.uv_run_cmd("x.py")[4] == links[0]  # full runs keep the YAML URLs
+
+
+STUB_M3GNET = """
+import os
+from types import SimpleNamespace
+import numpy as np
+import tensorflow as tf
+from ase.calculators.calculator import Calculator
+
+assert os.environ["CUDA_VISIBLE_DEVICES"] == ""  # worker pinned to CPU
+os.write(1, b"C-level banner\\n")  # must not reach the reply channel
+print("Python banner")
+
+
+class M3GNet:
+    load = staticmethod(lambda: "weights")
+
+
+class Potential:
+    def __init__(self, model):
+        self.model = model
+
+    def graph_converter(self, atoms):  # only 3+ atoms form bond triplets
+        if atoms.numbers[0] == 2:  # He: conversion raises, the worker stays up
+            raise ValueError("no triplets")
+        return SimpleNamespace(triple_bond_indices=[0] * (len(atoms) > 2))
+
+
+class M3GNetCalculator(Calculator):
+    implemented_properties = ["energy", "forces", "stress"]
+
+    def __init__(self, potential, stress_weight):
+        super().__init__()
+        self.stress_weight = stress_weight
+
+    def calculate(self, atoms=None, properties=None, system_changes=()):
+        super().calculate(atoms, properties, system_changes)
+        n_atoms, z_first = len(self.atoms), self.atoms.numbers[0]
+        if tf.config.eager != (n_atoms < 3):  # eager exactly without triplets
+            raise ValueError(f"eager={tf.config.eager} for {n_atoms} atoms")
+        if z_first == 3:  # Li: the worker crashes
+            os._exit(3)
+        self.results = {
+            "energy": -1.5 * n_atoms,
+            "forces": np.full((n_atoms, 3), 0.1),
+            "stress": np.full(6, 160.21766208) * self.stress_weight,  # 1 GPa-ish
+        }
+"""
+
+
+def test_tf_worker_protocol_errors_crash_and_startup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real tf_worker.py on a stub m3gnet: replies (graph mode for H3, eager for
+    dimers), model errors, respawn, bad start.
+    """
+    (tmp_path / "tensorflow.py").write_text(
+        "class config:\n    eager = False\n    run_functions_eagerly = classmethod("
+        "lambda cls, flag: setattr(cls, 'eager', flag))\n"
+    )
+    (tmp_path / "m3gnet").mkdir()
+    (tmp_path / "m3gnet" / "__init__.py").write_text("")
+    (tmp_path / "m3gnet" / "models.py").write_text(STUB_M3GNET)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    calc = calculators.WorkerCalculator(
+        [sys.executable, f"{ROOT}/models/m3gnet/tf_worker.py"]
+    )
+    atoms = Atoms("H3", positions=np.eye(3), cell=[5] * 3, pbc=True)
+    atoms.calc = calc
+    assert atoms.get_potential_energy() == -4.5
+    np.testing.assert_array_equal(atoms.get_forces(), [[0.1] * 3] * 3)
+    np.testing.assert_allclose(atoms.get_stress(), [1.0] * 6, rtol=1e-15)  # GPa->eV/A^3
+    for symbol, match in (
+        ("He", "model worker: ValueError: no triplets"),
+        ("Li", "exited with code 3"),
+    ):
+        other = Atoms(f"{symbol}2", positions=[[0, 0, 0], [0, 0, 1]], cell=[5] * 3)
+        other.calc = calc
+        with pytest.raises(RuntimeError, match=match):
+            other.get_potential_energy()
+        first_worker = calc.worker
+        atoms.rattle(0.01, seed=0)  # serving after a model error, respawned after crash
+        assert atoms.get_potential_energy() == -4.5
+        assert (calc.worker is first_worker) == (symbol == "He")
+    # a worker that can't load fails at construction, not once per structure
+    with pytest.raises(RuntimeError, match=r"failed to start \(exit 4\)"):
+        calculators.WorkerCalculator([sys.executable, "-c", "raise SystemExit(4)"])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+def test_tf_worker_kill_reaches_process_group() -> None:
+    """A garbled reply kills the worker's own process group (sleep standing in for
+    the model process behind uv run), so no half-read reply shifts later results.
+    """
+    script = "echo '{\"ready\": true}'; sleep 60 & read line; echo garbled; wait"
+    atoms = Atoms("H3", positions=np.eye(3), cell=[5] * 3, pbc=True)
+    atoms.calc = calculators.WorkerCalculator(["/bin/sh", "-c", script])
+    first_worker = atoms.calc.worker
+    assert os.getpgid(first_worker.pid) == first_worker.pid
+    with pytest.raises(json.JSONDecodeError):
+        atoms.get_potential_energy()
+    assert first_worker.returncode is not None
+    for _ in range(50):  # the orphaned sleep is reaped asynchronously
+        try:
+            os.killpg(first_worker.pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("sleep outlived _kill_worker in the worker's process group")
+
+
+def test_m3gnet_worker_spec_runs_yaml_env_outside_runner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """TF M3GNet runs its YAML env in its own interpreter; the runner layers nothing."""
+    spec = CALCULATORS["m3gnet"]
+    environment = Model["m3gnet"].metadata["environment"]
+    assert spec.worker
+    assert spec.deps == tuple(environment["dependencies"])
+    assert spec.runner_deps() == ()
+    assert "--with" not in spec.uv_run_cmd("models/run_md.py")
+    monkeypatch.setattr(calculators, "WorkerCalculator", lambda command: command)
+    with pytest.raises(ValueError, match="CPU-only worker"):
+        spec.make_calc("cuda")
+    command = spec.make_calc("cpu")
+    assert command[:5] == ["uv", "run", "--no-project", "--python", "3.11"]
+    assert [command[idx + 1] for idx, arg in enumerate(command) if arg == "--with"] == [
+        *environment["dependencies"]
+    ]
+    assert command[-2:] == ["python", f"{ROOT}/models/m3gnet/tf_worker.py"]
 
 
 def test_project_backed_yaml_deps_match_install_project() -> None:
@@ -1145,3 +1278,89 @@ def test_race_v2_rejects_unsupported_structures(
     atoms.calc = make_race_v2()
     with pytest.raises(ValueError, match=match):
         atoms.get_potential_energy()
+
+
+@pytest.fixture
+def ilmlip_stub(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Stub ilmlip.load_calculator returning EMT tagged with the engine and kernels
+    it would run, like ilmlip's calculators.
+    """
+
+    def load(*_args: object, engine: str, kernels: str = "", **_kwargs: object) -> EMT:
+        calc = EMT()
+        calc.engine, calc.kernels = engine, kernels or "cpu"  # ty: ignore[missing-attribute]
+        return calc
+
+    loader = Mock(side_effect=load)
+    monkeypatch.setitem(sys.modules, "ilmlip", SimpleNamespace(load_calculator=loader))
+    return loader
+
+
+@pytest.mark.parametrize(
+    ("device", "dtype", "engine_kwargs", "fallback"),
+    [
+        ("cpu", "float32", {"engine": "cpp"}, ("torch", "cpu")),
+        ("cuda", "float32", {"engine": "jax", "kernels": "fused"}, ("jax", "xla")),
+        ("cuda", "float64", {"engine": "jax", "kernels": "fused"}, ("torch", "cpu")),
+    ],
+)
+def test_ilmlip_engine_and_dtype_routing(
+    ilmlip_stub: Mock,
+    device: str,
+    dtype: str,
+    engine_kwargs: dict[str, str],
+    fallback: tuple[str, str],
+) -> None:
+    """CPU runs the C++ engine, CUDA the JAX engine with fused cuEquivariance
+    kernels (recorded as acceleration), both in the requested dtype; a silent
+    fallback to another engine or to XLA kernels at load time raises.
+    """
+    calc = calculators._ilmlip(device, checkpoint="/ckpt/s.pt", dtype=dtype)  # noqa: SLF001
+    ilmlip_stub.assert_called_once_with(
+        "/ckpt/s.pt", device=device, dtype=dtype, **engine_kwargs
+    )
+    expected = ("cuequivariance",) if device == "cuda" else None
+    assert getattr(calc, calculators.ACCELERATION_ATTR, None) == expected
+    calc.engine, calc.kernels = fallback  # ty: ignore[missing-attribute]
+    ilmlip_stub.side_effect = lambda *_args, **_kwargs: calc
+    with pytest.raises(RuntimeError, match=f"fell back to the {fallback[0]} engine"):
+        calculators._ilmlip(device, checkpoint="/ckpt/s.pt", dtype=dtype)  # noqa: SLF001
+
+
+def test_ilmlip_guarded_calculate(ilmlip_stub: Mock) -> None:
+    """Calculations match the wrapped model; a cell collapsed below
+    ILMLIP_MIN_VOLUME per atom raises, and fused kernels switching to XLA mid-run
+    (as ilmlip's JaxCalculator does on a compile failure) raise and leave no results.
+    """
+    from ase.build import bulk
+
+    class SwitchingEMT(EMT):
+        switch = False
+
+        def calculate(self, *args: object, **kwargs: object) -> None:
+            super().calculate(*args, **kwargs)  # ty: ignore[invalid-argument-type]
+            if self.switch:
+                self.kernels = "xla"  # ty: ignore[missing-attribute]
+
+    calc = SwitchingEMT()
+    calc.engine, calc.kernels = "jax", "fused"  # ty: ignore[missing-attribute]
+    ilmlip_stub.side_effect = lambda *_args, **_kwargs: calc
+    wrapped = calculators._ilmlip("cuda", checkpoint="/ckpt/s.pt")  # noqa: SLF001
+
+    atoms = bulk("Cu", "fcc", a=3.6)
+    atoms.calc = wrapped
+    assert atoms.get_potential_energy() == pytest.approx(
+        EMT().get_potential_energy(atoms)
+    )
+    collapsed = bulk("Cu", "fcc", a=1.5)  # 0.84 Å^3 per atom
+    collapsed.calc = wrapped
+    with pytest.raises(RuntimeError, match=r"cell collapsed to 0\.844 Å"):
+        collapsed.get_potential_energy()
+
+    calc.switch = True
+    atoms.rattle(seed=0)
+    with pytest.raises(
+        RuntimeError, match=r"fell back to the jax engine \(kernels xla\)"
+    ):
+        atoms.get_potential_energy()
+    assert wrapped.results == {}

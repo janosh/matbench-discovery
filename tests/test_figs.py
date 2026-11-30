@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from matbench_discovery import figs, payload_numerics
@@ -71,28 +72,21 @@ def test_histogram_bins_raw_values() -> None:
     assert result["x"][0] == pytest.approx(0.05)
 
 
-def test_sankey_flow_canonicalization() -> None:
-    """Sankey flow data drops unused nodes and sorts links deterministically."""
-    flow_data = {
-        "nodes": [
-            {
-                "id": idx,
-                "label": label,
-                "metadata": {"column": "src" if idx < 2 else "tgt"},
-            }
-            for idx, label in enumerate(["A", "B", "X", "C"])
-        ],
-        "links": [
-            {"source": 1, "target": 3, "value": 4.0},
-            {"source": 0, "target": 3, "value": 3.0},
-        ],
+def test_sankey_payload() -> None:
+    """NaN rows drop out, a value in both columns gets one node per side labeled
+    with its linked-row count, links are sorted, and no linked rows raises.
+    """
+    df_spg = pd.DataFrame(
+        {"dft": [1, 1, 2, 2, 2, None], "ml": [1, 3, 2, 2, 1, 5]}
+    ).convert_dtypes()
+    assert payload_numerics.sankey_payload(df_spg, "dft", "ml") == {
+        "labels": ["2: 3", "1: 2", "2: 2", "1: 2", "3: 1"],
+        "source": [0, 0, 1, 1],
+        "target": [2, 3, 3, 4],
+        "value": [2, 1, 1, 1],
     }
-    assert payload_numerics.sankey_payload_from_flow(flow_data) == {
-        "labels": ["A", "B", "C"],
-        "source": [0, 1],
-        "target": [2, 2],
-        "value": [3.0, 4.0],
-    }
+    with pytest.raises(ValueError, match="no rows with both"):
+        payload_numerics.sankey_payload(df_spg.iloc[5:], "dft", "ml")
 
 
 @pytest.mark.parametrize(

@@ -399,6 +399,9 @@ def test_check_resume_labels(changed: dict[str, object]) -> None:
         ({"cost_source": "runner", "max_rss_gb": 1.0}, {}, 0),
         ({}, RUNNER_COST, 1),
         ({}, AUTHOR_COST, 0),  # YAML-only author report
+        # author-written run-infos predating run_metadata record no cost
+        (None, {}, 0),
+        (None, RUNNER_COST, 1),
         # author-run artifacts must match too, but their curated tag is not compared
         (RUNNER_RUN, RUNNER_COST | {"source": "author_reported"}, 0),
         (RUNNER_RUN, AUTHOR_COST, 2),  # hardware + run_time_sec differ
@@ -413,14 +416,19 @@ def test_check_resume_labels(changed: dict[str, object]) -> None:
 )
 def test_cost_provenance_problems(
     tmp_path: Path,
-    run_metadata: dict[str, object],
+    run_metadata: dict[str, object] | None,
     yaml_cost: dict[str, object],
     n_problems: int,
 ) -> None:
-    """YAML cost mappings must equal their artifact's recorded cost."""
+    """YAML cost mappings must equal their artifact's recorded cost (None: a run-info
+    without run_metadata).
+    """
     rel_path = "models/x/y/2026-01-01-discovery-run-info.json"
     (tmp_path / rel_path).parent.mkdir(parents=True)
-    (tmp_path / rel_path).write_text(json.dumps({"run_metadata": run_metadata}))
+    run_info = (
+        {"method": "x"} if run_metadata is None else {"run_metadata": run_metadata}
+    )
+    (tmp_path / rel_path).write_text(json.dumps(run_info))
     section = {"run_info_file": {"name": rel_path}} | (
         {"cost": yaml_cost} if yaml_cost else {}
     )

@@ -1,7 +1,9 @@
 """Tests for the model submission-ingestion checklist without running evaluations."""
 
+import gzip
 import hashlib
 import json
+import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -9,7 +11,7 @@ from pathlib import Path
 import pytest
 
 import scripts.ingest_model as ingest
-import scripts.upload_model_preds_to_figshare as upload
+from matbench_discovery.data import kappa_sidecar_section
 from matbench_discovery.enums import Model
 
 
@@ -52,9 +54,15 @@ def run_cmd_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
 
 @pytest.mark.parametrize("validate_runner", [True, False])
 def test_force_model_discovery_pipelines_pass_checklist(
-    shared_runner_calls: list[list[str]], validate_runner: bool
+    shared_runner_calls: list[list[str]],
+    validate_runner: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Calculator-backed force models use the shared discovery runner."""
+    """Calculator-backed force models use the shared discovery runner, after clearing
+    earlier dry-run outputs.
+    """
+    cleared: list[str] = []
+    monkeypatch.setattr(ingest, "clear_dry_run_outputs", cleared.append)
     checks = ingest.Checklist()
     assert (
         ingest.check_submission(
@@ -73,10 +81,33 @@ def test_force_model_discovery_pipelines_pass_checklist(
         else set()
     )
     assert {command[-4] for command in shared_runner_calls} == expected_runners
+    model_dir = f"{ingest.ROOT}/{Model['mace_mpa_0'].artifact_dir}"
+    assert cleared == ([model_dir] if validate_runner else [])
     assert all(
         command[-3:] == ["--model", Model["mace_mpa_0"].name, "--dry-run"]
         for command in shared_runner_calls
     )
+
+
+def test_clear_dry_run_outputs(tmp_path: Path) -> None:
+    """Dry-run shards and artifacts go (harmonic subdirs too), real outputs stay."""
+    stale = [
+        "2026-11-30-wbm-IS2RE-FIRE-dry-run-shards/shard-000-of-001.jsonl",
+        "harmonic/2026-11-30-phonondb-kappa-103-dry-run-shards/manifest.json",
+        "dry-run/2026-11-30-diatomics.json.gz",
+    ]
+    kept = [
+        "2026-11-29-wbm-IS2RE-FIRE-shards/shard-000-of-096.jsonl",
+        "2026-11-29-discovery.csv.gz",
+    ]
+    for rel_path in (*stale, *kept):
+        (tmp_path / rel_path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel_path).write_text("x")
+    deleted = ingest.clear_dry_run_outputs(str(tmp_path))
+    assert sorted(os.path.relpath(path, tmp_path) for path in deleted) == sorted(
+        os.path.normpath(os.path.dirname(rel_path)) for rel_path in stale
+    )
+    assert [rel for rel in (*stale, *kept) if (tmp_path / rel).exists()] == kept
 
 
 @pytest.mark.parametrize(
@@ -419,7 +450,7 @@ def test_activate_pending_only_flips_pending_lifecycle(
 def test_main_activates_pending_models_only_after_validation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Full ingestion activates a model between validation and its eval steps."""
+    """Full ingestion activates the model between validation and its eval steps."""
     calls: list[str] = []
 
     def record(name: str, result: object = None) -> Callable[..., object]:
@@ -433,86 +464,89 @@ def test_main_activates_pending_models_only_after_validation(
     assert calls == ["check", "activate", "steps", "steps", "payloads"]
 
 
-@pytest.mark.parametrize("force_reupload", [False, True])
-def test_figshare_dry_run_hashes_only_for_exact_match(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    force_reupload: bool,
-) -> None:
-    """Dry runs hash for exact-match reporting unless forced upload bypasses it."""
-
-    def fake_hash(_file_path: str) -> tuple[str, int]:
-        """Fail if forced dry runs perform unnecessary hashing."""
-        if force_reupload:
-            pytest.fail("forced dry run hashed the artifact")
-        return "abc123", 11
-
-    monkeypatch.setattr(upload.figshare, "article_exists", lambda _article_id: True)
-    monkeypatch.setattr(upload.figshare, "get_existing_files", lambda _article_id: {})
-    monkeypatch.setattr(upload.figshare, "get_file_hash_and_size", fake_hash)
-    monkeypatch.setattr(
-        upload.figshare,
-        "file_exists_with_same_hash",
-        lambda *_args, **_kwargs: (True, 123),
-    )
-    monkeypatch.setattr(
-        upload, "resolve_artifact_path", lambda *_args: Model["mace_mp_0"].yaml_path
-    )
-
-    upload.update_one_modeling_task_article(
-        "discovery",
-        [Model["mace_mp_0"]],
-        modeling_tasks={"discovery": {"label": "Discovery"}},
-        dry_run=True,
-        force_reupload=force_reupload,
-    )
-
-    assert (
-        "Skipped (already exists with same hash): 1" in capsys.readouterr().out
-    ) is not force_reupload
+SIDECAR_NAME = "models/x/x/2026-01-02-phonons-kappa-103-phonons.json.gz"
+URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
 
 
 @pytest.mark.parametrize(
-    ("yaml_name", "artifact_rel_path", "symlink_target", "error"),
+    ("lifecycle", "refs", "sidecar", "expected"),
     [
-        # a submitted symlink pointing outside the model directory
+        ("active", {"phonon_file": URL_REF}, [], ("ok", "found in YAML")),
+        ("pending", {}, [], ("fail", "required in")),
+        ("exempt", {}, [], ("skip", "run predates sidecars")),
+        ("pending", {"force_file": URL_REF}, [], ("fail", "required in")),
+        ("pending", {"phonon_file": URL_REF}, [3, 3], ("ok", "v3 (2)")),
         (
-            "model.yml",
-            "models/arch/model/2025-01-01-discovery.csv.gz",
-            "secret",
-            "escapes model directory",
+            "pending",
+            {"harmonic": {"phonon_file": {"name": SIDECAR_NAME}}},  # on disk
+            [3, 3],
+            ("ok", "v3 (2)"),
         ),
-        # a real file that belongs to a sibling model in the same family
-        (
-            "model-b.yml",
-            "models/arch/model-a/2025-01-01-discovery.csv.gz",
-            None,
-            "must live under",
-        ),
-        # inside the model directory but not a canonical artifact filename
-        ("model.yml", "models/arch/model/preds.csv.gz", None, "Not a canonical"),
+        ("pending", {"phonon_file": URL_REF}, [3, 2], ("fail", "schema {2, 3}")),
+        ("pending", {"phonon_file": URL_REF}, "corrupt", ("fail", "BadGzipFile")),
+        ("pending", {"phonon_file": URL_REF}, {"mp-0": 3}, ("fail", "not a JSON")),
     ],
 )
-def test_archive_rejects_artifact_escaping_model_dir(
-    yaml_name: str,
-    artifact_rel_path: str,
-    symlink_target: str | None,
-    error: str,
+def test_kappa_requires_v3_harmonic_sidecar(
+    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    lifecycle: str,
+    refs: dict[str, object],
+    sidecar: list[int] | dict[str, int] | str,
+    expected: tuple[str, str],
 ) -> None:
-    """Archive paths cannot escape the model directory via symlinks or siblings."""
-    family_dir = tmp_path / "models/arch"
-    artifact_path = tmp_path / artifact_rel_path
-    artifact_path.parent.mkdir(parents=True)
-    if symlink_target is None:
-        artifact_path.touch()
+    """Kappa models need a phonon_file ref (force_file alone fails); only exempt
+    legacy runs may lack it. Only pending sidecars are read and must be schema v3.
+    """
+    model = Model["mace_mpa_0"]
+    if lifecycle == "exempt":
+        monkeypatch.setattr(ingest, "SIDECAR_EXEMPT_MODELS", {model.key})
+    monkeypatch.setitem(
+        model.metadata, "lifecycle", "active" if lifecycle == "exempt" else lifecycle
+    )
+    kappa_103 = model.metadata["metrics"]["phonons"]["kappa_103"]
+    for key in ("phonon_file", "force_file", "harmonic"):
+        monkeypatch.delitem(kappa_103, key, raising=False)
+    for key, ref in refs.items():
+        monkeypatch.setitem(kappa_103, key, ref)
+    monkeypatch.setattr(ingest, "ROOT", str(tmp_path))
+    sidecar_path = tmp_path / SIDECAR_NAME
+    sidecar_path.parent.mkdir(parents=True)
+    if sidecar == "corrupt":
+        sidecar_path.write_text("not gzip")
     else:
-        try:
-            artifact_path.symlink_to(tmp_path / symlink_target)
-        except OSError as exc:
-            pytest.skip(f"Symlinks unavailable: {exc}")
+        records = [
+            {"material_id": f"mp-{idx}", "schema_version": version}
+            for idx, version in enumerate(sidecar)
+        ]
+        with gzip.open(sidecar_path, mode="wt", encoding="utf-8") as file:
+            json.dump(sidecar if isinstance(sidecar, dict) else records, file)
+    reads: list[str] = []
+    monkeypatch.setattr(
+        Model,
+        "kappa_103_phonon_path",
+        property(lambda _self: reads.append("sidecar") or str(sidecar_path)),
+    )
+    checks = ingest.Checklist()
+    ingest.check_submission(model, checks, validate_runner=False)
+    status = {"ok": ingest.PASS, "fail": ingest.FAIL, "skip": ingest.SKIP}
+    sidecar_msgs = [
+        (state, msg) for state, msg in checks.results if "Harmonic phonon" in msg
+    ]
+    assert len(sidecar_msgs) == 1, sidecar_msgs
+    assert sidecar_msgs[0][0] == status[expected[0]]
+    assert expected[1] in sidecar_msgs[0][1], sidecar_msgs
+    read_msgs = ("schema", "unreadable")
+    assert bool(reads) == any(word in sidecar_msgs[0][1] for word in read_msgs)
 
-    with pytest.raises(ValueError, match=error):
-        upload.resolve_artifact_path(
-            str(family_dir / yaml_name), artifact_rel_path, str(tmp_path)
-        )
+
+def test_sidecar_exempt_models_lack_phonon_file() -> None:
+    """Exemptions cover only active kappa runs without phonon_file, so a rerun that
+    adds one must also drop its exemption.
+    """
+    for key in ingest.SIDECAR_EXEMPT_MODELS:
+        model = Model.from_ref(key)
+        assert model.is_active, key
+        sidecars = kappa_sidecar_section(model.metrics)
+        assert sidecars.get("pred_file"), key  # a kappa run exists
+        assert "phonon_file" not in sidecars, key

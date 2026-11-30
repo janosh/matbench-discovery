@@ -33,6 +33,7 @@ Regenerate and commit payloads in any PR that changes their format or the roster
 """
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -50,6 +51,7 @@ from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.data import (
     file_ref_url,
     iter_file_refs,
+    kappa_sidecar_section,
     round_trip_yaml,
     task_coverage,
     validate_artifact_path,
@@ -57,6 +59,7 @@ from matbench_discovery.data import (
 from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS, RelaxationSettings
 from matbench_discovery.enums import Model
 from matbench_discovery.hpc import cost_provenance_problems
+from matbench_discovery.phonons.harmonic import HARMONIC_SCHEMA_VERSION
 from matbench_discovery.phonons.pipeline import KappaSettings
 from matbench_discovery.remote import figshare
 
@@ -98,6 +101,11 @@ def on_linux(command: Sequence[str], *, amd64: bool) -> list[str]:
 PASS, FAIL, SKIP = "✓", "✗", "○"
 # task_coverage statuses that mean the task has results worth checking artifacts for
 COVERED_STATUSES = frozenset({"complete", "partial"})
+# kappa runs from before harmonic sidecars without a phonon_file; a run_kappa.py
+# --harmonic-only rerun would add theirs
+SIDECAR_EXEMPT_MODELS = frozenset(
+    {"alignn-ff-mptrj", "equiformer-v3-mp", "equiformer-v3-oam", "prophet-oame-mbd"}
+)
 # each entry is the `uv run` argument string for one payload script
 PAYLOAD_SCRIPTS = (
     "scripts/model_figs/roc_curves_models.py",
@@ -180,6 +188,61 @@ def uv_run_args(args: str) -> tuple[str, ...]:
     return ("uv", "run", "--with-editable", ".", *shlex.split(args))
 
 
+def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
+    """Require the schema-v3 harmonic sidecar the shared kappa runner writes as
+    ``phonon_file`` (FC2 for new phonon metrics without rerunning the model, band
+    modes for the site). Of the active models only SIDECAR_EXEMPT_MODELS may lack it.
+    A pending submission's sidecar (downloaded if archived) is read to check its
+    schema.
+    """
+    label = "Harmonic phonon sidecar (phonons.kappa_103.phonon_file)"
+    if not kappa_sidecar_section(model.metrics).get("phonon_file"):
+        if model.key in SIDECAR_EXEMPT_MODELS:
+            checks.skip(f"{label} missing: run predates sidecars, rerun to add it")
+        else:
+            checks.fail(f"{label} required in {model.yaml_path}")
+        return
+    if model.metadata["lifecycle"] != "pending":
+        checks.ok(f"{label} found in YAML")
+        return
+    try:  # a missing, corrupt or md5-mismatched file is a failed check, not a crash
+        if (sidecar_path := model.kappa_103_phonon_path) is None:  # narrows the type
+            raise ValueError("no file name")
+        with gzip.open(sidecar_path, mode="rt", encoding="utf-8") as file:
+            records = json.load(file)
+        if not isinstance(records, list) or not all(
+            isinstance(record, dict) for record in records
+        ):
+            raise ValueError("not a JSON array of records")
+    except (OSError, EOFError, ValueError) as exc:
+        checks.fail(f"{label} unreadable: {type(exc).__name__}: {exc}")
+        return
+    versions = {record.get("schema_version") for record in records}
+    if versions != {HARMONIC_SCHEMA_VERSION}:
+        checks.fail(
+            f"{label} has schema {versions}, needs v{HARMONIC_SCHEMA_VERSION} "
+            "(rerun kappa with the shared runner)"
+        )
+    else:
+        checks.ok(f"{label} uses schema v{HARMONIC_SCHEMA_VERSION} ({len(records)})")
+
+
+def clear_dry_run_outputs(model_dir: str) -> list[str]:
+    """Delete a model's earlier dry-run shards and artifacts so the runner dry runs
+    smoke-test the current code: resuming a complete dry-run shard tests nothing and a
+    stale kappa manifest fails on its source hash. Returns the deleted paths.
+    """
+    import glob
+
+    paths = [
+        *glob.glob(f"{model_dir}/**/*-dry-run-shards", recursive=True),
+        *glob.glob(f"{model_dir}/**/dry-run", recursive=True),
+    ]
+    for path in paths:
+        shutil.rmtree(path)
+    return paths
+
+
 def check_submission(
     model: Model,
     checks: Checklist,
@@ -249,8 +312,12 @@ def check_submission(
             location = "YAML" if optional else yaml_path
             record(f"{label} not found in {location}")
 
+    if not energy_only and task_coverage(metadata, "phonons")[0] in COVERED_STATUSES:
+        check_harmonic_sidecar(model, checks)
+
     if not validate_runner:
         return energy_only
+    clear_dry_run_outputs(f"{ROOT}/{model.artifact_dir}")
 
     calc_spec = CALCULATORS.get(model.name)
     if calc_spec is not None and calc_spec.project is None and calc_spec.deps:

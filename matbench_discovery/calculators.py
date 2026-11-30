@@ -9,6 +9,7 @@ Registry keys are Model enum names so metrics write to the right YAML.
 """
 
 import argparse
+import contextlib
 import functools
 import hashlib
 import inspect
@@ -16,6 +17,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -296,6 +298,7 @@ class CalcSpec:
     requires_checkpoint: bool = False
     auto_checkpoint: bool = False
     checkpoint_ext: str | None = None
+    worker: bool = False  # deps install in the model's own interpreter (_worker_spec)
 
     def runner_deps(self, *, cpu: bool = False) -> tuple[str, ...]:
         """YAML dependencies minus packages the shared runner env already provides.
@@ -308,6 +311,8 @@ class CalcSpec:
         from packaging.requirements import Requirement
         from packaging.utils import canonicalize_name
 
+        if self.worker:
+            return ()
         provided = runner_provided_packages()
         deps = (
             dep
@@ -372,6 +377,37 @@ def _runtime_calc_spec(
             auto_checkpoint=auto_checkpoint,
             checkpoint_ext=checkpoint_ext,
         )
+
+    return build
+
+
+def _worker_spec(model_key: str, script: str) -> Callable[[], CalcSpec]:
+    """Lazy spec for a model whose stack can't install on the runners' Python (e.g.
+    TensorFlow has no cp314 wheels): its YAML python_version and dependencies build a
+    separate interpreter running script, which WorkerCalculator talks to.
+    """
+
+    def build() -> CalcSpec:
+        """Build the worker command from the model YAML's environment block."""
+        from matbench_discovery.enums import Model
+
+        environment = Model[model_key].metadata["environment"]
+        deps = tuple(environment["dependencies"])
+        command = [
+            *("uv", "run", "--no-project", "--python", environment["python_version"]),
+            *(arg for dep in deps for arg in ("--with", dep)),
+            *("python", f"{ROOT}/{script}"),
+        ]
+
+        def make_calc(device: str) -> Calculator:
+            """Start the model worker (CPU only)."""
+            if device != "cpu":
+                raise ValueError(
+                    f"{model_key} runs in a CPU-only worker, got {device=}"
+                )
+            return WorkerCalculator(command)
+
+        return CalcSpec(make_calc, deps=deps, worker=True)
 
     return build
 
@@ -1063,20 +1099,88 @@ def _chgnet(device: str) -> Calculator:
     return CHGNetCalculator(use_device=device)
 
 
-def _m3gnet(device: str) -> Calculator:
-    """Load M3GNet-MP-2021.2.8-PES via matgl's DGL backend on device."""
-    import matgl
-    from matgl.ext.ase import PESCalculator
+def _kill_worker(worker: subprocess.Popen[str]) -> int:
+    """SIGKILL the worker's process group (uv run forks the model interpreter, so
+    killing uv alone would orphan it) and return its exit code.
+    """
+    # a reaped worker's pid may name another group by now; an unreaped one's group
+    # may be gone (macOS raises EPERM when only its zombie leader is left)
+    if worker.returncode is None and sys.platform == "win32":  # no process groups
+        worker.kill()
+    elif worker.returncode is None:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(worker.pid, signal.SIGKILL)
+    return worker.wait()
 
-    # M3GNet-MP-2021.2.8-PES ships in DGL format; matgl>=2 defaults to a non-DGL
-    # backend and removed this checkpoint entirely in v4, so pin matgl<4 + DGL.
-    # matgl 3.x set_backend expects the uppercase "DGL"/"PYG" literal.
-    matgl.set_backend("DGL")
-    # load_model returns a CPU model and PESCalculator has no device argument; its
-    # calculate() moves each graph to the potential's device, so place the potential
-    # on the requested device (earlier runs silently stayed on CPU)
-    potential = matgl.load_model("M3GNet-MP-2021.2.8-PES").to(device)
-    return PESCalculator(potential)
+
+class WorkerCalculator(Calculator):
+    """Energy, forces and stress from a model served by a CPU-only worker process in
+    its own interpreter, one JSON line per structure each way (see _worker_spec).
+    """
+
+    implemented_properties = ["energy", "free_energy", "forces", "stress"]  # noqa: RUF012
+
+    def __init__(self, command: Sequence[str]) -> None:
+        """Start the worker, raising here (not per structure) if it can't load."""
+        super().__init__()
+        self.command = command
+        self.worker = self._start()
+
+    def _start(self) -> subprocess.Popen[str]:
+        """Launch the worker and wait for the ready line it sends once loaded."""
+        worker = subprocess.Popen(
+            self.command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            env={**os.environ, "CUDA_VISIBLE_DEVICES": ""},  # runner labels say CPU
+            start_new_session=True,  # its own process group for _kill_worker
+        )
+        if worker.stdout is None or worker.stdout.readline() != '{"ready": true}\n':
+            exit_code = _kill_worker(worker)
+            raise RuntimeError(f"model worker failed to start (exit {exit_code})")
+        return worker
+
+    def calculate(
+        self,
+        atoms: Atoms | None = None,
+        properties: Sequence[str] = ("energy",),
+        system_changes: Sequence[str] = all_changes,
+    ) -> None:
+        """Send the structure to the worker and read back its results."""
+        import json
+
+        import numpy as np
+
+        super().calculate(atoms, properties, system_changes)
+        if self.worker.poll() is not None:  # a crash (e.g. OOM kill) fails only the
+            self.worker = self._start()  # structure it hit, not every later one
+        worker, structure = self.worker, self.atoms
+        if worker.stdin is None or worker.stdout is None or structure is None:
+            raise RuntimeError("calculate() needs atoms and a worker with pipes")
+        request = {
+            "numbers": structure.numbers.tolist(),
+            "positions": structure.positions.tolist(),
+            "cell": structure.cell.array.tolist(),
+            "pbc": structure.pbc.tolist(),
+        }
+        try:
+            worker.stdin.write(json.dumps(request) + "\n")
+            worker.stdin.flush()
+            if not (reply := worker.stdout.readline()):
+                raise RuntimeError(f"model worker exited with code {worker.wait()}")
+            result = json.loads(reply)
+        except BaseException:  # a half-read reply would shift every later result
+            _kill_worker(worker)
+            raise
+        if "error" in result:  # raised like an in-process model error
+            raise RuntimeError(f"model worker: {result['error']}")
+        self.results = {
+            "energy": result["energy"],
+            "free_energy": result["energy"],
+            "forces": np.array(result["forces"]),
+            "stress": np.array(result["stress"]),
+        }
 
 
 def _equflash(device: str, checkpoint: str) -> Calculator:
@@ -1136,6 +1240,55 @@ def _mena_lam6(device: str, checkpoint: str) -> Calculator:
         add_dispersion=False,
         compile=False,
     )
+
+
+ILMLIP_MIN_VOLUME = 2.0  # Å^3 per atom, below any solid at ambient pressure
+
+
+def _ilmlip(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
+    """ILMlip model from a checkpoint: the compiled C++ engine on the CPU (OpenMP
+    threads, OMP_NUM_THREADS if set), the JAX engine with fused cuEquivariance
+    kernels on CUDA. float32 is plain float32 on both (no TF32).
+
+    ilmlip falls back to a slower engine or to XLA kernels with a warning when the
+    requested ones can't run (e.g. no C++ compiler, no cuEquivariance), at load time
+    or when a fused kernel fails to compile during a calculation, so a fallback raises
+    here instead and drops that calculation's results. A cell that collapses below
+    ILMLIP_MIN_VOLUME per atom raises, so a relaxation running away into a collapse
+    fails instead of growing its neighbor lists without bound.
+    """
+    from ilmlip import load_calculator
+
+    engine, kernels = ("cpp", "cpu") if device == "cpu" else ("jax", "fused")
+    jax_kwargs = {"kernels": kernels} if engine == "jax" else {}
+    calc = load_calculator(
+        checkpoint, device=device, engine=engine, dtype=dtype, **jax_kwargs
+    )
+
+    def check_no_fallback() -> None:
+        if (calc.engine, getattr(calc, "kernels", None)) != (engine, kernels):
+            calc.results = {}
+            raise RuntimeError(
+                f"ilmlip fell back to the {calc.engine} engine "
+                f"(kernels {getattr(calc, 'kernels', None)}) on {device}"
+            )
+
+    check_no_fallback()
+    calculate = calc.calculate
+
+    def guarded(atoms: Atoms | None = None, *args: object, **kwargs: object) -> None:
+        """Raise for a collapsed periodic cell or an engine/kernel fallback during
+        the calculation, else calculate as usual.
+        """
+        if atoms is not None and atoms.pbc.all():
+            volume = atoms.get_volume() / len(atoms)
+            if volume < ILMLIP_MIN_VOLUME:
+                raise RuntimeError(f"cell collapsed to {volume:.3g} Å^3 per atom")
+        calculate(atoms, *args, **kwargs)
+        check_no_fallback()
+
+    calc.calculate = guarded
+    return _with_acceleration(calc, "cuequivariance") if kernels == "fused" else calc
 
 
 def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
@@ -1408,7 +1561,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
             "alphanet_v1_oam",
             _alphanet("alphanet_v1_oam", f"{_ALPHANET_PRETRAINED}/OMA/oma.json"),
         ),
-        "m3gnet": _runtime_calc_spec("m3gnet", _m3gnet),
+        "m3gnet": _worker_spec("m3gnet", "models/m3gnet/tf_worker.py"),
         "alignn_ff_mptrj": _checkpoint_spec("alignn_ff_mptrj", _alignn, ext=".zip"),
         "eqv2_s_dens_mp": _checkpoint_spec("eqv2_s_dens_mp", _fairchem),
         "eqv2_m_omat_salex_mp": _checkpoint_spec("eqv2_m_omat_salex_mp", _fairchem),
@@ -1460,6 +1613,11 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
             "equflashv2_45m_oam", _equflash, ext=".pt"
         ),
         "mena_lam_6": _checkpoint_spec("mena_lam_6", _mena_lam6, ext=".pt"),
+        "ilmlip_s_oam_mpa": _checkpoint_spec("ilmlip_s_oam_mpa", _ilmlip, ext=".pt"),
+        "ilmlip_xl_oam_mpa": _checkpoint_spec("ilmlip_xl_oam_mpa", _ilmlip, ext=".pt"),
+        "ilmlip_xxl_oam_mpa": _checkpoint_spec(
+            "ilmlip_xxl_oam_mpa", _ilmlip, ext=".pt"
+        ),
         # Eager: no Model YAML / environment; do not wrap with _runtime_calc_spec.
         "emt": CalcSpec(_emt),
     }

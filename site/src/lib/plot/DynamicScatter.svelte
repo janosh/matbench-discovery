@@ -428,8 +428,9 @@
     <p style="text-align: center">No {item_name} have values for all selected columns.</p>
   {/if}
 
+  <!-- page-colored halo keeps labels readable where they cross grid lines or the best-so-far line -->
   <ScatterPlot
-    style="height: 600px"
+    style="height: 600px; --scatter-point-label-halo: var(--page-bg)"
     {series}
     bind:tooltip_point
     {legend}
@@ -468,6 +469,9 @@
       max_neighbors: { count: 3, radius: 40 },
       // Avoid blocking point-tween frames while axes change scale.
       sa_iterations: 100,
+      // Crowded clusters trade covering markers against label collisions; 3x matterviz's
+      // default marker weight halves covered markers on the CPS plot without new collisions
+      weights: { marker: 300 },
     }}
     point_events={{
       ...point_events,

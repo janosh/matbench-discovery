@@ -53,19 +53,34 @@ def fake_analysis(material_ids: list[str]) -> pd.DataFrame:
     )
 
 
+PUBLISHED_ANALYSIS = {
+    "name": f"model/{ANALYSIS_CSV}",
+    "url": "https://figshare.com/files/1",
+    "size": 1,
+    "md5": "0" * 32,  # a download or verification would fail on this
+}
+
+
 @pytest.mark.parametrize(
-    ("debug_mode", "cached", "geo_opt_metrics"),
+    ("debug_mode", "cached", "geo_opt_metrics", "geo_opt_rewritten"),
     [
-        (0, True, {}),
+        (0, True, {}, False),
         # a null symprec entry in the model YAML reads as no published analysis
-        (0, True, {"symprec=1e-2": None}),
+        (0, True, {"symprec=1e-2": None}, False),
         (
             0,
             False,
             {"symprec=1e-2": {"analysis_file": {"name": f"model/{STALE_CSV}"}}},
+            False,
         ),
-        (3, False, {}),
-        (3, True, {}),
+        (3, False, {}, False),
+        (3, True, {}, False),
+        # geo-opt file rewritten after the CSV (e.g. a discovery merge): recompute
+        (0, True, {}, True),
+        (3, True, {}, True),
+        # published analysis but the geo-opt ref lost its md5 (rewritten): recompute
+        # without downloading or verifying the old analysis
+        (0, True, {"symprec=1e-2": {"analysis_file": PUBLISHED_ANALYSIS}}, False),
     ],
     ids=[
         "cached-full",
@@ -73,16 +88,22 @@ def fake_analysis(material_ids: list[str]) -> pd.DataFrame:
         "stale-moyo-version",
         "debug-fresh",
         "debug-cached",
+        "cached-full-geo-opt-rewritten",
+        "debug-cached-geo-opt-rewritten",
+        "published-analysis-geo-opt-rewritten",
     ],
 )
 def test_analyze_model_symprec_metrics_and_debug_paths(
     debug_mode: int,
     cached: bool,
     geo_opt_metrics: dict[str, object],
+    geo_opt_rewritten: bool,
     analyze_geo_opt: ModuleType,
     tmp_path: Path,
 ) -> None:
-    """Cached CSVs skip the relaxed-structure file; debug runs spare real outputs."""
+    """Cached CSVs skip the relaxed-structure file unless it changed since; debug
+    runs spare real outputs.
+    """
     material_ids = [f"wbm-1-{idx}" for idx in range(5)]
     geo_opt_path = write_geo_opt_file(tmp_path / "model", material_ids)
     old_path = tmp_path / "model" / STALE_CSV
@@ -95,6 +116,11 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
     if cached:
         expected_csv_path.parent.mkdir(parents=True, exist_ok=True)
         fake_analysis(material_ids[:n_analyzed]).to_csv(expected_csv_path)
+        csv_mtime = os.path.getmtime(expected_csv_path)
+        geo_opt_mtime = csv_mtime + (10 if geo_opt_rewritten else -10)
+        os.utime(geo_opt_path, (geo_opt_mtime, geo_opt_mtime))
+    published = "md5" in str(geo_opt_metrics)
+    recomputed = not cached or geo_opt_rewritten or published
     if debug_mode:
         # a cached CSV from a different subset size must not be picked up
         other_debug_csv = tmp_path / "model" / "debug" / "10" / ANALYSIS_CSV
@@ -147,9 +173,9 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
     assert df_metrics["n_structures"].iloc[0] == n_analyzed
     # full runs score the whole test set, debug runs only their subset: 1 - 0.01/0.05
     assert df_metrics["rmsd_auc"].iloc[0] == pytest.approx(0.8, rel=1e-12)
-    assert mock_sym_info.call_count == (0 if cached else 1)
+    assert mock_sym_info.call_count == recomputed
     # a cached analysis must not resolve (download) or parse the multi-GB file
-    assert mock_geo_opt_path.call_count == (0 if cached else 1)
+    assert mock_geo_opt_path.call_count == recomputed
     assert os.path.isfile(expected_csv_path)
     if debug_mode:
         # debug subsets land in debug/ and are never written to the model YAML
@@ -157,7 +183,7 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
         mock_write.assert_not_called()
     else:
         mock_write.assert_called_once()
-        assert mock_write.call_args.kwargs["regenerated"] is not cached
+        assert mock_write.call_args.kwargs["regenerated"] is recomputed
         # script joins with "/", so normalize before comparing (Windows uses "\")
         written_csv_path = os.path.normpath(mock_write.call_args.args[3])
         assert written_csv_path == os.path.normpath(full_csv_path)

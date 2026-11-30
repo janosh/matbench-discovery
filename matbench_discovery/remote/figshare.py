@@ -20,15 +20,22 @@ CLI_TIMEOUT: Final = 30
 
 ARTICLE_URL_PREFIX: Final = "https://figshare.com/articles/dataset"
 DOWNLOAD_URL_PREFIX: Final = "https://figshare.com/files"
-# Maps modeling tasks to their Figshare article IDs. The upload scripts create a new
-# article when an ID is None and print its ID: paste it in here.
-ARTICLE_IDS: Final[dict[str, int | None]] = {
-    "model_preds_discovery": 28187990,
-    "model_preds_geo_opt": 28642406,
-    "model_preds_phonons": 28347251,
-    "model_preds_diatomics": 28437344,
-    "model_preds_md": 32815880,
-    "data_files": 22715158,
+# Figshare article of the benchmark data files. The upload script creates one when
+# the ID is None and prints its ID: paste it in here.
+DATA_FILES_ARTICLE_ID: Final[int | None] = 22715158
+# Figshare caps how many versions an article can publish
+MAX_ARTICLE_VERSIONS: Final = 50
+# Model prediction articles per modeling task, oldest first. Once one has
+# MAX_ARTICLE_VERSIONS, archiving continues in a new article (same metadata, title
+# suffixed "(part N)") appended here; new uploads go to the last one and earlier ones
+# stay listed so their files are still recognized. An empty tuple makes the upload
+# script create the task's first article and print its ID.
+MODEL_PRED_ARTICLE_IDS: Final[dict[str, tuple[int, ...]]] = {
+    "discovery": (28187990, 35155666),
+    "geo_opt": (28642406, 35154364),
+    "phonons": (28347251, 35154367),
+    "diatomics": (28437344,),
+    "md": (32815880,),
 }
 
 # category IDs can be found at https://api.figshare.com/v2/categories
@@ -215,14 +222,9 @@ def verify_upload(
     )
 
 
-def article_exists(article_id: int | str) -> bool:
-    """Check if a Figshare article exists and is accessible.
-
-    Args:
-        article_id (int | str): The ID or URL of the article to check.
-
-    Returns:
-        bool: True if the article exists and is accessible, False otherwise.
+def get_article(article_id: int | str) -> dict[str, Any] | None:
+    """Metadata (incl. ``version``, the number of published versions) of a Figshare
+    article on the account, drafts included, by ID or API URL; None if not found.
     """
     article_url = (
         f"{BASE_URL}/account/articles/{article_id}"
@@ -230,21 +232,23 @@ def article_exists(article_id: int | str) -> bool:
         else article_id
     )
     try:
-        make_request("GET", article_url)
+        return make_request("GET", article_url)
     except requests.HTTPError as exc:
         if exc.response is not None and exc.response.status_code == 404:
-            return False
+            return None
         exc.add_note(f"{article_url=}")
         raise
-    else:
-        return True
 
 
-def list_article_files(article_id: int) -> list[dict[str, Any]]:
+def list_article_files(
+    article_id: int, *, published: bool = False
+) -> list[dict[str, Any]]:
     """Get a list of files in a Figshare article.
 
     Args:
         article_id (int): ID of the article to list files from.
+        published (bool): List the article's published version instead of its
+            draft, which also holds uploads not public yet.
 
     Returns:
         list[dict[str, Any]]: List of file information dictionaries. Each dictionary
@@ -261,8 +265,8 @@ def list_article_files(article_id: int) -> list[dict[str, Any]]:
         try:
             page_files = make_request(
                 "GET",
-                f"{BASE_URL}/account/articles/{article_id}/files"
-                f"?page_size={page_size}&page={page}",
+                f"{BASE_URL}/{'' if published else 'account/'}articles/{article_id}"
+                f"/files?page_size={page_size}&page={page}",
             )
         except requests.HTTPError as exc:
             if (
@@ -282,13 +286,15 @@ def list_article_files(article_id: int) -> list[dict[str, Any]]:
         page += 1
 
 
-def get_existing_files(article_id: int) -> dict[str, dict[str, Any]]:
+def get_existing_files(
+    article_id: int, *, published: bool = False
+) -> dict[str, dict[str, Any]]:
     """Get a mapping of filenames to dict with file details (usually id and md5 hash)
-    for files already in the article.
+    for files already in the article (its published version if ``published``).
     """
     return {
         file["name"]: {key: value for key, value in file.items() if key != "name"}
-        for file in list_article_files(article_id)
+        for file in list_article_files(article_id, published=published)
     }
 
 

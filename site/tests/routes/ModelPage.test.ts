@@ -341,9 +341,11 @@ describe(`Model Detail Page`, () => {
     `https://pypi.org/project/test-model/1.2.3/?source=docs#files`,
   ])(`builds the install command from %s`, (pypi) => {
     mount_page({ ...test_model, pypi })
-    expect(doc_query(`.meta-info code`).textContent?.trim()).toBe(
-      `uv pip install test-model`,
-    )
+    const install_code = doc_query(`.meta-info code`)
+    expect(install_code.textContent?.trim()).toBe(`uv pip install test-model`)
+    // identical on every model page, so site search must skip it and the link row
+    expect(install_code.hasAttribute(`data-pagefind-ignore`)).toBe(true)
+    expect(doc_query(`section.links`).hasAttribute(`data-pagefind-ignore`)).toBe(true)
   })
 
   it.each([

@@ -31,6 +31,7 @@ import requests
 import yaml
 
 from matbench_discovery import ROOT, json_ready
+from matbench_discovery.data import kappa_sidecar_section
 from matbench_discovery.enums import Model
 from matbench_discovery.phonons.pipeline import write_json_records
 from tests.utils import import_repo_script, make_harmonic_record
@@ -65,12 +66,8 @@ def model_has_parity_preds(model: Model, kind: str) -> bool:
 
 def model_has_phonon_sidecar(model: Model, kind: str) -> bool:
     """Whether a model's kappa run stored the harmonic phonon sidecar."""
-    if kind != "kappa":
-        return False
-    kappa = (model.metrics.get("phonons") or {}).get("kappa_103") or {}
-    # full kappa runs store it top-level, harmonic-only reruns under `harmonic`
-    harmonic = kappa.get("harmonic") or {}
-    return bool(kappa.get("phonon_file") or harmonic.get("phonon_file"))
+    sidecars = kappa_sidecar_section(model.metrics)
+    return kind == "kappa" and bool(sidecars.get("phonon_file"))
 
 
 @pytest.fixture(scope="module")

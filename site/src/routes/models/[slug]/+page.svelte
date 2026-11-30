@@ -291,14 +291,15 @@
 
     {#if model.pypi}
       {@const install_cmd = `uv pip install ${new URL(model.pypi).pathname.split(`/`)[2]}`}
-      <code style="padding: 0 4pt; place-content: center">
+      <!-- same command on every model page: keep it out of the site search index -->
+      <code style="padding: 0 4pt; place-content: center" data-pagefind-ignore>
         {install_cmd}
         <CopyButton content={install_cmd} />
       </code>
     {/if}
   </section>
 
-  <section class="links" {@attach tooltip()}>
+  <section class="links" data-pagefind-ignore {@attach tooltip()}>
     <button
       class:selected={comparing}
       onclick={() => comparison.open_with(model.model_key)}

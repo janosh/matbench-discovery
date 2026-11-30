@@ -1,0 +1,247 @@
+model_name: ILMlip-XL-OAM-mpa
+model_key: ilmlip-xl-oam-mpa
+model_version: 1.0.0
+dates:
+  benchmark_added: '2026-11-28'
+  paper_published: '2026-11-24'
+lifecycle: active
+authors:
+- name: Jonas Hänseroth
+  affiliation: Technische Universität Ilmenau
+  email: jonas.haenseroth@tu-ilmenau.de
+  orcid: https://orcid.org/0009-0003-8324-6160
+  corresponding: true
+- name: Christian Dreßler
+  affiliation: Technische Universität Ilmenau
+  orcid: https://orcid.org/0000-0002-0145-1263
+trained_by:
+- name: Jonas Hänseroth
+  affiliation: Technische Universität Ilmenau
+  email: jonas.haenseroth@tu-ilmenau.de
+  orcid: https://orcid.org/0009-0003-8324-6160
+
+repo: https://github.com/jhaens/ilmlip
+doi: https://doi.org/10.5281/zenodo.24515567
+paper: https://arxiv.org/abs/2611.33538
+docs: https://jhaens.github.io/ilmlip/
+pypi: https://pypi.org/project/ilmlip
+pr_url: https://github.com/janosh/matbench-discovery/pull/422
+checkpoint_url: https://github.com/jhaens/ilmlip-models/releases/download/v1.0/OAM-XL-mpa.pt # https://github.com/jhaens/ilmlip-models/releases/tag/v1.0
+license:
+  code: PolyForm-Noncommercial-1.0.0
+  code_url: https://github.com/jhaens/ilmlip/blob/main/LICENSE.md
+  checkpoint: PolyForm-Noncommercial-1.0.0
+  checkpoint_url: https://github.com/jhaens/ilmlip-models/blob/v1.0/LICENSE
+
+environment:
+  dependencies:
+  - ilmlip==1.0.0
+  - torch==2.14.1
+  - vesin==0.6.2
+  - jax[cuda12]==0.11.2
+  - cuequivariance==0.12.0
+  - cuequivariance-jax==0.12.0
+  - cuequivariance-ops-jax-cu12==0.12.0
+  python_version: '3.14'
+openness: OSOD
+architecture_types: [gnn]
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: EFS_G
+training_sets: [MPtrj, OMat24, sAlex]
+fine_tune: true
+size: XL
+model_params: 6953980
+training_cost:
+  reason: Includes pre-training and fine-tuning.
+  entries:
+  - hardware: NVIDIA B200
+    count: 1
+    hours_per_device: 15.87
+  - hardware: NVIDIA B200
+    count: 1
+    hours_per_device: 2.16
+hyperparams:
+  evaluation:
+    max_force: 0.02
+    max_steps: 500
+    ase_optimizer: FIRE
+    cell_filter: FrechetCellFilter
+    kappa:
+      protocol: phonondb-v1
+      displacement_distance: 0.03
+      temperatures: [300]
+      ase_optimizer: FIRE
+      ase_filter: FrechetCellFilter
+      force_max: 0.0001
+      max_steps: 300
+      symprec: 1.0e-05
+      conductivity_broken_symm: false
+      save_forces: true
+  architecture:
+    graph_construction_radius: 6.0
+    max_neighbors:
+    n_layers: 2
+  training:
+    optimizer: Muon
+    epochs: 18
+
+notes:
+  description: >-
+    ILMlip is a multi-ACE message-passing interatomic potential with one message between atoms (two
+    layers). This is size XL, 6,953,980 parameters, with a 6 Å cut-off for every element and body order 4. The code and all released models
+    are archived on Zenodo (https://doi.org/10.5281/zenodo.24515567).
+  evaluation: >-
+    Discovery, kappa and diatomics ran with the shared runners in float32 on CPUs, through ILMlip's
+    compiled C++ engine (discovery: one runner process per core, kappa: one per two cores, diatomics:
+    one process). MD ran in float32 (no TF32) on one GPU, through ILMlip's JAX engine with fused
+    cuEquivariance kernels, one process per system.
+    The calculator raises for a cell below 2 Å^3 per atom (a relaxation running
+    away into a collapse, whose neighbor lists would grow without bound); the runner records such a
+    structure as a failed relaxation.
+  training: >-
+    Pre-trained for 8 epochs on OMat24 + sAlex + MPtrj, then fine-tuned for 10 epochs on
+    MPtrj + sAlex (uncorrected energies, forces and stresses). Matrix-shaped weights with Muon, all others
+    with AdamW (AMSGrad); loss: mean absolute error of energy per atom, forces and stress.
+metrics:
+  diatomics:
+    pred_file:
+      name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-diatomics.json.gz
+      url: https://figshare.com/files/72015748
+      size: 247215
+      md5: 23885962dfb46deb99c9f666229f874f
+    cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 36.44, load_time_sec: 2.14, max_rss_gb: 0.948}
+    pbe_wall_dist_mae: 0.1517
+    pbe_energy_mae: 1.262
+    pbe_bond_length_error: 0.2575
+    pbe_well_depth_error: 0.5419
+    pbe_vib_freq_error: 50.29
+    tortuosity: 1.318
+    energy_diff_flips: 2.046
+    energy_jump: 17.91
+    force_flips: 2.103
+    force_total_variation: 1383.0
+    force_jump: 1180.0
+    pbe_force_mae: 2.978
+    pbe_vib_freq_coverage:
+      n_valid: 78
+      n_eligible: 81
+      failed_elements:
+      - Cs
+      - K
+      - Rb
+      missing_elements: []
+  md:
+    pred_file:
+      name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-md-metrics.csv.gz
+      url: https://figshare.com/files/72030289
+      size: 1593
+      md5: 6dcb72199af5f3c569457552c9e4b821
+    cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: gpu, dtype: float32, acceleration: [cuequivariance], n_processes: 17, run_time_sec: 37822.86, load_time_sec: 166.67, max_rss_gb: 6.069}
+    rdf_error: 3.8048 # %
+    adf_error: 1.4122 # %
+    vdos_error: 23.0714 # %
+    pressure_mae: 0.6712 # GPa
+    pressure_wasserstein: 0.6805 # GPa
+    pressure_error: 47.5857 # %
+    n_systems: 17 # count
+  discovery:
+    pred_file:
+      name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-discovery.csv.gz
+      url: https://figshare.com/files/72015733
+      size: 1316201
+      md5: 6684cd6ef3560a3cd422ac48e3db8f92
+    run_info_file:
+      name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-discovery-run-info.json
+      url: https://figshare.com/files/72030277
+      size: 983
+      md5: 93c801535c4f784dd18fbd33e5fb9f5e
+    cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 64, n_processes: 64, run_time_sec: 92979.01, load_time_sec: 2170.47, max_rss_gb: 1.462}
+    full_test_set:
+      F1: 0.88 # fraction
+      DAF: 5.222 # dimensionless
+      Precision: 0.893 # fraction
+      Recall: 0.867 # fraction
+      Accuracy: 0.959 # fraction
+      TP: 38101 # count
+      FP: 4555 # count
+      TN: 208451 # count
+      FN: 5856 # count
+      MAE: 0.02 # eV/atom
+      RMSE: 0.065 # eV/atom
+      R2: 0.869 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.9 # fraction
+      DAF: 5.969 # dimensionless
+      Precision: 0.909 # fraction
+      Recall: 0.892 # fraction
+      Accuracy: 0.969 # fraction
+      TP: 29642 # count
+      FP: 2977 # count
+      TN: 179269 # count
+      FN: 3600 # count
+      MAE: 0.02 # eV/atom
+      RMSE: 0.065 # eV/atom
+      R2: 0.875 # dimensionless
+      missing_preds: 0 # count
+  geo_opt:
+    pred_file:
+      name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt.jsonl.gz
+      url: https://figshare.com/files/72030280
+      size: 102621076
+      md5: e119f66e8a88ef02382716497a3272c7
+    rmsd_auc: 0.7813 # fraction
+    symprec=1e-2:
+      n_sym_ops_mae: 1.7058 # unitless
+      symmetry_decrease: 0.0483 # fraction
+      symmetry_match: 0.8184 # fraction
+      symmetry_increase: 0.1261 # fraction
+      symmetry_lateral: 0.0073 # fraction
+      n_structures: 256963 # count
+      analysis_file:
+        name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/72015736
+        size: 6858945
+        md5: bd7d9e7ca382e940c2fc2cb91fab9130
+    symprec=1e-5:
+      n_sym_ops_mae: 2.0354 # unitless
+      symmetry_decrease: 0.0492 # fraction
+      symmetry_match: 0.703 # fraction
+      symmetry_increase: 0.2422 # fraction
+      symmetry_lateral: 0.0055 # fraction
+      n_structures: 256963 # count
+      analysis_file:
+        name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/72015739
+        size: 6873821
+        md5: 2edc56c212600eec6cc873b933cf153d
+  phonons:
+    kappa_103:
+      κ_SRME: 0.2766
+      κ_SRE: 0.145
+      κ_SRD: -0.0784
+      κ_failure_rate: 0.0194
+      imaginary_mode_rate: 0.0194
+      spectrum_w1: 0.1847
+      pred_file:
+        name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/72015742
+        size: 15767717
+        md5: 486dfab53d8072c6acf8ff312282337c
+      force_file:
+        name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/72030283
+        size: 48900630
+        md5: 03dba911793686f02f1456338ae535af
+      phonon_file:
+        name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/72015745
+        size: 28898418
+        md5: c398bbb664bef94de7e5e36db5f0f5c5
+      run_info_file:
+        name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/72030286
+        size: 5315
+        md5: 7f6bbc53665e01f6a32320b9901e6b79
+      cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 32, n_processes: 32, run_time_sec: 83470.84, load_time_sec: 238.24, max_rss_gb: 0.991}

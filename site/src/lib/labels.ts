@@ -759,6 +759,7 @@ const org_logos = {
   'Seoul National University': `/logos/seoul-national-university.svg`,
   'Samsung Electronics': `/logos/samsung-electronics.svg`,
   'Sungkyunkwan University': `/logos/sungkyunkwan-university.svg`,
+  'Technische Universität Ilmenau': `/logos/ilmenau-university-of-technology.svg`,
   'Texas A&M University': `/logos/texas-a-and-m-university.svg`,
   'Tsinghua University': `/logos/tsinghua-university.svg`,
   'UC San Diego': `/logos/uc-san-diego.svg`,

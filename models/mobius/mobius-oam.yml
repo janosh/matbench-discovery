@@ -95,7 +95,7 @@ metrics:
     status: complete
     pred_file:
       name: models/mobius/mobius-oam/2026-10-29-discovery.csv.gz
-      url: https://figshare.com/files/71448160
+      url: https://figshare.com/files/72030337
       size: 1316193
       md5: d79359e080b1eec616b43a7b73f6c794
     cost:
@@ -139,7 +139,7 @@ metrics:
     status: complete
     pred_file:
       name: models/mobius/mobius-oam/2026-10-29-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71448172
+      url: https://figshare.com/files/72030343
       size: 102744390
       md5: 5f3b2b82bc5d5bc5261cb045cdf2165f
     rmsd_auc: 0.7863 # fraction
@@ -178,22 +178,22 @@ metrics:
       spectrum_w1: 0.1656
       pred_file:
         name: models/mobius/mobius-oam/2026-11-17-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/71618038
+        url: https://figshare.com/files/72031183
         size: 15671813
         md5: 832bf4903cbef68260a0b47f0ec1b00a
       run_info_file:
         name: models/mobius/mobius-oam/2026-11-17-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/71618035
+        url: https://figshare.com/files/72031186
         size: 5322
         md5: 624752f28c80f7be584a85c6a19c934b
       phonon_file:
         name: models/mobius/mobius-oam/2026-11-17-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/71618032
+        url: https://figshare.com/files/72031189
         size: 28676364
         md5: 2c726bd890d09c47ca560ac703276a3a
       force_file:
         name: models/mobius/mobius-oam/2026-11-17-phonons-kappa-103-forces.h5
-        url: https://figshare.com/files/71618041
+        url: https://figshare.com/files/72031192
         size: 48574789
         md5: ff9e08011c4e7d2d93c661fcdfb93472
       cost:

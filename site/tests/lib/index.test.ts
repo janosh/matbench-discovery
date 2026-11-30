@@ -129,8 +129,10 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
   it.each([
     [`---\n\n**Visible**`, `<hr>\n<p><strong>Visible</strong></p>\n`],
     [
+      // svelte-widgets' strict Markdown has no setext headings: `---` after text is a
+      // thematic break, so neither separator can turn the line into a heading
       `---\ntitle: Keep me\n---\nAfter`,
-      `<hr>\n<h2 id="title-keep-me">title: Keep me</h2>\n<p>After</p>\n`,
+      `<hr>\n<p>title: Keep me</p>\n<hr>\n<p>After</p>\n`,
     ],
   ])(
     `preserves Markdown separators in descriptions: %s`,

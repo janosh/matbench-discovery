@@ -22,6 +22,9 @@ import {
   reset_comparison,
 } from '../index.js'
 
+// the dev server has no Pagefind index (vite.config.ts builds it), so search must cope
+vi.mock(`$app/env`, () => ({ building: false, dev: true }))
+
 it(`restores and shares every score's weights on model, task and comparison routes`, async () => {
   onTestFinished(reset_comparison)
   const model = MODELS.find(
@@ -205,6 +208,9 @@ it.each([
       `/data/sets`,
       pkg.paper,
     ])
+    // only page content enters the Pagefind full-text index, not nav or footer links
+    expect(document.querySelectorAll(`[data-pagefind-body]`)).toHaveLength(1)
+    expect(doc_query(`main[data-pagefind-body]`)).toBeInstanceOf(HTMLElement)
     expect(doc_query(`nav a[href="/benchmarks"]`).textContent).toContain(`Benchmarks`)
     expect(doc_query(`nav a[href="/data/sets"]`).textContent).toContain(`Datasets`)
     expect(
@@ -216,11 +222,16 @@ it.each([
       window.dispatchEvent(new KeyboardEvent(`keydown`, { key: `k`, ctrlKey: true }))
     else doc_query(`button[aria-label="Search models, datasets, and pages"]`).click()
     await tick()
-    const menu = doc_query(`dialog[aria-label="Command menu"]`)
+    const menu = doc_query(`dialog[aria-label="Site search"]`)
     const input = doc_query<HTMLInputElement>(`input`, menu)
     input.value = query
     input.dispatchEvent(new Event(`input`, { bubbles: true }))
     await tick()
+    // dev has no Pagefind index: its search must come back empty, not as a load error
+    await new Promise((resolve) => {
+      setTimeout(resolve, 300)
+    }) // past the 120 ms debounce
+    expect(menu.querySelector(`[role="alert"]`)).toBeNull()
     const option = [...menu.querySelectorAll(`li[role="option"]`)].find(
       (element) => element.textContent?.trim() === label,
     )

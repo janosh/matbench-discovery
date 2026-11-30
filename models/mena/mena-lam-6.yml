@@ -134,7 +134,7 @@ metrics:
       md5: ad391f212db9e22a785b324bd28c9080
     run_info_file:
       name: models/mena/mena-lam-6/2026-11-22-discovery-run-info.json
-      url: https://huggingface.co/datasets/iatecoding/mena-lam-6-matbench-discovery/resolve/main/2026-11-22-discovery-run-info.json
+      url: https://figshare.com/files/72030316
       size: 434
       md5: 2c357b5bdf1b796a25780855fac19b0f
     cost: {source: author_reported, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 278.23, load_time_sec: 1.76, max_rss_gb: 2.935, max_gpu_mem_gb: 2.256}
@@ -169,7 +169,7 @@ metrics:
   geo_opt:
     pred_file:
       name: models/mena/mena-lam-6/2026-11-22-geo-opt.jsonl.gz
-      url: https://huggingface.co/datasets/iatecoding/mena-lam-6-matbench-discovery/resolve/main/2026-11-22-geo-opt.jsonl.gz
+      url: https://figshare.com/files/72030319
       size: 102325885
       md5: 37ad43d4dd2689be719dd5302daf3abe
     symprec=1e-2:
@@ -206,7 +206,7 @@ metrics:
         md5: a3af0db023411fb7b7fc27ac30b23c15
       force_file:
         name: models/mena/mena-lam-6/2026-11-20-phonons-kappa-103-forces.h5
-        url: https://huggingface.co/datasets/iatecoding/mena-lam-6-matbench-discovery/resolve/main/2026-11-20-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/72031174
         size: 48970996
         md5: 20f7fe59388def2fe36c2311763cc07c
       phonon_file:
@@ -216,7 +216,7 @@ metrics:
         md5: 4f1e802c4eb3d0302fec5aaf101c26c5
       run_info_file:
         name: models/mena/mena-lam-6/2026-11-20-phonons-kappa-103-run-info.json
-        url: https://huggingface.co/datasets/iatecoding/mena-lam-6-matbench-discovery/resolve/main/2026-11-20-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/72031177
         size: 495
         md5: d94a0ac179a31dc6ccd85162790c8bda
       cost: {source: author_reported, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1523.0, load_time_sec: 2.1}
@@ -229,7 +229,7 @@ metrics:
   md:
     pred_file:
       name: models/mena/mena-lam-6/2026-11-22-md-metrics.csv.gz
-      url: https://huggingface.co/datasets/iatecoding/mena-lam-6-matbench-discovery/resolve/main/2026-11-22-md-metrics.csv.gz
+      url: https://figshare.com/files/72031180
       size: 1616
       md5: 5b3674b3550142041ea3844639477089
     cost: {source: author_reported, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 2613.88, load_time_sec: 1.59, max_rss_gb: 3.18, max_gpu_mem_gb: 0.456}

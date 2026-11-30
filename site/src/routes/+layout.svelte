@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dev } from '$app/env'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import DATASETS from '$pkg/datasets.yml'
@@ -6,17 +7,15 @@
   import { bind_score_weights, MODELS } from '#lib/models.svelte.js'
   import { bind_comparison_url, comparison } from '#lib/model-comparison.svelte.js'
   import { to_error } from 'svelte-widgets/utils'
-  import {
-    CommandMenu,
-    CopyButton,
-    Footer,
-    GitHubCorner,
-    Icon,
-    Nav,
-    ThemeScript,
-    ThemeToggle,
-    Toc,
-  } from 'svelte-widgets'
+  import CopyButton from 'svelte-widgets/CopyButton.svelte'
+  import Footer from 'svelte-widgets/Footer.svelte'
+  import GitHubCorner from 'svelte-widgets/GitHubCorner.svelte'
+  import Icon from 'svelte-widgets/Icon.svelte'
+  import Nav from 'svelte-widgets/Nav.svelte'
+  import PageSearch from 'svelte-widgets/PageSearch.svelte'
+  import ThemeScript from 'svelte-widgets/ThemeScript.svelte'
+  import ThemeToggle from 'svelte-widgets/ThemeToggle.svelte'
+  import Toc from 'svelte-widgets/Toc.svelte'
   import type { CmdAction, FooterLink } from 'svelte-widgets'
   import { Changelog, Email, GitHub, RSS, Search } from 'svelte-widgets/icons'
   import MODELING_TASKS from '$pkg/modeling-tasks.yml'
@@ -155,12 +154,19 @@
   let title = $derived(
     url === `/` ? `` : `${page_titles.get(url) ?? route_label(url)} • `,
   )
+  const no_pagefind_index = async () => ({ search: async () => ({ results: [] }) })
 </script>
 
-<CommandMenu
-  {actions}
+<!-- models, datasets and pages match locally; full page text comes from the Pagefind index that
+     vite.config.ts builds after prerendering. Dev has no index, so it searches an empty one
+     instead of showing a load error under the local matches -->
+<PageSearch
+  fallback_actions={actions}
+  load_pagefind={dev ? no_pagefind_index : undefined}
   bind:open={search_open}
-  placeholder="Search models, datasets, and pages…"
+  navigate={(url) => goto(url)}
+  strip_html_suffix
+  placeholder="Search models, datasets, and page text…"
   input_props={{ style: `padding: 0.3em 0.6em` }}
   style="overflow: hidden"
   li_option_props={{ style: `padding: 0.15em 0.6em` }}
@@ -229,7 +235,10 @@
   <ThemeToggle />
 </Nav>
 
-<main {@attach heading_anchors({ selector: `h1, h2, h3, h4, h5, h6` })}>
+<main
+  data-pagefind-body
+  {@attach heading_anchors({ selector: `h1, h2, h3, h4, h5, h6` })}
+>
   {@render children?.()}
 </main>
 

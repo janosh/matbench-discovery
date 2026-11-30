@@ -63,7 +63,7 @@ def main(
 
     article_is_new = False
     if article_id is not None:
-        if figshare.article_exists(article_id):
+        if figshare.get_article(article_id):
             article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
             print(f"\nFound existing article at {article_url}")
         else:
@@ -101,7 +101,7 @@ def main(
             article_id = figshare.create_article(metadata)
             print(
                 f"\n⚠️ Created new Figshare article with {article_id=}"
-                f"\nSet ARTICLE_IDS['data_files'] in {figshare.__file__} to this ID!"
+                f"\nSet DATA_FILES_ARTICLE_ID in {figshare.__file__} to this ID!"
             )
     article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
 
@@ -243,7 +243,7 @@ if __name__ == "__main__":
     raise SystemExit(
         main(
             yaml_path=f"{PKG_DIR}/data-files.yml",
-            article_id=figshare.ARTICLE_IDS["data_files"],
+            article_id=figshare.DATA_FILES_ARTICLE_ID,
             pyproject=pyproject,
             files=args.files,
             dry_run=args.dry_run,

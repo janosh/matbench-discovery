@@ -477,11 +477,12 @@ class Model(Files, base_dir=f"{ROOT}/models"):
 
     @property
     def kappa_103_phonon_path(self) -> str | None:
-        """Harmonic phonon sidecar (band path, eigenvectors, DOS) from
-        ``kappa_103.harmonic`` for a harmonic-only rerun, else from ``kappa_103``.
+        """Harmonic phonon sidecar (FC2, band path, eigenvectors, DOS) from
+        ``kappa_103.harmonic`` for a harmonic-only rerun, else from ``kappa_103``,
+        downloading when a URL is present.
         """
         kappa_103 = (self.metrics.get("phonons") or {}).get("kappa_103") or {}
-        nested_key = "kappa_103.harmonic" if "harmonic" in kappa_103 else "kappa_103"
+        nested_key = "kappa_103.harmonic" if kappa_103.get("harmonic") else "kappa_103"
         return self._metric_pred_path(
             "phonons", nested_key=nested_key, file_key="phonon_file"
         )

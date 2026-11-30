@@ -746,11 +746,10 @@ def cost_provenance_problems(
             open_fn = gzip.open if artifact_path.endswith(".gz") else open
             with open_fn(artifact_path, mode="rt", encoding="utf-8") as file:
                 data = json.load(file)
-            # diatomics files predating run_metadata record no cost; run-info
-            # sidecars exist only to hold it
-            default = {} if section_path == "diatomics" else None
-            if not isinstance(run_metadata := data.get("run_metadata", default), dict):
-                raise TypeError(f"{artifact_path} has no run_metadata mapping")
+            # diatomics files and author-written run-infos (e.g. DPA-4.1's) predating
+            # run_metadata record no cost, which only a non-YAML-only cost contradicts
+            if not isinstance(run_metadata := data.get("run_metadata", {}), dict):
+                raise TypeError(f"{artifact_path} has a non-mapping run_metadata")
             artifact_cost = cost_block(run_metadata)
         if not artifact_cost.keys() >= PUBLISHABLE_COST_KEYS:
             if yaml_cost and not yaml_only:

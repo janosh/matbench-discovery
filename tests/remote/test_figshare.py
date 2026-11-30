@@ -66,9 +66,9 @@ def test_upload_preserves_unicode_yaml(
         uploader, "open", partial(open, encoding="cp1252"), raising=False
     )
     monkeypatch.setattr(uploader, "round_trip_yaml", YAML())
-    monkeypatch.setattr(figshare, "article_exists", lambda _article_id: True)
-    monkeypatch.setattr(figshare, "get_existing_files", lambda _article_id: {})
-    monkeypatch.setattr(figshare, "list_article_files", lambda _article_id: [])
+    monkeypatch.setattr(figshare, "get_article", lambda _id: {"version": 1})
+    monkeypatch.setattr(figshare, "get_existing_files", lambda _id, **_kw: {})
+    monkeypatch.setattr(figshare, "list_article_files", lambda _id, **_kw: [])
     monkeypatch.setattr(figshare, "make_request", MagicMock(side_effect=AssertionError))
     if uploader is upload_data:
         assert (
@@ -87,7 +87,7 @@ def test_dry_run_without_article_makes_no_api_calls(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
     """A dry run for a task without an article never queries Figshare for files."""
-    monkeypatch.setitem(figshare.ARTICLE_IDS, "model_preds_phonons", None)
+    monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "phonons", ())
     for api_fn in ("get_existing_files", "list_article_files", "create_article"):
         monkeypatch.setattr(figshare, api_fn, MagicMock(side_effect=AssertionError))
     monkeypatch.setattr(figshare, "make_request", MagicMock(side_effect=AssertionError))
@@ -170,9 +170,9 @@ def test_make_request_retries_transient_errors(
 @pytest.mark.parametrize(
     ("status_code", "expected"), [(200, True), (404, False), (500, None)]
 )
-def test_article_exists(status_code: int, expected: bool | None) -> None:
+def test_get_article(status_code: int, expected: bool | None) -> None:
     """404 means missing, other HTTP errors raise with the article URL."""
-    mock_response = MagicMock(content=b'{"id": 12345}')
+    mock_response = MagicMock(content=b'{"id": 12345, "version": 7}')
     if status_code != 200:
         mock_response.raise_for_status.side_effect = requests.HTTPError(
             response=MagicMock(status_code=status_code)
@@ -180,11 +180,12 @@ def test_article_exists(status_code: int, expected: bool | None) -> None:
 
     with patch("requests.request", return_value=mock_response):
         if expected is not None:
-            assert figshare.article_exists(12345) == expected
+            article = {"id": 12345, "version": 7} if expected else None
+            assert figshare.get_article(12345) == article
             return
         err_msg = "article_url='https://api.figshare.com/v2/account/articles/12345'"
         with pytest.raises(requests.HTTPError, match=err_msg):
-            figshare.article_exists(12345)
+            figshare.get_article(12345)
 
 
 def test_create_article(capsys: pytest.CaptureFixture) -> None:
