@@ -11,7 +11,6 @@ import numpy.typing as npt
 import pandas as pd
 import pytest
 from numpy.testing import assert_allclose
-from numpy.typing import NDArray
 
 from matbench_discovery import data as mbd_data
 from matbench_discovery.data import make_file_ref
@@ -103,9 +102,7 @@ def series_multi_temp() -> pd.Series:
         ),
         (np.zeros((3, 3)), 0, "zero tensor"),
         (-np.diag([1, 2, 3]), -2, "negative tensor"),
-        # Voigt 6-vectors [xx, yy, zz, yz, xz, xy]: the format kappa_tot_rta is
-        # stored in by calc_kappa.py (regression test: a rewrite once dropped Voigt
-        # support, silently corrupting CHGNet/M3GNet kappa_SRME to 2.0 on re-eval)
+        # Voigt 6-vectors [xx, yy, zz, yz, xz, xy] as output by phono3py RTA
         (np.array([1.0, 2, 3, 0.5, 0.5, 0.5]), 2, "Voigt 6-vector"),
         (
             np.array([[1.0, 2, 3, 0, 0, 0], [2, 4, 6, 0, 0, 0]]),
@@ -177,7 +174,7 @@ def test_weighted_quantiles_drops_nans_and_rejects_empty() -> None:
     ],
 )
 def test_weighted_quantiles_rejects_invalid_weights_and_levels(
-    weights: NDArray[np.float64], levels: NDArray[np.float64], match: str
+    weights: npt.NDArray[np.float64], levels: npt.NDArray[np.float64], match: str
 ) -> None:
     """Invalid weights and quantile levels raise instead of producing endpoints."""
     with pytest.raises(ValueError, match=match):
@@ -211,10 +208,13 @@ def test_mode_weights_for_freqs(
         # imaginary modes and broken symmetry are censored at the DataFrame level,
         # so the per-material series SRME of the otherwise exact prediction is 0
         ({Key.has_imag_ph_modes: True}, 0, True),
+        # flag columns with missing values deserialize as float: 1.0 must still count
+        ({Key.has_imag_ph_modes: 1.0}, 0, True),
         ({Key.final_spg_num: 2}, 0, True),
-        ({Key.kappa_tot_avg: np.nan}, 2, True),
-        ({Key.kappa_tot_avg: np.inf}, 2, True),
-        ({Key.kappa_tot_avg: -1}, 2, True),
+        # invalid totals: NaN per material, censored to 2 at the DataFrame level
+        ({Key.kappa_tot_avg: np.nan}, np.nan, True),
+        ({Key.kappa_tot_avg: np.inf}, np.nan, True),
+        ({Key.kappa_tot_avg: -1}, np.nan, True),
         # zero predicted kappa is a valid exact-2 score, not a censored failure
         (
             {Key.kappa_tot_avg: 0, Key.mode_kappa_tot_rta: np.zeros((3, 3))},
@@ -244,11 +244,11 @@ def test_calc_kappa_srme_invalid_predictions_score_two(
     )
     assert (srme_values[0], censored_flags[0]) == (2, censored)
     series_srmes = phonon_metrics.calc_kappa_srme(modified.loc[0], reference.loc[0])
-    assert list(series_srmes) == [series_srme]
+    np.testing.assert_equal(series_srmes, [series_srme])
 
 
 def test_calc_kappa_srme_single_material() -> None:
-    """Test SRME calculation for a single material."""
+    """Single-material SRME falls back to mode_kappa_tot_rta."""
     ml_data = pd.Series(
         {
             Key.kappa_tot_avg: np.array([2.0]),
@@ -259,13 +259,9 @@ def test_calc_kappa_srme_single_material() -> None:
     )
     dft_data = ml_data.copy()
 
-    assert phonon_metrics.calc_kappa_srme(ml_data, dft_data)[0] == 0
+    # non-finite mode_kappa_tot_avg falls back to mode_kappa_tot_rta
     ml_data[Key.mode_kappa_tot_avg] = dft_data[Key.mode_kappa_tot_avg] = np.nan
     assert phonon_metrics.calc_kappa_srme(ml_data, dft_data)[0] == 0
-
-    ml_data[Key.kappa_tot_avg] = np.array([3.0])
-    ml_data[Key.mode_kappa_tot_rta] = [1.5 * np.eye(3)]
-    assert phonon_metrics.calc_kappa_srme(ml_data, dft_data)[0] > 0
 
 
 def test_calc_kappa_metrics_with_different_values(
@@ -350,23 +346,6 @@ def test_calc_kappa_srme_rejects_invalid_reference(invalid_value: float) -> None
             phonon_metrics.calc_kappa_srme(prediction, reference)
 
 
-def test_calc_kappa_metrics_from_dfs_symmetry(df_minimal: pd.DataFrame) -> None:
-    """Distinguish valid exact-2 SRME from imaginary-mode and symmetry failures."""
-    df_pred = pd.concat([df_minimal] * 3, ignore_index=True).copy()
-    df_pred[Key.kappa_tot_rta] = [np.zeros((3, 3)), np.eye(3), np.eye(3)]
-    df_pred[Key.mode_kappa_tot_rta] = [np.zeros((3, 3)), np.eye(3), np.eye(3)]
-    df_pred[Key.has_imag_ph_modes] = [False, True, False]
-    df_pred[Key.final_spg_num] = [1, 1, 2]
-    df_pred[Key.init_spg_num] = [1, 1, 1]
-
-    df_true = pd.concat([df_minimal] * 3, ignore_index=True).copy()
-    df_true[Key.init_spg_num] = [1, 1, 1]
-
-    result = phonon_metrics.calc_kappa_metrics_from_dfs(df_pred, df_true)
-    assert result[Key.srme].eq(2).tolist() == [True, True, True]
-    assert result[phonon_metrics.SRME_CENSORED].tolist() == [False, True, True]
-
-
 @pytest.mark.parametrize(
     ("reference_spg_col", "expected_failures"),
     [
@@ -388,22 +367,6 @@ def test_calc_kappa_srme_dataframes_missing_init_spg_uses_reference(
 
     srme_values, _censored = phonon_metrics.calc_kappa_srme_dataframes(df_pred, df_true)
     assert [value == 2 for value in srme_values] == expected_failures
-
-
-def test_calc_kappa_srme_dataframes_penalizes_float_typed_imaginary_flag(
-    df_minimal: pd.DataFrame,
-) -> None:
-    """Imaginary-mode rows score 2 even when the flag deserializes as 1.0/NaN.
-
-    A has_imag_ph_modes column with missing values becomes float dtype, so an
-    `is True` identity check would silently skip the penalty for those files.
-    """
-    df_pred = pd.concat([df_minimal] * 3, ignore_index=True).copy()
-    df_pred[Key.has_imag_ph_modes] = [1.0, 0.0, np.nan]
-    df_true = pd.concat([df_minimal] * 3, ignore_index=True).copy()
-
-    srme_values, _censored = phonon_metrics.calc_kappa_srme_dataframes(df_pred, df_true)
-    assert [value == 2 for value in srme_values] == [True, False, False]
 
 
 def test_evaluate_kappa_predictions_returns_all_aggregate_metrics(

@@ -80,7 +80,7 @@ def on_linux(command: Sequence[str], *, amd64: bool) -> list[str]:
         f"{hf_home}:/root/.cache/huggingface",
         "mbd-linux-cache:/root/.cache",  # uv and pip caches
     )
-    native = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "amd64"
+    native = "arm64" if platform.machine().lower() in {"arm64", "aarch64"} else "amd64"
     install = 'pip install -q --root-user-action=ignore uv cmake && exec "$@"'
     return [
         *(
@@ -243,16 +243,8 @@ def clear_dry_run_outputs(model_dir: str) -> list[str]:
     return paths
 
 
-def check_submission(
-    model: Model,
-    checks: Checklist,
-    *,
-    validate_runner: bool = True,
-) -> bool:
-    """Validate the checklist and return whether the model predicts energy only.
-
-    ``validate_runner=False`` limits trusted CI to submitted metadata and artifacts.
-    """
+def check_submission(model: Model, checks: Checklist) -> bool:
+    """Validate the checklist and return whether the model predicts energy only."""
     banner("STEP 1: Checking PR checklist requirements")
     yaml_path = model.yaml_path
     if os.path.isfile(yaml_path):
@@ -315,8 +307,6 @@ def check_submission(
     if not energy_only and task_coverage(metadata, "phonons")[0] in COVERED_STATUSES:
         check_harmonic_sidecar(model, checks)
 
-    if not validate_runner:
-        return energy_only
     clear_dry_run_outputs(f"{ROOT}/{model.artifact_dir}")
 
     calc_spec = CALCULATORS.get(model.name)

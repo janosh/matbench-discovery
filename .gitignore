@@ -1,5 +1,4 @@
-# package install
-*.egg-info
+# package build
 dist
 build
 .coverage*
@@ -29,8 +28,6 @@ models/**/*.h5
 
 # WIP model submissions
 models/_*
-
-# generated API module docs
 
 # site dependencies, local configuration and test coverage
 /site/**/node_modules

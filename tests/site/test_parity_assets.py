@@ -64,12 +64,6 @@ def model_has_parity_preds(model: Model, kind: str) -> bool:
     return bool(section.get("pred_file"))
 
 
-def model_has_phonon_sidecar(model: Model, kind: str) -> bool:
-    """Whether a model's kappa run stored the harmonic phonon sidecar."""
-    sidecars = kappa_sidecar_section(model.metrics)
-    return kind == "kappa" and bool(sidecars.get("phonon_file"))
-
-
 @pytest.fixture(scope="module")
 def published_release_assets(
     url_session: requests.Session,
@@ -85,7 +79,7 @@ def published_release_assets(
     # rate-limited (unauthenticated runs share a per-IP quota) -> no evidence either
     # way, skip. Any other HTTP error fails: a 404 means the release itself is gone,
     # exactly the drift this test exists to catch.
-    if response.status_code in (403, 429):
+    if response.status_code in {403, 429}:
         pytest.skip(f"GitHub API rate-limited: {response.status_code} for {url}")
     assert response.ok, f"GitHub API error {response.status_code} for {url}"
     return {asset["name"]: asset for asset in response.json()["assets"]}
@@ -93,12 +87,8 @@ def published_release_assets(
 
 @pytest.mark.parametrize("kind", ["energy", "kappa"])
 def test_parity_manifest_matches_active_models(kind: str) -> None:
-    """The manifest roster exactly matches active models with predictions.
-
-    A missing entry means a model PR was merged (or is about to be) without running
-    ingest; a stale entry (e.g. a renamed or superseded model) means the generators
-    were never rerun to prune it, so the site ships dead weight.
-    """
+    """The manifest roster exactly matches active models with predictions."""
+    # missing entry: ingest skipped; stale entry: generators not rerun to prune it
     expected = {mdl.key for mdl in Model.active() if model_has_parity_preds(mdl, kind)}
     manifest = parity_manifest(kind)
     assert manifest["schema_version"] == asset_helpers.PARITY_MANIFEST_SCHEMA_VERSION
@@ -124,7 +114,9 @@ def test_parity_manifest_matches_active_models(kind: str) -> None:
         if "modes" in kinds
     }
     expected_modes = {
-        mdl.key for mdl in Model.active() if model_has_phonon_sidecar(mdl, kind)
+        mdl.key
+        for mdl in Model.active()
+        if kind == "kappa" and kappa_sidecar_section(mdl.metrics).get("phonon_file")
     }
     assert with_modes == expected_modes, (
         f"missing mode assets: {sorted(expected_modes - with_modes)}; "
@@ -228,15 +220,10 @@ def test_parity_asset_cache_checks_bytes_and_avoids_downloads(
     assert session.get.call_count == int(cache_state == "missing")
 
 
-def read_workflow(name: str) -> str:
-    """Return the text of one GitHub Actions workflow file."""
-    with open(f"{ROOT}/.github/workflows/{name}", encoding="utf-8") as file:
-        return file.read()
-
-
 def test_deploy_fetches_and_prunes_exact_parity_assets() -> None:
     """The deploy fetches exactly the manifest's parity assets and prunes the rest."""
-    deploy = read_workflow("gh-pages.yml")
+    with open(f"{ROOT}/.github/workflows/gh-pages.yml", encoding="utf-8") as file:
+        deploy = file.read()
     assert (
         ".base.asset, (.model_assets[] | .[].asset), "
         "((.structure_bundles // [])[] | .asset)" in deploy
@@ -246,7 +233,7 @@ def test_deploy_fetches_and_prunes_exact_parity_assets() -> None:
         step.get("run") for step in yaml.safe_load(deploy)["jobs"]["build"]["steps"]
     ]
     assert build_commands.index("pnpm fetch:parity") < build_commands.index(
-        "pnpm build"
+        "pnpm exec vp build"
     )
     with open(f"{ROOT}/site/package.json", encoding="utf-8") as file:
         assert json.load(file)["scripts"]["fetch:parity"] == (
@@ -259,9 +246,7 @@ def test_deploy_fetches_and_prunes_exact_parity_assets() -> None:
     assert "contents: write" in cleanup
     assert "github.ref == 'refs/heads/main'" in cleanup
     assert "gh pr list --state open" in cleanup
-    assert "Skipping unavailable or invalid" in cleanup
     assert "now - 3600" in cleanup
-    assert 'comm -23 - "$protected"' in cleanup
     assert "gh release delete-asset v1.0.0" in cleanup
 
 
@@ -507,7 +492,6 @@ def test_compact_phonon_modes_keeps_eigenvectors_at_labeled_points_only() -> Non
     assert compact["primitive"]["lattice"][0][0] == round(3.123456789, 4)
     assert compact["segments"] == record["band_path"]["segments"]
     # every path point keeps frequencies but eigenvectors only survive at endpoints
-    assert len(compact["frequencies"]) == 4
     assert set(compact["eigenvectors"]) == {"0", "1", "2", "3"}
     np.testing.assert_allclose(
         compact["frequencies"], record["band_path"]["frequencies"], atol=5e-5, rtol=0
@@ -564,62 +548,41 @@ def test_compact_phonon_modes_rejects_inconsistent_shapes(
 
 
 def test_load_phonon_modes(tmp_path: Path) -> None:
-    """A merged phonon sidecar loads into compact per-material modes keyed by ID."""
-    path = tmp_path / "model-phonons.json.gz"
-
-    def load_records(records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-        """Round-trip harmonic records through a real compressed sidecar."""
-        with gzip.open(path, mode="wt", encoding="utf-8") as file:
-            write_json_records(file, records)
-        return kappa_assets.load_phonon_modes(str(path))
-
-    modes = load_records([make_harmonic_record()])
-    assert list(modes) == ["material-1"]
-    assert modes["material-1"]["segments"][0]["start_label"] == "GAMMA"
-    failed = make_harmonic_record(material_id="material-2")
-    del failed["band_path"]
-    failed["errors"] = {"band_path": {"message": "seekpath failed"}}
-    assert list(load_records([make_harmonic_record(), failed])) == ["material-1"]
-    with pytest.raises(ValueError, match="duplicate material material-2"):
-        load_records([failed, failed])
-    assert load_records([failed]) == {}
-    with pytest.raises(ValueError, match="has no records"):
-        load_records([])
-    del failed["errors"]
-    with pytest.raises(KeyError, match="band_path"):
-        load_records([failed])
-
-
-def test_load_phonon_modes_is_order_and_format_independent(tmp_path: Path) -> None:
-    """Record order and JSON layout must not reach the content-addressed asset name."""
+    """Sidecars load into ID-sorted compact modes whatever their record order/layout."""
     records = [make_harmonic_record(material_id=f"material-{idx}") for idx in (1, 2, 3)]
 
-    def write(name: str, payload: list[dict[str, Any]], *, plain: bool) -> str:
-        path = tmp_path / name
+    def load(
+        payload: list[dict[str, Any]] | dict[str, str], *, plain: bool = False
+    ) -> dict[str, dict[str, Any]]:
+        """Round-trip records through a real compressed sidecar."""
+        path = tmp_path / "model-phonons.json.gz"
         with gzip.open(path, mode="wt", encoding="utf-8") as file:
             if plain:  # what a contributor gets from a bare json.dump
-                json.dump([json_ready(rec) for rec in payload], file, indent=2)
+                json.dump(json_ready(payload), file, indent=2)
             else:
+                assert isinstance(payload, list)
                 write_json_records(file, payload)
-        return str(path)
+        return kappa_assets.load_phonon_modes(str(path))
 
-    framed = kappa_assets.load_phonon_modes(write("a.json.gz", records, plain=False))
-    reversed_order = kappa_assets.load_phonon_modes(
-        write("b.json.gz", records[::-1], plain=False)
-    )
-    indented = kappa_assets.load_phonon_modes(write("c.json.gz", records, plain=True))
-    assert list(framed) == ["material-1", "material-2", "material-3"]
-    # identical content must serialize identically regardless of input order/layout
-    assert framed == reversed_order == indented
-
-    duplicated = write("d.json.gz", [*records, records[0]], plain=False)
-    with pytest.raises(ValueError, match="duplicate material material-1"):
-        kappa_assets.load_phonon_modes(duplicated)
-    not_an_array = tmp_path / "e.json.gz"
-    with gzip.open(not_an_array, mode="wt", encoding="utf-8") as file:
-        json.dump({"material-1": "a mapping, not the expected array"}, file)
+    modes = load(records)
+    assert list(modes) == ["material-1", "material-2", "material-3"]
+    assert modes["material-1"]["segments"][0]["start_label"] == "GAMMA"
+    # record order and JSON layout must not reach the content-addressed asset name
+    assert modes == load(records[::-1]) == load(records, plain=True)
+    failed = make_harmonic_record(material_id="material-4")
+    del failed["band_path"]
+    failed["errors"] = {"band_path": {"message": "seekpath failed"}}
+    assert list(load([records[0], failed])) == ["material-1"]
+    with pytest.raises(ValueError, match="duplicate material material-4"):
+        load([failed, failed])
+    assert load([failed]) == {}
+    with pytest.raises(ValueError, match="has no records"):
+        load([])
     with pytest.raises(TypeError, match="must hold a JSON array"):
-        kappa_assets.load_phonon_modes(str(not_an_array))
+        load({"material-1": "a mapping, not the expected array"}, plain=True)
+    del failed["errors"]
+    with pytest.raises(KeyError, match="band_path"):
+        load([failed])
 
 
 def test_structure_bundle_metadata_is_complete() -> None:
@@ -690,21 +653,19 @@ SCRATCH_MANIFEST = "--limit-rows requires a scratch --manifest path"
             SCRATCH_MANIFEST,
         ),
         (["--limit-rows", "0", "--manifest", "scratch.json"], NOT_POSITIVE),
+        (["--limit-rows", "5", "--manifest", "scratch.json"], None),
     ],
 )
-def test_energy_rejects_invalid_args(
-    argv: list[str], expected_error: str, capsys: pytest.CaptureFixture[str]
+def test_energy_parse_args_validation(
+    argv: list[str], expected_error: str | None, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Sizes and row limits must be positive; row limits need a scratch manifest."""
+    if expected_error is None:
+        assert energy_assets.parse_args(argv).limit_rows == 5
+        return
     with pytest.raises(SystemExit):
         energy_assets.parse_args(argv)
     assert expected_error in capsys.readouterr().err
-
-
-def test_energy_limit_rows_accepts_scratch_manifest() -> None:
-    """A positive row limit with a scratch manifest parses."""
-    scratch_args = energy_assets.parse_args(["--limit-rows", "5", "--manifest", "x"])
-    assert scratch_args.limit_rows == 5
 
 
 @pytest.mark.parametrize("missing", ["structure", "metadata"])

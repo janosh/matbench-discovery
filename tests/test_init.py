@@ -18,22 +18,18 @@ from matbench_discovery import ROOT, atomic_output_path, json_ready, repo_relati
         (f"{ROOT}/models/foo.json.gz", "models/foo.json.gz"),  # absolute, in repo
         ("models/foo.json.gz", "models/foo.json.gz"),  # relative, in repo
         (f"{ROOT}/a/../b.json", "b.json"),  # absolute, normalized into repo
+        ("../outside.json", None),  # relative escape
+        (f"{ROOT}/../outside.json", None),  # absolute outside
+        ("models/../../escape.json", None),  # relative double escape
     ],
 )
-def test_repo_relative_path(file_path: str, expected: str) -> None:
-    """repo_relative_path returns POSIX repo-relative paths for in-repo inputs."""
-    assert repo_relative_path(file_path) == expected
-
-
-@pytest.mark.parametrize(
-    "file_path",
-    ["../outside.json", f"{ROOT}/../outside.json", "models/../../escape.json"],
-    ids=["relative_escape", "absolute_outside", "relative_double_escape"],
-)
-def test_repo_relative_path_rejects_outside_root(file_path: str) -> None:
-    """Paths escaping the repo root are rejected, including relative ones."""
-    with pytest.raises(ValueError, match="must be inside repo root"):
-        repo_relative_path(file_path)
+def test_repo_relative_path(file_path: str, expected: str | None) -> None:
+    """In-repo inputs give POSIX repo-relative paths; paths escaping the root raise."""
+    if expected is None:
+        with pytest.raises(ValueError, match="must be inside repo root"):
+            repo_relative_path(file_path)
+    else:
+        assert repo_relative_path(file_path) == expected
 
 
 def test_atomic_output_path_keeps_old_file_on_error(tmp_path: Path) -> None:

@@ -46,8 +46,7 @@ for model in complete_models():
     # (also compresses better).
     log_xs = np.logspace(0, np.log2(n_pred_stable - 1), 100, base=2)
     xs = np.unique([*log_xs.round().astype(int), n_pred_stable])
-    # xs are 1-based material counts, so the curves can be sampled exactly by indexing
-    # (no interpolation: a spline fit here only added LAPACK float noise)
+    # xs are 1-based material counts, so the curves are sampled exactly by indexing
     precision, recall = (
         curve.to_numpy()[xs - 1] for curve in (precision_cum, recall_cum)
     )

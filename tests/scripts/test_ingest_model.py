@@ -20,6 +20,10 @@ def msgs(checks: ingest.Checklist, status: str) -> list[str]:
     return [msg for stat, msg in checks.results if stat == status]
 
 
+# the real one, before shared_runner_calls stubs it out for check_submission
+clear_dry_run_outputs = ingest.clear_dry_run_outputs
+
+
 @pytest.fixture(autouse=True)
 def shared_runner_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """Capture shared-runner subprocesses without executing model environments."""
@@ -36,6 +40,8 @@ def shared_runner_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         calls.append(command)
 
     monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    # check_submission would otherwise delete the checkout's real dry-run outputs
+    monkeypatch.setattr(ingest, "clear_dry_run_outputs", lambda _model_dir: [])
     return calls
 
 
@@ -52,37 +58,20 @@ def run_cmd_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
     return calls
 
 
-@pytest.mark.parametrize("validate_runner", [True, False])
 def test_force_model_discovery_pipelines_pass_checklist(
-    shared_runner_calls: list[list[str]],
-    validate_runner: bool,
-    monkeypatch: pytest.MonkeyPatch,
+    shared_runner_calls: list[list[str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Calculator-backed force models use the shared discovery runner, after clearing
-    earlier dry-run outputs.
-    """
+    """Force models run the shared runners after clearing earlier dry-run outputs."""
     cleared: list[str] = []
     monkeypatch.setattr(ingest, "clear_dry_run_outputs", cleared.append)
     checks = ingest.Checklist()
-    assert (
-        ingest.check_submission(
-            Model["mace_mpa_0"], checks, validate_runner=validate_runner
-        )
-        is False
-    )
+    assert ingest.check_submission(Model["mace_mpa_0"], checks) is False
     assert not msgs(checks, ingest.FAIL)
-    expected_runners = (
-        {
-            f"{ingest.ROOT}/models/run_discovery.py",
-            f"{ingest.ROOT}/models/run_kappa.py",
-            f"{ingest.ROOT}/models/run_diatomics.py",
-        }
-        if validate_runner
-        else set()
-    )
-    assert {command[-4] for command in shared_runner_calls} == expected_runners
-    model_dir = f"{ingest.ROOT}/{Model['mace_mpa_0'].artifact_dir}"
-    assert cleared == ([model_dir] if validate_runner else [])
+    assert {command[-4] for command in shared_runner_calls} == {
+        f"{ingest.ROOT}/models/run_{task}.py"
+        for task in ("discovery", "kappa", "diatomics")
+    }
+    assert cleared == [f"{ingest.ROOT}/{Model['mace_mpa_0'].artifact_dir}"]
     assert all(
         command[-3:] == ["--model", Model["mace_mpa_0"].name, "--dry-run"]
         for command in shared_runner_calls
@@ -103,7 +92,7 @@ def test_clear_dry_run_outputs(tmp_path: Path) -> None:
     for rel_path in (*stale, *kept):
         (tmp_path / rel_path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel_path).write_text("x")
-    deleted = ingest.clear_dry_run_outputs(str(tmp_path))
+    deleted = clear_dry_run_outputs(str(tmp_path))
     assert sorted(os.path.relpath(path, tmp_path) for path in deleted) == sorted(
         os.path.normpath(os.path.dirname(rel_path)) for rel_path in stale
     )
@@ -146,22 +135,14 @@ def test_archived_discovery_models_skip_shared_runner() -> None:
     )
 
 
-@pytest.mark.parametrize("validate_runner", [True, False])
-def test_unregistered_discovery_model_validation(
-    monkeypatch: pytest.MonkeyPatch, validate_runner: bool
-) -> None:
-    """Trusted artifact validation does not require PR calculator code."""
-    monkeypatch.delitem(
-        ingest.CALCULATORS,
-        Model["mace_mpa_0"].name,
-    )
+def test_unregistered_discovery_model_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Models without a registered calculator fail the discovery and kappa checks."""
+    monkeypatch.setattr(ingest, "CALCULATORS", {})
     checks = ingest.Checklist()
-    ingest.check_submission(
-        Model["mace_mpa_0"], checks, validate_runner=validate_runner
-    )
+    ingest.check_submission(Model["mace_mpa_0"], checks)
     failures = "\n".join(msgs(checks, ingest.FAIL))
-    assert ("discovery model is not registered" in failures) is validate_runner
-    assert ("kappa shared runner unsupported" in failures) is validate_runner
+    assert "discovery model is not registered" in failures
+    assert "kappa shared runner unsupported" in failures
 
 
 RUNNER_ERROR = "Invalid shared {task} runner configuration:"
@@ -274,7 +255,7 @@ def test_bad_discovery_metadata_fails_checklist(
     discovery = model.metadata["metrics"]["discovery"]
     monkeypatch.setitem(discovery, key, value)
     checks = ingest.Checklist()
-    ingest.check_submission(model, checks, validate_runner=False)
+    ingest.check_submission(model, checks)
     assert any(
         all(error in message for error in errors)
         for message in msgs(checks, ingest.FAIL)
@@ -495,9 +476,7 @@ def test_kappa_requires_v3_harmonic_sidecar(
     sidecar: list[int] | dict[str, int] | str,
     expected: tuple[str, str],
 ) -> None:
-    """Kappa models need a phonon_file ref (force_file alone fails); only exempt
-    legacy runs may lack it. Only pending sidecars are read and must be schema v3.
-    """
+    """Kappa needs a phonon_file unless exempt; pending sidecars must be schema v3."""
     model = Model["mace_mpa_0"]
     if lifecycle == "exempt":
         monkeypatch.setattr(ingest, "SIDECAR_EXEMPT_MODELS", {model.key})
@@ -528,7 +507,7 @@ def test_kappa_requires_v3_harmonic_sidecar(
         property(lambda _self: reads.append("sidecar") or str(sidecar_path)),
     )
     checks = ingest.Checklist()
-    ingest.check_submission(model, checks, validate_runner=False)
+    ingest.check_submission(model, checks)
     status = {"ok": ingest.PASS, "fail": ingest.FAIL, "skip": ingest.SKIP}
     sidecar_msgs = [
         (state, msg) for state, msg in checks.results if "Harmonic phonon" in msg
@@ -541,12 +520,11 @@ def test_kappa_requires_v3_harmonic_sidecar(
 
 
 def test_sidecar_exempt_models_lack_phonon_file() -> None:
-    """Exemptions cover only active kappa runs without phonon_file, so a rerun that
-    adds one must also drop its exemption.
-    """
+    """Exemptions cover only active kappa runs without phonon_file."""
     for key in ingest.SIDECAR_EXEMPT_MODELS:
         model = Model.from_ref(key)
         assert model.is_active, key
         sidecars = kappa_sidecar_section(model.metrics)
         assert sidecars.get("pred_file"), key  # a kappa run exists
+        # a rerun that adds a phonon_file must also drop its exemption
         assert "phonon_file" not in sidecars, key

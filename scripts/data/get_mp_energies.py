@@ -3,10 +3,6 @@
 The main purpose of this script is to produce the file at DataFiles.mp_energies.path.
 It writes a new dated file next to this script instead of overwriting that md5-pinned
 registry file; register the new file in data-files.yml to replace it.
-
-Related EDA of MP formation energies (notebook since removed in
-https://github.com/janosh/pymatviz/pull/370):
-https://github.com/janosh/pymatviz/blob/6b33aa0e/examples/mp_bimodal_e_form.ipynb
 """
 
 # /// script
@@ -93,7 +89,6 @@ if n_mismatch := (spg_nums != df_spg["number"]).sum():
 out_path = f"{MP_DIR}/{today}-mp-energies.csv.gz"
 df_mp.to_csv(out_path)
 print(f"Wrote {out_path}; register it in data-files.yml to replace mp_energies")
-# df_mp = pd.read_csv(out_path, na_filter=False).set_index(Key.mat_id)
 
 
 # %% reproduce fig. 1b from https://arxiv.org/abs/2001.10591 (as data consistency check)
@@ -124,7 +119,6 @@ pmv.powerups.annotate_metrics(
 fig.show()
 # result on 2023-01-10: plots match. no correlation between formation energy and
 # decomposition enthalpy. R^2 = -1.571, MAE = 1.604
-# fig.to_img(f"{MP_DIR}/mp-decomp-enth-vs-e-form.png", dpi=300)
 
 
 # %% scatter plot energy above convex hull vs decomposition enthalpy
@@ -142,7 +136,6 @@ fig = px.scatter(
     f"MP materials with<br>energy_above_hull - {e_decomp_enth_key}.clip(0) > 0.1",
 )
 fig.show()
-# fig.write_image(f"{MP_DIR}/mp-e-above-hull-vs-decomp-enth.webp", scale=3)
 
 
 # %% pull all single-element entries and filter for lowest energy per atom system for

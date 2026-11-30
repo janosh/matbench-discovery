@@ -1,4 +1,4 @@
-"""Summarize shared and keyed JSONL payload changes for CI commit messages."""
+"""Summarize shared and keyed JSONL payload changes for ingestion commit messages."""
 
 from __future__ import annotations
 
@@ -122,7 +122,7 @@ def _change_summary(
 
 def summarize() -> str:
     """Return a Markdown summary of all changed multi-model payload records in the
-    Git work tree containing the cwd (CI runs this trusted script inside pr-tree).
+    Git work tree containing the cwd.
     """
     repo_root = _git_output("rev-parse", "--show-toplevel").strip()
     changes = {

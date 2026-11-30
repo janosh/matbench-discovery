@@ -55,7 +55,7 @@ def main() -> int:
     args = parse_cli_args()
     if len(args.models) != 1:
         cli_parser.error("run paths belong to one model: pass exactly one --models")
-    if any(len(run_spec) not in (2, 3) for run_spec in args.run):
+    if any(len(run_spec) not in {2, 3} for run_spec in args.run):
         cli_parser.error(f"--run takes LABEL PATH [URL], got {args.run}")
     if len(args.repeat) == 1:
         cli_parser.error("--repeat takes at least 2 paths")

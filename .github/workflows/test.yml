@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_call' && github.event_name != 'release' }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
 
 jobs:
   pytest:
@@ -78,7 +78,7 @@ jobs:
       - name: Run unit tests
         env:
           NODE_COMPILE_CACHE: .cache/node-compile
-        run: npm test -- --maxWorkers=100% --fsModuleCache --fsModuleCachePath=.cache/vitest
+        run: pnpm exec vp test run --maxWorkers=100% --fsModuleCache --fsModuleCachePath=.cache/vitest
 
   scripts:
     runs-on: ubuntu-latest

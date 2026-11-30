@@ -69,7 +69,6 @@ def make_request(
     *,
     data: Mapping[str, object] | bytes | None = None,
     binary: bool = False,
-    timeout: float = CLI_TIMEOUT,
     retry: bool = False,
 ) -> Any:  # noqa: ANN401
     """Make a token-authorized HTTP request to the Figshare API.
@@ -80,7 +79,6 @@ def make_request(
         data (Mapping | bytes, optional): JSON payload or binary body to send with
             the request. Defaults to None.
         binary (bool, optional): Whether the data is binary. Defaults to False.
-        timeout (float, optional): Timeout in seconds. Defaults to CLI_TIMEOUT = 30.
         retry (bool, optional): Retry transient errors of a POST too (GET, PUT and
             DELETE always retry). Only for POSTs safe to repeat. Defaults to False.
 
@@ -94,11 +92,11 @@ def make_request(
     payload = data if binary or data is None else json.dumps(data)
     # Figshare intermittently 5xxs. Idempotent methods are safe to repeat, POSTs only
     # on opt-in: one creating an article/file may already have succeeded server-side
-    retry = retry or method in ("GET", "PUT", "DELETE")
+    retry = retry or method in {"GET", "PUT", "DELETE"}
     for delay in (*fetch.HTTP_RETRY_DELAYS, None):
         try:
             response = requests.request(
-                method, url, headers=headers, data=payload, timeout=timeout
+                method, url, headers=headers, data=payload, timeout=CLI_TIMEOUT
             )
             response.raise_for_status()
             break
@@ -115,23 +113,18 @@ def make_request(
         return response.content
 
 
-def create_article(
-    metadata: Mapping[str, Sequence[object]], *, verbose: bool = True
-) -> int:
+def create_article(metadata: Mapping[str, Sequence[object]]) -> int:
     """Create a new Figshare article with given metadata and return the article ID.
 
     Args:
         metadata (dict): Article metadata including title, description, etc.
-        verbose (bool, optional): Whether to print the article URL and title.
-            Defaults to True.
 
     Returns:
         int: The ID of the created article.
     """
     url = f"{BASE_URL}/account/articles"
     result = make_request("POST", url, data=metadata)
-    if verbose:
-        print(f"Created article: {result['location']} with title {metadata['title']}\n")
+    print(f"Created article: {result['location']} with title {metadata['title']}\n")
     return make_request("GET", result["location"])["id"]
 
 
@@ -327,19 +320,16 @@ def file_exists_with_same_hash(
 
 
 def find_similar_files(
-    filename: str,
-    existing_files: dict[str, dict[str, Any]],
-    similarity_threshold: float = 0.7,
+    filename: str, existing_files: dict[str, dict[str, Any]]
 ) -> list[tuple[str, int]]:
     """Find similar files using string similarity.
 
-    Files must have the same directory, exceed the similarity threshold,
-    and have matching artifact roles or task types if present.
+    Files must have the same directory, a similarity ratio of at least 0.7,
+    and matching artifact roles or task types if present.
 
     Args:
         filename: File being uploaded
         existing_files: Existing files dictionary
-        similarity_threshold: Min similarity ratio (0-1), default 0.7
 
     Returns:
         List of (name, id) tuples for similar files
@@ -367,7 +357,7 @@ def find_similar_files(
         similarity = difflib.SequenceMatcher(
             None, base_filename, existing_basename
         ).ratio()
-        if similarity >= similarity_threshold:
+        if similarity >= 0.7:
             similar_files.append((existing_name, file_data["id"]))
 
     return similar_files

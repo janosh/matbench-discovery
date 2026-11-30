@@ -41,11 +41,9 @@ def test_md_convert_resolve_settings() -> None:
 
 
 def test_md_convert_load_settings(tmp_path: Path) -> None:
-    """load_settings reads dt_fs = the saved-frame interval = the CSV's dt column.
-    The reference extxyz stores every integration step, so the stride column is NOT
-    folded in (verified by equipartition; dt * stride underestimates temperature by
-    stride**2 and collapses the vDOS frequency axis).
-    """
+    """load_settings reads dt_fs (saved-frame interval) from the CSV's dt column."""
+    # stride is NOT folded in: the extxyz stores every step, and dt * stride would
+    # underestimate equipartition T by stride**2 and collapse the vDOS frequency axis
     csv = tmp_path / "settings.csv"
     csv.write_text(
         "System,temperature,stride,dt\nTiSe2,400,5,1\nanthracene,293,1,0.5\n"

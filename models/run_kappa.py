@@ -80,19 +80,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Compute reusable FC2, displacement forces and harmonic data without FC3",
     )
     parser.add_argument(
-        "--dry-run-size",
-        type=int,
-        default=1,
-        help="Number of structures retained by --dry-run",
-    )
-    parser.add_argument(
         "--retry-failures",
         action="store_true",
         help="Recompute existing records that contain a persisted error",
-    )
-    parser.add_argument(
-        "--dataset",
-        help="Override the canonical PhononDB 103-structure extxyz path",
     )
     parser.add_argument(
         "--checkpoint",
@@ -155,9 +145,7 @@ def print_cmd_args(args: argparse.Namespace, model_key: str) -> list[str]:
             "device": args.device,
             "out-dir": args.out_dir,
             "shard-dir": args.shard_dir,
-            "dataset": args.dataset,
             "checkpoint": args.checkpoint,
-            "dry-run-size": args.dry_run_size if args.dry_run_size != 1 else None,
             "n-shards": args.n_shards,
             "shard-index": args.shard_index,
         },
@@ -202,13 +190,12 @@ def write_yaml_results(
     )
 
 
-def validate_yaml_write_provenance(
-    model: Model,
-    merged_run: MergedKappaRun,
-    *,
-    canonical_dataset_path: str | None = None,
-) -> None:
-    """Require official YAML metrics to use the verified protocol and dataset."""
+def validate_yaml_write_provenance(model: Model, merged_run: MergedKappaRun) -> None:
+    """Require official YAML metrics to use the verified protocol and no failures.
+
+    The merge in main() already rejects manifests whose dataset hash differs from the
+    canonical PhononDB file, so this only checks what that merge does not.
+    """
     if merged_run.run_metadata.get("n_failed") != 0:
         raise ValueError("Cannot write kappa YAML metrics from failed records")
     verified_settings = KappaSettings.from_model(model.name)
@@ -220,13 +207,6 @@ def validate_yaml_write_provenance(
         raise ValueError(
             "Cannot write kappa YAML metrics from CLI-overridden protocol settings"
         )
-    canonical_dataset_path = (
-        canonical_dataset_path or DataFiles.phonondb_pbe_103_structures.path
-    )
-    if merged_run.manifest.dataset_hash != file_digest(canonical_dataset_path):
-        raise ValueError(
-            "Cannot write kappa YAML metrics from a noncanonical PhononDB dataset"
-        )
 
 
 def validate_cli_args(
@@ -236,10 +216,6 @@ def validate_cli_args(
     validate_sharded_write_args(parser, args)
     if args.merge_shards and args.retry_failures:
         parser.error("--retry-failures is incompatible with --merge-shards")
-    if args.dry_run_size < 1:
-        parser.error("--dry-run-size must be positive")
-    if not args.dry_run and args.dry_run_size != 1:
-        parser.error("--dry-run-size requires --dry-run")
 
 
 def main(raw_args: Sequence[str] | None = None) -> int:
@@ -294,7 +270,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         )
     except ValueError as exc:
         parser.error(str(exc))
-    dataset_path = args.dataset or DataFiles.phonondb_pbe_103_structures.path
+    dataset_path = DataFiles.phonondb_pbe_103_structures.path
 
     if args.merge_shards:
         try:
@@ -302,7 +278,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
                 dataset_path,
                 model_key=model_key,
                 dry_run=args.dry_run,
-                dry_run_size=args.dry_run_size,
             )
             merged_run = merge_kappa_shards(
                 shard_dir,
@@ -318,6 +293,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
                     f"Manifest has {merged_run.manifest.n_shards} shards, "
                     f"expected {args.n_shards}"
                 )
+            # shards started before the canonical dataset file changed
             if merged_run.manifest.dataset_hash != file_digest(dataset_path):
                 raise ValueError(
                     "Current PhononDB dataset does not match the run manifest"
@@ -361,7 +337,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
             dataset_path,
             model_key=model_key,
             dry_run=args.dry_run,
-            dry_run_size=args.dry_run_size,
         )
     except ValueError as exc:
         parser.error(str(exc))

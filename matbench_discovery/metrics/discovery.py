@@ -38,7 +38,6 @@ def classify_stable(
     each_pred: Sequence[float | None] | pd.Series | np.ndarray,
     *,
     stability_threshold: float = STABILITY_THRESHOLD,
-    fillna: bool = True,
 ) -> tuple[pd.Series, pd.Series, pd.Series, pd.Series]:
     """Classify model stability predictions as true/false positive/negatives (usually
     w.r.t DFT-ground truth labels). All energies are assumed to be in eV/atom
@@ -55,15 +54,13 @@ def classify_stable(
             the hull to be called stable. Negative values mean a material has to pull
             the known hull down by that amount to count as stable. Few materials lie
             below the known hull, so only negative values very close to 0 make sense.
-        fillna (bool): Whether to fill NaNs as the model predicting unstable. Defaults
-            to True.
 
     Returns:
         tuple[TP, FN, FP, TN]: Indices as pd.Series for true positives,
             false negatives, false positives and true negatives (in this order).
 
     Raises:
-        ValueError: If sum of positive + negative preds doesn't add up to the total.
+        ValueError: If inputs differ in length or stability_threshold is NaN.
     """
     if len(each_true) != len(each_pred):
         raise ValueError(f"{len(each_true)=} != {len(each_pred)=}")
@@ -77,20 +74,7 @@ def classify_stable(
     actual_neg = each_true_arr > stability_threshold
 
     model_pos = each_pred_arr <= stability_threshold
-    model_neg = each_pred_arr > stability_threshold
-
-    if fillna:
-        nan_mask = each_pred_arr.isna()
-        # for in both the model's stable and unstable preds, fill NaNs as unstable
-        model_pos[nan_mask] = False
-        model_neg[nan_mask] = True
-
-        n_pos, n_neg, total = model_pos.sum(), model_neg.sum(), len(each_pred)
-        if n_pos + n_neg != total:
-            raise ValueError(
-                f"after filling NaNs, the sum of positive ({n_pos}) and negative "
-                f"({n_neg}) predictions should add up to {total=}"
-            )
+    model_neg = ~model_pos  # NaN predictions count as unstable
 
     true_pos = actual_pos & model_pos
     false_neg = actual_pos & model_neg
@@ -110,7 +94,6 @@ def stable_metrics(
     each_pred: Sequence[float | None] | pd.Series | np.ndarray,
     *,
     stability_threshold: float = STABILITY_THRESHOLD,
-    fillna: bool = True,
 ) -> dict[str, float]:
     """Get a dictionary of stability prediction metrics. Mostly binary classification
     metrics, but also MAE, RMSE and R2.
@@ -121,8 +104,6 @@ def stable_metrics(
             hull
         stability_threshold (float): Where to place stability threshold relative to
             convex hull in eV/atom, usually 0 or 0.1 eV. Default = STABILITY_THRESHOLD.
-        fillna (bool): Whether to fill NaNs as the model predicting unstable. Defaults
-            to True.
 
     Note: Should give equivalent classification metrics to
         sklearn.metrics.classification_report(
@@ -138,9 +119,7 @@ def stable_metrics(
     """
     n_true_pos, n_false_neg, n_false_pos, n_true_neg = map(
         sum,
-        classify_stable(
-            each_true, each_pred, stability_threshold=stability_threshold, fillna=fillna
-        ),
+        classify_stable(each_true, each_pred, stability_threshold=stability_threshold),
     )
 
     n_total_pos = n_true_pos + n_false_neg
@@ -253,9 +232,9 @@ def calc_discovery_metrics(
     each_pred = pred_hull_dist(model_preds, each_true, df_wbm[Key.e_form_dft])
     uniq_proto_idx = df_wbm.index[df_wbm[Key.uniq_proto].astype(bool)]
     metrics_by_subset = {
-        TestSubset.full_test_set: stable_metrics(each_true, each_pred, fillna=True),
+        TestSubset.full_test_set: stable_metrics(each_true, each_pred),
         TestSubset.uniq_protos: stable_metrics(
-            each_true.loc[uniq_proto_idx], each_pred.loc[uniq_proto_idx], fillna=True
+            each_true.loc[uniq_proto_idx], each_pred.loc[uniq_proto_idx]
         ),
     }
 
@@ -279,8 +258,8 @@ def write_all_metrics_to_yaml(
 ) -> dict[TestSubset, dict[str, str | float]]:
     """Round and rewrite metrics.discovery in one locked update.
 
-    Replaces every subset block (dropping deprecated rate keys) and removes
-    obsolete siblings like most_stable_10k; keeps pred_file and cost provenance.
+    Replaces every subset block wholesale (moving it after the other keys); keeps
+    pred_file and cost provenance.
     """
     from matbench_discovery.data import commented_map_with_units, update_yaml_file
 
@@ -308,17 +287,13 @@ def write_all_metrics_to_yaml(
         rounded[str(Key.missing_preds)] = n_missing[test_subset]
         written[test_subset] = commented_map_with_units(rounded, units)
 
-    # Metric subset blocks always carry F1; pred_file / hardware do not.
+    subset_blocks = {str(subset): block for subset, block in written.items()}
     update_yaml_file(
         model.yaml_path,
         "metrics.discovery",
         lambda section: {
-            **{
-                key: val
-                for key, val in section.items()
-                if not (isinstance(val, Mapping) and "F1" in val)
-            },
-            **{str(subset): block for subset, block in written.items()},
+            **{key: val for key, val in section.items() if key not in subset_blocks},
+            **subset_blocks,
         },
     )
     return written

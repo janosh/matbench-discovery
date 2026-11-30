@@ -5,15 +5,19 @@ on:
   release:
     types: [published]
 
+permissions: {}
+
 jobs:
   tests:
+    permissions:
+      contents: read
     uses: ./.github/workflows/test.yml
 
   release:
     needs: tests
-    if: needs.tests.result == 'success'
     permissions:
       contents: read
     uses: janosh/workflows/.github/workflows/pypi-publish.yml@main
-    # PyPI trusted publishing doesn't support reusable workflows, so pass PYPI_TOKEN
-    secrets: inherit
+    # PyPI trusted publishing doesn't support reusable workflows, so pass PYPI_TOKEN; the
+    # called workflow doesn't declare it under workflow_call.secrets, so it must be inherited
+    secrets: inherit # zizmor: ignore[secrets-inherit]

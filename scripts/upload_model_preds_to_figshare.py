@@ -138,9 +138,6 @@ def update_one_modeling_task_article(
     article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
     print(f"Now updating article at {article_url}")
 
-    if dry_run:
-        print("\nDry run mode - no files will be uploaded")
-
     # dry runs without an article use placeholder ID 0, which has no files to list
     article_files = figshare.get_existing_files(article_id) if article_id else {}
     # a file archived in any of the task's articles counts as uploaded (newest wins);
@@ -163,12 +160,6 @@ def update_one_modeling_task_article(
     deleted_files: dict[str, int] = {}
 
     for model in tqdm(models):
-        if not os.path.isfile(model.yaml_path):
-            print(
-                f"Warning: missing model metadata file {model.yaml_path}, skipping..."
-            )
-            continue
-
         with open(model.yaml_path, encoding="utf-8") as file:
             model_data = round_trip_yaml.load(file)
 
@@ -206,7 +197,7 @@ def update_one_modeling_task_article(
                 # upload (skipped on dry runs): a forced dry run needs neither
                 if not (dry_run and force_reupload):
                     file_hash, file_size = figshare.get_file_hash_and_size(file_path)
-                if declared_md5 and file_hash not in (None, declared_md5):
+                if declared_md5 and file_hash not in {None, declared_md5}:
                     raise ValueError(
                         f"{model.name} {rel_file_path}: local md5 {file_hash} != "
                         f"declared {declared_md5}; delete it to archive the declared "
@@ -306,7 +297,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     figshare_group.add_argument(
         "--tasks",
         nargs="+",
-        type=str,
         default=list(modeling_tasks),
         help="Space-separated list of modeling tasks to update. Defaults to all tasks. "
         "Prefix with '!' to exclude. Note: exclamation mark needs to be "
@@ -326,7 +316,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     figshare_group.add_argument(
         "--no-interactive",
         action="store_true",
-        default=False,
         help="Disable interactive prompts for file deletion (files will be skipped)",
     )
 

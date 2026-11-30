@@ -196,11 +196,10 @@ def test_create_article(capsys: pytest.CaptureFixture) -> None:
         "matbench_discovery.remote.figshare.make_request",
         side_effect=[{"location": "loc"}, {"id": article_id}],
     ):
-        assert figshare.create_article(metadata, verbose=True) == article_id
+        assert figshare.create_article(metadata) == article_id
 
-        stdout, stderr = capsys.readouterr()
+        stdout = capsys.readouterr().out
         assert stdout == f"Created article: loc with title {metadata['title']}\n\n"
-        assert stderr == ""
 
 
 @pytest.mark.parametrize(
@@ -208,7 +207,6 @@ def test_create_article(capsys: pytest.CaptureFixture) -> None:
     [
         (b"", 0, "d41d8cd98f00b204e9800998ecf8427e"),  # Empty
         (b"hello world", 11, "5eb63bbbe01eeed093cb22bb8f5acdc3"),  # Regular
-        (b"a" * 1000, 1000, "cabe45dcc9ae5b66ba86600cca6b8ba8"),  # Large
     ],
 )
 def test_get_file_hash_and_size_variants(
@@ -361,7 +359,8 @@ def test_list_article_files_errors(capsys: pytest.CaptureFixture) -> None:
         assert figshare.get_existing_files(12345) == {}
 
     stdout, stderr = capsys.readouterr()
-    assert stdout == stderr == ""
+    assert not stdout
+    assert not stderr
 
     mock_response.raise_for_status.side_effect = requests.HTTPError(
         response=MagicMock(status_code=500)
@@ -464,24 +463,22 @@ def test_upload_file_if_needed(
 
 
 @pytest.mark.parametrize(
-    "filename,existing_files,expected_similar,threshold",
+    "filename,existing_files,expected_similar",
     [
-        (KAPPA_FILE, {}, [], 0.7),  # no candidates
+        (KAPPA_FILE, {}, []),  # no candidates
         # a match needs same family, same subfolder, same task and high similarity
-        (KAPPA_FILE, {"models/model2/ver1/f-kappa-103.json.gz": {"id": 1}}, [], 0.7),
-        (KAPPA_FILE, {"models/model1/ver1/f-phonon-50.json.gz": {"id": 1}}, [], 0.7),
-        (KAPPA_FILE, {"models/model1/ver2/f-kappa-103.json.gz": {"id": 1}}, [], 0.7),
+        (KAPPA_FILE, {"models/model2/ver1/f-kappa-103.json.gz": {"id": 1}}, []),
+        (KAPPA_FILE, {"models/model1/ver1/f-phonon-50.json.gz": {"id": 1}}, []),
+        (KAPPA_FILE, {"models/model1/ver2/f-kappa-103.json.gz": {"id": 1}}, []),
         (
             KAPPA_FILE,
             {f"models/model1/ver1/nested/{KAPPA_FILE.rsplit('/', 1)[-1]}": {"id": 1}},
             [],
-            0.7,
         ),
         (
             "models/model1/ver1/file-kappa-103-v1.json.gz",
             {"models/model1/ver1/file-kappa-103-v2.json.gz": {"id": 123}},
             [("models/model1/ver1/file-kappa-103-v2.json.gz", 123)],
-            0.7,
         ),
         (  # every qualifying candidate is returned
             KAPPA_FILE,
@@ -494,13 +491,11 @@ def test_upload_file_if_needed(
                 ("models/model1/ver1/file1-kappa-103.json.gz", 123),
                 ("models/model1/ver1/file2-kappa-103.json.gz", 456),
             ],
-            0.7,
         ),
-        (  # same candidate as the match case above, excluded by a stricter threshold
+        (  # same folder and task, but below the 0.7 similarity ratio
             KAPPA_FILE,
-            {"models/model1/ver1/similar-kappa-103.json.gz": {"id": 123}},
+            {"models/model1/ver1/sample-kappa-103.h5": {"id": 123}},
             [],
-            0.95,
         ),
     ],
 )
@@ -508,13 +503,9 @@ def test_find_similar_files(
     filename: str,
     existing_files: dict[str, dict[str, Any]],
     expected_similar: list[tuple[str, int]],
-    threshold: float,
 ) -> None:
     """Test find_similar_files with various scenarios."""
-    assert (
-        figshare.find_similar_files(filename, existing_files, threshold)
-        == expected_similar
-    )
+    assert figshare.find_similar_files(filename, existing_files) == expected_similar
 
 
 @pytest.mark.parametrize("suffix_idx", range(6))

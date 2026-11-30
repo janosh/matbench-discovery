@@ -25,7 +25,7 @@ from matbench_discovery.enums import DataFiles, Key
 os.makedirs(MP_DIR, exist_ok=True)
 
 
-# %% run on 2022-09-16 and again on 2023-02-07 (then with pymatgen's legacy MPRester)
+# %% run on 2022-09-16 and again on 2023-02-07
 # one ComputedStructureEntry dict per material: the functional (GGA or GGA+U) the
 # GGA/GGA+U mixing scheme picked for it
 docs = query_mp_api(

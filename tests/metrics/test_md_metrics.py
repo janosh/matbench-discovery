@@ -53,10 +53,9 @@ class ConstantCalculator(Calculator):
 
 
 def make_jiggled_frames(n_frames: int, np_rng: np.random.Generator) -> list[Atoms]:
-    """Periodic 8-atom cubic-lattice frames with small random displacements. The 2.4 A
-    spacing keeps Si-Si pairs within the covalent-radius bond cutoff so calc_adf finds
-    bonded triplets (real Si-Si bond ~2.35 A; covalent cutoff ~2.78 A).
-    """
+    """Periodic 8-atom cubic-lattice frames with small random displacements."""
+    # 2.4 A spacing stays inside the ~2.78 A Si-Si covalent cutoff so calc_adf finds
+    # bonded triplets
     base_positions = 2.4 * np.array(
         list(itertools.product(range(2), repeat=3)), dtype=float
     )
@@ -129,9 +128,8 @@ def test_calc_rdf_peak_position(np_rng: np.random.Generator) -> None:
 def test_min_image_radius_bounds_rdf_r_max(
     cells: list[np.ndarray], mic_radius: float
 ) -> None:
-    """The MIC radius is half the shortest (Minkowski) lattice vector minimized over
-    frames; calc_rdf's default r_max equals it and larger explicit ones raise.
-    """
+    """calc_rdf's default r_max is the MIC radius; larger explicit ones raise."""
+    # MIC radius = half the shortest (Minkowski) lattice vector, minimized over frames
     pbc = np.array([True, True, True])
     assert md_metrics.min_image_radius(np.array(cells), pbc) == pytest.approx(
         mic_radius
@@ -151,9 +149,7 @@ def test_min_image_radius_bounds_rdf_r_max(
 def test_calc_rdf_matches_direct_ase_histogram(
     np_rng: np.random.Generator,
 ) -> None:
-    """The array-based calc_rdf reproduces a direct Atoms.get_all_distances(mic=True)
-    histogram for a triclinic cell (independent cross-check of the new kernel).
-    """
+    """calc_rdf matches a direct get_all_distances(mic=True) histogram (triclinic)."""
     cell = np.array([[6.0, 0, 0], [0.8, 6.0, 0], [0.3, -0.4, 6.0]])  # triclinic
     frames = [
         Atoms("Cu8", positions=np_rng.random((8, 3)) * 5, cell=cell, pbc=True)
@@ -376,9 +372,7 @@ def test_calc_adf_error_invalid_input(
 def test_calc_velocities_constant_motion(
     velocity: tuple[float, float, float], time_step_fs: float, box_len: float
 ) -> None:
-    """Constant-velocity motion gives that exact velocity at every frame, without
-    spikes when positions wrap across periodic boundaries.
-    """
+    """Constant motion gives that exact velocity per frame, even across PBC wraps."""
     n_frames = 20
     frames = [  # positions wrapped into the box by the % operator
         Atoms(
@@ -396,9 +390,7 @@ def test_calc_velocities_constant_motion(
 
 
 def test_equipartition_temperature() -> None:
-    """Equipartition T recovers the velocities' temperature and scales as 1/dt**2 (the
-    property that catches a mislabeled dt_fs: e.g. dt 5x too large -> T 25x too low).
-    """
+    """Equipartition T recovers the velocities' temperature and scales as 1/dt**2."""
     rng = np.random.default_rng(0)
     n_atoms, n_frames, dt = 32, 6, 1.5  # fs
     velocity = rng.normal(scale=0.01, size=(n_atoms, 3))  # A/fs, constant per atom
@@ -436,9 +428,7 @@ def make_cosine_velocities(
     n_frames: int = 2000,
     time_step_fs: float = 2.0,
 ) -> np.ndarray:
-    """Velocities of shape (n_frames, n_atoms, 3) where atom i oscillates along x
-    with (frequency in THz, amplitude) = freq_amp_pairs[i].
-    """
+    """(n_frames, n_atoms, 3) velocities, atom i x-oscillating at freq_amp_pairs[i]."""
     times_ps = np.arange(n_frames) * time_step_fs * 1e-3
     velocities = np.zeros((n_frames, len(freq_amp_pairs), 3))
     for atom_idx, (freq_thz, amplitude) in enumerate(freq_amp_pairs):
@@ -447,9 +437,7 @@ def make_cosine_velocities(
 
 
 def test_calc_vdos_spectrum() -> None:
-    """VDOS peaks at each atom's oscillation frequency and per-DOF (equipartition)
-    normalization gives a quiet atom's peak the same weight as a 10x louder one.
-    """
+    """VDOS peaks at each atom's frequency, per-DOF normalized (quiet == loud)."""
     velocities = make_cosine_velocities((5.0, 1.0), (12.5, 0.1))  # loud + quiet atom
     freqs, vdos = md_metrics.calc_vdos(velocities, time_step_fs=2.0)
 
@@ -485,9 +473,7 @@ def test_calc_vdos_invalid_input(
 
 
 def test_calc_vdos_error_w1_shift_monotonic() -> None:
-    """W1-based vDOS error: 0 for identical spectra, monotonic in peak shift (for equal
-    Gaussians error% == 100*min(1, shift/sigma_ref)), capped at 100% beyond sigma_ref.
-    """
+    """W1 VDOS error is 0 if identical, 100*shift/sigma_ref, capped at 100%."""
     freqs = np.linspace(0, 40, 801)
     ref = np.exp(-((freqs - 10) ** 2) / 2)  # sigma_ref = 1 THz, centered at 10 THz
     shifted = lambda delta: np.exp(-((freqs - (10 + delta)) ** 2) / 2)  # noqa: E731
@@ -527,9 +513,7 @@ def test_calc_vdos_error_invalid_input(
 
 
 def test_calc_vdos_error_edge_cases() -> None:
-    """A prediction with no power in the reference band caps at 100%; a degenerate
-    single-frequency reference returns 0 only when the prediction is the same line.
-    """
+    """No in-band power caps at 100%; a delta reference is 0 only for the same line."""
     freqs = np.linspace(0, 40, 401)
     ref = np.exp(-((freqs - 5) ** 2) / 2)  # low-frequency reference band
     pred_far = np.exp(-((freqs - 35) ** 2) / 2)  # all power above the clipped band
@@ -546,9 +530,7 @@ def test_calc_vdos_error_edge_cases() -> None:
 
 
 def test_calc_vdos_error_band_clip_suppresses_tail() -> None:
-    """Clipping (band_frac < 1) drops the reference's noisy tail, so a spurious far
-    prediction peak there is penalized less than at band_frac=1.0 (full grid).
-    """
+    """band_frac < 1 penalizes a spurious far-tail prediction peak less than 1.0."""
     freqs = np.linspace(0, 40, 401)
     ref = np.exp(-((freqs - 8) ** 2) / 2)
     pred = ref + 0.3 * np.exp(-((freqs - 32) ** 2) / 2)  # spurious high-frequency peak
@@ -558,11 +540,8 @@ def test_calc_vdos_error_band_clip_suppresses_tail() -> None:
 
 
 def test_calc_vdos_error_grid_sampling_invariant() -> None:
-    """The error reflects spectral mass, not merged-grid sampling: the same physical
-    spectrum on different (incommensurate) rfftfreq grids scores ~0, and a shifted
-    spectrum gives the same error whichever grid each side uses (raw-density weighting
-    would drift with sampling density).
-    """
+    """VDOS error is invariant to each side's (incommensurate) rfftfreq grid."""
+    # raw-density weighting would drift with sampling density
     shape = lambda freq, mu: np.exp(-((freq - mu) ** 2) / 8)  # noqa: E731
     coarse = np.fft.rfftfreq(2001, 0.0025)  # ~5 ps trajectory, 2.5 fs step
     fine = np.fft.rfftfreq(5001, 0.001)  # ~5 ps trajectory, 1 fs step
@@ -586,9 +565,7 @@ def test_calc_vdos_error_grid_sampling_invariant() -> None:
 
 
 def test_get_trajectory_pressures(np_rng: np.random.Generator) -> None:
-    """Pressures average the full 3D stress trace, not a 2D slab formula, so the
-    anisotropic last frame gives 3 GPa, not 1.5.
-    """
+    """Pressures average the full 3D stress trace (anisotropic: 3 GPa, not 1.5)."""
     stress_diagonals = [[-0.5] * 3, [1.0] * 3, [-2.0] * 3, [-1.0, -2.0, -6.0]]
     frames = make_jiggled_frames(len(stress_diagonals), np_rng)
     for atoms, diagonal in zip(frames, stress_diagonals, strict=True):
@@ -677,9 +654,7 @@ def test_calc_pressure_histogram_error(
 
 
 def test_calc_pressure_histogram_error_partial_and_symmetry() -> None:
-    """Half-overlapping samples give 50% non-overlap; E_P is symmetric in its args and
-    treats two identical single-valued distributions (hi == lo) as full overlap.
-    """
+    """E_P is 50% for half overlap, symmetric, and 0 for identical constant samples."""
     p_ref = np.array([0.25, 0.75, 1.25, 1.75])
     p_pred = np.array([1.25, 1.75, 2.25, 2.75])
     err = md_metrics.calc_pressure_histogram_error(p_ref, p_pred, n_bins=6)
@@ -787,9 +762,7 @@ def test_evaluate_md_system_rejects_short_trajectories(
 
 
 def test_calc_md_metrics() -> None:
-    """Aggregation should average per-system rows, skipping NaNs, sum run_time_sec,
-    max the memory peaks and pass through a unique hardware label.
-    """
+    """Aggregation averages metrics (skip NaN), sums times, maxes memory peaks."""
     df_md = pd.DataFrame(
         {
             "energy_rmse": [0.001, 0.003],

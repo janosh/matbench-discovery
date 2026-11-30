@@ -39,7 +39,7 @@ input_col = "atoms"
 job_name = f"{today}-train-{model_name}"
 
 
-with open(f"{module_dir}/alignn-config.json") as file:
+with open(f"{module_dir}/alignn-config.json", encoding="utf-8") as file:
     config = TrainingConfig(**json.load(file))
 
 config.output_dir = out_dir = os.getenv("SBATCH_OUTPUT", f"{module_dir}/{job_name}")
@@ -67,7 +67,6 @@ df_in[Key.structure] = df_mp_cse[Key.structure]
 if target_col not in df_in:
     raise TypeError(f"{target_col!s} not in {df_in.columns=}")
 
-df_in[input_col] = df_in[Key.structure]
 df_in[input_col] = [
     JarvisAtomsAdaptor.get_atoms(struct)
     for struct in tqdm(df_in[Key.structure], desc="Converting to JARVIS atoms")

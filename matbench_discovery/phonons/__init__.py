@@ -28,28 +28,13 @@ def read_kappa_json(path: str) -> pd.DataFrame:
 IMAGINARY_FREQ_THRESHOLD = -0.01
 
 
-def check_imaginary_freqs(
-    frequencies: np.ndarray, threshold: float = IMAGINARY_FREQ_THRESHOLD
-) -> bool:
-    """Check if frequencies are imaginary.
-
-    Args:
-        frequencies (np.ndarray): Frequencies to check
-        threshold (float): Threshold for imaginary frequencies. Defaults to -0.01.
-
-    Returns:
-        bool: True if imaginary frequencies are found.
+def check_imaginary_freqs(frequencies: np.ndarray) -> bool:
+    """Whether (n_qpoints, n_bands) frequencies with Gamma first are all NaN or have
+    imaginary modes (acoustic Gamma modes only below IMAGINARY_FREQ_THRESHOLD).
     """
     return bool(
-        # Return True if all frequencies are NaN, indicating invalid or missing data
         np.all(pd.isna(frequencies))
-        # Check for imaginary frequencies in non-acoustic modes at gamma point (q=0)
-        # Indices 3+ correspond to optical modes which should never be negative
-        or np.any(frequencies[0, 3:] < 0)
-        # Check acoustic modes at gamma point against threshold. First 3 modes at q=0
-        # are acoustic and may be slightly negative due to numerical noise
-        or np.any(frequencies[0, :3] < threshold)
-        # Check for imaginary frequencies at any q-point except gamma
-        # All frequencies should be positive away from gamma point
+        or np.any(frequencies[0, 3:] < 0)  # optical modes at Gamma
+        or np.any(frequencies[0, :3] < IMAGINARY_FREQ_THRESHOLD)
         or np.any(frequencies[1:] < 0)
     )

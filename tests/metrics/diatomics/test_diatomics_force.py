@@ -10,9 +10,7 @@ from matbench_discovery.metrics.diatomics import DiatomicCurves
 
 
 def x_forces(first_atom_x: list[float] | np.ndarray) -> np.ndarray:
-    """Forces (n_distances, 2, 3) with the given x-component on the first atom and
-    the equal and opposite force on the second.
-    """
+    """Equal and opposite (n_distances, 2, 3) forces with the given x on atom 0."""
     forces = np.zeros((len(first_atom_x), 2, 3))
     forces[:, 0, 0] = first_atom_x
     forces[:, 1, 0] = -forces[:, 0, 0]

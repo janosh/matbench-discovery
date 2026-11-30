@@ -1,8 +1,4 @@
-"""Calculate discovery metrics for selected models and write them to model YAMLs.
-
-The v1 paper's metric-table PDFs are frozen publication artifacts and intentionally
-do not track the evolving online leaderboard.
-"""
+"""Calculate discovery metrics for selected models and write them to model YAMLs."""
 
 from matbench_discovery.cli import cli_args, complete_models, is_full_model_run
 from matbench_discovery.discovery import write_discovery_metrics

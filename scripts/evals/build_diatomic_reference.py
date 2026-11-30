@@ -74,7 +74,7 @@ def load_candidate_points(
     path = f"{src_dir}/{symbol}_{xc}_{spin_suffix(candidate)}/curve.json"
     if not os.path.isfile(path):
         return []
-    with open(path) as file:
+    with open(path, encoding="utf-8") as file:
         points = json.load(file).get("points", [])
 
     finite_points: list[dict[str, Any]] = []
@@ -136,7 +136,7 @@ def build_reference(
     Raises:
         ValueError: If any spin candidate is incomplete and allow_incomplete is False.
     """
-    with open(candidate_map_path) as file:
+    with open(candidate_map_path, encoding="utf-8") as file:
         candidate_map: dict[str, list[int | str]] = json.load(file)
 
     refs: dict[str, dict[str, dict[str, list]]] = {"PBE": {}, "r2SCAN": {}}
@@ -205,7 +205,9 @@ def build_reference(
 
     if merged_dir:
         os.makedirs(merged_dir, exist_ok=True)
-        with open(f"{merged_dir}/reference-quality.json", "w") as file:
+        with open(
+            f"{merged_dir}/reference-quality.json", "w", encoding="utf-8"
+        ) as file:
             json.dump(quality_rows, file, indent=2)
     if not allow_incomplete and (
         summary["skipped"] or summary["short_candidate_pairs"]
@@ -238,7 +240,7 @@ def write_merged_curve(
     """Write one merged diagnostic curve with postprocess metadata."""
     out_dir = f"{merged_dir}/{symbol}_{xc}"
     os.makedirs(out_dir, exist_ok=True)
-    with open(f"{out_dir}/curve.json", "w") as file:
+    with open(f"{out_dir}/curve.json", "w", encoding="utf-8") as file:
         postprocess_data = {
             "postprocess_edits": [asdict(edit) for edit in replacements]
         }

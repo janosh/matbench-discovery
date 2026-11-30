@@ -87,10 +87,6 @@ def build_parser() -> argparse.ArgumentParser:
             "On a complete merge, update artifact paths and discovery metrics"
         ),
     )
-    parser.add_argument("--pred-file", help="Override the final prediction CSV path")
-    parser.add_argument(
-        "--geo-opt-file", help="Override the final relaxed-structure JSONL path"
-    )
     parser.add_argument("--max-force", type=float)
     parser.add_argument("--max-steps", type=int)
     parser.add_argument("--ase-optimizer")
@@ -107,8 +103,6 @@ def _resolve_output_paths(
     settings: RelaxationSettings,
     dry_run: bool,
     shard_dir: str | None,
-    pred_file: str | None,
-    geo_opt_file: str | None,
 ) -> tuple[str, str, str]:
     """Reuse one prior shard directory and emit canonical final artifact names."""
     dry_suffix = "-dry-run" if dry_run else ""
@@ -124,12 +118,10 @@ def _resolve_output_paths(
     )
     artifact_date = artifact_date_from_prefix(artifact_prefix, fallback=today)
     artifact_dir = f"{out_dir}/dry-run" if dry_run else out_dir
-    discovery_file = artifact_filename(artifact_date, "discovery")
-    geo_opt_file_name = artifact_filename(artifact_date, "geo_opt")
     return (
         selected_shard_dir,
-        pred_file or f"{artifact_dir}/{discovery_file}",
-        geo_opt_file or f"{artifact_dir}/{geo_opt_file_name}",
+        f"{artifact_dir}/{artifact_filename(artifact_date, 'discovery')}",
+        f"{artifact_dir}/{artifact_filename(artifact_date, 'geo_opt')}",
     )
 
 
@@ -143,8 +135,6 @@ def _print_cmd_args(args: argparse.Namespace, model_key: str) -> list[str]:
             "device": args.device,
             "out-dir": args.out_dir,
             "shard-dir": args.shard_dir,
-            "pred-file": args.pred_file,
-            "geo-opt-file": args.geo_opt_file,
             "max-force": args.max_force,
             "max-steps": args.max_steps,
             "ase-optimizer": args.ase_optimizer,
@@ -261,8 +251,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
             settings=settings,
             dry_run=args.dry_run,
             shard_dir=args.shard_dir,
-            pred_file=args.pred_file,
-            geo_opt_file=args.geo_opt_file,
         )
     except ValueError as exc:
         parser.error(str(exc))

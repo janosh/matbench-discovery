@@ -92,11 +92,6 @@ if normalized:
 fig_ptable.to_img(f"{PDF_FIGS}/{img_name}.pdf")
 
 
-# %% derive WBM step for exploratory plots
-df_wbm["step"] = df_wbm.index.str.split("-").str[1].astype(int)
-assert df_wbm.step.between(1, 5).all()
-
-
 # %%
 for dataset, count_mode, elem_counts in all_counts:
     fig = pmv.ptable_heatmap(
@@ -109,9 +104,7 @@ for dataset, count_mode, elem_counts in all_counts:
 
 
 # %% histogram of energy distance to MP convex hull for WBM
-e_col = Key.each_true
-# e_col = Key.e_form_raw
-# e_col = Key.e_form
+e_col = Key.each_true  # or Key.e_form_raw, Key.e_form_dft
 mean, std = df_wbm[e_col].mean(), df_wbm[e_col].std()
 
 range_x = (mean - 2 * std, mean + 2 * std)
@@ -129,8 +122,6 @@ if e_col.startswith("e_above_hull"):
     n_stable = sum(df_wbm[e_col] <= STABILITY_THRESHOLD)
     n_unstable = sum(df_wbm[e_col] > STABILITY_THRESHOLD)
     assert n_stable + n_unstable == len(df_wbm.dropna())
-
-    dummy_mae = (df_wbm[e_col] - df_wbm[e_col].mean()).abs().mean()
 
     print(
         f"{len(df_wbm.dropna()):,} structures with {n_stable:,} stable + "

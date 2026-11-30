@@ -143,8 +143,7 @@ def calc_rdf(
     inv_volume_sum = 0.0  # per-frame densities make this exact for varying cells
     for idx in range(traj.n_frames):
         cell = traj.cell[idx]
-        # get_distances is the exact kernel Atoms.get_all_distances(mic=True) uses, so
-        # results match the previous Atoms-based path to machine precision
+        # the same kernel Atoms.get_all_distances(mic=True) uses
         _, dist_matrix = get_distances(traj.positions[idx], cell=cell, pbc=traj.pbc)
         counts += np.histogram(dist_matrix[upper_tri_idx], bins=bin_edges)[0]
         inv_volume_sum += 1 / abs(float(np.linalg.det(cell)))
@@ -496,8 +495,6 @@ def calc_vdos_error(
         )
         mask = grid <= grid[cut_idx]
         grid, ref_mass, pred_mass = grid[mask], ref_mass[mask], pred_mass[mask]
-    if ref_mass.sum() <= 0:  # defensive: clipping keeps >= band_frac of reference power
-        raise ValueError("reference vDOS has non-positive area after band-clipping")
     if pred_mass.sum() <= 0:  # no MLIP power in the reference band -> max disagreement
         return 100.0
 
@@ -773,7 +770,7 @@ def calc_md_metrics(df_md: pd.DataFrame) -> dict[str, object]:
     metrics: dict[str, object] = aggregate_md_cost(df_md)
     metrics |= {
         col: float(df_md[col].mean())
-        * (1000 if col in ("energy_rmse", "force_rmse") else 1)
+        * (1000 if col in {"energy_rmse", "force_rmse"} else 1)
         for col in metric_cols
     }
     # private-label diagnostics must cover every system or not be published at all: a

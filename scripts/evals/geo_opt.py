@@ -11,6 +11,8 @@ model's match rate, and they score 0 in the AUC (metrics.geo_opt.rmsd_auc).
 """
 
 # %%
+import operator
+
 import numpy as np
 import pandas as pd
 
@@ -138,7 +140,7 @@ figs.write_site_payload(
 df_sym_ops_diff = pd.DataFrame(
     {model_key: df_all[model_key, Key.n_sym_ops_diff] for model_key in model_keys}
 )
-models_by_std = sorted(df_sym_ops_diff.std().items(), key=lambda item: item[1])
+models_by_std = sorted(df_sym_ops_diff.std().items(), key=operator.itemgetter(1))
 sym_ops_models: list[dict[str, object]] = []
 for raw_model_key, std_dev in models_by_std:
     # sort_index + int cast: multi-model runs concat to a NaN-padded float column but

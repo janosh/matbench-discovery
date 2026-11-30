@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 from types import ModuleType, SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import numpy as np
@@ -15,13 +15,11 @@ from phonopy.structure.atoms import PhonopyAtoms
 
 from matbench_discovery.enums import Key
 from matbench_discovery.phonons.adapters.equflash import EquFlashKappaAdapter
-from matbench_discovery.phonons.adapters.pet import pet_batch_forces
 from matbench_discovery.phonons.adapters.standard import (
     FairchemKappaAdapter,
     StandardKappaAdapter,
 )
 from matbench_discovery.phonons.pipeline import KappaSettings
-from matbench_discovery.phonons.thermal_conductivity import batched_displacement_forces
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -34,22 +32,6 @@ def displaced_h2(position_value: float) -> PhonopyAtoms:
     return PhonopyAtoms(
         symbols=["H", "H"], cell=np.eye(3), positions=np.full((2, 3), position_value)
     )
-
-
-class BatchCalculatorStub:
-    """Echo atom positions as forces and record PET batch sizes."""
-
-    def __init__(self) -> None:
-        """Initialize an empty batch-size log."""
-        self.batch_sizes: list[int] = []
-
-    def compute_energy(
-        self, atoms: list[Atoms], *, compute_forces_and_stresses: bool
-    ) -> dict[str, Any]:
-        """Return positions as deterministic forces for one requested batch."""
-        assert compute_forces_and_stresses is True
-        self.batch_sizes.append(len(atoms))
-        return {"forces": np.asarray([item.positions for item in atoms])}
 
 
 class GraphConverterStub:
@@ -65,9 +47,7 @@ class GraphConverterStub:
 
 
 class TensorStub(np.ndarray):
-    """NumPy stand-in for the torch-geometric batch and torch tensor APIs EquFlash
-    uses: a batch of position graphs is their concatenation.
-    """
+    """NumPy stand-in for EquFlash's torch-geometric Batch and torch tensor APIs."""
 
     @classmethod
     def from_data_list(cls, graphs: list[np.ndarray]) -> TensorStub:
@@ -112,9 +92,7 @@ class EquFlashTrainerStub:
 
 
 class EchoCalculator(Calculator):
-    """ASE-only calculator (no batch method) returning zero energy, atom positions as
-    forces and a fixed Voigt stress.
-    """
+    """Return zero energy, atom positions as forces and a fixed Voigt stress."""
 
     implemented_properties = ["energy", "forces", "stress"]  # noqa: RUF012
 
@@ -169,9 +147,7 @@ class ConstraintStub:
 
 
 def patch_relaxation(monkeypatch: pytest.MonkeyPatch, filter_class: object) -> None:
-    """Install the cell filter (class or None), a no-op optimizer, constraint stub and
-    initial, constrained and unconstrained space groups 225, 225, 221.
-    """
+    """Stub filter, optimizer and FixSymmetry; space groups go 225, 225, 221."""
     from matbench_discovery.phonons.adapters import standard
 
     monkeypatch.setattr(standard, "resolve_cell_filter", lambda _name: filter_class)
@@ -180,40 +156,6 @@ def patch_relaxation(monkeypatch: pytest.MonkeyPatch, filter_class: object) -> N
         standard, "space_group_number", Mock(side_effect=[225, 225, 221])
     )
     monkeypatch.setattr(standard, "FixSymmetry", ConstraintStub)
-
-
-@pytest.mark.parametrize(
-    ("calculator_cls", "batch_size", "max_evaluations", "expected_values"),
-    [
-        (BatchCalculatorStub, 1, 1, (1, 0, 0)),
-        (BatchCalculatorStub, 2, None, (1, 0, 3)),
-        # current metatomic SymmetrizedCalculator exposes only the ASE API
-        (EchoCalculator, 1, 1, (1, 0, 0)),
-        (EchoCalculator, 2, None, (1, 0, 3)),
-    ],
-    ids=["batch_capped", "batch", "ase_capped", "ase"],
-)
-def test_pet_batched_force_set(
-    calculator_cls: type[BatchCalculatorStub | EchoCalculator],
-    batch_size: int,
-    max_evaluations: int | None,
-    expected_values: tuple[float, float, float],
-) -> None:
-    """PET evaluates up to the cap through its batch or ASE-only API and zero-fills
-    null and deferred displacements.
-    """
-    calculator = calculator_cls()
-    force_set = batched_displacement_forces(
-        [displaced_h2(1), None, displaced_h2(3)],
-        pet_batch_forces(cast("Calculator", calculator)),
-        batch_size=batch_size,
-        n_atoms=2,
-        max_evaluations=max_evaluations,
-    )
-    expected = np.repeat(expected_values, 6).reshape(3, 2, 3).astype(float)
-    np.testing.assert_array_equal(force_set, expected)
-    if isinstance(calculator, BatchCalculatorStub):
-        assert calculator.batch_sizes == [1 if max_evaluations else 2]
 
 
 @pytest.mark.parametrize(
@@ -228,7 +170,7 @@ def test_standard_relax_only_masks_tilts_with_symmetry_constraint(
     enforce_relax_symm: bool,
     expected_filter_kwargs: dict[str, object],
 ) -> None:
-    """Unconstrained legacy relaxations keep all cell degrees of freedom."""
+    """Unconstrained relaxations keep all cell degrees of freedom."""
     filter_calls: list[dict[str, object]] = []
 
     def filter_stub(atoms: Atoms, **kwargs: object) -> Atoms:
@@ -254,9 +196,7 @@ def test_standard_relax_only_masks_tilts_with_symmetry_constraint(
 
 @pytest.mark.parametrize("enforce_relax_symm", [True, False])
 def test_standard_relax_with_emt(enforce_relax_symm: bool) -> None:
-    """Strained, rattled Cu relaxes under EMT; the symmetry constraint keeps Fm-3m,
-    and relaxation_mode="none" returns the input untouched.
-    """
+    """Strained Cu relaxes under EMT keeping Fm-3m; relaxation_mode none is a no-op."""
     from ase.build import bulk
     from ase.calculators.emt import EMT
 

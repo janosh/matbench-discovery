@@ -52,10 +52,7 @@ LISTINGS = {  # (article_id, published) -> file listing
 
 @pytest.fixture
 def archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    """Archive MODEL's geo_opt refs from tmp_path into articles (1, 2) with Figshare
-    stubbed: ``listings[article_id, published]`` are the file listings; fetches,
-    uploads, deletes and publishes are recorded.
-    """
+    """Archive MODEL's geo_opt refs into articles (1, 2), recording Figshare calls."""
     yaml_path = f"{tmp_path}/models/arch/model.yml"
     env = SimpleNamespace(listings={}, fetched=[], uploads=[], deletes=[], published=[])
 
@@ -175,16 +172,16 @@ def test_upload_writes_file_refs_back_to_yaml(
         REPRO_REL: written["reproducibility"]["runs"][0]["file"],
     }
     kinds = {PRED_REL: "pred", FORCE_REL: "force", ANALYSIS_REL: "analysis"}
-    selected = [name for name in refs if file_type in ("all", kinds.get(name))]
+    selected = [name for name in refs if file_type in {"all", kinds.get(name)}]
     dry_run, forced = flags.get("dry_run", False), flags.get("force_reupload", False)
-    uploaded = not dry_run and (forced or listed in (None, "older_draft"))
+    uploaded = not dry_run and (forced or listed in {None, "older_draft"})
     assert archive.uploads == ([(2, name) for name in selected] if uploaded else [])
     newest_ids = [(2, file_id) for file_id in EXISTING_IDS.values()]
     assert sorted(archive.deletes) == (
         newest_ids if forced and listed == "published" else []
     )
     # unchanged published files only get their URL recorded, so nothing to publish
-    to_publish = uploaded or listed in ("draft", "reuploaded")
+    to_publish = uploaded or listed in {"draft", "reuploaded"}
     assert archive.published == ([2] if to_publish else [])
     assert written["symprec=1e-2"]["n_sym_ops_mae"] == 0.1  # sibling metrics survive
     for idx, rel_path in enumerate([] if dry_run else selected, start=1):

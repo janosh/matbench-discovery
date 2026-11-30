@@ -32,6 +32,10 @@ repos:
         args: [--maxkb=1000]
       - id: destroyed-symlinks
       - id: check-vcs-permalinks
+      - id: check-toml
+      - id: check-json
+        exclude: ^site/tsconfig\.json$ # JSONC (comments)
+      - id: check-merge-conflict
 
   - repo: local
     hooks:
@@ -53,8 +57,9 @@ repos:
     hooks:
       - id: codespell
         stages: [pre-commit, commit-msg]
-        exclude_types: [csv, json, svg, bib]
-        exclude: ^pyproject\.toml$
+        exclude_types: [json, svg]
+        # the bibliography's author names and chemical terms aren't typos
+        exclude: ^(pyproject\.toml|paper/references\.yml)$
         args: [--check-filenames]
 
   - repo: https://github.com/igorshubovych/markdownlint-cli
@@ -66,7 +71,6 @@ repos:
         # MD041: first line in a file should be a top-level heading
         # MD034: no bare urls
         args: [--disable, MD013, MD033, MD034, MD041, "--"]
-        exclude: changelog\.md$
 
   - repo: https://github.com/python-jsonschema/check-jsonschema
     rev: 0.39.0
@@ -85,9 +89,23 @@ repos:
         args: [--schemafile, tests/modeling-tasks-schema.yml]
       - id: check-github-workflows
 
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+
+  - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
+    rev: v1.7.12.25
+    hooks:
+      - id: actionlint
+
+  - repo: https://github.com/abravalheri/validate-pyproject
+    rev: v0.27
+    hooks:
+      - id: validate-pyproject
+
   - repo: https://github.com/crate-ci/typos
     rev: v1.52.2
     hooks:
       - id: typos
         stages: [pre-commit, commit-msg]
-        args: [--force-exclude]

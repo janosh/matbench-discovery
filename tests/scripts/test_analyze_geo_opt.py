@@ -101,9 +101,7 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
     analyze_geo_opt: ModuleType,
     tmp_path: Path,
 ) -> None:
-    """Cached CSVs skip the relaxed-structure file unless it changed since; debug
-    runs spare real outputs.
-    """
+    """Cached CSVs skip geo-opt files unless changed since; debug spares real output."""
     material_ids = [f"wbm-1-{idx}" for idx in range(5)]
     geo_opt_path = write_geo_opt_file(tmp_path / "model", material_ids)
     old_path = tmp_path / "model" / STALE_CSV

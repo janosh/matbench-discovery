@@ -154,7 +154,6 @@ train_ensemble(
     loss_dict=loss_dict,
 )
 
-# The legacy script used checkpoint="wandb" (alternatives: None or "local").
 aviary_checkpoint = (
     f"{AVIARY_ROOT}/models/{model_name}/checkpoint-r{slurm_array_task_id}.pth.tar"
 )

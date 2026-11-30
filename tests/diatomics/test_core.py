@@ -35,7 +35,6 @@ def test_generate_diatomics(
     for atoms, dist, formula in zip(
         atoms_list, distances, expected_formulas, strict=True
     ):
-        assert isinstance(atoms, Atoms)
         assert atoms.get_chemical_formula() == Formula(formula).format("hill")
         assert atoms.get_distance(0, 1) == pytest.approx(dist)
         # large periodic box so cell-requiring calculators work; images don't interact
@@ -126,9 +125,7 @@ def test_calc_diatomic_curve_results(
 
 
 def test_calc_diatomic_curve_energy_minimum_and_force_directions() -> None:
-    """The energy minimum is interior, forces repel at short and attract at long range
-    along the bond axis only, flipping sign at the minimum.
-    """
+    """Interior energy minimum; on-axis forces repel short, attract long, flip there."""
     distances = np.linspace(5, 1.5, 36)  # Å, spans the Cu-Cu equilibrium distance
     results = calc_diatomic_curve([("Cu", "Cu")], EMT(), "test", distances, {})
 

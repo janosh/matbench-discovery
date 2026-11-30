@@ -76,7 +76,7 @@ def json_ready(value: object, *, nan_to_none: bool = True) -> object:
             for key, item in value.items()
         }
     if isinstance(value, np.ndarray):
-        return json_ready(value.tolist(), nan_to_none=nan_to_none)  # ty: ignore[no-matching-overload]
+        return json_ready(value.tolist(), nan_to_none=nan_to_none)
     if isinstance(value, np.generic):
         return json_ready(value.item(), nan_to_none=nan_to_none)
     if isinstance(value, tuple | list):

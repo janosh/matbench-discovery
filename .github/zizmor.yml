@@ -1,0 +1,7 @@
+rules:
+  # actions float on major tags so they pick up releases; hash pins would freeze them
+  unpinned-uses:
+    disable: true
+  # its `$/` self-repository syntax isn't supported by actionlint yet
+  self-repository:
+    disable: true

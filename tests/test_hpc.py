@@ -120,17 +120,7 @@ def test_slurm_submit(
             sbatch_cmd += f"\n  --{key} {val}"
     stdout, stderr = capsys.readouterr()
     assert sbatch_cmd in stdout
-    assert stderr == ""
-
-
-def test_get_calling_file_path() -> None:
-    """The frame offset selects which caller's file path is returned."""
-    assert hpc._get_calling_file_path(frame=1) == __file__  # noqa: SLF001
-
-    def wrapper(frame: int) -> str:
-        return hpc._get_calling_file_path(frame)  # noqa: SLF001
-
-    assert wrapper(frame=2) == __file__
+    assert not stderr
 
 
 @pytest.mark.parametrize(
@@ -420,9 +410,8 @@ def test_cost_provenance_problems(
     yaml_cost: dict[str, object],
     n_problems: int,
 ) -> None:
-    """YAML cost mappings must equal their artifact's recorded cost (None: a run-info
-    without run_metadata).
-    """
+    """YAML cost mappings must equal their artifact's recorded cost."""
+    # run_metadata=None: a run-info without run_metadata
     rel_path = "models/x/y/2026-01-01-discovery-run-info.json"
     (tmp_path / rel_path).parent.mkdir(parents=True)
     run_info = (

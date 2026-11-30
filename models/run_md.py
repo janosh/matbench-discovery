@@ -46,8 +46,6 @@ from matbench_discovery.runner_cli import (
     run_isolated,
 )
 
-module_dir = os.path.dirname(__file__)
-
 
 def main() -> int:
     """Parse args and run (or dry-run) the MD benchmark for one model."""
@@ -126,7 +124,7 @@ def main() -> int:
     except ValueError:
         model = None
     arch_dir = os.path.dirname(model.rel_path) if model else args.model
-    out_dir = args.out_dir or f"{module_dir}/{arch_dir}/{today}-md-nvt"
+    out_dir = args.out_dir or f"{ROOT}/models/{arch_dir}/{today}-md-nvt"
 
     calculator, runtime = load_calculator_with_runtime(
         args.model, device=args.device, dtype=args.dtype

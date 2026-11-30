@@ -6,7 +6,6 @@ and paper/scripts/eda_mp_trj.py.
 from collections import defaultdict
 
 import ase
-import ase.io.extxyz
 import numpy as np
 import pandas as pd
 from pymatgen.core.tensors import Tensor
@@ -16,10 +15,6 @@ from matbench_discovery import MP_DIR
 from matbench_discovery.data import ase_atoms_from_zip
 from matbench_discovery.energy import calc_energy_from_e_refs, mp_elemental_ref_energies
 from matbench_discovery.enums import DataFiles, Key
-
-__author__ = "Janosh Riebesell"
-__date__ = "2023-11-22"
-
 
 mp_trj_summary_path = f"{MP_DIR}/2022-09-16-mp-trj-summary.json.bz2"
 

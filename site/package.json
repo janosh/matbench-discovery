@@ -16,19 +16,12 @@
   },
   "scripts": {
     "dev": "node scripts/fetch-parity-assets.ts && vp dev",
-    "build": "vp build",
-    "preview": "vp preview",
     "fetch:parity": "node scripts/fetch-parity-assets.ts",
-    "test": "vp test run",
-    "check": "vp check",
-    "lint": "vp lint",
-    "fmt": "vp fmt --write",
     "fetch:github-activity": "node --experimental-strip-types scripts/fetch-mlip-repos-github-activity.ts"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.1",
     "@sveltejs/kit": "^3.4.1",
-    "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@types/d3-array": "^3.2.2",
     "@types/json-schema": "^7.0.15",
     "@types/node": "^26.6.11",
@@ -46,7 +39,7 @@
     "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
     "vite-plus": "1.8.0"
   },
-  "packageManager": "pnpm@12.14.0",
+  "packageManager": "pnpm@12.23.0",
   "author-url": "https://janosh.dev",
   "doi": "https://doi.org/10.1038/s42256-025-01055-1",
   "github-pages": "https://janosh.github.io/matbench-discovery",

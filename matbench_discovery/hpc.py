@@ -144,7 +144,7 @@ def detect_runtime(calculator: object, *, requested_device: str) -> dict[str, st
 
 def _is_torch_cuda_run(runtime: Mapping[str, Any]) -> bool:
     """Whether torch's CUDA caching-allocator counters measure this run's VRAM."""
-    return runtime.get("backend") in ("torch", "torch_probe") and str(
+    return runtime.get("backend") in {"torch", "torch_probe"} and str(
         runtime.get("device", "")
     ).startswith("cuda")
 
@@ -381,12 +381,6 @@ def material_id_from_atoms(atoms: Atoms) -> str:
     return material_id
 
 
-def _get_calling_file_path(frame: int = 1) -> str:
-    """Return the absolute path of the file ``frame`` levels up the call stack."""
-    caller_path = sys._getframe(frame).f_code.co_filename  # noqa: SLF001
-    return os.path.abspath(caller_path)
-
-
 def slurm_submit(
     job_name: str,
     out_dir: str,
@@ -434,7 +428,9 @@ def slurm_submit(
         dict[str, str]: Slurm variables like job ID, array task ID, compute nodes IDs,
             submission node ID and total job memory.
     """
-    py_file_path = py_file_path or _get_calling_file_path(frame=2)
+    py_file_path = py_file_path or os.path.abspath(
+        sys._getframe(1).f_code.co_filename  # noqa: SLF001
+    )
 
     os.makedirs(out_dir, exist_ok=True)  # slurm fails if out_dir is missing
 
@@ -505,7 +501,8 @@ def _uniform_label(values: Sequence[object]) -> object | None:
     Missing (None/empty-string) entries count as disagreement: a label known for
     only some units cannot describe the merged run.
     """
-    if not values or any(value is None or value == "" for value in values):
+    # `not value` would also drop 0/False labels
+    if not values or any(value is None or value == "" for value in values):  # noqa: PLC1901
         return None
     normalized = {json.dumps(value, sort_keys=True, default=str) for value in values}
     return values[0] if len(normalized) == 1 else None
@@ -549,7 +546,7 @@ def merge_audit_metadata(
     numeric_keys = ("run_time_sec", "load_time_sec", "n_processes")
     for key in () if labels_mixed else (*numeric_keys, "max_rss_gb", "max_gpu_mem_gb"):
         values = [value for unit in units if _is_finite_number(value := unit.get(key))]
-        if len(values) not in (0, len(units)):
+        if len(values) not in {0, len(units)}:
             dropped.append(f"partial {key} ({len(values)}/{len(units)} units)")
         elif values and "hardware" not in merged and key in GPU_DEPENDENT_COST_KEYS:
             dropped.append(f"{key} without a hardware label")
@@ -679,7 +676,7 @@ def _resolve_cost(
         return {}
     if same_artifact and existing_source == "author_reported":  # author-run artifact
         new_block["source"] = existing_source
-    elif "source" not in new_block and existing_source not in ("runner", "salvaged"):
+    elif "source" not in new_block and existing_source not in {"runner", "salvaged"}:
         raise ValueError(
             f"{context}: artifact cost {new_block} records no cost_source and the "
             f"YAML has no artifact-backed tag ({existing_source=})"

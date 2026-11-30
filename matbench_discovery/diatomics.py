@@ -7,7 +7,7 @@ https://arxiv.org/abs/2401.00096 (see fig. 56).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, get_args
+from typing import TYPE_CHECKING
 
 import numpy as np
 from ase import Atoms
@@ -19,9 +19,8 @@ if TYPE_CHECKING:
 
     from ase.calculators.calculator import Calculator
 
-DiatomicsType = Literal["homo-nuclear", "hetero-nuclear"]
-homo_nuc = get_args(DiatomicsType)[0]
-atom_num_symbol_map = dict(enumerate(chemical_symbols, start=0))
+homo_nuc = "homo-nuclear"
+atom_num_symbol_map = dict(enumerate(chemical_symbols))
 # one curve's distances/energies/forces lists, keyed by formula in DiatomicResults
 CurveDict = dict[str, list[float | list[list[float]]]]
 DiatomicResults = dict[str, CurveDict]
@@ -129,10 +128,6 @@ def calc_diatomic_curve(
             # asserted element list, ...) raise here; skip that pair's curve rather than
             # aborting the whole sweep
             print(f"{idx}/{len(pairs)} {formula} failed: {exc!r}")
-            results[formula] = {
-                "distances": expected_distances.tolist(),
-                "energies": [],
-                "forces": [],
-            }
+            curve_data["energies"], curve_data["forces"] = [], []
 
     return results

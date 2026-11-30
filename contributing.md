@@ -80,15 +80,14 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
 See the subdirectories of [`models/`](https://github.com/janosh/matbench-discovery/tree/main/models) for example submissions. Step-by-step instructions follow.
 
-### Step 1: Clone the repo
+### Step 1: Create a branch
+
+In the clone from the installation step above (`--depth 1` skips the history of large data files):
 
 ```sh
-git clone https://github.com/janosh/matbench-discovery --depth 1
 cd matbench-discovery
 git checkout -b <model_key>
 ```
-
-Tip: `--depth 1` clones only the latest commit, not the full `git history`, which is faster for repos with large data files that changed over time.
 
 ### Step 2: Commit model metadata and task-specific code to the repo
 
@@ -113,7 +112,7 @@ matbench-discovery-root
 
 You may include other supporting files such as metadata and model features (below 10MB total to keep `git clone` fast) if they are needed to run the model or reproduce your results. Upload larger files to [Figshare](https://figshare.com) or similar and link them in your PR description.
 
-Models exposing an ASE calculator need no per-model scripts for discovery, phonons, molecular dynamics, or diatomics. Register the calculator once in [`matbench_discovery/calculators.py`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/calculators.py), declare its isolated dependencies in `environment`, put the verified phonon protocol under `hyperparams.evaluation.kappa`, smoke-test the exact isolated command, and run the task-specific shared runner. Model-specific phonon batching or relaxation belongs in a typed adapter under `matbench_discovery/phonons/adapters`, not a forked executable.
+Calculator-backed models (item 2) then need only the shared runners: `--dry-run` smoke-tests the isolated environment before a full run. Model-specific phonon batching or relaxation belongs in a typed adapter under `matbench_discovery/phonons/adapters`, not a forked executable.
 
 ```sh
 uv run models/run_<task>.py --model <model_key> --dry-run  # task: discovery, kappa, md or diatomics
@@ -125,7 +124,7 @@ Each runner relaunches itself in the model's isolated `uv` environment built fro
 
 For a full contiguous Slurm discovery or kappa array, the runner infers shard selection from `SLURM_ARRAY_TASK_COUNT`, `SLURM_ARRAY_TASK_ID`, `SLURM_ARRAY_TASK_MIN`, and `SLURM_ARRAY_TASK_MAX`. Reruns of a shard subset (contiguous or sparse) must pass the original `--n-shards`; zero-based task IDs are then reused as the original shard indices. Kappa shards are balanced deterministically by atom count and resume from atomic per-material records. Only a strict, complete `--merge-shards --write-yaml` step updates model metadata, and official YAML writes reject protocol overrides and noncanonical dataset content.
 
-The MD runner's `--write-yaml` records model-level metrics under `metrics.md` and writes the per-system predictions to `<yyyy-mm-dd>-md-metrics.csv.gz`. Public runs compute only observable metrics; energy/force RMSEs are maintainer-computed private-label diagnostics, not required from external submissions. Upload generated artifacts to Figshare (or similar) and set their download URLs in the corresponding YAML `pred_file.url` fields ([Step 3](#step-3-upload-results-files-to-figshare-or-similar) has the upload conventions).
+The MD runner's `--write-yaml` records model-level metrics under `metrics.md` and writes the per-system predictions to `<yyyy-mm-dd>-md-metrics.csv.gz`. Public runs compute only observable metrics; energy/force RMSEs are maintainer-computed private-label diagnostics, not required from external submissions.
 
 For parallel MD runs, aggregate one selected run directory with `uv run scripts/evals/md.py --models <model_key> --md-run-dir <run_directory>`. Missing, duplicate, or unexpected systems abort the update. Without `--md-run-dir`, the evaluator only recomputes the YAML's declared prediction and preserves its download URL and checksums.
 

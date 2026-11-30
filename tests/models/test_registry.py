@@ -248,7 +248,7 @@ def test_model_registry_identity() -> None:
     active_families = {
         model.family
         for model in Model
-        if model.metadata["lifecycle"] in ("pending", "active")
+        if model.metadata["lifecycle"] in {"pending", "active"}
     }
     # normpath: Windows globs may end in `\`; basename of a trailing-sep path is "".
     model_dir_families = {
@@ -289,7 +289,8 @@ def test_shared_runners_reject_write_yaml_dry_run(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """No runner silently skips --write-yaml in a dry run: all exit with an error."""
+    """Shared runners have no per-model forks and reject --write-yaml with --dry-run."""
+    assert not glob(f"{ROOT}/models/**/test_*_{task}.py", recursive=True)
     runner = import_repo_script(f"run_{task}", f"models/run_{task}.py")
     argv = ["--model", "emt", "--write-yaml", "--dry-run"]
     if task in {"discovery", "kappa"}:
@@ -298,18 +299,6 @@ def test_shared_runners_reject_write_yaml_dry_run(
     with pytest.raises(SystemExit, match="2"):
         runner.main()
     assert "--write-yaml is incompatible with --dry-run" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize("task", ["diatomics", "discovery", "kappa"])
-def test_shared_runner_is_only_executable(task: str) -> None:
-    """Shared benchmark tasks have one runner and no per-model forks."""
-    assert os.path.isfile(f"{ROOT}/models/run_{task}.py")
-    assert not glob(f"{ROOT}/models/**/test_*_{task}.py", recursive=True)
-    if task == "discovery":
-        with open(
-            f"{ROOT}/.github/PULL_REQUEST_TEMPLATE/new_model.md", encoding="utf-8"
-        ) as file:
-            assert "test_<arch_name>_discovery.py" not in file.read()
 
 
 def test_runnable_models_have_complete_shared_settings() -> None:
@@ -369,24 +358,13 @@ def test_active_model_metadata_policy(model: Model) -> None:
     assert len(model.metadata["authors"]) <= 30
 
 
-@pytest.mark.parametrize("model", list(Model))
-def test_runnable_models_have_reproducible_runners(model: Model) -> None:
-    """Runnable models expose shared calculators or retained task scripts."""
-    if model.is_active and model.metrics.get("discovery", {}).get("pred_file"):
+@pytest.mark.parametrize("model", Model.active())
+def test_active_discovery_models_have_runners(model: Model) -> None:
+    """Active discovery results come from the shared runner or an archived run."""
+    if model.metrics.get("discovery", {}).get("pred_file"):
         assert model.name in CALCULATORS or model.name in ARCHIVED_DISCOVERY_MODELS, (
             f"{model.name} has discovery results but no shared or archived runner state"
         )
-    if (
-        model.name in CALCULATORS
-        or model.metadata["targets"] == "E"
-        or model.metadata["checkpoint_url"] is None
-        or model.metadata["lifecycle"] in {"aborted", "superseded"}
-    ):
-        return
-    model_dir = os.path.dirname(model.yaml_path)
-    assert glob(f"{model_dir}/test_*.py") or glob(f"{model_dir}/test_*.ipynb"), (
-        f"Missing test file in {model_dir}"
-    )
 
 
 def test_environment_package_names_are_lowercase() -> None:

@@ -31,11 +31,8 @@ jobs:
             --exclude '\{|\}'
             --exclude '%7B'
             --exclude-loopback
-            --exclude 'https://archive.materialscloud.org/record/file\?record_id=840'
             --exclude 'https://figshare.com/files'
             --exclude 'https://api.figshare.com/v2'
-            --exclude 'https://figshare.com/articles/(dataset|files)'
+            --exclude 'https://figshare.com/articles/dataset'
             --exclude 'https://github.com/stenczelt/MACE-MP-work'
             -- ./**/*.{md,py,svelte,ts,yml,yaml,json}
-        env:
-          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}

@@ -33,7 +33,6 @@ data_path = {
 }[data_name]
 
 input_col = Key.init_struct  # or Key.final_struct
-debug = "slurm-submit" in sys.argv
 job_name = f"{today}-voronoi-features-{data_name}"
 module_dir = os.path.dirname(__file__)
 out_dir = os.getenv("SBATCH_OUTPUT", f"{module_dir}/{job_name}")

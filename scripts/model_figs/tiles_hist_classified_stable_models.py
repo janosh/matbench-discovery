@@ -36,7 +36,7 @@ for model in models_to_plot:
     true_pos, false_neg, false_pos, true_neg = discovery.classify_stable(
         each_true, each_pred
     )
-    f1_score = discovery.stable_metrics(each_true, each_pred, fillna=True)["F1"]
+    f1_score = discovery.stable_metrics(each_true, each_pred)["F1"]
     clf_models.append(
         {
             **figs.discovery_model_identity(model),

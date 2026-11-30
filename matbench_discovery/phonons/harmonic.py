@@ -19,8 +19,7 @@ already carry q-point multiplicities; band samples are not a Brillouin-zone meas
 Use the FC2 input for precision-sensitive work, since displayed eigenvectors are
 rounded. New derived properties belong in separate analysis functions, with their
 own entry in ``errors``; they must never enter the conductivity ``errors`` list.
-The run-info sidecar supplies the source, checkpoint, and package provenance. Old
-v1 harmonic artifacts lack FC2 and cannot be replayed; regenerate them explicitly.
+The run-info sidecar supplies the source, checkpoint, and package provenance.
 """
 
 from __future__ import annotations
@@ -39,7 +38,7 @@ if TYPE_CHECKING:
     from phono3py.api_phono3py import Phono3py
     from phonopy import Phonopy
 
-HARMONIC_SCHEMA_VERSION = 3  # v3: compact FC2 (primitive-atom rows), v2: full FC2
+HARMONIC_SCHEMA_VERSION = 3
 # seekpath's default q-point spacing along the path in 1/A (2 pi convention): the FCC Cu
 # GAMMA-X segment gets 69 points, in the range of phonopy's 51-point band.conf default
 BAND_PATH_REFERENCE_DISTANCE = 0.025

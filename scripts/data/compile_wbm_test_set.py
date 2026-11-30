@@ -107,10 +107,6 @@ for json_path in json_paths:
         df_wbm_step = df_wbm_step.drop(
             index=[f"step_3_{wbm_id}" for wbm_id in bad_struct_ids]
         )
-        # re-index after dropping bad structures to get same indices as summary file
-        # where IDs are consecutive, i.e. step_3_70801 is followed by step_3_70802,
-        # not step_3_70804, etc.
-        # df.index = [f"step_3_{idx + 1}" for idx in range(len(df))]
 
     step_len = step_lens[step - 1]
     assert len(df_wbm_step) == step_len, (
@@ -119,7 +115,7 @@ for json_path in json_paths:
     dfs_wbm_structs[step] = df_wbm_step
 
 
-# NOTE step 5 is missing 2 initial structures, see nan_init_structs_ids below
+# NOTE step 5 is missing 2 initial structures, see expected_ids_with_no_init_structs
 assert dict(dfs_wbm_structs[5].isna().sum()) == {"opt": 0, "org": 2}
 assert list(dfs_wbm_structs[5].query("org.isna()").index) == [
     "step_5_23165",

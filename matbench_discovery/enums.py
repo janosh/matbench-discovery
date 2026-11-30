@@ -95,7 +95,6 @@ class Key(LabelEnum):
     e_form_wbm = "e_form_per_atom_wbm", f"WBM E<sub>form</sub> {eV_per_atom}"
     each_true = "e_above_hull_mp2020_corrected_ppd_mp", "E<sub>MP hull dist</sub>"
     each_wbm = "e_above_hull_wbm", "E<sub>WBM hull dist</sub>"
-    openness = "openness", "Openness"
 
     init_protostructure_spglib = (
         "protostructure_spglib_initial_structure",
@@ -519,7 +518,7 @@ class Model(Files, base_dir=f"{ROOT}/models"):
         for model in cls:
             if ref == os.path.splitext(os.path.basename(model.rel_path))[0]:
                 return model
-        if member := cls._missing_(ref):
+        if member := cls._missing_(ref):  # noqa: PLC2801 (cls(ref) raises on a miss)
             return member
         raise ValueError(f"{ref!r} not found in Model enum names or keys")
 
