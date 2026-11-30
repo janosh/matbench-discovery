@@ -1,7 +1,7 @@
-import { load } from '#routes/changelog/+page.server.js'
+import { load } from '#routes/changelog/+page.server.ts'
 import Page from '#routes/changelog/+page.svelte'
 import { expect, it } from 'vite-plus/test'
-import { doc_query, mount } from '../index.js'
+import { doc_query, mount } from '../index.ts'
 
 it(`renders changelog Markdown with release headings and linked code`, async () => {
   mount(Page, { target: document.body, props: { data: await load() } })

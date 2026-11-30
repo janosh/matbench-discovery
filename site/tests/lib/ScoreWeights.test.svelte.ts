@@ -4,11 +4,11 @@ import {
   DEFAULT_CMDS_CONFIG,
   DEFAULT_CPS_CONFIG,
   type CpsConfig,
-} from '#lib/combined-scores.svelte.js'
-import { ALL_METRICS, MD_METRICS } from '#lib/labels.js'
+} from '#lib/combined-scores.svelte.ts'
+import { ALL_METRICS, MD_METRICS } from '#lib/labels.ts'
 import { flushSync } from 'svelte'
 import { describe, expect, it } from 'vite-plus/test'
-import { doc_query, mount } from '../index.js'
+import { doc_query, mount } from '../index.ts'
 
 describe(`ScoreWeights`, () => {
   it.each([

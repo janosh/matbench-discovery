@@ -6,19 +6,19 @@
   import struct_rmsd_cdf from '#figs/struct-rmsd-cdf.jsonl'
   import sym_ops_diff from '#figs/sym-ops-diff-bar.jsonl'
   import MetricsTable from '#lib/table/MetricsTable.svelte'
-  import type { Label, ModelData } from '#lib/types.js'
+  import type { Label, ModelData } from '#lib/types.ts'
   import ModelSelect, { model_chip_style } from '#lib/ModelSelect.svelte'
-  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.js'
+  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import { by_benchmark_added_desc } from '#lib'
-  import { order_models } from '#lib/fig-helpers.js'
+  import { order_models } from '#lib/fig-helpers.ts'
   import {
     ALL_METRICS,
     GEO_OPT_SYMMETRY_METRICS,
     HYPERPARAMS,
     METADATA_COLS,
     scatter_axis_label,
-  } from '#lib/labels.js'
-  import { UrlModelSelection } from '#lib/model-selection.svelte.js'
+  } from '#lib/labels.ts'
+  import { UrlModelSelection } from '#lib/model-selection.svelte.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import { min } from 'd3-array'
   import { BarPlot, Sankey, sankey_from_links, ScatterPlot } from 'matterviz/plot'

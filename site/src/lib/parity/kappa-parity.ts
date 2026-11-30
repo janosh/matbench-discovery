@@ -5,10 +5,10 @@ import {
   load_json_asset,
   load_parity_model,
   parity_asset_resolver,
-} from '../asset-loader.js'
-import type { ParityBase, ParityModel, ParityPoint } from '../asset-loader.js'
+} from '../asset-loader.ts'
+import type { ParityBase, ParityModel, ParityPoint } from '../asset-loader.ts'
 import kappa_parity_manifest_json from './kappa-parity-manifest.json'
-import { is_finite_num } from '../metrics.js'
+import { is_finite_num } from '../metrics.ts'
 
 export type KappaAnalysis = typeof kappa_analysis_data
 

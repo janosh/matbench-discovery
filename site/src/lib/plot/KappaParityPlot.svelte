@@ -6,7 +6,7 @@
     build_phonon_mode_data,
     has_kappa_modes,
     load_kappa_modes,
-  } from '#lib/parity/kappa-modes.js'
+  } from '#lib/parity/kappa-modes.ts'
   import {
     as_phonon_dos,
     build_kappa_parity_series,
@@ -15,18 +15,18 @@
     load_kappa_parity_base,
     load_kappa_parity_model,
     load_kappa_srme_map,
-  } from '#lib/parity/kappa-parity.js'
+  } from '#lib/parity/kappa-parity.ts'
   import type {
     KappaParityBase,
     KappaParityModel,
     KappaParityPoint,
-  } from '#lib/parity/kappa-parity.js'
+  } from '#lib/parity/kappa-parity.ts'
   import type { PhononDos } from 'matterviz/spectral'
   import { to_error } from 'svelte-widgets/utils'
-  import { ParityLoadController } from '#lib/parity/load-controller.svelte.js'
-  import { parity_diagonal } from '#lib/fig-helpers.js'
-  import { get_nested_number } from '#lib/metrics.js'
-  import type { ModelData } from '#lib/types.js'
+  import { ParityLoadController } from '#lib/parity/load-controller.svelte.ts'
+  import { parity_diagonal } from '#lib/fig-helpers.ts'
+  import { get_nested_number } from '#lib/metrics.ts'
+  import type { ModelData } from '#lib/types.ts'
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { sanitize_html } from 'matterviz/sanitize'
   import { ScatterPlot } from 'matterviz/plot'

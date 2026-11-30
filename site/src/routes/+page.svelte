@@ -2,7 +2,7 @@
   import type { TableSort } from 'svelte-widgets/table'
   import DiscoverySetToggle from '#lib/DiscoverySetToggle.svelte'
   import MetricsTable from '#lib/table/MetricsTable.svelte'
-  import { DISCOVERY_SETS } from '#lib/types.js'
+  import { DISCOVERY_SETS } from '#lib/types.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import ScoreWeights from '#lib/ScoreWeights.svelte'
   import {
@@ -14,11 +14,11 @@
     MD_METRICS,
     METADATA_COLS,
     PHONON_METRICS,
-  } from '#lib/labels.js'
-  import { is_finite_num, metric_value } from '#lib/metrics.js'
-  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.js'
+  } from '#lib/labels.ts'
+  import { is_finite_num, metric_value } from '#lib/metrics.ts'
+  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
-  import type { DiscoverySet, Label, ModelData } from '#lib/types.js'
+  import type { DiscoverySet, Label, ModelData } from '#lib/types.ts'
   import { ButtonGroup } from 'svelte-widgets'
   import { slide } from 'svelte/transition'
 

@@ -2,7 +2,7 @@
   import { ButtonGroup } from 'svelte-widgets'
   import { tooltip } from 'svelte-widgets/attachments'
   import { element_tooltip } from '#lib/plot/DiatomicCurve.svelte'
-  import { bind_url_params } from '#lib/url-state.svelte.js'
+  import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { ScatterPlot } from 'matterviz/plot'
   import { element_data } from 'matterviz/element'
   import { DEFAULT_CATEGORY_COLORS } from 'matterviz/colors'
@@ -14,7 +14,7 @@
     ElementGroupParam,
     make_plot_observer,
     tint_element_groups,
-  } from '../diatomics.svelte.js'
+  } from '../diatomics.svelte.ts'
 
   let { data }: { data: PageData } = $props()
   let magmom_curves = $derived(data.magmom_curves)

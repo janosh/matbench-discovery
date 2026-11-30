@@ -1,7 +1,7 @@
 <script lang="ts" generics="T extends object">
   import { goto } from '$app/navigation'
-  import { comparison } from '#lib/model-comparison.svelte.js'
-  import type { Label, DiscoverySet } from '#lib/types.js'
+  import { comparison } from '#lib/model-comparison.svelte.ts'
+  import type { Label, DiscoverySet } from '#lib/types.ts'
   import { extent } from 'd3-array'
   import { format_value_or_num } from 'matterviz/labels'
   import { create_collapsible_legend, ScatterPlot } from 'matterviz/plot'
@@ -21,17 +21,17 @@
     HYPERPARAMS,
     scatter_options,
     title_case,
-  } from '#lib/labels.js'
+  } from '#lib/labels.ts'
   import {
     cost_annotation,
     get_nested_value,
     is_finite_num,
     label_data_path,
     metric_data_path,
-  } from '#lib/metrics.js'
-  import { wide_legend } from '#lib/fig-helpers.js'
-  import { pareto_staircase, sota_frontier_indices, sota_step_line } from '#lib/sota.js'
-  import { bind_url_params } from '#lib/url-state.svelte.js'
+  } from '#lib/metrics.ts'
+  import { wide_legend } from '#lib/fig-helpers.ts'
+  import { pareto_staircase, sota_frontier_indices, sota_step_line } from '#lib/sota.ts'
+  import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
   import { untrack } from 'svelte'
 

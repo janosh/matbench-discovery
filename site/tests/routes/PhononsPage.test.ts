@@ -1,6 +1,6 @@
 import kappa_103_analysis from '#figs/kappa-103-analysis.jsonl'
-import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.js'
-import type * as KappaParity from '#lib/parity/kappa-parity.js'
+import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
+import type * as KappaParity from '#lib/parity/kappa-parity.ts'
 import PhononsPage from '#routes/benchmarks/phonons/+page.svelte'
 import PhononFreqParity from '#routes/benchmarks/phonons/PhononFreqParity.svelte'
 import { tick } from 'svelte'
@@ -17,11 +17,11 @@ import {
   mount_with_url,
   query_param,
   sorted_header,
-} from '../index.js'
+} from '../index.ts'
 
 // per-test override of the analysis payload's model list (null = real payload)
 const analysis_mock = vi.hoisted(() => ({ models: null as unknown[] | null, error: `` }))
-vi.mock(`#lib/parity/kappa-parity.js`, async (import_original) => {
+vi.mock(`#lib/parity/kappa-parity.ts`, async (import_original) => {
   const actual = await import_original<typeof KappaParity>()
   return {
     ...actual,

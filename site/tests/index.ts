@@ -1,7 +1,7 @@
 import { gzipSync } from 'node:zlib'
-import { clear_asset_cache } from '#lib/asset-loader.js'
-import type { Reproducibility } from '#lib/schema/model.js'
-import type { ModelData } from '#lib/types.js'
+import { clear_asset_cache } from '#lib/asset-loader.ts'
+import type { Reproducibility } from '#lib/schema/model.d.ts'
+import type { ModelData } from '#lib/types.ts'
 import type { AfterNavigate } from '$app/navigation'
 import NodeUtility from 'happy-dom/lib/nodes/node/NodeUtility.js'
 import { mount as svelte_mount, tick, unmount } from 'svelte'
@@ -358,7 +358,7 @@ export function checkbox_for(label_text: string): HTMLInputElement {
 // and close its dialog. Lazy import: a static one would load #lib before test files
 // register their vi.mock()s.
 export async function reset_comparison(): Promise<void> {
-  const { comparison } = await import(`#lib/model-comparison.svelte.js`)
+  const { comparison } = await import(`#lib/model-comparison.svelte.ts`)
   comparison.keys.clear()
   comparison.open = false
 }

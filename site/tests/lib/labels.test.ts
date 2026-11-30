@@ -1,5 +1,5 @@
 import { format_num } from 'svelte-widgets/format'
-import { DEFAULT_CDS_CONFIG, DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.js'
+import { DEFAULT_CDS_CONFIG, DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.ts'
 import {
   ALL_METRICS,
   DIATOMICS_METRICS,
@@ -12,8 +12,8 @@ import {
   format_relative_time,
   get_org_logo,
   plain_label,
-} from '#lib/labels.js'
-import { MODELS } from '#lib/models.svelte.js'
+} from '#lib/labels.ts'
+import { MODELS } from '#lib/models.svelte.ts'
 import { Meta, Microsoft } from 'svelte-widgets/icons'
 import { describe, expect, it } from 'vite-plus/test'
 

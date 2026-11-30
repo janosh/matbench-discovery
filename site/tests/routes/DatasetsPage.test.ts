@@ -1,6 +1,6 @@
 import { goto } from '$app/navigation'
 import DATASETS from '$pkg/datasets.yml'
-import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.js'
+import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
 import Page from '#routes/data/sets/+page.svelte'
 import type { ScatterPlot } from 'matterviz/plot'
 import { tick, type ComponentProps } from 'svelte'
@@ -13,7 +13,7 @@ import {
   navigate,
   query_param,
   sorted_header,
-} from '../index.js'
+} from '../index.ts'
 
 const plot_mock = vi.hoisted(() => vi.fn())
 vi.mock(`matterviz/plot`, async (import_original) => ({

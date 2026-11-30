@@ -1,5 +1,5 @@
-import type { FileRef } from '#lib/schema/model.js'
-import type { DiatomicsCurves, ModelData } from '#lib/types.js'
+import type { FileRef } from '#lib/schema/model.d.ts'
+import type { DiatomicsCurves, ModelData } from '#lib/types.ts'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'

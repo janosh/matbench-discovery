@@ -1,6 +1,6 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import type { Label, ModelData } from '#lib/types.js'
+  import type { Label, ModelData } from '#lib/types.ts'
   import {
     cost_annotation,
     format_metric,
@@ -9,9 +9,9 @@
     label_data_path,
     missing_metric_reason,
     training_set_link,
-  } from '#lib/metrics.js'
-  import { ACTIVE_MODELS } from '#lib/models.svelte.js'
-  import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.js'
+  } from '#lib/metrics.ts'
+  import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
+  import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.ts'
   import pkg from '#site/package.json'
   import { strip_html } from 'svelte-widgets/utils'
   import { Icon, Popover } from 'svelte-widgets'

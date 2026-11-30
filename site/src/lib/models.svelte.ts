@@ -1,8 +1,8 @@
 import { default as DATASETS } from '$pkg/datasets.yml'
-import type { ModelData, OrgLogo, ServerOnlyModelKey } from '#lib/types.js'
-import type { ModelMetadata } from '#lib/schema/model.js'
+import type { ModelData, OrgLogo, ServerOnlyModelKey } from '#lib/types.ts'
+import type { ModelMetadata } from '#lib/schema/model.d.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
-import type { CpsConfig } from '#lib/combined-scores.svelte.js'
+import type { CpsConfig } from '#lib/combined-scores.svelte.ts'
 import {
   calculate_cps,
   CPS_CONFIG,
@@ -13,14 +13,14 @@ import {
   CMDS_CONFIG,
   DEFAULT_CMDS_CONFIG,
   update_models_cmds,
-} from './combined-scores.svelte.js'
-import { get_org_logo } from './labels.js'
+} from './combined-scores.svelte.ts'
+import { get_org_logo } from './labels.ts'
 import {
   numbers_from_param,
   numbers_url_entry,
   type UrlParamEntry,
 } from 'svelte-widgets/browser'
-import { bind_url_params, UrlTableFilters } from './url-state.svelte.js'
+import { bind_url_params, UrlTableFilters } from './url-state.svelte.ts'
 
 // client bundles lack the ServerOnlyModelKey fields (see #lib/types.js)
 export const MODEL_METADATA_PATHS = import.meta.glob<

@@ -9,8 +9,8 @@ import {
   CMDS_CONFIG,
   CPS_CONFIG,
   type CdsPillar,
-} from '#lib/combined-scores.svelte.js'
-import { ACTIVE_MODELS, get_pred_file_urls } from '#lib/models.svelte.js'
+} from '#lib/combined-scores.svelte.ts'
+import { ACTIVE_MODELS, get_pred_file_urls } from '#lib/models.svelte.ts'
 import {
   ALL_METRICS,
   DISCOVERY_METRICS,
@@ -19,14 +19,14 @@ import {
   MD_METRICS,
   METADATA_COLS,
   REPRO_COLS,
-} from '#lib/labels.js'
+} from '#lib/labels.ts'
 import type {
   Cost,
   ModelMetadata,
   Reproducibility,
   TargetType,
-} from '#lib/schema/model.js'
-import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.js'
+} from '#lib/schema/model.d.ts'
+import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { escape_html, strip_html } from 'svelte-widgets/utils'
 import { resolve_path } from 'svelte-widgets/json-tree/path'

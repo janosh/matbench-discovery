@@ -3,7 +3,7 @@
   import { goto } from '$app/navigation'
   import { ScatterPlot } from 'matterviz/plot'
   import type { ComponentProps } from 'svelte'
-  import type { GitHubActivityData, Label } from '#lib/types.js'
+  import type { GitHubActivityData, Label } from '#lib/types.ts'
 
   let {
     github_data,

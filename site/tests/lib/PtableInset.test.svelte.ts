@@ -2,7 +2,7 @@ import PtableInset from '#lib/PtableInset.svelte'
 import type { ChemicalElement } from 'matterviz'
 import type { ComponentProps } from 'svelte'
 import { describe, expect, it } from 'vite-plus/test'
-import { doc_query, mount } from '../index.js'
+import { doc_query, mount } from '../index.ts'
 
 const mock_Fe = { symbol: `Fe`, name: `Iron`, number: 26 } as ChemicalElement
 

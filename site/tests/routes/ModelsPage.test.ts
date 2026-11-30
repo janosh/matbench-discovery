@@ -1,11 +1,11 @@
-import { MODELS } from '#lib/models.svelte.js'
-import { ALL_METRICS } from '#lib/labels.js'
-import { sort_models } from '#lib/metrics.js'
+import { MODELS } from '#lib/models.svelte.ts'
+import { ALL_METRICS } from '#lib/labels.ts'
+import { sort_models } from '#lib/metrics.ts'
 import ModelsPage from '#routes/models/+page.svelte'
 import { get_d3_interpolator } from 'matterviz/colors'
 import { tick } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { doc_query, mount, mount_with_url } from '../index.js'
+import { doc_query, mount, mount_with_url } from '../index.ts'
 
 // Outgoing cards become inert while their fade completes.
 const model_cards = () => document.querySelectorAll(`ol.models > li:not([inert])`)

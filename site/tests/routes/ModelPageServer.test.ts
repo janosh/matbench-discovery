@@ -1,5 +1,5 @@
-import type { ModelData, ModelDetails } from '#lib/types.js'
-import { entries, load } from '#routes/models/[slug]/+page.server.js'
+import type { ModelData, ModelDetails } from '#lib/types.ts'
+import { entries, load } from '#routes/models/[slug]/+page.server.ts'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,9 +15,9 @@ const details: ModelDetails = vi.hoisted(() => ({
   environment: { dependencies: [`pkg==1`], python_version: `3.14` },
   trained_by: [{ name: `Trainer` }],
 }))
-vi.mock(`#lib/server/model-details.js`, () => ({ model_details: () => details }))
+vi.mock(`#lib/server/model-details.ts`, () => ({ model_details: () => details }))
 
-vi.mock(`#lib/models.svelte.js`, () => ({ MODELS: [model] }))
+vi.mock(`#lib/models.svelte.ts`, () => ({ MODELS: [model] }))
 
 const load_model = () =>
   load({ params: { slug: model.model_key } } as Parameters<typeof load>[0])

@@ -1,12 +1,12 @@
 import DATASETS from '$pkg/datasets.yml'
-import { MODELS } from '#lib/models.svelte.js'
+import { MODELS } from '#lib/models.svelte.ts'
 import {
   ALL_METRICS,
   DIATOMICS_METRICS,
   MD_METRICS,
   PHONON_METRICS,
-} from '#lib/labels.js'
-import { CMDS_CONFIG } from '#lib/combined-scores.svelte.js'
+} from '#lib/labels.ts'
+import { CMDS_CONFIG } from '#lib/combined-scores.svelte.ts'
 import {
   assemble_row_data,
   cost_annotation,
@@ -17,10 +17,10 @@ import {
   missing_metric_reason,
   repro_cell_html,
   sort_models,
-} from '#lib/metrics.js'
-import type { ModelData } from '#lib/types.js'
+} from '#lib/metrics.ts'
+import type { ModelData } from '#lib/types.ts'
 import { describe, expect, it, onTestFinished } from 'vite-plus/test'
-import { REPRO_CASES } from '../index.js'
+import { REPRO_CASES } from '../index.ts'
 
 // labels own their direction (no fallback list), so a metric added without `better` would
 // silently lose its heatmap orientation and better-hint

@@ -29,7 +29,7 @@
     labeled_vline,
     series_blue,
     series_red,
-  } from '#lib/fig-helpers.js'
+  } from '#lib/fig-helpers.ts'
   import {
     ColorScaleSelect,
     BarPlot,
@@ -39,7 +39,7 @@
   import type { D3InterpolateName } from 'matterviz/colors'
   import { Icon, MultiSelect, Popover } from 'svelte-widgets'
   import { Info } from 'svelte-widgets/icons'
-  import { bind_url_params, url_color_scale } from '#lib/url-state.svelte.js'
+  import { bind_url_params, url_color_scale } from '#lib/url-state.svelte.ts'
   import {
     bool_from_param,
     bool_url_entry,

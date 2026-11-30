@@ -8,18 +8,18 @@
     load_energy_parity_model,
     load_wbm_structure,
     structure_popup_placement,
-  } from '#lib/parity/energy-parity.js'
+  } from '#lib/parity/energy-parity.ts'
   import type {
     EnergyKind,
     EnergyParityBase,
     EnergyParityModel,
     EnergyParityPoint,
     StructurePopupPlacement,
-  } from '#lib/parity/energy-parity.js'
-  import { ParityLoadController } from '#lib/parity/load-controller.svelte.js'
-  import type { LoadStatus } from '#lib/asset-loader.js'
+  } from '#lib/parity/energy-parity.ts'
+  import { ParityLoadController } from '#lib/parity/load-controller.svelte.ts'
+  import type { LoadStatus } from '#lib/asset-loader.ts'
   import { to_error } from 'svelte-widgets/utils'
-  import type { ModelData } from '#lib/types.js'
+  import type { ModelData } from '#lib/types.ts'
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { Spinner } from 'svelte-widgets'
   import type { AnyStructure } from 'matterviz/structure'

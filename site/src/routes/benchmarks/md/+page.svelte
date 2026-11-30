@@ -2,15 +2,15 @@
   import TestSet from '#lib/benchmark/TestSet.svelte'
   import TaskNavigation from '#lib/benchmark/TaskNavigation.svelte'
   import MetricsTable from '#lib/table/MetricsTable.svelte'
-  import type { ModelData } from '#lib/types.js'
-  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.js'
+  import type { ModelData } from '#lib/types.ts'
+  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import {
     MD_METRICS,
     METADATA_COLS,
     scatter_axis_label,
     task_page_visible_cols,
-  } from '#lib/labels.js'
-  import { CMDS_CONFIG, DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.js'
+  } from '#lib/labels.ts'
+  import { CMDS_CONFIG, DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import ScoreWeights from '#lib/ScoreWeights.svelte'
   import MdNote from './md-note.md'

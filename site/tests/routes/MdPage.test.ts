@@ -1,6 +1,6 @@
-import { ACTIVE_MODELS } from '#lib/models.svelte.js'
-import { DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.js'
-import { is_finite_num } from '#lib/metrics.js'
+import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
+import { DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.ts'
+import { is_finite_num } from '#lib/metrics.ts'
 import MdPage from '#routes/benchmarks/md/+page.svelte'
 import { describe, expect, it } from 'vite-plus/test'
 import {
@@ -15,7 +15,7 @@ import {
   mount_with_url,
   patch_model,
   REPRO_CASES,
-} from '../index.js'
+} from '../index.ts'
 
 describe(`MD Task Page`, () => {
   it(`renders page structure with filtered leaderboard and scatter`, () => {

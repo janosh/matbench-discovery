@@ -1,7 +1,7 @@
 <script lang="ts">
   import { HeatmapTable, type Column } from 'matterviz/table'
   import { compact_formula, FormulaText } from 'matterviz/composition'
-  import { spacegroup_html } from '#lib/materials.js'
+  import { spacegroup_html } from '#lib/materials.ts'
   import type { CellSnippetArgs } from 'svelte-widgets/table'
   import type { PageData } from './$types'
 

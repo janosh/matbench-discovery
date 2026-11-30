@@ -1,18 +1,18 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
   import { page } from '$app/state'
-  import { ALL_METRICS, HYPERPARAMS, scatter_options } from '#lib/labels.js'
-  import { is_finite_num } from '#lib/metrics.js'
+  import { ALL_METRICS, HYPERPARAMS, scatter_options } from '#lib/labels.ts'
+  import { is_finite_num } from '#lib/metrics.ts'
   import {
     COMPARE_GROUPS,
     COST_ROWS,
     compare_cells,
     comparison,
-  } from '#lib/model-comparison.svelte.js'
-  import { ACTIVE_MODELS, MODELS } from '#lib/models.svelte.js'
+  } from '#lib/model-comparison.svelte.ts'
+  import { ACTIVE_MODELS, MODELS } from '#lib/models.svelte.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
-  import { rank_color, RANKED_METRICS } from '#lib/rankings.js'
-  import type { ModelData } from '#lib/types.js'
+  import { rank_color, RANKED_METRICS } from '#lib/rankings.ts'
+  import type { ModelData } from '#lib/types.ts'
   import { tick, untrack } from 'svelte'
   import { Dialog, Icon, MultiSelect, Popover } from 'svelte-widgets'
   import { tooltip } from 'svelte-widgets/attachments'

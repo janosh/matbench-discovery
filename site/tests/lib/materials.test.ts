@@ -3,7 +3,7 @@ import {
   kappa_material,
   kappa_material_summaries,
   spacegroup_html,
-} from '#lib/materials.js'
+} from '#lib/materials.ts'
 import { describe, expect, it } from 'vite-plus/test'
 
 describe(`kappa_material`, () => {

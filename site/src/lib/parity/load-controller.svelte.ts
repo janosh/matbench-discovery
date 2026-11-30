@@ -1,4 +1,4 @@
-import type { LoadStatus } from '#lib/asset-loader.js'
+import type { LoadStatus } from '#lib/asset-loader.ts'
 import { to_error } from 'svelte-widgets/utils'
 
 // Shared race cancellation and status handling for asynchronous parity plots.

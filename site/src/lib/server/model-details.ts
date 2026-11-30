@@ -1,7 +1,7 @@
 // Model YAML fields the client bundles omit (ServerOnlyModelKey). Server-only, so SvelteKit
 // rejects any client import and the full YAML (kept by the SSR transform) stays here.
-import type { ModelMetadata } from '#lib/schema/model.js'
-import type { ModelDetails } from '#lib/types.js'
+import type { ModelMetadata } from '#lib/schema/model.d.ts'
+import type { ModelDetails } from '#lib/types.ts'
 
 // whole modules, not `import: 'default'`: the production build compiled that option to
 // the module namespaces (so every `.model_key` read undefined and prerender failed)

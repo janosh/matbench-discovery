@@ -1,6 +1,6 @@
 import { format_datetime } from 'svelte-widgets/table'
 import { format_num } from 'svelte-widgets/format'
-import type { DiscoverySet, Label, OrgLogo, TimedTask } from '#lib/types.js'
+import type { DiscoverySet, Label, OrgLogo, TimedTask } from '#lib/types.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { Meta, Microsoft } from 'svelte-widgets/icons'
 import { strip_html } from 'svelte-widgets/utils'
@@ -11,7 +11,7 @@ import type {
   HyperparamLabels,
   MdMetricsLabels,
   MetadataLabels,
-} from './schema/label.js'
+} from './schema/label.d.ts'
 
 // Default CMDS/CDS weights and the CDS element roster size live here (not in
 // combined-scores, which imports this module) so score descriptions can quote them.

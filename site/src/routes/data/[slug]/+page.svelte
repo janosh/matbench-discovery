@@ -2,7 +2,7 @@
   import { format_num } from 'svelte-widgets/format'
   import DATASETS from '$pkg/datasets.yml'
   import { arr_to_str, format_date } from '#lib'
-  import { format_relative_time, title_case } from '#lib/labels.js'
+  import { format_relative_time, title_case } from '#lib/labels.ts'
   import { Icon } from 'svelte-widgets'
   import {
     Calendar,

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { benchmarks, type BenchmarkTask } from './data.js'
+  import { benchmarks, type BenchmarkTask } from './data.ts'
   import summary from '#routes/data/benchmark-reference-summary.json'
   import hull_dist from '#figs/hist-wbm-hull-dist.json.gz'
   import spacegroups from '#figs/spacegroup-sunbursts.json.gz'

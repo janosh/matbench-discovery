@@ -12,11 +12,11 @@ import {
   structure_bundle_for_shard,
   structure_shard_idx,
   structure_popup_placement,
-} from '#lib/parity/energy-parity.js'
-import type { EnergyParityBase, EnergyParityModel } from '#lib/parity/energy-parity.js'
-import * as energy_parity from '#lib/parity/energy-parity.js'
+} from '#lib/parity/energy-parity.ts'
+import type { EnergyParityBase, EnergyParityModel } from '#lib/parity/energy-parity.ts'
+import * as energy_parity from '#lib/parity/energy-parity.ts'
 import EnergyParityPlot from '#lib/plot/EnergyParityPlot.svelte'
-import { MODELS } from '#lib/models.svelte.js'
+import { MODELS } from '#lib/models.svelte.ts'
 import * as matterviz_plot from 'matterviz/plot'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
@@ -25,7 +25,7 @@ import {
   gzipped_json_response,
   mount,
   stub_json_routes,
-} from '../index.js'
+} from '../index.ts'
 
 const popup_mock = vi.hoisted(() => vi.fn())
 vi.mock(`matterviz/convex-hull`, () => ({ StructurePopup: popup_mock }))

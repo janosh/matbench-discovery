@@ -2,9 +2,9 @@ import spg_sankeys from '#figs/spg-sankeys.jsonl'
 import struct_rmsd_cdf from '#figs/struct-rmsd-cdf.jsonl'
 import sym_ops_diff from '#figs/sym-ops-diff-bar.jsonl'
 import { by_benchmark_added_desc } from '#lib'
-import { ACTIVE_MODELS, make_table_filters, MODELS } from '#lib/models.svelte.js'
-import { GEO_OPT_SYMMETRY_METRICS, HYPERPARAMS } from '#lib/labels.js'
-import type { ModelData } from '#lib/types.js'
+import { ACTIVE_MODELS, make_table_filters, MODELS } from '#lib/models.svelte.ts'
+import { GEO_OPT_SYMMETRY_METRICS, HYPERPARAMS } from '#lib/labels.ts'
+import type { ModelData } from '#lib/types.ts'
 import { tick } from 'svelte'
 import GeoOptPage from '#routes/benchmarks/geo-opt/+page.svelte'
 import { describe, expect, it } from 'vite-plus/test'
@@ -19,7 +19,7 @@ import {
   push_model,
   query_param,
   selected_chips,
-} from '../index.js'
+} from '../index.ts'
 
 // Mirrors the page's geo-opt presence check and default table filters.
 const geo_opt_row_count = (

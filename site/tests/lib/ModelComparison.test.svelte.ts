@@ -1,14 +1,14 @@
 import { afterNavigate, onNavigate, type AfterNavigate } from '$app/navigation'
 import { page } from '$app/state'
 import DATASETS from '$pkg/datasets.yml'
-import { ALL_METRICS } from '#lib/labels.js'
-import { format_duration } from '#lib/metrics.js'
+import { ALL_METRICS } from '#lib/labels.ts'
+import { format_duration } from '#lib/metrics.ts'
 import {
   ACTIVE_MODELS,
   bind_score_weights,
   MODELS,
   score_weight_records,
-} from '#lib/models.svelte.js'
+} from '#lib/models.svelte.ts'
 import {
   bind_comparison_url,
   COMPARE_GROUPS,
@@ -16,11 +16,11 @@ import {
   comparison,
   mark_compared_rows,
   type CompareRow,
-} from '#lib/model-comparison.svelte.js'
-import { bind_url_params } from '#lib/url-state.svelte.js'
+} from '#lib/model-comparison.svelte.ts'
+import { bind_url_params } from '#lib/url-state.svelte.ts'
 import ModelComparison from '#lib/model/ModelComparison.svelte'
 import ModelPage from '#routes/models/[slug]/+page.svelte'
-import type { ModelData } from '#lib/types.js'
+import type { ModelData } from '#lib/types.ts'
 import { flushSync, tick } from 'svelte'
 import {
   afterEach,
@@ -38,7 +38,7 @@ import {
   mount,
   query_param,
   reset_comparison,
-} from '../index.js'
+} from '../index.ts'
 
 // happy-dom never measures the plot, so capture ScatterPlot's props instead of its SVG
 const plot_mocks = vi.hoisted(() => ({ ScatterPlot: vi.fn() }))

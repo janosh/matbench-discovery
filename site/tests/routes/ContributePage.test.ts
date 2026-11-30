@@ -1,6 +1,6 @@
 import Page from '#routes/contribute/+page.svelte'
 import { expect, it } from 'vite-plus/test'
-import { doc_query, mount } from '../index.js'
+import { doc_query, mount } from '../index.ts'
 
 it(`renders install and troubleshooting sections with venv setup and support links`, () => {
   mount(Page, { target: document.body })

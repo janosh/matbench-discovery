@@ -4,10 +4,10 @@ import {
   DEFAULT_CMDS_WEIGHTS,
   MD_METRICS,
   N_SCORED_DIATOMIC_ELEMENTS,
-} from '#lib/labels.js'
-import type { DiatomicsMetrics, MdMetrics } from '#lib/schema/model.js'
+} from '#lib/labels.ts'
+import type { DiatomicsMetrics, MdMetrics } from '#lib/schema/model.d.ts'
 import { untrack } from 'svelte'
-import type { Label, ModelData } from '#lib/types.js'
+import type { Label, ModelData } from '#lib/types.ts'
 
 export const DEFAULT_CPS_CONFIG = {
   F1: { ...ALL_METRICS.F1, weight: 0.5 },

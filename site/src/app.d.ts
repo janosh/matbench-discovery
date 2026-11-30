@@ -34,13 +34,13 @@ declare module '*package.json' {
 }
 
 declare module 'models/*.yml' {
-  import type { ModelMetadata } from '#lib/schema/model.js'
+  import type { ModelMetadata } from '#lib/schema/model.d.ts'
   const data: ModelMetadata
   export default data
 }
 
 declare module '*/datasets.yml' {
-  import type { Dataset } from '#lib/types.js'
+  import type { Dataset } from '#lib/types.ts'
   const data: Record<string, Dataset>
   export default data
 }
@@ -89,7 +89,7 @@ declare module '*modeling-tasks.yml' {
 }
 
 declare module '*mlip-github-activity.json' {
-  import type { GitHubActivityData } from '#lib/types.js'
+  import type { GitHubActivityData } from '#lib/types.ts'
   const data: GitHubActivityData[]
   export default data
 }

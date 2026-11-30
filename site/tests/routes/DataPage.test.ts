@@ -3,7 +3,7 @@ import DataRoute from '#routes/data/+page.svelte'
 import WbmDetails from '#routes/data/[slug]/WbmDetails.svelte'
 import data_files from '$pkg/data-files.yml'
 import TestSet from '#lib/benchmark/TestSet.svelte'
-import { benchmarks } from '#lib/benchmark/data.js'
+import { benchmarks } from '#lib/benchmark/data.ts'
 import { goto } from '$app/navigation'
 import { element_data } from 'matterviz/element'
 import { tick } from 'svelte'
@@ -14,7 +14,7 @@ import {
   mount,
   mount_with_url,
   query_param,
-} from '../index.js'
+} from '../index.ts'
 
 it.each([
   [``, `/benchmarks`],

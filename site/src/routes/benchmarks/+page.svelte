@@ -1,6 +1,6 @@
 <script lang="ts">
   import MODELING_TASKS from '$pkg/modeling-tasks.yml'
-  import { benchmarks } from '#lib/benchmark/data.js'
+  import { benchmarks } from '#lib/benchmark/data.ts'
   import ElementHeatmap from '#lib/benchmark/ElementHeatmap.svelte'
   import { Icon } from 'svelte-widgets'
   import DataFilesDirectDownload from '../data/data-files-direct-download.md'

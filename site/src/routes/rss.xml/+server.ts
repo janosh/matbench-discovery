@@ -1,8 +1,8 @@
 import { format_num } from 'svelte-widgets/format'
 import { by_benchmark_added_desc } from '#lib'
-import { MODELS } from '#lib/models.svelte.js'
-import { format_train_set, model_role_from_targets } from '#lib/metrics.js'
-import type { ModelData } from '#lib/types.js'
+import { MODELS } from '#lib/models.svelte.ts'
+import { format_train_set, model_role_from_targets } from '#lib/metrics.ts'
+import type { ModelData } from '#lib/types.ts'
 import pkg from '#site/package.json'
 import { escape_html, strip_html } from 'svelte-widgets/utils'
 

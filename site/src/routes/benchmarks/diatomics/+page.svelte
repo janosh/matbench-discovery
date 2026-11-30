@@ -7,19 +7,19 @@
     ACTIVE_MODELS,
     has_diatomics_curves,
     task_page_filters,
-  } from '#lib/models.svelte.js'
+  } from '#lib/models.svelte.ts'
   import { ButtonGroup, Spinner } from 'svelte-widgets'
-  import { CDS_CONFIG, DEFAULT_CDS_CONFIG } from '#lib/combined-scores.svelte.js'
+  import { CDS_CONFIG, DEFAULT_CDS_CONFIG } from '#lib/combined-scores.svelte.ts'
   import {
     DIATOMICS_METRICS,
     METADATA_COLS,
     scatter_axis_label,
     task_page_visible_cols,
-  } from '#lib/labels.js'
+  } from '#lib/labels.ts'
   import DiatomicCurve from '#lib/plot/DiatomicCurve.svelte'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import ScoreWeights from '#lib/ScoreWeights.svelte'
-  import { UrlModelSelection } from '#lib/model-selection.svelte.js'
+  import { UrlModelSelection } from '#lib/model-selection.svelte.ts'
   import DiatomicsNote from './diatomics-note.md'
   import { element_data } from 'matterviz/element'
   import { SvelteSet } from 'svelte/reactivity'
@@ -32,7 +32,7 @@
     make_plot_observer,
     MODEL_COLORS,
     tint_element_groups,
-  } from './diatomics.svelte.js'
+  } from './diatomics.svelte.ts'
 
   let { data }: { data: PageData } = $props()
   // resolve keys from the live MODELS so CDS re-weighting re-ranks the defaults

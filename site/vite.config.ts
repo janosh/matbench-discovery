@@ -147,7 +147,7 @@ const json_payload_plugin = (): Plugin => ({
         } else models.push(entry)
       }
       const json = JSON.stringify({ ...base, models })
-      const code = `import { attach_style } from '#lib/fig-helpers.js';
+      const code = `import { attach_style } from '#lib/fig-helpers.ts';
 export default /* @__PURE__ */ attach_style(JSON.parse(${JSON.stringify(json)}))`
       return { code, map: null }
     }

@@ -1,5 +1,5 @@
 import kappa_analysis from '#figs/kappa-103-analysis.jsonl'
-import { kappa_material } from '#lib/materials.js'
+import { kappa_material } from '#lib/materials.ts'
 import { error } from '@sveltejs/kit'
 import type { EntryGenerator, PageServerLoad } from './$types'
 

@@ -1,8 +1,8 @@
 import { goto } from '$app/navigation'
-import type { GitHubActivityData } from '#lib/types.js'
+import type { GitHubActivityData } from '#lib/types.ts'
 import GitHubActivityScatter from '#lib/plot/GitHubActivityScatter.svelte'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { get_scatter_plot_props, mount } from '../index.js'
+import { get_scatter_plot_props, mount } from '../index.ts'
 
 // Svelte components and snippets both render as (anchor, ...prop getters), so the mock
 // can render the tooltip snippet for one hovered point when a test sets tooltip_point.

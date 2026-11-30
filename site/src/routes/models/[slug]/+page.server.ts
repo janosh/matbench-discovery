@@ -1,6 +1,6 @@
-import { MODELS } from '#lib/models.svelte.js'
-import { model_details } from '#lib/server/model-details.js'
-import { read_md_per_system } from '#lib/server/predictions.js'
+import { MODELS } from '#lib/models.svelte.ts'
+import { model_details } from '#lib/server/model-details.ts'
+import { read_md_per_system } from '#lib/server/predictions.ts'
 import { error } from '@sveltejs/kit'
 import type { EntryGenerator, PageServerLoad } from './$types'
 

@@ -1,4 +1,4 @@
-import { diatomic_models, reference_names } from '#lib/server/diatomics.js'
+import { diatomic_models, reference_names } from '#lib/server/diatomics.ts'
 import type { PageServerLoad } from './$types'
 
 // Model keys only: the page resolves them from MODELS so it sorts by live (re-weighted)

@@ -1,18 +1,18 @@
 import data_files from '$pkg/data-files.yml'
 import DATASETS from '$pkg/datasets.yml'
 import { arr_to_str, format_date } from '#lib'
-import { MODELS } from '#lib/models.svelte.js'
-import { model_details } from '#lib/server/model-details.js'
-import { scatter_options_by_key } from '#lib/labels.js'
+import { MODELS } from '#lib/models.svelte.ts'
+import { model_details } from '#lib/server/model-details.ts'
+import { scatter_options_by_key } from '#lib/labels.ts'
 import {
   render_data_markdown,
   slim_client_model_data,
-} from '../../scripts/markdown-data.js'
-import { sync_url_params } from '#lib/url-state.svelte.js'
+} from '../../scripts/markdown-data.ts'
+import { sync_url_params } from '#lib/url-state.svelte.ts'
 import { goto } from '$app/navigation'
 import { string_from_param } from 'svelte-widgets/browser'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { query_param } from '../index.js'
+import { query_param } from '../index.ts'
 
 describe(`#lib data includes rendered YAML Markdown`, () => {
   it(`DATASETS entries expose computed slug and description_html`, () => {

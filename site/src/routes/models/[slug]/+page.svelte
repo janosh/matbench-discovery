@@ -2,10 +2,10 @@
   import { JsonTree } from 'svelte-widgets/json-tree'
   import { format_num } from 'svelte-widgets/format'
   import Logo from '#lib/Logo.svelte'
-  import type { Author } from '#lib/types.js'
-  import { comparison } from '#lib/model-comparison.svelte.js'
+  import type { Author } from '#lib/types.ts'
+  import { comparison } from '#lib/model-comparison.svelte.ts'
   import DATASETS from '$pkg/datasets.yml'
-  import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.js'
+  import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.ts'
   import PtableInset from '#lib/PtableInset.svelte'
   import {
     cost_annotation,
@@ -17,12 +17,12 @@
     model_role_from_targets,
     openness_tooltips,
     targets_tooltips,
-  } from '#lib/metrics.js'
-  import { has_energy_parity_model } from '#lib/parity/energy-parity.js'
-  import { has_kappa_parity_model } from '#lib/parity/kappa-parity.js'
+  } from '#lib/metrics.ts'
+  import { has_energy_parity_model } from '#lib/parity/energy-parity.ts'
+  import { has_kappa_parity_model } from '#lib/parity/kappa-parity.ts'
   import EnergyParityPlot from '#lib/plot/EnergyParityPlot.svelte'
   import KappaParityPlot from '#lib/plot/KappaParityPlot.svelte'
-  import { ACTIVE_MODELS, get_pred_file_urls, MODELS } from '#lib/models.svelte.js'
+  import { ACTIVE_MODELS, get_pred_file_urls, MODELS } from '#lib/models.svelte.ts'
   import { error } from '@sveltejs/kit'
   import pkg from '#site/package.json'
   import type { ChemicalElement } from 'matterviz'
@@ -48,7 +48,7 @@
     Scale,
     Versions,
   } from 'svelte-widgets/icons'
-  import { format_relative_time, get_org_logo, MD_METRICS } from '#lib/labels.js'
+  import { format_relative_time, get_org_logo, MD_METRICS } from '#lib/labels.ts'
   import { humanize } from 'matterviz/labels'
   import { HeatmapTable } from 'matterviz/table'
   import { ColorBar } from 'matterviz/plot'
@@ -56,11 +56,11 @@
   import type { D3InterpolateName } from 'matterviz/colors'
   import { tooltip } from 'svelte-widgets/attachments'
   import { SvelteSet } from 'svelte/reactivity'
-  import { bind_url_params } from '#lib/url-state.svelte.js'
+  import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
-  import type { LoadStatus } from '#lib/asset-loader.js'
-  import { parse_dependency_spec } from '#lib/environment.js'
-  import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.js'
+  import type { LoadStatus } from '#lib/asset-loader.ts'
+  import { parse_dependency_spec } from '#lib/environment.ts'
+  import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.ts'
   import type { PageData } from './$types'
 
   type ModelInfoItem = readonly [label: string, value: string, notation?: string]

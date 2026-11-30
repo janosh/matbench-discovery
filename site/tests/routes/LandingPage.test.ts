@@ -1,4 +1,4 @@
-import { comparison } from '#lib/model-comparison.svelte.js'
+import { comparison } from '#lib/model-comparison.svelte.ts'
 import Page from '#routes/+page.svelte'
 import { flushSync, tick } from 'svelte'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -17,7 +17,7 @@ import {
   query_param,
   sorted_header,
   selected_only_toggle,
-} from '../index.js'
+} from '../index.ts'
 
 const header_text = () =>
   [...document.querySelectorAll(`thead th`)]

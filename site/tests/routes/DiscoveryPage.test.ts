@@ -1,5 +1,5 @@
-import { discovery_set_toggle_options } from '#lib/labels.js'
-import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.js'
+import { discovery_set_toggle_options } from '#lib/labels.ts'
+import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
 import DiscoveryPage from '#routes/benchmarks/discovery/+page.svelte'
 import type { ScatterPlot } from 'matterviz/plot'
 import { tick, type ComponentProps } from 'svelte'
@@ -18,7 +18,7 @@ import {
   push_model,
   query_param,
   sorted_header,
-} from '../index.js'
+} from '../index.ts'
 
 const plot_mocks = vi.hoisted(() => ({ ScatterPlot: vi.fn() }))
 

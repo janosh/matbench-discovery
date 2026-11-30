@@ -6,7 +6,7 @@ import {
   get_scatter_plot_props,
   mount_with_url,
   query_param,
-} from '../index.js'
+} from '../index.ts'
 
 const plot_mocks = vi.hoisted(() => ({
   ScatterPlot: vi.fn(),

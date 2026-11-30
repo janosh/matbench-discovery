@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Author, OrgLogo } from '#lib/types.js'
-  import { get_org_logo } from '#lib/labels.js'
+  import type { Author, OrgLogo } from '#lib/types.ts'
+  import { get_org_logo } from '#lib/labels.ts'
   import { Popover } from 'svelte-widgets'
   import Logo from '../Logo.svelte'
 

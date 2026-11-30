@@ -1,7 +1,7 @@
 import DATASETS from '$pkg/datasets.yml'
-import { CPS_CONFIG, DEFAULT_CPS_CONFIG } from '#lib/combined-scores.svelte.js'
-import { attach_style, order_models } from '#lib/fig-helpers.js'
-import { ALL_METRICS } from '#lib/labels.js'
+import { CPS_CONFIG, DEFAULT_CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
+import { attach_style, order_models } from '#lib/fig-helpers.ts'
+import { ALL_METRICS } from '#lib/labels.ts'
 import {
   ALL_TRAINING_SETS,
   calculate_training_sizes,
@@ -10,9 +10,9 @@ import {
   MODEL_METADATA_PATHS,
   MODELS,
   update_models_cps,
-} from '#lib/models.svelte.js'
-import type { ModelData } from '#lib/types.js'
-import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.js'
+} from '#lib/models.svelte.ts'
+import type { ModelData } from '#lib/types.ts'
+import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.ts'
 import { parse_yaml } from 'svelte-widgets/yaml'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'

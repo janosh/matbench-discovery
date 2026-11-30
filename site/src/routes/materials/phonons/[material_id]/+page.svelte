@@ -1,19 +1,19 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
   import { goto } from '$app/navigation'
-  import { spacegroup_html, type KappaMaterialModelRow } from '#lib/materials.js'
+  import { spacegroup_html, type KappaMaterialModelRow } from '#lib/materials.ts'
   import {
     as_phonon_dos,
     has_kappa_parity_model,
     load_kappa_parity_base,
     load_kappa_parity_model,
-  } from '#lib/parity/kappa-parity.js'
+  } from '#lib/parity/kappa-parity.ts'
   import {
     build_phonon_mode_data,
     has_kappa_modes,
     load_kappa_modes,
-  } from '#lib/parity/kappa-modes.js'
-  import { labeled_vline } from '#lib/fig-helpers.js'
+  } from '#lib/parity/kappa-modes.ts'
+  import { labeled_vline } from '#lib/fig-helpers.ts'
   import ModelSelect from '#lib/ModelSelect.svelte'
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { ScatterPlot, type DataSeries } from 'matterviz/plot'
