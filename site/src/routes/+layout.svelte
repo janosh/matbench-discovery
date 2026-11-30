@@ -7,17 +7,15 @@
   import { bind_score_weights, MODELS } from '#lib/models.svelte.js'
   import { bind_comparison_url, comparison } from '#lib/model-comparison.svelte.js'
   import { to_error } from 'svelte-widgets/utils'
-  import {
-    CopyButton,
-    Footer,
-    GitHubCorner,
-    Icon,
-    Nav,
-    PageSearch,
-    ThemeScript,
-    ThemeToggle,
-    Toc,
-  } from 'svelte-widgets'
+  import CopyButton from 'svelte-widgets/CopyButton.svelte'
+  import Footer from 'svelte-widgets/Footer.svelte'
+  import GitHubCorner from 'svelte-widgets/GitHubCorner.svelte'
+  import Icon from 'svelte-widgets/Icon.svelte'
+  import Nav from 'svelte-widgets/Nav.svelte'
+  import PageSearch from 'svelte-widgets/PageSearch.svelte'
+  import ThemeScript from 'svelte-widgets/ThemeScript.svelte'
+  import ThemeToggle from 'svelte-widgets/ThemeToggle.svelte'
+  import Toc from 'svelte-widgets/Toc.svelte'
   import type { CmdAction, FooterLink } from 'svelte-widgets'
   import { Changelog, Email, GitHub, RSS, Search } from 'svelte-widgets/icons'
   import MODELING_TASKS from '$pkg/modeling-tasks.yml'
