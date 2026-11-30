@@ -36,7 +36,8 @@ it.each(
     ),
   ),
 )(`%s description adds information beyond its label`, (label, description) => {
-  const norm = (text: string) => text.toLowerCase().replace(/^(number|name) of (the )?/, ``)
+  const norm = (text: string) =>
+    text.toLowerCase().replace(/^(?:number|name) of (?:the )?/, ``)
   expect(norm(description)).not.toBe(norm(label))
 })
 
