@@ -64,6 +64,25 @@ describe(`Landing Page`, () => {
     await tick()
   }
 
+  it(`collapses the leaderboard to its top 25 rows until expanded`, async () => {
+    const section = doc_query(`#metrics-table section.full-bleed`)
+    const expand = doc_query<HTMLButtonElement>(`button.expand-table`)
+    // every row stays rendered so sorting, filters and heatmap colors see all models
+    expect(section.querySelectorAll(`tbody > tr`).length).toBeGreaterThan(25)
+    expect(section.classList.contains(`collapsed`)).toBe(true)
+    expect([expand.textContent?.trim(), expand.getAttribute(`aria-expanded`)]).toEqual([
+      `Show all models`,
+      `false`,
+    ])
+    expand.click()
+    await tick()
+    expect(section.classList.contains(`collapsed`)).toBe(false)
+    expect([expand.textContent?.trim(), expand.getAttribute(`aria-expanded`)]).toEqual([
+      `Show top 25`,
+      `true`,
+    ])
+  })
+
   it(`keeps the table, plots, score weights and About visible with hover help beside RSS`, async () => {
     // URL params are the only restored state (a Kit snapshot would override them)
     expect(page_component).not.toHaveProperty(`snapshot`)

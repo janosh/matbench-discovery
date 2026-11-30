@@ -19,8 +19,10 @@
   import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
   import type { DiscoverySet, Label, ModelData } from '#lib/types.ts'
-  import { ButtonGroup } from 'svelte-widgets'
+  import { ButtonGroup, Icon } from 'svelte-widgets'
+  import { ChevronCollapse, ChevronExpand } from 'svelte-widgets/icons'
   import { slide } from 'svelte/transition'
+  import { tick } from 'svelte'
 
   // landing hid TPR; keep its Recall replacement supplementary too
   const supplementary_hidden = new Set(
@@ -74,6 +76,51 @@
     new Set([...headline_metric_keys, ...col_presets[col_preset].map((col) => col.key)]),
   )
   let discovery_set: DiscoverySet = $state(`unique_prototypes`)
+  // rows beyond this stay hidden (in CSS, so sorting, filters and heatmap colors still
+  // see every model) until the user expands the table. Keep in sync with nth-child(26) below.
+  const n_collapsed_rows = 25
+  let table_expanded = $state(false)
+  let table_section = $state<HTMLElement>()
+  let table_animating = false
+  // display: none rows can't transition, so animate the section's height instead: expanding
+  // reveals the rows and grows from the collapsed height, collapsing shrinks while the rows
+  // are still shown and hides them once the animation ends
+  const toggle_table = async () => {
+    const section = table_section
+    const reduced_motion = matchMedia(`(prefers-reduced-motion: reduce)`).matches
+    if (!section || reduced_motion) {
+      table_expanded = !table_expanded
+      return
+    }
+    if (table_animating) return
+    table_animating = true
+    const from = section.offsetHeight
+    let to = from
+    if (table_expanded) {
+      // row bottoms, not summed row heights, which double-count collapsed borders
+      const rows = section.querySelectorAll(`table.data-table > tbody > tr`)
+      const bottom = (idx: number) => rows[idx].getBoundingClientRect().bottom
+      to -= bottom(rows.length - 1) - bottom(n_collapsed_rows - 1)
+    } else {
+      table_expanded = true
+      await tick()
+      to = section.offsetHeight
+    }
+    const animation = section.animate(
+      [
+        { height: `${from}px`, overflowY: `clip` },
+        { height: `${to}px`, overflowY: `clip` },
+      ],
+      { duration: 400, easing: `cubic-bezier(0.2, 0, 0, 1)`, fill: `forwards` },
+    )
+    await animation.finished
+    if (to < from) {
+      table_expanded = false
+      await tick()
+    }
+    animation.cancel()
+    table_animating = false
+  }
   // MetricsTable reads and writes the sort's URL param; a preset change re-sorts only while the
   // table still shows the previous preset's default, so a column the user picked sticks
   let sort = $state<TableSort[]>([default_sort_for(default_col_preset)])
@@ -153,7 +200,7 @@
     </p>
   {/if}
 
-  <section class="full-bleed">
+  <section class="full-bleed" class:collapsed={!table_expanded} bind:this={table_section}>
     <MetricsTable
       col_filter={(col) =>
         metadata_keys.has(col.key)
@@ -167,6 +214,15 @@
       {filters}
     />
   </section>
+  <button
+    type="button"
+    class="expand-table"
+    aria-expanded={table_expanded}
+    onclick={toggle_table}
+  >
+    <Icon icon={table_expanded ? ChevronCollapse : ChevronExpand} />
+    {table_expanded ? `Show top ${n_collapsed_rows}` : `Show all models`}
+  </button>
 
   <figcaption>
     <section id="score-weights" aria-label="Adjust score weights">
@@ -253,6 +309,25 @@
   }
   figcaption {
     font-size: 0.9em;
+  }
+  section.collapsed :global(table.data-table > tbody > tr:nth-child(n + 26)) {
+    display: none;
+  }
+  /* nothing to expand when filters leave at most n_collapsed_rows models */
+  section:not(:has(table.data-table > tbody > tr:nth-child(26))) + .expand-table {
+    display: none;
+  }
+  .expand-table {
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    gap: 4pt;
+    font-size: 0.85em;
+    background: none;
+    color: var(--text-color-muted);
+    &:hover {
+      color: var(--text-color);
+    }
   }
   .plot-section {
     margin-block-start: 2.5em;
