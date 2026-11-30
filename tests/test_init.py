@@ -2,6 +2,7 @@
 
 import math
 import os
+import re
 import warnings
 from pathlib import Path
 
@@ -33,7 +34,9 @@ from matbench_discovery import (
 def test_repo_relative_path(file_path: str, expected: str | None) -> None:
     """In-repo inputs give POSIX repo-relative paths; paths escaping the root raise."""
     if expected is None:
-        with pytest.raises(ValueError, match=f"must be inside {ROOT!r}"):
+        # escaped: Windows roots hold backslashes, which are regex escapes
+        expected_msg = f"must be inside {os.path.abspath(ROOT)!r}"
+        with pytest.raises(ValueError, match=re.escape(expected_msg)):
             repo_relative_path(file_path)
     else:
         assert repo_relative_path(file_path) == expected
