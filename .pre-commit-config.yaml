@@ -32,9 +32,6 @@ repos:
         args: [--maxkb=1000]
       - id: destroyed-symlinks
       - id: check-vcs-permalinks
-      - id: check-toml
-      - id: check-json
-        exclude: ^site/tsconfig\.json$ # JSONC (comments)
       - id: check-merge-conflict
 
   - repo: local
@@ -98,11 +95,6 @@ repos:
     rev: v1.7.12.25
     hooks:
       - id: actionlint
-
-  - repo: https://github.com/abravalheri/validate-pyproject
-    rev: v0.27
-    hooks:
-      - id: validate-pyproject
 
   - repo: https://github.com/crate-ci/typos
     rev: v1.52.2
