@@ -3,8 +3,9 @@
 import hashlib
 import itertools
 import os
-from collections.abc import Iterator
 from enum import auto
+from functools import reduce
+from operator import getitem
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -13,6 +14,7 @@ import pytest
 import requests
 
 from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, file_digest
+from matbench_discovery.data import iter_file_refs
 from matbench_discovery.enums import (
     ArchitectureType,
     DataFiles,
@@ -288,7 +290,7 @@ def test_data_files_enum_urls(
 @pytest.fixture(scope="session")
 def figshare_data_file_md5s(url_session: requests.Session) -> dict[str, str]:
     """Map Figshare file id -> computed_md5 for the repo's data-files article."""
-    article_id = figshare.ARTICLE_IDS["data_files"]
+    article_id = figshare.DATA_FILES_ARTICLE_ID
     response = url_session.get(
         f"https://api.figshare.com/v2/articles/{article_id}/files?page_size=500",
         timeout=TIMEOUT,
@@ -429,26 +431,13 @@ def checked_models() -> list[Model]:
     return [m for m in Model if m.metadata["lifecycle"] in ("active", "pending")]
 
 
-def hosted_file_refs(value: object, key_path: str = "") -> Iterator[tuple[str, dict]]:
-    """Dotted key paths and FileRefs with a Figshare download URL under ``value``."""
-    if isinstance(value, list):
-        for idx, item in enumerate(value):
-            yield from hosted_file_refs(item, f"{key_path}.{idx}")
-    elif isinstance(value, dict):
-        if f"{figshare.DOWNLOAD_URL_PREFIX}/" in str(value.get("url")):
-            yield key_path, value
-        for key, nested in value.items():
-            yield from hosted_file_refs(
-                nested, f"{key_path}.{key}" if key_path else key
-            )
-
-
 @pytest.mark.network
 def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
-    """Every FileRef's declared size and md5 equals what Figshare hosts under its URL,
-    for active models and pending submissions, from the public file listings of the
-    model-prediction articles, continuations included (no downloads). Files outside
-    those articles can't be listed and are not checked.
+    """Every file an active model references is in the project's own Figshare
+    articles (ingest --archive copies it there), never only on a submitter's account
+    or another host. Every FileRef found there (pending submissions too) declares the
+    size and md5 Figshare hosts. Checked from the public article file listings,
+    continuations included (no downloads).
     """
     hosted: dict[str, dict] = {}
     for article_id in itertools.chain(*figshare.MODEL_PRED_ARTICLE_IDS.values()):
@@ -458,26 +447,37 @@ def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
                 params={"page_size": 1000, "page": page},
                 timeout=TIMEOUT,
             )
+            if response.status_code == 404 and page == 1:
+                break  # a continuation article not published yet
             response.raise_for_status()
             files = response.json()
             hosted |= {str(file["id"]): file for file in files}
             if len(files) < 1000:
                 break
-    problems, n_checked = [], 0
+    problems, outside, n_checked = [], [], 0
     for model in checked_models():
-        for key_path, ref in hosted_file_refs(model.metrics):
-            file_id = ref["url"].rsplit("/", maxsplit=1)[-1]
+        for key_path, name in iter_file_refs(model.metrics):
+            ref = reduce(getitem, key_path, model.metrics)
+            url = ref.get("url") or ""
+            file_id = url.removeprefix(f"{figshare.DOWNLOAD_URL_PREFIX}/")
             if (file := hosted.get(file_id)) is None:
+                if model.is_active:  # a ref without a URL is shared nowhere
+                    outside.append(f"{model.key}: {name} -> {url or None}")
                 continue
             n_checked += 1
             declared = (ref.get("size"), ref.get("md5"))
             if declared != (file["size"], file["computed_md5"]):
+                dotted = ".".join(map(str, key_path))
                 problems.append(
-                    f"{model.name}.{key_path}: declared (size, md5) {declared}, "
+                    f"{model.name}.{dotted}: declared (size, md5) {declared}, "
                     f"Figshare file {file_id} has "
                     f"({file['size']}, {file['computed_md5']})"
                 )
     assert n_checked > 0, "no FileRef URL found in the model-prediction articles"
+    assert not outside, (
+        f"{len(outside)} files not in the project Figshare articles; archive them "
+        "with `scripts/ingest_model.py <model> --archive-only`:\n" + "\n".join(outside)
+    )
     assert not problems, f"{len(problems)}/{n_checked} FileRefs differ:\n" + "\n".join(
         problems
     )

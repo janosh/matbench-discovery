@@ -1,7 +1,6 @@
 """Unit tests for Figshare API helper functions."""
 
 import hashlib
-import itertools
 from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
@@ -68,6 +67,7 @@ def test_upload_preserves_unicode_yaml(
     )
     monkeypatch.setattr(uploader, "round_trip_yaml", YAML())
     monkeypatch.setattr(figshare, "article_exists", lambda _article_id: True)
+    monkeypatch.setattr(figshare, "get_article", lambda _id: {"version": 1})
     monkeypatch.setattr(figshare, "get_existing_files", lambda _id, **_kw: {})
     monkeypatch.setattr(figshare, "list_article_files", lambda _id, **_kw: [])
     monkeypatch.setattr(figshare, "make_request", MagicMock(side_effect=AssertionError))
@@ -173,7 +173,7 @@ def test_make_request_retries_transient_errors(
 )
 def test_article_exists(status_code: int, expected: bool | None) -> None:
     """404 means missing, other HTTP errors raise with the article URL."""
-    mock_response = MagicMock(content=b'{"id": 12345}')
+    mock_response = MagicMock(content=b'{"id": 12345, "version": 7}')
     if status_code != 200:
         mock_response.raise_for_status.side_effect = requests.HTTPError(
             response=MagicMock(status_code=status_code)
@@ -182,6 +182,8 @@ def test_article_exists(status_code: int, expected: bool | None) -> None:
     with patch("requests.request", return_value=mock_response):
         if expected is not None:
             assert figshare.article_exists(12345) == expected
+            article = {"id": 12345, "version": 7} if expected else None
+            assert figshare.get_article(12345) == article
             return
         err_msg = "article_url='https://api.figshare.com/v2/account/articles/12345'"
         with pytest.raises(requests.HTTPError, match=err_msg):
@@ -538,48 +540,3 @@ def test_similar_files_keep_artifact_roles_and_directories(suffix_idx: int) -> N
     assert figshare.find_similar_files(
         f"{directory}/2026-09-06-{suffix}", candidates
     ) == [(f"{directory}/2026-09-05-{suffix}", suffix_idx)]
-
-
-@pytest.mark.network
-def test_active_model_files_are_archived_in_project_articles(
-    url_session: requests.Session,
-) -> None:
-    """Every file an active model's YAML references is a file in the project's own
-    Figshare articles (ingest --archive copies it there), never only on a
-    submitter's account or another host.
-    """
-    import re
-    from functools import reduce
-    from operator import getitem
-
-    from matbench_discovery.data import iter_file_refs
-
-    project_file_ids: set[int] = set()
-    for article_id in itertools.chain(*figshare.MODEL_PRED_ARTICLE_IDS.values()):
-        for page in range(1, 100):
-            url = f"https://api.figshare.com/v2/articles/{article_id}/files"
-            try:
-                response = url_session.get(
-                    url, params={"page_size": 1000, "page": page}, timeout=60
-                )
-            except requests.RequestException as exc:  # offline local dev -> skip
-                pytest.skip(f"Figshare API unreachable: {exc}")
-            assert response.ok, f"Figshare API error {response.status_code} for {url}"
-            files = response.json()
-            project_file_ids |= {file["id"] for file in files}
-            if len(files) < 1000:
-                break
-    outside: list[str] = []
-    for model in Model.active():
-        for key_path, name in iter_file_refs(model.metrics):
-            url = reduce(getitem, key_path, model.metrics).get("url")
-            match = re.fullmatch(
-                r"https://(?:ndownloader\.)?figshare\.com/files/(\d+)", url or ""
-            )
-            # a ref without a URL is shared nowhere, worse than a submitter's copy
-            if match is None or int(match[1]) not in project_file_ids:
-                outside.append(f"{model.key}: {name} -> {url}")
-    assert not outside, (
-        f"{len(outside)} files not in the project Figshare articles; archive them "
-        f"with `scripts/ingest_model.py <model> --archive-only`:\n" + "\n".join(outside)
-    )

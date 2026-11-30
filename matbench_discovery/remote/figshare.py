@@ -22,14 +22,16 @@ ARTICLE_URL_PREFIX: Final = "https://figshare.com/articles/dataset"
 DOWNLOAD_URL_PREFIX: Final = "https://figshare.com/files"
 # Figshare article of the benchmark data files. The upload script creates one when
 # the ID is None and prints its ID: paste it in here.
-ARTICLE_IDS: Final[dict[str, int | None]] = {"data_files": 22715158}
-# Model prediction articles per modeling task, oldest first. Figshare caps how many
-# versions an article can publish, so once one is full, archiving continues in a new
-# article appended here; new uploads go to the last one and earlier ones stay listed
-# so their files are still recognized. An empty tuple makes the upload script create
-# the task's first article and print its ID.
+DATA_FILES_ARTICLE_ID: Final[int | None] = 22715158
+# Figshare caps how many versions an article can publish
+MAX_ARTICLE_VERSIONS: Final = 50
+# Model prediction articles per modeling task, oldest first. Once one has
+# MAX_ARTICLE_VERSIONS, archiving continues in a new article (same metadata, title
+# suffixed "(part N)") appended here; new uploads go to the last one and earlier ones
+# stay listed so their files are still recognized. An empty tuple makes the upload
+# script create the task's first article and print its ID.
 MODEL_PRED_ARTICLE_IDS: Final[dict[str, tuple[int, ...]]] = {
-    "discovery": (28187990,),
+    "discovery": (28187990, 35155666),
     "geo_opt": (28642406, 35154364),
     "phonons": (28347251, 35154367),
     "diatomics": (28437344,),
@@ -220,14 +222,9 @@ def verify_upload(
     )
 
 
-def article_exists(article_id: int | str) -> bool:
-    """Check if a Figshare article exists and is accessible.
-
-    Args:
-        article_id (int | str): The ID or URL of the article to check.
-
-    Returns:
-        bool: True if the article exists and is accessible, False otherwise.
+def get_article(article_id: int | str) -> dict[str, Any] | None:
+    """Metadata (incl. ``version``, the number of published versions) of a Figshare
+    article on the account, drafts included, by ID or API URL; None if not found.
     """
     article_url = (
         f"{BASE_URL}/account/articles/{article_id}"
@@ -235,14 +232,17 @@ def article_exists(article_id: int | str) -> bool:
         else article_id
     )
     try:
-        make_request("GET", article_url)
+        return make_request("GET", article_url)
     except requests.HTTPError as exc:
         if exc.response is not None and exc.response.status_code == 404:
-            return False
+            return None
         exc.add_note(f"{article_url=}")
         raise
-    else:
-        return True
+
+
+def article_exists(article_id: int | str) -> bool:
+    """Whether a Figshare article (ID or API URL) exists and is accessible."""
+    return get_article(article_id) is not None
 
 
 def list_article_files(

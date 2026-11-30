@@ -53,19 +53,34 @@ def fake_analysis(material_ids: list[str]) -> pd.DataFrame:
     )
 
 
+PUBLISHED_ANALYSIS = {
+    "name": f"model/{ANALYSIS_CSV}",
+    "url": "https://figshare.com/files/1",
+    "size": 1,
+    "md5": "0" * 32,  # a download or verification would fail on this
+}
+
+
 @pytest.mark.parametrize(
-    ("debug_mode", "cached", "geo_opt_metrics"),
+    ("debug_mode", "cached", "geo_opt_metrics", "geo_opt_rewritten"),
     [
-        (0, True, {}),
+        (0, True, {}, False),
         # a null symprec entry in the model YAML reads as no published analysis
-        (0, True, {"symprec=1e-2": None}),
+        (0, True, {"symprec=1e-2": None}, False),
         (
             0,
             False,
             {"symprec=1e-2": {"analysis_file": {"name": f"model/{STALE_CSV}"}}},
+            False,
         ),
-        (3, False, {}),
-        (3, True, {}),
+        (3, False, {}, False),
+        (3, True, {}, False),
+        # geo-opt file rewritten after the CSV (e.g. a discovery merge): recompute
+        (0, True, {}, True),
+        (3, True, {}, True),
+        # published analysis but the geo-opt ref lost its md5 (rewritten): recompute
+        # without downloading or verifying the old analysis
+        (0, True, {"symprec=1e-2": {"analysis_file": PUBLISHED_ANALYSIS}}, False),
     ],
     ids=[
         "cached-full",
@@ -73,16 +88,22 @@ def fake_analysis(material_ids: list[str]) -> pd.DataFrame:
         "stale-moyo-version",
         "debug-fresh",
         "debug-cached",
+        "cached-full-geo-opt-rewritten",
+        "debug-cached-geo-opt-rewritten",
+        "published-analysis-geo-opt-rewritten",
     ],
 )
 def test_analyze_model_symprec_metrics_and_debug_paths(
     debug_mode: int,
     cached: bool,
     geo_opt_metrics: dict[str, object],
+    geo_opt_rewritten: bool,
     analyze_geo_opt: ModuleType,
     tmp_path: Path,
 ) -> None:
-    """Cached CSVs skip the relaxed-structure file; debug runs spare real outputs."""
+    """Cached CSVs skip the relaxed-structure file unless it changed since; debug
+    runs spare real outputs.
+    """
     material_ids = [f"wbm-1-{idx}" for idx in range(5)]
     geo_opt_path = write_geo_opt_file(tmp_path / "model", material_ids)
     old_path = tmp_path / "model" / STALE_CSV
@@ -95,6 +116,11 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
     if cached:
         expected_csv_path.parent.mkdir(parents=True, exist_ok=True)
         fake_analysis(material_ids[:n_analyzed]).to_csv(expected_csv_path)
+        csv_mtime = os.path.getmtime(expected_csv_path)
+        geo_opt_mtime = csv_mtime + (10 if geo_opt_rewritten else -10)
+        os.utime(geo_opt_path, (geo_opt_mtime, geo_opt_mtime))
+    published = "md5" in str(geo_opt_metrics)
+    recomputed = not cached or geo_opt_rewritten or published
     if debug_mode:
         # a cached CSV from a different subset size must not be picked up
         other_debug_csv = tmp_path / "model" / "debug" / "10" / ANALYSIS_CSV
@@ -147,9 +173,9 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
     assert df_metrics["n_structures"].iloc[0] == n_analyzed
     # full runs score the whole test set, debug runs only their subset: 1 - 0.01/0.05
     assert df_metrics["rmsd_auc"].iloc[0] == pytest.approx(0.8, rel=1e-12)
-    assert mock_sym_info.call_count == (0 if cached else 1)
+    assert mock_sym_info.call_count == recomputed
     # a cached analysis must not resolve (download) or parse the multi-GB file
-    assert mock_geo_opt_path.call_count == (0 if cached else 1)
+    assert mock_geo_opt_path.call_count == recomputed
     assert os.path.isfile(expected_csv_path)
     if debug_mode:
         # debug subsets land in debug/ and are never written to the model YAML
@@ -157,10 +183,52 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
         mock_write.assert_not_called()
     else:
         mock_write.assert_called_once()
-        assert mock_write.call_args.kwargs["regenerated"] is not cached
+        assert mock_write.call_args.kwargs["regenerated"] is recomputed
         # script joins with "/", so normalize before comparing (Windows uses "\")
         written_csv_path = os.path.normpath(mock_write.call_args.args[3])
         assert written_csv_path == os.path.normpath(full_csv_path)
+
+
+@pytest.mark.parametrize(
+    ("analysis_md5", "geo_opt_md5", "csv_age", "expected"),
+    [
+        (None, None, -10, False),  # unpublished CSV newer than its geo-opt file
+        (None, None, 10, True),  # geo-opt file rewritten after the CSV
+        (None, "match", 10, True),  # mtimes decide while the CSV is unpublished
+        ("0" * 32, None, -10, True),  # published analysis, geo-opt ref lost its md5
+        ("0" * 32, "match", 10, False),  # published pair: mtimes don't matter
+        ("0" * 32, "f" * 32, -10, "MD5"),  # local geo-opt isn't the registered one
+    ],
+)
+def test_analysis_is_stale(
+    analysis_md5: str | None,
+    geo_opt_md5: str | None,
+    csv_age: int,
+    expected: bool | str,
+    analyze_geo_opt: ModuleType,
+    tmp_path: Path,
+) -> None:
+    """Analysis CSVs go stale when their geo-opt file changes after them."""
+    from matbench_discovery import file_digest
+
+    geo_opt_path = write_geo_opt_file(tmp_path, ["wbm-1-1"])
+    csv_path = tmp_path / ANALYSIS_CSV
+    fake_analysis(["wbm-1-1"]).to_csv(csv_path)
+    geo_opt_mtime = os.path.getmtime(csv_path) + csv_age
+    os.utime(geo_opt_path, (geo_opt_mtime, geo_opt_mtime))
+    if geo_opt_md5 == "match":
+        geo_opt_md5 = file_digest(str(geo_opt_path), "md5")
+    geo_opt_ref = {"name": "geo-opt", "md5": geo_opt_md5} if geo_opt_md5 else {}
+    args = (geo_opt_ref, analysis_md5, str(geo_opt_path), str(csv_path))
+    if isinstance(expected, str):
+        with pytest.raises(ValueError, match=expected):
+            analyze_geo_opt.analysis_is_stale(*args)
+    else:
+        assert analyze_geo_opt.analysis_is_stale(*args) is expected
+    # a geo-opt file that isn't on disk (cached analysis only) can't have changed
+    geo_opt_path.unlink()
+    if analysis_md5 is None:
+        assert analyze_geo_opt.analysis_is_stale(*args) is False
 
 
 def test_write_dft_reference_never_overwrites(

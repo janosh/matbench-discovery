@@ -479,10 +479,10 @@ class Model(Files, base_dir=f"{ROOT}/models"):
         """A kappa run sidecar from ``kappa_103.harmonic`` for a harmonic-only rerun,
         else from ``kappa_103``, downloading when a URL is present.
         """
-        kappa_103 = (self.metrics.get("phonons") or {}).get("kappa_103") or {}
-        nested_key = "kappa_103.harmonic" if kappa_103.get("harmonic") else "kappa_103"
+        from matbench_discovery.data import kappa_sidecar_key
+
         return self._metric_pred_path(
-            "phonons", nested_key=nested_key, file_key=file_key
+            "phonons", nested_key=kappa_sidecar_key(self.metrics), file_key=file_key
         )
 
     @property

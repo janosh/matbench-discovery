@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from functools import reduce
 from typing import Any, Literal
 
+import requests
 import yaml
 from tqdm import tqdm
 
@@ -125,8 +126,16 @@ def update_one_modeling_task_article(
     article_id = article_ids[-1] if article_ids else None
     article_is_new = False
 
-    if article_id is not None and figshare.article_exists(article_id):
+    if article_id is not None and (article := figshare.get_article(article_id)):
         print(f"\nFound existing article for {task=} with ID {article_id}")
+        # fail before any upload: files added to a full article can never publish
+        if (n_versions := article["version"]) >= figshare.MAX_ARTICLE_VERSIONS:
+            raise RuntimeError(
+                f"Article {article_id} for {task=} has {n_versions} published "
+                "versions, Figshare's cap. Create a continuation article (same "
+                "metadata, title suffixed '(part N)') and append its ID to "
+                f"figshare.MODEL_PRED_ARTICLE_IDS[{task!r}]"
+            )
     elif article_id is not None:
         print(f"\nArticle {article_id} for {task=} not found")
         article_id = None
@@ -163,6 +172,19 @@ def update_one_modeling_task_article(
     for idx, (file_name, file_data) in enumerate(existing_files.items(), start=1):
         print(f"{idx}. {file_name}: {file_data.get('id')}")
 
+    # unpublished uploads in the newest article (e.g. from a run whose publish failed)
+    # get published on the next run; YAML URLs are written only after that publish
+    published_ids = {
+        info["id"]
+        for info in (
+            figshare.get_existing_files(article_id, published=True).values()
+            if article_id
+            else ()
+        )
+    }
+    needs_publish = False
+    yaml_writes: list[tuple[str, Any]] = []
+    failures: list[str] = []  # reported after publishing whatever did archive
     # all keyed by filename; values are (url, model) except deleted_files -> file id
     skipped_files: dict[str, tuple[str, Model]] = {}  # already uploaded, same hash
     updated_files: dict[str, tuple[str, Model]] = {}  # re-uploaded
@@ -188,23 +210,51 @@ def update_one_modeling_task_article(
             if file_type != "all" and key_parts[-1] != f"{file_type}_file":
                 continue
             # archive exactly the declared content into the project article: a
-            # published ref (with an md5) is fetched from its current URL when missing
-            # or stale locally, never skipped (which left it only on the submitter's
-            # account) or swapped for another local file; a ref without one is new
-            # content (e.g. a derived sidecar) and uploads the local file
+            # published ref (with an md5) already in a project article is recorded
+            # as is; otherwise it's fetched from its current URL when missing locally,
+            # never skipped (which left it only on the submitter's account) or
+            # swapped for a differing local file. A ref without md5 is new content
+            # (e.g. a derived sidecar) and uploads the local file
             ref = reduce(operator.getitem, key_parts, metric_data)
-            try:  # validates the path before anything is written to it
-                file_path = resolve_artifact_path(model.yaml_path, rel_file_path)
-            except FileNotFoundError:
-                file_path = None
-            if ref.get("md5") or file_path is None:
-                resolve_verified_file(
-                    f"{ROOT}/{rel_file_path}",
-                    url=ref.get("url"),
-                    label=f"{model.name} {task}",
-                    md5=ref.get("md5"),
+            declared_md5 = ref.get("md5")
+            archived = existing_files.get(rel_file_path, {})
+            if (
+                declared_md5
+                and not force_reupload
+                and archived.get("computed_md5") == declared_md5
+            ):
+                # newest wins in existing_files, so a name in article_files is its file
+                needs_publish |= (
+                    rel_file_path in article_files
+                    and archived["id"] not in published_ids
                 )
-                file_path = resolve_artifact_path(model.yaml_path, rel_file_path)
+                file_url = f"{figshare.DOWNLOAD_URL_PREFIX}/{archived['id']}"
+                skipped_files[rel_file_path] = (file_url, model)
+                set_file_ref_url(
+                    metric_data,
+                    key_parts,
+                    file_url,
+                    size=archived["size"],
+                    md5=declared_md5,
+                )
+                continue
+            try:
+                try:  # validates the path before anything is written to it
+                    file_path = resolve_artifact_path(model.yaml_path, rel_file_path)
+                except FileNotFoundError:
+                    if dry_run:
+                        print(f"Would fetch {rel_file_path} from {ref.get('url')}")
+                        continue
+                    resolve_verified_file(
+                        f"{ROOT}/{rel_file_path}",
+                        url=ref.get("url"),
+                        label=f"{model.name} {task}",
+                        md5=declared_md5,
+                    )
+                    file_path = resolve_artifact_path(model.yaml_path, rel_file_path)
+            except (OSError, ValueError, requests.RequestException) as exc:
+                failures.append(f"{model.name} {rel_file_path}: {exc}")
+                continue
 
             filename = repo_relative_path(file_path)
 
@@ -214,6 +264,13 @@ def update_one_modeling_task_article(
             file_size: int | None = None
             if not (dry_run and force_reupload):
                 file_hash, file_size = figshare.get_file_hash_and_size(file_path)
+            if declared_md5 and file_hash not in (None, declared_md5):
+                failures.append(
+                    f"{model.name} {rel_file_path}: local file md5 {file_hash} != "
+                    f"declared {declared_md5}; delete it to archive the published "
+                    "file, or drop md5 from the ref to publish the local one"
+                )
+                continue
 
             if not force_reupload and file_hash is not None and file_size is not None:
                 exists, file_id = figshare.file_exists_with_same_hash(
@@ -224,6 +281,9 @@ def update_one_modeling_task_article(
                 )
 
                 if exists and file_id is not None:
+                    needs_publish |= (
+                        filename in article_files and file_id not in published_ids
+                    )
                     file_url = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
                     skipped_files[filename] = (file_url, model)
                     set_file_ref_url(
@@ -258,7 +318,9 @@ def update_one_modeling_task_article(
                             article_files.pop(similar_name, None)
                             print(f"Deleted similar file: {similar_name}")
 
-            if not dry_run:
+            if dry_run:
+                print(f"Would upload {filename} to article {article_id}")
+            else:
                 if file_hash is None or file_size is None:
                     raise RuntimeError(f"Missing hash/size for {file_path}")
                 file_existed = filename in existing_files
@@ -267,7 +329,8 @@ def update_one_modeling_task_article(
                     file_path,
                     file_name=filename,
                     force_reupload=force_reupload,
-                    existing_files=existing_files,
+                    # a forced re-upload may only delete from the newest article
+                    existing_files=article_files,
                     file_hash=file_hash,
                 )
                 file_url = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
@@ -283,9 +346,8 @@ def update_one_modeling_task_article(
                     md5=file_hash,
                 )
 
-        if not dry_run:  # persist the URLs written back into model_data
-            with open(model.yaml_path, mode="w", encoding="utf-8") as file:
-                round_trip_yaml.dump(model_data, file)
+        if not dry_run:  # persisted only once the URLs are published (see below)
+            yaml_writes.append((model.yaml_path, model_data))
 
     new_models = {model.name for _, model in new_files.values()}
     updated_models = {model.name for _, model in updated_files.values()}
@@ -312,7 +374,11 @@ def update_one_modeling_task_article(
                     print(f"{idx}. {model.name} {filename}: {url}")
 
         # newly created articles need manual review before their first publish
-        if (new_files or updated_files) and not dry_run and not article_is_new:
+        if (
+            (new_files or updated_files or needs_publish)
+            and not dry_run
+            and not article_is_new
+        ):
             print(f"\nFiles were added or updated. Publishing article {article_url}")
             figshare.publish_article(article_id)
         elif article_is_new:
@@ -322,6 +388,13 @@ def update_one_modeling_task_article(
             )
     else:
         print("\nNo files were added or updated.")
+    for yaml_path, model_data in yaml_writes:
+        with open(yaml_path, mode="w", encoding="utf-8") as file:
+            round_trip_yaml.dump(model_data, file)
+    if failures:
+        raise RuntimeError(
+            f"{len(failures)} {task} files not archived:\n" + "\n".join(failures)
+        )
 
 
 def main(raw_args: Sequence[str] | None = None) -> int:

@@ -510,13 +510,23 @@ def file_lock(path: str) -> BaseFileLock:
     return FileLock(f"{YAML_LOCK_DIR}/{lock_digest}.lock")
 
 
-def kappa_sidecar_section(metrics: Mapping[str, Any]) -> dict[str, Any]:
-    """The kappa_103 section holding a run's sidecar refs (phonon_file, force_file):
-    ``harmonic`` for a harmonic-only rerun, else ``kappa_103`` itself. Returns the
-    nested mapping itself (mutable for round-trip YAML), or {} without kappa results.
+def kappa_sidecar_key(metrics: Mapping[str, Any]) -> str:
+    """Dotted key (under ``phonons``) of the section holding a kappa run's sidecar
+    refs (phonon_file, force_file): ``kappa_103.harmonic`` for a harmonic-only
+    rerun, else ``kappa_103``.
     """
     kappa_103 = (metrics.get("phonons") or {}).get("kappa_103") or {}
-    return kappa_103.get("harmonic") or kappa_103
+    return "kappa_103.harmonic" if kappa_103.get("harmonic") else "kappa_103"
+
+
+def kappa_sidecar_section(metrics: Mapping[str, Any]) -> dict[str, Any]:
+    """The kappa_sidecar_key section itself (mutable for round-trip YAML), or {}
+    without kappa results.
+    """
+    section: Any = metrics.get("phonons") or {}
+    for key in kappa_sidecar_key(metrics).split("."):
+        section = section.get(key) or {}
+    return section
 
 
 def update_yaml_file(
