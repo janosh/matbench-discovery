@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import numpy as np
 
-__version__ = "1.3.1"
+__version__ = "1.4.0"  # tests/test_init.py keeps it equal to pyproject.toml
 
 PKG_DIR = os.path.dirname(__file__)  # Python package directory
 ROOT = os.path.dirname(PKG_DIR)  # repo root directory

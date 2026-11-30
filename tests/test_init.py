@@ -3,6 +3,7 @@
 import math
 import os
 import re
+import tomllib
 import warnings
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from pymatgen.core import Element
 
 from matbench_discovery import (
     ROOT,
+    __version__,
     artifact_name,
     artifact_path,
     atomic_output_path,
@@ -117,3 +119,9 @@ def test_pymatgen_electronegativity_warning_filtered() -> None:
     with warnings.catch_warnings(record=True) as caught:
         type(Element.Ne).X.func(Element.Ne)
     assert not [warn for warn in caught if "electronegativity" in str(warn.message)]
+
+
+def test_version_matches_pyproject() -> None:
+    """__version__ is a literal (importable without install) equal to pyproject's."""
+    with open(f"{ROOT}/pyproject.toml", mode="rb") as file:
+        assert __version__ == tomllib.load(file)["project"]["version"]

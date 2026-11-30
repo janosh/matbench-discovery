@@ -1,7 +1,7 @@
 [project]
 name = "matbench-discovery"
-version = "1.3.1"
-description = "A benchmark for machine learning models on inorganic crystal"
+version = "1.4.0"
+description = "Benchmarking ML force fields across crystal discovery, geometry optimization, phonons, molecular dynamics and diatomics"
 authors = [{ name = "Janosh Riebesell", email = "janosh.riebesell@gmail.com" }]
 readme = "readme.md"
 license = "MIT"
