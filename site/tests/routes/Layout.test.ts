@@ -23,12 +23,7 @@ import {
 } from '../index.js'
 
 // the dev server has no Pagefind index (vite.config.ts builds it), so search must cope
-vi.mock(`$app/environment`, () => ({
-  browser: true,
-  building: false,
-  dev: true,
-  version: `test`,
-}))
+vi.mock(`$app/env`, () => ({ building: false, dev: true }))
 
 it(`restores and shares every score's weights on model, task and comparison routes`, async () => {
   onTestFinished(reset_comparison)
