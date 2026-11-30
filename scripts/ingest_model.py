@@ -46,29 +46,21 @@ from collections import Counter
 from collections.abc import Sequence
 from functools import partialmethod
 
-from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, repo_relative_path
+from matbench_discovery import DEFAULT_CACHE_DIR, ROOT
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.data import (
-    file_ref_name,
     file_ref_url,
     iter_file_refs,
-    kappa_sidecar_key,
     kappa_sidecar_section,
-    make_file_ref,
     round_trip_yaml,
     task_coverage,
-    update_yaml_file,
     validate_artifact_path,
 )
 from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS, RelaxationSettings
 from matbench_discovery.enums import Model
 from matbench_discovery.hpc import cost_provenance_problems
-from matbench_discovery.phonons import force_sets
 from matbench_discovery.phonons.harmonic import HARMONIC_SCHEMA_VERSION
-from matbench_discovery.phonons.pipeline import (
-    KappaSettings,
-    phonon_artifact_from_force_sets,
-)
+from matbench_discovery.phonons.pipeline import KappaSettings
 from matbench_discovery.remote import figshare
 
 LINUX_IMAGE = "python:3.14-trixie"  # has gcc for source builds
@@ -109,8 +101,8 @@ def on_linux(command: Sequence[str], *, amd64: bool) -> list[str]:
 PASS, FAIL, SKIP = "✓", "✗", "○"
 # task_coverage statuses that mean the task has results worth checking artifacts for
 COVERED_STATUSES = frozenset({"complete", "partial"})
-# kappa runs from before harmonic sidecars that stored no force sets to derive one from;
-# a run_kappa.py --harmonic-only rerun would add theirs
+# kappa runs from before harmonic sidecars without a phonon_file; a run_kappa.py
+# --harmonic-only rerun would add theirs
 SIDECAR_EXEMPT_MODELS = frozenset(
     {"alignn-ff-mptrj", "equiformer-v3-mp", "equiformer-v3-oam", "prophet-oame-mbd"}
 )
@@ -196,49 +188,19 @@ def uv_run_args(args: str) -> tuple[str, ...]:
     return ("uv", "run", "--with-editable", ".", *shlex.split(args))
 
 
-def sidecar_on_hand(ref: object) -> bool:
-    """Whether a phonon_file ref points at a sidecar: archived (URL) or on disk. A
-    name-only ref whose file is gone (e.g. derived on another machine) does not.
-    """
-    name = file_ref_name(ref)
-    return bool(file_ref_url(ref) or (name and os.path.isfile(f"{ROOT}/{name}")))
-
-
-def materials_needing_sidecar(model: Model) -> set[str]:
-    """Materials of a kappa run that need a sidecar record: those that reached FC2
-    (has_imag_ph_modes set) minus the run's recorded harmonic failures.
-    """
-    import pandas as pd
-
-    if (preds_path := model.kappa_103_path) is None:  # narrows the type
-        raise ValueError("kappa_103 has no pred_file")
-    preds = pd.read_json(preds_path).set_index("material_id")
-    phonon_errors = preds.get("phonon_errors", pd.Series(dtype=object))
-    harmonic_failed = {
-        material_id
-        for material_id, errors in phonon_errors.items()
-        if isinstance(errors, dict) and "harmonic" in errors
-    }
-    reached_fc2 = preds.index[preds["has_imag_ph_modes"].notna()]
-    return set(map(str, reached_fc2)) - harmonic_failed
-
-
 def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
-    """Require a schema-v3 harmonic sidecar (FC2 for new phonon metrics without
-    rerunning the model, band modes for the site): shipped as ``phonon_file`` or
-    derived from ``force_file`` by derive_harmonic_sidecar. Of the active models only
-    SIDECAR_EXEMPT_MODELS may lack both. A pending submission's sidecar (downloaded
-    if archived) must cover materials_needing_sidecar.
+    """Require the schema-v3 harmonic sidecar the shared kappa runner writes as
+    ``phonon_file`` (FC2 for new phonon metrics without rerunning the model, band
+    modes for the site). Of the active models only SIDECAR_EXEMPT_MODELS may lack it.
+    A pending submission's sidecar (downloaded if archived) is read to check its
+    schema.
     """
     label = "Harmonic phonon sidecar (phonons.kappa_103.phonon_file)"
-    sidecars = kappa_sidecar_section(model.metrics)
-    if not sidecar_on_hand(sidecars.get("phonon_file")):
-        if sidecars.get("force_file"):
-            checks.ok(f"{label} will be derived from force_file")
-        elif model.key in SIDECAR_EXEMPT_MODELS:
+    if not kappa_sidecar_section(model.metrics).get("phonon_file"):
+        if model.key in SIDECAR_EXEMPT_MODELS:
             checks.skip(f"{label} missing: run predates sidecars, rerun to add it")
         else:
-            checks.fail(f"{label} or force_file required in {model.yaml_path}")
+            checks.fail(f"{label} required in {model.yaml_path}")
         return
     if model.metadata["lifecycle"] != "pending":
         checks.ok(f"{label} found in YAML")
@@ -252,57 +214,17 @@ def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
             isinstance(record, dict) for record in records
         ):
             raise ValueError("not a JSON array of records")
-        versions = {record.get("schema_version") for record in records}
-        material_ids = {record["material_id"] for record in records}
-        missing = sorted(materials_needing_sidecar(model) - material_ids)
-    except (OSError, EOFError, KeyError, ValueError) as exc:
+    except (OSError, EOFError, ValueError) as exc:
         checks.fail(f"{label} unreadable: {type(exc).__name__}: {exc}")
         return
+    versions = {record.get("schema_version") for record in records}
     if versions != {HARMONIC_SCHEMA_VERSION}:
         checks.fail(
-            f"{label} has schema {versions}, needs v{HARMONIC_SCHEMA_VERSION} (drop "
-            "phonon_file to derive it from force_file, or rerun kappa)"
-        )
-    elif missing:
-        checks.fail(
-            f"{label} lacks {len(missing)} materials that reached FC2 without a "
-            f"harmonic failure, e.g. {missing[0]}"
+            f"{label} has schema {versions}, needs v{HARMONIC_SCHEMA_VERSION} "
+            "(rerun kappa with the shared runner)"
         )
     else:
         checks.ok(f"{label} uses schema v{HARMONIC_SCHEMA_VERSION} ({len(records)})")
-
-
-def derive_harmonic_sidecar(model: Model, checks: Checklist) -> None:
-    """Write the harmonic sidecar from force_file when none is on hand and register
-    its phonon_file ref in force_file's section, so --archive uploads it with the other
-    predictions and submitters never need to ship one. Materials may only lack
-    harmonic data where the run itself had none (materials_needing_sidecar).
-    """
-    sidecars = kappa_sidecar_section(model.metrics)
-    if not sidecars.get("force_file") or sidecar_on_hand(sidecars.get("phonon_file")):
-        return
-    try:
-        if (force_path := model.kappa_103_force_path) is None:  # narrows the type
-            raise ValueError("force_file has no file name")
-        sidecar_path = force_path.removesuffix("-forces.h5") + "-phonons.json.gz"
-        # make_file_ref validates the artifact name before refits are written
-        sidecar_ref = make_file_ref(repo_relative_path(sidecar_path))
-        errors = phonon_artifact_from_force_sets(force_path, sidecar_path)
-        derived = set(force_sets.material_ids(force_path)) - set(errors)
-        if missing := sorted(materials_needing_sidecar(model) - derived):
-            first = missing[0]
-            raise ValueError(  # a refit error, or a force set missing from the file
-                f"no harmonic data for {len(missing)} materials that had it in the "
-                f"run, e.g. {first}: {errors.get(first, 'no force set')}"
-            )
-    except Exception as exc:  # noqa: BLE001 - a failed check, not a traceback
-        checks.fail(f"Deriving harmonic sidecar from force_file failed: {exc}")
-        return
-    section = f"metrics.phonons.{kappa_sidecar_key(model.metrics)}"
-    update_yaml_file(model.yaml_path, section, {"phonon_file": sidecar_ref})
-    vars(model).pop("metadata", None)  # drop the cached metadata
-    note = f", {len(errors)} without harmonic data as in the run" if errors else ""
-    checks.ok(f"Harmonic phonon sidecar derived from force_file{note}")
 
 
 def clear_dry_run_outputs(model_dir: str) -> list[str]:
@@ -669,8 +591,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         banner(f"Ingesting model submission: {model.name}")
         energy_only = check_submission(model, checks)
-        if not checks.n_failed and not energy_only:  # kappa parity assets read it
-            derive_harmonic_sidecar(model, checks)
         if not checks.n_failed:  # evals and payloads only cover active models
             activate_pending(model)
         run_model_steps(

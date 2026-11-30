@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 import scripts.ingest_model as ingest
-from matbench_discovery import ROOT
 from matbench_discovery.data import kappa_sidecar_section
 from matbench_discovery.enums import Model
 
@@ -451,9 +450,7 @@ def test_activate_pending_only_flips_pending_lifecycle(
 def test_main_activates_pending_models_only_after_validation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Full ingestion derives a sidecar and activates the model between validation
-    and its eval steps.
-    """
+    """Full ingestion activates the model between validation and its eval steps."""
     calls: list[str] = []
 
     def record(name: str, result: object = None) -> Callable[..., object]:
@@ -461,55 +458,23 @@ def test_main_activates_pending_models_only_after_validation(
 
     monkeypatch.setattr(ingest, "check_submission", record("check", result=False))
     monkeypatch.setattr(ingest, "activate_pending", record("activate"))
-    monkeypatch.setattr(ingest, "derive_harmonic_sidecar", record("derive"))
     monkeypatch.setattr(ingest, "run_model_steps", record("steps"))
     monkeypatch.setattr(ingest, "run_payload_refresh", record("payloads"))
     assert ingest.main(["mace-mpa-0"]) == 0
-    # derived before activation (a failed derivation leaves the model pending) and
-    # before the kappa parity assets read the sidecar
-    assert calls == ["check", "derive", "activate", "steps", "steps", "payloads"]
+    assert calls == ["check", "activate", "steps", "steps", "payloads"]
 
 
 SIDECAR_NAME = "models/x/x/2026-01-02-phonons-kappa-103-phonons.json.gz"
 URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
 
 
-@pytest.fixture
-def run_preds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point Model.kappa_103_path at a run where mp-0 and mp-1 need sidecar records,
-    mp-2 had a harmonic failure and mp-3 never reached FC2.
-    """
-    preds_path = tmp_path / "preds.json"
-    preds_path.write_text(
-        json.dumps(
-            [
-                {"material_id": "mp-0", "has_imag_ph_modes": False},
-                {"material_id": "mp-1", "has_imag_ph_modes": True},
-                {
-                    "material_id": "mp-2",
-                    "has_imag_ph_modes": True,
-                    "phonon_errors": {"harmonic": "boom"},
-                },
-                {"material_id": "mp-3", "has_imag_ph_modes": None},
-            ]
-        )
-    )
-    monkeypatch.setattr(Model, "kappa_103_path", property(lambda _: str(preds_path)))
-
-
 @pytest.mark.parametrize(
     ("lifecycle", "refs", "sidecar", "expected"),
     [
         ("active", {"phonon_file": URL_REF}, [], ("ok", "found in YAML")),
-        ("pending", {}, [], ("fail", "or force_file required")),
+        ("pending", {}, [], ("fail", "required in")),
         ("exempt", {}, [], ("skip", "run predates sidecars")),
-        ("pending", {"force_file": URL_REF}, [], ("ok", "derived from force_file")),
-        (  # a name-only ref whose file is gone
-            "pending",
-            {"phonon_file": {"name": "gone.json.gz"}, "force_file": URL_REF},
-            [],
-            ("ok", "will be derived"),
-        ),
+        ("pending", {"force_file": URL_REF}, [], ("fail", "required in")),
         ("pending", {"phonon_file": URL_REF}, [3, 3], ("ok", "v3 (2)")),
         (
             "pending",
@@ -518,12 +483,10 @@ def run_preds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             ("ok", "v3 (2)"),
         ),
         ("pending", {"phonon_file": URL_REF}, [3, 2], ("fail", "schema {2, 3}")),
-        ("pending", {"phonon_file": URL_REF}, [3], ("fail", "lacks 1 materials")),
         ("pending", {"phonon_file": URL_REF}, "corrupt", ("fail", "BadGzipFile")),
         ("pending", {"phonon_file": URL_REF}, {"mp-0": 3}, ("fail", "not a JSON")),
     ],
 )
-@pytest.mark.usefixtures("run_preds")
 def test_kappa_requires_v3_harmonic_sidecar(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -532,10 +495,8 @@ def test_kappa_requires_v3_harmonic_sidecar(
     sidecar: list[int] | dict[str, int] | str,
     expected: tuple[str, str],
 ) -> None:
-    """Kappa models need a v3 sidecar on hand (archived or on disk) or force sets
-    to derive one from; only exempt legacy runs may lack both. Only pending sidecars
-    are read and must cover every material that reached FC2 without a harmonic
-    failure.
+    """Kappa models need a phonon_file ref (force_file alone fails); only exempt
+    legacy runs may lack it. Only pending sidecars are read and must be schema v3.
     """
     model = Model["mace_mpa_0"]
     if lifecycle == "exempt":
@@ -570,92 +531,22 @@ def test_kappa_requires_v3_harmonic_sidecar(
     ingest.check_submission(model, checks, validate_runner=False)
     status = {"ok": ingest.PASS, "fail": ingest.FAIL, "skip": ingest.SKIP}
     sidecar_msgs = [
-        (state, msg)
-        for state, msg in checks.results
-        if "Harmonic phonon" in msg or "or force_file" in msg
+        (state, msg) for state, msg in checks.results if "Harmonic phonon" in msg
     ]
     assert len(sidecar_msgs) == 1, sidecar_msgs
     assert sidecar_msgs[0][0] == status[expected[0]]
     assert expected[1] in sidecar_msgs[0][1], sidecar_msgs
-    read_msgs = ("schema", "lacks", "unreadable")
+    read_msgs = ("schema", "unreadable")
     assert bool(reads) == any(word in sidecar_msgs[0][1] for word in read_msgs)
 
 
-@pytest.mark.parametrize(
-    ("harmonic_only", "refit_errors", "force_ids", "expected"),
-    [
-        (False, {}, ["mp-0", "mp-1", "mp-2"], ("ok", "derived from force_file")),
-        (True, {}, ["mp-0", "mp-1", "mp-2"], ("ok", "derived from force_file")),
-        # a material the run also failed may stay without harmonic data
-        (False, {"mp-2": "boom"}, ["mp-0", "mp-1", "mp-2"], ("ok", "1 without")),
-        (False, {"mp-1": "boom"}, ["mp-0", "mp-1", "mp-2"], ("fail", "mp-1: boom")),
-        # a truncated force file (e.g. a dropped shard)
-        (False, {}, ["mp-0", "mp-2"], ("fail", "mp-1: no force set")),
-    ],
-)
-@pytest.mark.usefixtures("run_preds")
-def test_derive_harmonic_sidecar_from_force_file(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    harmonic_only: bool,
-    refit_errors: dict[str, str],
-    force_ids: list[str],
-    expected: tuple[str, str],
-) -> None:
-    """A run without a sidecar on hand gets one derived from force_file in its
-    section, unless a material that reached FC2 without a harmonic failure in the
-    run lacks harmonic data.
-    """
-    model = Model["mace_mpa_0"]
-    artifact_dir = f"{ROOT}/models/mace/mace-mpa-0"
-    force_name = "2026-01-02-phonons-kappa-103-forces.h5"
-    force_ref = {"force_file": {"name": f"models/mace/mace-mpa-0/{force_name}"}}
-    sidecars = {"harmonic": force_ref} if harmonic_only else force_ref
-    kappa_103 = {"pred_file": {"name": "x"}, **sidecars}
-    yaml_path = tmp_path / "model.yml"
-    yaml_path.write_text(
-        json.dumps({"model_key": "x", "metrics": {"phonons": {"kappa_103": kappa_103}}})
-    )
-    monkeypatch.setattr(
-        type(model), "yaml_path", property(lambda _self: str(yaml_path))
-    )
-    monkeypatch.delitem(vars(model), "metadata", raising=False)
-    monkeypatch.setattr(
-        type(model),
-        "kappa_103_force_path",
-        property(lambda _self: f"{artifact_dir}/{force_name}"),
-    )
-    monkeypatch.setattr(ingest.force_sets, "material_ids", lambda _path: force_ids)
-    derived: list[tuple[str, str]] = []
-    monkeypatch.setattr(
-        ingest,
-        "phonon_artifact_from_force_sets",
-        lambda force_path, path: derived.append((force_path, path)) or refit_errors,
-    )
-    _ = model.metadata  # cached before derive, which must refresh it
-    checks = ingest.Checklist()
-    ingest.derive_harmonic_sidecar(model, checks)
-    sidecar_name = force_name.replace("-forces.h5", "-phonons.json.gz")
-    assert derived == [
-        (f"{artifact_dir}/{force_name}", f"{artifact_dir}/{sidecar_name}")
-    ]
-    state, msg = checks.results[-1]
-    assert state == {"ok": ingest.PASS, "fail": ingest.FAIL}[expected[0]]
-    assert expected[1] in msg
-    phonon_ref = kappa_sidecar_section(model.metrics).get("phonon_file")
-    if expected[0] == "fail":  # nothing registered for a broken derivation
-        assert phonon_ref is None
-        return
-    assert phonon_ref == {"name": f"models/mace/mace-mpa-0/{sidecar_name}"}
-
-
-def test_sidecar_exempt_models_lack_both_kappa_sidecars() -> None:
-    """Exemptions cover only active kappa runs without phonon_file and force_file,
-    so a rerun that adds a sidecar must also drop its exemption.
+def test_sidecar_exempt_models_lack_phonon_file() -> None:
+    """Exemptions cover only active kappa runs without phonon_file, so a rerun that
+    adds one must also drop its exemption.
     """
     for key in ingest.SIDECAR_EXEMPT_MODELS:
         model = Model.from_ref(key)
         assert model.is_active, key
         sidecars = kappa_sidecar_section(model.metrics)
         assert sidecars.get("pred_file"), key  # a kappa run exists
-        assert not {"phonon_file", "force_file"} & set(sidecars), key
+        assert "phonon_file" not in sidecars, key

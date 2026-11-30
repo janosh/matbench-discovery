@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
-import json
 from pathlib import Path
 from typing import Any
 
@@ -97,61 +95,3 @@ def test_force_set_without_fc3_and_validation(
         h5_file.attrs["schema_version"] = 0
     with pytest.raises(ValueError, match="force-set schema 0"):
         force_sets.material_ids(merged_path)
-
-
-def test_phonon_artifact_from_force_sets(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    al_force_set: tuple[Phono3py, dict[str, Any]],
-) -> None:
-    """Force sets yield the runner's sidecar records (compact FC2 to float32 force
-    precision); a material whose harmonic analysis raises gets no record.
-    """
-    from ase import Atoms
-
-    from matbench_discovery.phonons import pipeline
-    from matbench_discovery.phonons.harmonic import HARMONIC_SCHEMA_VERSION
-
-    reference, force_set = al_force_set
-    shards = []
-    for material_id in ("mp-134", "mp-bad-mesh"):
-        shards.append((material_id, shard_path := f"{tmp_path}/{material_id}.h5"))
-        force_sets.write_force_set_file(shard_path, force_set)
-    force_path = f"{tmp_path}/2026-11-09-phonons-kappa-103-forces.h5"
-    force_sets.merge_force_set_files(force_path, shards)
-    monkeypatch.setattr(
-        pipeline,
-        "load_phonondb_atoms",
-        lambda **_kwargs: {
-            "mp-134": Atoms(info={"q_point_mesh": [6, 6, 6]}),
-            "mp-bad-mesh": Atoms(info={"q_point_mesh": [0, 0, 0]}),
-        },
-    )
-    sidecar_path = f"{tmp_path}/2026-11-09-phonons-kappa-103-phonons.json.gz"
-    errors = pipeline.phonon_artifact_from_force_sets(
-        force_path, sidecar_path, max_workers=1
-    )
-
-    assert list(errors) == ["mp-bad-mesh"]
-    with gzip.open(sidecar_path, mode="rt", encoding="utf-8") as file:
-        (record,) = json.load(file)
-    assert record["material_id"] == "mp-134"
-    assert record["schema_version"] == HARMONIC_SCHEMA_VERSION
-    assert record["mesh"]["numbers"] == [6, 6, 6]
-    assert reference.fc2 is not None  # produced by the fixture
-    expected = reference.fc2[reference.phonon_primitive.p2s_map]
-    np.testing.assert_allclose(  # same 1e-5 margin as the FC2 refit test above
-        record["fc2"]["force_constants"],
-        expected,
-        rtol=0,
-        atol=1e-5 * np.abs(expected).max(),
-    )
-
-    # a run whose every material fails leaves no sidecar instead of an empty one
-    bad_path = f"{tmp_path}/bad-forces.h5"
-    force_sets.merge_force_set_files(bad_path, shards[1:])
-    with pytest.raises(ValueError, match="no harmonic data from any force set"):
-        pipeline.phonon_artifact_from_force_sets(
-            bad_path, f"{tmp_path}/bad-phonons.json.gz", max_workers=1
-        )
-    assert not any(path.name.startswith(".bad-phonons") for path in tmp_path.iterdir())

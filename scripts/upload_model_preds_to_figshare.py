@@ -183,7 +183,7 @@ def update_one_modeling_task_article(
             # archive exactly the declared content: a ref (with md5) already in a
             # project article is recorded as is, else fetched from its current URL
             # when missing locally (never skipped, which left it on the submitter's
-            # account). A ref without md5 is new content (e.g. a derived sidecar)
+            # account). A ref without md5 is new content
             ref = reduce(operator.getitem, key_parts, metric_data)
             declared_md5 = ref.get("md5")
             filename = posixpath.normpath(rel_file_path)  # its Figshare name
