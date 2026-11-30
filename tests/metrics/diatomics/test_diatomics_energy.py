@@ -69,13 +69,9 @@ def test_energy_flips_and_jumps_concrete(
 
 
 def test_pbe_reference_energy_metrics() -> None:
-    """PBE-reference metrics on parabolic wells with analytically-known parameters.
-
-    ref = (r - r_ref_eq)^2 + E_ref_min, pred = k_pred * (r - r_pred_eq)^2 + E_pred_min
-    on 0.05 A grids that hit both minima exactly, so bond-length and well-depth errors
-    have closed forms. Wall-dist/energy-MAE/vib-freq expectations are regression pins
-    (they depend on interpolation grids and physical constants).
-    """
+    """PBE-reference metrics on parabolic wells with analytically-known parameters."""
+    # 0.05 A grids hit both minima exactly, so bond-length and well-depth errors have
+    # closed forms; wall-dist/energy-MAE/vib-freq values are regression pins
     r_ref_eq, e_ref_min, r_ref_max = 1.5, -2, 3.0
     k_pred, r_pred_eq, e_pred_min, r_pred_max = 1.2, 1.6, -1.7, 3.05
     seps_ref = np.linspace(0.5, r_ref_max, 51)
@@ -156,7 +152,7 @@ def test_tortuosity_simple_cases(energies: np.ndarray, expected: float) -> None:
         (np.arange(1, 6), np.array([1, np.inf, 3, 4, 5]), "Input contains infinite"),
         (np.array([1]), np.array([1]), "Input must have at least 2 points"),
         (np.array([1, 1, 2, 3, 4]), np.arange(1, 6), "xs contains 1 duplicates"),
-        # non-adjacent duplicates (regression: np.diff used to miss these)
+        # non-adjacent duplicates
         (np.array([1, 3, 2, 1, 4]), np.arange(1, 6), "xs contains 1 duplicates"),
         (np.array([1, 2, 1, 3, 2]), np.arange(1, 6), "xs contains 2 duplicates"),
         (

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import os
 import shlex
 import shutil
 from functools import partial
+from itertools import starmap
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
@@ -22,10 +24,10 @@ from pymatgen.entries.compatibility import MaterialsProject2020Compatibility
 from pymatgen.entries.computed_entries import ComputedStructureEntry
 
 import matbench_discovery.discovery as discovery_core
-import models.run_discovery as discovery_runner
-from matbench_discovery import ROOT, hpc
+import scripts.run_discovery as discovery_runner
+from matbench_discovery import artifact_path, hpc
 from matbench_discovery.calculators import CALCULATORS, load_calculator_with_runtime
-from matbench_discovery.data import file_ref_name, file_ref_url, make_file_ref
+from matbench_discovery.data import make_file_ref
 from matbench_discovery.discovery import (
     DISCOVERY_PRED_COL,
     DiscoveryArtifacts,
@@ -106,7 +108,7 @@ def test_load_wbm_atoms_dry_run_skips_unsupported_elements(
         "wbm-4": "Au",
         "wbm-5": "Cu",
     }
-    atoms_list = [bulk_atoms(mat_id, element) for mat_id, element in elements.items()]
+    atoms_list = list(starmap(bulk_atoms, elements.items()))
     monkeypatch.setattr(data, "ase_atoms_from_zip", lambda *_args, **_kw: atoms_list)
     monkeypatch.setattr(data, "df_wbm", pd.DataFrame(index=list(elements)))
     selected = discovery_core.load_wbm_atoms(model_key, dry_run=True)
@@ -232,22 +234,12 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         assert json.load(file) == {"run_metadata": merged_run.run_metadata}
 
 
-def test_runner_normalizes_artifact_paths(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Normalize in-repo, relative, and external artifact paths."""
-    rel_path = "models/mace/mace-mp-0/2026-07-02-discovery.csv.gz"
-    normalize = discovery_runner._repo_relative_path  # noqa: SLF001
-    assert normalize(f"{ROOT}/{rel_path}") == rel_path
-    monkeypatch.chdir(ROOT)
-    assert normalize(rel_path) == rel_path
-
-    for external_path in ("/mnt/c/tmp/preds.csv.gz", f"{ROOT}/../outside.csv.gz"):
-        assert normalize(external_path) == os.path.abspath(external_path)
-
-
 def test_write_yaml_results_masks_outliers_and_updates_yaml(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """--write-yaml masks unrealistic outliers and writes subset metrics + paths."""
+    """--write-yaml masks unrealistic outliers and writes subset metrics + artifact
+    names, refusing outputs outside the cache's models/ dir.
+    """
     import matbench_discovery.data as data_module
 
     material_ids = ["wbm-1", "wbm-2", "wbm-3", "wbm-4"]
@@ -261,10 +253,15 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
     )
     monkeypatch.setattr(data_module, "df_wbm", df_fake_wbm)
     pred_col = DISCOVERY_PRED_COL
+    model_dir = "models/mace/mace-mp-0"
+    pred_name, geo_name, run_info_name = (
+        f"{model_dir}/2026-07-02-{name}"
+        for name in ("discovery.csv.gz", "geo-opt.jsonl.gz", "discovery-run-info.json")
+    )
     artifacts = DiscoveryArtifacts(
-        pred_file_path=f"{tmp_path}/preds.csv.gz",
-        geo_opt_file_path=f"{tmp_path}/geo.jsonl.gz",
-        run_info_path=f"{tmp_path}/preds-run-info.json",
+        pred_file_path=artifact_path(pred_name),
+        geo_opt_file_path=artifact_path(geo_name),
+        run_info_path=artifact_path(run_info_name),
         # wbm-3 is a 7.8 eV/atom outlier, wbm-4 failed to relax
         predictions=pd.DataFrame(
             {pred_col: [-1.05, -0.45, 7.0, None]}, index=material_ids
@@ -272,7 +269,7 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
         n_success=3,
         n_failed=1,
     )
-    yaml_path = tmp_path / "model.yml"
+    yaml_path = artifact_cache / "model.yml"
     old_discovery = {
         "pred_file": make_file_ref(
             "models/mace/mace-mp-0/2026-07-01-discovery.csv.gz",
@@ -294,20 +291,31 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
         "max_rss_gb": 4.2,
         "hostnames": ["node-1"],  # audit-only fields must not leak into the YAML
     }
-    discovery_runner._write_yaml_results(mock_model, artifacts, run_metadata)  # noqa: SLF001
+    write_yaml = partial(discovery_runner._write_yaml_results, mock_model)  # noqa: SLF001
+
+    # outputs outside the cache's models/ dir (e.g. a custom --out-dir) never land
+    # in the YAML as absolute local paths
+    external = dataclasses.replace(
+        artifacts,
+        **{
+            key: f"{artifact_cache}/{os.path.basename(getattr(artifacts, key))}"
+            for key in ("pred_file_path", "geo_opt_file_path", "run_info_path")
+        },
+    )
+    prior_yaml = yaml_path.read_bytes()
+    with pytest.raises(ValueError, match="must be inside"):
+        write_yaml(external, run_metadata)
+    assert yaml_path.read_bytes() == prior_yaml
+
+    write_yaml(artifacts, run_metadata)
     written = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
     discovery_yaml = written["metrics"]["discovery"]
-    # normpath makes the comparison robust to Windows CI, where tmp_path sits on a
-    # different drive than the repo (relpath impossible -> absolute native path)
-    pred_name = file_ref_name(discovery_yaml["pred_file"])
-    assert pred_name is not None
-    assert os.path.normpath(pred_name) == os.path.normpath(artifacts.pred_file_path)
-    assert file_ref_url(discovery_yaml["pred_file"]) is None, (
+    # local cache paths are recorded as their models/... artifact names
+    assert discovery_yaml["pred_file"] == make_file_ref(pred_name), (
         "stale URL must be invalidated"
     )
-    run_info_name = file_ref_name(discovery_yaml["run_info_file"])
-    assert run_info_name is not None
-    assert os.path.normpath(run_info_name) == os.path.normpath(artifacts.run_info_path)
+    assert discovery_yaml["run_info_file"] == make_file_ref(run_info_name)
+    assert written["metrics"]["geo_opt"]["pred_file"] == make_file_ref(geo_name)
     # the cost is the run's own (no stale or audit-only keys), after its artifacts
     assert list(discovery_yaml)[:3] == ["pred_file", "run_info_file", "cost"]
     assert discovery_yaml["cost"] == hpc.cost_block(run_metadata)
@@ -445,10 +453,8 @@ def test_dependency_isolated_command(
     print_cmd: bool,
     cuda_host: bool,
 ) -> None:
-    """--print-cmd prints the isolated uv command; without it the runner relaunches
-    into that command once, marked so the relaunched process runs. Dry runs on hosts
-    without an NVIDIA driver install the CPU builds of the model stack.
-    """
+    """--print-cmd prints the isolated uv command, else relaunches into it once."""
+    # dry runs on hosts without an NVIDIA driver install the model stack's CPU builds
     relaunches: list[tuple[list[str], str | None]] = []
 
     def fake_execvpe(_file: str, args: list[str], env: dict[str, str]) -> None:
@@ -477,7 +483,7 @@ def test_dependency_isolated_command(
     assert ("cuequivariance-ops-torch-cu12" in command) == (
         cuda_host and model_key == "mace_mp_0"
     )
-    assert f"models/run_discovery.py --model {model_key}" in command
+    assert f"scripts/run_discovery.py --model {model_key}" in command
     assert all(arg in command for arg in extra_args)
     assert "--dry-run" in command
     assert "--print-cmd" not in command
@@ -494,8 +500,6 @@ def test_merge_paths_reuse_shard_run_date(tmp_path: Path) -> None:
         settings=RelaxationSettings(),
         dry_run=False,
         shard_dir=None,
-        pred_file=None,
-        geo_opt_file=None,
     )
     shard_dir, pred_file, geo_opt_file = resolve_paths()
     assert os.path.normpath(shard_dir) == os.path.normpath(old_shard_dir)
@@ -608,31 +612,6 @@ def test_emt_relaxation_smoke() -> None:
     assert single_point_record.converged is False
 
 
-def _run_two_test_shards(tmp_path: Path) -> list[str]:
-    """Write a complete two-shard EMT run and return the shard paths."""
-    shard_paths = []
-    for shard_index, material_id in enumerate(("wbm-1", "wbm-2")):
-        shard_path = f"{tmp_path}/shard-{shard_index:03d}-of-002.jsonl"
-        run_single_point_shard(
-            {material_id: bulk_atoms(material_id)},
-            shard_path,
-            shard_index=shard_index,
-            n_shards=2,
-            dataset_material_ids=["wbm-1", "wbm-2"],
-        )
-        shard_paths.append(shard_path)
-    return shard_paths
-
-
-def _merge_test_shards(shard_paths: list[str]) -> MergedDiscoveryRun:
-    """Merge shards from the standard two-material EMT test run."""
-    return merge_discovery_shards(
-        shard_paths,
-        model_key="emt",
-        expected_material_ids=["wbm-1", "wbm-2"],
-    )
-
-
 def test_partition_material_ids_is_deterministic_and_balanced() -> None:
     """Atom balancing and the material-ID hash are independent of insertion order."""
     atoms_by_id = {
@@ -697,16 +676,14 @@ def test_slurm_shard_selection(
 def test_shard_record_write_failure_propagates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A failed record write raises instead of appending a duplicate failure record,
-    so the shard still reads and resumes.
-    """
+    """A failed record write raises without a duplicate failure record and resumes."""
     atoms_by_id = {"wbm-cu": bulk_atoms("wbm-cu"), "wbm-ag": bulk_atoms("wbm-ag")}
     shard_path = f"{tmp_path}/shard-000-of-001.jsonl"
     real_fsync = os.fsync
 
     def failing_fsync(fd: int) -> None:
         """Fail the first fsync after a record line was written."""
-        with open(shard_path) as file:
+        with open(shard_path, encoding="utf-8") as file:
             if '"type": "record"' in file.read():
                 monkeypatch.setattr(os, "fsync", real_fsync)
                 raise OSError("disk full")
@@ -813,8 +790,22 @@ def test_shard_self_heals_interrupted_header(
 
 def test_merge_rejects_incomplete_duplicate_and_wrong_coverage(tmp_path: Path) -> None:
     """Strict merge rejects missing shards, duplicate shard IDs, and foreign IDs."""
-    shard_0, shard_1 = _run_two_test_shards(tmp_path)
-    merged_run = _merge_test_shards([shard_0, shard_1])
+    material_ids = ["wbm-1", "wbm-2"]
+    shard_0, shard_1 = (f"{tmp_path}/shard-{idx:03d}-of-002.jsonl" for idx in (0, 1))
+    for shard_index, (material_id, shard_path) in enumerate(
+        zip(material_ids, (shard_0, shard_1), strict=True)
+    ):
+        run_single_point_shard(
+            {material_id: bulk_atoms(material_id)},
+            shard_path,
+            shard_index=shard_index,
+            n_shards=2,
+            dataset_material_ids=material_ids,
+        )
+    merge = partial(
+        merge_discovery_shards, model_key="emt", expected_material_ids=material_ids
+    )
+    merged_run = merge([shard_0, shard_1])
     assert [record.material_id for record in merged_run.records] == ["wbm-1", "wbm-2"]
     assert merged_run.n_shards == 2
     cost = hpc.cost_block(merged_run.run_metadata)  # one unit per shard process
@@ -822,21 +813,17 @@ def test_merge_rejects_incomplete_duplicate_and_wrong_coverage(tmp_path: Path) -
 
     incomplete_path = tmp_path / "incomplete" / "shard-000-of-001.jsonl"
     incomplete_atoms = {
-        material_id: bulk_atoms(material_id) for material_id in ("wbm-1", "wbm-2")
+        material_id: bulk_atoms(material_id) for material_id in material_ids
     }
     run_single_point_shard(incomplete_atoms, str(incomplete_path))
     shard_lines = incomplete_path.read_text().splitlines()
     incomplete_path.write_text("\n".join(shard_lines[:2]) + "\n")
     with pytest.raises(ValueError, match="records do not match assignment"):
-        _merge_test_shards([str(incomplete_path)])
+        merge([str(incomplete_path)])
 
     with pytest.raises(ValueError, match="Expected shard indices"):
-        _merge_test_shards([shard_0])
+        merge([shard_0])
     with pytest.raises(ValueError, match="Duplicate shard indices"):
-        _merge_test_shards([shard_0, shard_0])
+        merge([shard_0, shard_0])
     with pytest.raises(ValueError, match="Inconsistent shard metadata"):
-        merge_discovery_shards(
-            [shard_0, shard_1],
-            model_key="emt",
-            expected_material_ids=["wbm-1", "wbm-foreign"],
-        )
+        merge([shard_0, shard_1], expected_material_ids=["wbm-1", "wbm-foreign"])

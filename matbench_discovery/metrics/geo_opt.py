@@ -5,7 +5,7 @@ from typing import Any, Final
 import numpy as np
 import pandas as pd
 
-from matbench_discovery import repo_relative_path
+from matbench_discovery import artifact_name
 from matbench_discovery.data import (
     canonical_scientific_notation,
     commented_map_with_units,
@@ -80,7 +80,7 @@ def write_metrics_to_yaml(
         dict[str, object]: Geometric optimization metrics for this model and
             symmetry precision.
     """
-    analysis_file_path = repo_relative_path(analysis_file_path)
+    analysis_file_path = artifact_name(analysis_file_path)
 
     row = df_geo_opt.iloc[0]
     # RMSD is symprec-invariant, so its score lives at task level, not per symprec

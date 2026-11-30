@@ -1,0 +1,272 @@
+model_name: DPA-3.1-3M-FT
+model_key: dpa-3.1-3m-ft
+model_version: v0.3
+dates:
+  benchmark_added: '2025-06-05'
+  paper_published: '2025-06-05'
+lifecycle: superseded
+superseded_by: dpa-4.1-max-oam
+authors:
+- name: Duo Zhang
+  affiliation: AI for Science Institute, Beijing
+  orcid: https://orcid.org/0000-0001-9591-2659
+  email: zhduodyx@pku.edu.cn
+- name: Anyang Peng
+  affiliation: AI for Science Institute, Beijing
+  orcid: https://orcid.org/0000-0002-0630-2187
+- name: Chun Cai
+  affiliation: AI for Science Institute, Beijing
+  orcid: https://orcid.org/0000-0001-6242-0439
+- name: Linfeng Zhang
+  affiliation: AI for Science Institute, Beijing; DP Technology
+  email: linfeng.zhang.zlf@gmail.com
+  corresponding: true
+- name: Han Wang
+  affiliation: Beijing Institute of Applied Physics and Computational Mathematics (IAPCM)
+  email: wang_han@iapcm.ac.cn
+  corresponding: true
+trained_by:
+- name: Anyang Peng
+  affiliation: AI for Science Institute, Beijing
+  orcid: https://orcid.org/0000-0002-0630-2187
+
+repo: https://github.com/deepmodeling/deepmd-kit
+doi: https://doi.org/10.1038/s41524-026-02146-2
+paper: https://arxiv.org/abs/2506.01686
+docs: https://github.com/deepmodeling/deepmd-kit
+pr_url: https://github.com/janosh/matbench-discovery/pull/264
+checkpoint_url: https://figshare.com/files/55141895
+license:
+  code: LGPL-3.0
+  code_url: https://github.com/deepmodeling/deepmd-kit/blob/70bc6d89/LICENSE
+  checkpoint: LGPL-3.0
+  checkpoint_url: https://github.com/deepmodeling/deepmd-kit/blob/70bc6d89/LICENSE
+
+environment:
+  dependencies:
+  - 'deepmd-kit[torch]'
+  - torch==2.10.0
+  - torch-geometric==2.7.0
+  - ase==3.23.0
+  - pymatgen==2024.6.10
+  - numpy==1.26.4
+  python_version: '3.14'
+openness: OSOD
+architecture_types: [gnn]
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: EFS_G
+training_sets: [MPtrj, sAlex, OpenLAM] # pretrained on OpenLAM, fine-tuned on MPtrj + sAlex
+size: 3M
+fine_tune: true
+model_params: 3268838
+hyperparams:
+  evaluation:
+    max_force: 0.05
+    max_steps: 500
+    ase_optimizer: FIRE
+    cell_filter: ExpCellFilter
+    kappa:
+      protocol: phonondb-v1
+      displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
+  architecture:
+    n_layers: 16
+    graph_construction_radius: 6.0
+  training:
+    optimizer: Adam
+  upstream_config:
+    e_rcut: 6.0
+    a_rcut: 4.0
+    n_dim: 128
+    e_dim: 64
+    a_dim: 32
+    pretrain:
+      loss: MSE
+      loss_weights:
+        energy: 0.02 -> 1
+        force: 1000 -> 100
+        virial: 0.02 -> 1
+      initial_learning_rate: 0.001
+      learning_rate_schedule: ExpLR - start_lr=0.001, decay_steps=5000, stop_lr=0.00001
+      training_steps: 4000000
+      batch_size: 960 # 120 (gpus) * 8 (batch per gpu) = 960 (total batch size)
+      epochs: 23.5
+    finetune:
+      loss: Huber
+      loss_weights:
+        energy: 30
+        force: 1
+        virial: 2.5
+      initial_learning_rate: 0.0001
+      learning_rate_schedule: ExpLR - start_lr=0.0001, decay_steps=5000, stop_lr=0.000006
+      training_steps: 2000000
+      batch_size: 256 # 32 (gpus) * 8 (batch per gpu) = 256 (total batch size)
+      epochs: 45
+notes:
+  description: |
+    DPA3 is an advanced interatomic potential leveraging the message passing architecture, implemented within the DeePMD-kit framework, available on [GitHub](https://github.com/deepmodeling/deepmd-kit/tree/dpa3-alpha).
+    Designed as a large atomic model (LAM), DPA3 is tailored to integrate and simultaneously train on datasets from various disciplines, encompassing diverse chemical and materials systems across different research domains.
+    Its model design ensures exceptional fitting accuracy and robust generalization both within and beyond the training domain.
+    Furthermore, DPA3 maintains energy conservation and respects the physical symmetries of the potential energy surface, making it a dependable tool for a wide range of scientific applications.
+
+metrics:
+  diatomics:
+    pred_file:
+      name: models/deepmd/dpa-3.1-3m-ft/2026-06-28-diatomics.json.gz
+      url: https://figshare.com/files/66104588
+      size: 258540
+      md5: a734c48d725aa8e43c54f4989bfc9ad1
+    cost: {source: salvaged, hardware: NVIDIA H100 80GB HBM3, run_time_sec: 671.31}
+    pbe_wall_dist_mae: 0.2551
+    pbe_energy_mae: 1.119
+    pbe_bond_length_error: 0.2571
+    pbe_well_depth_error: 0.4967
+    pbe_vib_freq_error: 50.73
+    tortuosity: 1.77
+    energy_diff_flips: 2.471
+    energy_jump: 2.099
+    force_flips: 2.839
+    force_total_variation: 306.5
+    force_jump: 269.7
+    pbe_force_mae: 2.23
+    pbe_vib_freq_coverage:
+      n_valid: 81
+      n_eligible: 81
+      failed_elements: []
+      missing_elements: []
+    reproducibility:
+      checked: '2026-10-20'
+      status: drifted
+      cause: environment_change
+      note: Rerun with deepmd-kit 3.1.3 shifts force metrics by up to 0.4% and tortuosity by 0.06% (other energy metrics unchanged); identical reruns agree exactly.
+      tolerance: 0.001
+      runs:
+      - label: H200 rerun (deepmd-kit 3.1.3, torch 2.10.0)
+        file:
+          name: models/deepmd/dpa-3.1-3m-ft/2026-10-19-diatomics.json.gz
+          url: https://figshare.com/files/70368327
+          size: 264355
+          md5: f1402ff0c0790661589795a4b3eb7bfb
+      - label: identical H200 repeat
+        file:
+          name: models/deepmd/dpa-3.1-3m-ft/repeat/2026-10-20-diatomics.json.gz
+          url: https://figshare.com/files/70368330
+          size: 264355
+          md5: d46bb50af1234f90d35d3cf8f3155517
+      rel_changes:
+        tortuosity: 0.000565
+        force_total_variation: 0.00424
+        force_jump: 0.00185
+        pbe_force_mae: 0.000844
+      repeat_rel_change: 0.0
+  discovery:
+    pred_file:
+      name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-discovery.csv.gz
+      url: https://figshare.com/files/66646172
+      size: 1319461
+      md5: 48dfb1deb89cda283cc2d7308565463c
+    full_test_set:
+      F1: 0.864  # fraction
+      DAF: 4.912 # dimensionless
+      Precision: 0.843 # fraction
+      Recall: 0.887 # fraction
+      Accuracy: 0.952 # fraction
+      TP: 39116 # count
+      FP: 7298 # count
+      TN: 205573 # count
+      FN: 4976 # count
+      MAE: 0.022 # eV/atom
+      RMSE: 0.067 # eV/atom
+      R2: 0.862 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.884  # fraction
+      DAF: 5.667 # dimensionless
+      Precision: 0.866 # fraction
+      Recall: 0.903 # fraction
+      Accuracy: 0.963 # fraction
+      TP: 30139 # count
+      FP: 4650 # count
+      TN: 177464 # count
+      FN: 3235 # count
+      MAE: 0.023 # eV/atom
+      RMSE: 0.067 # eV/atom
+      R2: 0.869 # dimensionless
+      missing_preds: 0 # count
+  geo_opt:
+    pred_file:
+      name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-geo-opt.jsonl.gz
+      url: https://figshare.com/files/70325010
+      size: 119699831
+      md5: f1faf08c388652d8a006e48ef9262f50
+    rmsd_auc: 0.7471 # fraction
+    symprec=1e-5:
+      n_sym_ops_mae: 2.0174 # unitless
+      symmetry_decrease: 0.0539 # fraction
+      symmetry_match: 0.7274 # fraction
+      symmetry_increase: 0.2138 # fraction
+      symmetry_lateral: 0.0048 # fraction
+      n_structures: 256963 # count
+      analysis_file:
+        name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/71653387
+        size: 6833129
+        md5: 5199703530e79fea9efd2be290a168ee
+    symprec=1e-2:
+      n_sym_ops_mae: 1.8811 # unitless
+      symmetry_decrease: 0.0502 # fraction
+      symmetry_match: 0.8109 # fraction
+      symmetry_increase: 0.1317 # fraction
+      symmetry_lateral: 0.0072 # fraction
+      n_structures: 256963 # count
+      analysis_file:
+        name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/71653390
+        size: 6836790
+        md5: e0bf4aacd7a1d7c459876bc96f0d5c05
+  md:
+    pred_file:
+      name: models/deepmd/dpa-3.1-3m-ft/2026-06-28-md-metrics.csv.gz
+      url: https://figshare.com/files/70333557
+      size: 1710
+      md5: b55ec8eb901ac72040ce2816cdc73a3d
+    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 93116.27}
+    energy_rmse: 0.7376
+    force_rmse: 68.9079
+    rdf_error: 3.5632
+    adf_error: 1.2992
+    vdos_error: 22.3534
+    pressure_mae: 0.7544
+    pressure_wasserstein: 0.759
+    pressure_error: 50.0798
+    n_systems: 17
+  phonons:
+    kappa_103:
+      κ_SRME: 0.4695
+      pred_file:
+        name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/68221297
+        size: 7606133
+        md5: 77c04ba57992a2c88689c7278f723534
+      κ_SRE: 0.3095
+      κ_SRD: -0.2489
+      κ_failure_rate: 0.0097
+      imaginary_mode_rate: 0.0097
+      spectrum_w1: 0.3164
+      harmonic:
+        phonon_file:
+          name: models/deepmd/dpa-3.1-3m-ft/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/70334232
+          size: 23444888
+          md5: 52c3d18a01d6983ffda6f8e43db50bfa
+        force_file:
+          name: models/deepmd/dpa-3.1-3m-ft/harmonic/2026-09-05-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/71263132
+          size: 2154302
+          md5: 4a6837b81b3e0087b4e4f3868e89f871
+        run_info_file:
+          name: models/deepmd/dpa-3.1-3m-ft/harmonic/2026-09-05-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/70334244
+          size: 8186
+          md5: 4853a06f001415edc887697004ed5cad
+        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 1020.31, max_rss_gb: 4.671, max_gpu_mem_gb: 39.263}

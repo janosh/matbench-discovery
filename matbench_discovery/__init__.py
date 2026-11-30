@@ -11,14 +11,15 @@ from datetime import UTC, datetime
 
 import numpy as np
 
-__version__ = "1.3.1"
+__version__ = "1.4.0"  # tests/test_init.py keeps it equal to pyproject.toml
 
 PKG_DIR = os.path.dirname(__file__)  # Python package directory
 ROOT = os.path.dirname(PKG_DIR)  # repo root directory
 
 
 def repo_relative_path(file_path: str, root: str = ROOT) -> str:
-    """Return file_path relative to root as POSIX, raising if it escapes root.
+    """Return file_path relative to root (default: repo root) as POSIX, raising if it
+    escapes root.
 
     Relative inputs are resolved against root (not the cwd), so an escaping path
     like ``../outside.json`` is rejected just like an external absolute one.
@@ -32,7 +33,7 @@ def repo_relative_path(file_path: str, root: str = ROOT) -> str:
             return os.path.relpath(abs_path, root).replace(os.sep, "/")
     except ValueError:  # commonpath raises across Windows drives
         pass
-    raise ValueError(f"{file_path=} must be inside repo root {root!r}")
+    raise ValueError(f"{file_path=} must be inside {root!r}")
 
 
 def file_digest(path: str, algorithm: str = "sha256") -> str:
@@ -76,7 +77,7 @@ def json_ready(value: object, *, nan_to_none: bool = True) -> object:
             for key, item in value.items()
         }
     if isinstance(value, np.ndarray):
-        return json_ready(value.tolist(), nan_to_none=nan_to_none)  # ty: ignore[no-matching-overload]
+        return json_ready(value.tolist(), nan_to_none=nan_to_none)
     if isinstance(value, np.generic):
         return json_ready(value.item(), nan_to_none=nan_to_none)
     if isinstance(value, tuple | list):
@@ -102,6 +103,28 @@ PDF_FIGS = f"{ROOT}/paper/figs"  # directory for light-themed PDF figures
 DEFAULT_CACHE_DIR = os.getenv(
     "MBD_CACHE_DIR", os.path.expanduser("~/.cache/matbench-discovery")
 )
+
+
+def artifact_path(name: str) -> str:
+    """Local path of a model YAML artifact name (``models/<family>/<key>/...``).
+
+    Artifacts are downloads or runner outputs, so they live in the cache dir for repo
+    clones and pip installs alike (model YAMLs ship in the package, artifacts don't).
+    """
+    return f"{DEFAULT_CACHE_DIR}/{name}"
+
+
+def artifact_name(file_path: str) -> str:
+    """Inverse of artifact_path: the ``models/...`` name of a file in the cache dir.
+
+    Raises for files outside ``{DEFAULT_CACHE_DIR}/models`` so local absolute paths
+    never end up in model YAMLs or Figshare file names.
+    """
+    name = repo_relative_path(os.path.abspath(file_path), root=DEFAULT_CACHE_DIR)
+    if not name.startswith("models/"):
+        raise ValueError(f"{file_path=} must be inside {DEFAULT_CACHE_DIR}/models")
+    return name
+
 
 # no import-time makedirs: writers create the directories they write to
 MP_DIR = f"{DEFAULT_CACHE_DIR}/mp"

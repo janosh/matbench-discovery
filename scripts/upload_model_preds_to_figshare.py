@@ -16,7 +16,7 @@ from typing import Any, Literal
 import yaml
 from tqdm import tqdm
 
-from matbench_discovery import PKG_DIR, ROOT
+from matbench_discovery import PKG_DIR, ROOT, artifact_path
 from matbench_discovery.cli import cli_parser, models_arg, parse_cli_args
 from matbench_discovery.data import (
     iter_file_refs,
@@ -59,22 +59,16 @@ def get_article_metadata(task_info: dict[str, Any]) -> dict[str, Sequence[object
     }
 
 
-def resolve_artifact_path(
-    model_yaml_path: str,
-    relative_file_path: str,
-    root_dir: str = ROOT,
-) -> str:
+def resolve_artifact_path(model_dir: str, relative_file_path: str) -> str:
     """Resolve an artifact file confined to its model-owned directory.
 
     validate_artifact_path checks the path lexically (relative, inside the model's
     directory, canonical filename); the realpath check adds what only the filesystem
     can tell: a symlink inside the model directory pointing elsewhere.
     """
-    yaml_rel = os.path.relpath(model_yaml_path, root_dir).replace(os.sep, "/")
-    model_dir = os.path.splitext(yaml_rel)[0]
     validate_artifact_path(relative_file_path, model_dir)
-    file_path = os.path.abspath(f"{root_dir}/{relative_file_path}")
-    real_model_dir = os.path.realpath(f"{root_dir}/{model_dir}")
+    file_path = os.path.abspath(artifact_path(relative_file_path))
+    real_model_dir = os.path.realpath(artifact_path(model_dir))
     if (
         os.path.commonpath((real_model_dir, os.path.realpath(file_path)))
         != real_model_dir
@@ -138,9 +132,6 @@ def update_one_modeling_task_article(
     article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
     print(f"Now updating article at {article_url}")
 
-    if dry_run:
-        print("\nDry run mode - no files will be uploaded")
-
     # dry runs without an article use placeholder ID 0, which has no files to list
     article_files = figshare.get_existing_files(article_id) if article_id else {}
     # a file archived in any of the task's articles counts as uploaded (newest wins);
@@ -163,12 +154,6 @@ def update_one_modeling_task_article(
     deleted_files: dict[str, int] = {}
 
     for model in tqdm(models):
-        if not os.path.isfile(model.yaml_path):
-            print(
-                f"Warning: missing model metadata file {model.yaml_path}, skipping..."
-            )
-            continue
-
         with open(model.yaml_path, encoding="utf-8") as file:
             model_data = round_trip_yaml.load(file)
 
@@ -191,22 +176,22 @@ def update_one_modeling_task_article(
             file_hash = file_size = None
             if not declared_md5 or archived.get("computed_md5") != declared_md5:
                 try:  # validates the path before anything is written to it
-                    file_path = resolve_artifact_path(model.yaml_path, rel_file_path)
+                    file_path = resolve_artifact_path(model.artifact_dir, rel_file_path)
                 except FileNotFoundError:
                     if dry_run:
                         continue
                     resolve_verified_file(
-                        f"{ROOT}/{rel_file_path}",
+                        artifact_path(rel_file_path),
                         url=ref.get("url"),
                         label=f"{model.name} {task}",
                         md5=declared_md5,
                     )
-                    file_path = resolve_artifact_path(model.yaml_path, rel_file_path)
+                    file_path = resolve_artifact_path(model.artifact_dir, rel_file_path)
                 # the hash feeds the archived check (bypassed when forcing) and the
                 # upload (skipped on dry runs): a forced dry run needs neither
                 if not (dry_run and force_reupload):
                     file_hash, file_size = figshare.get_file_hash_and_size(file_path)
-                if declared_md5 and file_hash not in (None, declared_md5):
+                if declared_md5 and file_hash not in {None, declared_md5}:
                     raise ValueError(
                         f"{model.name} {rel_file_path}: local md5 {file_hash} != "
                         f"declared {declared_md5}; delete it to archive the declared "
@@ -306,7 +291,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     figshare_group.add_argument(
         "--tasks",
         nargs="+",
-        type=str,
         default=list(modeling_tasks),
         help="Space-separated list of modeling tasks to update. Defaults to all tasks. "
         "Prefix with '!' to exclude. Note: exclamation mark needs to be "
@@ -326,7 +310,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     figshare_group.add_argument(
         "--no-interactive",
         action="store_true",
-        default=False,
         help="Disable interactive prompts for file deletion (files will be skipped)",
     )
 

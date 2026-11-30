@@ -3,23 +3,23 @@ import {
   load_json_asset,
   load_model_asset,
   parity_asset_resolver,
-} from '#lib/asset-loader.js'
+} from '#lib/asset-loader.ts'
 import {
   energy_parity_asset_url,
   energy_parity_manifest,
   has_energy_parity_model,
   model_asset as energy_model_asset,
-} from '#lib/parity/energy-parity.js'
-import { has_kappa_modes } from '#lib/parity/kappa-modes.js'
+} from '#lib/parity/energy-parity.ts'
+import { has_kappa_modes } from '#lib/parity/kappa-modes.ts'
 import {
   has_kappa_parity_model,
   kappa_model_asset,
   kappa_parity_asset_url,
   kappa_parity_manifest,
-} from '#lib/parity/kappa-parity.js'
+} from '#lib/parity/kappa-parity.ts'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { gzipped_json_response } from '../index.js'
+import { gzipped_json_response } from '../index.ts'
 
 type AssetKind = `parity` | `modes`
 type ModelAssets = Record<

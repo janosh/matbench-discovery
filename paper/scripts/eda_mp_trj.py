@@ -17,9 +17,6 @@ from matbench_discovery.data import df_wbm
 from matbench_discovery.data_figs import build_route_element_counts
 from matbench_discovery.enums import DataFiles, Key
 
-__author__ = "Janosh Riebesell"
-__date__ = "2023-11-22"
-
 for directory in (MP_DIR, PDF_FIGS):
     os.makedirs(directory, exist_ok=True)
 
@@ -35,7 +32,7 @@ def si_count(count: int) -> str:
 # %% load MP element counts by occurrence to compute ratio with MPtrj
 df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False)
 df_mp = df_mp.set_index(Key.mat_id)
-assert sum(df_mp[Key.formula].isna() | (df_mp[Key.formula] == "")) == 0
+assert sum(df_mp[Key.formula].isna() | df_mp[Key.formula].eq("")) == 0
 
 
 # %% --- load preprocessed MPtrj summary data if available ---

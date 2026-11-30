@@ -26,19 +26,13 @@ def is_transient(exc: requests.RequestException) -> bool:
     )
 
 
-def download_file(
-    file_path: str,
-    url: str,
-    headers: dict[str, str] | None = None,
-    md5: str | None = None,
-) -> None:
+def download_file(file_path: str, url: str, md5: str | None = None) -> None:
     """Atomically download a file, raising HTTP, checksum, and filesystem errors.
 
     Args:
         file_path: Local path to write the downloaded file to.
-        url: URL to download from.
-        headers: Optional HTTP headers, e.g. an Authorization bearer token for
-            gated HuggingFace checkpoints.
+        url: URL to download from. HuggingFace URLs get a bearer token from
+            HF_TOKEN, HUGGING_FACE_HUB_TOKEN or `hf auth login` for gated checkpoints.
         md5: Optional expected MD5 checksum. On mismatch, the download is discarded
             and any previously cached file_path is left unchanged.
     """
@@ -59,10 +53,8 @@ def download_file(
     is_huggingface = parsed.scheme == "https" and (
         hostname == "huggingface.co" or hostname.endswith(".huggingface.co")
     )
-    request_headers = dict(headers or {})
-    if is_huggingface and not any(
-        key.casefold() == "authorization" for key in request_headers
-    ):
+    request_headers: dict[str, str] = {}
+    if is_huggingface:
         # HF_TOKEN, else the token `hf auth login` saved under HF_HOME
         token = os.getenv("HF_TOKEN") or os.getenv("HUGGING_FACE_HUB_TOKEN")
         hf_home = os.getenv("HF_HOME", os.path.expanduser("~/.cache/huggingface"))
@@ -115,7 +107,7 @@ def download_file(
         if (
             isinstance(exc, requests.HTTPError)
             and exc.response is not None
-            and exc.response.status_code in (401, 403)
+            and exc.response.status_code in {401, 403}
             and is_huggingface
         ):
             exc.add_note(
@@ -141,7 +133,6 @@ def maybe_auto_download_file(
     url: str,
     abs_path: str,
     label: str | None = None,
-    headers: dict[str, str] | None = None,
     md5: str | None = None,
 ) -> bool:
     """Download a missing or checksum-stale file, else reuse the cached copy.
@@ -158,5 +149,5 @@ def maybe_auto_download_file(
         print(f"Cached file {abs_path!r} has MD5 {cached_md5}, expected {md5}")
 
     print(f"Downloading {label!r} from {url!r} to {abs_path!r}")
-    download_file(abs_path, url, headers=headers, md5=md5)
+    download_file(abs_path, url, md5=md5)
     return True

@@ -1,7 +1,7 @@
 import DataTmiPage from '#routes/data/tmi/+page.svelte'
 import { tick } from 'svelte'
 import { describe, expect, it } from 'vite-plus/test'
-import { checkbox_for, doc_query, mount_with_url, query_param } from '../index.js'
+import { checkbox_for, doc_query, mount_with_url, query_param } from '../index.ts'
 
 const checked_radio = (): HTMLInputElement | null =>
   document.querySelector(`input[type="radio"][name="filter"]:checked`)

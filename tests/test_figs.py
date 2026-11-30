@@ -73,9 +73,7 @@ def test_histogram_bins_raw_values() -> None:
 
 
 def test_sankey_payload() -> None:
-    """NaN rows drop out, a value in both columns gets one node per side labeled
-    with its linked-row count, links are sorted, and no linked rows raises.
-    """
+    """NaN rows drop, nodes per side carry linked-row counts, no linked rows raises."""
     df_spg = pd.DataFrame(
         {"dft": [1, 1, 2, 2, 2, None], "ml": [1, 3, 2, 2, 1, 5]}
     ).convert_dtypes()
@@ -279,7 +277,6 @@ def test_write_jsonl_is_canonical_and_byte_deterministic(tmp_path: Path) -> None
     [
         ({"input_artifacts": []}, 1, "non-empty"),
         ({}, 2, "unique"),
-        ({"key": "model-a"}, 1, "Legacy"),
         ({"color": "red"}, 1, "site styling keys"),
         ({"visible": False}, 1, "site styling keys"),
     ],

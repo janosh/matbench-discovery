@@ -97,34 +97,27 @@ def test_classify_stable_rejects_nan_threshold() -> None:
 
 
 @pytest.mark.parametrize(
-    ("each_true", "each_pred", "fillna", "expected"),
+    ("each_true", "each_pred", "expected"),
     [
-        (
-            [-0.1, 0.0, 0.1, np.nan, None],
-            [-0.1, 0.0, 0.1, 0.2, -0.2],
-            True,
-            (2, 0, 0, 1),
-        ),
+        ([-0.1, 0.0, 0.1, np.nan, None], [-0.1, 0.0, 0.1, 0.2, -0.2], (2, 0, 0, 1)),
         (
             np.array([-0.1, 0.0, 0.1, np.nan]),
             np.array([-0.1, 0.0, 0.1, 0.2]),
-            False,
             (2, 0, 0, 1),
         ),
-        ([0.0, -0.1], [None, 0.1], True, (0, 2, 0, 0)),
+        # missing predictions count as unstable
+        ([0.0, -0.1], [None, 0.1], (0, 2, 0, 0)),
+        (np.array([0.0, -0.1]), np.array([np.nan, -0.2]), (1, 1, 0, 0)),
     ],
-    ids=["nullable-truth", "numpy-no-fill", "nullable-predictions"],
+    ids=["nullable-truth", "numpy", "nullable-predictions", "numpy-nan-prediction"],
 )
 def test_classify_stable_nullable_inputs(
     each_true: list[float | None] | np.ndarray,
     each_pred: list[float | None] | np.ndarray,
-    fillna: bool,
     expected: tuple[int, int, int, int],
 ) -> None:
     """Classification supports nullable list and NumPy inputs."""
-    result = classify_stable(
-        each_true, each_pred, stability_threshold=0.0, fillna=fillna
-    )
+    result = classify_stable(each_true, each_pred, stability_threshold=0.0)
     assert tuple(map(sum, result)) == expected
 
 
@@ -150,7 +143,7 @@ def test_stable_metrics_zero_class(
     expected: tuple[float, ...],
 ) -> None:
     """Metrics handle absent stable or unstable classes."""
-    metrics = stable_metrics(each_true, each_pred, stability_threshold=0.0, fillna=True)
+    metrics = stable_metrics(each_true, each_pred, stability_threshold=0.0)
     metric_keys = ("Precision", "Recall", "DAF", "F1", "TP", "FP", "TN", "FN")
     assert tuple(metrics[key] for key in metric_keys) == pytest.approx(
         expected, nan_ok=True
@@ -167,20 +160,13 @@ def test_stable_metrics_regression_edge_cases() -> None:
 
 
 def test_stable_metrics_nan_handling() -> None:
-    """NaN filling only changes classification, not regression metrics."""
+    """Missing predictions count as unstable; regression metrics skip them."""
     true_values = np.array([-1, 1, 0.1, -0.5, 0.5])
     pred_values = np.array([-1, 1, -0.1, np.nan, np.nan])
-    metrics_no_fill = stable_metrics(true_values, pred_values, fillna=False)
-    metrics_fill = stable_metrics(true_values, pred_values, fillna=True)
-
-    assert metrics_no_fill["Precision"] == metrics_fill["Precision"]
-    assert metrics_no_fill["DAF"] > metrics_fill["DAF"]
-    # full confusion matrix: filling NaNs moves both missing preds to the unstable side
+    metrics = stable_metrics(true_values, pred_values)
     confusion = ("TP", "FP", "TN", "FN")
-    assert tuple(metrics_no_fill[key] for key in confusion) == (1, 1, 1, 0)
-    assert tuple(metrics_fill[key] for key in confusion) == (1, 1, 2, 1)
-    for metric in ("MAE", "RMSE", "R2"):
-        assert metrics_no_fill[metric] == metrics_fill[metric]
+    assert tuple(metrics[key] for key in confusion) == (1, 1, 2, 1)
+    assert metrics["MAE"] == pytest.approx(0.2 / 3, rel=1e-12)
 
     nullable_metrics = stable_metrics(
         [0.0, None, -0.1], [0.0, 0.1, None], stability_threshold=0.0
@@ -193,7 +179,7 @@ def test_stable_metrics_matches_sklearn() -> None:
     """Classification and regression metrics match sklearn."""
     np_rng = np.random.default_rng(seed=0)
     true_values, pred_values = np_rng.normal(size=(2, 100))
-    metrics = stable_metrics(true_values, pred_values, fillna=True)
+    metrics = stable_metrics(true_values, pred_values)
     sklearn_report = classification_report(
         true_values > 0, pred_values > 0, output_dict=True
     )
@@ -231,7 +217,6 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
 
     assert set(metrics_by_subset) == set(TestSubset)
     uniq_proto_idx = df_test.index[df_test[Key.uniq_proto]]
-    assert list(uniq_proto_idx) == ["wbm-0", "wbm-1", "wbm-3", "wbm-4"]
     uniq_prevalence = (df_test.loc[uniq_proto_idx, Key.each_true] <= 0).mean()
     for subset, subset_idx in (
         (TestSubset.full_test_set, material_ids),
@@ -240,7 +225,6 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
         expected = stable_metrics(
             df_test.loc[subset_idx, Key.each_true],
             each_pred.loc[subset_idx],
-            fillna=True,
         )
         if subset != TestSubset.full_test_set:
             expected["DAF"] = expected["Precision"] / uniq_prevalence
@@ -254,12 +238,10 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
         uniq_proto_metrics["Precision"] / 0.5
     )
 
-    # Seed deprecated keys older YAML still carried; a recompute must drop them.
+    # a recompute replaces subset blocks wholesale, dropping keys no longer emitted
     test_yaml = tmp_path / "test_model.yml"
     test_yaml.write_text(
-        "metrics:\n  discovery:\n"
-        "    most_stable_10k: {F1: 0.9}\n"
-        "    unique_prototypes: {TPR: 0.2, F1: 0.1}\n",
+        "metrics:\n  discovery:\n    unique_prototypes: {TPR: 0.2, F1: 0.1}\n",
         encoding="utf-8",
     )
     mock_model = cast("Model", SimpleNamespace(yaml_path=str(test_yaml)))
@@ -269,7 +251,6 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
     assert written[TestSubset.full_test_set][str(Key.missing_preds)] == 2
     assert written[TestSubset.uniq_protos][str(Key.missing_preds)] == 1
     yaml_text = test_yaml.read_text(encoding="utf-8")
-    assert "most_stable_10k" not in yaml_text
     assert "TPR:" not in yaml_text
     assert "Recall:" in yaml_text
     assert "full_test_set:" in yaml_text

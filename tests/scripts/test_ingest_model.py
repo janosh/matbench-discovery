@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import scripts.ingest_model as ingest
+from matbench_discovery import artifact_path
 from matbench_discovery.data import kappa_sidecar_section
 from matbench_discovery.enums import Model
 
@@ -18,6 +19,10 @@ from matbench_discovery.enums import Model
 def msgs(checks: ingest.Checklist, status: str) -> list[str]:
     """Return checklist messages with the requested status."""
     return [msg for stat, msg in checks.results if stat == status]
+
+
+# the real one, before shared_runner_calls stubs it out for check_submission
+clear_dry_run_outputs = ingest.clear_dry_run_outputs
 
 
 @pytest.fixture(autouse=True)
@@ -36,6 +41,8 @@ def shared_runner_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         calls.append(command)
 
     monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    # check_submission would otherwise delete the checkout's real dry-run outputs
+    monkeypatch.setattr(ingest, "clear_dry_run_outputs", lambda _model_dir: [])
     return calls
 
 
@@ -52,37 +59,23 @@ def run_cmd_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
     return calls
 
 
-@pytest.mark.parametrize("validate_runner", [True, False])
 def test_force_model_discovery_pipelines_pass_checklist(
     shared_runner_calls: list[list[str]],
-    validate_runner: bool,
     monkeypatch: pytest.MonkeyPatch,
+    artifact_cache: Path,
 ) -> None:
-    """Calculator-backed force models use the shared discovery runner, after clearing
-    earlier dry-run outputs.
-    """
+    """Force models run the shared runners after clearing earlier dry-run outputs."""
     cleared: list[str] = []
     monkeypatch.setattr(ingest, "clear_dry_run_outputs", cleared.append)
     checks = ingest.Checklist()
-    assert (
-        ingest.check_submission(
-            Model["mace_mpa_0"], checks, validate_runner=validate_runner
-        )
-        is False
-    )
+    assert ingest.check_submission(Model["mace_mpa_0"], checks) is False
     assert not msgs(checks, ingest.FAIL)
-    expected_runners = (
-        {
-            f"{ingest.ROOT}/models/run_discovery.py",
-            f"{ingest.ROOT}/models/run_kappa.py",
-            f"{ingest.ROOT}/models/run_diatomics.py",
-        }
-        if validate_runner
-        else set()
-    )
-    assert {command[-4] for command in shared_runner_calls} == expected_runners
-    model_dir = f"{ingest.ROOT}/{Model['mace_mpa_0'].artifact_dir}"
-    assert cleared == ([model_dir] if validate_runner else [])
+    assert {command[-4] for command in shared_runner_calls} == {
+        f"{ingest.ROOT}/scripts/run_{task}.py"
+        for task in ("discovery", "kappa", "diatomics")
+    }
+    # dry-run outputs live in the artifact cache, not the checkout
+    assert cleared == [f"{artifact_cache}/{Model['mace_mpa_0'].artifact_dir}"]
     assert all(
         command[-3:] == ["--model", Model["mace_mpa_0"].name, "--dry-run"]
         for command in shared_runner_calls
@@ -103,7 +96,7 @@ def test_clear_dry_run_outputs(tmp_path: Path) -> None:
     for rel_path in (*stale, *kept):
         (tmp_path / rel_path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel_path).write_text("x")
-    deleted = ingest.clear_dry_run_outputs(str(tmp_path))
+    deleted = clear_dry_run_outputs(str(tmp_path))
     assert sorted(os.path.relpath(path, tmp_path) for path in deleted) == sorted(
         os.path.normpath(os.path.dirname(rel_path)) for rel_path in stale
     )
@@ -118,7 +111,7 @@ def test_on_linux(monkeypatch: pytest.MonkeyPatch, host_os: str, amd64: bool) ->
     monkeypatch.setattr(ingest.sys, "platform", host_os)
     monkeypatch.setattr(ingest.platform, "machine", lambda: "arm64")
     monkeypatch.setenv("HF_HOME", "/hf")
-    command = ["uv", "run", "models/run_discovery.py", "--dry-run"]
+    command = ["uv", "run", "scripts/run_discovery.py", "--dry-run"]
     wrapped = " ".join(ingest.on_linux(command, amd64=amd64))
     assert wrapped.endswith(" ".join(command))
     if host_os == "linux":
@@ -146,22 +139,14 @@ def test_archived_discovery_models_skip_shared_runner() -> None:
     )
 
 
-@pytest.mark.parametrize("validate_runner", [True, False])
-def test_unregistered_discovery_model_validation(
-    monkeypatch: pytest.MonkeyPatch, validate_runner: bool
-) -> None:
-    """Trusted artifact validation does not require PR calculator code."""
-    monkeypatch.delitem(
-        ingest.CALCULATORS,
-        Model["mace_mpa_0"].name,
-    )
+def test_unregistered_discovery_model_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Models without a registered calculator fail the discovery and kappa checks."""
+    monkeypatch.setattr(ingest, "CALCULATORS", {})
     checks = ingest.Checklist()
-    ingest.check_submission(
-        Model["mace_mpa_0"], checks, validate_runner=validate_runner
-    )
+    ingest.check_submission(Model["mace_mpa_0"], checks)
     failures = "\n".join(msgs(checks, ingest.FAIL))
-    assert ("discovery model is not registered" in failures) is validate_runner
-    assert ("kappa shared runner unsupported" in failures) is validate_runner
+    assert "discovery model is not registered" in failures
+    assert "kappa shared runner unsupported" in failures
 
 
 RUNNER_ERROR = "Invalid shared {task} runner configuration:"
@@ -274,7 +259,7 @@ def test_bad_discovery_metadata_fails_checklist(
     discovery = model.metadata["metrics"]["discovery"]
     monkeypatch.setitem(discovery, key, value)
     checks = ingest.Checklist()
-    ingest.check_submission(model, checks, validate_runner=False)
+    ingest.check_submission(model, checks)
     assert any(
         all(error in message for error in errors)
         for message in msgs(checks, ingest.FAIL)
@@ -464,7 +449,9 @@ def test_main_activates_pending_models_only_after_validation(
     assert calls == ["check", "activate", "steps", "steps", "payloads"]
 
 
-SIDECAR_NAME = "models/x/x/2026-01-02-phonons-kappa-103-phonons.json.gz"
+SIDECAR_NAME = (
+    f"{Model['mace_mpa_0'].artifact_dir}/2026-01-02-phonons-kappa-103-phonons.json.gz"
+)
 URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
 
 
@@ -489,15 +476,13 @@ URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
 )
 def test_kappa_requires_v3_harmonic_sidecar(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+    artifact_cache: Path,
     lifecycle: str,
     refs: dict[str, object],
     sidecar: list[int] | dict[str, int] | str,
     expected: tuple[str, str],
 ) -> None:
-    """Kappa models need a phonon_file ref (force_file alone fails); only exempt
-    legacy runs may lack it. Only pending sidecars are read and must be schema v3.
-    """
+    """Kappa needs a phonon_file unless exempt; pending sidecars must be schema v3."""
     model = Model["mace_mpa_0"]
     if lifecycle == "exempt":
         monkeypatch.setattr(ingest, "SIDECAR_EXEMPT_MODELS", {model.key})
@@ -509,8 +494,7 @@ def test_kappa_requires_v3_harmonic_sidecar(
         monkeypatch.delitem(kappa_103, key, raising=False)
     for key, ref in refs.items():
         monkeypatch.setitem(kappa_103, key, ref)
-    monkeypatch.setattr(ingest, "ROOT", str(tmp_path))
-    sidecar_path = tmp_path / SIDECAR_NAME
+    sidecar_path = artifact_cache / SIDECAR_NAME
     sidecar_path.parent.mkdir(parents=True)
     if sidecar == "corrupt":
         sidecar_path.write_text("not gzip")
@@ -521,14 +505,16 @@ def test_kappa_requires_v3_harmonic_sidecar(
         ]
         with gzip.open(sidecar_path, mode="wt", encoding="utf-8") as file:
             json.dump(sidecar if isinstance(sidecar, dict) else records, file)
-    reads: list[str] = []
+    # the real resolver must find the sidecar in the artifact cache (no download)
+    reads: list[str | None] = []
+    resolve_sidecar = Model.kappa_103_phonon_path.fget
     monkeypatch.setattr(
         Model,
         "kappa_103_phonon_path",
-        property(lambda _self: reads.append("sidecar") or str(sidecar_path)),
+        property(lambda self: reads.append(resolve_sidecar(self)) or reads[-1]),
     )
     checks = ingest.Checklist()
-    ingest.check_submission(model, checks, validate_runner=False)
+    ingest.check_submission(model, checks)
     status = {"ok": ingest.PASS, "fail": ingest.FAIL, "skip": ingest.SKIP}
     sidecar_msgs = [
         (state, msg) for state, msg in checks.results if "Harmonic phonon" in msg
@@ -538,15 +524,15 @@ def test_kappa_requires_v3_harmonic_sidecar(
     assert expected[1] in sidecar_msgs[0][1], sidecar_msgs
     read_msgs = ("schema", "unreadable")
     assert bool(reads) == any(word in sidecar_msgs[0][1] for word in read_msgs)
+    assert reads in ([], [artifact_path(SIDECAR_NAME)])
 
 
 def test_sidecar_exempt_models_lack_phonon_file() -> None:
-    """Exemptions cover only active kappa runs without phonon_file, so a rerun that
-    adds one must also drop its exemption.
-    """
+    """Exemptions cover only active kappa runs without phonon_file."""
     for key in ingest.SIDECAR_EXEMPT_MODELS:
         model = Model.from_ref(key)
         assert model.is_active, key
         sidecars = kappa_sidecar_section(model.metrics)
         assert sidecars.get("pred_file"), key  # a kappa run exists
+        # a rerun that adds a phonon_file must also drop its exemption
         assert "phonon_file" not in sidecars, key

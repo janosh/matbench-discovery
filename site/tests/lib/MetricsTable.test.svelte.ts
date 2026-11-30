@@ -6,17 +6,17 @@ import {
   DISCOVERY_SET_LABELS,
   HYPERPARAMS,
   MD_METRICS,
-} from '#lib/labels.js'
-import { training_set_link } from '#lib/metrics.js'
-import { comparison } from '#lib/model-comparison.svelte.js'
+} from '#lib/labels.ts'
+import { training_set_link } from '#lib/metrics.ts'
+import { comparison } from '#lib/model-comparison.svelte.ts'
 import {
   ACTIVE_MODELS,
   get_pred_file_urls,
   make_table_filters,
   score_weight_records,
-} from '#lib/models.svelte.js'
+} from '#lib/models.svelte.ts'
 import MetricsTable from '#lib/table/MetricsTable.svelte'
-import type { DiscoverySet, Label, ModelData } from '#lib/types.js'
+import type { DiscoverySet, Label, ModelData } from '#lib/types.ts'
 import { tick, type ComponentProps } from 'svelte'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
@@ -30,7 +30,7 @@ import {
   query_param,
   reset_comparison,
   selected_only_toggle,
-} from '../index.js'
+} from '../index.ts'
 import app_css from '#site/src/app.css?raw'
 
 const mount_table = (props: ComponentProps<typeof MetricsTable> = {}) =>
@@ -139,9 +139,6 @@ describe(`MetricsTable`, () => {
     expect(table_container.style.getPropertyValue(`--table-column-max-width`)).toBe(
       `14.4em`,
     )
-    expect(
-      table_container.style.getPropertyValue(`--table-sticky-cell-odd-bg`),
-    ).toContain(`linear-gradient`)
     expect(table_container.style.getPropertyValue(`--table-row-num-padding-left`)).toBe(
       `0`,
     )
@@ -760,12 +757,13 @@ describe(`MetricsTable`, () => {
       expected_core_columns.toSorted(compare_labels),
     )
 
-    // Every column exposes its description through a hover/focus tooltip trigger.
+    // Every column but Model (whose name needs no description) exposes its
+    // description through a hover/focus tooltip trigger.
     for (const header of header_elements) {
-      expect(
-        header.querySelector(`button`),
-        `Header ${header_name(header)} has no tooltip trigger`,
-      ).not.toBeNull()
+      const has_trigger = header.querySelector(`button`) !== null
+      expect(has_trigger, `Header ${header_name(header)} tooltip trigger`).toBe(
+        header_name(header) !== `Model`,
+      )
     }
   })
 

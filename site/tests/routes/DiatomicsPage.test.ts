@@ -1,5 +1,5 @@
-import { DEFAULT_CDS_CONFIG } from '#lib/combined-scores.svelte.js'
-import { ACTIVE_MODELS, has_diatomics_curves } from '#lib/models.svelte.js'
+import { DEFAULT_CDS_CONFIG } from '#lib/combined-scores.svelte.ts'
+import { ACTIVE_MODELS, has_diatomics_curves } from '#lib/models.svelte.ts'
 import DiatomicsPage from '#routes/benchmarks/diatomics/+page.svelte'
 import { tick } from 'svelte'
 import {
@@ -8,7 +8,7 @@ import {
   ElementGroupParam,
   MODEL_COLORS,
   tint_element_groups,
-} from '#routes/benchmarks/diatomics/diatomics.svelte.js'
+} from '#routes/benchmarks/diatomics/diatomics.svelte.ts'
 import { element_data } from 'matterviz/element'
 import { DEFAULT_CATEGORY_COLORS } from 'matterviz/colors'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -25,7 +25,7 @@ import {
   request_url,
   selected_chips,
   selected_only_toggle,
-} from '../index.js'
+} from '../index.ts'
 
 // Real model entries with overridden names/CDS: the page resolves its model keys from
 // the live MODELS, so defaults must follow these (not serialized) scores.

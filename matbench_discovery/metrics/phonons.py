@@ -10,9 +10,7 @@ Included metrics:
 - Spectrum W1: Wasserstein-1 distance between predicted and reference phonon spectra.
 
 Adapted from https://github.com/MPA2suite/k_SRME/blob/6ff4c867/k_srme/benchmark.py,
-published in https://arxiv.org/abs/2408.00755. Ported in
-https://github.com/janosh/matbench-discovery/pull/196 to parallelize over input
-structures and scale thermal-conductivity metrics to larger test sets.
+published in https://arxiv.org/abs/2408.00755.
 """
 
 import traceback
@@ -98,7 +96,7 @@ def diffuson_kappa_min(
     if mode_weights is None:
         mode_weights = np.ones(freqs.size)
     mode_weights = mode_weights.reshape(freqs.shape)
-    mode_weights = mode_weights / mode_weights[:, 0].sum()  # normalize over q-points
+    mode_weights /= mode_weights[:, 0].sum()  # normalize over q-points
     omega = 2 * np.pi * 1e12 * np.clip(freqs, 0, None)  # rad/s
     x_val = hbar * omega / (k_boltzmann * temperature)
     with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
@@ -185,12 +183,14 @@ def calc_kappa_metrics_from_dfs(
     df_pred[Key.kappa_tot_avg] = df_pred[Key.kappa_tot_rta].map(calculate_kappa_avg)
 
     true_kappa = df_true.loc[df_pred.index, Key.kappa_tot_avg]
-    df_pred[Key.srd] = [
-        _symmetric_relative_difference(predicted, reference)
-        for predicted, reference in zip(
-            df_pred[Key.kappa_tot_avg], true_kappa, strict=True
+    df_pred[Key.srd] = list(
+        map(
+            _symmetric_relative_difference,
+            df_pred[Key.kappa_tot_avg],
+            true_kappa,
+            strict=True,
         )
-    ]
+    )
     df_pred[Key.sre] = df_pred[Key.srd].abs()
     srme, srme_censored = calc_kappa_srme_dataframes(df_pred, df_true)
     df_pred[Key.srme] = srme
@@ -345,8 +345,8 @@ def calculate_kappa_avg(kappa: np.ndarray) -> np.ndarray | float:
 
     Args:
         kappa: Thermal conductivity tensor of shape (..., 3, 3), a Voigt 6-vector
-            [xx, yy, zz, yz, xz, xy] of shape (..., 6) as stored by phono3py RTA in
-            calc_kappa.py, or pre-averaged directional conductivities of shape (..., 3).
+            [xx, yy, zz, yz, xz, xy] of shape (..., 6) as output by phono3py RTA, or
+            pre-averaged directional conductivities of shape (..., 3).
             Earlier dimensions may encode temperatures or other parameters.
 
     Returns:
@@ -419,7 +419,7 @@ def calc_kappa_srme_dataframes(
         # broader ValueError handler.
         _reference_kappa(row_true[Key.kappa_tot_avg])
         try:
-            result = np.ravel(calc_kappa_srme(row_pred, row_true, nan_on_invalid=True))
+            result = np.ravel(calc_kappa_srme(row_pred, row_true))
         except InvalidKappaReferenceError:
             raise
         except KeyError, TypeError, ValueError, ZeroDivisionError:
@@ -444,8 +444,6 @@ def calc_kappa_srme_dataframes(
 def calc_kappa_srme(
     kappas_pred: pd.Series,
     kappas_true: pd.Series,
-    *,
-    nan_on_invalid: bool = False,
 ) -> np.ndarray:
     """Calculate Symmetric Relative Mean Error (SRME) for one material.
 
@@ -467,13 +465,12 @@ def calc_kappa_srme(
             - mode_kappa_tot: Mode-resolved conductivities
             - mode_weights: Mode weights for averaging
         kappas_true: DFT references with the same structure
-        nan_on_invalid: Return NaN instead of 2 for invalid predictions.
 
     Returns:
         SRME values per temperature, each between 0 and 2:
         - 0 indicates perfect agreement in both total κ and mode-resolved properties
-        - 2 indicates complete disagreement or, by default, invalid results
-        Invalid results are NaN instead when nan_on_invalid is True.
+        - 2 indicates complete disagreement
+        Invalid predictions give NaN.
     """
     true_totals = _finite_array(kappas_true[Key.kappa_tot_avg], nonnegative=True)
     if true_totals is None:
@@ -481,8 +478,7 @@ def calc_kappa_srme(
             "Reference kappa totals must be finite and non-negative"
         )
     true_totals = np.atleast_1d(true_totals)
-    invalid_value = np.nan if nan_on_invalid else KAPPA_ERROR_MAX
-    failure = np.full(true_totals.shape, invalid_value)
+    failure = np.full(true_totals.shape, np.nan)
     true_mode_kappa = _mode_kappa_values(kappas_true)
     if true_mode_kappa is None:
         raise InvalidKappaReferenceError(
@@ -523,7 +519,7 @@ def calc_kappa_srme(
             KAPPA_ERROR_MAX * microscopic_error / denominator,
         )
     valid = np.isfinite(scores) & (scores >= 0) & (scores <= KAPPA_ERROR_MAX)
-    return np.where(valid, scores, invalid_value)
+    return np.where(valid, scores, np.nan)
 
 
 def write_metrics_to_yaml(
@@ -557,10 +553,10 @@ def write_metrics_to_yaml(
             retained. Default preserves existing metadata.
         replace_author_reported: Allow replacing an author_reported cost block.
     """
-    from matbench_discovery import repo_relative_path
+    from matbench_discovery import artifact_name
     from matbench_discovery.data import update_yaml_file
 
-    pred_file_path = repo_relative_path(pred_file_path)
+    pred_file_path = artifact_name(pred_file_path)
 
     def update_kappa_103(kappa_103: dict[str, Any]) -> dict[str, Any]:
         """Update metrics and provenance from the latest locked YAML section."""
@@ -592,7 +588,7 @@ def write_metrics_to_yaml(
             ("run_info_file", run_info_path),
         ):
             if artifact_path is not None:
-                relative_path = repo_relative_path(artifact_path)
+                relative_path = artifact_name(artifact_path)
                 if (
                     replace_pred_file
                     or file_ref_name(kappa_103.get(artifact_key)) != relative_path
@@ -629,12 +625,12 @@ def write_harmonic_to_yaml(
     conductivity run is untouched except for its top-level phonon_file/force_file,
     which the schema forbids next to a harmonic subsection.
     """
-    from matbench_discovery import repo_relative_path
+    from matbench_discovery import artifact_name
     from matbench_discovery.data import update_yaml_file
 
     # every rerun is new content even at the same filenames: no old url/md5/cost
     harmonic = {
-        key: make_file_ref(repo_relative_path(path))
+        key: make_file_ref(artifact_name(path))
         for key, path in (
             ("phonon_file", phonon_file_path),
             ("force_file", force_file_path),

@@ -1,13 +1,13 @@
 <script lang="ts">
   import MODELING_TASKS from '$pkg/modeling-tasks.yml'
-  import { benchmarks } from '#lib/benchmark/data.js'
+  import { benchmarks } from '#lib/benchmark/data.ts'
   import ElementHeatmap from '#lib/benchmark/ElementHeatmap.svelte'
   import { Icon } from 'svelte-widgets'
   import DataFilesDirectDownload from '../data/data-files-direct-download.md'
 </script>
 
 <h1>Benchmarks</h1>
-<p class="intro">
+<p style="text-align: center">
   Explore what each benchmark measures, the data it uses, and how models compare.
 </p>
 <div class="benchmark-grid bleed-1400">
@@ -28,7 +28,9 @@
         <ElementHeatmap {dataset} />
       </figure>
       <p>{MODELING_TASKS[key].description}</p>
-      <p class="dataset"><strong>{dataset.name}</strong><br />{dataset.coverage}</p>
+      <p style="color: var(--text-secondary); font-size: 0.9em">
+        <strong>{dataset.name}</strong><br />{dataset.coverage}
+      </p>
       <a href="/benchmarks/{task}#test-set">Test set and downloads →</a>
     </article>
   {/each}
@@ -41,10 +43,6 @@
 <DataFilesDirectDownload />
 
 <style>
-  h1,
-  .intro {
-    text-align: center;
-  }
   .benchmark-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
@@ -79,10 +77,6 @@
     }
     figure + p {
       clear: left;
-    }
-    .dataset {
-      color: var(--text-secondary);
-      font-size: 0.9em;
     }
     figure {
       float: right;

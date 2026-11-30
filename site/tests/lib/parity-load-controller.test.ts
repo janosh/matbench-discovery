@@ -1,4 +1,4 @@
-import { ParityLoadController } from '#lib/parity/load-controller.svelte.js'
+import { ParityLoadController } from '#lib/parity/load-controller.svelte.ts'
 import { expect, it } from 'vite-plus/test'
 
 it(`cancels an older request when cached data becomes ready`, async () => {

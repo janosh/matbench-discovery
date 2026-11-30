@@ -5,7 +5,7 @@ from glob import escape, glob
 
 import pandas as pd
 
-from matbench_discovery import ROOT, today
+from matbench_discovery import artifact_path, today
 from matbench_discovery.cli import cli_parser, parse_cli_args
 from matbench_discovery.data import artifact_filename
 from matbench_discovery.enums import Model
@@ -71,8 +71,8 @@ def main(raw_args: list[str] | None = None) -> int:
             raise ValueError("; ".join(problems))
 
         metrics = md_metrics.calc_md_metrics(df_md)
-        if new_pred_file:
-            out_csv = f"{ROOT}/{new_pred_file}"
+        out_csv = artifact_path(new_pred_file) if new_pred_file else None
+        if out_csv:
             os.makedirs(os.path.dirname(out_csv), exist_ok=True)
             df_md.to_csv(out_csv)
             print(f"\n{model.label}: combined {len(df_md)} systems")
@@ -84,7 +84,7 @@ def main(raw_args: list[str] | None = None) -> int:
         md_metrics.write_metrics_to_yaml(
             model,
             metrics,
-            pred_file_path=new_pred_file,
+            pred_file_path=out_csv,
             replace_author_reported=args.replace_author_reported,
         )
         print(f"\tUpdated {model.yaml_path}")

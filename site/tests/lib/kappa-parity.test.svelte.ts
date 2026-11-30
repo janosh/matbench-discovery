@@ -7,13 +7,13 @@ import {
   kappa_parity_asset_url,
   load_kappa_parity_base,
   load_kappa_parity_model,
-} from '#lib/parity/kappa-parity.js'
-import type { KappaParityBase, KappaParityModel } from '#lib/parity/kappa-parity.js'
-import * as kappa_parity from '#lib/parity/kappa-parity.js'
-import * as kappa_modes from '#lib/parity/kappa-modes.js'
+} from '#lib/parity/kappa-parity.ts'
+import type { KappaParityBase, KappaParityModel } from '#lib/parity/kappa-parity.ts'
+import * as kappa_parity from '#lib/parity/kappa-parity.ts'
+import * as kappa_modes from '#lib/parity/kappa-modes.ts'
 import KappaParityPlot from '#lib/plot/KappaParityPlot.svelte'
 import kappa_103_analysis from '#figs/kappa-103-analysis.jsonl'
-import { ACTIVE_MODELS, MODELS } from '#lib/models.svelte.js'
+import { ACTIVE_MODELS, MODELS } from '#lib/models.svelte.ts'
 import { tick } from 'svelte'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
@@ -22,7 +22,7 @@ import {
   gzipped_json_response,
   mount,
   stub_json_routes,
-} from '../index.js'
+} from '../index.ts'
 
 const plot_mocks = vi.hoisted(() => ({
   ScatterPlot: vi.fn(),

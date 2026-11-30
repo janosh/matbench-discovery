@@ -32,12 +32,7 @@ def import_repo_script(module_name: str, rel_path: str) -> ModuleType:
 def make_harmonic_record(
     n_atoms: int = 2, n_q: int = 4, material_id: str = "material-1"
 ) -> dict[str, Any]:
-    """Build a minimal harmonic phonon sidecar record with a two-segment band path.
-
-    Mirrors ``matbench_discovery.phonons.harmonic.harmonic_phonon_data`` output:
-    normalized eigenvectors at every q-point, segments GAMMA-X and X-L splitting the
-    path in half, thermal properties at 0 and 300 K.
-    """
+    """Minimal harmonic_phonon_data-style record with a GAMMA-X-L band path."""
     n_bands = 3 * n_atoms
     eigenvectors = np.zeros((n_q, n_bands, n_atoms, 3, 2))
     eigenvectors[..., 0] = 1 / np.sqrt(3 * n_atoms)

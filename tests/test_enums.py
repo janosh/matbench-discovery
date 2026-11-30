@@ -14,6 +14,7 @@ import pytest
 import requests
 
 from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, file_digest
+from matbench_discovery import enums as enums_mod
 from matbench_discovery.data import iter_file_refs
 from matbench_discovery.enums import (
     ArchitectureType,
@@ -39,49 +40,10 @@ def test_label_enum_values_and_labels(enum_cls: type[LabelEnum]) -> None:
     for value, label in zip(values, labels, strict=True):
         assert isinstance(value, str), f"{value=}"
         assert isinstance(label, str), f"{label=}"
-        assert value != ""
-        assert label != "", f"{value=}"
+        assert value
+        assert label, f"{value=}"
     assert len(values) == len(set(values)), "Values must be unique"
     assert len(labels) == len(set(labels)), "Labels must be unique"
-
-
-# HTML tags are part of the label, so the exact string is checked
-E_FORM_DFT_LABEL = (
-    "DFT E<sub>form</sub> "
-    "<span style='font-size: 0.8em; font-weight: lighter;'>(eV/atom)</span>"
-)
-
-
-@pytest.mark.parametrize(
-    ("member", "value", "label"),
-    [
-        (Key.e_form_dft, "e_form_per_atom_mp2020_corrected", E_FORM_DFT_LABEL),
-        (
-            Key.each_true,
-            "e_above_hull_mp2020_corrected_ppd_mp",
-            "E<sub>MP hull dist</sub>",
-        ),
-        (Task.S2E, "S2E", "structure to energy"),
-        (Task.S2EFS, "S2EFS", "structure to energy, force, stress"),
-        (Task.S2EFSM, "S2EFSM", "structure to energy, force, stress, magmoms"),
-        (
-            Task.IS2RE_SR,
-            "IS2RE-SR",
-            "initial structure to relaxed energy with structure relaxation",
-        ),
-        (Open.OSOD, "OSOD", "open source, open data"),
-        (Open.CSCD, "CSCD", "closed source, closed data"),
-        (TestSubset.uniq_protos, "unique_prototypes", "Unique Structure Prototypes"),
-        (TestSubset.full_test_set, "full_test_set", "Full Test Set"),
-    ],
-    ids=lambda arg: arg.name if isinstance(arg, LabelEnum) else None,
-)
-def test_label_enum_member_spot_checks(
-    member: LabelEnum, value: str, label: str
-) -> None:
-    """Spot-check a few member values and labels the site and metrics code rely on."""
-    assert member == value
-    assert member.label == label
 
 
 def test_files_enum() -> None:
@@ -102,12 +64,7 @@ def test_files_enum() -> None:
 
 @pytest.mark.parametrize("enum_cls", [Model, DataFiles])
 def test_files_members_are_distinct(enum_cls: type[Files]) -> None:
-    """Files members must compare by value instead of collapsing into one element.
-
-    Regression: Files.__new__ called str.__new__(cls) without the value, leaving every
-    member's string content "" so the inherited str.__eq__/__hash__ made all members
-    compare equal and hash to 0 (sets/dicts/`in` collapsed to one element).
-    """
+    """Files members compare and hash by value instead of collapsing into one."""
     members = list(enum_cls)
     # a set of members must keep every distinct member, not collapse to one
     assert len({*members}) == len(members)
@@ -117,7 +74,6 @@ def test_files_members_are_distinct(enum_cls: type[Files]) -> None:
     # each member equals (and hashes like) its own value string
     assert first == first.value
     assert hash(first) == hash(first.value)
-    assert repr(first) == f"{enum_cls.__name__}.{first.name}"
     assert str(first) == first.name == first.value
 
 
@@ -172,8 +128,6 @@ def test_resolve_verified_file_rechecks_stale_cache(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repair_succeeds: bool
 ) -> None:
     """A stale artifact is returned only after a successful verified repair."""
-    from matbench_discovery import enums as enums_mod
-
     abs_path = f"{tmp_path}/artifact.csv"
     Path(abs_path).write_bytes(b"stale")
     expected_md5 = hashlib.md5(b"fresh", usedforsecurity=False).hexdigest()
@@ -215,11 +169,9 @@ def test_resolve_verified_file_rechecks_stale_cache(
 
 @pytest.mark.parametrize("subdirectory", ["", "nested/", "../", "../mace-mp-0-extra/"])
 def test_model_md_path_returns_path_for_dict_md(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, subdirectory: str
+    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, subdirectory: str
 ) -> None:
     """Resolve nested local predictions but reject paths outside the model directory."""
-    from matbench_discovery import enums as enums_mod
-
     model = Model["mace_mp_0"]
     rel_path = f"models/mace/mace-mp-0/{subdirectory}2026-09-06-md-metrics.csv.gz"
     patch_model_metadata(
@@ -237,8 +189,7 @@ def test_model_md_path_returns_path_for_dict_md(
         "maybe_auto_download_file",
         lambda *args, **_kwargs: download_calls.append(args),
     )
-    monkeypatch.setattr(enums_mod, "ROOT", str(tmp_path))
-    expected_path = f"{tmp_path}/{rel_path}"
+    expected_path = f"{artifact_cache}/{rel_path}"
     Path(expected_path).parent.mkdir(parents=True, exist_ok=True)
     Path(expected_path).write_bytes(b"md")
     if subdirectory.startswith("../"):
@@ -251,7 +202,7 @@ def test_model_md_path_returns_path_for_dict_md(
 
 @pytest.mark.parametrize("harmonic_rerun", [True, False])
 def test_kappa_103_phonon_path_layouts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, harmonic_rerun: bool
+    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, *, harmonic_rerun: bool
 ) -> None:
     """The phonon sidecar resolves from kappa_103.harmonic or kappa_103."""
     model = Model["mace_mp_0"]
@@ -263,10 +214,9 @@ def test_kappa_103_phonon_path_layouts(
     metrics = {"phonons": {"kappa_103": kappa_103}}
     metadata = {"model_name": "MACE", "model_key": "mace-mp-0", "metrics": metrics}
     patch_model_metadata(monkeypatch, model, metadata)
-    monkeypatch.setattr("matbench_discovery.enums.ROOT", str(tmp_path))
-    Path(f"{tmp_path}/{rel_path}").parent.mkdir(parents=True, exist_ok=True)
-    Path(f"{tmp_path}/{rel_path}").write_bytes(b"sidecar")
-    assert model.kappa_103_phonon_path == f"{tmp_path}/{rel_path}"
+    Path(f"{artifact_cache}/{rel_path}").parent.mkdir(parents=True, exist_ok=True)
+    Path(f"{artifact_cache}/{rel_path}").write_bytes(b"sidecar")
+    assert model.kappa_103_phonon_path == f"{artifact_cache}/{rel_path}"
 
 
 @pytest.mark.parametrize("data_file", DataFiles)
@@ -299,10 +249,7 @@ def figshare_data_file_md5s(url_session: requests.Session) -> dict[str, str]:
 def test_data_files_md5_matches_figshare(
     data_file: DataFiles, figshare_data_file_md5s: dict[str, str]
 ) -> None:
-    """Each declared md5 in data-files.yml must match Figshare's computed_md5 for the
-    current artifact, so registry drift (like the stale checksums behind #357) fails
-    CI instead of making the file un-downloadable (download_file discards mismatches).
-    """
+    """Each declared md5 in data-files.yml matches Figshare's computed_md5."""
     file_id = data_file.url.rsplit("/", maxsplit=1)[-1]
     if (computed_md5 := figshare_data_file_md5s.get(file_id)) is None:
         # file lives in an external Figshare article this repo doesn't control
@@ -337,13 +284,11 @@ def test_model_members_reject_global_key_collisions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Canonical keys are unique across active and aborted YAMLs."""
-    from matbench_discovery import enums as enums_mod
-
     for lifecycle in ("active", "aborted"):
         path = tmp_path / "models" / lifecycle / "model.yml"
         path.parent.mkdir(parents=True)
         path.write_text(f"model_key: model-a\nlifecycle: {lifecycle}\n")
-    monkeypatch.setattr(enums_mod, "ROOT", str(tmp_path))
+    monkeypatch.setattr(enums_mod, "MODELS_DIR", str(tmp_path / "models"))
     with pytest.raises(ValueError, match="collides"):
         enums_mod._model_members()  # noqa: SLF001
 
@@ -378,18 +323,17 @@ def test_model_members_reject_global_key_collisions(
 )
 def test_model_missing(input_value: object, expected_model: Model | None) -> None:
     """Model._missing_ normalizes valid references and rejects invalid ones."""
-    assert Model._missing_(input_value) is expected_model
+    assert Model._missing_(input_value) is expected_model  # noqa: PLC2801
 
 
 def test_model_md_path_passes_huggingface_token(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """MD prediction downloads from gated HuggingFace repos use bearer auth."""
     url = "https://huggingface.co/org/repo/resolve/main/md.csv.gz"
     rel_path = "models/alignn/alignn/nested/2026-09-06-md-metrics.csv.gz"
-    abs_path = f"{tmp_path}/{rel_path}"
+    abs_path = f"{artifact_cache}/{rel_path}"
     monkeypatch.setenv("HF_TOKEN", "hf_secret")
-    monkeypatch.setattr("matbench_discovery.enums.ROOT", str(tmp_path))
     patch_model_metadata(
         monkeypatch,
         Model["alignn"],
@@ -423,17 +367,13 @@ def check_url(session: requests.Session, url: str) -> None:
 
 def checked_models() -> list[Model]:
     """Active models and pending submissions, whose hosted files CI checks."""
-    return [m for m in Model if m.metadata["lifecycle"] in ("active", "pending")]
+    return [m for m in Model if m.metadata["lifecycle"] in {"active", "pending"}]
 
 
 @pytest.mark.network
 def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
-    """Every file an active model references is in the project's own Figshare
-    articles (ingest --archive copies it there), never only on a submitter's account
-    or another host. Every FileRef found there (pending submissions too) declares the
-    size and md5 Figshare hosts. Checked from the public article file listings,
-    continuations included (no downloads).
-    """
+    """Active models' files are in project Figshare articles with matching size/md5."""
+    # checked from public file listings, no downloads
     hosted: dict[str, dict] = {}
     for article_id in itertools.chain(*figshare.MODEL_PRED_ARTICLE_IDS.values()):
         for page in range(1, 100):

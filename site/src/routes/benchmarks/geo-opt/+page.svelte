@@ -6,19 +6,19 @@
   import struct_rmsd_cdf from '#figs/struct-rmsd-cdf.jsonl'
   import sym_ops_diff from '#figs/sym-ops-diff-bar.jsonl'
   import MetricsTable from '#lib/table/MetricsTable.svelte'
-  import type { Label, ModelData } from '#lib/types.js'
+  import type { Label, ModelData } from '#lib/types.ts'
   import ModelSelect, { model_chip_style } from '#lib/ModelSelect.svelte'
-  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.js'
+  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import { by_benchmark_added_desc } from '#lib'
-  import { order_models } from '#lib/fig-helpers.js'
+  import { order_models } from '#lib/fig-helpers.ts'
   import {
     ALL_METRICS,
     GEO_OPT_SYMMETRY_METRICS,
     HYPERPARAMS,
     METADATA_COLS,
     scatter_axis_label,
-  } from '#lib/labels.js'
-  import { UrlModelSelection } from '#lib/model-selection.svelte.js'
+  } from '#lib/labels.ts'
+  import { UrlModelSelection } from '#lib/model-selection.svelte.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import { min } from 'd3-array'
   import { BarPlot, Sankey, sankey_from_links, ScatterPlot } from 'matterviz/plot'
@@ -134,7 +134,7 @@
     </section>
   {/snippet}
   {#snippet min_relaxed_structures()}
-    <span>{format_num(n_min_relaxed_structures)}</span>
+    {format_num(n_min_relaxed_structures)}
   {/snippet}
   {#snippet model_comparison_scatter()}
     <h3 id="metric-comparison" style="text-align: center">
@@ -245,6 +245,13 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
     gap: 2em;
+    figure {
+      margin: 0;
+    }
+    figcaption {
+      text-align: center;
+      font-size: 0.9em;
+    }
   }
   .spg-sankeys {
     padding-block: 0;
@@ -252,17 +259,10 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
     gap: 3em 2em;
     list-style: none;
-  }
-  .spg-sankeys h3 {
-    text-align: center;
-    margin: 0 0 0.5em;
-  }
-  .sym-ops-list figure {
-    margin: 0;
-  }
-  .sym-ops-list figcaption {
-    text-align: center;
-    font-size: 0.9em;
+    h3 {
+      text-align: center;
+      margin: 0 0 0.5em;
+    }
   }
   @media (width >= 900px) {
     .sym-ops-list {

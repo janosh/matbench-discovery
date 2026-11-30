@@ -1,7 +1,7 @@
 [project]
 name = "matbench-discovery"
-version = "1.3.1"
-description = "A benchmark for machine learning models on inorganic crystal"
+version = "1.4.0"
+description = "Benchmarking ML force fields across crystal discovery, geometry optimization, phonons, molecular dynamics and diatomics"
 authors = [{ name = "Janosh Riebesell", email = "janosh.riebesell@gmail.com" }]
 readme = "readme.md"
 license = "MIT"
@@ -69,13 +69,27 @@ managed = false # stop uv run from creating a uv.lock
 [tool.uv.build-backend]
 module-name = "matbench_discovery"
 module-root = ""
-source-include = ["matbench_discovery/**/*.yml", "models/**/*.yml"]
+# uv_build ignores .gitignore: keep WIP submissions out of locally built wheels/sdists
+source-exclude = ["matbench_discovery/models/_*"]
+wheel-exclude = ["matbench_discovery/models/_*"]
 
 [tool.ruff]
 output-format = "concise"
 
 [tool.ruff.lint]
-select = ["ALL"]
+# preview rules apply only when selected by exact code (explicit-preview-rules)
+preview = true
+explicit-preview-rules = true
+select = [
+  "ALL",
+  "FURB118", # reimplemented-operator
+  "FURB140", # reimplemented-starmap
+  "PLC1901", # compare-to-empty-string
+  "PLC2801", # unnecessary-dunder-call
+  "PLR6104", # non-augmented-assignment
+  "PLR6201", # literal-membership
+  "PLW1514", # unspecified-encoding
+]
 ignore = [
   "C408", # unnecessary-collection-call
   "C901",
@@ -84,7 +98,6 @@ ignore = [
   "D205", # blank-line-after-summary
   "EM101",
   "EM102",
-  "FIX002",
   "INP001",
   "PLC0415",
   "PLR2004",
@@ -96,22 +109,19 @@ ignore = [
   "PTH",
   "S108",
   "S603", # subprocess-without-shell-equals-true
-  "SIM105", # suppressible-exception (try/except/pass is clearer with a why-comment)
   "T201",
   "TC001", # typing-only-first-party-import (TYPE_CHECKING blocks cost more lines than they save)
   "TC002", # typing-only-third-party-import
   "TC003", # typing-only-standard-library-import
-  "TD",
   "TRY003",
   "TRY301",
 ]
 pydocstyle.convention = "google"
-isort.split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D103", "FBT001", "S101"]
-"scripts/*" = ["D103", "D100", "D107", "D105", "ERA001"]
-"models/*" = ["D102", "D103", "D100", "D107", "D105", "ERA001"]
+"scripts/*" = ["ERA001"]
+"matbench_discovery/models/*" = ["ERA001"]
 "scripts/data/*" = ["S101"]
 "paper/*" = ["ERA001", "S101"]
 
@@ -124,12 +134,6 @@ markers = ["network: checks live remote URLs and release assets"]
 [tool.codespell]
 ignore-words-list = "nd,te,fpr,matris,titel"
 
-[dependency-groups]
-dev = ["prek>=0.5.5", "ty>=0.0.97"]
-
-[tool.ty.environment]
-python-version = "3.14"
-
 [tool.ty.src]
 # PEP 723 model scripts carry their own requires-python / deps; type-check the library instead.
 exclude-scripts = true
@@ -137,7 +141,6 @@ exclude-scripts = true
 [tool.ty.rules]
 # The isolated hook has no project dependencies, so third-party imports are unresolved.
 import-not-found = "ignore"
-unused-ignore-comment = "ignore"
 
 [tool.typos.default]
 locale = "en-us"
@@ -147,7 +150,6 @@ extend-ignore-re = [
 ]
 extend-ignore-identifiers-re = [
   "\\balph_\\w+\\b", # alph_* identifiers
-  "\\bi?[Cc]om[Ff]ormer\\w*\\b", # (i)Comformer, comformer + Config suffix
   "\\w*[Cc]ontracter\\w*\\b", # *Contracter* variations
   "\\w*strat\\w*\\b", # *strat* variations
 ]
@@ -156,26 +158,18 @@ extend-ignore-identifiers-re = [
 Skelton = "Skelton" # Names
 Ono = "Ono"
 Noe = "Noe"
-Vaid = "Vaid"
-AIMD = "AIMD" # ab-initio molecular dynamics
-aimd = "aimd"
-Ba = "Ba" # Chemical element: Barium
-ba = "ba"
+aimd = "aimd" # ab-initio molecular dynamics
+ba = "ba" # Chemical element: Barium
 Commun = "Commun" # Journal: Commun, Comput
 Comput = "Comput"
 Formate = "Formate" # Chemistry: formate(s)
 Formates = "Formates"
-Nd = "Nd" # Chemical element: Neodymium
-nd = "nd"
-MatRIS = "MatRIS" # Model name
-matris = "matris"
-Mena = "Mena" # Model name
-mena = "mena"
+nd = "nd" # Chemical element: Neodymium
+matris = "matris" # Model name (lowercase entries also cover MatRIS, MATRIS_*)
+mena = "mena" # Model name
 titel = "titel"
 centre = "centre" # ICAMS official spelling in logo filename
 
 [tool.typos.default.extend-identifiers]
 FPR = "FPR" # False Positive Rate
 fpr = "fpr"
-MATRIS_PKG = "MATRIS_PKG" # MatRIS dependency
-MATRIS_DEPS = "MATRIS_DEPS"

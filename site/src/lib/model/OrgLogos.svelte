@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Author, OrgLogo } from '#lib/types.js'
-  import { get_org_logo } from '#lib/labels.js'
+  import type { Author, OrgLogo } from '#lib/types.ts'
+  import { get_org_logo } from '#lib/labels.ts'
   import { Popover } from 'svelte-widgets'
   import Logo from '../Logo.svelte'
 
@@ -49,7 +49,7 @@
         <div>
           <div style="display: flex; align-items: center; gap: 6px; font-weight: 600">
             {#if logo}<Logo {logo} show_title={false} />{/if}
-            <span>{label}</span>
+            {label}
           </div>
           {#if names.length > 0}
             <div style="opacity: 0.7; font-size: 0.9em">{names.join(`, `)}</div>

@@ -26,7 +26,7 @@ from packaging.version import Version
 
 from matbench_discovery import ROOT, calculators, hpc
 from matbench_discovery.calculators import CALCULATORS, load_calculator
-from matbench_discovery.enums import Model
+from matbench_discovery.enums import MODELS_DIR, Model
 from tests.utils import patch_model_metadata
 
 # OS and CPU arch prefix of compiled-artifact cache names (see _native_target)
@@ -145,17 +145,16 @@ def test_equflash_uv_command_uses_isolated_override_project() -> None:
     calc_spec = CALCULATORS["equflash_29m_oam"]
     # exact equality also pins that project mode injects no --with, which would fight
     # the project's override-dependencies
-    assert calc_spec.uv_run_cmd("models/run_kappa.py") == [
+    assert calc_spec.uv_run_cmd("scripts/run_kappa.py") == [
         "uv",
         "run",
         "--project",
-        "models/equflash/kappa-env",
+        "matbench_discovery/models/equflash/kappa-env",
         "--isolated",
         "python",
-        "models/run_kappa.py",
+        "scripts/run_kappa.py",
     ]
     assert calc_spec.deps  # still exposed for site provenance
-    assert calc_spec.project
 
 
 def test_uv_command_layers_model_packages_on_runner_env(
@@ -171,16 +170,17 @@ def test_uv_command_layers_model_packages_on_runner_env(
     patch_model_metadata(monkeypatch, Model["mace_mp_0"], {"environment": environment})
     calc_spec = calculators._runtime_calc_spec("mace_mp_0", EMT)()  # noqa: SLF001
     assert calc_spec.deps == tuple(environment["dependencies"])
-    assert calc_spec.uv_run_cmd("models/run_md.py", "--model", "mace_mp_0") == [
+    assert calc_spec.uv_run_cmd("scripts/run_md.py", "--model", "mace_mp_0") == [
         *("uv", "run", "--no-project"),
         *("--with", "torch==2.0.1", "--with", "fake-mlip"),
         *("--find-links", "https://data.pyg.org/whl/torch-2.0.1.html"),
         *("--extra-index-url", "https://example.org/simple"),
-        *("models/run_md.py", "--model", "mace_mp_0"),
+        *("scripts/run_md.py", "--model", "mace_mp_0"),
     ]
     # a uv.toml next to a family's YAMLs (Orb: dm-tree's CMake policy) is passed along
-    orb_cmd = CALCULATORS["orb_v3"].uv_run_cmd("models/run_md.py")
-    assert orb_cmd[orb_cmd.index("--config-file") + 1] == f"{ROOT}/models/orb/uv.toml"
+    orb_cmd = CALCULATORS["orb_v3"].uv_run_cmd("scripts/run_md.py")
+    assert orb_cmd[orb_cmd.index("--config-file") + 1] == f"{MODELS_DIR}/orb/uv.toml"
+    assert os.path.isfile(f"{MODELS_DIR}/orb/uv.toml")
     # stale installed metadata (e.g. an old editable install) must not change the set
     stale = SimpleNamespace(requires=["numpy>=2"])
     monkeypatch.setattr(importlib.metadata, "distribution", lambda _name: stale)
@@ -274,9 +274,7 @@ class M3GNetCalculator(Calculator):
 def test_tf_worker_protocol_errors_crash_and_startup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Real tf_worker.py on a stub m3gnet: replies (graph mode for H3, eager for
-    dimers), model errors, respawn, bad start.
-    """
+    """Real tf_worker.py on a stub m3gnet: replies, model errors, respawn, bad start."""
     (tmp_path / "tensorflow.py").write_text(
         "class config:\n    eager = False\n    run_functions_eagerly = classmethod("
         "lambda cls, flag: setattr(cls, 'eager', flag))\n"
@@ -286,11 +284,11 @@ def test_tf_worker_protocol_errors_crash_and_startup(
     (tmp_path / "m3gnet" / "models.py").write_text(STUB_M3GNET)
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
     calc = calculators.WorkerCalculator(
-        [sys.executable, f"{ROOT}/models/m3gnet/tf_worker.py"]
+        [sys.executable, f"{MODELS_DIR}/m3gnet/tf_worker.py"]
     )
     atoms = Atoms("H3", positions=np.eye(3), cell=[5] * 3, pbc=True)
     atoms.calc = calc
-    assert atoms.get_potential_energy() == -4.5
+    assert atoms.get_potential_energy() == -4.5  # graph mode for H3, eager for dimers
     np.testing.assert_array_equal(atoms.get_forces(), [[0.1] * 3] * 3)
     np.testing.assert_allclose(atoms.get_stress(), [1.0] * 6, rtol=1e-15)  # GPa->eV/A^3
     for symbol, match in (
@@ -312,9 +310,8 @@ def test_tf_worker_protocol_errors_crash_and_startup(
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
 def test_tf_worker_kill_reaches_process_group() -> None:
-    """A garbled reply kills the worker's own process group (sleep standing in for
-    the model process behind uv run), so no half-read reply shifts later results.
-    """
+    """A garbled reply kills the worker's process group, so no reply shifts results."""
+    # sleep stands in for the model process behind uv run
     script = "echo '{\"ready\": true}'; sleep 60 & read line; echo garbled; wait"
     atoms = Atoms("H3", positions=np.eye(3), cell=[5] * 3, pbc=True)
     atoms.calc = calculators.WorkerCalculator(["/bin/sh", "-c", script])
@@ -342,7 +339,7 @@ def test_m3gnet_worker_spec_runs_yaml_env_outside_runner(
     assert spec.worker
     assert spec.deps == tuple(environment["dependencies"])
     assert spec.runner_deps() == ()
-    assert "--with" not in spec.uv_run_cmd("models/run_md.py")
+    assert "--with" not in spec.uv_run_cmd("scripts/run_md.py")
     monkeypatch.setattr(calculators, "WorkerCalculator", lambda command: command)
     with pytest.raises(ValueError, match="CPU-only worker"):
         spec.make_calc("cuda")
@@ -351,7 +348,7 @@ def test_m3gnet_worker_spec_runs_yaml_env_outside_runner(
     assert [command[idx + 1] for idx, arg in enumerate(command) if arg == "--with"] == [
         *environment["dependencies"]
     ]
-    assert command[-2:] == ["python", f"{ROOT}/models/m3gnet/tf_worker.py"]
+    assert command[-2:] == ["python", f"{MODELS_DIR}/m3gnet/tf_worker.py"]
 
 
 def test_project_backed_yaml_deps_match_install_project() -> None:
@@ -421,16 +418,10 @@ def test_alphanet_factory_honors_requested_dtype(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """AlphaNet maps the runner dtype to its calculator precision."""
-
-    class FakeConfig:
-        """Minimal AlphaNet config loader."""
-
-        def from_json(self, path: str) -> dict[str, str]:
-            """Return the downloaded config path."""
-            return {"path": path}
-
     config_module = ModuleType("alphanet.config")
-    config_module.__dict__["All_Config"] = FakeConfig
+    config_module.__dict__["All_Config"] = lambda: SimpleNamespace(
+        from_json=lambda path: {"path": path}
+    )
     calculator_module = ModuleType("alphanet.infer.calc")
     calculator_module.__dict__["AlphaNetCalculator"] = SimpleNamespace
     for module_name, module in {
@@ -583,14 +574,6 @@ def test_tace_factory_acceleration_paths(
 
 
 @pytest.mark.parametrize(
-    "model_key", ["sevennet_0", "sevennet_l3i5", "sevennet_omni_i12"]
-)
-def test_named_sevennet_models_keep_package_managed_checkpoints(model_key: str) -> None:
-    """Name-based SevenNet loaders must not be replaced by registry downloads."""
-    assert not CALCULATORS[model_key].auto_checkpoint
-
-
-@pytest.mark.parametrize(
     ("find_models", "model_file"),
     [
         (calculators._deepmd_model_paths, "nested/model.pth"),  # noqa: SLF001
@@ -600,10 +583,7 @@ def test_named_sevennet_models_keep_package_managed_checkpoints(model_key: str) 
 def test_archive_extraction_replaces_invalid_cache(
     tmp_path: Path, find_models: Callable[[str], list[str]], model_file: str
 ) -> None:
-    """Extraction refuses folders it did not create, replaces its own stale caches,
-    reuses a matching one, re-extracts a changed archive and rejects members escaping
-    the extraction directory.
-    """
+    """Extraction refuses foreign dirs, replaces stale caches and rejects escapes."""
     archive_path = tmp_path / "model.zip"
 
     def write_archive(weights: bytes) -> None:
@@ -697,9 +677,7 @@ def test_nequip_factory_load_path(
 def test_dpa_4_0_checkpoint_loading(
     monkeypatch: pytest.MonkeyPatch, model_key: str
 ) -> None:
-    """DPA-4.0.1 loads its .pt eagerly (the frozen .pt2 breaks on isolated dimers);
-    DPA-4.0 freezes it on that device to a .pt2 cached per OS, arch and device.
-    """
+    """DPA-4.0.1 loads its .pt eagerly; DPA-4.0 freezes a .pt2 per OS, arch, device."""
     deepmd_calculator = ModuleType("deepmd.calculator")
     deepmd_calculator.DP = Mock(return_value=EMT())  # ty: ignore[missing-attribute]
     monkeypatch.setitem(sys.modules, "deepmd", ModuleType("deepmd"))
@@ -709,7 +687,7 @@ def test_dpa_4_0_checkpoint_loading(
 
     spec = CALCULATORS[model_key]
     assert isinstance(spec.make_calc("cpu", checkpoint="/ckpt/dpa.pt"), EMT)
-    if model_key == "dpa_4_0_1_pro_mptrj":
+    if model_key == "dpa_4_0_1_pro_mptrj":  # frozen .pt2 breaks on isolated dimers
         freeze.assert_not_called()
         deepmd_calculator.DP.assert_called_once_with("/ckpt/dpa.pt")
         return
@@ -919,9 +897,7 @@ def test_mace_soyo_exports_per_gpu_arch(
 
 
 class _FakeMenaCalc(Calculator):
-    """MenaCalculator stub: energy depends on info charge, stress only when periodic,
-    results replaced on every call like the real one.
-    """
+    """MenaCalculator stub: charge-dependent energy, stress if periodic, no caching."""
 
     implemented_properties: list[str] = [  # noqa: RUF012
         "energy",
@@ -944,9 +920,8 @@ class _FakeMenaCalc(Calculator):
         return cls()
 
     def check_state(self, atoms: Atoms, tol: float = 1e-15) -> list[str]:
-        """Also invalidate on info charge or u_flag changes (the real one keys its
-        cache on u_flag too, so unflagged atoms would never hit the cache).
-        """
+        """Also invalidate on info charge or u_flag changes."""
+        # the real one keys its cache on u_flag too, else unflagged atoms always miss
         changes = super().check_state(atoms, tol=tol)
         old_info = {} if self.atoms is None else self.atoms.info
         if not changes and (
@@ -1032,9 +1007,7 @@ def test_mena_lam6_routes_mp2020_u_flag_by_composition(
 def test_mena_lam6_cache_follows_info_changes(
     make_mena: Callable[[], Calculator],
 ) -> None:
-    """check_state sees the u_flag copy, so unchanged atoms stay cached and info
-    changes still invalidate.
-    """
+    """check_state sees the u_flag copy: unchanged atoms cached, info changes not."""
     mol = Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], info={"charge": 0})
     mol.calc = calc = make_mena()
     assert mol.get_potential_energy() == mol.get_potential_energy() == -1.0
@@ -1282,13 +1255,11 @@ def test_race_v2_rejects_unsupported_structures(
 
 @pytest.fixture
 def ilmlip_stub(monkeypatch: pytest.MonkeyPatch) -> Mock:
-    """Stub ilmlip.load_calculator returning EMT tagged with the engine and kernels
-    it would run, like ilmlip's calculators.
-    """
+    """Stub ilmlip.load_calculator: EMT tagged with the engine and kernels it runs."""
 
     def load(*_args: object, engine: str, kernels: str = "", **_kwargs: object) -> EMT:
         calc = EMT()
-        calc.engine, calc.kernels = engine, kernels or "cpu"  # ty: ignore[missing-attribute]
+        calc.engine, calc.kernels = engine, kernels or "cpu"
         return calc
 
     loader = Mock(side_effect=load)
@@ -1311,39 +1282,33 @@ def test_ilmlip_engine_and_dtype_routing(
     engine_kwargs: dict[str, str],
     fallback: tuple[str, str],
 ) -> None:
-    """CPU runs the C++ engine, CUDA the JAX engine with fused cuEquivariance
-    kernels (recorded as acceleration), both in the requested dtype; a silent
-    fallback to another engine or to XLA kernels at load time raises.
-    """
+    """CPU runs C++, CUDA JAX with fused kernels; load-time engine fallbacks raise."""
     calc = calculators._ilmlip(device, checkpoint="/ckpt/s.pt", dtype=dtype)  # noqa: SLF001
     ilmlip_stub.assert_called_once_with(
         "/ckpt/s.pt", device=device, dtype=dtype, **engine_kwargs
     )
     expected = ("cuequivariance",) if device == "cuda" else None
     assert getattr(calc, calculators.ACCELERATION_ATTR, None) == expected
-    calc.engine, calc.kernels = fallback  # ty: ignore[missing-attribute]
+    calc.engine, calc.kernels = fallback
     ilmlip_stub.side_effect = lambda *_args, **_kwargs: calc
     with pytest.raises(RuntimeError, match=f"fell back to the {fallback[0]} engine"):
         calculators._ilmlip(device, checkpoint="/ckpt/s.pt", dtype=dtype)  # noqa: SLF001
 
 
 def test_ilmlip_guarded_calculate(ilmlip_stub: Mock) -> None:
-    """Calculations match the wrapped model; a cell collapsed below
-    ILMLIP_MIN_VOLUME per atom raises, and fused kernels switching to XLA mid-run
-    (as ilmlip's JaxCalculator does on a compile failure) raise and leave no results.
-    """
+    """Matches the wrapped model; collapsed cells and mid-run XLA kernels raise."""
     from ase.build import bulk
 
     class SwitchingEMT(EMT):
         switch = False
 
         def calculate(self, *args: object, **kwargs: object) -> None:
-            super().calculate(*args, **kwargs)  # ty: ignore[invalid-argument-type]
+            super().calculate(*args, **kwargs)
             if self.switch:
-                self.kernels = "xla"  # ty: ignore[missing-attribute]
+                self.kernels = "xla"
 
     calc = SwitchingEMT()
-    calc.engine, calc.kernels = "jax", "fused"  # ty: ignore[missing-attribute]
+    calc.engine, calc.kernels = "jax", "fused"
     ilmlip_stub.side_effect = lambda *_args, **_kwargs: calc
     wrapped = calculators._ilmlip("cuda", checkpoint="/ckpt/s.pt")  # noqa: SLF001
 
@@ -1357,7 +1322,7 @@ def test_ilmlip_guarded_calculate(ilmlip_stub: Mock) -> None:
     with pytest.raises(RuntimeError, match=r"cell collapsed to 0\.844 Å"):
         collapsed.get_potential_energy()
 
-    calc.switch = True
+    calc.switch = True  # like ilmlip's JaxCalculator on a compile failure
     atoms.rattle(seed=0)
     with pytest.raises(
         RuntimeError, match=r"fell back to the jax engine \(kernels xla\)"

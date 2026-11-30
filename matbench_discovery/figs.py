@@ -17,11 +17,13 @@ import gzip
 import hashlib
 import importlib.metadata
 import json
+import operator
 import os
 import posixpath
 import re
 import sys
 import zlib
+from itertools import starmap
 from typing import TYPE_CHECKING, Any, Final
 
 from matbench_discovery.enums import Model
@@ -111,14 +113,11 @@ def build_payload_provenance(
     if "generator" in source_files:
         raise ValueError("Recipe source role 'generator' is reserved")
     benchmark_manifest = sorted(
-        (artifact_manifest(role, path) for role, path in benchmark_inputs.items()),
+        starmap(artifact_manifest, benchmark_inputs.items()),
         key=lambda entry: str(entry["role"]),
     )
     source_manifest = sorted(
-        (
-            _source_manifest(role, path)
-            for role, path in {"generator": generator, **source_files}.items()
-        ),
+        starmap(_source_manifest, {"generator": generator, **source_files}.items()),
         key=lambda entry: str(entry["role"]),
     )
     return {
@@ -246,7 +245,7 @@ def _validate_artifact_manifest(entries: object, *, source_files: bool = False) 
                 or os.path.isabs(path)
                 or "\\" in path
                 or path != posixpath.normpath(path)
-                or path in (".", "..")
+                or path in {".", ".."}
                 or path.startswith("../")
             ):
                 raise ValueError(
@@ -299,8 +298,6 @@ def _validate_payload(base: dict[str, Any], models: list[dict[str, Any]]) -> Non
     if not isinstance(base["derived"], dict):
         raise TypeError("Payload _base.derived must be an object")
     for model in models:
-        if "key" in model:
-            raise ValueError("Legacy payload field 'key' is forbidden; use model_key")
         model_key = model.get("model_key")
         if not isinstance(model_key, str):
             raise TypeError(f"Invalid canonical model_key: {model_key!r}")
@@ -332,8 +329,6 @@ def write_jsonl_payload(
     missing_sections = {"identity", "audit", "models"} - set(payload)
     if missing_sections:
         raise ValueError(f"Payload generation is missing {sorted(missing_sections)}")
-    if "provenance" in payload:
-        raise ValueError("Payload provenance must be split into identity and audit")
 
     fresh_models = list(payload["models"])  # sorted below, never the caller's list
     if styled := [mod for mod in fresh_models if {"color", "visible"} & set(mod)]:
@@ -405,7 +400,7 @@ def write_jsonl_payload(
             for model_key in target_keys:
                 committed_by_key.pop(model_key, None)
             fresh_models = list((committed_by_key | fresh_by_key).values())
-    fresh_models.sort(key=lambda model: model["model_key"])
+    fresh_models.sort(key=operator.itemgetter("model_key"))
     records = [{"_base": fresh_base}, *fresh_models]
     body = "".join(canonical_json(record) + "\n" for record in records).encode()
     n_bytes = len(body)

@@ -11,7 +11,7 @@ from typing import Any, Final
 import requests
 from tqdm import tqdm
 
-from matbench_discovery import ROOT, file_digest, repo_relative_path
+from matbench_discovery import ROOT, file_digest
 from matbench_discovery.remote import fetch
 
 ENV_PATH: Final[str] = f"{ROOT}/site/.env"
@@ -69,7 +69,6 @@ def make_request(
     *,
     data: Mapping[str, object] | bytes | None = None,
     binary: bool = False,
-    timeout: float = CLI_TIMEOUT,
     retry: bool = False,
 ) -> Any:  # noqa: ANN401
     """Make a token-authorized HTTP request to the Figshare API.
@@ -80,7 +79,6 @@ def make_request(
         data (Mapping | bytes, optional): JSON payload or binary body to send with
             the request. Defaults to None.
         binary (bool, optional): Whether the data is binary. Defaults to False.
-        timeout (float, optional): Timeout in seconds. Defaults to CLI_TIMEOUT = 30.
         retry (bool, optional): Retry transient errors of a POST too (GET, PUT and
             DELETE always retry). Only for POSTs safe to repeat. Defaults to False.
 
@@ -94,11 +92,11 @@ def make_request(
     payload = data if binary or data is None else json.dumps(data)
     # Figshare intermittently 5xxs. Idempotent methods are safe to repeat, POSTs only
     # on opt-in: one creating an article/file may already have succeeded server-side
-    retry = retry or method in ("GET", "PUT", "DELETE")
+    retry = retry or method in {"GET", "PUT", "DELETE"}
     for delay in (*fetch.HTTP_RETRY_DELAYS, None):
         try:
             response = requests.request(
-                method, url, headers=headers, data=payload, timeout=timeout
+                method, url, headers=headers, data=payload, timeout=CLI_TIMEOUT
             )
             response.raise_for_status()
             break
@@ -115,23 +113,18 @@ def make_request(
         return response.content
 
 
-def create_article(
-    metadata: Mapping[str, Sequence[object]], *, verbose: bool = True
-) -> int:
+def create_article(metadata: Mapping[str, Sequence[object]]) -> int:
     """Create a new Figshare article with given metadata and return the article ID.
 
     Args:
         metadata (dict): Article metadata including title, description, etc.
-        verbose (bool, optional): Whether to print the article URL and title.
-            Defaults to True.
 
     Returns:
         int: The ID of the created article.
     """
     url = f"{BASE_URL}/account/articles"
     result = make_request("POST", url, data=metadata)
-    if verbose:
-        print(f"Created article: {result['location']} with title {metadata['title']}\n")
+    print(f"Created article: {result['location']} with title {metadata['title']}\n")
     return make_request("GET", result["location"])["id"]
 
 
@@ -140,28 +133,19 @@ def get_file_hash_and_size(file_name: str) -> tuple[str, int]:
     return file_digest(file_name, "md5"), os.path.getsize(file_name)
 
 
-def _repo_relative_name(file_path: str) -> str:
-    """Repo-relative POSIX file name, or normalized original path outside ROOT."""
-    try:
-        return repo_relative_path(file_path, root=ROOT)
-    except ValueError:
-        return file_path.replace(os.sep, "/")
-
-
-def upload_file(article_id: int, file_path: str, file_name: str = "") -> int:
+def upload_file(article_id: int, file_path: str, file_name: str) -> int:
     """Upload a file to Figshare and return the file ID.
 
     Args:
         article_id (int): ID of the article to upload to.
         file_path (str): Path to the file to upload.
-        file_name (str, optional): Name as it will appear in Figshare. Defaults to the
-            file path relative to repo's root dir (as a POSIX path).
+        file_name (str): Name as it will appear in Figshare, e.g. a model artifact's
+            ``models/...`` name (see matbench_discovery.artifact_name).
 
     Returns:
         int: The ID of the uploaded file.
     """
     md5, size = get_file_hash_and_size(file_path)
-    file_name = file_name or _repo_relative_name(file_path)
     data = dict(name=file_name, md5=md5, size=size)
     endpoint = f"{BASE_URL}/account/articles/{article_id}/files"
     result = make_request("POST", endpoint, data=data)
@@ -327,19 +311,16 @@ def file_exists_with_same_hash(
 
 
 def find_similar_files(
-    filename: str,
-    existing_files: dict[str, dict[str, Any]],
-    similarity_threshold: float = 0.7,
+    filename: str, existing_files: dict[str, dict[str, Any]]
 ) -> list[tuple[str, int]]:
     """Find similar files using string similarity.
 
-    Files must have the same directory, exceed the similarity threshold,
-    and have matching artifact roles or task types if present.
+    Files must have the same directory, a similarity ratio of at least 0.7,
+    and matching artifact roles or task types if present.
 
     Args:
         filename: File being uploaded
         existing_files: Existing files dictionary
-        similarity_threshold: Min similarity ratio (0-1), default 0.7
 
     Returns:
         List of (name, id) tuples for similar files
@@ -367,7 +348,7 @@ def find_similar_files(
         similarity = difflib.SequenceMatcher(
             None, base_filename, existing_basename
         ).ratio()
-        if similarity >= similarity_threshold:
+        if similarity >= 0.7:
             similar_files.append((existing_name, file_data["id"]))
 
     return similar_files
@@ -393,7 +374,7 @@ def delete_file(article_id: int, file_id: int) -> None:
 def upload_file_if_needed(
     article_id: int,
     file_path: str,
-    file_name: str = "",
+    file_name: str,
     *,
     force_reupload: bool = False,
     existing_files: dict[str, dict[str, Any]] | None = None,
@@ -404,8 +385,7 @@ def upload_file_if_needed(
     Args:
         article_id (int): ID of the article to upload to.
         file_path (str): Path to the file to upload.
-        file_name (str, optional): Name as it will appear in Figshare. Defaults to the
-            file path relative to repo's root dir (as a POSIX path).
+        file_name (str): Name as it will appear in Figshare.
         force_reupload (bool, optional): If True, delete and reupload the file even if
             it already exists with the same hash. Defaults to False.
         existing_files: Optional cached article inventory.
@@ -416,7 +396,6 @@ def upload_file_if_needed(
             - int: The file ID.
             - bool: True if the file was uploaded, False if it already existed.
     """
-    file_name = file_name or _repo_relative_name(file_path)
     if file_hash is None:
         file_hash, _ = get_file_hash_and_size(file_path)
 

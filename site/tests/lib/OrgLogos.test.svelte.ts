@@ -1,9 +1,9 @@
-import type { Author, OrgLogo } from '#lib/types.js'
+import type { Author, OrgLogo } from '#lib/types.ts'
 import { Magnetic, Meta } from 'svelte-widgets/icons'
 import OrgLogos from '#lib/model/OrgLogos.svelte'
 import { flushSync, type ComponentProps } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { doc_query, mount } from '../index.js'
+import { doc_query, mount } from '../index.ts'
 
 describe(`OrgLogos.svelte`, () => {
   const mit_logo = {

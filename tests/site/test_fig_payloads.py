@@ -30,10 +30,8 @@ def reject_json_constant(const: str) -> None:
 
 
 def load_payload(name: str) -> dict[str, Any]:
-    """Load a committed payload by stem: gzipped ``<name>.json.gz`` or ``<name>.jsonl``
-    (reassembled like the site's jsonl Vite plugin). The exporter writes
-    ``allow_nan=False``; the aggregate path also rejects NaN/Infinity to catch drift.
-    """
+    """Load a committed payload by stem from ``<name>.json.gz`` or ``<name>.jsonl``."""
+    # the exporter writes allow_nan=False, so NaN/Infinity here means drift
     path = f"{SITE_FIG_DATA}/{name}.json.gz"
     if os.path.isfile(path):
         with gzip.open(path) as file:
@@ -74,21 +72,6 @@ def assert_models(
         for key in keys:
             assert key in entry, f"model {entry['label']!r} missing {key!r}"
     return models
-
-
-def assert_model_keys(model: dict[str, Any], *derived_keys: str) -> None:
-    """Assert a model record has exactly its identity and declared derived fields."""
-    assert set(model) == {
-        "model_key",
-        "label",
-        "input_artifacts",
-        *derived_keys,
-    }
-
-
-def payload_model_keys(name: str) -> set[str]:
-    """Set of immutable model keys in one payload."""
-    return {model["model_key"] for model in load_payload(name)["models"]}
 
 
 def test_no_orphan_payloads() -> None:
@@ -176,12 +159,8 @@ def check_element_prevalence() -> None:
     assert all(isinstance(el, str) for el in elements)
     assert_num_list(payload["occurrences"], length=len(elements))
     for model in assert_models(payload):
-        assert_model_keys(model, "y")
+        assert set(model) == {"model_key", "label", "input_artifacts", "y"}
         assert_num_list(model["y"], length=len(elements))
-
-
-def check_hist_wbm_e_form_per_atom() -> None:
-    assert_xy(load_payload("hist-wbm-e-form-per-atom"), bar_width=True)
 
 
 def check_hist_wbm_hull_dist() -> None:
@@ -220,10 +199,6 @@ def check_mp_trj_hists() -> None:
     n_sites = payload["n-sites"]
     assert_num_list(n_sites["cumulative"], length=len(n_sites["x"]))
     assert n_sites["cumulative"][-1] == pytest.approx(1, abs=1e-4)
-
-
-def check_mp_elemental_ref_energies() -> None:
-    assert_xy(load_payload("mp-elemental-ref-energies"))
 
 
 def check_element_counts() -> None:
@@ -320,12 +295,16 @@ EXPECTED_PAYLOADS = {
     "rolling-mae-vs-hull-dist": check_rolling_mae,
     "hist-clf-pred-hull-dist": check_hist_clf,
     "element-prevalence-vs-error": check_element_prevalence,
-    "hist-wbm-e-form-per-atom": check_hist_wbm_e_form_per_atom,
+    "hist-wbm-e-form-per-atom": lambda: assert_xy(
+        load_payload("hist-wbm-e-form-per-atom"), bar_width=True
+    ),
     "hist-wbm-hull-dist": check_hist_wbm_hull_dist,
     "spacegroup-sunbursts": check_spacegroup_sunbursts,
     "mp-vs-mp-trj-vs-wbm-arity-hist": check_arity_hist,
     "mp-trj-hists": check_mp_trj_hists,
-    "mp-elemental-ref-energies": check_mp_elemental_ref_energies,
+    "mp-elemental-ref-energies": lambda: assert_xy(
+        load_payload("mp-elemental-ref-energies")
+    ),
     "element-counts-mp-vs-wbm": check_element_counts,
     "spg-sankeys": check_spg_sankeys,
     "kappa-103-analysis": check_kappa_103_analysis,
@@ -406,11 +385,6 @@ def test_multi_model_payload_provenance_matches_computation() -> None:
             assert "pymatgen" in audit["runtime"]["packages"]
 
 
-def has_discovery_metrics(model: Model) -> bool:
-    """Whether a model has any discovery metrics."""
-    return bool(model.metrics.get("discovery"))
-
-
 def has_geo_opt_analysis(model: Model) -> bool:
     """Whether a model has geo-opt predictions plus a symprec=1e-5 analysis file."""
     geo_opt = model.metrics.get("geo_opt") or {}
@@ -432,7 +406,10 @@ SPLICE_HINT = (
     "(needs only your own prediction files)."
 )
 ROSTER_CASES = [
-    *((name, has_discovery_metrics, SPLICE_HINT) for name in DISCOVERY_PAYLOADS),
+    *(
+        (name, lambda model: bool(model.metrics.get("discovery")), SPLICE_HINT)
+        for name in DISCOVERY_PAYLOADS
+    ),
     *(
         (
             name,
@@ -452,7 +429,7 @@ def test_payload_covers_active_models(
     """Each multi-model payload covers every active model with that task's data."""
     expected = {model.key for model in Model.active() if has_task_data(model)}
     assert len(expected) > 30, f"sanity: too few {name} models ({len(expected)})"
-    keys = payload_model_keys(name)
+    keys = {model["model_key"] for model in load_payload(name)["models"]}
     assert keys == expected, (
         f"{name} roster drift: missing={expected - keys}, extra={keys - expected}. "
         f"{hint}"

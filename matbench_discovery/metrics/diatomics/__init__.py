@@ -16,7 +16,7 @@ import numpy as np
 from ase.data import atomic_numbers, covalent_radii, vdw_alvarez
 from numpy.typing import ArrayLike
 
-from matbench_discovery import repo_relative_path
+from matbench_discovery import artifact_name
 from matbench_discovery.data import (
     FileRef,
     file_ref_name,
@@ -180,8 +180,7 @@ def load_dft_reference_curves(
     from matbench_discovery import ROOT
 
     dft_ref_path = ref_path or f"{ROOT}/site/src/lib/diatomics-dft.json.gz"
-    open_fn = gzip.open if dft_ref_path.endswith(".gz") else open
-    with open_fn(dft_ref_path, mode="rt", encoding="utf-8") as file:
+    with gzip.open(dft_ref_path, mode="rt", encoding="utf-8") as file:
         references = json.load(file)[functional]
     return DiatomicCurves(
         distances=np.array([]),
@@ -260,8 +259,7 @@ def eval_window(
         tuple[float, float]: (r_min, r_max) in Å.
     """
     atomic_num = atomic_numbers[elem_symbol.split("-", maxsplit=1)[0]]
-    r_cov = covalent_radii[atomic_num] if atomic_num < len(covalent_radii) else np.nan
-    r_min = r_min_factor * r_cov if np.isfinite(r_cov) else 0.0
+    r_min = r_min_factor * covalent_radii[atomic_num]
     vdw_radii = vdw_alvarez.vdw_radii
     r_vdw = vdw_radii[atomic_num] if atomic_num < len(vdw_radii) else np.nan
     r_max = min(3.1 * r_vdw, seps_max) if np.isfinite(r_vdw) else seps_max
@@ -331,10 +329,8 @@ def calc_diatomic_metrics(
             print(f"Skipping {elem_symbol} diatomic metrics: <5 points in eval window")
             continue
         seps_pred = pred_dists[pred_mask]
-        pred_energies_raw = np.asarray(pred_data.energies)
-        pred_energies = pred_energies_raw[pred_mask]
-        # DiatomicCurve already guarantees one force entry per distance
-        pred_forces = np.asarray(pred_data.forces)[pred_mask]
+        pred_energies = pred_data.energies[pred_mask]
+        pred_forces = pred_data.forces[pred_mask]
 
         # skip curves still non-finite within the window (model instability at scored
         # geometries); they'd fail metric validation and abort the whole model otherwise
@@ -366,8 +362,7 @@ def calc_diatomic_metrics(
             ref_dists = ref_data.distances
             ref_mask = (ref_dists >= r_min) & (ref_dists <= r_max)
             seps_ref = ref_dists[ref_mask]
-            ref_energies_raw = np.asarray(ref_data.energies)
-            ref_energies = ref_energies_raw[ref_mask]
+            ref_energies = ref_data.energies[ref_mask]
             if len(seps_ref) >= 2:
                 pair_args = (seps_ref, ref_energies, seps_pred, pred_energies)
                 metric_calls[:0] = [
@@ -384,6 +379,23 @@ def calc_diatomic_metrics(
                         (elem_symbol, *pair_args),
                     ),
                 ]
+                force_interpolate = metric_kwargs.get(Key.pbe_force_mae, {}).get(
+                    "interpolate", False
+                )
+                same_grid = np.array_equal(seps_ref, seps_pred)
+                has_overlap = max(seps_ref.min(), seps_pred.min()) <= min(
+                    seps_ref.max(), seps_pred.max()
+                )
+                if same_grid or (force_interpolate and has_overlap):
+                    force_pair_args = (
+                        seps_ref,
+                        ref_data.forces[ref_mask],
+                        seps_pred,
+                        pred_forces,
+                    )
+                    metric_calls.append(
+                        (Key.pbe_force_mae, calc_force_mae, force_pair_args)
+                    )
             wall_r_min = eval_window(
                 elem_symbol, seps_max, r_min_factor=DIATOMIC_WALL_R_MIN_FACTOR
             )[0]
@@ -395,32 +407,13 @@ def calc_diatomic_metrics(
             if pred_wall_mask.sum() >= 2 and ref_wall_mask.sum() >= 2:
                 wall_args = (
                     ref_dists[ref_wall_mask],
-                    ref_energies_raw[ref_wall_mask],
+                    ref_data.energies[ref_wall_mask],
                     pred_dists[pred_wall_mask],
-                    pred_energies_raw[pred_wall_mask],
+                    pred_data.energies[pred_wall_mask],
                 )
                 metric_calls.insert(
                     0, (Key.pbe_wall_dist_mae, calc_pbe_wall_dist_mae, wall_args)
                 )
-            ref_forces = np.asarray(ref_data.forces)
-            if (
-                ref_forces.size
-                and len(ref_forces) == len(ref_dists)
-                and len(seps_ref) >= 2
-            ):
-                ref_forces = ref_forces[ref_mask]
-                force_interpolate = metric_kwargs.get(Key.pbe_force_mae, {}).get(
-                    "interpolate", False
-                )
-                same_grid = np.array_equal(seps_ref, seps_pred)
-                has_overlap = max(seps_ref.min(), seps_pred.min()) <= min(
-                    seps_ref.max(), seps_pred.max()
-                )
-                if same_grid or (force_interpolate and has_overlap):
-                    force_pair_args = (seps_ref, ref_forces, seps_pred, pred_forces)
-                    metric_calls.append(
-                        (Key.pbe_force_mae, calc_force_mae, force_pair_args)
-                    )
 
         results[elem_symbol] = {
             key: calc_fn(*args, **metric_kwargs.get(key, {}))
@@ -519,10 +512,11 @@ def write_metrics_to_yaml(
     return the written block (provenance first; absent metrics are removed).
 
     A recompute (pred_file_path=None) keeps the file ref, excluded_formula_reasons
-    and reproducibility verdict; a pred_file_path (inside the repo) registers a new
-    run, dropping old file metadata even at the same filename. run_metadata is the
-    prediction file's own run_metadata (empty if absent): it yields the cost block
-    (hpc.with_cost_block), an optional pred_file_url and a new run's exclusions.
+    and reproducibility verdict; a pred_file_path (inside $MBD_CACHE_DIR/models)
+    registers a new run, dropping old file metadata even at the same filename.
+    run_metadata is the prediction file's own run_metadata (empty if absent): it yields
+    the cost block (hpc.with_cost_block), an optional pred_file_url and a new run's
+    exclusions.
     """
 
     def build_block(previous: dict[str, Any]) -> dict[str, Any]:
@@ -532,7 +526,7 @@ def write_metrics_to_yaml(
         block: dict[str, Any] = {}
         pred_name = file_ref_name(existing.get("pred_file"))
         if pred_file_path is not None:
-            pred_name = repo_relative_path(pred_file_path)
+            pred_name = artifact_name(pred_file_path)
         if pred_name is not None:
             url = run_metadata.get("pred_file_url")
             block["pred_file"] = merge_file_ref(

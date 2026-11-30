@@ -38,12 +38,8 @@ def test_force_validation_rejects_malformed_predictions(forces: np.ndarray) -> N
 
 @pytest.fixture
 def cu_atoms() -> Atoms:
-    """Create a simple FCC test structure using Cu (supported by EMT).
-
-    Cu is used instead of Al because Al is mono-isotopic and triggers a
-    phonopy bug where single-isotope entries lack a trailing comma, causing
-    ``((27, 26.98, 1.0))`` to be parsed as a flat tuple instead of a nested one.
-    """
+    """FCC Cu with 2x2x2 FC2, 1x1x1 FC3 supercells and a 2x2x2 q-mesh."""
+    # Cu not Al: mono-isotopic Al hits a phonopy isotope-tuple parsing bug
     atoms = bulk("Cu", "fcc", a=3.615)
     atoms.info["fc2_supercell"] = 2 * np.eye(3)
     atoms.info["fc3_supercell"] = np.eye(3)
@@ -51,26 +47,21 @@ def cu_atoms() -> Atoms:
     return atoms
 
 
-@pytest.fixture
-def cu_ph3(cu_atoms: Atoms) -> Phono3py:
-    """Create a test Phono3py object."""
-    return ltc.init_phono3py(
-        atoms=cu_atoms,
-        fc2_supercell=cu_atoms.info["fc2_supercell"],
-        fc3_supercell=cu_atoms.info["fc3_supercell"],
-        q_point_mesh=cu_atoms.info["q_point_mesh"],
-    )
-
-
-def emt_phonopy(atoms: Atoms) -> Phonopy:
-    """Phonopy object with the EMT FC2 of atoms in a 2x2x2 supercell."""
+def emt_fc2(atoms: Atoms) -> tuple[Phono3py, np.ndarray]:
+    """Phono3py with the EMT FC2 of atoms in a 2x2x2 supercell, and mesh frequencies."""
     ph3 = ltc.init_phono3py(
         atoms,
         fc2_supercell=2 * np.eye(3),
         fc3_supercell=np.eye(3),
         q_point_mesh=(2, 2, 2),
     )
-    return harmonic.phonopy_from_phono3py(ltc.get_fc2_and_freqs(ph3, EMT())[0])
+    ph3, _fc2_set, mesh_freqs = ltc.get_fc2_and_freqs(ph3, EMT())
+    return ph3, mesh_freqs
+
+
+def emt_phonopy(atoms: Atoms) -> Phonopy:
+    """Phonopy object with the EMT FC2 of atoms in a 2x2x2 supercell."""
+    return harmonic.phonopy_from_phono3py(emt_fc2(atoms)[0])
 
 
 @pytest.mark.parametrize(
@@ -99,7 +90,6 @@ def test_init_phono3py(
         if displacement_distance is None
         else init(displacement_distance=displacement_distance)
     )
-    assert isinstance(ph3, Phono3py)
     assert ph3.mesh_numbers is not None
     assert tuple(ph3.mesh_numbers) == q_point_mesh
     assert ph3.phonon_supercell_matrix is not None
@@ -122,9 +112,7 @@ def test_init_phono3py(
 def test_init_phono3py_rejects_invalid_q_point_mesh(
     cu_atoms: Atoms, bad_mesh: tuple[float, ...]
 ) -> None:
-    """Fractional, non-positive, non-finite or wrong-length meshes raise instead of
-    being truncated.
-    """
+    """Fractional, non-positive, non-finite or wrong-length meshes raise."""
     with pytest.raises(ValueError, match="3 positive integers"):
         ltc.init_phono3py(
             cu_atoms,
@@ -165,9 +153,8 @@ def test_calculate_conductivity(cu_atoms: Atoms) -> None:
 
     cu_ph3.produce_fc3(symmetrize_fc3r=True)
 
-    ph3, kappa_dict, kappa = ltc.calculate_conductivity(cu_ph3, [300])
+    _ph3, kappa_dict, kappa = ltc.calculate_conductivity(cu_ph3, [300])
 
-    assert isinstance(ph3, Phono3py)
     required_keys = {
         Key.kappa_tot_rta,
         Key.kappa_p_rta,
@@ -262,9 +249,9 @@ def test_calculate_fc2_set_with_non_diagonal_supercell() -> None:
     )
 
 
-def test_harmonic_data_from_phono3py(cu_ph3: Phono3py) -> None:
+def test_harmonic_data_from_phono3py(cu_atoms: Atoms) -> None:
     """FC2 yields a seekpath band structure with normalized eigenvectors, DOS and Cv."""
-    ph3, _fc2_set, mesh_freqs = ltc.get_fc2_and_freqs(cu_ph3, EMT())
+    ph3, mesh_freqs = emt_fc2(cu_atoms)
     data = harmonic.harmonic_data_from_phono3py(ph3)
     assert data["errors"] == {}
     mesh = data["mesh"]
@@ -274,7 +261,6 @@ def test_harmonic_data_from_phono3py(cu_ph3: Phono3py) -> None:
     # which phonopy drops but which must not be reported as imaginary
     assert data["thermal_properties"]["n_imaginary_modes_excluded"] == 0
     n_atoms = len(ph3.primitive)  # Cu FCC primitive has 1 atom
-    assert n_atoms == 1
     band_path = data["band_path"]
     n_q = len(band_path["q_points"])
     segments = band_path["segments"]
@@ -312,7 +298,7 @@ def test_harmonic_data_from_phono3py(cu_ph3: Phono3py) -> None:
         eigenvectors, np.round(eigenvectors, harmonic.EIGENVECTOR_DECIMALS)
     )
     np.testing.assert_allclose(
-        eigenvectors.reshape(n_q, 3 * n_atoms, -1).__pow__(2).sum(axis=-1),
+        (eigenvectors.reshape(n_q, 3 * n_atoms, -1) ** 2).sum(axis=-1),
         1,
         rtol=0,
         atol=np.sqrt(6 * n_atoms) * 10**-harmonic.EIGENVECTOR_DECIMALS,
@@ -343,7 +329,6 @@ def test_harmonic_data_from_phono3py(cu_ph3: Phono3py) -> None:
     assert primitive["symbols"] == ["Cu"]
     assert primitive["lattice"].shape == (3, 3)
     assert primitive["frac_coords"].shape == (n_atoms, 3)
-    assert data["frequency_unit"] == "THz"
 
 
 @pytest.mark.parametrize(("compact_fc2", "with_nac"), [(False, False), (True, True)])

@@ -1,9 +1,9 @@
 // Per-material views of the κ-103 analysis payload: one row per model for a single
 // phononDB material, plus cross-model summaries for the /materials index. Pure
 // functions so prerender loaders can slice the 1 MB payload down to what a page needs.
-import type { KappaAnalysis } from '#lib/parity/kappa-parity.js'
+import type { KappaAnalysis } from '#lib/parity/kappa-parity.ts'
 import { median } from 'd3-array'
-import { is_finite_num } from '#lib/metrics.js'
+import { is_finite_num } from '#lib/metrics.ts'
 import { SPACEGROUP_NUM_TO_SYMBOL } from 'matterviz/symmetry'
 
 // Hermann-Mauguin symbol as HTML: screw-axis subscripts (P6_3mc -> P6<sub>3</sub>mc)
@@ -35,7 +35,7 @@ export type KappaMaterialModelRow = {
   kappa_min: number | null
 }
 
-export type KappaMaterialSummary = {
+type KappaMaterialSummary = {
   material_id: string
   formula: string
   spg_num: number
@@ -48,7 +48,7 @@ export type KappaMaterialSummary = {
   worst: { model_key: string; label: string; srme: number } | null
 }
 
-export type KappaMaterial = KappaMaterialSummary & {
+type KappaMaterial = KappaMaterialSummary & {
   rows: KappaMaterialModelRow[] // sorted by SRME, best first; models without a prediction last
   // 1-based rank of median_srme among all materials with one (1 = lowest median error)
   median_srme_rank: number | null

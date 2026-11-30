@@ -17,6 +17,9 @@ from tests.utils import import_repo_script, patch_model_metadata
 # synthetic curated exclusions, decoupled from any real model YAML's live pins
 CURATED_MODEL = Model["mace_mp_0"]
 CURATED_REASONS = {"He-He": "synthetic curated reason"}
+# shard-reported reasons that must not leak into a curated model's merged metadata
+LEAKED_REASONS = {"excluded_formula_reasons": {"H-H": "must not leak"}}
+DIST_ERROR = "--min-dist and --max-dist must be positive with max > min"
 
 
 @pytest.fixture
@@ -31,33 +34,17 @@ def curated_model(monkeypatch: pytest.MonkeyPatch) -> str:
 
 @pytest.fixture(scope="module", name="run_diatomics")
 def run_diatomics_fixture() -> ModuleType:
-    """models/run_diatomics.py imported once for all tests in this module."""
-    return import_repo_script("run_diatomics", "models/run_diatomics.py")
+    """scripts/run_diatomics.py imported once for all tests in this module."""
+    return import_repo_script("run_diatomics", "scripts/run_diatomics.py")
 
 
 @pytest.mark.parametrize(
     ("argv_tail", "is_error", "expected_text"),
     [
-        (
-            "--model emt --min-dist 0",
-            True,
-            "--min-dist and --max-dist must be positive with max > min",
-        ),
-        (
-            "--model emt --min-dist -0.1",
-            True,
-            "--min-dist and --max-dist must be positive with max > min",
-        ),
-        (
-            "--model emt --max-dist 0.1",
-            True,
-            "--min-dist and --max-dist must be positive with max > min",
-        ),
-        (
-            "--model emt --min-dist 2 --max-dist 1",
-            True,
-            "--min-dist and --max-dist must be positive with max > min",
-        ),
+        ("--model emt --min-dist 0", True, DIST_ERROR),
+        ("--model emt --min-dist -0.1", True, DIST_ERROR),
+        ("--model emt --max-dist 0.1", True, DIST_ERROR),
+        ("--model emt --min-dist 2 --max-dist 1", True, DIST_ERROR),
         ("--model emt --max-z 0", True, "--max-z must be a positive integer"),
         ("--model emt --n-points 1", True, "--n-points must be >= 2"),
         ("--model mace-mp-0", False, "--model mace_mp_0"),
@@ -182,31 +169,13 @@ def write_diatomics_shard(
 @pytest.mark.parametrize(
     ("model_key", "second_shard_metadata", "should_raise", "shard_date", "dry_run"),
     [
-        (
-            CURATED_MODEL.name,
-            {"excluded_formula_reasons": {"H-H": "must not leak"}},
-            False,
-            None,
-            False,
-        ),
+        (CURATED_MODEL.name, LEAKED_REASONS, False, None, False),
         # shards written on an earlier date are picked up via resolve_sharded_prefix
         # and the merged artifact inherits their date
-        (
-            CURATED_MODEL.name,
-            {"excluded_formula_reasons": {"H-H": "must not leak"}},
-            False,
-            "2020-01-02",
-            False,
-        ),
+        (CURATED_MODEL.name, LEAKED_REASONS, False, "2020-01-02", False),
         # dry runs merge only *-dry-run-shards and write into dry-run/, so a smoke test
         # can neither read nor clobber a real run's shards or artifact
-        (
-            CURATED_MODEL.name,
-            {"excluded_formula_reasons": {"H-H": "must not leak"}},
-            False,
-            None,
-            True,
-        ),
+        (CURATED_MODEL.name, LEAKED_REASONS, False, None, True),
         (
             "emt",
             {"excluded_formula_reasons": {"He-He": "invalid curve"}},

@@ -9,10 +9,10 @@
   } from 'svelte-widgets/table'
   import DATASETS from '$pkg/datasets.yml'
   import { arr_to_str } from '#lib'
-  import { title_case } from '#lib/labels.js'
-  import { ACTIVE_MODELS } from '#lib/models.svelte.js'
+  import { title_case } from '#lib/labels.ts'
+  import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
-  import { bind_url_params } from '#lib/url-state.svelte.js'
+  import { bind_url_params } from '#lib/url-state.svelte.ts'
   import pkg from '#site/package.json'
   import type { Column } from 'matterviz/table'
   import { HeatmapTable } from 'matterviz/table'
@@ -72,7 +72,6 @@
     Name: {
       key: `key`,
       cell: name_cell,
-      description: `Name of the dataset`,
       pin: `left`,
     },
     Structures: {
@@ -407,17 +406,13 @@
 
 <style>
   input,
-  select,
-  .filters button {
+  select {
     font: inherit;
     padding: 0.2em 0.4em;
     border: 1px solid var(--border);
     border-radius: 4px;
     background: var(--page-bg);
     color: inherit;
-  }
-  input,
-  select {
     height: 2em;
   }
   input::placeholder {
@@ -454,6 +449,8 @@
     }
   }
   .filters button.reset {
+    font: inherit;
+    color: inherit;
     display: inline-grid;
     place-items: center;
     padding: 0.15em;

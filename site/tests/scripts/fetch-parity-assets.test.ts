@@ -1,4 +1,4 @@
-import { fetch_parity_assets } from '../../scripts/fetch-parity-assets.js'
+import { fetch_parity_assets } from '../../scripts/fetch-parity-assets.ts'
 import { createHash } from 'node:crypto'
 import {
   mkdir,

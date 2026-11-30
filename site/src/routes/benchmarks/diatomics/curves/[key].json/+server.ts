@@ -1,4 +1,4 @@
-import { curve_keys, diatomic_page_curves } from '#lib/server/diatomics.js'
+import { curve_keys, diatomic_page_curves } from '#lib/server/diatomics.ts'
 import { error } from '@sveltejs/kit'
 import type { EntryGenerator, RequestHandler } from './$types'
 

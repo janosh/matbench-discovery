@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
 CONTENT_HASH_LENGTH = 16
-# v3: per-model assets nest by kind (parity/modes) instead of a sibling mode_assets
+# v3: per-model assets nest by kind (parity/modes)
 PARITY_MANIFEST_SCHEMA_VERSION = 3
 
 

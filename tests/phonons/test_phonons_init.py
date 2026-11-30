@@ -27,9 +27,7 @@ def test_check_imaginary_freqs(freqs: np.ndarray, expected: bool) -> None:
 
 
 def test_read_kappa_json_sets_material_id_index(tmp_path: Path) -> None:
-    """Kappa JSON is indexed by material ID; only flagged records drop conductivity
-    and NaN-filled optional flags are derived as if absent.
-    """
+    """ID-indexed kappa JSON drops only flagged kappas; NaN flags count as absent."""
     json_path = tmp_path / "kappa.json"
     tensor = np.eye(3).tolist()
     # the shared runner writes conductivity_skipped only on skipped records; mp-1

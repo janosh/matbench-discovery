@@ -729,15 +729,11 @@ properties:
     items:
       $ref: '#/definitions/person'
     minItems: 1
+    # draft-07 positional items: the first author is the contact and needs an email
     allOf:
-      - if:
-          properties:
-            '0': {}
-          required: ['0']
-        then:
-          properties:
-            '0':
-              required: ['email']
+      - items:
+          - required: [email]
+    tsType: '[Person, ...Person[]]' # json-schema-to-typescript can't infer it from allOf
   trained_by:
     type: array
     items:
@@ -767,15 +763,11 @@ properties:
         description: License for the model code
       code_url:
         $ref: '#/definitions/nullable_http_url'
-      code_url_reason:
-        type: string
       checkpoint:
         $ref: '#/definitions/license_enum'
         description: License for the model checkpoint
       checkpoint_url:
         $ref: '#/definitions/nullable_http_url'
-      checkpoint_url_reason:
-        type: string
   environment:
     $ref: '#/definitions/Environment'
   training_sets:

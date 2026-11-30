@@ -361,11 +361,11 @@ def _runtime_calc_spec(
 
     def build() -> CalcSpec:
         """Build the CalcSpec from the model YAML's environment block."""
-        from matbench_discovery.enums import Model
+        from matbench_discovery.enums import MODELS_DIR, Model
 
         model = Model[model_key]
         environment = model.metadata["environment"]
-        uv_config = f"{os.path.dirname(model.yaml_path)}/uv.toml"
+        uv_config = f"{MODELS_DIR}/{model.family}/uv.toml"
         return CalcSpec(
             make_calc,
             deps=tuple(environment["dependencies"]),
@@ -384,19 +384,20 @@ def _runtime_calc_spec(
 def _worker_spec(model_key: str, script: str) -> Callable[[], CalcSpec]:
     """Lazy spec for a model whose stack can't install on the runners' Python (e.g.
     TensorFlow has no cp314 wheels): its YAML python_version and dependencies build a
-    separate interpreter running script, which WorkerCalculator talks to.
+    separate interpreter running script (relative to MODELS_DIR), which
+    WorkerCalculator talks to.
     """
 
     def build() -> CalcSpec:
         """Build the worker command from the model YAML's environment block."""
-        from matbench_discovery.enums import Model
+        from matbench_discovery.enums import MODELS_DIR, Model
 
         environment = Model[model_key].metadata["environment"]
         deps = tuple(environment["dependencies"])
         command = [
             *("uv", "run", "--no-project", "--python", environment["python_version"]),
             *(arg for dep in deps for arg in ("--with", dep)),
-            *("python", f"{ROOT}/{script}"),
+            *("python", f"{MODELS_DIR}/{script}"),
         ]
 
         def make_calc(device: str) -> Calculator:
@@ -498,23 +499,20 @@ def resolve_checkpoint(model_key: str, checkpoint: str | None = None) -> str | N
     return None
 
 
-def _detect_device() -> str:
-    """Return 'cuda' if a GPU is visible to torch, else 'cpu'. Non-torch backends
-    (TensorFlow GRACE, JAX nequix) have no torch installed and ignore the device, so
-    fall back to 'cpu' rather than failing on the import.
+def resolve_device(model_key: str, device: str | None = None) -> str:
+    """Resolve an explicit device, else 'cuda' if a GPU is visible to torch. Non-torch
+    backends (TensorFlow GRACE, JAX nequix) have no torch installed and ignore the
+    device, so they get 'cpu' rather than failing on the import.
     """
+    if device is not None:
+        return device
+    if model_key == "emt":
+        return "cpu"
     try:
         import torch
     except ImportError:
         return "cpu"
     return "cuda" if torch.cuda.is_available() else "cpu"
-
-
-def resolve_device(model_key: str, device: str | None = None) -> str:
-    """Resolve an explicit or auto-detected calculator device."""
-    if device is not None:
-        return device
-    return "cpu" if model_key == "emt" else _detect_device()
 
 
 def _mace(checkpoint: str, head: str | None = None) -> Callable[[str, str], Calculator]:
@@ -1192,9 +1190,6 @@ def _equflash(device: str, checkpoint: str) -> Calculator:
 
 def _bam(device: str, checkpoint: str) -> Calculator:
     """Load BAM-torch's RACECalculator from a resolved .pkl checkpoint."""
-    # RACECalculator (bam_torch.tase.base_calculator) already exposes
-    # energy/forces/stress plus free_energy and defaults missing periodic stress
-    # to zero, so no monkey-patching or subclassing here.
     from bam_torch.tase.base_calculator import RACECalculator
 
     return RACECalculator(model=checkpoint, device=device)
@@ -1307,7 +1302,7 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     if dtype != "float64":
         raise ValueError(f"RACE v2 runs in float64 only, got {dtype=}")
     method = os.getenv("RACE_V2_TP_METHOD", "")
-    if method not in ("", "naive", "uniform_1d"):
+    if method not in {"", "naive", "uniform_1d"}:
         raise ValueError(
             f"RACE_V2_TP_METHOD must be naive or uniform_1d, got {method!r}"
         )
@@ -1321,7 +1316,7 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     # cuEquivariance kernel library links against
     jax_device = jax.devices()[0]
     backend = jax.default_backend()
-    if device.split(":", 1)[0] in ("cuda", "gpu") and backend != "gpu":
+    if device.split(":", 1)[0] in {"cuda", "gpu"} and backend != "gpu":
         raise ValueError(
             f"RACE v2 got {device=} but JAX runs on {backend!r}: install a CUDA build "
             "of jax (jax[cuda12]) or select the CPU with JAX_PLATFORMS=cpu"
@@ -1459,18 +1454,6 @@ def _emt(device: str) -> Calculator:  # noqa: ARG001 - CPU only, debug model
     return EMT()
 
 
-# Each model YAML's environment records its submission stack; _runtime_calc_spec
-# layers its calculator packages (CalcSpec.runner_deps) onto the Python 3.14 runner
-# env. Submission-time compatibility notes:
-# - fairchem-core v1: torch 2.4, matching PyG wheels, numpy<2, scipy<1.15
-# - HIENet: torch 2.1.2 needs Python 3.11 + matching PyG wheels
-# - NequIP/Allegro: torch<2.10 (TorchScript GPU path)
-# - MACE on CUDA: cuEquivariance CUDA 12 extras
-# - EqNorm: torch 2.2.2 + vesin 0.3.2 + matching PyG wheels
-# - M3GNet: matgl<4 + DGL backend + dgl 2.4 wheel
-# - TACE: install from upstream git (PyPI tace is unrelated). Exact torch and
-#   OpenEquivariance versions are test pins, not TACE compatibility bounds.
-
 _ALPHANET_PRETRAINED = (
     "https://raw.githubusercontent.com/zmyybc/AlphaNet/"
     "65f8ea9330459e0106867d1c694aec4139c6cb19/pretrained"
@@ -1561,7 +1544,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
             "alphanet_v1_oam",
             _alphanet("alphanet_v1_oam", f"{_ALPHANET_PRETRAINED}/OMA/oma.json"),
         ),
-        "m3gnet": _worker_spec("m3gnet", "models/m3gnet/tf_worker.py"),
+        "m3gnet": _worker_spec("m3gnet", "m3gnet/tf_worker.py"),
         "alignn_ff_mptrj": _checkpoint_spec("alignn_ff_mptrj", _alignn, ext=".zip"),
         "eqv2_s_dens_mp": _checkpoint_spec("eqv2_s_dens_mp", _fairchem),
         "eqv2_m_omat_salex_mp": _checkpoint_spec("eqv2_m_omat_salex_mp", _fairchem),

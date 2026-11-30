@@ -3,11 +3,11 @@
   import TaskNavigation from '#lib/benchmark/TaskNavigation.svelte'
   import MetricsTable from '#lib/table/MetricsTable.svelte'
   import DiscoverySetToggle from '#lib/DiscoverySetToggle.svelte'
-  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.js'
+  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import { string_from_param } from 'svelte-widgets/browser'
-  import * as labels from '#lib/labels.js'
-  import { DISCOVERY_SETS, type DiscoverySet, type ModelData } from '#lib/types.js'
+  import * as labels from '#lib/labels.ts'
+  import { DISCOVERY_SETS, type DiscoverySet, type ModelData } from '#lib/types.ts'
   import HullConstructionNote from './hull-construction-note.md'
 
   const default_discovery_set: DiscoverySet = `unique_prototypes`

@@ -10,7 +10,7 @@ from typing import Any, Self
 
 import yaml
 
-from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, ROOT, file_digest
+from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, artifact_path, file_digest
 from matbench_discovery.remote.fetch import maybe_auto_download_file
 
 # axis-label unit suffix, same string as pymatviz<=0.18's (since removed) eV_per_atom
@@ -95,7 +95,6 @@ class Key(LabelEnum):
     e_form_wbm = "e_form_per_atom_wbm", f"WBM E<sub>form</sub> {eV_per_atom}"
     each_true = "e_above_hull_mp2020_corrected_ppd_mp", "E<sub>MP hull dist</sub>"
     each_wbm = "e_above_hull_wbm", "E<sub>WBM hull dist</sub>"
-    openness = "openness", "Openness"
 
     init_protostructure_spglib = (
         "protostructure_spglib_initial_structure",
@@ -338,20 +337,23 @@ class Files(StrEnum, metaclass=MetaFiles):
 
     @property
     def rel_path(self) -> str:
-        """Path of the file relative to the repo's ROOT directory."""
+        """Path of the file relative to its class's base_dir."""
         return self.__dict__["file_path"]
 
 
 MODEL_KEY_PATTERN = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
+# each model family's YAMLs, readme, envs and scripts ship inside the package so pip
+# installs see the same registry as clones; prediction artifacts live in the cache dir
+MODELS_DIR = f"{PKG_DIR}/models"
 
 
 def _model_members() -> dict[str, tuple[auto, str]]:
     """Map each non-aborted model YAML's enum name (its model_key with - and . as _)
-    to its path relative to models/, rejecting invalid or colliding keys.
+    to its path relative to MODELS_DIR, rejecting invalid or colliding keys.
     """
     members: dict[str, tuple[auto, str]] = {}
     key_owners: dict[str, str] = {}
-    for yaml_path in sorted(glob(f"{ROOT}/models/[!_]*/[!_]*.yml")):
+    for yaml_path in sorted(glob(f"{MODELS_DIR}/[!_]*/[!_]*.yml")):
         with open(yaml_path, encoding="utf-8") as file:
             # libyaml parses all model YAMLs ~8x faster than PyYAML's pure-Python loader
             metadata = yaml.load(file, Loader=yaml.CSafeLoader)
@@ -368,13 +370,13 @@ def _model_members() -> dict[str, tuple[auto, str]]:
         name = model_key.replace("-", "_").replace(".", "_")
         if not name.isidentifier() or keyword.iskeyword(name) or name in members:
             raise ValueError(f"{yaml_path} has invalid or duplicate enum name {name!r}")
-        rel_path = os.path.relpath(yaml_path, f"{ROOT}/models").replace("\\", "/")
+        rel_path = os.path.relpath(yaml_path, MODELS_DIR).replace("\\", "/")
         members[name] = auto(), rel_path
     return dict(sorted(members.items()))  # name order, as the members were written
 
 
-class Model(Files, base_dir=f"{ROOT}/models"):
-    """Registry of non-aborted model YAML files, built from models/ at import.
+class Model(Files, base_dir=MODELS_DIR):
+    """Registry of non-aborted model YAML files, built from MODELS_DIR at import.
 
     YAML ``model_key`` values determine member names. YAML metadata also provides
     lifecycle, metrics, hyperparams, package versions, links, and submission details.
@@ -410,7 +412,8 @@ class Model(Files, base_dir=f"{ROOT}/models"):
 
     @property
     def artifact_dir(self) -> str:
-        """Repo-relative per-model artifact directory ``models/<family>/<key>``.
+        """Per-model artifact directory ``models/<family>/<key>``, relative to the cache
+        dir (see artifact_path).
 
         Derived from the YAML path (whose stem is the model_key, as the registry
         tests enforce) so it needs no metadata read.
@@ -448,7 +451,7 @@ class Model(Files, base_dir=f"{ROOT}/models"):
         if not (rel_path := file_ref_name(pred_file)):
             return None
         validate_artifact_path(rel_path, self.artifact_dir)
-        abs_path = f"{ROOT}/{rel_path}"
+        abs_path = artifact_path(rel_path)
         return resolve_verified_file(
             abs_path,
             url=file_ref_url(pred_file),
@@ -519,7 +522,7 @@ class Model(Files, base_dir=f"{ROOT}/models"):
         for model in cls:
             if ref == os.path.splitext(os.path.basename(model.rel_path))[0]:
                 return model
-        if member := cls._missing_(ref):
+        if member := cls._missing_(ref):  # noqa: PLC2801 (cls(ref) raises on a miss)
             return member
         raise ValueError(f"{ref!r} not found in Model enum names or keys")
 

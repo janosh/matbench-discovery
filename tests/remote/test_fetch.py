@@ -107,27 +107,22 @@ HF_BEARER = {"Authorization": "Bearer hf_test"}
 
 
 @pytest.mark.parametrize(
-    ("url", "auth_source", "headers", "status_code", "expected_headers", "hf_note"),
+    ("url", "auth_source", "status_code", "expected_headers", "hf_note"),
     [
         # token from either env var, sent to huggingface.co and its subdomains
-        (HF_URL, "HF_TOKEN", None, 401, HF_BEARER, True),
-        (HF_URL, "HUGGING_FACE_HUB_TOKEN", None, 404, HF_BEARER, False),
+        (HF_URL, "HF_TOKEN", 401, HF_BEARER, True),
+        (HF_URL, "HUGGING_FACE_HUB_TOKEN", 404, HF_BEARER, False),
         # else the token `hf auth login` saved under HF_HOME
-        (HF_URL, "HF_HOME", None, 200, HF_BEARER, False),
-        ("https://cdn-lfs.huggingface.co/f", "HF_TOKEN", None, 200, HF_BEARER, False),
+        (HF_URL, "HF_HOME", 200, HF_BEARER, False),
+        ("https://cdn-lfs.huggingface.co/f", "HF_TOKEN", 200, HF_BEARER, False),
         # gated-repo note on 401/403 from HF hosts even without a token
-        (HF_URL, None, None, 403, None, True),
+        (HF_URL, None, 403, None, True),
         # look-alike hosts and plain HTTP never receive the token or the note
-        ("https://huggingface.co.x.org/f", "HF_TOKEN", None, 403, None, False),
-        ("https://x.org/huggingface.co/f", "HF_TOKEN", None, 200, None, False),
-        ("https://x.org/f?s=huggingface.co", "HF_TOKEN", None, 200, None, False),
-        ("https://huggingface.co@x.org/f", "HF_TOKEN", None, 401, None, False),
-        ("http://huggingface.co/f", "HUGGING_FACE_HUB_TOKEN", None, 403, None, False),
-        # explicit Authorization wins over the env token regardless of casing
-        *[
-            (HF_URL, "HF_TOKEN", explicit, 200, explicit, False)
-            for explicit in ({"Authorization": "x"}, {"authorization": "x"})
-        ],
+        ("https://huggingface.co.x.org/f", "HF_TOKEN", 403, None, False),
+        ("https://x.org/huggingface.co/f", "HF_TOKEN", 200, None, False),
+        ("https://x.org/f?s=huggingface.co", "HF_TOKEN", 200, None, False),
+        ("https://huggingface.co@x.org/f", "HF_TOKEN", 401, None, False),
+        ("http://huggingface.co/f", "HUGGING_FACE_HUB_TOKEN", 403, None, False),
     ],
 )
 def test_download_file_huggingface_auth(
@@ -135,7 +130,6 @@ def test_download_file_huggingface_auth(
     monkeypatch: pytest.MonkeyPatch,
     url: str,
     auth_source: str | None,
-    headers: dict[str, str] | None,
     status_code: int,
     expected_headers: dict[str, str] | None,
     hf_note: bool,
@@ -158,7 +152,7 @@ def test_download_file_huggingface_auth(
             pytest.raises(requests.HTTPError) if status_code != 200 else nullcontext()
         ) as error,
     ):
-        download_file(str(dest_path), url, headers=headers)
+        download_file(str(dest_path), url)
 
     if error is None:
         assert dest_path.read_bytes() == b"test"

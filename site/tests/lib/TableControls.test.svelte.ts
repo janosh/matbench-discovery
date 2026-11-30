@@ -1,14 +1,14 @@
 import TableControls from '#lib/table/TableControls.svelte'
-import { fit_toolbar_links } from '#lib/table/fit-toolbar-links.js'
+import { fit_toolbar_links } from '#lib/table/fit-toolbar-links.ts'
 import type { Column } from 'matterviz/table'
 import {
   ACTIVE_MODELS,
   ALL_TRAINING_SETS,
   make_table_filters,
-} from '#lib/models.svelte.js'
-import { OPENNESS_OPTIONS, type Openness } from '#lib/url-state.svelte.js'
-import { comparison } from '#lib/model-comparison.svelte.js'
-import type { ModelData } from '#lib/types.js'
+} from '#lib/models.svelte.ts'
+import { OPENNESS_OPTIONS, type Openness } from '#lib/url-state.svelte.ts'
+import { comparison } from '#lib/model-comparison.svelte.ts'
+import type { ModelData } from '#lib/types.ts'
 import { tick } from 'svelte'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
@@ -17,7 +17,7 @@ import {
   mount,
   open_column_menu,
   open_filter_menu,
-} from '../index.js'
+} from '../index.ts'
 
 describe(`TableControls`, () => {
   it.each([755, 756, 1000])(

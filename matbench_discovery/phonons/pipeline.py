@@ -44,10 +44,7 @@ if TYPE_CHECKING:
     from ase import Atoms
     from ase.calculators.calculator import Calculator
 
-# v3: harmonic analysis failures are separate from conductivity failures
 KAPPA_RECORD_SCHEMA_VERSION = 3
-# v4: removed the per-model ignore_imaginary_freqs leniency from KappaSettings
-# v5: material_id_hash is order-independent, shared with the discovery runner
 KAPPA_MANIFEST_SCHEMA_VERSION = 5
 PHONONDB_N_STRUCTURES = 103
 KAPPA_MANIFEST_FILE = "manifest.json"
@@ -412,8 +409,7 @@ def kappa_source_paths(adapter: StandardKappaAdapter, model_key: str) -> set[str
     """Resolve every source file whose bytes define a kappa run's outputs.
 
     Any module that shapes predictions or sidecars belongs here: one that is missing
-    leaves the digest unmoved across an edit, so a resume keeps stale outputs written
-    by the previous code version.
+    leaves the digest unmoved across an edit, so a resume keeps stale outputs.
     """
     from matbench_discovery import ase_relax, calculators, hpc, phonons
     from matbench_discovery.phonons import harmonic, schema, thermal_conductivity
@@ -422,16 +418,14 @@ def kappa_source_paths(adapter: StandardKappaAdapter, model_key: str) -> set[str
         os.path.realpath(ase_relax.__file__),
         os.path.realpath(__file__),
         os.path.realpath(calculators.__file__),
-        # harmonic is imported inside harmonic_phonons, so the adapter MRO loop below
-        # never sees it; without this a band-path change would leave the hash unmoved
-        # and a resume would keep sidecars written by the previous convention
+        # imported inside harmonic_phonons, so the adapter MRO loop below misses it
         os.path.realpath(harmonic.__file__),
         os.path.realpath(hpc.__file__),
         os.path.realpath(phonons.__file__),
         os.path.realpath(force_sets.__file__),
         os.path.realpath(schema.__file__),
         os.path.realpath(thermal_conductivity.__file__),
-        os.path.realpath(f"{ROOT}/models/run_kappa.py"),
+        os.path.realpath(f"{ROOT}/scripts/run_kappa.py"),
     }
     if (calc_spec := calculators.CALCULATORS.get(model_key)) and calc_spec.project:
         source_paths.add(os.path.realpath(f"{ROOT}/{calc_spec.project}/pyproject.toml"))
@@ -460,10 +454,9 @@ def load_phonondb_atoms(
     *,
     model_key: str,
     dry_run: bool = False,
-    dry_run_size: int = 1,
 ) -> dict[str, Atoms]:
-    """Load the canonical 103 structures and optionally retain a smoke-test subset of
-    the smallest structures whose elements model_key supports.
+    """Load the canonical 103 structures, or for a dry run only the smallest one whose
+    elements model_key supports.
     """
     from ase.io import read
 
@@ -487,13 +480,11 @@ def load_phonondb_atoms(
         for material_id, atoms in atoms_by_id.items()
         if model_supports_elements(model_key, atoms.get_chemical_symbols())
     ]
-    if not 1 <= dry_run_size <= len(candidates):
+    if not candidates:
         raise ValueError(
-            f"dry_run_size must be in [1, {len(candidates)}] (PhononDB structures "
-            f"{model_key} supports), got {dry_run_size}"
+            f"No PhononDB structure has only elements {model_key} supports"
         )
-    candidates.sort(key=lambda item: (len(item[1]), item[0]))
-    return dict(candidates[:dry_run_size])
+    return dict([min(candidates, key=lambda item: (len(item[1]), item[0]))])
 
 
 def build_kappa_manifest(

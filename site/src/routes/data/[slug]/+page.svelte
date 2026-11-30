@@ -2,7 +2,7 @@
   import { format_num } from 'svelte-widgets/format'
   import DATASETS from '$pkg/datasets.yml'
   import { arr_to_str, format_date } from '#lib'
-  import { format_relative_time, title_case } from '#lib/labels.js'
+  import { format_relative_time, title_case } from '#lib/labels.ts'
   import { Icon } from 'svelte-widgets'
   import {
     Calendar,
@@ -105,7 +105,7 @@
 {/each}
 
 {#if dataset.temperature_range || dataset.pressure_range}
-  <section class="conditions">
+  <section>
     <h2 id="conditions">Conditions</h2>
     <ul>
       {#if dataset.temperature_range}
@@ -123,7 +123,7 @@
 {/if}
 
 {#if dataset.contains}
-  <section class="derived-from">
+  <section>
     <h2 id="derived-from">Derived From</h2>
     <ol>
       {#each dataset.contains as source (source)}
@@ -156,9 +156,9 @@
     <ol>
       {#each dataset.created_by as person (person.name)}
         <li>
-          <span>{person.name}</span>
+          {person.name}
           {#if person.affiliation}
-            <span class="affiliation">({person.affiliation})</span>
+            <span style="color: gray; font-weight: lighter">({person.affiliation})</span>
           {/if}
           {#if person.email}
             <a href="mailto:{person.email}" aria-label="Email">
@@ -240,10 +240,6 @@
     background-color: var(--nav-bg);
     border-radius: 5px;
     color: var(--text-color);
-  }
-  .affiliation {
-    color: gray;
-    font-weight: lighter;
   }
   ul li {
     overflow: hidden;

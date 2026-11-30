@@ -3,9 +3,9 @@
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import DATASETS from '$pkg/datasets.yml'
-  import { title_case } from '#lib/labels.js'
-  import { bind_score_weights, MODELS } from '#lib/models.svelte.js'
-  import { bind_comparison_url, comparison } from '#lib/model-comparison.svelte.js'
+  import { title_case } from '#lib/labels.ts'
+  import { bind_score_weights, MODELS } from '#lib/models.svelte.ts'
+  import { bind_comparison_url, comparison } from '#lib/model-comparison.svelte.ts'
   import { to_error } from 'svelte-widgets/utils'
   import CopyButton from 'svelte-widgets/CopyButton.svelte'
   import Footer from 'svelte-widgets/Footer.svelte'
@@ -286,8 +286,8 @@
     padding: 0;
     border-radius: 50%;
     background: transparent;
-  }
-  button.search:hover {
-    background: light-dark(rgba(0, 0, 100, 0.1), rgba(200, 200, 255, 0.1));
+    &:hover {
+      background: light-dark(rgba(0, 0, 100, 0.1), rgba(200, 200, 255, 0.1));
+    }
   }
 </style>

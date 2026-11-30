@@ -1,7 +1,7 @@
 import DATASETS from '$pkg/datasets.yml'
-import { CPS_CONFIG, DEFAULT_CPS_CONFIG } from '#lib/combined-scores.svelte.js'
-import { attach_style, order_models } from '#lib/fig-helpers.js'
-import { ALL_METRICS } from '#lib/labels.js'
+import { CPS_CONFIG, DEFAULT_CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
+import { attach_style, order_models } from '#lib/fig-helpers.ts'
+import { ALL_METRICS } from '#lib/labels.ts'
 import {
   ALL_TRAINING_SETS,
   calculate_training_sizes,
@@ -10,9 +10,9 @@ import {
   MODEL_METADATA_PATHS,
   MODELS,
   update_models_cps,
-} from '#lib/models.svelte.js'
-import type { ModelData } from '#lib/types.js'
-import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.js'
+} from '#lib/models.svelte.ts'
+import type { ModelData } from '#lib/types.ts'
+import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.ts'
 import { parse_yaml } from 'svelte-widgets/yaml'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -427,12 +427,13 @@ describe(`fig-helpers payload styling`, () => {
 // value, sequence item or flow collection). Use plain integers (`154719`) instead.
 const repo_root = path.resolve(import.meta.dirname, `..`, `..`, `..`)
 
-const yaml_files = [`models`, `matbench_discovery`].flatMap((dir) =>
-  readdirSync(path.join(repo_root, dir), { recursive: true })
-    .map(String)
-    .filter((name) => name.endsWith(`.yml`))
-    .map((name) => path.join(dir, name)),
-)
+// model YAMLs live under matbench_discovery/models, next to the package's own YAMLs
+const yaml_files = readdirSync(path.join(repo_root, `matbench_discovery`), {
+  recursive: true,
+})
+  .map(String)
+  .filter((name) => name.endsWith(`.yml`))
+  .map((name) => path.join(`matbench_discovery`, name))
 
 // a value js-yaml keeps as a string solely because YAML 1.2 forbids `_` in ints
 const underscore_int = /^[-+]?\d{1,3}(?:_\d{3})+$/

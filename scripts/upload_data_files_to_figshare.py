@@ -87,7 +87,7 @@ def main(
     metadata = {
         "title": "Matbench Discovery - Data Files",
         "description": description,
-        "defined_type": "dataset",  # seems to be default anyway
+        "defined_type": "dataset",
         "tags": pyproject["keywords"],
         "categories": list(figshare.CATEGORIES),
         "references": list(pyproject["urls"].values()),
@@ -126,8 +126,7 @@ def main(
             file_data = existing_yaml[data_file.name].copy()
             file_data.setdefault("path", data_file.rel_path)
 
-            # Always record the freshly computed hash: reusing a stored md5 here once
-            # let re-uploads leave stale registry checksums (#357).
+            # always record the fresh hash so re-uploads never leave stale checksums.
             # Files upload under their cache-dir-relative path (e.g. wbm/x.csv.gz), so
             # the remote listing must be matched by that name, not the basename.
             file_name = data_file.rel_path

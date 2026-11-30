@@ -1,0 +1,247 @@
+model_name: eqV2 M
+model_key: eqv2-m-omat-salex-mp
+model_version: v2024.10.18
+dates:
+  benchmark_added: '2024-10-18'
+  paper_published: '2024-10-18'
+lifecycle: active
+authors:
+- name: Luis Barroso-Luque
+  affiliation: FAIR at Meta
+  email: lbluque@meta.com
+  orcid: https://orcid.org/0000-0002-6453-9545
+  github: https://github.com/lbluque
+  corresponding: true
+- name: Muhammed Shuaibi
+  affiliation: FAIR at Meta
+- name: Xiang Fu
+  affiliation: FAIR at Meta
+- name: Brandon M. Wood
+  affiliation: FAIR at Meta
+- name: Misko Dzamba
+  affiliation: FAIR at Meta
+- name: Meng Gao
+  affiliation: FAIR at Meta
+- name: Ammar Rizvi
+  affiliation: FAIR at Meta
+- name: C. Lawrence Zitnick
+  affiliation: FAIR at Meta
+- name: Zachary W. Ulissi
+  affiliation: FAIR at Meta
+  email: zulissi@meta.com
+  orcid: https://orcid.org/0000-0002-9401-4918
+  corresponding: true
+
+repo: https://github.com/FAIR-Chem/fairchem
+doi: https://doi.org/10.48550/arXiv.2410.12771
+paper: https://arxiv.org/abs/2410.12771
+docs: https://huggingface.co/facebook/OMAT24#model-checkpoints
+pypi: https://pypi.org/project/fairchem-core
+pr_url: https://github.com/janosh/matbench-discovery/pull/146
+checkpoint_url: https://huggingface.co/fairchem/OMAT24/resolve/main/eqV2_86M_omat_mp_salex.pt
+license:
+  code: MIT
+  code_url: https://github.com/FAIR-Chem/fairchem/blob/aa160789e1/LICENSE.md
+  checkpoint: Meta Research
+  checkpoint_url: https://huggingface.co/facebook/OMAT24/blob/main/LICENSE
+
+environment:
+  # Display/provenance pins; install is owned by project (override-dependencies).
+  dependencies:
+  - 'fairchem-core[torch-extras]==1.10.0'
+  - torch==2.10.0+cu126
+  python_version: '3.14'
+  project: matbench_discovery/models/eqv2/fairchem-env
+openness: OSOD
+architecture_types: [transformer]
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: EFS_D
+training_sets: [MPtrj, OMat24]
+model_params: 86589068
+hyperparams:
+  evaluation:
+    max_force: 0.02
+    max_steps: 500
+    ase_optimizer: FIRE
+    cell_filter: FrechetCellFilter
+    kappa:
+      protocol: phonondb-v1
+      displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
+  architecture:
+    graph_construction_radius: 12.0
+    max_neighbors: 20
+  training:
+    batch_size: 256
+    epochs: 16
+    optimizer: AdamW
+  upstream_config:
+    loss: MAE
+    loss_weights:
+      energy: 20
+      stress: 1
+      force: 10
+    learning_rate_schedule: Cosine
+    warmup_epochs: 0.1
+    warmup_factor: 0.2
+    max_learning_rate: 0.0002
+    min_learning_rate_factor: 0.01
+    grad_clip_threshold: 100
+    ema_decay: 0.999
+    weight_decay: 0.001
+    dropout_rate: 0.1
+    stochastic_depth: 0.1
+notes:
+  description: |
+    EquiformerV2 is an equivariant transformer that uses graph attention, attention re-normalization, and separable S^2 activations and layer normalization.
+  training: |
+    Training was done by fine-tuning a model pretrained for 2 epochs on the OMat24 dataset.
+
+metrics:
+  diatomics:
+    pred_file:
+      name: models/eqv2/eqv2-m-omat-salex-mp/2026-10-19-diatomics.json.gz
+      url: https://figshare.com/files/70349751
+      size: 712629
+      md5: 0c186fb4c2af6551935b530c7e0a1635
+    cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 650.41, load_time_sec: 24.39, max_rss_gb: 2.263, max_gpu_mem_gb: 0.516}
+    pbe_wall_dist_mae: 0.7134
+    pbe_energy_mae: 2.088
+    pbe_bond_length_error: 0.4527
+    pbe_well_depth_error: 1.091
+    pbe_vib_freq_error: 234.9
+    tortuosity: 1.932
+    energy_diff_flips: 8.575
+    energy_jump: 4.161
+    force_flips: 2.115
+    force_total_variation: 345.2
+    force_jump: 7.942
+    pbe_force_mae: 4.732
+    pbe_vib_freq_coverage:
+      n_valid: 81
+      n_eligible: 81
+      failed_elements: []
+      missing_elements: []
+    reproducibility:
+      checked: '2026-10-20'
+      status: reproduced
+      tolerance: 0.001
+      runs:
+      - label: published run (2026-06-29, H200)
+        file:
+          name: models/eqv2/eqv2-m-omat-salex-mp/2026-06-29-diatomics.json.gz
+          url: https://figshare.com/files/66104594
+          size: 708572
+          md5: 28c3c8ef5ae29bb255f755ce58fe0b7c
+      rel_changes: {}
+  discovery:
+    pred_file:
+      name: models/eqv2/eqv2-m-omat-salex-mp/2024-10-18-discovery.csv.gz
+      url: https://figshare.com/files/66646142
+      size: 1327151
+      md5: 3658def6173e02579455ba480ff77ea4
+    full_test_set:
+      F1: 0.902 # fraction
+      DAF: 5.279 # dimensionless
+      Precision: 0.903 # fraction
+      Recall: 0.901 # fraction
+      Accuracy: 0.966 # fraction
+      TP: 39584 # count
+      FP: 4249 # count
+      TN: 208757 # count
+      FN: 4373 # count
+      MAE: 0.019 # eV/atom
+      RMSE: 0.07 # eV/atom
+      R2: 0.848 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.923 # fraction
+      DAF: 6.092 # dimensionless
+      Precision: 0.927 # fraction
+      Recall: 0.918 # fraction
+      Accuracy: 0.976 # fraction
+      TP: 30520 # count
+      FP: 2388 # count
+      TN: 179858 # count
+      FN: 2722 # count
+      MAE: 0.019 # eV/atom
+      RMSE: 0.07 # eV/atom
+      R2: 0.854 # dimensionless
+      missing_preds: 0 # count
+  geo_opt:
+    pred_file:
+      name: models/eqv2/eqv2-m-omat-salex-mp/2024-10-18-geo-opt.jsonl.gz
+      url: https://figshare.com/files/70327950
+      size: 197152265
+      md5: 1213bbac261de149a1d9bd19802d0398
+    rmsd_auc: 0.7809 # fraction
+    symprec=1e-5:
+      n_sym_ops_mae: 9.7871 # unitless
+      symmetry_decrease: 0.852 # fraction
+      symmetry_match: 0.1422 # fraction
+      symmetry_increase: 0.0045 # fraction
+      symmetry_lateral: 0.0013 # fraction
+      n_structures: 256963 # count
+      analysis_file:
+        name: models/eqv2/eqv2-m-omat-salex-mp/2024-10-18-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/71652499
+        size: 6450651
+        md5: 5140f73b825e16f1eb244b2d89808062
+    symprec=1e-2:
+      n_sym_ops_mae: 1.9989 # unitless
+      symmetry_decrease: 0.1117 # fraction
+      symmetry_match: 0.7726 # fraction
+      symmetry_increase: 0.1052 # fraction
+      symmetry_lateral: 0.0105 # fraction
+      n_structures: 256963 # count
+      analysis_file:
+        name: models/eqv2/eqv2-m-omat-salex-mp/2024-10-18-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/71652583
+        size: 6918357
+        md5: de8fcea6fba712cb42b1c4d19cb3854b
+  md:
+    pred_file:
+      name: models/eqv2/eqv2-m-omat-salex-mp/2026-06-28-md-metrics.csv.gz
+      url: https://figshare.com/files/66574808
+      size: 1732
+      md5: c672647e77f1896510d5a1bdd7e060fd
+    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 151213.21}
+    energy_rmse: 0.6491
+    force_rmse: 44.5524
+    rdf_error: 3.474
+    adf_error: 1.3998
+    vdos_error: 22.2534
+    pressure_mae: 0.9027
+    pressure_wasserstein: 0.913
+    pressure_error: 58.1849
+    n_systems: 17
+  phonons:
+    kappa_103:
+      κ_SRME: 1.7707
+      pred_file:
+        name: models/eqv2/eqv2-m-omat-salex-mp/2024-11-09-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/68221333
+        size: 8906926
+        md5: f690e14913fbfabd5748affd3962046c
+      κ_SRE: 1.4827
+      κ_SRD: -0.1591
+      κ_failure_rate: 0.0583
+      imaginary_mode_rate: 0.0583
+      spectrum_w1: 2.3255
+      harmonic:
+        phonon_file:
+          name: models/eqv2/eqv2-m-omat-salex-mp/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/70334397
+          size: 22353651
+          md5: 104ee58a77c25f5e918e0e6438868351
+        force_file:
+          name: models/eqv2/eqv2-m-omat-salex-mp/harmonic/2026-09-05-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/71263156
+          size: 2204104
+          md5: 9ab0f4877ae6bb2445840f82fdbcfa61
+        run_info_file:
+          name: models/eqv2/eqv2-m-omat-salex-mp/harmonic/2026-09-05-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/70334403
+          size: 8234
+          md5: d7b469c4289b3ba742951717213ae429
+        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 950.21, max_rss_gb: 2.61, max_gpu_mem_gb: 52.258}

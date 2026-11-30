@@ -1,7 +1,7 @@
 import type { RowData } from 'svelte-widgets/table'
 import { format_num } from 'svelte-widgets/format'
 import { page } from '$app/state'
-import { ALL_METRICS, HYPERPARAMS, METADATA_COLS } from '#lib/labels.js'
+import { ALL_METRICS, HYPERPARAMS, METADATA_COLS } from '#lib/labels.ts'
 import {
   cost_annotation,
   cost_tag,
@@ -13,11 +13,11 @@ import {
   openness_tooltips,
   targets_tooltips,
   training_set_link,
-} from '#lib/metrics.js'
-import { ACTIVE_MODELS, MODELS } from '#lib/models.svelte.js'
-import { competition_rank, RANKED_METRICS } from '#lib/rankings.js'
-import type { Author, Label, ModelData } from '#lib/types.js'
-import { bind_url_params } from '#lib/url-state.svelte.js'
+} from '#lib/metrics.ts'
+import { ACTIVE_MODELS, MODELS } from '#lib/models.svelte.ts'
+import { competition_rank, RANKED_METRICS } from '#lib/rankings.ts'
+import type { Author, Label, ModelData } from '#lib/types.ts'
+import { bind_url_params } from '#lib/url-state.svelte.ts'
 import { escape_html } from 'svelte-widgets/utils'
 import { SvelteSet } from 'svelte/reactivity'
 
@@ -247,12 +247,12 @@ export const COMPARE_GROUPS: CompareGroup[] = [
               {
                 text: license.code,
                 href: license.code_url ?? undefined,
-                title: `Code license${license.code_url_reason ? `: ${license.code_url_reason}` : ``}`,
+                title: `Code license`,
               },
               {
                 text: license.checkpoint,
                 href: license.checkpoint_url ?? undefined,
-                title: `Checkpoint license${license.checkpoint_url_reason ? `: ${license.checkpoint_url_reason}` : ``}`,
+                title: `Checkpoint license`,
               },
             ],
             ` / `,

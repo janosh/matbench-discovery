@@ -1,19 +1,19 @@
 import kappa_analysis from '#figs/kappa-103-analysis.jsonl'
-import { kappa_material } from '#lib/materials.js'
-import { has_kappa_modes } from '#lib/parity/kappa-modes.js'
-import type * as KappaModes from '#lib/parity/kappa-modes.js'
-import type * as KappaParity from '#lib/parity/kappa-parity.js'
-import { has_kappa_parity_model } from '#lib/parity/kappa-parity.js'
+import { kappa_material } from '#lib/materials.ts'
+import { has_kappa_modes } from '#lib/parity/kappa-modes.ts'
+import type * as KappaModes from '#lib/parity/kappa-modes.ts'
+import type * as KappaParity from '#lib/parity/kappa-parity.ts'
+import { has_kappa_parity_model } from '#lib/parity/kappa-parity.ts'
 import MaterialPage from '#routes/materials/phonons/[material_id]/+page.svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { heading_texts, header_name, mount, selected_chips } from '../index.js'
+import { heading_texts, header_name, mount, selected_chips } from '../index.ts'
 
 // asset loads never settle: the test checks what the page requests, not the plots
 const { loads, pending } = vi.hoisted(() => ({
   loads: { parity: [] as string[], modes: [] as string[] },
   pending: () => new Promise<never>(() => {}),
 }))
-vi.mock(`#lib/parity/kappa-parity.js`, async (import_original) => ({
+vi.mock(`#lib/parity/kappa-parity.ts`, async (import_original) => ({
   ...(await import_original<typeof KappaParity>()),
   load_kappa_parity_base: pending,
   load_kappa_parity_model: (model_key: string) => {
@@ -21,7 +21,7 @@ vi.mock(`#lib/parity/kappa-parity.js`, async (import_original) => ({
     return pending()
   },
 }))
-vi.mock(`#lib/parity/kappa-modes.js`, async (import_original) => ({
+vi.mock(`#lib/parity/kappa-modes.ts`, async (import_original) => ({
   ...(await import_original<typeof KappaModes>()),
   load_kappa_modes: (model_key: string) => {
     loads.modes.push(model_key)

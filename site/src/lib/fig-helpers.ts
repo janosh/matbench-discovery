@@ -1,5 +1,5 @@
 // Shared ref-line idioms for the inline matterviz figures in site/src/routes.
-import { MODELS } from '#lib/models.svelte.js'
+import { MODELS } from '#lib/models.svelte.ts'
 import type { LegendConfig, RefLine } from 'matterviz/plot'
 
 // === multi-model payload styling ===

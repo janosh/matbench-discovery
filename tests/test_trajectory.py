@@ -43,9 +43,7 @@ def make_atoms(
     energy: float | None = None,
     md_step: int | None = None,
 ) -> Atoms:
-    """Minimal ASE Atoms (positions at the origin) in a 4 A cubic cell, optionally
-    carrying an energy label or md_step.
-    """
+    """Atoms at the origin in a 4 A cubic cell with optional energy and md_step."""
     atoms = Atoms(symbols, cell=np.eye(3) * 4, pbc=pbc)
     if energy is not None:
         atoms.calc = SinglePointCalculator(atoms, energy=energy)
@@ -227,11 +225,10 @@ def test_from_extxyz_matches_ase_parser(tmp_path: Path, suffix: str) -> None:
 
 
 def test_from_extxyz_real_format_stress_energy(tmp_path: Path) -> None:
-    """A hand-written DynaMat-style file (3x3 asymmetric stress, free_energy alongside
-    energy, leading-whitespace atom lines, extra per-atom columns) matches ASE; the
-    asymmetric stress pins the Voigt index order (ASE reshapes the 9-vector
-    Fortran-order, then takes [00, 11, 22, 12, 02, 01]).
-    """
+    """A hand-written DynaMat-style extxyz file parses identically to ASE."""
+    # 3x3 asymmetric stress, free_energy beside energy, leading-whitespace atom lines
+    # and extra per-atom columns; the asymmetric stress pins the Voigt order (ASE
+    # reshapes the 9-vector Fortran-order, then takes [00, 11, 22, 12, 02, 01])
     lattice = '"4.0 0.0 0.0 0.0 4.0 0.0 0.0 0.0 4.0"'
     props = "species:S:1:pos:R:3:forces:R:3:momenta:R:3:tags:I:1"
     content = (

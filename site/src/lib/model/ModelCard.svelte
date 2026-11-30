@@ -1,6 +1,6 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import type { Label, ModelData } from '#lib/types.js'
+  import type { Label, ModelData } from '#lib/types.ts'
   import {
     cost_annotation,
     format_metric,
@@ -9,9 +9,9 @@
     label_data_path,
     missing_metric_reason,
     training_set_link,
-  } from '#lib/metrics.js'
-  import { ACTIVE_MODELS } from '#lib/models.svelte.js'
-  import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.js'
+  } from '#lib/metrics.ts'
+  import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
+  import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.ts'
   import pkg from '#site/package.json'
   import { strip_html } from 'svelte-widgets/utils'
   import { Icon, Popover } from 'svelte-widgets'
@@ -50,7 +50,11 @@
     [model.paper, `Paper`, Paper],
     [model.docs, `Docs`, Docs],
     [model.checkpoint_url, `Checkpoint`, Download],
-    [`${pkg.repository}/tree/HEAD/models/${model.dirname}`, `Files`, Directory],
+    [
+      `${pkg.repository}/tree/HEAD/matbench_discovery/models/${model.dirname}`,
+      `Files`,
+      Directory,
+    ],
   ] as const)
   let n_model_params = $derived(format_num(model_params, `.3~s`))
 </script>
@@ -197,7 +201,6 @@
   section.metrics > ul {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 11em), 1fr));
-    justify-content: space-between;
     gap: 3pt 1em;
     list-style: none;
     padding: 0;

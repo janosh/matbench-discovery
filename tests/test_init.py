@@ -2,6 +2,8 @@
 
 import math
 import os
+import re
+import tomllib
 import warnings
 from pathlib import Path
 
@@ -9,7 +11,15 @@ import numpy as np
 import pytest
 from pymatgen.core import Element
 
-from matbench_discovery import ROOT, atomic_output_path, json_ready, repo_relative_path
+from matbench_discovery import (
+    ROOT,
+    __version__,
+    artifact_name,
+    artifact_path,
+    atomic_output_path,
+    json_ready,
+    repo_relative_path,
+)
 
 
 @pytest.mark.parametrize(
@@ -18,22 +28,52 @@ from matbench_discovery import ROOT, atomic_output_path, json_ready, repo_relati
         (f"{ROOT}/models/foo.json.gz", "models/foo.json.gz"),  # absolute, in repo
         ("models/foo.json.gz", "models/foo.json.gz"),  # relative, in repo
         (f"{ROOT}/a/../b.json", "b.json"),  # absolute, normalized into repo
+        ("../outside.json", None),  # relative escape
+        (f"{ROOT}/../outside.json", None),  # absolute outside
+        ("models/../../escape.json", None),  # relative double escape
     ],
 )
-def test_repo_relative_path(file_path: str, expected: str) -> None:
-    """repo_relative_path returns POSIX repo-relative paths for in-repo inputs."""
-    assert repo_relative_path(file_path) == expected
+def test_repo_relative_path(file_path: str, expected: str | None) -> None:
+    """In-repo inputs give POSIX repo-relative paths; paths escaping the root raise."""
+    if expected is None:
+        # escaped: Windows roots hold backslashes, which are regex escapes
+        expected_msg = f"must be inside {os.path.abspath(ROOT)!r}"
+        with pytest.raises(ValueError, match=re.escape(expected_msg)):
+            repo_relative_path(file_path)
+    else:
+        assert repo_relative_path(file_path) == expected
 
 
 @pytest.mark.parametrize(
-    "file_path",
-    ["../outside.json", f"{ROOT}/../outside.json", "models/../../escape.json"],
-    ids=["relative_escape", "absolute_outside", "relative_double_escape"],
+    ("rel_path", "expected"),
+    [
+        ("models/mace/mace-mp-0/preds.json.gz", "models/mace/mace-mp-0/preds.json.gz"),
+        ("models/a/../b/c.json", "models/b/c.json"),  # normalized
+        ("mp/mp-elemental-ref-entries.json.gz", None),  # in cache but not models/
+        ("../outside/models/x.json", None),  # outside cache dir
+    ],
 )
-def test_repo_relative_path_rejects_outside_root(file_path: str) -> None:
-    """Paths escaping the repo root are rejected, including relative ones."""
-    with pytest.raises(ValueError, match="must be inside repo root"):
-        repo_relative_path(file_path)
+def test_artifact_name_and_path(
+    artifact_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rel_path: str,
+    expected: str | None,
+) -> None:
+    """artifact_name inverts artifact_path inside cache/models and raises elsewhere."""
+    abs_path = os.path.normpath(f"{artifact_cache}/{rel_path}")
+    if expected is None:
+        with pytest.raises(ValueError, match="must be inside"):
+            artifact_name(abs_path)
+        return
+    assert artifact_path(expected) == f"{artifact_cache}/{expected}"
+    assert artifact_name(abs_path) == expected
+    assert artifact_name(artifact_path(expected)) == expected
+    # relative inputs resolve against the cwd, not the cache dir
+    monkeypatch.chdir(artifact_cache)
+    assert artifact_name(rel_path) == expected
+    monkeypatch.chdir(f"{artifact_cache}/..")
+    with pytest.raises(ValueError, match="must be inside"):
+        artifact_name(rel_path)
 
 
 def test_atomic_output_path_keeps_old_file_on_error(tmp_path: Path) -> None:
@@ -79,3 +119,9 @@ def test_pymatgen_electronegativity_warning_filtered() -> None:
     with warnings.catch_warnings(record=True) as caught:
         type(Element.Ne).X.func(Element.Ne)
     assert not [warn for warn in caught if "electronegativity" in str(warn.message)]
+
+
+def test_version_matches_pyproject() -> None:
+    """__version__ is a literal (importable without install) equal to pyproject's."""
+    with open(f"{ROOT}/pyproject.toml", mode="rb") as file:
+        assert __version__ == tomllib.load(file)["project"]["version"]

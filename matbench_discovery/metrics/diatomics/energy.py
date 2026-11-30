@@ -43,27 +43,6 @@ def _validate_diatomic_curve(
     return xs_arr[sort_idx], ys_arr[sort_idx]
 
 
-def _validate_curve_pair(
-    seps_ref: ArrayLike,
-    ys_ref: ArrayLike,
-    seps_pred: ArrayLike,
-    ys_pred: ArrayLike,
-    *,
-    interpolate: bool | int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Validate/sort a ref/pred curve pair, requiring same x-grid if not
-    interpolating. Returns sorted (seps_ref, ys_ref, seps_pred, ys_pred) arrays.
-    """
-    seps_ref, ys_ref = _validate_diatomic_curve(seps_ref, ys_ref)
-    seps_pred, ys_pred = _validate_diatomic_curve(seps_pred, ys_pred)
-    if not interpolate and not np.array_equal(seps_ref, seps_pred):
-        raise ValueError(
-            f"Reference and predicted distances must be same when {interpolate=}\n"
-            f"{seps_ref=}, {seps_pred=}"
-        )
-    return seps_ref, ys_ref, seps_pred, ys_pred
-
-
 def _interp_curve(seps_new: np.ndarray, seps: np.ndarray, ys: np.ndarray) -> np.ndarray:
     """Linearly interpolate a curve onto new distances, one trailing component at a
     time so energies (n_seps,) and forces (n_seps, n_atoms, 3) share one code path.
@@ -89,10 +68,14 @@ def _common_grid_pair(
     as is. Otherwise both are interpolated onto a linspace of 100 (interpolate=True)
     or `interpolate` points spanning the overlap of the sampled ranges.
     """
-    seps_ref, ys_ref, seps_pred, ys_pred = _validate_curve_pair(
-        seps_ref, ys_ref, seps_pred, ys_pred, interpolate=interpolate
-    )
+    seps_ref, ys_ref = _validate_diatomic_curve(seps_ref, ys_ref)
+    seps_pred, ys_pred = _validate_diatomic_curve(seps_pred, ys_pred)
     if not interpolate:
+        if not np.array_equal(seps_ref, seps_pred):
+            raise ValueError(
+                f"Reference and predicted distances must be same when {interpolate=}\n"
+                f"{seps_ref=}, {seps_pred=}"
+            )
         return seps_ref, ys_ref, ys_pred
 
     data_min = max(seps_ref.min(), seps_pred.min())
@@ -115,22 +98,18 @@ def _binding_energy(energies: np.ndarray) -> float:
     return float(energies[-1] - np.min(energies))
 
 
-def _quadratic_well_fit(
-    seps: ArrayLike, energies: ArrayLike, n_fit_points: int = 5
-) -> tuple[float, float]:
-    """Estimate equilibrium separation and curvature from a local quadratic fit."""
+def _quadratic_well_fit(seps: ArrayLike, energies: ArrayLike) -> tuple[float, float]:
+    """Estimate equilibrium separation and curvature from a quadratic fit to the (up
+    to) 5 points around the energy minimum.
+    """
     seps, energies = _validate_diatomic_curve(seps, energies)
     min_idx = int(np.argmin(energies))
     if len(seps) < 3:
         return float(seps[min_idx]), np.nan
 
-    start_idx = min(
-        max(0, min_idx - n_fit_points // 2), max(0, len(seps) - n_fit_points)
-    )
-    fit_seps = seps[start_idx : start_idx + n_fit_points]
-    fit_energies = energies[start_idx : start_idx + n_fit_points]
-    if len(fit_seps) < 3:
-        return float(seps[min_idx]), np.nan
+    start_idx = min(max(0, min_idx - 2), max(0, len(seps) - 5))
+    fit_seps = seps[start_idx : start_idx + 5]
+    fit_energies = energies[start_idx : start_idx + 5]
 
     quadratic_coef, linear_coef, _constant_coef = np.polyfit(fit_seps, fit_energies, 2)
     curvature = 2 * quadratic_coef
@@ -201,8 +180,8 @@ def calc_pbe_energy_mae(
     _, energy_ref, energy_pred = _common_grid_pair(
         seps_ref, energy_ref, seps_pred, energy_pred, interpolate=interpolate
     )
-    energy_ref = energy_ref - energy_ref[-1]
-    energy_pred = energy_pred - energy_pred[-1]
+    energy_ref -= energy_ref[-1]
+    energy_pred -= energy_pred[-1]
     return float(np.mean(np.abs(energy_pred - energy_ref)))
 
 

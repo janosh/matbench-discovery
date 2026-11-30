@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { RowData } from 'svelte-widgets/table'
   import DATASETS from '$pkg/datasets.yml'
-  import { fit_toolbar_links } from './fit-toolbar-links.js'
+  import { fit_toolbar_links } from './fit-toolbar-links.ts'
   import type { Column } from 'matterviz/table'
-  import { openness_tooltips } from '#lib/metrics.js'
-  import { comparison } from '#lib/model-comparison.svelte.js'
-  import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.js'
-  import type { ModelData } from '#lib/types.js'
+  import { openness_tooltips } from '#lib/metrics.ts'
+  import { comparison } from '#lib/model-comparison.svelte.ts'
+  import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
+  import type { ModelData } from '#lib/types.ts'
   import {
     DEFAULT_TARGETS_PARAM,
     FS_MODES,
@@ -16,7 +16,7 @@
     TARGET_OUTPUTS,
     type TargetOutput,
     type UrlTableFilters,
-  } from '#lib/url-state.svelte.js'
+  } from '#lib/url-state.svelte.ts'
   import { Icon, Popover, Sheet } from 'svelte-widgets'
   import { Cross, Filter, Scale } from 'svelte-widgets/icons'
   import { ColumnPicker } from 'svelte-widgets/table'
@@ -235,7 +235,7 @@
     <!-- no focus trap: focusing the first checkbox on open would pop its tooltip. The
     trigger's tooltip sits above (the pane opens below) and is off while open, else it
     would take the Escape meant for the menu -->
-    <Popover class="filter-menu" align="start" trap_focus={false} aria-label={label}>
+    <Popover align="start" trap_focus={false} aria-label={label}>
       {#snippet trigger(trigger_props)}
         <button
           class="filter-menu-trigger"
@@ -400,8 +400,6 @@
     display: flex;
     align-items: center;
     gap: 0.35em;
-    margin: 0;
-    font: inherit;
     white-space: nowrap;
     input {
       margin: 0;

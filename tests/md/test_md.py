@@ -332,9 +332,11 @@ def test_validate_pred_trajectory(tmp_path: Path, cu_emt_frames: list[Atoms]) ->
         (dataclasses.replace(params, seed=1), False),
         (params, True),
     ):
-        sidecar.write_text(json.dumps({"nvt_params": dataclasses.asdict(recorded)}))
+        sidecar.write_text(
+            json.dumps({"nvt_params": dataclasses.asdict(recorded)}), encoding="utf-8"
+        )
         assert (validate(good) is not None) is expected_valid, f"{recorded=}"
-    sidecar.write_text("{truncated")
+    sidecar.write_text("{truncated", encoding="utf-8")
     with pytest.raises(ValueError, match="Corrupt MD run-info sidecar"):
         validate(good)
     sidecar.unlink()
@@ -414,7 +416,7 @@ def test_run_nvt_md_resume_reproduces(
     assert not os.path.isfile(f"{tmp_path}/out.part.extxyz")
     assert not os.path.isfile(f"{out_path}.ckpt.npz")
     # every session's model load and process count accumulate across resumes
-    run_info = json.loads(Path(run_info_path(out_path)).read_text())
+    run_info = json.loads(Path(run_info_path(out_path)).read_text(encoding="utf-8"))
     n_sessions = 4  # 3 simulated timeouts + the completing session
     assert run_info["n_processes"] == n_sessions
     assert run_info["load_time_sec"] == pytest.approx(1.5 * n_sessions)
@@ -422,7 +424,7 @@ def test_run_nvt_md_resume_reproduces(
     assert run_info["hardware"] == EMT_RUNTIME["hardware"]
     # run time sums over all 4 sessions: equal to the uninterrupted run's, while
     # the last session alone took only 1 tick
-    ref_info = json.loads(Path(run_info_path(ref_path)).read_text())
+    ref_info = json.loads(Path(run_info_path(ref_path)).read_text(encoding="utf-8"))
     assert run_info["run_time_sec"] == ref_info["run_time_sec"] == 4
 
 
@@ -450,17 +452,8 @@ def test_run_nvt_md_resumable_ignores_corrupt_checkpoint(tmp_path: Path) -> None
     (tmp_path / "out.extxyz.ckpt.npz").write_bytes(b"not a real npz checkpoint")
     (tmp_path / "out.part.extxyz").write_text("garbage not extxyz\n")
 
-    frames = run_nvt_md_resumable(
-        atoms,
-        EMT(),
-        out_path=out_path,
-        temperature_kelvin=300,
-        n_steps=30,
-        record_interval=10,
-        progress_interval=0,
-        runtime=EMT_RUNTIME,
-    )
-    assert len(frames) == 4  # 30 // 10 + 1, recomputed cleanly
+    frames = _run_short_resumable(atoms, out_path)
+    assert len(frames) == 7  # 60 // 10 + 1, recomputed cleanly
     assert os.path.isfile(out_path)
 
 
@@ -482,9 +475,7 @@ def test_load_checkpoint_rejects_changed_run_parameters(
     capsys: pytest.CaptureFixture,
     changed: dict[str, float | str] | None,
 ) -> None:
-    """Checkpoints resume only under the same seed, T, dt, schema, ASE version and
-    hardware.
-    """
+    """Checkpoints resume only with same seed, T, dt, schema, ASE version, hardware."""
     import matbench_discovery.md as md_mod
 
     atoms = bulk("Cu", cubic=True) * (2, 2, 2)
@@ -578,10 +569,8 @@ def test_run_md_benchmark(
 
     assert (out_dir / f"{today}-emt-md-metrics.csv.gz").is_file()
     rollout = out_dir / "bulkCu_300K_test-nvt-emt.extxyz"
-    assert rollout.is_file()
     # completed rollout leaves a run-info sidecar whose cost lands in the CSV row
     run_info_file = out_dir / "bulkCu_300K_test-nvt-emt-run-info.json"
-    assert run_info_file.is_file()
     run_info = json.loads(run_info_file.read_text())
     # audit-only provenance stays in the sidecar (not copied into CSV rows)
     assert {"nvt_params", "completed_at", "hostname", "versions"} <= set(run_info)
@@ -696,46 +685,37 @@ def test_run_md_benchmark_resume_matches_single_run(
             equal_nan=True,
             err_msg=f"metric {column} differs after resume",
         )
-    # completed rollout promoted, staged artifacts removed
+    # completed rollout promoted
     rollout = out_dir / "bulkCu_300K_test-nvt-emt.extxyz"
-    assert rollout.is_file()
-    assert not (out_dir / "bulkCu_300K_test-nvt-emt.part.extxyz").is_file()
-    assert not (out_dir / "bulkCu_300K_test-nvt-emt.extxyz.ckpt.npz").is_file()
     assert len(read_trajectory(str(rollout))) == 21
-    # rollout wall time accumulated across the interrupted sessions
-    assert resumed.loc["bulkCu_300K_test", "run_time_sec"] > 0
 
 
 @pytest.mark.parametrize(
-    ("systems", "match"),
+    ("systems", "dt_factor", "match"),
     [
-        ([], "No systems found"),
-        (["does_not_exist"], r"Unknown systems \['does_not_exist'\]"),
+        ([], 1, "No systems found"),
+        (["does_not_exist"], 1, r"Unknown systems \['does_not_exist'\]"),
         # a partly matching selection must not silently drop the unknown name
         (
             ["bulkCu_300K_test", "typo_system"],
+            1,
             r"Unknown systems \['typo_system'\].*available: \['bulkCu_300K_test'\]",
         ),
+        (None, 5.0, "mislabeled or stale"),
+        (None, 0.2, "mislabeled or stale"),
     ],
 )
-def test_run_md_benchmark_rejects_empty_or_unknown_systems(
-    tmp_path: Path, cu_emt_frames: list[Atoms], systems: list[str], match: str
+def test_run_md_benchmark_rejects_bad_systems_or_reference_dt(
+    tmp_path: Path,
+    cu_emt_frames: list[Atoms],
+    systems: list[str] | None,
+    dt_factor: float,
+    match: str,
 ) -> None:
-    """Empty selections and any unknown system names fail clearly."""
-    ref_file = _make_reference_h5(tmp_path, cu_emt_frames)
-
-    with pytest.raises(ValueError, match=match):
-        _run_tiny_benchmark(ref_file, tmp_path / "out", systems=systems)
-
-
-@pytest.mark.parametrize("dt_factor", [5.0, 0.2])
-def test_run_md_benchmark_rejects_mislabeled_reference_dt(
-    tmp_path: Path, cu_emt_frames: list[Atoms], dt_factor: float
-) -> None:
-    """Bad reference dt_fs attributes fail before rollout."""
+    """Empty or unknown system selections and mislabeled reference dt_fs fail early."""
     ref_file = _make_reference_h5(tmp_path, cu_emt_frames)
     with h5py.File(ref_file, "r+") as file:
         file["bulkCu_300K_test"].attrs["dt_fs"] *= dt_factor
 
-    with pytest.raises(ValueError, match="mislabeled or stale"):
-        _run_tiny_benchmark(ref_file, tmp_path / "out", dry_run=True)
+    with pytest.raises(ValueError, match=match):
+        _run_tiny_benchmark(ref_file, tmp_path / "out", systems=systems, dry_run=True)

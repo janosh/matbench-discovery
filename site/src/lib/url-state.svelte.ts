@@ -23,7 +23,7 @@ export const url_color_scale = {
   ],
 }
 
-// -- Metrics-table model filters (training data, openness, targets, heatmap) -------
+// === Metrics-table model filters (training data, openness, targets, heatmap) ===
 // Encoded as:
 //   train=MPtrj,-OMat24   comma list of dataset keys; a bare key requires the dataset
 //                         in a model's training set (multiple keys AND together), a
@@ -287,7 +287,7 @@ const popstate_queries = new WeakMap<Promise<void>, URLSearchParams>()
 // late-mounted components read immediately, since Kit does not replay afterNavigate
 // for them. Readers receive the latest navigation as well as the current query params.
 export function bind_url_params(
-  read_params: ((params: URLSearchParams, navigation: AfterNavigate) => void) | null,
+  read_params: (params: URLSearchParams, navigation: AfterNavigate) => void,
   entries: () => UrlParamEntry[],
 ): void {
   let url_ready = $state(false)
@@ -305,7 +305,7 @@ export function bind_url_params(
       new URLSearchParams(page.url.search),
   ) => {
     last_navigation = navigation
-    read_params?.(params, navigation)
+    read_params(params, navigation)
     url_ready = true
   }
   // Skip shallow goto()s: they are this module's own URL writes (sync_url_params).

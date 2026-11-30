@@ -1,12 +1,9 @@
-"""Module with code for calculating the thermal conductivity of a material.
+"""Low-level phono3py force-constant and thermal-conductivity helpers.
 
-The low-level phono3py force-constant and conductivity helpers are adapted from
-https://github.com/MPA2suite/k_SRME/blob/6ff4c867/k_srme/conductivity.py. All credit to
-Balázs Póta, Paramvir Ahlawat, Gábor Csányi, Michele Simoncelli. See
-https://arxiv.org/abs/2408.00755 for details. They were ported to this repo in
-https://github.com/janosh/matbench-discovery/pull/196 to implement parallelization
-across input structures which allows scaling thermal conductivity metric to larger test
-sets. High-level orchestration lives in ``matbench_discovery.phonons.pipeline``.
+Adapted from https://github.com/MPA2suite/k_SRME/blob/6ff4c867/k_srme/conductivity.py.
+All credit to Balázs Póta, Paramvir Ahlawat, Gábor Csányi, Michele Simoncelli. See
+https://arxiv.org/abs/2408.00755 for details. High-level orchestration lives in
+``matbench_discovery.phonons.pipeline``.
 """
 
 import warnings
@@ -153,25 +150,20 @@ def init_phono3py(
     return ph3
 
 
-def fc2_frequencies(ph3: Phono3py, fc2_set: np.ndarray) -> np.ndarray:
-    """Fit symmetrized FC2 to fc2_set and return the (n_bz_grid, n_bands) phonon
-    frequencies on phono3py's BZ grid.
-    """
-    if ph3.mesh_numbers is None:
-        raise ValueError("phono3py has no mesh_numbers to calculate phonons on")
-    ph3.phonon_forces = fc2_set
-    ph3.produce_fc2(symmetrize_fc2=True)
-    ph3.init_phph_interaction(symmetrize_fc3q=False)
-    ph3.run_phonon_solver()
-    return ph3.get_phonon_data()[0]
-
-
 def get_fc2_and_freqs(
     ph3: Phono3py, calculator: Calculator
 ) -> tuple[Phono3py, np.ndarray, np.ndarray]:
-    """Return ph3, its FC2 force set from an ASE calculator and fc2_frequencies."""
+    """Return ph3 with symmetrized FC2 fit to its force set from an ASE calculator,
+    that force set and the (n_bz_grid, n_bands) phonon frequencies on phono3py's BZ
+    grid.
+    """
+    if ph3.mesh_numbers is None:
+        raise ValueError("phono3py has no mesh_numbers to calculate phonons on")
     fc2_set = calculate_fc2_set(ph3, calculator)
-    return ph3, fc2_set, fc2_frequencies(ph3, fc2_set)
+    ph3.produce_fc2(symmetrize_fc2=True)
+    ph3.init_phph_interaction(symmetrize_fc3q=False)
+    ph3.run_phonon_solver()
+    return ph3, fc2_set, ph3.get_phonon_data()[0]
 
 
 def calculate_conductivity(
@@ -181,7 +173,7 @@ def calculate_conductivity(
     mode_kappa_thresh: float = 1e-6,
 ) -> tuple[Phono3py, dict[str, np.ndarray], RTACalculator | LBTECalculator]:
     """Calculate the thermal conductivity at temperatures (K) with isotope and
-    boundary_mfp (µm) boundary scattering, warning if the total mode kappa deviates
+    boundary_mfp (μm) boundary scattering, warning if the total mode kappa deviates
     from the total kappa by more than mode_kappa_thresh.
 
     Returns:

@@ -1,14 +1,14 @@
 import { format_num } from 'svelte-widgets/format'
 import DATASETS from '$pkg/datasets.yml'
 import ModelCard from '#lib/model/ModelCard.svelte'
-import { ACTIVE_MODELS, MODELS } from '#lib/models.svelte.js'
-import { ALL_METRICS, MD_METRICS } from '#lib/labels.js'
-import { get_nested_number, label_data_path } from '#lib/metrics.js'
-import { model_metric_ranks, RANKED_METRICS } from '#lib/rankings.js'
+import { ACTIVE_MODELS, MODELS } from '#lib/models.svelte.ts'
+import { ALL_METRICS, MD_METRICS } from '#lib/labels.ts'
+import { get_nested_number, label_data_path } from '#lib/metrics.ts'
+import { model_metric_ranks, RANKED_METRICS } from '#lib/rankings.ts'
 import { strip_html } from 'svelte-widgets/utils'
 import type { ComponentProps } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { doc_query, mount } from '../index.js'
+import { doc_query, mount } from '../index.ts'
 
 describe(`ModelCard`, () => {
   const found_model = MODELS.find((model) => model.model_key === `mace-mp-0`)

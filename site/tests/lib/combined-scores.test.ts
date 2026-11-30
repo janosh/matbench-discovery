@@ -1,10 +1,10 @@
-import type { ModelData } from '#lib/types.js'
+import type { ModelData } from '#lib/types.ts'
 import type {
   CpsConfig,
   CdsConfig,
   CdsValues,
   CmdsConfig,
-} from '#lib/combined-scores.svelte.js'
+} from '#lib/combined-scores.svelte.ts'
 import {
   calculate_cds,
   calculate_cps,
@@ -17,7 +17,7 @@ import {
   calculate_cmds,
   DEFAULT_CMDS_CONFIG,
   update_models_cmds,
-} from '#lib/combined-scores.svelte.js'
+} from '#lib/combined-scores.svelte.ts'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 
 const clone_config = (): CmdsConfig => structuredClone(DEFAULT_CMDS_CONFIG)

@@ -263,13 +263,13 @@ def artifact_filename(
     return f"{iso_date}-{suffix}"
 
 
-def validate_artifact_path(artifact_path: str, model_dir: str) -> None:
-    """Validate a repository-relative POSIX artifact path within its model directory."""
-    if "\\" in artifact_path or not posixpath.normpath(artifact_path).startswith(
-        f"{model_dir}/"
-    ):
-        raise ValueError(f"Artifact {artifact_path!r} must live under {model_dir!r}")
-    parse_artifact_filename(posixpath.basename(artifact_path))
+def validate_artifact_path(name: str, model_dir: str) -> None:
+    """Validate a POSIX artifact name (``models/<family>/<key>/...``, relative to the
+    cache dir) within its model directory.
+    """
+    if "\\" in name or not posixpath.normpath(name).startswith(f"{model_dir}/"):
+        raise ValueError(f"Artifact {name!r} must live under {model_dir!r}")
+    parse_artifact_filename(posixpath.basename(name))
 
 
 def parse_artifact_filename(filename: str) -> str:
@@ -545,7 +545,7 @@ def update_yaml_file(
 
     Example:
         update_yaml_file(
-            "models/mace/mace-mp-0.yml",
+            "matbench_discovery/models/mace/mace-mp-0.yml",
             "metrics.discovery",
             dict(mae=0.1, rmse=0.2),
         )

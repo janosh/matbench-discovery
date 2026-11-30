@@ -1,14 +1,14 @@
 import { goto } from '$app/navigation'
 import DATASETS from '$pkg/datasets.yml'
-import { MODELS, score_weight_records } from '#lib/models.svelte.js'
+import { MODELS, score_weight_records } from '#lib/models.svelte.ts'
 import {
   calculate_cds,
   CDS_CONFIG,
   CMDS_CONFIG,
   CPS_CONFIG,
   DEFAULT_CPS_CONFIG,
-} from '#lib/combined-scores.svelte.js'
-import { comparison } from '#lib/model-comparison.svelte.js'
+} from '#lib/combined-scores.svelte.ts'
+import { comparison } from '#lib/model-comparison.svelte.ts'
 import Layout from '#routes/+layout.svelte'
 import pkg from '#site/package.json'
 import { createRawSnippet, tick } from 'svelte'
@@ -20,7 +20,7 @@ import {
   navigate,
   query_param,
   reset_comparison,
-} from '../index.js'
+} from '../index.ts'
 
 // the dev server has no Pagefind index (vite.config.ts builds it), so search must cope
 vi.mock(`$app/env`, () => ({ building: false, dev: true }))

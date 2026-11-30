@@ -2,16 +2,16 @@ import {
   build_phonon_mode_data,
   has_kappa_modes,
   load_kappa_modes,
-} from '#lib/parity/kappa-modes.js'
-import type { KappaModesMaterial, KappaModesModel } from '#lib/parity/kappa-modes.js'
-import { kappa_parity_manifest } from '#lib/parity/kappa-parity.js'
+} from '#lib/parity/kappa-modes.ts'
+import type { KappaModesMaterial, KappaModesModel } from '#lib/parity/kappa-modes.ts'
+import { kappa_parity_manifest } from '#lib/parity/kappa-parity.ts'
 import {
   nearest_qpoint_with_eigenvector,
   phonon_band_structure_from_modes,
 } from 'matterviz/spectral'
 import type { Complex, PhononQPointModes } from 'matterviz/spectral'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { gzipped_json_response } from '../index.js'
+import { gzipped_json_response } from '../index.ts'
 
 // two-atom cell, 6 bands, 3 q-points along GAMMA-X; eigenvectors stored only at the
 // endpoints (index 0 and 2) like the site asset generator emits

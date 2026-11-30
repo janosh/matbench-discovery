@@ -2,7 +2,7 @@
   // Quantile parity between ML and DFT phonon frequency spectra for one model.
   import { format_num } from 'svelte-widgets/format'
   import type kappa_data from '#figs/kappa-103-analysis.jsonl'
-  import { parity_diagonal } from '#lib/fig-helpers.js'
+  import { parity_diagonal } from '#lib/fig-helpers.ts'
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { DEFAULT_SERIES_SYMBOLS, ScatterPlot, type DataSeries } from 'matterviz/plot'
   import { spacegroup_to_crystal_sys } from 'matterviz/symmetry'

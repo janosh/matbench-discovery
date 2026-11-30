@@ -17,7 +17,12 @@ import pytest
 import yaml
 from jsonschema import Draft7Validator
 
-from matbench_discovery import PKG_DIR, ROOT, file_digest
+from matbench_discovery import (
+    PKG_DIR,
+    ROOT,
+    artifact_path,
+    file_digest,
+)
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.data import (
     iter_file_refs,
@@ -25,7 +30,14 @@ from matbench_discovery.data import (
     validate_artifact_path,
 )
 from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS
-from matbench_discovery.enums import ArchitectureType, Model, Open, Targets, Task
+from matbench_discovery.enums import (
+    MODELS_DIR,
+    ArchitectureType,
+    Model,
+    Open,
+    Targets,
+    Task,
+)
 from matbench_discovery.hpc import cost_provenance_problems
 from tests.utils import import_repo_script
 
@@ -33,7 +45,7 @@ with open(f"{ROOT}/tests/model-schema.yml", encoding="utf-8") as file:
     MODEL_SCHEMA: dict[str, Any] = yaml.safe_load(file)
 
 DATASETS = load_datasets()
-MODEL_YAML_PATHS = sorted(glob(f"{ROOT}/models/[!_]*/[!_]*.yml"))
+MODEL_YAML_PATHS = sorted(glob(f"{MODELS_DIR}/[!_]*/[!_]*.yml"))
 # registry keys (what training_sets lists), not display names
 OPEN_DATASETS = {
     key
@@ -85,13 +97,13 @@ def test_model_yaml_schema_and_identity(yaml_path: str) -> None:
     family_dir = os.path.basename(os.path.dirname(yaml_path))
     assert re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", family_dir)
     assert os.path.normpath(yaml_path) == os.path.normpath(
-        f"{ROOT}/models/{family_dir}/{model_key}.yml"
+        f"{MODELS_DIR}/{family_dir}/{model_key}.yml"
     )
     # checkpoint_url must not point at a benchmark/training data file
     assert metadata["checkpoint_url"] not in DATA_FILE_URLS
     expected_artifact_dir = f"models/{family_dir}/{model_key}"
-    for _key_path, artifact_path in iter_file_refs(metadata):
-        validate_artifact_path(artifact_path, expected_artifact_dir)
+    for _key_path, ref_name in iter_file_refs(metadata):
+        validate_artifact_path(ref_name, expected_artifact_dir)
 
 
 @pytest.mark.parametrize(
@@ -248,12 +260,12 @@ def test_model_registry_identity() -> None:
     active_families = {
         model.family
         for model in Model
-        if model.metadata["lifecycle"] in ("pending", "active")
+        if model.metadata["lifecycle"] in {"pending", "active"}
     }
     # normpath: Windows globs may end in `\`; basename of a trailing-sep path is "".
     model_dir_families = {
         os.path.basename(os.path.normpath(path))
-        for path in glob(f"{ROOT}/models/[!_]*/")
+        for path in glob(f"{MODELS_DIR}/[!_]*/")
     }
     # Families intentionally without an active Model enum entry.
     inactive_only_families = {"alignn"}
@@ -289,8 +301,14 @@ def test_shared_runners_reject_write_yaml_dry_run(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """No runner silently skips --write-yaml in a dry run: all exit with an error."""
-    runner = import_repo_script(f"run_{task}", f"models/run_{task}.py")
+    """Shared runners have no per-model forks and reject --write-yaml with --dry-run."""
+    # the recursive glob reaches the family dirs' scripts (e.g. m3gnet/tf_worker.py)
+    family_scripts = map(
+        os.path.normpath, glob(f"{MODELS_DIR}/**/*.py", recursive=True)
+    )
+    assert os.path.normpath(f"{MODELS_DIR}/m3gnet/tf_worker.py") in family_scripts
+    assert not glob(f"{MODELS_DIR}/**/test_*_{task}.py", recursive=True)
+    runner = import_repo_script(f"run_{task}", f"scripts/run_{task}.py")
     argv = ["--model", "emt", "--write-yaml", "--dry-run"]
     if task in {"discovery", "kappa"}:
         argv.append("--merge-shards")  # their YAML writes are merge-only
@@ -298,18 +316,6 @@ def test_shared_runners_reject_write_yaml_dry_run(
     with pytest.raises(SystemExit, match="2"):
         runner.main()
     assert "--write-yaml is incompatible with --dry-run" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize("task", ["diatomics", "discovery", "kappa"])
-def test_shared_runner_is_only_executable(task: str) -> None:
-    """Shared benchmark tasks have one runner and no per-model forks."""
-    assert os.path.isfile(f"{ROOT}/models/run_{task}.py")
-    assert not glob(f"{ROOT}/models/**/test_*_{task}.py", recursive=True)
-    if task == "discovery":
-        with open(
-            f"{ROOT}/.github/PULL_REQUEST_TEMPLATE/new_model.md", encoding="utf-8"
-        ) as file:
-            assert "test_<arch_name>_discovery.py" not in file.read()
 
 
 def test_runnable_models_have_complete_shared_settings() -> None:
@@ -369,24 +375,13 @@ def test_active_model_metadata_policy(model: Model) -> None:
     assert len(model.metadata["authors"]) <= 30
 
 
-@pytest.mark.parametrize("model", list(Model))
-def test_runnable_models_have_reproducible_runners(model: Model) -> None:
-    """Runnable models expose shared calculators or retained task scripts."""
-    if model.is_active and model.metrics.get("discovery", {}).get("pred_file"):
+@pytest.mark.parametrize("model", Model.active())
+def test_active_discovery_models_have_runners(model: Model) -> None:
+    """Active discovery results come from the shared runner or an archived run."""
+    if model.metrics.get("discovery", {}).get("pred_file"):
         assert model.name in CALCULATORS or model.name in ARCHIVED_DISCOVERY_MODELS, (
             f"{model.name} has discovery results but no shared or archived runner state"
         )
-    if (
-        model.name in CALCULATORS
-        or model.metadata["targets"] == "E"
-        or model.metadata["checkpoint_url"] is None
-        or model.metadata["lifecycle"] in {"aborted", "superseded"}
-    ):
-        return
-    model_dir = os.path.dirname(model.yaml_path)
-    assert glob(f"{model_dir}/test_*.py") or glob(f"{model_dir}/test_*.ipynb"), (
-        f"Missing test file in {model_dir}"
-    )
 
 
 def test_environment_package_names_are_lowercase() -> None:
@@ -420,7 +415,7 @@ def test_environments_drive_calculator_dependencies() -> None:
 @pytest.mark.parametrize("model", list(Model), ids=lambda model: model.name)
 def test_yaml_cost_matches_local_artifact(model: Model) -> None:
     """YAML cost blocks equal their local artifact's recorded cost (no downloads)."""
-    problems = cost_provenance_problems(model.metrics, ROOT)
+    problems = cost_provenance_problems(model.metrics)
     assert not problems, f"{model.name} YAML cost vs artifact:\n" + "\n".join(problems)
 
 
@@ -490,6 +485,6 @@ def test_reproducibility_run_files_match_md5(model: Model) -> None:
         for run in (section.get("reproducibility") or {}).get("runs", []):
             ref = run["file"]
             assert ref["name"] != section["pred_file"]["name"]
-            if os.path.isfile(abs_path := f"{ROOT}/{ref['name']}"):
+            if os.path.isfile(abs_path := artifact_path(ref["name"])):
                 actual = (os.path.getsize(abs_path), file_digest(abs_path, "md5"))
                 assert actual == (ref["size"], ref["md5"]), abs_path

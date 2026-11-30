@@ -1,14 +1,14 @@
 import type { Column } from 'matterviz/table'
 import type { IconData } from 'svelte-widgets'
-import type { Label1 as LabelType } from './schema/label.js'
+import type { Label1 as LabelType } from './schema/label.d.ts'
 import type {
   DiatomicsMetrics,
   MdMetrics,
   ModelMetadata,
   Person,
-} from './schema/model.js'
+} from './schema/model.d.ts'
 
-export type { Dataset } from './schema/dataset.js'
+export type { Dataset } from './schema/dataset.d.ts'
 
 export type OrgLogo =
   | { name: string; src: string; icon?: never }

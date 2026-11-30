@@ -3,7 +3,7 @@ import PtableHeatmap from '#lib/PtableHeatmap.svelte'
 import type { ElementSymbol } from 'matterviz/element'
 import { tick } from 'svelte'
 import { describe, expect, it } from 'vite-plus/test'
-import { checkbox_for, mount } from '../index.js'
+import { checkbox_for, mount } from '../index.ts'
 
 type ElemCounts = Record<ElementSymbol, number>
 const sample_values = { H: 100, C: 250, O: 300, Fe: 150 } as ElemCounts

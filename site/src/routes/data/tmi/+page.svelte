@@ -1,11 +1,11 @@
 <script lang="ts">
   import elem_counts_bar from '#figs/element-counts-mp-vs-wbm.json.gz'
   import PtableHeatmap from '#lib/PtableHeatmap.svelte'
-  import { series_blue, series_red } from '#lib/fig-helpers.js'
+  import { series_blue, series_red } from '#lib/fig-helpers.ts'
   import type { ElementSymbol } from 'matterviz'
   import { ColorScaleSelect, BarPlot } from 'matterviz/plot'
   import type { D3InterpolateName } from 'matterviz/colors'
-  import { bind_url_params, url_color_scale } from '#lib/url-state.svelte.js'
+  import { bind_url_params, url_color_scale } from '#lib/url-state.svelte.ts'
   import {
     bool_from_param,
     bool_url_entry,
@@ -74,7 +74,7 @@
     {#each arity_keys as value (value)}
       <label>
         <input type="radio" name="filter" {value} bind:group={filter} />
-        <strong class:active={filter === value}>{value.split(`=`).at(-1)}</strong>
+        <strong>{value.split(`=`).at(-1)}</strong>
       </label>
     {/each}
   </span>
@@ -83,7 +83,7 @@
     {#each batch_keys as value (value)}
       <label>
         <input type="radio" name="filter" {value} bind:group={filter} />
-        <strong class:active={filter === value}>{value.split(`=`).at(-1)}</strong>
+        <strong>{value.split(`=`).at(-1)}</strong>
       </label>
     {/each}
   </span>
@@ -123,18 +123,18 @@
   h2 {
     text-align: center;
   }
-  span {
-    display: flex;
-    gap: 1ex;
-    place-items: center;
-  }
   form {
     display: flex;
     gap: 5cqw;
     place-content: center;
-  }
-  form > span strong.active {
-    background-color: var(--btn-bg);
+    span {
+      display: flex;
+      gap: 1ex;
+      place-items: center;
+    }
+    input:checked + strong {
+      background-color: var(--btn-bg);
+    }
   }
   label {
     display: flex;

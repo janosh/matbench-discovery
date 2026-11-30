@@ -21,6 +21,8 @@ SYMPREC = 1e-2
 ANALYSIS_CSV = f"2026-07-01-geo-opt-symprec=1e-2-moyo={MOYO_VERSION}.csv.gz"
 # registered analysis from an older moyopy: must be recomputed, never overwritten
 STALE_CSV = "2026-07-01-geo-opt-symprec=1e-2-moyo=0.4.1.csv.gz"
+ARTIFACT_DIR = Model["alignn"].artifact_dir  # models/<family>/<key> in the cache dir
+STALE_REF = {"analysis_file": {"name": f"{ARTIFACT_DIR}/{STALE_CSV}"}}
 
 
 @pytest.fixture(scope="module", name="analyze_geo_opt")
@@ -54,7 +56,7 @@ def fake_analysis(material_ids: list[str]) -> pd.DataFrame:
 
 
 PUBLISHED_ANALYSIS = {
-    "name": f"model/{ANALYSIS_CSV}",
+    "name": f"{ARTIFACT_DIR}/{ANALYSIS_CSV}",
     "url": "https://figshare.com/files/1",
     "size": 1,
     "md5": "0" * 32,  # a download or verification would fail on this
@@ -70,7 +72,7 @@ PUBLISHED_ANALYSIS = {
         (
             0,
             False,
-            {"symprec=1e-2": {"analysis_file": {"name": f"model/{STALE_CSV}"}}},
+            {"symprec=1e-2": STALE_REF},
             False,
         ),
         (3, False, {}, False),
@@ -99,18 +101,17 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
     geo_opt_metrics: dict[str, object],
     geo_opt_rewritten: bool,
     analyze_geo_opt: ModuleType,
-    tmp_path: Path,
+    artifact_cache: Path,
 ) -> None:
-    """Cached CSVs skip the relaxed-structure file unless it changed since; debug
-    runs spare real outputs.
-    """
+    """Cached CSVs skip geo-opt files unless changed since; debug spares real output."""
     material_ids = [f"wbm-1-{idx}" for idx in range(5)]
-    geo_opt_path = write_geo_opt_file(tmp_path / "model", material_ids)
-    old_path = tmp_path / "model" / STALE_CSV
+    model_dir = artifact_cache / ARTIFACT_DIR
+    geo_opt_path = write_geo_opt_file(model_dir, material_ids)
+    old_path = model_dir / STALE_CSV
     fake_analysis(material_ids[:1]).to_csv(old_path)
     historical_bytes = old_path.read_bytes()
-    full_csv_path = tmp_path / "model" / ANALYSIS_CSV
-    debug_csv_path = tmp_path / "model" / "debug" / str(debug_mode) / ANALYSIS_CSV
+    full_csv_path = model_dir / ANALYSIS_CSV
+    debug_csv_path = model_dir / "debug" / str(debug_mode) / ANALYSIS_CSV
     expected_csv_path = debug_csv_path if debug_mode else full_csv_path
     n_analyzed = debug_mode or len(material_ids)
     if cached:
@@ -123,7 +124,7 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
     recomputed = not cached or geo_opt_rewritten or published
     if debug_mode:
         # a cached CSV from a different subset size must not be picked up
-        other_debug_csv = tmp_path / "model" / "debug" / "10" / ANALYSIS_CSV
+        other_debug_csv = model_dir / "debug" / "10" / ANALYSIS_CSV
         other_debug_csv.parent.mkdir(parents=True)
         fake_analysis(material_ids[:4]).to_csv(other_debug_csv)
 
@@ -135,10 +136,9 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
     def fake_sym_info(structs: dict[str, Structure], **_kwargs: object) -> pd.DataFrame:
         return pd.DataFrame(index=pd.Index(structs, name="material_id"))
 
-    pred_file = {"name": os.path.relpath(geo_opt_path, tmp_path)}
+    pred_file = {"name": f"{ARTIFACT_DIR}/{geo_opt_path.name}"}
     metrics = {"geo_opt": {"pred_file": pred_file, **geo_opt_metrics}}
     with (
-        patch.object(analyze_geo_opt, "ROOT", str(tmp_path)),
         patch.object(
             Model,
             "geo_opt_path",

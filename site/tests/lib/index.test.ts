@@ -1,18 +1,18 @@
 import data_files from '$pkg/data-files.yml'
 import DATASETS from '$pkg/datasets.yml'
 import { arr_to_str, format_date } from '#lib'
-import { MODELS } from '#lib/models.svelte.js'
-import { model_details } from '#lib/server/model-details.js'
-import { scatter_options_by_key } from '#lib/labels.js'
+import { MODELS } from '#lib/models.svelte.ts'
+import { model_details } from '#lib/server/model-details.ts'
+import { scatter_options_by_key } from '#lib/labels.ts'
 import {
   render_data_markdown,
   slim_client_model_data,
-} from '../../scripts/markdown-data.js'
-import { sync_url_params } from '#lib/url-state.svelte.js'
+} from '../../scripts/markdown-data.ts'
+import { sync_url_params } from '#lib/url-state.svelte.ts'
 import { goto } from '$app/navigation'
 import { string_from_param } from 'svelte-widgets/browser'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { query_param } from '../index.js'
+import { query_param } from '../index.ts'
 
 describe(`#lib data includes rendered YAML Markdown`, () => {
   it(`DATASETS entries expose computed slug and description_html`, () => {
@@ -74,7 +74,9 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
       authors: [{ name: `A`, affiliation: `Org` }],
       metrics,
     }
-    expect(slim_client_model_data(model, `/repo/models/x/x.yml`)).toEqual({
+    expect(
+      slim_client_model_data(model, `/repo/matbench_discovery/models/x/x.yml`),
+    ).toEqual({
       model_name: `X`,
       authors: [{ name: `A`, affiliation: `Org` }],
       metrics,
@@ -84,7 +86,7 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
     // non-model YAML and _-prefixed model files pass through untouched
     for (const path of [
       `/repo/matbench_discovery/datasets.yml`,
-      `/repo/models/_x/x.yml`,
+      `/repo/matbench_discovery/models/_x/x.yml`,
     ]) {
       const data = { notes: { a: `b` } }
       expect(slim_client_model_data(data, path)).toBe(data)
@@ -113,7 +115,7 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
         html: { training: `<p>Authored override</p>` },
       },
     }
-    await render_data_markdown(model, `/repo/models/example/model.yml`)
+    await render_data_markdown(model, `/repo/matbench_discovery/models/example/model.yml`)
     expect(model.notes.html).toEqual({
       description: `<p><strong>Visible</strong> &#123;value&#125;</p>\n`,
       training: `<p>Authored override</p>`,
@@ -160,7 +162,11 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
       { bad: { description: ``, notes: { Access: 7 } } },
       `bad.notes.Access`,
     ],
-    [`/repo/models/example/model.yml`, { notes: `bad` }, `notes: expected a mapping`],
+    [
+      `/repo/matbench_discovery/models/example/model.yml`,
+      { notes: `bad` },
+      `notes: expected a mapping`,
+    ],
   ])(`rejects invalid Markdown data in %s`, async (filename, data, message) => {
     await expect(render_data_markdown(data, filename)).rejects.toThrow(message)
   })

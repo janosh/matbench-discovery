@@ -147,7 +147,7 @@ const json_payload_plugin = (): Plugin => ({
         } else models.push(entry)
       }
       const json = JSON.stringify({ ...base, models })
-      const code = `import { attach_style } from '#lib/fig-helpers.js';
+      const code = `import { attach_style } from '#lib/fig-helpers.ts';
 export default /* @__PURE__ */ attach_style(JSON.parse(${JSON.stringify(json)}))`
       return { code, map: null }
     }
@@ -292,6 +292,28 @@ export default {
     ...config.fmt,
     ignorePatterns: [`src/routes/**/*.json`],
   },
+  lint: {
+    ...config.lint,
+    rules: {
+      ...config.lint.rules,
+      // Local imports name their file. ignorePackages would skip `#lib/*` too, so ignore what
+      // isn't local instead, plus the bare `#lib` barrel and SvelteKit's generated `./$types`.
+      // Resolving each import, the rule also flags `#lib/x.svelte` loading x.svelte.ts.
+      // tests/import-specifiers.test.ts covers what oxlint can't see: import(), vi.mock(), .md
+      'eslint-plugin-import/extensions': [
+        `error`,
+        `always`,
+        {
+          pathGroupOverrides: [`[!#.]*`, `[!#.]*/**`, `#lib`, `**/$types`].map(
+            (pattern) => ({
+              pattern,
+              action: `ignore`,
+            }),
+          ),
+        },
+      ],
+    },
+  },
   plugins: [
     sveltekit(svelte_config),
     site_yaml_plugin(),
@@ -317,9 +339,6 @@ export default {
     // undo vi.stubGlobal/vi.stubEnv after every test, so files need no manual cleanup
     unstubGlobals: true,
     unstubEnvs: true,
-    coverage: {
-      reporter: [`text`, `json-summary`],
-    },
     setupFiles: `tests/index.ts`,
     dir: `tests`,
     include: [`**/*.test.ts`, `**/*.test.svelte.ts`],

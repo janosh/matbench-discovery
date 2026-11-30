@@ -51,16 +51,13 @@ LISTINGS = {  # (article_id, published) -> file listing
 
 
 @pytest.fixture
-def archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    """Archive MODEL's geo_opt refs from tmp_path into articles (1, 2) with Figshare
-    stubbed: ``listings[article_id, published]`` are the file listings; fetches,
-    uploads, deletes and publishes are recorded.
-    """
-    yaml_path = f"{tmp_path}/models/arch/model.yml"
+def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """Archive MODEL's geo_opt refs into articles (1, 2), recording Figshare calls."""
+    yaml_path = f"{artifact_cache}/models/arch/model.yml"
     env = SimpleNamespace(listings={}, fetched=[], uploads=[], deletes=[], published=[])
 
-    def resolve(_yaml_path: str, rel_path: str) -> str:
-        if not os.path.isfile(path := f"{tmp_path}/{rel_path}"):
+    def resolve(_model_dir: str, rel_path: str) -> str:
+        if not os.path.isfile(path := f"{artifact_cache}/{rel_path}"):
             raise FileNotFoundError(path)
         return path
 
@@ -72,7 +69,6 @@ def archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         Path(path).write_bytes(ARTIFACT)
 
     monkeypatch.setattr(Model, "yaml_path", PropertyMock(return_value=yaml_path))
-    monkeypatch.setattr(upload, "ROOT", str(tmp_path))
     monkeypatch.setattr(upload, "resolve_artifact_path", resolve)
     monkeypatch.setattr(upload, "resolve_verified_file", fetch)
     monkeypatch.setattr("builtins.input", lambda _prompt: "y")  # delete similar files
@@ -103,8 +99,8 @@ def archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     ) -> None:
         """Write the local files and YAML, then archive."""
         for rel_path, content in local.items():
-            (tmp_path / rel_path).parent.mkdir(parents=True, exist_ok=True)
-            (tmp_path / rel_path).write_bytes(content)
+            (artifact_cache / rel_path).parent.mkdir(parents=True, exist_ok=True)
+            (artifact_cache / rel_path).write_bytes(content)
         os.makedirs(os.path.dirname(yaml_path), exist_ok=True)
         with open(yaml_path, mode="w", encoding="utf-8") as file:
             round_trip_yaml.dump({"metrics": {"geo_opt": metrics}}, file)
@@ -175,16 +171,16 @@ def test_upload_writes_file_refs_back_to_yaml(
         REPRO_REL: written["reproducibility"]["runs"][0]["file"],
     }
     kinds = {PRED_REL: "pred", FORCE_REL: "force", ANALYSIS_REL: "analysis"}
-    selected = [name for name in refs if file_type in ("all", kinds.get(name))]
+    selected = [name for name in refs if file_type in {"all", kinds.get(name)}]
     dry_run, forced = flags.get("dry_run", False), flags.get("force_reupload", False)
-    uploaded = not dry_run and (forced or listed in (None, "older_draft"))
+    uploaded = not dry_run and (forced or listed in {None, "older_draft"})
     assert archive.uploads == ([(2, name) for name in selected] if uploaded else [])
     newest_ids = [(2, file_id) for file_id in EXISTING_IDS.values()]
     assert sorted(archive.deletes) == (
         newest_ids if forced and listed == "published" else []
     )
     # unchanged published files only get their URL recorded, so nothing to publish
-    to_publish = uploaded or listed in ("draft", "reuploaded")
+    to_publish = uploaded or listed in {"draft", "reuploaded"}
     assert archive.published == ([2] if to_publish else [])
     assert written["symprec=1e-2"]["n_sym_ops_mae"] == 0.1  # sibling metrics survive
     for idx, rel_path in enumerate([] if dry_run else selected, start=1):
@@ -264,32 +260,31 @@ def test_archive_writes_no_url_before_publishing(
 
 
 @pytest.mark.parametrize(
-    ("yaml_name", "rel_path", "symlink", "error"),
+    ("model_key", "rel_path", "symlink", "error"),
     [
         # a submitted symlink pointing outside the model directory
-        ("model.yml", "model/2025-01-01-discovery.csv.gz", True, "escapes model"),
+        ("model", "model/2025-01-01-discovery.csv.gz", True, "escapes model"),
         # a real file that belongs to a sibling model in the same family
-        ("model-b.yml", "model-a/2025-01-01-discovery.csv.gz", False, "must live"),
+        ("model-b", "model-a/2025-01-01-discovery.csv.gz", False, "must live"),
         # inside the model directory but not a canonical artifact filename
-        ("model.yml", "model/preds.csv.gz", False, "Not a canonical"),
+        ("model", "model/preds.csv.gz", False, "Not a canonical"),
     ],
 )
 def test_archive_rejects_artifact_escaping_model_dir(
-    yaml_name: str, rel_path: str, symlink: bool, error: str, tmp_path: Path
+    model_key: str, rel_path: str, symlink: bool, error: str, artifact_cache: Path
 ) -> None:
     """Archive paths cannot escape the model directory via symlinks or siblings."""
-    artifact_path = tmp_path / f"models/arch/{rel_path}"
+    artifact_path = artifact_cache / f"models/arch/{rel_path}"
     artifact_path.parent.mkdir(parents=True)
     if not symlink:
         artifact_path.touch()
     else:
         try:
-            artifact_path.symlink_to(tmp_path / "secret")
+            artifact_path.symlink_to(artifact_cache / "secret")
         except OSError as exc:
             pytest.skip(f"Symlinks unavailable: {exc}")
     with pytest.raises(ValueError, match=error):
         upload.resolve_artifact_path(
-            f"{tmp_path}/models/arch/{yaml_name}",
+            f"models/arch/{model_key}",
             f"models/arch/{rel_path}",
-            str(tmp_path),
         )

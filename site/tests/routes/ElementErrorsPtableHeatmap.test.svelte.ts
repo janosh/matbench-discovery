@@ -1,10 +1,10 @@
 import { format_num } from 'svelte-widgets/format'
-import { ACTIVE_MODELS } from '#lib/models.svelte.js'
+import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
 import ElementErrorsPtableHeatmap from '#routes/benchmarks/discovery/tmi/ElementErrorsPtableHeatmap.svelte'
-import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.js'
+import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.ts'
 import { describe, expect, it } from 'vite-plus/test'
 import { tick } from 'svelte'
-import { doc_query, mount_with_url, query_param, selected_chips } from '../index.js'
+import { doc_query, mount_with_url, query_param, selected_chips } from '../index.ts'
 
 const models_with_errors = ACTIVE_MODELS.filter(
   ({ model_key }) => model_key in per_elem_each_errors,

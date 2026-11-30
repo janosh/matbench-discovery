@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from matbench_discovery import artifact_path
 from matbench_discovery.data import make_file_ref, round_trip_yaml
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics import geo_opt
@@ -169,7 +170,7 @@ def test_write_geo_opt_metrics_to_yaml(
     existing_ref: dict[str, object] | None,
     regenerated: bool,
     want_ref: dict[str, object],
-    tmp_path: Path,
+    artifact_cache: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Test saving geometry optimization metrics to YAML files with edge cases."""
@@ -177,7 +178,7 @@ def test_write_geo_opt_metrics_to_yaml(
 
     real_yaml_path = Path(Model["alignn"].yaml_path)
     original = real_yaml_path.read_bytes()
-    yaml_path = tmp_path / "model.yml"
+    yaml_path = artifact_cache / "model.yml"
     prior_block = {"analysis_file": existing_ref} if existing_ref else {}
     with yaml_path.open("w", encoding="utf-8") as file:
         round_trip_yaml.dump({"metrics": {"geo_opt": {symprec_key: prior_block}}}, file)
@@ -185,11 +186,21 @@ def test_write_geo_opt_metrics_to_yaml(
     model = Model["alignn"]
     assert model.metrics["geo_opt"][symprec_key] == prior_block
 
+    df_metrics = pd.DataFrame([{Key.rmsd_auc: auc, **block}])
+    # paths outside the cache's models/ dir are rejected before any YAML write
+    prior_yaml = yaml_path.read_bytes()
+    with pytest.raises(ValueError, match="must be inside"):
+        geo_opt.write_metrics_to_yaml(
+            df_metrics, model, 1e-2, analysis_file_path, regenerated=regenerated
+        )
+    assert yaml_path.read_bytes() == prior_yaml
+
+    # the local cache path is recorded as its models/... artifact name
     geo_opt.write_metrics_to_yaml(
-        pd.DataFrame([{Key.rmsd_auc: auc, **block}]),
+        df_metrics,
         model,
         1e-2,
-        analysis_file_path,
+        artifact_path(analysis_file_path),
         regenerated=regenerated,
     )
     geo_opt_block = round_trip_yaml.load(yaml_path.read_text())["metrics"]["geo_opt"]

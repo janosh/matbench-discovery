@@ -2,10 +2,10 @@
   import { JsonTree } from 'svelte-widgets/json-tree'
   import { format_num } from 'svelte-widgets/format'
   import Logo from '#lib/Logo.svelte'
-  import type { Author } from '#lib/types.js'
-  import { comparison } from '#lib/model-comparison.svelte.js'
+  import type { Author } from '#lib/types.ts'
+  import { comparison } from '#lib/model-comparison.svelte.ts'
   import DATASETS from '$pkg/datasets.yml'
-  import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.js'
+  import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.ts'
   import PtableInset from '#lib/PtableInset.svelte'
   import {
     cost_annotation,
@@ -17,12 +17,12 @@
     model_role_from_targets,
     openness_tooltips,
     targets_tooltips,
-  } from '#lib/metrics.js'
-  import { has_energy_parity_model } from '#lib/parity/energy-parity.js'
-  import { has_kappa_parity_model } from '#lib/parity/kappa-parity.js'
+  } from '#lib/metrics.ts'
+  import { has_energy_parity_model } from '#lib/parity/energy-parity.ts'
+  import { has_kappa_parity_model } from '#lib/parity/kappa-parity.ts'
   import EnergyParityPlot from '#lib/plot/EnergyParityPlot.svelte'
   import KappaParityPlot from '#lib/plot/KappaParityPlot.svelte'
-  import { ACTIVE_MODELS, get_pred_file_urls, MODELS } from '#lib/models.svelte.js'
+  import { ACTIVE_MODELS, get_pred_file_urls, MODELS } from '#lib/models.svelte.ts'
   import { error } from '@sveltejs/kit'
   import pkg from '#site/package.json'
   import type { ChemicalElement } from 'matterviz'
@@ -48,7 +48,7 @@
     Scale,
     Versions,
   } from 'svelte-widgets/icons'
-  import { format_relative_time, get_org_logo, MD_METRICS } from '#lib/labels.js'
+  import { format_relative_time, get_org_logo, MD_METRICS } from '#lib/labels.ts'
   import { humanize } from 'matterviz/labels'
   import { HeatmapTable } from 'matterviz/table'
   import { ColorBar } from 'matterviz/plot'
@@ -56,11 +56,11 @@
   import type { D3InterpolateName } from 'matterviz/colors'
   import { tooltip } from 'svelte-widgets/attachments'
   import { SvelteSet } from 'svelte/reactivity'
-  import { bind_url_params } from '#lib/url-state.svelte.js'
+  import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
-  import type { LoadStatus } from '#lib/asset-loader.js'
-  import { parse_dependency_spec } from '#lib/environment.js'
-  import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.js'
+  import type { LoadStatus } from '#lib/asset-loader.ts'
+  import { parse_dependency_spec } from '#lib/environment.ts'
+  import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.ts'
   import type { PageData } from './$types'
 
   type ModelInfoItem = readonly [label: string, value: string, notation?: string]
@@ -173,7 +173,7 @@
   // Registry tests enforce a shared calculator for every declared phonon protocol.
   let runner_command = $derived(
     model.hyperparams?.evaluation?.kappa
-      ? `uv run models/run_kappa.py --model ${model.model_key} --print-cmd --dry-run`
+      ? `uv run scripts/run_kappa.py --model ${model.model_key} --print-cmd --dry-run`
       : undefined,
   )
   // Rank against the active leaderboard cohort and track live score weights.
@@ -198,7 +198,9 @@
     [model.docs, `Docs`, Docs, undefined],
     [model.doi, `DOI`, DOI, `Digital Object Identifier`],
     [
-      model.dirname ? `${pkg.repository}/tree/HEAD/models/${model.dirname}` : undefined,
+      model.dirname
+        ? `${pkg.repository}/tree/HEAD/matbench_discovery/models/${model.dirname}`
+        : undefined,
       `Files`,
       Directory,
       undefined,
@@ -250,7 +252,7 @@
 {/snippet}
 
 <div class="model-detail">
-  <h1 style="font-size: 2.5em; margin: 0">{model.model_name}</h1>
+  <h1 style="font-size: 2.5em; margin: 0; overflow-wrap: anywhere">{model.model_name}</h1>
 
   <section class="meta-info">
     <span>
@@ -322,7 +324,7 @@
     {#if model.metrics}
       {@const pred_files = get_pred_file_urls(model)}
       {#if pred_files.length > 0}
-        <Popover class="pred-files" aria-label="Prediction files">
+        <Popover aria-label="Prediction files">
           {#snippet trigger(trigger_props)}
             <button type="button" {...trigger_props}
               ><Icon icon={Graph} /> Predictions</button
@@ -368,7 +370,7 @@
         </div>
       {/each}
     </dl>
-    <p class="license-note">
+    <p style="font-size: 0.9em; color: var(--text-secondary)">
       Licenses are as declared by the submitter. Training dataset terms are listed
       separately below.
     </p>
@@ -552,7 +554,7 @@
             {/if}
           {/each}
 
-          {#if model.model_key && model.model_key in per_elem_each_errors}
+          {#if model.model_key in per_elem_each_errors}
             {@const raw_heatmap = per_elem_each_errors[model.model_key]}
             {@const heatmap_values = Object.fromEntries(
               Object.entries(raw_heatmap).filter(
@@ -725,14 +727,15 @@
         {#if model.docs || model.repo}
           <a href={model.docs || model.repo || ``}>upstream instructions</a>.
         {:else}
-          <a href="{pkg.repository}/tree/HEAD/models/{model.dirname}">submission files</a
+          <a href="{pkg.repository}/tree/HEAD/matbench_discovery/models/{model.dirname}"
+            >submission files</a
           >.
         {/if}
       </p>
       {#if runner_command}
         <p>
           From a repository checkout, run <code
-            >uv run models/run_kappa.py --list-models</code
+            >uv run scripts/run_kappa.py --list-models</code
           >
           to check checkpoint requirements. If this model requires one, add
           <code>--checkpoint /path/to/checkpoint</code> below. Then execute the printed command
@@ -783,12 +786,6 @@
   h2 {
     margin: 2ex auto 0;
   }
-  .model-detail {
-    min-width: 0;
-    > h1 {
-      overflow-wrap: anywhere;
-    }
-  }
   .licenses {
     display: flex;
     flex-wrap: wrap;
@@ -802,10 +799,6 @@
       margin: 0;
       font-weight: bold;
     }
-  }
-  .license-note {
-    font-size: 0.9em;
-    color: var(--text-secondary);
   }
   .rank-hint {
     margin-top: 0;
@@ -904,6 +897,9 @@
       padding: 2pt 0;
       line-height: 1.3;
       border-bottom: 1px solid var(--border);
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
     /* last row of the 2-column grid */
     li:is(:last-child, :nth-last-child(2):nth-child(odd)) {
@@ -962,7 +958,7 @@
     place-content: center;
     margin: 2em auto;
   }
-  .links :is(a, summary, button) {
+  .links :is(a, button) {
     display: inline-flex;
     place-items: center;
     gap: 5px;
@@ -980,11 +976,6 @@
   }
   li {
     margin: 1ex 0;
-  }
-  ul li {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   div.model-detail > :not(section.notes, section.model-info) :global(h3) {
     text-align: center;

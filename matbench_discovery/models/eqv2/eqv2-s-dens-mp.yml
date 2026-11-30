@@ -1,0 +1,254 @@
+model_name: eqV2 S DeNS
+model_key: eqv2-s-dens-mp
+model_version: v2024.10.18
+dates:
+  benchmark_added: '2024-10-18'
+  paper_published: '2024-10-18'
+lifecycle: active
+authors:
+- name: Luis Barroso-Luque
+  affiliation: FAIR at Meta
+  email: lbluque@meta.com
+  orcid: https://orcid.org/0000-0002-6453-9545
+  github: https://github.com/lbluque
+  corresponding: true
+- name: Muhammed Shuaibi
+  affiliation: FAIR at Meta
+- name: Xiang Fu
+  affiliation: FAIR at Meta
+- name: Brandon M. Wood
+  affiliation: FAIR at Meta
+- name: Misko Dzamba
+  affiliation: FAIR at Meta
+- name: Meng Gao
+  affiliation: FAIR at Meta
+- name: Ammar Rizvi
+  affiliation: FAIR at Meta
+- name: C. Lawrence Zitnick
+  affiliation: FAIR at Meta
+- name: Zachary W. Ulissi
+  affiliation: FAIR at Meta
+  email: zulissi@meta.com
+  orcid: https://orcid.org/0000-0002-9401-4918
+  corresponding: true
+
+repo: https://github.com/FAIR-Chem/fairchem
+doi: https://doi.org/10.48550/arXiv.2410.12771
+paper: https://arxiv.org/abs/2410.12771
+docs: https://huggingface.co/facebook/OMAT24#model-checkpoints
+pypi: https://pypi.org/project/fairchem-core
+pr_url: https://github.com/janosh/matbench-discovery/pull/146
+checkpoint_url: https://huggingface.co/fairchem/OMAT24/resolve/main/eqV2_dens_31M_mp.pt
+license:
+  code: MIT
+  code_url: https://github.com/FAIR-Chem/fairchem/blob/aa160789e1/LICENSE.md
+  checkpoint: Meta Research
+  checkpoint_url: https://huggingface.co/facebook/OMAT24/blob/main/LICENSE
+
+environment:
+  # Display/provenance pins; install is owned by project (override-dependencies).
+  dependencies:
+  - 'fairchem-core[torch-extras]==1.10.0'
+  - torch==2.10.0+cu126
+  python_version: '3.14'
+  project: matbench_discovery/models/eqv2/fairchem-env
+openness: OSOD
+architecture_types: [transformer]
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: EFS_D
+training_sets: [MPtrj]
+model_params: 31207434
+hyperparams:
+  evaluation:
+    max_force: 0.02
+    max_steps: 500
+    ase_optimizer: FIRE
+    cell_filter: FrechetCellFilter
+    kappa:
+      protocol: phonondb-v1
+      displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
+  architecture:
+    graph_construction_radius: 12.0
+    max_neighbors: 20
+  training:
+    batch_size: 512
+    epochs: 150
+    optimizer: AdamW
+  upstream_config:
+    loss: MAE
+    loss_weights:
+      energy: 20
+      stress: 5
+      dens: 10
+      force: 20
+    dens_probability: 0.5
+    noise_std: 0.1
+    learning_rate_schedule: Cosine
+    warmup_epochs: 0.1
+    warmup_factor: 0.2
+    max_learning_rate: 0.0002
+    min_learning_rate_factor: 0.01
+    grad_clip_threshold: 100
+    ema_decay: 0.999
+    weight_decay: 0.001
+    dropout_rate: 0.1
+    stochastic_depth: 0.1
+notes:
+  description: |
+    EquiformerV2 is an equivariant transformer that uses graph attention, attention re-normalization, and separable S^2 activations and layer normalization.
+    Denoising Non-Equilibrium Structures (DeNS) uses a denoising generalized to structures with non-zero forces by encoding forces to obtain a well-posed denoising problem.
+  training: |
+    Training was done from scratch using MPtrj only and a 50% probability for denoising training structures.
+
+metrics:
+  diatomics:
+    pred_file:
+      name: models/eqv2/eqv2-s-dens-mp/2026-10-19-diatomics.json.gz
+      url: https://figshare.com/files/70349754
+      size: 709351
+      md5: 6b016d5739bb07bb4f2c9c98ecc78ca6
+    cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 478.75, load_time_sec: 22.34, max_rss_gb: 2.23, max_gpu_mem_gb: 0.234}
+    pbe_wall_dist_mae: 1.302
+    pbe_energy_mae: 2.761
+    pbe_bond_length_error: 1.042
+    pbe_well_depth_error: 1.072
+    pbe_vib_freq_error: 282.9
+    tortuosity: 2.99
+    energy_diff_flips: 11.95
+    energy_jump: 8.205
+    force_flips: 4.54
+    force_total_variation: 176.1
+    force_jump: 14.08
+    pbe_force_mae: 2.088
+    pbe_vib_freq_coverage:
+      n_valid: 78
+      n_eligible: 81
+      failed_elements:
+      - Dy
+      - Rb
+      - Sr
+      missing_elements: []
+    reproducibility:
+      checked: '2026-10-20'
+      status: reproduced
+      tolerance: 0.001
+      runs:
+      - label: published run (2026-06-29, H200)
+        file:
+          name: models/eqv2/eqv2-s-dens-mp/2026-06-29-diatomics.json.gz
+          url: https://figshare.com/files/66104591
+          size: 705266
+          md5: 73f5e18d8e0bc98982acb4eda73a715f
+      rel_changes: {}
+  discovery:
+    pred_file:
+      name: models/eqv2/eqv2-s-dens-mp/2024-10-18-discovery.csv.gz
+      url: https://figshare.com/files/66646139
+      size: 1326011
+      md5: e8da37c6c7f3fa3f7cec666d2d0d8706
+    full_test_set:
+      F1: 0.802 # fraction
+      DAF: 4.39 # dimensionless
+      Precision: 0.751 # fraction
+      Recall: 0.862 # fraction
+      Accuracy: 0.927 # fraction
+      TP: 37870 # count
+      FP: 12556 # count
+      TN: 200450 # count
+      FN: 6087 # count
+      MAE: 0.035 # eV/atom
+      RMSE: 0.083 # eV/atom
+      R2: 0.789 # dimensionless
+      missing_preds: 351 # count
+    unique_prototypes:
+      F1: 0.819 # fraction
+      DAF: 5.078 # dimensionless
+      Precision: 0.773 # fraction
+      Recall: 0.872 # fraction
+      Accuracy: 0.941 # fraction
+      TP: 28972 # count
+      FP: 8508 # count
+      TN: 173738 # count
+      FN: 4270 # count
+      MAE: 0.036 # eV/atom
+      RMSE: 0.084 # eV/atom
+      R2: 0.793 # dimensionless
+      missing_preds: 309 # count
+  geo_opt:
+    pred_file:
+      name: models/eqv2/eqv2-s-dens-mp/2024-10-18-geo-opt.jsonl.gz
+      url: https://figshare.com/files/70327953
+      size: 217166844
+      md5: a5fdfd11e44a0617bcc4beb9cd09d137
+    rmsd_auc: 0.7357 # fraction
+    symprec=1e-5:
+      n_sym_ops_mae: 10.1045 # unitless
+      symmetry_decrease: 0.8671 # fraction
+      symmetry_match: 0.1321 # fraction
+      symmetry_increase: 0.0006 # fraction
+      symmetry_lateral: 0.0002 # fraction
+      n_structures: 256614 # count
+      analysis_file:
+        name: models/eqv2/eqv2-s-dens-mp/2024-10-18-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/71652682
+        size: 6245412
+        md5: ed44b5e7da57d582bb0cf72761cbdeb4
+    symprec=1e-2:
+      n_sym_ops_mae: 3.7393 # unitless
+      symmetry_decrease: 0.3722 # fraction
+      symmetry_match: 0.5398 # fraction
+      symmetry_increase: 0.0653 # fraction
+      symmetry_lateral: 0.0228 # fraction
+      n_structures: 256614 # count
+      analysis_file:
+        name: models/eqv2/eqv2-s-dens-mp/2024-10-18-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/71652751
+        size: 6995582
+        md5: cc5d5de9a0c9c23b3e0b77955db9c370
+  md:
+    pred_file:
+      name: models/eqv2/eqv2-s-dens-mp/2026-06-28-md-metrics.csv.gz
+      url: https://figshare.com/files/66574820
+      size: 1750
+      md5: 090e7134ff78b28e1bcbbd42d978d6f3
+    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 93184.11}
+    energy_rmse: 6.0618
+    force_rmse: 110.1912
+    rdf_error: 5.8936
+    adf_error: 2.2193
+    vdos_error: 26.5313
+    pressure_mae: 0.9664
+    pressure_wasserstein: 0.988
+    pressure_error: 56.0059
+    n_systems: 17
+  phonons:
+    kappa_103:
+      κ_SRME: 1.6763 # eqV2 S without denoising (no DeNS) achieves slightly worse κ_SRME=1.772
+      pred_file:
+        name: models/eqv2/eqv2-s-dens-mp/2024-11-08-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/68221336
+        size: 7377596
+        md5: 6fe9e96e4c09b9380819f0824603a672
+      κ_SRE: 1.3866
+      κ_SRD: 0.1419
+      κ_failure_rate: 0.0194
+      imaginary_mode_rate: 0.0194
+      spectrum_w1: 1.2869
+      harmonic:
+        phonon_file:
+          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/70334406
+          size: 22708771
+          md5: d96034da81b9f257eed65bf0215a38fc
+        force_file:
+          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-09-05-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/71263159
+          size: 2212656
+          md5: 0788669209678ff18fbf37e8ebc73d0b
+        run_info_file:
+          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-09-05-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/70334412
+          size: 8223
+          md5: db0f959a6094f1a643517c86de0307cc
+        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 937.38, max_rss_gb: 2.528, max_gpu_mem_gb: 28.782}

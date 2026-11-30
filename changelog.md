@@ -1,8 +1,106 @@
-### Changelog
+# Changelog
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
-#### [v1.3.1](https://github.com/janosh/matbench-discovery/compare/v1.3.0...v1.3.1)
+## [v1.4.0](https://github.com/janosh/matbench-discovery/compare/v1.3.1...v1.4.0)
+
+> 30 November 2026
+
+Since v1.3.1 the benchmark has grown from crystal-stability classification into five tasks: discovery, geometry optimization, phonon κ_SRME, finite-temperature MD and diatomics, combined into the CPS, CMDS and CDS scores. The leaderboard has 51 new models, and the package needs Python 3.14.
+
+### Migration to 1.4
+
+- Python `>=3.11` → `>=3.14` ([#385](https://github.com/janosh/matbench-discovery/pull/385))
+- Model files: everything in `models/<family>/` (YAMLs, readmes, envs, training scripts) moved into the package at `matbench_discovery/models/<family>/`, so `pip install matbench-discovery` ships the full `Model` registry. Prediction artifacts moved from the repo to the cache dir, `$MBD_CACHE_DIR/models/<family>/<model_key>/` (YAML artifact names are unchanged), resolved with `artifact_path(name)` / `artifact_name(path)`. Shared runners moved to `scripts/run_<task>.py`. Existing clones move old artifacts once with `rsync -a --remove-source-files models/ "${MBD_CACHE_DIR:-$HOME/.cache/matbench-discovery}/models/"` ([#423](https://github.com/janosh/matbench-discovery/pull/423))
+- WBM reference energies were recomputed with current pymatgen `MaterialsProject2020Compatibility()` defaults (anion corrections now need oxidation state ≤ −1). `DataFiles.wbm_summary` → `2026-11-19-wbm-summary.csv.gz`: 3,044 corrections differ and 605 stability labels flipped, moving each model's F1 by ≤ 0.006. The old file is `DataFiles.wbm_summary_2023`, and `DataFiles.mp_patched_phase_diagram` is removed. Submitters must apply the current MP2020 corrections ([#418](https://github.com/janosh/matbench-discovery/pull/418))
+- Geo-opt headline metric: mean RMSD → `metrics.geo_opt.rmsd_auc`, the mean over all 256,963 WBM structures of `max(1 - rmsd/0.05, 0)`, where missing or unmatched structures score 0. The per-symprec `rmsd` YAML keys are removed, and the CPS RMSD term uses `rmsd_auc` (rankings: Kendall τ 0.995) ([#418](https://github.com/janosh/matbench-discovery/pull/418))
+- Discovery subsets: `TestSubset.ten_k_most_stable` and the YAML `most_stable_10k` block → removed; `TestSubset.full` → `full_test_set`; `"uniq_protos"` → `"unique_prototypes"` ([#152](https://github.com/janosh/matbench-discovery/pull/152), [#160](https://github.com/janosh/matbench-discovery/pull/160), [#384](https://github.com/janosh/matbench-discovery/pull/384))
+- `stable_metrics()` keys `TPR`/`FPR`/`TNR`/`FNR` → removed (use `Recall` or derive them from `TP`/`FP`/`TN`/`FN`); the `fillna` keyword of `stable_metrics`/`classify_stable` → removed, and missing predictions always count as unstable ([#384](https://github.com/janosh/matbench-discovery/pull/384), [#423](https://github.com/janosh/matbench-discovery/pull/423))
+- `from matbench_discovery.preds import Model` → `from matbench_discovery.enums import Model`. Members are built from model YAMLs and named after `model_key` (`Model.mace` → `Model.mace_mp_0`, `Model.chgnet` → `Model.chgnet_0_3_0`); resolve names with `Model.from_ref("mace-mp-0")`. `Model.<x>.path` → `Model.<x>.discovery_path`; `Model.label_map` → removed ([#152](https://github.com/janosh/matbench-discovery/pull/152), [#203](https://github.com/janosh/matbench-discovery/pull/203), [#409](https://github.com/janosh/matbench-discovery/pull/409))
+- `preds.load_df_wbm_with_preds` → `data.load_df_wbm_with_preds`. Prediction columns are keyed by `model_key`; `models=None` means active models, and an empty sequence loads none ([#152](https://github.com/janosh/matbench-discovery/pull/152), [#378](https://github.com/janosh/matbench-discovery/pull/378), [#390](https://github.com/janosh/matbench-discovery/pull/390))
+- Import-time frames in `matbench_discovery.preds` (`df_preds`, `df_metrics`, `df_metrics_10k`, `df_metrics_uniq_protos`, `df_each_pred`, `df_each_err`) → removed. Use `data.load_df_wbm_with_preds()`, `preds.load_prediction_errors(models)` and `Model.<x>.metrics` ([#203](https://github.com/janosh/matbench-discovery/pull/203), [#374](https://github.com/janosh/matbench-discovery/pull/374), [#380](https://github.com/janosh/matbench-discovery/pull/380))
+- Module moves: `metrics` → `metrics.discovery` ([#157](https://github.com/janosh/matbench-discovery/pull/157)); `slurm` → `hpc` ([#194](https://github.com/janosh/matbench-discovery/pull/194)); `Files`/`DataFiles` → `enums` ([#203](https://github.com/janosh/matbench-discovery/pull/203)); `data.download_file` → `remote.fetch.download_file` ([`a23461fe`](https://github.com/janosh/matbench-discovery/commit/a23461fe)); `matbench_discovery.models` (`MODEL_METADATA`, `MODEL_DIRS`) → removed, use `Model.<x>.metadata` ([#373](https://github.com/janosh/matbench-discovery/pull/373)); `structure.perturb_structure` → moved into `models/cgcnn/train_cgcnn.py` ([`8c8744e8`](https://github.com/janosh/matbench-discovery/commit/8c8744e8))
+- `matbench_discovery.plots` → removed with no replacement in the package; `plotly` and `wandb` are no longer dependencies ([#374](https://github.com/janosh/matbench-discovery/pull/374), [#377](https://github.com/janosh/matbench-discovery/pull/377))
+- `MbdKey` plus `pymatviz.enums.Key` → one `matbench_discovery.enums.Key`; `MbdKey.openness`, `each_mean_models`, `each_err_models` and `model_std_each` → removed ([#420](https://github.com/janosh/matbench-discovery/pull/420), [#423](https://github.com/janosh/matbench-discovery/pull/423))
+- WBM summary columns `wyckoff_spglib[_initial_structure]` → `protostructure_spglib[_initial_structure]`; `MbdKey.init_wyckoff` → `Key.init_protostructure_spglib` ([#326](https://github.com/janosh/matbench-discovery/pull/326))
+- `get_e_form_per_atom(entry)` → `calc_energy_from_e_refs(entry, ref_energies=...)`, and `ref_energies` is required ([#374](https://github.com/janosh/matbench-discovery/pull/374))
+- Data cache: the repo-local `data/` dir and `DATA_DIR` → `~/.cache/matbench-discovery`. To move an existing clone's files: `mv data/{mp,wbm,md,md-checkpoints,phonons} ~/.cache/matbench-discovery/` ([#412](https://github.com/janosh/matbench-discovery/pull/412)). The env var `MATBENCH_DISCOVERY_CACHE_DIR` → `MBD_CACHE_DIR` ([#201](https://github.com/janosh/matbench-discovery/pull/201)); `str(DataFiles.x)` returns the member name, so use `DataFiles.x.path` ([#204](https://github.com/janosh/matbench-discovery/pull/204))
+- `DataFiles`: `mp_trj` → `mp_trj_original`; `wbm_cses_plus_init_structs`, `alignn_checkpoint` and `mp_patched_phase_diagram` → removed ([#203](https://github.com/janosh/matbench-discovery/pull/203), [#231](https://github.com/janosh/matbench-discovery/pull/231), [#238](https://github.com/janosh/matbench-discovery/pull/238), [#383](https://github.com/janosh/matbench-discovery/pull/383), [#418](https://github.com/janosh/matbench-discovery/pull/418))
+- Install extras `running-models`, `3d-structures`, `make-wbm-umap` and `fetch-wbm-data` → removed. phonopy, phono3py, seekpath and `moyopy==0.22.0` are now core dependencies ([#325](https://github.com/janosh/matbench-discovery/pull/325), [#359](https://github.com/janosh/matbench-discovery/pull/359), [#418](https://github.com/janosh/matbench-discovery/pull/418))
+- Per-model `models/<arch>/test_<model>.py` scripts → `uv run scripts/run_discovery.py --model <model_key>` and `scripts/run_kappa.py`; the runner flags `--pred-file`, `--geo-opt-file`, `--dataset` and `--dry-run-size` → removed ([#194](https://github.com/janosh/matbench-discovery/pull/194), [#375](https://github.com/janosh/matbench-discovery/pull/375), [#376](https://github.com/janosh/matbench-discovery/pull/376), [#423](https://github.com/janosh/matbench-discovery/pull/423))
+- Model YAML schema ([#378](https://github.com/janosh/matbench-discovery/pull/378), [#409](https://github.com/janosh/matbench-discovery/pull/409)):
+  - `date_added`/`date_published` → `dates: {benchmark_added, paper_published}`
+  - `requirements` → `environment: {dependencies, python_version}`
+  - `training_set` → `training_sets: [<datasets.yml key>]`
+  - `model_type` → `architecture_types`
+  - `status` → `lifecycle` (new submissions start as `pending`)
+  - pred-file strings → FileRef `{name, url, size, md5}`
+  - `pred_col` → removed (prediction CSVs need an `e_form_per_atom` column)
+  - flat `hyperparams` → nested `evaluation`/`architecture`/`training`
+  - `trained_for_benchmark` → removed
+- New required model YAML fields:
+  - kebab-case `model_key` ([#332](https://github.com/janosh/matbench-discovery/pull/332))
+  - `license` and `checkpoint_url` ([#242](https://github.com/janosh/matbench-discovery/pull/242))
+  - a first-author `email` ([#423](https://github.com/janosh/matbench-discovery/pull/423))
+  - `targets` → `EF_G`/`EF_D`/`EFS_G`/`EFS_D`/`EFS_GM`/`EFS_DM`, i.e. gradient-based vs direct forces ([#149](https://github.com/janosh/matbench-discovery/pull/149), [#154](https://github.com/janosh/matbench-discovery/pull/154))
+- κ protocol: the default `displacement_distance` changes from 0.01 Å to 0.03 Å to match PhononDB-PBE, and model YAMLs must set it explicitly. `save_forces` defaults to `True`. Force sets move from `{stem}-forces.json.gz` to HDF5 `{stem}-forces.h5`, loaded with `phonons.force_sets.load_phono3py` ([#412](https://github.com/janosh/matbench-discovery/pull/412), [#418](https://github.com/janosh/matbench-discovery/pull/418))
+- `data/training-sets.yml` → `matbench_discovery/datasets.yml` (shipped in the wheel, read with `data.load_datasets()`) ([#241](https://github.com/janosh/matbench-discovery/pull/241), [#412](https://github.com/janosh/matbench-discovery/pull/412))
+
+### 🚀 New Features
+
+- **Thermal conductivity task**: κ_SRME on 103 PhononDB materials ([#150](https://github.com/janosh/matbench-discovery/pull/150), [#196](https://github.com/janosh/matbench-discovery/pull/196), [#199](https://github.com/janosh/matbench-discovery/pull/199)), plus signed κ bias, failure rate, imaginary-mode rate and phonon-spectrum W₁ diagnostics ([#380](https://github.com/janosh/matbench-discovery/pull/380))
+- **Geometry optimization task**: RMSD and symmetry retention of ML-relaxed WBM structures vs DFT ([#152](https://github.com/janosh/matbench-discovery/pull/152), [#157](https://github.com/janosh/matbench-discovery/pull/157), [#167](https://github.com/janosh/matbench-discovery/pull/167)), with symmetry from `moyopy` instead of `spglib` ([#173](https://github.com/janosh/matbench-discovery/pull/173)), per-model analysis files ([#197](https://github.com/janosh/matbench-discovery/pull/197)), JSON Lines relaxed structures for partial loading ([#231](https://github.com/janosh/matbench-discovery/pull/231)) and leaderboard column groups and units ([#317](https://github.com/janosh/matbench-discovery/pull/317))
+- **Diatomics task**: energy and force metrics for diatomic curves ([#207](https://github.com/janosh/matbench-discovery/pull/207)), a task page with interactive curves ([#211](https://github.com/janosh/matbench-discovery/pull/211)), a resumable runner with PBE-referenced metrics ([#352](https://github.com/janosh/matbench-discovery/pull/352)), exclusion markers ([#361](https://github.com/janosh/matbench-discovery/pull/361)) and a TMI page for DFT magnetic moments ([#372](https://github.com/janosh/matbench-discovery/pull/372))
+- **Finite-temperature MD task**: 20 ps NVT trajectories scored against ab-initio MD on RDF, ADF, vDOS and pressure errors, with `scripts/run_md.py` ([#344](https://github.com/janosh/matbench-discovery/pull/344)), label-free DynaMat v1.0 references ([#363](https://github.com/janosh/matbench-discovery/pull/363)) and an arXiv link ([#370](https://github.com/janosh/matbench-discovery/pull/370))
+- **Combined scores**: CPS (F1, κ_SRME and RMSD, with weights set by dragging a radar chart) is the default leaderboard sort ([#223](https://github.com/janosh/matbench-discovery/pull/223), [#247](https://github.com/janosh/matbench-discovery/pull/247)); CMDS for MD ([#344](https://github.com/janosh/matbench-discovery/pull/344), [#363](https://github.com/janosh/matbench-discovery/pull/363)) and a runtime-aware CDS for diatomics ([#369](https://github.com/janosh/matbench-discovery/pull/369))
+- **Task pages**: discovery and phonon pages with metrics-over-time plots ([#200](https://github.com/janosh/matbench-discovery/pull/200), [#205](https://github.com/janosh/matbench-discovery/pull/205)), task-specific cohorts, metrics and sorts ([#373](https://github.com/janosh/matbench-discovery/pull/373)), runtime-vs-score Pareto plots ([#370](https://github.com/janosh/matbench-discovery/pull/370)) and runtime and memory provenance ([#369](https://github.com/janosh/matbench-discovery/pull/369))
+- **Model comparison**: side-by-side dialog with rank badges and a cost-vs-accuracy plot, opened from table rows, a selection tray or model pages and shareable via `compare=` URLs ([#392](https://github.com/janosh/matbench-discovery/pull/392))
+- **Leaderboard table**: a dynamic Svelte table replaces the pandas-generated HTML ([#156](https://github.com/janosh/matbench-discovery/pull/156)), with column tooltips ([#143](https://github.com/janosh/matbench-discovery/pull/143)), direct vs conservative force markers ([#149](https://github.com/janosh/matbench-discovery/pull/149)), non-compliant models shown by default ([#233](https://github.com/janosh/matbench-discovery/pull/233)), drag-to-reorder columns ([#289](https://github.com/janosh/matbench-discovery/pull/289)), geo-opt protocol columns ([#290](https://github.com/janosh/matbench-discovery/pull/290)) and a hull construction note ([#296](https://github.com/janosh/matbench-discovery/pull/296)); the landing table shows its top 25 rows behind an animated expand toggle ([#423](https://github.com/janosh/matbench-discovery/pull/423))
+- **Shareable URL state**: table sort and filters ([#300](https://github.com/janosh/matbench-discovery/pull/300)), task-page controls ([#354](https://github.com/janosh/matbench-discovery/pull/354), [#373](https://github.com/janosh/matbench-discovery/pull/373)) and saved filter presets ([#372](https://github.com/janosh/matbench-discovery/pull/372))
+- **Table exports**: client-side SVG and PNG ([#229](https://github.com/janosh/matbench-discovery/pull/229)), CSV and Excel ([#262](https://github.com/janosh/matbench-discovery/pull/262))
+- **Interactive parity plots**: about 120 static SVGs replaced by energy and κ parity plots with click-to-inspect structures and phonon DOS ([#329](https://github.com/janosh/matbench-discovery/pull/329), [#330](https://github.com/janosh/matbench-discovery/pull/330), [#340](https://github.com/janosh/matbench-discovery/pull/340))
+- **Client-rendered figures**: Plotly figures replaced by JSON payloads rendered with MatterViz ([#333](https://github.com/janosh/matbench-discovery/pull/333)), stored as JSONL so model submissions merge cleanly ([#346](https://github.com/janosh/matbench-discovery/pull/346))
+- **Landing-page plots**: metrics over time ([#239](https://github.com/janosh/matbench-discovery/pull/239)), metrics vs model size ([#241](https://github.com/janosh/matbench-discovery/pull/241)), a dynamic scatter with selectable axes ([#249](https://github.com/janosh/matbench-discovery/pull/249)) and GitHub activity of MLIP repos ([#290](https://github.com/janosh/matbench-discovery/pull/290), [#316](https://github.com/janosh/matbench-discovery/pull/316))
+- **Site theme, feed and search**: light mode and theme toggle ([#278](https://github.com/janosh/matbench-discovery/pull/278)), RSS feed ([#246](https://github.com/janosh/matbench-discovery/pull/246)), Pagefind full-text search ([#422](https://github.com/janosh/matbench-discovery/pull/422))
+- **Model metadata**: checkpoint URLs and training cost ([#238](https://github.com/janosh/matbench-discovery/pull/238)), code and checkpoint licenses ([#242](https://github.com/janosh/matbench-discovery/pull/242)), cell filter in hyperparameters ([#219](https://github.com/janosh/matbench-discovery/pull/219)), training-set download URLs and openness checks ([#195](https://github.com/janosh/matbench-discovery/pull/195))
+- **Figshare archive**: relaxed structures and predictions for every model on Figshare, linked from the table ([#190](https://github.com/janosh/matbench-discovery/pull/190), [#197](https://github.com/janosh/matbench-discovery/pull/197), [#228](https://github.com/janosh/matbench-discovery/pull/228), [#201](https://github.com/janosh/matbench-discovery/pull/201)), all in the project's own articles ([#422](https://github.com/janosh/matbench-discovery/pull/422))
+- **Prototype labeling**: `moyopy`-based AFLOW-style protostructure labels replace `aviary`'s ([#198](https://github.com/janosh/matbench-discovery/pull/198), [#326](https://github.com/janosh/matbench-discovery/pull/326))
+- **Datasets**: WBM in the dataset catalog ([#277](https://github.com/janosh/matbench-discovery/pull/277)); 46 datasets in a searchable `/data/sets` explorer ([#396](https://github.com/janosh/matbench-discovery/pull/396))
+- **Checksum verification**: downloads are hashed while streaming, and files whose MD5 mismatches are discarded ([#359](https://github.com/janosh/matbench-discovery/pull/359))
+- **Shared task runners**: one resumable runner per task replaces the per-model scripts: discovery ([#375](https://github.com/janosh/matbench-discovery/pull/375)), κ ([#376](https://github.com/janosh/matbench-discovery/pull/376)), diatomics ([#352](https://github.com/janosh/matbench-discovery/pull/352)) and MD ([#344](https://github.com/janosh/matbench-discovery/pull/344)), with shared flags ([#388](https://github.com/janosh/matbench-discovery/pull/388))
+- **Model ingestion**: the `scripts/ingest_model.py` pipeline ([#311](https://github.com/janosh/matbench-discovery/pull/311), [#335](https://github.com/janosh/matbench-discovery/pull/335)), single-model payload merges ([#345](https://github.com/janosh/matbench-discovery/pull/345)), and a `Model` enum built from YAMLs with `lifecycle: pending` for new submissions ([#328](https://github.com/janosh/matbench-discovery/pull/328), [#409](https://github.com/janosh/matbench-discovery/pull/409))
+- **Python package and tooling**: `cli.py` ([#203](https://github.com/janosh/matbench-discovery/pull/203)), `calc_energy_from_e_refs` ([#151](https://github.com/janosh/matbench-discovery/pull/151)), `slurm_submit(submit_as_temp_file=True)` ([#140](https://github.com/janosh/matbench-discovery/pull/140)) and an API docs page covering 40 modules ([#388](https://github.com/janosh/matbench-discovery/pull/388))
+
+### 🐛 Bug Fixes
+
+- **Geo-opt RMSD**: `StructureMatcher(stol=1.0, scale=False)`, and unmatched structures count as RMSD 1.0 instead of being dropped ([#231](https://github.com/janosh/matbench-discovery/pull/231)); recomputed for all models (e.g. 0.0227 → 0.1067) ([#245](https://github.com/janosh/matbench-discovery/pull/245))
+- **CPS RMSD baseline**: was 0.3 Å instead of 0.03 Å ([#225](https://github.com/janosh/matbench-discovery/pull/225)); now uses the displayed `symprec=1e-2` ([#334](https://github.com/janosh/matbench-discovery/pull/334))
+- **Symmetry analysis**: Niggli edge cases crashed `moyopy` ([#183](https://github.com/janosh/matbench-discovery/pull/183)); symmetry fractions now count only valid results ([#235](https://github.com/janosh/matbench-discovery/pull/235)); Sankey diagrams no longer mix `symprec` values ([#253](https://github.com/janosh/matbench-discovery/pull/253))
+- **Training scripts**: `target_col` was `form_energy` instead of `formation_energy_per_atom` ([#265](https://github.com/janosh/matbench-discovery/pull/265)); `compile_wbm_test_set.py` crashed with `UndefinedVariableError` ([#181](https://github.com/janosh/matbench-discovery/pull/181))
+- **κ loading**: a missing `conductivity_skipped` read as NaN, discarded every material and gave κ_SRME 2.0 instead of 0.766; no published model was affected ([#401](https://github.com/janosh/matbench-discovery/pull/401))
+- **M3GNet**: κ, diatomics and MD rerun with the original TensorFlow model, because matgl's DGL port had wrong three-body bond indices; 425 discovery relaxations rerun ([#422](https://github.com/janosh/matbench-discovery/pull/422))
+- **Cached downloads**: interrupted downloads no longer corrupt the cache, thanks to atomic moves ([#327](https://github.com/janosh/matbench-discovery/pull/327)); Figshare retries 5xx errors and dropped connections ([#401](https://github.com/janosh/matbench-discovery/pull/401))
+- **Data file checksums**: 3 stale and 2 empty MD5s in `data-files.yml` ([#359](https://github.com/janosh/matbench-discovery/pull/359)); an unpublished Figshare article returned "Insufficient permissions" ([#237](https://github.com/janosh/matbench-discovery/pull/237))
+- **Discovery plots**: cumulative curves now include their final point ([#153](https://github.com/janosh/matbench-discovery/pull/153)); rolling-accuracy binning, PR-curve positive class and rolling-MAE counts fixed ([#334](https://github.com/janosh/matbench-discovery/pull/334)); wrong EquFlash parity metrics from a `pymatviz` 0.17.1 bug ([#295](https://github.com/janosh/matbench-discovery/pull/295))
+- **Diatomics metrics**: `calc_conservation_deviation` returned `mean(|dE/dr|)` for any input ([#334](https://github.com/janosh/matbench-discovery/pull/334)); PBE metrics are now gated on reference quality ([#361](https://github.com/janosh/matbench-discovery/pull/361)); corrected reference data ([#369](https://github.com/janosh/matbench-discovery/pull/369))
+- **Site**: sorting by model name ([#244](https://github.com/janosh/matbench-discovery/pull/244)); model notes converted to HTML twice ([#159](https://github.com/janosh/matbench-discovery/pull/159)); `0`/`false` shown as `n/a` ([#319](https://github.com/janosh/matbench-discovery/pull/319)); RSS filter, model-page and column-order crashes ([#334](https://github.com/janosh/matbench-discovery/pull/334)); `/data/wbm` crash on `null` histogram bins ([#415](https://github.com/janosh/matbench-discovery/pull/415))
+- **Table exports**: "Table element not found" ([#262](https://github.com/janosh/matbench-discovery/pull/262)); wrong cells dropped with several filters ([#319](https://github.com/janosh/matbench-discovery/pull/319))
+- **Evaluation scripts**: `geo_opt.py` crashed in Kaleido ([#345](https://github.com/janosh/matbench-discovery/pull/345)); `discovery.py` swallowed errors and always exited 0 ([#388](https://github.com/janosh/matbench-discovery/pull/388)); the open-data check never fired ([#415](https://github.com/janosh/matbench-discovery/pull/415))
+
+### 🧪 New Models
+
+51 new models (renames of existing ones excluded; 13 more were added and later superseded):
+
+- AlchemBERT; ALIGNN-FF MPtrj; Allegro-MP-L and Allegro-OAM-L; AlphaNet-v1-OAM; BAM-MP-DeNS; BAM-V2-Athena-OAM
+- DPA-4.0.1-Pro-MPtrj, DPA-4.1-Air-OAM, DPA-4.1C-Air-OAM, DPA-4.1-Max-OAM and DPA-4.1-Max-OAM-PFT
+- EMA-GNN; Eqnorm MPtrj; EquFlash and EquFlashV2; EquiformerV3+DeNS-MP and -OAM; eqV2 M and eqV2 S DeNS; eSEN-30M-MP and -OAM; ESNet
+- GRACE-1L-OAM, GRACE-2L-MPtrj, GRACE-2L-OAM, GRACE-2L-OAM-L and GRACE-3L-OAM-L; HIENet; ILMlip-S/XL/XXL-OAM-mpa
+- MACE-MPA-0, MACE-SOYO-MPtrj and MACE-SOYO-OAM; MatRIS-10M-MP and -OAM; Mena-LAM-6; Möbius OAM
+- Nequip-MP-L, Nequip-OAM-L and Nequip-OAM-XL; Nequix MP and Nequix MP PFT; ORB v3; PET-OAM-XL; Prophet-OAME-MBD
+- SevenNet-l3i5 and SevenNet-Omni-i12; TACE-OAM-L; TECE-OAM-RRA-1.0
+- Renamed: MACE → MACE-MP-0, SevenNet → SevenNet-0, ORB → ORB v2, ORB MPtrj → ORB v2 MPtrj, MatterSim → MatterSim v1 5M, GNoME → NequIP-GNoME
+
+## [v1.3.1](https://github.com/janosh/matbench-discovery/compare/v1.3.0...v1.3.1)
 
 > 11 September 2024
 
@@ -13,7 +111,7 @@ All notable changes to this project will be documented in this file. Dates are d
 - fix errors in eda_wbm.py [`c1f34da`](https://github.com/janosh/matbench-discovery/commit/c1f34dac228ef7f0da7598e99fe9be6db36198f5)
 - fix /data page MP/WBM element count ptable heatmaps [`1ebad52`](https://github.com/janosh/matbench-discovery/commit/1ebad52cff8e80febf7beadb1fe210b7741802b5)
 
-#### [v1.3.0](https://github.com/janosh/matbench-discovery/compare/v1.2.0...v1.3.0)
+## [v1.3.0](https://github.com/janosh/matbench-discovery/compare/v1.2.0...v1.3.0)
 
 > 6 September 2024
 
@@ -41,7 +139,7 @@ All notable changes to this project will be documented in this file. Dates are d
 - fix typos, bump min pymatviz==0.10.1, bump ruff and fix errors [`442abf9`](https://github.com/janosh/matbench-discovery/commit/442abf91b05b318c9fd2b46e6a837e3cace7f87d)
 - fix ModelCard not handling multiple training sets correctly [`a2e4c94`](https://github.com/janosh/matbench-discovery/commit/a2e4c946e0715f91c2328b794c829b0934b08eb8)
 
-#### [v1.2.0](https://github.com/janosh/matbench-discovery/compare/v1.1.2...v1.2.0)
+## [v1.2.0](https://github.com/janosh/matbench-discovery/compare/v1.1.2...v1.2.0)
 
 > 15 July 2024
 
@@ -57,7 +155,7 @@ All notable changes to this project will be documented in this file. Dates are d
 - make slurm_submit() time and account optional [`604cb04`](https://github.com/janosh/matbench-discovery/commit/604cb049d96548631e3493d357ecff93bdad79a3)
 - fix dead links [`02b2657`](https://github.com/janosh/matbench-discovery/commit/02b2657cbb9feb810e8fce621c0eb5597816dd34)
 
-#### [v1.1.2](https://github.com/janosh/matbench-discovery/compare/v1.1.1...v1.1.2)
+## [v1.1.2](https://github.com/janosh/matbench-discovery/compare/v1.1.1...v1.1.2)
 
 > 30 May 2024
 
@@ -86,13 +184,13 @@ All notable changes to this project will be documented in this file. Dates are d
 - fix metrics-table horizontal scrolling [`a5a7bda`](https://github.com/janosh/matbench-discovery/commit/a5a7bdaefc781a14453aa604689e5131425ee67a)
 - fix copy-paste error of trained_by section in gnome.yml [`0ade5d6`](https://github.com/janosh/matbench-discovery/commit/0ade5d65a3544502649b00f756c984125463fe38)
 
-#### [v1.1.1](https://github.com/janosh/matbench-discovery/compare/v1.1.0...v1.1.1)
+## [v1.1.1](https://github.com/janosh/matbench-discovery/compare/v1.1.0...v1.1.1)
 
 > 28 January 2024
 
 - Fix failing `pkg_is_editable` check in PyPI release [`#78`](https://github.com/janosh/matbench-discovery/pull/78)
 
-#### [v1.1.0](https://github.com/janosh/matbench-discovery/compare/v1.0.0...v1.1.0)
+## [v1.1.0](https://github.com/janosh/matbench-discovery/compare/v1.0.0...v1.1.0)
 
 > 25 January 2024
 
@@ -138,7 +236,7 @@ All notable changes to this project will be documented in this file. Dates are d
 - mv site/src/routes/(about-the-data-&gt;data) [`6f06b4c`](https://github.com/janosh/matbench-discovery/commit/6f06b4c43e6741ce0666600ef8fd639d3c6be615)
 - document both MACE checkpoints tested and update the checkpoint on figshare to the one used for MBD v1 submission [`5d28a57`](https://github.com/janosh/matbench-discovery/commit/5d28a576a5b07d18522b7172ec158c6f7be06c11)
 
-### [v1.0.0](https://github.com/janosh/matbench-discovery/compare/v0.1.5...v1.0.0)
+## [v1.0.0](https://github.com/janosh/matbench-discovery/compare/v0.1.5...v1.0.0)
 
 > 13 September 2023
 
@@ -163,7 +261,7 @@ All notable changes to this project will be documented in this file. Dates are d
 - fix bad column name in join_mace_results.py [`d7f300b`](https://github.com/janosh/matbench-discovery/commit/d7f300b8b73b9c9d7e6e2ff05945139d40420dd9)
 - add scripts/model_figs/update_all_model_figs.py [`6696d22`](https://github.com/janosh/matbench-discovery/commit/6696d22d179ad0c85b7babaebf299335501dcb3d)
 
-#### [v0.1.5](https://github.com/janosh/matbench-discovery/compare/v0.1.4...v0.1.5)
+## [v0.1.5](https://github.com/janosh/matbench-discovery/compare/v0.1.4...v0.1.5)
 
 > 7 July 2023
 
@@ -241,7 +339,7 @@ All notable changes to this project will be documented in this file. Dates are d
 - start preprint [`fd8355d`](https://github.com/janosh/matbench-discovery/commit/fd8355dca9fe87ef9196980c06907ef377fdcd97)
 - rename pages /about-test-test-set to /about-the-data and /how-to-contribute to /contribute [`e41ca32`](https://github.com/janosh/matbench-discovery/commit/e41ca32e768ea06f404b216353521f89e6bee2e2)
 
-#### v0.1.4
+## v0.1.4
 
 > 19 June 2023
 
@@ -319,7 +417,7 @@ All notable changes to this project will be documented in this file. Dates are d
 - add kwarg show_dft_acc=False to rolling_mae_vs_hull_dist() [`9aebb08`](https://github.com/janosh/matbench-discovery/commit/9aebb08207ffade01a26723bee7163b909838533)
 - split model pred loading from CSV into new module matbench_discovery/preds.py [`0e9e5dc`](https://github.com/janosh/matbench-discovery/commit/0e9e5dc6af1e156ad2f0b8a639f58af385eab82a)
 - add structure perturbation to train_cgcnn.py [`6dd4398`](https://github.com/janosh/matbench-discovery/commit/6dd43982ac3ca8ae720ccd9d89fc19414f7a793e)
-- move mb_discovery/{energy/__init__.py -> energy.py} and add tests/test_energy.py [`aec9933`](https://github.com/janosh/matbench-discovery/commit/aec99338305a54ee121acedd529eee5b971ca6a7)
+- move `mb_discovery/{energy/__init__.py -> energy.py}` and add `tests/test_energy.py` [`aec9933`](https://github.com/janosh/matbench-discovery/commit/aec99338305a54ee121acedd529eee5b971ca6a7)
 - make model switching easy in hist_classified_stable_as_func_of_hull_dist_batches.py [`c487910`](https://github.com/janosh/matbench-discovery/commit/c487910787939f887ca24503305bade8b9c1201c)
 - convert old data and plot file paths from rhys to new repo [`e61c8c7`](https://github.com/janosh/matbench-discovery/commit/e61c8c73682b7217b706b9d22a430a9897154a47)
 - add write_html() and write test for it [`7a642d7`](https://github.com/janosh/matbench-discovery/commit/7a642d7fb818a6139c5495a87d759dcaf84c3128)
@@ -381,7 +479,7 @@ All notable changes to this project will be documented in this file. Dates are d
 - change plotly template to plotly_dark [`856c173`](https://github.com/janosh/matbench-discovery/commit/856c1736fc5ac754c7aeac448af3234e3cbd28e7)
 - add GH actions that run pytest and markdown-link-check in CI [`92451da`](https://github.com/janosh/matbench-discovery/commit/92451da7ed00628d3d88616ab0405ec5d211f80a)
 - rename e_above_mp_hull->e_above_hull_mp [`f25d91f`](https://github.com/janosh/matbench-discovery/commit/f25d91fd981f303b771dd8e1cee7d094f59b76af)
-- centralize plot defaults into mb_discovery/plot_scripts/__init__.py [`f1cc667`](https://github.com/janosh/matbench-discovery/commit/f1cc6674c0847d7e37e1644527c6ee4c7fcda8d3)
+- centralize plot defaults into `mb_discovery/plot_scripts/__init__.py` [`f1cc667`](https://github.com/janosh/matbench-discovery/commit/f1cc6674c0847d7e37e1644527c6ee4c7fcda8d3)
 - auto-regenerate API docs on production builds [`9a59191`](https://github.com/janosh/matbench-discovery/commit/9a5919149d64a4f301a5c950bf613ef2edc4c1a0)
 - add df metadata to slurm_array_{m3gnet,bowsr}_wbm.py run_params [`f127a9e`](https://github.com/janosh/matbench-discovery/commit/f127a9ea60b971c54b61b0a50aca1959d5b0c917)
 - set isort known_third_party = wandb [`da42037`](https://github.com/janosh/matbench-discovery/commit/da420373247db9beb5c0e3b96be61bdbd360a3db)
@@ -400,7 +498,7 @@ All notable changes to this project will be documented in this file. Dates are d
 - fix predict_from_wandb_checkpoints() didn't return ensemble_metrics due to missing target_col [`5804d13`](https://github.com/janosh/matbench-discovery/commit/5804d13b4b6dd2e4f8cc0a38aee691f9cdca3e43)
 - mkdir data/mp and move some PPD pickles and MP CSEs in there [`8a8aac6`](https://github.com/janosh/matbench-discovery/commit/8a8aac65886dfcc2fce89a3b08a35364b89516c9)
 - fix bad import in train_cgcnn [`1859e85`](https://github.com/janosh/matbench-discovery/commit/1859e858be8bb6aa2da92a0d906efec161c22669)
-- matbench_discovery/__init__.py define CHECKPOINT_DIR = f"{ROOT}/wandb/checkpoints" [`4f1e5b6`](https://github.com/janosh/matbench-discovery/commit/4f1e5b6a8ead955af00730213f8271997100b5be)
+- `matbench_discovery/__init__.py` define CHECKPOINT_DIR = f"{ROOT}/wandb/checkpoints" [`4f1e5b6`](https://github.com/janosh/matbench-discovery/commit/4f1e5b6a8ead955af00730213f8271997100b5be)
 - add ml_stability/m3gnet/plots/2022-08-02-m3gnet-wbm-hull-dist-hist.pdf [`1c3cc92`](https://github.com/janosh/matbench-discovery/commit/1c3cc92bf1f7c36c157bb1e1d9d71a0ef2cf2c63)
 - slurm_submit_python() print sbatch command at submit time and in slurm job [`7b0918a`](https://github.com/janosh/matbench-discovery/commit/7b0918acd76b19cbeafac61ddadb64430399f0a2)
 - remove wandb.login() calls, seems enough to do it once when initially running on new machine [`bac8551`](https://github.com/janosh/matbench-discovery/commit/bac85510f815d1a698e3f253ede9ec9660b95c7e)

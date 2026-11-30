@@ -1,12 +1,12 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
   import ModelSelect from '#lib/ModelSelect.svelte'
-  import { ACTIVE_MODELS } from '#lib/models.svelte.js'
+  import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
   import { max } from 'd3-array'
   import { ColorBar } from 'matterviz/plot'
   import { PeriodicTable, TableInset } from 'matterviz/periodic-table'
-  import { per_element_each_errors as each_errors } from '#lib/per-element-errors.js'
-  import { bind_url_params } from '#lib/url-state.svelte.js'
+  import { per_element_each_errors as each_errors } from '#lib/per-element-errors.ts'
+  import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { bool_from_param, bool_url_entry } from 'svelte-widgets/browser'
 
   const model_options = ACTIVE_MODELS.filter(
@@ -177,16 +177,16 @@
     flex-direction: column;
     margin: 1em;
     gap: 10pt;
-  }
-  form label {
-    display: flex;
-    place-content: center;
-    gap: 1ex;
-  }
-  form label + small {
-    max-width: 60em;
-    margin: 0 auto;
-    text-align: center;
+    label {
+      display: flex;
+      place-content: center;
+      gap: 1ex;
+    }
+    label + small {
+      max-width: 60em;
+      margin: 0 auto;
+      text-align: center;
+    }
   }
   .split-legend {
     display: flex;
@@ -194,17 +194,16 @@
     place-content: center;
     gap: 1em;
     margin: 1ex auto;
-  }
-  .split-legend small {
-    color: var(--text-secondary);
+    small {
+      color: var(--text-secondary);
+    }
   }
   .model-errors {
     display: block;
     text-align: center;
     min-height: 18pt;
-  }
-  .model-errors span,
-  .model-errors small {
-    font-weight: lighter;
+    :is(span, small) {
+      font-weight: lighter;
+    }
   }
 </style>

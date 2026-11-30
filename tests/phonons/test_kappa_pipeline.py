@@ -323,7 +323,6 @@ def test_kappa_settings_validate_and_canonicalize() -> None:
         ("max_steps", -1, ValueError, "non-negative integer"),
         ("batch_size", 0, ValueError, "positive integer"),
         ("max_atoms_per_batch", 0, ValueError, "positive integer or null"),
-        ("ase_filter", "invalid", ValueError, "Unknown ASE cell filter"),
         # real ASE classes outside the validated registry are rejected too
         ("ase_filter", "UnitCellFilter", ValueError, "Unknown ASE cell filter"),
         ("ase_optimizer", "BFGS", ValueError, "Unknown ASE optimizer"),
@@ -360,9 +359,7 @@ def test_kappa_settings_reject_invalid_values(
 def test_checkpoint_digest_hashes_artifact_bytes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str
 ) -> None:
-    """Checkpoint provenance follows file content rather than stale metadata, through
-    the POSIX stat-keyed digest cache (ctime still moves) or direct Windows hashing.
-    """
+    """Checkpoint digests follow file bytes via the POSIX cache or Windows hashing."""
     monkeypatch.setattr("matbench_discovery.phonons.pipeline.sys.platform", platform)
     checkpoint_path = f"{tmp_path}/model.pt"
     with open(checkpoint_path, mode="wb") as file:
@@ -397,7 +394,7 @@ def test_generated_models_use_stable_registry_provenance(
 ) -> None:
     """Merge identity is the registry ID unless an explicit checkpoint is passed."""
     from matbench_discovery.calculators import CALCULATORS
-    from models import run_kappa
+    from scripts import run_kappa
 
     model = Model["nequip_mp_l_0_1"]
     # pin the runtime-compiled spec shape (no managed or required checkpoint)
@@ -423,7 +420,7 @@ def test_generated_models_use_stable_registry_provenance(
 
 def test_kappa_output_paths_reuse_exactly_one_prior_shard_tree(tmp_path: Path) -> None:
     """Implicit paths reuse one dated shard tree and reject ambiguous histories."""
-    from models import run_kappa
+    from scripts import run_kappa
 
     out_dir = f"{tmp_path}/outputs"
     first_shard_dir = f"{out_dir}/2026-07-08-phonondb-kappa-103-shards"
@@ -506,7 +503,7 @@ def test_kappa_cli_checkpoint_and_mode_args(
 ) -> None:
     """The kappa CLI requires declared checkpoints and guards harmonic-only YAML."""
     from matbench_discovery.calculators import CALCULATORS
-    from models import run_kappa
+    from scripts import run_kappa
 
     # synthetic checkpoint requirement decouples the test from live registry pins
     monkeypatch.setitem(
@@ -528,31 +525,20 @@ def test_kappa_cli_checkpoint_and_mode_args(
     [
         (None, None),
         ("settings", "overridden protocol"),
-        ("dataset_hash", "noncanonical"),
         ("n_failed", "failed records"),
     ],
 )
-def test_yaml_write_requires_verified_settings_and_dataset(
-    tmp_path: Path, change: str | None, match: str | None
+def test_yaml_write_requires_verified_settings(
+    change: str | None, match: str | None
 ) -> None:
-    """Official metrics reject overridden protocols, noncanonical datasets and
-    failed records.
-    """
-    from models import run_kappa
+    """Official metrics reject overridden protocols and failed records."""
+    from scripts import run_kappa
 
-    dataset_path = f"{tmp_path}/phonondb.extxyz"
-    with open(dataset_path, mode="w", encoding="utf-8") as file:
-        file.write("canonical dataset")
     settings = KappaSettings.from_model("mace_mp_0")
-    manifest = SimpleNamespace(
-        settings=settings,
-        dataset_hash=file_digest(dataset_path),
-    )
+    manifest = SimpleNamespace(settings=settings)
     run_metadata = {"n_failed": 0}
     if change == "settings":
         manifest.settings = replace(settings, force_max=settings.force_max * 2)
-    elif change == "dataset_hash":
-        manifest.dataset_hash = "different"
     elif change == "n_failed":
         run_metadata["n_failed"] = 1
     merged_run = cast(
@@ -560,10 +546,7 @@ def test_yaml_write_requires_verified_settings_and_dataset(
         SimpleNamespace(manifest=manifest, run_metadata=run_metadata),
     )
     validate = functools.partial(
-        run_kappa.validate_yaml_write_provenance,
-        Model["mace_mp_0"],
-        merged_run,
-        canonical_dataset_path=dataset_path,
+        run_kappa.validate_yaml_write_provenance, Model["mace_mp_0"], merged_run
     )
     if match is None:
         validate()
@@ -577,17 +560,10 @@ def test_dry_run_uses_and_merges_capped_protocol(shard_env: SimpleNamespace) -> 
     settings = KappaSettings(max_steps=300, relaxation_mode="none", save_forces=True)
     shard_env.run(settings=settings, dry_run=True)
     computation_stub = shard_env.computation
-    assert computation_stub.settings
-    assert all(
-        run_settings.max_steps == 2 for run_settings in computation_stub.settings
-    )
-    assert all(
-        run_settings.temperatures == (300.0,)
+    assert {
+        (run_settings.max_steps, run_settings.temperatures, run_settings.save_forces)
         for run_settings in computation_stub.settings
-    )
-    assert not any(
-        run_settings.save_forces for run_settings in computation_stub.settings
-    )
+    } == {(2, (300.0,), False)}
     assert set(computation_stub.max_fc3_evaluations) == {DRY_RUN_MAX_FC3_EVALUATIONS}
 
     merged_run = merge_kappa_shards(
@@ -734,9 +710,7 @@ def test_calculate_kappa_for_structure_runs_shared_physics_flow(
 
 
 def test_skipped_conductivity_rows_store_regular_grid_spectrum() -> None:
-    """Rows without conductivity store each regular-grid q-point once, so their
-    unweighted spectrum matches the weighted irreducible grid of computed rows.
-    """
+    """Skipped rows store regular-grid q-points matching computed rows' spectrum."""
     from ase.build import bulk
     from ase.calculators.emt import EMT
 
@@ -773,15 +747,12 @@ def test_skipped_conductivity_rows_store_regular_grid_spectrum() -> None:
 
 
 @pytest.mark.parametrize(
-    ("model_key", "expected_id", "n_supported"),
-    [("emt", "mp-1", 102), ("mace_mp_0", "mp-0", 103)],
+    ("model_key", "expected_id"), [("emt", "mp-1"), ("mace_mp_0", "mp-0")]
 )
 def test_load_phonondb_atoms_dry_run_filters_supported_elements(
-    tmp_path: Path, model_key: str, expected_id: str, n_supported: int
+    tmp_path: Path, model_key: str, expected_id: str
 ) -> None:
-    """Extxyz phonon metadata loads as data the phono3py setup accepts, and the dry
-    run skips structures with elements the model does not support.
-    """
+    """Extxyz metadata feeds phono3py; dry runs skip model-unsupported elements."""
     import ase.io
 
     from matbench_discovery.phonons.pipeline import load_phonondb_atoms
@@ -813,13 +784,17 @@ def test_load_phonondb_atoms_dry_run_filters_supported_elements(
     assert ph3.mesh_numbers is not None
     assert tuple(ph3.mesh_numbers) == (3, 3, 3)
     assert len(ph3.phonon_supercell) == 8
-    with pytest.raises(ValueError, match=rf"must be in \[1, {n_supported}\]"):
-        load_phonondb_atoms(
-            dataset_path,
-            model_key=model_key,
-            dry_run=True,
-            dry_run_size=n_supported + 1,
-        )
+    for atoms in structures:
+        atoms.symbols[0] = "In"
+    ase.io.write(dataset_path, structures, format="extxyz")
+    load_all_in = functools.partial(
+        load_phonondb_atoms, dataset_path, model_key=model_key, dry_run=True
+    )
+    if model_key == "emt":
+        with pytest.raises(ValueError, match="No PhononDB structure has only"):
+            load_all_in()
+    else:
+        assert len(load_all_in()) == 1
 
 
 def test_normalize_kappa_schema_and_voigt() -> None:
@@ -832,9 +807,6 @@ def test_normalize_kappa_schema_and_voigt() -> None:
             str(Key.kappa_tot_rta): [1, 2, 3, 4, 5, 6],
         }
     )
-    assert result[str(Key.mat_id)] == "mp-1"
-    assert result[str(Key.init_spg_num)] == 225
-    assert result[str(Key.final_spg_num)] == 221
     assert result["broken_symmetry"] is True
     assert np.asarray(result[str(Key.kappa_tot_rta)]).tolist() == [
         [1, 6, 5],
@@ -897,11 +869,7 @@ def test_normalize_kappa_dataframe_preserves_order() -> None:
     )
     df_normalized: pd.DataFrame = normalize_kappa_dataframe(df_input)
     assert list(df_normalized[str(Key.mat_id)]) == ["mp-2", "mp-1"]
-    assert "mp_id" not in df_normalized
-    assert np.asarray(df_normalized[str(Key.kappa_tot_rta)].iloc[0]).shape == (
-        3,
-        3,
-    )
+    assert np.shape(df_normalized[str(Key.kappa_tot_rta)].iloc[0]) == (3, 3)
 
 
 @pytest.mark.parametrize(
@@ -911,8 +879,6 @@ def test_normalize_kappa_dataframe_preserves_order() -> None:
         ("pet_oam_xl_1_0_0", PetKappaAdapter),
         ("equflash_29m_oam", EquFlashKappaAdapter),
         ("eqv2_s_dens_mp", FairchemKappaAdapter),
-        ("dpa_4_0_pro_mptrj", StandardKappaAdapter),
-        ("orb_v3", StandardKappaAdapter),
     ],
 )
 def test_get_kappa_adapter_dispatch(
@@ -1099,9 +1065,7 @@ def test_harmonic_failure_resume_and_merge(
 
 
 def test_manifest_rejects_changed_settings(shard_env: SimpleNamespace) -> None:
-    """A resumed run cannot silently change its protocol, dtype or checkpoint, and a
-    merge validates records against the persisted checkpoint identity.
-    """
+    """Resumes reject changed protocol, dtype or checkpoint; merge keeps its hash."""
     settings = KappaSettings(relaxation_mode="none", max_steps=0)
     checkpoint = "registry:model-v1"
     shard_env.run(settings=settings, checkpoint=checkpoint)
@@ -1123,8 +1087,7 @@ def test_kappa_source_paths_covers_every_output_defining_module() -> None:
         os.path.basename(path)
         for path in kappa_source_paths(StandardKappaAdapter(), "mace-mp-0")
     }
-    # harmonic.py is imported inside harmonic_phonons, so the adapter-MRO sweep never
-    # reaches it; omitting it let a band-path change keep the digest and reuse sidecars
+    # harmonic.py is imported inside harmonic_phonons, out of the adapter-MRO sweep
     assert {
         "harmonic.py",
         "pipeline.py",

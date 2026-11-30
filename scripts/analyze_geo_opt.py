@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any, Final
 import pandas as pd
 from pymatgen.core import Structure
 
-from matbench_discovery import ROOT, atomic_output_path, file_digest, today
+from matbench_discovery import artifact_path, atomic_output_path, file_digest, today
 from matbench_discovery.cli import cli_parser, parse_cli_args
 from matbench_discovery.data import (
     artifact_filename,
@@ -120,7 +120,7 @@ def analyze_model_symprec(
         if not geo_opt_name:
             print(f"⚠️ {model.label} has no relaxed structures file")
             return None
-        geo_opt_path = f"{ROOT}/{geo_opt_name}"
+        geo_opt_path = artifact_path(geo_opt_name)
 
         symprec_str = f"symprec={canonical_scientific_notation(symprec)}"
         geo_opt_basename = os.path.basename(geo_opt_path)
@@ -142,7 +142,8 @@ def analyze_model_symprec(
             # `or {}`: a null YAML value (symprec=1e-2: ~) must read as no metrics
             symprec_metrics = geo_opt_metrics.get(symprec_str) or {}
             published_ref = symprec_metrics.get("analysis_file") or {}
-            if f"{ROOT}/{file_ref_name(published_ref)}" == geo_opt_csv_path:
+            published_name = file_ref_name(published_ref)
+            if published_name and artifact_path(published_name) == geo_opt_csv_path:
                 analysis_ref = published_ref
         stale = analysis_is_stale(
             geo_opt_ref.get("md5"),

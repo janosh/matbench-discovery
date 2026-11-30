@@ -1,6 +1,6 @@
 import { goto } from '$app/navigation'
-import { comparison, mark_compared_rows } from '#lib/model-comparison.svelte.js'
-import { HYPERPARAMS, MD_METRICS, METADATA_COLS } from '#lib/labels.js'
+import { comparison, mark_compared_rows } from '#lib/model-comparison.svelte.ts'
+import { HYPERPARAMS, MD_METRICS, METADATA_COLS } from '#lib/labels.ts'
 import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
 import { get_d3_interpolator } from 'matterviz/colors'
 import { type ComponentProps, tick } from 'svelte'
@@ -14,7 +14,7 @@ import {
   navigate,
   query_param,
   reset_comparison,
-} from '../index.js'
+} from '../index.ts'
 
 const viridis = get_d3_interpolator(`interpolateViridis`)
 const make_models = (...values: number[]) =>

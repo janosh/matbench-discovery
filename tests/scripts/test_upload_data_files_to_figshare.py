@@ -37,7 +37,8 @@ def test_sync_matches_remote_by_rel_path(
     local_md5 = hashlib.md5(b"wbm summary").hexdigest()  # noqa: S324
     yaml_path = tmp_path / "data-files.yml"
     registry = {DATA_FILE.name: {"description": "WBM summary"}}
-    write_registry(yaml_path, registry)
+    with open(yaml_path, mode="w", encoding="utf-8") as file:
+        round_trip_yaml.dump(registry, file)
 
     calls: list[tuple[str, object]] = []
     remote_file = {
@@ -83,12 +84,6 @@ def test_sync_matches_remote_by_rel_path(
         assert written[DATA_FILE.name]["url"].endswith(f"/{file_id}")
 
 
-def write_registry(yaml_path: Path, registry: dict[str, dict[str, str]]) -> None:
-    """Write a minimal data-files.yml registry."""
-    with open(yaml_path, mode="w", encoding="utf-8") as file:
-        round_trip_yaml.dump(registry, file)
-
-
 @pytest.mark.parametrize(
     ("registry", "write_file", "error", "match"),
     [
@@ -113,7 +108,8 @@ def test_sync_rejects_missing_or_undescribed_files(
         local_file.parent.mkdir(parents=True)
         local_file.write_bytes(b"wbm summary")
     yaml_path = tmp_path / "data-files.yml"
-    write_registry(yaml_path, registry)
+    with open(yaml_path, mode="w", encoding="utf-8") as file:
+        round_trip_yaml.dump(registry, file)
     monkeypatch.setattr(upload_data, "DEFAULT_CACHE_DIR", str(tmp_path))
     # reaching Figshare would raise AttributeError instead of the validation error
     monkeypatch.delattr(upload_data.figshare, "get_article")

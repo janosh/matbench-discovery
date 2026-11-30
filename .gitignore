@@ -1,5 +1,4 @@
-# package install
-*.egg-info
+# package build
 dist
 build
 .coverage*
@@ -15,22 +14,12 @@ __pycache__
 # committed data-only figure payloads (small, written by matbench_discovery.figs)
 !site/src/figs/*.json.gz
 !site/src/lib/diatomics-dft.json.gz
-# legacy repo-local data cache; downloads now go to ~/.cache/matbench-discovery
+# legacy repo-local data cache and model artifacts; both now live in ~/.cache/matbench-discovery
 /data/
+/models/
 
-# model checkpoints and prediction files
-models/**/*.model
-models/**/*.pt
-models/**/*.tgz
-models/**/*.csv*
-models/**/*.json*
-models/**/*.h5
-!models/alignn/alignn-config.json
-
-# WIP model submissions
-models/_*
-
-# generated API module docs
+# WIP model submissions (prediction artifacts live in the cache dir, not the repo)
+matbench_discovery/models/_*
 
 # site dependencies, local configuration and test coverage
 /site/**/node_modules

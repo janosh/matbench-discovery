@@ -1,4 +1,4 @@
-// Auto-generates mlip-github-activity.json from models/*.yml (active models only).
+// Auto-generates mlip-github-activity.json from matbench_discovery/models/*/*.yml (active models only).
 // Fails on any unreadable YAML, corrupt cache or GitHub API error instead of
 // silently publishing stale or partial data.
 // Usage: pnpm fetch:github-activity [--force-refresh]
@@ -12,7 +12,7 @@ const site_root = join(import.meta.dirname, `..`)
 const project_root = join(site_root, `..`)
 const cache_dir = join(site_root, `.cache`)
 const output_file = join(site_root, `src/routes/models/mlip-github-activity.json`)
-const models_dir = join(project_root, `models`)
+const models_dir = join(project_root, `matbench_discovery/models`)
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
 const force_refresh = process.argv.includes(`--force-refresh`)

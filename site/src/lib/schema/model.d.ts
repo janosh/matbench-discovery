@@ -51,7 +51,6 @@ export type ModelMetadata = {
       | 'PolyForm-Noncommercial-1.0.0'
       | 'unreleased'
     code_url?: NullableHttpUrl
-    code_url_reason?: string
     /**
      * License for the model checkpoint
      */
@@ -70,7 +69,6 @@ export type ModelMetadata = {
       | 'PolyForm-Noncommercial-1.0.0'
       | 'unreleased'
     checkpoint_url?: NullableHttpUrl
-    checkpoint_url_reason?: string
   }
   environment: Environment
   /**

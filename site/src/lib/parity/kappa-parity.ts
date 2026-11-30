@@ -5,10 +5,10 @@ import {
   load_json_asset,
   load_parity_model,
   parity_asset_resolver,
-} from '../asset-loader.js'
-import type { ParityBase, ParityModel, ParityPoint } from '../asset-loader.js'
+} from '../asset-loader.ts'
+import type { ParityBase, ParityModel, ParityPoint } from '../asset-loader.ts'
 import kappa_parity_manifest_json from './kappa-parity-manifest.json'
-import { is_finite_num } from '../metrics.js'
+import { is_finite_num } from '../metrics.ts'
 
 export type KappaAnalysis = typeof kappa_analysis_data
 
@@ -122,13 +122,13 @@ export function get_kappa_parity_point(
   if (!is_finite_num(x) || !is_finite_num(y) || x <= 0 || y <= 0) return null
 
   return {
-    material_id: base.material_ids[row_idx] ?? `unknown-${row_idx}`,
-    formula: base.formulas[row_idx] ?? ``,
+    material_id: base.material_ids[row_idx],
+    formula: base.formulas[row_idx],
     kappa_dft: x,
     kappa_ml: y,
     sre: Math.abs((2 * (y - x)) / (x + y)),
-    n_sites: base.n_sites[row_idx] ?? null,
-    spacegroup: base.spacegroups[row_idx] ?? null,
+    n_sites: base.n_sites[row_idx],
+    spacegroup: base.spacegroups[row_idx],
   }
 }
 

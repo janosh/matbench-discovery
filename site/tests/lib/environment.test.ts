@@ -1,4 +1,4 @@
-import { parse_dependency_spec } from '#lib/environment.js'
+import { parse_dependency_spec } from '#lib/environment.ts'
 import fs from 'node:fs'
 import os from 'node:os'
 import zlib from 'node:zlib'
@@ -6,7 +6,7 @@ import { build } from 'vite'
 import { heading_anchor_html } from 'svelte-widgets/heading-anchors'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import pkg from '../../package.json' with { type: 'json' }
-import vite_config, { svelte_config } from '../../vite.config.js'
+import vite_config, { svelte_config } from '../../vite.config.ts'
 
 it(`bundles compressed JSON imports in production workers`, async () => {
   const root = fs.mkdtempSync(`${os.tmpdir()}/mbd-worker-build-`)
@@ -143,7 +143,7 @@ it.each([
 ])(`kit version is $expected when NODE_ENV=$node_env`, async ({ node_env, expected }) => {
   vi.stubEnv(`NODE_ENV`, node_env)
   vi.resetModules()
-  const { svelte_config: fresh_config } = await import(`../../vite.config.js`)
+  const { svelte_config: fresh_config } = await import(`../../vite.config.ts`)
   expect(fresh_config.version).toStrictEqual(expected)
 })
 

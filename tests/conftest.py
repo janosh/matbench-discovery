@@ -1,6 +1,7 @@
 """Shared pytest fixtures for the test suite."""
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -9,6 +10,7 @@ import requests
 from pymatgen.core import Lattice, Structure
 from requests.adapters import HTTPAdapter, Retry
 
+import matbench_discovery
 from matbench_discovery import cli
 from matbench_discovery.metrics.diatomics import DiatomicCurves
 from matbench_discovery.remote import fetch
@@ -29,6 +31,15 @@ def no_download_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
 def runners_run_in_process(monkeypatch: pytest.MonkeyPatch) -> None:
     """Mark tests as an isolated runner process so runners don't relaunch via uv."""
     monkeypatch.setenv(ISOLATED_ENV_VAR, "1")
+
+
+@pytest.fixture
+def artifact_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Resolve model artifacts (artifact_path/artifact_name) under tmp_path, so tests
+    write ``tmp_path/models/<family>/<key>/...`` instead of the real cache dir.
+    """
+    monkeypatch.setattr(matbench_discovery, "DEFAULT_CACHE_DIR", str(tmp_path))
+    return tmp_path
 
 
 @pytest.fixture(scope="session")

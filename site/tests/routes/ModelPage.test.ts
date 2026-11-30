@@ -1,27 +1,27 @@
 import { format_num } from 'svelte-widgets/format'
-import { ACTIVE_MODELS, MODELS, update_models_cps } from '#lib/models.svelte.js'
+import { ACTIVE_MODELS, MODELS, update_models_cps } from '#lib/models.svelte.ts'
 import {
   CDS_CONFIG,
   CMDS_CONFIG,
   CPS_CONFIG,
   update_models_cds,
   update_models_cmds,
-} from '#lib/combined-scores.svelte.js'
-import { parse_dependency_spec } from '#lib/environment.js'
-import { get_org_logo } from '#lib/labels.js'
-import { comparison } from '#lib/model-comparison.svelte.js'
-import { model_metric_ranks, RANKED_METRICS } from '#lib/rankings.js'
+} from '#lib/combined-scores.svelte.ts'
+import { parse_dependency_spec } from '#lib/environment.ts'
+import { get_org_logo } from '#lib/labels.ts'
+import { comparison } from '#lib/model-comparison.svelte.ts'
+import { model_metric_ranks, RANKED_METRICS } from '#lib/rankings.ts'
 import {
   discovery_task_tooltips,
   openness_tooltips,
   targets_tooltips,
-} from '#lib/metrics.js'
-import { model_details } from '#lib/server/model-details.js'
-import type { ModelData, ModelDetails } from '#lib/types.js'
-import * as predictions from '#lib/server/predictions.js'
+} from '#lib/metrics.ts'
+import { model_details } from '#lib/server/model-details.ts'
+import type { ModelData, ModelDetails } from '#lib/types.ts'
+import * as predictions from '#lib/server/predictions.ts'
 import DATASETS from '$pkg/datasets.yml'
 import ModelPage from '#routes/models/[slug]/+page.svelte'
-import { load } from '#routes/models/[slug]/+page.server.js'
+import { load } from '#routes/models/[slug]/+page.server.ts'
 import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
@@ -31,7 +31,7 @@ import {
   mount_with_url,
   patch_model,
   query_param,
-} from '../index.js'
+} from '../index.ts'
 
 const test_model = MODELS.find((model) =>
   model.authors.some((author) => author.affiliation === `Mirror Physics`),
@@ -209,7 +209,7 @@ describe(`Model Detail Page`, () => {
     const rank_layout = getComputedStyle(doc_query(`.rank-card`))
     expect(rank_layout.rowGap).toBe(rank_layout.columnGap)
     for (const control of document.querySelectorAll(
-      `.links :is(a, summary, button), .rank-card a`,
+      `.links :is(a, button), .rank-card a`,
     )) {
       const style = getComputedStyle(control)
       expect([``, `auto`, `0px`]).toContain(style.minHeight)
@@ -367,7 +367,7 @@ describe(`Model Detail Page`, () => {
       expect(Boolean(command)).toBe(configured && checkpoint !== `unreleased`)
       if (command)
         expect(command.textContent).toBe(
-          `uv run models/run_kappa.py --model ${test_model.model_key} --print-cmd --dry-run`,
+          `uv run scripts/run_kappa.py --model ${test_model.model_key} --print-cmd --dry-run`,
         )
       expect(Boolean(document.querySelector(`.run-model a[href="#dependencies"]`))).toBe(
         checkpoint !== `unreleased`,

@@ -15,30 +15,30 @@
   import { format_num } from 'svelte-widgets/format'
   import { goto } from '$app/navigation'
   import data_files from '$pkg/data-files.yml'
-  import { bind_url_params, type UrlTableFilters } from '#lib/url-state.svelte.js'
+  import { bind_url_params, type UrlTableFilters } from '#lib/url-state.svelte.ts'
   import { MediaQuery } from 'svelte/reactivity'
   import { onMount, untrack } from 'svelte'
-  import { CPS_CONFIG } from '#lib/combined-scores.svelte.js'
+  import { CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
   import OrgLogos from '#lib/model/OrgLogos.svelte'
   import TableControls from '#lib/table/TableControls.svelte'
   import {
     append_better_hint,
     format_metric,
     missing_metric_reason,
-  } from '#lib/metrics.js'
+  } from '#lib/metrics.ts'
   import {
     comparison,
     mark_compared_rows,
     row_model_key,
     toggle_row_model,
-  } from '#lib/model-comparison.svelte.js'
+  } from '#lib/model-comparison.svelte.ts'
   import {
     ACTIVE_MODELS,
     make_table_filters,
     MODELS,
     score_weight_records,
-  } from '#lib/models.svelte.js'
-  import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.js'
+  } from '#lib/models.svelte.ts'
+  import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
   import type { Column } from 'matterviz/table'
   import { HeatmapTable } from 'matterviz/table'
   import { escape_html, strip_html } from 'svelte-widgets/utils'
@@ -62,8 +62,8 @@
     METADATA_COLS,
     REPRO_COLS,
     plain_label,
-  } from '../labels.js'
-  import { assemble_row_data, cost_annotation, metric_value } from '../metrics.js'
+  } from '../labels.ts'
+  import { assemble_row_data, cost_annotation, metric_value } from '../metrics.ts'
 
   type MetricsRow = ReturnType<typeof assemble_row_data>[number]
   type LinkData = MetricsRow[`Links`]
@@ -529,7 +529,7 @@
   {...rest}
   oncontextmenucapture={open_menu}
   class={[`leaderboard`, rest.class]}
-  style="--table-sticky-cell-odd-bg: linear-gradient(var(--table-odd), var(--table-odd)), var(--page-bg); --table-row-num-padding-left: 0; --table-column-max-width: 14.4em;"
+  style="--table-row-num-padding-left: 0; --table-column-max-width: 14.4em;"
 >
   {#snippet controls()}
     <TableControls
@@ -607,6 +607,22 @@
 />
 
 <style>
+  /* DataTable hides its toolbar until hover; the leaderboard's filters and Compare
+  button are primary navigation, so keep them visible */
+  :global(.table-container.leaderboard > .control-buttons) {
+    opacity: 1;
+    pointer-events: auto;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: baseline;
+    gap: 0.5em 0.75em;
+    /* size the container from the table, not the toolbar's unwrapped contents */
+    contain: inline-size;
+  }
+  :global(.table-container.leaderboard > .control-buttons > :is(button, a)) {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
   .table-guide {
     font: inherit;
     background: none;

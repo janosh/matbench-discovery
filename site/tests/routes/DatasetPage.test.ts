@@ -1,9 +1,9 @@
 import DATASETS from '$pkg/datasets.yml'
-import type { Dataset } from '#lib/types.js'
+import type { Dataset } from '#lib/types.ts'
 import Page from '#routes/data/[slug]/+page.svelte'
 import pkg from '#site/package.json'
 import { describe, expect, it } from 'vite-plus/test'
-import { doc_query, mount } from '../index.js'
+import { doc_query, mount } from '../index.ts'
 
 describe(`Dataset Detail Page`, () => {
   // Cover optional metadata, versioned datasets, and minimal entries.

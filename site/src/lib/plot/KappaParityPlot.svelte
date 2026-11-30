@@ -6,7 +6,7 @@
     build_phonon_mode_data,
     has_kappa_modes,
     load_kappa_modes,
-  } from '#lib/parity/kappa-modes.js'
+  } from '#lib/parity/kappa-modes.ts'
   import {
     as_phonon_dos,
     build_kappa_parity_series,
@@ -15,18 +15,18 @@
     load_kappa_parity_base,
     load_kappa_parity_model,
     load_kappa_srme_map,
-  } from '#lib/parity/kappa-parity.js'
+  } from '#lib/parity/kappa-parity.ts'
   import type {
     KappaParityBase,
     KappaParityModel,
     KappaParityPoint,
-  } from '#lib/parity/kappa-parity.js'
+  } from '#lib/parity/kappa-parity.ts'
   import type { PhononDos } from 'matterviz/spectral'
   import { to_error } from 'svelte-widgets/utils'
-  import { ParityLoadController } from '#lib/parity/load-controller.svelte.js'
-  import { parity_diagonal } from '#lib/fig-helpers.js'
-  import { get_nested_number } from '#lib/metrics.js'
-  import type { ModelData } from '#lib/types.js'
+  import { ParityLoadController } from '#lib/parity/load-controller.svelte.ts'
+  import { parity_diagonal } from '#lib/fig-helpers.ts'
+  import { get_nested_number } from '#lib/metrics.ts'
+  import type { ModelData } from '#lib/types.ts'
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { sanitize_html } from 'matterviz/sanitize'
   import { ScatterPlot } from 'matterviz/plot'
@@ -245,8 +245,13 @@
 
       {#snippet user_content({ width, height })}
         {#if kappa_srme != null || kappa_sre != null}
-          {@const style = 'pointer-events: none; overflow: visible'}
-          <foreignObject x="0" y="0" {width} {height} {style}>
+          <foreignObject
+            x="0"
+            y="0"
+            {width}
+            {height}
+            style="pointer-events: none; overflow: visible"
+          >
             <div class="metric-annotation">
               {#if kappa_srme != null}
                 κ<sub>SRME</sub> = {format_num(kappa_srme, `.3~`)}<br />
@@ -305,7 +310,7 @@
                     dos.frequencies,
                     `integral`,
                   )}
-                  <div class="thermal">
+                  <div>
                     <p class="caption">
                       {label} harmonic thermal properties (per atom)
                       {#if has_imaginary_modes(dos)}
@@ -426,40 +431,40 @@
     margin-block-start: 1em;
     border: 1px solid var(--border);
     border-radius: 4px;
-  }
-  .detail-panel header {
-    grid-column: 1 / -1;
-    display: flex;
-    gap: 1em;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.2em 1em;
-    background: var(--nav-bg);
-  }
-  .detail-panel header button {
-    inline-size: 1em;
-    block-size: 1em;
-    background: transparent;
-    translate: 0 2pt;
-  }
-  .detail-panel header button :global(svg) {
-    display: block;
-    inline-size: 1em;
-    block-size: 1em;
-  }
-  .detail-panel header button:hover {
-    color: var(--link-color);
-  }
-  .detail-panel .modes {
-    grid-column: 1 / -1;
-  }
-  .detail-panel .caption .unstable {
-    color: var(--warning);
-  }
-  .detail-panel .caption {
-    margin: 0.6em 0 0;
-    text-align: center;
-    font-weight: normal;
-    color: var(--text-color-muted);
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      gap: 1em;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.2em 1em;
+      background: var(--nav-bg);
+    }
+    header button {
+      inline-size: 1em;
+      block-size: 1em;
+      background: transparent;
+      translate: 0 2pt;
+      &:hover {
+        color: var(--link-color);
+      }
+      :global(svg) {
+        display: block;
+        inline-size: 1em;
+        block-size: 1em;
+      }
+    }
+    .modes {
+      grid-column: 1 / -1;
+    }
+    .caption {
+      margin: 0.6em 0 0;
+      text-align: center;
+      font-weight: normal;
+      color: var(--text-color-muted);
+      .unstable {
+        color: var(--warning);
+      }
+    }
   }
 </style>

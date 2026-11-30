@@ -330,7 +330,7 @@ def relax_atoms(
         filter_cls = resolve_cell_filter(settings.cell_filter)
         relax_target = filter_cls(atoms) if filter_cls is not None else atoms
         optimizer_cls = resolve_optimizer(settings.ase_optimizer)
-        optimizer = optimizer_cls(relax_target, logfile=None)  # ty: ignore[invalid-argument-type]
+        optimizer = optimizer_cls(relax_target, logfile=None)
         converged = bool(
             optimizer.run(fmax=settings.max_force, steps=settings.max_steps)
         )

@@ -4,10 +4,10 @@
   import TaskNavigation from '#lib/benchmark/TaskNavigation.svelte'
   import MetricsTable from '#lib/table/MetricsTable.svelte'
   import { by_benchmark_added_desc } from '#lib'
-  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.js'
-  import type { ModelData } from '#lib/types.js'
+  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
+  import type { ModelData } from '#lib/types.ts'
   import { to_error } from 'svelte-widgets/utils'
-  import { load_kappa_analysis, type KappaAnalysis } from '#lib/parity/kappa-parity.js'
+  import { load_kappa_analysis, type KappaAnalysis } from '#lib/parity/kappa-parity.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import KappaParityPlot from '#lib/plot/KappaParityPlot.svelte'
   import { string_from_param } from 'svelte-widgets/browser'
@@ -16,7 +16,7 @@
     PHONON_METRICS,
     scatter_axis_label,
     task_page_visible_cols,
-  } from '#lib/labels.js'
+  } from '#lib/labels.ts'
   import { MultiSelect, Spinner } from 'svelte-widgets'
   import { onMount } from 'svelte'
   import KappaSrmeScatter from './KappaSrmeScatter.svelte'

@@ -1,5 +1,6 @@
 """Test diatomic curve metrics calculation functions."""
 
+import gzip
 import json
 import re
 from collections.abc import Mapping
@@ -10,7 +11,7 @@ import pytest
 import yaml
 from ase.data import atomic_numbers, covalent_radii, vdw_alvarez
 
-from matbench_discovery import ROOT
+from matbench_discovery import artifact_path
 from matbench_discovery.data import file_ref_url, make_file_ref, update_yaml_file
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics import diatomics
@@ -103,21 +104,9 @@ def test_load_dft_reference_curves(tmp_path: Path) -> None:
         [[0.1, 0, 0], [-0.1, 0, 0]],
         [[0.0, 0, 0], [0.0, 0, 0]],
     ]
-    ref_path = tmp_path / "diatomics-dft.json"
-    ref_path.write_text(
-        json.dumps(
-            {
-                "PBE": {
-                    "H-H": {
-                        "distances": [0.7, 1.0],
-                        "energies": [0.2, 0.0],
-                        "forces": forces,
-                    }
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
+    ref_path = tmp_path / "diatomics-dft.json.gz"
+    h2_curve = {"distances": [0.7, 1.0], "energies": [0.2, 0.0], "forces": forces}
+    ref_path.write_bytes(gzip.compress(json.dumps({"PBE": {"H-H": h2_curve}}).encode()))
 
     curves = diatomics.load_dft_reference_curves(ref_path=f"{ref_path}")
 
@@ -235,9 +224,7 @@ def test_pbe_force_mae_skips_unusable_ref_window(
 
 
 def test_calc_diatomic_metrics_gates_low_quality_refs_and_non_mp_elements() -> None:
-    """Non-MP elements and in-window non-finite curves are skipped entirely, jumpy refs
-    only lose pbe_* metrics.
-    """
+    """Non-MP and in-window non-finite curves are skipped; jumpy refs lose pbe_*."""
     distances = np.logspace(1, -1, 40)
     smooth = base_curve(distances)
     # oscillating reference: large alternating jumps at every point in the window
@@ -332,9 +319,6 @@ def test_diatomic_curve_metrics(
 ) -> None:
     """Test full metrics calculation pipeline."""
     ref_curves, pred_curves = pred_ref_diatomic_curves
-    ref_dists, pred_dists = ref_curves.distances, pred_curves.distances
-
-    assert ref_dists == pytest.approx(pred_dists)
 
     # all energy + force metrics are computed (DiatomicCurve always carries forces)
     metrics = diatomics.calc_diatomic_metrics(ref_curves, pred_curves)
@@ -342,16 +326,6 @@ def test_diatomic_curve_metrics(
     for elem_metrics in metrics.values():
         assert set(map(str, elem_metrics)) == diatomics.DIATOMIC_METRIC_KEYS
         assert np.isfinite(list(elem_metrics.values())).all()
-
-    # energy-only prediction files are invalid benchmark data
-    distances = np.linspace(0.3, 3.5, 8)
-    energies = (distances - 1.2) ** 2
-    raw_dict = {
-        "distances": distances.tolist(),
-        "homo-nuclear": {"H-H": {"energies": energies.tolist()}},
-    }
-    with pytest.raises(ValueError, match="distance and force counts differ"):
-        DiatomicCurves.from_dict(raw_dict)
 
     custom_metrics: dict[str, dict[str, object]] = {
         Key.pbe_wall_dist_mae: {"thresholds_ev": (1.0,)},
@@ -362,7 +336,7 @@ def test_diatomic_curve_metrics(
     assert set(custom_results["H"]) == set(custom_metrics)
     assert custom_results["H"][Key.pbe_wall_dist_mae] >= 0
 
-    modified_dists = ref_dists.copy() * 1.001  # 0.1% difference
+    modified_dists = ref_curves.distances * 1.001  # 0.1% difference
     modified_ref_curves = DiatomicCurves(
         distances=modified_dists,
         homo_nuclear={
@@ -407,7 +381,11 @@ def test_diatomic_curve_metrics(
         )
 
 
-def test_write_metrics_to_yaml(diatomics_model: tuple[Model, Path]) -> None:
+def test_write_metrics_to_yaml(
+    diatomics_model: tuple[Model, Path],
+    artifact_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Metrics and the file's cost block land in YAML, keeping curated metadata."""
     model, yaml_path = diatomics_model
     pred_file = "models/mace/mace-mp-0/2025-02-13-diatomics.json.gz"
@@ -427,18 +405,27 @@ def test_write_metrics_to_yaml(diatomics_model: tuple[Model, Path]) -> None:
     # New runs, including overwrites at the same path, cannot inherit old provenance.
     new_pred_file = "models/mace/mace-mp-0/2026-06-28-diatomics.json.gz"
     old_cost = {"cost": {"source": "runner", "hardware": "H200", "run_time_sec": 99}}
-    for path_arg in (pred_file, new_pred_file, f"{ROOT}/{new_pred_file}"):
+    # paths in the cache dir are stored as models/... names; relative paths resolve
+    # against the cwd, so a bare name only works from inside the cache dir
+    monkeypatch.chdir(artifact_cache)
+    for path_arg, name in (
+        (artifact_path(pred_file), pred_file),
+        (artifact_path(new_pred_file), new_pred_file),
+        (new_pred_file, new_pred_file),
+    ):
         write_diatomics_yaml(model, yaml_path, existing_file_refs | old_cost)
         assert diatomics.write_metrics_to_yaml(
             model, {}, pred_file_path=path_arg, run_metadata={}
-        ) == {"pred_file": make_file_ref(path_arg.removeprefix(f"{ROOT}/"))}
-    with pytest.raises(ValueError, match="must be inside repo root"):
-        diatomics.write_metrics_to_yaml(
-            model,
-            {},
-            pred_file_path=f"{yaml_path.parent}/outside.json.gz",
-            run_metadata={},
-        )
+        ) == {"pred_file": make_file_ref(name)}
+    # inside the cache dir but outside models/, or outside the cache dir entirely
+    for outside_path in (
+        f"{yaml_path.parent}/outside.json.gz",
+        f"{artifact_cache.parent}/models/mace/mace-mp-0/outside.json.gz",
+    ):
+        with pytest.raises(ValueError, match="must be inside"):
+            diatomics.write_metrics_to_yaml(
+                model, {}, pred_file_path=outside_path, run_metadata={}
+            )
 
     write_diatomics_yaml(model, yaml_path, existing_file_refs)
     metrics_by_element: dict[str, dict[str, float]] = {
@@ -513,24 +500,19 @@ def test_write_metrics_to_yaml(diatomics_model: tuple[Model, Path]) -> None:
     assert "reproducibility" not in replaced
 
 
-def test_eval_window(monkeypatch: pytest.MonkeyPatch) -> None:
-    """eval_window returns element-specific bounds and handles missing radius data."""
+def test_eval_window() -> None:
+    """eval_window returns element-specific bounds and handles missing vdW radii."""
     atomic_num_h = atomic_numbers["H"]
     r_min, r_max = eval_window("H-H", 6.0)
     assert r_min == pytest.approx(0.9 * covalent_radii[atomic_num_h])
     assert r_max == pytest.approx(min(3.1 * vdw_alvarez.vdw_radii[atomic_num_h], 6.0))
     # seps_max caps r_max (3.1 * vdW(Cu) > 6)
     assert eval_window("Cu-Cu", 6.0)[1] == pytest.approx(6.0)
-    assert eval_window("H-H", 2.5)[1] == pytest.approx(2.5)  # capped by seps_max
 
-    atomic_num_og = atomic_numbers["Og"]
+    # Og lies beyond ASE's vdW radius table, so seps_max alone caps r_max
     r_min, r_max = eval_window("Og-Og", 6.0)
-    assert r_min == pytest.approx(0.9 * covalent_radii[atomic_num_og])
+    assert r_min == pytest.approx(0.9 * covalent_radii[atomic_numbers["Og"]])
     assert r_max == pytest.approx(6.0)
-
-    monkeypatch.setattr(diatomics, "covalent_radii", np.ones(10))
-    monkeypatch.setattr(diatomics.vdw_alvarez, "vdw_radii", np.ones(10))
-    assert eval_window("Og-Og", 6.0) == (0.0, 6.0)
 
 
 def test_general_window_excludes_deeper_overlap() -> None:

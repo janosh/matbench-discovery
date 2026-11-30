@@ -84,15 +84,10 @@ def test_df_wbm() -> None:
     """The canonical WBM dataframe has its expected shape and core columns."""
     assert df_wbm.shape == (256_963, 18)
     assert df_wbm.index.name == Key.mat_id
-    assert set(df_wbm) > {Key.formula, Key.mat_id, Key.bandgap_pbe}
-
-    for col in (
-        Key.e_form_dft,
-        Key.each_true,
-        Key.init_protostructure_spglib,
-        Key.protostructure_spglib,
-    ):
-        assert col in df_wbm, f"{col=} not in {list(df_wbm)=}"
+    assert set(df_wbm) > {
+        *(Key.formula, Key.mat_id, Key.bandgap_pbe, Key.e_form_dft, Key.each_true),
+        *(Key.init_protostructure_spglib, Key.protostructure_spglib),
+    }
 
 
 def test_wbm_reference_and_unique_prototypes() -> None:
@@ -112,9 +107,7 @@ def test_wbm_reference_and_unique_prototypes() -> None:
 
 
 def test_df_wbm_mp2020_corrections_match_current_scheme() -> None:
-    """mp2020_corrected reproduces the stored WBM MP2020 corrections (pymatgen's
-    current scheme) and rejects entries the scheme can't correct.
-    """
+    """mp2020_corrected matches stored WBM corrections; rejects incompatible entries."""
     # wbm-1-50918, wbm-2-6782, wbm-3-10115 changed with pymatgen#3803's
     # strict_anions="require_bound" default, wbm-1-56 kept its nonzero correction
     mat_ids = {"wbm-1-56", "wbm-1-50918", "wbm-2-6782", "wbm-3-10115"}
@@ -170,10 +163,7 @@ def test_glob_to_df_errors(tmp_path: Path) -> None:
 
 @pytest.fixture
 def mock_wbm_preds() -> Iterator[Mock]:
-    """Serve 499 MACE-MPA-0 WBM preds for every model without resolving real files.
-
-    Yields the resolve_verified_file mock so tests can count path resolutions.
-    """
+    """Serve 499 MACE-MPA-0 WBM preds per model, yield resolve_verified_file mock."""
     df_mock = pd.read_csv(f"{TEST_FILES}/mock-wbm-energy-preds.csv.gz").rename(
         columns={str(Key.formation_energy_per_atom): "e_form_per_atom"}
     )
@@ -190,7 +180,9 @@ def mock_wbm_preds() -> Iterator[Mock]:
 
 
 def test_atoms_zip_round_trip(dummy_atoms_zip: Path) -> None:
-    """Zipped extXYZ structures load back without Atoms.info drift."""
+    """Zipped extXYZ structures round-trip Atoms.info; non-extxyz members skipped."""
+    with zipfile.ZipFile(dummy_atoms_zip, mode="a") as zip_file:
+        zip_file.writestr("readme.txt", "not a structure")
     read_atoms = ase_atoms_from_zip(str(dummy_atoms_zip))
     assert len(read_atoms) == len(dummy_atoms)
 
@@ -206,14 +198,6 @@ def test_atoms_zip_round_trip(dummy_atoms_zip: Path) -> None:
                 assert np.allclose(value, read_val), f"Mismatch in {key}"
             else:
                 assert value == read_val, f"Mismatch in {key}"
-
-
-def test_ase_atoms_from_zip_skips_non_extxyz_members(dummy_atoms_zip: Path) -> None:
-    """Archive members without an .extxyz suffix are ignored."""
-    with zipfile.ZipFile(dummy_atoms_zip, mode="a") as zip_file:
-        zip_file.writestr("readme.txt", "not a structure")
-    read_atoms = ase_atoms_from_zip(str(dummy_atoms_zip))
-    assert [atoms.get_chemical_formula() for atoms in read_atoms] == ["H2O", "CO2"]
 
 
 def test_ase_atoms_from_zip_bad_inputs(tmp_path: Path) -> None:
@@ -523,12 +507,7 @@ metrics:
 def test_update_yaml_file_lock_survives_differing_tmpdir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Concurrent writers must share one lock even under different TMPDIR.
-
-    Slurm sets TMPDIR per job and macOS per user, so a tempdir-derived lock path
-    hands them separate locks and lets their read-modify-write cycles interleave
-    into a corrupt YAML file.
-    """
+    """Concurrent writers must share one lock even under different TMPDIR."""
     test_file = f"{tmp_path}/test.yml"
     with open(test_file, mode="w", encoding="utf-8") as file:
         round_trip_yaml.dump({"metrics": {}}, file)
@@ -621,21 +600,18 @@ FILE_REF_URL = "https://figshare.com/files/1"
         ("0.00001", "1e-5"),
         (1e-2, "1e-2"),
         (2.5e-3, "2.5e-3"),
+        (0, "Expected a positive finite number"),
+        (-1.0, "Expected a positive finite number"),
+        ("not-a-number", "Invalid numeric"),
     ],
 )
 def test_canonical_scientific_notation(value: float | str, expected: str) -> None:
-    """Positive finite values render without exponent padding."""
-    assert canonical_scientific_notation(value) == expected
-
-
-@pytest.mark.parametrize("value", [0, -1.0, "not-a-number"])
-def test_canonical_scientific_notation_rejects_invalid(value: object) -> None:
-    """Non-positive or non-numeric symprec values are rejected."""
-    with pytest.raises(
-        ValueError,
-        match=r"Expected a positive finite number|Invalid numeric",
-    ):
-        canonical_scientific_notation(value)  # ty: ignore[invalid-argument-type]
+    """Positive finite values render without exponent padding; others raise."""
+    if expected[0].isdigit():
+        assert canonical_scientific_notation(value) == expected
+        return
+    with pytest.raises(ValueError, match=expected):
+        canonical_scientific_notation(value)
 
 
 @pytest.mark.parametrize(

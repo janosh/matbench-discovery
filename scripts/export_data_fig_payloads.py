@@ -56,7 +56,9 @@ def export_benchmark_element_counts() -> None:
         counts["diatomics"] = Counter(
             symbol for pair in pairs for symbol in set(pair.split("-"))
         )
-    with open(f"{ROUTE_DATA_DIR}/benchmark-element-counts.json", "w") as file:
+    with open(
+        f"{ROUTE_DATA_DIR}/benchmark-element-counts.json", "w", encoding="utf-8"
+    ) as file:
         json.dump(counts, file, indent=2, sort_keys=True)
         file.write("\n")
 
@@ -95,7 +97,9 @@ def export_benchmark_summary() -> None:
         "phonondb_kappa": kappas,
         "md_systems": systems,
     }
-    with open(f"{ROUTE_DATA_DIR}/benchmark-reference-summary.json", "w") as file:
+    with open(
+        f"{ROUTE_DATA_DIR}/benchmark-reference-summary.json", "w", encoding="utf-8"
+    ) as file:
         json.dump(summary, file, indent=2, allow_nan=False)
         file.write("\n")
 
