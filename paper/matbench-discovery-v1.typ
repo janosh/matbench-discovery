@@ -537,4 +537,4 @@ Finally, believing #mptrj to be an influential dataset for the near-term continu
   ],
 )<fig:mp-trj-ptable-hists>
 
-#bibliography("references.bib")
+#bibliography("references.yml")
