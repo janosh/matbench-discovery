@@ -72,80 +72,80 @@ notes:
   long: It thereby learns to emulate structure relaxation, MD simulations and property prediction of materials across diverse chemical spaces.
   training: Using pre-trained model released with paper. Was only trained on initial, middle and final frames of a subset of 62,783 MP relaxation trajectories in the 2018 database release (see [related issue](https://github.com/materialsvirtuallab/m3gnet/issues/20#issuecomment-1207087219)).
   testing: We also tried combining M3GNet with MEGNet where M3GNet is used to relax initial structures which are then passed to MEGNet to predict the formation energy.
-  rerun: Earlier κ, diatomics and MD results came from matgl's port of this checkpoint (M3GNet-MP-2021.2.8-PES), whose three-body update sent triplet messages to the wrong bonds whenever `threebody_cutoff < cutoff`, as in every pretrained M3GNet PES ([matgl#840](https://github.com/materialyzeai/matgl/pull/840)). The original TensorFlow implementation maps these indices correctly, so all tasks were rerun with it on 2026-11-29 via the shared runners (models/m3gnet/tf_worker.py).
+  rerun: Earlier κ, diatomics and MD results came from matgl's port of this checkpoint (M3GNet-MP-2021.2.8-PES), whose three-body update sent triplet messages to the wrong bonds when `threebody_cutoff < cutoff`, as in every pretrained M3GNet PES ([matgl#840](https://github.com/materialyzeai/matgl/pull/840)). All tasks were rerun with the original TensorFlow model on 2026-11-29 via the shared runners (models/m3gnet/tf_worker.py), dimers and other structures without bond triplets eagerly since m3gnet 0.2.4's zero-triplet guard fails under `tf.function` tracing (diatomics and the 425 discovery relaxations this affected were rerun on 2026-11-30). The 2023 relaxations used `Relaxer`'s default `stress_weight=0.01`, 1.6x the GPa to eV/Å³ factor, so part of the discovery and geo-opt change comes from correcting stress units. Run-info versions, backend and max_rss_gb of these runs describe the Python 3.14 runner, not the TF worker.
 
 metrics:
   discovery:
     pred_file:
       name: models/m3gnet/m3gnet/2026-11-29-discovery.csv.gz
-      url: https://figshare.com/files/72029401
-      size: 1319170
-      md5: fa483845f395b8651d886a3f0bff2069
+      url: https://figshare.com/files/72034672
+      size: 1320010
+      md5: 71bbd5506edff2f2e7e29a85b4a8a227
     run_info_file:
       name: models/m3gnet/m3gnet/2026-11-29-discovery-run-info.json
-      url: https://figshare.com/files/72029404
-      size: 915
-      md5: 18574533a524f4a5e78884de5e33d66e
-    cost: {source: runner, hardware: CPU (x86_64), device: cpu, acceleration: [], n_shards: 96, n_processes: 160, run_time_sec: 654961.61, load_time_sec: 16.72, max_rss_gb: 1.128}
+      url: https://figshare.com/files/72034675
+      size: 916
+      md5: 14f8d02ae881646a181a3bf4943fb689
+    cost: {source: runner, hardware: CPU (x86_64), device: cpu, acceleration: [], n_shards: 96, n_processes: 255, run_time_sec: 658274.52, load_time_sec: 784.01, max_rss_gb: 1.128}
     full_test_set:
       F1: 0.572 # fraction
-      DAF: 2.604 # dimensionless
+      DAF: 2.603 # dimensionless
       Precision: 0.445 # fraction
       Recall: 0.798 # fraction
       Accuracy: 0.795 # fraction
-      TP: 35064 # count
-      FP: 43665 # count
-      TN: 169341 # count
-      FN: 8893 # count
+      TP: 35066 # count
+      FP: 43689 # count
+      TN: 169317 # count
+      FN: 8891 # count
       MAE: 0.073 # eV/atom
       RMSE: 0.115 # eV/atom
-      R2: 0.585 # dimensionless
-      missing_preds: 427 # count
+      R2: 0.59 # dimensionless
+      missing_preds: 2 # count
     unique_prototypes:
       F1: 0.563 # fraction
       DAF: 2.834 # dimensionless
-      Precision: 0.432 # fraction
+      Precision: 0.431 # fraction
       Recall: 0.811 # fraction
       Accuracy: 0.806 # fraction
-      TP: 26973 # count
-      FP: 35536 # count
-      TN: 146710 # count
-      FN: 6269 # count
+      TP: 26975 # count
+      FP: 35558 # count
+      TN: 146688 # count
+      FN: 6267 # count
       MAE: 0.076 # eV/atom
       RMSE: 0.118 # eV/atom
-      R2: 0.582 # dimensionless
-      missing_preds: 367 # count
+      R2: 0.587 # dimensionless
+      missing_preds: 0 # count
   geo_opt:
     pred_file:
       name: models/m3gnet/m3gnet/2026-11-29-geo-opt.jsonl.gz
-      url: https://figshare.com/files/72029407
-      size: 102236717
-      md5: 4fd25ab18e2de562124f9e7c009dfe99
-    rmsd_auc: 0.575 # fraction
+      url: https://figshare.com/files/72034678
+      size: 102348952
+      md5: edc69ff9988ce40443a5e28a5a2700c4
+    rmsd_auc: 0.5764 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 1.9269 # unitless
-      symmetry_decrease: 0.0653 # fraction
-      symmetry_match: 0.7322 # fraction
-      symmetry_increase: 0.1973 # fraction
+      n_sym_ops_mae: 1.9332 # unitless
+      symmetry_decrease: 0.0655 # fraction
+      symmetry_match: 0.732 # fraction
+      symmetry_increase: 0.1972 # fraction
       symmetry_lateral: 0.0052 # fraction
-      n_structures: 256538 # count
+      n_structures: 256963 # count
       analysis_file:
         name: models/m3gnet/m3gnet/2026-11-29-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72029410
-        size: 6595752
-        md5: 592a0f93d176d1488aa20f55db6d47e6
+        url: https://figshare.com/files/72034681
+        size: 6606686
+        md5: 4d9cf0e4e2e5d5acbedd819160938e0a
     symprec=1e-2:
-      n_sym_ops_mae: 1.9849 # unitless
+      n_sym_ops_mae: 1.9844 # unitless
       symmetry_decrease: 0.0653 # fraction
-      symmetry_match: 0.8024 # fraction
-      symmetry_increase: 0.1249 # fraction
+      symmetry_match: 0.8026 # fraction
+      symmetry_increase: 0.1248 # fraction
       symmetry_lateral: 0.0074 # fraction
-      n_structures: 256538 # count
+      n_structures: 256963 # count
       analysis_file:
         name: models/m3gnet/m3gnet/2026-11-29-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72029413
-        size: 6614249
-        md5: dbd31a802e3b1061d4db2beab805da81
+        url: https://figshare.com/files/72034684
+        size: 6625035
+        md5: 5fd02f6bf6539255bdef21b8a1d74da7
   phonons:
     kappa_103:
       κ_SRME: 1.2064
@@ -176,8 +176,29 @@ metrics:
         md5: 95f9d1255d71e399ad95240bfa71bcaa
       cost: {source: runner, hardware: CPU (x86_64), device: cpu, acceleration: [], n_shards: 16, n_processes: 16, run_time_sec: 95889.52, load_time_sec: 0.2, max_rss_gb: 0.465}
   diatomics:
-    status: not_applicable
-    reason: TF M3GNet raises on every dimer since its three-body basis needs at least one bond triplet
+    pred_file:
+      name: models/m3gnet/m3gnet/2026-11-30-diatomics.json.gz
+      url: https://figshare.com/files/72034687
+      size: 222492
+      md5: 09de947129ce109370daffe1cf7c6c79
+    cost: {source: runner, hardware: CPU (arm), device: cpu, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 453.1, load_time_sec: 6.91, max_rss_gb: 0.298}
+    pbe_wall_dist_mae: 0.1654
+    pbe_energy_mae: 1.04
+    pbe_bond_length_error: 0.3606
+    pbe_well_depth_error: 0.8284
+    pbe_vib_freq_error: 728.9
+    tortuosity: 1.076
+    energy_diff_flips: 2.195
+    energy_jump: 0.4457
+    force_flips: 2.184
+    force_total_variation: 206.0
+    force_jump: 64.54
+    pbe_force_mae: 1.157
+    pbe_vib_freq_coverage:
+      n_valid: 81
+      n_eligible: 81
+      failed_elements: []
+      missing_elements: []
   md:
     pred_file:
       name: models/m3gnet/m3gnet/2026-11-29-md-metrics.csv.gz
