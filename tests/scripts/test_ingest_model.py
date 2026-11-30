@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 import json
+import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -467,6 +468,7 @@ def test_figshare_dry_run_hashes_only_for_exact_match(
     monkeypatch.setattr(
         upload, "resolve_artifact_path", lambda *_args: Model["mace_mp_0"].yaml_path
     )
+    monkeypatch.setattr(upload, "resolve_verified_file", lambda path, **_kw: path)
 
     upload.update_one_modeling_task_article(
         "discovery",
@@ -479,6 +481,62 @@ def test_figshare_dry_run_hashes_only_for_exact_match(
     assert (
         "Skipped (already exists with same hash): 1" in capsys.readouterr().out
     ) is not force_reupload
+
+
+@pytest.mark.parametrize("local", ["missing", "stale"])
+def test_archive_fetches_published_files_instead_of_skipping(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, local: str
+) -> None:
+    """A published ref (with md5) missing or stale locally is fetched from its URL
+    and archived, never skipped (leaving it only on the submitter's account) nor
+    swapped for a different local file.
+    """
+    model = Model["mace_mp_0"]
+    pred_ref = model.metrics["discovery"]["pred_file"]
+    local_path = tmp_path / pred_ref["name"]
+    if local == "stale":
+        local_path.parent.mkdir(parents=True)
+        local_path.write_text("not the published content")
+    fetched: list[tuple[str, str, str]] = []
+
+    def fetch(path: str, *, url: str, label: str, md5: str) -> str:
+        """Stand in for the verified download of the declared content."""
+        fetched.append((path, url, md5))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, mode="w") as file:
+            file.write(label)
+        return path
+
+    def resolve(_yaml_path: str, rel_path: str) -> str:
+        """Like resolve_artifact_path under tmp_path: missing files raise."""
+        if not os.path.isfile(path := f"{tmp_path}/{rel_path}"):
+            raise FileNotFoundError(path)
+        return path
+
+    monkeypatch.setattr(upload, "ROOT", str(tmp_path))
+    monkeypatch.setattr(upload, "resolve_verified_file", fetch)
+    monkeypatch.setattr(upload, "resolve_artifact_path", resolve)
+    monkeypatch.setattr(
+        upload, "repo_relative_path", lambda path: os.path.relpath(path, tmp_path)
+    )
+    monkeypatch.setattr(upload.figshare, "article_exists", lambda _article_id: True)
+    monkeypatch.setattr(upload.figshare, "get_existing_files", lambda _article_id: {})
+    monkeypatch.setattr(
+        upload.figshare, "get_file_hash_and_size", lambda _path: ("abc123", 11)
+    )
+    monkeypatch.setattr(
+        upload.figshare,
+        "file_exists_with_same_hash",
+        lambda *_args, **_kwargs: (False, None),
+    )
+    upload.update_one_modeling_task_article(
+        "discovery",
+        [model],
+        modeling_tasks={"discovery": {"label": "Discovery"}},
+        dry_run=True,
+    )
+    assert (str(local_path), pred_ref["url"], pred_ref["md5"]) in fetched
+    assert local_path.read_text() == f"{model.name} discovery"  # declared content
 
 
 @pytest.mark.parametrize(

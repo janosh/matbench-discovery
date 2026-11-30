@@ -134,7 +134,7 @@ metrics:
   md:
     pred_file:
       name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-md-metrics.csv.gz
-      url: https://figshare.com/files/71984929
+      url: https://figshare.com/files/72030289
       size: 1593
       md5: 6dcb72199af5f3c569457552c9e4b821
     cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: gpu, dtype: float32, acceleration: [cuequivariance], n_processes: 17, run_time_sec: 37822.86, load_time_sec: 166.67, max_rss_gb: 6.069}
@@ -153,7 +153,7 @@ metrics:
       md5: 6684cd6ef3560a3cd422ac48e3db8f92
     run_info_file:
       name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-discovery-run-info.json
-      url: https://figshare.com/files/71984914
+      url: https://figshare.com/files/72030277
       size: 983
       md5: 93c801535c4f784dd18fbd33e5fb9f5e
     cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 64, n_processes: 64, run_time_sec: 92979.01, load_time_sec: 2170.47, max_rss_gb: 1.462}
@@ -188,7 +188,7 @@ metrics:
   geo_opt:
     pred_file:
       name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71984965
+      url: https://figshare.com/files/72030280
       size: 102621076
       md5: e119f66e8a88ef02382716497a3272c7
     rmsd_auc: 0.7813 # fraction
@@ -231,7 +231,7 @@ metrics:
         md5: 486dfab53d8072c6acf8ff312282337c
       force_file:
         name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-phonons-kappa-103-forces.h5
-        url: https://figshare.com/files/71984962
+        url: https://figshare.com/files/72030283
         size: 48900630
         md5: 03dba911793686f02f1456338ae535af
       phonon_file:
@@ -241,7 +241,7 @@ metrics:
         md5: c398bbb664bef94de7e5e36db5f0f5c5
       run_info_file:
         name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/71984920
+        url: https://figshare.com/files/72030286
         size: 5315
         md5: 7f6bbc53665e01f6a32320b9901e6b79
       cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 32, n_processes: 32, run_time_sec: 83470.84, load_time_sec: 238.24, max_rss_gb: 0.991}

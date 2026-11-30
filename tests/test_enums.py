@@ -1,6 +1,7 @@
 """Test enums module."""
 
 import hashlib
+import itertools
 import os
 from collections.abc import Iterator
 from enum import auto
@@ -446,13 +447,11 @@ def hosted_file_refs(value: object, key_path: str = "") -> Iterator[tuple[str, d
 def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
     """Every FileRef's declared size and md5 equals what Figshare hosts under its URL,
     for active models and pending submissions, from the public file listings of the
-    model-prediction articles (no downloads). Files outside those articles can't be
-    listed and are not checked.
+    model-prediction articles, continuations included (no downloads). Files outside
+    those articles can't be listed and are not checked.
     """
     hosted: dict[str, dict] = {}
-    for task, article_id in figshare.ARTICLE_IDS.items():
-        if not task.startswith("model_preds_") or article_id is None:
-            continue
+    for article_id in itertools.chain(*figshare.MODEL_PRED_ARTICLE_IDS.values()):
         for page in range(1, 100):
             response = url_session.get(
                 f"https://api.figshare.com/v2/articles/{article_id}/files",

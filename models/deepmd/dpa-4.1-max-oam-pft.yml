@@ -110,7 +110,7 @@ metrics:
   discovery:
     pred_file:
       name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-27-discovery.csv.gz
-      url: https://ndownloader.figshare.com/files/70836372
+      url: https://figshare.com/files/72017902
       size: 1315880
       md5: 5b512c60ef4817efcecdbb90a11bf07a
     full_test_set:
@@ -182,7 +182,7 @@ metrics:
       spectrum_w1: 0.0437
       pred_file:
         name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-27-phonons-kappa-103.json.gz
-        url: https://ndownloader.figshare.com/files/70836384
+        url: https://figshare.com/files/72017905
         size: 15621739
         md5: 855ad360242599963c5f2c7f32611aa2
       force_file:
@@ -192,7 +192,7 @@ metrics:
         md5: 6df3ecce4764373aa581852a306e87ff
       run_info_file:
         name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-27-phonons-kappa-103-run-info.json
-        url: https://ndownloader.figshare.com/files/70836381
+        url: https://figshare.com/files/72030214
         size: 4991
         md5: e18401cf7413c3e9a04259f463761652
       cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, n_shards: 1, run_time_sec: 15413.45, max_rss_gb: 3.2, max_gpu_mem_gb: 62.901}
@@ -204,7 +204,7 @@ metrics:
   md:
     pred_file:
       name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-29-md-metrics.csv.gz
-      url: https://ndownloader.figshare.com/files/70836369
+      url: https://figshare.com/files/72017911
       size: 1584
       md5: 71afcf8e8f47c7c94b32580c9dd53d0e
     cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 220585.84, max_rss_gb: 3.176, max_gpu_mem_gb: 22.277}
@@ -218,7 +218,7 @@ metrics:
   diatomics:
     pred_file:
       name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-28-diatomics.json.gz
-      url: https://ndownloader.figshare.com/files/70836366
+      url: https://figshare.com/files/72030223
       size: 503988
       md5: a9091d8913ef8de525bc5982980e9296
     cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 258.12, max_rss_gb: 3.192, max_gpu_mem_gb: 0.765}

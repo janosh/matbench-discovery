@@ -116,7 +116,7 @@ metrics:
       name: models/deepmd/dpa-4.1-air-oam/2026-10-03-discovery.csv.gz
       size: 1315780
       md5: ed3468de9c4235fac3c3187725492812
-      url: https://ndownloader.figshare.com/files/70537227
+      url: https://figshare.com/files/72017881
     full_test_set:
       F1: 0.908 # fraction
       DAF: 5.259 # dimensionless
@@ -198,7 +198,7 @@ metrics:
         name: models/deepmd/dpa-4.1-air-oam/2026-10-02-phonons-kappa-103-run-info.json
         size: 964
         md5: 5b2860e9bd507ef333026eb68669e9a4
-        url: https://ndownloader.figshare.com/files/70537251
+        url: https://figshare.com/files/72030181
       phonon_file:
         name: models/deepmd/dpa-4.1-air-oam/2026-10-02-phonons-kappa-103-phonons.json.gz
         url: https://figshare.com/files/72017884
@@ -209,7 +209,7 @@ metrics:
       name: models/deepmd/dpa-4.1-air-oam/2026-10-22-md-metrics.csv.gz
       size: 1541
       md5: afde40d90a0de6e2a607d6fb89eed38b
-      url: https://ndownloader.figshare.com/files/70537287
+      url: https://figshare.com/files/72017887
     cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 12665.92, max_rss_gb: 2.599, max_gpu_mem_gb: 1.33}
     rdf_error: 3.2914929083781566
     adf_error: 1.3389797879820065
@@ -221,7 +221,7 @@ metrics:
   diatomics:
     pred_file:
       name: models/deepmd/dpa-4.1-air-oam/2026-10-22-diatomics.json.gz
-      url: https://ndownloader.figshare.com/files/70537290
+      url: https://figshare.com/files/72030187
       size: 490511
       md5: d999c7e36ae8b8b274b980b7f069a5c6
     cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 70.12, max_rss_gb: 2.057, max_gpu_mem_gb: 0.07}

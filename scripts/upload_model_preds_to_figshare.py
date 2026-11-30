@@ -5,9 +5,11 @@ Creates/updates one Figshare article per task holding energy predictions, ML-rel
 structures and symmetry analysis files for all Matbench Discovery models.
 """
 
+import operator
 import os
 import tomllib
 from collections.abc import Sequence
+from functools import reduce
 from typing import Any, Literal
 
 import yaml
@@ -20,7 +22,7 @@ from matbench_discovery.data import (
     round_trip_yaml,
     validate_artifact_path,
 )
-from matbench_discovery.enums import Model
+from matbench_discovery.enums import Model, resolve_verified_file
 from matbench_discovery.remote import figshare
 
 with open(f"{ROOT}/pyproject.toml", mode="rb") as toml_file:
@@ -117,7 +119,10 @@ def update_one_modeling_task_article(
             f"Missing task metadata for {task!r}. "
             f"Available tasks: {list(modeling_tasks)}"
         )
-    article_id = figshare.ARTICLE_IDS[f"model_preds_{task}"]
+    # uploads go to the task's newest article; older ones (full: Figshare caps an
+    # article's versions) are only searched for files that are already archived
+    article_ids = figshare.MODEL_PRED_ARTICLE_IDS[task]
+    article_id = article_ids[-1] if article_ids else None
     article_is_new = False
 
     if article_id is not None and figshare.article_exists(article_id):
@@ -135,7 +140,7 @@ def update_one_modeling_task_article(
             article_is_new = True
             print(
                 f"\n⚠️ Created new Figshare article for {task=} with {article_id=}"
-                f"\nUpdate figshare.ARTICLE_IDS with this ID!"
+                f"\nAppend this ID to figshare.MODEL_PRED_ARTICLE_IDS[{task!r}]!"
             )
 
     article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
@@ -145,7 +150,15 @@ def update_one_modeling_task_article(
         print("\nDry run mode - no files will be uploaded")
 
     # dry runs without an article use placeholder ID 0, which has no files to list
-    existing_files = figshare.get_existing_files(article_id) if article_id else {}
+    article_files = figshare.get_existing_files(article_id) if article_id else {}
+    # a file archived in any of the task's articles counts as uploaded (newest wins);
+    # an older article is full, so only its published files are archived: uploads
+    # left in its draft can never be published
+    existing_files = {
+        name: data
+        for older_id in article_ids[:-1]
+        for name, data in figshare.get_existing_files(older_id, published=True).items()
+    } | article_files
     print(f"Found {len(existing_files)} existing files:")
     for idx, (file_name, file_data) in enumerate(existing_files.items(), start=1):
         print(f"{idx}. {file_name}: {file_data.get('id')}")
@@ -174,14 +187,24 @@ def update_one_modeling_task_article(
         for key_parts, rel_file_path in iter_file_refs(metric_data):
             if file_type != "all" and key_parts[-1] != f"{file_type}_file":
                 continue
-            try:
+            # archive exactly the declared content into the project article: a
+            # published ref (with an md5) is fetched from its current URL when missing
+            # or stale locally, never skipped (which left it only on the submitter's
+            # account) or swapped for another local file; a ref without one is new
+            # content (e.g. a derived sidecar) and uploads the local file
+            ref = reduce(operator.getitem, key_parts, metric_data)
+            try:  # validates the path before anything is written to it
                 file_path = resolve_artifact_path(model.yaml_path, rel_file_path)
             except FileNotFoundError:
-                print(
-                    f"Warning: {task} file for {model.name} not found, "
-                    f"expected at {ROOT}/{rel_file_path}"
+                file_path = None
+            if ref.get("md5") or file_path is None:
+                resolve_verified_file(
+                    f"{ROOT}/{rel_file_path}",
+                    url=ref.get("url"),
+                    label=f"{model.name} {task}",
+                    md5=ref.get("md5"),
                 )
-                continue
+                file_path = resolve_artifact_path(model.yaml_path, rel_file_path)
 
             filename = repo_relative_path(file_path)
 
@@ -212,7 +235,8 @@ def update_one_modeling_task_article(
                     )
                     continue
 
-            similar_files = figshare.find_similar_files(filename, existing_files)
+            # only the newest article is ours to edit: older ones can't publish
+            similar_files = figshare.find_similar_files(filename, article_files)
             if similar_files and not dry_run:
                 print(f"\nFound similar files for {filename}:")
                 for idx, (similar_name, similar_id) in enumerate(
@@ -231,6 +255,7 @@ def update_one_modeling_task_article(
                             deleted_files[similar_name] = similar_id
                             # keep local view in sync to classify uploads correctly
                             existing_files.pop(similar_name, None)
+                            article_files.pop(similar_name, None)
                             print(f"Deleted similar file: {similar_name}")
 
             if not dry_run:

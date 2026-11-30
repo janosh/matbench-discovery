@@ -112,7 +112,7 @@ metrics:
       md5: f0fa0121c1eb3598542dfdf97f301591
     run_info_file:
       name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-discovery-run-info.json
-      url: https://figshare.com/files/71984890
+      url: https://figshare.com/files/72030253
       size: 981
       md5: f9f958a7b6558eba7a975a5d5e003df0
     cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 64, n_processes: 64, run_time_sec: 34890.54, load_time_sec: 728.19, max_rss_gb: 1.079}
@@ -147,7 +147,7 @@ metrics:
   geo_opt:
     pred_file:
       name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71984908
+      url: https://figshare.com/files/72030259
       size: 102949560
       md5: 58660fb2c05f7ebffc7a7582503a284d
     rmsd_auc: 0.6981 # fraction
@@ -190,7 +190,7 @@ metrics:
         md5: e40c2402b672d6420758d3ca015025fc
       force_file:
         name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-phonons-kappa-103-forces.h5
-        url: https://figshare.com/files/71984905
+        url: https://figshare.com/files/72030265
         size: 48685271
         md5: 6186335892e270dc7ff5e94520f24244
       phonon_file:
@@ -200,7 +200,7 @@ metrics:
         md5: 936a5a9f24081d5188b8594ff9e470a3
       run_info_file:
         name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/71984878
+        url: https://figshare.com/files/72030268
         size: 5311
         md5: 2ad63650fa02d19eb97a677b430df890
       cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 32, n_processes: 32, run_time_sec: 29695.4, load_time_sec: 291.9, max_rss_gb: 0.877}
@@ -231,7 +231,7 @@ metrics:
   md:
     pred_file:
       name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-md-metrics.csv.gz
-      url: https://figshare.com/files/71984881
+      url: https://figshare.com/files/72030271
       size: 1560
       md5: 45ffdb86532f26dfdbbe696758b6ee7e
     cost: {source: runner, hardware: NVIDIA A100 80GB PCIe, device: gpu, dtype: float32, acceleration: [cuequivariance], n_processes: 17, run_time_sec: 12720.29, load_time_sec: 138.55, max_rss_gb: 3.576}

@@ -64,6 +64,8 @@ def test_upload_writes_file_refs_back_to_yaml(
     monkeypatch.setattr(
         upload, "resolve_artifact_path", lambda _yaml, rel: f"{tmp_path}/{rel}"
     )
+    # the local files are the declared content: no verified fetch needed
+    monkeypatch.setattr(upload, "resolve_verified_file", lambda path, **_kw: path)
     monkeypatch.setattr(
         upload,
         "repo_relative_path",
@@ -83,7 +85,7 @@ def test_upload_writes_file_refs_back_to_yaml(
         "article_exists": lambda _id: True,
         "get_file_hash_and_size": lambda path: (f"md5-{path[-12:]}", 8),
         "find_similar_files": lambda *_args: [],
-        "get_existing_files": lambda _id: {},
+        "get_existing_files": lambda _id, **_kw: {},
         "file_exists_with_same_hash": lambda _id, name, *_args, **_kwargs: (
             (True, existing_ids[name]) if same_hash else (False, None)
         ),
@@ -113,7 +115,7 @@ def test_upload_writes_file_refs_back_to_yaml(
     assert uploads == ([] if same_hash else selected)
     # unchanged files only get their existing URL recorded, so nothing to publish
     assert published == (
-        [] if same_hash else [figshare.ARTICLE_IDS["model_preds_geo_opt"]]
+        [] if same_hash else [figshare.MODEL_PRED_ARTICLE_IDS["geo_opt"][-1]]
     )
     assert written["symprec=1e-2"]["n_sym_ops_mae"] == 0.1  # sibling metrics survive
     for idx, rel_path in enumerate(selected, start=1):
@@ -126,3 +128,70 @@ def test_upload_writes_file_refs_back_to_yaml(
         }
     for rel_path in set(refs) - set(selected):
         assert refs[rel_path] == {"name": rel_path}  # filtered out: untouched
+
+
+def test_full_article_files_count_only_once_published(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With a continuation article, a file published in the full older article is
+    archived (no re-upload, its URL recorded) while one only in that article's
+    draft, which can never publish, uploads to the newest article.
+    """
+    for rel_path in (PRED_REL, ANALYSIS_REL):
+        (tmp_path / rel_path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel_path).write_bytes(b"artifact")
+    metrics = {
+        "pred_file": {"name": PRED_REL},
+        "symprec=1e-2": {"analysis_file": {"name": ANALYSIS_REL}},
+    }
+    yaml_path = f"{tmp_path}/models/arch/model.yml"
+    with open(yaml_path, mode="w", encoding="utf-8") as file:
+        round_trip_yaml.dump({"metrics": {"geo_opt": metrics}}, file)
+    monkeypatch.setattr(Model, "yaml_path", PropertyMock(return_value=yaml_path))
+    monkeypatch.setattr(
+        upload, "resolve_artifact_path", lambda _yaml, rel: f"{tmp_path}/{rel}"
+    )
+    monkeypatch.setattr(upload, "resolve_verified_file", lambda path, **_kw: path)
+    monkeypatch.setattr(
+        upload,
+        "repo_relative_path",
+        lambda path: repo_relative_path(path, str(tmp_path)),
+    )
+    figshare = upload.figshare
+    monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "geo_opt", (1, 2))
+    md5 = f"md5-{PRED_REL[-12:]}"
+    listings = {  # (article, published): files; the draft also holds the analysis
+        (1, True): {PRED_REL: {"id": 5, "computed_md5": md5}},
+        (1, False): {
+            PRED_REL: {"id": 5, "computed_md5": md5},
+            ANALYSIS_REL: {"id": 6, "computed_md5": f"md5-{ANALYSIS_REL[-12:]}"},
+        },
+        (2, False): {},
+    }
+    uploads: list[tuple[int, str]] = []
+    published: list[int] = []
+
+    def fake_upload(article_id: int, _path: str, **kwargs: object) -> tuple[int, bool]:
+        """Record the target article and name, return a fresh file ID."""
+        uploads.append((article_id, str(kwargs["file_name"])))
+        return 20, True
+
+    for name, stub in {
+        "article_exists": lambda _id: True,
+        "get_file_hash_and_size": lambda path: (f"md5-{path[-12:]}", 8),
+        "find_similar_files": lambda *_args: [],
+        "get_existing_files": lambda aid, published=False: listings[aid, published],
+        "upload_file_if_needed": fake_upload,
+        "publish_article": published.append,
+    }.items():
+        monkeypatch.setattr(figshare, name, stub)
+    upload.update_one_modeling_task_article("geo_opt", [MODEL], modeling_tasks=TASKS)
+
+    with open(yaml_path, encoding="utf-8") as file:
+        written = round_trip_yaml.load(file)["metrics"]["geo_opt"]
+    assert uploads == [(2, ANALYSIS_REL)]
+    assert published == [2]  # the full article is never republished
+    assert written["pred_file"]["url"] == f"{figshare.DOWNLOAD_URL_PREFIX}/5"
+    assert written["symprec=1e-2"]["analysis_file"]["url"] == (
+        f"{figshare.DOWNLOAD_URL_PREFIX}/20"
+    )
