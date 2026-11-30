@@ -405,7 +405,7 @@ def test_check_resume_labels(changed: dict[str, object]) -> None:
     ],
 )
 def test_cost_provenance_problems(
-    tmp_path: Path,
+    artifact_cache: Path,
     run_metadata: dict[str, object] | None,
     yaml_cost: dict[str, object],
     n_problems: int,
@@ -413,13 +413,13 @@ def test_cost_provenance_problems(
     """YAML cost mappings must equal their artifact's recorded cost."""
     # run_metadata=None: a run-info without run_metadata
     rel_path = "models/x/y/2026-01-01-discovery-run-info.json"
-    (tmp_path / rel_path).parent.mkdir(parents=True)
+    (artifact_cache / rel_path).parent.mkdir(parents=True)
     run_info = (
         {"method": "x"} if run_metadata is None else {"run_metadata": run_metadata}
     )
-    (tmp_path / rel_path).write_text(json.dumps(run_info))
+    (artifact_cache / rel_path).write_text(json.dumps(run_info))
     section = {"run_info_file": {"name": rel_path}} | (
         {"cost": yaml_cost} if yaml_cost else {}
     )
-    problems = hpc.cost_provenance_problems({"discovery": section}, str(tmp_path))
+    problems = hpc.cost_provenance_problems({"discovery": section})
     assert len(problems) == n_problems, problems

@@ -1,4 +1,4 @@
-"""Tests for the models/run_md.py command-line interface."""
+"""Tests for the scripts/run_md.py command-line interface."""
 
 import shlex
 import sys
@@ -13,7 +13,7 @@ from matbench_discovery.enums import Model
 from matbench_discovery.metrics import md as md_metrics
 from tests.utils import import_repo_script
 
-RUN_MD = import_repo_script("run_md", "models/run_md.py")
+RUN_MD = import_repo_script("run_md", "scripts/run_md.py")
 DEFAULT_MD_OPTIONS = shlex.split(
     "--n-steps 80000 --time-step-fs 0.25 --record-interval 10 --seed 0 --dtype float64"
 )
@@ -67,7 +67,7 @@ def test_run_md_cli_write_yaml_rejects_incomplete_coverage(
     systems: tuple[str, ...],
     problem: str,
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+    artifact_cache: Path,
 ) -> None:
     """`--write-yaml` refuses to publish metrics.md without exact system coverage."""
     yaml_path = Model["mace_mp_0"].yaml_path
@@ -83,7 +83,6 @@ def test_run_md_cli_write_yaml_rejects_incomplete_coverage(
         ),
     )
     monkeypatch.setattr(RUN_MD, "list_reference_systems", lambda _path: REF_SYSTEMS)
-    monkeypatch.setattr(RUN_MD, "ROOT", str(tmp_path))  # catch any CSV write
     monkeypatch.setattr(
         md_metrics,
         "write_metrics_to_yaml",
@@ -97,7 +96,7 @@ def test_run_md_cli_write_yaml_rejects_incomplete_coverage(
         RUN_MD.main()
     assert problem in str(exc.value)
     assert yaml_writes == []
-    assert list(tmp_path.iterdir()) == []
+    assert list(artifact_cache.iterdir()) == []  # no metrics CSV was written
     with open(yaml_path, encoding="utf-8") as file:
         assert file.read() == yaml_before
 
@@ -112,13 +111,13 @@ def test_run_md_cli_write_yaml_rejects_incomplete_coverage(
         (
             ["run_md", "--print-cmd", "--model", "mace-mp-0", *CUSTOM_MD_OPTIONS],
             CALCULATORS["mace_mp_0"].uv_run_cmd(
-                "models/run_md.py", "--model", "mace_mp_0", *CUSTOM_MD_OPTIONS
+                "scripts/run_md.py", "--model", "mace_mp_0", *CUSTOM_MD_OPTIONS
             ),
         ),
         (
             ["run_md", "--print-cmd", "--model", "mace-mp-0", *WRITE_MD_OPTIONS],
             CALCULATORS["mace_mp_0"].uv_run_cmd(
-                "models/run_md.py", "--model", "mace_mp_0", *WRITE_MD_OPTIONS
+                "scripts/run_md.py", "--model", "mace_mp_0", *WRITE_MD_OPTIONS
             ),
         ),
     ],

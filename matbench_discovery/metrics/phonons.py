@@ -553,10 +553,10 @@ def write_metrics_to_yaml(
             retained. Default preserves existing metadata.
         replace_author_reported: Allow replacing an author_reported cost block.
     """
-    from matbench_discovery import repo_relative_path
+    from matbench_discovery import artifact_name
     from matbench_discovery.data import update_yaml_file
 
-    pred_file_path = repo_relative_path(pred_file_path)
+    pred_file_path = artifact_name(pred_file_path)
 
     def update_kappa_103(kappa_103: dict[str, Any]) -> dict[str, Any]:
         """Update metrics and provenance from the latest locked YAML section."""
@@ -588,7 +588,7 @@ def write_metrics_to_yaml(
             ("run_info_file", run_info_path),
         ):
             if artifact_path is not None:
-                relative_path = repo_relative_path(artifact_path)
+                relative_path = artifact_name(artifact_path)
                 if (
                     replace_pred_file
                     or file_ref_name(kappa_103.get(artifact_key)) != relative_path
@@ -625,12 +625,12 @@ def write_harmonic_to_yaml(
     conductivity run is untouched except for its top-level phonon_file/force_file,
     which the schema forbids next to a harmonic subsection.
     """
-    from matbench_discovery import repo_relative_path
+    from matbench_discovery import artifact_name
     from matbench_discovery.data import update_yaml_file
 
     # every rerun is new content even at the same filenames: no old url/md5/cost
     harmonic = {
-        key: make_file_ref(repo_relative_path(path))
+        key: make_file_ref(artifact_name(path))
         for key, path in (
             ("phonon_file", phonon_file_path),
             ("force_file", force_file_path),

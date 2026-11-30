@@ -48,7 +48,7 @@ environment:
   - cuequivariance==0.9.0
   - ggnn @ git+https://github.com/SamsungDS/GGNN@16b5cae47437
   python_version: '3.14'
-  project: models/equflash/kappa-env
+  project: matbench_discovery/models/equflash/kappa-env
 openness: OSOD
 architecture_types: [gnn]
 train_task: S2EFS

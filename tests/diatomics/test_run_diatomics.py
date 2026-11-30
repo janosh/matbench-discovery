@@ -34,8 +34,8 @@ def curated_model(monkeypatch: pytest.MonkeyPatch) -> str:
 
 @pytest.fixture(scope="module", name="run_diatomics")
 def run_diatomics_fixture() -> ModuleType:
-    """models/run_diatomics.py imported once for all tests in this module."""
-    return import_repo_script("run_diatomics", "models/run_diatomics.py")
+    """scripts/run_diatomics.py imported once for all tests in this module."""
+    return import_repo_script("run_diatomics", "scripts/run_diatomics.py")
 
 
 @pytest.mark.parametrize(

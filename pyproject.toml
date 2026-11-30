@@ -69,7 +69,9 @@ managed = false # stop uv run from creating a uv.lock
 [tool.uv.build-backend]
 module-name = "matbench_discovery"
 module-root = ""
-source-include = ["matbench_discovery/**/*.yml"]
+# uv_build ignores .gitignore: keep WIP submissions out of locally built wheels/sdists
+source-exclude = ["matbench_discovery/models/_*"]
+wheel-exclude = ["matbench_discovery/models/_*"]
 
 [tool.ruff]
 output-format = "concise"
@@ -119,7 +121,7 @@ pydocstyle.convention = "google"
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D103", "FBT001", "S101"]
 "scripts/*" = ["ERA001"]
-"models/*" = ["ERA001"]
+"matbench_discovery/models/*" = ["ERA001"]
 "scripts/data/*" = ["S101"]
 "paper/*" = ["ERA001", "S101"]
 

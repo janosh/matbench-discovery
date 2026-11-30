@@ -361,11 +361,11 @@ def _runtime_calc_spec(
 
     def build() -> CalcSpec:
         """Build the CalcSpec from the model YAML's environment block."""
-        from matbench_discovery.enums import Model
+        from matbench_discovery.enums import MODELS_DIR, Model
 
         model = Model[model_key]
         environment = model.metadata["environment"]
-        uv_config = f"{ROOT}/models/{model.family}/uv.toml"
+        uv_config = f"{MODELS_DIR}/{model.family}/uv.toml"
         return CalcSpec(
             make_calc,
             deps=tuple(environment["dependencies"]),
@@ -384,19 +384,20 @@ def _runtime_calc_spec(
 def _worker_spec(model_key: str, script: str) -> Callable[[], CalcSpec]:
     """Lazy spec for a model whose stack can't install on the runners' Python (e.g.
     TensorFlow has no cp314 wheels): its YAML python_version and dependencies build a
-    separate interpreter running script, which WorkerCalculator talks to.
+    separate interpreter running script (relative to MODELS_DIR), which
+    WorkerCalculator talks to.
     """
 
     def build() -> CalcSpec:
         """Build the worker command from the model YAML's environment block."""
-        from matbench_discovery.enums import Model
+        from matbench_discovery.enums import MODELS_DIR, Model
 
         environment = Model[model_key].metadata["environment"]
         deps = tuple(environment["dependencies"])
         command = [
             *("uv", "run", "--no-project", "--python", environment["python_version"]),
             *(arg for dep in deps for arg in ("--with", dep)),
-            *("python", f"{ROOT}/{script}"),
+            *("python", f"{MODELS_DIR}/{script}"),
         ]
 
         def make_calc(device: str) -> Calculator:
@@ -1543,7 +1544,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
             "alphanet_v1_oam",
             _alphanet("alphanet_v1_oam", f"{_ALPHANET_PRETRAINED}/OMA/oma.json"),
         ),
-        "m3gnet": _worker_spec("m3gnet", "models/m3gnet/tf_worker.py"),
+        "m3gnet": _worker_spec("m3gnet", "m3gnet/tf_worker.py"),
         "alignn_ff_mptrj": _checkpoint_spec("alignn_ff_mptrj", _alignn, ext=".zip"),
         "eqv2_s_dens_mp": _checkpoint_spec("eqv2_s_dens_mp", _fairchem),
         "eqv2_m_omat_salex_mp": _checkpoint_spec("eqv2_m_omat_salex_mp", _fairchem),

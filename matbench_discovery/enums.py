@@ -10,7 +10,7 @@ from typing import Any, Self
 
 import yaml
 
-from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, ROOT, file_digest
+from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, artifact_path, file_digest
 from matbench_discovery.remote.fetch import maybe_auto_download_file
 
 # axis-label unit suffix, same string as pymatviz<=0.18's (since removed) eV_per_atom
@@ -337,13 +337,13 @@ class Files(StrEnum, metaclass=MetaFiles):
 
     @property
     def rel_path(self) -> str:
-        """Path of the file relative to the repo's ROOT directory."""
+        """Path of the file relative to its class's base_dir."""
         return self.__dict__["file_path"]
 
 
 MODEL_KEY_PATTERN = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
-# model YAMLs ship inside the package so pip installs see the same registry as clones;
-# per-model artifacts (predictions, envs, notes) stay in the repo's models/<family>/
+# each model family's YAMLs, readme, envs and scripts ship inside the package so pip
+# installs see the same registry as clones; prediction artifacts live in the cache dir
 MODELS_DIR = f"{PKG_DIR}/models"
 
 
@@ -412,7 +412,8 @@ class Model(Files, base_dir=MODELS_DIR):
 
     @property
     def artifact_dir(self) -> str:
-        """Repo-relative per-model artifact directory ``models/<family>/<key>``.
+        """Per-model artifact directory ``models/<family>/<key>``, relative to the cache
+        dir (see artifact_path).
 
         Derived from the YAML path (whose stem is the model_key, as the registry
         tests enforce) so it needs no metadata read.
@@ -450,7 +451,7 @@ class Model(Files, base_dir=MODELS_DIR):
         if not (rel_path := file_ref_name(pred_file)):
             return None
         validate_artifact_path(rel_path, self.artifact_dir)
-        abs_path = f"{ROOT}/{rel_path}"
+        abs_path = artifact_path(rel_path)
         return resolve_verified_file(
             abs_path,
             url=file_ref_url(pred_file),

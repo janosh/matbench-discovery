@@ -11,7 +11,7 @@ import pytest
 import yaml
 from ase.data import atomic_numbers, covalent_radii, vdw_alvarez
 
-from matbench_discovery import ROOT
+from matbench_discovery import artifact_path
 from matbench_discovery.data import file_ref_url, make_file_ref, update_yaml_file
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics import diatomics
@@ -381,7 +381,11 @@ def test_diatomic_curve_metrics(
         )
 
 
-def test_write_metrics_to_yaml(diatomics_model: tuple[Model, Path]) -> None:
+def test_write_metrics_to_yaml(
+    diatomics_model: tuple[Model, Path],
+    artifact_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Metrics and the file's cost block land in YAML, keeping curated metadata."""
     model, yaml_path = diatomics_model
     pred_file = "models/mace/mace-mp-0/2025-02-13-diatomics.json.gz"
@@ -401,18 +405,27 @@ def test_write_metrics_to_yaml(diatomics_model: tuple[Model, Path]) -> None:
     # New runs, including overwrites at the same path, cannot inherit old provenance.
     new_pred_file = "models/mace/mace-mp-0/2026-06-28-diatomics.json.gz"
     old_cost = {"cost": {"source": "runner", "hardware": "H200", "run_time_sec": 99}}
-    for path_arg in (pred_file, new_pred_file, f"{ROOT}/{new_pred_file}"):
+    # paths in the cache dir are stored as models/... names; relative paths resolve
+    # against the cwd, so a bare name only works from inside the cache dir
+    monkeypatch.chdir(artifact_cache)
+    for path_arg, name in (
+        (artifact_path(pred_file), pred_file),
+        (artifact_path(new_pred_file), new_pred_file),
+        (new_pred_file, new_pred_file),
+    ):
         write_diatomics_yaml(model, yaml_path, existing_file_refs | old_cost)
         assert diatomics.write_metrics_to_yaml(
             model, {}, pred_file_path=path_arg, run_metadata={}
-        ) == {"pred_file": make_file_ref(path_arg.removeprefix(f"{ROOT}/"))}
-    with pytest.raises(ValueError, match="must be inside repo root"):
-        diatomics.write_metrics_to_yaml(
-            model,
-            {},
-            pred_file_path=f"{yaml_path.parent}/outside.json.gz",
-            run_metadata={},
-        )
+        ) == {"pred_file": make_file_ref(name)}
+    # inside the cache dir but outside models/, or outside the cache dir entirely
+    for outside_path in (
+        f"{yaml_path.parent}/outside.json.gz",
+        f"{artifact_cache.parent}/models/mace/mace-mp-0/outside.json.gz",
+    ):
+        with pytest.raises(ValueError, match="must be inside"):
+            diatomics.write_metrics_to_yaml(
+                model, {}, pred_file_path=outside_path, run_metadata={}
+            )
 
     write_diatomics_yaml(model, yaml_path, existing_file_refs)
     metrics_by_element: dict[str, dict[str, float]] = {

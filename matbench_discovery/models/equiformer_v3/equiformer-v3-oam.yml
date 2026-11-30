@@ -53,7 +53,7 @@ environment:
   - fairchem-core @ git+https://github.com/atomicarchitects/equiformer_v3@a7300c58df683dc99cb48027d5bfd4c887486c48#subdirectory=packages/fairchem-core
   - torch==2.10.0+cu126
   python_version: '3.14'
-  project: models/equiformer_v3/fairchem-env
+  project: matbench_discovery/models/equiformer_v3/fairchem-env
 openness: OSOD
 architecture_types: [transformer]
 train_task: S2EFS

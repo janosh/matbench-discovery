@@ -394,7 +394,7 @@ def test_generated_models_use_stable_registry_provenance(
 ) -> None:
     """Merge identity is the registry ID unless an explicit checkpoint is passed."""
     from matbench_discovery.calculators import CALCULATORS
-    from models import run_kappa
+    from scripts import run_kappa
 
     model = Model["nequip_mp_l_0_1"]
     # pin the runtime-compiled spec shape (no managed or required checkpoint)
@@ -420,7 +420,7 @@ def test_generated_models_use_stable_registry_provenance(
 
 def test_kappa_output_paths_reuse_exactly_one_prior_shard_tree(tmp_path: Path) -> None:
     """Implicit paths reuse one dated shard tree and reject ambiguous histories."""
-    from models import run_kappa
+    from scripts import run_kappa
 
     out_dir = f"{tmp_path}/outputs"
     first_shard_dir = f"{out_dir}/2026-07-08-phonondb-kappa-103-shards"
@@ -503,7 +503,7 @@ def test_kappa_cli_checkpoint_and_mode_args(
 ) -> None:
     """The kappa CLI requires declared checkpoints and guards harmonic-only YAML."""
     from matbench_discovery.calculators import CALCULATORS
-    from models import run_kappa
+    from scripts import run_kappa
 
     # synthetic checkpoint requirement decouples the test from live registry pins
     monkeypatch.setitem(
@@ -532,7 +532,7 @@ def test_yaml_write_requires_verified_settings(
     change: str | None, match: str | None
 ) -> None:
     """Official metrics reject overridden protocols and failed records."""
-    from models import run_kappa
+    from scripts import run_kappa
 
     settings = KappaSettings.from_model("mace_mp_0")
     manifest = SimpleNamespace(settings=settings)

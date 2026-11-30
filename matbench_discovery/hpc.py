@@ -703,18 +703,17 @@ COST_SECTIONS: Final = {
 }
 
 
-def cost_provenance_problems(
-    metrics: Mapping[str, object], artifact_root: str
-) -> list[str]:
+def cost_provenance_problems(metrics: Mapping[str, object]) -> list[str]:
     """Cross-check every COST_SECTIONS ``cost`` in a model's ``metrics`` against its
     artifact's recorded cost (aggregated MD CSV, else ``run_metadata``) when that
-    exists under ``artifact_root`` (never downloaded). Publishable artifact cost
+    exists locally in the cache dir (never downloaded). Publishable artifact cost
     must match key for key (numbers to 1e-6; an author_reported source is curated),
     legacy artifacts (no cost_source) on LEGACY_ARTIFACT_COST_KEYS only. Otherwise
     only YAML-only sources are valid, and tagged cost the YAML omits is flagged.
     """
     import gzip
 
+    from matbench_discovery import artifact_path
     from matbench_discovery.data import file_ref_name
 
     problems: list[str] = []
@@ -727,8 +726,9 @@ def cost_provenance_problems(
         yaml_cost = dict(section.get("cost") or {})
         yaml_only = yaml_cost.get("source") in YAML_ONLY_COST_SOURCES
         ref_name = file_ref_name(section.get(ref_key))
-        artifact_path = f"{artifact_root}/{ref_name}"
-        if ref_name is None or not os.path.isfile(artifact_path):
+        if ref_name is None or not os.path.isfile(
+            local_path := artifact_path(ref_name)
+        ):
             if ref_name is None and yaml_cost and not yaml_only:
                 problems.append(f"{section_path}: {yaml_cost} without a {ref_key}")
             continue
@@ -737,16 +737,16 @@ def cost_provenance_problems(
 
             from matbench_discovery.metrics.md import aggregate_md_cost
 
-            df_md = pd.read_csv(artifact_path, index_col="system")
+            df_md = pd.read_csv(local_path, index_col="system")
             artifact_cost = cost_block(aggregate_md_cost(df_md))
         else:
-            open_fn = gzip.open if artifact_path.endswith(".gz") else open
-            with open_fn(artifact_path, mode="rt", encoding="utf-8") as file:
+            open_fn = gzip.open if local_path.endswith(".gz") else open
+            with open_fn(local_path, mode="rt", encoding="utf-8") as file:
                 data = json.load(file)
             # diatomics files and author-written run-infos (e.g. DPA-4.1's) predating
             # run_metadata record no cost, which only a non-YAML-only cost contradicts
             if not isinstance(run_metadata := data.get("run_metadata", {}), dict):
-                raise TypeError(f"{artifact_path} has a non-mapping run_metadata")
+                raise TypeError(f"{local_path} has a non-mapping run_metadata")
             artifact_cost = cost_block(run_metadata)
         if not artifact_cost.keys() >= PUBLISHABLE_COST_KEYS:
             if yaml_cost and not yaml_only:

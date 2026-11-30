@@ -32,7 +32,7 @@ def add_common_runner_args(
     parser: argparse.ArgumentParser,
     *,
     dry_run_help: str,
-    out_dir_help: str = "Defaults to models/<arch>/<model>",
+    out_dir_help: str = "Defaults to $MBD_CACHE_DIR/models/<family>/<model_key>",
     list_models_help: str = "Print registered models and exit",
 ) -> argparse.ArgumentParser:
     """Add the model-selection and dependency-isolation flags every runner shares."""

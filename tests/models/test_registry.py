@@ -17,7 +17,12 @@ import pytest
 import yaml
 from jsonschema import Draft7Validator
 
-from matbench_discovery import PKG_DIR, ROOT, file_digest
+from matbench_discovery import (
+    PKG_DIR,
+    ROOT,
+    artifact_path,
+    file_digest,
+)
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.data import (
     iter_file_refs,
@@ -97,8 +102,8 @@ def test_model_yaml_schema_and_identity(yaml_path: str) -> None:
     # checkpoint_url must not point at a benchmark/training data file
     assert metadata["checkpoint_url"] not in DATA_FILE_URLS
     expected_artifact_dir = f"models/{family_dir}/{model_key}"
-    for _key_path, artifact_path in iter_file_refs(metadata):
-        validate_artifact_path(artifact_path, expected_artifact_dir)
+    for _key_path, ref_name in iter_file_refs(metadata):
+        validate_artifact_path(ref_name, expected_artifact_dir)
 
 
 @pytest.mark.parametrize(
@@ -297,8 +302,13 @@ def test_shared_runners_reject_write_yaml_dry_run(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Shared runners have no per-model forks and reject --write-yaml with --dry-run."""
-    assert not glob(f"{ROOT}/models/**/test_*_{task}.py", recursive=True)
-    runner = import_repo_script(f"run_{task}", f"models/run_{task}.py")
+    # the recursive glob reaches the family dirs' scripts (e.g. m3gnet/tf_worker.py)
+    family_scripts = map(
+        os.path.normpath, glob(f"{MODELS_DIR}/**/*.py", recursive=True)
+    )
+    assert os.path.normpath(f"{MODELS_DIR}/m3gnet/tf_worker.py") in family_scripts
+    assert not glob(f"{MODELS_DIR}/**/test_*_{task}.py", recursive=True)
+    runner = import_repo_script(f"run_{task}", f"scripts/run_{task}.py")
     argv = ["--model", "emt", "--write-yaml", "--dry-run"]
     if task in {"discovery", "kappa"}:
         argv.append("--merge-shards")  # their YAML writes are merge-only
@@ -405,7 +415,7 @@ def test_environments_drive_calculator_dependencies() -> None:
 @pytest.mark.parametrize("model", list(Model), ids=lambda model: model.name)
 def test_yaml_cost_matches_local_artifact(model: Model) -> None:
     """YAML cost blocks equal their local artifact's recorded cost (no downloads)."""
-    problems = cost_provenance_problems(model.metrics, ROOT)
+    problems = cost_provenance_problems(model.metrics)
     assert not problems, f"{model.name} YAML cost vs artifact:\n" + "\n".join(problems)
 
 
@@ -475,6 +485,6 @@ def test_reproducibility_run_files_match_md5(model: Model) -> None:
         for run in (section.get("reproducibility") or {}).get("runs", []):
             ref = run["file"]
             assert ref["name"] != section["pred_file"]["name"]
-            if os.path.isfile(abs_path := f"{ROOT}/{ref['name']}"):
+            if os.path.isfile(abs_path := artifact_path(ref["name"])):
                 actual = (os.path.getsize(abs_path), file_digest(abs_path, "md5"))
                 assert actual == (ref["size"], ref["md5"]), abs_path

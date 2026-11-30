@@ -26,7 +26,7 @@ from packaging.version import Version
 
 from matbench_discovery import ROOT, calculators, hpc
 from matbench_discovery.calculators import CALCULATORS, load_calculator
-from matbench_discovery.enums import Model
+from matbench_discovery.enums import MODELS_DIR, Model
 from tests.utils import patch_model_metadata
 
 # OS and CPU arch prefix of compiled-artifact cache names (see _native_target)
@@ -145,14 +145,14 @@ def test_equflash_uv_command_uses_isolated_override_project() -> None:
     calc_spec = CALCULATORS["equflash_29m_oam"]
     # exact equality also pins that project mode injects no --with, which would fight
     # the project's override-dependencies
-    assert calc_spec.uv_run_cmd("models/run_kappa.py") == [
+    assert calc_spec.uv_run_cmd("scripts/run_kappa.py") == [
         "uv",
         "run",
         "--project",
-        "models/equflash/kappa-env",
+        "matbench_discovery/models/equflash/kappa-env",
         "--isolated",
         "python",
-        "models/run_kappa.py",
+        "scripts/run_kappa.py",
     ]
     assert calc_spec.deps  # still exposed for site provenance
 
@@ -170,16 +170,17 @@ def test_uv_command_layers_model_packages_on_runner_env(
     patch_model_metadata(monkeypatch, Model["mace_mp_0"], {"environment": environment})
     calc_spec = calculators._runtime_calc_spec("mace_mp_0", EMT)()  # noqa: SLF001
     assert calc_spec.deps == tuple(environment["dependencies"])
-    assert calc_spec.uv_run_cmd("models/run_md.py", "--model", "mace_mp_0") == [
+    assert calc_spec.uv_run_cmd("scripts/run_md.py", "--model", "mace_mp_0") == [
         *("uv", "run", "--no-project"),
         *("--with", "torch==2.0.1", "--with", "fake-mlip"),
         *("--find-links", "https://data.pyg.org/whl/torch-2.0.1.html"),
         *("--extra-index-url", "https://example.org/simple"),
-        *("models/run_md.py", "--model", "mace_mp_0"),
+        *("scripts/run_md.py", "--model", "mace_mp_0"),
     ]
     # a uv.toml next to a family's YAMLs (Orb: dm-tree's CMake policy) is passed along
-    orb_cmd = CALCULATORS["orb_v3"].uv_run_cmd("models/run_md.py")
-    assert orb_cmd[orb_cmd.index("--config-file") + 1] == f"{ROOT}/models/orb/uv.toml"
+    orb_cmd = CALCULATORS["orb_v3"].uv_run_cmd("scripts/run_md.py")
+    assert orb_cmd[orb_cmd.index("--config-file") + 1] == f"{MODELS_DIR}/orb/uv.toml"
+    assert os.path.isfile(f"{MODELS_DIR}/orb/uv.toml")
     # stale installed metadata (e.g. an old editable install) must not change the set
     stale = SimpleNamespace(requires=["numpy>=2"])
     monkeypatch.setattr(importlib.metadata, "distribution", lambda _name: stale)
@@ -283,7 +284,7 @@ def test_tf_worker_protocol_errors_crash_and_startup(
     (tmp_path / "m3gnet" / "models.py").write_text(STUB_M3GNET)
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
     calc = calculators.WorkerCalculator(
-        [sys.executable, f"{ROOT}/models/m3gnet/tf_worker.py"]
+        [sys.executable, f"{MODELS_DIR}/m3gnet/tf_worker.py"]
     )
     atoms = Atoms("H3", positions=np.eye(3), cell=[5] * 3, pbc=True)
     atoms.calc = calc
@@ -338,7 +339,7 @@ def test_m3gnet_worker_spec_runs_yaml_env_outside_runner(
     assert spec.worker
     assert spec.deps == tuple(environment["dependencies"])
     assert spec.runner_deps() == ()
-    assert "--with" not in spec.uv_run_cmd("models/run_md.py")
+    assert "--with" not in spec.uv_run_cmd("scripts/run_md.py")
     monkeypatch.setattr(calculators, "WorkerCalculator", lambda command: command)
     with pytest.raises(ValueError, match="CPU-only worker"):
         spec.make_calc("cuda")
@@ -347,7 +348,7 @@ def test_m3gnet_worker_spec_runs_yaml_env_outside_runner(
     assert [command[idx + 1] for idx, arg in enumerate(command) if arg == "--with"] == [
         *environment["dependencies"]
     ]
-    assert command[-2:] == ["python", f"{ROOT}/models/m3gnet/tf_worker.py"]
+    assert command[-2:] == ["python", f"{MODELS_DIR}/m3gnet/tf_worker.py"]
 
 
 def test_project_backed_yaml_deps_match_install_project() -> None:

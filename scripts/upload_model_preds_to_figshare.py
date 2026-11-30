@@ -16,7 +16,7 @@ from typing import Any, Literal
 import yaml
 from tqdm import tqdm
 
-from matbench_discovery import PKG_DIR, ROOT
+from matbench_discovery import PKG_DIR, ROOT, artifact_path
 from matbench_discovery.cli import cli_parser, models_arg, parse_cli_args
 from matbench_discovery.data import (
     iter_file_refs,
@@ -59,11 +59,7 @@ def get_article_metadata(task_info: dict[str, Any]) -> dict[str, Sequence[object
     }
 
 
-def resolve_artifact_path(
-    model_dir: str,
-    relative_file_path: str,
-    root_dir: str = ROOT,
-) -> str:
+def resolve_artifact_path(model_dir: str, relative_file_path: str) -> str:
     """Resolve an artifact file confined to its model-owned directory.
 
     validate_artifact_path checks the path lexically (relative, inside the model's
@@ -71,8 +67,8 @@ def resolve_artifact_path(
     can tell: a symlink inside the model directory pointing elsewhere.
     """
     validate_artifact_path(relative_file_path, model_dir)
-    file_path = os.path.abspath(f"{root_dir}/{relative_file_path}")
-    real_model_dir = os.path.realpath(f"{root_dir}/{model_dir}")
+    file_path = os.path.abspath(artifact_path(relative_file_path))
+    real_model_dir = os.path.realpath(artifact_path(model_dir))
     if (
         os.path.commonpath((real_model_dir, os.path.realpath(file_path)))
         != real_model_dir
@@ -185,7 +181,7 @@ def update_one_modeling_task_article(
                     if dry_run:
                         continue
                     resolve_verified_file(
-                        f"{ROOT}/{rel_file_path}",
+                        artifact_path(rel_file_path),
                         url=ref.get("url"),
                         label=f"{model.name} {task}",
                         md5=declared_md5,

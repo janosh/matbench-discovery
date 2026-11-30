@@ -173,7 +173,7 @@
   // Registry tests enforce a shared calculator for every declared phonon protocol.
   let runner_command = $derived(
     model.hyperparams?.evaluation?.kappa
-      ? `uv run models/run_kappa.py --model ${model.model_key} --print-cmd --dry-run`
+      ? `uv run scripts/run_kappa.py --model ${model.model_key} --print-cmd --dry-run`
       : undefined,
   )
   // Rank against the active leaderboard cohort and track live score weights.
@@ -735,7 +735,7 @@
       {#if runner_command}
         <p>
           From a repository checkout, run <code
-            >uv run models/run_kappa.py --list-models</code
+            >uv run scripts/run_kappa.py --list-models</code
           >
           to check checkpoint requirements. If this model requires one, add
           <code>--checkpoint /path/to/checkpoint</code> below. Then execute the printed command

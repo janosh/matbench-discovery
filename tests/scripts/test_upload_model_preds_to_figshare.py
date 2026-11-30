@@ -51,13 +51,13 @@ LISTINGS = {  # (article_id, published) -> file listing
 
 
 @pytest.fixture
-def archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Archive MODEL's geo_opt refs into articles (1, 2), recording Figshare calls."""
-    yaml_path = f"{tmp_path}/models/arch/model.yml"
+    yaml_path = f"{artifact_cache}/models/arch/model.yml"
     env = SimpleNamespace(listings={}, fetched=[], uploads=[], deletes=[], published=[])
 
     def resolve(_model_dir: str, rel_path: str) -> str:
-        if not os.path.isfile(path := f"{tmp_path}/{rel_path}"):
+        if not os.path.isfile(path := f"{artifact_cache}/{rel_path}"):
             raise FileNotFoundError(path)
         return path
 
@@ -69,7 +69,6 @@ def archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         Path(path).write_bytes(ARTIFACT)
 
     monkeypatch.setattr(Model, "yaml_path", PropertyMock(return_value=yaml_path))
-    monkeypatch.setattr(upload, "ROOT", str(tmp_path))
     monkeypatch.setattr(upload, "resolve_artifact_path", resolve)
     monkeypatch.setattr(upload, "resolve_verified_file", fetch)
     monkeypatch.setattr("builtins.input", lambda _prompt: "y")  # delete similar files
@@ -100,8 +99,8 @@ def archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     ) -> None:
         """Write the local files and YAML, then archive."""
         for rel_path, content in local.items():
-            (tmp_path / rel_path).parent.mkdir(parents=True, exist_ok=True)
-            (tmp_path / rel_path).write_bytes(content)
+            (artifact_cache / rel_path).parent.mkdir(parents=True, exist_ok=True)
+            (artifact_cache / rel_path).write_bytes(content)
         os.makedirs(os.path.dirname(yaml_path), exist_ok=True)
         with open(yaml_path, mode="w", encoding="utf-8") as file:
             round_trip_yaml.dump({"metrics": {"geo_opt": metrics}}, file)
@@ -272,21 +271,20 @@ def test_archive_writes_no_url_before_publishing(
     ],
 )
 def test_archive_rejects_artifact_escaping_model_dir(
-    model_key: str, rel_path: str, symlink: bool, error: str, tmp_path: Path
+    model_key: str, rel_path: str, symlink: bool, error: str, artifact_cache: Path
 ) -> None:
     """Archive paths cannot escape the model directory via symlinks or siblings."""
-    artifact_path = tmp_path / f"models/arch/{rel_path}"
+    artifact_path = artifact_cache / f"models/arch/{rel_path}"
     artifact_path.parent.mkdir(parents=True)
     if not symlink:
         artifact_path.touch()
     else:
         try:
-            artifact_path.symlink_to(tmp_path / "secret")
+            artifact_path.symlink_to(artifact_cache / "secret")
         except OSError as exc:
             pytest.skip(f"Symlinks unavailable: {exc}")
     with pytest.raises(ValueError, match=error):
         upload.resolve_artifact_path(
             f"models/arch/{model_key}",
             f"models/arch/{rel_path}",
-            str(tmp_path),
         )

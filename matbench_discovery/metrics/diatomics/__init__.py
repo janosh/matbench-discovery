@@ -16,7 +16,7 @@ import numpy as np
 from ase.data import atomic_numbers, covalent_radii, vdw_alvarez
 from numpy.typing import ArrayLike
 
-from matbench_discovery import repo_relative_path
+from matbench_discovery import artifact_name
 from matbench_discovery.data import (
     FileRef,
     file_ref_name,
@@ -512,10 +512,11 @@ def write_metrics_to_yaml(
     return the written block (provenance first; absent metrics are removed).
 
     A recompute (pred_file_path=None) keeps the file ref, excluded_formula_reasons
-    and reproducibility verdict; a pred_file_path (inside the repo) registers a new
-    run, dropping old file metadata even at the same filename. run_metadata is the
-    prediction file's own run_metadata (empty if absent): it yields the cost block
-    (hpc.with_cost_block), an optional pred_file_url and a new run's exclusions.
+    and reproducibility verdict; a pred_file_path (inside $MBD_CACHE_DIR/models)
+    registers a new run, dropping old file metadata even at the same filename.
+    run_metadata is the prediction file's own run_metadata (empty if absent): it yields
+    the cost block (hpc.with_cost_block), an optional pred_file_url and a new run's
+    exclusions.
     """
 
     def build_block(previous: dict[str, Any]) -> dict[str, Any]:
@@ -525,7 +526,7 @@ def write_metrics_to_yaml(
         block: dict[str, Any] = {}
         pred_name = file_ref_name(existing.get("pred_file"))
         if pred_file_path is not None:
-            pred_name = repo_relative_path(pred_file_path)
+            pred_name = artifact_name(pred_file_path)
         if pred_name is not None:
             url = run_metadata.get("pred_file_url")
             block["pred_file"] = merge_file_ref(

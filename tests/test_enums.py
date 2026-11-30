@@ -169,7 +169,7 @@ def test_resolve_verified_file_rechecks_stale_cache(
 
 @pytest.mark.parametrize("subdirectory", ["", "nested/", "../", "../mace-mp-0-extra/"])
 def test_model_md_path_returns_path_for_dict_md(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, subdirectory: str
+    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, subdirectory: str
 ) -> None:
     """Resolve nested local predictions but reject paths outside the model directory."""
     model = Model["mace_mp_0"]
@@ -189,8 +189,7 @@ def test_model_md_path_returns_path_for_dict_md(
         "maybe_auto_download_file",
         lambda *args, **_kwargs: download_calls.append(args),
     )
-    monkeypatch.setattr(enums_mod, "ROOT", str(tmp_path))
-    expected_path = f"{tmp_path}/{rel_path}"
+    expected_path = f"{artifact_cache}/{rel_path}"
     Path(expected_path).parent.mkdir(parents=True, exist_ok=True)
     Path(expected_path).write_bytes(b"md")
     if subdirectory.startswith("../"):
@@ -203,7 +202,7 @@ def test_model_md_path_returns_path_for_dict_md(
 
 @pytest.mark.parametrize("harmonic_rerun", [True, False])
 def test_kappa_103_phonon_path_layouts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, harmonic_rerun: bool
+    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, *, harmonic_rerun: bool
 ) -> None:
     """The phonon sidecar resolves from kappa_103.harmonic or kappa_103."""
     model = Model["mace_mp_0"]
@@ -215,10 +214,9 @@ def test_kappa_103_phonon_path_layouts(
     metrics = {"phonons": {"kappa_103": kappa_103}}
     metadata = {"model_name": "MACE", "model_key": "mace-mp-0", "metrics": metrics}
     patch_model_metadata(monkeypatch, model, metadata)
-    monkeypatch.setattr(enums_mod, "ROOT", str(tmp_path))
-    Path(f"{tmp_path}/{rel_path}").parent.mkdir(parents=True, exist_ok=True)
-    Path(f"{tmp_path}/{rel_path}").write_bytes(b"sidecar")
-    assert model.kappa_103_phonon_path == f"{tmp_path}/{rel_path}"
+    Path(f"{artifact_cache}/{rel_path}").parent.mkdir(parents=True, exist_ok=True)
+    Path(f"{artifact_cache}/{rel_path}").write_bytes(b"sidecar")
+    assert model.kappa_103_phonon_path == f"{artifact_cache}/{rel_path}"
 
 
 @pytest.mark.parametrize("data_file", DataFiles)
@@ -329,14 +327,13 @@ def test_model_missing(input_value: object, expected_model: Model | None) -> Non
 
 
 def test_model_md_path_passes_huggingface_token(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """MD prediction downloads from gated HuggingFace repos use bearer auth."""
     url = "https://huggingface.co/org/repo/resolve/main/md.csv.gz"
     rel_path = "models/alignn/alignn/nested/2026-09-06-md-metrics.csv.gz"
-    abs_path = f"{tmp_path}/{rel_path}"
+    abs_path = f"{artifact_cache}/{rel_path}"
     monkeypatch.setenv("HF_TOKEN", "hf_secret")
-    monkeypatch.setattr(enums_mod, "ROOT", str(tmp_path))
     patch_model_metadata(
         monkeypatch,
         Model["alignn"],

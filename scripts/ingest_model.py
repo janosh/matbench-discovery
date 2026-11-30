@@ -46,7 +46,7 @@ from collections import Counter
 from collections.abc import Sequence
 from functools import partialmethod
 
-from matbench_discovery import DEFAULT_CACHE_DIR, ROOT
+from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, artifact_path
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.data import (
     file_ref_url,
@@ -259,13 +259,13 @@ def check_submission(model: Model, checks: Checklist) -> bool:
     except ValueError as exc:
         checks.fail(str(exc))
         artifact_refs = []
-    for key_path, artifact_path in artifact_refs:
+    for key_path, ref_name in artifact_refs:
         try:
-            validate_artifact_path(artifact_path, expected_artifact_dir)
+            validate_artifact_path(ref_name, expected_artifact_dir)
         except ValueError as exc:
             checks.fail(f"Invalid {'.'.join(map(str, key_path))}: {exc}")
     # inference cost must be tagged and match the artifact it claims to come from
-    if cost_problems := cost_provenance_problems(metrics_by_task, ROOT):
+    if cost_problems := cost_provenance_problems(metrics_by_task):
         for problem in cost_problems:
             checks.fail(f"Cost provenance: metrics.{problem}")
     else:
@@ -307,7 +307,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
     if not energy_only and task_coverage(metadata, "phonons")[0] in COVERED_STATUSES:
         check_harmonic_sidecar(model, checks)
 
-    clear_dry_run_outputs(f"{ROOT}/{model.artifact_dir}")
+    clear_dry_run_outputs(artifact_path(model.artifact_dir))
 
     calc_spec = CALCULATORS.get(model.name)
     if calc_spec is not None and calc_spec.project is None and calc_spec.deps:
@@ -354,7 +354,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
                 f"{model.name}"
             )
             continue
-        runner = f"{ROOT}/models/run_{task}.py"
+        runner = f"{ROOT}/scripts/run_{task}.py"
         try:
             if not os.path.isfile(runner):
                 raise ValueError(f"shared runner not found: {runner}")
@@ -375,7 +375,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
         ) as exc:
             checks.fail(f"Invalid shared {task} runner configuration: {exc}")
         else:
-            checks.ok(f"{task} uses shared runner: models/run_{task}.py")
+            checks.ok(f"{task} uses shared runner: scripts/run_{task}.py")
 
     return energy_only
 

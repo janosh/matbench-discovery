@@ -2,8 +2,9 @@
 verdict to metrics.<task>.reproducibility in the model YAML (rules in
 matbench_discovery/metrics/reproducibility.py).
 
-PATH is a canonical artifact in the model dir or a subfolder like repeat/ (for MD a
-combined per-system CSV), scored with the task's own metric code. `rel_changes` lists
+Each NAME is a canonical artifact name (models/<family>/<key>/..., resolved in the
+cache dir) in the model dir or a subfolder like repeat/ (for MD a combined per-system
+CSV), scored with the task's own metric code. `rel_changes` lists
 each nonzero max relative change, `repeat_rel_change` (--repeat A B) the noise floor
 between identical runs. `status` is `reproduced` when every diatomic metric, or for MD
 the frame-wise energy_rmse/force_rmse (chaotic trajectory metrics are only listed),
@@ -18,8 +19,9 @@ Example:
 """
 
 import os
+import posixpath
 
-from matbench_discovery import ROOT, file_digest, repo_relative_path
+from matbench_discovery import artifact_path, file_digest
 from matbench_discovery.cli import cli_parser, parse_cli_args
 from matbench_discovery.data import (
     make_file_ref,
@@ -40,25 +42,26 @@ def main() -> int:
         nargs="+",
         action="append",
         required=True,
-        metavar="LABEL PATH [URL]",
-        help="Independent run (repeatable), PATH downloaded from URL if missing",
+        metavar="LABEL NAME [URL]",
+        help="Independent run (repeatable): artifact NAME (models/<family>/<key>/...) "
+        "in the cache dir, downloaded from URL if missing",
     )
     group.add_argument(
         "--repeat",
         nargs="+",
         default=[],
-        metavar="PATH",
-        help=">= 2 identical same-env runs to measure the noise floor",
+        metavar="NAME",
+        help=">= 2 identical same-env runs (artifact names) to measure the noise floor",
     )
     group.add_argument("--cause", choices=repro.REPRO_CAUSES)
     group.add_argument("--note", help="One sentence, required unless reproduced")
     args = parse_cli_args()
     if len(args.models) != 1:
-        cli_parser.error("run paths belong to one model: pass exactly one --models")
+        cli_parser.error("run names belong to one model: pass exactly one --models")
     if any(len(run_spec) not in {2, 3} for run_spec in args.run):
-        cli_parser.error(f"--run takes LABEL PATH [URL], got {args.run}")
+        cli_parser.error(f"--run takes LABEL NAME [URL], got {args.run}")
     if len(args.repeat) == 1:
-        cli_parser.error("--repeat takes at least 2 paths")
+        cli_parser.error("--repeat takes at least 2 names")
     model: Model = args.models[0]
     task: repro.ReproTask = args.task
     if (registered_path := getattr(model, f"{task}_path")) is None:
@@ -66,15 +69,15 @@ def main() -> int:
 
     runs: list[dict[str, object]] = []
     run_paths: list[str] = []
-    for label, path, *maybe_url in args.run:
+    for label, raw_name, *maybe_url in args.run:
         url = maybe_url[0] if maybe_url else None
-        rel_path = repo_relative_path(path)
-        validate_artifact_path(rel_path, model.artifact_dir)
+        name = posixpath.normpath(raw_name)
+        validate_artifact_path(name, model.artifact_dir)
         abs_path = resolve_verified_file(
-            f"{ROOT}/{rel_path}", url=url, label=label, md5=None
+            artifact_path(name), url=url, label=label, md5=None
         )
         file_ref = make_file_ref(
-            rel_path,
+            name,
             url=url,
             size=os.path.getsize(abs_path),
             md5=file_digest(abs_path, "md5"),
@@ -82,7 +85,10 @@ def main() -> int:
         runs.append({"label": label, "file": file_ref})
         run_paths.append(abs_path)
 
-    repeat_paths = [f"{ROOT}/{repo_relative_path(path)}" for path in args.repeat]
+    repeat_names = [posixpath.normpath(name) for name in args.repeat]
+    for name in repeat_names:  # same model-dir confinement as --run names
+        validate_artifact_path(name, model.artifact_dir)
+    repeat_paths = [artifact_path(name) for name in repeat_names]
     registered, *scores = repro.score_files(
         task, model, [registered_path, *run_paths, *repeat_paths]
     )

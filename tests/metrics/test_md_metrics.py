@@ -13,6 +13,7 @@ from ase.calculators.calculator import Calculator, all_changes
 from ase.calculators.singlepoint import SinglePointCalculator
 from ase.data import atomic_masses
 
+from matbench_discovery import artifact_path
 from matbench_discovery.data import update_yaml_file
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import md as md_metrics
@@ -865,10 +866,12 @@ def test_calc_md_metrics_all_or_nothing_columns(
 
 
 def test_write_metrics_to_yaml(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    artifact_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """metrics.md gets units, rounding and the artifact's cost after pred_file."""
-    yaml_path = tmp_path / "model.yml"
+    yaml_path = artifact_cache / "model.yml"
     yaml_path.write_text("model_name: test\nmetrics: {}\n", encoding="utf-8")
     model = Model["mace_mp_0"]
     patch_model_metadata(monkeypatch, model, yaml_path=str(yaml_path))
@@ -889,8 +892,15 @@ def test_write_metrics_to_yaml(
     }
     path = "models/mace/mace-mp-0/2026-07-01-md-metrics.csv.gz"
     url = "https://example.com/2026-07-01-md-metrics.csv.gz"
+    # paths outside the cache's models/ dir never land in the YAML
+    prior_yaml = yaml_path.read_bytes()
+    with pytest.raises(ValueError, match="must be inside"):
+        md_metrics.write_metrics_to_yaml(model, metrics, pred_file_path=path)
+    assert yaml_path.read_bytes() == prior_yaml
+
+    # the local cache path is recorded as its models/... artifact name
     md_metrics.write_metrics_to_yaml(
-        model, metrics, pred_file_path=path, pred_file_url=url
+        model, metrics, pred_file_path=artifact_path(path), pred_file_url=url
     )
 
     text = yaml_path.read_text(encoding="utf-8")
@@ -917,7 +927,7 @@ def test_write_metrics_to_yaml(
 
     # a new source without cost columns cannot inherit the old run's cost
     md_metrics.write_metrics_to_yaml(
-        model, {"rdf_error": 3.0, "n_systems": 17}, pred_file_path=path
+        model, {"rdf_error": 3.0, "n_systems": 17}, pred_file_path=artifact_path(path)
     )
     assert yaml.safe_load(yaml_path.read_text())["metrics"]["md"] == {
         "pred_file": {"name": path},
@@ -938,5 +948,7 @@ def test_write_metrics_to_yaml(
     update_yaml_file(str(yaml_path), "metrics.md", {"reproducibility": repro})
     scores = {"rdf_error": 3.0, "n_systems": 17}
     assert md_metrics.write_metrics_to_yaml(model, scores)["reproducibility"] == repro
-    written = md_metrics.write_metrics_to_yaml(model, scores, pred_file_path=path)
+    written = md_metrics.write_metrics_to_yaml(
+        model, scores, pred_file_path=artifact_path(path)
+    )
     assert "reproducibility" not in written

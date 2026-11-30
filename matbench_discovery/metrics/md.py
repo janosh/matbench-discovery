@@ -21,7 +21,7 @@ from ase.data import atomic_masses, covalent_radii
 from ase.geometry import find_mic, get_distances, minkowski_reduce
 from scipy.stats import wasserstein_distance
 
-from matbench_discovery import repo_relative_path
+from matbench_discovery import artifact_name
 from matbench_discovery.data import (
     commented_map_with_units,
     make_file_ref,
@@ -825,7 +825,7 @@ def write_metrics_to_yaml(
         block: dict[str, Any] = {}
         if pred_file_path is not None:
             block["pred_file"] = make_file_ref(
-                repo_relative_path(pred_file_path), url=pred_file_url
+                artifact_name(pred_file_path), url=pred_file_url
             )
         elif "pred_file" in existing:
             block["pred_file"] = existing["pred_file"]

@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import scripts.ingest_model as ingest
+from matbench_discovery import artifact_path
 from matbench_discovery.data import kappa_sidecar_section
 from matbench_discovery.enums import Model
 
@@ -59,7 +60,9 @@ def run_cmd_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
 
 
 def test_force_model_discovery_pipelines_pass_checklist(
-    shared_runner_calls: list[list[str]], monkeypatch: pytest.MonkeyPatch
+    shared_runner_calls: list[list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    artifact_cache: Path,
 ) -> None:
     """Force models run the shared runners after clearing earlier dry-run outputs."""
     cleared: list[str] = []
@@ -68,10 +71,11 @@ def test_force_model_discovery_pipelines_pass_checklist(
     assert ingest.check_submission(Model["mace_mpa_0"], checks) is False
     assert not msgs(checks, ingest.FAIL)
     assert {command[-4] for command in shared_runner_calls} == {
-        f"{ingest.ROOT}/models/run_{task}.py"
+        f"{ingest.ROOT}/scripts/run_{task}.py"
         for task in ("discovery", "kappa", "diatomics")
     }
-    assert cleared == [f"{ingest.ROOT}/{Model['mace_mpa_0'].artifact_dir}"]
+    # dry-run outputs live in the artifact cache, not the checkout
+    assert cleared == [f"{artifact_cache}/{Model['mace_mpa_0'].artifact_dir}"]
     assert all(
         command[-3:] == ["--model", Model["mace_mpa_0"].name, "--dry-run"]
         for command in shared_runner_calls
@@ -107,7 +111,7 @@ def test_on_linux(monkeypatch: pytest.MonkeyPatch, host_os: str, amd64: bool) ->
     monkeypatch.setattr(ingest.sys, "platform", host_os)
     monkeypatch.setattr(ingest.platform, "machine", lambda: "arm64")
     monkeypatch.setenv("HF_HOME", "/hf")
-    command = ["uv", "run", "models/run_discovery.py", "--dry-run"]
+    command = ["uv", "run", "scripts/run_discovery.py", "--dry-run"]
     wrapped = " ".join(ingest.on_linux(command, amd64=amd64))
     assert wrapped.endswith(" ".join(command))
     if host_os == "linux":
@@ -445,7 +449,9 @@ def test_main_activates_pending_models_only_after_validation(
     assert calls == ["check", "activate", "steps", "steps", "payloads"]
 
 
-SIDECAR_NAME = "models/x/x/2026-01-02-phonons-kappa-103-phonons.json.gz"
+SIDECAR_NAME = (
+    f"{Model['mace_mpa_0'].artifact_dir}/2026-01-02-phonons-kappa-103-phonons.json.gz"
+)
 URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
 
 
@@ -470,7 +476,7 @@ URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
 )
 def test_kappa_requires_v3_harmonic_sidecar(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+    artifact_cache: Path,
     lifecycle: str,
     refs: dict[str, object],
     sidecar: list[int] | dict[str, int] | str,
@@ -488,8 +494,7 @@ def test_kappa_requires_v3_harmonic_sidecar(
         monkeypatch.delitem(kappa_103, key, raising=False)
     for key, ref in refs.items():
         monkeypatch.setitem(kappa_103, key, ref)
-    monkeypatch.setattr(ingest, "ROOT", str(tmp_path))
-    sidecar_path = tmp_path / SIDECAR_NAME
+    sidecar_path = artifact_cache / SIDECAR_NAME
     sidecar_path.parent.mkdir(parents=True)
     if sidecar == "corrupt":
         sidecar_path.write_text("not gzip")
@@ -500,11 +505,13 @@ def test_kappa_requires_v3_harmonic_sidecar(
         ]
         with gzip.open(sidecar_path, mode="wt", encoding="utf-8") as file:
             json.dump(sidecar if isinstance(sidecar, dict) else records, file)
-    reads: list[str] = []
+    # the real resolver must find the sidecar in the artifact cache (no download)
+    reads: list[str | None] = []
+    resolve_sidecar = Model.kappa_103_phonon_path.fget
     monkeypatch.setattr(
         Model,
         "kappa_103_phonon_path",
-        property(lambda _self: reads.append("sidecar") or str(sidecar_path)),
+        property(lambda self: reads.append(resolve_sidecar(self)) or reads[-1]),
     )
     checks = ingest.Checklist()
     ingest.check_submission(model, checks)
@@ -517,6 +524,7 @@ def test_kappa_requires_v3_harmonic_sidecar(
     assert expected[1] in sidecar_msgs[0][1], sidecar_msgs
     read_msgs = ("schema", "unreadable")
     assert bool(reads) == any(word in sidecar_msgs[0][1] for word in read_msgs)
+    assert reads in ([], [artifact_path(SIDECAR_NAME)])
 
 
 def test_sidecar_exempt_models_lack_phonon_file() -> None:

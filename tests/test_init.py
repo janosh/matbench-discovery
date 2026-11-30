@@ -9,7 +9,14 @@ import numpy as np
 import pytest
 from pymatgen.core import Element
 
-from matbench_discovery import ROOT, atomic_output_path, json_ready, repo_relative_path
+from matbench_discovery import (
+    ROOT,
+    artifact_name,
+    artifact_path,
+    atomic_output_path,
+    json_ready,
+    repo_relative_path,
+)
 
 
 @pytest.mark.parametrize(
@@ -26,10 +33,42 @@ from matbench_discovery import ROOT, atomic_output_path, json_ready, repo_relati
 def test_repo_relative_path(file_path: str, expected: str | None) -> None:
     """In-repo inputs give POSIX repo-relative paths; paths escaping the root raise."""
     if expected is None:
-        with pytest.raises(ValueError, match="must be inside repo root"):
+        with pytest.raises(ValueError, match=f"must be inside {ROOT!r}"):
             repo_relative_path(file_path)
     else:
         assert repo_relative_path(file_path) == expected
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "expected"),
+    [
+        ("models/mace/mace-mp-0/preds.json.gz", "models/mace/mace-mp-0/preds.json.gz"),
+        ("models/a/../b/c.json", "models/b/c.json"),  # normalized
+        ("mp/mp-elemental-ref-entries.json.gz", None),  # in cache but not models/
+        ("../outside/models/x.json", None),  # outside cache dir
+    ],
+)
+def test_artifact_name_and_path(
+    artifact_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rel_path: str,
+    expected: str | None,
+) -> None:
+    """artifact_name inverts artifact_path inside cache/models and raises elsewhere."""
+    abs_path = os.path.normpath(f"{artifact_cache}/{rel_path}")
+    if expected is None:
+        with pytest.raises(ValueError, match="must be inside"):
+            artifact_name(abs_path)
+        return
+    assert artifact_path(expected) == f"{artifact_cache}/{expected}"
+    assert artifact_name(abs_path) == expected
+    assert artifact_name(artifact_path(expected)) == expected
+    # relative inputs resolve against the cwd, not the cache dir
+    monkeypatch.chdir(artifact_cache)
+    assert artifact_name(rel_path) == expected
+    monkeypatch.chdir(f"{artifact_cache}/..")
+    with pytest.raises(ValueError, match="must be inside"):
+        artifact_name(rel_path)
 
 
 def test_atomic_output_path_keeps_old_file_on_error(tmp_path: Path) -> None:

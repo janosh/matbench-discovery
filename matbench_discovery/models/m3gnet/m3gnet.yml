@@ -55,7 +55,7 @@ hyperparams:
     max_force: 0.05
     kappa:
       protocol: phonondb-v1
-      displacement_distance: 0.03 # shared-runner default (models/run_kappa.py), matching PhononDB-PBE
+      displacement_distance: 0.03 # shared-runner default (scripts/run_kappa.py), matching PhononDB-PBE
   architecture:
     graph_construction_radius: 5.0
   training:

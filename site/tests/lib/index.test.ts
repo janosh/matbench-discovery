@@ -74,7 +74,9 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
       authors: [{ name: `A`, affiliation: `Org` }],
       metrics,
     }
-    expect(slim_client_model_data(model, `/repo/models/x/x.yml`)).toEqual({
+    expect(
+      slim_client_model_data(model, `/repo/matbench_discovery/models/x/x.yml`),
+    ).toEqual({
       model_name: `X`,
       authors: [{ name: `A`, affiliation: `Org` }],
       metrics,
@@ -84,7 +86,7 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
     // non-model YAML and _-prefixed model files pass through untouched
     for (const path of [
       `/repo/matbench_discovery/datasets.yml`,
-      `/repo/models/_x/x.yml`,
+      `/repo/matbench_discovery/models/_x/x.yml`,
     ]) {
       const data = { notes: { a: `b` } }
       expect(slim_client_model_data(data, path)).toBe(data)
@@ -113,7 +115,7 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
         html: { training: `<p>Authored override</p>` },
       },
     }
-    await render_data_markdown(model, `/repo/models/example/model.yml`)
+    await render_data_markdown(model, `/repo/matbench_discovery/models/example/model.yml`)
     expect(model.notes.html).toEqual({
       description: `<p><strong>Visible</strong> &#123;value&#125;</p>\n`,
       training: `<p>Authored override</p>`,
@@ -160,7 +162,11 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
       { bad: { description: ``, notes: { Access: 7 } } },
       `bad.notes.Access`,
     ],
-    [`/repo/models/example/model.yml`, { notes: `bad` }, `notes: expected a mapping`],
+    [
+      `/repo/matbench_discovery/models/example/model.yml`,
+      { notes: `bad` },
+      `notes: expected a mapping`,
+    ],
   ])(`rejects invalid Markdown data in %s`, async (filename, data, message) => {
     await expect(render_data_markdown(data, filename)).rejects.toThrow(message)
   })

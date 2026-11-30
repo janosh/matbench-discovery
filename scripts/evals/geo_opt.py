@@ -16,7 +16,7 @@ import operator
 import numpy as np
 import pandas as pd
 
-from matbench_discovery import ROOT, figs, payload_numerics
+from matbench_discovery import artifact_path, figs, payload_numerics
 from matbench_discovery.cli import cli_args, is_full_model_run
 from matbench_discovery.data import (
     canonical_scientific_notation,
@@ -50,7 +50,7 @@ for model in cli_args.models:
         print(f"Warning: {model.label} has no analysis file for {symprec_str}")
         continue
 
-    analysis_path = f"{ROOT}/{analysis_name}"
+    analysis_path = artifact_path(analysis_name)
     # fetch the (small) symmetry-analysis CSV from figshare if missing so payloads can
     # be regenerated on machines/CI that never ran the model locally
     resolve_verified_file(
@@ -60,8 +60,7 @@ for model in cli_args.models:
         md5=analysis_ref.get("md5") if isinstance(analysis_ref, dict) else None,
     )
 
-    rel_path = analysis_path.rsplit("/models/", maxsplit=1)[-1]
-    print(f"Found {model.label} analysis file:\n  {rel_path}")
+    print(f"Found {model.label} analysis file:\n  {analysis_name}")
     model_data[model.key] = pd.read_csv(analysis_path, index_col=0)
     model_identities[model.key] = figs.model_payload_identity(
         model, "geo_opt_analysis", analysis_path

@@ -32,13 +32,13 @@ print(metrics[TestSubset.full_test_set])  # {'F1': 0.668, 'DAF': 3.411, ...}
 - `metrics.{discovery,geo_opt,phonons,md,diatomics}` compute each task's leaderboard numbers.
 - `discovery`, `phonons`, `md` and `diatomics` run the tasks, `calculators` builds each model's ASE calculator.
 
-Set `MBD_CACHE_DIR` to move the download cache. Submitting a model only needs a registered calculator; the shared runners call these modules for you.
+Set `MBD_CACHE_DIR` to move the cache of downloads and runner outputs. Submitting a model only needs a registered calculator; the shared runners call these modules for you.
 
 ## ✨ &thinsp; How to submit a new model
 
 To add a model to the leaderboard, open a model-submission pull request to the [`main` branch][repo] as described in [Step 4](#step-4-open-a-pr-to-the-matbench-discovery-repo). The PR must include 3 items:
 
-1. Your model's predictions, shared through cloud storage (we recommend [Figshare](https://figshare.com)) with stable direct-download links in your model YAML. Each artifact lives directly under `models/<family>/<model_key>/` and follows the canonical filename grammar:
+1. Your model's predictions, shared through cloud storage (we recommend [Figshare](https://figshare.com)) with stable direct-download links in your model YAML. Each artifact lives directly under `$MBD_CACHE_DIR/models/<family>/<model_key>/` and follows the canonical filename grammar:
 
    - geometry optimization: `<yyyy-mm-dd>-geo-opt.jsonl.gz`: final relaxed structures with `energy`, `converged`, `n_steps`, and WBM material IDs in [JSON Lines format](https://jsonlines.org). Optional analysis files use `<yyyy-mm-dd>-geo-opt-symprec=<symprec>-moyo=<version>.csv.gz`.
    - discovery: `<yyyy-mm-dd>-discovery.csv.gz`: compressed CSV with `material_id` and final `e_form_per_atom` columns.
@@ -58,9 +58,11 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
    The same shape is used for `analysis_file`, `force_file`, `phonon_file`, and `run_info_file`.
 
+   Artifact `name`s resolve relative to the cache dir: the shared runners write their outputs to `$MBD_CACHE_DIR/models/<family>/<model_key>/` (default `~/.cache/matbench-discovery/models/...`). The runners live in the repo's `scripts/`, so run them from a clone. `--out-dir` overrides this, but `--write-yaml` requires outputs inside `$MBD_CACHE_DIR/models/`. Until you upload them (Step 3), these files are the only copy of your predictions, so don't point `MBD_CACHE_DIR` at purgeable scratch storage or clear the cache before uploading. Clones from before model files moved into the package keep old artifacts in a repo-root `models/` folder: move them once with `rsync -a --remove-source-files models/ "${MBD_CACHE_DIR:-$HOME/.cache/matbench-discovery}/models/"`.
+
    Optionally, also share full relaxation trajectories (per-step energies, forces and stresses): they help diagnose relaxations that failed or went haywire.
 
-2. Reproducible inference code. If your model exposes an ASE calculator, register its constructor in [`matbench_discovery/calculators.py`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/calculators.py) and declare its isolated `uv` dependencies in YAML `environment`. The shared runners run on Python 3.14 with `matbench-discovery`'s own `ase`, `numpy`, `pymatgen`, `phonopy`, etc., so they install only your model-specific packages from `environment.dependencies` (e.g. your package, `torch`, PyG wheels) and treat `python_version` and pins of packages `matbench-discovery` already depends on as submission provenance. Your calculator stack must therefore resolve on Python 3.14 alongside those versions (`scripts/ingest_model.py` checks this). The shared runners [`models/run_discovery.py`](https://github.com/janosh/matbench-discovery/blob/main/models/run_discovery.py), [`models/run_kappa.py`](https://github.com/janosh/matbench-discovery/blob/main/models/run_kappa.py), [`models/run_md.py`](https://github.com/janosh/matbench-discovery/blob/main/models/run_md.py), and [`models/run_diatomics.py`](https://github.com/janosh/matbench-discovery/blob/main/models/run_diatomics.py) are the only entry points for calculator-backed models: don't add per-model forks or join scripts. Calculator integration belongs in the same model PR, where CI tests it.
+2. Reproducible inference code. If your model exposes an ASE calculator, register its constructor in [`matbench_discovery/calculators.py`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/calculators.py) and declare its isolated `uv` dependencies in YAML `environment`. The shared runners run on Python 3.14 with `matbench-discovery`'s own `ase`, `numpy`, `pymatgen`, `phonopy`, etc., so they install only your model-specific packages from `environment.dependencies` (e.g. your package, `torch`, PyG wheels) and treat `python_version` and pins of packages `matbench-discovery` already depends on as submission provenance. Your calculator stack must therefore resolve on Python 3.14 alongside those versions (`scripts/ingest_model.py` checks this). The shared runners [`scripts/run_discovery.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_discovery.py), [`scripts/run_kappa.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_kappa.py), [`scripts/run_md.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_md.py), and [`scripts/run_diatomics.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_diatomics.py) are the only entry points for calculator-backed models: don't add per-model forks or join scripts. Calculator integration belongs in the same model PR, where CI tests it.
 
    Models without an ASE calculator may need a task-specific `test_<model_key>_<task>.py` or an archived direct-prediction submission; discuss this before opening the PR. If the model was trained specifically for this benchmark, include `train_<model_key>.py` or a family-level `train_<family>.py`.
 
@@ -78,7 +80,7 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
    Set `test_set_informed` to every task (`discovery`, `geo_opt`, `phonons`, `diatomics`, `md`) whose test materials or results influenced the submitted model, directly or through earlier checkpoints. This includes test materials in the training or validation data, architecture or hyperparameter choices made from test-set ablations (even on a subsample), design changes prompted by test-set errors, checkpoint selection by benchmark score, and fine-tuning judged on the test task. Explain each case in one sentence under `notes.disclosure`, citing its source. Standard training sets (MPtrj, OMat24, sAlex, ...) and choices validated only on non-test data don't count. Flagged models are marked † on the leaderboards, not excluded.
 
-See the subdirectories of [`models/`](https://github.com/janosh/matbench-discovery/tree/main/models) for example submissions. Step-by-step instructions follow.
+See the subdirectories of [`matbench_discovery/models/`](https://github.com/janosh/matbench-discovery/tree/main/matbench_discovery/models) for example submissions. Step-by-step instructions follow.
 
 ### Step 1: Create a branch
 
@@ -91,26 +93,28 @@ git checkout -b <model_key>
 
 ### Step 2: Commit model metadata and task-specific code to the repo
 
-Create the model family folders (the YAML ships inside the Python package so `pip install matbench-discovery` sees every model; scripts and artifacts stay in `models/`)
+Create the model family folder (it ships inside the Python package so `pip install matbench-discovery` sees every model; prediction artifacts go to the cache dir, not the repo)
 
 ```sh
-mkdir -p matbench_discovery/models/<family> models/<family>
+mkdir -p matbench_discovery/models/<family>
 ```
 
 and place the above files there:
 
 ```txt
 matbench-discovery-root
-├── matbench_discovery
-│   └── models
-│       └── <family>
-│           └── <model_key>.yml
+└── matbench_discovery
+    └── models
+        └── <family>
+            ├── <model_key>.yml
+            ├── readme.md  # optional
+            ├── test_<model_key>_<task>.py  # only without a shared runner
+            └── train_<family>.py  # optional
+
+$MBD_CACHE_DIR  # default ~/.cache/matbench-discovery, not committed
 └── models
     └── <family>
-        ├── readme.md  # optional
-        ├── <model_key>/  # prediction artifacts
-        ├── test_<model_key>_<task>.py  # only without a shared runner
-        └── train_<family>.py  # optional
+        └── <model_key>/  # prediction artifacts
 ```
 
 You may include other supporting files such as metadata and model features (below 10MB total to keep `git clone` fast) if they are needed to run the model or reproduce your results. Upload larger files to [Figshare](https://figshare.com) or similar and link them in your PR description.
@@ -118,9 +122,9 @@ You may include other supporting files such as metadata and model features (belo
 Calculator-backed models (item 2) then need only the shared runners: `--dry-run` smoke-tests the isolated environment before a full run. Model-specific phonon batching or relaxation belongs in a typed adapter under `matbench_discovery/phonons/adapters`, not a forked executable.
 
 ```sh
-uv run models/run_<task>.py --model <model_key> --dry-run  # task: discovery, kappa, md or diatomics
-uv run models/run_<task>.py --model <model_key>  # md and diatomics: add --write-yaml
-uv run models/run_<task>.py --model <model_key> --merge-shards --write-yaml  # discovery and kappa, once all shards finish
+uv run scripts/run_<task>.py --model <model_key> --dry-run  # task: discovery, kappa, md or diatomics
+uv run scripts/run_<task>.py --model <model_key>  # md and diatomics: add --write-yaml
+uv run scripts/run_<task>.py --model <model_key> --merge-shards --write-yaml  # discovery and kappa, once all shards finish
 ```
 
 Each runner relaunches itself in the model's isolated `uv` environment built from the YAML `environment`; `--print-cmd` prints that command instead, e.g. for Slurm job scripts.
@@ -154,7 +158,7 @@ Upload the canonical prediction artifacts for each submitted task to [Figshare](
 Commit and push your files on a branch called `<model_key>`:
 
 ```sh
-git add matbench_discovery/models/<family> models/<family> matbench_discovery/calculators.py  # prediction artifacts are gitignored
+git add matbench_discovery/models/<family> matbench_discovery/calculators.py  # prediction artifacts live in $MBD_CACHE_DIR, outside the repo
 git commit -m 'add <model_key> to Matbench Discovery leaderboard'
 git push -u origin <model_key>
 ```

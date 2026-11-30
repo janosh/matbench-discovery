@@ -11,7 +11,7 @@ from typing import Any, Final
 import requests
 from tqdm import tqdm
 
-from matbench_discovery import ROOT, file_digest, repo_relative_path
+from matbench_discovery import ROOT, file_digest
 from matbench_discovery.remote import fetch
 
 ENV_PATH: Final[str] = f"{ROOT}/site/.env"
@@ -133,28 +133,19 @@ def get_file_hash_and_size(file_name: str) -> tuple[str, int]:
     return file_digest(file_name, "md5"), os.path.getsize(file_name)
 
 
-def _repo_relative_name(file_path: str) -> str:
-    """Repo-relative POSIX file name, or normalized original path outside ROOT."""
-    try:
-        return repo_relative_path(file_path, root=ROOT)
-    except ValueError:
-        return file_path.replace(os.sep, "/")
-
-
-def upload_file(article_id: int, file_path: str, file_name: str = "") -> int:
+def upload_file(article_id: int, file_path: str, file_name: str) -> int:
     """Upload a file to Figshare and return the file ID.
 
     Args:
         article_id (int): ID of the article to upload to.
         file_path (str): Path to the file to upload.
-        file_name (str, optional): Name as it will appear in Figshare. Defaults to the
-            file path relative to repo's root dir (as a POSIX path).
+        file_name (str): Name as it will appear in Figshare, e.g. a model artifact's
+            ``models/...`` name (see matbench_discovery.artifact_name).
 
     Returns:
         int: The ID of the uploaded file.
     """
     md5, size = get_file_hash_and_size(file_path)
-    file_name = file_name or _repo_relative_name(file_path)
     data = dict(name=file_name, md5=md5, size=size)
     endpoint = f"{BASE_URL}/account/articles/{article_id}/files"
     result = make_request("POST", endpoint, data=data)
@@ -383,7 +374,7 @@ def delete_file(article_id: int, file_id: int) -> None:
 def upload_file_if_needed(
     article_id: int,
     file_path: str,
-    file_name: str = "",
+    file_name: str,
     *,
     force_reupload: bool = False,
     existing_files: dict[str, dict[str, Any]] | None = None,
@@ -394,8 +385,7 @@ def upload_file_if_needed(
     Args:
         article_id (int): ID of the article to upload to.
         file_path (str): Path to the file to upload.
-        file_name (str, optional): Name as it will appear in Figshare. Defaults to the
-            file path relative to repo's root dir (as a POSIX path).
+        file_name (str): Name as it will appear in Figshare.
         force_reupload (bool, optional): If True, delete and reupload the file even if
             it already exists with the same hash. Defaults to False.
         existing_files: Optional cached article inventory.
@@ -406,7 +396,6 @@ def upload_file_if_needed(
             - int: The file ID.
             - bool: True if the file was uploaded, False if it already existed.
     """
-    file_name = file_name or _repo_relative_name(file_path)
     if file_hash is None:
         file_hash, _ = get_file_hash_and_size(file_path)
 

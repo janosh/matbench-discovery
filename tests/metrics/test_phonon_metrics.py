@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 from numpy.testing import assert_allclose
 
+from matbench_discovery import artifact_path
 from matbench_discovery import data as mbd_data
 from matbench_discovery.data import make_file_ref
 from matbench_discovery.enums import Key, Model
@@ -694,20 +695,30 @@ RUN_COST = {"cost": {"source": "runner", "hardware": "H200", "run_time_sec": 12.
     ],
 )
 def test_write_metrics_to_yaml(
-    tmp_path: Path,
+    artifact_cache: Path,
     initial_metrics: dict[str, object],
     update_kwargs: dict[str, Any],
     expected: dict[str, object],
 ) -> None:
     """Kappa YAML writes preserve, replace and invalidate artifact metadata."""
-    model = kappa_yaml_model(tmp_path, initial_metrics)
-    kwargs = dict(update_kwargs)
+    model = kappa_yaml_model(artifact_cache, initial_metrics)
+    # writers get local cache paths and record their models/... artifact names
+    kwargs: dict[str, Any] = {
+        key: artifact_path(val) if key.endswith("_path") else val
+        for key, val in update_kwargs.items()
+    }
     metrics = kwargs.pop("metrics", KAPPA_METRICS)
-    phonon_metrics.write_metrics_to_yaml(model, metrics, KAPPA_PRED, **kwargs)
+    pred_path = artifact_path(KAPPA_PRED)
+    phonon_metrics.write_metrics_to_yaml(model, metrics, pred_path, **kwargs)
+    assert read_kappa_103(model) == expected
+
+    # paths outside the cache's models/ dir never land in the YAML
+    with pytest.raises(ValueError, match="must be inside"):
+        phonon_metrics.write_metrics_to_yaml(model, metrics, KAPPA_PRED, **kwargs)
     assert read_kappa_103(model) == expected
 
 
-def test_write_harmonic_to_yaml(tmp_path: Path) -> None:
+def test_write_harmonic_to_yaml(artifact_cache: Path) -> None:
     """Harmonic-only reruns land in kappa_103.harmonic with their own cost/refs."""
     phonon_path, run_info_path, force_path = (
         f"{_KAPPA_MODEL_DIR}/harmonic/2026-09-05-phonons-kappa-103-{name}"
@@ -722,20 +733,21 @@ def test_write_harmonic_to_yaml(tmp_path: Path) -> None:
         "phonon_file": {"name": phonon_path},
         "force_file": OLD_SIDECARS["force_file"],
     }
-    model = kappa_yaml_model(tmp_path, initial)
+    model = kappa_yaml_model(artifact_cache, initial)
 
     write = partial(
         phonon_metrics.write_harmonic_to_yaml,
         model,
-        phonon_file_path=phonon_path,
-        run_info_path=run_info_path,
+        phonon_file_path=artifact_path(phonon_path),
+        run_info_path=artifact_path(run_info_path),
     )
     refs = {
         "phonon_file": {"name": phonon_path},
         "run_info_file": {"name": run_info_path},
     }
     harmonic = write(
-        run_metadata=RUN_METADATA | {"n_structures": 103}, force_file_path=force_path
+        run_metadata=RUN_METADATA | {"n_structures": 103},
+        force_file_path=artifact_path(force_path),
     )
     assert harmonic == refs | {"force_file": {"name": force_path}, **RUN_COST}
     assert read_kappa_103(model) == conductivity_run | {"harmonic": harmonic}
