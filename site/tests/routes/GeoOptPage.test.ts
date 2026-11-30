@@ -71,7 +71,7 @@ describe(`Geo Opt Task Page`, () => {
     ])
     expect(doc_query(`#methodology + p`).textContent).toContain(`RMSD`)
     expect(document.body.textContent).toContain(`RMSD is symprec-invariant`)
-    doc_query(`.collapsible-legend .scatter`)
+    doc_query(`.dynamic-scatter .scatter`)
     expect(cdf_labels().length).toBeGreaterThan(0)
 
     const payload_keys = new Set(
@@ -188,7 +188,7 @@ describe(`Geo Opt Task Page`, () => {
       ]
       expect(cells.length).toBeGreaterThan(0)
       for (const cell of cells)
-        expect(cell.style.getPropertyValue(`--heatmap-opacity`)).toBe(`50%`)
+        expect(cell.style.getPropertyValue(`--table-fill-opacity`)).toBe(`50%`)
     }
 
     // Hidden-by-default columns absent

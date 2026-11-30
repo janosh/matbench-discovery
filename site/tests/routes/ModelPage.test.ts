@@ -209,7 +209,7 @@ describe(`Model Detail Page`, () => {
     const rank_layout = getComputedStyle(doc_query(`.rank-card`))
     expect(rank_layout.rowGap).toBe(rank_layout.columnGap)
     for (const control of document.querySelectorAll(
-      `.links :is(a, summary, button), .rank-card a`,
+      `.links :is(a, button), .rank-card a`,
     )) {
       const style = getComputedStyle(control)
       expect([``, `auto`, `0px`]).toContain(style.minHeight)

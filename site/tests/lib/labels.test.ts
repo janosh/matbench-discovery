@@ -1,9 +1,12 @@
 import { format_num } from 'svelte-widgets/format'
 import { DEFAULT_CDS_CONFIG, DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.js'
 import {
+  ALL_METRICS,
   DIATOMICS_METRICS,
   GEO_OPT_SYMMETRY_METRICS,
+  HYPERPARAMS,
   MD_METRICS,
+  METADATA_COLS,
   format_power_ten,
   format_property_path,
   format_relative_time,
@@ -23,6 +26,18 @@ it.each([
   [`Params`, `Params`],
 ])(`plain_label(%s) = %s`, (label, expected) => {
   expect(plain_label(label)).toBe(expected)
+})
+
+// a tooltip that only repeats its label is noise: omit the description instead
+it.each(
+  [ALL_METRICS, METADATA_COLS, HYPERPARAMS].flatMap((group) =>
+    Object.values(group).flatMap(({ label, description }) =>
+      description ? [[plain_label(label), plain_label(description)]] : [],
+    ),
+  ),
+)(`%s description adds information beyond its label`, (label, description) => {
+  const norm = (text: string) => text.toLowerCase().replace(/^(number|name) of (the )?/, ``)
+  expect(norm(description)).not.toBe(norm(label))
 })
 
 describe(`format_power_ten`, () => {

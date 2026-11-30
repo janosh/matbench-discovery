@@ -72,7 +72,6 @@
     Name: {
       key: `key`,
       cell: name_cell,
-      description: `Name of the dataset`,
       pin: `left`,
     },
     Structures: {
@@ -407,17 +406,13 @@
 
 <style>
   input,
-  select,
-  .filters button {
+  select {
     font: inherit;
     padding: 0.2em 0.4em;
     border: 1px solid var(--border);
     border-radius: 4px;
     background: var(--page-bg);
     color: inherit;
-  }
-  input,
-  select {
     height: 2em;
   }
   input::placeholder {
@@ -454,6 +449,8 @@
     }
   }
   .filters button.reset {
+    font: inherit;
+    color: inherit;
     display: inline-grid;
     place-items: center;
     padding: 0.15em;

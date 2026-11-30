@@ -6,9 +6,8 @@ import { isAbsolute, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { gunzipSync } from 'node:zlib'
 
-// vite and vitest run from site/. import.meta.dirname breaks once bundled: prerender runs
-// this from .svelte-kit/output/server/chunks/, which made every build re-download local
-// prediction files from Figshare.
+// vite and vitest run from site/. Not import.meta.dirname: prerender runs this bundled
+// from .svelte-kit/output/server/chunks/.
 const repo_root = resolve(process.cwd(), `..`)
 
 type DiatomicsSource = { pred_file?: FileRef | null }

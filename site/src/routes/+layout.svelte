@@ -286,8 +286,8 @@
     padding: 0;
     border-radius: 50%;
     background: transparent;
-  }
-  button.search:hover {
-    background: light-dark(rgba(0, 0, 100, 0.1), rgba(200, 200, 255, 0.1));
+    &:hover {
+      background: light-dark(rgba(0, 0, 100, 0.1), rgba(200, 200, 255, 0.1));
+    }
   }
 </style>

@@ -29,8 +29,6 @@
   --highlight: light-dark(seagreen, mediumseagreen);
   --warning: light-dark(#b45309, orange);
   --table-odd: light-dark(rgba(0, 0, 0, 0.03), rgba(0, 0, 0, 0.5));
-  --table-sticky-cell-odd-bg:
-    linear-gradient(var(--table-odd), var(--table-odd)), var(--page-bg);
   --nav-bg: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.08));
   --card-bg: light-dark(rgba(255, 255, 255, 0.4), rgba(0, 0, 0, 0.3));
   --chip-bg: light-dark(rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.08));
@@ -57,7 +55,7 @@
   --sms-border: 1px solid var(--border);
   --sms-options-bg: var(--page-bg);
   --sms-options-border: 1px solid var(--border);
-  --sms-options-shadow: 0 2px 8px var(--shadow);
+  --sms-options-shadow: none;
   --sms-text-color: var(--text-color);
   --sms-max-width: 23em;
   --sms-focus-border: 1px solid var(--link-color);
@@ -98,7 +96,6 @@ body {
   line-height: 1.5;
   margin: 0;
   scrollbar-width: none; /* hide scroll bars on non-scrollable like MetricsTable in MS Edge */
-  /* fix confirmed with https://live.browserstack.com/dashboard#os=Windows&os_version=11&browser=Edge&browser_version=135.0 */
   /* smooth transition between dark/light theme  */
   transition:
     color 0.2s,
@@ -139,10 +136,6 @@ button:hover {
 .control-tab button {
   font-size: inherit;
 }
-/* Remove after matterviz widens PlotControls range inputs beyond DraggablePane's generic 2.2em. */
-.draggable-pane.plot-controls-pane input.range-input[type='number'] {
-  width: 3.5em;
-}
 div.multiselect button {
   background: transparent;
 }
@@ -152,10 +145,6 @@ div.multiselect ul {
 div.multiselect ul sub {
   /* fixes κ<sub>SRME</sub> looking more like super than subscript in multiselect */
   transform: translateY(0.5em);
-}
-ul.options {
-  border: 1px solid var(--border) !important;
-  box-shadow: none !important;
 }
 a {
   color: var(--link-color);
@@ -189,9 +178,7 @@ ul {
 :is(ul, ol) > li > p {
   margin-block: 1ex;
 }
-label {
-  cursor: pointer;
-}
+label,
 summary {
   cursor: pointer;
 }
@@ -218,22 +205,6 @@ tbody tr:nth-child(odd) {
 tbody tr:hover {
   background-color: var(--nav-bg);
 }
-/* matterviz hides table toolbars until hover; the leaderboards' filters and Compare
-button are primary navigation, so keep theirs visible */
-.table-container.leaderboard > .control-buttons {
-  opacity: 1;
-  pointer-events: auto;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  align-items: baseline;
-  gap: 0.5em 0.75em;
-  /* Size the container from the table, not the toolbar's unwrapped contents. */
-  contain: inline-size;
-}
-.table-container.leaderboard > .control-buttons > :is(button, a, .dropdown-wrapper) {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
 h1 {
   text-align: center;
 }
@@ -247,7 +218,7 @@ blockquote > :is(:first-child, :last-child) {
   margin: 0 auto;
 }
 /* longhands: the text-wrap shorthand would also reset an inherited white-space: nowrap */
-:where(h1, h2, h3, h4, h5, h6, address) {
+:where(h1, h2, h3, h4, h5, h6) {
   text-wrap-style: balance;
   --heading-anchor-gap: calc(0.3em + 6pt);
 }
@@ -388,12 +359,12 @@ kbd {
     color-mix(in srgb, var(--category-color) 18%, transparent),
     color-mix(in srgb, var(--category-color) 40%, transparent)
   );
+}
+.element-group-filter button {
   --strong-tint: light-dark(
     color-mix(in srgb, var(--category-color) 40%, transparent),
     color-mix(in srgb, var(--category-color) 75%, transparent)
   );
-}
-.element-group-filter button {
   --btn-group-btn-padding: 2px 8px;
   --btn-group-btn-bg: var(--tint);
   --btn-group-btn-hover-bg: var(--strong-tint);
@@ -410,13 +381,6 @@ kbd {
   border-radius: 4px;
   background: color-mix(in srgb, var(--surface-bg) 60%, transparent);
   backdrop-filter: blur(4px);
-}
-/* Collapsible model legends: hide the collapsed panel bg and pad expanded items. */
-.collapsible-legend .legend:not(:has(.legend-item)) {
-  background-color: transparent;
-}
-.collapsible-legend .legend:has(.legend-item) {
-  padding: 7px;
 }
 /* Centered loading/error state shown while parity plot data loads */
 .plot-state {

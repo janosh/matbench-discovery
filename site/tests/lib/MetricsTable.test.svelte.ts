@@ -139,9 +139,6 @@ describe(`MetricsTable`, () => {
     expect(table_container.style.getPropertyValue(`--table-column-max-width`)).toBe(
       `14.4em`,
     )
-    expect(
-      table_container.style.getPropertyValue(`--table-sticky-cell-odd-bg`),
-    ).toContain(`linear-gradient`)
     expect(table_container.style.getPropertyValue(`--table-row-num-padding-left`)).toBe(
       `0`,
     )
@@ -760,12 +757,13 @@ describe(`MetricsTable`, () => {
       expected_core_columns.toSorted(compare_labels),
     )
 
-    // Every column exposes its description through a hover/focus tooltip trigger.
+    // Every column but Model (whose name needs no description) exposes its
+    // description through a hover/focus tooltip trigger.
     for (const header of header_elements) {
-      expect(
-        header.querySelector(`button`),
-        `Header ${header_name(header)} has no tooltip trigger`,
-      ).not.toBeNull()
+      const has_trigger = header.querySelector(`button`) !== null
+      expect(has_trigger, `Header ${header_name(header)} tooltip trigger`).toBe(
+        header_name(header) !== `Model`,
+      )
     }
   })
 

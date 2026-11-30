@@ -52,7 +52,7 @@ export const plain_label = (label: string): string =>
       .replaceAll(/<sup>(?<sup>.*?)<\/sup>/g, `^$<sup>`),
   )
 
-// "1y 2mo ago" / "3d from now" via matterviz; missing or unparsable dates show N/A
+// "1y 2mo ago" / "3d from now" via svelte-widgets; missing or unparsable dates show N/A
 export const format_relative_time = (date?: string, now_ms?: number): string => {
   const timestamp = Date.parse(date ?? ``)
   return Number.isNaN(timestamp) ? `N/A` : format_datetime(timestamp, `relative`, now_ms)
@@ -129,7 +129,6 @@ export const METADATA_COLS: MetadataLabels = {
   model_name: {
     key: `Model`,
     label: `Model`,
-    description: `Model name`,
     pin: `left`,
     sortable: true,
     better: undefined,
@@ -209,7 +208,7 @@ export const METADATA_COLS: MetadataLabels = {
 
 // Settings columns (relaxation steps, f_max) are context, not scores: fade their
 // heatmap to half opacity and keep the page text color on the lighter fill
-const HALF_HEATMAP = `--heatmap-opacity: 50%; color: var(--text-color);`
+const HALF_HEATMAP = `--table-fill-opacity: 50%; color: var(--text-color);`
 
 export const HYPERPARAMS: HyperparamLabels = {
   model_params: {
@@ -264,7 +263,6 @@ export const HYPERPARAMS: HyperparamLabels = {
     key: `batch_size`,
     label: `Batch size`,
     path: `hyperparams.training`,
-    description: `Batch size`,
   },
   epochs: {
     key: `epochs`,
@@ -293,7 +291,6 @@ export const HYPERPARAMS: HyperparamLabels = {
   n_estimators: {
     key: `n_estimators`,
     label: `Estimators`,
-    description: `Number of estimators`,
   },
 } as const
 
@@ -695,7 +692,7 @@ export const scatter_axis_label = (key: string): string =>
 
 const PROPERTY_LABELS = Object.fromEntries(
   Object.values({ ...ALL_METRICS, ...METADATA_COLS, ...HYPERPARAMS }).map((prop) => [
-    prop.key ?? prop.label,
+    prop.key,
     prop.label,
   ]),
 )
@@ -779,8 +776,6 @@ const org_logos = {
 } as const
 
 export function get_org_logo(affiliation: string): OrgLogo | undefined {
-  if (!affiliation) return undefined
-
   const affiliation_lower = affiliation.toLowerCase()
   for (const [name, logo] of Object.entries(org_logos)) {
     if (!affiliation_lower.includes(name.toLowerCase())) continue

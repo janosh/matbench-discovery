@@ -247,12 +247,12 @@ export const COMPARE_GROUPS: CompareGroup[] = [
               {
                 text: license.code,
                 href: license.code_url ?? undefined,
-                title: `Code license${license.code_url_reason ? `: ${license.code_url_reason}` : ``}`,
+                title: `Code license`,
               },
               {
                 text: license.checkpoint,
                 href: license.checkpoint_url ?? undefined,
-                title: `Checkpoint license${license.checkpoint_url_reason ? `: ${license.checkpoint_url_reason}` : ``}`,
+                title: `Checkpoint license`,
               },
             ],
             ` / `,

@@ -100,7 +100,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
       aria-label="Number of best models to show"
     />
     best models
-    <span class="radio-group">
+    <span>
       {#each [`asc`, `desc`] as value (value)}
         <label>
           <input type="radio" name="order" {value} bind:group={order} />
@@ -114,32 +114,41 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
     {#each sort_options as prop (prop.key)}
       {@const { key, label, description } = prop}
       <li class:active={prop.key == sort_by.key}>
-        <Popover trigger_mode="hover" trap_focus={false} aria-label="Metric description">
-          {#snippet trigger(trigger_props)}
-            <button
-              {...trigger_props}
-              id={prop.key}
-              onclick={() => {
-                sort_by = prop
-                // ascending for model name (alphabetical) and lower=better metrics
-                order = key === `Model` || prop.better === `lower` ? `asc` : `desc`
-              }}
-              style="position: relative"
-            >
-              {@html label}
-              {#if description}
-                <!-- round page-bg backing so the glyph's transparent cutouts don't show
-                the button's corner behind the badge (no opacity for the same reason) -->
-                <span
-                  aria-hidden="true"
-                  style="width: 8pt; height: 8pt; position: absolute; top: -4pt; right: -4pt; background: var(--page-bg); border-radius: 50%"
-                  ><Icon icon={Info} /></span
-                >
-              {/if}
-            </button>
-          {/snippet}
-          {@html description ?? ``}
-        </Popover>
+        {#snippet sort_button(trigger_props: Record<string, unknown> = {})}
+          <button
+            {...trigger_props}
+            id={prop.key}
+            onclick={() => {
+              sort_by = prop
+              // ascending for model name (alphabetical) and lower=better metrics
+              order = key === `Model` || prop.better === `lower` ? `asc` : `desc`
+            }}
+            style="position: relative"
+          >
+            {@html label}
+            {#if description}
+              <!-- round page-bg backing so the glyph's transparent cutouts don't show
+              the button's corner behind the badge (no opacity for the same reason) -->
+              <span
+                aria-hidden="true"
+                style="width: 10.4pt; height: 10.4pt; position: absolute; top: -5.2pt; right: -5.2pt; background: var(--page-bg); border-radius: 50%"
+                ><Icon icon={Info} /></span
+              >
+            {/if}
+          </button>
+        {/snippet}
+        {#if description}
+          <Popover
+            trigger_mode="hover"
+            trap_focus={false}
+            aria-label="Metric description"
+            trigger={sort_button}
+          >
+            {@html description}
+          </Popover>
+        {:else}
+          {@render sort_button()}
+        {/if}
       </li>
     {/each}
   </ul>
@@ -209,9 +218,9 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
     align-items: end;
     transition: opacity 0.4s;
     width: min(100%, 32em);
-  }
-  .legend span {
-    transform: translateY(4px);
+    span {
+      transform: translateY(4px);
+    }
   }
   :is(ul, ol) {
     padding: 0;
@@ -223,16 +232,16 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
     gap: 9pt;
     margin: 2.5ex auto 3ex;
     place-content: center;
-  }
-  ul > li button {
-    transition: 0.2s;
-    padding: 0.15em 0.45em;
-  }
-  /* plain --btn-bg was invisible here since it's already every button's default
-  background; blue tint + inset ring (theme link color) marks the active sort */
-  ul > li.active button {
-    background-color: color-mix(in srgb, var(--link-color) 25%, transparent);
-    box-shadow: inset 0 0 0 1px var(--link-color);
+    > li button {
+      transition: 0.2s;
+      padding: 0.15em 0.45em;
+    }
+    /* plain --btn-bg was invisible here since it's already every button's default
+    background; blue tint + inset ring (theme link color) marks the active sort */
+    > li.active button {
+      background-color: color-mix(in srgb, var(--link-color) 25%, transparent);
+      box-shadow: inset 0 0 0 1px var(--link-color);
+    }
   }
   ol {
     display: grid;

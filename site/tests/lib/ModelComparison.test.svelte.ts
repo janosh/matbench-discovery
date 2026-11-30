@@ -309,7 +309,10 @@ it(`reads shallow edits on late mount but the original router query on navigatio
   const navigation = { type: `link` } as AfterNavigate
   onTestFinished(
     $effect.root(() => {
-      bind_url_params(null, () => [[`columns`, `Model,CPS`]])
+      bind_url_params(
+        () => {},
+        () => [[`columns`, `Model,CPS`]],
+      )
     }),
   )
   last_after_navigate(navigation)

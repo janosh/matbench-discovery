@@ -81,7 +81,7 @@ export interface Label1 {
   /**
    * Description of the metric
    */
-  description: string
+  description?: string
   /**
    * Path to the metric in the model metadata
    */

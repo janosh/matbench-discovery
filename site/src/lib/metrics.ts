@@ -202,8 +202,8 @@ export function missing_metric_reason(model: ModelData, metric: Label): string {
 }
 
 // Append "(higher|lower)=better" hint to a column tooltip where applicable
-export const append_better_hint = ({ description, better }: Label): string =>
-  better ? `${description} (${better}=better)` : description
+export const append_better_hint = ({ description, better }: Label): string | undefined =>
+  description && better ? `${description} (${better}=better)` : description
 
 // === Inference cost provenance ===
 // Speeds are scored as reported on each model's own GPU (never hardware-normalized), so
@@ -339,9 +339,6 @@ export function format_train_set(
   )
 }
 
-// NB: cell background/text colors are computed by matterviz's HeatmapTable internally
-// (calc_cell_color in matterviz/table) — no local color logic needed
-
 type MetricsRowData = Pick<ModelData, `org_logos` | `authors`> & {
   model_key: string
   model_name: string
@@ -363,7 +360,7 @@ export function assemble_row_data(
   filter_matches: (model: ModelData) => boolean = () => true,
   models: ModelData[] = ACTIVE_MODELS, // injectable for tests
 ): MetricsRowData[] {
-  const license_str = (license: string | undefined, url: string | null | undefined) =>
+  const license_str = (license: string, url: string | null | undefined) =>
     url?.startsWith(`http`)
       ? `<a href="${url}" target="_blank" rel="noopener noreferrer" title="View license">${license}</a>`
       : `<span title="License file not available">${license}</span>`
@@ -398,12 +395,8 @@ export function assemble_row_data(
     const targets = model.targets.replaceAll(/_(?<char>.)/g, `<sub>$<char></sub>`)
     const targets_str = `<span title="${targets_tooltips[model.targets]}">${targets}</span>`
 
-    const code_license = license?.code
-      ? license_str(license.code, license.code_url)
-      : `n/a`
-    const checkpoint_license = license?.checkpoint
-      ? license_str(license.checkpoint, license.checkpoint_url)
-      : `n/a`
+    const code_license = license_str(license.code, license.code_url)
+    const checkpoint_license = license_str(license.checkpoint, license.checkpoint_url)
 
     const r_cut = model.hyperparams?.architecture?.graph_construction_radius
 
@@ -411,10 +404,7 @@ export function assemble_row_data(
       model.hyperparams?.evaluation ?? {}
     const { n_layers } = model.hyperparams?.architecture ?? {}
     const kappa_dx = model.hyperparams?.evaluation?.kappa?.displacement_distance
-    const cell_filter_display =
-      cell_filter && typeof cell_filter === `string`
-        ? cell_filter.replace(/CellFilter$/, ``)
-        : null
+    const cell_filter_display = cell_filter?.replace(/CellFilter$/, ``)
     const diatomics_metrics = metrics?.diatomics ?? null
     const excluded_formula_reasons = diatomics_metrics?.excluded_formula_reasons ?? {}
     // group excluded formulas by reason for a compact tooltip like

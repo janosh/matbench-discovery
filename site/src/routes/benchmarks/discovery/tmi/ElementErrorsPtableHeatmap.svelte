@@ -177,16 +177,16 @@
     flex-direction: column;
     margin: 1em;
     gap: 10pt;
-  }
-  form label {
-    display: flex;
-    place-content: center;
-    gap: 1ex;
-  }
-  form label + small {
-    max-width: 60em;
-    margin: 0 auto;
-    text-align: center;
+    label {
+      display: flex;
+      place-content: center;
+      gap: 1ex;
+    }
+    label + small {
+      max-width: 60em;
+      margin: 0 auto;
+      text-align: center;
+    }
   }
   .split-legend {
     display: flex;
@@ -194,17 +194,16 @@
     place-content: center;
     gap: 1em;
     margin: 1ex auto;
-  }
-  .split-legend small {
-    color: var(--text-secondary);
+    small {
+      color: var(--text-secondary);
+    }
   }
   .model-errors {
     display: block;
     text-align: center;
     min-height: 18pt;
-  }
-  .model-errors span,
-  .model-errors small {
-    font-weight: lighter;
+    :is(span, small) {
+      font-weight: lighter;
+    }
   }
 </style>

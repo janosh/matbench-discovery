@@ -186,8 +186,8 @@
     const row_idx = Number(point_id)
     if (!base || !Number.isInteger(row_idx)) return null
 
-    const material_id = base.material_ids[row_idx] ?? `unknown-${row_idx}`
-    const formula = base.formulas[row_idx] ?? ``
+    const material_id = base.material_ids[row_idx]
+    const formula = base.formulas[row_idx]
     const n_sites = base.n_sites[row_idx]
     if (typeof n_sites !== `number` || !Number.isFinite(n_sites)) return null
     const measure_text = formula

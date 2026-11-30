@@ -122,13 +122,13 @@ export function get_kappa_parity_point(
   if (!is_finite_num(x) || !is_finite_num(y) || x <= 0 || y <= 0) return null
 
   return {
-    material_id: base.material_ids[row_idx] ?? `unknown-${row_idx}`,
-    formula: base.formulas[row_idx] ?? ``,
+    material_id: base.material_ids[row_idx],
+    formula: base.formulas[row_idx],
     kappa_dft: x,
     kappa_ml: y,
     sre: Math.abs((2 * (y - x)) / (x + y)),
-    n_sites: base.n_sites[row_idx] ?? null,
-    spacegroup: base.spacegroups[row_idx] ?? null,
+    n_sites: base.n_sites[row_idx],
+    spacegroup: base.spacegroups[row_idx],
   }
 }
 

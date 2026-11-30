@@ -303,7 +303,7 @@
 {#if modes_options.length}
   <section>
     <h2>Phonon band structure and modes</h2>
-    <div class="modes-controls">
+    <div style="display: flex; justify-content: center; margin-block: 1em">
       <MultiSelect
         options={modes_options}
         mode="single"
@@ -390,12 +390,5 @@
     color: var(--text-secondary);
     max-width: 50em;
     margin-inline: auto;
-  }
-  .modes-controls {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.8em;
-    margin-block: 1em;
   }
 </style>

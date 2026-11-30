@@ -134,7 +134,7 @@
     </section>
   {/snippet}
   {#snippet min_relaxed_structures()}
-    <span>{format_num(n_min_relaxed_structures)}</span>
+    {format_num(n_min_relaxed_structures)}
   {/snippet}
   {#snippet model_comparison_scatter()}
     <h3 id="metric-comparison" style="text-align: center">
@@ -245,6 +245,13 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
     gap: 2em;
+    figure {
+      margin: 0;
+    }
+    figcaption {
+      text-align: center;
+      font-size: 0.9em;
+    }
   }
   .spg-sankeys {
     padding-block: 0;
@@ -252,17 +259,10 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
     gap: 3em 2em;
     list-style: none;
-  }
-  .spg-sankeys h3 {
-    text-align: center;
-    margin: 0 0 0.5em;
-  }
-  .sym-ops-list figure {
-    margin: 0;
-  }
-  .sym-ops-list figcaption {
-    text-align: center;
-    font-size: 0.9em;
+    h3 {
+      text-align: center;
+      margin: 0 0 0.5em;
+    }
   }
   @media (width >= 900px) {
     .sym-ops-list {

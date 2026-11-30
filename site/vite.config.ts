@@ -317,9 +317,6 @@ export default {
     // undo vi.stubGlobal/vi.stubEnv after every test, so files need no manual cleanup
     unstubGlobals: true,
     unstubEnvs: true,
-    coverage: {
-      reporter: [`text`, `json-summary`],
-    },
     setupFiles: `tests/index.ts`,
     dir: `tests`,
     include: [`**/*.test.ts`, `**/*.test.svelte.ts`],

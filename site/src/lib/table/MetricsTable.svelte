@@ -529,7 +529,7 @@
   {...rest}
   oncontextmenucapture={open_menu}
   class={[`leaderboard`, rest.class]}
-  style="--table-sticky-cell-odd-bg: linear-gradient(var(--table-odd), var(--table-odd)), var(--page-bg); --table-row-num-padding-left: 0; --table-column-max-width: 14.4em;"
+  style="--table-row-num-padding-left: 0; --table-column-max-width: 14.4em;"
 >
   {#snippet controls()}
     <TableControls
@@ -607,6 +607,22 @@
 />
 
 <style>
+  /* DataTable hides its toolbar until hover; the leaderboard's filters and Compare
+  button are primary navigation, so keep them visible */
+  :global(.table-container.leaderboard > .control-buttons) {
+    opacity: 1;
+    pointer-events: auto;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: baseline;
+    gap: 0.5em 0.75em;
+    /* size the container from the table, not the toolbar's unwrapped contents */
+    contain: inline-size;
+  }
+  :global(.table-container.leaderboard > .control-buttons > :is(button, a)) {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
   .table-guide {
     font: inherit;
     background: none;

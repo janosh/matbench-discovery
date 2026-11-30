@@ -18,7 +18,7 @@
   {...rest}
 >
   {#snippet option_suffix({ option })}
-    {@const link = DISCOVERY_SET_LABELS[option.value as DiscoverySet]?.link}
+    {@const link = DISCOVERY_SET_LABELS[option.value as DiscoverySet].link}
     {#if link}
       <a
         href={link}

@@ -250,7 +250,7 @@
 {/snippet}
 
 <div class="model-detail">
-  <h1 style="font-size: 2.5em; margin: 0">{model.model_name}</h1>
+  <h1 style="font-size: 2.5em; margin: 0; overflow-wrap: anywhere">{model.model_name}</h1>
 
   <section class="meta-info">
     <span>
@@ -322,7 +322,7 @@
     {#if model.metrics}
       {@const pred_files = get_pred_file_urls(model)}
       {#if pred_files.length > 0}
-        <Popover class="pred-files" aria-label="Prediction files">
+        <Popover aria-label="Prediction files">
           {#snippet trigger(trigger_props)}
             <button type="button" {...trigger_props}
               ><Icon icon={Graph} /> Predictions</button
@@ -368,7 +368,7 @@
         </div>
       {/each}
     </dl>
-    <p class="license-note">
+    <p style="font-size: 0.9em; color: var(--text-secondary)">
       Licenses are as declared by the submitter. Training dataset terms are listed
       separately below.
     </p>
@@ -552,7 +552,7 @@
             {/if}
           {/each}
 
-          {#if model.model_key && model.model_key in per_elem_each_errors}
+          {#if model.model_key in per_elem_each_errors}
             {@const raw_heatmap = per_elem_each_errors[model.model_key]}
             {@const heatmap_values = Object.fromEntries(
               Object.entries(raw_heatmap).filter(
@@ -783,12 +783,6 @@
   h2 {
     margin: 2ex auto 0;
   }
-  .model-detail {
-    min-width: 0;
-    > h1 {
-      overflow-wrap: anywhere;
-    }
-  }
   .licenses {
     display: flex;
     flex-wrap: wrap;
@@ -802,10 +796,6 @@
       margin: 0;
       font-weight: bold;
     }
-  }
-  .license-note {
-    font-size: 0.9em;
-    color: var(--text-secondary);
   }
   .rank-hint {
     margin-top: 0;
@@ -904,6 +894,9 @@
       padding: 2pt 0;
       line-height: 1.3;
       border-bottom: 1px solid var(--border);
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
     /* last row of the 2-column grid */
     li:is(:last-child, :nth-last-child(2):nth-child(odd)) {
@@ -962,7 +955,7 @@
     place-content: center;
     margin: 2em auto;
   }
-  .links :is(a, summary, button) {
+  .links :is(a, button) {
     display: inline-flex;
     place-items: center;
     gap: 5px;
@@ -980,11 +973,6 @@
   }
   li {
     margin: 1ex 0;
-  }
-  ul li {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   div.model-detail > :not(section.notes, section.model-info) :global(h3) {
     text-align: center;

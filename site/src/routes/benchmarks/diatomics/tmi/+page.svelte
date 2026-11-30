@@ -94,7 +94,6 @@
   {#each Object.entries(DFT_REF_COLORS) as [functional, color] (functional)}
     {@const visible = visible_functionals.has(functional)}
     <button
-      class:visible
       aria-pressed={visible}
       onclick={() =>
         visible
@@ -176,7 +175,7 @@
       padding: 2pt 5pt;
       background: transparent;
       opacity: 0.45;
-      &.visible {
+      &[aria-pressed='true'] {
         opacity: 1;
       }
     }

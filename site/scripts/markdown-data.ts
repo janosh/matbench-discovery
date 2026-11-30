@@ -1,6 +1,8 @@
 import { assert_ok, create_markdown } from 'svelte-widgets/markdown'
 
 const engine = create_markdown({ raw_html: `omit`, frontmatter: false })
+// model YAMLs, skipping _-prefixed (template/shared) dirs and files
+const MODEL_YAML = /\/models\/[^_][^/]*\/[^_][^/]*\.yml$/u
 
 const record = (value: unknown, context: string): Record<string, unknown> => {
   if (!value || typeof value !== `object` || Array.isArray(value))
@@ -22,7 +24,7 @@ export async function render_data_markdown(
   const file = filename.replaceAll(`\\`, `/`)
   const datasets = file.endsWith(`/matbench_discovery/datasets.yml`)
   const data_files = file.endsWith(`/matbench_discovery/data-files.yml`)
-  const model = /\/models\/[^_][^/]*\/[^_][^/]*\.yml$/u.test(file)
+  const model = MODEL_YAML.test(file)
   if (!datasets && !data_files && !model) return data
   const entries = record(data, filename)
 
@@ -84,8 +86,7 @@ const SERVER_ONLY_MODEL_KEYS = new Set([`notes`, `environment`, `trained_by`])
 
 // Client-bundle variant of a model YAML (SSR keeps the full data)
 export function slim_client_model_data(data: unknown, filename: string): unknown {
-  const file = filename.replaceAll(`\\`, `/`)
-  if (!/\/models\/[^_][^/]*\/[^_][^/]*\.yml$/u.test(file)) return data
+  if (!MODEL_YAML.test(filename.replaceAll(`\\`, `/`))) return data
   return Object.fromEntries(
     Object.entries(record(data, filename)).filter(
       ([key]) => !SERVER_ONLY_MODEL_KEYS.has(key),

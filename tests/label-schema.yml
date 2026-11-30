@@ -48,7 +48,7 @@ definitions:
         type: string
         enum: ['log', 'linear']
         description: 'Scale type for the metric'
-    required: [key, label, description]
+    required: [key, label] # omit description when it would only restate the label
     additionalProperties: false
 
   DiscoveryMetricsLabels:

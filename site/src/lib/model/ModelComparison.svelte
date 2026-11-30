@@ -320,7 +320,6 @@
     font-variant-numeric: tabular-nums;
   }
   .option-sort {
-    margin: 0;
     font-size: 0.85em;
     color: var(--text-secondary);
   }

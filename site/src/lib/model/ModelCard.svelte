@@ -197,7 +197,6 @@
   section.metrics > ul {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 11em), 1fr));
-    justify-content: space-between;
     gap: 3pt 1em;
     list-style: none;
     padding: 0;

@@ -235,7 +235,7 @@
     <!-- no focus trap: focusing the first checkbox on open would pop its tooltip. The
     trigger's tooltip sits above (the pane opens below) and is off while open, else it
     would take the Escape meant for the menu -->
-    <Popover class="filter-menu" align="start" trap_focus={false} aria-label={label}>
+    <Popover align="start" trap_focus={false} aria-label={label}>
       {#snippet trigger(trigger_props)}
         <button
           class="filter-menu-trigger"
@@ -400,8 +400,6 @@
     display: flex;
     align-items: center;
     gap: 0.35em;
-    margin: 0;
-    font: inherit;
     white-space: nowrap;
     input {
       margin: 0;

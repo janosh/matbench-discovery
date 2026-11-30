@@ -350,7 +350,7 @@
 </script>
 
 <div
-  class={[`dynamic-scatter collapsible-legend`, bleed && `bleed-1400`]}
+  class={[`dynamic-scatter`, bleed && `bleed-1400`]}
   style="margin-block: 2em"
   {@attach collapse_on_outside_click}
 >
@@ -519,6 +519,13 @@
 </div>
 
 <style>
+  /* collapsed model legend: no panel background; expanded: pad its items */
+  div.dynamic-scatter :global(.legend:not(:has(.legend-item))) {
+    background-color: transparent;
+  }
+  div.dynamic-scatter :global(.legend:has(.legend-item)) {
+    padding: 7px;
+  }
   div.controls-row {
     display: flex;
     flex-wrap: wrap;
@@ -576,6 +583,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    small {
+      display: none;
+    }
   }
   .property-picker {
     gap: 0.5em;
@@ -583,8 +593,5 @@
     label {
       white-space: nowrap;
     }
-  }
-  .selected-label small {
-    display: none;
   }
 </style>

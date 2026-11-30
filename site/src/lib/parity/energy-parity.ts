@@ -90,7 +90,7 @@ export function structure_popup_placement({
   const left_anchor = plot_pad_left
   const right_anchor = Math.max(left_anchor, plot_width - plot_pad_right)
   // pick the roomier side so the popup overlaps as little of the plot as possible;
-  // ties go left (over the y axis). Never centers over the data anymore.
+  // ties go left (over the y axis), never centered over the data
   const left_space = plot_left + left_anchor
   const right_space = viewport_width - (plot_left + right_anchor)
   const place_right = right_space > left_space
@@ -169,12 +169,11 @@ export function get_energy_parity_point(
   const is_each = energy_kind === `each`
   const x = is_each ? each_true : e_form_true
   const y = is_each ? each_pred : e_form_pred
-  if (!is_finite_num(x) || !is_finite_num(y)) return null
 
   return {
     row_idx,
-    material_id: base.material_ids[row_idx] ?? `unknown-${row_idx}`,
-    formula: base.formulas[row_idx] ?? ``,
+    material_id: base.material_ids[row_idx],
+    formula: base.formulas[row_idx],
     n_sites,
     e_form_true,
     e_form_pred,
@@ -218,7 +217,6 @@ export function build_energy_parity_series(
 interface EnergyParityStats {
   mae: number // mean absolute error of ML vs DFT energy
   r2: number // coefficient of determination, R^2 = 1 - SS_res / SS_tot
-  n_points: number
 }
 
 // MAE and R^2 of the plotted DFT (x) vs ML (y) energies, for the in-plot annotation.
@@ -226,14 +224,14 @@ interface EnergyParityStats {
 export function energy_parity_stats(series: EnergyParitySeries): EnergyParityStats {
   const { x, y } = series
   const n_points = x.length
-  if (n_points === 0) return { mae: NaN, r2: NaN, n_points: 0 }
+  if (n_points === 0) return { mae: NaN, r2: NaN }
 
   // fsum = compensated (full-precision) summation, so the aggregate is exact over the
   // ~256k terms; variance (Welford) gives a stable SS_tot without a separate mean pass
   const mae = fsum(x, (x_val, idx) => Math.abs(y[idx] - x_val)) / n_points
   const ss_res = fsum(x, (x_val, idx) => (y[idx] - x_val) ** 2)
   const ss_tot = (variance(x) ?? 0) * (n_points - 1) // d3 variance is sample (n-1)
-  return { mae, r2: ss_tot > 0 ? 1 - ss_res / ss_tot : NaN, n_points }
+  return { mae, r2: ss_tot > 0 ? 1 - ss_res / ss_tot : NaN }
 }
 
 export function structure_shard_idx(

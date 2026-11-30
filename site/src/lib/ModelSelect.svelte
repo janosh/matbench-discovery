@@ -5,7 +5,6 @@
   // WCAG's pure max-ratio pick puts black on mid-tones (e.g. #2ca02c) where white reads better.
   export const model_chip_style = (color: string) => ({
     selected: `background: ${color}; color: ${pick_contrast_color({ bg_color: color, min_ratio: 3 })};`,
-    option: ``,
   })
 </script>
 
