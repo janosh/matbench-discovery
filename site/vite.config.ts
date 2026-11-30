@@ -292,6 +292,28 @@ export default {
     ...config.fmt,
     ignorePatterns: [`src/routes/**/*.json`],
   },
+  lint: {
+    ...config.lint,
+    rules: {
+      ...config.lint.rules,
+      // Local imports name their file. ignorePackages would skip `#lib/*` too, so ignore what
+      // isn't local instead, plus the bare `#lib` barrel and SvelteKit's generated `./$types`.
+      // Resolving each import, the rule also flags `#lib/x.svelte` loading x.svelte.ts.
+      // tests/import-specifiers.test.ts covers what oxlint can't see: import(), vi.mock(), .md
+      'eslint-plugin-import/extensions': [
+        `error`,
+        `always`,
+        {
+          pathGroupOverrides: [`[!#.]*`, `[!#.]*/**`, `#lib`, `**/$types`].map(
+            (pattern) => ({
+              pattern,
+              action: `ignore`,
+            }),
+          ),
+        },
+      ],
+    },
+  },
   plugins: [
     sveltekit(svelte_config),
     site_yaml_plugin(),

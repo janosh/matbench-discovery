@@ -6,8 +6,8 @@ import pkg from '#site/package.json'
 // Local imports name the real file, extension included (`#lib/metrics.ts`, `./Card.svelte`,
 // `./schema/model.d.ts`): Node runs them natively, TypeScript resolves package.json imports
 // without probing, and `#lib/foo.svelte` can't silently pick a `foo.svelte` component over
-// `foo.svelte.ts`. oxlint's import/extensions can't enforce this: it skips .svelte files and
-// (as of 1.94) never flags `#`-subpath imports.
+// `foo.svelte.ts`. oxlint's import/extensions (vite.config.ts) checks static imports as you
+// type; this also covers import(), vi.mock(), .md files and that each names an existing file.
 const LOCAL_SPECIFIER =
   /(?:from|import|vi\.\w+)\s*\(?\s*[`'"](?<specifier>(?:#\w+|\.{1,2})\/[^`'"]*)[`'"]/g
 // targets with no file of their own
