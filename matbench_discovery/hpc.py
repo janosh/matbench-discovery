@@ -43,6 +43,9 @@ LEGACY_ARTIFACT_COST_KEYS: Final = (
 )
 # only published when hardware is uniform + complete
 GPU_DEPENDENT_COST_KEYS: Final = ("run_time_sec", "load_time_sec", "max_gpu_mem_gb")
+# peak RSS (bytes) of each model worker process this one drives, keyed by pid
+# (calculators.WorkerCalculator): RUSAGE_SELF misses them, memory_peaks doesn't
+worker_max_rss: dict[int, int] = {}
 # runtime overrides once a process's model load is charged to one of its units
 # (rollout, element file, material): merges sum load time and process counts
 LOAD_CHARGED: Final = {"load_time_sec": 0.0, "n_processes": 0}
@@ -167,9 +170,10 @@ def reset_gpu_peak_memory(runtime: Mapping[str, Any]) -> None:
 
 def memory_peaks(runtime: Mapping[str, Any], *, succeeded: bool) -> dict[str, float]:
     """Peak memory in GB (1e9 bytes, 3 decimals): ``max_rss_gb``, the host RSS
-    high-water mark since process start (not on Windows), and for torch CUDA runs
-    ``max_gpu_mem_gb``, the peak allocated VRAM on ``torch_device`` since the last
-    reset_gpu_peak_memory() (torch's counter reads 0 for JAX/TensorFlow).
+    high-water mark since process start (not on Windows) of this process plus the
+    largest of the model workers it drives (worker_max_rss), and for torch
+    CUDA runs ``max_gpu_mem_gb``, the peak allocated VRAM on ``torch_device`` since
+    the last reset_gpu_peak_memory() (torch's counter reads 0 for JAX/TensorFlow).
 
     Raises:
         ValueError: If ``succeeded`` (a failed unit may never touch the GPU) but a
@@ -182,6 +186,9 @@ def memory_peaks(runtime: Mapping[str, Any], *, succeeded: bool) -> dict[str, fl
         # ru_maxrss unit is bytes on macOS but KiB on Linux
         factor = 1 if sys.platform == "darwin" else 1024
         max_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * factor
+        # a calculator drives one worker at a time beside this process (respawns
+        # replace dead ones), so its largest peak adds to ours
+        max_rss += max(worker_max_rss.values(), default=0)
         mem["max_rss_gb"] = round(max_rss / 1e9, 3)
     except ImportError:
         pass
