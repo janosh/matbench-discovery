@@ -1447,6 +1447,87 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     return _with_acceleration(calc, *flags, *(("tight_padding",) if tight else ()))
 
 
+def _hyff(model_name: str) -> Callable[[str, str], Calculator]:
+    """HyFF v1.5 ASE calculator in strict FP32 (TF32 disabled, eager PyTorch).
+
+    Loads weights from the resolved ``checkpoint`` (auto-downloaded from the YAML
+    ``checkpoint_url`` or overridden via ``--checkpoint``). When the safetensors file
+    has no sibling architecture JSON (as in the shared checkpoint cache), stages the
+    model's packaged ``weights.json`` alongside it so ``hyff`` validates its config
+    and SHA-256. Disables TF32 so CUDA runs match strict IEEE float32, guards
+    ``hyff``'s flagship path against zero-edge structures (e.g. dimers at the 6 Å
+    cutoff), and loads the eager model at construction so ``hpc.detect_runtime``
+    reports device and dtype.
+    """
+
+    def make_calc(device: str, checkpoint: str) -> Calculator:
+        """Instantiate a strict-FP32 eager ``HyFFCalculator`` on ``device``."""
+        import torch
+        from hyff.calculator import HyFFCalculator
+        from hyff.models import edge_kernels
+        from hyff.models.flagship import model as flagship_model
+        from hyff.registry import PACKAGE_CHECKPOINTS
+        from hyff.weights import config_path, entry_path
+
+        os.environ.setdefault("NVIDIA_TF32_OVERRIDE", "0")
+        os.environ.setdefault("TORCH_ALLOW_TF32_CUBLAS_OVERRIDE", "0")
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+        torch.set_float32_matmul_precision("highest")
+
+        # hyff 1.5.0 reshapes [0, -1] on zero-edge graphs (e.g. 6.0 Å dimers); guard
+        # both empty-edge sites idempotently without changing non-empty graphs
+        if not getattr(edge_kernels.compact, "_mbd_zero_edge_guard", False):
+            orig_compact = edge_kernels.compact
+
+            def safe_compact(
+                dense: torch.Tensor,
+                lmax: int,
+                mmax: int,
+                index: torch.Tensor | None = None,
+            ) -> torch.Tensor:
+                if dense.shape[0] != 0:
+                    return orig_compact(dense, lmax, mmax, index)
+                if index is None:
+                    index = edge_kernels.compact_index(lmax, mmax).to(dense.device)
+                return dense.flatten(1).index_select(1, index)
+
+            vars(safe_compact)["_mbd_zero_edge_guard"] = True
+            edge_kernels.compact = safe_compact
+
+        orig_edge_path = flagship_model.V2Block._edge_path  # noqa: SLF001
+        if not getattr(orig_edge_path, "_mbd_zero_edge_guard", False):
+
+            def safe_edge_path(
+                block: flagship_model.V2Block,
+                x: torch.Tensor,
+                sn: torch.Tensor,
+                edge: Mapping[str, torch.Tensor],
+                n_atoms: int,
+            ) -> torch.Tensor:
+                if edge["src"].shape[0] == 0:
+                    return x.new_zeros(
+                        n_atoms, (block.lmax + 1) ** 2, block.edge_channels
+                    )
+                return orig_edge_path(block, x, sn, edge, n_atoms)
+
+            vars(safe_edge_path)["_mbd_zero_edge_guard"] = True
+            flagship_model.V2Block._edge_path = safe_edge_path  # noqa: SLF001
+
+        selected = entry_path(checkpoint)
+        sidecar = config_path(selected)
+        if not sidecar.is_file():
+            _stage_checkpoint(
+                str(PACKAGE_CHECKPOINTS / model_name / "weights.json"),
+                str(sidecar),
+            )
+        return HyFFCalculator(
+            model_name, weights=str(selected), engine="eager", device=device
+        )
+
+    return make_calc
+
+
 def _emt(device: str) -> Calculator:  # noqa: ARG001 - CPU only, debug model
     """Load ASE's EMT calculator (debug model, CPU only)."""
     from ase.calculators.emt import EMT
@@ -1600,6 +1681,12 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "ilmlip_xl_oam_mpa": _checkpoint_spec("ilmlip_xl_oam_mpa", _ilmlip, ext=".pt"),
         "ilmlip_xxl_oam_mpa": _checkpoint_spec(
             "ilmlip_xxl_oam_mpa", _ilmlip, ext=".pt"
+        ),
+        "hyff_mat_pro_v1_5": _checkpoint_spec(
+            "hyff_mat_pro_v1_5", _hyff("mat-pro"), ext=".safetensors"
+        ),
+        "hyff_mat_flash_v1_5": _checkpoint_spec(
+            "hyff_mat_flash_v1_5", _hyff("mat-flash"), ext=".safetensors"
         ),
         # Eager: no Model YAML / environment; do not wrap with _runtime_calc_spec.
         "emt": CalcSpec(_emt),

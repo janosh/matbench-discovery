@@ -1,0 +1,196 @@
+model_name: HyFF Mat-Flash-V1.5
+model_key: hyff-mat-flash-v1.5
+model_version: '1.5.0'
+dates:
+  benchmark_added:
+  paper_published: '2026-12-01'
+lifecycle: pending
+authors:
+- name: Zihan Wang
+  affiliation: Tencent Hunyuan
+  email: jackwzh@stu.pku.edu.cn
+  corresponding: true
+repo: https://github.com/Tencent-Hunyuan/Hyra-results/tree/main/AI4Science/hyff
+paper: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/AI4Science/hyff/paper/HyFF_Technical_Report.pdf
+docs: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/AI4Science/hyff/README.md
+doi:
+pr_url:
+checkpoint_url: https://github.com/Tencent-Hunyuan/Hyra-results/releases/download/hyff-v0.2.0/hyff-mat-flash-weights.safetensors
+license:
+  code: Apache-2.0
+  code_url: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/LICENSE
+  checkpoint: Apache-2.0
+  checkpoint_url: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/LICENSE
+environment:
+  python_version: '3.14'
+  dependencies:
+  - hyff[ase] @ git+https://github.com/Tencent-Hunyuan/Hyra-results.git@454f7ada2377c094f447d7e36d4b4347c0a6770e#subdirectory=AI4Science/hyff
+  - torch==2.10.0
+  - triton>=3.3
+  - safetensors>=0.4
+  - warp-lang==1.10.1
+  - nvalchemi-toolkit-ops==0.3.1
+openness: OSOD
+architecture_types:
+- gnn
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: EFSH_G
+training_sets:
+- MPtrj
+- OMat24
+- sAlex
+- MDR Phonon PBE
+fine_tune: true
+test_set_informed:
+- discovery
+- geo_opt
+- phonons
+model_params: 2972534
+hyperparams:
+  architecture:
+    n_layers: 4
+    graph_construction_radius: 6.0
+    max_neighbors:
+    layer_cutoffs:
+    - 3.5
+    - 4.0
+    - 4.5
+    - 6.0
+    scalar_channels: 32
+    equivariant_channels: 8
+    max_rank: 2
+    pair_cutoff: 4.5
+  evaluation:
+    max_force: 0.02
+    max_steps: 500
+    ase_optimizer: FIRE
+    cell_filter: FrechetCellFilter
+    dtype: float32
+    tf32: false
+    kappa:
+      protocol: phonondb-v1
+      displacement_distance: 0.03
+      temperatures:
+      - 300
+      ase_optimizer: FIRE
+      ase_filter: FrechetCellFilter
+      force_max: 0.0001
+      max_steps: 300
+      enforce_relax_symm: true
+      relax_symprec: 0.01
+      symprec: 1.0e-05
+      conductivity_broken_symm: false
+      save_forces: true
+notes:
+  description: >-
+    HyFF Mat-Flash-V1.5 is a 2.97M-parameter equivariant force field for fast
+    molecular dynamics of inorganic materials. Atoms carry Cartesian scalar, vector
+    and rank-2 tensor features. Four interaction blocks use cutoffs of 3.5, 4.0, 4.5
+    and 6.0 Å with tabulated radial filters and element-specific atom updates; the
+    energy adds a learned pair term and ZBL repulsion. One MD step of a 2,048-atom
+    silicon cell takes 0.4 ms on one NVIDIA H20.
+  training: >-
+    Pretraining on OMat24 was followed by two stages on MPtrj and sAlex and a final
+    4,000-update fine-tune on MPtrj, sAlex and MDR Phonon PBE. The released weights
+    are the exponential moving average of the final stage. Energies use the OMPA
+    (OMat24, MPtrj, sAlex) energy reference without a fitted offset.
+  disclosure: >-
+    WBM discovery and geometry results and PhononDB conductivity results informed the
+    selection of the released checkpoint.
+  evaluation: >-
+    All 256,963 WBM structures were relaxed in strict FP32 (TF32 disabled) with FIRE and FrechetCellFilter,
+    a force threshold of 0.02 eV/Å and at most 500 steps. Thermal conductivity used 0.03 Å displacements
+    at 300 K; one of the 103 materials has an imaginary mode, and both conductivity predictions and the
+    schema-v3 harmonic phonon sidecar come from the same strict-FP32 phono3py run. Homonuclear diatomic
+    curves (H–U, 92 pairs) were evaluated with the shared runner in strict FP32 on NVIDIA H20 GPUs.
+metrics:
+  discovery:
+    pred_file:
+      name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-discovery.csv.gz
+      size: 1315596
+      md5: 3d7eecfd5c128927844c5343064a00b8
+      url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-flash-v1.5--2026-11-29-discovery.csv.gz
+    full_test_set:
+      F1: 0.825 # fraction
+      DAF: 4.674 # dimensionless
+      Precision: 0.799 # fraction
+      Recall: 0.852 # fraction
+      Accuracy: 0.938 # fraction
+      TP: 37459 # count
+      FP: 9396 # count
+      TN: 203610 # count
+      FN: 6498 # count
+      MAE: 0.027 # eV/atom
+      RMSE: 0.069 # eV/atom
+      R2: 0.855 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.843 # fraction
+      DAF: 5.374 # dimensionless
+      Precision: 0.818 # fraction
+      Recall: 0.869 # fraction
+      Accuracy: 0.95 # fraction
+      TP: 28878 # count
+      FP: 6423 # count
+      TN: 175823 # count
+      FN: 4364 # count
+      MAE: 0.028 # eV/atom
+      RMSE: 0.069 # eV/atom
+      R2: 0.86 # dimensionless
+      missing_preds: 0 # count
+  geo_opt:
+    status: partial
+    reason: >-
+      Relaxed structures are provided; RMSD and symmetry metrics are computed during
+      benchmark ingestion.
+    pred_file:
+      name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-geo-opt.jsonl.gz
+      size: 107254696
+      md5: d3afb79c9edfbabe7e339e3b63c0827a
+      url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-flash-v1.5--2026-11-29-geo-opt.jsonl.gz
+  phonons:
+    kappa_103:
+      pred_file:
+        name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-phonons-kappa-103.json.gz
+        size: 17433002
+        md5: 757056c642babbbd1474d98630985304
+        url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-flash-v1.5--2026-11-29-phonons-kappa-103.json.gz
+      phonon_file:
+        name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-phonons-kappa-103-phonons.json.gz
+        size: 28832404
+        md5: b5fbdd3f0dfd76fbeb5e589fd6271df3
+        url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-flash-v1.5--2026-11-29-phonons-kappa-103-phonons.json.gz
+      κ_SRME: 0.5135
+      κ_SRE: 0.3567
+      κ_SRD: -0.3117
+      κ_failure_rate: 0.0097
+      imaginary_mode_rate: 0.0097
+      spectrum_w1: 0.2198
+  md:
+    status: pending
+    reason: The shared-runner MD trajectories have not been produced yet.
+  diatomics:
+    pred_file:
+      name: models/hyff/hyff-mat-flash-v1.5/2026-12-01-diatomics.json.gz
+      url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-flash-v1.5--2026-12-01-diatomics.json.gz
+      size: 244821
+      md5: 1df3a8f449571660755d893e3574fadb
+    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 454.28, load_time_sec: 6.09, max_rss_gb: 2.196, max_gpu_mem_gb: 0.08}
+    pbe_wall_dist_mae: 0.08673
+    pbe_energy_mae: 0.5579
+    pbe_bond_length_error: 0.2704
+    pbe_well_depth_error: 0.4849
+    pbe_vib_freq_error: 55.01
+    tortuosity: 1.003
+    energy_diff_flips: 1.368
+    energy_jump: 0.1212
+    force_flips: 1.379
+    force_total_variation: 236.9
+    force_jump: 28.31
+    pbe_force_mae: 0.7429
+    pbe_vib_freq_coverage:
+      n_valid: 81
+      n_eligible: 81
+      failed_elements: []
+      missing_elements: []
