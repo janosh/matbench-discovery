@@ -356,6 +356,43 @@ def test_open_data_models_marked_od(model: Model) -> None:
         )
 
 
+# tasks scored from submitted prediction files (CPS is derived from them)
+FILE_TASKS = ("discovery", "geo_opt", "phonons", "diatomics", "md")
+# known gaps of active runnable models; backfill with scripts/run_<task>.py
+TASK_BACKFILL = {
+    ("alignn_ff_mptrj", "diatomics"),
+    ("alignn_ff_mptrj", "md"),
+    ("mobius_oam", "diatomics"),
+    ("mobius_oam", "md"),
+}
+
+
+def test_runnable_models_complete_every_task() -> None:
+    """Active models the shared runner can run (registered calculator, force targets)
+    submit prediction files for every task, or say why not (status not_applicable or
+    not_available, with a reason). Pending or absent results fail, except listed gaps.
+    """
+    missing = set()
+    for model in Model.active():
+        if model.name not in CALCULATORS or model.metadata["targets"] == "E":
+            continue
+        for task in FILE_TASKS:
+            task_metrics = model.metrics.get(task) or {}
+            preds = (
+                task_metrics.get("kappa_103", {}) if task == "phonons" else task_metrics
+            )
+            if preds.get("pred_file") or task_metrics.get("status") in {
+                "not_applicable",
+                "not_available",
+            }:
+                continue
+            missing.add((model.name, task))
+    assert missing == TASK_BACKFILL, (
+        f"submit predictions for {sorted(missing - TASK_BACKFILL)}; "
+        f"drop backfilled {sorted(TASK_BACKFILL - missing)} from TASK_BACKFILL"
+    )
+
+
 @pytest.mark.parametrize("model", Model.active())
 def test_active_model_metadata_policy(model: Model) -> None:
     """Active model metadata follows ordering, openness, and length policies."""
