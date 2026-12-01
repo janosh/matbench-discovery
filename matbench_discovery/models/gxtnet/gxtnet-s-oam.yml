@@ -29,7 +29,7 @@ trained_by:
 repo: # model code is not released
 doi: # no DOI yet
 paper: https://openreview.net/forum?id=a7V0RFClGu
-pr_url: # set to this PR after it is opened
+pr_url: https://github.com/janosh/matbench-discovery/pull/424
 checkpoint_url: # weights unreleased
 license:
   code: unreleased
