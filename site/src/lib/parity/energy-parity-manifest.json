@@ -199,6 +199,12 @@
         "sha256": "f2d9150aad6754aed1c225c6bec863b5b65b18eef8bef46e3ff94d89d4483777"
       }
     },
+    "gxtnet-s-oam": {
+      "parity": {
+        "asset": "energy-parity-wbm-v1-model-gxtnet-s-oam-eaaa824f6d0f4053.json.gz",
+        "sha256": "e9a34342d644b71be9b20a8e42cd0a2f9785329601ae2d886a1a8a1335f2c2ee"
+      }
+    },
     "hienet": {
       "parity": {
         "asset": "energy-parity-wbm-v1-model-hienet-9eeec2992e2a935c.json.gz",

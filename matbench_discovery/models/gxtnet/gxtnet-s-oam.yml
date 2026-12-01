@@ -5,7 +5,7 @@ model_version: 1.0.0
 dates:
   benchmark_added: '2026-12-01'
   paper_published:
-lifecycle: pending
+lifecycle: active
 authors:
 - name: Hongjun Yang
   affiliation: LG AI Research
@@ -111,75 +111,75 @@ metrics:
     status: complete
     pred_file:
       name: models/gxtnet/gxtnet-s-oam/2026-11-27-discovery.csv.gz
-      url: https://figshare.com/files/72079249
+      url: https://figshare.com/files/72099631
       size: 1317709
       md5: 7021695193114069017790762d770419
     run_info_file:
       name: models/gxtnet/gxtnet-s-oam/2026-11-27-discovery-run-info.json
-      url: https://figshare.com/files/72079237
+      url: https://figshare.com/files/72099634
       size: 1084
       md5: fe2d5e9c12ec70f70ff1f2b037e03723
     cost: {source: runner, hardware: NVIDIA L40S, device: cuda, dtype: float32, acceleration: [], n_shards: 32, n_processes: 32, run_time_sec: 316868.74, load_time_sec: 375.07, max_rss_gb: 2.611, max_gpu_mem_gb: 0.524}
     full_test_set:
-      F1: 0.886
-      DAF: 5.093
-      Precision: 0.874
-      Recall: 0.898
-      Accuracy: 0.96
-      TP: 39609
-      FP: 5716
-      TN: 207155
-      FN: 4483
-      MAE: 0.025
-      RMSE: 0.082
-      R2: 0.792
-      missing_preds: 2
+      F1: 0.891 # fraction
+      DAF: 5.127 # dimensionless
+      Precision: 0.877 # fraction
+      Recall: 0.906 # fraction
+      Accuracy: 0.962 # fraction
+      TP: 39819 # count
+      FP: 5585 # count
+      TN: 207421 # count
+      FN: 4138 # count
+      MAE: 0.025 # eV/atom
+      RMSE: 0.081 # eV/atom
+      R2: 0.797 # dimensionless
+      missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.904
-      DAF: 5.833
-      Precision: 0.892
-      Recall: 0.917
-      Accuracy: 0.97
-      TP: 30591
-      FP: 3714
-      TN: 178400
-      FN: 2783
-      MAE: 0.026
-      RMSE: 0.084
-      R2: 0.79
-      missing_preds: 0
+      F1: 0.909 # fraction
+      DAF: 5.875 # dimensionless
+      Precision: 0.894 # fraction
+      Recall: 0.925 # fraction
+      Accuracy: 0.972 # fraction
+      TP: 30742 # count
+      FP: 3631 # count
+      TN: 178615 # count
+      FN: 2500 # count
+      MAE: 0.026 # eV/atom
+      RMSE: 0.083 # eV/atom
+      R2: 0.795 # dimensionless
+      missing_preds: 0 # count
   geo_opt:
     status: complete
     pred_file:
       name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt.jsonl.gz
-      url: https://figshare.com/files/72079267
+      url: https://figshare.com/files/72099637
       size: 117635838
       md5: cff8a9ef0d8d65247abf935632e32641
-    rmsd_auc: 0.7421
+    rmsd_auc: 0.7421 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 10.1726
-      symmetry_decrease: 0.8685
-      symmetry_match: 0.1301
-      symmetry_increase: 0.0002
-      symmetry_lateral: 0.0012
-      n_structures: 256963
+      n_sym_ops_mae: 10.1727 # unitless
+      symmetry_decrease: 0.8685 # fraction
+      symmetry_match: 0.1301 # fraction
+      symmetry_increase: 0.0002 # fraction
+      symmetry_lateral: 0.0012 # fraction
+      n_structures: 256963 # count
       analysis_file:
-        name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt-symprec=1e-5-moyo=0.21.0.csv.gz
-        url: https://figshare.com/files/72079246
-        size: 6045594
-        md5: b86e78e8713ea4f97dd3e88194c7c542
+        name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/72099640
+        size: 6046677
+        md5: 4b9c88858420b7ab6133ef535c34a731
     symprec=1e-2:
-      n_sym_ops_mae: 8.0121
-      symmetry_decrease: 0.6143
-      symmetry_match: 0.3368
-      symmetry_increase: 0.0369
-      symmetry_lateral: 0.012
-      n_structures: 256963
+      n_sym_ops_mae: 8.0096 # unitless
+      symmetry_decrease: 0.6142 # fraction
+      symmetry_match: 0.3369 # fraction
+      symmetry_increase: 0.0369 # fraction
+      symmetry_lateral: 0.012 # fraction
+      n_structures: 256963 # count
       analysis_file:
-        name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt-symprec=1e-2-moyo=0.21.0.csv.gz
-        url: https://figshare.com/files/72079258
-        size: 6783512
-        md5: bbad6f8566a84ea87174deee0aab1aa7
+        name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/72099643
+        size: 6788815
+        md5: 65e110ef2f59774b6ecc7b7b9175eb64
   phonons:
     status: complete
     kappa_103:
@@ -191,30 +191,29 @@ metrics:
       spectrum_w1: 0.1404
       pred_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/72079240
+        url: https://figshare.com/files/72099649
         size: 15611446
         md5: a114e594ca83778f72f5db1cd6f56d17
       force_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103-forces.h5
-        url: https://figshare.com/files/72079264
+        url: https://figshare.com/files/72099655
         size: 85000879
         md5: 678d64ad98b9a6dc07f1c5b70a18ef72
       phonon_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72079261
+        url: https://figshare.com/files/72099658
         size: 28710628
         md5: 84900f988f01cbc4980d13322cc8370c
       run_info_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72079255
+        url: https://figshare.com/files/72099664
         size: 5303
         md5: 7a271c9644b024b78a565d15bfe7dfac
       cost: {source: runner, hardware: NVIDIA L40S, device: cuda, dtype: float64, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 37053.86, load_time_sec: 41.13, max_rss_gb: 2.408, max_gpu_mem_gb: 10.719}
   diatomics:
-    status: complete
     pred_file:
       name: models/gxtnet/gxtnet-s-oam/2026-11-30-diatomics.json.gz
-      url: https://figshare.com/files/72079252
+      url: https://figshare.com/files/72099667
       size: 501494
       md5: 7b64e361b45d76cf54241f1ffe5333eb
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 99.03, load_time_sec: 4.7, max_rss_gb: 2.57, max_gpu_mem_gb: 2.273}
@@ -239,7 +238,7 @@ metrics:
     status: complete
     pred_file:
       name: models/gxtnet/gxtnet-s-oam/2026-12-01-md-metrics.csv.gz
-      url: https://figshare.com/files/72079243
+      url: https://figshare.com/files/72099670
       size: 1575
       md5: d5db4c5ae7dae206d5b6dc69e9fde5a7
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 9252.25, load_time_sec: 5.15, max_rss_gb: 4.136, max_gpu_mem_gb: 2.381}

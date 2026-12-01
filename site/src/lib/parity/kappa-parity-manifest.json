@@ -244,6 +244,16 @@
         "sha256": "79eba95a14d5bcc48f6a35a09d3710de4708e04ca68f55ba6606fbb29a979b93"
       }
     },
+    "gxtnet-s-oam": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-gxtnet-s-oam-d547b43bf006845b.json.gz",
+        "sha256": "bf1ad56411e1af87a846124414efc4cb177145af304a695defec278aba0fba72"
+      },
+      "parity": {
+        "asset": "kappa-parity-phonondb-v1-model-gxtnet-s-oam-48d147877c810ec5.json.gz",
+        "sha256": "08b18f3015218d21fa665748978626333e09d7a74a33eaba292ac3212be56fdf"
+      }
+    },
     "hienet": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-hienet-577de4167caa4894.json.gz",
