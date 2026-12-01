@@ -11,7 +11,7 @@ from typing import Any, Self
 import yaml
 
 from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, artifact_path, file_digest
-from matbench_discovery.remote.fetch import maybe_auto_download_file
+from matbench_discovery.remote.download import maybe_auto_download_file
 
 # axis-label unit suffix, same string as pymatviz<=0.18's (since removed) eV_per_atom
 eV_per_atom = (  # noqa: N816

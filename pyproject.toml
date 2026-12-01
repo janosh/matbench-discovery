@@ -173,3 +173,132 @@ centre = "centre" # ICAMS official spelling in logo filename
 [tool.typos.default.extend-identifiers]
 FPR = "FPR" # False Positive Rate
 fpr = "fpr"
+
+[tool.prek]
+default_stages = ["pre-commit"]
+default_install_hook_types = ["pre-commit", "commit-msg"]
+
+[[tool.prek.repos]]
+repo = "https://github.com/astral-sh/ruff-pre-commit"
+rev = "v0.17.6"
+hooks = [
+  { id = "ruff-check", args = ["--fix"] },
+  { id = "ruff-format" },
+]
+
+[[tool.prek.repos]]
+repo = "https://github.com/astral-sh/ty-pre-commit"
+rev = "v0.0.112"
+hooks = [
+  { id = "ty" },
+]
+
+[[tool.prek.repos]]
+repo = "https://github.com/janosh/format-ipy-cells"
+rev = "v0.1.11"
+hooks = [
+  { id = "format-ipy-cells" },
+]
+
+[[tool.prek.repos]]
+repo = "builtin"
+hooks = [
+  { id = "check-case-conflict" },
+  { id = "check-symlinks" },
+  { id = "check-yaml" },
+  { id = "end-of-file-fixer" },
+  { id = "mixed-line-ending" },
+  { id = "trailing-whitespace" },
+  { id = "check-added-large-files", args = ["--maxkb=1000"] },
+  { id = "destroyed-symlinks" },
+  { id = "check-vcs-permalinks" },
+  { id = "check-merge-conflict" },
+]
+
+[[tool.prek.repos]]
+repo = "local"
+
+[[tool.prek.repos.hooks]]
+id = "vp-check"
+name = "Format + lint (oxfmt + oxlint)"
+entry = "bash -c 'cd site && node_modules/.bin/vp check --fix'"
+types_or = ["ts", "javascript", "json", "css", "html", "svelte"]
+language = "system"
+pass_filenames = false
+
+[[tool.prek.repos.hooks]]
+id = "svelte-check"
+name = "Svelte type check"
+entry = "bash -c 'cd site && node_modules/.bin/svelte-kit sync && node_modules/.bin/svelte-check --threshold error'"
+language = "system"
+types_or = ["ts", "svelte"]
+pass_filenames = false
+
+[[tool.prek.repos]]
+repo = "https://github.com/codespell-project/codespell"
+rev = "v2.4.3"
+
+[[tool.prek.repos.hooks]]
+id = "codespell"
+stages = ["pre-commit", "commit-msg"]
+exclude_types = ["json", "svg"]
+# the bibliography's author names and chemical terms aren't typos
+exclude = '^(pyproject\.toml|paper/references\.yml)$'
+args = ["--check-filenames"]
+
+[[tool.prek.repos]]
+repo = "https://github.com/igorshubovych/markdownlint-cli"
+rev = "v0.50.1"
+hooks = [
+  # MD013: line too long
+  # MD033: no inline HTML
+  # MD041: first line in a file should be a top-level heading
+  # MD034: no bare urls
+  { id = "markdownlint", args = ["--disable", "MD013", "MD033", "MD034", "MD041", "--"] },
+]
+
+[[tool.prek.repos]]
+repo = "https://github.com/python-jsonschema/check-jsonschema"
+rev = "0.39.0"
+
+[[tool.prek.repos.hooks]]
+id = "check-jsonschema"
+name = "check-jsonschema-models"
+files = '^matbench_discovery/models/[^/_][^/]*/[^/_][^/]*\.yml$'
+args = ["--schemafile", "tests/model-schema.yml"]
+
+[[tool.prek.repos.hooks]]
+id = "check-jsonschema"
+name = "check-jsonschema-datasets"
+files = '^matbench_discovery/datasets\.yml$'
+args = ["--schemafile", "tests/dataset-schema.yml"]
+
+[[tool.prek.repos.hooks]]
+id = "check-jsonschema"
+name = "check-jsonschema-modeling-tasks"
+files = '^matbench_discovery/modeling-tasks\.yml$'
+args = ["--schemafile", "tests/modeling-tasks-schema.yml"]
+
+[[tool.prek.repos.hooks]]
+id = "check-github-workflows"
+
+[[tool.prek.repos]]
+repo = "https://github.com/zizmorcore/zizmor-pre-commit"
+rev = "v1.33.1"
+hooks = [
+  { id = "zizmor" },
+]
+
+[[tool.prek.repos]]
+repo = "https://github.com/Mateusz-Grzelinski/actionlint-py"
+rev = "v1.7.12.25"
+hooks = [
+  { id = "actionlint" },
+]
+
+[[tool.prek.repos]]
+repo = "https://github.com/crate-ci/typos"
+rev = "v1.52.2"
+hooks = [
+  { id = "typos", stages = ["pre-commit", "commit-msg"] },
+]

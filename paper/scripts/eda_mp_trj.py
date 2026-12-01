@@ -14,7 +14,7 @@ from pymatgen.core import Composition
 
 from matbench_discovery import MP_DIR, PDF_FIGS
 from matbench_discovery.data import df_wbm
-from matbench_discovery.data_figs import build_route_element_counts
+from matbench_discovery.data_page_payloads import build_route_element_counts
 from matbench_discovery.enums import DataFiles, Key
 
 for directory in (MP_DIR, PDF_FIGS):

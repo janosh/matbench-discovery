@@ -24,6 +24,7 @@ from matbench_discovery import (
     file_digest,
 )
 from matbench_discovery.calculators import CALCULATORS
+from matbench_discovery.cost import cost_provenance_problems
 from matbench_discovery.data import (
     iter_file_refs,
     load_datasets,
@@ -38,7 +39,6 @@ from matbench_discovery.enums import (
     Targets,
     Task,
 )
-from matbench_discovery.hpc import cost_provenance_problems
 from tests.utils import import_repo_script
 
 with open(f"{ROOT}/tests/model-schema.yml", encoding="utf-8") as file:

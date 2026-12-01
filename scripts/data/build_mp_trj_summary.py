@@ -13,8 +13,11 @@ from tqdm import tqdm
 
 from matbench_discovery import MP_DIR
 from matbench_discovery.data import ase_atoms_from_zip
-from matbench_discovery.energy import calc_energy_from_e_refs, mp_elemental_ref_energies
 from matbench_discovery.enums import DataFiles, Key
+from matbench_discovery.formation_energy import (
+    calc_energy_from_e_refs,
+    mp_elemental_ref_energies,
+)
 
 mp_trj_summary_path = f"{MP_DIR}/2022-09-16-mp-trj-summary.json.bz2"
 

@@ -27,7 +27,6 @@ from aviary.wrenformer.model import Wrenformer
 
 from matbench_discovery import artifact_path, timestamp, today
 from matbench_discovery.enums import DataFiles, Key, Model
-from matbench_discovery.hpc import slurm_submit
 
 __author__ = "Janosh Riebesell"
 __date__ = "2022-08-13"
@@ -43,14 +42,8 @@ job_name = f"{today}-train-{Model['wrenformer']}-ens={ensemble_size}-robust-{dat
 out_dir = os.getenv("SBATCH_OUTPUT", artifact_path(f"models/wrenformer/{job_name}"))
 
 
-slurm_vars = slurm_submit(
-    job_name=job_name,
-    account="matgen",
-    time="8:0:0",
-    array=f"1-{ensemble_size}",
-    out_dir=out_dir,
-    slurm_flags="--nodes 1 --gpus-per-node 1",
-)
+# trained with: sbatch --account matgen --time 8:0:0 --array 1-10 --nodes 1
+#   --gpus-per-node 1 --wrap 'python train_wrenformer.py'
 
 
 # %%
@@ -120,7 +113,6 @@ run_params = dict(
     batch_size=batch_size,
     train_df=dict(shape=train_df.shape, columns=", ".join(train_df)),
     test_df=dict(shape=test_df.shape, columns=", ".join(test_df)),
-    slurm_vars=slurm_vars,
     task_type="regression",
     loss_dict=loss_dict,
     model_params=model_params,

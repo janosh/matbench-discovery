@@ -129,7 +129,7 @@ uv run scripts/run_<task>.py --model <model_key> --merge-shards --write-yaml  # 
 
 Each runner relaunches itself in the model's isolated `uv` environment built from the YAML `environment`; `--print-cmd` prints that command instead, e.g. for Slurm job scripts.
 
-For a full contiguous Slurm discovery or kappa array, the runner infers shard selection from `SLURM_ARRAY_TASK_COUNT`, `SLURM_ARRAY_TASK_ID`, `SLURM_ARRAY_TASK_MIN`, and `SLURM_ARRAY_TASK_MAX`. Reruns of a shard subset (contiguous or sparse) must pass the original `--n-shards`; zero-based task IDs are then reused as the original shard indices. Kappa shards are balanced deterministically by atom count and resume from atomic per-material records. Only a strict, complete `--merge-shards --write-yaml` step updates model metadata, and official YAML writes reject protocol overrides and noncanonical dataset content.
+Sharded discovery, kappa and diatomics runs take explicit zero-based shard flags, e.g. `--n-shards 10 --shard-index $SLURM_ARRAY_TASK_ID` in an `sbatch --array=0-9` job; rerun failed shards with the same `--n-shards` and their original indices. Kappa shards are balanced deterministically by atom count and resume from atomic per-material records. Only a strict, complete `--merge-shards --write-yaml` step updates model metadata, and official YAML writes reject protocol overrides and noncanonical dataset content.
 
 The MD runner's `--write-yaml` records model-level metrics under `metrics.md` and writes the per-system predictions to `<yyyy-mm-dd>-md-metrics.csv.gz`. Public runs compute only observable metrics; energy/force RMSEs are maintainer-computed private-label diagnostics, not required from external submissions.
 

@@ -3,7 +3,7 @@
 # %%
 import sklearn.metrics as sk_metrics
 
-from matbench_discovery import STABILITY_THRESHOLD, figs, payload_numerics
+from matbench_discovery import STABILITY_THRESHOLD, payload_numerics, site_payloads
 from matbench_discovery.cli import cli_args, complete_models, is_full_model_run
 from matbench_discovery.data import load_discovery_predictions
 from matbench_discovery.enums import Key, TestSubset
@@ -31,13 +31,13 @@ for model in complete_models():
     # ROC staircases at full resolution are ~4x over-resolved for a 480px panel
     fpr, tpr = payload_numerics.lttb(fpr, tpr, 200)
     model_data: dict[str, object] = {
-        **figs.discovery_model_identity(model),
+        **site_payloads.discovery_model_identity(model),
         "auc": round(float(auc), 2),
         "fpr": payload_numerics.round_list(fpr),
         "tpr": payload_numerics.round_list(tpr),
     }
     roc_models.append(model_data)
-provenance = figs.build_discovery_payload_provenance(
+provenance = site_payloads.build_discovery_payload_provenance(
     generator=__file__,
     test_subset=test_subset.value,
     parameters={
@@ -48,4 +48,4 @@ provenance = figs.build_discovery_payload_provenance(
     },
     packages=("scikit-learn",),
 )
-figs.write_site_payload("roc-models", {**provenance, "models": roc_models})
+site_payloads.write_site_payload("roc-models", {**provenance, "models": roc_models})

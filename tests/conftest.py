@@ -13,8 +13,8 @@ from requests.adapters import HTTPAdapter, Retry
 import matbench_discovery
 from matbench_discovery import cli
 from matbench_discovery.metrics.diatomics import DiatomicCurves
-from matbench_discovery.remote import fetch
-from matbench_discovery.runner_cli import ISOLATED_ENV_VAR
+from matbench_discovery.remote import download
+from matbench_discovery.runners import ISOLATED_ENV_VAR
 
 # scripts and helpers read cli.cli_args, which strictly parses sys.argv on first use;
 # give them the shared defaults instead of pytest's own flags
@@ -24,7 +24,7 @@ cli.parse_cli_args([])
 @pytest.fixture(autouse=True)
 def no_download_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep download_file's transient-error retries instant in tests."""
-    monkeypatch.setattr(fetch, "HTTP_RETRY_DELAYS", (0,) * 4)
+    monkeypatch.setattr(download, "HTTP_RETRY_DELAYS", (0,) * 4)
 
 
 @pytest.fixture(autouse=True)

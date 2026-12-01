@@ -22,12 +22,12 @@ from ase.geometry import find_mic, get_distances, minkowski_reduce
 from scipy.stats import wasserstein_distance
 
 from matbench_discovery import artifact_name
+from matbench_discovery.cost import COST_KEYS, merge_audit_metadata, with_cost_block
 from matbench_discovery.data import (
     commented_map_with_units,
     make_file_ref,
     update_yaml_file,
 )
-from matbench_discovery.hpc import COST_KEYS, merge_audit_metadata, with_cost_block
 from matbench_discovery.trajectory import Trajectory
 
 if TYPE_CHECKING:
@@ -456,8 +456,8 @@ def calc_vdos_error(
     ``sigma_ref`` (its frequency spread). Unlike an L1 overlap, W1 grows with how far
     vibrational weight is displaced (systematic phonon softening/hardening) instead of
     saturating (or even inverting) once peaks stop overlapping; on this benchmark it
-    roughly doubles the model-discriminating spread (see metrics/md-metrics-design.md).
-    The reference high-frequency
+    roughly doubles the model-discriminating spread (see
+    site/src/routes/benchmarks/md/md-metrics-design.md). The reference high-frequency
     tail beyond ``band_frac`` of its cumulative power is clipped first so W1 is not
     dominated by spectral noise far from the physical bands. 0% = perfect match, 100% =
     displaced by at least the reference's own spectral width (capped). A degenerate
@@ -736,7 +736,7 @@ def evaluate_md_system(
 
 def aggregate_md_cost(df_md: pd.DataFrame) -> dict[str, object]:
     """Model-level cost of the per-system CSV cost columns (MD_COST_COLS), merged
-    like any other run units by hpc.merge_audit_metadata (parallel per-system jobs ~
+    like any other run units by cost.merge_audit_metadata (parallel per-system jobs ~
     one serial sweep). A mixed or partly present label (e.g. a straggler rerun
     reusing a cached pre-provenance rollout) drops the whole block with a warning.
     """
@@ -804,7 +804,7 @@ def write_metrics_to_yaml(
     of a model YAML file, with unit comments and optional pred_file references.
 
     The ``cost`` mapping comes atomically from the ``metrics`` cost keys via
-    hpc.with_cost_block. ``pred_file_path=None`` recomputes the registered CSV
+    cost.with_cost_block. ``pred_file_path=None`` recomputes the registered CSV
     (keeping its file ref), a path registers a new CSV. A legacy CSV cost without a
     cost_source that no YAML cost block tags is unattributable, so it is skipped
     (with a message) rather than published or guessed.

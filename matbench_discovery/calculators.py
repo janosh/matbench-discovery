@@ -91,7 +91,7 @@ def download_checkpoint(model_key: str, ext: str | None = None) -> str:
             its backend by suffix). Defaults to the extension parsed from the URL.
     """
     from matbench_discovery.enums import Model
-    from matbench_discovery.remote.fetch import download_file
+    from matbench_discovery.remote.download import download_file
 
     url = Model.from_ref(model_key).metadata["checkpoint_url"]
     if not url:
@@ -1044,7 +1044,7 @@ def _alphanet(model_key: str, config_url: str) -> Callable[..., Calculator]:
         from alphanet.config import All_Config
         from alphanet.infer.calc import AlphaNetCalculator
 
-        from matbench_discovery.remote.fetch import download_file
+        from matbench_discovery.remote.download import download_file
 
         # AlphaNet needs an architecture config json (not bundled in the weights) that
         # matches the checkpoint; use the model-specific commit-pinned upstream config
@@ -1799,7 +1799,7 @@ def load_calculator_with_runtime(
     checkpoint: str | None = None,
 ) -> tuple[Calculator, dict[str, Any]]:
     """load_calculator() plus the per-process run provenance every task runner
-    records with its costs: where the model actually runs (hpc.detect_runtime),
+    records with its costs: where the model actually runs (runs.detect_runtime),
     acceleration flags, the factory call's wall time (lazy JIT warm-up stays in the
     tasks' steady-state run time), package versions and host/Slurm identity.
 
@@ -1809,7 +1809,7 @@ def load_calculator_with_runtime(
     """
     from packaging.requirements import Requirement
 
-    from matbench_discovery.hpc import detect_runtime, package_versions
+    from matbench_discovery.runs import detect_runtime, package_versions
 
     model_key = resolve_calculator_key(model_key)
     device = resolve_device(model_key, device)

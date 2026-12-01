@@ -24,21 +24,20 @@ from tqdm import tqdm
 
 from matbench_discovery import ROOT, atomic_output_path, file_digest, json_ready
 from matbench_discovery.ase_relax import canonical_filter_name, canonical_optimizer_name
+from matbench_discovery.cost import LOAD_CHARGED, merge_audit_metadata
 from matbench_discovery.enums import DataFiles, Key, Model
-from matbench_discovery.hpc import (
-    LOAD_CHARGED,
+from matbench_discovery.phonons import check_imaginary_freqs, force_sets
+from matbench_discovery.phonons.adapters import StandardKappaAdapter, get_kappa_adapter
+from matbench_discovery.phonons.schema import normalize_kappa_result
+from matbench_discovery.runs import (
     check_resume_labels,
     material_id_from_atoms,
     material_id_hash,
     memory_peaks,
-    merge_audit_metadata,
     model_supports_elements,
     partition_material_ids,
     reset_gpu_peak_memory,
 )
-from matbench_discovery.phonons import check_imaginary_freqs, force_sets
-from matbench_discovery.phonons.adapters import StandardKappaAdapter, get_kappa_adapter
-from matbench_discovery.phonons.schema import normalize_kappa_result
 
 if TYPE_CHECKING:
     from ase import Atoms
@@ -231,7 +230,7 @@ class KappaRunManifest:
     adapter_name: str
     source_hash: str
     checkpoint_hash: str | None
-    # detected runtime (hpc.detect_runtime); dtype None if the backend hides it
+    # detected runtime (runs.detect_runtime); dtype None if the backend hides it
     dtype: str | None
     device: str
     dry_run: bool = False
@@ -411,7 +410,7 @@ def kappa_source_paths(adapter: StandardKappaAdapter, model_key: str) -> set[str
     Any module that shapes predictions or sidecars belongs here: one that is missing
     leaves the digest unmoved across an edit, so a resume keeps stale outputs.
     """
-    from matbench_discovery import ase_relax, calculators, hpc, phonons
+    from matbench_discovery import ase_relax, calculators, cost, phonons, runs
     from matbench_discovery.phonons import harmonic, schema, thermal_conductivity
 
     source_paths = {
@@ -420,7 +419,8 @@ def kappa_source_paths(adapter: StandardKappaAdapter, model_key: str) -> set[str
         os.path.realpath(calculators.__file__),
         # imported inside harmonic_phonons, so the adapter MRO loop below misses it
         os.path.realpath(harmonic.__file__),
-        os.path.realpath(hpc.__file__),
+        os.path.realpath(runs.__file__),
+        os.path.realpath(cost.__file__),
         os.path.realpath(phonons.__file__),
         os.path.realpath(force_sets.__file__),
         os.path.realpath(schema.__file__),
@@ -728,7 +728,7 @@ def run_kappa_shard(
     Each record's run metadata holds ``runtime``
     (calculators.load_calculator_with_runtime) with the manifest's dtype/device, its
     run time and memory peaks (accumulated over retries) and the process's model
-    load if it is the process's first computed material (hpc.LOAD_CHARGED).
+    load if it is the process's first computed material (cost.LOAD_CHARGED).
     """
     adapter = adapter or get_kappa_adapter(model_key)
     manifest = build_kappa_manifest(

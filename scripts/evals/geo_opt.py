@@ -16,7 +16,7 @@ import operator
 import numpy as np
 import pandas as pd
 
-from matbench_discovery import artifact_path, figs, payload_numerics
+from matbench_discovery import artifact_path, payload_numerics, site_payloads
 from matbench_discovery.cli import cli_args, is_full_model_run
 from matbench_discovery.data import (
     canonical_scientific_notation,
@@ -62,7 +62,7 @@ for model in cli_args.models:
 
     print(f"Found {model.label} analysis file:\n  {analysis_name}")
     model_data[model.key] = pd.read_csv(analysis_path, index_col=0)
-    model_identities[model.key] = figs.model_payload_identity(
+    model_identities[model.key] = site_payloads.model_payload_identity(
         model, "geo_opt_analysis", analysis_path
     )
 
@@ -106,7 +106,7 @@ def payload_provenance(
     parameters: dict[str, object], *, source_files: dict[str, str] | None = None
 ) -> dict[str, object]:
     """Build shared provenance for one geo-opt payload."""
-    return figs.build_payload_provenance(
+    return site_payloads.build_payload_provenance(
         generator=__file__,
         benchmark_inputs={
             "wbm_dft_geo_opt_symprec_1e_5": (
@@ -120,7 +120,7 @@ def payload_provenance(
 
 
 # one combined payload for all models (writer sorts entries for determinism)
-figs.write_site_payload(
+site_payloads.write_site_payload(
     "spg-sankeys",
     {
         **payload_provenance(
@@ -156,7 +156,7 @@ for raw_model_key, std_dev in models_by_std:
         }
     )
 
-figs.write_site_payload(
+site_payloads.write_site_payload(
     "sym-ops-diff-bar",
     {
         **payload_provenance({"sigma_significant_digits": 3}),
@@ -186,7 +186,7 @@ for model_key in model_keys:
         }
     )
 
-figs.write_site_payload(
+site_payloads.write_site_payload(
     "struct-rmsd-cdf",
     {
         **payload_provenance(

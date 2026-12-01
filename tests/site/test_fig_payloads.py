@@ -2,7 +2,7 @@
 
 The Svelte pages type these payloads via the ambient module declarations in
 site/src/figs/payloads.d.ts, so shape drift between the Python exporters and the site
-only surfaces as broken figures. These tests mirror payloads.d.ts and fail fast.
+only surfaces as broken figures. These tests mirror site_payloads.d.ts and fail fast.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from matbench_discovery import ROOT, SITE_DIR, SITE_FIG_DATA, figs
+from matbench_discovery import ROOT, SITE_DIR, SITE_FIG_DATA, site_payloads
 from matbench_discovery.enums import Model, TestSubset
 from scripts.model_figs.kappa_103_analysis import row_flag
 
@@ -36,7 +36,7 @@ def load_payload(name: str) -> dict[str, Any]:
     if os.path.isfile(path):
         with gzip.open(path) as file:
             return json.load(file, parse_constant=reject_json_constant)
-    return figs.read_jsonl_payload(f"{SITE_FIG_DATA}/{name}.jsonl")
+    return site_payloads.read_jsonl_payload(f"{SITE_FIG_DATA}/{name}.jsonl")
 
 
 def assert_num_list(values: object, *, length: int | None = None) -> None:
@@ -96,7 +96,7 @@ def test_no_orphan_payloads() -> None:
 def test_per_element_each_errors_payload() -> None:
     """Each per-element-each-errors column maps a key to finite per-element values."""
     path = f"{SITE_DIR}/routes/models/per-element-each-errors.jsonl"
-    payload = figs.read_jsonl_payload(path)
+    payload = site_payloads.read_jsonl_payload(path)
     assert_num_list(list(payload["mp_occurrences"].values()))
     assert_num_list(list(payload["test_set_standard_deviation"].values()))
     columns = payload["models"]
@@ -341,7 +341,7 @@ RECIPE_ROLES = dict.fromkeys(DISCOVERY_PAYLOADS, HULL_DIST_ROLES) | {
     "spg-sankeys": {"generator", "payload_numerics"},
     "struct-rmsd-cdf": {"generator", "payload_numerics", "geo_opt_metrics"},
     "sym-ops-diff-bar": {"generator"},
-    "element-prevalence-vs-error": ERROR_ROLES | {"element_error_analysis"},
+    "element-prevalence-vs-error": ERROR_ROLES,
     "per-element-each-errors": {"generator", "prediction_error_loader"},
     "kappa-103-analysis": {
         "generator",
@@ -366,12 +366,12 @@ def test_multi_model_payload_provenance_matches_computation() -> None:
     )
     assert set(paths) == set(RECIPE_ROLES)
     for name, path in paths.items():
-        payload = figs.read_jsonl_payload(path)
+        payload = site_payloads.read_jsonl_payload(path)
         identity = payload["identity"]
         audit = payload["audit"]
         sources = identity["recipe"]["sources"]
         for source in sources:
-            code = figs.recipe_source_code(f"{ROOT}/{source['path']}")
+            code = site_payloads.recipe_source_code(f"{ROOT}/{source['path']}")
             assert source["size"] == len(code), source["path"]
             assert source["sha256"] == hashlib.sha256(code).hexdigest(), name
 

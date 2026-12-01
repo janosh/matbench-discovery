@@ -9,7 +9,10 @@ from pymatgen.core import Composition, Structure
 from pymatgen.entries.computed_entries import ComputedEntry, Entry
 from pymatgen.util.typing import EntryLike
 
-from matbench_discovery.energy import calc_energy_from_e_refs, get_elemental_ref_entries
+from matbench_discovery.formation_energy import (
+    calc_energy_from_e_refs,
+    get_elemental_ref_entries,
+)
 
 
 @pytest.fixture

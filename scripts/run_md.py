@@ -40,7 +40,7 @@ from matbench_discovery.md import (
     list_reference_systems,
     run_md_benchmark,
 )
-from matbench_discovery.runner_cli import (
+from matbench_discovery.runners import (
     add_common_runner_args,
     dependency_run_args,
     run_isolated,

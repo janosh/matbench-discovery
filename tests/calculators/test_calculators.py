@@ -24,7 +24,7 @@ from ase.calculators.emt import EMT
 from packaging.requirements import Requirement
 from packaging.version import Version
 
-from matbench_discovery import ROOT, calculators, hpc
+from matbench_discovery import ROOT, calculators, runs
 from matbench_discovery.calculators import CALCULATORS, load_calculator
 from matbench_discovery.enums import MODELS_DIR, Model
 from tests.utils import patch_model_metadata
@@ -99,7 +99,7 @@ def test_load_calculator_with_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     """Runtime records weights' device/dtype and load time, rejecting ignored args."""
     calc, runtime = calculators.load_calculator_with_runtime("emt")
     assert isinstance(calc, EMT)
-    cpu = hpc.detect_hardware("cpu")
+    cpu = runs.detect_hardware("cpu")
     labels = ("backend", "device", "hardware", "acceleration", "n_processes")
     assert [runtime[key] for key in labels] == ["none", "cpu", cpu, [], 1]
     assert "dtype" not in runtime  # unknown for non-torch calculators w/o dtype arg
@@ -823,7 +823,7 @@ def test_download_checkpoint_replaces_zero_byte_cache(
     resolved_url: str,
 ) -> None:
     """download_checkpoint redownloads zero-byte cached checkpoint files."""
-    from matbench_discovery.remote import fetch
+    from matbench_discovery.remote import download
 
     monkeypatch.setenv("HF_TOKEN", "hf_test")
     monkeypatch.setattr(calculators, "CHECKPOINT_DIR", f"{tmp_path}")
@@ -837,7 +837,7 @@ def test_download_checkpoint_replaces_zero_byte_cache(
         assert download_url == resolved_url
         Path(destination_path).write_bytes(b"checkpoint")
 
-    monkeypatch.setattr(fetch, "download_file", download_file_mock)
+    monkeypatch.setattr(download, "download_file", download_file_mock)
     url_hash = hashlib.sha256(resolved_url.encode()).hexdigest()[:12]
     dest = tmp_path / f"fake-{url_hash}.ckpt"
     dest.write_bytes(b"")

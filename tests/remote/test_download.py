@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from matbench_discovery.remote.fetch import download_file, maybe_auto_download_file
+from matbench_discovery.remote.download import download_file, maybe_auto_download_file
 from tests.utils import make_mock_response
 
 

@@ -7,7 +7,7 @@ import os
 import subprocess
 from typing import TypeGuard
 
-from matbench_discovery.figs import canonical_json
+from matbench_discovery.site_payloads import canonical_json
 
 
 def _is_object(value: object) -> TypeGuard[dict[str, object]]:

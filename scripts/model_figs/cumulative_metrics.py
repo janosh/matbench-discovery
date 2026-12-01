@@ -9,7 +9,7 @@ expected hit rate for a given DFT calculation budget.
 # %%
 import numpy as np
 
-from matbench_discovery import STABILITY_THRESHOLD, figs, payload_numerics
+from matbench_discovery import STABILITY_THRESHOLD, payload_numerics, site_payloads
 from matbench_discovery.cli import cli_args, complete_models, is_full_model_run
 from matbench_discovery.data import load_discovery_predictions
 from matbench_discovery.enums import Key, TestSubset
@@ -52,7 +52,7 @@ for model in complete_models():
     )
     cum_pr_models.append(
         {
-            **figs.discovery_model_identity(model),
+            **site_payloads.discovery_model_identity(model),
             "x": payload_numerics.round_list(xs),
             "precision": payload_numerics.round_list(precision),
             "recall": payload_numerics.round_list(recall),
@@ -65,7 +65,7 @@ for model in complete_models():
         }
     )
 n_stable = int((df_preds[Key.each_true] <= STABILITY_THRESHOLD).sum())
-provenance = figs.build_discovery_payload_provenance(
+provenance = site_payloads.build_discovery_payload_provenance(
     generator=__file__,
     test_subset=test_subset.value,
     parameters={
@@ -76,7 +76,7 @@ provenance = figs.build_discovery_payload_provenance(
     },
     packages=("scikit-learn",),
 )
-figs.write_site_payload(
+site_payloads.write_site_payload(
     "cumulative-precision-recall",
     {**provenance, "n_stable": n_stable, "models": cum_pr_models},
 )
