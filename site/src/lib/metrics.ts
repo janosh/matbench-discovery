@@ -111,6 +111,56 @@ export const metric_value = (
   discovery_set: DiscoverySet = `unique_prototypes`,
 ): unknown => get_nested_value(model, metric_data_path(label, discovery_set))
 
+type TaskKey = keyof NonNullable<ModelData['metrics']>
+
+// The modeling task a metric column reports on (metrics.<task>.…); none for CPS
+export function metric_task(label: Pick<Label, `key` | `path`>): TaskKey | undefined {
+  const raw_task =
+    label.path?.split(`.`)[1] ??
+    (label.key === MD_METRICS.md_time_multiplier.key
+      ? `md`
+      : label.key === DIATOMICS_METRICS.diatomics_time_multiplier.key
+        ? `diatomics`
+        : undefined)
+  return raw_task && Object.hasOwn(MODELING_TASKS, raw_task)
+    ? (raw_task as TaskKey)
+    : undefined
+}
+
+const informed_note = (tasks: TaskKey[]): string => {
+  const names = new Intl.ListFormat(`en`).format(
+    tasks.map((task) => MODELING_TASKS[task].label),
+  )
+  return `${names} test set${tasks.length > 1 ? `s` : ``} informed this model's development (see model notes)`
+}
+
+// Why a model's score in this column is not a blind test: its task's test set (results or
+// materials) informed training, tuning or checkpoint selection. CPS is flagged when any of
+// its weighted tasks is; runtimes and memory are not scores and are never flagged.
+export function test_set_informed_note(
+  model: Pick<ModelData, `test_set_informed`>,
+  label: Label,
+): string | undefined {
+  const informed = model.test_set_informed ?? []
+  const property = label.property ?? label.key
+  if (
+    informed.length === 0 ||
+    label.key.endsWith(`time_multiplier`) ||
+    [`run_time_sec`, `max_rss_gb`, `max_gpu_mem_gb`].includes(property)
+  ) {
+    return undefined
+  }
+  const scored = new Set(
+    label.key === ALL_METRICS.CPS.key
+      ? Object.values(CPS_CONFIG)
+          .filter(({ weight }) => weight > 0)
+          .map(metric_task)
+      : [metric_task(label)],
+  )
+  const tasks = informed.filter((task) => scored.has(task))
+  return tasks.length > 0 ? informed_note(tasks) : undefined
+}
+
 // Put shared availability notes after the task reasons, once per combined score.
 export function missing_metric_reason(model: ModelData, metric: Label): string {
   const notes = new Set<string>()
@@ -118,17 +168,7 @@ export function missing_metric_reason(model: ModelData, metric: Label): string {
   // Explain absent results using declared task status before inferring capability.
   function reasons_for(label: Label): string[] {
     const is_cps = label.key === ALL_METRICS.CPS.key
-    const raw_task =
-      label.path?.split(`.`)[1] ??
-      (label.key === MD_METRICS.md_time_multiplier.key
-        ? `md`
-        : label.key === DIATOMICS_METRICS.diatomics_time_multiplier.key
-          ? `diatomics`
-          : undefined)
-    const task_key =
-      raw_task && Object.hasOwn(MODELING_TASKS, raw_task)
-        ? (raw_task as keyof NonNullable<ModelData['metrics']>)
-        : undefined
+    const task_key = metric_task(label)
     if (!task_key && !is_cps) {
       return [`${strip_html(label.label)}: not reported.`]
     }
@@ -428,8 +468,7 @@ export function assemble_row_data(
         `<span aria-hidden="true">*</span></span>`
     }
     if (model.test_set_informed) {
-      const tasks = model.test_set_informed.map((task) => MODELING_TASKS[task].label)
-      const note = `${new Intl.ListFormat(`en`).format(tasks)} test set${tasks.length > 1 ? `s` : ``} informed this model's development (see model notes)`
+      const note = informed_note(model.test_set_informed)
       name_markers += `<span role="img" title="${note}" aria-label="${note}">†</span>`
     }
 

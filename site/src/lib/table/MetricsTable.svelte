@@ -25,6 +25,7 @@
     append_better_hint,
     format_metric,
     missing_metric_reason,
+    test_set_informed_note,
   } from '#lib/metrics.ts'
   import {
     comparison,
@@ -252,6 +253,10 @@
   const show_cps_context = $derived(
     columns.some((column) => column.visible && column.key === `CPS`),
   )
+  // explain the † marks once whenever a shown model has test-set-informed scores
+  const show_informed_context = $derived(
+    metrics_data.some((row) => (row as MetricsRow).model.test_set_informed?.length),
+  )
   const cps_total_weight = $derived(
     Object.values(CPS_CONFIG).reduce((total, { weight }) => total + weight, 0),
   )
@@ -448,6 +453,11 @@
   {:else}
     {val}
   {/if}
+  {@const informed = is_invalid(val)
+    ? undefined
+    : test_set_informed_note((row as MetricsRow).model, col as Label)}
+  {#if informed}<sup class="informed" data-title={informed} aria-label={informed}>†</sup
+    >{/if}
 {/snippet}
 
 {#snippet links_cell({ val }: CellSnippetArgs)}
@@ -499,6 +509,13 @@
         .label}{/if}
     {#if show_row_numbers}· Row numbers follow this filtered order.{/if}
   </p>
+  {#if show_informed_context}
+    <p>
+      † marks scores on a test set that informed the model's development (training data,
+      tuning or checkpoint selection), so they are not blind tests. Hover a † for the
+      tasks; the model page explains how.
+    </p>
+  {/if}
   {#if show_cps_context}
     <p class="cps-context">
       CPS combines discovery F1 ({format_num(

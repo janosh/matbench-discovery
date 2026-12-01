@@ -17,6 +17,7 @@ import {
   missing_metric_reason,
   repro_cell_html,
   sort_models,
+  test_set_informed_note,
 } from '#lib/metrics.ts'
 import type { ModelData } from '#lib/types.ts'
 import { describe, expect, it, onTestFinished } from 'vite-plus/test'
@@ -394,6 +395,31 @@ it.each([
   ] as unknown as ModelData[]
   const names = sort_models(models, sort_by, order).map(({ model_name }) => model_name)
   expect(names).toStrictEqual(expected)
+})
+
+// a score is flagged only when its own task's test set informed the model; CPS when any of
+// its weighted tasks did; runtimes, memory and slowdowns never
+it.each([
+  [ALL_METRICS.F1, [`discovery`], `Discovery test set informed`],
+  [ALL_METRICS.κ_SRME, [`discovery`], undefined],
+  [ALL_METRICS.κ_SRME, [`discovery`, `phonons`], `Phonons test set informed`],
+  [ALL_METRICS.CPS, [`phonons`], `Phonons test set informed`],
+  [
+    ALL_METRICS.CPS,
+    [`geo_opt`, `phonons`],
+    `Geometry Optimization and Phonons test sets`,
+  ],
+  [ALL_METRICS.CPS, [`md`], undefined],
+  [ALL_METRICS.F1, undefined, undefined],
+  [MD_METRICS.md_run_time_sec, [`md`], undefined],
+  [MD_METRICS.md_time_multiplier, [`md`], undefined],
+] as const)(`test_set_informed_note(%o, %o)`, (label, informed, expected) => {
+  const note = test_set_informed_note(
+    { test_set_informed: informed && [...informed] },
+    label,
+  )
+  if (expected === undefined) expect(note).toBeUndefined()
+  else expect(note).toContain(expected)
 })
 
 describe(`cost and reproducibility`, () => {
