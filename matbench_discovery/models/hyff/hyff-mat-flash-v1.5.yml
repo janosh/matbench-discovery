@@ -92,19 +92,24 @@ notes:
     silicon cell takes 0.4 ms on one NVIDIA H20.
   training: >-
     Pretraining on OMat24 was followed by two stages on MPtrj and sAlex and a final
-    4,000-update fine-tune on MPtrj, sAlex and MDR Phonon PBE. The released weights
-    are the exponential moving average of the final stage. Energies use the OMPA
-    (OMat24, MPtrj, sAlex) energy reference without a fitted offset.
+    4,000-update fine-tune on MPtrj, sAlex and a filtered 7,431-material subset
+    (7,431 FC2 / 5,469 FC3) of MDR Phonon PBE. The released weights are the exponential
+    moving average of the final stage. Energies use the OMPA (OMat24, MPtrj, sAlex)
+    energy reference without a fitted offset.
   disclosure: >-
     WBM discovery and geometry results and PhononDB conductivity results informed the
-    selection of the released checkpoint. MDR Phonon PBE, part of the training data, contains 78 of the 103
-    κ-103 materials (same mp-ids), so their harmonic phonons were seen in training.
+    selection of the released checkpoint. Before phonon fine-tuning, the 9,958-material
+    MDR Phonon PBE set was filtered to 7,431 materials by removing all 180 entries
+    sharing a reduced formula with κ-103 (0/103 mp-id, formula, or same-element
+    structure matches), 13 exact WBM unique-prototype matches, and 1,796 imaginary-mode
+    structures; no κ-103 harmonic phonons were seen in training.
   evaluation: >-
     All 256,963 WBM structures were relaxed in strict FP32 (TF32 disabled) with FIRE and FrechetCellFilter,
     a force threshold of 0.02 eV/Å and at most 500 steps. Thermal conductivity used 0.03 Å displacements
     at 300 K; one of the 103 materials has an imaginary mode, and both conductivity predictions and the
     schema-v3 harmonic phonon sidecar come from the same strict-FP32 phono3py run. Homonuclear diatomic
-    curves (H–U, 92 pairs) were evaluated with the shared runner in strict FP32 on NVIDIA H20 GPUs.
+    curves (H–U, 92 pairs) and DynaMat v1.0 NVT molecular dynamics (17 systems, 20 ps each) were evaluated
+    with the shared runners in strict FP32 on NVIDIA H20 GPUs.
 metrics:
   discovery:
     pred_file:
@@ -190,8 +195,19 @@ metrics:
       imaginary_mode_rate: 0.0097
       spectrum_w1: 0.2198
   md:
-    status: pending
-    reason: The shared-runner MD trajectories have not been produced yet.
+    pred_file:
+      name: models/hyff/hyff-mat-flash-v1.5/2026-12-01-md-metrics.csv.gz
+      url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-flash-v1.5--2026-12-01-md-metrics.csv.gz
+      size: 1592
+      md5: 743cf9c9f27c25973fbbb97b08e544bb
+    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_processes: 17, run_time_sec: 3868.1, load_time_sec: 13.41, max_rss_gb: 3.338, max_gpu_mem_gb: 0.331}
+    rdf_error: 4.4465 # %
+    adf_error: 1.5712 # %
+    vdos_error: 24.0595 # %
+    pressure_mae: 1.0442 # GPa
+    pressure_wasserstein: 1.0447 # GPa
+    pressure_error: 66.0728 # %
+    n_systems: 17 # count
   diatomics:
     pred_file:
       name: models/hyff/hyff-mat-flash-v1.5/2026-12-01-diatomics.json.gz
