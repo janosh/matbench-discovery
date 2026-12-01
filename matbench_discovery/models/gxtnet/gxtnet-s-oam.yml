@@ -1,0 +1,252 @@
+# Predictions-only submission: model code and weights are unreleased (openness CSOD); every benchmark artifact is shared in full.
+model_name: GXTNet-S-OAM
+model_key: gxtnet-s-oam
+model_version: 1.0.0
+dates:
+  benchmark_added: '2026-12-01'
+  paper_published:
+lifecycle: pending
+authors:
+- name: Hongjun Yang
+  affiliation: LG AI Research
+  email: hongjun.yang@lgresearch.ai
+- name: Sung Moon Ko
+  affiliation: LG AI Research
+  email: sungmoon.ko@lgresearch.ai
+- name: Changyoung Park
+  affiliation: LG AI Research
+  email: changyoung.park@lgresearch.ai
+  corresponding: true
+- name: Sehui Han
+  affiliation: LG AI Research
+  email: hansse.han@lgresearch.ai
+  corresponding: true
+trained_by:
+- name: Hongjun Yang
+  affiliation: LG AI Research
+  email: hongjun.yang@lgresearch.ai
+
+repo: # model code is not released
+doi: # no DOI yet
+paper: https://openreview.net/forum?id=a7V0RFClGu
+pr_url: # set to this PR after it is opened
+checkpoint_url: # weights unreleased
+license:
+  code: unreleased
+  code_url:
+  checkpoint: unreleased
+  checkpoint_url:
+
+environment: # provenance of the authors' runs (closed model: no installable package)
+  python_version: '3.14'
+  dependencies:
+  - torch==2.11.0 # +cu128
+  - torch-geometric==2.8.1
+  - torch-scatter==2.1.2
+  - numpy==2.5.4
+  - ase==3.29.0
+  - phono3py==3.30.0
+  - moyopy==0.21.0
+  - matbench-discovery==1.3.1 # shared runners at upstream 6d587c1 (2026-11-15)
+
+openness: CSOD # closed source (code and weights unreleased), open training data
+architecture_types: [gnn, transformer]
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: EFS_G
+training_sets: [MPtrj, OMat24, sAlex]
+fine_tune: true
+size: 7M
+model_params: 7217665 # trainable parameters of the built conservative model
+training_cost: # TensorBoard wall-clock spans of the training runs behind this checkpoint
+  entries:
+  - hardware: NVIDIA L40S
+    count: 8
+    hours_per_device: 135.8 # OMat24 pre-training: direct 20.2 h + conservative 38.6 + 38.6 + 38.4 h
+  - hardware: NVIDIA L40S
+    count: 8
+    hours_per_device: 7.2 # MPtrj + sAlex fine-tune, 1 epoch
+
+hyperparams:
+  evaluation:
+    max_force: 0.02
+    max_steps: 500
+    ase_optimizer: FIRE
+    cell_filter: FrechetCellFilter
+    kappa:
+      protocol: phonondb-v1
+      displacement_distance: 0.03
+      max_steps: 300
+      force_max: 0.0001
+      relaxation_mode: two-stage
+      is_plusminus: true
+  architecture:
+    graph_construction_radius: 6.0
+    max_neighbors: 120
+    num_layers: 4
+    embedding_dim: 256
+    attention_heads: 16
+    l_max: 3
+    radial_basis: 16 Bessel
+  training:
+    optimizer: Muon
+
+notes:
+  description: |
+    GXTNet is a graph-transformer interatomic potential (message passing + sparse attention with a virtual node) with
+    conservative forces and stress. Code and weights are not released. Three additional CMDS runs (not uploaded) scored
+    0.7876 ± 0.0081.
+  training: |
+    OMat24 pre-training (direct, then conservative), followed by a 1-epoch conservative fine-tune on MPtrj + sAlex with
+    MPtrj repeated 8x: 11.38M MPtrj + 10.45M sAlex = 21.83M samples per epoch (52 : 48).
+  benchmark: |
+    Shared runners at upstream 6d587c1. Discovery, geo-opt (float32) and kappa (float64) on 8x NVIDIA L40S; MD (seed 0) and
+    diatomics on one NVIDIA H200 with float32 + torch.compile + CUDA-graph replay, MD also with TF32 matmuls (accuracy equal to
+    the full-fp32 run within 0.002).
+  checkpoint_sha256: 5f3f5ef665c1a402e21dfc2fee4c54a6b077d3b4de55a095b5655be5dc49dc12
+  figshare_doi: https://doi.org/10.6084/m9.figshare.35168680
+
+metrics:
+  discovery:
+    status: complete
+    pred_file:
+      name: models/gxtnet/gxtnet-s-oam/2026-11-27-discovery.csv.gz
+      url: https://figshare.com/files/72079249
+      size: 1317709
+      md5: 7021695193114069017790762d770419
+    run_info_file:
+      name: models/gxtnet/gxtnet-s-oam/2026-11-27-discovery-run-info.json
+      url: https://figshare.com/files/72079237
+      size: 1084
+      md5: fe2d5e9c12ec70f70ff1f2b037e03723
+    cost: {source: runner, hardware: NVIDIA L40S, device: cuda, dtype: float32, acceleration: [], n_shards: 32, n_processes: 32, run_time_sec: 316868.74, load_time_sec: 375.07, max_rss_gb: 2.611, max_gpu_mem_gb: 0.524}
+    full_test_set:
+      F1: 0.886
+      DAF: 5.093
+      Precision: 0.874
+      Recall: 0.898
+      Accuracy: 0.96
+      TP: 39609
+      FP: 5716
+      TN: 207155
+      FN: 4483
+      MAE: 0.025
+      RMSE: 0.082
+      R2: 0.792
+      missing_preds: 2
+    unique_prototypes:
+      F1: 0.904
+      DAF: 5.833
+      Precision: 0.892
+      Recall: 0.917
+      Accuracy: 0.97
+      TP: 30591
+      FP: 3714
+      TN: 178400
+      FN: 2783
+      MAE: 0.026
+      RMSE: 0.084
+      R2: 0.79
+      missing_preds: 0
+  geo_opt:
+    status: complete
+    pred_file:
+      name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt.jsonl.gz
+      url: https://figshare.com/files/72079267
+      size: 117635838
+      md5: cff8a9ef0d8d65247abf935632e32641
+    rmsd_auc: 0.7421
+    symprec=1e-5:
+      n_sym_ops_mae: 10.1726
+      symmetry_decrease: 0.8685
+      symmetry_match: 0.1301
+      symmetry_increase: 0.0002
+      symmetry_lateral: 0.0012
+      n_structures: 256963
+      analysis_file:
+        name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt-symprec=1e-5-moyo=0.21.0.csv.gz
+        url: https://figshare.com/files/72079246
+        size: 6045594
+        md5: b86e78e8713ea4f97dd3e88194c7c542
+    symprec=1e-2:
+      n_sym_ops_mae: 8.0121
+      symmetry_decrease: 0.6143
+      symmetry_match: 0.3368
+      symmetry_increase: 0.0369
+      symmetry_lateral: 0.012
+      n_structures: 256963
+      analysis_file:
+        name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt-symprec=1e-2-moyo=0.21.0.csv.gz
+        url: https://figshare.com/files/72079258
+        size: 6783512
+        md5: bbad6f8566a84ea87174deee0aab1aa7
+  phonons:
+    status: complete
+    kappa_103:
+      κ_SRME: 0.147
+      κ_SRE: 0.0707
+      κ_SRD: -0.0116
+      κ_failure_rate: 0.0
+      imaginary_mode_rate: 0.0
+      spectrum_w1: 0.1404
+      pred_file:
+        name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/72079240
+        size: 15611446
+        md5: a114e594ca83778f72f5db1cd6f56d17
+      force_file:
+        name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/72079264
+        size: 85000879
+        md5: 678d64ad98b9a6dc07f1c5b70a18ef72
+      phonon_file:
+        name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/72079261
+        size: 28710628
+        md5: 84900f988f01cbc4980d13322cc8370c
+      run_info_file:
+        name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/72079255
+        size: 5303
+        md5: 7a271c9644b024b78a565d15bfe7dfac
+      cost: {source: runner, hardware: NVIDIA L40S, device: cuda, dtype: float64, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 37053.86, load_time_sec: 41.13, max_rss_gb: 2.408, max_gpu_mem_gb: 10.719}
+  diatomics:
+    status: complete
+    pred_file:
+      name: models/gxtnet/gxtnet-s-oam/2026-11-30-diatomics.json.gz
+      url: https://figshare.com/files/72079252
+      size: 501494
+      md5: 7b64e361b45d76cf54241f1ffe5333eb
+    cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 99.03, load_time_sec: 4.7, max_rss_gb: 2.57, max_gpu_mem_gb: 2.273}
+    pbe_wall_dist_mae: 0.1307
+    pbe_energy_mae: 1.001
+    pbe_bond_length_error: 0.233
+    pbe_well_depth_error: 0.4812
+    pbe_vib_freq_error: 66.46
+    tortuosity: 1.004
+    energy_diff_flips: 1.897
+    energy_jump: 0.1922
+    force_flips: 1.747
+    force_total_variation: 200.9
+    force_jump: 37.07
+    pbe_force_mae: 1.075
+    pbe_vib_freq_coverage:
+      n_valid: 81
+      n_eligible: 81
+      failed_elements: []
+      missing_elements: []
+  md:
+    status: complete
+    pred_file:
+      name: models/gxtnet/gxtnet-s-oam/2026-12-01-md-metrics.csv.gz
+      url: https://figshare.com/files/72079243
+      size: 1575
+      md5: d5db4c5ae7dae206d5b6dc69e9fde5a7
+    cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 9252.25, load_time_sec: 5.15, max_rss_gb: 4.136, max_gpu_mem_gb: 2.381}
+    rdf_error: 3.3704
+    adf_error: 1.3446
+    vdos_error: 22.6568
+    pressure_mae: 0.7752
+    pressure_wasserstein: 0.7819
+    pressure_error: 47.3162
+    n_systems: 17
