@@ -197,7 +197,7 @@ metrics:
   md:
     pred_file:
       name: models/hyff/hyff-mat-flash-v1.5/2026-12-01-md-metrics.csv.gz
-      url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-flash-v1.5--2026-12-01-md-metrics.csv.gz
+      url: https://figshare.com/files/72110719
       size: 1592
       md5: 743cf9c9f27c25973fbbb97b08e544bb
     cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_processes: 17, run_time_sec: 3868.1, load_time_sec: 13.41, max_rss_gb: 3.338, max_gpu_mem_gb: 0.331}

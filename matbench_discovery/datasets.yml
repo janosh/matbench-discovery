@@ -741,8 +741,9 @@ MDR Phonon PBE:
     are Ready for Phonons".
 
     78 of the 103 PhononDB-PBE materials of the κ-103 thermal-conductivity benchmark are in this
-    dataset (same mp-ids), so models trained on it have seen their harmonic phonons and their
-    κ<sub>SRME</sub> is not a blind test (`test_set_informed: [phonons]`).
+    dataset (same mp-ids). A model trained on the full set has seen their harmonic phonons, so its
+    κ<sub>SRME</sub> is not a blind test (`test_set_informed: [phonons]`) unless it filters out
+    these materials first.
   notes:
     Size: Counted 9,958 distinct mp-ID files in the [PBE release directory](https://alexandria.icams.rub.de/data/phonon_benchmark/pbe/) on 2026-09-13, one reference material per phonon calculation; the PFT paper reports 9,959. Displaced supercells are not added to this count.
 
