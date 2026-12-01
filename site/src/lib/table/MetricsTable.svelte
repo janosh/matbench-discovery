@@ -253,9 +253,16 @@
   const show_cps_context = $derived(
     columns.some((column) => column.visible && column.key === `CPS`),
   )
-  // explain the † marks once whenever a shown model has test-set-informed scores
+  // explain the † marks once whenever a visible cell carries one
   const show_informed_context = $derived(
-    metrics_data.some((row) => (row as MetricsRow).model.test_set_informed?.length),
+    metrics_data.some((row) =>
+      columns.some(
+        (col) =>
+          col.visible &&
+          !is_invalid(row[col.key]) &&
+          test_set_informed_note((row as MetricsRow).model, col as Label),
+      ),
+    ),
   )
   const cps_total_weight = $derived(
     Object.values(CPS_CONFIG).reduce((total, { weight }) => total + weight, 0),
@@ -456,8 +463,7 @@
   {@const informed = is_invalid(val)
     ? undefined
     : test_set_informed_note((row as MetricsRow).model, col as Label)}
-  {#if informed}<sup class="informed" data-title={informed} aria-label={informed}>†</sup
-    >{/if}
+  {#if informed}<sup class="informed" role="img" aria-label={informed}>†</sup>{/if}
 {/snippet}
 
 {#snippet links_cell({ val }: CellSnippetArgs)}

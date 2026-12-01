@@ -528,7 +528,7 @@ def activate_pending(model: Model) -> None:
     with open(model.yaml_path, encoding="utf-8") as file:
         metadata = round_trip_yaml.load(file)
     metadata["lifecycle"] = "active"
-    dates = metadata.setdefault("dates", {})
+    dates = metadata["dates"]
     if not dates.get("benchmark_added"):
         today = dt.datetime.now(dt.UTC).date()
         dates["benchmark_added"] = today.isoformat()

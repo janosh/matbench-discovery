@@ -169,10 +169,8 @@ describe(`Datasets Page`, () => {
   ] as const)(`restores intersecting filters: %s`, async (params, expected) => {
     await mount_query(params)
     // default order (model count) shifts as models are added, so only explicit sorts pin order
-    const ordered = params.includes(`sort=`)
-    expect(ordered ? names() : names().toSorted()).toEqual(
-      ordered ? expected : [...expected].toSorted(),
-    )
+    if (params.includes(`sort=`)) expect(names()).toEqual(expected)
+    else expect(new Set(names())).toEqual(new Set(expected))
     expect(doc_query(`[role="status"]`).textContent).toContain(
       `${expected.length} of ${Object.keys(DATASETS).length}`,
     )

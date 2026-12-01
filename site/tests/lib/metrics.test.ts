@@ -6,7 +6,7 @@ import {
   MD_METRICS,
   PHONON_METRICS,
 } from '#lib/labels.ts'
-import { CMDS_CONFIG } from '#lib/combined-scores.svelte.ts'
+import { CMDS_CONFIG, CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
 import {
   assemble_row_data,
   cost_annotation,
@@ -332,23 +332,6 @@ describe(`assemble_row_data`, () => {
         `Diatomics metrics exclude H-H due to unsupported &quot;quoted&quot; reason; ` +
         `He-He, Li-Li due to exploding errors`,
     },
-    {
-      model_key: `nequix-mp-1-pft`,
-      diatomics: undefined,
-      expected_title: `Phonons test set informed this model's development (see model notes)`,
-    },
-    {
-      model_key: `dpa-4.1-max-oam-pft`,
-      diatomics: undefined,
-      expected_title: `Discovery and Phonons test sets informed this model's development (see model notes)`,
-    },
-    {
-      model_key: `race-v2.1-9m-oam-replay`,
-      diatomics: undefined,
-      expected_title:
-        `Discovery, Geometry Optimization, Phonons, Diatomics, and Molecular Dynamics test sets ` +
-        `informed this model's development (see model notes)`,
-    },
   ])(
     `renders name-marker tooltip for $model_key`,
     ({ model_key, diatomics, expected_title }) => {
@@ -420,6 +403,17 @@ it.each([
   )
   if (expected === undefined) expect(note).toBeUndefined()
   else expect(note).toContain(expected)
+})
+
+it(`test_set_informed_note skips CPS tasks weighted zero`, () => {
+  const { weight } = CPS_CONFIG.κ_SRME
+  onTestFinished(() => {
+    CPS_CONFIG.κ_SRME.weight = weight
+  })
+  CPS_CONFIG.κ_SRME.weight = 0
+  expect(
+    test_set_informed_note({ test_set_informed: [`phonons`] }, ALL_METRICS.CPS),
+  ).toBeUndefined()
 })
 
 describe(`cost and reproducibility`, () => {

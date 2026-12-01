@@ -142,11 +142,10 @@ export function test_set_informed_note(
   label: Label,
 ): string | undefined {
   const informed = model.test_set_informed ?? []
-  const property = label.property ?? label.key
   if (
     informed.length === 0 ||
     label.key.endsWith(`time_multiplier`) ||
-    [`run_time_sec`, `max_rss_gb`, `max_gpu_mem_gb`].includes(property)
+    label.path?.endsWith(`.cost`)
   ) {
     return undefined
   }
@@ -466,10 +465,6 @@ export function assemble_row_data(
       name_markers =
         `<span role="img" title="${exclusion_note}" aria-label="${exclusion_note}">` +
         `<span aria-hidden="true">*</span></span>`
-    }
-    if (model.test_set_informed) {
-      const note = informed_note(model.test_set_informed)
-      name_markers += `<span role="img" title="${note}" aria-label="${note}">†</span>`
     }
 
     const row: MetricsRowData = {

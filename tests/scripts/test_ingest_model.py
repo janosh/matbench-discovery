@@ -431,9 +431,7 @@ def test_activate_pending_only_flips_pending_lifecycle(
     expected: str,
     expected_added: str | None,
 ) -> None:
-    """Ingestion activates pending submissions, dates an unset benchmark_added, and
-    leaves other lifecycles alone.
-    """
+    """Ingestion activates and dates pending submissions, leaving other lifecycles."""
     model = Model["mace_mpa_0"]
     yaml_path = tmp_path / "model.yml"
     yaml_path.write_text(
