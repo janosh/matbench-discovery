@@ -11,13 +11,11 @@ authors:
   email: jackwzh@stu.pku.edu.cn
   corresponding: true
 repo: https://github.com/Tencent-Hunyuan/Hyra-results/tree/main/AI4Science/hyff
-paper: 
-  https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/AI4Science/hyff/paper/HyFF_Technical_Report.pdf
+paper: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/AI4Science/hyff/paper/HyFF_Technical_Report.pdf
 docs: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/AI4Science/hyff/README.md
 doi:
 pr_url: https://github.com/janosh/matbench-discovery/pull/425
-checkpoint_url: 
-  https://github.com/Tencent-Hunyuan/Hyra-results/releases/download/hyff-v0.2.0/hyff-mat-pro-weights.safetensors
+checkpoint_url: https://github.com/Tencent-Hunyuan/Hyra-results/releases/download/hyff-v0.2.0/hyff-mat-pro-weights.safetensors
 license:
   code: Apache-2.0
   code_url: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/LICENSE
@@ -26,8 +24,7 @@ license:
 environment:
   python_version: '3.14'
   dependencies:
-  - hyff[ase] @ 
-    git+https://github.com/Tencent-Hunyuan/Hyra-results.git@454f7ada2377c094f447d7e36d4b4347c0a6770e#subdirectory=AI4Science/hyff
+  - hyff[ase] @ git+https://github.com/Tencent-Hunyuan/Hyra-results.git@454f7ada2377c094f447d7e36d4b4347c0a6770e#subdirectory=AI4Science/hyff
   - torch==2.10.0
   - triton>=3.3
   - safetensors>=0.4
@@ -112,8 +109,7 @@ metrics:
       name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-discovery.csv.gz
       size: 1315817
       md5: 9264cf000e8f21fce8ec024f70e00aaf
-      url: 
-        https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-pro-v1.5--2026-11-29-discovery.csv.gz
+      url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-pro-v1.5--2026-11-29-discovery.csv.gz
     full_test_set:
       F1: 0.921 # fraction
       DAF: 5.356 # dimensionless
@@ -151,22 +147,19 @@ metrics:
       name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-geo-opt.jsonl.gz
       size: 106291696
       md5: 41741e02ba9381e84be3a08cec21a662
-      url: 
-        https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-pro-v1.5--2026-11-29-geo-opt.jsonl.gz
+      url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-pro-v1.5--2026-11-29-geo-opt.jsonl.gz
   phonons:
     kappa_103:
       pred_file:
         name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-phonons-kappa-103.json.gz
         size: 17190389
         md5: e849fc9e083fc017cb53a476aa69dcc1
-        url: 
-          https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-pro-v1.5--2026-11-29-phonons-kappa-103.json.gz
+        url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-pro-v1.5--2026-11-29-phonons-kappa-103.json.gz
       phonon_file:
         name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-phonons-kappa-103-phonons.json.gz
         size: 28659124
         md5: 91e4a76056a9ab8ca69fd750faa4c461
-        url: 
-          https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-pro-v1.5--2026-11-29-phonons-kappa-103-phonons.json.gz
+        url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-pro-v1.5--2026-11-29-phonons-kappa-103-phonons.json.gz
       κ_SRME: 0.08
       κ_SRE: 0.038
       κ_SRD: -0.0058
@@ -179,13 +172,10 @@ metrics:
   diatomics:
     pred_file:
       name: models/hyff/hyff-mat-pro-v1.5/2026-12-01-diatomics.json.gz
-      url: 
-        https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-pro-v1.5--2026-12-01-diatomics.json.gz
+      url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-pro-v1.5--2026-12-01-diatomics.json.gz
       size: 530418
       md5: 4a01e09c6ae92f178e85764533d99762
-    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], 
-        n_shards: 8, n_processes: 8, run_time_sec: 1090.87, load_time_sec: 51.16, max_rss_gb: 2.254, 
-        max_gpu_mem_gb: 0.18}
+    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 1090.87, load_time_sec: 51.16, max_rss_gb: 2.254, max_gpu_mem_gb: 0.18}
     pbe_wall_dist_mae: 0.08182
     pbe_energy_mae: 0.6493
     pbe_bond_length_error: 0.194
