@@ -2,7 +2,7 @@ model_name: HyFF Mat-Flash-V1.5
 model_key: hyff-mat-flash-v1.5
 model_version: '1.5.0'
 dates:
-  benchmark_added:
+  benchmark_added: '2026-12-01'
   paper_published: '2026-12-01'
 lifecycle: active
 authors:

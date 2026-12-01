@@ -1,5 +1,6 @@
 """Tests for the model submission-ingestion checklist without running evaluations."""
 
+import datetime as dt
 import gzip
 import hashlib
 import json
@@ -410,18 +411,34 @@ def test_uv_run_args_preserves_child_args() -> None:
     )
 
 
+TODAY = dt.datetime.now(dt.UTC).date().isoformat()
+
+
 @pytest.mark.parametrize(
-    ("lifecycle", "expected"),
-    [("pending  # copied from the template", "active"), ("superseded", "superseded")],
+    ("lifecycle", "dates", "expected", "expected_added"),
+    [
+        ("pending  # copied from the template", "", "active", TODAY),
+        ("pending", "  benchmark_added:\n", "active", TODAY),
+        ("pending", "  benchmark_added: '2026-01-02'\n", "active", "2026-01-02"),
+        ("superseded", "  benchmark_added:\n", "superseded", None),
+    ],
 )
 def test_activate_pending_only_flips_pending_lifecycle(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lifecycle: str, expected: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lifecycle: str,
+    dates: str,
+    expected: str,
+    expected_added: str | None,
 ) -> None:
-    """Ingestion activates pending submissions and leaves other lifecycles alone."""
+    """Ingestion activates pending submissions, dates an unset benchmark_added, and
+    leaves other lifecycles alone.
+    """
     model = Model["mace_mpa_0"]
     yaml_path = tmp_path / "model.yml"
     yaml_path.write_text(
-        f"model_key: x\nlifecycle: {lifecycle}\nnotes:\n  lifecycle: pending\n"
+        f"model_key: x\ndates:\n{dates or '  paper_published: 2026-01-01\n'}"
+        f"lifecycle: {lifecycle}\nnotes:\n  lifecycle: pending\n"
     )
     monkeypatch.setattr(
         type(model), "yaml_path", property(lambda _self: str(yaml_path))
@@ -429,6 +446,7 @@ def test_activate_pending_only_flips_pending_lifecycle(
     monkeypatch.delitem(vars(model), "metadata", raising=False)
     ingest.activate_pending(model)
     assert model.metadata["lifecycle"] == expected
+    assert model.metadata["dates"].get("benchmark_added") == expected_added
     assert model.metadata["notes"] == {"lifecycle": "pending"}  # nested key untouched
 
 

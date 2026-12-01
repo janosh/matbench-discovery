@@ -33,6 +33,7 @@ Regenerate and commit payloads in any PR that changes their format or the roster
 """
 
 import argparse
+import datetime as dt
 import gzip
 import hashlib
 import json
@@ -519,13 +520,18 @@ def run_payload_refresh(
 
 def activate_pending(model: Model) -> None:
     """Set a pending submission's lifecycle to active, since ingestion is what adds
-    its site payloads; other lifecycles are left alone.
+    its site payloads, and date an unset dates.benchmark_added to today; other
+    lifecycles are left alone.
     """
     if model.metadata["lifecycle"] != "pending":
         return
     with open(model.yaml_path, encoding="utf-8") as file:
         metadata = round_trip_yaml.load(file)
     metadata["lifecycle"] = "active"
+    dates = metadata.setdefault("dates", {})
+    if not dates.get("benchmark_added"):
+        today = dt.datetime.now(dt.UTC).date()
+        dates["benchmark_added"] = today.isoformat()
     with open(model.yaml_path, mode="w", encoding="utf-8") as file:
         round_trip_yaml.dump(metadata, file)
     vars(model).pop("metadata", None)  # drop the cached pending metadata
