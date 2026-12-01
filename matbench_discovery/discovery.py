@@ -73,6 +73,7 @@ ARCHIVED_DISCOVERY_MODELS: dict[str, str] = {
         "no stable checkpoint artifact or isolated runtime",
     ),
     "gnome": "model weights were not released",
+    "gxtnet_s_oam": "model code and weights were not released",
 }
 
 

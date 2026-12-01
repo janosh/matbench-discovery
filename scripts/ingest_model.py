@@ -348,7 +348,9 @@ def check_submission(model: Model, checks: Checklist) -> bool:
             continue
 
         if calc_spec is None:
-            record = checks.fail if task == "kappa" else checks.skip
+            # unreleased models (no weights to run) are exempt like their discovery
+            unreleased = model.name in ARCHIVED_DISCOVERY_MODELS
+            record = checks.fail if task == "kappa" and not unreleased else checks.skip
             record(
                 f"{task} shared runner unsupported: no registered calculator for "
                 f"{model.name}"

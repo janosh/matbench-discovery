@@ -328,7 +328,9 @@ def test_runnable_models_have_complete_shared_settings() -> None:
         for model in Model
         if model.metadata.get("hyperparams", {}).get("evaluation", {}).get("kappa")
     }
-    assert configured_models == set(CALCULATORS) - {"emt"}
+    # models without released weights keep the kappa settings they recorded
+    assert set(CALCULATORS) - {"emt"} <= configured_models
+    assert configured_models - set(CALCULATORS) <= set(ARCHIVED_DISCOVERY_MODELS)
     for model_key in CALCULATORS:
         assert isinstance(RelaxationSettings.from_model(model_key), RelaxationSettings)
     for model_key in configured_models:
