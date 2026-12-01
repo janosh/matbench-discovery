@@ -259,6 +259,7 @@
       columns.some(
         (col) =>
           col.visible &&
+          col.key !== undefined &&
           !is_invalid(row[col.key]) &&
           test_set_informed_note((row as MetricsRow).model, col as Label),
       ),

@@ -109,7 +109,8 @@ notes:
     at 300 K; one of the 103 materials has an imaginary mode, and both conductivity predictions and the
     schema-v3 harmonic phonon sidecar come from the same strict-FP32 phono3py run. Homonuclear diatomic
     curves (H–U, 92 pairs) and DynaMat v1.0 NVT molecular dynamics (17 systems, 20 ps each) were evaluated
-    with the shared runners in strict FP32 on NVIDIA H20 GPUs.
+    with the shared runners on NVIDIA H20 GPUs, diatomics in strict FP32 and MD switching each system to
+    hyff's compiled fixed-cell engine (default TF32x3 precision) after 256 steps.
 metrics:
   discovery:
     pred_file:
