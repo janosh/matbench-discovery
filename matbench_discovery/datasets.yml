@@ -1139,6 +1139,7 @@ MAD-1.5:
   n_structures: 216803
   access: public
   role: training
+  test_overlap: [diatomics]
   static: true
   version: '1.5'
   date_created: 2026-03-03
@@ -1163,6 +1164,7 @@ MAD-1.6:
   n_structures: 362646
   access: public
   role: training
+  test_overlap: [diatomics]
   static: true
   version: '1.6'
   date_created: 2026-08-29

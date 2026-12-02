@@ -68,6 +68,12 @@ test_set_informed:
   reason: κ-103 softening of Mena-LAM-preview motivated the P_cry pair loss and the strict IEEE FP32 cooldown, and a mid-run P_cry ablation was checked on 16 PhononDB-103 crystals (κ_SRME 0.326 → 0.280).
   url: https://github.com/janosh/matbench-discovery/pull/420#issuecomment-7228479748
   quote: earlier Mena-LAM-preview κ softening motivated adding the crystal secant pair loss (P_cry) and IEEE FP32 cooldown
+- tasks: [diatomics]
+  source: paper
+  reason: Trained on MAD-1.6, whose dimers subset scans potential-energy curves of all element pairs from 0.125 to 1.0 times their summed van der Waals radii (r2SCAN), overlapping the diatomics task.
+  url: https://arxiv.org/abs/2603.02089
+  location: Section II.1, Table 1
+  quote: The dimers subset explicitly samples two-body interactions across the entire periodic table by systematically generating all unique pairs of 102 elements.
 model_params: 8479848
 training_cost:
   entries:

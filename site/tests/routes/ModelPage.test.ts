@@ -385,7 +385,11 @@ describe(`Model Detail Page`, () => {
       [`Discovery, Geometry Optimization:`, `Phonons:`, `Diatomics:`],
       Array(3).fill(`Source: paper`),
     ],
-    [`mena-lam-6`, [`Discovery:`, `Phonons:`], [authors, authors]],
+    [
+      `mena-lam-6`,
+      [`Discovery:`, `Phonons:`, `Diatomics:`],
+      [authors, authors, `Source: paper`],
+    ],
     [`mace-mp-0`, [], []],
   ])(`lists test-set evidence for %s`, (model_key, task_labels, sources) => {
     const model = MODELS.find((entry) => entry.model_key === model_key)
