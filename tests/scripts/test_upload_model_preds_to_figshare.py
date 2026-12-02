@@ -62,6 +62,7 @@ LISTINGS = {  # (article_id, published) -> file listing
     # same names, other content: each is replaced, never duplicated
     "stale": {(2, False): STALE, (2, True): STALE},
     "duplicate": {(2, False): DUPLICATED, (2, True): DUPLICATED},
+    "unhashed": {(2, False): listing({PRED_REL: 5}, md5=None)},  # still hashing
 }
 
 
@@ -289,21 +290,23 @@ def test_refs_sharing_a_name_archive_one_file(
     ("declared_md5", "local", "archived", "dry_run", "expected"),
     [
         # a name-only ref (new content) needs its local file
-        (False, None, False, False, dict(error=FileNotFoundError)),
+        (False, None, None, False, dict(error=FileNotFoundError)),
+        # a copy Figshare hasn't hashed yet never stands in for it
+        (False, ARTIFACT, "unhashed", False, dict(url=21)),
         # a published ref already archived is recorded as is, without a fetch
-        (True, None, True, False, dict(url=5)),
+        (True, None, "published", False, dict(url=5)),
         # one not yet archived is fetched from its URL (dry runs never fetch)
-        (True, None, False, False, dict(url=21, fetch=True)),
-        (True, None, False, True, dict(dry_fetch=True)),  # but reports the fetch
+        (True, None, None, False, dict(url=21, fetch=True)),
+        (True, None, None, True, dict(dry_fetch=True)),  # but reports the fetch
         # a differing local file is never swapped in for the declared content
-        (True, b"stale", False, False, dict(error=ValueError)),
+        (True, b"stale", None, False, dict(error=ValueError)),
     ],
 )
 def test_archive_resolves_refs_by_declared_md5(
     archive: SimpleNamespace,
     declared_md5: bool,
     local: bytes | None,
-    archived: bool,
+    archived: str | None,
     dry_run: bool,
     expected: dict[str, Any],
     capsys: pytest.CaptureFixture[str],
@@ -312,7 +315,7 @@ def test_archive_resolves_refs_by_declared_md5(
     pred_ref: dict[str, Any] = {"name": PRED_REL} | (
         {"url": SUBMITTER_URL, "md5": ARTIFACT_MD5} if declared_md5 else {}
     )
-    archive.listings = LISTINGS["published" if archived else None]
+    archive.listings = LISTINGS[archived]
     with pytest.raises(error) if (error := expected.get("error")) else nullcontext():
         archive.run(
             {"pred_file": pred_ref}, {PRED_REL: local} if local else {}, dry_run=dry_run
@@ -376,13 +379,6 @@ def test_archive_writes_no_url_before_publishing(
     assert len(archive.uploads) == n_uploads
     assert archive.deletes == [(2, EXISTING_IDS[PRED_REL])] * n_uploads
     assert archive.published == []
-
-
-def test_archive_never_matches_unhashed_copies(archive: SimpleNamespace) -> None:
-    """A copy Figshare hasn't hashed yet never stands in for a ref without md5."""
-    archive.listings = {(2, False): listing({PRED_REL: 5}, md5=None)}
-    archive.run({"pred_file": {"name": PRED_REL}}, {PRED_REL: ARTIFACT})
-    assert archive.uploads == [(2, PRED_REL)]
 
 
 def test_dry_run_neither_raises_at_cap_nor_prompts(
