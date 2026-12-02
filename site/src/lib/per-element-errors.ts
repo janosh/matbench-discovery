@@ -1,7 +1,8 @@
 import data from '#routes/models/per-element-each-errors.jsonl'
 
-// Per-model mean convex-hull-distance error projected onto elements. Reference columns
-// are payload-wide data in _base; only actual models occupy roster lines.
+// Per-model, per-element convex-hull-distance MAE, weighting each structure by the
+// element's atomic fraction. Reference columns are payload-wide data in _base; only
+// actual models occupy roster lines.
 type ElementValues = Record<string, number | null>
 type ElemErrModel = { model_key: string; values: ElementValues }
 const { models, mp_occurrences, test_set_standard_deviation } = data as {

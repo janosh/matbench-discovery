@@ -19,6 +19,7 @@ from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.metrics.discovery import (
     calc_discovery_metrics,
     classify_stable,
+    pred_hull_dist,
     prepare_model_predictions,
     stable_metrics,
     write_all_metrics_to_yaml,
@@ -61,10 +62,19 @@ def test_prepare_model_predictions_masks_rounds_and_aligns() -> None:
     assert rounded_reference.index.equals(material_ids)
     assert rounded_reference[Key.uniq_proto].tolist() == [True, False]
 
-    # Alignment fires at public entry points (prepare reindexes onto the reference)
+    # a reference row without a prediction is a missing prediction, not an error
+    _, partial_preds = prepare_model_predictions(df_reference, model_preds.iloc[1:])
+    assert partial_preds.isna().tolist() == [False, True]
+
+    # IDs outside the reference raise at every public entry point: prepare used to
+    # reindex them away, turning foreign predictions into all-missing ones
     foreign_preds = pd.Series([0.1], index=pd.Index(["wbm-3"]))
-    with pytest.raises(ValueError, match=r"unknown material IDs: \['wbm-3'\]"):
-        calc_discovery_metrics(df_reference, foreign_preds)
+    duplicate_preds = pd.Series([0.1, 0.2], index=pd.Index(["wbm-1", "wbm-1"]))
+    for score in (prepare_model_predictions, calc_discovery_metrics):
+        with pytest.raises(ValueError, match=r"1 unknown material IDs: \['wbm-3'\]"):
+            score(df_reference, foreign_preds)
+        with pytest.raises(ValueError, match=r"1 duplicate material IDs: \['wbm-1'\]"):
+            score(df_reference, duplicate_preds)
 
 
 @pytest.mark.parametrize(
@@ -366,9 +376,9 @@ def test_discovery_eval_skips_incomplete_cli_model(
 
     def fail_load(**_kwargs: object) -> None:
         """Fail if the eval loads WBM predictions for an all-incomplete selection."""
-        raise AssertionError("load_discovery_predictions must not be called")
+        raise AssertionError("load_df_wbm_with_preds must not be called")
 
-    monkeypatch.setattr(data, "load_discovery_predictions", fail_load)
+    monkeypatch.setattr(data, "load_df_wbm_with_preds", fail_load)
 
     assert eval_discovery.main() == exit_code
     stdout = capsys.readouterr().out
@@ -422,3 +432,64 @@ def test_discovery_prediction_frames(
             atol=1e-15,
         )
     assert df_each_pred.iloc[-1].eq(0).all()
+
+    # pred_hull_dist pairs by label: reordered references give the same values in the
+    # predictions' row order, other label sets raise instead of a NaN-padded union
+    model_key = Model["mace_mpa_0"].key
+    each_true, e_form_dft = rounded[Key.each_true], rounded[Key.e_form_dft]
+    for preds in (rounded[model_key], rounded[[model_key]]):
+        reordered = pred_hull_dist(preds, each_true[::-1], e_form_dft.sort_index())
+        pd.testing.assert_index_equal(reordered.index, material_ids)
+        np.testing.assert_array_equal(
+            reordered.to_numpy().ravel(), df_each_pred[model_key]
+        )
+        for label, bad_refs in (
+            ("each_true", (each_true.iloc[1:], e_form_dft)),
+            ("each_true", (each_true.rename({"wbm-2-1": "foo"}), e_form_dft)),
+            ("e_form_dft", (each_true, pd.concat([e_form_dft, e_form_dft.iloc[:1]]))),
+        ):
+            with pytest.raises(ValueError, match=f"e_form_pred and {label} index labe"):
+                pred_hull_dist(preds, *bad_refs)
+        duplicated = pd.concat([preds, preds.iloc[:1]])
+        with pytest.raises(ValueError, match=r"duplicate labels \['wbm-2-1'\]"):
+            pred_hull_dist(duplicated, each_true, e_form_dft)
+
+
+def test_discovery_eval_scores_unrounded_predictions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The eval script scores the same unrounded values as the discovery runner."""
+    from matbench_discovery import data, preds
+
+    eval_discovery = import_repo_script("eval_discovery", "scripts/evals/discovery.py")
+    model = Model["mace_mp_0"]
+    # 4.0105 - -0.9895 is exactly 5 eV/atom (kept), but 5.001 > 5 after rounding both
+    raw = pd.DataFrame(
+        {
+            Key.e_form_dft: [-0.9895, -0.5004],
+            Key.each_true: [0.1004, 0.2],
+            Key.uniq_proto: [True, False],
+            model.key: [4.0105, -0.4996],
+        },
+        index=pd.Index(["wbm-1-1", "wbm-1-2"], name=Key.mat_id),
+    )
+    assert raw[model.key].iloc[0] - raw[Key.e_form_dft].iloc[0] == 5
+    scored: list[tuple[pd.DataFrame, pd.Series]] = []  # (df_wbm, model_preds)
+    for module in (data, preds):  # preds: the rounded loader the script used to call
+        monkeypatch.setattr(
+            module, "load_df_wbm_with_preds", lambda **_kwargs: raw.copy()
+        )
+    monkeypatch.setattr(eval_discovery, "complete_models", lambda: [model])
+    monkeypatch.setattr(eval_discovery.cli_args, "models", [model])
+    monkeypatch.setattr(
+        eval_discovery,
+        "write_discovery_metrics",
+        lambda _model, *frames: scored.append(frames) or {},
+    )
+    assert eval_discovery.main() == 0
+    ((df_scored, preds_scored),) = scored
+    pd.testing.assert_frame_equal(df_scored, raw, check_exact=True)
+    pd.testing.assert_series_equal(preds_scored, raw[model.key], check_exact=True)
+    # so the outlier mask sees unrounded energies, as in scripts/run_discovery.py
+    _, cleaned_preds = prepare_model_predictions(df_scored, preds_scored)
+    assert cleaned_preds.tolist() == [4.011, -0.5]

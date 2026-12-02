@@ -24,9 +24,11 @@ def main() -> int:
         return 0
 
     # deferred: loading every model's WBM predictions costs several GB
-    from matbench_discovery.data import load_discovery_predictions
+    from matbench_discovery.data import load_df_wbm_with_preds
 
-    df_preds, _df_each_pred, _df_each_err = load_discovery_predictions()
+    # unrounded, like scripts/run_discovery.py: write_discovery_metrics masks outliers
+    # before rounding, so both writers must hand it the same raw values
+    df_preds = load_df_wbm_with_preds(models=models)
 
     def evaluate_one(model: Model) -> None:
         print(f"\nProcessing {model.label}...")

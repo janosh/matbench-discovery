@@ -586,7 +586,7 @@
                     {/if}
                   </div>
                   <ColorBar
-                    title="|E<sub>ML,hull</sub> - E<sub>DFT,hull</sub>| (eV/atom)"
+                    title="Fraction-weighted |E<sub>ML,hull</sub> - E<sub>DFT,hull</sub>| (eV/atom)"
                     title_side="top"
                     color_scale={{
                       scheme: color_scale,

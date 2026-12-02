@@ -43,6 +43,7 @@ from matbench_discovery.data import (
 from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
 from matbench_discovery.wbm import (
     WBM_ELEMENTAL_REF_ENERGIES,
+    WBM_EXCLUDED_IDS,
     mp2020_corrected,
     unique_wbm_prototypes,
 )
@@ -60,6 +61,7 @@ atoms2.info["bandgap"] = 2.34
 atoms2.info["magmoms"] = np.array([0.1, -0.1, 0.1])
 
 dummy_atoms = [atoms1, atoms2]
+WBM_IDS = df_wbm.index[:3].tolist()
 
 
 def write_atoms_zip(atoms_list: list[Atoms], zip_path: Path) -> None:
@@ -106,6 +108,13 @@ def test_wbm_reference_and_unique_prototypes() -> None:
     # duplicate IDs silently paired energy-sorted flags by position: [True, False, ...]
     summary = summary.iloc[:3].set_axis(["same ID", "same ID", "known"])
     with pytest.raises(ValueError, match=r"duplicate IDs: \['same ID'\]"):
+        unique_wbm_prototypes(summary, pd.Series(["C"]))
+    # NaN labels compare equal in duplicated(): only one of them was kept as unique
+    summary = summary.set_axis(["no label 1", "no label 2", "known"])
+    summary.loc[summary.index[:2], Key.protostructure_spglib] = np.nan
+    with pytest.raises(
+        ValueError, match=r"2 summary rows have no .* label: \['no label 1', 'no la"
+    ):
         unique_wbm_prototypes(summary, pd.Series(["C"]))
 
 
@@ -322,7 +331,7 @@ def test_load_df_wbm_max_error_threshold() -> None:
     assert missing_counts == sorted(missing_counts)
 
 
-def test_load_df_wbm_with_preds_errors(df_float: pd.DataFrame) -> None:
+def test_load_df_wbm_with_preds_errors() -> None:
     """Test error handling in load_df_wbm_with_preds function."""
     with pytest.raises(ValueError, match="not found in Model"):
         load_df_wbm_with_preds(models=["InvalidModel"])
@@ -332,15 +341,48 @@ def test_load_df_wbm_with_preds_errors(df_float: pd.DataFrame) -> None:
     ):
         load_df_wbm_with_preds(max_error_threshold=-1)
 
+
+@pytest.mark.parametrize(
+    ("pred_cols", "error"),
+    [
+        # a missing ID column used to be reported as a missing e_form_per_atom column
+        ({"mat_id": WBM_IDS, "e_form_per_atom": 0.1}, r"no \['material_id'\] column"),
+        ({Key.mat_id: WBM_IDS, "e_form": 0.1}, r"no \['e_form_per_atom'\] column"),
+        # IDs outside WBM used to be dropped, leaving all-missing predictions
+        (
+            {Key.mat_id: [*WBM_IDS, "foo"], "e_form_per_atom": 0.1},
+            r"1 material IDs not in WBM: \['foo'\]",
+        ),
+        (
+            {Key.mat_id: [*WBM_IDS, WBM_IDS[0]], "e_form_per_atom": 0.1},
+            rf"1 duplicate material IDs: \['{WBM_IDS[0]}'\]",
+        ),
+        # the 524 materials cut from the WBM test set are in legacy prediction files
+        ({Key.mat_id: [*WBM_IDS, "wbm-1-12142"], "e_form_per_atom": 0.1}, None),
+    ],
+)
+def test_load_df_wbm_with_preds_validates_pred_file(
+    pred_cols: dict[str, Any], error: str | None
+) -> None:
+    """Prediction files need ID and energy columns and unique, known WBM IDs."""
+    assert "wbm-1-12142" in WBM_EXCLUDED_IDS
+    assert len(WBM_EXCLUDED_IDS) == 524
+    assert WBM_EXCLUDED_IDS.isdisjoint(df_wbm.index)
     with (
         patch(
             "matbench_discovery.enums.resolve_verified_file",
             side_effect=lambda abs_path, **_kwargs: abs_path,
         ),
-        patch.object(data_module.pd, "read_csv", return_value=df_float),
-        pytest.raises(ValueError, match=r"e_form_per_atom column not found in"),
+        patch.object(data_module.pd, "read_csv", return_value=pd.DataFrame(pred_cols)),
     ):
-        load_df_wbm_with_preds(models=["alignn"])
+        if error is None:
+            preds_col = load_df_wbm_with_preds(models=["alignn"], pbar=False).iloc[
+                :, -1
+            ]
+            assert preds_col.dropna().index.tolist() == WBM_IDS
+        else:
+            with pytest.raises(ValueError, match=error):
+                load_df_wbm_with_preds(models=["alignn"], pbar=False)
 
 
 @pytest.mark.parametrize(
@@ -407,8 +449,8 @@ def test_prediction_errors_and_element_enrichment(
     )
     compositions, element_data = preds.derive_element_data(predictions)
     assert compositions.to_dict("index") == {
-        "wbm-1": {"Fe": 2.0, "O": 3.0},
-        "wbm-2": {"Fe": 1.0, "O": 1.0},
+        "wbm-1": {"Fe": 0.4, "O": 0.6},
+        "wbm-2": {"Fe": 0.5, "O": 0.5},
     }
     assert element_data[preds.TRAIN_COUNT_COL].to_dict() == {"Fe": 10, "O": 20}
     assert element_data[preds.TEST_SET_STD_COL].to_dict() == pytest.approx(
@@ -420,6 +462,22 @@ def test_prediction_errors_and_element_enrichment(
         assert preds.mean_abs_error_by_element(
             compositions, element_errors
         ).to_dict() == {"Fe": 2.0, "O": 2.0}
+
+    # element-projected errors use atomic fractions, so Fe4O6 counts like Fe2O3;
+    # absent elements and missing predictions don't enter the mean
+    formulas = pd.DataFrame({Key.formula: ["Fe2O3", "Fe4O6", "Li2O", "FeO"]})
+    formulas[Key.each_true] = 0.0
+    fractions, _ = preds.derive_element_data(formulas)
+    pd.testing.assert_series_equal(
+        fractions.loc[0], fractions.loc[1], check_names=False
+    )
+    for dtype in ("float64", "Float64", "float64[pyarrow]"):
+        projected = preds.mean_fraction_weighted_abs_error(
+            fractions, pd.Series([-0.5, 0.5, 0.3, None], dtype=dtype)
+        )
+        assert projected.to_dict() == pytest.approx(
+            {"Fe": 0.5, "O": (2 * 0.6 * 0.5 + 0.3 / 3) / (2 * 0.6 + 1 / 3), "Li": 0.3}
+        )
 
 
 def test_update_yaml_file(tmp_path: Path) -> None:

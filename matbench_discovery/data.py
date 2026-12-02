@@ -426,7 +426,10 @@ def load_df_wbm_with_preds(
             Defaults to None, i.e. read all rows.
 
     Raises:
-        ValueError: On unknown model names.
+        ValueError: On unknown model names, or a prediction file without ID or
+            e_form_per_atom column, with duplicate IDs, or with IDs that are neither
+            in WBM nor among the WBM_EXCLUDED_IDS dropped from the test set. WBM
+            materials without a prediction are allowed and stay NaN.
 
     Returns:
         pd.DataFrame: WBM summary with prediction columns keyed by ``model_key``.
@@ -437,6 +440,9 @@ def load_df_wbm_with_preds(
 
     if max_error_threshold is not None and max_error_threshold < 0:
         raise ValueError(f"{max_error_threshold=} must be a positive number")
+
+    # deferred: wbm imports pymatgen's compatibility and entry modules
+    from matbench_discovery.wbm import WBM_EXCLUDED_IDS
 
     model_name = ""
     df_out = df_wbm.copy()
@@ -449,12 +455,28 @@ def load_df_wbm_with_preds(
 
             pred_path = model.discovery_path
             df_preds = pd.read_csv(pred_path, nrows=nrows)
-            try:
-                df_out[model_key] = df_preds.set_index(id_col)["e_form_per_atom"]
-            except KeyError as exc:
+            if missing_cols := {str(id_col), "e_form_per_atom"} - set(df_preds):
                 raise ValueError(
-                    f"e_form_per_atom column not found in {pred_path}"
-                ) from exc
+                    f"{pred_path} has no {sorted(missing_cols)} column(s), "
+                    f"found {list(df_preds)}"
+                )
+            model_preds = df_preds.set_index(id_col)["e_form_per_atom"]
+            pred_ids = model_preds.index
+            if not pred_ids.is_unique:
+                dupes = pred_ids[pred_ids.duplicated()].unique().tolist()
+                raise ValueError(
+                    f"{pred_path} has {len(dupes):,} duplicate material IDs: "
+                    f"{dupes[:5]}"
+                )
+            # column assignment aligns to WBM by ID and would silently drop the rest,
+            # turning a file with foreign IDs into all-missing predictions
+            unknown_ids = pred_ids.difference(df_out.index).difference(WBM_EXCLUDED_IDS)
+            if len(unknown_ids) > 0:
+                raise ValueError(
+                    f"{pred_path} has {len(unknown_ids):,} material IDs not in WBM: "
+                    f"{unknown_ids[:5].tolist()}"
+                )
+            df_out[model_key] = model_preds
             if max_error_threshold is not None:
                 bad_mask = (
                     abs(df_out[model_key] - df_out[Key.e_form_dft])

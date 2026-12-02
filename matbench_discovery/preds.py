@@ -31,9 +31,12 @@ def load_prediction_errors(
 def derive_element_data(
     predictions: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Return element amounts and benchmark occurrence/statistics columns."""
+    """Return element atomic fractions (NaN for absent elements, so independent of
+    unit-cell multiplicity) and benchmark occurrence/statistics columns.
+    """
     compositions = pd.DataFrame(
-        Composition(formula).as_dict() for formula in predictions[Key.formula]
+        Composition(formula).fractional_composition.as_dict()
+        for formula in predictions[Key.formula]
     ).set_index(predictions.index)
     element_data = (
         pd.read_json(MP_COUNTS_PATH, typ="series").rename(TRAIN_COUNT_COL).to_frame()
@@ -55,4 +58,19 @@ def mean_abs_error_by_element(
     return (
         presence.mul(abs_errors, axis="index").sum()
         / presence.mul(abs_errors.notna(), axis="index").sum()
+    )
+
+
+def mean_fraction_weighted_abs_error(
+    fractions: pd.DataFrame, errors: pd.Series
+) -> pd.Series:
+    """Per-element mean absolute error, weighting each structure containing the
+    element by its atomic fraction: sum(fraction * |error|) / sum(fraction) over
+    structures with a prediction.
+    """
+    # NumPy floats so nullable and pyarrow errors multiply like float64
+    abs_errors = errors.abs().astype(float)
+    return (
+        fractions.mul(abs_errors, axis="index").sum()
+        / fractions.mul(abs_errors.notna(), axis="index").sum()
     )

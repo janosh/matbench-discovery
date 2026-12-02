@@ -59,9 +59,12 @@ site_payloads.write_site_payload(
 
 
 # %%
+# Per-element MAE weighting each structure by the element's atomic fraction.
 model_element_errors = pd.DataFrame(
     {
-        model.key: (df_comp * df_each_err[model.key].abs().to_numpy()[:, None]).mean()
+        model.key: preds.mean_fraction_weighted_abs_error(
+            df_comp, df_each_err[model.key]
+        )
         for model in models_to_plot
     }
 )

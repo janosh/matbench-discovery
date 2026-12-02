@@ -29,8 +29,32 @@ def pred_hull_dist(
     one model (Series) or one column per model (DataFrame). With 3-decimal inputs,
     hundreds of prototypes land exactly on the stability threshold where this float
     operation order decides the class, so all metrics and payloads must use it.
+
+    Inputs pair by index label and the result keeps e_form_pred's row order.
+
+    Raises:
+        ValueError: If e_form_pred has duplicate index labels, or each_true or
+            e_form_dft don't hold exactly its labels.
     """
-    return e_form_pred.add(each_true, axis=0).sub(e_form_dft, axis=0)
+    pred_index = e_form_pred.index
+    if not pred_index.is_unique:
+        dupes = pred_index[pred_index.duplicated()].unique().tolist()
+        raise ValueError(f"e_form_pred index has duplicate labels {dupes[:5]}")
+    aligned: list[pd.Series] = []
+    for label, reference in (("each_true", each_true), ("e_form_dft", e_form_dft)):
+        # .add/.sub would align to the union of labels and fill the rest with NaN
+        if not reference.index.equals(pred_index):
+            unmatched = pred_index.symmetric_difference(
+                reference.index, sort=False
+            ).tolist()
+            if unmatched or len(reference) != len(pred_index):
+                raise ValueError(
+                    f"e_form_pred and {label} index labels differ, {len(unmatched):,} "
+                    f"in only one: {unmatched[:5]} ({len(pred_index)=:,}, "
+                    f"len({label})={len(reference):,})"
+                )
+        aligned.append(reference.reindex(pred_index))
+    return e_form_pred.add(aligned[0], axis=0).sub(aligned[1], axis=0)
 
 
 def _aligned_numeric(
@@ -201,10 +225,25 @@ def stable_metrics(
 
 
 def _align_preds(df_wbm: pd.DataFrame, model_preds: pd.Series) -> pd.Series:
-    """Validate prediction IDs against the reference index and coerce to numeric."""
-    if unknown_ids := set(model_preds.index) - set(df_wbm.index):
+    """Reindex predictions onto the reference index and coerce to numeric.
+
+    Reference IDs without a prediction become NaN (missing predictions).
+
+    Raises:
+        ValueError: If predictions have duplicate IDs or IDs not in the reference.
+    """
+    pred_index = model_preds.index
+    if pred_index.equals(df_wbm.index):
+        return pd.to_numeric(model_preds, errors="coerce")
+    if not pred_index.is_unique:
+        dupes = pred_index[pred_index.duplicated()].unique().tolist()
         raise ValueError(
-            f"Predictions contain unknown material IDs: {sorted(unknown_ids)}"
+            f"Predictions contain {len(dupes):,} duplicate material IDs: {dupes[:5]}"
+        )
+    if unknown_ids := pred_index.difference(df_wbm.index).tolist():
+        raise ValueError(
+            f"Predictions contain {len(unknown_ids):,} unknown material IDs: "
+            f"{unknown_ids[:5]}"
         )
     return pd.to_numeric(model_preds.reindex(df_wbm.index), errors="coerce")
 
@@ -229,14 +268,18 @@ def prepare_model_predictions(
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Clean and align discovery predictions using the leaderboard convention.
 
-    Predictions more than ``max_error_threshold`` eV/atom from DFT are masked.
-    Reference columns and predictions are then rounded to three decimals.
+    Pass unrounded reference energies and predictions: predictions more than
+    ``max_error_threshold`` eV/atom from DFT are masked first, then reference columns
+    and predictions are rounded to three decimals. Reference rows without a prediction
+    become NaN (missing predictions).
+
+    Raises:
+        ValueError: If max_error_threshold is negative, or predictions have duplicate
+            IDs or IDs not in df_reference.
     """
     if max_error_threshold < 0:
         raise ValueError(f"{max_error_threshold=} must be nonnegative")
-    predictions = pd.to_numeric(
-        model_preds.reindex(df_reference.index), errors="coerce"
-    )
+    predictions = _align_preds(df_reference, model_preds)
     bad_mask = abs(predictions - df_reference[Key.e_form_dft]) > max_error_threshold
     predictions = predictions.mask(bad_mask).round(3)
     metric_reference = df_reference.loc[
