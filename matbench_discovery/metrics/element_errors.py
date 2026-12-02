@@ -6,7 +6,7 @@ import pandas as pd
 from pymatgen.core import Composition
 
 from matbench_discovery import ROOT
-from matbench_discovery.data import load_df_wbm_with_preds
+from matbench_discovery.data import align_to_index, load_df_wbm_with_preds
 from matbench_discovery.enums import Key, Model, TestSubset
 
 TEST_SET_STD_COL = "Test set standard deviation"
@@ -31,9 +31,12 @@ def load_prediction_errors(
 def derive_element_data(
     predictions: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Return element amounts and benchmark occurrence/statistics columns."""
+    """Return element atomic fractions (NaN for absent elements, so independent of
+    unit-cell multiplicity) and benchmark occurrence/statistics columns.
+    """
     compositions = pd.DataFrame(
-        Composition(formula).as_dict() for formula in predictions[Key.formula]
+        Composition(formula).fractional_composition.as_dict()
+        for formula in predictions[Key.formula]
     ).set_index(predictions.index)
     element_data = (
         pd.read_json(MP_COUNTS_PATH, typ="series").rename(TRAIN_COUNT_COL).to_frame()
@@ -45,12 +48,21 @@ def derive_element_data(
     return compositions, element_data
 
 
-def mean_abs_error_by_element(
-    compositions: pd.DataFrame, errors: pd.Series
-) -> pd.Series:
-    """Average absolute errors over predictions available for each element."""
-    presence = compositions.notna()
+def mean_abs_error_by_element(weights: pd.DataFrame, errors: pd.Series) -> pd.Series:
+    """Per-element mean absolute error over structures with a prediction, each
+    weighted by the element's weight in it: sum(weight * |error|) / sum(weight).
+    Pass compositions.notna() for a plain MAE over structures containing the element,
+    or atomic fractions to weight by how much of each structure the element makes up.
+    Absent elements must weigh 0 or NaN.
+
+    Rows pair by label.
+
+    Raises:
+        ValueError: If weights and errors don't hold the same unique row labels (mul
+            would align them to the union and silently drop unmatched rows).
+    """
+    abs_errors = align_to_index(errors, weights.index, label="errors").abs()
     return (
-        presence.mul(errors.abs(), axis="index").sum()
-        / presence.mul(errors.notna(), axis="index").sum()
+        weights.mul(abs_errors, axis="index").sum()
+        / weights.mul(abs_errors.notna(), axis="index").sum()
     )

@@ -392,6 +392,39 @@ df_wbm = pd.read_csv(DataFiles.wbm_summary.path).set_index(str(Key.mat_id), drop
 MAX_E_FORM_ERROR_THRESHOLD = 5.0
 
 
+def align_to_index(
+    values: pd.Series,
+    index: pd.Index,
+    *,
+    label: str,
+    allow_missing: bool = False,
+) -> pd.Series:
+    """Reorder values to index by label. With allow_missing, index labels without a
+    value become NaN (missing predictions).
+
+    Raises:
+        ValueError: If index or values have duplicate labels, values have labels
+            outside index, or lack some of index's labels (unless
+            allow_missing): pandas would silently drop or NaN-fill them.
+    """
+    for name, labels in (("reference", index), (label, values.index)):
+        if not labels.is_unique:
+            dupes = labels[labels.duplicated()].unique().tolist()
+            raise ValueError(f"{name} has {len(dupes):,} duplicate labels: {dupes[:5]}")
+    if values.index.equals(index):
+        return values
+    if len(unknown := values.index.difference(index)):
+        raise ValueError(
+            f"{label} has {len(unknown):,} labels not in the reference: "
+            f"{unknown[:5].tolist()}"
+        )
+    if not allow_missing and len(missing := index.difference(values.index)):
+        raise ValueError(
+            f"{label} lacks {len(missing):,} reference labels: {missing[:5].tolist()}"
+        )
+    return values.reindex(index)
+
+
 def load_df_wbm_with_preds(
     *,
     models: Sequence[str | Model] | None = None,
@@ -426,7 +459,9 @@ def load_df_wbm_with_preds(
             Defaults to None, i.e. read all rows.
 
     Raises:
-        ValueError: On unknown model names.
+        ValueError: On unknown model names, or a prediction file without ID or
+            e_form_per_atom column, with duplicate IDs, or with IDs outside the WBM
+            test set. WBM materials without a prediction are allowed and stay NaN.
 
     Returns:
         pd.DataFrame: WBM summary with prediction columns keyed by ``model_key``.
@@ -435,8 +470,8 @@ def load_df_wbm_with_preds(
         Model.active() if models is None else tuple(map(Model.from_ref, models))
     )
 
-    if max_error_threshold is not None and max_error_threshold < 0:
-        raise ValueError(f"{max_error_threshold=} must be a positive number")
+    if max_error_threshold is not None and not max_error_threshold >= 0:
+        raise ValueError(f"{max_error_threshold=} must be nonnegative")
 
     model_name = ""
     df_out = df_wbm.copy()
@@ -449,12 +484,17 @@ def load_df_wbm_with_preds(
 
             pred_path = model.discovery_path
             df_preds = pd.read_csv(pred_path, nrows=nrows)
-            try:
-                df_out[model_key] = df_preds.set_index(id_col)["e_form_per_atom"]
-            except KeyError as exc:
+            if missing_cols := {str(id_col), "e_form_per_atom"} - set(df_preds):
                 raise ValueError(
-                    f"e_form_per_atom column not found in {pred_path}"
-                ) from exc
+                    f"{pred_path} has no {sorted(missing_cols)} column(s), "
+                    f"found {list(df_preds)}"
+                )
+            df_out[model_key] = align_to_index(
+                df_preds.set_index(id_col)["e_form_per_atom"],
+                df_out.index,
+                label=pred_path,
+                allow_missing=True,
+            )
             if max_error_threshold is not None:
                 bad_mask = (
                     abs(df_out[model_key] - df_out[Key.e_form_dft])
@@ -484,7 +524,7 @@ def load_df_wbm_with_preds(
 def load_discovery_predictions() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Load WBM model predictions and derive hull-distance predictions and errors."""
     from matbench_discovery.cli import complete_models
-    from matbench_discovery.preds import load_prediction_errors
+    from matbench_discovery.metrics.element_errors import load_prediction_errors
 
     models_to_load = complete_models()
     df_preds, df_each_err = load_prediction_errors(models_to_load)

@@ -167,7 +167,7 @@ metrics:
       - label: published run (2026-06-28, H100)
         file:
           name: models/mattersim/mattersim-v1-5m/2026-06-28-diatomics.json.gz
-          url: https://figshare.com/files/66104636
+          url: https://figshare.com/files/66574844
           size: 216465
           md5: 190a0f65ecf24f23afabf6a293ee4d9f
       rel_changes: {}

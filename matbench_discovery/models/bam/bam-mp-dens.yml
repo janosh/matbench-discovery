@@ -260,7 +260,7 @@ metrics:
           md5: 9b5b48569504b845d039d02ebd05b322
         force_file:
           name: models/bam/bam-mp-dens/harmonic/2026-10-19-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/72031237
+          url: https://figshare.com/files/71263108
           size: 2185501
           md5: 6450d0466ec6cc318d77006569ef7414
         run_info_file:

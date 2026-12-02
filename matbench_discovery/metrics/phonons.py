@@ -212,8 +212,13 @@ def evaluate_kappa_predictions(df_predictions: pd.DataFrame) -> dict[str, float 
     df_metrics = calc_kappa_metrics_from_dfs(
         df_predictions.loc[df_reference.index], df_reference
     )
-    # a missing column raises; missing flags (failed before harmonics) count as False
-    imaginary_mode_rate = float(df_metrics[Key.has_imag_ph_modes].eq(other=True).mean())
+    # a missing column raises; missing flags (failed before harmonics) count as False.
+    # fillna: nullable booleans keep NA through eq(), and mean() would then
+    # skip those rows instead of counting them in the denominator
+    has_imag_modes = (
+        df_metrics[Key.has_imag_ph_modes].eq(other=True).fillna(value=False)
+    )
+    imaginary_mode_rate = float(has_imag_modes.mean())
     spectrum_w1_values = [
         round(distance, 4)
         for material_id in df_reference.index

@@ -54,10 +54,10 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/voronoi_rf/voronoi-rf/2026-11-19-discovery.csv.gz
-      url: https://figshare.com/files/71653867
-      size: 1317812
-      md5: 5c2d2c236d36e9eeaa6949cb015df6ae
+      name: models/voronoi_rf/voronoi-rf/2026-12-02-discovery.csv.gz
+      url: https://figshare.com/files/72137764
+      size: 1315134
+      md5: 4ceb72c6f724794c94a3f09b77affc2f
     full_test_set:
       F1: 0.344 # fraction
       DAF: 1.517 # dimensionless

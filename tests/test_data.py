@@ -21,9 +21,10 @@ import pytest
 from ase import Atoms
 from ruamel.yaml.comments import CommentedMap
 
-from matbench_discovery import TEST_FILES, preds
+from matbench_discovery import TEST_FILES
 from matbench_discovery import data as data_module
 from matbench_discovery.data import (
+    align_to_index,
     artifact_filename,
     ase_atoms_from_zip,
     canonical_scientific_notation,
@@ -41,6 +42,7 @@ from matbench_discovery.data import (
     update_yaml_file,
 )
 from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
+from matbench_discovery.metrics import element_errors
 from matbench_discovery.wbm import (
     WBM_ELEMENTAL_REF_ENERGIES,
     mp2020_corrected,
@@ -60,6 +62,7 @@ atoms2.info["bandgap"] = 2.34
 atoms2.info["magmoms"] = np.array([0.1, -0.1, 0.1])
 
 dummy_atoms = [atoms1, atoms2]
+WBM_IDS = df_wbm.index[:3].tolist()
 
 
 def write_atoms_zip(atoms_list: list[Atoms], zip_path: Path) -> None:
@@ -103,6 +106,17 @@ def test_wbm_reference_and_unique_prototypes() -> None:
     )
     mask = unique_wbm_prototypes(summary, pd.Series(["C"]))
     assert mask.to_dict() == dict(zip(rows, [False, True, False, False], strict=True))
+    # duplicate IDs silently paired energy-sorted flags by position: [True, False, ...]
+    summary = summary.iloc[:3].set_axis(["same ID", "same ID", "known"])
+    with pytest.raises(ValueError, match=r"duplicate IDs: \['same ID'\]"):
+        unique_wbm_prototypes(summary, pd.Series(["C"]))
+    # NaN labels compare equal in duplicated(): only one of them was kept as unique
+    summary = summary.set_axis(["no label 1", "no label 2", "known"])
+    summary.loc[summary.index[:2], Key.protostructure_spglib] = np.nan
+    with pytest.raises(
+        ValueError, match=r"2 summary rows have no .* label: \['no label 1', 'no la"
+    ):
+        unique_wbm_prototypes(summary, pd.Series(["C"]))
 
 
 def test_df_wbm_mp2020_corrections_match_current_scheme() -> None:
@@ -318,25 +332,79 @@ def test_load_df_wbm_max_error_threshold() -> None:
     assert missing_counts == sorted(missing_counts)
 
 
-def test_load_df_wbm_with_preds_errors(df_float: pd.DataFrame) -> None:
+def test_load_df_wbm_with_preds_errors() -> None:
     """Test error handling in load_df_wbm_with_preds function."""
     with pytest.raises(ValueError, match="not found in Model"):
         load_df_wbm_with_preds(models=["InvalidModel"])
 
-    with pytest.raises(
-        ValueError, match="max_error_threshold=-1 must be a positive number"
-    ):
-        load_df_wbm_with_preds(max_error_threshold=-1)
+    for threshold in (-1, float("nan")):  # NaN would mask nothing
+        with pytest.raises(ValueError, match=f"max_error_threshold={threshold} must"):
+            load_df_wbm_with_preds(max_error_threshold=threshold)
 
+
+@pytest.mark.parametrize(
+    ("values", "kwargs", "expected"),
+    [
+        ({"b": 2.0, "a": 1.0}, {}, [1.0, 2.0]),  # reordered to the reference
+        ({"a": 1.0}, dict(allow_missing=True), [1.0, float("nan")]),  # missing -> NaN
+        ({"a": 1.0}, {}, r"values lacks 1 reference labels: \['b'\]"),
+        ({"a": 1.0, "x": 3.0}, {}, r"values has 1 labels not in the reference"),
+    ],
+)
+def test_align_to_index(
+    values: dict[str, float], kwargs: dict[str, Any], expected: list | str
+) -> None:
+    """Values reorder to the reference by label; unmatched labels raise."""
+    reference = pd.Index(["a", "b"])
+    if isinstance(expected, str):
+        with pytest.raises(ValueError, match=expected):
+            align_to_index(pd.Series(values), reference, label="values", **kwargs)
+        return
+    aligned = align_to_index(pd.Series(values), reference, label="values", **kwargs)
+    assert aligned.index.equals(reference)
+    assert aligned.tolist() == pytest.approx(expected, nan_ok=True)
+    # duplicates on either side can't be aligned, even with identical labels
+    for duplicated, name in ((pd.Index(["a", "a"]), "reference"), (reference, "v")):
+        with pytest.raises(ValueError, match=f"{name} has 1 duplicate labels"):
+            align_to_index(
+                pd.Series([1.0, 2.0], index=["a", "a"]), duplicated, label="v"
+            )
+
+
+@pytest.mark.parametrize(
+    ("pred_cols", "error"),
+    [
+        # a missing ID column used to be reported as a missing e_form_per_atom column
+        ({"mat_id": WBM_IDS, "e_form_per_atom": 0.1}, r"no \['material_id'\] column"),
+        ({Key.mat_id: WBM_IDS, "e_form": 0.1}, r"no \['e_form_per_atom'\] column"),
+        ({Key.mat_id: WBM_IDS, "e_form_per_atom": 0.1}, None),
+        # IDs outside the test set (here a material dropped for |e_form| > 5 eV/atom)
+        # used to be dropped, leaving all-missing predictions for foreign IDs
+        (
+            {Key.mat_id: [*WBM_IDS, "wbm-1-12142"], "e_form_per_atom": 0.1},
+            r"1 labels not in the reference: \['wbm-1-12142'\]",
+        ),
+    ],
+)
+def test_load_df_wbm_with_preds_validates_pred_file(
+    pred_cols: dict[str, Any], error: str | None
+) -> None:
+    """Prediction files need ID and energy columns and unique, known WBM IDs."""
     with (
         patch(
             "matbench_discovery.enums.resolve_verified_file",
             side_effect=lambda abs_path, **_kwargs: abs_path,
         ),
-        patch.object(data_module.pd, "read_csv", return_value=df_float),
-        pytest.raises(ValueError, match=r"e_form_per_atom column not found in"),
+        patch.object(data_module.pd, "read_csv", return_value=pd.DataFrame(pred_cols)),
     ):
-        load_df_wbm_with_preds(models=["alignn"])
+        if error is None:
+            preds_col = load_df_wbm_with_preds(models=["alignn"], pbar=False).iloc[
+                :, -1
+            ]
+            assert preds_col.dropna().index.tolist() == WBM_IDS
+        else:
+            with pytest.raises(ValueError, match=error):
+                load_df_wbm_with_preds(models=["alignn"], pbar=False)
 
 
 @pytest.mark.parametrize(
@@ -386,9 +454,9 @@ def test_prediction_errors_and_element_enrichment(
         },
         index=pd.Index(["wbm-1", "wbm-2"], name=Key.mat_id),
     )
-    monkeypatch.setattr(preds, "load_df_wbm_with_preds", lambda **_kwargs: raw)
+    monkeypatch.setattr(element_errors, "load_df_wbm_with_preds", lambda **_kwargs: raw)
 
-    predictions, errors = preds.load_prediction_errors(models)
+    predictions, errors = element_errors.load_prediction_errors(models)
     expected_predictions = raw.round(3)
     expected_errors = expected_predictions[[model.key for model in models]].sub(
         expected_predictions[Key.e_form_dft], axis="index"
@@ -397,22 +465,46 @@ def test_prediction_errors_and_element_enrichment(
     pd.testing.assert_frame_equal(errors, expected_errors)
 
     monkeypatch.setattr(
-        preds.pd,
+        element_errors.pd,
         "read_json",
         lambda *_args, **_kwargs: pd.Series({"Fe": 10, "O": 20}),
     )
-    compositions, element_data = preds.derive_element_data(predictions)
+    compositions, element_data = element_errors.derive_element_data(predictions)
     assert compositions.to_dict("index") == {
-        "wbm-1": {"Fe": 2.0, "O": 3.0},
-        "wbm-2": {"Fe": 1.0, "O": 1.0},
+        "wbm-1": {"Fe": 0.4, "O": 0.6},
+        "wbm-2": {"Fe": 0.5, "O": 0.5},
     }
-    assert element_data[preds.TRAIN_COUNT_COL].to_dict() == {"Fe": 10, "O": 20}
-    assert element_data[preds.TEST_SET_STD_COL].to_dict() == pytest.approx(
+    assert element_data[element_errors.TRAIN_COUNT_COL].to_dict() == {"Fe": 10, "O": 20}
+    assert element_data[element_errors.TEST_SET_STD_COL].to_dict() == pytest.approx(
         {"Fe": 0.2361736649163069, "O": 0.2361736649163069}
     )
-    assert preds.mean_abs_error_by_element(
-        compositions, pd.Series([2.0, float("nan")], index=raw.index)
-    ).to_dict() == {"Fe": 2.0, "O": 2.0}
+    # reversed rows align by material ID; nullable errors match NumPy
+    for dtype in ("float64", "Float64"):
+        reversed_errors = pd.Series([None, -2.0], index=raw.index[::-1], dtype=dtype)
+        assert element_errors.mean_abs_error_by_element(
+            compositions.notna(), reversed_errors
+        ).to_dict() == {"Fe": 2.0, "O": 2.0}
+    # rows pair by label (see test_align_to_index): a foreign label would drop a row
+    with pytest.raises(ValueError, match="errors has 1 labels not in the reference"):
+        element_errors.mean_abs_error_by_element(
+            compositions.notna(), pd.Series(1.0, index=["x", raw.index[0]])
+        )
+
+    # element-projected errors use atomic fractions, so Fe4O6 counts like Fe2O3;
+    # absent elements and missing predictions don't enter the mean
+    formulas = pd.DataFrame({Key.formula: ["Fe2O3", "Fe4O6", "Li2O", "FeO"]})
+    formulas[Key.each_true] = 0.0
+    fractions, _ = element_errors.derive_element_data(formulas)
+    pd.testing.assert_series_equal(
+        fractions.loc[0], fractions.loc[1], check_names=False
+    )
+    for dtype in ("float64", "Float64"):
+        projected = element_errors.mean_abs_error_by_element(
+            fractions, pd.Series([-0.5, 0.5, 0.3, None], dtype=dtype)
+        )
+        assert projected.to_dict() == pytest.approx(
+            {"Fe": 0.5, "O": (2 * 0.6 * 0.5 + 0.3 / 3) / (2 * 0.6 + 1 / 3), "Li": 0.3}
+        )
 
 
 def test_update_yaml_file(tmp_path: Path) -> None:

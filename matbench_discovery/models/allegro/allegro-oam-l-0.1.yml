@@ -135,7 +135,7 @@ metrics:
       - label: published run (2026-06-28, H200)
         file:
           name: models/allegro/allegro-oam-l-0.1/2026-06-28-diatomics.json.gz
-          url: https://figshare.com/files/66104579
+          url: https://figshare.com/files/70349718
           size: 263223
           md5: 412e833e6f847e92e36f2f1b4345c182
       rel_changes: {}

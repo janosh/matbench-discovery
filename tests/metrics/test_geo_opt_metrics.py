@@ -13,7 +13,7 @@ from matbench_discovery.metrics import geo_opt
 from tests.utils import patch_model_metadata
 
 _GEO = "models/alignn/alignn/2026-07-01-geo-opt-symprec=1e-2-moyo=0.4.2.csv.gz"
-_GEO_NAN = "models/alignn/alignn/2026-07-02-geo-opt-symprec=1e-2-moyo=0.4.2.csv.gz"
+_GEO_RENAMED = "models/alignn/alignn/2026-07-02-geo-opt-symprec=1e-2-moyo=0.4.2.csv.gz"
 
 
 # order of the expected tuples in test_calc_geo_opt_metrics_parametrized
@@ -36,6 +36,9 @@ SYM_METRIC_KEYS = (
         # space group changed with the same number of symmetry ops (e.g. Pbca->Pnma)
         ([1, -1, 0], [0, 0, 0], (0, 1 / 3, 0, 2 / 3, 0)),
         ([0, np.nan, 1], [0, np.nan, 2], (0, 0.5, 0.5, 0, 1)),  # some NaN values
+        # a row missing only one diff can't be bucketed, so it is not a valid row
+        ([0, 1, 1], [0, np.nan, 2], (0, 0.5, 0.5, 0, 1)),
+        ([0, np.nan, 1], [0, 2, 2], (0, 0.5, 0.5, 0, 1)),
         # NaN in the middle: 5 valid rows with 1 match, 1 decrease, 3 increases
         (
             [0, 1, np.nan, -1, 2, 3],
@@ -46,10 +49,19 @@ SYM_METRIC_KEYS = (
         ([np.nan] * 2, [np.nan] * 2, (np.nan,) * 5),
     ],
 )
+@pytest.mark.parametrize(
+    ("rmsd_dtype", "sym_dtype"),
+    [
+        ("float64", "float64"),
+        ("Float64", "Int64"),
+    ],
+)
 def test_calc_geo_opt_metrics_parametrized(
     spg_diffs: list[float],
     n_sym_ops_diffs: list[float],
     expected: tuple[float, ...],
+    rmsd_dtype: str,
+    sym_dtype: str,
 ) -> None:
     """Test calc_geo_opt_metrics with various symmetry difference patterns."""
     # RMSD NaN pattern deliberately differs from the spg NaN pattern: n_structures
@@ -67,6 +79,14 @@ def test_calc_geo_opt_metrics_parametrized(
     )
     # an ID outside the test set is dropped, one the model lacks counts as a failure
     df_geo_opt.loc["not-in-test-set"] = [0.0, 0, 0]
+    # nullable dtypes hold missing values as pd.NA, same metrics regardless
+    df_geo_opt = df_geo_opt.astype(
+        {
+            Key.structure_rmsd_vs_dft: rmsd_dtype,
+            Key.spg_num_diff: sym_dtype,
+            Key.n_sym_ops_diff: sym_dtype,
+        }
+    )
     ref_ids = pd.Index([*ids, "missing-prediction"])
 
     results = geo_opt.calc_geo_opt_metrics(df_geo_opt, ref_ids)
@@ -75,8 +95,9 @@ def test_calc_geo_opt_metrics_parametrized(
         assert results[str(key)] == pytest.approx(expected_val, nan_ok=True), key
     if results[str(Key.n_structures)]:  # the 4 buckets partition valid structures
         assert sum(results[str(key)] for key in SYM_METRIC_KEYS[:4]) == pytest.approx(1)
-    # n_structures should be the number of non-NaN spg_diff values
-    assert results[str(Key.n_structures)] == np.count_nonzero(pd.notna(spg_diffs))
+    # n_structures counts rows where both symmetry diffs are present
+    n_valid = np.count_nonzero(pd.notna(spg_diffs) & pd.notna(n_sym_ops_diffs))
+    assert results[str(Key.n_structures)] == n_valid
     expected_auc = (len(spg_diffs) - 1) * (1 - 0.01 / 0.05) / len(ref_ids)
     assert results[str(Key.rmsd_auc)] == pytest.approx(expected_auc, rel=1e-12)
 
@@ -144,11 +165,6 @@ _BLOCK = {
     Key.symmetry_lateral: 0.0,
     Key.n_structures: 0,
 }
-_NAN_BLOCK = _BLOCK | {
-    Key.n_sym_ops_mae: float("nan"),
-    Key.symmetry_decrease: 0.0,
-    Key.symmetry_match: 0.0,
-}
 
 
 @pytest.mark.parametrize(
@@ -156,12 +172,19 @@ _NAN_BLOCK = _BLOCK | {
     [
         (0.8, _BLOCK, _GEO, None, True, make_file_ref(_GEO)),
         # renamed analysis file drops the stale url/size/md5
-        (0.0, _NAN_BLOCK, _GEO_NAN, _GEO_REF_WITH_META, False, make_file_ref(_GEO_NAN)),
+        (
+            0.0,
+            _BLOCK,
+            _GEO_RENAMED,
+            _GEO_REF_WITH_META,
+            False,
+            make_file_ref(_GEO_RENAMED),
+        ),
         # same file name (metrics re-derived from a cached CSV) keeps its Figshare ref
         (0.8, _BLOCK, _GEO, _GEO_REF_WITH_META, False, _GEO_REF_WITH_META),
         (0.8, _BLOCK, _GEO, _GEO_REF_WITH_META, True, make_file_ref(_GEO)),
     ],
-    ids=["fresh", "nan-renamed-file", "cached-keeps-ref", "overwritten-clears-ref"],
+    ids=["fresh", "renamed-file", "cached-keeps-ref", "overwritten-clears-ref"],
 )
 def test_write_geo_opt_metrics_to_yaml(
     auc: float,
@@ -214,3 +237,22 @@ def test_write_geo_opt_metrics_to_yaml(
     # RMSD is symprec-invariant: its score sits once at task level
     assert geo_opt_block[str(Key.rmsd_auc)] == auc
     assert real_yaml_path.read_bytes() == original
+
+
+@pytest.mark.parametrize("missing", [float("nan"), pd.NA])
+@pytest.mark.parametrize("key", [Key.rmsd_auc, *_BLOCK])
+def test_write_geo_opt_metrics_rejects_missing_values(
+    key: Key, missing: object, artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Missing metrics raise before the YAML is touched."""
+    yaml_path = artifact_cache / "model.yml"
+    yaml_path.write_text("metrics: {}\n", encoding="utf-8")
+    patch_model_metadata(monkeypatch, Model["alignn"], yaml_path=str(yaml_path))
+    row = {Key.rmsd_auc: 0.8, **_BLOCK, key: missing}
+    df_metrics = pd.DataFrame([row]).astype({key: "object"})
+
+    with pytest.raises(ValueError, match=rf"\['{key}'\] are missing"):
+        geo_opt.write_metrics_to_yaml(
+            df_metrics, Model["alignn"], 1e-2, artifact_path(_GEO), regenerated=True
+        )
+    assert yaml_path.read_text(encoding="utf-8") == "metrics: {}\n"

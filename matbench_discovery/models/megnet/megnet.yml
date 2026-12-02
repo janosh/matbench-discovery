@@ -61,10 +61,10 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/megnet/megnet/2026-11-19-discovery.csv.gz
-      url: https://figshare.com/files/71653837
-      size: 1337639
-      md5: c00e57f2fb7e6903a9fa6de0593cd351
+      name: models/megnet/megnet/2026-12-02-discovery.csv.gz
+      url: https://figshare.com/files/72137761
+      size: 1336027
+      md5: c071313be9baa7581db687d948e87a78
     full_test_set:
       F1: 0.512 # fraction
       DAF: 2.707 # dimensionless

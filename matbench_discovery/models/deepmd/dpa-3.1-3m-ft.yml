@@ -166,32 +166,32 @@ metrics:
       size: 1319461
       md5: 48dfb1deb89cda283cc2d7308565463c
     full_test_set:
-      F1: 0.864  # fraction
-      DAF: 4.912 # dimensionless
-      Precision: 0.843 # fraction
-      Recall: 0.887 # fraction
-      Accuracy: 0.952 # fraction
-      TP: 39116 # count
-      FP: 7298 # count
-      TN: 205573 # count
-      FN: 4976 # count
+      F1: 0.87 # fraction
+      DAF: 4.944 # dimensionless
+      Precision: 0.846 # fraction
+      Recall: 0.895 # fraction
+      Accuracy: 0.954 # fraction
+      TP: 39336 # count
+      FP: 7173 # count
+      TN: 205833 # count
+      FN: 4621 # count
       MAE: 0.022 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.862 # dimensionless
+      RMSE: 0.066 # eV/atom
+      R2: 0.867 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.884  # fraction
-      DAF: 5.667 # dimensionless
-      Precision: 0.866 # fraction
-      Recall: 0.903 # fraction
-      Accuracy: 0.963 # fraction
-      TP: 30139 # count
-      FP: 4650 # count
-      TN: 177464 # count
-      FN: 3235 # count
-      MAE: 0.023 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.869 # dimensionless
+      F1: 0.89 # fraction
+      DAF: 5.708 # dimensionless
+      Precision: 0.869 # fraction
+      Recall: 0.911 # fraction
+      Accuracy: 0.965 # fraction
+      TP: 30300 # count
+      FP: 4570 # count
+      TN: 177676 # count
+      FN: 2942 # count
+      MAE: 0.022 # eV/atom
+      RMSE: 0.065 # eV/atom
+      R2: 0.874 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
