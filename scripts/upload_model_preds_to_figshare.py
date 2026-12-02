@@ -99,10 +99,18 @@ def update_one_modeling_task_article(
             f"Available tasks: {list(modeling_tasks)}"
         )
     article_id = figshare.MODEL_PRED_ARTICLE_IDS[task]
-    article_is_new = False
+    # a never-published article needs manual review before its first publish
+    needs_first_publish = article_id is None
 
-    if article_id is not None and (article := figshare.get_article(article_id)):
+    if article_id is not None:
+        # a missing article means a wrong token or account: creating one here would
+        # publish a duplicate article
+        if not (article := figshare.get_article(article_id)):
+            raise LookupError(
+                f"Figshare article {article_id} for {task=} not found on this account"
+            )
         print(f"\nFound existing article for {task=} with ID {article_id}")
+        needs_first_publish = article["version"] == 0
         # fail before any upload: files added to a full article can never publish
         if (n_versions := article["version"]) >= figshare.MAX_ARTICLE_VERSIONS:
             raise RuntimeError(
@@ -110,21 +118,15 @@ def update_one_modeling_task_article(
                 f"{n_versions} versions: ask Figshare support to raise it, then "
                 "figshare.MAX_ARTICLE_VERSIONS"
             )
-    elif article_id is not None:
-        print(f"\nArticle {article_id} for {task=} not found")
-        article_id = None
-
-    if article_id is None:
-        if dry_run:
-            print(f"\nWould create new article for {task=}")
-            article_id = 0
-        else:
-            article_id = figshare.create_article(get_article_metadata(task_info))
-            article_is_new = True
-            print(
-                f"\n⚠️ Created new Figshare article for {task=} with {article_id=}"
-                f"\nSet figshare.MODEL_PRED_ARTICLE_IDS[{task!r}] to this ID!"
-            )
+    elif dry_run:
+        print(f"\nWould create new article for {task=}")
+        article_id = 0
+    else:
+        article_id = figshare.create_article(get_article_metadata(task_info))
+        print(
+            f"\n⚠️ Created new Figshare article for {task=} with {article_id=}"
+            f"\nSet figshare.MODEL_PRED_ARTICLE_IDS[{task!r}] to this ID!"
+        )
 
     article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
     print(f"Now updating article at {article_url}")
@@ -227,7 +229,9 @@ def update_one_modeling_task_article(
                 )
             if archived:
                 file_url = f"{figshare.DOWNLOAD_URL_PREFIX}/{archived['id']}"
-                skipped_files[filename] = (file_url, model)
+                # a second ref to a file this run uploaded reports it once
+                if filename not in new_files.keys() | updated_files.keys():
+                    skipped_files[filename] = (file_url, model)
                 ref.update(url=file_url, size=archived["size"], md5=md5)
                 delete_copies(filename, keep=archived)
                 continue
@@ -235,8 +239,9 @@ def update_one_modeling_task_article(
             file_existed = filename in article_files
             delete_copies(filename)
             if dry_run:
-                files = updated_files if file_existed else new_files
-                files[filename] = (f"upload {file_path}", model)
+                if filename not in updated_files:  # see second-ref note above
+                    files = updated_files if file_existed else new_files
+                    files[filename] = (f"upload {file_path}", model)
                 continue
             file_id = figshare.upload_file(article_id, file_path, filename)
             article_files[filename] = [
@@ -288,9 +293,13 @@ def update_one_modeling_task_article(
 
     # file IDs, not names: a draft re-upload keeps its name but gets a new ID. This
     # also publishes uploads or deletions a failed earlier run left in the draft
-    if article_is_new:  # needs manual review before its first publish
-        print(f"\n⚠️ Review new article {article_url} and publish it manually.")
-    elif not dry_run and {
+    if needs_first_publish:
+        print(
+            f"\n⚠️ Review unpublished article {article_url}, publish it manually, "
+            "then rerun to write its file URLs to the model YAMLs."
+        )
+        return
+    if not dry_run and {
         copy["id"] for copies in article_files.values() for copy in copies
     } != {
         copy["id"]

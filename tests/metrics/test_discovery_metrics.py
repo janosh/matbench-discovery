@@ -71,10 +71,23 @@ def test_prepare_model_predictions_masks_rounds_and_aligns() -> None:
     foreign_preds = pd.Series([0.1], index=pd.Index(["wbm-3"]))
     duplicate_preds = pd.Series([0.1, 0.2], index=pd.Index(["wbm-1", "wbm-1"]))
     for score in (prepare_model_predictions, calc_discovery_metrics):
-        with pytest.raises(ValueError, match=r"1 unknown material IDs: \['wbm-3'\]"):
+        with pytest.raises(
+            ValueError, match=r"1 material IDs not in the reference: \['wbm-3'\]"
+        ):
             score(df_reference, foreign_preds)
         with pytest.raises(ValueError, match=r"1 duplicate material IDs: \['wbm-1'\]"):
             score(df_reference, duplicate_preds)
+        # a duplicated reference row would count twice even with matching predictions
+        df_dup_ref = df_reference.iloc[[0, 0, 1]]
+        with pytest.raises(ValueError, match=r"reference index .* duplicate"):
+            score(df_dup_ref, pd.Series([0.1, 0.1, 0.2], index=df_dup_ref.index))
+    with pytest.raises(ValueError, match="must be nonnegative"):
+        prepare_model_predictions(df_reference, model_preds, max_error_threshold=np.nan)
+    # NaN would turn True under astype(bool) and enter the unique-prototype subset
+    with pytest.raises(ValueError, match="unique_prototype column has missing values"):
+        calc_discovery_metrics(
+            df_reference.assign(**{Key.uniq_proto: [True, None]}), model_preds
+        )
 
 
 @pytest.mark.parametrize(
@@ -178,8 +191,8 @@ def test_stable_metrics_zero_class(
 @pytest.mark.parametrize(
     ("pred_index", "match"),
     [
-        (["b", "c", "d"], r"index labels differ: \['d'\] only in each_pred"),
-        (["a", "a", "b"], r"each_pred index .* has duplicate labels \['a'\]"),
+        (["b", "c", "d"], r"index labels differ, 2 in only one: \['a', 'd'\]"),
+        (["a", "a", "b"], r"each_pred has duplicate labels \['a'\]"),
     ],
     ids=["different-labels", "duplicate-labels"],
 )
@@ -223,11 +236,18 @@ def test_stable_metrics_nullable_series() -> None:
     """Missing truths are excluded and missing predictions count as unstable."""
     each_true = pd.Series([-0.1, 0.1, None, -0.2, 0.2], dtype="Float64")
     each_pred = pd.Series([None, None, -0.1, -0.1, -0.1], dtype="Float64")
+    # a raw NaN in a nullable column (unmasked) is not pd.NA and isna() misses it
+    raw_nan_values = each_true.to_numpy(dtype=float, na_value=np.nan)
+    each_true_raw_nan = pd.Series(
+        pd.arrays.FloatingArray(raw_nan_values, np.zeros(5, dtype=bool))
+    )
 
-    metrics = stable_metrics(each_true, each_pred)
-
-    assert tuple(metrics[key] for key in ("TP", "FP", "TN", "FN")) == (1, 1, 1, 1)
-    assert metrics["MAE"] == pytest.approx(0.2)
+    for truths in (each_true, each_true_raw_nan, each_true.astype(float)):
+        metrics = stable_metrics(truths, each_pred)
+        counts = tuple(metrics[key] for key in ("TP", "FP", "TN", "FN"))
+        assert counts == (1, 1, 1, 1)
+        assert all(type(count) is int for count in counts)
+        assert metrics["MAE"] == pytest.approx(0.2)
 
 
 def test_stable_metrics_matches_sklearn() -> None:

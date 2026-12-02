@@ -25,9 +25,9 @@ model_identities = {
 # %%
 # Mean model error for structures containing each element against MP prevalence.
 element_prevalence_errors = {
-    model.key: preds.mean_abs_error_by_element(df_comp, df_each_err[model.key]).reindex(
-        df_elem_err.index
-    )
+    model.key: preds.mean_abs_error_by_element(
+        df_comp.notna(), df_each_err[model.key]
+    ).reindex(df_elem_err.index)
     for model in models_to_plot
 }
 
@@ -62,9 +62,7 @@ site_payloads.write_site_payload(
 # Per-element MAE weighting each structure by the element's atomic fraction.
 model_element_errors = pd.DataFrame(
     {
-        model.key: preds.mean_fraction_weighted_abs_error(
-            df_comp, df_each_err[model.key]
-        )
+        model.key: preds.mean_abs_error_by_element(df_comp, df_each_err[model.key])
         for model in models_to_plot
     }
 )

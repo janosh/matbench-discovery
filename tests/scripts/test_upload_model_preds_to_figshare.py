@@ -245,7 +245,11 @@ def test_upload_writes_file_refs_back_to_yaml(
     ],
 )
 def test_refs_sharing_a_name_archive_one_file(
-    archive: SimpleNamespace, first_md5: str, flags: dict[str, bool], error: str | None
+    archive: SimpleNamespace,
+    capsys: pytest.CaptureFixture[str],
+    first_md5: str,
+    flags: dict[str, bool],
+    error: str | None,
 ) -> None:
     """Refs naming the same file share one archived copy, or fail on other content."""
     archive.listings = LISTINGS["duplicate"]
@@ -260,6 +264,10 @@ def test_refs_sharing_a_name_archive_one_file(
         assert archive.written() == metrics
         return
     assert archive.uploads == [(2, PRED_REL)]
+    # the second ref reuses the upload, which is reported once
+    stdout = capsys.readouterr().out
+    assert "Updated: 1" in stdout
+    assert "Skipped (already exists with same hash): 0" in stdout
     assert sorted(archive.deletes) == [(2, 5), (2, 105), (2, 205)]
     url = f"{figshare.DOWNLOAD_URL_PREFIX}/21"
     written = archive.written()
@@ -323,6 +331,10 @@ def test_archive_resolves_refs_by_declared_md5(
             f"cap of {figshare.MAX_ARTICLE_VERSIONS} versions",
             0,
         ),
+        # a configured article that's missing (wrong token) is never recreated
+        ("get_article", lambda _id: None, "2 for task='geo_opt' not found", 0),
+        # a never-published draft waits for manual review, without URLs written
+        ("get_article", lambda _id: {"version": 0}, None, 1),
     ],
 )
 def test_archive_writes_no_url_before_publishing(
@@ -330,16 +342,24 @@ def test_archive_writes_no_url_before_publishing(
     monkeypatch: pytest.MonkeyPatch,
     stub_name: str,
     stub: object,
-    error: str,
+    error: str | None,
     n_uploads: int,
 ) -> None:
     """YAML URLs are written only after a successful publish."""
     monkeypatch.setattr(figshare, stub_name, stub)
+    monkeypatch.setattr(
+        figshare, "create_article", MagicMock(side_effect=AssertionError)
+    )
     metrics = {"pred_file": {"name": PRED_REL}}
-    with pytest.raises(RuntimeError, match=error):
+    with (
+        pytest.raises((RuntimeError, LookupError), match=error)
+        if error
+        else nullcontext()
+    ):
         archive.run(metrics, {PRED_REL: ARTIFACT})
     assert archive.written() == metrics
     assert len(archive.uploads) == n_uploads
+    assert archive.published == []
 
 
 @pytest.mark.parametrize(

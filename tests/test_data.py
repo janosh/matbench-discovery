@@ -1,6 +1,7 @@
 """Tests for data loading and IO helpers."""
 
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -336,10 +337,9 @@ def test_load_df_wbm_with_preds_errors() -> None:
     with pytest.raises(ValueError, match="not found in Model"):
         load_df_wbm_with_preds(models=["InvalidModel"])
 
-    with pytest.raises(
-        ValueError, match="max_error_threshold=-1 must be a positive number"
-    ):
-        load_df_wbm_with_preds(max_error_threshold=-1)
+    for threshold in (-1, float("nan")):  # NaN would mask nothing
+        with pytest.raises(ValueError, match=f"max_error_threshold={threshold} must"):
+            load_df_wbm_with_preds(max_error_threshold=threshold)
 
 
 @pytest.mark.parametrize(
@@ -351,7 +351,7 @@ def test_load_df_wbm_with_preds_errors() -> None:
         # IDs outside WBM used to be dropped, leaving all-missing predictions
         (
             {Key.mat_id: [*WBM_IDS, "foo"], "e_form_per_atom": 0.1},
-            r"1 material IDs not in WBM: \['foo'\]",
+            r"1 material IDs not in the reference: \['foo'\]",
         ),
         (
             {Key.mat_id: [*WBM_IDS, WBM_IDS[0]], "e_form_per_atom": 0.1},
@@ -365,7 +365,9 @@ def test_load_df_wbm_with_preds_validates_pred_file(
     pred_cols: dict[str, Any], error: str | None
 ) -> None:
     """Prediction files need ID and energy columns and unique, known WBM IDs."""
-    assert "wbm-1-12142" in WBM_EXCLUDED_IDS
+    # pins all 524 IDs (|e_form| > 5 eV/atom, dropped by compile_wbm_test_set.py)
+    sorted_ids = ",".join(sorted(WBM_EXCLUDED_IDS)).encode()
+    assert hashlib.sha256(sorted_ids).hexdigest().startswith("16bac4148867d40d")
     assert len(WBM_EXCLUDED_IDS) == 524
     assert WBM_EXCLUDED_IDS.isdisjoint(df_wbm.index)
     with (
@@ -460,8 +462,14 @@ def test_prediction_errors_and_element_enrichment(
     for dtype in ("float64", "Float64", "float64[pyarrow]"):
         element_errors = pd.Series([None, -2.0], index=raw.index[::-1], dtype=dtype)
         assert preds.mean_abs_error_by_element(
-            compositions, element_errors
+            compositions.notna(), element_errors
         ).to_dict() == {"Fe": 2.0, "O": 2.0}
+    # rows pair by label: a foreign or duplicate label would silently drop rows
+    for bad_index in (["x", raw.index[0]], [*raw.index, raw.index[0]]):
+        with pytest.raises(ValueError, match="same unique row labels"):
+            preds.mean_abs_error_by_element(
+                compositions.notna(), pd.Series(1.0, index=bad_index)
+            )
 
     # element-projected errors use atomic fractions, so Fe4O6 counts like Fe2O3;
     # absent elements and missing predictions don't enter the mean
@@ -472,7 +480,7 @@ def test_prediction_errors_and_element_enrichment(
         fractions.loc[0], fractions.loc[1], check_names=False
     )
     for dtype in ("float64", "Float64", "float64[pyarrow]"):
-        projected = preds.mean_fraction_weighted_abs_error(
+        projected = preds.mean_abs_error_by_element(
             fractions, pd.Series([-0.5, 0.5, 0.3, None], dtype=dtype)
         )
         assert projected.to_dict() == pytest.approx(

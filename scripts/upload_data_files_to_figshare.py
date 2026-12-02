@@ -63,12 +63,12 @@ def main(
 
     article_is_new = False
     if article_id is not None:
-        if figshare.get_article(article_id):
-            article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
-            print(f"\nFound existing article at {article_url}")
-        else:
-            print(f"\n{article_id=} not found")
-            article_id = None
+        # a missing article means a wrong token or account: creating one here would
+        # publish a duplicate article
+        if not figshare.get_article(article_id):
+            raise LookupError(f"Figshare {article_id=} not found on this account")
+        article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
+        print(f"\nFound existing article at {article_url}")
 
     description = """
     Matbench Discovery evaluates machine learning interatomic potentials across

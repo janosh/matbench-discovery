@@ -48,29 +48,27 @@ def derive_element_data(
     return compositions, element_data
 
 
-def mean_abs_error_by_element(
-    compositions: pd.DataFrame, errors: pd.Series
-) -> pd.Series:
-    """Average absolute errors over predictions available for each element."""
-    presence = compositions.notna()
+def mean_abs_error_by_element(weights: pd.DataFrame, errors: pd.Series) -> pd.Series:
+    """Per-element mean absolute error over structures with a prediction, each
+    weighted by the element's weight in it: sum(weight * |error|) / sum(weight).
+    Pass compositions.notna() for a plain MAE over structures containing the element,
+    or atomic fractions to weight by how much of each structure the element makes up.
+    Absent elements must weigh 0 or NaN.
+
+    Rows pair by label.
+
+    Raises:
+        ValueError: If weights and errors don't hold the same unique row labels (mul
+            would align them to the union and silently drop unmatched rows).
+    """
+    weight_ids, error_ids = weights.index, errors.index
+    if not weight_ids.equals(error_ids) and (
+        len(weight_ids.symmetric_difference(error_ids)) or not error_ids.is_unique
+    ):
+        raise ValueError("weights and errors must hold the same unique row labels")
     # NumPy floats since bool * double[pyarrow] raises a TypeError
     abs_errors = errors.abs().astype(float)
     return (
-        presence.mul(abs_errors, axis="index").sum()
-        / presence.mul(abs_errors.notna(), axis="index").sum()
-    )
-
-
-def mean_fraction_weighted_abs_error(
-    fractions: pd.DataFrame, errors: pd.Series
-) -> pd.Series:
-    """Per-element mean absolute error, weighting each structure containing the
-    element by its atomic fraction: sum(fraction * |error|) / sum(fraction) over
-    structures with a prediction.
-    """
-    # NumPy floats so nullable and pyarrow errors multiply like float64
-    abs_errors = errors.abs().astype(float)
-    return (
-        fractions.mul(abs_errors, axis="index").sum()
-        / fractions.mul(abs_errors.notna(), axis="index").sum()
+        weights.mul(abs_errors, axis="index").sum()
+        / weights.mul(abs_errors.notna(), axis="index").sum()
     )

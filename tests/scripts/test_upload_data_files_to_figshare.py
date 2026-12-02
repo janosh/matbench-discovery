@@ -19,8 +19,10 @@ PYPROJECT = {"keywords": ["mlip"], "urls": {"Repo": "https://example.com"}}
         (True, False, False),  # remote file named by rel_path is recognized as same
         (False, False, True),
         (False, True, False),  # dry run plans but never uploads/publishes/writes
+        # a configured article that's missing raises instead of creating a duplicate
+        (False, False, LookupError),
     ],
-    ids=["unchanged", "upload", "dry-run"],
+    ids=["unchanged", "upload", "dry-run", "missing-article"],
 )
 def test_sync_matches_remote_by_rel_path(
     tmp_path: Path,
@@ -28,7 +30,7 @@ def test_sync_matches_remote_by_rel_path(
     capsys: pytest.CaptureFixture[str],
     remote_matches: bool,
     dry_run: bool,
-    expect_upload: bool,
+    expect_upload: bool | type[LookupError],
 ) -> None:
     """Remote files match by upload name; uploads, publishes, writes follow."""
     local_file = tmp_path / DATA_FILE.rel_path
@@ -48,8 +50,12 @@ def test_sync_matches_remote_by_rel_path(
     }
     monkeypatch.setattr(upload_data, "DEFAULT_CACHE_DIR", str(tmp_path))
     figshare = upload_data.figshare
-    monkeypatch.setattr(figshare, "get_article", lambda _id: {"version": 1})
+    article = None if expect_upload is LookupError else {"version": 1}
+    monkeypatch.setattr(figshare, "get_article", lambda _id: article)
     monkeypatch.setattr(figshare, "list_article_files", lambda _id: [remote_file])
+    monkeypatch.setattr(
+        figshare, "create_article", lambda meta: calls.append(("create", meta))
+    )
 
     def fake_upload(article_id: int, file_path: str, file_name: str = "") -> int:
         """Record the upload name and return a new file ID."""
@@ -61,6 +67,11 @@ def test_sync_matches_remote_by_rel_path(
         figshare, "publish_article", lambda _article_id: calls.append(("publish", 1))
     )
 
+    if expect_upload is LookupError:
+        with pytest.raises(LookupError, match="article_id=1 not found"):
+            upload_data.main(str(yaml_path), 1, PYPROJECT, files=[DATA_FILE])
+        assert calls == []
+        return
     exit_code = upload_data.main(
         str(yaml_path), 1, PYPROJECT, files=[DATA_FILE], dry_run=dry_run
     )

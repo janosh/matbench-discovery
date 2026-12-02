@@ -80,7 +80,7 @@
   } as const)
   let error_unit = $derived(normalized ? `normalized` : `eV/atom`)
   let cbar_title = $derived(
-    `${selected_models.length === 1 ? selected_models[0].label : `Element-projected error`} (${error_unit})`,
+    `${selected_models.length === 1 ? selected_models[0].label : `Fraction-weighted MAE`} (${error_unit})`,
   )
 </script>
 
