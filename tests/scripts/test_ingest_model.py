@@ -139,6 +139,21 @@ def test_archived_discovery_models_skip_shared_runner() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("checkpoint_license", "status"),
+    [("unreleased", ingest.SKIP), ("MIT", ingest.FAIL)],
+)
+def test_kappa_without_calculator_fails_unless_weights_unreleased(
+    monkeypatch: pytest.MonkeyPatch, checkpoint_license: str, status: str
+) -> None:
+    """Kappa without a calculator fails, unless nobody else can run the weights."""
+    license_info = Model["gxtnet_s_oam"].metadata["license"]
+    monkeypatch.setitem(license_info, "checkpoint", checkpoint_license)
+    checks = ingest.Checklist()
+    ingest.check_submission(Model["gxtnet_s_oam"], checks)
+    assert any("kappa shared runner unsupported" in msg for msg in msgs(checks, status))
+
+
 def test_unregistered_discovery_model_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     """Models without a registered calculator fail the discovery and kappa checks."""
     monkeypatch.setattr(ingest, "CALCULATORS", {})
