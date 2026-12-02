@@ -6,7 +6,7 @@ import pandas as pd
 from pymatgen.core import Composition
 
 from matbench_discovery import ROOT
-from matbench_discovery.data import load_df_wbm_with_preds
+from matbench_discovery.data import align_to_index, load_df_wbm_with_preds
 from matbench_discovery.enums import Key, Model, TestSubset
 
 TEST_SET_STD_COL = "Test set standard deviation"
@@ -61,13 +61,7 @@ def mean_abs_error_by_element(weights: pd.DataFrame, errors: pd.Series) -> pd.Se
         ValueError: If weights and errors don't hold the same unique row labels (mul
             would align them to the union and silently drop unmatched rows).
     """
-    weight_ids, error_ids = weights.index, errors.index
-    if not weight_ids.equals(error_ids) and (
-        len(weight_ids.symmetric_difference(error_ids)) or not error_ids.is_unique
-    ):
-        raise ValueError("weights and errors must hold the same unique row labels")
-    # NumPy floats since bool * double[pyarrow] raises a TypeError
-    abs_errors = errors.abs().astype(float)
+    abs_errors = align_to_index(errors, weights.index, label="errors").abs()
     return (
         weights.mul(abs_errors, axis="index").sum()
         / weights.mul(abs_errors.notna(), axis="index").sum()

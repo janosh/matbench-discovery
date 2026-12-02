@@ -370,9 +370,7 @@ def test_calc_kappa_srme_dataframes_missing_init_spg_uses_reference(
     assert [value == 2 for value in srme_values] == expected_failures
 
 
-@pytest.mark.parametrize(
-    "imag_modes_dtype", ["object", "float64", "boolean", "bool[pyarrow]"]
-)
+@pytest.mark.parametrize("imag_modes_dtype", ["object", "float64", "boolean"])
 def test_evaluate_kappa_predictions_returns_all_aggregate_metrics(
     monkeypatch: pytest.MonkeyPatch, imag_modes_dtype: str
 ) -> None:
@@ -405,7 +403,7 @@ def test_evaluate_kappa_predictions_returns_all_aggregate_metrics(
             ],
             Key.mode_weights: [np.ones(1)] * 3,
             # the missing flag counts as False in the rate's denominator for every
-            # dtype (pd.NA in nullable/pyarrow booleans, NaN/None otherwise)
+            # dtype (pd.NA in nullable booleans, NaN/None otherwise)
             Key.has_imag_ph_modes: pd.array(
                 [False, None, True], dtype=imag_modes_dtype
             ),

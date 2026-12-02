@@ -18,7 +18,7 @@ import stat
 import urllib.parse
 import urllib.request
 import zipfile
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from glob import glob
@@ -392,38 +392,38 @@ df_wbm = pd.read_csv(DataFiles.wbm_summary.path).set_index(str(Key.mat_id), drop
 MAX_E_FORM_ERROR_THRESHOLD = 5.0
 
 
-def reindex_preds(
-    preds: pd.Series | pd.DataFrame,
-    ref_index: pd.Index,
+def align_to_index(
+    values: pd.Series,
+    index: pd.Index,
     *,
     label: str,
-    ignore_ids: Collection[str] = (),
-) -> pd.Series | pd.DataFrame:
-    """Reindex predictions onto the WBM reference IDs. Reference IDs without a
-    prediction become NaN (missing predictions); ignore_ids are dropped.
+    allow_missing: bool = False,
+    ignore: list[str] | tuple[str, ...] = (),
+) -> pd.Series:
+    """Reorder values to index by label. Labels in ignore are dropped. With
+    allow_missing, index labels without a value become NaN (missing predictions).
 
     Raises:
-        ValueError: If ref_index or predictions have duplicate IDs, or predictions
-            have IDs neither in ref_index nor ignore_ids, which reindexing would
-            silently drop (a file with foreign IDs would turn into all-missing
-            predictions).
+        ValueError: If index or values have duplicate labels, values have labels in
+            neither index nor ignore, or lack some of index's labels (unless
+            allow_missing): pandas would silently drop or NaN-fill them.
     """
-    if not ref_index.is_unique:
-        raise ValueError(f"reference index for {label} has duplicate material IDs")
-    pred_ids = preds.index
-    if pred_ids.equals(ref_index):
-        return preds
-    if not pred_ids.is_unique:
-        dupes = pred_ids[pred_ids.duplicated()].unique().tolist()
+    for name, labels in (("reference", index), (label, values.index)):
+        if not labels.is_unique:
+            dupes = labels[labels.duplicated()].unique().tolist()
+            raise ValueError(f"{name} has {len(dupes):,} duplicate labels: {dupes[:5]}")
+    if values.index.equals(index):
+        return values
+    if len(unknown := values.index.difference(index).difference(ignore)):
         raise ValueError(
-            f"{label} has {len(dupes):,} duplicate material IDs: {dupes[:5]}"
+            f"{label} has {len(unknown):,} labels not in the reference: "
+            f"{unknown[:5].tolist()}"
         )
-    if len(unknown_ids := pred_ids.difference(ref_index).difference(ignore_ids)):
+    if not allow_missing and len(missing := index.difference(values.index)):
         raise ValueError(
-            f"{label} has {len(unknown_ids):,} material IDs not in the reference: "
-            f"{unknown_ids[:5].tolist()}"
+            f"{label} lacks {len(missing):,} reference labels: {missing[:5].tolist()}"
         )
-    return preds.reindex(ref_index)
+    return values.reindex(index)
 
 
 def load_df_wbm_with_preds(
@@ -461,9 +461,9 @@ def load_df_wbm_with_preds(
 
     Raises:
         ValueError: On unknown model names, or a prediction file without ID or
-            e_form_per_atom column, with duplicate IDs, or with IDs that are neither
-            in WBM nor among the WBM_EXCLUDED_IDS dropped from the test set. WBM
-            materials without a prediction are allowed and stay NaN.
+            e_form_per_atom column, with duplicate IDs, or with IDs outside WBM (IDs
+            of materials dropped from the test set are ignored). WBM materials
+            without a prediction are allowed and stay NaN.
 
     Returns:
         pd.DataFrame: WBM summary with prediction columns keyed by ``model_key``.
@@ -476,7 +476,14 @@ def load_df_wbm_with_preds(
         raise ValueError(f"{max_error_threshold=} must be nonnegative")
 
     # deferred: wbm imports pymatgen's compatibility and entry modules
-    from matbench_discovery.wbm import WBM_EXCLUDED_IDS
+    from matbench_discovery.wbm import WBM_STEP_SIZES
+
+    # every original WBM ID, incl. materials dropped from the test set
+    wbm_ids = [
+        f"wbm-{step}-{number}"
+        for step, size in enumerate(WBM_STEP_SIZES, start=1)
+        for number in range(1, size + 1)
+    ]
 
     model_name = ""
     df_out = df_wbm.copy()
@@ -494,11 +501,12 @@ def load_df_wbm_with_preds(
                     f"{pred_path} has no {sorted(missing_cols)} column(s), "
                     f"found {list(df_preds)}"
                 )
-            df_out[model_key] = reindex_preds(
+            df_out[model_key] = align_to_index(
                 df_preds.set_index(id_col)["e_form_per_atom"],
                 df_out.index,
                 label=pred_path,
-                ignore_ids=WBM_EXCLUDED_IDS,
+                allow_missing=True,
+                ignore=wbm_ids,
             )
             if max_error_threshold is not None:
                 bad_mask = (

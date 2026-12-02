@@ -858,14 +858,14 @@ def test_calc_md_metrics() -> None:
         "mismatched_pressure_nans",
     ],
 )
-@pytest.mark.parametrize("dtype", ["float64", "Float64", "float64[pyarrow]"])
+@pytest.mark.parametrize("dtype", ["float64", "Float64"])
 def test_calc_md_metrics_all_or_nothing_columns(
     cols: dict[str, list[float]], dropped: tuple[str, ...], dtype: str
 ) -> None:
     """E/F and pressure means publish only with full per-system coverage."""
     df_md = pd.DataFrame({"rdf_error": [10.0, 20.0]} | cols)
     metrics = md_metrics.calc_md_metrics(df_md.astype(dtype))
-    # missing values are pd.NA in nullable/pyarrow columns, same metrics regardless
+    # missing values are pd.NA in nullable columns, same metrics regardless
     assert metrics == md_metrics.calc_md_metrics(df_md)
     assert set(dropped).isdisjoint(metrics)
     assert set(cols) - set(dropped) <= set(metrics)

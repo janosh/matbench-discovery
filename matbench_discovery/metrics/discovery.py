@@ -10,7 +10,7 @@ import pandas as pd
 from sklearn.metrics import r2_score
 
 from matbench_discovery import STABILITY_THRESHOLD
-from matbench_discovery.data import MAX_E_FORM_ERROR_THRESHOLD, reindex_preds
+from matbench_discovery.data import MAX_E_FORM_ERROR_THRESHOLD, align_to_index
 from matbench_discovery.enums import Key, Model, TestSubset
 
 
@@ -33,33 +33,13 @@ def pred_hull_dist(
     Inputs pair by index label and the result keeps e_form_pred's row order.
 
     Raises:
-        ValueError: If each_true or e_form_dft has a different index whose labels
-            aren't the same unique set as e_form_pred's (see _check_same_labels).
+        ValueError: If each_true or e_form_dft doesn't hold the same unique labels as
+            e_form_pred (.add/.sub would align to the union and NaN-fill the rest).
     """
-    pred_index = e_form_pred.index
-    for label, reference in (("each_true", each_true), ("e_form_dft", e_form_dft)):
-        # .add/.sub would align to the union of labels and fill the rest with NaN
-        if not reference.index.equals(pred_index):
-            _check_same_labels(pred_index, reference.index, ("e_form_pred", label))
-    return e_form_pred.add(each_true.reindex(pred_index), axis=0).sub(
-        e_form_dft.reindex(pred_index), axis=0
-    )
-
-
-def _check_same_labels(
-    index: pd.Index, other: pd.Index, names: tuple[str, str]
-) -> None:
-    """Raise unless both indexes hold the same unique labels, in any order."""
-    can_align = f"{names[0]} and {names[1]} index labels"
-    for name, labels in zip(names, (index, other), strict=True):
-        if dupes := labels[labels.duplicated()].unique().tolist():
-            raise ValueError(
-                f"{can_align} can't align: {name} has duplicate labels {dupes[:5]}"
-            )
-    if unmatched := index.symmetric_difference(other, sort=False).tolist():
-        raise ValueError(
-            f"{can_align} differ, {len(unmatched):,} in only one: {unmatched[:5]}"
-        )
+    index = e_form_pred.index
+    each_true = align_to_index(each_true, index, label="each_true")
+    e_form_dft = align_to_index(e_form_dft, index, label="e_form_dft")
+    return e_form_pred.add(each_true, axis=0).sub(e_form_dft, axis=0)
 
 
 def _aligned_numeric(
@@ -82,12 +62,9 @@ def _aligned_numeric(
         pred_series = pred_series.set_axis(true_series.index)
     elif not isinstance(each_true, pd.Series):
         true_series = true_series.set_axis(pred_series.index)
-    elif not true_series.index.equals(pred_series.index):
-        _check_same_labels(
-            true_series.index, pred_series.index, ("each_true", "each_pred")
-        )
-        pred_series = pred_series.reindex(true_series.index)
-    # float64: pd.NA and raw NaN in nullable or pyarrow columns all become NaN
+    else:
+        pred_series = align_to_index(pred_series, true_series.index, label="each_pred")
+    # float64: pd.NA and raw NaN in nullable columns all become NaN
     return (
         pd.to_numeric(true_series, errors="coerce").astype(float),
         pd.to_numeric(pred_series, errors="coerce").astype(float),
@@ -125,15 +102,7 @@ def classify_stable(
         ValueError: If inputs differ in length or can't be aligned by label (see
             _aligned_numeric), or stability_threshold is NaN.
     """
-    return _classify(
-        *_aligned_numeric(each_true, each_pred), stability_threshold=stability_threshold
-    )
-
-
-def _classify(
-    each_true: pd.Series, each_pred: pd.Series, *, stability_threshold: float
-) -> tuple[pd.Series, pd.Series, pd.Series, pd.Series]:
-    """classify_stable on float64 Series already aligned by _aligned_numeric."""
+    each_true, each_pred = _aligned_numeric(each_true, each_pred)
     if stability_threshold is None or np.isnan(stability_threshold):
         raise ValueError("stability_threshold must be a real number")
     # NaN compares False: missing truths belong to neither class
@@ -191,7 +160,7 @@ def stable_metrics(
     each_true_arr, each_pred_arr = _aligned_numeric(each_true, each_pred)
     n_true_pos, n_false_neg, n_false_pos, n_true_neg = (
         int(mask.sum())
-        for mask in _classify(
+        for mask in classify_stable(
             each_true_arr, each_pred_arr, stability_threshold=stability_threshold
         )
     )
@@ -234,7 +203,9 @@ def _align_preds(df_wbm: pd.DataFrame, model_preds: pd.Series) -> pd.Series:
     Raises:
         ValueError: If predictions have duplicate IDs or IDs not in the reference.
     """
-    aligned = reindex_preds(model_preds, df_wbm.index, label="Predictions")
+    aligned = align_to_index(
+        model_preds, df_wbm.index, label="Predictions", allow_missing=True
+    )
     return pd.to_numeric(aligned, errors="coerce")
 
 

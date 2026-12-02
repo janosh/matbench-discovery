@@ -768,7 +768,7 @@ def calc_md_metrics(df_md: pd.DataFrame) -> dict[str, object]:
             f"expected a subset of {PER_SYSTEM_METRIC_COLS}"
         )
     metrics: dict[str, object] = aggregate_md_cost(df_md)
-    # float64 view: the mean of an all-missing nullable/pyarrow column is pd.NA,
+    # float64 view: the mean of an all-missing nullable column is pd.NA,
     # which float() rejects, where float64 gives the NaN the drop rules below expect
     df_scores = df_md[metric_cols].astype(float)
     metrics |= {

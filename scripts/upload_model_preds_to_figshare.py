@@ -9,8 +9,8 @@ import operator
 import os
 import posixpath
 import tomllib
-from collections.abc import Callable, Sequence
-from functools import reduce
+from collections.abc import Sequence
+from functools import partial, reduce
 from typing import Any, Literal
 
 import yaml
@@ -297,21 +297,17 @@ def update_one_modeling_task_article(
         article_id, {copy["id"] for copies in article_files.values() for copy in copies}
     )
 
-    def apply_updates(
-        updates: list[tuple[tuple[str | int, ...], dict[str, Any]]],
-    ) -> Callable[[dict[str, Any]], dict[str, Any]]:
-        """Set each ref's url/size/md5 in the task section as it is on disk now."""
-
-        def transform(section: dict[str, Any]) -> dict[str, Any]:
-            for key_parts, changes in updates:
-                reduce(operator.getitem, key_parts, section).update(changes)
-            return section
-
-        return transform
+    def apply_updates(section: dict[str, Any], yaml_path: str) -> dict[str, Any]:
+        """Set each changed ref's url/size/md5 in the task section as on disk now."""
+        for key_parts, changes in ref_updates[yaml_path]:
+            reduce(operator.getitem, key_parts, section).update(changes)
+        return section
 
     # locked and re-read, so edits made to the YAMLs during the upload survive
-    for yaml_path, updates in ref_updates.items():
-        update_yaml_file(yaml_path, f"metrics.{task}", apply_updates(updates))
+    for yaml_path in ref_updates:
+        update_yaml_file(
+            yaml_path, f"metrics.{task}", partial(apply_updates, yaml_path=yaml_path)
+        )
 
 
 def main(raw_args: Sequence[str] | None = None) -> int:

@@ -87,10 +87,10 @@
 <p>
   This periodic table heatmap shows the mean absolute error of model-predicted convex hull
   distance per element: the average over all predicted test structures containing the
-  element of each structure's absolute error, weighted by the element's atomic fraction
-  in it. The error is the absolute difference per atom between predicted and actual
-  energy distance to the convex hull. Select up to 4 models to compare them side by side:
-  each element tile splits into one segment per model.
+  element of each structure's absolute error, weighted by the element's atomic fraction in
+  it. The error is the absolute difference per atom between predicted and actual energy
+  distance to the convex hull. Select up to 4 models to compare them side by side: each
+  element tile splits into one segment per model.
 </p>
 
 <ModelSelect

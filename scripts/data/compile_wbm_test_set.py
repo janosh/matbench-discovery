@@ -23,6 +23,7 @@ from matbench_discovery.formation_energy import calc_energy_from_e_refs
 from matbench_discovery.remote.download import download_file
 from matbench_discovery.wbm import (
     WBM_ELEMENTAL_REF_ENERGIES,
+    WBM_STEP_SIZES,
     mp2020_corrected,
     unique_wbm_prototypes,
 )
@@ -65,7 +66,7 @@ if not os.path.isfile(summary_path):
 
 # %%
 json_paths = sorted(glob(f"{WBM_DIR}/raw/wbm-structures-step-*.json.bz2"))
-step_lens = (61848, 52800, 79205, 40328, 23308)
+step_lens = WBM_STEP_SIZES
 # step 3 has 79,211 initial structures but only 79,205 ComputedStructureEntries
 # i.e. 6 extra structures which have missing energy, volume, etc. in the summary file
 bad_struct_ids = (70802, 70803, 70825, 70826, 70828, 70829)

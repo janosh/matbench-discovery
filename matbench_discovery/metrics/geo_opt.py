@@ -155,7 +155,7 @@ def calc_geo_opt_metrics(
               only ones the symmetry metrics are calculated on
     """
     df_model_analysis = df_model_analysis.reindex(ref_ids)
-    # float64 views: nullable/pyarrow ints propagate pd.NA through comparisons and
+    # float64 views: nullable ints propagate pd.NA through comparisons and
     # give a pd.NA mean (which float() rejects) when no row has valid symmetry
     spg_diff = df_model_analysis[Key.spg_num_diff].astype(float)
     n_sym_ops_diff = df_model_analysis[Key.n_sym_ops_diff].astype(float)

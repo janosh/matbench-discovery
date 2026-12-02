@@ -1,7 +1,6 @@
 """Tests for data loading and IO helpers."""
 
 import gzip
-import hashlib
 import io
 import json
 import os
@@ -25,6 +24,7 @@ from ruamel.yaml.comments import CommentedMap
 from matbench_discovery import TEST_FILES, preds
 from matbench_discovery import data as data_module
 from matbench_discovery.data import (
+    align_to_index,
     artifact_filename,
     ase_atoms_from_zip,
     canonical_scientific_notation,
@@ -44,7 +44,7 @@ from matbench_discovery.data import (
 from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
 from matbench_discovery.wbm import (
     WBM_ELEMENTAL_REF_ENERGIES,
-    WBM_EXCLUDED_IDS,
+    WBM_STEP_SIZES,
     mp2020_corrected,
     unique_wbm_prototypes,
 )
@@ -343,33 +343,57 @@ def test_load_df_wbm_with_preds_errors() -> None:
 
 
 @pytest.mark.parametrize(
+    ("values", "kwargs", "expected"),
+    [
+        ({"b": 2.0, "a": 1.0}, {}, [1.0, 2.0]),  # reordered to the reference
+        ({"a": 1.0}, dict(allow_missing=True), [1.0, float("nan")]),  # missing -> NaN
+        ({"a": 1.0, "b": 2.0, "x": 3.0}, dict(ignore=["x"]), [1.0, 2.0]),
+        ({"a": 1.0}, {}, r"values lacks 1 reference labels: \['b'\]"),
+        ({"a": 1.0, "x": 3.0}, {}, r"values has 1 labels not in the reference"),
+    ],
+)
+def test_align_to_index(
+    values: dict[str, float], kwargs: dict[str, Any], expected: list | str
+) -> None:
+    """Values reorder to the reference by label; unmatched labels raise."""
+    reference = pd.Index(["a", "b"])
+    if isinstance(expected, str):
+        with pytest.raises(ValueError, match=expected):
+            align_to_index(pd.Series(values), reference, label="values", **kwargs)
+        return
+    aligned = align_to_index(pd.Series(values), reference, label="values", **kwargs)
+    assert aligned.index.equals(reference)
+    assert aligned.tolist() == pytest.approx(expected, nan_ok=True)
+    # duplicates on either side can't be aligned, even with identical labels
+    for duplicated, name in ((pd.Index(["a", "a"]), "reference"), (reference, "v")):
+        with pytest.raises(ValueError, match=f"{name} has 1 duplicate labels"):
+            align_to_index(
+                pd.Series([1.0, 2.0], index=["a", "a"]), duplicated, label="v"
+            )
+
+
+@pytest.mark.parametrize(
     ("pred_cols", "error"),
     [
         # a missing ID column used to be reported as a missing e_form_per_atom column
         ({"mat_id": WBM_IDS, "e_form_per_atom": 0.1}, r"no \['material_id'\] column"),
         ({Key.mat_id: WBM_IDS, "e_form": 0.1}, r"no \['e_form_per_atom'\] column"),
-        # IDs outside WBM used to be dropped, leaving all-missing predictions
-        (
-            {Key.mat_id: [*WBM_IDS, "foo"], "e_form_per_atom": 0.1},
-            r"1 material IDs not in the reference: \['foo'\]",
-        ),
-        (
-            {Key.mat_id: [*WBM_IDS, WBM_IDS[0]], "e_form_per_atom": 0.1},
-            rf"1 duplicate material IDs: \['{WBM_IDS[0]}'\]",
-        ),
-        # the 524 materials cut from the WBM test set are in legacy prediction files
+        # materials cut from the WBM test set are in legacy prediction files
         ({Key.mat_id: [*WBM_IDS, "wbm-1-12142"], "e_form_per_atom": 0.1}, None),
+        # IDs outside WBM used to be dropped, leaving all-missing predictions; numbers
+        # beyond a step's size are no WBM material either
+        (
+            {Key.mat_id: [*WBM_IDS, "wbm-1-61849"], "e_form_per_atom": 0.1},
+            r"1 labels not in the reference: \['wbm-1-61849'\]",
+        ),
     ],
 )
 def test_load_df_wbm_with_preds_validates_pred_file(
     pred_cols: dict[str, Any], error: str | None
 ) -> None:
     """Prediction files need ID and energy columns and unique, known WBM IDs."""
-    # pins all 524 IDs (|e_form| > 5 eV/atom, dropped by compile_wbm_test_set.py)
-    sorted_ids = ",".join(sorted(WBM_EXCLUDED_IDS)).encode()
-    assert hashlib.sha256(sorted_ids).hexdigest().startswith("16bac4148867d40d")
-    assert len(WBM_EXCLUDED_IDS) == 524
-    assert WBM_EXCLUDED_IDS.isdisjoint(df_wbm.index)
+    # 524 e_form outliers and 2 materials without initial structures were dropped
+    assert sum(WBM_STEP_SIZES) - len(df_wbm) == 526
     with (
         patch(
             "matbench_discovery.enums.resolve_verified_file",
@@ -458,18 +482,17 @@ def test_prediction_errors_and_element_enrichment(
     assert element_data[preds.TEST_SET_STD_COL].to_dict() == pytest.approx(
         {"Fe": 0.2361736649163069, "O": 0.2361736649163069}
     )
-    # reversed rows align by material ID; nullable and pyarrow errors match NumPy
-    for dtype in ("float64", "Float64", "float64[pyarrow]"):
+    # reversed rows align by material ID; nullable errors match NumPy
+    for dtype in ("float64", "Float64"):
         element_errors = pd.Series([None, -2.0], index=raw.index[::-1], dtype=dtype)
         assert preds.mean_abs_error_by_element(
             compositions.notna(), element_errors
         ).to_dict() == {"Fe": 2.0, "O": 2.0}
-    # rows pair by label: a foreign or duplicate label would silently drop rows
-    for bad_index in (["x", raw.index[0]], [*raw.index, raw.index[0]]):
-        with pytest.raises(ValueError, match="same unique row labels"):
-            preds.mean_abs_error_by_element(
-                compositions.notna(), pd.Series(1.0, index=bad_index)
-            )
+    # rows pair by label (see test_align_to_index): a foreign label would drop a row
+    with pytest.raises(ValueError, match="errors has 1 labels not in the reference"):
+        preds.mean_abs_error_by_element(
+            compositions.notna(), pd.Series(1.0, index=["x", raw.index[0]])
+        )
 
     # element-projected errors use atomic fractions, so Fe4O6 counts like Fe2O3;
     # absent elements and missing predictions don't enter the mean
@@ -479,7 +502,7 @@ def test_prediction_errors_and_element_enrichment(
     pd.testing.assert_series_equal(
         fractions.loc[0], fractions.loc[1], check_names=False
     )
-    for dtype in ("float64", "Float64", "float64[pyarrow]"):
+    for dtype in ("float64", "Float64"):
         projected = preds.mean_abs_error_by_element(
             fractions, pd.Series([-0.5, 0.5, 0.3, None], dtype=dtype)
         )

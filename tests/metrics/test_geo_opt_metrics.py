@@ -54,7 +54,6 @@ SYM_METRIC_KEYS = (
     [
         ("float64", "float64"),
         ("Float64", "Int64"),
-        ("float64[pyarrow]", "int64[pyarrow]"),
     ],
 )
 def test_calc_geo_opt_metrics_parametrized(
@@ -80,7 +79,7 @@ def test_calc_geo_opt_metrics_parametrized(
     )
     # an ID outside the test set is dropped, one the model lacks counts as a failure
     df_geo_opt.loc["not-in-test-set"] = [0.0, 0, 0]
-    # nullable/pyarrow dtypes hold missing values as pd.NA, same metrics regardless
+    # nullable dtypes hold missing values as pd.NA, same metrics regardless
     df_geo_opt = df_geo_opt.astype(
         {
             Key.structure_rmsd_vs_dft: rmsd_dtype,

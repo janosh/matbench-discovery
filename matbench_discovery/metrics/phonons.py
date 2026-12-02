@@ -213,7 +213,7 @@ def evaluate_kappa_predictions(df_predictions: pd.DataFrame) -> dict[str, float 
         df_predictions.loc[df_reference.index], df_reference
     )
     # a missing column raises; missing flags (failed before harmonics) count as False.
-    # fillna: nullable/pyarrow booleans keep NA through eq(), and mean() would then
+    # fillna: nullable booleans keep NA through eq(), and mean() would then
     # skip those rows instead of counting them in the denominator
     has_imag_modes = (
         df_metrics[Key.has_imag_ph_modes].eq(other=True).fillna(value=False)
