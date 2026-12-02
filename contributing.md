@@ -78,7 +78,17 @@ To add a model to the leaderboard, open a model-submission pull request to the [
    - `hyperparams.evaluation.kappa`: the phonon protocol your κ run used.
    - Metrics (scores, `cost`) are written by the shared runners' `--write-yaml`, not by hand. Put free-form context under `notes`; the schema rejects unknown keys.
 
-   Set `test_set_informed` to every task (`discovery`, `geo_opt`, `phonons`, `diatomics`, `md`) whose test materials or results influenced the submitted model, directly or through earlier checkpoints. This includes test materials in the training or validation data, architecture or hyperparameter choices made from test-set ablations (even on a subsample), design changes prompted by test-set errors, checkpoint selection by benchmark score, and fine-tuning judged on the test task. Explain each case in one sentence under `notes.disclosure`, citing its source. Standard training sets (MPtrj, OMat24, sAlex, ...) and choices validated only on non-test data don't count. Flagged models are marked † on the leaderboards, not excluded.
+   Set `test_set_informed` when test materials or results of any task (`discovery`, `geo_opt`, `phonons`, `diatomics`, `md`) influenced the submitted model, directly or through earlier checkpoints. This includes test materials in the training or validation data, architecture or hyperparameter choices made from test-set ablations (even on a subsample), design changes prompted by test-set errors, checkpoint selection by benchmark score, and fine-tuning judged on the test task. Standard training sets (MPtrj, OMat24, sAlex, ...) and choices validated only on non-test data don't count. Add one entry per piece of evidence: the `tasks` it covers, its `source` (`authors` if self-reported, `paper` or `code`), a one-sentence `reason`, a `url` where readers can check it and a short verbatim `quote` where possible. Papers need a `location` (section, table, figure or equation); author statements and code need a URL fixed in time (a PR comment, or a link pinned to a commit), since PR descriptions and branches change. Training on a dataset whose `test_overlap` in `datasets.yml` lists a task requires flagging that task. Scores on the listed tasks are marked † on the leaderboards, not excluded, and the model page lists the evidence.
+
+   ```yaml
+   test_set_informed:
+     - tasks: [phonons]
+       source: paper
+       reason: The loss weighting was chosen by κ_SRME on the κ-103 materials.
+       url: https://arxiv.org/abs/<id>
+       location: Section 4.2, Table 3
+       quote: We select the weighting with the lowest κ_SRME.
+   ```
 
 See the subdirectories of [`matbench_discovery/models/`](https://github.com/janosh/matbench-discovery/tree/main/matbench_discovery/models) for example submissions. Step-by-step instructions follow.
 
@@ -129,7 +139,7 @@ uv run scripts/run_<task>.py --model <model_key> --merge-shards --write-yaml  # 
 
 Each runner relaunches itself in the model's isolated `uv` environment built from the YAML `environment`; `--print-cmd` prints that command instead, e.g. for Slurm job scripts.
 
-For a full contiguous Slurm discovery or kappa array, the runner infers shard selection from `SLURM_ARRAY_TASK_COUNT`, `SLURM_ARRAY_TASK_ID`, `SLURM_ARRAY_TASK_MIN`, and `SLURM_ARRAY_TASK_MAX`. Reruns of a shard subset (contiguous or sparse) must pass the original `--n-shards`; zero-based task IDs are then reused as the original shard indices. Kappa shards are balanced deterministically by atom count and resume from atomic per-material records. Only a strict, complete `--merge-shards --write-yaml` step updates model metadata, and official YAML writes reject protocol overrides and noncanonical dataset content.
+Sharded discovery, kappa and diatomics runs take explicit zero-based shard flags, e.g. `--n-shards 10 --shard-index $SLURM_ARRAY_TASK_ID` in an `sbatch --array=0-9` job; rerun failed shards with the same `--n-shards` and their original indices. Kappa shards are balanced deterministically by atom count and resume from atomic per-material records. Only a strict, complete `--merge-shards --write-yaml` step updates model metadata, and official YAML writes reject protocol overrides and noncanonical dataset content.
 
 The MD runner's `--write-yaml` records model-level metrics under `metrics.md` and writes the per-system predictions to `<yyyy-mm-dd>-md-metrics.csv.gz`. Public runs compute only observable metrics; energy/force RMSEs are maintainer-computed private-label diagnostics, not required from external submissions.
 

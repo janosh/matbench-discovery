@@ -19,6 +19,7 @@ from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.metrics.discovery import (
     calc_discovery_metrics,
     classify_stable,
+    pred_hull_dist,
     prepare_model_predictions,
     stable_metrics,
     write_all_metrics_to_yaml,
@@ -61,10 +62,27 @@ def test_prepare_model_predictions_masks_rounds_and_aligns() -> None:
     assert rounded_reference.index.equals(material_ids)
     assert rounded_reference[Key.uniq_proto].tolist() == [True, False]
 
-    # Alignment fires at public entry points (prepare reindexes onto the reference)
-    foreign_preds = pd.Series([0.1], index=pd.Index(["wbm-3"]))
-    with pytest.raises(ValueError, match=r"unknown material IDs: \['wbm-3'\]"):
-        calc_discovery_metrics(df_reference, foreign_preds)
+    # a reference row without a prediction is a missing prediction, not an error
+    _, partial_preds = prepare_model_predictions(df_reference, model_preds.iloc[1:])
+    assert partial_preds.isna().tolist() == [False, True]
+
+    # IDs outside the reference raise at every public entry point (see
+    # test_align_to_index): prepare used to reindex them away, turning foreign
+    # predictions into all-missing ones. A duplicated reference row (even with
+    # matching predictions) would count twice
+    df_dup_ref = df_reference.iloc[[0, 0, 1]]
+    for score in (prepare_model_predictions, calc_discovery_metrics):
+        with pytest.raises(ValueError, match=r"Predictions has 1 labels not in the"):
+            score(df_reference, pd.Series([0.1], index=["wbm-3"]))
+        with pytest.raises(ValueError, match=r"reference has 1 duplicate labels"):
+            score(df_dup_ref, pd.Series([0.1, 0.1, 0.2], index=df_dup_ref.index))
+    with pytest.raises(ValueError, match="must be nonnegative"):
+        prepare_model_predictions(df_reference, model_preds, max_error_threshold=np.nan)
+    # NaN would turn True under astype(bool) and enter the unique-prototype subset
+    with pytest.raises(ValueError, match="unique_prototype column has missing values"):
+        calc_discovery_metrics(
+            df_reference.assign(**{Key.uniq_proto: [True, None]}), model_preds
+        )
 
 
 @pytest.mark.parametrize(
@@ -88,6 +106,21 @@ def test_classify_stable(
     )
     assert all(classification.dtype == bool for classification in classifications)
     assert tuple(map(sum, classifications)) == expected
+
+    # Series pair by index label in any order, unlabeled inputs by position
+    labeled_true = df_float.A.set_axis([f"wbm-{idx}" for idx in df_float.index])
+    labeled_pred = df_float.B.set_axis(labeled_true.index)
+    for each_true, each_pred in (
+        (labeled_true, labeled_pred.iloc[::-1]),
+        (labeled_true, df_float.B.to_numpy()),
+        (df_float.A.tolist(), labeled_pred),
+    ):
+        relabeled = classify_stable(
+            each_true, each_pred, stability_threshold=stability_threshold
+        )
+        for classification, mask in zip(classifications, relabeled, strict=True):
+            assert mask.index.equals(labeled_true.index)
+            assert mask.tolist() == classification.tolist()
 
 
 def test_classify_stable_rejects_nan_threshold() -> None:
@@ -150,6 +183,15 @@ def test_stable_metrics_zero_class(
     )
 
 
+def test_stable_metrics_rejects_unalignable_series() -> None:
+    """Series that can't be paired by label raise instead of pairing by position."""
+    each_true = pd.Series([-0.1, 0.2, 0.3], index=["a", "b", "c"])
+    each_pred = pd.Series([-0.1, 0.2, 0.3], index=["b", "c", "d"])
+    for metric_func in (stable_metrics, classify_stable):
+        with pytest.raises(ValueError, match=r"each_pred has 1 labels not in the"):
+            metric_func(each_true, each_pred)
+
+
 def test_stable_metrics_regression_edge_cases() -> None:
     """Regression metrics handle one or no valid pairs."""
     assert np.isnan(stable_metrics([0.1], [0.2], stability_threshold=0.0)["R2"])
@@ -175,6 +217,24 @@ def test_stable_metrics_nan_handling() -> None:
     assert nullable_metrics["MAE"] == 0
 
 
+def test_stable_metrics_nullable_series() -> None:
+    """Missing truths are excluded and missing predictions count as unstable."""
+    each_true = pd.Series([-0.1, 0.1, None, -0.2, 0.2], dtype="Float64")
+    each_pred = pd.Series([None, None, -0.1, -0.1, -0.1], dtype="Float64")
+    # a raw NaN in a nullable column (unmasked) is not pd.NA and isna() misses it
+    raw_nan_values = each_true.to_numpy(dtype=float, na_value=np.nan)
+    each_true_raw_nan = pd.Series(
+        pd.arrays.FloatingArray(raw_nan_values, np.zeros(5, dtype=bool))
+    )
+
+    for truths in (each_true, each_true_raw_nan, each_true.astype(float)):
+        metrics = stable_metrics(truths, each_pred)
+        counts = tuple(metrics[key] for key in ("TP", "FP", "TN", "FN"))
+        assert counts == (1, 1, 1, 1)
+        assert all(type(count) is int for count in counts)
+        assert metrics["MAE"] == pytest.approx(0.2)
+
+
 def test_stable_metrics_matches_sklearn() -> None:
     """Classification and regression metrics match sklearn."""
     np_rng = np.random.default_rng(seed=0)
@@ -193,6 +253,17 @@ def test_stable_metrics_matches_sklearn() -> None:
         "R2": r2_score(true_values, pred_values),
     }
     assert {key: metrics[key] for key in expected} == pytest.approx(expected)
+
+    # Series pair by index label in any order, unlabeled inputs by position. Truths
+    # keep their order, so every sum runs in the same order: bit-identical metrics
+    true_series = pd.Series(true_values, index=[f"wbm-{idx}" for idx in range(100)])
+    pred_series = pd.Series(pred_values, index=true_series.index)
+    for each_true, each_pred in (
+        (true_series, pred_series.sample(frac=1, random_state=0)),
+        (true_series, pred_values),
+        (true_values.tolist(), pred_series),
+    ):
+        assert stable_metrics(each_true, each_pred) == metrics
 
 
 def test_discovery_metrics_match_manual_calculation_and_round_trip(
@@ -237,6 +308,15 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
     assert uniq_proto_metrics["DAF"] == pytest.approx(
         uniq_proto_metrics["Precision"] / 0.5
     )
+
+    # a missing truth is in no class, so it also leaves the default DAF denominator:
+    # the 3 remaining unique prototypes are all stable (prevalence 1, not 3/4)
+    df_nan_truth = df_test.copy()
+    df_nan_truth.loc["wbm-3", Key.each_true] = np.nan
+    for df_missing_truth in (df_nan_truth, df_nan_truth.convert_dtypes()):
+        nan_truth_metrics = calc_discovery_metrics(df_missing_truth, model_preds)
+        assert nan_truth_metrics[TestSubset.uniq_protos]["DAF"] == 1
+        assert nan_truth_metrics[TestSubset.uniq_protos]["Precision"] == 1
 
     # a recompute replaces subset blocks wholesale, dropping keys no longer emitted
     test_yaml = tmp_path / "test_model.yml"
@@ -301,9 +381,9 @@ def test_discovery_eval_skips_incomplete_cli_model(
 
     def fail_load(**_kwargs: object) -> None:
         """Fail if the eval loads WBM predictions for an all-incomplete selection."""
-        raise AssertionError("load_discovery_predictions must not be called")
+        raise AssertionError("load_df_wbm_with_preds must not be called")
 
-    monkeypatch.setattr(data, "load_discovery_predictions", fail_load)
+    monkeypatch.setattr(data, "load_df_wbm_with_preds", fail_load)
 
     assert eval_discovery.main() == exit_code
     stdout = capsys.readouterr().out
@@ -333,7 +413,8 @@ def test_discovery_prediction_frames(
         return raw.copy()
 
     monkeypatch.setattr(
-        "matbench_discovery.preds.load_df_wbm_with_preds", load_predictions
+        "matbench_discovery.metrics.element_errors.load_df_wbm_with_preds",
+        load_predictions,
     )
     df_preds, df_each_pred, df_each_err = load_discovery_predictions()
     assert set(df_each_pred) == set(df_each_err) == full_discovery_model_keys
@@ -357,3 +438,58 @@ def test_discovery_prediction_frames(
             atol=1e-15,
         )
     assert df_each_pred.iloc[-1].eq(0).all()
+
+    # pred_hull_dist pairs by label: reordered references give the same values in the
+    # predictions' row order, other label sets raise instead of a NaN-padded union
+    model_key = Model["mace_mpa_0"].key
+    each_true, e_form_dft = rounded[Key.each_true], rounded[Key.e_form_dft]
+    for preds in (rounded[model_key], rounded[[model_key]]):
+        reordered = pred_hull_dist(preds, each_true[::-1], e_form_dft.sort_index())
+        pd.testing.assert_index_equal(reordered.index, material_ids)
+        np.testing.assert_array_equal(
+            reordered.to_numpy().ravel(), df_each_pred[model_key]
+        )
+        for label, bad_refs in (
+            ("each_true", (each_true.iloc[1:], e_form_dft)),
+            ("e_form_dft", (each_true, e_form_dft.rename({"wbm-2-1": "foo"}))),
+        ):
+            with pytest.raises(ValueError, match=f"^{label} "):
+                pred_hull_dist(preds, *bad_refs)
+
+
+def test_discovery_eval_scores_unrounded_predictions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The eval script scores the same unrounded values as the discovery runner."""
+    from matbench_discovery import data
+    from matbench_discovery.metrics import element_errors
+
+    eval_discovery = import_repo_script("eval_discovery", "scripts/evals/discovery.py")
+    model = Model["mace_mp_0"]
+    # 4.0105 - -0.9895 is exactly 5 eV/atom (kept), but 5.001 > 5 after rounding both,
+    # so the outlier mask must see unrounded energies, as in scripts/run_discovery.py
+    raw = pd.DataFrame(
+        {
+            Key.e_form_dft: [-0.9895, -0.5004],
+            Key.each_true: [0.1004, 0.2],
+            Key.uniq_proto: [True, False],
+            model.key: [4.0105, -0.4996],
+        },
+        index=pd.Index(["wbm-1-1", "wbm-1-2"], name=Key.mat_id),
+    )
+    scored: list[tuple[pd.DataFrame, pd.Series]] = []  # (df_wbm, model_preds)
+    for module in (data, element_errors):  # the rounded loader the script used to call
+        monkeypatch.setattr(
+            module, "load_df_wbm_with_preds", lambda **_kwargs: raw.copy()
+        )
+    monkeypatch.setattr(eval_discovery, "complete_models", lambda: [model])
+    monkeypatch.setattr(eval_discovery.cli_args, "models", [model])
+    monkeypatch.setattr(
+        eval_discovery,
+        "write_discovery_metrics",
+        lambda _model, *frames: scored.append(frames) or {},
+    )
+    assert eval_discovery.main() == 0
+    ((df_scored, preds_scored),) = scored
+    pd.testing.assert_frame_equal(df_scored, raw, check_exact=True)
+    pd.testing.assert_series_equal(preds_scored, raw[model.key], check_exact=True)

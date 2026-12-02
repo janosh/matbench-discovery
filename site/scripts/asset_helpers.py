@@ -18,7 +18,7 @@ import pandas as pd
 
 from matbench_discovery import atomic_output_path
 from matbench_discovery.enums import Model
-from matbench_discovery.figs import write_json_gz as write_shared_json_gz
+from matbench_discovery.site_payloads import write_json_gz as write_shared_json_gz
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping

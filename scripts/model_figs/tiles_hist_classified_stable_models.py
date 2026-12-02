@@ -5,7 +5,7 @@ data set and separate true/false positives/negatives.
 """
 
 # %%
-from matbench_discovery import STABILITY_THRESHOLD, figs, payload_numerics
+from matbench_discovery import STABILITY_THRESHOLD, payload_numerics, site_payloads
 from matbench_discovery.cli import cli_args, complete_models, is_full_model_run
 from matbench_discovery.data import load_df_wbm_with_preds
 from matbench_discovery.enums import Key
@@ -39,7 +39,7 @@ for model in models_to_plot:
     f1_score = discovery.stable_metrics(each_true, each_pred)["F1"]
     clf_models.append(
         {
-            **figs.discovery_model_identity(model),
+            **site_payloads.discovery_model_identity(model),
             "f1": round(f1_score, 4),
         }
         | {
@@ -56,7 +56,7 @@ for model in models_to_plot:
     )
 # bin centers depend only on the bin count/range, not the per-model data
 bin_centers = payload_numerics.histogram([], bins=n_bins, value_range=hist_range)["x"]
-provenance = figs.build_discovery_payload_provenance(
+provenance = site_payloads.build_discovery_payload_provenance(
     generator=__file__,
     test_subset=test_subset.value,
     parameters={
@@ -68,7 +68,7 @@ provenance = figs.build_discovery_payload_provenance(
     },
     packages=("scikit-learn",),
 )
-figs.write_site_payload(
+site_payloads.write_site_payload(
     "hist-clf-pred-hull-dist",
     {
         **provenance,

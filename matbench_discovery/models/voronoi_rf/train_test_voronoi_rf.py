@@ -16,7 +16,6 @@ from sklearn.pipeline import Pipeline
 from matbench_discovery import artifact_path, today
 from matbench_discovery.data import df_wbm, glob_to_df
 from matbench_discovery.enums import DataFiles, Key, Task
-from matbench_discovery.hpc import slurm_submit
 
 __author__ = "Janosh Riebesell"
 __date__ = "2022-11-26"
@@ -36,12 +35,8 @@ if os.path.isfile(out_path):
 
 job_name = "train-test-voronoi-rf"
 
-slurm_vars = slurm_submit(
-    job_name=job_name,
-    out_dir=out_dir,
-    account="matgen",
-    time="6:0:0",
-)
+# trained with: sbatch --account matgen --time 6:0:0
+#   --wrap 'python train_test_voronoi_rf.py'
 
 
 # %%
@@ -80,7 +75,6 @@ run_params = dict(
     test_target_col=Key.e_form_dft,
     df_train=dict(shape=str(df_train.shape)),
     df_test=dict(shape=str(df_test.shape)),
-    slurm_vars=slurm_vars,
     n_estimators=n_estimators,
 )
 

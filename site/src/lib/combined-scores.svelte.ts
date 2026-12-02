@@ -69,7 +69,7 @@ export function calculate_cps(
 // components instead of being persisted in model YAMLs, so it can never go stale when
 // the formula changes and users can reweight the components live through the weight controls.
 // RDF is excluded: 0.9+ cross-model correlation with vDOS/ADF would double-count
-// structural accuracy (see matbench_discovery/metrics/md-metrics-design.md).
+// structural accuracy (see routes/benchmarks/md/md-metrics-design.md).
 //
 // Speed = summed NVT rollout wall time, log-clamped from floor (subscore 1) to
 // baseline (subscore 0) like the CDS speed pillar. Bounds are FROZEN just under the
@@ -79,7 +79,8 @@ export function calculate_cps(
 export const CMDS_SPEED = { baseline: 300_000, floor: 9000, log: true } as const
 
 // vDOS and pressure get the emphasis: vDOS is the headline dynamical observable
-// and pressure the least correlated with the other components (see md-metrics-design.md).
+// and pressure the least correlated with the other components
+// (see routes/benchmarks/md/md-metrics-design.md).
 export const DEFAULT_CMDS_CONFIG = {
   vdos_error: { ...MD_METRICS.md_vdos_error, weight: DEFAULT_CMDS_WEIGHTS.vdos_error },
   adf_error: { ...MD_METRICS.md_adf_error, weight: DEFAULT_CMDS_WEIGHTS.adf_error },

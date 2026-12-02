@@ -56,7 +56,24 @@ training_sets:
 - OMC25
 - MAD-1.6
 - SPICE 2
-test_set_informed: [discovery, phonons]
+test_set_informed:
+- tasks: [discovery]
+  source: authors
+  reason: Lanthanide errors of an earlier Mena-LAM on a 5k WBM subset prompted factorizing the VASP PBE_52 vs PBE_54 PAW tokens, and mid-run P_cry pair-loss ablations were checked on 250 WBM structures.
+  url: https://github.com/janosh/matbench-discovery/pull/420/commits/f6ad871c1fcba26c7a037c75c0395b55b7a60643
+  location: submitted model card, notes.disclosure
+  quote: Earlier Mena-LAM WBM-5k lanthanide errors prompted factorizing VASP PBE_52 vs PBE_54 PAW tokens
+- tasks: [phonons]
+  source: authors
+  reason: κ-103 softening of Mena-LAM-preview motivated the P_cry pair loss and the strict IEEE FP32 cooldown, and a mid-run P_cry ablation was checked on 16 PhononDB-103 crystals (κ_SRME 0.326 → 0.280).
+  url: https://github.com/janosh/matbench-discovery/pull/420#issuecomment-7228479748
+  quote: earlier Mena-LAM-preview κ softening motivated adding the crystal secant pair loss (P_cry) and IEEE FP32 cooldown
+- tasks: [diatomics]
+  source: paper
+  reason: Trained on MAD-1.6, whose dimers subset scans potential-energy curves of all element pairs from 0.125 to 1.0 times their summed van der Waals radii (r2SCAN), overlapping the diatomics task.
+  url: https://arxiv.org/abs/2603.02089
+  location: Section II.1, Table 1
+  quote: The dimers subset explicitly samples two-body interactions across the entire periodic table by systematically generating all unique pairs of 102 elements.
 model_params: 8479848
 training_cost:
   entries:
@@ -98,13 +115,7 @@ notes:
     sAlex, OMat24, MatPES PBE/r2SCAN, OC20, OC25, OMC25, MAD-1.6). Muon + AdamW with a
     WSD schedule, crystal secant pair loss P_cry from step 406,311 and an 18-hour FP32
     cooldown.
-  disclosure: >
-    Lanthanide errors of an earlier Mena-LAM on a 5k WBM subset prompted factorizing the
-    VASP PBE_52 vs PBE_54 PAW tokens. kappa-103 softening of Mena-LAM-preview motivated
-    the P_cry pair loss and the strict IEEE FP32 cooldown, and mid-run P_cry ablations
-    were checked on 250 WBM structures and 16 PhononDB-103 crystals (SRME 0.326 -> 0.280).
-    DynaMat MD did not inform design choices. The submitted checkpoint is the final
-    training step.
+    DynaMat MD did not inform design choices. The submitted checkpoint is the final training step.
   discovery: >
     WBM relaxations used the author's batched GPU-resident FP64 FIRE + FrechetCellFilter
     engine (fmax 0.02 eV/A, max 500 steps, IEEE FP32 model with Dual-CSR CUDA kernels) on

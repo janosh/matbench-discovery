@@ -11,10 +11,10 @@ the script relaunches itself in the model's own ``uv run --with`` environment
     # full homonuclear sweep (H-U) + metrics written to the model YAML
     uv run scripts/run_diatomics.py --model orb_v3 --write-yaml
 
-    # in a Slurm array, each task predicts every n-th element into per-element shard
-    # files (--n-shards/--shard-index default to the array's task count/index), then
-    # one job merges the shards and writes the YAML
-    uv run scripts/run_diatomics.py --model orb_v3
+    # in a Slurm array (--array=0-7), each task predicts every n-th element into
+    # per-element shard files, then one job merges the shards and writes the YAML
+    uv run scripts/run_diatomics.py --model orb_v3 --n-shards 8 \
+        --shard-index $SLURM_ARRAY_TASK_ID
     uv run scripts/run_diatomics.py --model orb_v3 --merge-shards --write-yaml
 """
 
@@ -45,6 +45,7 @@ from matbench_discovery.calculators import (
     load_calculator_with_runtime,
     resolve_cli_calculator,
 )
+from matbench_discovery.cost import LOAD_CHARGED, merge_audit_metadata
 from matbench_discovery.data import artifact_date_from_prefix, artifact_filename
 from matbench_discovery.diatomics import (
     CurveDict,
@@ -52,25 +53,19 @@ from matbench_discovery.diatomics import (
     calc_diatomic_curve,
     homo_nuc,
 )
-from matbench_discovery.hpc import (
-    LOAD_CHARGED,
-    effective_shard_args,
-    memory_peaks,
-    merge_audit_metadata,
-    slurm_shard_selection,
-)
 from matbench_discovery.metrics.diatomics import DIATOMIC_WALL_R_MIN_FACTOR, eval_window
 from matbench_discovery.metrics.diatomics.exclusions import (
     get_excluded_formula_reasons,
     is_non_mp_formula,
 )
-from matbench_discovery.runner_cli import (
+from matbench_discovery.runners import (
     add_common_runner_args,
     add_shard_args,
     dependency_run_args,
     resolve_sharded_prefix,
     run_isolated,
 )
+from matbench_discovery.runs import memory_peaks, shard_selection
 
 
 def trim_curve_to_finite(formula: str, curve: CurveDict) -> CurveDict | None:
@@ -239,13 +234,7 @@ def main() -> int:
     n_shards, shard_index = 1, 0
     if not args.merge_shards:
         try:
-            n_shards_arg, shard_index_arg, skip_task = effective_shard_args(
-                args.n_shards, args.shard_index, dry_run=args.dry_run
-            )
-            if skip_task:
-                print("Skipping redundant dry run outside the first Slurm array task")
-                return 0
-            n_shards, shard_index = slurm_shard_selection(n_shards_arg, shard_index_arg)
+            n_shards, shard_index = shard_selection(args.n_shards, args.shard_index)
         except ValueError as exc:
             parser.error(str(exc))
         if n_shards > max_z:

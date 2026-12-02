@@ -11,7 +11,7 @@ __pycache__
 # datasets
 *.json.gz
 *.csv.*
-# committed data-only figure payloads (small, written by matbench_discovery.figs)
+# committed data-only figure payloads (small, written by matbench_discovery.site_payloads)
 !site/src/figs/*.json.gz
 !site/src/lib/diatomics-dft.json.gz
 # legacy repo-local data cache and model artifacts; both now live in ~/.cache/matbench-discovery

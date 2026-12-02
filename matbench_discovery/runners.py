@@ -74,14 +74,13 @@ def add_shard_args(
     parser.add_argument(
         "--n-shards",
         type=int,
-        help="Number of atom-balanced shards; defaults to Slurm task count or 1. "
-        "When rerunning a subset of shards, pass the original value so task IDs "
-        "keep their original shard indices",
+        help="Number of atom-balanced shards. default 1",
     )
     parser.add_argument(
         "--shard-index",
         type=int,
-        help="Zero-based shard index; defaults to normalized Slurm array task ID",
+        help="Zero-based shard index, required with --n-shards > 1 and in Slurm "
+        "arrays (e.g. --shard-index $SLURM_ARRAY_TASK_ID with --array=0-<n-1>)",
     )
 
 

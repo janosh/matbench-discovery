@@ -22,12 +22,12 @@ from ase.geometry import find_mic, get_distances, minkowski_reduce
 from scipy.stats import wasserstein_distance
 
 from matbench_discovery import artifact_name
+from matbench_discovery.cost import COST_KEYS, merge_audit_metadata, with_cost_block
 from matbench_discovery.data import (
     commented_map_with_units,
     make_file_ref,
     update_yaml_file,
 )
-from matbench_discovery.hpc import COST_KEYS, merge_audit_metadata, with_cost_block
 from matbench_discovery.trajectory import Trajectory
 
 if TYPE_CHECKING:
@@ -456,8 +456,8 @@ def calc_vdos_error(
     ``sigma_ref`` (its frequency spread). Unlike an L1 overlap, W1 grows with how far
     vibrational weight is displaced (systematic phonon softening/hardening) instead of
     saturating (or even inverting) once peaks stop overlapping; on this benchmark it
-    roughly doubles the model-discriminating spread (see metrics/md-metrics-design.md).
-    The reference high-frequency
+    roughly doubles the model-discriminating spread (see
+    site/src/routes/benchmarks/md/md-metrics-design.md). The reference high-frequency
     tail beyond ``band_frac`` of its cumulative power is clipped first so W1 is not
     dominated by spectral noise far from the physical bands. 0% = perfect match, 100% =
     displaced by at least the reference's own spectral width (capped). A degenerate
@@ -736,7 +736,7 @@ def evaluate_md_system(
 
 def aggregate_md_cost(df_md: pd.DataFrame) -> dict[str, object]:
     """Model-level cost of the per-system CSV cost columns (MD_COST_COLS), merged
-    like any other run units by hpc.merge_audit_metadata (parallel per-system jobs ~
+    like any other run units by cost.merge_audit_metadata (parallel per-system jobs ~
     one serial sweep). A mixed or partly present label (e.g. a straggler rerun
     reusing a cached pre-provenance rollout) drops the whole block with a warning.
     """
@@ -768,8 +768,11 @@ def calc_md_metrics(df_md: pd.DataFrame) -> dict[str, object]:
             f"expected a subset of {PER_SYSTEM_METRIC_COLS}"
         )
     metrics: dict[str, object] = aggregate_md_cost(df_md)
+    # float64 view: the mean of an all-missing nullable column is pd.NA,
+    # which float() rejects, where float64 gives the NaN the drop rules below expect
+    df_scores = df_md[metric_cols].astype(float)
     metrics |= {
-        col: float(df_md[col].mean())
+        col: float(df_scores[col].mean())
         * (1000 if col in {"energy_rmse", "force_rmse"} else 1)
         for col in metric_cols
     }
@@ -777,15 +780,15 @@ def calc_md_metrics(df_md: pd.DataFrame) -> dict[str, object]:
     # NaN-skipping subset mean (mixed runs with/without a private ref) would silently
     # misrepresent the model while n_systems suggests full coverage.
     for col in ("energy_rmse", "force_rmse"):
-        if col in metrics and df_md[col].isna().any():
+        if col in metrics and df_scores[col].isna().any():
             del metrics[col]
     # pressure NaNs differ: stress-less reference systems are NaN for every model
     # alike, so NaN-skipping means stay comparable. An all-NaN column (model without
     # stress support) has no mean to publish, and pressure columns with different NaN
     # rows mean inconsistent per-system coverage.
     pressure_cols = [col for col in metric_cols if col.startswith("pressure_")]
-    pressure_nan_masks = {tuple(df_md[col].isna()) for col in pressure_cols}
-    if len(pressure_nan_masks) > 1 or df_md[pressure_cols].isna().all().any():
+    pressure_nan_masks = {tuple(df_scores[col].isna()) for col in pressure_cols}
+    if len(pressure_nan_masks) > 1 or df_scores[pressure_cols].isna().all().any():
         for col in pressure_cols:
             del metrics[col]
     metrics["n_systems"] = len(df_md)
@@ -804,7 +807,7 @@ def write_metrics_to_yaml(
     of a model YAML file, with unit comments and optional pred_file references.
 
     The ``cost`` mapping comes atomically from the ``metrics`` cost keys via
-    hpc.with_cost_block. ``pred_file_path=None`` recomputes the registered CSV
+    cost.with_cost_block. ``pred_file_path=None`` recomputes the registered CSV
     (keeping its file ref), a path registers a new CSV. A legacy CSV cost without a
     cost_source that no YAML cost block tags is unattributable, so it is skipped
     (with a message) rather than published or guessed.

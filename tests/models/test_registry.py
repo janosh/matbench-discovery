@@ -24,9 +24,12 @@ from matbench_discovery import (
     file_digest,
 )
 from matbench_discovery.calculators import CALCULATORS
+from matbench_discovery.cost import cost_provenance_problems
 from matbench_discovery.data import (
+    FORCE_TASKS,
     iter_file_refs,
     load_datasets,
+    task_coverage,
     validate_artifact_path,
 )
 from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS
@@ -38,7 +41,6 @@ from matbench_discovery.enums import (
     Targets,
     Task,
 )
-from matbench_discovery.hpc import cost_provenance_problems
 from tests.utils import import_repo_script
 
 with open(f"{ROOT}/tests/model-schema.yml", encoding="utf-8") as file:
@@ -131,7 +133,7 @@ def test_artifact_path_containment(directory: str, valid: bool) -> None:
 
 
 def test_modeling_tasks_align_with_schema() -> None:
-    """modeling-tasks.yml validates and its keys match model-schema metrics."""
+    """modeling-tasks.yml validates; its keys match metrics and test-set evidence."""
     tasks_path = f"{PKG_DIR}/modeling-tasks.yml"
     schema_path = f"{ROOT}/tests/modeling-tasks-schema.yml"
     with open(tasks_path, encoding="utf-8") as file:
@@ -140,6 +142,8 @@ def test_modeling_tasks_align_with_schema() -> None:
         validate_against_schema(modeling_tasks, yaml.safe_load(file), tasks_path)
     metrics_schema = MODEL_SCHEMA["properties"]["metrics"]
     assert set(modeling_tasks) - {"cps"} == set(metrics_schema["properties"])
+    evidence = MODEL_SCHEMA["definitions"]["TestSetEvidence"]["properties"]
+    assert set(modeling_tasks) - {"cps"} == set(evidence["tasks"]["items"]["enum"])
 
 
 def test_datasets_yaml_matches_python_registry() -> None:
@@ -361,6 +365,51 @@ def test_open_data_models_marked_od(model: Model) -> None:
             f"{model.label} was only trained on open datasets {sorted(training_sets)} "
             f"but is marked {model.metadata['openness']}"
         )
+
+
+# known gaps of active models; backfill with scripts/run_<task>.py
+TASK_BACKFILL = {
+    ("alignn_ff_mptrj", "diatomics"),
+    ("alignn_ff_mptrj", "md"),
+    ("mobius_oam", "diatomics"),
+    ("mobius_oam", "md"),
+}
+
+
+def test_overlapping_training_sets_are_flagged() -> None:
+    """Models trained on a dataset with test_overlap flag those tasks."""
+    unflagged = {}
+    for model in Model:
+        flagged = {
+            task
+            for entry in model.metadata.get("test_set_informed", [])
+            for task in entry["tasks"]
+        }
+        for key in model.metadata["training_sets"]:
+            if missing := set(DATASETS[key].get("test_overlap", [])) - flagged:
+                unflagged[model.name, key] = missing
+    assert not unflagged, f"add test_set_informed entries: {unflagged}"
+
+
+def test_active_models_complete_every_task() -> None:
+    """Active models with released weights submit predictions for every task."""
+    missing = set()
+    for model in Model.active():
+        if model.metadata["license"]["checkpoint"] == "unreleased":
+            continue  # nobody else can run the remaining tasks
+        for task in ("discovery", *sorted(FORCE_TASKS)):
+            status, _reason = task_coverage(model.metadata, task)
+            preds = model.metrics.get(task) or {}
+            if task == "phonons":
+                preds = preds.get("kappa_103") or {}
+            if status not in {"not_applicable", "not_available"} and not preds.get(
+                "pred_file"
+            ):
+                missing.add((model.name, task))
+    assert missing == TASK_BACKFILL, (
+        f"submit predictions for {sorted(missing - TASK_BACKFILL)}; "
+        f"drop backfilled {sorted(TASK_BACKFILL - missing)} from TASK_BACKFILL"
+    )
 
 
 @pytest.mark.parametrize("model", Model.active())

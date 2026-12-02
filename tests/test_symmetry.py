@@ -6,8 +6,8 @@ import pytest
 from pymatgen.core import Lattice, Structure
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
+from matbench_discovery import symmetry
 from matbench_discovery.enums import Key
-from matbench_discovery.structure import symmetry
 
 
 def test_analyze_symmetry_multiple_structures(

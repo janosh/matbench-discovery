@@ -3,7 +3,7 @@ model_key: megnet
 model_version: v2022.9.20
 dates:
   benchmark_added: '2022-11-14'
-  paper_published: '2021-12-18'
+  paper_published: '2018-12-12'
 lifecycle: active
 authors:
 - name: Chi Chen
@@ -27,7 +27,6 @@ authors:
 repo: https://github.com/materialsvirtuallab/megnet
 doi: https://doi.org/10.1021/acs.chemmater.9b01294
 paper: https://arxiv.org/abs/1812.05055
-docs: https://materialsvirtuallab.github.io/megnet
 pypi: https://pypi.org/project/megnet
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
 checkpoint_url: https://figshare.com/files/22291785
@@ -62,10 +61,10 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/megnet/megnet/2026-11-19-discovery.csv.gz
-      url: https://figshare.com/files/71653837
-      size: 1337639
-      md5: c00e57f2fb7e6903a9fa6de0593cd351
+      name: models/megnet/megnet/2026-12-02-discovery.csv.gz
+      url: https://figshare.com/files/72137761
+      size: 1336027
+      md5: c071313be9baa7581db687d948e87a78
     full_test_set:
       F1: 0.512 # fraction
       DAF: 2.707 # dimensionless

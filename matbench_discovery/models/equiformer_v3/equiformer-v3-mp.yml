@@ -3,7 +3,7 @@ model_key: equiformer-v3-mp
 model_version: v2026.04.07
 dates:
   benchmark_added: '2026-04-07'
-  paper_published: '2026-04-07'
+  paper_published: '2026-04-10'
 lifecycle: active
 authors:
 - name: Yi-Lun Liao

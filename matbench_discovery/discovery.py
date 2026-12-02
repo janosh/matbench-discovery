@@ -25,13 +25,13 @@ from matbench_discovery.ase_relax import (
     resolve_cell_filter,
     resolve_optimizer,
 )
+from matbench_discovery.cost import merge_audit_metadata
 from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
-from matbench_discovery.hpc import (
+from matbench_discovery.runs import (
     check_resume_labels,
     material_id_from_atoms,
     material_id_hash,
     memory_peaks,
-    merge_audit_metadata,
     model_supports_elements,
     reset_gpu_peak_memory,
 )
@@ -486,7 +486,7 @@ def run_discovery_shard(
     Each execution appends a ``segment_start`` event holding ``runtime``
     (calculators.load_calculator_with_runtime), then records with their run time
     and memory peaks. A resume under other run labels than an earlier segment's
-    raises (hpc.check_resume_labels).
+    raises (runs.check_resume_labels).
 
     A lock file serializes concurrent writers (e.g. duplicate sbatch submissions or
     a Slurm requeue overlapping a lingering process), which would otherwise
@@ -705,7 +705,7 @@ def write_discovery_artifacts(
 ) -> DiscoveryArtifacts:
     """Apply MP2020 corrections and write canonical prediction CSV and JSONL."""
     from matbench_discovery.data import df_wbm
-    from matbench_discovery.energy import (
+    from matbench_discovery.formation_energy import (
         calc_energy_from_e_refs,
         mp_elemental_ref_energies,
     )

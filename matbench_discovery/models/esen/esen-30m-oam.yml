@@ -3,7 +3,7 @@ model_key: esen-30m-oam
 model_version: fairchem_core-1.10.0
 dates:
   benchmark_added: '2025-03-17'
-  paper_published: '2025-03-17'
+  paper_published: '2025-02-17'
 lifecycle: active
 authors:
 - name: Xiang Fu

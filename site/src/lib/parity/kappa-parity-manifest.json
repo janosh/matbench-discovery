@@ -264,6 +264,26 @@
         "sha256": "e27c744ffc0209060059442f35cca10c287591e6a9700257a96977752da8dd0a"
       }
     },
+    "hyff-mat-flash-v1.5": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-hyff-mat-flash-v1.5-96a93f2331ca0d7f.json.gz",
+        "sha256": "c7693fa9bcda777fd489de36c2a4b9a92b442a8bf0916d5ced3007679e7a0a19"
+      },
+      "parity": {
+        "asset": "kappa-parity-phonondb-v1-model-hyff-mat-flash-v1.5-8ff4d58b560de41f.json.gz",
+        "sha256": "0a121a7a73d1e162d306e2955b2e45d05d3a6b017eca676107150329c5485629"
+      }
+    },
+    "hyff-mat-pro-v1.5": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-hyff-mat-pro-v1.5-54c6717e6cd3ffd4.json.gz",
+        "sha256": "3ca9347264ea6f2c116c01a15cc874571a079c38f9841d3540238235d94cbad9"
+      },
+      "parity": {
+        "asset": "kappa-parity-phonondb-v1-model-hyff-mat-pro-v1.5-fcbad5c73e17b845.json.gz",
+        "sha256": "6965f7cc002d3ff9e68ea734ae2779326ee4f94e068d64a18c59e10ee350e186"
+      }
+    },
     "ilmlip-s-oam-mpa": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-ilmlip-s-oam-mpa-b8806443091fd8d8.json.gz",

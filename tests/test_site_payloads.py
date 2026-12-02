@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from matbench_discovery import figs, payload_numerics
+from matbench_discovery import payload_numerics, site_payloads
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -107,14 +107,14 @@ def test_artifact_manifest(
     (tmp_path / "artifact.csv").write_text("data")
     path = str(tmp_path / file_name)
     if error_cls is None:
-        assert figs.artifact_manifest(role, path) == {
+        assert site_payloads.artifact_manifest(role, path) == {
             "role": role,
             "sha256": hashlib.sha256(b"data").hexdigest(),
             "size": 4,
         }
         return
     with pytest.raises(error_cls, match=error_match):
-        figs.artifact_manifest(role, path)
+        site_payloads.artifact_manifest(role, path)
 
 
 def test_recipe_source_code_ignores_docs_and_formatting(tmp_path: Path) -> None:
@@ -126,15 +126,20 @@ def test_recipe_source_code_ignores_docs_and_formatting(tmp_path: Path) -> None:
     }
     for name, text in sources.items():
         (tmp_path / f"{name}.py").write_text(text)
-    code = {name: figs.recipe_source_code(f"{tmp_path}/{name}.py") for name in sources}
+    code = {
+        name: site_payloads.recipe_source_code(f"{tmp_path}/{name}.py")
+        for name in sources
+    }
     assert code["base"] == code["docs"] != code["code"]
 
 
 @pytest.mark.parametrize("hull_dist", [True, False])
 def test_discovery_provenance_recipe_sources(hull_dist: bool) -> None:
     """Hull-dist payloads add payload_numerics + stability_metrics sources."""
-    with patch.object(figs, "build_payload_provenance", return_value={}) as builder:
-        figs.build_discovery_payload_provenance(
+    with patch.object(
+        site_payloads, "build_payload_provenance", return_value={}
+    ) as builder:
+        site_payloads.build_discovery_payload_provenance(
             generator=__file__,
             test_subset="test",
             parameters={},
@@ -174,7 +179,7 @@ def test_write_json_gz(
     if existing_bytes is not None:
         out_dir.mkdir(parents=True)
         (out_dir / "demo.json.gz").write_bytes(existing_bytes)
-    size = figs.write_json_gz(path, JSON_GZ_PAYLOAD)
+    size = site_payloads.write_json_gz(path, JSON_GZ_PAYLOAD)
     written_bytes = (out_dir / "demo.json.gz").read_bytes()
     assert size == len(written_bytes)
     if preserve_existing:
@@ -191,7 +196,7 @@ def make_metadata(
     """Build valid test identity and audit metadata from exact source bytes."""
     benchmark_path = tmp_path / "benchmark.csv"
     benchmark_path.write_text("benchmark")
-    return figs.build_payload_provenance(
+    return site_payloads.build_payload_provenance(
         generator=__file__,
         benchmark_inputs={"benchmark": str(benchmark_path)},
         source_files={},
@@ -214,7 +219,9 @@ def make_model(
     return {
         "model_key": model_key,
         "label": model_key.upper(),
-        "input_artifacts": [figs.artifact_manifest("predictions", str(input_path))],
+        "input_artifacts": [
+            site_payloads.artifact_manifest("predictions", str(input_path))
+        ],
         "value": value,
     }
 
@@ -229,7 +236,7 @@ def write_test_payload(
     target_keys: set[str] | None = None,
 ) -> dict[str, Any]:
     """Write and read one complete test payload."""
-    figs.write_jsonl_payload(
+    site_payloads.write_jsonl_payload(
         path,
         {
             **(metadata or make_metadata(tmp_path)),
@@ -238,7 +245,7 @@ def write_test_payload(
         },
         target_keys=target_keys,
     )
-    return figs.read_jsonl_payload(path)
+    return site_payloads.read_jsonl_payload(path)
 
 
 def test_write_jsonl_is_canonical_and_byte_deterministic(tmp_path: Path) -> None:
@@ -266,7 +273,7 @@ def test_write_jsonl_is_canonical_and_byte_deterministic(tmp_path: Path) -> None
         "model-a",
         "model-b",
     ]
-    assert all(line == figs.canonical_json(json.loads(line)) for line in lines)
+    assert all(line == site_payloads.canonical_json(json.loads(line)) for line in lines)
     write_test_payload(path, tmp_path, models)
     with open(path, "rb") as file:
         assert file.read() == first_bytes
@@ -369,7 +376,7 @@ def test_writer_allows_labels_but_rejects_data_changes_with_unchanged_inputs(
 def test_payload_writers_reject_nan(tmp_path: Path) -> None:
     """Both payload writers reject non-standard NaN JSON tokens."""
     with pytest.raises(ValueError, match="Out of range float"):
-        figs.write_json_gz(f"{tmp_path}/bad.json.gz", {"y": [float("nan")]})
+        site_payloads.write_json_gz(f"{tmp_path}/bad.json.gz", {"y": [float("nan")]})
     model = make_model(tmp_path, "model-a", [float("nan")])
     with pytest.raises(ValueError, match="Out of range float"):
         write_test_payload(f"{tmp_path}/bad.jsonl", tmp_path, [model])

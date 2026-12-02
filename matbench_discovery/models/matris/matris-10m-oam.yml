@@ -3,7 +3,7 @@ model_key: matris-10m-oam
 model_version: v1
 dates:
   benchmark_added: '2025-10-29'
-  paper_published: '2025-10-29'
+  paper_published: '2026-03-02'
 lifecycle: active
 authors:
 - name: Yuanchang Zhou
@@ -55,6 +55,13 @@ train_task: S2EFSM
 test_task: IS2RE-SR
 targets: EFS_GM
 training_sets: [MPtrj, OMat24, sAlex]
+test_set_informed:
+- tasks: [discovery]
+  source: paper
+  reason: Architecture components (dimension-wise softmax, separable attention, learnable envelope) were ablated by formation-energy MAE on WBM test structures.
+  url: https://arxiv.org/abs/2603.02002
+  location: Section 4.5, Table 4
+  quote: We train the MatRIS-S on MPTrj and evaluate it on 15,000 randomly sampled structures from the WBM dataset
 size: 10M
 model_params: 10443505
 training_cost:

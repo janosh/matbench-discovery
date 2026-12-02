@@ -61,14 +61,12 @@ def main(
             f"Add a description for {undescribed} in {yaml_path} before uploading"
         )
 
-    article_is_new = False
+    # a never-published article needs manual review before its first publish
+    needs_first_publish = article_id is None
     if article_id is not None:
-        if figshare.get_article(article_id):
-            article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
-            print(f"\nFound existing article at {article_url}")
-        else:
-            print(f"\n{article_id=} not found")
-            article_id = None
+        article = figshare.require_article(article_id, dry_run=dry_run)
+        needs_first_publish = article["version"] == 0
+        print(f"\nFound existing article {figshare.ARTICLE_URL_PREFIX}/{article_id}")
 
     description = """
     Matbench Discovery evaluates machine learning interatomic potentials across
@@ -94,7 +92,6 @@ def main(
     }
 
     if article_id is None:
-        article_is_new = True
         if dry_run:
             print("\n[dry-run] Would create a new Figshare article")
         else:
@@ -106,12 +103,12 @@ def main(
     article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
 
     try:
-        # remote listing lets us skip re-uploading unchanged files
-        existing_files = (
-            [] if article_id is None else figshare.list_article_files(article_id)
+        # remote listing lets us skip re-uploading unchanged files. Figshare accepts
+        # uploads next to a same-name file, so a name can have several copies
+        copies_by_name = (
+            {} if article_id is None else figshare.get_existing_files(article_id)
         )
-        print(f"Found {len(existing_files)} existing files on Figshare")
-        files_by_name = {file["name"]: file for file in existing_files}
+        print(f"Found {len(copies_by_name)} existing file names on Figshare")
 
         # copy so entries for files not touched by this run survive
         files_in_article: dict[str, dict[str, str]] = existing_yaml.copy()
@@ -134,10 +131,11 @@ def main(
             file_data["md5"] = file_hash
             files_in_article[data_file.name] = file_data
 
-            if (
-                existing_file := files_by_name.get(file_name)
-            ) and file_hash == existing_file["computed_md5"]:
-                file_id = existing_file["id"]  # local file matches remote, skip upload
+            copies = copies_by_name.get(file_name, [])
+            if match := next(
+                (copy for copy in copies if copy["computed_md5"] == file_hash), None
+            ):
+                file_id = match["id"]  # local file matches remote, skip upload
             elif file_size > max_file_size:
                 # can't upload -> remote artifact unchanged -> keep the previous
                 # consistent (md5, url) pair (fresh md5 + old/no url would fail every
@@ -164,40 +162,38 @@ def main(
                 )
                 dest[data_file.name] = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
             file_data["url"] = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
+            # a name holds one file: drop other copies once the kept one is in place
+            if not dry_run and article_id is not None:
+                for copy in copies:
+                    if copy["id"] != file_id:
+                        figshare.delete_file(article_id, copy["id"])
+                copies_by_name[file_name] = [{"id": file_id}]
 
-        if new_files or updated_files:
-            if new_files:
-                print("\nNewly added files:")
-                for idx, (data_file, url) in enumerate(new_files.items(), start=1):
+        for heading, changed in (
+            ("Newly added", new_files),
+            ("Updated", updated_files),
+        ):
+            if changed:
+                print(f"\n{heading} files:")
+                for idx, (data_file, url) in enumerate(changed.items(), start=1):
                     print(f"{idx}. {data_file}: {url}")
-
-            if updated_files:
-                print("\nUpdated files:")
-                for idx, (data_file, url) in enumerate(updated_files.items(), start=1):
-                    print(f"{idx}. {data_file}: {url}")
-
-            # newly created articles need manual review before their first publish
-            if dry_run or article_id is None:  # no article ID only in dry runs
-                action = (
-                    "leave new article unpublished" if article_is_new else "publish"
-                )
-                print(f"\n[dry-run] Would {action} {article_url}")
-            elif article_is_new:
-                print(
-                    "\n⚠️ Article was newly created. Please review it at "
-                    f"{article_url} before publishing manually."
-                )
-            else:
-                print(
-                    f"\nFiles were added or updated. Publishing article {article_url}"
-                )
-                figshare.publish_article(article_id)
-        else:
+        if not new_files and not updated_files:
             print("\nNo files were added or updated.")
 
         if dry_run:
+            print(f"[dry-run] Would publish {article_url} if its draft changed")
             print(f"[dry-run] Would update {yaml_path}")
+        elif needs_first_publish or article_id is None:  # URLs resolve once published
+            print(
+                f"\n⚠️ Review unpublished article {article_url}, publish it manually, "
+                f"then rerun to write its file URLs to {yaml_path}."
+            )
         else:
+            # also publishes uploads a failed earlier run left in the draft
+            figshare.publish_if_changed(
+                article_id,
+                {copy["id"] for copies in copies_by_name.values() for copy in copies},
+            )
             with open(yaml_path, mode="w", encoding="utf-8") as file:
                 round_trip_yaml.dump(files_in_article, file)
 

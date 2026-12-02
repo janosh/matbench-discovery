@@ -21,7 +21,6 @@ authors:
 repo: https://github.com/materialsvirtuallab/maml
 doi: https://doi.org/10.1016/j.mattod.2021.08.012
 paper: https://arxiv.org/abs/2104.10242
-docs: https://materialsvirtuallab.github.io/maml
 pypi: https://pypi.org/project/maml
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
 checkpoint_url: https://github.com/materialsvirtuallab/maml/raw/43619d4fb/maml/apps/bowsr/model/model_files/megnet/formation_energy.hdf5
@@ -61,10 +60,10 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/bowsr/bowsr/2023-01-23-discovery.csv.gz
-      url: https://figshare.com/files/66646253
-      size: 1293275
-      md5: aa6a1ade7404b686cf0bd120ba12c623
+      name: models/bowsr/bowsr/2026-12-02-discovery.csv.gz
+      url: https://figshare.com/files/72137758
+      size: 1290813
+      md5: 3190629f11d7b71758bd57178bd40e12
     full_test_set:
       F1: 0.437 # fraction
       DAF: 1.842 # dimensionless

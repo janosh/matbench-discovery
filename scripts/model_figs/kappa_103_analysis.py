@@ -20,7 +20,7 @@ from typing import Any, Final
 import numpy as np
 import pandas as pd
 
-from matbench_discovery import ROOT, figs, payload_numerics
+from matbench_discovery import ROOT, payload_numerics, site_payloads
 from matbench_discovery.cli import cli_args, is_full_model_run
 from matbench_discovery.enums import DataFiles, Key, Model
 
@@ -166,7 +166,7 @@ def model_payload(
 
     finite_w1 = [val for val in cols["freq_w1"] if val is not None]
     return {
-        **figs.model_payload_identity(model, "kappa_predictions", input_path),
+        **site_payloads.model_payload_identity(model, "kappa_predictions", input_path),
         **cols,
         "freq_w1_mean": round(float(np.mean(finite_w1)), KAPPA_DECIMALS)
         if finite_w1
@@ -216,7 +216,7 @@ def main() -> int:
         KAPPA_TEMPERATURE,
     )
 
-    provenance = figs.build_payload_provenance(
+    provenance = site_payloads.build_payload_provenance(
         generator=__file__,
         benchmark_inputs={
             "phonondb_pbe_103_kappa_no_nac": (
@@ -254,7 +254,7 @@ def main() -> int:
         ],
         "models": models,
     }
-    figs.write_site_payload("kappa-103-analysis", payload)
+    site_payloads.write_site_payload("kappa-103-analysis", payload)
     return 0
 
 

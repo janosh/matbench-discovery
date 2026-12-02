@@ -80,17 +80,17 @@
   } as const)
   let error_unit = $derived(normalized ? `normalized` : `eV/atom`)
   let cbar_title = $derived(
-    `${selected_models.length === 1 ? selected_models[0].label : `Element-projected error`} (${error_unit})`,
+    `${selected_models.length === 1 ? selected_models[0].label : `Fraction-weighted MAE`} (${error_unit})`,
   )
 </script>
 
 <p>
-  This periodic table heatmap shows the MAE of model-predicted convex hull distance
-  projected onto each element. The errors for every structure in the test set are
-  projected onto the fraction of each element in the composition and averaged over all
-  structures. The error is the absolute difference per atom between predicted and actual
-  energy distance to the convex hull. Select up to 4 models to compare them side by side:
-  each element tile splits into one segment per model.
+  This periodic table heatmap shows the mean absolute error of model-predicted convex hull
+  distance per element: the average over all predicted test structures containing the
+  element of each structure's absolute error, weighted by the element's atomic fraction in
+  it. The error is the absolute difference per atom between predicted and actual energy
+  distance to the convex hull. Select up to 4 models to compare them side by side: each
+  element tile splits into one segment per model.
 </p>
 
 <ModelSelect

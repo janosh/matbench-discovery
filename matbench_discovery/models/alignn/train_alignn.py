@@ -27,7 +27,6 @@ from tqdm import tqdm
 
 from matbench_discovery import artifact_path, today
 from matbench_discovery.enums import DataFiles, Key, Model
-from matbench_discovery.hpc import slurm_submit
 
 module_dir = os.path.dirname(__file__)
 
@@ -46,13 +45,8 @@ config.output_dir = out_dir = os.getenv(
     "SBATCH_OUTPUT", artifact_path(f"models/alignn/{job_name}")
 )
 
-slurm_vars = slurm_submit(
-    job_name=job_name,
-    account="matgen",
-    time="4:0:0",
-    out_dir=out_dir,
-    slurm_flags="--qos regular --constraint gpu --gpus 1",
-)
+# trained with: sbatch --account matgen --time 4:0:0 --qos regular --constraint gpu
+#   --gpus 1 --wrap 'python train_alignn.py'
 
 
 # %% Load data
@@ -82,7 +76,6 @@ run_params = dict(
     model_name=model_name,
     target_col=target_col,
     df=dict(shape=str(df_in.shape), columns=", ".join(df_in)),
-    slurm_vars=slurm_vars,
     alignn_config=config.model_dump(),
 )
 

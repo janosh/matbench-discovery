@@ -13,75 +13,96 @@ DATA_FILE = DataFiles.wbm_summary
 PYPROJECT = {"keywords": ["mlip"], "urls": {"Repo": "https://example.com"}}
 
 
+LOCAL = b"wbm summary"
+LOCAL_MD5 = hashlib.md5(LOCAL).hexdigest()  # noqa: S324
+UPLOAD = ("upload", (1, DATA_FILE.rel_path))
+STALE_DRAFT = [(7, "0" * 32)]  # (id, md5) of the draft's copies; 7 is published
+
+
 @pytest.mark.parametrize(
-    ("remote_matches", "dry_run", "expect_upload"),
+    ("draft", "version", "dry_run", "expected_calls", "url_id"),
     [
-        (True, False, False),  # remote file named by rel_path is recognized as same
-        (False, False, True),
-        (False, True, False),  # dry run plans but never uploads/publishes/writes
+        # a remote copy named by rel_path with the local content is the same file
+        ([(7, LOCAL_MD5)], 1, False, [], 7),
+        # a changed file uploads before its old copy is deleted, then publishes
+        (STALE_DRAFT, 1, False, [UPLOAD, ("delete", 7), ("publish", 1)], 8),
+        (STALE_DRAFT, 1, True, [], None),  # dry run never uploads, publishes, writes
+        # a run that failed before publishing left its upload in the draft
+        ([*STALE_DRAFT, (8, LOCAL_MD5)], 1, False, [("delete", 7), ("publish", 1)], 8),
+        # a never-published article waits for manual review, URLs unwritten
+        (STALE_DRAFT, 0, False, [UPLOAD, ("delete", 7)], None),
+        # a configured article that's missing raises instead of creating a duplicate
+        (STALE_DRAFT, None, False, LookupError, None),
     ],
-    ids=["unchanged", "upload", "dry-run"],
+    ids=["unchanged", "upload", "dry-run", "recover-draft", "unpublished", "missing"],
 )
 def test_sync_matches_remote_by_rel_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    remote_matches: bool,
+    draft: list[tuple[int, str]],
+    version: int | None,
     dry_run: bool,
-    expect_upload: bool,
+    expected_calls: list[tuple[str, object]] | type[LookupError],
+    url_id: int | None,
 ) -> None:
-    """Remote files match by upload name; uploads, publishes, writes follow."""
+    """Remote copies match by upload name and md5; uploads, deletions, publishes and
+    YAML writes follow.
+    """
     local_file = tmp_path / DATA_FILE.rel_path
     local_file.parent.mkdir(parents=True)
-    local_file.write_bytes(b"wbm summary")
-    local_md5 = hashlib.md5(b"wbm summary").hexdigest()  # noqa: S324
+    local_file.write_bytes(LOCAL)
     yaml_path = tmp_path / "data-files.yml"
     registry = {DATA_FILE.name: {"description": "WBM summary"}}
     with open(yaml_path, mode="w", encoding="utf-8") as file:
         round_trip_yaml.dump(registry, file)
 
     calls: list[tuple[str, object]] = []
-    remote_file = {
-        "name": DATA_FILE.rel_path,  # uploads keep their cache-dir-relative name
-        "computed_md5": local_md5 if remote_matches else "0" * 32,
-        "id": 7,
-    }
     monkeypatch.setattr(upload_data, "DEFAULT_CACHE_DIR", str(tmp_path))
     figshare = upload_data.figshare
-    monkeypatch.setattr(figshare, "get_article", lambda _id: {"version": 1})
-    monkeypatch.setattr(figshare, "list_article_files", lambda _id: [remote_file])
+    article = None if version is None else {"version": version}
+    monkeypatch.setattr(figshare, "get_article", lambda _id: article)
 
-    def fake_upload(article_id: int, file_path: str, file_name: str = "") -> int:
-        """Record the upload name and return a new file ID."""
-        calls.append(("upload", (article_id, file_path, file_name)))
-        return 8
+    def list_files(_id: int, *, published: bool = False) -> list[dict[str, object]]:
+        """Draft copies (uploads keep their cache-dir-relative name) or published."""
+        copies = [(7, draft[0][1])] if published else draft
+        return [
+            {"name": DATA_FILE.rel_path, "id": file_id, "computed_md5": md5}
+            for file_id, md5 in copies
+            if version or not published  # nothing published yet at version 0
+        ]
 
-    monkeypatch.setattr(figshare, "upload_file", fake_upload)
-    monkeypatch.setattr(
-        figshare, "publish_article", lambda _article_id: calls.append(("publish", 1))
-    )
+    monkeypatch.setattr(figshare, "list_article_files", list_files)
+    for name, record in {
+        "create_article": lambda meta: calls.append(("create", meta)),
+        "upload_file": lambda article_id, _path, file_name: (
+            calls.append(("upload", (article_id, file_name))) or 8
+        ),
+        "delete_file": lambda _article_id, file_id: calls.append(("delete", file_id)),
+        "publish_article": lambda _article_id: calls.append(("publish", 1)),
+    }.items():
+        monkeypatch.setattr(figshare, name, record)
 
+    if expected_calls is LookupError:
+        with pytest.raises(LookupError, match="article_id=1 not found"):
+            upload_data.main(str(yaml_path), 1, PYPROJECT, files=[DATA_FILE])
+        assert calls == []
+        return
     exit_code = upload_data.main(
         str(yaml_path), 1, PYPROJECT, files=[DATA_FILE], dry_run=dry_run
     )
 
     assert exit_code == 0
-    if expect_upload:
-        assert calls == [
-            ("upload", (1, f"{tmp_path}/{DATA_FILE.rel_path}", DATA_FILE.rel_path)),
-            ("publish", 1),
-        ]
-    else:
-        assert calls == []
+    assert calls == expected_calls
     with open(yaml_path, encoding="utf-8") as file:
         written = round_trip_yaml.load(file)
-    if dry_run:
+    if url_id is None:
         assert written == registry
-        assert "[dry-run] Would upload" in capsys.readouterr().out
     else:
-        file_id = 8 if expect_upload else 7
-        assert written[DATA_FILE.name]["md5"] == local_md5
-        assert written[DATA_FILE.name]["url"].endswith(f"/{file_id}")
+        assert written[DATA_FILE.name]["md5"] == LOCAL_MD5
+        assert written[DATA_FILE.name]["url"].endswith(f"/{url_id}")
+    if dry_run:
+        assert "[dry-run] Would upload" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

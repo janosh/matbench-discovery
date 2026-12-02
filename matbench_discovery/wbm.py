@@ -8,8 +8,8 @@ from pymatgen.entries.compatibility import MaterialsProject2020Compatibility
 from pymatgen.entries.computed_entries import ComputedStructureEntry
 from tqdm import tqdm
 
-from matbench_discovery.energy import mp_elemental_ref_energies
 from matbench_discovery.enums import Key
+from matbench_discovery.formation_energy import mp_elemental_ref_energies
 
 # The published WBM formation-energy calculation used elemental energies to 4 decimals:
 # https://github.com/janosh/matbench-discovery/blob/a7f693d1/matbench_discovery/energy.py#L74-L77
@@ -67,8 +67,23 @@ def mp2020_corrected(
 
 
 def unique_wbm_prototypes(summary: pd.DataFrame, mp_prototypes: pd.Series) -> pd.Series:
-    """Select the lowest original WBM hull distance per novel relaxed prototype."""
+    """Select the lowest original WBM hull distance per novel relaxed prototype.
+
+    Raises:
+        ValueError: If summary has duplicate IDs or rows without a prototype label.
+    """
     prototype = Key.protostructure_spglib
+    # identical duplicate labels skip reindex's check and re-pair rows by position
+    if not summary.index.is_unique:
+        duplicate_ids = summary.index[summary.index.duplicated()].unique().tolist()
+        raise ValueError(f"summary index has duplicate IDs: {duplicate_ids[:10]}")
+    # duplicated() and isin() treat NaN labels as equal: all but one unlabeled row
+    # would count as duplicates of each other, and as known if MP has a NaN too
+    if (unlabeled := summary[prototype].isna()).any():
+        raise ValueError(
+            f"{unlabeled.sum():,} summary rows have no {prototype} label: "
+            f"{summary.index[unlabeled][:10].tolist()}"
+        )
     ranked = summary.sort_values([prototype, Key.each_wbm])
     duplicate = ranked.duplicated(prototype).reindex(summary.index)
     return (~(summary[prototype].isin(mp_prototypes) | duplicate)).rename(

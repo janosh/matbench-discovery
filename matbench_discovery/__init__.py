@@ -93,7 +93,7 @@ def json_ready(value: object, *, nan_to_none: bool = True) -> object:
 
 TEST_FILES = f"{ROOT}/tests/files"  # directory to store test data
 # directory for data-only figure payloads (gzipped JSON written by
-# matbench_discovery.figs, imported by Svelte pages and rendered with matterviz)
+# matbench_discovery.site_payloads, imported by Svelte pages, rendered with matterviz)
 SITE_FIG_DATA = f"{ROOT}/site/src/figs"
 # directory to write model analysis for website
 SITE_DIR = f"{ROOT}/site/src"

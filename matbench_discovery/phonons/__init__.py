@@ -1,4 +1,6 @@
-"""This package contains phonon-related functionality."""
+"""Phonon and thermal-conductivity (kappa) benchmark: kappa JSON I/O and the
+imaginary-mode check used by the kappa pipeline, metrics and eval scripts.
+"""
 
 import numpy as np
 import pandas as pd

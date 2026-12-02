@@ -6,7 +6,7 @@ import {
   MD_METRICS,
   PHONON_METRICS,
 } from '#lib/labels.ts'
-import { CMDS_CONFIG } from '#lib/combined-scores.svelte.ts'
+import { CMDS_CONFIG, CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
 import {
   assemble_row_data,
   cost_annotation,
@@ -17,6 +17,8 @@ import {
   missing_metric_reason,
   repro_cell_html,
   sort_models,
+  test_set_informed_note,
+  type TaskKey,
 } from '#lib/metrics.ts'
 import type { ModelData } from '#lib/types.ts'
 import { describe, expect, it, onTestFinished } from 'vite-plus/test'
@@ -331,23 +333,6 @@ describe(`assemble_row_data`, () => {
         `Diatomics metrics exclude H-H due to unsupported &quot;quoted&quot; reason; ` +
         `He-He, Li-Li due to exploding errors`,
     },
-    {
-      model_key: `nequix-mp-1-pft`,
-      diatomics: undefined,
-      expected_title: `Phonons test set informed this model's development (see model notes)`,
-    },
-    {
-      model_key: `dpa-4.1-max-oam-pft`,
-      diatomics: undefined,
-      expected_title: `Discovery and Phonons test sets informed this model's development (see model notes)`,
-    },
-    {
-      model_key: `race-v2.1-9m-oam-replay`,
-      diatomics: undefined,
-      expected_title:
-        `Discovery, Geometry Optimization, Phonons, Diatomics, and Molecular Dynamics test sets ` +
-        `informed this model's development (see model notes)`,
-    },
   ])(
     `renders name-marker tooltip for $model_key`,
     ({ model_key, diatomics, expected_title }) => {
@@ -394,6 +379,50 @@ it.each([
   ] as unknown as ModelData[]
   const names = sort_models(models, sort_by, order).map(({ model_name }) => model_name)
   expect(names).toStrictEqual(expected)
+})
+
+const note = (tasks: string, plural = false) =>
+  `${tasks} test set${plural ? `s` : ``} informed this model's development (click for the evidence)`
+
+// a score is flagged only when its own task's test set informed the model; CPS when any of
+// its weighted tasks did; runtimes, memory and slowdowns never. Tasks are given per evidence
+// entry, so the note must merge entries, drop repeats and list tasks in MODELING_TASKS order.
+it.each([
+  [ALL_METRICS.F1, [[`discovery`]], note(`Discovery`)],
+  [ALL_METRICS.κ_SRME, [[`discovery`]], undefined],
+  [ALL_METRICS.κ_SRME, [[`discovery`], [`phonons`]], note(`Phonons`)],
+  [ALL_METRICS.CPS, [[`phonons`]], note(`Phonons`)],
+  [
+    ALL_METRICS.CPS,
+    [[`phonons`, `geo_opt`]],
+    note(`Geometry Optimization and Phonons`, true),
+  ],
+  [
+    ALL_METRICS.CPS,
+    [[`phonons`], [`discovery`, `phonons`]],
+    note(`Discovery and Phonons`, true),
+  ],
+  [ALL_METRICS.CPS, [[`md`]], undefined],
+  [ALL_METRICS.F1, undefined, undefined],
+  [MD_METRICS.md_run_time_sec, [[`md`]], undefined],
+  [MD_METRICS.md_time_multiplier, [[`md`]], undefined],
+] as const)(`test_set_informed_note(%o, %o)`, (label, task_lists, expected) => {
+  const test_set_informed = task_lists?.map((tasks: readonly TaskKey[]) => ({ tasks }))
+  expect(test_set_informed_note({ test_set_informed }, label)).toBe(expected)
+})
+
+it(`test_set_informed_note skips CPS tasks weighted zero`, () => {
+  const { weight } = CPS_CONFIG.κ_SRME
+  onTestFinished(() => {
+    CPS_CONFIG.κ_SRME.weight = weight
+  })
+  CPS_CONFIG.κ_SRME.weight = 0
+  expect(
+    test_set_informed_note(
+      { test_set_informed: [{ tasks: [`phonons`] }] },
+      ALL_METRICS.CPS,
+    ),
+  ).toBeUndefined()
 })
 
 describe(`cost and reproducibility`, () => {

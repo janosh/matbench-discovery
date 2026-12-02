@@ -30,7 +30,9 @@ FileType = Literal["all", "analysis", "force", "phonon", "pred"]
 figshare = upload.figshare
 
 
-def listing(ids: dict[str, int], md5: str = ARTIFACT_MD5) -> dict[str, list[dict]]:
+def listing(
+    ids: dict[str, int], md5: str | None = ARTIFACT_MD5
+) -> dict[str, list[dict]]:
     """Figshare file listing of one copy per name with the given IDs and md5."""
     return {
         name: [{"id": file_id, "computed_md5": md5, "size": 8}]
@@ -60,6 +62,7 @@ LISTINGS = {  # (article_id, published) -> file listing
     # same names, other content: each is replaced, never duplicated
     "stale": {(2, False): STALE, (2, True): STALE},
     "duplicate": {(2, False): DUPLICATED, (2, True): DUPLICATED},
+    "unhashed": {(2, False): listing({PRED_REL: 5}, md5=None)},  # still hashing
 }
 
 
@@ -68,6 +71,14 @@ def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleName
     """Archive MODEL's geo_opt refs into article 2, recording Figshare calls."""
     yaml_path = f"{artifact_cache}/models/arch/model.yml"
     env = SimpleNamespace(listings={}, fetched=[], uploads=[], deletes=[], published=[])
+
+    def upload_file(article_id: int, _path: str, name: str) -> int:
+        """Record the upload while another process edits the model YAML."""
+        if not env.uploads:
+            with open(yaml_path, mode="a", encoding="utf-8") as file:
+                file.write("notes: edited during upload\n")
+        env.uploads.append((article_id, name))
+        return 20 + len(env.uploads)
 
     def resolve(_model_dir: str, rel_path: str) -> str:
         if not os.path.isfile(path := f"{artifact_cache}/{rel_path}"):
@@ -91,9 +102,7 @@ def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleName
         "get_existing_files": lambda article_id, published=False: {
             **env.listings.get((article_id, published), {})  # fresh copy
         },
-        "upload_file": lambda article_id, _path, name: (
-            env.uploads.append((article_id, name)) or 20 + len(env.uploads)
-        ),
+        "upload_file": upload_file,
         "delete_file": lambda *ids: env.deletes.append(ids),
         "publish_article": env.published.append,
         "make_request": MagicMock(side_effect=AssertionError("no network")),
@@ -121,7 +130,7 @@ def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleName
             "geo_opt", [MODEL], modeling_tasks=TASKS, file_type=file_type, **flags
         )
 
-    env.run, env.written = run, written
+    env.run, env.written, env.yaml_path = run, written, yaml_path
     return env
 
 
@@ -224,6 +233,8 @@ def test_upload_writes_file_refs_back_to_yaml(
     to_publish = uploaded or listed in {"draft", "reuploaded", "duplicate"}
     assert archive.published == ([2] if to_publish and not dry_run else [])
     assert written["symprec=1e-2"]["n_sym_ops_mae"] == 0.1  # sibling metrics survive
+    with open(archive.yaml_path, encoding="utf-8") as file:  # and concurrent edits
+        assert ("notes" in round_trip_yaml.load(file)) == bool(archive.uploads)
     for idx, rel_path in enumerate([] if dry_run else selected, start=1):
         url = (
             f"{figshare.DOWNLOAD_URL_PREFIX}/{20 + idx if uploaded else kept[rel_path]}"
@@ -245,7 +256,11 @@ def test_upload_writes_file_refs_back_to_yaml(
     ],
 )
 def test_refs_sharing_a_name_archive_one_file(
-    archive: SimpleNamespace, first_md5: str, flags: dict[str, bool], error: str | None
+    archive: SimpleNamespace,
+    capsys: pytest.CaptureFixture[str],
+    first_md5: str,
+    flags: dict[str, bool],
+    error: str | None,
 ) -> None:
     """Refs naming the same file share one archived copy, or fail on other content."""
     archive.listings = LISTINGS["duplicate"]
@@ -260,6 +275,10 @@ def test_refs_sharing_a_name_archive_one_file(
         assert archive.written() == metrics
         return
     assert archive.uploads == [(2, PRED_REL)]
+    # the second ref reuses the upload, which is reported once
+    stdout = capsys.readouterr().out
+    assert "Updated: 1" in stdout
+    assert "Skipped (already exists with same hash): 0" in stdout
     assert sorted(archive.deletes) == [(2, 5), (2, 105), (2, 205)]
     url = f"{figshare.DOWNLOAD_URL_PREFIX}/21"
     written = archive.written()
@@ -271,21 +290,23 @@ def test_refs_sharing_a_name_archive_one_file(
     ("declared_md5", "local", "archived", "dry_run", "expected"),
     [
         # a name-only ref (new content) needs its local file
-        (False, None, False, False, dict(error=FileNotFoundError)),
+        (False, None, None, False, dict(error=FileNotFoundError)),
+        # a copy Figshare hasn't hashed yet never stands in for it
+        (False, ARTIFACT, "unhashed", False, dict(url=21)),
         # a published ref already archived is recorded as is, without a fetch
-        (True, None, True, False, dict(url=5)),
+        (True, None, "published", False, dict(url=5)),
         # one not yet archived is fetched from its URL (dry runs never fetch)
-        (True, None, False, False, dict(url=21, fetch=True)),
-        (True, None, False, True, dict(dry_fetch=True)),  # but reports the fetch
+        (True, None, None, False, dict(url=21, fetch=True)),
+        (True, None, None, True, dict(dry_fetch=True)),  # but reports the fetch
         # a differing local file is never swapped in for the declared content
-        (True, b"stale", False, False, dict(error=ValueError)),
+        (True, b"stale", None, False, dict(error=ValueError)),
     ],
 )
 def test_archive_resolves_refs_by_declared_md5(
     archive: SimpleNamespace,
     declared_md5: bool,
     local: bytes | None,
-    archived: bool,
+    archived: str | None,
     dry_run: bool,
     expected: dict[str, Any],
     capsys: pytest.CaptureFixture[str],
@@ -294,7 +315,7 @@ def test_archive_resolves_refs_by_declared_md5(
     pred_ref: dict[str, Any] = {"name": PRED_REL} | (
         {"url": SUBMITTER_URL, "md5": ARTIFACT_MD5} if declared_md5 else {}
     )
-    archive.listings = LISTINGS["published" if archived else None]
+    archive.listings = LISTINGS[archived]
     with pytest.raises(error) if (error := expected.get("error")) else nullcontext():
         archive.run(
             {"pred_file": pred_ref}, {PRED_REL: local} if local else {}, dry_run=dry_run
@@ -323,6 +344,12 @@ def test_archive_resolves_refs_by_declared_md5(
             f"cap of {figshare.MAX_ARTICLE_VERSIONS} versions",
             0,
         ),
+        # a configured article that's missing (wrong token) is never recreated
+        ("get_article", lambda _id: None, "article_id=2 not found", 0),
+        # a failed re-upload keeps the copy it would replace
+        ("upload_file", MagicMock(side_effect=RuntimeError("up")), "up", 0),
+        # a never-published draft waits for manual review, without URLs written
+        ("get_article", lambda _id: {"version": 0}, None, 1),
     ],
 )
 def test_archive_writes_no_url_before_publishing(
@@ -330,16 +357,46 @@ def test_archive_writes_no_url_before_publishing(
     monkeypatch: pytest.MonkeyPatch,
     stub_name: str,
     stub: object,
-    error: str,
+    error: str | None,
     n_uploads: int,
 ) -> None:
-    """YAML URLs are written only after a successful publish."""
+    """YAML URLs are written only after a successful publish, and replaced copies
+    deleted only after their replacement uploaded.
+    """
+    archive.listings = LISTINGS["published"]
     monkeypatch.setattr(figshare, stub_name, stub)
+    monkeypatch.setattr(
+        figshare, "create_article", MagicMock(side_effect=AssertionError)
+    )
     metrics = {"pred_file": {"name": PRED_REL}}
-    with pytest.raises(RuntimeError, match=error):
-        archive.run(metrics, {PRED_REL: ARTIFACT})
+    with (
+        pytest.raises((RuntimeError, LookupError), match=error)
+        if error
+        else nullcontext()
+    ):
+        archive.run(metrics, {PRED_REL: ARTIFACT}, force_reupload=True)
     assert archive.written() == metrics
     assert len(archive.uploads) == n_uploads
+    assert archive.deletes == [(2, EXISTING_IDS[PRED_REL])] * n_uploads
+    assert archive.published == []
+
+
+def test_dry_run_neither_raises_at_cap_nor_prompts(
+    archive: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Dry runs at the version cap only warn and never ask to delete similar files."""
+    archive.listings = LISTINGS["stale"]
+    monkeypatch.setattr(
+        figshare, "get_article", lambda _id: {"version": figshare.MAX_ARTICLE_VERSIONS}
+    )
+    monkeypatch.setattr("builtins.input", MagicMock(side_effect=AssertionError))
+    archive.run({"pred_file": {"name": PRED_REL}}, {PRED_REL: ARTIFACT}, dry_run=True)
+    stdout = capsys.readouterr().out
+    assert f"cap of {figshare.MAX_ARTICLE_VERSIONS} versions" in stdout
+    assert "Skipping their deletion" in stdout
+    assert archive.uploads == archive.deletes == archive.published == []
 
 
 @pytest.mark.parametrize(

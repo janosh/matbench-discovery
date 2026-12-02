@@ -1,0 +1,235 @@
+model_name: HyFF Mat-Pro-V1.5
+model_key: hyff-mat-pro-v1.5
+model_version: '1.5.0'
+dates:
+  benchmark_added: '2026-12-01'
+  paper_published: '2026-12-01'
+lifecycle: active
+authors:
+- name: Zihan Wang
+  affiliation: Tencent Hunyuan
+  email: jackwzh@stu.pku.edu.cn
+  corresponding: true
+repo: https://github.com/Tencent-Hunyuan/Hyra-results/tree/main/AI4Science/hyff
+paper: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/AI4Science/hyff/paper/HyFF_Technical_Report.pdf
+docs: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/AI4Science/hyff/README.md
+doi:
+pr_url: https://github.com/janosh/matbench-discovery/pull/425
+checkpoint_url: https://github.com/Tencent-Hunyuan/Hyra-results/releases/download/hyff-v0.2.0/hyff-mat-pro-weights.safetensors
+license:
+  code: Apache-2.0
+  code_url: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/LICENSE
+  checkpoint: Apache-2.0
+  checkpoint_url: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/LICENSE
+environment:
+  python_version: '3.14'
+  dependencies:
+  - hyff[ase] @ git+https://github.com/Tencent-Hunyuan/Hyra-results.git@0cbd49d2a1969b242c3ad647ab42394f1849c0f4#subdirectory=AI4Science/hyff
+  - torch==2.10.0
+  - triton>=3.3
+  - safetensors>=0.4
+  - warp-lang==1.10.1
+  - nvalchemi-toolkit-ops==0.3.1
+openness: OSOD
+architecture_types:
+- gnn
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: EFSH_G
+training_sets:
+- MPtrj
+- OMat24
+- sAlex
+- MDR Phonon PBE
+fine_tune: true
+test_set_informed:
+- tasks: [discovery, geo_opt, phonons]
+  source: authors
+  reason: Benchmark results on WBM and PhononDB informed which checkpoint was released.
+  url: https://github.com/janosh/matbench-discovery/pull/425/commits/fcab5447b0a203489a457220b5bf3e282ffd1986
+  location: submitted model card, notes.disclosure
+  quote: WBM discovery and geometry results and PhononDB conductivity results informed the selection of the released checkpoint.
+model_params: 24368199
+hyperparams:
+  architecture:
+    n_layers: 6
+    graph_construction_radius: 6.0
+    max_neighbors:
+    scalar_channels: 384
+    equivariant_channels: 160
+    edge_channels: 32
+    lmax: 5
+    mmax: 2
+  evaluation:
+    max_force: 0.02
+    max_steps: 500
+    ase_optimizer: FIRE
+    cell_filter: FrechetCellFilter
+    dtype: float32
+    tf32: false
+    kappa:
+      protocol: phonondb-v1
+      displacement_distance: 0.03
+      temperatures:
+      - 300
+      ase_optimizer: FIRE
+      ase_filter: FrechetCellFilter
+      force_max: 0.0001
+      max_steps: 300
+      enforce_relax_symm: true
+      relax_symprec: 0.01
+      symprec: 1.0e-05
+      conductivity_broken_symm: false
+      save_forces: true
+notes:
+  description: >-
+    HyFF Mat-Pro-V1.5 is a 24.4M-parameter equivariant force field for inorganic
+    materials. Each atom carries 384 scalar channels and spherical-harmonic features
+    of all orders up to 5 with 160 channels. Six layers with a 6 Å cutoff pass
+    32-channel edge messages in the bond frame, keeping the azimuthal orders |m| <= 2,
+    and update every atom with a gated scalar network and a feed-forward network on a
+    spherical quadrature grid. The energy adds a learned pair term, ZBL repulsion and
+    charge-equilibration electrostatics with Ewald sums; forces and stresses are exact
+    derivatives of the energy.
+  training: >-
+    The released weights average three fine-tuned checkpoints of a shared base model
+    with fractions 0.35, 0.35 and 0.30. Training data are MPtrj, OMat24, sAlex and a
+    filtered 7,431-material subset (FC2 targets for all 7,431 and diagonal third-order force-difference targets for 5,469 of them: differences of two diagonal Φ3 slices from MDR's 0.01 Å ±-displacement DFT forces, kept at a DFT-only SNR ≥ 50) of MDR Phonon PBE.
+    Energies use the OMPA (OMat24, MPtrj, sAlex) energy reference without a fitted offset.
+    Before phonon fine-tuning, the 9,958-material MDR Phonon PBE set was filtered to
+    7,431 training materials by removing all 180 entries sharing a reduced formula with
+    κ-103 (0/103 mp-id, formula, or same-element structure matches), 489 held-out 5%
+    validation materials, 49 materials with >192 atoms in the unit cell, 13 exact WBM unique-prototype
+    matches, and 1,796 unstable or Γ-imaginary structures (kept mp-id lists under
+    AI4Science/hyff/docs/pft_splits/ in Hyra-results), so no κ-103 harmonic phonons
+    were seen in training.
+  evaluation: >-
+    All 256,963 WBM structures were relaxed in strict FP32 (TF32 disabled) with FIRE and FrechetCellFilter,
+    a force threshold of 0.02 eV/Å and at most 500 steps. Thermal conductivity used a single relaxation
+    stage, 0.03 Å displacements and 300 K; all 103 materials completed without failures or imaginary modes,
+    and both conductivity predictions and the schema-v3 harmonic phonon sidecar come from the same strict-FP32
+    phono3py run. Homonuclear diatomic curves (H–U, 92 pairs) and DynaMat v1.0 NVT molecular dynamics
+    (17 systems, 20 ps each) were evaluated with the shared runners on NVIDIA H20 GPUs, diatomics in eager
+    strict FP32 and MD with hyff's compiled fixed-cell engine in precision="fp32" (TF32 disabled). The Mat-Pro MD metrics come from the 2026-12-01 run on hyff 454f7ada, which ran each system's first 256 of 80,000 steps eagerly before switching to the compiled engine; Mat-Flash MD was rerun compiled from step 0.
+metrics:
+  discovery:
+    pred_file:
+      name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-discovery.csv.gz
+      size: 1315817
+      md5: 9264cf000e8f21fce8ec024f70e00aaf
+      url: https://figshare.com/files/72134200
+    full_test_set:
+      F1: 0.921 # fraction
+      DAF: 5.356 # dimensionless
+      Precision: 0.916 # fraction
+      Recall: 0.926 # fraction
+      Accuracy: 0.973 # fraction
+      TP: 40716 # count
+      FP: 3723 # count
+      TN: 209283 # count
+      FN: 3241 # count
+      MAE: 0.016 # eV/atom
+      RMSE: 0.064 # eV/atom
+      R2: 0.872 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.941 # fraction
+      DAF: 6.154 # dimensionless
+      Precision: 0.937 # fraction
+      Recall: 0.944 # fraction
+      Accuracy: 0.982 # fraction
+      TP: 31395 # count
+      FP: 2115 # count
+      TN: 180131 # count
+      FN: 1847 # count
+      MAE: 0.016 # eV/atom
+      RMSE: 0.064 # eV/atom
+      R2: 0.879 # dimensionless
+      missing_preds: 0 # count
+  geo_opt:
+    pred_file:
+      name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-geo-opt.jsonl.gz
+      size: 106291696
+      md5: 41741e02ba9381e84be3a08cec21a662
+      url: https://figshare.com/files/72134227
+    rmsd_auc: 0.8328 # fraction
+    symprec=1e-2:
+      n_sym_ops_mae: 1.6923 # unitless
+      symmetry_decrease: 0.0485 # fraction
+      symmetry_match: 0.8202 # fraction
+      symmetry_increase: 0.1242 # fraction
+      symmetry_lateral: 0.0071 # fraction
+      n_structures: 256963 # count
+      analysis_file:
+        name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/72134230
+        size: 6892368
+        md5: 5872c369c15bcf46888f06509b1db6f3
+    symprec=1e-5:
+      n_sym_ops_mae: 2.0983 # unitless
+      symmetry_decrease: 0.0519 # fraction
+      symmetry_match: 0.6999 # fraction
+      symmetry_increase: 0.2427 # fraction
+      symmetry_lateral: 0.0055 # fraction
+      n_structures: 256963 # count
+      analysis_file:
+        name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
+        url: https://figshare.com/files/72134233
+        size: 6911850
+        md5: 2fe73b9aef9f96b8b1f227a952a74847
+  phonons:
+    kappa_103:
+      pred_file:
+        name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-phonons-kappa-103.json.gz
+        size: 17190389
+        md5: e849fc9e083fc017cb53a476aa69dcc1
+        url: https://figshare.com/files/72134272
+      phonon_file:
+        name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-phonons-kappa-103-phonons.json.gz
+        size: 28659124
+        md5: 91e4a76056a9ab8ca69fd750faa4c461
+        url: https://figshare.com/files/72134275
+      κ_SRME: 0.08
+      κ_SRE: 0.038
+      κ_SRD: -0.0058
+      κ_failure_rate: 0.0
+      imaginary_mode_rate: 0.0
+      spectrum_w1: 0.0456
+  md:
+    pred_file:
+      name: models/hyff/hyff-mat-pro-v1.5/2026-12-01-md-metrics.csv.gz
+      url: https://figshare.com/files/72135688
+      size: 1593
+      md5: d1bc5d888ed2f640b52f3648d2b8ff1b
+    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [hyff_compiled], n_processes: 17, run_time_sec: 16901.91, load_time_sec: 13.82, max_rss_gb: 3.577, max_gpu_mem_gb: 3.367}
+    rdf_error: 3.1267 # %
+    adf_error: 1.3157 # %
+    vdos_error: 21.7358 # %
+    pressure_mae: 0.7941 # GPa
+    pressure_wasserstein: 0.8072 # GPa
+    pressure_error: 49.6546 # %
+    n_systems: 17 # count
+  diatomics:
+    pred_file:
+      name: models/hyff/hyff-mat-pro-v1.5/2026-12-01-diatomics.json.gz
+      url: https://figshare.com/files/72099454
+      size: 530418
+      md5: 4a01e09c6ae92f178e85764533d99762
+    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 1090.87, load_time_sec: 51.16, max_rss_gb: 2.254, max_gpu_mem_gb: 0.18}
+    pbe_wall_dist_mae: 0.08182
+    pbe_energy_mae: 0.6493
+    pbe_bond_length_error: 0.194
+    pbe_well_depth_error: 0.4088
+    pbe_vib_freq_error: 37.35
+    tortuosity: 1.007
+    energy_diff_flips: 2.023
+    energy_jump: 0.2747
+    force_flips: 1.977
+    force_total_variation: 255.8
+    force_jump: 45.51
+    pbe_force_mae: 0.8424
+    pbe_vib_freq_coverage:
+      n_valid: 81
+      n_eligible: 81
+      failed_elements: []
+      missing_elements: []

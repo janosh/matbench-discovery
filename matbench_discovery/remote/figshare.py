@@ -12,7 +12,7 @@ import requests
 from tqdm import tqdm
 
 from matbench_discovery import ROOT, file_digest
-from matbench_discovery.remote import fetch
+from matbench_discovery.remote import download
 
 ENV_PATH: Final[str] = f"{ROOT}/site/.env"
 BASE_URL: Final[str] = "https://api.figshare.com/v2"
@@ -92,7 +92,7 @@ def make_request(
     # Figshare intermittently 5xxs. Idempotent methods are safe to repeat, POSTs only
     # on opt-in: one creating an article/file may already have succeeded server-side
     retry = retry or method in {"GET", "PUT", "DELETE"}
-    for delay in (*fetch.HTTP_RETRY_DELAYS, None):
+    for delay in (*download.HTTP_RETRY_DELAYS, None):
         try:
             response = requests.request(
                 method, url, headers=headers, data=payload, timeout=CLI_TIMEOUT
@@ -102,7 +102,7 @@ def make_request(
         except requests.RequestException as exc:
             if isinstance(exc, requests.HTTPError) and exc.response is not None:
                 exc.add_note(f"body={exc.response.content.decode()}")
-            if delay is None or not retry or not fetch.is_transient(exc):
+            if delay is None or not retry or not download.is_transient(exc):
                 exc.add_note(f"{method} {url}")
                 raise
             time.sleep(delay)
@@ -205,15 +205,11 @@ def verify_upload(
     )
 
 
-def get_article(article_id: int | str) -> dict[str, Any] | None:
-    """Metadata (incl. ``version``, the number of published versions) of a Figshare
-    article on the account, drafts included, by ID or API URL; None if not found.
+def get_article(article_id: int) -> dict[str, Any] | None:
+    """Metadata of a Figshare article on the account, drafts included; None if not
+    found. Its ``version`` counts published versions (0 for a never-published draft).
     """
-    article_url = (
-        f"{BASE_URL}/account/articles/{article_id}"
-        if isinstance(article_id, int)
-        else article_id
-    )
+    article_url = f"{BASE_URL}/account/articles/{article_id}"
     try:
         return make_request("GET", article_url)
     except requests.HTTPError as exc:
@@ -221,6 +217,42 @@ def get_article(article_id: int | str) -> dict[str, Any] | None:
             return None
         exc.add_note(f"{article_url=}")
         raise
+
+
+def require_article(article_id: int, *, dry_run: bool = False) -> dict[str, Any]:
+    """Metadata of a configured article that can still publish.
+
+    Raises:
+        LookupError: If the article is missing, i.e. a wrong token or account
+            (creating one instead would publish a duplicate article).
+        RuntimeError: If the article is at Figshare's version cap, before any upload
+            (files added to a full article can never publish). Dry runs only warn.
+    """
+    if not (article := get_article(article_id)):
+        raise LookupError(f"Figshare {article_id=} not found on this account")
+    if (n_versions := article["version"]) >= MAX_ARTICLE_VERSIONS:
+        msg = (
+            f"Article {article_id} is at Figshare's cap of {n_versions} versions: ask "
+            "Figshare support to raise it, then figshare.MAX_ARTICLE_VERSIONS"
+        )
+        if not dry_run:
+            raise RuntimeError(msg)
+        print(f"⚠️ {msg}")
+    return article
+
+
+def publish_if_changed(article_id: int, draft_file_ids: set[int]) -> bool:
+    """Publish the article if its draft holds other file IDs than the published
+    version. IDs, not names: a re-upload keeps its name but gets a new ID. This also
+    publishes uploads or deletions a failed earlier run left in the draft.
+    """
+    published = get_existing_files(article_id, published=True)
+    published_ids = {copy["id"] for copies in published.values() for copy in copies}
+    if draft_file_ids == published_ids:
+        return False
+    print(f"\nDraft differs from the published version. Publishing {article_id=}")
+    publish_article(article_id)
+    return True
 
 
 def list_article_files(
@@ -236,7 +268,8 @@ def list_article_files(
     Returns:
         list[dict[str, Any]]: List of file information dictionaries. Each dictionary
             contains keys like 'name', 'id', 'size', 'computed_md5', etc.
-            Empty list if article doesn't exist.
+            Empty if the listed version doesn't exist (404), e.g. the published
+            version of a never-published article.
 
     Raises:
         requests.HTTPError: If the request fails for any reason other than 404.

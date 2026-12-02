@@ -62,10 +62,10 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/wrenformer/wrenformer/2026-11-19-discovery.csv.gz
-      url: https://figshare.com/files/71653852
-      size: 1618804
-      md5: 1994cfd6a26700ac9c1fb58189711dcd
+      name: models/wrenformer/wrenformer/2026-12-02-discovery.csv.gz
+      url: https://figshare.com/files/72137767
+      size: 1615510
+      md5: 0055d8f991516fe4610f43d3ca25efeb
     full_test_set:
       F1: 0.479 # fraction
       DAF: 2.137 # dimensionless

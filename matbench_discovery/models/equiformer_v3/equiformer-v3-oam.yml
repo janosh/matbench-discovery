@@ -3,7 +3,7 @@ model_key: equiformer-v3-oam
 model_version: v2026.04.07
 dates:
   benchmark_added: '2026-04-07'
-  paper_published: '2026-04-07'
+  paper_published: '2026-04-10'
 lifecycle: active
 authors:
 - name: Yi-Lun Liao
@@ -60,6 +60,13 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
+test_set_informed:
+- tasks: [discovery, geo_opt, phonons]
+  source: paper
+  reason: An L_max=6 variant was evaluated on Matbench Discovery and dropped for showing almost no improvement over the submitted L_max=4 model.
+  url: https://arxiv.org/abs/2604.09130
+  location: Section 5.3
+  quote: We also evaluate EquiformerV3 with L_max=6 pre-trained on OMat24 but find almost no improvement, and thus we omit those results.
 model_params: 30333409
 training_cost:
   entries:
