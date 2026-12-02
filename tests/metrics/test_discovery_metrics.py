@@ -89,6 +89,21 @@ def test_classify_stable(
     assert all(classification.dtype == bool for classification in classifications)
     assert tuple(map(sum, classifications)) == expected
 
+    # Series pair by index label in any order, unlabeled inputs by position
+    labeled_true = df_float.A.set_axis([f"wbm-{idx}" for idx in df_float.index])
+    labeled_pred = df_float.B.set_axis(labeled_true.index)
+    for each_true, each_pred in (
+        (labeled_true, labeled_pred.iloc[::-1]),
+        (labeled_true, df_float.B.to_numpy()),
+        (df_float.A.tolist(), labeled_pred),
+    ):
+        relabeled = classify_stable(
+            each_true, each_pred, stability_threshold=stability_threshold
+        )
+        for classification, mask in zip(classifications, relabeled, strict=True):
+            assert mask.index.equals(labeled_true.index)
+            assert mask.tolist() == classification.tolist()
+
 
 def test_classify_stable_rejects_nan_threshold() -> None:
     """A NaN stability threshold is invalid."""
@@ -150,6 +165,25 @@ def test_stable_metrics_zero_class(
     )
 
 
+@pytest.mark.parametrize(
+    ("pred_index", "match"),
+    [
+        (["b", "c", "d"], r"index labels differ: \['d'\] only in each_pred"),
+        (["a", "a", "b"], r"each_pred index .* has duplicate labels \['a'\]"),
+    ],
+    ids=["different-labels", "duplicate-labels"],
+)
+def test_stable_metrics_rejects_unalignable_series(
+    pred_index: list[str], match: str
+) -> None:
+    """Series that can't be paired by label raise instead of pairing by position."""
+    each_true = pd.Series([-0.1, 0.2, 0.3], index=["a", "b", "c"])
+    each_pred = pd.Series([-0.1, 0.2, 0.3], index=pred_index)
+    for metric_func in (stable_metrics, classify_stable):
+        with pytest.raises(ValueError, match=match):
+            metric_func(each_true, each_pred)
+
+
 def test_stable_metrics_regression_edge_cases() -> None:
     """Regression metrics handle one or no valid pairs."""
     assert np.isnan(stable_metrics([0.1], [0.2], stability_threshold=0.0)["R2"])
@@ -205,6 +239,17 @@ def test_stable_metrics_matches_sklearn() -> None:
     }
     assert {key: metrics[key] for key in expected} == pytest.approx(expected)
 
+    # Series pair by index label in any order, unlabeled inputs by position. Truths
+    # keep their order, so every sum runs in the same order: bit-identical metrics
+    true_series = pd.Series(true_values, index=[f"wbm-{idx}" for idx in range(100)])
+    pred_series = pd.Series(pred_values, index=true_series.index)
+    for each_true, each_pred in (
+        (true_series, pred_series.sample(frac=1, random_state=0)),
+        (true_series, pred_values),
+        (true_values.tolist(), pred_series),
+    ):
+        assert stable_metrics(each_true, each_pred) == metrics
+
 
 def test_discovery_metrics_match_manual_calculation_and_round_trip(
     tmp_path: Path,
@@ -248,6 +293,15 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
     assert uniq_proto_metrics["DAF"] == pytest.approx(
         uniq_proto_metrics["Precision"] / 0.5
     )
+
+    # a missing truth is in no class, so it also leaves the default DAF denominator:
+    # the 3 remaining unique prototypes are all stable (prevalence 1, not 3/4)
+    df_nan_truth = df_test.copy()
+    df_nan_truth.loc["wbm-3", Key.each_true] = np.nan
+    for df_missing_truth in (df_nan_truth, df_nan_truth.convert_dtypes()):
+        nan_truth_metrics = calc_discovery_metrics(df_missing_truth, model_preds)
+        assert nan_truth_metrics[TestSubset.uniq_protos]["DAF"] == 1
+        assert nan_truth_metrics[TestSubset.uniq_protos]["Precision"] == 1
 
     # a recompute replaces subset blocks wholesale, dropping keys no longer emitted
     test_yaml = tmp_path / "test_model.yml"

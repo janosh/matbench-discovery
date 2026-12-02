@@ -33,6 +33,48 @@ def pred_hull_dist(
     return e_form_pred.add(each_true, axis=0).sub(e_form_dft, axis=0)
 
 
+def _aligned_numeric(
+    each_true: Sequence[float | None] | pd.Series | np.ndarray,
+    each_pred: Sequence[float | None] | pd.Series | np.ndarray,
+) -> tuple[pd.Series, pd.Series]:
+    """Coerce truths and predictions to numeric Series sharing one index.
+
+    Two Series pair up by label, with predictions reordered to the truths. An
+    unlabeled input (list, array) pairs by position and takes the other's index.
+
+    Raises:
+        ValueError: If inputs differ in length, or two Series with different indexes
+            have duplicate labels or different label sets.
+    """
+    if len(each_true) != len(each_pred):
+        raise ValueError(f"{len(each_true)=} != {len(each_pred)=}")
+    true_series, pred_series = pd.Series(each_true), pd.Series(each_pred)
+    if not isinstance(each_pred, pd.Series):
+        pred_series = pred_series.set_axis(true_series.index)
+    elif not isinstance(each_true, pd.Series):
+        true_series = true_series.set_axis(pred_series.index)
+    elif not true_series.index.equals(pred_series.index):
+        for label, index in (
+            ("each_true", true_series.index),
+            ("each_pred", pred_series.index),
+        ):
+            if dupes := index[index.duplicated()].unique().tolist():
+                raise ValueError(
+                    f"{label} index differs from the other's and has duplicate "
+                    f"labels {dupes[:5]}, can't align"
+                )
+        if unmatched := pred_series.index.difference(true_series.index).tolist():
+            raise ValueError(
+                f"each_true and each_pred index labels differ: {unmatched[:5]} "
+                "only in each_pred"
+            )
+        pred_series = pred_series.reindex(true_series.index)
+    return (
+        pd.to_numeric(true_series, errors="coerce"),
+        pd.to_numeric(pred_series, errors="coerce"),
+    )
+
+
 def classify_stable(
     each_true: Sequence[float | None] | pd.Series | np.ndarray,
     each_pred: Sequence[float | None] | pd.Series | np.ndarray,
@@ -56,17 +98,15 @@ def classify_stable(
             below the known hull, so only negative values very close to 0 make sense.
 
     Returns:
-        tuple[TP, FN, FP, TN]: Indices as pd.Series for true positives,
-            false negatives, false positives and true negatives (in this order).
+        tuple[TP, FN, FP, TN]: Boolean masks as pd.Series for true positives,
+            false negatives, false positives and true negatives (in this order),
+            indexed like each_true if it is a Series, else like each_pred.
 
     Raises:
-        ValueError: If inputs differ in length or stability_threshold is NaN.
+        ValueError: If inputs differ in length or can't be aligned by label (see
+            _aligned_numeric), or stability_threshold is NaN.
     """
-    if len(each_true) != len(each_pred):
-        raise ValueError(f"{len(each_true)=} != {len(each_pred)=}")
-
-    each_true_arr = pd.to_numeric(pd.Series(each_true), errors="coerce")
-    each_pred_arr = pd.to_numeric(pd.Series(each_pred), errors="coerce")
+    each_true_arr, each_pred_arr = _aligned_numeric(each_true, each_pred)
 
     if stability_threshold is None or np.isnan(stability_threshold):
         raise ValueError("stability_threshold must be a real number")
@@ -106,6 +146,9 @@ def stable_metrics(
         stability_threshold (float): Where to place stability threshold relative to
             convex hull in eV/atom, usually 0 or 0.1 eV. Default = STABILITY_THRESHOLD.
 
+    Two Series are paired by index label, anything else by position (see
+    classify_stable).
+
     Note: Should give equivalent classification metrics to
         sklearn.metrics.classification_report(
             each_true > stability_threshold,
@@ -118,9 +161,13 @@ def stable_metrics(
         dict[str, float]: dictionary of classification metrics with keys DAF, Precision,
             Recall, Accuracy, F1, TP, FP, TN, FN, MAE, RMSE, R2.
     """
+    # align once by label: classification and regression must pair the same rows
+    each_true_arr, each_pred_arr = _aligned_numeric(each_true, each_pred)
     n_true_pos, n_false_neg, n_false_pos, n_true_neg = map(
         sum,
-        classify_stable(each_true, each_pred, stability_threshold=stability_threshold),
+        classify_stable(
+            each_true_arr, each_pred_arr, stability_threshold=stability_threshold
+        ),
     )
 
     n_total_pos = n_true_pos + n_false_neg
@@ -133,8 +180,6 @@ def stable_metrics(
     recall = _safe_div(n_true_pos, n_total_pos)
 
     # Drop NaNs to calculate regression metrics
-    each_true_arr = pd.to_numeric(pd.Series(each_true), errors="coerce")
-    each_pred_arr = pd.to_numeric(pd.Series(each_pred), errors="coerce")
     is_nan = each_true_arr.isna() | each_pred_arr.isna()
     each_true = each_true_arr[~is_nan].to_numpy()
     each_pred = each_pred_arr[~is_nan].to_numpy()
@@ -240,8 +285,10 @@ def calc_discovery_metrics(
     }
 
     if uniq_proto_prevalence is None:
+        # dropna: missing truths are in no class (see classify_stable), whatever the
+        # dtype (NaN <= 0 is False and would count as unstable, pd.NA is skipped)
         uniq_proto_prevalence = (
-            each_true.loc[uniq_proto_idx] <= STABILITY_THRESHOLD
+            each_true.loc[uniq_proto_idx].dropna() <= STABILITY_THRESHOLD
         ).mean()
     daf_denominator = (
         uniq_proto_prevalence if uniq_proto_prevalence > 0 else float("nan")
