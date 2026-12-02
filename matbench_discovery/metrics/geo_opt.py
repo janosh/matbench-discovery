@@ -83,6 +83,19 @@ def write_metrics_to_yaml(
     analysis_file_path = artifact_name(analysis_file_path)
 
     row = df_geo_opt.iloc[0]
+    metric_units: dict[str, str] = {
+        Key.n_sym_ops_mae: "unitless",
+        Key.symmetry_decrease: "fraction",
+        Key.symmetry_match: "fraction",
+        Key.symmetry_increase: "fraction",
+        Key.symmetry_lateral: "fraction",
+        Key.n_structures: "count",
+    }
+    # NaN (no valid symmetry rows) or pd.NA must not reach a published YAML
+    if missing := [
+        str(key) for key in (Key.rmsd_auc, *metric_units) if pd.isna(row[key])
+    ]:
+        raise ValueError(f"{model.name} geo_opt metrics {missing} are missing")
     # RMSD is symprec-invariant, so its score lives at task level, not per symprec
     score_key = str(Key.rmsd_auc)
     task_scores = {score_key: round(float(row[score_key]), 4)}
@@ -92,14 +105,6 @@ def write_metrics_to_yaml(
         commented_map_with_units(task_scores, {score_key: "fraction"}),
     )
 
-    metric_units: dict[str, str] = {
-        Key.n_sym_ops_mae: "unitless",
-        Key.symmetry_decrease: "fraction",
-        Key.symmetry_match: "fraction",
-        Key.symmetry_increase: "fraction",
-        Key.symmetry_lateral: "fraction",
-        Key.n_structures: "count",
-    }
     metrics_for_symprec = commented_map_with_units(
         {
             str(key): int(row[key]) if unit == "count" else round(float(row[key]), 4)
@@ -150,12 +155,16 @@ def calc_geo_opt_metrics(
               only ones the symmetry metrics are calculated on
     """
     df_model_analysis = df_model_analysis.reindex(ref_ids)
-    spg_diff = df_model_analysis[Key.spg_num_diff]
-    n_sym_ops_diff = df_model_analysis[Key.n_sym_ops_diff]
+    # float64 views: nullable/pyarrow ints propagate pd.NA through comparisons and
+    # give a pd.NA mean (which float() rejects) when no row has valid symmetry
+    spg_diff = df_model_analysis[Key.spg_num_diff].astype(float)
+    n_sym_ops_diff = df_model_analysis[Key.n_sym_ops_diff].astype(float)
 
     # symmetry metrics use only structures with valid symmetry results: detection can
     # fail in the symmetry finder itself, leaving model vs algo blame unassignable
-    valid_sym_mask = spg_diff.notna()
+    # both diffs must be present, else a row lands in no bucket and the 4 fractions
+    # sum to less than 1
+    valid_sym_mask = spg_diff.notna() & n_sym_ops_diff.notna()
     n_valid_sym = valid_sym_mask.sum()
     changed_mask = (spg_diff != 0) & valid_sym_mask
     sym_buckets = {

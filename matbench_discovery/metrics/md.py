@@ -768,8 +768,11 @@ def calc_md_metrics(df_md: pd.DataFrame) -> dict[str, object]:
             f"expected a subset of {PER_SYSTEM_METRIC_COLS}"
         )
     metrics: dict[str, object] = aggregate_md_cost(df_md)
+    # float64 view: the mean of an all-missing nullable/pyarrow column is pd.NA,
+    # which float() rejects, where float64 gives the NaN the drop rules below expect
+    df_scores = df_md[metric_cols].astype(float)
     metrics |= {
-        col: float(df_md[col].mean())
+        col: float(df_scores[col].mean())
         * (1000 if col in {"energy_rmse", "force_rmse"} else 1)
         for col in metric_cols
     }
@@ -777,15 +780,15 @@ def calc_md_metrics(df_md: pd.DataFrame) -> dict[str, object]:
     # NaN-skipping subset mean (mixed runs with/without a private ref) would silently
     # misrepresent the model while n_systems suggests full coverage.
     for col in ("energy_rmse", "force_rmse"):
-        if col in metrics and df_md[col].isna().any():
+        if col in metrics and df_scores[col].isna().any():
             del metrics[col]
     # pressure NaNs differ: stress-less reference systems are NaN for every model
     # alike, so NaN-skipping means stay comparable. An all-NaN column (model without
     # stress support) has no mean to publish, and pressure columns with different NaN
     # rows mean inconsistent per-system coverage.
     pressure_cols = [col for col in metric_cols if col.startswith("pressure_")]
-    pressure_nan_masks = {tuple(df_md[col].isna()) for col in pressure_cols}
-    if len(pressure_nan_masks) > 1 or df_md[pressure_cols].isna().all().any():
+    pressure_nan_masks = {tuple(df_scores[col].isna()) for col in pressure_cols}
+    if len(pressure_nan_masks) > 1 or df_scores[pressure_cols].isna().all().any():
         for col in pressure_cols:
             del metrics[col]
     metrics["n_systems"] = len(df_md)

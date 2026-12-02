@@ -370,8 +370,11 @@ def test_calc_kappa_srme_dataframes_missing_init_spg_uses_reference(
     assert [value == 2 for value in srme_values] == expected_failures
 
 
+@pytest.mark.parametrize(
+    "imag_modes_dtype", ["object", "float64", "boolean", "bool[pyarrow]"]
+)
 def test_evaluate_kappa_predictions_returns_all_aggregate_metrics(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, imag_modes_dtype: str
 ) -> None:
     """Aggregate scoring includes signed bias, failures, imaginary modes, and W1."""
     from matbench_discovery import phonons
@@ -401,7 +404,11 @@ def test_evaluate_kappa_predictions_returns_all_aggregate_metrics(
                 failed_tensor,
             ],
             Key.mode_weights: [np.ones(1)] * 3,
-            Key.has_imag_ph_modes: [False, np.nan, True],
+            # the missing flag counts as False in the rate's denominator for every
+            # dtype (pd.NA in nullable/pyarrow booleans, NaN/None otherwise)
+            Key.has_imag_ph_modes: pd.array(
+                [False, None, True], dtype=imag_modes_dtype
+            ),
             Key.final_spg_num: [1, 1, 1],
             Key.init_spg_num: [1, 1, 1],
             Key.ph_freqs: [
