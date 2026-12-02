@@ -241,7 +241,7 @@ def test_write_geo_opt_metrics_to_yaml(
 
 
 @pytest.mark.parametrize("missing", [float("nan"), pd.NA])
-@pytest.mark.parametrize("key", [Key.rmsd_auc, Key.n_sym_ops_mae, Key.n_structures])
+@pytest.mark.parametrize("key", [Key.rmsd_auc, *_BLOCK])
 def test_write_geo_opt_metrics_rejects_missing_values(
     key: Key, missing: object, artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
