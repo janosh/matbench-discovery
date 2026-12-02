@@ -128,7 +128,7 @@ metrics:
         md5: 296690b28b4d8b29654602de716e3e31
       force_file:
         name: models/mace_soyo/mace-soyo-oam/phonon-oam/2026-10-22-phonons-kappa-103-forces.h5
-        url: https://figshare.com/files/72031165
+        url: https://figshare.com/files/71263225
         size: 48287373
         md5: 252f2489fb88d21a4afa3637aa2890eb
       phonon_file:
@@ -138,7 +138,7 @@ metrics:
         md5: fcaa1f00b1cd21e8d87d4601243b7bc1
       run_info_file:
         name: models/mace_soyo/mace-soyo-oam/phonon-oam/2026-10-22-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72031168
+        url: https://figshare.com/files/72134287
         size: 5520
         md5: 459446a497f8cc0e022a0d970e5ce81b
       cost: {source: runner, hardware: NVIDIA GeForce RTX 4090, n_shards: 1, run_time_sec: 2166.57, max_rss_gb: 4.607, max_gpu_mem_gb: 2.236}

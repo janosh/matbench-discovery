@@ -206,7 +206,7 @@ metrics:
         md5: a3af0db023411fb7b7fc27ac30b23c15
       force_file:
         name: models/mena/mena-lam-6/2026-11-20-phonons-kappa-103-forces.h5
-        url: https://figshare.com/files/72031174
+        url: https://figshare.com/files/72134290
         size: 48970996
         md5: 20f7fe59388def2fe36c2311763cc07c
       phonon_file:
@@ -216,7 +216,7 @@ metrics:
         md5: 4f1e802c4eb3d0302fec5aaf101c26c5
       run_info_file:
         name: models/mena/mena-lam-6/2026-11-20-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72031177
+        url: https://figshare.com/files/72134293
         size: 495
         md5: d94a0ac179a31dc6ccd85162790c8bda
       cost: {source: author_reported, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1523.0, load_time_sec: 2.1}

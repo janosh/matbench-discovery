@@ -111,12 +111,12 @@ metrics:
     status: complete
     pred_file:
       name: models/gxtnet/gxtnet-s-oam/2026-11-27-discovery.csv.gz
-      url: https://figshare.com/files/72099631
+      url: https://figshare.com/files/72134191
       size: 1317709
       md5: 7021695193114069017790762d770419
     run_info_file:
       name: models/gxtnet/gxtnet-s-oam/2026-11-27-discovery-run-info.json
-      url: https://figshare.com/files/72099634
+      url: https://figshare.com/files/72134194
       size: 1084
       md5: fe2d5e9c12ec70f70ff1f2b037e03723
     cost: {source: runner, hardware: NVIDIA L40S, device: cuda, dtype: float32, acceleration: [], n_shards: 32, n_processes: 32, run_time_sec: 316868.74, load_time_sec: 375.07, max_rss_gb: 2.611, max_gpu_mem_gb: 0.524}
@@ -152,7 +152,7 @@ metrics:
     status: complete
     pred_file:
       name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt.jsonl.gz
-      url: https://figshare.com/files/72099637
+      url: https://figshare.com/files/72134209
       size: 117635838
       md5: cff8a9ef0d8d65247abf935632e32641
     rmsd_auc: 0.7421 # fraction
@@ -165,7 +165,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72099640
+        url: https://figshare.com/files/72134212
         size: 6046677
         md5: 4b9c88858420b7ab6133ef535c34a731
     symprec=1e-2:
@@ -177,7 +177,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72099643
+        url: https://figshare.com/files/72134215
         size: 6788815
         md5: 65e110ef2f59774b6ecc7b7b9175eb64
   phonons:
@@ -191,22 +191,22 @@ metrics:
       spectrum_w1: 0.1404
       pred_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/72099649
+        url: https://figshare.com/files/72134254
         size: 15611446
         md5: a114e594ca83778f72f5db1cd6f56d17
       force_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103-forces.h5
-        url: https://figshare.com/files/72099655
+        url: https://figshare.com/files/72134257
         size: 85000879
         md5: 678d64ad98b9a6dc07f1c5b70a18ef72
       phonon_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72099658
+        url: https://figshare.com/files/72134260
         size: 28710628
         md5: 84900f988f01cbc4980d13322cc8370c
       run_info_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72099664
+        url: https://figshare.com/files/72134263
         size: 5303
         md5: 7a271c9644b024b78a565d15bfe7dfac
       cost: {source: runner, hardware: NVIDIA L40S, device: cuda, dtype: float64, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 37053.86, load_time_sec: 41.13, max_rss_gb: 2.408, max_gpu_mem_gb: 10.719}

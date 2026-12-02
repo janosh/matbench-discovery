@@ -169,7 +169,7 @@ metrics:
   geo_opt:
     pred_file:
       name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-22-geo-opt.jsonl.gz
-      url: https://figshare.com/files/72031198
+      url: https://figshare.com/files/72134245
       size: 95043876
       md5: 35f72f8f73c417e88cfdddc4686999e3
     rmsd_auc: 0.7908 # fraction
@@ -182,7 +182,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-22-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72031210
+        url: https://figshare.com/files/72134248
         size: 6838442
         md5: eea5e08d6847d42f89df7560562caecd
     symprec=1e-5:
@@ -194,7 +194,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-22-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72031213
+        url: https://figshare.com/files/72134251
         size: 6824550
         md5: e20781bd7f93bde20bb840cba91241c4
   diatomics:
@@ -247,22 +247,22 @@ metrics:
       spectrum_w1: 0.0888
       pred_file:
         name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-26-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/72031216
+        url: https://figshare.com/files/72134314
         size: 15375017
         md5: 87fe3b3e466743d51a840332a4938ae7
       force_file:
         name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-26-phonons-kappa-103-forces.h5
-        url: https://figshare.com/files/72031219
+        url: https://figshare.com/files/72134317
         size: 48252220
         md5: aa22ff25915ed7f0ebfba001b88cb4ea
       phonon_file:
         name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-26-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72031222
+        url: https://figshare.com/files/72134320
         size: 28710468
         md5: 5bcebad35c34d42fd67d9115f631af48
       run_info_file:
         name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-26-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72031225
+        url: https://figshare.com/files/72134323
         size: 5801
         md5: 4489ea0f8a5ce43447b7225dedff1979
       cost: {source: runner, hardware: NVIDIA A100-SXM4-80GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_shards: 8, n_processes: 34, run_time_sec: 43068.25, load_time_sec: 1167.3, max_rss_gb: 11.645}

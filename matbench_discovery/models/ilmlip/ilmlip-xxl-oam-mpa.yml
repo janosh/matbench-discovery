@@ -232,7 +232,7 @@ metrics:
         md5: 34360be1ab3036761848ad611eaecd2d
       force_file:
         name: models/ilmlip/ilmlip-xxl-oam-mpa/2026-11-27-phonons-kappa-103-forces.h5
-        url: https://figshare.com/files/72031147
+        url: https://figshare.com/files/72134278
         size: 48971613
         md5: 08ae6c9fcc8daee5e21b8fe284cde632
       phonon_file:
@@ -242,7 +242,7 @@ metrics:
         md5: 6ef235717403e08bda1695ca5dbcfaaf
       run_info_file:
         name: models/ilmlip/ilmlip-xxl-oam-mpa/2026-11-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72031150
+        url: https://figshare.com/files/72134281
         size: 5316
         md5: b244afe4a0d3bb29320e53885dc5bc57
       cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 32, n_processes: 34, run_time_sec: 85633.14, load_time_sec: 313.1, max_rss_gb: 1.635}
