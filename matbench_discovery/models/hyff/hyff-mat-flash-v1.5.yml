@@ -96,14 +96,13 @@ notes:
   training: >-
     Pretraining on OMat24 was followed by two stages on MPtrj and sAlex and a final
     4,000-update fine-tune on MPtrj, sAlex and a filtered 7,431-material subset
-    (7,431 FC2 and 5,469 FC3 anharmonic force-difference targets derived from the
-    same dataset's ±-displacement DFT forces) of MDR Phonon PBE. The released
+    (FC2 targets for all 7,431 and diagonal third-order force-difference targets for 5,469 of them: differences of two diagonal Φ3 slices from MDR's 0.01 Å ±-displacement DFT forces, kept at a DFT-only SNR ≥ 50) of MDR Phonon PBE. The released
     weights are the exponential moving average of the final stage. Energies use the
     OMPA (OMat24, MPtrj, sAlex) energy reference without a fitted offset.
     Before phonon fine-tuning, the 9,958-material MDR Phonon PBE set was filtered to
     7,431 training materials by removing all 180 entries sharing a reduced formula with
     κ-103 (0/103 mp-id, formula, or same-element structure matches), 489 held-out 5%
-    validation materials, 49 supercells with >192 atoms, 13 exact WBM unique-prototype
+    validation materials, 49 materials with >192 atoms in the unit cell, 13 exact WBM unique-prototype
     matches, and 1,796 unstable or Γ-imaginary structures (kept mp-id lists under
     AI4Science/hyff/docs/pft_splits/ in Hyra-results), so no κ-103 harmonic phonons
     were seen in training.
@@ -202,10 +201,10 @@ metrics:
   md:
     pred_file:
       name: models/hyff/hyff-mat-flash-v1.5/2026-12-02-md-metrics.csv.gz
-      url: https://figshare.com/files/72134326
-      size: 1575
-      md5: bf1f3c9ca5d77bf68f6a0f27b569a79a
-    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_processes: 17, run_time_sec: 2395.59, load_time_sec: 78.0, max_rss_gb: 2.935, max_gpu_mem_gb: 0.329}
+      url: https://figshare.com/files/72135694
+      size: 1552
+      md5: ccb3ee1d47bf8eadbb5058ac897bfda9
+    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [hyff_compiled], n_processes: 17, run_time_sec: 2395.59, load_time_sec: 78.0, max_rss_gb: 2.935, max_gpu_mem_gb: 0.329}
     rdf_error: 4.3606 # %
     adf_error: 1.5615 # %
     vdos_error: 24.3323 # %

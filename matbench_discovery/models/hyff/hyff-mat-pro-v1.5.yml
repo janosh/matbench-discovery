@@ -94,13 +94,12 @@ notes:
   training: >-
     The released weights average three fine-tuned checkpoints of a shared base model
     with fractions 0.35, 0.35 and 0.30. Training data are MPtrj, OMat24, sAlex and a
-    filtered 7,431-material subset (7,431 FC2 and 5,469 FC3 anharmonic force-difference
-    targets derived from the same dataset's ±-displacement DFT forces) of MDR Phonon PBE.
+    filtered 7,431-material subset (FC2 targets for all 7,431 and diagonal third-order force-difference targets for 5,469 of them: differences of two diagonal Φ3 slices from MDR's 0.01 Å ±-displacement DFT forces, kept at a DFT-only SNR ≥ 50) of MDR Phonon PBE.
     Energies use the OMPA (OMat24, MPtrj, sAlex) energy reference without a fitted offset.
     Before phonon fine-tuning, the 9,958-material MDR Phonon PBE set was filtered to
     7,431 training materials by removing all 180 entries sharing a reduced formula with
     κ-103 (0/103 mp-id, formula, or same-element structure matches), 489 held-out 5%
-    validation materials, 49 supercells with >192 atoms, 13 exact WBM unique-prototype
+    validation materials, 49 materials with >192 atoms in the unit cell, 13 exact WBM unique-prototype
     matches, and 1,796 unstable or Γ-imaginary structures (kept mp-id lists under
     AI4Science/hyff/docs/pft_splits/ in Hyra-results), so no κ-103 harmonic phonons
     were seen in training.
@@ -111,8 +110,7 @@ notes:
     and both conductivity predictions and the schema-v3 harmonic phonon sidecar come from the same strict-FP32
     phono3py run. Homonuclear diatomic curves (H–U, 92 pairs) and DynaMat v1.0 NVT molecular dynamics
     (17 systems, 20 ps each) were evaluated with the shared runners on NVIDIA H20 GPUs, diatomics in eager
-    strict FP32 and MD with hyff's compiled fixed-cell engine in precision="fp32" (exact IEEE FP32
-    projections, TF32 disabled).
+    strict FP32 and MD with hyff's compiled fixed-cell engine in precision="fp32" (TF32 disabled). The Mat-Pro MD metrics come from the 2026-12-01 run on hyff 454f7ada, which ran each system's first 256 of 80,000 steps eagerly before switching to the compiled engine; Mat-Flash MD was rerun compiled from step 0.
 metrics:
   discovery:
     pred_file:
@@ -200,10 +198,10 @@ metrics:
   md:
     pred_file:
       name: models/hyff/hyff-mat-pro-v1.5/2026-12-01-md-metrics.csv.gz
-      url: https://figshare.com/files/72110764
-      size: 1615
-      md5: dbfb78b007a9db53b27067b2afe5904e
-    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_processes: 17, run_time_sec: 16901.91, load_time_sec: 13.82, max_rss_gb: 3.577, max_gpu_mem_gb: 3.367}
+      url: https://figshare.com/files/72135688
+      size: 1593
+      md5: d1bc5d888ed2f640b52f3648d2b8ff1b
+    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [hyff_compiled], n_processes: 17, run_time_sec: 16901.91, load_time_sec: 13.82, max_rss_gb: 3.577, max_gpu_mem_gb: 3.367}
     rdf_error: 3.1267 # %
     adf_error: 1.3157 # %
     vdos_error: 21.7358 # %
