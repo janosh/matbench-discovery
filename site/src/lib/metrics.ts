@@ -25,6 +25,7 @@ import type {
   ModelMetadata,
   Reproducibility,
   TargetType,
+  TestSetEvidence,
 } from '#lib/schema/model.d.ts'
 import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
@@ -131,19 +132,19 @@ const informed_note = (tasks: TaskKey[]): string => {
   const names = new Intl.ListFormat(`en`).format(
     tasks.map((task) => MODELING_TASKS[task].label),
   )
-  return `${names} test set${tasks.length > 1 ? `s` : ``} informed this model's development (see model notes)`
+  return `${names} test set${tasks.length > 1 ? `s` : ``} informed this model's development (see evidence on the model page)`
 }
 
 // Why a model's score in this column is not a blind test: its task's test set (results or
 // materials) informed training, tuning or checkpoint selection. CPS is flagged when any of
 // its weighted tasks is; runtimes and memory are not scores and are never flagged.
 export function test_set_informed_note(
-  model: Pick<ModelData, `test_set_informed`>,
+  model: { test_set_informed?: readonly Pick<TestSetEvidence, `tasks`>[] },
   label: Label,
 ): string | undefined {
-  const informed = model.test_set_informed ?? []
+  const informed = new Set(model.test_set_informed?.flatMap(({ tasks }) => tasks))
   if (
-    informed.length === 0 ||
+    informed.size === 0 ||
     label.key.endsWith(`time_multiplier`) ||
     label.path?.endsWith(`.cost`)
   ) {
@@ -156,7 +157,7 @@ export function test_set_informed_note(
           .map(metric_task)
       : [metric_task(label)],
   )
-  const tasks = informed.filter((task) => scored.has(task))
+  const tasks = [...informed].filter((task) => scored.has(task))
   return tasks.length > 0 ? informed_note(tasks) : undefined
 }
 

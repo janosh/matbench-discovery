@@ -43,9 +43,12 @@ training_sets:
 - MDR Phonon PBE
 fine_tune: true
 test_set_informed:
-- discovery
-- geo_opt
-- phonons
+- tasks: [discovery, geo_opt, phonons]
+  source: authors
+  reason: WBM discovery and geometry results and PhononDB conductivity results informed the selection of the released checkpoint.
+  url: https://github.com/janosh/matbench-discovery/pull/425
+  location: PR description
+  quote: WBM discovery/geometry results and PhononDB conductivity results informed checkpoint selection for the released weights
 model_params: 2972534
 hyperparams:
   architecture:
@@ -96,13 +99,7 @@ notes:
     (7,431 FC2 / 5,469 FC3) of MDR Phonon PBE. The released weights are the exponential
     moving average of the final stage. Energies use the OMPA (OMat24, MPtrj, sAlex)
     energy reference without a fitted offset.
-  disclosure: >-
-    WBM discovery and geometry results and PhononDB conductivity results informed the
-    selection of the released checkpoint. Before phonon fine-tuning, the 9,958-material
-    MDR Phonon PBE set was filtered to 7,431 materials by removing all 180 entries
-    sharing a reduced formula with κ-103 (0/103 mp-id, formula, or same-element
-    structure matches), 13 exact WBM unique-prototype matches, and 1,796 imaginary-mode
-    structures; no κ-103 harmonic phonons were seen in training.
+    Before phonon fine-tuning, the 9,958-material MDR Phonon PBE set was filtered to 7,431 materials by removing all 180 entries sharing a reduced formula with κ-103 (0/103 mp-id, formula, or same-element structure matches), 13 exact WBM unique-prototype matches, and 1,796 imaginary-mode structures, so no κ-103 harmonic phonons were seen in training.
   evaluation: >-
     All 256,963 WBM structures were relaxed in strict FP32 (TF32 disabled) with FIRE and FrechetCellFilter,
     a force threshold of 0.02 eV/Å and at most 500 steps. Thermal conductivity used 0.03 Å displacements

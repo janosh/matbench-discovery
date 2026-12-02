@@ -296,6 +296,8 @@ OMat24:
   date_created: 2024-10-16
   license: CC-BY-4.0
   description: Open Materials 2024 dataset from Meta's FAIRchem containing over 100M structures derived from applying perturbations to Alexandria structures. Aimed at training foundation models for materials science.
+  notes:
+    WBM overlap: Per the [dataset card](https://huggingface.co/datasets/fairchem/OMAT24#omat24-dataset), the train and validation splits contain no structure whose protostructure label matches an initial or relaxed WBM structure, and none generated from an Alexandria structure with such a label, so training on them is compliant with the discovery and geometry optimization tasks.
   method: DFT
   params:
     code: VASP
@@ -766,11 +768,13 @@ MDR-MP PBE ω_q:
   description: |
     Subset of the MDR Phonon PBE dataset to be used for phonon fine-tuning, as
     introduced in "PFT: Phonon Fine-tuning for Machine Learning Interatomic
-    Potentials". This dataset was constructed by randomly sampling 8,510
-    structures with overlapping mp-id's with MPtrj and preprocessing into
-    .aselmbd files with the Hessian stored in atoms.info["hessian"].
+    Potentials". The 91 MDR materials missing from MPtrj plus randomly selected
+    others form a 1,000-material test set; the rest is split 95/5 into the 8,510
+    training and 448 validation materials, preprocessed into .aselmbd files with
+    the Hessian stored in atoms.info["hessian"].
   notes:
     Size: Counts 8,510 training materials, each represented by one reference cell and Hessian. The [release](https://figshare.com/articles/dataset/Preprocessed_data_for_Phonon_Fine-tuning_PFT_/31049869) splits by mp-ID; validation and the 1,000-material test set are separate.
+    κ-103 overlap: The training split contains 70 of the 103 κ-103 materials, validation 2 and test 6 ([split file](https://github.com/atomicarchitects/nequix/blob/7c2854de8e754b1a60274c7d9d2e014989ed632e/data/pbe_mdr_split.json)), so fine-tuning on it informs the phonons task unless those materials are removed.
 
 ELEMENTA:
   name: ELEMENTA
@@ -1145,6 +1149,7 @@ MAD-1.5:
     Extends MAD to 102 elements with isolated atoms, dimers, trimers, and additional crystals and binary configurations. Recomputes targets consistently with r2SCAN and removes outliers using uncertainty estimates.
   notes:
     Size: Counts the 216,803 cleaned r2SCAN configurations in [Table 1](https://arxiv.org/html/2603.02089v1). The 8,244 rejected configurations and PBE relabeling of a subset are distributed separately and are not added to this count.
+    Dimers: The dimers subset has 31,325 configurations of element pairs at 10 distances from 0.125 to 1.0 times the summed van der Waals radii ([arXiv:2603.02089](https://arxiv.org/abs/2603.02089)), so models trained on MAD-1.5 or later have seen short-range dimer energies like those of the diatomics task, at r2SCAN rather than PBE.
 
 MAD-1.6:
   name: Massive Atomic Diversity 1.6

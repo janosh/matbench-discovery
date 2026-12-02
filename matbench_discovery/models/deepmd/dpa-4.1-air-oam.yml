@@ -58,7 +58,13 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 model_params: 5147909
-test_set_informed: [discovery]
+test_set_informed:
+- tasks: [discovery]
+  source: paper
+  reason: The DPA4 architecture and training-schedule defaults were chosen with cumulative and mechanism ablations evaluated on a fixed subsample of the WBM test set.
+  url: https://arxiv.org/abs/2606.02419
+  location: Section 2.7 and Supplementary Note S-3
+  quote: every configuration is retrained under an identical protocol and evaluated on a subsample of the WBM test set
 training_cost:
   reason: Includes pre-training and fine-tuning.
   entries:
@@ -107,9 +113,6 @@ notes:
   diatomics: >-
     Some homonuclear pairs, especially Ne, exhibit large errors and numerical
     sensitivity at short separations. No elements were excluded from the metrics.
-  disclosure: >-
-    The DPA4 paper ([arXiv:2606.02419](https://arxiv.org/abs/2606.02419), Methods 4.1 and Supp. S-3) chose architecture and training-schedule defaults with ablations evaluated on a fixed subsample of the WBM test set, so WBM informed model development.
-
 metrics:
   discovery:
     pred_file:

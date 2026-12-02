@@ -19,6 +19,7 @@ import {
   sort_models,
   test_set_informed_note,
 } from '#lib/metrics.ts'
+import type { TestSetEvidence } from '#lib/schema/model.d.ts'
 import type { ModelData } from '#lib/types.ts'
 import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { REPRO_CASES } from '../index.ts'
@@ -380,6 +381,12 @@ it.each([
   expect(names).toStrictEqual(expected)
 })
 
+// one evidence entry per task, so the note must flatten tasks across entries
+const evidence = (
+  tasks?: readonly TestSetEvidence[`tasks`][number][],
+): Pick<TestSetEvidence, `tasks`>[] | undefined =>
+  tasks?.map((task) => ({ tasks: [task] }))
+
 // a score is flagged only when its own task's test set informed the model; CPS when any of
 // its weighted tasks did; runtimes, memory and slowdowns never
 it.each([
@@ -397,10 +404,7 @@ it.each([
   [MD_METRICS.md_run_time_sec, [`md`], undefined],
   [MD_METRICS.md_time_multiplier, [`md`], undefined],
 ] as const)(`test_set_informed_note(%o, %o)`, (label, informed, expected) => {
-  const note = test_set_informed_note(
-    { test_set_informed: informed && [...informed] },
-    label,
-  )
+  const note = test_set_informed_note({ test_set_informed: evidence(informed) }, label)
   if (expected === undefined) expect(note).toBeUndefined()
   else expect(note).toContain(expected)
 })
@@ -412,7 +416,7 @@ it(`test_set_informed_note skips CPS tasks weighted zero`, () => {
   })
   CPS_CONFIG.κ_SRME.weight = 0
   expect(
-    test_set_informed_note({ test_set_informed: [`phonons`] }, ALL_METRICS.CPS),
+    test_set_informed_note({ test_set_informed: evidence([`phonons`]) }, ALL_METRICS.CPS),
   ).toBeUndefined()
 })
 

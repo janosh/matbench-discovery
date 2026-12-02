@@ -220,7 +220,7 @@ describe(`MetricsTable`, () => {
   })
 
   it(`marks test-set-informed scores per cell and explains † once`, () => {
-    const informed_key = `dpa-4.1-max-oam-pft` // test_set_informed: [discovery, phonons]
+    const informed_key = `dpa-4.1-max-oam-pft` // evidence entries for phonons and discovery
     mount_table({
       model_filter: ({ model_key }: ModelData) =>
         [informed_key, `equflash-29m-oam`].includes(model_key),
@@ -242,7 +242,7 @@ describe(`MetricsTable`, () => {
       .closest(`tr`)
       ?.querySelector(`td[data-col="κ<sub>SRME</sub>"] sup.informed`)
     expect(kappa_sup?.getAttribute(`aria-label`)).toBe(
-      `Phonons test set informed this model's development (see model notes)`,
+      `Phonons test set informed this model's development (see evidence on the model page)`,
     )
     expect(ranking_context()).toContain(`† marks scores on a test set that informed`)
   })

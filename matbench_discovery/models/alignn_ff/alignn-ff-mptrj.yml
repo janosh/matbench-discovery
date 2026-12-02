@@ -48,7 +48,13 @@ targets: EFS_G
 # trainable parameters of the built model (buffers not counted)
 model_params: 4057473
 fine_tune: false
-test_set_informed: [discovery, phonons]
+test_set_informed:
+- tasks: [discovery, phonons]
+  source: authors
+  reason: WBM errors of earlier ALIGNN-FF checkpoints on Gd- and Np-containing structures prompted the per-element embedding, and κ-103 failures of an earlier checkpoint prompted switching on the bond envelope.
+  url: https://github.com/janosh/matbench-discovery/pull/409
+  location: PR description
+  quote: WBM errors of earlier checkpoints prompted the per-element embedding, and κ-103 phonon failures prompted the bond envelope.
 training_sets: [MPtrj]
 training_cost:
   entries:
@@ -94,8 +100,6 @@ notes:
   description: ALIGNN 2.0 universal force field, a pure-PyTorch reimplementation of the atomistic line graph neural network without DGL. Messages pass alternately over an atom graph and a line graph whose nodes are bonds and whose edges carry bond angles. Energy is the only predicted quantity; forces and stress come from one backward pass through the bond vectors. Each atom starts from its CGCNN features plus a learned per-element vector, since the CGCNN features alone are identical for Gd/Sm, Th/Np, La/Ce and Ho/Er.
   training: Trained from scratch on uncorrected MPtrj energies per atom, forces and stress (L1 loss, weights 1, 1 and 0.1) with a random frame-level split of 1,422,355 training and 79,019 each validation and test frames. 30 epochs, OneCycle with peak learning rate 3e-4, AdamW. The submitted checkpoint has the lowest validation loss (the final epoch).
   known_limitations: The energy is discontinuous where neighbors cross the 5 Å graph cutoff (the energy of a Si dimer jumps by 2.2 eV between 4.9999 and 5.0001 Å) and the 3.5 Å three-body cutoff (0.15 eV for the same dimer), because the polynomial envelope only scales the initial bond embedding up to 4 Å while messages still pass along every edge out to 5 Å; the cap of 52 neighbors per atom adds further jumps in dense structures. Bonds shorter than 1 Å get a linear repulsive penalty (0.1 eV/Å per directed edge) that enters the forces but not the returned energy, so forces and energies are inconsistent there. MPtrj is PBE without dispersion, so van der Waals-bound structures are poorly described.
-  disclosure: WBM errors of earlier ALIGNN-FF checkpoints on Gd- and Np-containing structures prompted the per-element embedding, and κ-103 phonon failures of an earlier checkpoint prompted switching on the bond envelope (per the PR 409 submission), so the discovery and phonon test sets informed the architecture.
-
 metrics:
   phonons:
     kappa_103:
