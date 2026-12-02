@@ -17,6 +17,7 @@ from ase.data import atomic_numbers, covalent_radii, vdw_alvarez
 from numpy.typing import ArrayLike
 
 from matbench_discovery import artifact_name
+from matbench_discovery.cost import with_cost_block
 from matbench_discovery.data import (
     FileRef,
     file_ref_name,
@@ -24,7 +25,6 @@ from matbench_discovery.data import (
     update_yaml_file,
 )
 from matbench_discovery.enums import Key, Model
-from matbench_discovery.hpc import with_cost_block
 from matbench_discovery.metrics.diatomics.energy import (
     calc_energy_diff_flips,
     calc_energy_jump,
@@ -515,7 +515,7 @@ def write_metrics_to_yaml(
     and reproducibility verdict; a pred_file_path (inside $MBD_CACHE_DIR/models)
     registers a new run, dropping old file metadata even at the same filename.
     run_metadata is the prediction file's own run_metadata (empty if absent): it yields
-    the cost block (hpc.with_cost_block), an optional pred_file_url and a new run's
+    the cost block (cost.with_cost_block), an optional pred_file_url and a new run's
     exclusions.
     """
 

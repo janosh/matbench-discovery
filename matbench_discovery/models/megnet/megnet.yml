@@ -3,7 +3,7 @@ model_key: megnet
 model_version: v2022.9.20
 dates:
   benchmark_added: '2022-11-14'
-  paper_published: '2021-12-18'
+  paper_published: '2018-12-12'
 lifecycle: active
 authors:
 - name: Chi Chen
@@ -27,7 +27,6 @@ authors:
 repo: https://github.com/materialsvirtuallab/megnet
 doi: https://doi.org/10.1021/acs.chemmater.9b01294
 paper: https://arxiv.org/abs/1812.05055
-docs: https://materialsvirtuallab.github.io/megnet
 pypi: https://pypi.org/project/megnet
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
 checkpoint_url: https://figshare.com/files/22291785

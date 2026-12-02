@@ -25,8 +25,9 @@ from pymatgen.entries.computed_entries import ComputedStructureEntry
 
 import matbench_discovery.discovery as discovery_core
 import scripts.run_discovery as discovery_runner
-from matbench_discovery import artifact_path, hpc
+from matbench_discovery import artifact_path
 from matbench_discovery.calculators import CALCULATORS, load_calculator_with_runtime
+from matbench_discovery.cost import cost_block
 from matbench_discovery.data import make_file_ref
 from matbench_discovery.discovery import (
     DISCOVERY_PRED_COL,
@@ -40,15 +41,14 @@ from matbench_discovery.discovery import (
     run_discovery_shard,
     write_discovery_artifacts,
 )
-from matbench_discovery.energy import calc_energy_from_e_refs
 from matbench_discovery.enums import Key, Model, TestSubset
-from matbench_discovery.hpc import (
-    effective_shard_args,
+from matbench_discovery.formation_energy import calc_energy_from_e_refs
+from matbench_discovery.runners import ISOLATED_ENV_VAR
+from matbench_discovery.runs import (
     material_id_hash,
     partition_material_ids,
-    slurm_shard_selection,
+    shard_selection,
 )
-from matbench_discovery.runner_cli import ISOLATED_ENV_VAR
 from tests.utils import patch_model_metadata
 
 if TYPE_CHECKING:
@@ -318,7 +318,7 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
     assert written["metrics"]["geo_opt"]["pred_file"] == make_file_ref(geo_name)
     # the cost is the run's own (no stale or audit-only keys), after its artifacts
     assert list(discovery_yaml)[:3] == ["pred_file", "run_info_file", "cost"]
-    assert discovery_yaml["cost"] == hpc.cost_block(run_metadata)
+    assert discovery_yaml["cost"] == cost_block(run_metadata)
     assert "cost" not in written["metrics"]["geo_opt"]
     assert set(discovery_yaml) >= {str(subset) for subset in TestSubset}
     full_metrics = discovery_yaml[str(TestSubset.full_test_set)]
@@ -631,46 +631,34 @@ def test_partition_material_ids_is_deterministic_and_balanced() -> None:
     assert shard_sizes == [5, 5]
 
 
-@pytest.mark.parametrize(("task_id", "should_skip"), [(5, False), (6, True)])
-def test_implicit_slurm_dry_run_uses_only_first_task(
-    monkeypatch: pytest.MonkeyPatch, task_id: int, should_skip: bool
-) -> None:
-    """Large Slurm arrays do not over-shard or race the four-structure dry run."""
-    monkeypatch.setenv("SLURM_ARRAY_TASK_COUNT", "20")
-    monkeypatch.setenv("SLURM_ARRAY_TASK_MIN", "5")
-    monkeypatch.setenv("SLURM_ARRAY_TASK_ID", str(task_id))
-    assert effective_shard_args(None, None, dry_run=True) == (1, 0, should_skip)
-
-
 @pytest.mark.parametrize(
-    ("n_shards", "task_min", "task_max", "task_id", "expected"),
+    ("n_shards", "shard_index", "slurm_task_id", "expected"),
     [
-        (None, 5, 6, 6, (2, 1)),
-        (10, 3, 7, 7, (10, 7)),
-        (None, 3, 7, 3, "Partial Slurm arrays"),
-        # a 1-based full array with explicit --n-shards must fail on every task,
-        # not run shards 1-9 and silently never produce shard 0
-        (10, 1, 10, 1, "SLURM_ARRAY_TASK_MAX=10 exceeds the last shard index 9"),
+        (None, None, None, (1, 0)),
+        (10, 7, "7", (10, 7)),
+        (10, None, None, "--shard-index is required"),
+        # every task of an array without --shard-index would run the whole dataset
+        (None, None, "3", "--shard-index is required"),
+        (10, 10, None, r"shard_index must be in \[0, 9\], got 10"),
+        (0, 0, None, "n_shards must be positive"),
     ],
 )
-def test_slurm_shard_selection(
+def test_shard_selection(
     monkeypatch: pytest.MonkeyPatch,
     n_shards: int | None,
-    task_min: int,
-    task_max: int,
-    task_id: int,
+    shard_index: int | None,
+    slurm_task_id: str | None,
     expected: tuple[int, int] | str,
 ) -> None:
-    """Slurm arrays preserve contiguous and explicit sparse shard mappings."""
-    monkeypatch.setenv("SLURM_ARRAY_TASK_COUNT", "2")
-    monkeypatch.setenv("SLURM_ARRAY_TASK_MIN", str(task_min))
-    monkeypatch.setenv("SLURM_ARRAY_TASK_MAX", str(task_max))
-    monkeypatch.setenv("SLURM_ARRAY_TASK_ID", str(task_id))
+    """Shard flags default to one shard and fail fast when ambiguous or out of range."""
+    monkeypatch.delenv("SLURM_ARRAY_TASK_ID", raising=False)
+    if slurm_task_id is not None:
+        monkeypatch.setenv("SLURM_ARRAY_TASK_ID", slurm_task_id)
     if isinstance(expected, str):
         with pytest.raises(ValueError, match=expected):
-            slurm_shard_selection(n_shards, None)
+            shard_selection(n_shards, shard_index)
     else:
-        assert slurm_shard_selection(n_shards, None) == expected
+        assert shard_selection(n_shards, shard_index) == expected
 
 
 def test_shard_record_write_failure_propagates(
@@ -808,7 +796,7 @@ def test_merge_rejects_incomplete_duplicate_and_wrong_coverage(tmp_path: Path) -
     merged_run = merge([shard_0, shard_1])
     assert [record.material_id for record in merged_run.records] == ["wbm-1", "wbm-2"]
     assert merged_run.n_shards == 2
-    cost = hpc.cost_block(merged_run.run_metadata)  # one unit per shard process
+    cost = cost_block(merged_run.run_metadata)  # one unit per shard process
     assert [cost[key] for key in ("n_processes", "load_time_sec")] == [2, 3.0]
 
     incomplete_path = tmp_path / "incomplete" / "shard-000-of-001.jsonl"

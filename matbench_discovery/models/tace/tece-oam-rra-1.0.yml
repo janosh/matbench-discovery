@@ -3,7 +3,7 @@ model_key: tece-oam-rra-1.0
 model_version: v2026.07.05
 dates:
   benchmark_added: '2026-07-05'
-  paper_published: '2025-09-18'
+  paper_published: '2026-07-12'
 lifecycle: active
 authors:
 - name: Zemin Xu

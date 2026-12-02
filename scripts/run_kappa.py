@@ -34,7 +34,6 @@ from matbench_discovery.calculators import (
 )
 from matbench_discovery.data import artifact_date_from_prefix, artifact_filename
 from matbench_discovery.enums import DataFiles, Model
-from matbench_discovery.hpc import effective_shard_args, slurm_shard_selection
 from matbench_discovery.phonons.pipeline import (
     KappaArtifacts,
     KappaSettings,
@@ -45,7 +44,7 @@ from matbench_discovery.phonons.pipeline import (
     run_kappa_shard,
     write_kappa_artifacts,
 )
-from matbench_discovery.runner_cli import (
+from matbench_discovery.runners import (
     add_common_runner_args,
     add_shard_args,
     dependency_run_args,
@@ -53,6 +52,7 @@ from matbench_discovery.runner_cli import (
     run_isolated,
     validate_sharded_write_args,
 )
+from matbench_discovery.runs import shard_selection
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -326,13 +326,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         return int(artifacts.n_failed > 0)
 
     try:
-        n_shards_arg, shard_index_arg, skip_task = effective_shard_args(
-            args.n_shards, args.shard_index, dry_run=args.dry_run
-        )
-        if skip_task:
-            print("Skipping redundant dry run outside the first Slurm array task")
-            return 0
-        n_shards, shard_index = slurm_shard_selection(n_shards_arg, shard_index_arg)
+        n_shards, shard_index = shard_selection(args.n_shards, args.shard_index)
         atoms_by_id = load_phonondb_atoms(
             dataset_path,
             model_key=model_key,

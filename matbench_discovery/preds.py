@@ -1,4 +1,4 @@
-"""Load discovery predictions and derive errors, composition, and element statistics."""
+"""Load discovery predictions and derive per-model, per-element error statistics."""
 
 from collections.abc import Sequence
 
@@ -43,3 +43,14 @@ def derive_element_data(
         compositions.where(pd.isna, 1) * predictions[Key.each_true].to_numpy()[:, None]
     ).std()
     return compositions, element_data
+
+
+def mean_abs_error_by_element(
+    compositions: pd.DataFrame, errors: pd.Series
+) -> pd.Series:
+    """Average absolute errors over predictions available for each element."""
+    presence = compositions.notna()
+    return (
+        presence.mul(errors.abs(), axis="index").sum()
+        / presence.mul(errors.notna(), axis="index").sum()
+    )

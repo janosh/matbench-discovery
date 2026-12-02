@@ -18,9 +18,9 @@ from pymatgen.entries.computed_entries import ComputedStructureEntry
 from tqdm import tqdm
 
 from matbench_discovery import WBM_DIR, today
-from matbench_discovery.energy import calc_energy_from_e_refs
 from matbench_discovery.enums import DataFiles, Key
-from matbench_discovery.remote.fetch import download_file
+from matbench_discovery.formation_energy import calc_energy_from_e_refs
+from matbench_discovery.remote.download import download_file
 from matbench_discovery.wbm import (
     WBM_ELEMENTAL_REF_ENERGIES,
     mp2020_corrected,

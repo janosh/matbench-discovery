@@ -97,7 +97,7 @@ definitions:
         uniqueItems: true
         items:
           type: string
-          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding]
+          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding, hyff_compiled]
       n_shards: &positive_int
         type: integer
         minimum: 1
@@ -525,6 +525,7 @@ definitions:
       - CC0-1.0
       - CC-BY-SA-4.0
       - CC-BY-NC-4.0
+      - CC-BY-NC-SA-4.0
       - GPL-3.0
       - BSD-3-Clause
       - LGPL-3.0
@@ -538,6 +539,7 @@ definitions:
       - CC-BY-4.0: Creative Commons Attribution 4.0 International
       - CC0-1.0: Creative Commons Zero public domain dedication
       - CC-BY-NC-4.0: Creative Commons Attribution-NonCommercial 4.0 International
+      - CC-BY-NC-SA-4.0: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
       - CC-BY-SA-4.0: Creative Commons Attribution-ShareAlike 4.0 International
       - GPL-3.0: GNU General Public v3.0
       - BSD-3-Clause: Berkeley Software Distribution 3-Clause
@@ -545,6 +547,43 @@ definitions:
       - ASL: Academic Software License
       - PolyForm-Noncommercial-1.0.0: PolyForm Noncommercial License 1.0.0
       - unreleased: No license since not released
+
+  TestSetEvidence:
+    type: object
+    additionalProperties: false
+    required: [tasks, source, reason, url]
+    allOf:
+      # author statements and code must be checkable in a fixed state: a comment or a commit, not a PR body or branch
+      - if: { properties: { source: { enum: [authors, code] } } }
+        then:
+          properties:
+            url: { pattern: '#issuecomment-\d+|#discussion_r\d+|/(blob|tree|commit|commits)/[0-9a-f]{7,40}(/|$|#)' }
+      - if: { properties: { source: { const: paper } } }
+        then: { required: [location] }
+    properties:
+      tasks:
+        type: array
+        items:
+          enum: [discovery, geo_opt, phonons, diatomics, md]
+        minItems: 1
+        uniqueItems: true
+        description: Benchmark tasks whose test set this evidence shows informed the model.
+      source:
+        enum: [authors, paper, code]
+        description: authors = self-reported by the model authors (PR, issue or correspondence), paper = stated in a publication, code = found in training code, configs or data splits.
+      reason:
+        type: string
+        description: One sentence on how the test set informed the model.
+      url:
+        $ref: '#/definitions/http_url'
+        description: Where the evidence can be checked, e.g. an arXiv abstract, or for authors and code a PR comment or a link pinned to a commit.
+      location:
+        type: string
+        description: Section, page, table, figure or equation in the paper (required for papers), or the file and lines in the code.
+      quote:
+        type: string
+        maxLength: 400
+        description: Short verbatim excerpt the assessment rests on.
 
   Dates:
     type: object
@@ -786,10 +825,9 @@ properties:
   test_set_informed:
     type: array
     items:
-      enum: [discovery, geo_opt, phonons, diatomics, md]
+      $ref: '#/definitions/TestSetEvidence'
     minItems: 1
-    uniqueItems: true
-    description: Benchmark tasks whose test set (its results or its materials) informed training, tuning or checkpoint selection, explained in notes.disclosure. Flagged on leaderboards.
+    description: Evidence that benchmark test sets (their results or their materials) informed training, tuning or checkpoint selection of this model or a checkpoint it builds on. Scores on the listed tasks are flagged on leaderboards.
   hyperparams:
     $ref: '#/definitions/Hyperparams'
   notes:

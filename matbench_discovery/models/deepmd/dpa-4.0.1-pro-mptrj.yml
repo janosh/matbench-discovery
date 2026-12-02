@@ -3,7 +3,7 @@ model_key: dpa-4.0.1-pro-mptrj
 model_version: v2026.06.05
 dates:
   benchmark_added: '2026-06-11'
-  paper_published: '2026-06-11'
+  paper_published: '2026-06-01'
 lifecycle: active
 authors:
 - name: Tiancheng Li
@@ -54,7 +54,13 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj]
 model_params: 22808191
-test_set_informed: [discovery]
+test_set_informed:
+- tasks: [discovery]
+  source: paper
+  reason: Model-selection studies for the DPA4 architecture and training schedule were evaluated on a fixed subsample of the WBM test set.
+  url: https://arxiv.org/abs/2606.02419
+  location: Supplementary Note S-3
+  quote: The remaining subsections report model-selection and robustness studies. All ablations use the same WBM-subsampled evaluation protocol.
 training_cost:
   entries:
   - hardware: NVIDIA H20
@@ -136,9 +142,6 @@ notes:
     The model was trained for 2,000,000 steps on 16 GPUs using the HybridMuon
     optimizer, WSD learning-rate schedule, MAE energy/force/virial loss weights
     20/20/5, with bf16 AMP, TF32 matmul, and torch compile enabled.
-  disclosure: >-
-    The DPA4 paper ([arXiv:2606.02419](https://arxiv.org/abs/2606.02419), Methods 4.1 and Supp. S-3) chose architecture and training-schedule defaults with ablations evaluated on a fixed subsample of the WBM test set, so WBM informed model development.
-
 metrics:
   discovery:
     pred_file:

@@ -20,14 +20,13 @@ authors:
 repo: https://github.com/materialsvirtuallab/m3gnet
 doi: https://doi.org/10.1038/s43588-022-00349-3
 paper: https://arxiv.org/abs/2202.02450
-docs: https://materialsvirtuallab.github.io/m3gnet
 pypi: https://pypi.org/project/matgl
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
 checkpoint_url: https://github.com/materialsvirtuallab/m3gnet/tree/3a8b14dfd5/pretrained/MP-2021.2.8-EFS
 license:
   code: BSD-3-Clause
   code_url: https://github.com/materialsvirtuallab/m3gnet/blob/3a8b14dfd59/LICENSE
-  checkpoint: MIT
+  checkpoint: BSD-3-Clause
   checkpoint_url: https://github.com/materialsvirtuallab/m3gnet/blob/3a8b14dfd59/LICENSE
 
 environment:

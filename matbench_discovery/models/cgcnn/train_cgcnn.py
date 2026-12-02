@@ -33,7 +33,6 @@ from tqdm import tqdm, trange
 
 from matbench_discovery import artifact_path, timestamp, today
 from matbench_discovery.enums import DataFiles, Key
-from matbench_discovery.hpc import slurm_submit
 
 np_rng = np.random.default_rng(seed=0)  # ensure reproducible structure perturbations
 
@@ -64,14 +63,8 @@ print(f"{job_name=}")
 ensemble_size = 10
 out_dir = os.getenv("SBATCH_OUTPUT", artifact_path(f"models/cgcnn/{job_name}"))
 
-slurm_vars = slurm_submit(
-    job_name=job_name,
-    account="matgen",
-    time="11:55:0",
-    array=f"1-{ensemble_size}",
-    out_dir=out_dir,
-    slurm_flags="--nodes 1 --gpus-per-node 1",
-)
+# trained with: sbatch --account matgen --time 11:55:0 --array 1-10 --nodes 1
+#   --gpus-per-node 1 --wrap 'python train_cgcnn.py'
 
 
 # %%
@@ -157,7 +150,6 @@ run_params = dict(
     },
     train_df=dict(shape=str(train_data.df.shape), columns=", ".join(train_df)),
     test_df=dict(shape=str(test_data.df.shape), columns=", ".join(test_df)),
-    slurm_vars=slurm_vars,
     n_perturb=n_perturb,
     input_col=input_col,
     task_type="regression",

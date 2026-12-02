@@ -8,8 +8,8 @@ from pymatgen.entries.compatibility import MaterialsProject2020Compatibility
 from pymatgen.entries.computed_entries import ComputedStructureEntry
 from tqdm import tqdm
 
-from matbench_discovery.energy import mp_elemental_ref_energies
 from matbench_discovery.enums import Key
+from matbench_discovery.formation_energy import mp_elemental_ref_energies
 
 # The published WBM formation-energy calculation used elemental energies to 4 decimals:
 # https://github.com/janosh/matbench-discovery/blob/a7f693d1/matbench_discovery/energy.py#L74-L77

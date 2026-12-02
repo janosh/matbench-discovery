@@ -30,7 +30,6 @@ authors:
 repo: https://github.com/orbital-materials/orb-models
 doi: https://doi.org/10.48550/arXiv.2410.22570
 paper: https://arxiv.org/abs/2410.22570
-docs: https://orbitalmaterials.com/post/technical-blog-introducing-the-orb-ai-based-interatomic-potential
 pypi: https://pypi.org/project/orb-models
 pr_url: https://github.com/janosh/matbench-discovery/pull/133
 checkpoint_url: https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orb-v2-20241011.ckpt
@@ -49,6 +48,13 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_D
 training_sets: [MPtrj, Orb-LINUS, Alex]
+test_set_informed:
+- tasks: [discovery, geo_opt]
+  source: paper
+  reason: The released checkpoint trains on Alexandria without removing the ~97k structure prototypes it shares with WBM; only the reduced-data model in the last row of Table 1 removed them.
+  url: https://arxiv.org/abs/2410.22570
+  location: Section 3.1, Table 1
+  quote: we removed all datapoints from Alexandria that had overlapping protostructures with the WBM test set
 model_params: 25161727
 hyperparams:
   evaluation:
@@ -83,9 +89,7 @@ notes:
   description: |
     ORB is a pretrained model for atomic simulations. ORB uses a pretrained diffusion model backbone which is fine-tuned on MPtrj + Alexandria.
   data_leakage: |
-    Note that the Alexandria dataset contains structure prototypes that overlap with the WBM test set (~97k overlapping prototypes).
-    Models trained on this dataset benefit from some amount of train/test leakage, though testing on Orb v2 showed that brief (less than 1 epoch)
-    fine-tuning resulted in identical metrics whether fine-tuning on Alexandria or sAlex.
+    Testing on Orb v2 showed that brief (less than 1 epoch) fine-tuning gave identical metrics whether fine-tuning on Alexandria or sAlex.
 
 metrics:
   diatomics:

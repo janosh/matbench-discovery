@@ -3,7 +3,7 @@ model_key: eqv2-m-omat-salex-mp
 model_version: v2024.10.18
 dates:
   benchmark_added: '2024-10-18'
-  paper_published: '2024-10-18'
+  paper_published: '2024-10-16'
 lifecycle: active
 authors:
 - name: Luis Barroso-Luque
@@ -57,7 +57,7 @@ architecture_types: [transformer]
 train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_D
-training_sets: [MPtrj, OMat24]
+training_sets: [MPtrj, OMat24, sAlex]
 model_params: 86589068
 hyperparams:
   evaluation:

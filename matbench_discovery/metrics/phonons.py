@@ -24,9 +24,9 @@ from scipy.constants import hbar
 from scipy.constants import k as k_boltzmann
 from scipy.stats import wasserstein_distance
 
+from matbench_discovery.cost import with_cost_block
 from matbench_discovery.data import file_ref_name, make_file_ref, merge_file_ref
 from matbench_discovery.enums import DataFiles, Key, Model
-from matbench_discovery.hpc import with_cost_block
 
 KAPPA_ERROR_MAX = 2.0
 SRME_CENSORED = "srme_censored"
@@ -535,7 +535,7 @@ def write_metrics_to_yaml(
     replace_author_reported: bool = False,
 ) -> None:
     """Write kappa metrics to a model YAML file's phonons section. The conductivity
-    run's cost block (hpc.with_cost_block on run_metadata) is left untouched by a
+    run's cost block (cost.with_cost_block on run_metadata) is left untouched by a
     metric recompute without run_metadata.
 
     Args:

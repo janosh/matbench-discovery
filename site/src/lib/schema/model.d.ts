@@ -43,6 +43,7 @@ export type ModelMetadata = {
       | 'CC0-1.0'
       | 'CC-BY-SA-4.0'
       | 'CC-BY-NC-4.0'
+      | 'CC-BY-NC-SA-4.0'
       | 'GPL-3.0'
       | 'BSD-3-Clause'
       | 'LGPL-3.0'
@@ -61,6 +62,7 @@ export type ModelMetadata = {
       | 'CC0-1.0'
       | 'CC-BY-SA-4.0'
       | 'CC-BY-NC-4.0'
+      | 'CC-BY-NC-SA-4.0'
       | 'GPL-3.0'
       | 'BSD-3-Clause'
       | 'LGPL-3.0'
@@ -86,14 +88,11 @@ export type ModelMetadata = {
    */
   fine_tune?: boolean
   /**
-   * Benchmark tasks whose test set (its results or its materials) informed training, tuning or checkpoint selection, explained in notes.disclosure. Flagged on leaderboards.
+   * Evidence that benchmark test sets (their results or their materials) informed training, tuning or checkpoint selection of this model or a checkpoint it builds on. Scores on the listed tasks are flagged on leaderboards.
    *
    * @minItems 1
    */
-  test_set_informed?: [
-    'discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md',
-    ...('discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md')[],
-  ]
+  test_set_informed?: [TestSetEvidence, ...TestSetEvidence[]]
   hyperparams?: Hyperparams
   notes?: {
     description?: string
@@ -134,6 +133,41 @@ export type HttpUrl = string
  * via the `definition` "nullable_http_url".
  */
 export type NullableHttpUrl = HttpUrl | null
+/**
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "TestSetEvidence".
+ */
+export type TestSetEvidence = {
+  /**
+   * Benchmark tasks whose test set this evidence shows informed the model.
+   *
+   * @minItems 1
+   */
+  tasks: [
+    'discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md',
+    ...('discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md')[],
+  ]
+  /**
+   * authors = self-reported by the model authors (PR, issue or correspondence), paper = stated in a publication, code = found in training code, configs or data splits.
+   */
+  source: 'authors' | 'paper' | 'code'
+  /**
+   * One sentence on how the test set informed the model.
+   */
+  reason: string
+  /**
+   * Where the evidence can be checked, e.g. an arXiv abstract, or for authors and code a PR comment or a link pinned to a commit.
+   */
+  url: string
+  /**
+   * Section, page, table, figure or equation in the paper (required for papers), or the file and lines in the code.
+   */
+  location?: string
+  /**
+   * Short verbatim excerpt the assessment rests on.
+   */
+  quote?: string
+}
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "ArchitectureType".
@@ -313,6 +347,7 @@ export type MdMetrics = {
  * - CC-BY-4.0: Creative Commons Attribution 4.0 International
  * - CC0-1.0: Creative Commons Zero public domain dedication
  * - CC-BY-NC-4.0: Creative Commons Attribution-NonCommercial 4.0 International
+ * - CC-BY-NC-SA-4.0: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
  * - CC-BY-SA-4.0: Creative Commons Attribution-ShareAlike 4.0 International
  * - GPL-3.0: GNU General Public v3.0
  * - BSD-3-Clause: Berkeley Software Distribution 3-Clause
@@ -332,6 +367,7 @@ export type LicenseEnum =
   | 'CC0-1.0'
   | 'CC-BY-SA-4.0'
   | 'CC-BY-NC-4.0'
+  | 'CC-BY-NC-SA-4.0'
   | 'GPL-3.0'
   | 'BSD-3-Clause'
   | 'LGPL-3.0'
@@ -544,6 +580,7 @@ export interface Cost {
     | 'torch_aot_inductor'
     | 'prophet_kernels'
     | 'tight_padding'
+    | 'hyff_compiled'
   )[]
   n_shards?: number
   n_processes?: number

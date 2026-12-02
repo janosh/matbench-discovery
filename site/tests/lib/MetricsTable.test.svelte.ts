@@ -170,7 +170,9 @@ describe(`MetricsTable`, () => {
         expect(row).toBe(initial_rows[idx])
         const f1 = models[idx].metrics?.discovery?.[subset]?.F1
         // each row shows its own model's F1 for the selected subset
-        const f1_text = doc_query(`td[data-col="F1"]`, row).textContent?.trim()
+        const f1_text = doc_query(`td[data-col="F1"]`, row)
+          .textContent?.replace(`†`, ``)
+          .trim()
         if (f1 == null) expect(f1_text).toBe(`n/a`)
         else expect(Number(f1_text)).toBeCloseTo(f1, 3)
       }
@@ -215,6 +217,51 @@ describe(`MetricsTable`, () => {
       const dropdown = document.querySelector(`.pred-files-dropdown`)
       expect(dropdown?.textContent?.includes(`Files for`) ?? false).toBe(open)
     }
+  })
+
+  it(`marks test-set-informed scores per cell and explains † once`, () => {
+    const informed_key = `dpa-4.1-max-oam-pft` // evidence entries for phonons and discovery
+    mount_table({
+      model_filter: ({ model_key }: ModelData) =>
+        [informed_key, `equflash-29m-oam`].includes(model_key),
+      col_filter: col_keys_filter(`Model`, `CPS`, `F1`, `RMSD`, `κ_SRME`),
+    })
+    const marked_cols = (model_key: string) => {
+      const row = doc_query(`a[href="/models/${model_key}"]`).closest(`tr`)
+      if (!row) throw new Error(`Missing ${model_key} row`)
+      return [...row.querySelectorAll(`sup.informed`)].map((sup) =>
+        sup.closest(`td`)?.getAttribute(`data-col`),
+      )
+    }
+    // RMSD stays unmarked: geometry optimization did not inform this model
+    expect(new Set(marked_cols(informed_key))).toEqual(
+      new Set([`CPS`, `F1`, `κ<sub>SRME</sub>`]),
+    )
+    expect(marked_cols(`equflash-29m-oam`)).toEqual([])
+    const kappa_sup = doc_query(`a[href="/models/${informed_key}"]`)
+      .closest(`tr`)
+      ?.querySelector(`td[data-col="κ<sub>SRME</sub>"] sup.informed a`)
+    expect(kappa_sup?.getAttribute(`aria-label`)).toBe(
+      `Phonons test set informed this model's development (click for the evidence)`,
+    )
+    // the tooltip reads data-title since a link with visible text ignores aria-label
+    expect(kappa_sup?.getAttribute(`data-title`)).toBe(
+      kappa_sup?.getAttribute(`aria-label`),
+    )
+    expect(kappa_sup?.getAttribute(`href`)).toBe(
+      `/models/${informed_key}#test-set-informed`,
+    )
+    expect(ranking_context()).toContain(`† marks scores on a test set that informed`)
+  })
+
+  it(`omits the † legend when no visible cell is marked`, () => {
+    // dpa-4.1-max-oam-pft is informed on discovery and phonons, not geometry optimization
+    mount_table({
+      model_filter: ({ model_key }: ModelData) => model_key === `dpa-4.1-max-oam-pft`,
+      col_filter: col_keys_filter(`Model`, `RMSD`),
+    })
+    expect(document.querySelector(`sup.informed`)).toBeNull()
+    expect(ranking_context()).not.toContain(`†`)
   })
 
   it(`explains every n/a cell and displays the reason on hover`, async () => {
@@ -1048,8 +1095,7 @@ describe(`MetricsTable`, () => {
         const metrics = model.metrics?.discovery?.[discovery_set]
         const excluded =
           Object.keys(model.metrics?.diatomics?.excluded_formula_reasons ?? {}).length > 0
-        const informed = model.test_set_informed ? `†` : ``
-        return `${model.model_name}${excluded ? `*` : ``}${informed},${metrics?.DAF},${metrics?.F1}`
+        return `${model.model_name}${excluded ? `*` : ``},${metrics?.DAF},${metrics?.F1}`
       }),
     ])
     await choose_export(`Copy table`)

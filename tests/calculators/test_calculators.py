@@ -24,7 +24,7 @@ from ase.calculators.emt import EMT
 from packaging.requirements import Requirement
 from packaging.version import Version
 
-from matbench_discovery import ROOT, calculators, hpc
+from matbench_discovery import ROOT, calculators, runs
 from matbench_discovery.calculators import CALCULATORS, load_calculator
 from matbench_discovery.enums import MODELS_DIR, Model
 from tests.utils import patch_model_metadata
@@ -99,7 +99,7 @@ def test_load_calculator_with_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     """Runtime records weights' device/dtype and load time, rejecting ignored args."""
     calc, runtime = calculators.load_calculator_with_runtime("emt")
     assert isinstance(calc, EMT)
-    cpu = hpc.detect_hardware("cpu")
+    cpu = runs.detect_hardware("cpu")
     labels = ("backend", "device", "hardware", "acceleration", "n_processes")
     assert [runtime[key] for key in labels] == ["none", "cpu", cpu, [], 1]
     assert "dtype" not in runtime  # unknown for non-torch calculators w/o dtype arg
@@ -823,7 +823,7 @@ def test_download_checkpoint_replaces_zero_byte_cache(
     resolved_url: str,
 ) -> None:
     """download_checkpoint redownloads zero-byte cached checkpoint files."""
-    from matbench_discovery.remote import fetch
+    from matbench_discovery.remote import download
 
     monkeypatch.setenv("HF_TOKEN", "hf_test")
     monkeypatch.setattr(calculators, "CHECKPOINT_DIR", f"{tmp_path}")
@@ -837,7 +837,7 @@ def test_download_checkpoint_replaces_zero_byte_cache(
         assert download_url == resolved_url
         Path(destination_path).write_bytes(b"checkpoint")
 
-    monkeypatch.setattr(fetch, "download_file", download_file_mock)
+    monkeypatch.setattr(download, "download_file", download_file_mock)
     url_hash = hashlib.sha256(resolved_url.encode()).hexdigest()[:12]
     dest = tmp_path / f"fake-{url_hash}.ckpt"
     dest.write_bytes(b"")
@@ -1329,3 +1329,84 @@ def test_ilmlip_guarded_calculate(ilmlip_stub: Mock) -> None:
     ):
         atoms.get_potential_energy()
     assert wrapped.results == {}
+
+
+def test_hyff_task_routing_and_budget_errors_propagate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HyFF stays eager off CUDA MD, load_calculator routes task='md' to the labeled
+    compiled fp32 engine, and its per-process engine budget error propagates.
+    """
+
+    class BudgetError(RuntimeError):
+        pass
+
+    class FakeHyFFCalculator(EMT):
+        def __init__(self, _model_name: str, *, engine: str, **options: object) -> None:
+            super().__init__()
+            options.pop("weights"), options.pop("device")
+            self.engine, self.options, self.eager_loaded = engine, options, False
+
+        def _ensure_eager(self) -> None:
+            self.eager_loaded = True
+
+        def calculate(self, *args: object, **kwargs: object) -> None:
+            if self.engine == "fast":
+                raise BudgetError("attempt_limit")
+            super().calculate(*args, **kwargs)
+
+    torch_mod = ModuleType("torch")
+    torch_mod.__dict__.update(
+        backends=SimpleNamespace(
+            cuda=SimpleNamespace(matmul=SimpleNamespace(allow_tf32=True)),
+            cudnn=SimpleNamespace(allow_tf32=True),
+        ),
+        set_float32_matmul_precision=lambda _prec: None,
+    )
+    hyff_calc_mod = ModuleType("hyff.calculator")
+    hyff_calc_mod.__dict__["HyFFCalculator"] = FakeHyFFCalculator
+    pkg_dir = tmp_path / "pkg_ckpts"
+    for name in ("mat-pro", "mat-flash"):
+        (pkg_dir / name).mkdir(parents=True)
+        (pkg_dir / name / "weights.json").write_text("{}", encoding="utf-8")
+    registry_mod = ModuleType("hyff.registry")
+    registry_mod.__dict__["PACKAGE_CHECKPOINTS"] = pkg_dir
+    weights_mod = ModuleType("hyff.weights")
+    weights_mod.__dict__.update(
+        entry_path=Path, config_path=lambda p: p.with_suffix(".json")
+    )
+    for mod_name, mod in {
+        "torch": torch_mod,
+        "hyff": ModuleType("hyff"),
+        "hyff.calculator": hyff_calc_mod,
+        "hyff.registry": registry_mod,
+        "hyff.weights": weights_mod,
+    }.items():
+        monkeypatch.setitem(sys.modules, mod_name, mod)
+
+    ckpt = tmp_path / "weights.safetensors"
+    ckpt.write_bytes(b"weights")
+
+    for model_key in ("hyff_mat_pro_v1_5", "hyff_mat_flash_v1_5"):
+        # non-MD tasks and CPU MD stay eager and unlabeled
+        for device, task in (("cuda", None), ("cuda", "kappa"), ("cpu", "md")):
+            calc = calculators.load_calculator(
+                model_key, device=device, checkpoint=str(ckpt), task=task
+            )
+            assert (calc.engine, calc.options) == ("eager", {})
+            assert getattr(calc, calculators.ACCELERATION_ATTR, ()) == ()
+        md_calc = calculators.load_calculator(
+            model_key, device="cuda", checkpoint=str(ckpt), task="md"
+        )
+        assert (md_calc.engine, md_calc.options) == ("fast", {"precision": "fp32"})
+        assert md_calc.eager_loaded
+        assert getattr(md_calc, calculators.ACCELERATION_ATTR) == ("hyff_compiled",)
+
+    # a full engine budget fails the run instead of silently switching to eager
+    from ase.build import bulk
+
+    atoms = bulk("Cu", "fcc", a=3.6)
+    atoms.calc = md_calc
+    with pytest.raises(BudgetError, match="attempt_limit"):
+        atoms.get_potential_energy()
+    assert md_calc.engine == "fast"

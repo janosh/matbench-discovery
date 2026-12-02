@@ -27,7 +27,13 @@ from typing import TYPE_CHECKING, Any, Final
 import pandas as pd
 from pymatgen.core import Structure
 
-from matbench_discovery import artifact_path, atomic_output_path, file_digest, today
+from matbench_discovery import (
+    artifact_path,
+    atomic_output_path,
+    file_digest,
+    symmetry,
+    today,
+)
 from matbench_discovery.cli import cli_parser, parse_cli_args
 from matbench_discovery.data import (
     artifact_filename,
@@ -39,7 +45,6 @@ from matbench_discovery.data import (
 )
 from matbench_discovery.enums import DataFiles, Key, Model, resolve_verified_file
 from matbench_discovery.metrics import geo_opt
-from matbench_discovery.structure import symmetry
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -38,6 +38,7 @@ from matbench_discovery.calculators import (
     load_calculator_with_runtime,
     resolve_cli_calculator,
 )
+from matbench_discovery.cost import with_cost_block
 from matbench_discovery.data import (
     artifact_date_from_prefix,
     artifact_filename,
@@ -57,13 +58,7 @@ from matbench_discovery.discovery import (
     write_discovery_metrics,
 )
 from matbench_discovery.enums import Model
-from matbench_discovery.hpc import (
-    effective_shard_args,
-    partition_material_ids,
-    slurm_shard_selection,
-    with_cost_block,
-)
-from matbench_discovery.runner_cli import (
+from matbench_discovery.runners import (
     add_common_runner_args,
     add_shard_args,
     dependency_run_args,
@@ -71,6 +66,7 @@ from matbench_discovery.runner_cli import (
     run_isolated,
     validate_sharded_write_args,
 )
+from matbench_discovery.runs import partition_material_ids, shard_selection
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -303,13 +299,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         return 0
 
     try:
-        n_shards_arg, shard_index_arg, skip_task = effective_shard_args(
-            args.n_shards, args.shard_index, dry_run=args.dry_run
-        )
-        if skip_task:
-            print("Skipping redundant dry run outside the first Slurm array task")
-            return 0
-        n_shards, shard_index = slurm_shard_selection(n_shards_arg, shard_index_arg)
+        n_shards, shard_index = shard_selection(args.n_shards, args.shard_index)
         atoms_by_id = load_wbm_atoms(model_key, dry_run=args.dry_run)
         shard_assignments = partition_material_ids(atoms_by_id, n_shards)
     except ValueError as exc:
