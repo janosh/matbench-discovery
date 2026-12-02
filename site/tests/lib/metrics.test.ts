@@ -382,7 +382,7 @@ it.each([
 })
 
 const note = (tasks: string, plural = false) =>
-  `${tasks} test set${plural ? `s` : ``} informed this model's development (see evidence on the model page)`
+  `${tasks} test set${plural ? `s` : ``} informed this model's development (click for the evidence)`
 
 // a score is flagged only when its own task's test set informed the model; CPS when any of
 // its weighted tasks did; runtimes, memory and slowdowns never. Tasks are given per evidence

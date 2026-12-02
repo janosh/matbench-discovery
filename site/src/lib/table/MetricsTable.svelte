@@ -464,7 +464,13 @@
   {@const informed = is_invalid(val)
     ? undefined
     : test_set_informed_note((row as MetricsRow).model, col as Label)}
-  {#if informed}<sup class="informed" role="img" aria-label={informed}>†</sup>{/if}
+  {#if informed}<sup class="informed"
+      ><a
+        href="/models/{(row as MetricsRow).model.model_key}#test-set-informed"
+        aria-label={informed}
+        data-title={informed}>†</a
+      ></sup
+    >{/if}
 {/snippet}
 
 {#snippet links_cell({ val }: CellSnippetArgs)}
@@ -520,7 +526,7 @@
     <p>
       † marks scores on a test set that informed the model's development (training data,
       tuning or checkpoint selection), so they are not blind tests. Hover a † for the
-      tasks; the model page explains how.
+      tasks, click it for the evidence.
     </p>
   {/if}
   {#if show_cps_context}

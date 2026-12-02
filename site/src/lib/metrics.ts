@@ -131,7 +131,7 @@ const informed_note = (tasks: TaskKey[]): string => {
   const names = new Intl.ListFormat(`en`).format(
     tasks.map((task) => MODELING_TASKS[task].label),
   )
-  return `${names} test set${tasks.length > 1 ? `s` : ``} informed this model's development (see evidence on the model page)`
+  return `${names} test set${tasks.length > 1 ? `s` : ``} informed this model's development (click for the evidence)`
 }
 
 // Why a model's score in this column is not a blind test: its task's test set (results or

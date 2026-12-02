@@ -240,9 +240,16 @@ describe(`MetricsTable`, () => {
     expect(marked_cols(`equflash-29m-oam`)).toEqual([])
     const kappa_sup = doc_query(`a[href="/models/${informed_key}"]`)
       .closest(`tr`)
-      ?.querySelector(`td[data-col="κ<sub>SRME</sub>"] sup.informed`)
+      ?.querySelector(`td[data-col="κ<sub>SRME</sub>"] sup.informed a`)
     expect(kappa_sup?.getAttribute(`aria-label`)).toBe(
-      `Phonons test set informed this model's development (see evidence on the model page)`,
+      `Phonons test set informed this model's development (click for the evidence)`,
+    )
+    // the tooltip reads data-title since a link with visible text ignores aria-label
+    expect(kappa_sup?.getAttribute(`data-title`)).toBe(
+      kappa_sup?.getAttribute(`aria-label`),
+    )
+    expect(kappa_sup?.getAttribute(`href`)).toBe(
+      `/models/${informed_key}#test-set-informed`,
     )
     expect(ranking_context()).toContain(`† marks scores on a test set that informed`)
   })
