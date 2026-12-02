@@ -17,12 +17,6 @@ WBM_ELEMENTAL_REF_ENERGIES = {
     element: round(energy, 4) for element, energy in mp_elemental_ref_energies.items()
 }
 
-# Materials per WBM substitution step, with IDs wbm-<step>-<number> numbered from 1.
-# The test set drops 526 of them: 524 with |e_form_per_atom_wbm| > 5 eV/atom (see
-# scripts/data/compile_wbm_test_set.py) and 2 without initial structures. Prediction
-# files of the earliest models (BOWSR, MEGNet, Voronoi RF, Wrenformer) predate that cut.
-WBM_STEP_SIZES = (61848, 52800, 79205, 40328, 23308)
-
 
 def mp2020_corrected(
     entries: Sequence[dict[str, Any]], *, verbose: bool = False

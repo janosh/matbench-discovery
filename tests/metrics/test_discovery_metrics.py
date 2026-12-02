@@ -413,7 +413,8 @@ def test_discovery_prediction_frames(
         return raw.copy()
 
     monkeypatch.setattr(
-        "matbench_discovery.preds.load_df_wbm_with_preds", load_predictions
+        "matbench_discovery.metrics.element_errors.load_df_wbm_with_preds",
+        load_predictions,
     )
     df_preds, df_each_pred, df_each_err = load_discovery_predictions()
     assert set(df_each_pred) == set(df_each_err) == full_discovery_model_keys
@@ -460,7 +461,8 @@ def test_discovery_eval_scores_unrounded_predictions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The eval script scores the same unrounded values as the discovery runner."""
-    from matbench_discovery import data, preds
+    from matbench_discovery import data
+    from matbench_discovery.metrics import element_errors
 
     eval_discovery = import_repo_script("eval_discovery", "scripts/evals/discovery.py")
     model = Model["mace_mp_0"]
@@ -476,7 +478,7 @@ def test_discovery_eval_scores_unrounded_predictions(
         index=pd.Index(["wbm-1-1", "wbm-1-2"], name=Key.mat_id),
     )
     scored: list[tuple[pd.DataFrame, pd.Series]] = []  # (df_wbm, model_preds)
-    for module in (data, preds):  # preds: the rounded loader the script used to call
+    for module in (data, element_errors):  # the rounded loader the script used to call
         monkeypatch.setattr(
             module, "load_df_wbm_with_preds", lambda **_kwargs: raw.copy()
         )

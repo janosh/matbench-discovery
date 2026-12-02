@@ -398,14 +398,13 @@ def align_to_index(
     *,
     label: str,
     allow_missing: bool = False,
-    ignore: list[str] | tuple[str, ...] = (),
 ) -> pd.Series:
-    """Reorder values to index by label. Labels in ignore are dropped. With
-    allow_missing, index labels without a value become NaN (missing predictions).
+    """Reorder values to index by label. With allow_missing, index labels without a
+    value become NaN (missing predictions).
 
     Raises:
-        ValueError: If index or values have duplicate labels, values have labels in
-            neither index nor ignore, or lack some of index's labels (unless
+        ValueError: If index or values have duplicate labels, values have labels
+            outside index, or lack some of index's labels (unless
             allow_missing): pandas would silently drop or NaN-fill them.
     """
     for name, labels in (("reference", index), (label, values.index)):
@@ -414,7 +413,7 @@ def align_to_index(
             raise ValueError(f"{name} has {len(dupes):,} duplicate labels: {dupes[:5]}")
     if values.index.equals(index):
         return values
-    if len(unknown := values.index.difference(index).difference(ignore)):
+    if len(unknown := values.index.difference(index)):
         raise ValueError(
             f"{label} has {len(unknown):,} labels not in the reference: "
             f"{unknown[:5].tolist()}"
@@ -461,9 +460,8 @@ def load_df_wbm_with_preds(
 
     Raises:
         ValueError: On unknown model names, or a prediction file without ID or
-            e_form_per_atom column, with duplicate IDs, or with IDs outside WBM (IDs
-            of materials dropped from the test set are ignored). WBM materials
-            without a prediction are allowed and stay NaN.
+            e_form_per_atom column, with duplicate IDs, or with IDs outside the WBM
+            test set. WBM materials without a prediction are allowed and stay NaN.
 
     Returns:
         pd.DataFrame: WBM summary with prediction columns keyed by ``model_key``.
@@ -474,16 +472,6 @@ def load_df_wbm_with_preds(
 
     if max_error_threshold is not None and not max_error_threshold >= 0:
         raise ValueError(f"{max_error_threshold=} must be nonnegative")
-
-    # deferred: wbm imports pymatgen's compatibility and entry modules
-    from matbench_discovery.wbm import WBM_STEP_SIZES
-
-    # every original WBM ID, incl. materials dropped from the test set
-    wbm_ids = [
-        f"wbm-{step}-{number}"
-        for step, size in enumerate(WBM_STEP_SIZES, start=1)
-        for number in range(1, size + 1)
-    ]
 
     model_name = ""
     df_out = df_wbm.copy()
@@ -506,7 +494,6 @@ def load_df_wbm_with_preds(
                 df_out.index,
                 label=pred_path,
                 allow_missing=True,
-                ignore=wbm_ids,
             )
             if max_error_threshold is not None:
                 bad_mask = (
@@ -537,7 +524,7 @@ def load_df_wbm_with_preds(
 def load_discovery_predictions() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Load WBM model predictions and derive hull-distance predictions and errors."""
     from matbench_discovery.cli import complete_models
-    from matbench_discovery.preds import load_prediction_errors
+    from matbench_discovery.metrics.element_errors import load_prediction_errors
 
     models_to_load = complete_models()
     df_preds, df_each_err = load_prediction_errors(models_to_load)

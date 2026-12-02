@@ -21,7 +21,7 @@ import pytest
 from ase import Atoms
 from ruamel.yaml.comments import CommentedMap
 
-from matbench_discovery import TEST_FILES, preds
+from matbench_discovery import TEST_FILES
 from matbench_discovery import data as data_module
 from matbench_discovery.data import (
     align_to_index,
@@ -42,9 +42,9 @@ from matbench_discovery.data import (
     update_yaml_file,
 )
 from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
+from matbench_discovery.metrics import element_errors
 from matbench_discovery.wbm import (
     WBM_ELEMENTAL_REF_ENERGIES,
-    WBM_STEP_SIZES,
     mp2020_corrected,
     unique_wbm_prototypes,
 )
@@ -347,7 +347,6 @@ def test_load_df_wbm_with_preds_errors() -> None:
     [
         ({"b": 2.0, "a": 1.0}, {}, [1.0, 2.0]),  # reordered to the reference
         ({"a": 1.0}, dict(allow_missing=True), [1.0, float("nan")]),  # missing -> NaN
-        ({"a": 1.0, "b": 2.0, "x": 3.0}, dict(ignore=["x"]), [1.0, 2.0]),
         ({"a": 1.0}, {}, r"values lacks 1 reference labels: \['b'\]"),
         ({"a": 1.0, "x": 3.0}, {}, r"values has 1 labels not in the reference"),
     ],
@@ -378,13 +377,12 @@ def test_align_to_index(
         # a missing ID column used to be reported as a missing e_form_per_atom column
         ({"mat_id": WBM_IDS, "e_form_per_atom": 0.1}, r"no \['material_id'\] column"),
         ({Key.mat_id: WBM_IDS, "e_form": 0.1}, r"no \['e_form_per_atom'\] column"),
-        # materials cut from the WBM test set are in legacy prediction files
-        ({Key.mat_id: [*WBM_IDS, "wbm-1-12142"], "e_form_per_atom": 0.1}, None),
-        # IDs outside WBM used to be dropped, leaving all-missing predictions; numbers
-        # beyond a step's size are no WBM material either
+        ({Key.mat_id: WBM_IDS, "e_form_per_atom": 0.1}, None),
+        # IDs outside the test set (here a material dropped for |e_form| > 5 eV/atom)
+        # used to be dropped, leaving all-missing predictions for foreign IDs
         (
-            {Key.mat_id: [*WBM_IDS, "wbm-1-61849"], "e_form_per_atom": 0.1},
-            r"1 labels not in the reference: \['wbm-1-61849'\]",
+            {Key.mat_id: [*WBM_IDS, "wbm-1-12142"], "e_form_per_atom": 0.1},
+            r"1 labels not in the reference: \['wbm-1-12142'\]",
         ),
     ],
 )
@@ -392,8 +390,6 @@ def test_load_df_wbm_with_preds_validates_pred_file(
     pred_cols: dict[str, Any], error: str | None
 ) -> None:
     """Prediction files need ID and energy columns and unique, known WBM IDs."""
-    # 524 e_form outliers and 2 materials without initial structures were dropped
-    assert sum(WBM_STEP_SIZES) - len(df_wbm) == 526
     with (
         patch(
             "matbench_discovery.enums.resolve_verified_file",
@@ -458,9 +454,9 @@ def test_prediction_errors_and_element_enrichment(
         },
         index=pd.Index(["wbm-1", "wbm-2"], name=Key.mat_id),
     )
-    monkeypatch.setattr(preds, "load_df_wbm_with_preds", lambda **_kwargs: raw)
+    monkeypatch.setattr(element_errors, "load_df_wbm_with_preds", lambda **_kwargs: raw)
 
-    predictions, errors = preds.load_prediction_errors(models)
+    predictions, errors = element_errors.load_prediction_errors(models)
     expected_predictions = raw.round(3)
     expected_errors = expected_predictions[[model.key for model in models]].sub(
         expected_predictions[Key.e_form_dft], axis="index"
@@ -469,28 +465,28 @@ def test_prediction_errors_and_element_enrichment(
     pd.testing.assert_frame_equal(errors, expected_errors)
 
     monkeypatch.setattr(
-        preds.pd,
+        element_errors.pd,
         "read_json",
         lambda *_args, **_kwargs: pd.Series({"Fe": 10, "O": 20}),
     )
-    compositions, element_data = preds.derive_element_data(predictions)
+    compositions, element_data = element_errors.derive_element_data(predictions)
     assert compositions.to_dict("index") == {
         "wbm-1": {"Fe": 0.4, "O": 0.6},
         "wbm-2": {"Fe": 0.5, "O": 0.5},
     }
-    assert element_data[preds.TRAIN_COUNT_COL].to_dict() == {"Fe": 10, "O": 20}
-    assert element_data[preds.TEST_SET_STD_COL].to_dict() == pytest.approx(
+    assert element_data[element_errors.TRAIN_COUNT_COL].to_dict() == {"Fe": 10, "O": 20}
+    assert element_data[element_errors.TEST_SET_STD_COL].to_dict() == pytest.approx(
         {"Fe": 0.2361736649163069, "O": 0.2361736649163069}
     )
     # reversed rows align by material ID; nullable errors match NumPy
     for dtype in ("float64", "Float64"):
-        element_errors = pd.Series([None, -2.0], index=raw.index[::-1], dtype=dtype)
-        assert preds.mean_abs_error_by_element(
-            compositions.notna(), element_errors
+        reversed_errors = pd.Series([None, -2.0], index=raw.index[::-1], dtype=dtype)
+        assert element_errors.mean_abs_error_by_element(
+            compositions.notna(), reversed_errors
         ).to_dict() == {"Fe": 2.0, "O": 2.0}
     # rows pair by label (see test_align_to_index): a foreign label would drop a row
     with pytest.raises(ValueError, match="errors has 1 labels not in the reference"):
-        preds.mean_abs_error_by_element(
+        element_errors.mean_abs_error_by_element(
             compositions.notna(), pd.Series(1.0, index=["x", raw.index[0]])
         )
 
@@ -498,12 +494,12 @@ def test_prediction_errors_and_element_enrichment(
     # absent elements and missing predictions don't enter the mean
     formulas = pd.DataFrame({Key.formula: ["Fe2O3", "Fe4O6", "Li2O", "FeO"]})
     formulas[Key.each_true] = 0.0
-    fractions, _ = preds.derive_element_data(formulas)
+    fractions, _ = element_errors.derive_element_data(formulas)
     pd.testing.assert_series_equal(
         fractions.loc[0], fractions.loc[1], check_names=False
     )
     for dtype in ("float64", "Float64"):
-        projected = preds.mean_abs_error_by_element(
+        projected = element_errors.mean_abs_error_by_element(
             fractions, pd.Series([-0.5, 0.5, 0.3, None], dtype=dtype)
         )
         assert projected.to_dict() == pytest.approx(
