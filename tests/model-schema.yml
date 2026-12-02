@@ -97,7 +97,7 @@ definitions:
         uniqueItems: true
         items:
           type: string
-          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding]
+          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding, hyff_compiled]
       n_shards: &positive_int
         type: integer
         minimum: 1

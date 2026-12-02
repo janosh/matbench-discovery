@@ -1331,58 +1331,28 @@ def test_ilmlip_guarded_calculate(ilmlip_stub: Mock) -> None:
     assert wrapped.results == {}
 
 
-def test_hyff_task_routing_and_narrow_budget_fallback(
+def test_hyff_task_routing_and_budget_errors_propagate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """HyFF stays eager off MD, uses compiled fp32 on CUDA MD, and only catches
-    CompiledEngineProcessLimitError on fallback (letting other RuntimeErrors raise).
+    """HyFF stays eager off CUDA MD, load_calculator routes task='md' to the labeled
+    compiled fp32 engine, and its per-process engine budget error propagates.
     """
 
     class BudgetError(RuntimeError):
         pass
 
-    init_calls: list[dict[str, object]] = []
-    fail_mode: dict[str, str | None] = {"kind": None}
-
     class FakeHyFFCalculator(EMT):
-        def __init__(
-            self,
-            model_name: str,
-            *,
-            weights: str,
-            engine: str,
-            device: str,
-            **options: object,
-        ) -> None:
+        def __init__(self, _model_name: str, *, engine: str, **options: object) -> None:
             super().__init__()
-            self.model_name = model_name
-            self.weights = weights
-            self.engine = engine
-            self.device = device
-            self.options = dict(options)
-            self.closed = False
-            self.eager_loaded = False
-            init_calls.append(
-                {
-                    "model_name": model_name,
-                    "weights": weights,
-                    "engine": engine,
-                    "device": device,
-                    "options": dict(options),
-                }
-            )
+            options.pop("weights"), options.pop("device")
+            self.engine, self.options, self.eager_loaded = engine, options, False
 
         def _ensure_eager(self) -> None:
             self.eager_loaded = True
 
-        def close(self) -> None:
-            self.closed = True
-
         def calculate(self, *args: object, **kwargs: object) -> None:
-            if self.engine == "fast" and fail_mode["kind"] == "budget":
+            if self.engine == "fast":
                 raise BudgetError("attempt_limit")
-            if self.engine == "fast" and fail_mode["kind"] == "oom":
-                raise RuntimeError("CUDA out of memory")
             super().calculate(*args, **kwargs)
 
     torch_mod = ModuleType("torch")
@@ -1395,8 +1365,6 @@ def test_hyff_task_routing_and_narrow_budget_fallback(
     )
     hyff_calc_mod = ModuleType("hyff.calculator")
     hyff_calc_mod.__dict__["HyFFCalculator"] = FakeHyFFCalculator
-    budget_mod = ModuleType("hyff.engines.compiler_budget")
-    budget_mod.__dict__["CompiledEngineProcessLimitError"] = BudgetError
     pkg_dir = tmp_path / "pkg_ckpts"
     for name in ("mat-pro", "mat-flash"):
         (pkg_dir / name).mkdir(parents=True)
@@ -1405,15 +1373,12 @@ def test_hyff_task_routing_and_narrow_budget_fallback(
     registry_mod.__dict__["PACKAGE_CHECKPOINTS"] = pkg_dir
     weights_mod = ModuleType("hyff.weights")
     weights_mod.__dict__.update(
-        entry_path=Path,
-        config_path=lambda p: p.with_suffix(".json"),
+        entry_path=Path, config_path=lambda p: p.with_suffix(".json")
     )
     for mod_name, mod in {
         "torch": torch_mod,
         "hyff": ModuleType("hyff"),
         "hyff.calculator": hyff_calc_mod,
-        "hyff.engines": ModuleType("hyff.engines"),
-        "hyff.engines.compiler_budget": budget_mod,
         "hyff.registry": registry_mod,
         "hyff.weights": weights_mod,
     }.items():
@@ -1422,42 +1387,26 @@ def test_hyff_task_routing_and_narrow_budget_fallback(
     ckpt = tmp_path / "weights.safetensors"
     ckpt.write_bytes(b"weights")
 
-    # Non-MD tasks (and CPU MD) always return plain eager HyFFCalculator.
-    for model_name in ("mat-pro", "mat-flash"):
+    for model_key in ("hyff_mat_pro_v1_5", "hyff_mat_flash_v1_5"):
+        # non-MD tasks and CPU MD stay eager and unlabeled
         for device, task in (("cuda", None), ("cuda", "kappa"), ("cpu", "md")):
-            calc = calculators._hyff(model_name)(  # noqa: SLF001
-                device, checkpoint=str(ckpt), task=task
+            calc = calculators.load_calculator(
+                model_key, device=device, checkpoint=str(ckpt), task=task
             )
-            assert type(calc) is FakeHyFFCalculator
-            assert calc.engine == "eager"
-            assert calc.options == {}
-
-    # CUDA MD uses compiled fast engine with unified precision="fp32" for both models.
-    for model_name in ("mat-pro", "mat-flash"):
-        calc = calculators._hyff(model_name)(  # noqa: SLF001
-            "cuda", checkpoint=str(ckpt), task="md"
+            assert (calc.engine, calc.options) == ("eager", {})
+            assert getattr(calc, calculators.ACCELERATION_ATTR, ()) == ()
+        md_calc = calculators.load_calculator(
+            model_key, device="cuda", checkpoint=str(ckpt), task="md"
         )
-        assert calc.engine == "fast"
-        assert calc.options == {"precision": "fp32"}
-        assert calc.eager_loaded is True
+        assert (md_calc.engine, md_calc.options) == ("fast", {"precision": "fp32"})
+        assert md_calc.eager_loaded
+        assert getattr(md_calc, calculators.ACCELERATION_ATTR) == ("hyff_compiled",)
 
-    # Non-budget RuntimeError (e.g. OOM) is NOT swallowed.
+    # a full engine budget fails the run instead of silently switching to eager
     from ase.build import bulk
 
     atoms = bulk("Cu", "fcc", a=3.6)
-    md_calc = calculators._hyff("mat-flash")(  # noqa: SLF001
-        "cuda", checkpoint=str(ckpt), task="md"
-    )
-    fail_mode["kind"] = "oom"
     atoms.calc = md_calc
-    with pytest.raises(RuntimeError, match="CUDA out of memory"):
+    with pytest.raises(BudgetError, match="attempt_limit"):
         atoms.get_potential_energy()
     assert md_calc.engine == "fast"
-
-    # CompiledEngineProcessLimitError falls back cleanly to eager.
-    fail_mode["kind"] = "budget"
-    energy = atoms.get_potential_energy()
-    assert np.isfinite(energy)
-    assert md_calc.closed is True
-    assert md_calc.engine == "eager"
-    assert md_calc.options == {}

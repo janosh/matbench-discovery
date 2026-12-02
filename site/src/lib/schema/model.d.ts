@@ -580,6 +580,7 @@ export interface Cost {
     | 'torch_aot_inductor'
     | 'prophet_kernels'
     | 'tight_padding'
+    | 'hyff_compiled'
   )[]
   n_shards?: number
   n_processes?: number

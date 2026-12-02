@@ -1457,16 +1457,17 @@ def _hyff(model_name: str) -> Callable[..., Calculator]:
     and SHA-256. Disables TF32 so CUDA runs match strict IEEE float32, and loads the
     eager model at construction so ``runs.detect_runtime`` reports device and dtype.
     All non-MD tasks stay on ``engine="eager"`` for deterministic, shard-independent
-    evaluation. On CUDA MD runs (``task="md"``), uses ``hyff``'s compiled fixed-cell
-    engine with ``precision="fp32"`` for both ``mat-pro`` and ``mat-flash``, falling
-    back cleanly to eager only on ``CompiledEngineProcessLimitError``.
+    evaluation. CUDA MD runs (``task="md"``) use ``hyff``'s compiled fixed-cell engine
+    with ``precision="fp32"``, labeled ``hyff_compiled``. ``hyff`` builds at most two
+    compiled engines per process (one per system), so MD runs one system per process
+    (``scripts/run_md.py --systems <name>``): a third system raises
+    ``CompiledEngineProcessLimitError`` rather than mixing engines within a run.
     """
 
     def make_calc(device: str, checkpoint: str, task: str | None = None) -> Calculator:
         """Instantiate a strict-FP32 ``HyFFCalculator`` on ``device``."""
         import torch
         from hyff.calculator import HyFFCalculator
-        from hyff.engines.compiler_budget import CompiledEngineProcessLimitError
         from hyff.registry import PACKAGE_CHECKPOINTS
         from hyff.weights import config_path, entry_path
 
@@ -1489,36 +1490,15 @@ def _hyff(model_name: str) -> Callable[..., Calculator]:
                 model_name, weights=str(selected), engine="eager", device=device
             )
 
-        class _HyFFMDCalculator(HyFFCalculator):
-            """Compiled fixed-cell CUDA calculator for MD (precision='fp32') with
-            eager fallback only when the per-process compiled-engine budget is full.
-            """
-
-            def __init__(self) -> None:
-                super().__init__(
-                    model_name,
-                    weights=str(selected),
-                    engine="fast",
-                    device=device,
-                    precision="fp32",
-                )
-                self._ensure_eager()  # lets runs.detect_runtime read device/dtype
-
-            def calculate(
-                self,
-                atoms: Atoms | None = None,
-                properties: Sequence[str] = ("energy",),
-                system_changes: Sequence[str] = all_changes,
-            ) -> None:
-                try:
-                    super().calculate(atoms, properties, system_changes)
-                except CompiledEngineProcessLimitError:
-                    self.close()
-                    self.engine = "eager"
-                    self.options = {}
-                    super().calculate(atoms, properties, system_changes)
-
-        return _HyFFMDCalculator()
+        calc = HyFFCalculator(
+            model_name,
+            weights=str(selected),
+            engine="fast",
+            device=device,
+            precision="fp32",
+        )
+        calc._ensure_eager()  # noqa: SLF001 - lets runs.detect_runtime read device/dtype
+        return _with_acceleration(calc, "hyff_compiled")
 
     return make_calc
 
