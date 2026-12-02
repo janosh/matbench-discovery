@@ -50,7 +50,9 @@ def mean_abs_error_by_element(
 ) -> pd.Series:
     """Average absolute errors over predictions available for each element."""
     presence = compositions.notna()
+    # NumPy floats since bool * double[pyarrow] raises a TypeError
+    abs_errors = errors.abs().astype(float)
     return (
-        presence.mul(errors.abs(), axis="index").sum()
-        / presence.mul(errors.notna(), axis="index").sum()
+        presence.mul(abs_errors, axis="index").sum()
+        / presence.mul(abs_errors.notna(), axis="index").sum()
     )

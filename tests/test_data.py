@@ -103,6 +103,10 @@ def test_wbm_reference_and_unique_prototypes() -> None:
     )
     mask = unique_wbm_prototypes(summary, pd.Series(["C"]))
     assert mask.to_dict() == dict(zip(rows, [False, True, False, False], strict=True))
+    # duplicate IDs silently paired energy-sorted flags by position: [True, False, ...]
+    summary = summary.iloc[:3].set_axis(["same ID", "same ID", "known"])
+    with pytest.raises(ValueError, match=r"duplicate IDs: \['same ID'\]"):
+        unique_wbm_prototypes(summary, pd.Series(["C"]))
 
 
 def test_df_wbm_mp2020_corrections_match_current_scheme() -> None:
@@ -410,9 +414,12 @@ def test_prediction_errors_and_element_enrichment(
     assert element_data[preds.TEST_SET_STD_COL].to_dict() == pytest.approx(
         {"Fe": 0.2361736649163069, "O": 0.2361736649163069}
     )
-    assert preds.mean_abs_error_by_element(
-        compositions, pd.Series([2.0, float("nan")], index=raw.index)
-    ).to_dict() == {"Fe": 2.0, "O": 2.0}
+    # reversed rows align by material ID; nullable and pyarrow errors match NumPy
+    for dtype in ("float64", "Float64", "float64[pyarrow]"):
+        element_errors = pd.Series([None, -2.0], index=raw.index[::-1], dtype=dtype)
+        assert preds.mean_abs_error_by_element(
+            compositions, element_errors
+        ).to_dict() == {"Fe": 2.0, "O": 2.0}
 
 
 def test_update_yaml_file(tmp_path: Path) -> None:

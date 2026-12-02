@@ -69,6 +69,10 @@ def mp2020_corrected(
 def unique_wbm_prototypes(summary: pd.DataFrame, mp_prototypes: pd.Series) -> pd.Series:
     """Select the lowest original WBM hull distance per novel relaxed prototype."""
     prototype = Key.protostructure_spglib
+    # identical duplicate labels skip reindex's check and re-pair rows by position
+    if not summary.index.is_unique:
+        duplicate_ids = summary.index[summary.index.duplicated()].unique().tolist()
+        raise ValueError(f"summary index has duplicate IDs: {duplicate_ids[:10]}")
     ranked = summary.sort_values([prototype, Key.each_wbm])
     duplicate = ranked.duplicated(prototype).reindex(summary.index)
     return (~(summary[prototype].isin(mp_prototypes) | duplicate)).rename(
