@@ -175,6 +175,17 @@ def test_stable_metrics_nan_handling() -> None:
     assert nullable_metrics["MAE"] == 0
 
 
+def test_stable_metrics_nullable_series() -> None:
+    """Missing truths are excluded and missing predictions count as unstable."""
+    each_true = pd.Series([-0.1, 0.1, None, -0.2, 0.2], dtype="Float64")
+    each_pred = pd.Series([None, None, -0.1, -0.1, -0.1], dtype="Float64")
+
+    metrics = stable_metrics(each_true, each_pred)
+
+    assert tuple(metrics[key] for key in ("TP", "FP", "TN", "FN")) == (1, 1, 1, 1)
+    assert metrics["MAE"] == pytest.approx(0.2)
+
+
 def test_stable_metrics_matches_sklearn() -> None:
     """Classification and regression metrics match sklearn."""
     np_rng = np.random.default_rng(seed=0)

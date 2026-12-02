@@ -70,10 +70,11 @@ def classify_stable(
 
     if stability_threshold is None or np.isnan(stability_threshold):
         raise ValueError("stability_threshold must be a real number")
-    actual_pos = each_true_arr <= stability_threshold
-    actual_neg = each_true_arr > stability_threshold
+    # Missing truths belong to neither class, including with pandas nullable dtypes.
+    actual_pos = (each_true_arr <= stability_threshold).fillna(value=False)
+    actual_neg = (each_true_arr > stability_threshold).fillna(value=False)
 
-    model_pos = each_pred_arr <= stability_threshold
+    model_pos = (each_pred_arr <= stability_threshold).fillna(value=False)
     model_neg = ~model_pos  # NaN predictions count as unstable
 
     true_pos = actual_pos & model_pos
