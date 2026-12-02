@@ -119,7 +119,7 @@ metrics:
       name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-discovery.csv.gz
       size: 1315817
       md5: 9264cf000e8f21fce8ec024f70e00aaf
-      url: https://figshare.com/files/72099433
+      url: https://figshare.com/files/72134200
     full_test_set:
       F1: 0.921 # fraction
       DAF: 5.356 # dimensionless
@@ -153,7 +153,7 @@ metrics:
       name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-geo-opt.jsonl.gz
       size: 106291696
       md5: 41741e02ba9381e84be3a08cec21a662
-      url: https://figshare.com/files/72099436
+      url: https://figshare.com/files/72134227
     rmsd_auc: 0.8328 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.6923 # unitless
@@ -164,7 +164,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72099442
+        url: https://figshare.com/files/72134230
         size: 6892368
         md5: 5872c369c15bcf46888f06509b1db6f3
     symprec=1e-5:
@@ -176,7 +176,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72099445
+        url: https://figshare.com/files/72134233
         size: 6911850
         md5: 2fe73b9aef9f96b8b1f227a952a74847
   phonons:
@@ -185,12 +185,12 @@ metrics:
         name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-phonons-kappa-103.json.gz
         size: 17190389
         md5: e849fc9e083fc017cb53a476aa69dcc1
-        url: https://figshare.com/files/72099448
+        url: https://figshare.com/files/72134272
       phonon_file:
         name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-phonons-kappa-103-phonons.json.gz
         size: 28659124
         md5: 91e4a76056a9ab8ca69fd750faa4c461
-        url: https://figshare.com/files/72099451
+        url: https://figshare.com/files/72134275
       κ_SRME: 0.08
       κ_SRE: 0.038
       κ_SRD: -0.0058

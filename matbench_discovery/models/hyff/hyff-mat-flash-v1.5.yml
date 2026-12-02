@@ -121,7 +121,7 @@ metrics:
       name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-discovery.csv.gz
       size: 1315596
       md5: 3d7eecfd5c128927844c5343064a00b8
-      url: https://figshare.com/files/72099457
+      url: https://figshare.com/files/72134197
     full_test_set:
       F1: 0.825 # fraction
       DAF: 4.674 # dimensionless
@@ -155,7 +155,7 @@ metrics:
       name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-geo-opt.jsonl.gz
       size: 107254696
       md5: d3afb79c9edfbabe7e339e3b63c0827a
-      url: https://figshare.com/files/72099460
+      url: https://figshare.com/files/72134218
     rmsd_auc: 0.731 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7502 # unitless
@@ -166,7 +166,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72099472
+        url: https://figshare.com/files/72134221
         size: 6828951
         md5: 0b18b0c083966f82bea61672e21b5078
     symprec=1e-5:
@@ -178,7 +178,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72099475
+        url: https://figshare.com/files/72134224
         size: 6851804
         md5: a48f16b1b0e789e4552276d7027fe216
   phonons:
@@ -187,12 +187,12 @@ metrics:
         name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-phonons-kappa-103.json.gz
         size: 17433002
         md5: 757056c642babbbd1474d98630985304
-        url: https://figshare.com/files/72099478
+        url: https://figshare.com/files/72134266
       phonon_file:
         name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-phonons-kappa-103-phonons.json.gz
         size: 28832404
         md5: b5fbdd3f0dfd76fbeb5e589fd6271df3
-        url: https://figshare.com/files/72099487
+        url: https://figshare.com/files/72134269
       κ_SRME: 0.5135
       κ_SRE: 0.3567
       κ_SRD: -0.3117
@@ -202,7 +202,7 @@ metrics:
   md:
     pred_file:
       name: models/hyff/hyff-mat-flash-v1.5/2026-12-02-md-metrics.csv.gz
-      url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-flash-v1.5-2026-12-02-md-metrics.csv.gz
+      url: https://figshare.com/files/72134326
       size: 1575
       md5: bf1f3c9ca5d77bf68f6a0f27b569a79a
     cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_processes: 17, run_time_sec: 2395.59, load_time_sec: 78.0, max_rss_gb: 2.935, max_gpu_mem_gb: 0.329}
