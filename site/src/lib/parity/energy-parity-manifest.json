@@ -205,6 +205,18 @@
         "sha256": "bc345eac81896a1d68e7c4ec30aa924730f4afd968de05f8d114045fb9b43a5b"
       }
     },
+    "hyff-mat-flash-v1.5": {
+      "parity": {
+        "asset": "energy-parity-wbm-v1-model-hyff-mat-flash-v1.5-8fe1f37630eb07d2.json.gz",
+        "sha256": "59209b351a44a27e8892a9b7af5cb2fd56671daa927bda0ef39f3f5523d5bec0"
+      }
+    },
+    "hyff-mat-pro-v1.5": {
+      "parity": {
+        "asset": "energy-parity-wbm-v1-model-hyff-mat-pro-v1.5-1f687dc3b244ffad.json.gz",
+        "sha256": "bdc2c157ed67a5dca0031a245d3abb64e98f35aace5f0375ece882696b073b11"
+      }
+    },
     "ilmlip-s-oam-mpa": {
       "parity": {
         "asset": "energy-parity-wbm-v1-model-ilmlip-s-oam-mpa-276060364e5f5d90.json.gz",

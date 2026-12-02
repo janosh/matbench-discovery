@@ -33,6 +33,7 @@ Regenerate and commit payloads in any PR that changes their format or the roster
 """
 
 import argparse
+import datetime as dt
 import gzip
 import hashlib
 import json
@@ -48,6 +49,7 @@ from functools import partialmethod
 
 from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, artifact_path
 from matbench_discovery.calculators import CALCULATORS
+from matbench_discovery.cost import cost_provenance_problems
 from matbench_discovery.data import (
     file_ref_url,
     iter_file_refs,
@@ -58,7 +60,6 @@ from matbench_discovery.data import (
 )
 from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS, RelaxationSettings
 from matbench_discovery.enums import Model
-from matbench_discovery.hpc import cost_provenance_problems
 from matbench_discovery.phonons.harmonic import HARMONIC_SCHEMA_VERSION
 from matbench_discovery.phonons.pipeline import KappaSettings
 from matbench_discovery.remote import figshare
@@ -519,13 +520,18 @@ def run_payload_refresh(
 
 def activate_pending(model: Model) -> None:
     """Set a pending submission's lifecycle to active, since ingestion is what adds
-    its site payloads; other lifecycles are left alone.
+    its site payloads, and date an unset dates.benchmark_added to today; other
+    lifecycles are left alone.
     """
     if model.metadata["lifecycle"] != "pending":
         return
     with open(model.yaml_path, encoding="utf-8") as file:
         metadata = round_trip_yaml.load(file)
     metadata["lifecycle"] = "active"
+    dates = metadata["dates"]
+    if not dates.get("benchmark_added"):
+        today = dt.datetime.now(dt.UTC).date()
+        dates["benchmark_added"] = today.isoformat()
     with open(model.yaml_path, mode="w", encoding="utf-8") as file:
         round_trip_yaml.dump(metadata, file)
     vars(model).pop("metadata", None)  # drop the cached pending metadata

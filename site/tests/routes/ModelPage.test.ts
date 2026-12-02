@@ -378,6 +378,45 @@ describe(`Model Detail Page`, () => {
     },
   )
 
+  const authors = `Source: self-reported by the authors`
+  it.each([
+    [
+      `orb-v3`,
+      [`Discovery, Geometry Optimization:`, `Phonons:`, `Diatomics:`],
+      Array(3).fill(`Source: paper`),
+    ],
+    [
+      `mena-lam-6`,
+      [`Discovery:`, `Phonons:`, `Diatomics:`],
+      [authors, authors, `Source: paper`],
+    ],
+    [`mace-mp-0`, [], []],
+  ])(`lists test-set evidence for %s`, (model_key, task_labels, sources) => {
+    const model = MODELS.find((entry) => entry.model_key === model_key)
+    if (!model) throw new Error(`missing ${model_key}`)
+    mount_page(model)
+    const section = document.querySelector(`section.test-set-informed`)
+    expect(section === null).toBe(task_labels.length === 0)
+    const items = [...document.querySelectorAll(`section.test-set-informed li`)]
+    expect(items.map((item) => item.querySelector(`strong`)?.textContent)).toEqual(
+      task_labels,
+    )
+    expect(
+      items.map((item) =>
+        item.querySelector(`small`)?.textContent?.split(` (`)[0].trim(),
+      ),
+    ).toEqual(sources)
+    const evidence = model.test_set_informed ?? []
+    for (const [idx, { reason, url, location, quote }] of evidence.entries()) {
+      const item = items[idx]
+      expect(item?.textContent).toContain(reason)
+      const link = item?.querySelector<HTMLAnchorElement>(`a`)
+      expect(link?.getAttribute(`href`)).toBe(url)
+      expect(link?.textContent).toBe(location ?? url)
+      expect(item?.querySelector(`blockquote`)?.textContent).toBe(quote)
+    }
+  })
+
   it(`preserves both ends of overflowing dependency details`, () => {
     mount_page({ ...locator_model, hyperparams: undefined })
 

@@ -1,126 +1,12 @@
-"""Tests for high-performance computing utilities."""
+"""Tests for merging run metadata into YAML cost blocks and checking them."""
 
 import json
-import os
-import sys
 from functools import partial
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import Mock, patch
 
 import pytest
 
-from matbench_discovery import hpc
-
-
-@pytest.mark.parametrize(
-    (
-        "py_file_path",
-        "time",
-        "account",
-        "partition",
-        "array",
-        "pre_cmd",
-        "submit_as_temp_file",
-    ),
-    [
-        (None, None, None, None, None, "", True),
-        (
-            "path/to/file.py",
-            "0:0:1",
-            "fake-account",
-            "fake-partition",
-            None,
-            "module load pytorch;",
-            False,
-        ),
-        (None, "0:0:1", None, None, "0-9%2", "ENV_VAR=42", True),
-        ("path/to/file.py", None, "fake-account", None, "1-10", "", False),
-        (None, None, None, "fake-partition", None, "ENV_VAR=42", False),
-    ],
-)
-def test_slurm_submit(
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Path,
-    py_file_path: str | None,
-    time: str | None,
-    account: str | None,
-    partition: str | None,
-    array: str | None,
-    pre_cmd: str,
-    submit_as_temp_file: bool,
-) -> None:
-    """slurm_submit is a no-op outside submit mode and builds the sbatch command."""
-    job_name, out_dir = "test_job", f"{tmp_path}/slurm-logs"
-    kwargs = dict(
-        job_name=job_name,
-        out_dir=out_dir,
-        time=time,
-        partition=partition,
-        account=account,
-        py_file_path=py_file_path,
-        slurm_flags="--foo",
-        array=array,
-        pre_cmd=pre_cmd,
-        submit_as_temp_file=submit_as_temp_file,
-    )
-
-    hpc.slurm_submit(**kwargs)  # ty: ignore[invalid-argument-type]
-    assert capsys.readouterr() == ("", "")  # does nothing in normal mode
-    assert os.path.isdir(out_dir)  # sbatch fails if the log dir is missing
-
-    with patch.dict(os.environ, {"SLURM_JOB_ID": "1234"}, clear=True):
-        slurm_vars = hpc.slurm_submit(**kwargs)  # ty: ignore[invalid-argument-type]
-    expected_pre_cmd = (
-        pre_cmd if pre_cmd.endswith(";") or not pre_cmd else f"{pre_cmd};"
-    )
-    assert slurm_vars == {
-        "slurm_job_id": "1234",
-        "slurm_flags": "--foo",
-        **({"slurm_timelimit": time} if time else {}),
-        **({"pre_cmd": expected_pre_cmd} if pre_cmd else {}),
-    }
-
-    # submit mode prints the cmd and calls subprocess.run()
-    with (
-        pytest.raises(SystemExit),
-        patch("sys.argv", ["slurm-submit"]),
-        patch("matbench_discovery.hpc.subprocess.run") as mock_subprocess_run,
-        patch(
-            "matbench_discovery.hpc.tempfile.mkdtemp",
-            return_value="/tmp/slurm_job_123",
-        ),
-        patch("matbench_discovery.hpc.shutil.copy2") as mock_copy2,
-        patch.dict(os.environ, {"SLURM_JOB_ID": "1234"}, clear=True),
-    ):
-        hpc.slurm_submit(**kwargs)  # ty: ignore[invalid-argument-type]
-    assert mock_subprocess_run.call_count == 1
-
-    expected_py_file_path = py_file_path or __file__
-    if submit_as_temp_file:
-        temp_path = f"/tmp/slurm_job_123/{os.path.basename(expected_py_file_path)}"
-        mock_copy2.assert_called_once_with(expected_py_file_path, temp_path)
-        expected_py_file_path = temp_path
-    else:
-        mock_copy2.assert_not_called()
-
-    log_name = "slurm-%A-%a.log" if array else "slurm-%A.log"
-    wrap_cmd = f"{expected_pre_cmd} python {expected_py_file_path}".strip()
-    sbatch_cmd = (
-        f"sbatch --job-name {job_name} --output {out_dir}/{log_name} --foo "
-        f"--wrap {wrap_cmd}"
-    ).replace(" --", "\n  --")
-    for key, val in (
-        ("time", time),
-        ("account", account),
-        ("partition", partition),
-        ("array", array),
-    ):
-        if val is not None:
-            sbatch_cmd += f"\n  --{key} {val}"
-    stdout, stderr = capsys.readouterr()
-    assert sbatch_cmd in stdout
-    assert not stderr
+from matbench_discovery import cost
 
 
 @pytest.mark.parametrize(
@@ -209,7 +95,7 @@ def test_merge_audit_metadata(
     units: list[dict[str, object]], expected: dict[str, object]
 ) -> None:
     """Cost fields merge all-or-nothing; audit fields take latest time + unions."""
-    assert hpc.merge_audit_metadata(units) == expected
+    assert cost.merge_audit_metadata(units) == expected
 
 
 @pytest.mark.parametrize(
@@ -228,14 +114,14 @@ def test_merge_audit_metadata_mixed_labels_drop_cost(
     """Mixed run labels drop the cost (warning); mixed versions raise if strict."""
     labels = {"cost_source": "runner", "hardware": "H200", "acceleration": ["cueq"]}
     unit = labels | {"n_shards": 1, "run_time_sec": 1.0, "versions": {"numpy": "1"}}
-    assert hpc.merge_audit_metadata([unit] * 2, strict=True) == unit | {
+    assert cost.merge_audit_metadata([unit] * 2, strict=True) == unit | {
         "run_time_sec": 2.0
     }
     with pytest.warns(UserWarning, match="Dropping the whole cost block"):
-        merged = hpc.merge_audit_metadata([unit, unit | changed], strict=True)
+        merged = cost.merge_audit_metadata([unit, unit | changed], strict=True)
     assert merged == {"versions": {"numpy": "1"}}
     with pytest.raises(ValueError, match="mixed or missing package versions"):
-        hpc.merge_audit_metadata(
+        cost.merge_audit_metadata(
             [unit, unit | {"versions": {"numpy": "2"}}], strict=True
         )
 
@@ -299,7 +185,7 @@ def test_with_cost_block(
     """Cost comes whole from artifact or YAML, never mixed or silently replaced."""
     section = {"F1": 0.5, "pred_file": "a"} | ({"cost": existing} if existing else {})
     write = partial(
-        hpc.with_cost_block,
+        cost.with_cost_block,
         section,
         artifact,
         after="pred_file",
@@ -319,64 +205,6 @@ def test_with_cost_block(
     assert list(written) == ["F1", "pred_file", *(["cost"] if expected else [])]
     assert written.get("cost") == expected
     assert list(written.get("cost") or ()) == list(expected or ())  # canonical order
-
-
-def test_detect_runtime_probe_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Calculators without reachable torch weights get the requested device."""
-    for framework in ("jax", "tensorflow"):
-        monkeypatch.delitem(sys.modules, framework, raising=False)
-    monkeypatch.setattr(hpc, "detect_hardware", lambda _device: "NVIDIA H200")
-    assert hpc.detect_runtime(object(), requested_device="cuda") == {
-        "backend": "torch_probe",
-        "device": "cuda",
-        "torch_device": "cuda",
-        "hardware": "NVIDIA H200",
-    }
-
-
-@pytest.mark.parametrize(
-    ("runtime", "expected_gpu_gb", "succeeded_raises"),
-    [
-        # non-torch backends never report torch's (meaningless) CUDA counter
-        ({"backend": "jax", "device": "gpu"}, None, False),
-        ({"backend": "torch", "device": "cpu"}, None, False),
-        ({"backend": "torch", "device": "cuda", "torch_device": "cuda:1"}, 2.5, False),
-        # a failed unit may not have touched the GPU, but a torch GPU label
-        # without VRAM after successful work raises
-        ({"backend": "torch_probe", "device": "cuda"}, 0.0, True),
-        ({"backend": "torch", "device": "cuda"}, 0.0, True),
-    ],
-)
-def test_memory_peaks(
-    runtime: dict[str, str], expected_gpu_gb: float | None, succeeded_raises: bool
-) -> None:
-    """memory_peaks reports RSS + weight-device VRAM, rejecting GPU labels w/o VRAM."""
-    allocated = Mock(return_value=(expected_gpu_gb or 0) * 1e9)
-    cuda = SimpleNamespace(is_available=lambda: True, max_memory_allocated=allocated)
-    with patch.dict(sys.modules, torch=SimpleNamespace(cuda=cuda)):
-        mem = hpc.memory_peaks(runtime, succeeded=False)
-        if succeeded_raises:
-            with pytest.raises(ValueError, match="allocated no CUDA memory"):
-                hpc.memory_peaks(runtime, succeeded=True)
-        else:
-            assert hpc.memory_peaks(runtime, succeeded=True) == mem
-    assert mem.get("max_gpu_mem_gb") == expected_gpu_gb
-    if expected_gpu_gb is not None:
-        allocated.assert_called_with(runtime.get("torch_device"))
-    if sys.platform != "win32":  # Windows lacks the resource module
-        assert mem["max_rss_gb"] > 0
-
-
-@pytest.mark.parametrize(
-    "changed",
-    [{"hardware": "NVIDIA A100"}, {"versions": {"ase": "2"}}, {"dtype": None}],
-)
-def test_check_resume_labels(changed: dict[str, object]) -> None:
-    """Resumed work must share every run label of the session before it."""
-    runtime = {"hardware": "NVIDIA H200", "dtype": "float32", "versions": {"ase": "1"}}
-    hpc.check_resume_labels(runtime, runtime | {"load_time_sec": 0.0}, "ctx")
-    with pytest.raises(ValueError, match=f"ctx: cannot resume .*{next(iter(changed))}"):
-        hpc.check_resume_labels(runtime, runtime | changed, "ctx")
 
 
 @pytest.mark.parametrize(
@@ -421,5 +249,5 @@ def test_cost_provenance_problems(
     section = {"run_info_file": {"name": rel_path}} | (
         {"cost": yaml_cost} if yaml_cost else {}
     )
-    problems = hpc.cost_provenance_problems({"discovery": section})
+    problems = cost.cost_provenance_problems({"discovery": section})
     assert len(problems) == n_problems, problems

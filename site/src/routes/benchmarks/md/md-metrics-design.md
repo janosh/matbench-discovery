@@ -18,7 +18,7 @@ Rationale for the molecular-dynamics (finite-temperature) task metrics, which sc
 
 `rdf_error` is still computed and shown on model detail pages but hidden from the leaderboard and excluded from CMDS: across models it has Spearman r = 0.91 with `vdos_error`, 0.92 with `adf_error` and 0.94 with `force_rmse` (the highest force correlation of any observable), so it double-counts structural accuracy. Dropping it from CMDS changes model rankings by at most 1 place (Spearman 0.9994 between the 3- and 4-component scores over N=34 models).
 
-**Paper lineage.** `rdf_error`, the pressure metrics (`pressure_mae`, `pressure_error`) and `vdos_error` track the reference paper's MD observables, though `vdos_error` swaps the paper's L1 spectral overlap for a W1/σ_ref distance (see below). `adf_error` and `combined_score` (CMDS) are Matbench *additions*. Single-point energy/force RMSEs require private supervised AIMD labels and are intentionally excluded from CMDS.
+**Paper lineage.** `rdf_error`, the pressure metrics (`pressure_mae`, `pressure_error`) and `vdos_error` track the reference paper's MD observables, though `vdos_error` swaps the paper's L1 spectral overlap for a W1/σ_ref distance (see below). `adf_error` and `combined_score` (CMDS) are Matbench _additions_. Single-point energy/force RMSEs require private supervised AIMD labels and are intentionally excluded from CMDS.
 
 ## Discriminating power
 
@@ -42,8 +42,8 @@ Cross-metric Pearson `r`: `adf↔rdf` 0.94, `rdf↔vdos` 0.95, `adf↔force` 0.8
 
 Several metrics compare two area-normalized 1-D distributions (spectra/histograms), using one of two distances with very different behavior:
 
-- **L1 (overlap)** = `∫|f_ref − f_pred|`: a *vertical*, pointwise difference, the "% non-overlapping area". Only credits mass that lands in the *same* bin.
-- **W1 (earth-mover)** = `∫|CDF_ref − CDF_pred|`: a *horizontal* transport distance, the work (mass × distance) to reshape one distribution into the other.
+- **L1 (overlap)** = `∫|f_ref − f_pred|`: a _vertical_, pointwise difference, the "% non-overlapping area". Only credits mass that lands in the _same_ bin.
+- **W1 (earth-mover)** = `∫|CDF_ref − CDF_pred|`: a _horizontal_ transport distance, the work (mass × distance) to reshape one distribution into the other.
 
 **Key behavioral difference: saturation/inversion vs monotonic growth.** Synthetic test (reference bands at 5 & 15 THz, both shifted by Δ):
 
@@ -55,13 +55,13 @@ Several metrics compare two area-normalized 1-D distributions (spectra/histogram
 | 5.0           | 99.9     | 5.00     |
 | 10.0          | **57.6** | 10.00    |
 
-W1 is exactly monotonic. **L1 saturates by ~5 THz and then *decreases***: a grossly shifted distribution scores *better* than a mildly shifted one because the displaced peak accidentally re-overlaps the reference. So L1 not only loses resolution on large shifts, it can **invert rankings**. This matters because the dominant structural/dynamical failure mode (bond-length, bond-angle, phonon softening/hardening) is a *shift*.
+W1 is exactly monotonic. **L1 saturates by ~5 THz and then _decreases_**: a grossly shifted distribution scores _better_ than a mildly shifted one because the displaced peak accidentally re-overlaps the reference. So L1 not only loses resolution on large shifts, it can **invert rankings**. This matters because the dominant structural/dynamical failure mode (bond-length, bond-angle, phonon softening/hardening) is a _shift_.
 
 W1 virtues/flaws:
 
 - **+** grows with how far mass moved, so it resolves shifts that L1 cannot; also captures broadening monotonically (not blind to peak shape).
 - **−** unbounded (axis units), so it needs normalization (see below).
-- **−** distance-weighting makes it sensitive to far-tail mass: a small spurious peak far out, or estimation noise, is penalized heavily and even ranked by *where* the noise lands. **Mitigation:** clip the distribution to the physically meaningful band before computing W1 (e.g. to 99.9% of reference power); in synthetic tests this drives the tail-noise contribution to ~0 while preserving shift sensitivity.
+- **−** distance-weighting makes it sensitive to far-tail mass: a small spurious peak far out, or estimation noise, is penalized heavily and even ranked by _where_ the noise lands. **Mitigation:** clip the distribution to the physically meaningful band before computing W1 (e.g. to 99.9% of reference power); in synthetic tests this drives the tail-noise contribution to ~0 while preserving shift sensitivity.
 
 **Normalizing W1 to a bounded, comparable score:**
 
@@ -71,15 +71,15 @@ W1 virtues/flaws:
 L1 virtues/flaws:
 
 - **+** bounded in [0, 100%] and robust: each unit of misplaced mass contributes the same regardless of location (insensitive to far-tail noise).
-- **−** saturates and can invert rankings on shifts (above); blind to *how far* mass moved.
+- **−** saturates and can invert rankings on shifts (above); blind to _how far_ mass moved.
 
 ## Per-metric notes
 
-- **`energy_rmse`**: private-label mean-subtracted fluctuation RMSE. The mean subtraction removes the absolute-energy offset, which is not comparable across systems with different DFT energy zeros (all-electron vs PAW). It also makes the metric **functional-agnostic**: energy *fluctuations* stay comparable across a change of reference DFT functional (e.g. the planned PBE → r2SCAN migration), where absolute energies shift but the ensemble-relevant fluctuations are preserved. Excluded from CMDS because the public reference artifact omits energies.
+- **`energy_rmse`**: private-label mean-subtracted fluctuation RMSE. The mean subtraction removes the absolute-energy offset, which is not comparable across systems with different DFT energy zeros (all-electron vs PAW). It also makes the metric **functional-agnostic**: energy _fluctuations_ stay comparable across a change of reference DFT functional (e.g. the planned PBE → r2SCAN migration), where absolute energies shift but the ensemble-relevant fluctuations are preserved. Excluded from CMDS because the public reference artifact omits energies.
 - **`force_rmse`**: private-label force diagnostic; improves systematically across model generations and correlates strongly with the structural/dynamical observables. Excluded from CMDS because the public reference artifact omits forces.
 - **`rdf_error`**: L1 of `g(r)` deviations normalized by distance to the ideal gas, with a minimum-image radial cutoff. Flaws: global all-pair pooling can hide minority-environment failures, and L1 saturates on bond-length shifts. A W1 form (on the pair-distance density `∝ r²ρg(r)`, normalized by the ideal-gas distance) is the shift-sensitive alternative but requires reformulating away from `g(r)`, which is a ratio, not a density.
-- **`adf_error`**: angular complement to the RDF over species-aware covalent-radius bonded triplets, deliberately using **W1** to resolve angular shifts like tetrahedral 109.5° → square-planar 90° without saturating. Flaws: (1) global triplet pooling weights common coordination environments by raw count, hiding minority failures; (2) ~0.94 correlation with RDF limits its *independent* signal; (3) its spread is driven by a single outlier. A per-unordered-species-triplet form (support-weighted, missing reference triplet → 100%) is a candidate to surface minority-environment errors and decorrelate from RDF.
-- **`vdos_error`**: **W1** between Hann-windowed VACF power spectra (area-normalized, on the common grid up to the smaller Nyquist), normalized by the reference spectral std `σ_ref` and capped at 100%, after clipping the reference tail beyond 99.9% of its cumulative power. Chosen over the former L1 overlap because the dominant failure mode is a *shift*, where L1 saturates/inverts (quantified in "W1 vs L1 for vDOS" below). Sensitive to the saved-frame interval `dt_fs` (velocities ∝ 1/dt, so a wrong `dt_fs` rescales the frequency axis); guarded by an equipartition-temperature sanity check on the reference.
+- **`adf_error`**: angular complement to the RDF over species-aware covalent-radius bonded triplets, deliberately using **W1** to resolve angular shifts like tetrahedral 109.5° → square-planar 90° without saturating. Flaws: (1) global triplet pooling weights common coordination environments by raw count, hiding minority failures; (2) ~0.94 correlation with RDF limits its _independent_ signal; (3) its spread is driven by a single outlier. A per-unordered-species-triplet form (support-weighted, missing reference triplet → 100%) is a candidate to surface minority-environment errors and decorrelate from RDF.
+- **`vdos_error`**: **W1** between Hann-windowed VACF power spectra (area-normalized, on the common grid up to the smaller Nyquist), normalized by the reference spectral std `σ_ref` and capped at 100%, after clipping the reference tail beyond 99.9% of its cumulative power. Chosen over the former L1 overlap because the dominant failure mode is a _shift_, where L1 saturates/inverts (quantified in "W1 vs L1 for vDOS" below). Sensitive to the saved-frame interval `dt_fs` (velocities ∝ 1/dt, so a wrong `dt_fs` rescales the frequency axis); guarded by an equipartition-temperature sanity check on the reference.
 - **pressure**: `P = −tr(σ)/3`, in three views:
   - `pressure_mae = |mean(P_ref) − mean(P_pred)|` (mean-stress bias). No frame-by-frame pairing: reference and MLIP trajectories are independently thermalized, so paired instantaneous pressures decorrelate and a paired MAE measures fluctuation noise, not model quality.
   - `pressure_wasserstein`: W1 of the pressure distributions (GPa); robust to frame decorrelation, captures both mean offset and width, and does **not** saturate.
@@ -107,22 +107,22 @@ Empirically `pressure_error` alone explains **R² ≈ 0.95** of the observables-
 
 **Per-component calibration: measured, and rejected for live use.** Leave-one-out experiment on the N=34 model-level metrics: recompute each calibrated combined score with one model removed from the cohort and record the worst rank shift among the remaining models.
 
-| aggregate           | spread (std) | max rank shift on removing 1 model |
-| ------------------- | ------------ | ---------------------------------- |
-| raw mean (current)  | 0.038        | **0**                              |
-| min-max calibrated  | 0.201        | 4                                  |
-| z-score calibrated  | 0.150        | 3                                  |
+| aggregate          | spread (std) | max rank shift on removing 1 model |
+| ------------------ | ------------ | ---------------------------------- |
+| raw mean (current) | 0.038        | **0**                              |
+| min-max calibrated | 0.201        | 4                                  |
+| z-score calibrated | 0.150        | 3                                  |
 
 Calibration buys 4–5× more spread but makes every published score a function of the model roster: adding or removing a single model reshuffles existing models by up to 4 ranks without any of them changing. The raw mean is perfectly stable under roster changes. If more spread is ever wanted, the stable option is **normalization scales frozen at the v1.0 cohort** (fixed min/max per component, documented and never recomputed), which keeps scores roster-independent by construction.
 
-Decision: keep the **simple weighted mean of raw-error subscores** as a `[0,1]` score with no roster-dependent calibration. It is a *score* (higher = better), distinct from the component *errors* (lower = better).
+Decision: keep the **simple weighted mean of raw-error subscores** as a `[0,1]` score with no roster-dependent calibration. It is a _score_ (higher = better), distinct from the component _errors_ (lower = better).
 
 CMDS is **not stored** in model YAMLs (only its components are): the site computes it on the fly like CPS, so a formula change can never leave stale scores behind, and users can reweight the components live via the weight inputs on the MD task page.
 
 ## Decisions (implemented)
 
 - **W1 over L1 for shift-dominated distributions** (with band-clipping + a principled normalization): W1 is monotonic where L1 saturates/inverts. Adopt per metric on evidence, not blanket.
-- **`vdos_error` = W1/σ_ref (band-clipped)**, replacing the L1 overlap for ~2× the discriminating spread and monotonicity (no rank inversion on phonon shifts). Unlike the experiment's raw-density variant, the shipped (mass-weighted) metric is *not* less redundant with RDF (see results below).
+- **`vdos_error` = W1/σ_ref (band-clipped)**, replacing the L1 overlap for ~2× the discriminating spread and monotonicity (no rank inversion on phonon shifts). Unlike the experiment's raw-density variant, the shipped (mass-weighted) metric is _not_ less redundant with RDF (see results below).
 - **`pressure_mae` = mean-stress bias**, not a frame-paired MAE (independent trajectories decorrelate).
 - **CMDS** stays a simple weighted `[0,1]` mean score (observables + log-scaled speed, no roster-dependent calibration).
 - **`adf_error`** uses W1 + background normalization; a minority-environment / per-triplet redesign is a candidate, gated on whether it adds signal independent of RDF.
@@ -140,10 +140,10 @@ Both metrics recomputed on identical spectra for every cached rollout at the tim
 
 \*raw-density experiment variant. The **shipped** metric adds trapezoidal mass-weighting and is **0.95** vs RDF / 0.88 vs force on the 33 committed models (discriminating-power table), i.e. as redundant as L1.
 
-- **~2× discriminating spread**: W1/σ_ref CV 0.121 vs L1 0.059. The σ_ref normalization is essential: *raw* W1 in THz (CV 0.048) is no better than L1.
-- **Redundancy reduction did *not* survive to production**: the raw-density W1/σ here dropped the RDF correlation from L1's ≈0.90 to ≈0.71, but the shipped mass-weighted metric is back to ≈0.95. So W1's retained edge over L1 is spread and monotonicity, not independence.
+- **~2× discriminating spread**: W1/σ_ref CV 0.121 vs L1 0.059. The σ_ref normalization is essential: _raw_ W1 in THz (CV 0.048) is no better than L1.
+- **Redundancy reduction did _not_ survive to production**: the raw-density W1/σ here dropped the RDF correlation from L1's ≈0.90 to ≈0.71, but the shipped mass-weighted metric is back to ≈0.95. So W1's retained edge over L1 is spread and monotonicity, not independence.
 - **Robust**: identical to 4 decimal places under Gaussian smoothing (corr 1.0000), so the far-tail-noise concern does not bite in practice once band-clipped.
-- **Caveat**: W1 reshuffles the *top* of the ranking (e.g. it promotes some older Tier-2 models that L1 rates mid-pack; worst models agree). It is not merely "same order, more spread", so a physical spot-check of the promoted/demoted models' spectra is still pending (see [Open questions](#open-questions--in-progress)).
+- **Caveat**: W1 reshuffles the _top_ of the ranking (e.g. it promotes some older Tier-2 models that L1 rates mid-pack; worst models agree). It is not merely "same order, more spread", so a physical spot-check of the promoted/demoted models' spectra is still pending (see [Open questions](#open-questions--in-progress)).
 
 **Force-RMSE cross-check (20 models with both vdos-variant and YAML force metrics).** How well each vDOS variant's model-level mean tracks force quality, using the raw-density experiment variants from the table above (the shipped mass-weighted metric is 0.88 vs force on 33 models):
 
@@ -153,7 +153,7 @@ Both metrics recomputed on identical spectra for every cached rollout at the tim
 | W1 raw (THz)               | 0.048       | 0.57               | 0.63                |
 | **W1/σ_ref, band-clipped** | **0.121**   | 0.83               | **0.93**            |
 
-W1/σ_ref band-clipped has both the highest spread *and* the highest rank agreement with force RMSE; L1 edges it only on Pearson (linear) correlation. Raw unnormalized W1 is worse on every axis, so the σ_ref normalization does the work. This confirms W1/σ_ref (band-clipped) as the shipped vDOS metric. The two rank models nearly identically overall (L1 vs W1/σ Spearman 0.91), with differences concentrated at the top of the table.
+W1/σ_ref band-clipped has both the highest spread _and_ the highest rank agreement with force RMSE; L1 edges it only on Pearson (linear) correlation. Raw unnormalized W1 is worse on every axis, so the σ_ref normalization does the work. This confirms W1/σ_ref (band-clipped) as the shipped vDOS metric. The two rank models nearly identically overall (L1 vs W1/σ Spearman 0.91), with differences concentrated at the top of the table.
 
 ## Open questions / in-progress
 

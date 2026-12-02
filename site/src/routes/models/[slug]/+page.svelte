@@ -5,6 +5,7 @@
   import type { Author } from '#lib/types.ts'
   import { comparison } from '#lib/model-comparison.svelte.ts'
   import DATASETS from '$pkg/datasets.yml'
+  import MODELING_TASKS from '$pkg/modeling-tasks.yml'
   import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.ts'
   import PtableInset from '#lib/PtableInset.svelte'
   import {
@@ -681,6 +682,29 @@
     </section>
   {/if}
 
+  {#if model.test_set_informed}
+    <section class="test-set-informed">
+      <h2 id="test-set-informed">Test-set informed</h2>
+      <p>
+        Scores on these tasks are marked † on the leaderboards because their test sets
+        informed this model's development.
+      </p>
+      <ul>
+        {#each model.test_set_informed as { tasks, source, reason, url, location, quote }}
+          <li>
+            <strong>{tasks.map((task) => MODELING_TASKS[task].label).join(`, `)}:</strong>
+            {reason}
+            {#if quote}<blockquote>{quote}</blockquote>{/if}
+            <small>
+              Source: {source === `authors` ? `self-reported by the authors` : source}
+              (<a href={url} target="_blank" rel="noopener">{location ?? url}</a>)
+            </small>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
   {#if model.hyperparams}
     <section class="hyperparams">
       <h2 id="hyperparams">Hyperparams</h2>
@@ -976,6 +1000,10 @@
   }
   li {
     margin: 1ex 0;
+  }
+  section.test-set-informed blockquote {
+    margin: 4pt 0;
+    font-style: italic;
   }
   div.model-detail > :not(section.notes, section.model-info) :global(h3) {
     text-align: center;

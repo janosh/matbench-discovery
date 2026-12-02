@@ -62,7 +62,19 @@ test_task: IS2RE-SR
 targets: EFSH_G
 training_sets: [MPtrj, OMat24, sAlex, MDR-MP PBE ω_q]
 fine_tune: true
-test_set_informed: [discovery, phonons]
+test_set_informed:
+- tasks: [phonons]
+  source: authors
+  reason: The Hessian-loss weight of the phonon fine-tune was raised based on κ-103 errors of earlier runs.
+  url: https://github.com/janosh/matbench-discovery/pull/404/commits/f525829e0a530b66e1521c336902e97522f0ef94
+  location: submitted model card, notes.disclosure
+  quote: 'The Hessian loss weight of 2000 was chosen with reference to κ-103: in earlier runs the κ-103 error decreased as the weight went from 300 to 1000, so we raised it further.'
+- tasks: [discovery]
+  source: paper
+  reason: Fine-tuned from DPA-4.1-Max-OAM, whose architecture and training schedule were selected on a fixed subsample of the WBM test set.
+  url: https://arxiv.org/abs/2606.02419
+  location: Supplementary Note S-3
+  quote: The remaining subsections report model-selection and robustness studies. All ablations use the same WBM-subsampled evaluation protocol.
 model_params: 99005146
 training_cost:
   reason: Includes DPA-4.1-Max-OAM training and additional phonon fine-tuning.
@@ -96,12 +108,8 @@ notes:
     forces and stresses of the base model. Fine-tuning uses Hessian labels from MDR-MP
     PBE ω_q, MPtrj co-training and a regularizer preserving the base model's soft-mode
     response.
-  disclosure: >-
-    The Hessian-loss weight was selected using κ-103 results; κ-103 therefore informed
-    model development. Chemical formulas present in κ-103 were excluded from the PFT
-    data and anchor selection. The submitted checkpoint is the final training
-    endpoint.
-    The DPA4 paper ([arXiv:2606.02419](https://arxiv.org/abs/2606.02419), Methods 4.1 and Supp. S-3) chose architecture and training-schedule defaults with ablations evaluated on a fixed subsample of the WBM test set, so WBM informed model development.
+  training: >-
+    Chemical formulas present in κ-103 were excluded from the PFT data and anchor selection. The submitted checkpoint is the final training endpoint.
   evaluation: >-
     MD energy and force RMSEs are not reported because the labeled reference data are
     not publicly available.

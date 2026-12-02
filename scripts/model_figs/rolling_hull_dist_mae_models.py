@@ -3,7 +3,7 @@
 # %%
 import numpy as np
 
-from matbench_discovery import figs, payload_numerics
+from matbench_discovery import payload_numerics, site_payloads
 from matbench_discovery.cli import cli_args, complete_models, is_full_model_run
 from matbench_discovery.data import load_discovery_predictions
 from matbench_discovery.enums import Key, TestSubset
@@ -32,7 +32,7 @@ for model in complete_models():
     ]
     rolling_models.append(
         {
-            **figs.discovery_model_identity(model),
+            **site_payloads.discovery_model_identity(model),
             "y": payload_numerics.round_list(rolling_mae),
         }
     )
@@ -49,7 +49,7 @@ density = {
     "x": payload_numerics.round_list((bins[:-1] + bins[1:]) / 2),
     "y": counts.tolist(),
 }
-provenance = figs.build_discovery_payload_provenance(
+provenance = site_payloads.build_discovery_payload_provenance(
     generator=__file__,
     test_subset=test_subset.value,
     parameters={
@@ -64,7 +64,7 @@ provenance = figs.build_discovery_payload_provenance(
         "rolling_window": window,
     },
 )
-figs.write_site_payload(
+site_payloads.write_site_payload(
     "rolling-mae-vs-hull-dist",
     {
         **provenance,

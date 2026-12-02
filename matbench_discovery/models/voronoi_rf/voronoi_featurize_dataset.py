@@ -15,7 +15,6 @@ from tqdm import tqdm
 
 from matbench_discovery import artifact_path, today
 from matbench_discovery.enums import DataFiles, Key
-from matbench_discovery.hpc import slurm_submit
 
 __author__ = "Janosh Riebesell"
 __date__ = "2022-10-31"
@@ -34,14 +33,8 @@ out_dir = os.getenv("SBATCH_OUTPUT", artifact_path(f"models/voronoi_rf/{job_name
 slurm_array_task_count = 50
 
 
-slurm_vars = slurm_submit(
-    job_name=job_name,
-    account="matgen",
-    time="11:55:0",
-    array=f"1-{slurm_array_task_count}",
-    slurm_flags=("--mem", "15G") if data_name == "mp" else (),
-    out_dir=out_dir,
-)
+# featurized with: sbatch --account matgen --time 11:55:0 --array 1-50
+#   [--mem 15G for mp] --wrap 'python voronoi_featurize_dataset.py'
 
 
 # %%
@@ -80,7 +73,6 @@ run_params = dict(
     data_path=data_path,
     df=dict(shape=str(df_in.shape), columns=", ".join(df_in)),
     input_col=input_col,
-    slurm_vars=slurm_vars,
     out_path=out_path,
     versions={dep: version(dep) for dep in ("matminer", "numpy")},
 )

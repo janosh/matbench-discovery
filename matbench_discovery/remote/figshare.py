@@ -12,7 +12,7 @@ import requests
 from tqdm import tqdm
 
 from matbench_discovery import ROOT, file_digest
-from matbench_discovery.remote import fetch
+from matbench_discovery.remote import download
 
 ENV_PATH: Final[str] = f"{ROOT}/site/.env"
 BASE_URL: Final[str] = "https://api.figshare.com/v2"
@@ -93,7 +93,7 @@ def make_request(
     # Figshare intermittently 5xxs. Idempotent methods are safe to repeat, POSTs only
     # on opt-in: one creating an article/file may already have succeeded server-side
     retry = retry or method in {"GET", "PUT", "DELETE"}
-    for delay in (*fetch.HTTP_RETRY_DELAYS, None):
+    for delay in (*download.HTTP_RETRY_DELAYS, None):
         try:
             response = requests.request(
                 method, url, headers=headers, data=payload, timeout=CLI_TIMEOUT
@@ -103,7 +103,7 @@ def make_request(
         except requests.RequestException as exc:
             if isinstance(exc, requests.HTTPError) and exc.response is not None:
                 exc.add_note(f"body={exc.response.content.decode()}")
-            if delay is None or not retry or not fetch.is_transient(exc):
+            if delay is None or not retry or not download.is_transient(exc):
                 exc.add_note(f"{method} {url}")
                 raise
             time.sleep(delay)

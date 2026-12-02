@@ -1,9 +1,9 @@
 """Regenerate model-independent data-page figure payloads and element counts.
 
-Rerun after changing this script or matbench_discovery/data_figs.py. Needs the MPtrj
-summary cache mp/2022-09-16-mp-trj-summary.json.bz2 in the data cache dir
-(~/.cache/matbench-discovery or $MBD_CACHE_DIR); rebuild it from the extXYZ source with
-scripts/data/build_mp_trj_summary.py.
+Rerun after changing this script or matbench_discovery/data_page_payloads.py.
+Needs the MPtrj summary cache mp/2022-09-16-mp-trj-summary.json.bz2 in the data
+cache dir (~/.cache/matbench-discovery or $MBD_CACHE_DIR); rebuild it from the
+extXYZ source with scripts/data/build_mp_trj_summary.py.
 """
 
 import gzip
@@ -18,8 +18,8 @@ import pandas as pd
 from ase.data import chemical_symbols
 from pymatgen.core import Composition
 
-from matbench_discovery import MP_DIR, ROOT, SITE_FIG_DATA, figs
-from matbench_discovery.data_figs import (
+from matbench_discovery import MP_DIR, ROOT, SITE_FIG_DATA
+from matbench_discovery.data_page_payloads import (
     build_arity_hist_payload,
     build_element_counts_payload,
     build_mp_elemental_ref_energies,
@@ -30,6 +30,7 @@ from matbench_discovery.data_figs import (
     build_wbm_hull_dist_hist,
 )
 from matbench_discovery.enums import DataFiles, Key
+from matbench_discovery.site_payloads import write_json_gz
 
 MP_TRJ_SUMMARY_PATH = f"{MP_DIR}/2022-09-16-mp-trj-summary.json.bz2"
 ROUTE_DATA_DIR = f"{ROOT}/site/src/routes/data"
@@ -115,7 +116,7 @@ def main() -> None:
 
     df_mp_trj = pd.read_json(MP_TRJ_SUMMARY_PATH)
     from matbench_discovery.data import df_wbm
-    from matbench_discovery.energy import mp_elem_ref_entries
+    from matbench_discovery.formation_energy import mp_elem_ref_entries
 
     df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False).set_index(
         Key.mat_id
@@ -139,7 +140,7 @@ def main() -> None:
         "mp-trj-hists": build_mp_trj_hist_payload(df_mp_trj),
     }
     for name, payload in payloads.items():
-        figs.write_json_gz(f"{SITE_FIG_DATA}/{name}.json.gz", payload)
+        write_json_gz(f"{SITE_FIG_DATA}/{name}.json.gz", payload)
 
     route_counts = build_route_element_counts(df_mp, df_wbm, df_mp_trj)
     for name, counts in route_counts.items():
@@ -148,7 +149,7 @@ def main() -> None:
     export_benchmark_element_counts()
     export_benchmark_summary()
 
-    figs.write_json_gz(
+    write_json_gz(
         f"{SITE_FIG_DATA}/element-counts-mp-vs-wbm.json.gz",
         build_element_counts_payload(
             route_counts["mp-element-counts-by-occurrence"],

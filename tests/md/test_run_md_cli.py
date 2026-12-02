@@ -27,9 +27,10 @@ REF_SYSTEMS = ("bulkAu", "bulkCu", "bulkSi")
 
 
 def fake_load_calculator(
-    *_args: object, **_kwargs: object
+    *_args: object, task: str | None = None, **_kwargs: object
 ) -> tuple[EMT, dict[str, object]]:
     """Return a lightweight calculator and its runtime for CLI tests."""
+    assert task == "md"  # task-aware factories (e.g. HyFF) pick their MD engine
     return EMT(), {"hardware": "CPU (test)"}
 
 

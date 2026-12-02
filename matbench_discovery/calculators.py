@@ -91,7 +91,7 @@ def download_checkpoint(model_key: str, ext: str | None = None) -> str:
             its backend by suffix). Defaults to the extension parsed from the URL.
     """
     from matbench_discovery.enums import Model
-    from matbench_discovery.remote.fetch import download_file
+    from matbench_discovery.remote.download import download_file
 
     url = Model.from_ref(model_key).metadata["checkpoint_url"]
     if not url:
@@ -1044,7 +1044,7 @@ def _alphanet(model_key: str, config_url: str) -> Callable[..., Calculator]:
         from alphanet.config import All_Config
         from alphanet.infer.calc import AlphaNetCalculator
 
-        from matbench_discovery.remote.fetch import download_file
+        from matbench_discovery.remote.download import download_file
 
         # AlphaNet needs an architecture config json (not bundled in the weights) that
         # matches the checkpoint; use the model-specific commit-pinned upstream config
@@ -1447,6 +1447,62 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     return _with_acceleration(calc, *flags, *(("tight_padding",) if tight else ()))
 
 
+def _hyff(model_name: str) -> Callable[..., Calculator]:
+    """HyFF v1.5 ASE calculator in strict FP32 (TF32 disabled).
+
+    Loads weights from the resolved ``checkpoint`` (auto-downloaded from the YAML
+    ``checkpoint_url`` or overridden via ``--checkpoint``). When the safetensors file
+    has no sibling architecture JSON (as in the shared checkpoint cache), stages the
+    model's packaged ``weights.json`` alongside it so ``hyff`` validates its config
+    and SHA-256. Disables TF32 so CUDA runs match strict IEEE float32, and loads the
+    eager model at construction so ``runs.detect_runtime`` reports device and dtype.
+    All non-MD tasks stay on ``engine="eager"`` for deterministic, shard-independent
+    evaluation. CUDA MD runs (``task="md"``) use ``hyff``'s compiled fixed-cell engine
+    with ``precision="fp32"``, labeled ``hyff_compiled``. ``hyff`` builds at most two
+    compiled engines per process (one per system), so MD runs one system per process
+    (``scripts/run_md.py --systems <name>``): a third system raises
+    ``CompiledEngineProcessLimitError`` rather than mixing engines within a run.
+    """
+
+    def make_calc(device: str, checkpoint: str, task: str | None = None) -> Calculator:
+        """Instantiate a strict-FP32 ``HyFFCalculator`` on ``device``."""
+        import torch
+        from hyff.calculator import HyFFCalculator
+        from hyff.registry import PACKAGE_CHECKPOINTS
+        from hyff.weights import config_path, entry_path
+
+        os.environ.setdefault("NVIDIA_TF32_OVERRIDE", "0")
+        os.environ.setdefault("TORCH_ALLOW_TF32_CUBLAS_OVERRIDE", "0")
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+        torch.set_float32_matmul_precision("highest")
+
+        selected = entry_path(checkpoint)
+        sidecar = config_path(selected)
+        if not sidecar.is_file():
+            _stage_checkpoint(
+                str(PACKAGE_CHECKPOINTS / model_name / "weights.json"),
+                str(sidecar),
+            )
+
+        if task != "md" or not device.startswith("cuda"):
+            return HyFFCalculator(
+                model_name, weights=str(selected), engine="eager", device=device
+            )
+
+        calc = HyFFCalculator(
+            model_name,
+            weights=str(selected),
+            engine="fast",
+            device=device,
+            precision="fp32",
+        )
+        calc._ensure_eager()  # noqa: SLF001 - lets runs.detect_runtime read device/dtype
+        return _with_acceleration(calc, "hyff_compiled")
+
+    return make_calc
+
+
 def _emt(device: str) -> Calculator:  # noqa: ARG001 - CPU only, debug model
     """Load ASE's EMT calculator (debug model, CPU only)."""
     from ase.calculators.emt import EMT
@@ -1601,6 +1657,12 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "ilmlip_xxl_oam_mpa": _checkpoint_spec(
             "ilmlip_xxl_oam_mpa", _ilmlip, ext=".pt"
         ),
+        "hyff_mat_pro_v1_5": _checkpoint_spec(
+            "hyff_mat_pro_v1_5", _hyff("mat-pro"), ext=".safetensors"
+        ),
+        "hyff_mat_flash_v1_5": _checkpoint_spec(
+            "hyff_mat_flash_v1_5", _hyff("mat-flash"), ext=".safetensors"
+        ),
         # Eager: no Model YAML / environment; do not wrap with _runtime_calc_spec.
         "emt": CalcSpec(_emt),
     }
@@ -1666,6 +1728,7 @@ def load_calculator(
     device: str | None = None,
     dtype: str = DEFAULT_DTYPE,
     checkpoint: str | None = None,
+    task: str | None = None,
 ) -> Calculator:
     """Instantiate the ASE calculator for a registered model.
 
@@ -1678,6 +1741,8 @@ def load_calculator(
             keep their package default and reject any non-default dtype, so a
             recorded float32 run can't silently have run at package precision.
         checkpoint: Explicit local model artifact for factories that support one.
+        task: Optional benchmark task name (e.g. 'md'), forwarded only to factories
+            that declare a ``task`` parameter.
 
     Returns:
         Calculator: The model's ASE calculator.
@@ -1702,6 +1767,8 @@ def load_calculator(
                 f"{model_key} does not support an explicit checkpoint override"
             )
         kwargs["checkpoint"] = checkpoint
+    if task is not None and "task" in factory_params:
+        kwargs["task"] = task
     return calc_spec.make_calc(device, **kwargs)
 
 
@@ -1710,9 +1777,10 @@ def load_calculator_with_runtime(
     device: str | None = None,
     dtype: str = DEFAULT_DTYPE,
     checkpoint: str | None = None,
+    task: str | None = None,
 ) -> tuple[Calculator, dict[str, Any]]:
     """load_calculator() plus the per-process run provenance every task runner
-    records with its costs: where the model actually runs (hpc.detect_runtime),
+    records with its costs: where the model actually runs (runs.detect_runtime),
     acceleration flags, the factory call's wall time (lazy JIT warm-up stays in the
     tasks' steady-state run time), package versions and host/Slurm identity.
 
@@ -1722,13 +1790,13 @@ def load_calculator_with_runtime(
     """
     from packaging.requirements import Requirement
 
-    from matbench_discovery.hpc import detect_runtime, package_versions
+    from matbench_discovery.runs import detect_runtime, package_versions
 
     model_key = resolve_calculator_key(model_key)
     device = resolve_device(model_key, device)
     load_start = time.perf_counter()
     calculator = load_calculator(
-        model_key, device=device, dtype=dtype, checkpoint=checkpoint
+        model_key, device=device, dtype=dtype, checkpoint=checkpoint, task=task
     )
     load_time_sec = round(time.perf_counter() - load_start, 2)
     runtime: dict[str, Any] = {

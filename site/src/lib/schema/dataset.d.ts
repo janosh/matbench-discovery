@@ -12,6 +12,7 @@ export type HttpUrl = string
  * - CC-BY-4.0: Creative Commons Attribution 4.0 International
  * - CC0-1.0: Creative Commons Zero public domain dedication
  * - CC-BY-NC-4.0: Creative Commons Attribution-NonCommercial 4.0 International
+ * - CC-BY-NC-SA-4.0: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
  * - CC-BY-SA-4.0: Creative Commons Attribution-ShareAlike 4.0 International
  * - GPL-3.0: GNU General Public v3.0
  * - BSD-3-Clause: Berkeley Software Distribution 3-Clause
@@ -31,6 +32,7 @@ export type LicenseEnum =
   | 'CC0-1.0'
   | 'CC-BY-SA-4.0'
   | 'CC-BY-NC-4.0'
+  | 'CC-BY-NC-SA-4.0'
   | 'GPL-3.0'
   | 'BSD-3-Clause'
   | 'LGPL-3.0'
@@ -196,6 +198,15 @@ export interface Dataset {
    */
   compliant?: boolean
   /**
+   * Benchmark tasks whose test materials this dataset contains beyond what the benchmark already handles (e.g. MPtrj's WBM prototypes are excluded by the unique-prototypes subset). Models trained on it must flag these tasks in test_set_informed.
+   *
+   * @minItems 1
+   */
+  test_overlap?: [
+    'discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md',
+    ...('discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md')[],
+  ]
+  /**
    * License under which the dataset is published
    */
   license:
@@ -205,6 +216,7 @@ export interface Dataset {
     | 'CC0-1.0'
     | 'CC-BY-SA-4.0'
     | 'CC-BY-NC-4.0'
+    | 'CC-BY-NC-SA-4.0'
     | 'GPL-3.0'
     | 'BSD-3-Clause'
     | 'LGPL-3.0'

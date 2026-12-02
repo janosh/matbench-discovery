@@ -168,7 +168,9 @@ describe(`Datasets Page`, () => {
     [`q=%20PROJECT%20trajectories&access=public&role=training&method=DFT`, [`MPtrj`]],
   ] as const)(`restores intersecting filters: %s`, async (params, expected) => {
     await mount_query(params)
-    expect(names()).toEqual(expected)
+    // default order (model count) shifts as models are added, so only explicit sorts pin order
+    if (params.includes(`sort=`)) expect(names()).toEqual(expected)
+    else expect(new Set(names())).toEqual(new Set(expected))
     expect(doc_query(`[role="status"]`).textContent).toContain(
       `${expected.length} of ${Object.keys(DATASETS).length}`,
     )

@@ -34,8 +34,8 @@ paper: https://proceedings.mlr.press/v267/lee25l.html
 pr_url: https://github.com/janosh/matbench-discovery/pull/343
 checkpoint_url: https://figshare.com/ndownloader/files/65435007
 license:
-  code: MIT
-  code_url: https://github.com/SamsungDS/GGNN
+  code: CC-BY-NC-SA-4.0
+  code_url: https://github.com/SamsungDS/GGNN/blob/a25dfa4735/LICENSE.md
   checkpoint: CC-BY-4.0
   # URL that points to the license file for the model checkpoint, not the checkpoint file itself.
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
