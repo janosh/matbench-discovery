@@ -87,7 +87,7 @@ def test_dry_run_without_article_makes_no_api_calls(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
     """A dry run for a task without an article never queries Figshare for files."""
-    monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "phonons", ())
+    monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "phonons", None)
     for api_fn in ("get_existing_files", "list_article_files", "create_article"):
         monkeypatch.setattr(figshare, api_fn, MagicMock(side_effect=AssertionError))
     monkeypatch.setattr(figshare, "make_request", MagicMock(side_effect=AssertionError))
@@ -376,21 +376,24 @@ def test_list_article_files_errors(capsys: pytest.CaptureFixture) -> None:
     "files,expected",
     [
         ([], {}),  # Empty list case
-        (  # Multiple files and duplicate names use the final entry
+        (  # a repeated name keeps every copy
             [
                 {"name": "file1.txt", "id": 1, "computed_md5": "abc123"},
                 {"name": "test.txt", "id": 2, "computed_md5": "def456"},
                 {"name": "test.txt", "id": 3, "computed_md5": "ghi789"},
             ],
             {
-                "file1.txt": {"id": 1, "computed_md5": "abc123"},
-                "test.txt": {"id": 3, "computed_md5": "ghi789"},
+                "file1.txt": [{"id": 1, "computed_md5": "abc123"}],
+                "test.txt": [
+                    {"id": 2, "computed_md5": "def456"},
+                    {"id": 3, "computed_md5": "ghi789"},
+                ],
             },
         ),
     ],
 )
 def test_get_existing_files(
-    files: list[dict[str, Any]], expected: dict[str, dict[str, Any]]
+    files: list[dict[str, Any]], expected: dict[str, list[dict[str, Any]]]
 ) -> None:
     """Test get_existing_files with various file configurations."""
     original_files = [file.copy() for file in files]
@@ -399,116 +402,42 @@ def test_get_existing_files(
     assert files == original_files
 
 
-def test_file_exists_with_same_hash_reuses_inventory() -> None:
-    """A supplied article inventory avoids another Figshare listing request."""
-    existing_files = {"file.txt": {"id": 123, "computed_md5": "abc"}}
-    with patch.object(figshare, "get_existing_files") as get_existing_files:
-        result = figshare.file_exists_with_same_hash(
-            12345, "file.txt", "abc", existing_files=existing_files
-        )
-    assert result == (True, 123)
-    get_existing_files.assert_not_called()
-
-
 @pytest.mark.parametrize(
-    "force_reupload,file_exists,expected_upload,expected_delete",
+    "filename,existing_names,expected_similar",
     [
-        (False, False, True, False),
-        (False, True, False, False),
-        (True, False, True, False),
-        (True, True, True, True),
-    ],
-)
-def test_upload_file_if_needed(
-    force_reupload: bool,
-    file_exists: bool,
-    expected_upload: bool,
-    expected_delete: bool,
-    tmp_path: Path,
-) -> None:
-    """Test upload_file_if_needed with various combinations of parameters."""
-    test_file = tmp_path / "test_file.txt"
-    test_file.write_text("test content")
-    figshare_name = "models/arch/model/renamed.txt"  # differs from the local name
-    file_id = 67890 if file_exists else None
-
-    mock_delete = MagicMock()
-    mock_upload = MagicMock(return_value=12345)
-    existing_files: dict[str, dict[str, Any]] = {}
-
-    with patch.multiple(
-        "matbench_discovery.remote.figshare",
-        get_file_hash_and_size=MagicMock(return_value=("test_hash", 12)),
-        file_exists_with_same_hash=MagicMock(return_value=(file_exists, file_id)),
-        delete_file=mock_delete,
-        upload_file=mock_upload,
-    ):
-        result_id, was_uploaded = figshare.upload_file_if_needed(
-            54321,
-            str(test_file),
-            file_name=figshare_name,
-            force_reupload=force_reupload,
-            existing_files=existing_files,
-        )
-
-        assert mock_delete.called == expected_delete
-        assert mock_upload.called == expected_upload
-        if expected_upload:  # the explicit Figshare name, not the local file's
-            mock_upload.assert_called_once_with(54321, str(test_file), figshare_name)
-        assert was_uploaded == expected_upload
-        assert result_id == (12345 if expected_upload else file_id)
-        expected_files = (
-            {figshare_name: {"id": 12345, "computed_md5": "test_hash"}}
-            if expected_upload
-            else {}
-        )
-        assert existing_files == expected_files
-
-
-@pytest.mark.parametrize(
-    "filename,existing_files,expected_similar",
-    [
-        (KAPPA_FILE, {}, []),  # no candidates
+        (KAPPA_FILE, [], []),  # no candidates
         # a match needs same family, same subfolder, same task and high similarity
-        (KAPPA_FILE, {"models/model2/ver1/f-kappa-103.json.gz": {"id": 1}}, []),
-        (KAPPA_FILE, {"models/model1/ver1/f-phonon-50.json.gz": {"id": 1}}, []),
-        (KAPPA_FILE, {"models/model1/ver2/f-kappa-103.json.gz": {"id": 1}}, []),
-        (
-            KAPPA_FILE,
-            {f"models/model1/ver1/nested/{KAPPA_FILE.rsplit('/', 1)[-1]}": {"id": 1}},
-            [],
-        ),
+        (KAPPA_FILE, ["models/model2/ver1/f-kappa-103.json.gz"], []),
+        (KAPPA_FILE, ["models/model1/ver1/f-phonon-50.json.gz"], []),
+        (KAPPA_FILE, ["models/model1/ver2/f-kappa-103.json.gz"], []),
+        (KAPPA_FILE, [KAPPA_FILE.replace("ver1/", "ver1/nested/")], []),
+        (KAPPA_FILE, [KAPPA_FILE], []),  # never the file's own name
         (
             "models/model1/ver1/file-kappa-103-v1.json.gz",
-            {"models/model1/ver1/file-kappa-103-v2.json.gz": {"id": 123}},
-            [("models/model1/ver1/file-kappa-103-v2.json.gz", 123)],
+            ["models/model1/ver1/file-kappa-103-v2.json.gz"],
+            ["models/model1/ver1/file-kappa-103-v2.json.gz"],
         ),
         (  # every qualifying candidate is returned
             KAPPA_FILE,
-            {
-                "models/model1/ver1/file1-kappa-103.json.gz": {"id": 123},
-                "models/model1/ver1/file2-kappa-103.json.gz": {"id": 456},
-                "models/model2/ver1/file-kappa-103.json.gz": {"id": 789},
-            },
             [
-                ("models/model1/ver1/file1-kappa-103.json.gz", 123),
-                ("models/model1/ver1/file2-kappa-103.json.gz", 456),
+                "models/model1/ver1/file1-kappa-103.json.gz",
+                "models/model1/ver1/file2-kappa-103.json.gz",
+                "models/model2/ver1/file-kappa-103.json.gz",
+            ],
+            [
+                "models/model1/ver1/file1-kappa-103.json.gz",
+                "models/model1/ver1/file2-kappa-103.json.gz",
             ],
         ),
-        (  # same folder and task, but below the 0.7 similarity ratio
-            KAPPA_FILE,
-            {"models/model1/ver1/sample-kappa-103.h5": {"id": 123}},
-            [],
-        ),
+        # same folder and task, but below the 0.7 similarity ratio
+        (KAPPA_FILE, ["models/model1/ver1/sample-kappa-103.h5"], []),
     ],
 )
 def test_find_similar_files(
-    filename: str,
-    existing_files: dict[str, dict[str, Any]],
-    expected_similar: list[tuple[str, int]],
+    filename: str, existing_names: list[str], expected_similar: list[str]
 ) -> None:
     """Test find_similar_files with various scenarios."""
-    assert figshare.find_similar_files(filename, existing_files) == expected_similar
+    assert figshare.find_similar_files(filename, existing_names) == expected_similar
 
 
 @pytest.mark.parametrize("suffix_idx", range(6))
@@ -523,12 +452,12 @@ def test_similar_files_keep_artifact_roles_and_directories(suffix_idx: int) -> N
         "geo-opt-symprec=1e-5-moyo=0.12.0.csv.gz",
     ]
     directory = "models/mace/mace-mp-0/harmonic"
-    candidates = {
-        f"{folder}/2026-09-05-{suffix}": {"id": idx}
+    candidates = [
+        f"{folder}/2026-09-05-{suffix}"
         for folder in (directory, f"{directory}/other")
-        for idx, suffix in enumerate(suffixes)
-    }
+        for suffix in suffixes
+    ]
     suffix = suffixes[suffix_idx]
     assert figshare.find_similar_files(
         f"{directory}/2026-09-06-{suffix}", candidates
-    ) == [(f"{directory}/2026-09-05-{suffix}", suffix_idx)]
+    ) == [f"{directory}/2026-09-05-{suffix}"]

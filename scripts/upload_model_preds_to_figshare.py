@@ -98,10 +98,7 @@ def update_one_modeling_task_article(
             f"Missing task metadata for {task!r}. "
             f"Available tasks: {list(modeling_tasks)}"
         )
-    # uploads go to the task's newest article; older ones (full: Figshare caps an
-    # article's versions) are only searched for files that are already archived
-    article_ids = figshare.MODEL_PRED_ARTICLE_IDS[task]
-    article_id = article_ids[-1] if article_ids else None
+    article_id = figshare.MODEL_PRED_ARTICLE_IDS[task]
     article_is_new = False
 
     if article_id is not None and (article := figshare.get_article(article_id)):
@@ -110,8 +107,8 @@ def update_one_modeling_task_article(
         if (n_versions := article["version"]) >= figshare.MAX_ARTICLE_VERSIONS:
             raise RuntimeError(
                 f"Article {article_id} for {task=} is at Figshare's cap of "
-                f"{n_versions} versions: append a '(part N)' continuation to "
-                f"figshare.MODEL_PRED_ARTICLE_IDS[{task!r}]"
+                f"{n_versions} versions: ask Figshare support to raise it, then "
+                "figshare.MAX_ARTICLE_VERSIONS"
             )
     elif article_id is not None:
         print(f"\nArticle {article_id} for {task=} not found")
@@ -126,7 +123,7 @@ def update_one_modeling_task_article(
             article_is_new = True
             print(
                 f"\n⚠️ Created new Figshare article for {task=} with {article_id=}"
-                f"\nAppend this ID to figshare.MODEL_PRED_ARTICLE_IDS[{task!r}]!"
+                f"\nSet figshare.MODEL_PRED_ARTICLE_IDS[{task!r}] to this ID!"
             )
 
     article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
@@ -134,24 +131,36 @@ def update_one_modeling_task_article(
 
     # dry runs without an article use placeholder ID 0, which has no files to list
     article_files = figshare.get_existing_files(article_id) if article_id else {}
-    # a file archived in any of the task's articles counts as uploaded (newest wins);
-    # an older article is full, so only its published files are archived: uploads
-    # left in its draft can never be published
-    existing_files = {
-        name: data
-        for older_id in article_ids[:-1]
-        for name, data in figshare.get_existing_files(older_id, published=True).items()
-    } | article_files
-    print(f"Found {len(existing_files)} existing files:")
-    for idx, (file_name, file_data) in enumerate(existing_files.items(), start=1):
-        print(f"{idx}. {file_name}: {file_data.get('id')}")
+    print(f"Found {len(article_files)} existing file names:")
+    for idx, (file_name, copies) in enumerate(article_files.items(), start=1):
+        print(f"{idx}. {file_name}: {[copy['id'] for copy in copies]}")
+    # a forced re-upload replaces the copies archived before this run, not its own
+    replaced_ids = (
+        {copy["id"] for copies in article_files.values() for copy in copies}
+        if force_reupload
+        else set()
+    )
 
     yaml_writes: list[tuple[str, Any]] = []  # dumped only after a successful publish
-    # all keyed by filename; values are (url, model) except deleted_files -> file id
+    referenced: set[str] = set()  # names of the models' refs, also ones filtered out
+    ref_md5s: dict[str, str] = {}  # filename -> content its refs in this run declare
+    # all keyed by filename; values are (url, model) except deleted_files -> file ids
     skipped_files: dict[str, tuple[str, Model]] = {}  # already uploaded, same hash
     updated_files: dict[str, tuple[str, Model]] = {}  # re-uploaded
     new_files: dict[str, tuple[str, Model]] = {}  # didn't exist before
-    deleted_files: dict[str, int] = {}
+    deleted_files: dict[str, list[int]] = {}
+
+    def delete_copies(filename: str, keep: dict[str, Any] | None = None) -> None:
+        """Delete the draft's copies of filename except keep: a name identifies one
+        file, so a replaced or duplicate copy never stays next to the current one.
+        """
+        for copy in article_files.pop(filename, []):
+            if copy is keep:
+                article_files[filename] = [keep]
+            else:  # dry runs only report what they would delete
+                if not dry_run:
+                    figshare.delete_file(article_id, copy["id"])
+                deleted_files.setdefault(filename, []).append(copy["id"])
 
     for model in tqdm(models):
         with open(model.yaml_path, encoding="utf-8") as file:
@@ -163,6 +172,8 @@ def update_one_modeling_task_article(
         # Ingestion schema-validates model YAMLs before archival, so malformed FileRefs
         # intentionally fail fast here rather than being silently skipped.
         for key_parts, rel_file_path in iter_file_refs(metric_data):
+            filename = posixpath.normpath(rel_file_path)  # its Figshare name
+            referenced.add(filename)
             if file_type != "all" and key_parts[-1] != f"{file_type}_file":
                 continue
             # archive exactly the declared content: a ref (with md5) already in a
@@ -171,14 +182,26 @@ def update_one_modeling_task_article(
             # account). A ref without md5 is new content
             ref = reduce(operator.getitem, key_parts, metric_data)
             declared_md5 = ref.get("md5")
-            filename = posixpath.normpath(rel_file_path)  # its Figshare name
-            archived = {} if force_reupload else existing_files.get(filename, {})
-            file_hash = file_size = None
-            if not declared_md5 or archived.get("computed_md5") != declared_md5:
+            ref_id = str(ref.get("url", "")).rsplit("/", 1)[-1]
+            # archived copies by content: the one the ref points to wins over other
+            # same-content copies, then the newest (later entries overwrite earlier)
+            by_md5 = {
+                copy["computed_md5"]: copy
+                for copy in sorted(
+                    article_files.get(filename, []),
+                    key=lambda copy: (str(copy["id"]) == ref_id, copy["id"]),
+                )
+                if copy["id"] not in replaced_ids
+            }
+            if not (archived := by_md5.get(declared_md5)):
                 try:  # validates the path before anything is written to it
                     file_path = resolve_artifact_path(model.artifact_dir, rel_file_path)
                 except FileNotFoundError:
-                    if dry_run:
+                    if dry_run:  # would fetch the declared content, then upload it
+                        file_existed = filename in article_files
+                        delete_copies(filename)
+                        files = updated_files if file_existed else new_files
+                        files[filename] = (f"fetch {ref.get('url')}", model)
                         continue
                     resolve_verified_file(
                         artifact_path(rel_file_path),
@@ -187,62 +210,62 @@ def update_one_modeling_task_article(
                         md5=declared_md5,
                     )
                     file_path = resolve_artifact_path(model.artifact_dir, rel_file_path)
-                # the hash feeds the archived check (bypassed when forcing) and the
-                # upload (skipped on dry runs): a forced dry run needs neither
-                if not (dry_run and force_reupload):
-                    file_hash, file_size = figshare.get_file_hash_and_size(file_path)
-                if declared_md5 and file_hash not in {None, declared_md5}:
+                file_hash, file_size = figshare.get_file_hash_and_size(file_path)
+                if declared_md5 not in {None, file_hash}:
                     raise ValueError(
                         f"{model.name} {rel_file_path}: local md5 {file_hash} != "
                         f"declared {declared_md5}; delete it to archive the declared "
                         "file, or drop md5 from the ref to publish the local one"
                     )
-            md5 = declared_md5 or file_hash
-            if md5 and archived.get("computed_md5") == md5:
+                archived = by_md5.get(file_hash)
+            md5 = archived["computed_md5"] if archived else file_hash
+            # a name holds one file, so a second ref to it can't archive other content
+            if (prior_md5 := ref_md5s.setdefault(filename, md5)) != md5:
+                raise ValueError(
+                    f"{model.name} {rel_file_path}: md5 {md5} != {prior_md5} declared "
+                    "by another ref to the same file"
+                )
+            if archived:
                 file_url = f"{figshare.DOWNLOAD_URL_PREFIX}/{archived['id']}"
                 skipped_files[filename] = (file_url, model)
                 ref.update(url=file_url, size=archived["size"], md5=md5)
+                delete_copies(filename, keep=archived)
                 continue
+
+            file_existed = filename in article_files
+            delete_copies(filename)
             if dry_run:
+                files = updated_files if file_existed else new_files
+                files[filename] = (f"upload {file_path}", model)
                 continue
-
-            # only the newest article is ours to edit: older ones can't publish
-            if similar_files := figshare.find_similar_files(filename, article_files):
-                print(f"\nFound similar files for {filename}:")
-                for idx, (similar_name, similar_id) in enumerate(
-                    similar_files, start=1
-                ):
-                    print(f"{idx}. {similar_name} (ID: {similar_id})")
-
-                if not interactive:
-                    print("Skipping deletion of similar files (non-interactive mode)")
-                elif (
-                    input("Delete these files before uploading? [y/N] ").lower() == "y"
-                ):
-                    for similar_name, similar_id in similar_files:
-                        figshare.delete_file(article_id, similar_id)
-                        deleted_files[similar_name] = similar_id
-                        # keep local view in sync to classify uploads correctly
-                        existing_files.pop(similar_name, None)
-                        article_files.pop(similar_name, None)
-                        print(f"Deleted similar file: {similar_name}")
-
-            file_existed = filename in existing_files
-            file_id, _was_uploaded = figshare.upload_file_if_needed(
-                article_id,
-                file_path,
-                file_name=filename,
-                force_reupload=force_reupload,
-                # a forced re-upload may only delete from the newest article
-                existing_files=article_files,
-                file_hash=file_hash,
-            )
+            file_id = figshare.upload_file(article_id, file_path, filename)
+            article_files[filename] = [
+                {"id": file_id, "computed_md5": md5, "size": file_size}
+            ]
             file_url = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
             (updated_files if file_existed else new_files)[filename] = (file_url, model)
-            ref.update(url=file_url, size=file_size, md5=file_hash)
+            ref.update(url=file_url, size=file_size, md5=md5)
 
         if not dry_run:  # persisted only once the URLs are published (see below)
             yaml_writes.append((model.yaml_path, model_data))
+
+    # offered once all refs are known, so a file a ref points to is never deleted
+    if (
+        similar_files := {
+            similar_name
+            for filename in new_files.keys() | updated_files.keys()
+            for similar_name in figshare.find_similar_files(filename, article_files)
+        }
+        - referenced
+    ):
+        print("\nSimilarly named files no ref of these models points to (renamed?):")
+        for idx, similar_name in enumerate(sorted(similar_files), start=1):
+            print(f"{idx}. {similar_name}")
+        if not interactive:
+            print("Skipping their deletion (non-interactive mode)")
+        elif input("Delete these files? [y/N] ").lower() == "y":
+            for similar_name in similar_files:
+                delete_copies(similar_name)
 
     new_models = {model.name for _, model in new_files.values()}
     updated_models = {model.name for _, model in updated_files.values()}
@@ -250,9 +273,9 @@ def update_one_modeling_task_article(
     print(f"Newly added: {len(new_files)} [{', '.join(new_models)}]")
     print(f"Updated: {len(updated_files)} [{', '.join(updated_models)}]")
     print(f"Skipped (already exists with same hash): {len(skipped_files)}")
-    print(f"Deleted: {len(deleted_files)}")
-    for idx, (filename, file_id) in enumerate(deleted_files.items(), start=1):
-        print(f"{idx}. {filename}: {file_id}")
+    print(f"Deleted: {sum(map(len, deleted_files.values()))} copies")
+    for idx, (filename, file_ids) in enumerate(deleted_files.items(), start=1):
+        print(f"{idx}. {filename}: {file_ids}")
     for heading, files in (
         ("Newly added files", new_files),
         ("Updated files", updated_files),
@@ -267,9 +290,12 @@ def update_one_modeling_task_article(
     # also publishes uploads or deletions a failed earlier run left in the draft
     if article_is_new:  # needs manual review before its first publish
         print(f"\n⚠️ Review new article {article_url} and publish it manually.")
-    elif not dry_run and {file["id"] for file in article_files.values()} != {
-        file["id"]
-        for file in figshare.get_existing_files(article_id, published=True).values()
+    elif not dry_run and {
+        copy["id"] for copies in article_files.values() for copy in copies
+    } != {
+        copy["id"]
+        for copies in figshare.get_existing_files(article_id, published=True).values()
+        for copy in copies
     }:
         print(f"\nDraft differs from the published version. Publishing {article_url}")
         figshare.publish_article(article_id)

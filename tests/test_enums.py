@@ -1,7 +1,6 @@
 """Test enums module."""
 
 import hashlib
-import itertools
 import os
 from enum import auto
 from functools import reduce
@@ -375,15 +374,13 @@ def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
     """Active models' files are in project Figshare articles with matching size/md5."""
     # checked from public file listings, no downloads
     hosted: dict[str, dict] = {}
-    for article_id in itertools.chain(*figshare.MODEL_PRED_ARTICLE_IDS.values()):
+    for article_id in filter(None, figshare.MODEL_PRED_ARTICLE_IDS.values()):
         for page in range(1, 100):
             response = url_session.get(
                 f"https://api.figshare.com/v2/articles/{article_id}/files",
                 params={"page_size": 1000, "page": page},
                 timeout=TIMEOUT,
             )
-            if response.status_code == 404 and page == 1:
-                break  # a continuation article not published yet
             response.raise_for_status()
             files = response.json()
             hosted |= {str(file["id"]): file for file in files}

@@ -17,8 +17,10 @@ from matbench_discovery.enums import Model
 MODEL = Model["mace_mp_0"]
 PRED_REL = "models/arch/model/geo-opt.jsonl.gz"
 ANALYSIS_REL = "models/arch/model/geo-opt-symprec=1e-2.csv.gz"
-REPRO_REL = "models/arch/model/old-run.jsonl.gz"  # reproducibility.runs[0].file
 FORCE_REL = "models/arch/model/2026-11-09-phonons-kappa-103-forces.h5"
+# reproducibility.runs[0].file: an older run's file, so similarly named to FORCE_REL
+REPRO_REL = "models/arch/model/2026-11-08-phonons-kappa-103-forces.h5"
+SIMILAR_REL = "models/arch/model/geo-opt-v0.jsonl.gz"  # renamed, no ref names it
 TASKS = {"geo_opt": {"label": "Geo-opt", "description": "Relaxed structures"}}
 ARTIFACT = b"artifact"  # every local or fetched file's (declared) content
 ARTIFACT_MD5 = hashlib.md5(ARTIFACT).hexdigest()  # noqa: S324
@@ -28,15 +30,26 @@ FileType = Literal["all", "analysis", "force", "phonon", "pred"]
 figshare = upload.figshare
 
 
-def listing(ids: dict[str, int]) -> dict[str, dict[str, Any]]:
-    """Figshare file listing of ARTIFACT copies with the given names and IDs."""
+def listing(ids: dict[str, int], md5: str = ARTIFACT_MD5) -> dict[str, list[dict]]:
+    """Figshare file listing of one copy per name with the given IDs and md5."""
     return {
-        name: {"id": file_id, "computed_md5": ARTIFACT_MD5, "size": 8}
+        name: [{"id": file_id, "computed_md5": md5, "size": 8}]
         for name, file_id in ids.items()
     }
 
 
 LISTED = listing(EXISTING_IDS)
+STALE = listing({**EXISTING_IDS, SIMILAR_REL: 9}, "stale")
+# earlier runs uploaded copies next to the archived one (ID n): changed (n + 100) or
+# not (n + 200). Only the copy the ref's URL names stays, else the newest one with the
+# ref's content
+DUPLICATED = {
+    name: [
+        {"id": file_id + offset, "computed_md5": md5, "size": 8}
+        for offset, md5 in ((0, ARTIFACT_MD5), (100, "stale"), (200, ARTIFACT_MD5))
+    ]
+    for name, file_id in EXISTING_IDS.items()
+}
 LISTINGS = {  # (article_id, published) -> file listing
     None: {},
     "published": {(2, False): LISTED, (2, True): LISTED},
@@ -44,15 +57,15 @@ LISTINGS = {  # (article_id, published) -> file listing
     "draft": {(2, False): LISTED},
     # a draft re-upload keeps its name but gets a new ID: still needs publishing
     "reuploaded": {(2, False): LISTED, (2, True): listing(dict.fromkeys(LISTED, 1))},
-    # the full older article's published files are archived, its draft ones aren't
-    "older": {(1, False): LISTED, (1, True): LISTED},
-    "older_draft": {(1, False): LISTED},
+    # same names, other content: each is replaced, never duplicated
+    "stale": {(2, False): STALE, (2, True): STALE},
+    "duplicate": {(2, False): DUPLICATED, (2, True): DUPLICATED},
 }
 
 
 @pytest.fixture
 def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    """Archive MODEL's geo_opt refs into articles (1, 2), recording Figshare calls."""
+    """Archive MODEL's geo_opt refs into article 2, recording Figshare calls."""
     yaml_path = f"{artifact_cache}/models/arch/model.yml"
     env = SimpleNamespace(listings={}, fetched=[], uploads=[], deletes=[], published=[])
 
@@ -72,7 +85,7 @@ def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleName
     monkeypatch.setattr(upload, "resolve_artifact_path", resolve)
     monkeypatch.setattr(upload, "resolve_verified_file", fetch)
     monkeypatch.setattr("builtins.input", lambda _prompt: "y")  # delete similar files
-    monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "geo_opt", (1, 2))
+    monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "geo_opt", 2)
     for name, stub in {
         "get_article": lambda _id: {"version": 1},
         "get_existing_files": lambda article_id, published=False: {
@@ -138,12 +151,17 @@ def test_process_exclusion_prefixes(
         ("all", "published", {}),
         ("phonon", "draft", {}),
         ("pred", "reuploaded", {}),
-        ("all", "older", {}),
-        ("all", "older_draft", {}),
-        ("all", "published", dict(dry_run=True)),
-        # forced re-uploads delete each newest-article copy once, never older ones
-        ("all", "published", dict(force_reupload=True)),
-        ("all", "older", dict(force_reupload=True)),
+        # replacing PRED_REL deletes the similarly named SIMILAR_REL once confirmed,
+        # never the similarly named FORCE_REL/REPRO_REL: refs name them (when filtered
+        # out too)
+        ("all", "stale", {}),
+        ("force", "stale", {}),
+        ("all", "stale", dict(interactive=False)),
+        ("all", "duplicate", {}),
+        ("force", "duplicate", {}),
+        # dry runs delete nothing, forced re-uploads replace every copy
+        ("all", "duplicate", dict(dry_run=True)),
+        ("all", "duplicate", dict(force_reupload=True)),
     ],
 )
 def test_upload_writes_file_refs_back_to_yaml(
@@ -154,11 +172,20 @@ def test_upload_writes_file_refs_back_to_yaml(
 ) -> None:
     """Uploads or same-hash matches write url/size/md5 to the filtered refs only."""
     archive.listings = LISTINGS[listed]
+    refs_in = {  # all but REPRO_REL point to their first archived copy
+        name: {"name": name}
+        | (
+            {}
+            if name == REPRO_REL
+            else {"url": f"{figshare.DOWNLOAD_URL_PREFIX}/{idx}"}
+        )
+        for name, idx in EXISTING_IDS.items()
+    }
     metrics = {
-        "pred_file": {"name": PRED_REL},
-        "force_file": {"name": FORCE_REL},
-        "symprec=1e-2": {"analysis_file": {"name": ANALYSIS_REL}, "n_sym_ops_mae": 0.1},
-        "reproducibility": {"runs": [{"label": "old", "file": {"name": REPRO_REL}}]},
+        "pred_file": refs_in[PRED_REL],
+        "force_file": refs_in[FORCE_REL],
+        "symprec=1e-2": {"analysis_file": refs_in[ANALYSIS_REL], "n_sym_ops_mae": 0.1},
+        "reproducibility": {"runs": [{"label": "old", "file": refs_in[REPRO_REL]}]},
     }
     archive.run(
         metrics, dict.fromkeys(EXISTING_IDS, ARTIFACT), file_type=file_type, **flags
@@ -173,24 +200,71 @@ def test_upload_writes_file_refs_back_to_yaml(
     kinds = {PRED_REL: "pred", FORCE_REL: "force", ANALYSIS_REL: "analysis"}
     selected = [name for name in refs if file_type in {"all", kinds.get(name)}]
     dry_run, forced = flags.get("dry_run", False), flags.get("force_reupload", False)
-    uploaded = not dry_run and (forced or listed in {None, "older_draft"})
+    uploaded = not dry_run and (forced or listed in {None, "stale"})
     assert archive.uploads == ([(2, name) for name in selected] if uploaded else [])
-    newest_ids = [(2, file_id) for file_id in EXISTING_IDS.values()]
-    assert sorted(archive.deletes) == (
-        newest_ids if forced and listed == "published" else []
+    # the copy the ref's URL names, else (REPRO_REL, no URL) the newest same-content one
+    newest = 200 if listed == "duplicate" else 0
+    kept = {  # REPRO_REL has no URL
+        name: None if uploaded else file_id + newest * (name == REPRO_REL)
+        for name, file_id in EXISTING_IDS.items()
+    }
+    draft = LISTINGS[listed].get((2, False), {})
+    interactive = flags.get("interactive", True)
+    similar_deleted = uploaded and interactive and listed == "stale"
+    assert sorted(archive.deletes) == sorted(
+        [
+            (2, copy["id"])
+            for name in ([] if dry_run else selected)
+            for copy in draft.get(name, [])
+            if copy["id"] != kept[name]
+        ]
+        + [(2, 9)] * (similar_deleted and PRED_REL in selected)
     )
     # unchanged published files only get their URL recorded, so nothing to publish
-    to_publish = uploaded or listed in {"draft", "reuploaded"}
-    assert archive.published == ([2] if to_publish else [])
+    to_publish = uploaded or listed in {"draft", "reuploaded", "duplicate"}
+    assert archive.published == ([2] if to_publish and not dry_run else [])
     assert written["symprec=1e-2"]["n_sym_ops_mae"] == 0.1  # sibling metrics survive
     for idx, rel_path in enumerate([] if dry_run else selected, start=1):
-        file_id = 20 + idx if uploaded else EXISTING_IDS[rel_path]
-        url = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
-        assert refs.pop(rel_path) == dict(
-            name=rel_path, url=url, size=8, md5=ARTIFACT_MD5
+        url = (
+            f"{figshare.DOWNLOAD_URL_PREFIX}/{20 + idx if uploaded else kept[rel_path]}"
+        )
+        assert refs.pop(rel_path) == refs_in[rel_path] | dict(
+            url=url, size=8, md5=ARTIFACT_MD5
         )
     for rel_path, ref in refs.items():
-        assert ref == {"name": rel_path}  # filtered out or dry: untouched
+        assert ref == refs_in[rel_path]  # filtered out or dry: untouched
+
+
+@pytest.mark.parametrize(
+    ("first_md5", "flags", "error"),
+    [
+        # a forced re-upload uploads a shared name once and both refs point to it
+        (ARTIFACT_MD5, dict(force_reupload=True), None),
+        # keeping other content for the first ref would delete the second one's copy
+        ("stale", {}, "declared by another ref"),
+    ],
+)
+def test_refs_sharing_a_name_archive_one_file(
+    archive: SimpleNamespace, first_md5: str, flags: dict[str, bool], error: str | None
+) -> None:
+    """Refs naming the same file share one archived copy, or fail on other content."""
+    archive.listings = LISTINGS["duplicate"]
+    shared = {"name": PRED_REL}  # the second ref's content comes from the local file
+    runs = [{"label": "old", "file": shared | {"md5": first_md5}}]
+    metrics = {"reproducibility": {"runs": runs}, "pred_file": shared}
+    with pytest.raises(ValueError, match=error) if error else nullcontext():
+        archive.run(metrics, {PRED_REL: ARTIFACT}, **flags)
+    if error:  # the first ref's copy is kept, never replaced by the second's
+        assert archive.uploads == []
+        assert sorted(archive.deletes) == [(2, 5), (2, 205)]
+        assert archive.written() == metrics
+        return
+    assert archive.uploads == [(2, PRED_REL)]
+    assert sorted(archive.deletes) == [(2, 5), (2, 105), (2, 205)]
+    url = f"{figshare.DOWNLOAD_URL_PREFIX}/21"
+    written = archive.written()
+    assert written["pred_file"] == shared | dict(url=url, size=8, md5=ARTIFACT_MD5)
+    assert written["reproducibility"]["runs"][0]["file"] == written["pred_file"]
 
 
 @pytest.mark.parametrize(
@@ -202,7 +276,7 @@ def test_upload_writes_file_refs_back_to_yaml(
         (True, None, True, False, dict(url=5)),
         # one not yet archived is fetched from its URL (dry runs never fetch)
         (True, None, False, False, dict(url=21, fetch=True)),
-        (True, None, False, True, {}),
+        (True, None, False, True, dict(dry_fetch=True)),  # but reports the fetch
         # a differing local file is never swapped in for the declared content
         (True, b"stale", False, False, dict(error=ValueError)),
     ],
@@ -214,6 +288,7 @@ def test_archive_resolves_refs_by_declared_md5(
     archived: bool,
     dry_run: bool,
     expected: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A ref with md5 archives exactly that content. Failures write no YAML."""
     pred_ref: dict[str, Any] = {"name": PRED_REL} | (
@@ -225,6 +300,9 @@ def test_archive_resolves_refs_by_declared_md5(
             {"pred_file": pred_ref}, {PRED_REL: local} if local else {}, dry_run=dry_run
         )
     assert archive.fetched == ([SUBMITTER_URL] if expected.get("fetch") else [])
+    # a dry run previews the fetch it would make instead of skipping the ref silently
+    dry_fetch = f"{MODEL.name} {PRED_REL}: fetch {SUBMITTER_URL}"
+    assert (dry_fetch in capsys.readouterr().out) == bool(expected.get("dry_fetch"))
     uploaded = expected.get("url") == 21
     assert archive.uploads == ([(2, PRED_REL)] if uploaded else [])
     assert archive.published == ([2] if uploaded else [])
@@ -239,7 +317,12 @@ def test_archive_resolves_refs_by_declared_md5(
     [
         ("publish_article", MagicMock(side_effect=RuntimeError("down")), "down", 1),
         # a full article (Figshare's version cap) fails before anything is uploaded
-        ("get_article", lambda _id: {"version": 50}, "cap of 50 versions", 0),
+        (
+            "get_article",
+            lambda _id: {"version": figshare.MAX_ARTICLE_VERSIONS},
+            f"cap of {figshare.MAX_ARTICLE_VERSIONS} versions",
+            0,
+        ),
     ],
 )
 def test_archive_writes_no_url_before_publishing(
