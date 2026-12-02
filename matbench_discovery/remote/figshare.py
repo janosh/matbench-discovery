@@ -5,7 +5,7 @@ import json
 import os
 import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
 import requests
@@ -23,19 +23,18 @@ DOWNLOAD_URL_PREFIX: Final = "https://figshare.com/files"
 # Figshare article of the benchmark data files. The upload script creates one when
 # the ID is None and prints its ID: paste it in here.
 DATA_FILES_ARTICLE_ID: Final[int | None] = 22715158
-# Figshare caps how many versions an article can publish
-MAX_ARTICLE_VERSIONS: Final = 50
-# Model prediction articles per modeling task, oldest first. Once one has
-# MAX_ARTICLE_VERSIONS, archiving continues in a new article (same metadata, title
-# suffixed "(part N)") appended here; new uploads go to the last one and earlier ones
-# stay listed so their files are still recognized. An empty tuple makes the upload
-# script create the task's first article and print its ID.
-MODEL_PRED_ARTICLE_IDS: Final[dict[str, tuple[int, ...]]] = {
-    "discovery": (28187990, 35155666),
-    "geo_opt": (28642406, 35154364),
-    "phonons": (28347251, 35154367),
-    "diatomics": (28437344,),
-    "md": (32815880,),
+# Figshare caps how many versions an article can publish (support raised it from 50
+# in Dec 2026), so bulk maintenance archives all models in one run: one publish per
+# article (see scripts/ingest_model.py)
+MAX_ARTICLE_VERSIONS: Final = 100
+# Model prediction article per modeling task. None makes the upload script create
+# the task's article and print its ID.
+MODEL_PRED_ARTICLE_IDS: Final[dict[str, int | None]] = {
+    "discovery": 28187990,
+    "geo_opt": 28642406,
+    "phonons": 28347251,
+    "diatomics": 28437344,
+    "md": 32815880,
 }
 
 # category IDs can be found at https://api.figshare.com/v2/categories
@@ -186,8 +185,8 @@ def verify_upload(
     multipart upload does not confirm what landed).
 
     Figshare hashes asynchronously (once 14 min for a 264 kB file), so poll with
-    backoff capped at 30 s (~21 min over 45 attempts): giving up early makes a rerun
-    upload a duplicate, since the unhashed copy cannot be matched by checksum.
+    backoff capped at 30 s (~21 min over 45 attempts): giving up early wastes the
+    upload, since a rerun cannot match the unhashed copy by checksum and replaces it.
     """
     endpoint = f"{BASE_URL}/account/articles/{article_id}/files/{file_id}"
     for attempt in range(attempts):
@@ -202,7 +201,7 @@ def verify_upload(
             time.sleep(min(2**attempt, 30))
     raise ValueError(
         f"Figshare reported no checksum for {file_id=} after {attempts=}: wait for "
-        "it to finish hashing instead of rerunning (which uploads a duplicate)"
+        "it to finish hashing instead of rerunning (which uploads it again)"
     )
 
 
@@ -272,58 +271,23 @@ def list_article_files(
 
 def get_existing_files(
     article_id: int, *, published: bool = False
-) -> dict[str, dict[str, Any]]:
-    """Get a mapping of filenames to dict with file details (usually id and md5 hash)
-    for files already in the article (its published version if ``published``).
+) -> dict[str, list[dict[str, Any]]]:
+    """Files in the article (its published version if ``published``) by name, each
+    a list of file details (id, computed_md5, size, ...): Figshare accepts uploads
+    next to a same-name file, so a name can have several copies.
     """
-    return {
-        file["name"]: {key: value for key, value in file.items() if key != "name"}
-        for file in list_article_files(article_id, published=published)
-    }
+    files: dict[str, list[dict[str, Any]]] = {}
+    for file in list_article_files(article_id, published=published):
+        details = {key: value for key, value in file.items() if key != "name"}
+        files.setdefault(file["name"], []).append(details)
+    return files
 
 
-def file_exists_with_same_hash(
-    article_id: int,
-    file_name: str,
-    file_hash: str,
-    *,
-    existing_files: dict[str, dict[str, Any]] | None = None,
-) -> tuple[bool, int | None]:
-    """Check if a file with the same name and hash already exists in the article.
-
-    Args:
-        article_id (int): ID of the article to check.
-        file_name (str): Name of the file to check.
-        file_hash (str): MD5 hash of the file to check.
-        existing_files: Optional cached article inventory.
-
-    Returns:
-        tuple[bool, int | None]: A tuple containing:
-            - bool: True if a file with the same name and hash exists, False otherwise.
-            - int | None: The file ID if it exists, None otherwise.
-    """
-    if existing_files is None:
-        existing_files = get_existing_files(article_id)
-    existing_file = existing_files.get(file_name, {})
-    if existing_file.get("computed_md5") == file_hash:
-        return True, existing_file.get("id")
-    return False, None
-
-
-def find_similar_files(
-    filename: str, existing_files: dict[str, dict[str, Any]]
-) -> list[tuple[str, int]]:
-    """Find similar files using string similarity.
+def find_similar_files(filename: str, existing_names: Iterable[str]) -> list[str]:
+    """Find similarly named files (not ``filename`` itself) using string similarity.
 
     Files must have the same directory, a similarity ratio of at least 0.7,
     and matching artifact roles or task types if present.
-
-    Args:
-        filename: File being uploaded
-        existing_files: Existing files dictionary
-
-    Returns:
-        List of (name, id) tuples for similar files
     """
     parts = filename.split("/")
     if len(parts) < 4 or parts[0] != "models":
@@ -332,11 +296,11 @@ def find_similar_files(
     base_filename = parts[-1]
     task_type = _extract_task_type(base_filename)
 
-    similar_files: list[tuple[str, int]] = []
-    for existing_name, file_data in existing_files.items():
+    similar_files: list[str] = []
+    for existing_name in existing_names:
         existing_parts = existing_name.split("/")
 
-        if existing_parts[:-1] != parts[:-1]:
+        if existing_name == filename or existing_parts[:-1] != parts[:-1]:
             continue
 
         existing_basename = existing_parts[-1]
@@ -349,7 +313,7 @@ def find_similar_files(
             None, base_filename, existing_basename
         ).ratio()
         if similarity >= 0.7:
-            similar_files.append((existing_name, file_data["id"]))
+            similar_files.append(existing_name)
 
     return similar_files
 
@@ -369,51 +333,6 @@ def delete_file(article_id: int, file_id: int) -> None:
     """Delete a file from a Figshare article, raising on API errors."""
     make_request("DELETE", f"{BASE_URL}/account/articles/{article_id}/files/{file_id}")
     print(f"Successfully deleted file with ID {file_id} from article {article_id}")
-
-
-def upload_file_if_needed(
-    article_id: int,
-    file_path: str,
-    file_name: str,
-    *,
-    force_reupload: bool = False,
-    existing_files: dict[str, dict[str, Any]] | None = None,
-    file_hash: str | None = None,
-) -> tuple[int, bool]:
-    """Upload a file to Figshare if it doesn't already exist with the same hash.
-
-    Args:
-        article_id (int): ID of the article to upload to.
-        file_path (str): Path to the file to upload.
-        file_name (str): Name as it will appear in Figshare.
-        force_reupload (bool, optional): If True, delete and reupload the file even if
-            it already exists with the same hash. Defaults to False.
-        existing_files: Optional cached article inventory.
-        file_hash: Optional precomputed MD5 hash.
-
-    Returns:
-        tuple[int, bool]: A tuple containing:
-            - int: The file ID.
-            - bool: True if the file was uploaded, False if it already existed.
-    """
-    if file_hash is None:
-        file_hash, _ = get_file_hash_and_size(file_path)
-
-    exists, file_id = file_exists_with_same_hash(
-        article_id, file_name, file_hash, existing_files=existing_files
-    )
-
-    if exists and file_id is not None:
-        if not force_reupload:
-            print(f"File {file_name} already exists with same hash, skipping upload")
-            return file_id, False
-        print(f"{file_name=} exists but force_reupload=True, deleting and reuploading")
-        delete_file(article_id, file_id)  # raises rather than keeping a stale file
-
-    file_id = upload_file(article_id, file_path, file_name)
-    if existing_files is not None:
-        existing_files[file_name] = {"id": file_id, "computed_md5": file_hash}
-    return file_id, True
 
 
 def publish_article(article_id: int) -> None:

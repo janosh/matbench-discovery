@@ -9,6 +9,7 @@ Usage (works from any directory; subprocesses run from the repo root):
     uv run --with-editable . scripts/ingest_model.py <model> --archive  # + uploads
     uv run --with-editable . scripts/ingest_model.py --payloads-only --full-roster
     uv run --with-editable . scripts/ingest_model.py <models...> --payloads-only
+    uv run --with-editable . scripts/ingest_model.py <models...> --archive-only
 
 Off Linux the shared-runner dry runs need Docker (e.g. colima), see on_linux.
 
@@ -19,6 +20,12 @@ parity assets to the GitHub release, regenerates every site payload and sets
 `lifecycle: active`. `--archive` needs a Figshare token in `$FIGSHARE_TOKEN` or a
 `figshare_token=` line in site/.env; `--publish-parity` needs `gh` with release write
 access.
+
+Bulk maintenance (backfills, rescoring, re-archiving several models): every archive run
+publishes a new version of each task article it changes, and Figshare caps the versions
+per article (figshare.MAX_ARTICLE_VERSIONS). So never loop `<model> --archive` over
+models: run `<model>` for each, then archive all of them in one `<models...>
+--archive-only` run, which publishes each task article once.
 
 Regenerate and commit payloads in any PR that changes their format or the roster:
 - tests/site/test_fig_payloads.py fails on roster drift: `<model> --payloads-only` after
@@ -403,12 +410,14 @@ def run_model_steps(
             checks.skip(f"{label} skipped (no data or failed)")
 
 
-def run_archive(model: Model, checks: Checklist) -> None:
-    """Archive model predictions to project Figshare articles for longevity."""
+def run_archive(models: Sequence[Model], checks: Checklist) -> None:
+    """Archive model predictions to project Figshare articles for longevity, in one
+    upload run so each task article publishes one new version for all models.
+    """
     banner("STEP 4: Archiving prediction files")
     if run_cmd(
         *uv_run_args("scripts/upload_model_preds_to_figshare.py"),
-        *("--models", model.name, "--no-interactive"),
+        *("--models", *(model.name for model in models), "--no-interactive"),
     ):
         checks.ok("Prediction files archived to project figshare articles")
     else:
@@ -546,7 +555,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "models",
         nargs="*",
         type=Model.from_ref,
-        help="Model enum names (multiple allowed with --payloads-only)",
+        help="Model enum names (several with --payloads-only or --archive-only)",
     )
     mode_group = parser.add_mutually_exclusive_group()
     for mode in (
@@ -566,8 +575,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     checks = Checklist()
     models: list[Model] = args.models
-    if len(models) > 1 and not args.payloads_only:
-        parser.error("multiple models are supported only with --payloads-only")
+    if len(models) > 1 and not (args.payloads_only or args.archive_only):
+        parser.error(
+            "multiple models are supported only with --payloads-only or --archive-only"
+        )
     model = models[0] if models else None
     if model and (args.archive or args.archive_only):
         try:  # fail before hours of evals, not at upload time
@@ -583,7 +594,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif model is None:
         parser.error("model is required unless --payloads-only")
     elif args.archive_only:
-        run_archive(model, checks)
+        run_archive(models, checks)
     else:
         banner(f"Ingesting model submission: {model.name}")
         energy_only = check_submission(model, checks)
@@ -598,7 +609,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             energy_only=energy_only,
         )  # fmt: skip
         if args.archive and not checks.n_failed:
-            run_archive(model, checks)
+            run_archive((model,), checks)
             publish_parity_assets(checks)
         elif args.archive:
             checks.skip("Archival skipped because validation failed")

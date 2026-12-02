@@ -278,6 +278,10 @@ def test_bad_discovery_metadata_fails_checklist(
         (["--payloads-only"], "full payload refresh requires --full-roster"),
         (["mace-mpa-0", "--archive"], "No Figshare API token"),
         (["mace-mpa-0", "--archive-only"], "No Figshare API token"),
+        (
+            ["mace-mpa-0", "mace-mp-0", "--archive"],
+            "multiple models are supported only with --payloads-only or --archive-only",
+        ),
         (["mace-mpa-0", "--publish-parity"], "--publish-parity does not accept models"),
         (
             ["mace-mpa-0", "--full-roster"],
@@ -297,6 +301,18 @@ def test_cli_rejects_invalid_args(
     with pytest.raises(SystemExit, match="2"):
         ingest.main(argv)
     assert expected_error in capsys.readouterr().err
+
+
+def test_archive_only_uploads_all_models_in_one_run(
+    monkeypatch: pytest.MonkeyPatch, run_cmd_calls: list[tuple[str, ...]]
+) -> None:
+    """Archiving several models runs one upload so each article publishes once."""
+    monkeypatch.setattr(ingest.figshare, "load_figshare_token", lambda: "token")
+    names = ("mace_mpa_0", "mace_mp_0", "orb_v3")
+    assert ingest.main([*names, "--archive-only"]) == 0
+    (upload_call,) = run_cmd_calls
+    assert "upload_model_preds_to_figshare.py" in " ".join(upload_call)
+    assert upload_call[-5:] == ("--models", *names, "--no-interactive")
 
 
 def test_run_payload_refresh_scopes(run_cmd_calls: list[tuple[str, ...]]) -> None:
