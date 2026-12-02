@@ -25,7 +25,6 @@ import type {
   ModelMetadata,
   Reproducibility,
   TargetType,
-  TestSetEvidence,
 } from '#lib/schema/model.d.ts'
 import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
@@ -112,7 +111,7 @@ export const metric_value = (
   discovery_set: DiscoverySet = `unique_prototypes`,
 ): unknown => get_nested_value(model, metric_data_path(label, discovery_set))
 
-type TaskKey = keyof NonNullable<ModelData['metrics']>
+export type TaskKey = keyof NonNullable<ModelData['metrics']>
 
 // The modeling task a metric column reports on (metrics.<task>.…); none for CPS
 export function metric_task(label: Pick<Label, `key` | `path`>): TaskKey | undefined {
@@ -139,7 +138,7 @@ const informed_note = (tasks: TaskKey[]): string => {
 // materials) informed training, tuning or checkpoint selection. CPS is flagged when any of
 // its weighted tasks is; runtimes and memory are not scores and are never flagged.
 export function test_set_informed_note(
-  model: { test_set_informed?: readonly Pick<TestSetEvidence, `tasks`>[] },
+  model: { test_set_informed?: readonly { tasks: readonly TaskKey[] }[] },
   label: Label,
 ): string | undefined {
   const informed = new Set(model.test_set_informed?.flatMap(({ tasks }) => tasks))
@@ -157,7 +156,10 @@ export function test_set_informed_note(
           .map(metric_task)
       : [metric_task(label)],
   )
-  const tasks = [...informed].filter((task) => scored.has(task))
+  // MODELING_TASKS order, not YAML order, so notes read the same for every model
+  const tasks = (Object.keys(MODELING_TASKS) as TaskKey[]).filter(
+    (task) => informed.has(task) && scored.has(task),
+  )
   return tasks.length > 0 ? informed_note(tasks) : undefined
 }
 

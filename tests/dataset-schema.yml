@@ -159,6 +159,13 @@ definitions:
       compliant:
         type: boolean
         description: Whether the dataset is allowed for compliant model submissions
+      test_overlap:
+        type: array
+        items:
+          enum: [discovery, geo_opt, phonons, diatomics, md]
+        minItems: 1
+        uniqueItems: true
+        description: Benchmark tasks whose test materials this dataset contains beyond what the benchmark already handles (e.g. MPtrj's WBM prototypes are excluded by the unique-prototypes subset). Models trained on it must flag these tasks in test_set_informed.
       license:
         $ref: '#/definitions/license_enum'
         description: License under which the dataset is published

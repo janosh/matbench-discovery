@@ -50,19 +50,19 @@ training_sets: [MPtrj, Orb-LINUS, Alex, OMat24]
 test_set_informed:
 - tasks: [discovery, geo_opt]
   source: paper
-  reason: The mpa checkpoints train on MPtrj plus the full Alexandria set, which shares about 97k structure prototypes with WBM.
+  reason: The mpa checkpoints train on MPtrj plus Alexandria, and the paper reports no removal of the ~97k structure prototypes Alexandria shares with WBM.
   url: https://arxiv.org/abs/2504.06231
   location: Datasets and distillation
   quote: We also release models trained on mpa, which is shorthand for the combination of MPTraj and Alexandria (PBE).
 - tasks: [phonons]
   source: paper
-  reason: The equigrad loss was adopted after comparing κ_SRME with and without it on all 103 κ-103 materials (0.868 vs 0.365 with symmetry-reduced displacements).
+  reason: The equigrad loss was adopted after comparing κ-103 κ_SRME with and without it (0.868 vs 0.365 with symmetry-reduced displacements).
   url: https://arxiv.org/abs/2504.06231
-  location: Equigrad section, Figure 3
-  quote: for all 103 structures in the thermal conductivity benchmark
+  location: Equigrad section, Figure 3 (right panel)
+  quote: (right) Thermal conductivity benchmark performance for two different methods in Phonopy
 - tasks: [diatomics]
   source: paper
-  reason: Homonuclear diatomic curves of development models led to training on the AIMD subset of OMat24 only.
+  reason: Dimer curves of development models led to training the orb-v3 OMat24 models on the AIMD subset only; the submitted mpa checkpoint is fine-tuned from an OMat24 stage (orbital-materials/orb-models#98), so this choice likely carries over.
   url: https://arxiv.org/abs/2504.06231
   location: Appendix I, Figure 10
   quote: suffered from undesirable out-of-distribution behavior when trained on the full OMat24 dataset and evaluated on homo-nuclear diatomics
@@ -105,9 +105,7 @@ notes:
   description: |
     ORB-v3 is a pretrained model for atomic simulations. ORB-v3 uses a pretrained diffusion model backbone which is fine-tuned on MPtrj + Alexandria + OMAT.
   data_leakage: |
-    Note that the Alexandria dataset contains structure prototypes that overlap with the WBM test set (~97k overlapping prototypes).
-    Models trained on this dataset benefit from some amount of train/test leakage, though testing on Orb v2 showed that brief (less than 1 epoch)
-    fine-tuning resulted in identical metrics whether fine-tuning on Alexandria or sAlex.
+    Testing on Orb v2 showed that brief (less than 1 epoch) fine-tuning gave identical metrics whether fine-tuning on Alexandria or sAlex.
 
     Orb v3 was fine-tuned for less than an epoch (10k steps with ~70x8 batch size), meaning it saw only a
     small part of the Alexandria dataset during fine-tuning. Testing with earlier Orb v2 showed minimal performance

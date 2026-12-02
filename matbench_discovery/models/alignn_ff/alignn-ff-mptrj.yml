@@ -49,12 +49,18 @@ targets: EFS_G
 model_params: 4057473
 fine_tune: false
 test_set_informed:
-- tasks: [discovery, phonons]
+- tasks: [discovery]
+  reason: WBM errors of earlier checkpoints on Gd- and Np-containing structures prompted the per-element embedding.
   source: authors
-  reason: WBM errors of earlier ALIGNN-FF checkpoints on Gd- and Np-containing structures prompted the per-element embedding, and κ-103 failures of an earlier checkpoint prompted switching on the bond envelope.
-  url: https://github.com/janosh/matbench-discovery/pull/409
-  location: PR description
-  quote: WBM errors of earlier checkpoints prompted the per-element embedding, and κ-103 phonon failures prompted the bond envelope.
+  url: https://github.com/janosh/matbench-discovery/pull/409/commits/ade4ef12b2b93453df9770eed3244d36d5a49701
+  location: submitted model card, notes.data_leakage
+  quote: Large errors on WBM structures containing Gd and Np showed that the CGCNN features cannot separate some element pairs, which led to the per-element embedding
+- tasks: [phonons]
+  reason: κ-103 failures of earlier checkpoints prompted switching on the bond envelope.
+  source: authors
+  url: https://github.com/janosh/matbench-discovery/pull/409/commits/ade4ef12b2b93453df9770eed3244d36d5a49701
+  location: submitted model card, notes.data_leakage
+  quote: Phonon checks on earlier checkpoints, including the near-total failure of one without the envelope, led to switching the envelope on
 training_sets: [MPtrj]
 training_cost:
   entries:

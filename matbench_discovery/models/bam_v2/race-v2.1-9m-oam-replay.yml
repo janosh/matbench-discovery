@@ -78,9 +78,10 @@ test_set_informed:
   quote: RACE-V2.1 and RACE-V2.1-Replay were both evaluated on the full benchmark and we submitted Replay because it scored better.
 - tasks: [diatomics]
   source: authors
-  reason: The core exclusion was added after the diatomic curves of the earlier RACE v2.0 diverged at short range for noble-gas dimers; its distances come from the training data only (race_v2/resources/mindist_train_mptrj_salex_omat24.json in BAM_V2), not from the diatomics test set.
-  url: https://github.com/janosh/matbench-discovery/pull/421
-  location: PR description
+  reason: The core exclusion was added after the diatomic curves of the earlier RACE v2.0 diverged at short range.
+  url: https://github.com/janosh/matbench-discovery/pull/421/commits/876a3a2b4fe7533e4e736b14b2649132875db6a7
+  location: submitted model card, notes.disclosure
+  quote: was added after the diatomic curves of the earlier RACE v2.0 model diverged at short range for noble-gas dimers
 model_params: 9017332
 hyperparams:
   evaluation:

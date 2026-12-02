@@ -135,6 +135,41 @@ export type HttpUrl = string
 export type NullableHttpUrl = HttpUrl | null
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "TestSetEvidence".
+ */
+export type TestSetEvidence = {
+  /**
+   * Benchmark tasks whose test set this evidence shows informed the model.
+   *
+   * @minItems 1
+   */
+  tasks: [
+    'discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md',
+    ...('discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md')[],
+  ]
+  /**
+   * authors = self-reported by the model authors (PR, issue or correspondence), paper = stated in a publication, code = found in training code, configs or data splits.
+   */
+  source: 'authors' | 'paper' | 'code'
+  /**
+   * One sentence on how the test set informed the model.
+   */
+  reason: string
+  /**
+   * Where the evidence can be checked, e.g. an arXiv abstract, or for authors and code a PR comment or a link pinned to a commit.
+   */
+  url: string
+  /**
+   * Section, page, table, figure or equation in the paper (required for papers), or the file and lines in the code.
+   */
+  location?: string
+  /**
+   * Short verbatim excerpt the assessment rests on.
+   */
+  quote?: string
+}
+/**
+ * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "ArchitectureType".
  */
 export type ArchitectureType =
@@ -396,41 +431,6 @@ export interface Environment {
    *
    */
   project?: string | null
-}
-/**
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "TestSetEvidence".
- */
-export interface TestSetEvidence {
-  /**
-   * Benchmark tasks whose test set this evidence shows informed the model.
-   *
-   * @minItems 1
-   */
-  tasks: [
-    'discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md',
-    ...('discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md')[],
-  ]
-  /**
-   * authors = self-reported by the model authors (PR, issue or correspondence), paper = stated in a publication, code = found in training code, configs or data splits.
-   */
-  source: 'authors' | 'paper' | 'code'
-  /**
-   * One sentence on how the test set informed the model.
-   */
-  reason: string
-  /**
-   * Where the evidence can be checked, e.g. an arXiv abstract, a GitHub permalink pinned to a commit, or a PR comment.
-   */
-  url: string
-  /**
-   * Section, page, table, figure or equation in the paper, or the file and lines in the code.
-   */
-  location?: string
-  /**
-   * Short verbatim excerpt the assessment rests on.
-   */
-  quote?: string
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema

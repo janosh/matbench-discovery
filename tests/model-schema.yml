@@ -552,6 +552,14 @@ definitions:
     type: object
     additionalProperties: false
     required: [tasks, source, reason, url]
+    allOf:
+      # author statements and code must be checkable in a fixed state: a comment or a commit, not a PR body or branch
+      - if: { properties: { source: { enum: [authors, code] } } }
+        then:
+          properties:
+            url: { pattern: '#issuecomment-\d+|#discussion_r\d+|/(blob|tree|commit|commits)/[0-9a-f]{7,40}(/|$|#)' }
+      - if: { properties: { source: { const: paper } } }
+        then: { required: [location] }
     properties:
       tasks:
         type: array
@@ -568,10 +576,10 @@ definitions:
         description: One sentence on how the test set informed the model.
       url:
         $ref: '#/definitions/http_url'
-        description: Where the evidence can be checked, e.g. an arXiv abstract, a GitHub permalink pinned to a commit, or a PR comment.
+        description: Where the evidence can be checked, e.g. an arXiv abstract, or for authors and code a PR comment or a link pinned to a commit.
       location:
         type: string
-        description: Section, page, table, figure or equation in the paper, or the file and lines in the code.
+        description: Section, page, table, figure or equation in the paper (required for papers), or the file and lines in the code.
       quote:
         type: string
         maxLength: 400

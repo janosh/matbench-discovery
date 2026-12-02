@@ -245,6 +245,7 @@ Alex:
   n_materials: 3100000
   access: public
   role: training
+  test_overlap: [discovery, geo_opt]
   static: true
   optimade_api: https://optimade.org/providers-dashboard/providers/alexandria
   native_api: null
@@ -720,6 +721,7 @@ MDR Phonon PBE:
   n_materials: 9958
   access: public
   role: test
+  test_overlap: [phonons]
   static: true
   optimade_api: null
   native_api: null
@@ -744,7 +746,7 @@ MDR Phonon PBE:
 
     78 of the 103 PhononDB-PBE materials of the κ-103 thermal-conductivity benchmark are in this
     dataset (same mp-ids). A model trained on the full set has seen their harmonic phonons, so its
-    κ<sub>SRME</sub> is not a blind test (`test_set_informed: [phonons]`) unless it filters out
+    κ<sub>SRME</sub> is not a blind test (flag `phonons` in `test_set_informed`) unless it filters out
     these materials first.
   notes:
     Size: Counted 9,958 distinct mp-ID files in the [PBE release directory](https://alexandria.icams.rub.de/data/phonon_benchmark/pbe/) on 2026-09-13, one reference material per phonon calculation; the PFT paper reports 9,959. Displaced supercells are not added to this count.
@@ -759,6 +761,7 @@ MDR-MP PBE ω_q:
   n_materials: 8510
   access: public
   role: training
+  test_overlap: [phonons]
   static: true
   compliant: true
   date_created: 2026-01-08

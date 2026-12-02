@@ -198,6 +198,15 @@ export interface Dataset {
    */
   compliant?: boolean
   /**
+   * Benchmark tasks whose test materials this dataset contains beyond what the benchmark already handles (e.g. MPtrj's WBM prototypes are excluded by the unique-prototypes subset). Models trained on it must flag these tasks in test_set_informed.
+   *
+   * @minItems 1
+   */
+  test_overlap?: [
+    'discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md',
+    ...('discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md')[],
+  ]
+  /**
    * License under which the dataset is published
    */
   license:

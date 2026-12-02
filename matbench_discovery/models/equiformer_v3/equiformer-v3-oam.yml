@@ -63,7 +63,7 @@ training_sets: [MPtrj, OMat24, sAlex]
 test_set_informed:
 - tasks: [discovery, geo_opt, phonons]
   source: paper
-  reason: An L_max=6 variant was evaluated on Matbench Discovery (F1, RMSD, κ_SRME) and dropped for showing almost no improvement over the submitted L_max=4 model.
+  reason: An L_max=6 variant was evaluated on Matbench Discovery and dropped for showing almost no improvement over the submitted L_max=4 model.
   url: https://arxiv.org/abs/2604.09130
   location: Section 5.3
   quote: We also evaluate EquiformerV3 with L_max=6 pre-trained on OMat24 but find almost no improvement, and thus we omit those results.

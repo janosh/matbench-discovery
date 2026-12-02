@@ -61,10 +61,10 @@ model_params: 5147909
 test_set_informed:
 - tasks: [discovery]
   source: paper
-  reason: The DPA4 architecture and training-schedule defaults were chosen with cumulative and mechanism ablations evaluated on a fixed subsample of the WBM test set.
+  reason: Model-selection studies for the DPA4 architecture and training schedule were evaluated on a fixed subsample of the WBM test set.
   url: https://arxiv.org/abs/2606.02419
-  location: Section 2.7 and Supplementary Note S-3
-  quote: every configuration is retrained under an identical protocol and evaluated on a subsample of the WBM test set
+  location: Supplementary Note S-3
+  quote: The remaining subsections report model-selection and robustness studies. All ablations use the same WBM-subsampled evaluation protocol.
 training_cost:
   reason: Includes pre-training and fine-tuning.
   entries:

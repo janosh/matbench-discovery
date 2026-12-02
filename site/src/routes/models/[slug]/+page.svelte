@@ -690,7 +690,7 @@
         informed this model's development.
       </p>
       <ul>
-        {#each model.test_set_informed as { tasks, source, reason, url, location, quote } (url + tasks.join())}
+        {#each model.test_set_informed as { tasks, source, reason, url, location, quote }}
           <li>
             <strong>{tasks.map((task) => MODELING_TASKS[task].label).join(`, `)}:</strong>
             {reason}

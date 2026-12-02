@@ -45,10 +45,10 @@ fine_tune: true
 test_set_informed:
 - tasks: [discovery, geo_opt, phonons]
   source: authors
-  reason: WBM discovery and geometry results and PhononDB conductivity results informed the selection of the released checkpoint.
-  url: https://github.com/janosh/matbench-discovery/pull/425
-  location: PR description
-  quote: WBM discovery/geometry results and PhononDB conductivity results informed checkpoint selection for the released weights
+  reason: Benchmark results on WBM and PhononDB informed which checkpoint was released.
+  url: https://github.com/janosh/matbench-discovery/pull/425/commits/fcab5447b0a203489a457220b5bf3e282ffd1986
+  location: submitted model card, notes.disclosure
+  quote: WBM discovery and geometry results and PhononDB conductivity results informed the selection of the released checkpoint.
 model_params: 2972534
 hyperparams:
   architecture:

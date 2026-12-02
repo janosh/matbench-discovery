@@ -133,7 +133,7 @@ def test_artifact_path_containment(directory: str, valid: bool) -> None:
 
 
 def test_modeling_tasks_align_with_schema() -> None:
-    """modeling-tasks.yml validates and its keys match model-schema metrics."""
+    """modeling-tasks.yml validates; its keys match metrics and test-set evidence."""
     tasks_path = f"{PKG_DIR}/modeling-tasks.yml"
     schema_path = f"{ROOT}/tests/modeling-tasks-schema.yml"
     with open(tasks_path, encoding="utf-8") as file:
@@ -142,6 +142,8 @@ def test_modeling_tasks_align_with_schema() -> None:
         validate_against_schema(modeling_tasks, yaml.safe_load(file), tasks_path)
     metrics_schema = MODEL_SCHEMA["properties"]["metrics"]
     assert set(modeling_tasks) - {"cps"} == set(metrics_schema["properties"])
+    evidence = MODEL_SCHEMA["definitions"]["TestSetEvidence"]["properties"]
+    assert set(modeling_tasks) - {"cps"} == set(evidence["tasks"]["items"]["enum"])
 
 
 def test_datasets_yaml_matches_python_registry() -> None:
@@ -365,6 +367,21 @@ TASK_BACKFILL = {
     ("mobius_oam", "diatomics"),
     ("mobius_oam", "md"),
 }
+
+
+def test_overlapping_training_sets_are_flagged() -> None:
+    """Models trained on a dataset with test_overlap flag those tasks."""
+    unflagged = {}
+    for model in Model:
+        flagged = {
+            task
+            for entry in model.metadata.get("test_set_informed", [])
+            for task in entry["tasks"]
+        }
+        for key in model.metadata["training_sets"]:
+            if missing := set(DATASETS[key].get("test_overlap", [])) - flagged:
+                unflagged[model.name, key] = missing
+    assert not unflagged, f"add test_set_informed entries: {unflagged}"
 
 
 def test_active_models_complete_every_task() -> None:

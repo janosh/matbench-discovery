@@ -65,16 +65,16 @@ fine_tune: true
 test_set_informed:
 - tasks: [phonons]
   source: authors
-  reason: The Hessian-loss weight of the phonon fine-tune was selected using κ-103 results.
+  reason: The Hessian-loss weight of the phonon fine-tune was raised based on κ-103 errors of earlier runs.
   url: https://github.com/janosh/matbench-discovery/pull/404/commits/f525829e0a530b66e1521c336902e97522f0ef94
-  location: notes.disclosure of the submitted dpa-4.1-max-oam-pft.yml
-  quote: The Hessian-loss weight was selected using κ-103 results
+  location: submitted model card, notes.disclosure
+  quote: 'The Hessian loss weight of 2000 was chosen with reference to κ-103: in earlier runs the κ-103 error decreased as the weight went from 300 to 1000, so we raised it further.'
 - tasks: [discovery]
   source: paper
-  reason: Fine-tuned from DPA-4.1-Max-OAM, whose architecture and training-schedule defaults were chosen with ablations evaluated on a fixed subsample of the WBM test set.
+  reason: Fine-tuned from DPA-4.1-Max-OAM, whose architecture and training schedule were selected on a fixed subsample of the WBM test set.
   url: https://arxiv.org/abs/2606.02419
-  location: Section 2.7 and Supplementary Note S-3
-  quote: every configuration is retrained under an identical protocol and evaluated on a subsample of the WBM test set
+  location: Supplementary Note S-3
+  quote: The remaining subsections report model-selection and robustness studies. All ablations use the same WBM-subsampled evaluation protocol.
 model_params: 99005146
 training_cost:
   reason: Includes DPA-4.1-Max-OAM training and additional phonon fine-tuning.

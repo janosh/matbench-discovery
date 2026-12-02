@@ -61,7 +61,7 @@ test_set_informed:
   source: authors
   reason: Lanthanide errors of an earlier Mena-LAM on a 5k WBM subset prompted factorizing the VASP PBE_52 vs PBE_54 PAW tokens, and mid-run P_cry pair-loss ablations were checked on 250 WBM structures.
   url: https://github.com/janosh/matbench-discovery/pull/420/commits/f6ad871c1fcba26c7a037c75c0395b55b7a60643
-  location: notes.disclosure of the submitted mena-lam-6.yml
+  location: submitted model card, notes.disclosure
   quote: Earlier Mena-LAM WBM-5k lanthanide errors prompted factorizing VASP PBE_52 vs PBE_54 PAW tokens
 - tasks: [phonons]
   source: authors
