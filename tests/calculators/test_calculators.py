@@ -1329,3 +1329,135 @@ def test_ilmlip_guarded_calculate(ilmlip_stub: Mock) -> None:
     ):
         atoms.get_potential_energy()
     assert wrapped.results == {}
+
+
+def test_hyff_task_routing_and_narrow_budget_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HyFF stays eager off MD, uses compiled fp32 on CUDA MD, and only catches
+    CompiledEngineProcessLimitError on fallback (letting other RuntimeErrors raise).
+    """
+
+    class BudgetError(RuntimeError):
+        pass
+
+    init_calls: list[dict[str, object]] = []
+    fail_mode: dict[str, str | None] = {"kind": None}
+
+    class FakeHyFFCalculator(EMT):
+        def __init__(
+            self,
+            model_name: str,
+            *,
+            weights: str,
+            engine: str,
+            device: str,
+            **options: object,
+        ) -> None:
+            super().__init__()
+            self.model_name = model_name
+            self.weights = weights
+            self.engine = engine
+            self.device = device
+            self.options = dict(options)
+            self.closed = False
+            self.eager_loaded = False
+            init_calls.append(
+                {
+                    "model_name": model_name,
+                    "weights": weights,
+                    "engine": engine,
+                    "device": device,
+                    "options": dict(options),
+                }
+            )
+
+        def _ensure_eager(self) -> None:
+            self.eager_loaded = True
+
+        def close(self) -> None:
+            self.closed = True
+
+        def calculate(self, *args: object, **kwargs: object) -> None:
+            if self.engine == "fast" and fail_mode["kind"] == "budget":
+                raise BudgetError("attempt_limit")
+            if self.engine == "fast" and fail_mode["kind"] == "oom":
+                raise RuntimeError("CUDA out of memory")
+            super().calculate(*args, **kwargs)
+
+    torch_mod = ModuleType("torch")
+    torch_mod.__dict__.update(
+        backends=SimpleNamespace(
+            cuda=SimpleNamespace(matmul=SimpleNamespace(allow_tf32=True)),
+            cudnn=SimpleNamespace(allow_tf32=True),
+        ),
+        set_float32_matmul_precision=lambda _prec: None,
+    )
+    hyff_calc_mod = ModuleType("hyff.calculator")
+    hyff_calc_mod.__dict__["HyFFCalculator"] = FakeHyFFCalculator
+    budget_mod = ModuleType("hyff.engines.compiler_budget")
+    budget_mod.__dict__["CompiledEngineProcessLimitError"] = BudgetError
+    pkg_dir = tmp_path / "pkg_ckpts"
+    for name in ("mat-pro", "mat-flash"):
+        (pkg_dir / name).mkdir(parents=True)
+        (pkg_dir / name / "weights.json").write_text("{}", encoding="utf-8")
+    registry_mod = ModuleType("hyff.registry")
+    registry_mod.__dict__["PACKAGE_CHECKPOINTS"] = pkg_dir
+    weights_mod = ModuleType("hyff.weights")
+    weights_mod.__dict__.update(
+        entry_path=Path,
+        config_path=lambda p: p.with_suffix(".json"),
+    )
+    for mod_name, mod in {
+        "torch": torch_mod,
+        "hyff": ModuleType("hyff"),
+        "hyff.calculator": hyff_calc_mod,
+        "hyff.engines": ModuleType("hyff.engines"),
+        "hyff.engines.compiler_budget": budget_mod,
+        "hyff.registry": registry_mod,
+        "hyff.weights": weights_mod,
+    }.items():
+        monkeypatch.setitem(sys.modules, mod_name, mod)
+
+    ckpt = tmp_path / "weights.safetensors"
+    ckpt.write_bytes(b"weights")
+
+    # Non-MD tasks (and CPU MD) always return plain eager HyFFCalculator.
+    for model_name in ("mat-pro", "mat-flash"):
+        for device, task in (("cuda", None), ("cuda", "kappa"), ("cpu", "md")):
+            calc = calculators._hyff(model_name)(  # noqa: SLF001
+                device, checkpoint=str(ckpt), task=task
+            )
+            assert type(calc) is FakeHyFFCalculator
+            assert calc.engine == "eager"
+            assert calc.options == {}
+
+    # CUDA MD uses compiled fast engine with unified precision="fp32" for both models.
+    for model_name in ("mat-pro", "mat-flash"):
+        calc = calculators._hyff(model_name)(  # noqa: SLF001
+            "cuda", checkpoint=str(ckpt), task="md"
+        )
+        assert calc.engine == "fast"
+        assert calc.options == {"precision": "fp32"}
+        assert calc.eager_loaded is True
+
+    # Non-budget RuntimeError (e.g. OOM) is NOT swallowed.
+    from ase.build import bulk
+
+    atoms = bulk("Cu", "fcc", a=3.6)
+    md_calc = calculators._hyff("mat-flash")(  # noqa: SLF001
+        "cuda", checkpoint=str(ckpt), task="md"
+    )
+    fail_mode["kind"] = "oom"
+    atoms.calc = md_calc
+    with pytest.raises(RuntimeError, match="CUDA out of memory"):
+        atoms.get_potential_energy()
+    assert md_calc.engine == "fast"
+
+    # CompiledEngineProcessLimitError falls back cleanly to eager.
+    fail_mode["kind"] = "budget"
+    energy = atoms.get_potential_energy()
+    assert np.isfinite(energy)
+    assert md_calc.closed is True
+    assert md_calc.engine == "eager"
+    assert md_calc.options == {}

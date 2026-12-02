@@ -24,7 +24,7 @@ license:
 environment:
   python_version: '3.14'
   dependencies:
-  - hyff[ase] @ git+https://github.com/Tencent-Hunyuan/Hyra-results.git@454f7ada2377c094f447d7e36d4b4347c0a6770e#subdirectory=AI4Science/hyff
+  - hyff[ase] @ git+https://github.com/Tencent-Hunyuan/Hyra-results.git@0cbd49d2a1969b242c3ad647ab42394f1849c0f4#subdirectory=AI4Science/hyff
   - torch==2.10.0
   - triton>=3.3
   - safetensors>=0.4
@@ -96,18 +96,25 @@ notes:
   training: >-
     Pretraining on OMat24 was followed by two stages on MPtrj and sAlex and a final
     4,000-update fine-tune on MPtrj, sAlex and a filtered 7,431-material subset
-    (7,431 FC2 / 5,469 FC3) of MDR Phonon PBE. The released weights are the exponential
-    moving average of the final stage. Energies use the OMPA (OMat24, MPtrj, sAlex)
-    energy reference without a fitted offset.
-    Before phonon fine-tuning, the 9,958-material MDR Phonon PBE set was filtered to 7,431 materials by removing all 180 entries sharing a reduced formula with κ-103 (0/103 mp-id, formula, or same-element structure matches), 13 exact WBM unique-prototype matches, and 1,796 imaginary-mode structures, so no κ-103 harmonic phonons were seen in training.
+    (7,431 FC2 and 5,469 FC3 anharmonic force-difference targets derived from the
+    same dataset's ±-displacement DFT forces) of MDR Phonon PBE. The released
+    weights are the exponential moving average of the final stage. Energies use the
+    OMPA (OMat24, MPtrj, sAlex) energy reference without a fitted offset.
+    Before phonon fine-tuning, the 9,958-material MDR Phonon PBE set was filtered to
+    7,431 training materials by removing all 180 entries sharing a reduced formula with
+    κ-103 (0/103 mp-id, formula, or same-element structure matches), 489 held-out 5%
+    validation materials, 49 supercells with >192 atoms, 13 exact WBM unique-prototype
+    matches, and 1,796 unstable or Γ-imaginary structures (kept mp-id lists under
+    AI4Science/hyff/docs/pft_splits/ in Hyra-results), so no κ-103 harmonic phonons
+    were seen in training.
   evaluation: >-
     All 256,963 WBM structures were relaxed in strict FP32 (TF32 disabled) with FIRE and FrechetCellFilter,
     a force threshold of 0.02 eV/Å and at most 500 steps. Thermal conductivity used 0.03 Å displacements
     at 300 K; one of the 103 materials has an imaginary mode, and both conductivity predictions and the
     schema-v3 harmonic phonon sidecar come from the same strict-FP32 phono3py run. Homonuclear diatomic
     curves (H–U, 92 pairs) and DynaMat v1.0 NVT molecular dynamics (17 systems, 20 ps each) were evaluated
-    with the shared runners on NVIDIA H20 GPUs, diatomics in strict FP32 and MD switching each system to
-    hyff's compiled fixed-cell engine (default TF32x3 precision) after 256 steps.
+    with the shared runners on NVIDIA H20 GPUs, diatomics in eager strict FP32 and MD with hyff's compiled
+    fixed-cell engine in precision="fp32" (TF32 disabled).
 metrics:
   discovery:
     pred_file:
@@ -194,17 +201,17 @@ metrics:
       spectrum_w1: 0.2198
   md:
     pred_file:
-      name: models/hyff/hyff-mat-flash-v1.5/2026-12-01-md-metrics.csv.gz
-      url: https://figshare.com/files/72110719
-      size: 1592
-      md5: 743cf9c9f27c25973fbbb97b08e544bb
-    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_processes: 17, run_time_sec: 3868.1, load_time_sec: 13.41, max_rss_gb: 3.338, max_gpu_mem_gb: 0.331}
-    rdf_error: 4.4465 # %
-    adf_error: 1.5712 # %
-    vdos_error: 24.0595 # %
-    pressure_mae: 1.0442 # GPa
-    pressure_wasserstein: 1.0447 # GPa
-    pressure_error: 66.0728 # %
+      name: models/hyff/hyff-mat-flash-v1.5/2026-12-02-md-metrics.csv.gz
+      url: https://github.com/JackkWangzh/Hyra-results/releases/download/matbench-discovery-v1.5/hyff-mat-flash-v1.5-2026-12-02-md-metrics.csv.gz
+      size: 1575
+      md5: bf1f3c9ca5d77bf68f6a0f27b569a79a
+    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_processes: 17, run_time_sec: 2395.59, load_time_sec: 78.0, max_rss_gb: 2.935, max_gpu_mem_gb: 0.329}
+    rdf_error: 4.3606 # %
+    adf_error: 1.5615 # %
+    vdos_error: 24.3323 # %
+    pressure_mae: 1.0407 # GPa
+    pressure_wasserstein: 1.0413 # GPa
+    pressure_error: 66.0316 # %
     n_systems: 17 # count
   diatomics:
     pred_file:

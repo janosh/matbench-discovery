@@ -1447,32 +1447,26 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     return _with_acceleration(calc, *flags, *(("tight_padding",) if tight else ()))
 
 
-def _hyff(model_name: str) -> Callable[[str, str], Calculator]:
+def _hyff(model_name: str) -> Callable[..., Calculator]:
     """HyFF v1.5 ASE calculator in strict FP32 (TF32 disabled).
 
     Loads weights from the resolved ``checkpoint`` (auto-downloaded from the YAML
     ``checkpoint_url`` or overridden via ``--checkpoint``). When the safetensors file
     has no sibling architecture JSON (as in the shared checkpoint cache), stages the
     model's packaged ``weights.json`` alongside it so ``hyff`` validates its config
-    and SHA-256. Disables TF32 so CUDA runs match strict IEEE float32, guards
-    ``hyff``'s flagship path against zero-edge structures (e.g. dimers at the 6 Å
-    cutoff) and Triton 3.6's Hopper pipelining bug in FP16x3 ``FrozenProjection``,
-    and loads the eager model at construction so ``runs.detect_runtime`` reports
-    device and dtype. On CUDA, long fixed-cell periodic trajectories (e.g. NVT MD)
-    automatically promote to ``hyff``'s compiled fixed-cell engine after 256
-    consecutive calls on the same system (with ``precision="fp32"`` for ``mat-pro``),
-    falling back cleanly to eager if the per-process compiled-engine budget is
-    exhausted.
+    and SHA-256. Disables TF32 so CUDA runs match strict IEEE float32, and loads the
+    eager model at construction so ``runs.detect_runtime`` reports device and dtype.
+    All non-MD tasks stay on ``engine="eager"`` for deterministic, shard-independent
+    evaluation. On CUDA MD runs (``task="md"``), uses ``hyff``'s compiled fixed-cell
+    engine with ``precision="fp32"`` for both ``mat-pro`` and ``mat-flash``, falling
+    back cleanly to eager only on ``CompiledEngineProcessLimitError``.
     """
 
-    def make_calc(device: str, checkpoint: str) -> Calculator:
+    def make_calc(device: str, checkpoint: str, task: str | None = None) -> Calculator:
         """Instantiate a strict-FP32 ``HyFFCalculator`` on ``device``."""
-        import numpy as np
         import torch
         from hyff.calculator import HyFFCalculator
-        from hyff.models import edge_kernels
-        from hyff.models.flagship import kernels as flagship_kernels
-        from hyff.models.flagship import model as flagship_model
+        from hyff.engines.compiler_budget import CompiledEngineProcessLimitError
         from hyff.registry import PACKAGE_CHECKPOINTS
         from hyff.weights import config_path, entry_path
 
@@ -1482,62 +1476,6 @@ def _hyff(model_name: str) -> Callable[[str, str], Calculator]:
         torch.backends.cudnn.allow_tf32 = False
         torch.set_float32_matmul_precision("highest")
 
-        # hyff 1.5.0 reshapes [0, -1] on zero-edge graphs (e.g. 6.0 Å dimers); guard
-        # both empty-edge sites idempotently without changing non-empty graphs
-        if not getattr(edge_kernels.compact, "_mbd_zero_edge_guard", False):
-            orig_compact = edge_kernels.compact
-
-            def safe_compact(
-                dense: torch.Tensor,
-                lmax: int,
-                mmax: int,
-                index: torch.Tensor | None = None,
-            ) -> torch.Tensor:
-                if dense.shape[0] != 0:
-                    return orig_compact(dense, lmax, mmax, index)
-                if index is None:
-                    index = edge_kernels.compact_index(lmax, mmax).to(dense.device)
-                return dense.flatten(1).index_select(1, index)
-
-            vars(safe_compact)["_mbd_zero_edge_guard"] = True
-            edge_kernels.compact = safe_compact
-
-        orig_edge_path = flagship_model.V2Block._edge_path  # noqa: SLF001
-        if not getattr(orig_edge_path, "_mbd_zero_edge_guard", False):
-
-            def safe_edge_path(
-                block: flagship_model.V2Block,
-                x: torch.Tensor,
-                sn: torch.Tensor,
-                edge: Mapping[str, torch.Tensor],
-                n_atoms: int,
-            ) -> torch.Tensor:
-                if edge["src"].shape[0] == 0:
-                    return x.new_zeros(
-                        n_atoms, (block.lmax + 1) ** 2, block.edge_channels
-                    )
-                return orig_edge_path(block, x, sn, edge, n_atoms)
-
-            vars(safe_edge_path)["_mbd_zero_edge_guard"] = True
-            flagship_model.V2Block._edge_path = safe_edge_path  # noqa: SLF001
-
-        # Triton 3.6's Hopper pipeliner miscompiles num_stages=3 in flagship's
-        # FP16x3 FrozenProjection kernel; evaluate strict-FP32 projections with
-        # exact IEEE FP32 cuBLAS matmul instead.
-        orig_proj_fwd = flagship_kernels.FrozenProjection.forward
-        if not getattr(orig_proj_fwd, "_mbd_fp32_matmul_guard", False):
-
-            def safe_proj_forward(
-                proj: flagship_kernels.FrozenProjection, x: torch.Tensor
-            ) -> torch.Tensor:
-                if proj.fast:
-                    return orig_proj_fwd(proj, x)
-                out = torch.matmul(x, proj.direct)
-                return out if proj.bias is None else out + proj.bias
-
-            vars(safe_proj_forward)["_mbd_fp32_matmul_guard"] = True
-            flagship_kernels.FrozenProjection.forward = safe_proj_forward
-
         selected = entry_path(checkpoint)
         sidecar = config_path(selected)
         if not sidecar.is_file():
@@ -1546,23 +1484,25 @@ def _hyff(model_name: str) -> Callable[[str, str], Calculator]:
                 str(sidecar),
             )
 
-        class _HyFFAdaptiveCalculator(HyFFCalculator):
-            """Start eager (zero setup on variable-structure tasks) and promote long
-            fixed-cell periodic trajectories on CUDA to hyff's compiled fast engine.
-            """
+        if task != "md" or not device.startswith("cuda"):
+            return HyFFCalculator(
+                model_name, weights=str(selected), engine="eager", device=device
+            )
 
-            _promote_after = 256
+        class _HyFFMDCalculator(HyFFCalculator):
+            """Compiled fixed-cell CUDA calculator for MD (precision='fp32') with
+            eager fallback only when the per-process compiled-engine budget is full.
+            """
 
             def __init__(self) -> None:
                 super().__init__(
-                    model_name, weights=str(selected), engine="eager", device=device
+                    model_name,
+                    weights=str(selected),
+                    engine="fast",
+                    device=device,
+                    precision="fp32",
                 )
-                self._fast_options: dict[str, Any] = (
-                    {"precision": "fp32"} if "pro" in model_name else {}
-                )
-                self._same_fixed_key: tuple[bytes, bytes, float, int] | None = None
-                self._same_fixed_count = 0
-                self._fast_blocked_keys: set[tuple[bytes, bytes, float, int]] = set()
+                self._ensure_eager()  # lets runs.detect_runtime read device/dtype
 
             def calculate(
                 self,
@@ -1570,55 +1510,15 @@ def _hyff(model_name: str) -> Callable[[str, str], Calculator]:
                 properties: Sequence[str] = ("energy",),
                 system_changes: Sequence[str] = all_changes,
             ) -> None:
-                target = atoms if atoms is not None else self.atoms
-                if self.device.startswith("cuda") and target is not None:
-                    charge, multiplicity, periodic = self.system_state(target)
-                    if periodic:
-                        fixed_key = (
-                            np.ascontiguousarray(
-                                target.numbers, dtype=np.int64
-                            ).tobytes(),
-                            np.ascontiguousarray(
-                                target.cell.array, dtype=np.float64
-                            ).tobytes(),
-                            charge,
-                            multiplicity,
-                        )
-                        if fixed_key == self._same_fixed_key:
-                            self._same_fixed_count += 1
-                        else:
-                            if self.engine == "fast":
-                                self.close()
-                                self.engine = "eager"
-                                self.options = {}
-                            self._same_fixed_key = fixed_key
-                            self._same_fixed_count = 1
-                        if (
-                            self.engine == "eager"
-                            and self._same_fixed_count >= self._promote_after
-                            and fixed_key not in self._fast_blocked_keys
-                        ):
-                            self.options = dict(self._fast_options)
-                            self.engine = "fast"
-                            try:
-                                super().calculate(atoms, properties, system_changes)
-                            except RuntimeError:
-                                self.close()
-                                self.engine = "eager"
-                                self.options = {}
-                                self._fast_blocked_keys.add(fixed_key)
-                            else:
-                                return
-                    else:
-                        if self.engine == "fast":
-                            self.close()
-                            self.engine = "eager"
-                            self.options = {}
-                        self._same_fixed_key = None
-                        self._same_fixed_count = 0
-                super().calculate(atoms, properties, system_changes)
+                try:
+                    super().calculate(atoms, properties, system_changes)
+                except CompiledEngineProcessLimitError:
+                    self.close()
+                    self.engine = "eager"
+                    self.options = {}
+                    super().calculate(atoms, properties, system_changes)
 
-        return _HyFFAdaptiveCalculator()
+        return _HyFFMDCalculator()
 
     return make_calc
 
@@ -1848,6 +1748,7 @@ def load_calculator(
     device: str | None = None,
     dtype: str = DEFAULT_DTYPE,
     checkpoint: str | None = None,
+    task: str | None = None,
 ) -> Calculator:
     """Instantiate the ASE calculator for a registered model.
 
@@ -1860,6 +1761,8 @@ def load_calculator(
             keep their package default and reject any non-default dtype, so a
             recorded float32 run can't silently have run at package precision.
         checkpoint: Explicit local model artifact for factories that support one.
+        task: Optional benchmark task name (e.g. 'md'), forwarded only to factories
+            that declare a ``task`` parameter.
 
     Returns:
         Calculator: The model's ASE calculator.
@@ -1884,6 +1787,8 @@ def load_calculator(
                 f"{model_key} does not support an explicit checkpoint override"
             )
         kwargs["checkpoint"] = checkpoint
+    if task is not None and "task" in factory_params:
+        kwargs["task"] = task
     return calc_spec.make_calc(device, **kwargs)
 
 
@@ -1892,6 +1797,7 @@ def load_calculator_with_runtime(
     device: str | None = None,
     dtype: str = DEFAULT_DTYPE,
     checkpoint: str | None = None,
+    task: str | None = None,
 ) -> tuple[Calculator, dict[str, Any]]:
     """load_calculator() plus the per-process run provenance every task runner
     records with its costs: where the model actually runs (runs.detect_runtime),
@@ -1910,7 +1816,7 @@ def load_calculator_with_runtime(
     device = resolve_device(model_key, device)
     load_start = time.perf_counter()
     calculator = load_calculator(
-        model_key, device=device, dtype=dtype, checkpoint=checkpoint
+        model_key, device=device, dtype=dtype, checkpoint=checkpoint, task=task
     )
     load_time_sec = round(time.perf_counter() - load_start, 2)
     runtime: dict[str, Any] = {

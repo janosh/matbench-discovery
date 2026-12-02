@@ -127,7 +127,7 @@ def main() -> int:
     out_dir = args.out_dir or artifact_path(f"models/{arch_dir}/{today}-md-nvt")
 
     calculator, runtime = load_calculator_with_runtime(
-        args.model, device=args.device, dtype=args.dtype
+        args.model, device=args.device, dtype=args.dtype, task="md"
     )
     df_md = run_md_benchmark(
         calculator=calculator,
