@@ -78,12 +78,12 @@ metrics:
   discovery:
     pred_file:
       name: models/m3gnet/m3gnet/2026-11-29-discovery.csv.gz
-      url: https://figshare.com/files/72034672
+      url: https://figshare.com/files/72134203
       size: 1320010
       md5: 71bbd5506edff2f2e7e29a85b4a8a227
     run_info_file:
       name: models/m3gnet/m3gnet/2026-11-29-discovery-run-info.json
-      url: https://figshare.com/files/72034675
+      url: https://figshare.com/files/72134206
       size: 916
       md5: 14f8d02ae881646a181a3bf4943fb689
     cost: {source: runner, hardware: CPU (x86_64), device: cpu, acceleration: [], n_shards: 96, n_processes: 255, run_time_sec: 658274.52, load_time_sec: 784.01, max_rss_gb: 1.128}
@@ -118,7 +118,7 @@ metrics:
   geo_opt:
     pred_file:
       name: models/m3gnet/m3gnet/2026-11-29-geo-opt.jsonl.gz
-      url: https://figshare.com/files/72034678
+      url: https://figshare.com/files/72134236
       size: 102348952
       md5: edc69ff9988ce40443a5e28a5a2700c4
     rmsd_auc: 0.5764 # fraction
@@ -131,7 +131,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/m3gnet/m3gnet/2026-11-29-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72034681
+        url: https://figshare.com/files/72134239
         size: 6606686
         md5: 4d9cf0e4e2e5d5acbedd819160938e0a
     symprec=1e-2:
@@ -143,7 +143,7 @@ metrics:
       n_structures: 256963 # count
       analysis_file:
         name: models/m3gnet/m3gnet/2026-11-29-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72034684
+        url: https://figshare.com/files/72134242
         size: 6625035
         md5: 5fd02f6bf6539255bdef21b8a1d74da7
   phonons:
