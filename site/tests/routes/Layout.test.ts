@@ -25,6 +25,14 @@ import {
 // the dev server has no Pagefind index (vite.config.ts builds it), so search must cope
 vi.mock(`$app/env`, () => ({ building: false, dev: true }))
 
+it(`reveals main hidden by app.html on query-param loads after the first navigation`, async () => {
+  const root = document.documentElement
+  root.classList.add(`url-pending`) // set by app.html's inline script
+  onTestFinished(() => root.classList.remove(`url-pending`))
+  await mount_with_url(Layout, `http://localhost/?openness=S`) // fires the enter navigation
+  expect(root.classList.contains(`url-pending`)).toBe(false)
+})
+
 it(`restores and shares every score's weights on model, task and comparison routes`, async () => {
   onTestFinished(reset_comparison)
   const model = MODELS.find(
