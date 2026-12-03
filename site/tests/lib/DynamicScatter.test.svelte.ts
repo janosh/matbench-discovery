@@ -4,7 +4,7 @@ import { HYPERPARAMS, MD_METRICS, METADATA_COLS } from '#lib/labels.ts'
 import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
 import { get_d3_interpolator } from 'matterviz/colors'
 import { type ComponentProps, tick } from 'svelte'
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
   choose_scatter_property,
   doc_query,
@@ -55,6 +55,53 @@ beforeEach(async () => {
   mock_element_size(800, 600)
 })
 afterEach(reset_comparison)
+
+it(`mounts the plot only once it nears the viewport`, async () => {
+  // hold back intersections until reveal(), then report every target on screen
+  let revealed = false
+  const held: (() => void)[] = []
+  const reveal = () => {
+    revealed = true
+    for (const fire of held.splice(0)) fire()
+  }
+  vi.stubGlobal(
+    `IntersectionObserver`,
+    class implements IntersectionObserver {
+      readonly root = null
+      readonly rootMargin = `0px`
+      readonly thresholds = [0]
+      readonly scrollMargin = `0px`
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      takeRecords = (): IntersectionObserverEntry[] => []
+      observe = (target: Element) => {
+        const fire = () =>
+          this.callback(
+            [{ isIntersecting: true, target } as IntersectionObserverEntry],
+            this,
+          )
+        if (revealed) fire()
+        else held.push(fire)
+      }
+      unobserve = () => {}
+      disconnect = () => {}
+    },
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  await mount_scatter({ x_key: HYPERPARAMS.model_params.key })
+  // controls render at once; a same-height placeholder stands in for the plot
+  expect(document.querySelector(`.property-picker`)).not.toBeNull()
+  expect(markers()).toHaveLength(0)
+  expect(doc_query(`.dynamic-scatter > div[style^="height: 600px"]`)).toBeInstanceOf(
+    HTMLDivElement,
+  )
+  reveal()
+  await vi.waitFor(() => expect(markers()).toHaveLength(2))
+  expect(
+    document.querySelector(`.dynamic-scatter > div[style^="height: 600px"]`),
+  ).toBeNull()
+})
 
 it.each([
   [1, 99, HYPERPARAMS.model_params.key, []],
