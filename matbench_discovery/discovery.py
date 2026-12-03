@@ -72,8 +72,12 @@ ARCHIVED_DISCOVERY_MODELS: dict[str, str] = {
         ("equiformer_v3_mp", "equiformer_v3_oam"),
         "no stable checkpoint artifact or isolated runtime",
     ),
-    "gnome": "model weights were not released",
-    "gxtnet_s_oam": "model code and weights were not released",
+    # nobody but the authors can run a model whose weights are unreleased
+    **{
+        model.name: "model weights were not released"
+        for model in Model
+        if model.metadata["license"]["checkpoint"] == "unreleased"
+    },
 }
 
 

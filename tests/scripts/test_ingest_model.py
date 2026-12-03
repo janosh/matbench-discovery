@@ -128,11 +128,20 @@ def test_on_linux(monkeypatch: pytest.MonkeyPatch, host_os: str, amd64: bool) ->
         assert part in wrapped
 
 
-def test_archived_discovery_models_skip_shared_runner() -> None:
+@pytest.mark.parametrize(
+    ("model_key", "reason"),
+    [
+        ("alignn", "archived direct predictor without an ASE calculator"),
+        ("gxtnet_s_oam", "model weights were not released"),  # derived from license
+    ],
+)
+def test_archived_discovery_models_skip_shared_runner(
+    model_key: str, reason: str
+) -> None:
     """Archived models report why shared discovery execution is unavailable."""
     checks = ingest.Checklist()
-    ingest.check_submission(Model["alignn"], checks)
-    assert any("discovery is archived:" in msg for msg in msgs(checks, ingest.SKIP))
+    ingest.check_submission(Model[model_key], checks)
+    assert f"discovery is archived: {reason}" in msgs(checks, ingest.SKIP)
     assert not any("discovery model" in msg for msg in msgs(checks, ingest.FAIL))
     assert not any(
         msg.startswith("discovery uses shared runner")
