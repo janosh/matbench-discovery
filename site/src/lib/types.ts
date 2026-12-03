@@ -32,6 +32,7 @@ export type ModelData = ClientModelMetadata & {
   }
   // These fields are populated in MODELS variable in models.svelte.ts
   dirname: string
+  openness: Openness
   n_estimators: number
   color?: string
   n_training_materials?: number | null
@@ -45,6 +46,16 @@ export type ModelData = ClientModelMetadata & {
 export type Author = Person
 
 export type Label = LabelType & Pick<Column, `color_scale`>
+
+// parts of a model whose openness the site derives from its metadata (see models.svelte.ts)
+export const OPENNESS_PARTS = {
+  S: `source code`,
+  D: `training data`,
+  W: `weights`,
+} as const
+export type OpennessPart = keyof typeof OPENNESS_PARTS
+export type Openness = Record<OpennessPart, boolean>
+export const openness_keys = Object.keys(OPENNESS_PARTS) as OpennessPart[]
 
 export const DISCOVERY_SETS = [`full_test_set`, `unique_prototypes`] as const
 export type DiscoverySet = (typeof DISCOVERY_SETS)[number]

@@ -27,7 +27,15 @@ import type {
   Reproducibility,
   TargetType,
 } from '#lib/schema/model.d.ts'
-import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
+import {
+  OPENNESS_PARTS,
+  openness_keys,
+  type DiscoverySet,
+  type Label,
+  type ModelData,
+  type Openness,
+  type TimedTask,
+} from '#lib/types.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { escape_html, strip_html } from 'svelte-widgets/utils'
 import { resolve_path } from 'svelte-widgets/json-tree/path'
@@ -48,11 +56,13 @@ export const model_role_from_targets = (targets: TargetType) =>
     ? { label: `Energy predictor`, title: `Structure-to-energy predictor (no forces)` }
     : { label: `Interatomic potential`, title: `Force-capable interatomic potential` }
 
-// openness labels read (O|C)S(O|C)D(O|C)W: open or closed code, training data and weights
-export const openness_tooltip = (label: ModelMetadata[`openness`]) => {
-  const word = (idx: number) => (label[idx] === `O` ? `open` : `closed`)
-  return `${capitalize(word(0))} source, ${word(2)} data, ${word(4)} weights`
-}
+// e.g. `Open source code, open training data, closed weights`
+export const openness_text = (openness: Openness): string =>
+  capitalize(
+    openness_keys
+      .map((key) => `${openness[key] ? `open` : `closed`} ${OPENNESS_PARTS[key]}`)
+      .join(`, `),
+  )
 
 export const discovery_task_tooltips: Record<
   ModelMetadata[`train_task`] | ModelMetadata[`test_task`],

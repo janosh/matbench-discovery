@@ -257,20 +257,6 @@ class ArchitectureType(LabelEnum):
 
 
 @unique
-class Open(LabelEnum):
-    """Openness of code, training data and weights (checkpoint) of a model."""
-
-    OSODOW = "OSODOW", "open source, open data, open weights"
-    OSODCW = "OSODCW", "open source, open data, closed weights"
-    OSCDOW = "OSCDOW", "open source, closed data, open weights"
-    OSCDCW = "OSCDCW", "open source, closed data, closed weights"
-    CSODOW = "CSODOW", "closed source, open data, open weights"
-    CSODCW = "CSODCW", "closed source, open data, closed weights"
-    CSCDOW = "CSCDOW", "closed source, closed data, open weights"
-    CSCDCW = "CSCDCW", "closed source, closed data, closed weights"
-
-
-@unique
 class TestSubset(LabelEnum):
     """Which subset of the test data to use for evaluation."""
 

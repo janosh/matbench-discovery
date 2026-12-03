@@ -39,7 +39,6 @@ environment:
   dependencies:
   - alignn==2026.10.11
 
-openness: OSODOW
 architecture_types: [gnn]
 # energy, forces and stress were all in the training loss
 train_task: S2EFS

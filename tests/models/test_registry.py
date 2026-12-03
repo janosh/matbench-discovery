@@ -37,7 +37,6 @@ from matbench_discovery.enums import (
     MODELS_DIR,
     ArchitectureType,
     Model,
-    Open,
     Targets,
     Task,
 )
@@ -48,12 +47,6 @@ with open(f"{ROOT}/tests/model-schema.yml", encoding="utf-8") as file:
 
 DATASETS = load_datasets()
 MODEL_YAML_PATHS = sorted(glob(f"{MODELS_DIR}/[!_]*/[!_]*.yml"))
-# registry keys (what training_sets lists), not display names
-OPEN_DATASETS = {
-    key
-    for key, dataset in DATASETS.items()
-    if isinstance(dataset, dict) and dataset.get("access") == "public"
-}
 TEST_TASK_NAMES = {"IP2E", "IS2E", "IS2RE", "IS2RE_SR"}
 with open(f"{PKG_DIR}/data-files.yml", encoding="utf-8") as file:
     DATA_FILE_URLS = {
@@ -205,7 +198,6 @@ def test_datasets_yaml_matches_python_registry() -> None:
     ("py_values", "schema_property"),
     [
         ({member.value for member in ArchitectureType}, "architecture_types"),
-        ({member.value for member in Open}, "openness"),
         ({member.value for member in Targets}, "targets"),
         (
             {task.value for task in Task if task.name not in TEST_TASK_NAMES},
@@ -356,22 +348,6 @@ def test_runnable_models_have_complete_shared_settings() -> None:
     assert prediction_models - configured_models == {"matris_v050_mptrj"}
 
 
-@pytest.mark.parametrize("model", list(Model))
-def test_openness_matches_metadata(model: Model) -> None:
-    """OS/OW iff code/checkpoint are released, OD iff all training sets are public."""
-    openness, licenses = model.metadata["openness"], model.metadata["license"]
-    training_sets = set(model.metadata["training_sets"])
-    assert (openness[:2] == "OS") == (licenses["code"] != "unreleased"), (
-        f"{model.label} is {openness} but its code license is {licenses['code']}"
-    )
-    assert (openness[2:4] == "OD") == (training_sets <= OPEN_DATASETS), (
-        f"{model.label} is {openness} but trained on {sorted(training_sets)}"
-    )
-    assert (openness[4:] == "OW") == (licenses["checkpoint"] != "unreleased"), (
-        f"{model.label} is {openness} but its checkpoint is {licenses['checkpoint']}"
-    )
-
-
 # known gaps of active models; backfill with scripts/run_<task>.py
 TASK_BACKFILL = {
     ("alignn_ff_mptrj", "diatomics"),
@@ -419,7 +395,7 @@ def test_active_models_complete_every_task() -> None:
 
 @pytest.mark.parametrize("model", Model.active())
 def test_active_model_metadata_policy(model: Model) -> None:
-    """Active model metadata follows ordering, openness, and length policies."""
+    """Active model metadata follows ordering and length policies."""
     training_sets = model.metadata["training_sets"]
     training_set_keys = set(training_sets)
     assert training_set_keys <= set(DATASETS), f"Invalid training set: {training_sets}"

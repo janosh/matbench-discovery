@@ -114,18 +114,6 @@ export type ModelMetadata = {
    */
   architecture_types: [ArchitectureType, ...ArchitectureType[]]
   targets: TargetType
-  /**
-   * (O|C)S(O|C)D(O|C)W: open or closed source code, training data and weights (checkpoint).
-   */
-  openness:
-    | 'OSODOW'
-    | 'OSODCW'
-    | 'OSCDOW'
-    | 'OSCDCW'
-    | 'CSODOW'
-    | 'CSODCW'
-    | 'CSCDOW'
-    | 'CSCDCW'
   metrics?: {
     phonons?: PhononMetrics
     geo_opt?: GeoOptMetrics

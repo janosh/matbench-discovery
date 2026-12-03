@@ -8,6 +8,7 @@ import {
   sync_url_params as write_changed_url,
   type UrlParamEntry,
 } from 'svelte-widgets/browser'
+import { openness_keys, type OpennessPart, type Openness } from '#lib/types.ts'
 
 // color_scale param: valid d3 interpolate names, defaulting to Viridis
 export const url_color_scale = {
@@ -29,25 +30,17 @@ export const url_color_scale = {
 //                         in a model's training set (multiple keys AND together), a
 //                         -prefixed key excludes models trained on that dataset.
 //                         Omitted when no dataset is filtered.
-//   openness=OSODOW,OSCDOW  subset of openness values to show; omitted when all shown
+//   openness=S,D,-W       same require/exclude scheme for open source code (S),
+//                         training data (D) and weights (W): a bare letter requires
+//                         that part open, a -prefixed one closed. Omitted when unfiltered.
 //   targets=F,-M,direct   same require/exclude scheme for predicted outputs (F/S/M/H)
 //                         plus an optional direct|gradient token restricting how F/S
 //                         are computed. Omitted at the default (F required, i.e.
 //                         energy-only models hidden); `targets=` (empty) = no filter.
 //   heatmap=0             heatmap colors off (default on)
-export const OPENNESS_OPTIONS = [
-  `OSODOW`,
-  `OSODCW`,
-  `OSCDOW`,
-  `OSCDCW`,
-  `CSODOW`,
-  `CSODCW`,
-  `CSCDOW`,
-  `CSCDCW`,
-] as const
-export type Openness = (typeof OPENNESS_OPTIONS)[number]
 export const TRAIN_FILTER_MODES = [`require`, `exclude`] as const
 type TrainFilterMode = (typeof TRAIN_FILTER_MODES)[number]
+type ModeRecord<Key extends string> = Partial<Record<Key, TrainFilterMode>>
 // filterable predicted outputs (energy is universal, so not filterable): forces,
 // stress, magmoms, Hessian. Keys match the letters in model.targets (e.g. EFS_GM).
 export const TARGET_OUTPUTS = {
@@ -65,9 +58,9 @@ const DEFAULT_TARGETS = { F: `require` } as const
 export const DEFAULT_TARGETS_PARAM = `F`
 // Filter configuration shared by filter presets and table exports.
 type FilterConfig = {
-  training: Record<string, TrainFilterMode>
-  openness: readonly Openness[]
-  targets?: Partial<Record<TargetOutput, TrainFilterMode>> // absent = default (require F)
+  training: ModeRecord<string>
+  openness: ModeRecord<OpennessPart>
+  targets?: ModeRecord<TargetOutput> // absent = default (require F)
   fs_mode?: FsMode
 }
 // minimal structural model shape keeps this module decoupled from #lib/types.js
@@ -76,6 +69,36 @@ type FilterableModel = {
   openness: Openness
   targets: string
 }
+// toggle a require/exclude constraint; picking the already-active mode clears it
+const toggle_mode = <Key extends string>(
+  record: ModeRecord<Key>,
+  key: Key,
+  mode: TrainFilterMode,
+): void => {
+  if (record[key] === mode) Reflect.deleteProperty(record, key)
+  else record[key] = mode
+}
+// `key` requires, `-key` excludes; keys not in `keys` are dropped
+const modes_from_tokens = <Key extends string>(
+  tokens: string[],
+  keys: readonly Key[],
+): ModeRecord<Key> => {
+  const record: ModeRecord<Key> = {}
+  for (const token of tokens) {
+    const exclude = token.startsWith(`-`)
+    const key = exclude ? token.slice(1) : token
+    if (is_one_of(keys, key)) record[key] = exclude ? `exclude` : `require`
+  }
+  return record
+}
+// inverse of modes_from_tokens in the canonical key order, so URLs are order-insensitive
+const modes_to_tokens = <Key extends string>(
+  keys: readonly Key[],
+  record: ModeRecord<Key>,
+): string[] =>
+  keys
+    .filter((key) => key in record)
+    .map((key) => (record[key] === `exclude` ? `-${key}` : key))
 const is_one_of = <Value extends string>(
   options: readonly Value[],
   value: unknown,
@@ -102,10 +125,11 @@ export function parse_targets(targets: string): {
 
 export class UrlTableFilters {
   // dataset key -> require/exclude; keys absent from the record are unfiltered
-  training = $state<Record<string, TrainFilterMode>>({})
-  openness = $state<Openness[]>([...OPENNESS_OPTIONS])
+  training = $state<ModeRecord<string>>({})
+  // open (require) or closed (exclude) per part; absent parts are unfiltered
+  openness = $state<ModeRecord<OpennessPart>>({})
   // predicted-output constraints; forces required by default (hides energy-only models)
-  targets = $state<Partial<Record<TargetOutput, TrainFilterMode>>>({
+  targets = $state<ModeRecord<TargetOutput>>({
     ...DEFAULT_TARGETS,
   })
   fs_mode = $state<FsMode>(`any`)
@@ -113,6 +137,9 @@ export class UrlTableFilters {
   show_selected_only = $state(false)
   private readonly training_entries = $derived(Object.entries(this.training))
   private readonly target_entries = $derived(Object.entries(this.targets))
+  private readonly openness_entries = $derived(
+    Object.entries(this.openness) as [OpennessPart, TrainFilterMode][],
+  )
 
   constructor(readonly training_sets: string[]) {}
 
@@ -120,7 +147,7 @@ export class UrlTableFilters {
   get n_active(): number {
     return (
       this.training_entries.length +
-      (this.openness.length < OPENNESS_OPTIONS.length ? 1 : 0) +
+      this.openness_entries.length +
       (this.targets_param === DEFAULT_TARGETS_PARAM ? 0 : 1)
     )
   }
@@ -134,11 +161,15 @@ export class UrlTableFilters {
     ignored: {
       training?: string
       target?: TargetOutput
-      openness?: boolean
+      openness?: OpennessPart
       fs_mode?: boolean
     },
   ): boolean => {
-    if (!ignored.openness && !this.openness.includes(model.openness)) return false
+    const openness_ok = this.openness_entries.every(
+      ([key, mode]) =>
+        key === ignored.openness || model.openness[key] === (mode === `require`),
+    )
+    if (!openness_ok) return false
     const { outputs, fs_mode } = parse_targets(model.targets)
     const outputs_ok = this.target_entries.every(
       ([key, mode]) =>
@@ -155,30 +186,16 @@ export class UrlTableFilters {
     )
   }
 
-  // toggle a dataset constraint; picking the already-active mode clears it
-  set_training = (key: string, mode: TrainFilterMode): void => {
-    if (this.training[key] === mode) Reflect.deleteProperty(this.training, key)
-    else this.training[key] = mode
-  }
-
-  // toggle a predicted-output constraint, same cycling as set_training
-  set_target = (key: TargetOutput, mode: TrainFilterMode): void => {
-    if (this.targets[key] === mode) Reflect.deleteProperty(this.targets, key)
-    else this.targets[key] = mode
-  }
-
-  // flip an openness value's membership (keeping canonical order), refusing to
-  // hide the last one (would empty the table)
-  toggle_openness = (value: Openness): void => {
-    const next = OPENNESS_OPTIONS.filter((op) =>
-      op === value ? !this.openness.includes(op) : this.openness.includes(op),
-    )
-    if (next.length > 0) this.openness = next
-  }
+  set_training = (key: string, mode: TrainFilterMode): void =>
+    toggle_mode(this.training, key, mode)
+  set_target = (key: TargetOutput, mode: TrainFilterMode): void =>
+    toggle_mode(this.targets, key, mode)
+  set_openness = (key: OpennessPart, mode: TrainFilterMode): void =>
+    toggle_mode(this.openness, key, mode)
 
   clear = (): void => {
     this.training = {}
-    this.openness = [...OPENNESS_OPTIONS]
+    this.openness = {}
     this.targets = { ...DEFAULT_TARGETS }
     this.fs_mode = `any`
   }
@@ -191,7 +208,7 @@ export class UrlTableFilters {
     fs_mode = `any`,
   }: FilterConfig): void => {
     this.training = { ...training }
-    this.openness = OPENNESS_OPTIONS.filter((op) => openness.includes(op))
+    this.openness = { ...openness }
     this.targets = { ...targets }
     this.fs_mode = fs_mode
   }
@@ -200,46 +217,23 @@ export class UrlTableFilters {
   get config(): FilterConfig {
     return {
       training: { ...this.training },
-      openness: [...this.openness],
+      openness: { ...this.openness },
       targets: { ...this.targets },
       fs_mode: this.fs_mode,
     }
   }
 
   read = (params: URLSearchParams): void => {
-    const valid_sets = new Set(this.training_sets)
-    const training: Record<string, TrainFilterMode> = {}
-    for (const token of params.get(`train`)?.split(`,`) ?? []) {
-      const exclude = token.startsWith(`-`)
-      const key = exclude ? token.slice(1) : token
-      if (valid_sets.has(key)) training[key] = exclude ? `exclude` : `require`
-    }
-    this.training = training
-
-    const shown = params
-      .get(`openness`)
-      ?.split(`,`)
-      .filter((token) => is_one_of(OPENNESS_OPTIONS, token))
-    this.openness = shown?.length
-      ? OPENNESS_OPTIONS.filter((op) => shown.includes(op))
-      : [...OPENNESS_OPTIONS]
+    const tokens = (key: string) => params.get(key)?.split(`,`) ?? []
+    this.training = modes_from_tokens(tokens(`train`), this.training_sets)
+    this.openness = modes_from_tokens(tokens(`openness`), openness_keys)
 
     // absent param = default (require F); present-but-empty `targets=` = no filter
-    const targets_param = params.get(`targets`)
-    const targets: Partial<Record<TargetOutput, TrainFilterMode>> = {}
-    let fs_mode: FsMode = `any`
-    for (const token of targets_param?.split(`,`).filter(Boolean) ?? []) {
-      if (is_one_of(FS_MODES, token)) fs_mode = token
-      else {
-        const exclude = token.startsWith(`-`)
-        const key = exclude ? token.slice(1) : token
-        // not `key in TARGET_OUTPUTS`, which accepts prototype keys like toString
-        if (is_one_of(target_output_keys, key))
-          targets[key] = exclude ? `exclude` : `require`
-      }
-    }
-    this.targets = targets_param === null ? { ...DEFAULT_TARGETS } : targets
-    this.fs_mode = fs_mode
+    const target_tokens = tokens(`targets`)
+    // not `key in TARGET_OUTPUTS`, which accepts prototype keys like toString
+    const targets = modes_from_tokens(target_tokens, target_output_keys)
+    this.targets = params.get(`targets`) === null ? { ...DEFAULT_TARGETS } : targets
+    this.fs_mode = target_tokens.findLast((token) => is_one_of(FS_MODES, token)) ?? `any`
 
     this.show_heatmap = bool_from_param(params, `heatmap`, true)
     this.show_selected_only = bool_from_param(params, `selected_only`)
@@ -248,24 +242,15 @@ export class UrlTableFilters {
   // canonical serialization of the targets + fs_mode constraints (F,-M,direct)
   get targets_param(): string {
     return [
-      ...target_output_keys
-        .filter((key) => key in this.targets)
-        .map((key) => (this.targets[key] === `exclude` ? `-${key}` : key)),
+      ...modes_to_tokens(target_output_keys, this.targets),
       ...(this.fs_mode === `any` ? [] : [this.fs_mode]),
     ].join(`,`)
   }
 
   get url_entries(): UrlParamEntry[] {
-    // serialize in canonical dataset order so URLs are order-insensitive
-    const train = this.training_sets
-      .filter((key) => key in this.training)
-      .map((key) => (this.training[key] === `exclude` ? `-${key}` : key))
-      .join(`,`)
-    const openness =
-      this.openness.length < OPENNESS_OPTIONS.length ? this.openness.join(`,`) : ``
     return [
-      [`train`, train],
-      [`openness`, openness],
+      [`train`, modes_to_tokens(this.training_sets, this.training).join(`,`)],
+      [`openness`, modes_to_tokens(openness_keys, this.openness).join(`,`)],
       [`targets`, this.targets_param, DEFAULT_TARGETS_PARAM],
       bool_url_entry(`heatmap`, this.show_heatmap, true),
       bool_url_entry(`selected_only`, this.show_selected_only),

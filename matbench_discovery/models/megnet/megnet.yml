@@ -43,7 +43,6 @@ environment:
   - numpy==1.26.4
   - pandas==1.5.1
   python_version: '3.12'
-openness: OSODOW
 architecture_types: [gnn]
 train_task: RS2RE
 test_task: IS2E

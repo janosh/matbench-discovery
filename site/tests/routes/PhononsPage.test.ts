@@ -245,7 +245,7 @@ describe(`Phonons Task Page`, () => {
   it.each([`name`, `constructor`])(
     `restores URL state with model_sort=%s`,
     async (mode) => {
-      const url = `http://localhost/benchmarks/phonons?model=mace-mp-0&model_sort=${mode}&x=F1&y=κ_SRE&sort=κ_SRE&openness=OSODOW&heatmap=0`
+      const url = `http://localhost/benchmarks/phonons?model=mace-mp-0&model_sort=${mode}&x=F1&y=κ_SRE&sort=κ_SRE&openness=W&heatmap=0`
       await mount_with_url(PhononsPage, url)
 
       expect(kappa_sort_select().value).toBe(mode === `name` ? `name` : `kappa`)
@@ -257,7 +257,7 @@ describe(`Phonons Task Page`, () => {
       expect(heading_texts()).toContain(`Model Comparison: κSRE vs F1`)
 
       await expect_table_url_state(`κSRE`, `ascending`)
-      expect(filter_summary_badge(`Openness`)).toContain(`(1/8)`)
+      expect(filter_summary_badge(`Openness`)).toContain(`(1)`)
     },
   )
 })

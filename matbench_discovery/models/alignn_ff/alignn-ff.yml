@@ -55,7 +55,6 @@ environment:
   python_version: '3.9'
   find_links:
   - https://download.pytorch.org/whl/cu111
-openness: OSODOW
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE

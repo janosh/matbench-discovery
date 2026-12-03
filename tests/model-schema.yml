@@ -879,10 +879,6 @@ properties:
       $ref: '#/definitions/ArchitectureType'
   targets:
     $ref: '#/definitions/TargetType'
-  openness:
-    type: string
-    enum: [OSODOW, OSODCW, OSCDOW, OSCDCW, CSODOW, CSODCW, CSCDOW, CSCDCW]
-    description: '(O|C)S(O|C)D(O|C)W: open or closed source code, training data and weights (checkpoint).'
   metrics:
     type: object
     additionalProperties: false
@@ -920,7 +916,6 @@ required:
   - model_name
   - model_params
   - model_version
-  - openness
   - paper
   - pr_url
   - repo

@@ -484,7 +484,7 @@ describe(`Landing Page URL state`, () => {
     expect(location.search).not.toContain(`heatmap=`)
     expect(cps_cell.style.getPropertyValue(`--cell-bg`)).not.toBe(``)
 
-    const filtered_query = `?train=MPtrj&openness=OSODOW&targets=S&set=full_test_set&preset=MD&heatmap=0`
+    const filtered_query = `?train=MPtrj&openness=S&targets=S&set=full_test_set&preset=MD&heatmap=0`
     // Revisit the same preset as well as a different one after customizing columns.
     for (const query of [filtered_query, filtered_query, ``]) {
       await toggle_column()
@@ -498,6 +498,7 @@ describe(`Landing Page URL state`, () => {
       for (const [menu, box] of [
         [`Training data`, `require MPtrj`],
         [`Targets`, `require stress`],
+        [`Openness`, `open source code`],
       ]) {
         const panel = await open_filter_menu(menu)
         expect(doc_query<HTMLInputElement>(`[aria-label="${box}"]`, panel).checked).toBe(

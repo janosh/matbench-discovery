@@ -37,7 +37,6 @@ environment:
   - pandas==3.0.2
   python_version: '3.12'  # exact version ::: 3.12.3
 
-openness: OSODOW
 architecture_types: [gnn]
 train_task: RS2RE
 test_task: IS2E

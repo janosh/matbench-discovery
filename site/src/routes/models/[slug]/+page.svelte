@@ -16,7 +16,7 @@
     metric_value,
     missing_metric_reason,
     model_role_from_targets,
-    openness_tooltip,
+    openness_text,
     targets_tooltips,
   } from '#lib/metrics.ts'
   import { has_energy_parity_model } from '#lib/parity/energy-parity.ts'
@@ -215,7 +215,7 @@
     Specifications: [
       [`Architecture`, model.architecture_types.join(`, `)],
       [`Outputs`, targets_tooltips[model.targets], model.targets],
-      [`Openness`, openness_tooltip(model.openness), model.openness],
+      [`Openness`, openness_text(model.openness)],
     ],
     'Discovery protocol': [
       [`Training`, discovery_task_tooltips[model.train_task], model.train_task],

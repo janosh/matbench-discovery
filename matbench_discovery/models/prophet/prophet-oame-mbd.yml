@@ -48,7 +48,6 @@ environment:
   - phono3py==3.30.0
   - moyopy>=0.12
   python_version: '3.14'
-openness: OSCDOW
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

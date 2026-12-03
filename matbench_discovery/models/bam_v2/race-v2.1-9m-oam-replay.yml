@@ -63,7 +63,6 @@ environment:
   - cuequivariance==0.13.0
   - cuequivariance-jax==0.13.0
   - cuequivariance-ops-jax-cu12==0.13.0
-openness: OSODOW
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

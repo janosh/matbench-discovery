@@ -47,7 +47,6 @@ license:
 environment:
   dependencies: ['deepmd-kit[torch]==3.2.0b0', 'torch==2.11.0', 'ase==3.28.0']
   python_version: '3.14'
-openness: OSODOW
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

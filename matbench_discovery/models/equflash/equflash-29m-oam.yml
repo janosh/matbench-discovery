@@ -47,7 +47,6 @@ environment:
   - ggnn @ git+https://github.com/SamsungDS/GGNN@16b5cae47437
   python_version: '3.14'
   project: matbench_discovery/models/equflash/kappa-env
-openness: OSODOW
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

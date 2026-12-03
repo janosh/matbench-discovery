@@ -3,14 +3,17 @@
   import DATASETS from '$pkg/datasets.yml'
   import { fit_toolbar_links } from './fit-toolbar-links.ts'
   import type { Column } from 'matterviz/table'
-  import { openness_tooltip } from '#lib/metrics.ts'
   import { comparison } from '#lib/model-comparison.svelte.ts'
   import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
-  import type { ModelData } from '#lib/types.ts'
+  import {
+    OPENNESS_PARTS,
+    openness_keys,
+    type ModelData,
+    type OpennessPart,
+  } from '#lib/types.ts'
   import {
     DEFAULT_TARGETS_PARAM,
     FS_MODES,
-    OPENNESS_OPTIONS,
     TRAIN_FILTER_MODES,
     parse_targets,
     TARGET_OUTPUTS,
@@ -46,15 +49,22 @@
   const uid = $props.id()
   let selected_count = $derived(comparison.keys.size)
   const target_outputs = Object.entries(TARGET_OUTPUTS) as [TargetOutput, string][]
+  // openness filters require a part to be open or closed
+  const openness_mode_labels = { require: `open`, exclude: `closed` } as const
   const counts = $derived.by(() => {
-    const openness: Record<string, number> = {}
+    // models open/closed on each part, ignoring only that part's own filter
+    const openness = Object.fromEntries(
+      openness_keys.map((key) => [key, { open: 0, closed: 0 }]),
+    ) as Record<OpennessPart, { open: number; closed: number }>
     const training: Record<string, number> = {}
     const targets: Record<string, number> = {}
     const fs_modes: Record<string, number> = { any: 0 }
     for (const model of models) {
       if (filters.show_selected_only && !comparison.keys.has(model.model_key)) continue
-      if (filters.matches_except(model, { openness: true })) {
-        openness[model.openness] = (openness[model.openness] ?? 0) + 1
+      for (const key of openness_keys) {
+        if (filters.matches_except(model, { openness: key })) {
+          openness[key][model.openness[key] ? `open` : `closed`] += 1
+        }
       }
       for (const dataset of model.training_sets) {
         if (filters.matches_except(model, { training: dataset })) {
@@ -93,6 +103,7 @@
   let filter_sheet_open = $state(false)
 
   const n_train = $derived(Object.keys(filters.training).length)
+  const n_openness = $derived(Object.keys(filters.openness).length)
   const training_sets_by_model_count = $derived(
     filters.training_sets.toSorted(
       (dataset_left, dataset_right) =>
@@ -113,9 +124,9 @@
 
 <svelte:window onresize={close_sheet_on_desktop} />
 
-{#snippet filter_mode_headers()}
-  {#each TRAIN_FILTER_MODES as mode, mode_idx (mode)}
-    <span class="col-head" style:grid-column={mode_idx + 2}>{mode}</span>
+{#snippet filter_mode_headers(labels: readonly string[] = TRAIN_FILTER_MODES)}
+  {#each labels as label, idx (label)}
+    <span class="col-head" style:grid-column={idx + 2}>{label}</span>
   {/each}
 {/snippet}
 
@@ -143,7 +154,7 @@
               .filter((key) => !DATASETS[key]?.compliant)
               .map((key) => [key, `exclude`]),
           ),
-          openness: [`OSODOW`],
+          openness: { S: `require`, D: `require`, W: `require` },
         })}>Compliant models</button
     >
     {@render filter_mode_headers()}
@@ -162,21 +173,20 @@
 {/snippet}
 
 {#snippet openness_filters()}
-  <div class="filter-content">
-    <span class="hint">Counts apply all filters except openness in this view.</span>
-    {#each OPENNESS_OPTIONS as openness (openness)}
-      <label class="filter-row" title={openness_tooltip(openness)} {@attach tooltip()}>
+  <div class="filter-content train-grid">
+    <span class="hint">Counts apply all other filters in this view.</span>
+    {@render filter_mode_headers(Object.values(openness_mode_labels))}
+    {#each openness_keys as key (key)}
+      {@const { open, closed } = counts.openness[key]}
+      <span>{OPENNESS_PARTS[key]} ({key}) ({open} open, {closed} closed)</span>
+      {#each TRAIN_FILTER_MODES as mode (mode)}
         <input
           type="checkbox"
-          checked={filters.openness.includes(openness)}
-          onchange={(event) => {
-            filters.toggle_openness(openness)
-            // toggle can refuse to clear the last option; restore native checked
-            event.currentTarget.checked = filters.openness.includes(openness)
-          }}
+          aria-label="{openness_mode_labels[mode]} {OPENNESS_PARTS[key]}"
+          checked={filters.openness[key] === mode}
+          onchange={() => filters.set_openness(key, mode)}
         />
-        {openness} ({counts.openness[openness] ?? 0})
-      </label>
+      {/each}
     {/each}
   </div>
 {/snippet}
@@ -263,7 +273,7 @@
   )}
   {@render filter_section(
     mobile,
-    `Openness${filters.openness.length < OPENNESS_OPTIONS.length ? ` (${filters.openness.length}/${OPENNESS_OPTIONS.length})` : ``}`,
+    `Openness${n_openness ? ` (${n_openness})` : ``}`,
     `Filter models by whether their source code, training data and weights are open`,
     openness_filters,
   )}
@@ -275,20 +285,26 @@
   )}
 {/snippet}
 
-{#if n_train || filters.openness.length < OPENNESS_OPTIONS.length || filters.targets_param || filters.show_selected_only}
+{#if n_train || n_openness || filters.targets_param || filters.show_selected_only}
   <div class="active-filters" role="group" aria-label="Active model filters">
     <span>Filters:</span>
-    {#each Object.entries(filters.training) as [dataset, mode] (dataset)}
-      {@render filter_chip(`${mode} ${dataset}`, () =>
-        filters.set_training(dataset, mode),
-      )}
+    {#each filters.training_sets as dataset (dataset)}
+      {@const mode = filters.training[dataset]}
+      {#if mode}
+        {@render filter_chip(`${mode} ${dataset}`, () =>
+          filters.set_training(dataset, mode),
+        )}
+      {/if}
     {/each}
-    {#if filters.openness.length < OPENNESS_OPTIONS.length}
-      {@render filter_chip(
-        `Openness: ${filters.openness.join(`, `)}`,
-        () => (filters.openness = [...OPENNESS_OPTIONS]),
-      )}
-    {/if}
+    {#each openness_keys as key (key)}
+      {@const mode = filters.openness[key]}
+      {#if mode}
+        {@render filter_chip(
+          `${OPENNESS_PARTS[key]}: ${openness_mode_labels[mode]}`,
+          () => filters.set_openness(key, mode),
+        )}
+      {/if}
+    {/each}
     {#each target_outputs as [key, label] (key)}
       {@const mode = filters.targets[key]}
       {#if mode}
@@ -484,7 +500,7 @@
       margin-top: 1pt;
     }
   }
-  :is(.fs-mode, .filter-row) {
+  .fs-mode {
     display: flex;
     gap: 1em;
     align-items: center;
