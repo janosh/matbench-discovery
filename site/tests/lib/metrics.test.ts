@@ -396,7 +396,7 @@ it.each([
 })
 
 const note = (tasks: string, plural = false) =>
-  `${tasks} test set${plural ? `s` : ``} informed this model's development (click for the evidence)`
+  `${tasks} test set${plural ? `s` : ``} informed this model's development`
 
 // a score is flagged only when its own task's test set informed the model; CPS when any of
 // its weighted tasks did; runtimes, memory and slowdowns never. Tasks are given per evidence
@@ -418,6 +418,13 @@ it.each([
   ],
   [ALL_METRICS.CPS, [[`md`]], undefined],
   [ALL_METRICS.F1, undefined, undefined],
+  // no label: every informed task (the model-name †)
+  [
+    undefined,
+    [[`phonons`], [`md`, `discovery`]],
+    note(`Discovery, Phonons, and Molecular Dynamics`, true),
+  ],
+  [undefined, undefined, undefined],
   [MD_METRICS.md_run_time_sec, [[`md`]], undefined],
   [MD_METRICS.md_time_multiplier, [[`md`]], undefined],
 ] as const)(`test_set_informed_note(%o, %o)`, (label, task_lists, expected) => {

@@ -257,17 +257,9 @@
   const show_cps_context = $derived(
     columns.some((column) => column.visible && column.key === `CPS`),
   )
-  // explain the † marks once whenever a visible cell carries one
+  // explain the † and italics once whenever a listed model carries a †
   const show_informed_context = $derived(
-    metrics_data.some((row) =>
-      columns.some(
-        (col) =>
-          col.visible &&
-          col.key !== undefined &&
-          !is_invalid(row[col.key]) &&
-          test_set_informed_note((row as MetricsRow).model, col as Label),
-      ),
-    ),
+    metrics_data.some((row) => test_set_informed_note((row as MetricsRow).model)),
   )
   const cps_total_weight = $derived(
     Object.values(CPS_CONFIG).reduce((total, { weight }) => total + weight, 0),
@@ -285,7 +277,10 @@
       const matrix = {
         headers: ordered_columns.map(({ label }) => plain_label(label)),
         rows: rows.map((row) =>
-          ordered_columns.map(({ id, key = id }) => cell_text(row[key])),
+          // plain model names, without the * and † markers (as in JSON exports)
+          ordered_columns.map(({ id, key = id }) =>
+            key === `Model` ? row.model.model_name : cell_text(row[key]),
+          ),
         ),
         numeric: [],
       }
@@ -439,6 +434,10 @@
 {/snippet}
 
 {#snippet metric_cell({ row, col, val }: CellSnippetArgs)}
+  <!-- italics mark scores whose test set informed the model (its name carries a †) -->
+  {@const informed = is_invalid(val)
+    ? undefined
+    : test_set_informed_note((row as MetricsRow).model, col as Label)}
   {@const coverage =
     col.key === ALL_METRICS.pbe_vib_freq_error.key
       ? (row as MetricsRow).model.metrics?.diatomics?.pbe_vib_freq_coverage
@@ -446,7 +445,13 @@
   <!-- the fit count only earns its width when some elements lack a valid fit -->
   {#if coverage && coverage.n_valid < coverage.n_eligible}
     <span
-      data-title={`Valid fits: ${coverage.n_valid}/${coverage.n_eligible} reference-eligible elements. No valid fit: ${format_element_count(coverage.failed_elements)}. Unavailable curves: ${format_element_count(coverage.missing_elements)}.`}
+      class={{ informed }}
+      data-title={[
+        `Valid fits: ${coverage.n_valid}/${coverage.n_eligible} reference-eligible elements. No valid fit: ${format_element_count(coverage.failed_elements)}. Unavailable curves: ${format_element_count(coverage.missing_elements)}.`,
+        informed,
+      ]
+        .filter(Boolean)
+        .join(`\n`)}
     >
       {typeof val === `number` && !is_invalid(val)
         ? format_num(val, col.format ?? `.3f`)
@@ -461,7 +466,11 @@
     >
   {:else if is_finite_number(val)}
     <!-- times, slowdowns and speed-weighted scores name their GPU in the tooltip -->
-    <span data-title={cost_annotation((row as MetricsRow).model, col as Label)}
+    <span
+      class={{ informed }}
+      data-title={[cost_annotation((row as MetricsRow).model, col as Label), informed]
+        .filter(Boolean)
+        .join(`\n`) || undefined}
       >{format_metric(val, {
         unit: (col as Label).unit,
         format: col.format ?? `.3f`,
@@ -470,16 +479,6 @@
   {:else}
     {val}
   {/if}
-  {@const informed = is_invalid(val)
-    ? undefined
-    : test_set_informed_note((row as MetricsRow).model, col as Label)}
-  {#if informed}<sup class="informed"
-      ><a
-        href="/models/{(row as MetricsRow).model.model_key}#test-set-informed"
-        aria-label={informed}
-        data-title={informed}>†</a
-      ></sup
-    >{/if}
 {/snippet}
 
 {#snippet links_cell({ val }: CellSnippetArgs)}
@@ -533,9 +532,9 @@
   </p>
   {#if show_informed_context}
     <p>
-      † marks scores on a test set that informed the model's development (training data,
-      tuning or checkpoint selection), so they are not blind tests. Hover a † for the
-      tasks, click it for the evidence.
+      † after a model name: a benchmark test set informed its development (training data,
+      tuning or checkpoint selection). Its affected scores are in <em>italics</em>, as
+      they are not blind tests. Hover the † for the tasks, click it for the evidence.
     </p>
   {/if}
   {#if show_cps_context}
@@ -686,5 +685,13 @@
       min-width: 32px;
       min-height: 36px;
     }
+  }
+  span.informed {
+    font-style: italic;
+  }
+  /* the model-name † built in assemble_row_data */
+  :global(td a.informed) {
+    margin-inline-start: 0.2em;
+    text-decoration: none;
   }
 </style>

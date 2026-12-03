@@ -135,40 +135,40 @@ export function metric_task(label: Pick<Label, `key` | `path`>): TaskKey | undef
     : undefined
 }
 
-const informed_note = (tasks: TaskKey[]): string => {
-  const names = new Intl.ListFormat(`en`).format(
-    tasks.map((task) => MODELING_TASKS[task].label),
-  )
-  return `${names} test set${tasks.length > 1 ? `s` : ``} informed this model's development (click for the evidence)`
-}
-
-// Why a model's score in this column is not a blind test: its task's test set (results or
-// materials) informed training, tuning or checkpoint selection. CPS is flagged when any of
-// its weighted tasks is; runtimes and memory are not scores and are never flagged.
+// Why a model's score in this column (or, without a label, any of its scores) is not a
+// blind test: its task's test set (results or materials) informed training, tuning or
+// checkpoint selection. CPS is flagged when any of its weighted tasks is; runtimes and
+// memory are not scores and are never flagged.
 export function test_set_informed_note(
   model: { test_set_informed?: readonly { tasks: readonly TaskKey[] }[] },
-  label: Label,
+  label?: Label,
 ): string | undefined {
   const informed = new Set(model.test_set_informed?.flatMap(({ tasks }) => tasks))
   if (
     informed.size === 0 ||
-    label.key.endsWith(`time_multiplier`) ||
-    label.path?.endsWith(`.cost`)
+    label?.key.endsWith(`time_multiplier`) ||
+    label?.path?.endsWith(`.cost`)
   ) {
     return undefined
   }
-  const scored = new Set(
-    label.key === ALL_METRICS.CPS.key
-      ? Object.values(CPS_CONFIG)
-          .filter(({ weight }) => weight > 0)
-          .map(metric_task)
-      : [metric_task(label)],
-  )
+  const scored =
+    label &&
+    new Set(
+      label.key === ALL_METRICS.CPS.key
+        ? Object.values(CPS_CONFIG)
+            .filter(({ weight }) => weight > 0)
+            .map(metric_task)
+        : [metric_task(label)],
+    )
   // MODELING_TASKS order, not YAML order, so notes read the same for every model
   const tasks = (Object.keys(MODELING_TASKS) as TaskKey[]).filter(
-    (task) => informed.has(task) && scored.has(task),
+    (task) => informed.has(task) && (!scored || scored.has(task)),
   )
-  return tasks.length > 0 ? informed_note(tasks) : undefined
+  if (tasks.length === 0) return undefined
+  const names = new Intl.ListFormat(`en`).format(
+    tasks.map((task) => MODELING_TASKS[task].label),
+  )
+  return `${names} test set${tasks.length > 1 ? `s` : ``} informed this model's development`
 }
 
 // Put shared availability notes after the task reasons, once per combined score.
@@ -454,6 +454,12 @@ export function assemble_row_data(
       name_markers =
         `<span role="img" title="${exclusion_note}" aria-label="${exclusion_note}">` +
         `<span aria-hidden="true">*</span></span>`
+    }
+    // one † per model, not per score: affected scores are set in italics instead
+    const informed = test_set_informed_note(model)
+    if (informed) {
+      const note = escape_html(`${informed} (click for the evidence)`)
+      name_markers += `<a class="informed" href="/models/${model.model_key}#test-set-informed" title="${note}">†</a>`
     }
 
     const row: MetricsRowData = {

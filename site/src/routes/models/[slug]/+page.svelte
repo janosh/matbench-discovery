@@ -686,8 +686,8 @@
     <section class="test-set-informed">
       <h2 id="test-set-informed">Test-set informed</h2>
       <p>
-        Scores on these tasks are marked † on the leaderboards because their test sets
-        informed this model's development.
+        Leaderboards mark this model's name with † and set its scores on these tasks in
+        italics because their test sets informed its development.
       </p>
       <ul>
         {#each model.test_set_informed as { tasks, source, reason, url, location, quote }}

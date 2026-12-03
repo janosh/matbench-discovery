@@ -219,48 +219,54 @@ describe(`MetricsTable`, () => {
     }
   })
 
-  it(`marks test-set-informed scores per cell and explains † once`, () => {
+  it(`marks test-set-informed models once by name and their scores in italics`, () => {
     const informed_key = `dpa-4.1-max-oam-pft` // evidence entries for phonons and discovery
     mount_table({
       model_filter: ({ model_key }: ModelData) =>
         [informed_key, `equflash-29m-oam`].includes(model_key),
       col_filter: col_keys_filter(`Model`, `CPS`, `F1`, `RMSD`, `κ_SRME`),
     })
-    const marked_cols = (model_key: string) => {
+    const model_row = (model_key: string) => {
       const row = doc_query(`a[href="/models/${model_key}"]`).closest(`tr`)
       if (!row) throw new Error(`Missing ${model_key} row`)
-      return [...row.querySelectorAll(`sup.informed`)].map((sup) =>
-        sup.closest(`td`)?.getAttribute(`data-col`),
-      )
+      return row
     }
-    // RMSD stays unmarked: geometry optimization did not inform this model
-    expect(new Set(marked_cols(informed_key))).toEqual(
+    const italic_cols = (model_key: string) =>
+      [...model_row(model_key).querySelectorAll(`span.informed`)].map((span) =>
+        span.closest(`td`)?.getAttribute(`data-col`),
+      )
+    // RMSD stays upright: geometry optimization did not inform this model
+    expect(new Set(italic_cols(informed_key))).toEqual(
       new Set([`CPS`, `F1`, `κ<sub>SRME</sub>`]),
     )
-    expect(marked_cols(`equflash-29m-oam`)).toEqual([])
-    const kappa_sup = doc_query(`a[href="/models/${informed_key}"]`)
-      .closest(`tr`)
-      ?.querySelector(`td[data-col="κ<sub>SRME</sub>"] sup.informed a`)
-    expect(kappa_sup?.getAttribute(`aria-label`)).toBe(
-      `Phonons test set informed this model's development (click for the evidence)`,
+    expect(italic_cols(`equflash-29m-oam`)).toEqual([])
+    expect(model_row(`equflash-29m-oam`).querySelector(`a.informed`)).toBeNull()
+    // one † per row, in the model cell, linking to the evidence
+    const daggers = model_row(informed_key).querySelectorAll(`a.informed`)
+    expect(daggers).toHaveLength(1)
+    const [dagger] = daggers
+    expect(dagger.closest(`td`)?.getAttribute(`data-col`)).toBe(`Model`)
+    expect(dagger.getAttribute(`href`)).toBe(`/models/${informed_key}#test-set-informed`)
+    expect(dagger.getAttribute(`title`)).toBe(
+      `Discovery and Phonons test sets informed this model's development (click for the evidence)`,
     )
-    // the tooltip reads data-title since a link with visible text ignores aria-label
-    expect(kappa_sup?.getAttribute(`data-title`)).toBe(
-      kappa_sup?.getAttribute(`aria-label`),
+    const kappa = model_row(informed_key).querySelector(
+      `td[data-col="κ<sub>SRME</sub>"] span.informed`,
     )
-    expect(kappa_sup?.getAttribute(`href`)).toBe(
-      `/models/${informed_key}#test-set-informed`,
+    expect(kappa?.getAttribute(`data-title`)).toContain(
+      `Phonons test set informed this model's development`,
     )
-    expect(ranking_context()).toContain(`† marks scores on a test set that informed`)
+    expect(ranking_context()).toContain(`† after a model name`)
+    // one † per informed row, none in score cells
+    expect(doc_query(`table`).textContent?.match(/†/g)).toHaveLength(1)
   })
 
-  it(`omits the † legend when no visible cell is marked`, () => {
-    // dpa-4.1-max-oam-pft is informed on discovery and phonons, not geometry optimization
+  it(`omits the † legend when no listed model is test-set informed`, () => {
     mount_table({
-      model_filter: ({ model_key }: ModelData) => model_key === `dpa-4.1-max-oam-pft`,
-      col_filter: col_keys_filter(`Model`, `RMSD`),
+      model_filter: ({ model_key }: ModelData) => model_key === `equflash-29m-oam`,
+      col_filter: col_keys_filter(`Model`, `F1`),
     })
-    expect(document.querySelector(`sup.informed`)).toBeNull()
+    expect(document.querySelector(`.informed`)).toBeNull()
     expect(ranking_context()).not.toContain(`†`)
   })
 
