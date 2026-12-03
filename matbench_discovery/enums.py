@@ -258,12 +258,16 @@ class ArchitectureType(LabelEnum):
 
 @unique
 class Open(LabelEnum):
-    """Openness of data and code for a model."""
+    """Openness of code, training data and weights (checkpoint) of a model."""
 
-    OSOD = "OSOD", "open source, open data"
-    CSOD = "CSOD", "closed source, open data"
-    OSCD = "OSCD", "open source, closed data"
-    CSCD = "CSCD", "closed source, closed data"
+    OSODOW = "OSODOW", "open source, open data, open weights"
+    OSODCW = "OSODCW", "open source, open data, closed weights"
+    OSCDOW = "OSCDOW", "open source, closed data, open weights"
+    OSCDCW = "OSCDCW", "open source, closed data, closed weights"
+    CSODOW = "CSODOW", "closed source, open data, open weights"
+    CSODCW = "CSODCW", "closed source, open data, closed weights"
+    CSCDOW = "CSCDOW", "closed source, closed data, open weights"
+    CSCDCW = "CSCDCW", "closed source, closed data, closed weights"
 
 
 @unique

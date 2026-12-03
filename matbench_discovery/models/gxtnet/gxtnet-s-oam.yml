@@ -1,4 +1,4 @@
-# Predictions-only submission: model code and weights are unreleased (openness CSOD); all scored prediction files are shared, MD as per-system metrics only.
+# Predictions-only submission: model code and weights are unreleased (openness CSODCW); all scored prediction files are shared, MD as per-system metrics only.
 model_name: GXTNet-S-OAM
 model_key: gxtnet-s-oam
 model_version: 1.0.0
@@ -51,7 +51,7 @@ environment: # provenance of the authors' runs (closed model: no installable pac
   - e3nn==0.6.0
   - matbench-discovery==1.3.1 # shared runners at upstream 6d587c1 (2026-11-15)
 
-openness: CSOD # closed source (code and weights unreleased), open training data
+openness: CSODCW
 architecture_types: [gnn, transformer]
 train_task: S2EFS
 test_task: IS2RE-SR

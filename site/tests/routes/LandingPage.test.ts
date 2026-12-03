@@ -484,7 +484,7 @@ describe(`Landing Page URL state`, () => {
     expect(location.search).not.toContain(`heatmap=`)
     expect(cps_cell.style.getPropertyValue(`--cell-bg`)).not.toBe(``)
 
-    const filtered_query = `?train=MPtrj&openness=OSOD&targets=S&set=full_test_set&preset=MD&heatmap=0`
+    const filtered_query = `?train=MPtrj&openness=OSODOW&targets=S&set=full_test_set&preset=MD&heatmap=0`
     // Revisit the same preset as well as a different one after customizing columns.
     for (const query of [filtered_query, filtered_query, ``]) {
       await toggle_column()

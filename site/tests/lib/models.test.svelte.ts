@@ -12,6 +12,7 @@ import {
   update_models_cps,
 } from '#lib/models.svelte.ts'
 import type { ModelData } from '#lib/types.ts'
+import { OPENNESS_OPTIONS } from '#lib/url-state.svelte.ts'
 import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.ts'
 import { parse_yaml } from 'svelte-widgets/yaml'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -204,16 +205,16 @@ describe(`make_table_filters`, () => {
     ({ training, training_sets, expected }) => {
       const filters = make_table_filters()
       filters.training = training
-      expect(filters.matches({ training_sets, openness: `OSOD`, targets: `EFS_G` })).toBe(
-        expected,
-      )
+      expect(
+        filters.matches({ training_sets, openness: `OSODOW`, targets: `EFS_G` }),
+      ).toBe(expected)
     },
   )
 
   it.each([
-    { openness: [`OSOD`], model_openness: `OSOD`, expected: true },
-    { openness: [`OSOD`], model_openness: `CSCD`, expected: false },
-    { openness: [`OSCD`, `CSCD`], model_openness: `OSOD`, expected: false },
+    { openness: [`OSODOW`], model_openness: `OSODOW`, expected: true },
+    { openness: [`OSODOW`], model_openness: `CSCDOW`, expected: false },
+    { openness: [`OSCDOW`, `CSCDOW`], model_openness: `OSODOW`, expected: false },
   ] as const)(
     `openness filter $openness matches $model_openness -> $expected`,
     ({ openness, model_openness, expected }) => {
@@ -252,7 +253,7 @@ describe(`make_table_filters`, () => {
       expect(
         filters.matches({
           training_sets: [],
-          openness: `OSOD`,
+          openness: `OSODOW`,
           targets: model_targets,
         }),
       ).toBe(expected)
@@ -276,7 +277,7 @@ describe(`make_table_filters`, () => {
     filters.read(new URLSearchParams(`targets=toString,-constructor,__proto__,S`))
     expect(filters.targets).toStrictEqual({ S: `require` })
     expect(
-      filters.matches({ training_sets: [], openness: `OSOD`, targets: `EFS_G` }),
+      filters.matches({ training_sets: [], openness: `OSODOW`, targets: `EFS_G` }),
     ).toBe(true)
   })
 
@@ -289,9 +290,7 @@ describe(`make_table_filters`, () => {
     filters.set_training(`MPtrj`, `exclude`) // same mode again clears it
     expect(filters.training.MPtrj).toBeUndefined()
 
-    for (const openness of [`OSOD`, `OSCD`, `CSOD`, `CSCD`] as const) {
-      filters.toggle_openness(openness)
-    }
+    for (const openness of OPENNESS_OPTIONS) filters.toggle_openness(openness)
     expect(filters.openness).toHaveLength(1) // refuses to hide the last value
     filters.clear()
     expect(filters.n_active).toBe(0)

@@ -3,7 +3,7 @@
   import DATASETS from '$pkg/datasets.yml'
   import { fit_toolbar_links } from './fit-toolbar-links.ts'
   import type { Column } from 'matterviz/table'
-  import { openness_tooltips } from '#lib/metrics.ts'
+  import { openness_tooltip } from '#lib/metrics.ts'
   import { comparison } from '#lib/model-comparison.svelte.ts'
   import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
   import type { ModelData } from '#lib/types.ts'
@@ -134,7 +134,7 @@
     </span>
     <button
       style="grid-column: 1 / -1; justify-self: start"
-      title="Open source + open data models trained exclusively on MP-anchored datasets (the former compliant leaderboard cohort)"
+      title="Open source, data and weights models trained exclusively on MP-anchored datasets (the former compliant leaderboard cohort)"
       {@attach tooltip()}
       onclick={() =>
         filters.apply({
@@ -143,7 +143,7 @@
               .filter((key) => !DATASETS[key]?.compliant)
               .map((key) => [key, `exclude`]),
           ),
-          openness: [`OSOD`],
+          openness: [`OSODOW`],
         })}>Compliant models</button
     >
     {@render filter_mode_headers()}
@@ -165,7 +165,7 @@
   <div class="filter-content">
     <span class="hint">Counts apply all filters except openness in this view.</span>
     {#each OPENNESS_OPTIONS as openness (openness)}
-      <label class="filter-row" title={openness_tooltips[openness]} {@attach tooltip()}>
+      <label class="filter-row" title={openness_tooltip(openness)} {@attach tooltip()}>
         <input
           type="checkbox"
           checked={filters.openness.includes(openness)}
@@ -264,7 +264,7 @@
   {@render filter_section(
     mobile,
     `Openness${filters.openness.length < OPENNESS_OPTIONS.length ? ` (${filters.openness.length}/${OPENNESS_OPTIONS.length})` : ``}`,
-    `Filter models by whether their source code and training data are open`,
+    `Filter models by whether their source code, training data and weights are open`,
     openness_filters,
   )}
   {@render filter_section(

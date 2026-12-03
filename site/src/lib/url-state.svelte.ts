@@ -29,13 +29,22 @@ export const url_color_scale = {
 //                         in a model's training set (multiple keys AND together), a
 //                         -prefixed key excludes models trained on that dataset.
 //                         Omitted when no dataset is filtered.
-//   openness=OSOD,OSCD    subset of openness values to show; omitted when all shown
+//   openness=OSODOW,OSCDOW  subset of openness values to show; omitted when all shown
 //   targets=F,-M,direct   same require/exclude scheme for predicted outputs (F/S/M/H)
 //                         plus an optional direct|gradient token restricting how F/S
 //                         are computed. Omitted at the default (F required, i.e.
 //                         energy-only models hidden); `targets=` (empty) = no filter.
 //   heatmap=0             heatmap colors off (default on)
-export const OPENNESS_OPTIONS = [`OSOD`, `OSCD`, `CSOD`, `CSCD`] as const
+export const OPENNESS_OPTIONS = [
+  `OSODOW`,
+  `OSODCW`,
+  `OSCDOW`,
+  `OSCDCW`,
+  `CSODOW`,
+  `CSODCW`,
+  `CSCDOW`,
+  `CSCDCW`,
+] as const
 export type Openness = (typeof OPENNESS_OPTIONS)[number]
 export const TRAIN_FILTER_MODES = [`require`, `exclude`] as const
 type TrainFilterMode = (typeof TRAIN_FILTER_MODES)[number]

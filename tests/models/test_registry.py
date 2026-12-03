@@ -357,14 +357,19 @@ def test_runnable_models_have_complete_shared_settings() -> None:
 
 
 @pytest.mark.parametrize("model", list(Model))
-def test_open_data_models_marked_od(model: Model) -> None:
-    """Models trained only on public datasets declare open data (*OD)."""
+def test_openness_matches_metadata(model: Model) -> None:
+    """OS/OW iff code/checkpoint are released, OD iff all training sets are public."""
+    openness, licenses = model.metadata["openness"], model.metadata["license"]
     training_sets = set(model.metadata["training_sets"])
-    if training_sets <= OPEN_DATASETS:
-        assert model.metadata["openness"].endswith("OD"), (
-            f"{model.label} was only trained on open datasets {sorted(training_sets)} "
-            f"but is marked {model.metadata['openness']}"
-        )
+    assert (openness[:2] == "OS") == (licenses["code"] != "unreleased"), (
+        f"{model.label} is {openness} but its code license is {licenses['code']}"
+    )
+    assert (openness[2:4] == "OD") == (training_sets <= OPEN_DATASETS), (
+        f"{model.label} is {openness} but trained on {sorted(training_sets)}"
+    )
+    assert (openness[4:] == "OW") == (licenses["checkpoint"] != "unreleased"), (
+        f"{model.label} is {openness} but its checkpoint is {licenses['checkpoint']}"
+    )
 
 
 # known gaps of active models; backfill with scripts/run_<task>.py

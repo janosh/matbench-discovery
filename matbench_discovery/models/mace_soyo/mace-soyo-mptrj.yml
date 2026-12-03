@@ -10,7 +10,7 @@ checkpoint_url: https://github.com/PrincessHakuryu/MACE-SOYO/releases/download/v
 doi:
 paper:
 pr_url: https://github.com/janosh/matbench-discovery/pull/408
-openness: OSOD
+openness: OSODOW
 architecture_types: [gnn]
 train_task: S2EFS
 training_sets: [MPtrj]

@@ -49,7 +49,7 @@ license:
 environment:
   dependencies: ['nequip>=0.18', 'allegro>=0.7.1', 'torch==2.11.0']
   python_version: '3.14'
-openness: OSOD
+openness: OSODOW
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

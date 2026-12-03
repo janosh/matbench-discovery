@@ -42,7 +42,7 @@ environment:
   - numpy==1.26.2
   - pymatgen==2023.11.12
   python_version: '3.12'
-openness: OSCD
+openness: OSCDCW
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

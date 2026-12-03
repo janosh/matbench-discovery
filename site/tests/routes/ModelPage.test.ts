@@ -13,7 +13,7 @@ import { comparison } from '#lib/model-comparison.svelte.ts'
 import { model_metric_ranks, RANKED_METRICS } from '#lib/rankings.ts'
 import {
   discovery_task_tooltips,
-  openness_tooltips,
+  openness_tooltip,
   targets_tooltips,
 } from '#lib/metrics.ts'
 import { model_details } from '#lib/server/model-details.ts'
@@ -275,7 +275,7 @@ describe(`Model Detail Page`, () => {
         `Outputs`,
         `${targets_tooltips[test_model.targets]} ${test_model.targets.replaceAll(`_`, ``)}`,
       ],
-      [`Openness`, `${openness_tooltips[test_model.openness]} ${test_model.openness}`],
+      [`Openness`, `${openness_tooltip(test_model.openness)} ${test_model.openness}`],
       [
         `Training`,
         `${discovery_task_tooltips[test_model.train_task]} ${test_model.train_task}`,

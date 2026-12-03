@@ -129,7 +129,7 @@ describe(`Geo Opt Task Page`, () => {
   it(`restores scatter, sort, and metrics-table filters from URL params`, async () => {
     await mount_with_url(
       GeoOptPage,
-      `http://localhost/benchmarks/geo-opt?x=model_params&y=symmetry_match_1e-5&sort=-Model&train=MPtrj&openness=OSOD,OSCD&heatmap=0`,
+      `http://localhost/benchmarks/geo-opt?x=model_params&y=symmetry_match_1e-5&sort=-Model&train=MPtrj&openness=OSODOW,OSCDOW&heatmap=0`,
     )
 
     const scatter_heading = heading_texts(`h3`).find((text) => text?.includes(` vs `))
@@ -137,7 +137,7 @@ describe(`Geo Opt Task Page`, () => {
     expect(scatter_heading).toContain(`Σ`)
     await expect_table_url_state(`Model`, `descending`)
     expect(filter_summary_badge(`Training data`)).toContain(`(1)`)
-    expect(filter_summary_badge(`Openness`)).toContain(`(2/4)`)
+    expect(filter_summary_badge(`Openness`)).toContain(`(2/8)`)
   })
 
   it(`renders geo-opt columns, groups and units and excludes models without geo-opt metrics`, async () => {

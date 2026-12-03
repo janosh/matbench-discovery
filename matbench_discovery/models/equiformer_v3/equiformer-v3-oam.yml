@@ -54,7 +54,7 @@ environment:
   - torch==2.10.0+cu126
   python_version: '3.14'
   project: matbench_discovery/models/equiformer_v3/fairchem-env
-openness: OSOD
+openness: OSODOW
 architecture_types: [transformer]
 train_task: S2EFS
 test_task: IS2RE-SR

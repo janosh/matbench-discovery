@@ -881,7 +881,8 @@ properties:
     $ref: '#/definitions/TargetType'
   openness:
     type: string
-    enum: [OSOD, OSCD, CSOD, CSCD]
+    enum: [OSODOW, OSODCW, OSCDOW, OSCDCW, CSODOW, CSODCW, CSCDOW, CSCDCW]
+    description: '(O|C)S(O|C)D(O|C)W: open or closed source code, training data and weights (checkpoint).'
   metrics:
     type: object
     additionalProperties: false

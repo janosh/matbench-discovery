@@ -1,5 +1,6 @@
 import type { CellVal } from 'svelte-widgets/table'
 import { format_num } from 'svelte-widgets/format'
+import { capitalize } from 'matterviz/labels'
 import { is_invalid, sort_table_rows } from 'svelte-widgets/table'
 import DATASETS from '$pkg/datasets.yml'
 import { format_date } from '#lib'
@@ -47,12 +48,11 @@ export const model_role_from_targets = (targets: TargetType) =>
     ? { label: `Energy predictor`, title: `Structure-to-energy predictor (no forces)` }
     : { label: `Interatomic potential`, title: `Force-capable interatomic potential` }
 
-export const openness_tooltips: Record<ModelMetadata[`openness`], string> = {
-  OSOD: `Open source, open data`,
-  OSCD: `Open source, closed data`,
-  CSOD: `Closed source, open data`,
-  CSCD: `Closed source, closed data`,
-} as const
+// openness labels read (O|C)S(O|C)D(O|C)W: open or closed code, training data and weights
+export const openness_tooltip = (label: ModelMetadata[`openness`]) => {
+  const word = (idx: number) => (label[idx] === `O` ? `open` : `closed`)
+  return `${capitalize(word(0))} source, ${word(2)} data, ${word(4)} weights`
+}
 
 export const discovery_task_tooltips: Record<
   ModelMetadata[`train_task`] | ModelMetadata[`test_task`],

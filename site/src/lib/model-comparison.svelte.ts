@@ -10,7 +10,7 @@ import {
   is_finite_num,
   metric_value,
   missing_metric_reason,
-  openness_tooltips,
+  openness_tooltip,
   targets_tooltips,
   training_set_link,
 } from '#lib/metrics.ts'
@@ -195,8 +195,8 @@ export const COMPARE_GROUPS: CompareGroup[] = [
       text_row(
         `openness`,
         `Openness`,
-        `Whether source code and training data are open`,
-        ({ openness }) => [{ text: openness, title: openness_tooltips[openness] }],
+        `Whether source code, training data and weights are open`,
+        ({ openness }) => [{ text: openness, title: openness_tooltip(openness) }],
       ),
       text_row(
         `training_sets`,

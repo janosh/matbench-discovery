@@ -47,7 +47,7 @@ environment:
   - pytorch-ignite==0.5.2
   - scikit-learn==1.6.1
   python_version: '3.11'
-openness: OSOD
+openness: OSODOW
 architecture_types: [transformer]
 train_task: RS2RE
 test_task: IS2E

@@ -36,7 +36,7 @@ license:
 environment:
   dependencies: ['tensorpotential @ git+https://github.com/ICAMS/grace-tensorpotential@3115a9314', 'tensorflow==2.20.0']
   python_version: '3.12'
-openness: OSOD
+openness: OSODOW
 architecture_types: [gnn]
 train_task: S2EF
 test_task: IS2RE-SR

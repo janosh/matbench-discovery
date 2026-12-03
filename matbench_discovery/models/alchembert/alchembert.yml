@@ -31,7 +31,7 @@ environment:
   - transformers==4.46.3
   - pymatgen==2024.11.13
   python_version: '3.12'
-openness: OSOD
+openness: OSODOW
 architecture_types: [transformer]
 train_task: RS2RE
 test_task: IS2RE

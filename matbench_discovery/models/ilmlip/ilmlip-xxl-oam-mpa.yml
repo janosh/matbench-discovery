@@ -43,7 +43,7 @@ environment:
   - cuequivariance-jax==0.12.0
   - cuequivariance-ops-jax-cu12==0.12.0
   python_version: '3.14'
-openness: OSOD
+openness: OSODOW
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

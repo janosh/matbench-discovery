@@ -55,7 +55,7 @@ environment:
   - e3nn==0.6.0
   python_version: '3.14'
   project: matbench_discovery/models/deepmd/dpa41-env
-openness: OSOD
+openness: OSODOW
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

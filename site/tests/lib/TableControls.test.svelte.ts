@@ -170,10 +170,10 @@ describe(`TableControls`, () => {
   it(`counts the current cohort with other constraints and exposes removable filter chips`, async () => {
     onTestFinished(() => comparison.keys.clear())
     const models = [
-      [`facet-a`, [`MPtrj`, `OMat24`], `OSOD`, `EFS_G`],
-      [`facet-b`, [`MPtrj`], `OSOD`, `EF_D`],
-      [`facet-c`, [`OMat24`], `OSCD`, `EF_G`],
-      [`facet-d`, [`MPtrj`, `OMat24`], `OSOD`, `E`],
+      [`facet-a`, [`MPtrj`, `OMat24`], `OSODOW`, `EFS_G`],
+      [`facet-b`, [`MPtrj`], `OSODOW`, `EF_D`],
+      [`facet-c`, [`OMat24`], `OSCDOW`, `EF_G`],
+      [`facet-d`, [`MPtrj`, `OMat24`], `OSODOW`, `E`],
     ].map(([model_key, training_sets, openness, targets]) => ({
       ...ACTIVE_MODELS[0],
       model_key,
@@ -200,13 +200,13 @@ describe(`TableControls`, () => {
     filters.set_target(`F`, `require`)
     filters.set_training(`MPtrj`, `require`)
     filters.set_training(`OMat24`, `exclude`)
-    filters.openness = [`OSOD`]
+    filters.openness = [`OSODOW`]
     await tick()
-    // OMat24 ignores its own exclusion but retains MPtrj, required forces and OSOD.
+    // OMat24 ignores its own exclusion but retains MPtrj, required forces and OSODOW.
     expect(await panel_text(`Training data`)).toContain(`OMat24 (1)`)
     expect(await panel_text(`Training data`)).toContain(`MPtrj (1)`)
-    expect(await panel_text(`Openness`)).toContain(`OSOD (1)`)
-    expect(await panel_text(`Openness`)).toContain(`OSCD (0)`)
+    expect(await panel_text(`Openness`)).toContain(`OSODOW (1)`)
+    expect(await panel_text(`Openness`)).toContain(`OSCDOW (0)`)
     expect(await panel_text(`Targets`)).toContain(`stress (S) (0)`)
     await remove_filter(`exclude OMat24`)
     expect(filters.training).toEqual({ MPtrj: `require` })
@@ -219,7 +219,7 @@ describe(`TableControls`, () => {
     expect(await panel_text(`Targets`)).toContain(`direct (1)`)
     expect(await panel_text(`Targets`)).toContain(`gradient (1)`)
     await remove_filter(`Forces/stress: gradient`)
-    await remove_filter(`Openness: OSOD`)
+    await remove_filter(`Openness: OSODOW`)
     await remove_filter(`require MPtrj`)
     expect(filters.fs_mode).toBe(`any`)
     expect(filters.openness).toEqual(OPENNESS_OPTIONS)
@@ -263,22 +263,22 @@ describe(`TableControls`, () => {
       compliant_btn.click()
       await tick()
 
-      expect(filters.openness).toStrictEqual([`OSOD`])
-      // the preset selects OSOD models trained only on MP-anchored data
+      expect(filters.openness).toStrictEqual([`OSODOW`])
+      // the preset selects OSODOW models trained only on MP-anchored data
       const targets = `EFS_G`
       const filter_model = (training_sets: string[], openness: Openness) => ({
         training_sets,
         openness,
         targets,
       })
-      expect(filters.matches(filter_model([`MPtrj`, `MP 2022`], `OSOD`))).toBe(true)
-      expect(filters.matches(filter_model([`MPtrj`, `OMat24`], `OSOD`))).toBe(false)
-      expect(filters.matches(filter_model([`MPtrj`], `CSOD`))).toBe(false)
+      expect(filters.matches(filter_model([`MPtrj`, `MP 2022`], `OSODOW`))).toBe(true)
+      expect(filters.matches(filter_model([`MPtrj`, `OMat24`], `OSODOW`))).toBe(false)
+      expect(filters.matches(filter_model([`MPtrj`], `CSODOW`))).toBe(false)
       // Derived filter entries must follow in-place updates and deletion immediately.
       filters.set_target(`F`, `exclude`)
-      expect(filters.matches(filter_model([`MPtrj`], `OSOD`))).toBe(false)
+      expect(filters.matches(filter_model([`MPtrj`], `OSODOW`))).toBe(false)
       filters.set_target(`F`, `exclude`)
-      expect(filters.matches(filter_model([`MPtrj`], `OSOD`))).toBe(true)
+      expect(filters.matches(filter_model([`MPtrj`], `OSODOW`))).toBe(true)
     },
   )
 
@@ -296,7 +296,9 @@ describe(`TableControls`, () => {
       await tick()
     }
     expect(filters.openness).toStrictEqual([OPENNESS_OPTIONS.at(-1)])
-    expect(filter_menu_trigger(`Openness`).textContent).toContain(`Openness (1/4)`)
+    expect(filter_menu_trigger(`Openness`).textContent).toContain(
+      `Openness (1/${OPENNESS_OPTIONS.length})`,
+    )
 
     // clicking the sole remaining option must not empty the filter
     boxes.at(-1)?.click()
