@@ -2,6 +2,7 @@
   import type {
     CellSnippet,
     CellSnippetArgs,
+    Pagination,
     RowData,
     TableSort,
   } from 'svelte-widgets/table'
@@ -122,6 +123,7 @@
     sort = $bindable([...default_sort]),
     column_preset = `default`,
     repro_task,
+    pagination,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     discovery_set?: DiscoverySet
@@ -137,6 +139,7 @@
     column_preset?: string
     // task page whose rerun checks get a Reproducible column
     repro_task?: TimedTask
+    pagination?: Pagination
   } = $props()
   // rows left after search/filters in the table's displayed order (all pages), bound
   // from HeatmapTable so export and comparison seeding follow what the table shows
@@ -551,6 +554,7 @@
   {columns}
   bind:sort
   bind:visible_rows
+  {pagination}
   {show_row_numbers}
   default_num_format=".3f"
   bind:show_heatmap={filters.show_heatmap}

@@ -77,15 +77,16 @@
     new Set([...headline_metric_keys, ...col_presets[col_preset].map((col) => col.key)]),
   )
   let discovery_set: DiscoverySet = $state(`unique_prototypes`)
-  // rows beyond this stay hidden (in CSS, so sorting, filters and heatmap colors still
-  // see every model) until the user expands the table. Keep in sync with nth-child(26) below.
+  // collapsed, the table renders only its first page (pager hidden): sorting, filters and
+  // heatmap colors still see every model, while hydrating 25 instead of all rows roughly
+  // halves the landing page's startup task. Keep in sync with nth-child(26) below.
   const n_collapsed_rows = 25
   let table_expanded = $state(false)
   let table_section = $state<HTMLElement>()
   let table_animating = false
-  // display: none rows can't transition, so animate the section's height instead: expanding
-  // reveals the rows and grows from the collapsed height, collapsing shrinks while the rows
-  // are still shown and hides them once the animation ends
+  // rows can't transition in or out, so animate the section's height instead: expanding
+  // renders the rows and grows from the collapsed height, collapsing shrinks while the rows
+  // are still shown and drops them once the animation ends
   const toggle_table = async () => {
     const section = table_section
     const reduced_motion = matchMedia(`(prefers-reduced-motion: reduce)`).matches
@@ -213,6 +214,7 @@
       column_preset={col_preset}
       default_sort={[default_sort_for(col_preset)]}
       model_filter={has_preset_data}
+      pagination={!table_expanded && { page_size: n_collapsed_rows }}
       bind:sort
       {filters}
     />
@@ -313,11 +315,16 @@
   figcaption {
     font-size: 0.9em;
   }
-  section.collapsed :global(table.data-table > tbody > tr:nth-child(n + 26)) {
+  section.collapsed :global(.pagination) {
     display: none;
   }
-  /* nothing to expand when filters leave at most n_collapsed_rows models */
-  section:not(:has(table.data-table > tbody > tr:nth-child(26))) + .expand-table {
+  /* nothing to expand when filters leave at most n_collapsed_rows models (collapsed, the
+  pager only exists when there is a second page) */
+  section:is(
+      .collapsed:not(:has(.pagination)),
+      :not(.collapsed):not(:has(table.data-table > tbody > tr:nth-child(26)))
+    )
+    + .expand-table {
     display: none;
   }
   .expand-table {

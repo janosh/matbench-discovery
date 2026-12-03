@@ -67,8 +67,10 @@ describe(`Landing Page`, () => {
   it(`collapses the leaderboard to its top 25 rows until expanded`, async () => {
     const section = doc_query(`#metrics-table section.full-bleed`)
     const expand = doc_query<HTMLButtonElement>(`button.expand-table`)
-    // every row stays rendered so sorting, filters and heatmap colors see all models
-    expect(section.querySelectorAll(`tbody > tr`).length).toBeGreaterThan(25)
+    const n_rows = () => section.querySelectorAll(`tbody > tr`).length
+    // collapsed, only the first page renders (fast hydration) and its pager stays hidden
+    expect(n_rows()).toBe(25)
+    expect(getComputedStyle(doc_query(`.pagination`, section)).display).toBe(`none`)
     expect(section.classList.contains(`collapsed`)).toBe(true)
     expect([expand.textContent?.trim(), expand.getAttribute(`aria-expanded`)]).toEqual([
       `Show all models`,
@@ -77,6 +79,8 @@ describe(`Landing Page`, () => {
     expand.click()
     await tick()
     expect(section.classList.contains(`collapsed`)).toBe(false)
+    expect(n_rows()).toBeGreaterThan(25)
+    expect(section.querySelector(`.pagination`)).toBeNull()
     expect([expand.textContent?.trim(), expand.getAttribute(`aria-expanded`)]).toEqual([
       `Show top 25`,
       `true`,
@@ -337,7 +341,11 @@ describe(`Landing Page`, () => {
         .find((picker) => picker.querySelector(`label`)?.textContent === `Marker size`)
         ?.querySelector(`.selected-label`)
         ?.textContent?.replaceAll(/\s+/g, ` `)
-    const model_count_on_load = document.querySelectorAll(`tbody tr`).length
+    // the ranking note counts every filtered model; the collapsed table renders 25
+    const shown_models = () =>
+      Number(doc_query(`.ranking-context strong`).textContent?.split(` `)[0])
+    const model_count_on_load = shown_models()
+    expect(model_count_on_load).toBeGreaterThan(25)
     expect(selected_scatter_label()).toContain(`Params`)
     expect(selected_scatter_label()).toContain(`${model_count_on_load} models`)
 
@@ -350,7 +358,7 @@ describe(`Landing Page`, () => {
     omat_exclude_checkbox.click()
     await tick()
 
-    const filtered_model_count = document.querySelectorAll(`tbody tr`).length
+    const filtered_model_count = shown_models()
     expect(filtered_model_count).toBeLessThan(model_count_on_load)
     expect(selected_scatter_label()).toContain(`${filtered_model_count} models`)
     const model_count = doc_query(`.ranking-context strong`)
