@@ -84,7 +84,7 @@
   let card_color = $derived(
     make_cell_color_scale(
       { min: min_val, max: max_val, min_positive: null },
-      sort_by.better,
+      sort_by.better ?? undefined,
       `interpolateRdBu`,
     ),
   )
