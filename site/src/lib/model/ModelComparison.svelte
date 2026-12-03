@@ -2,7 +2,7 @@
   import { format_num } from 'svelte-widgets/format'
   import { page } from '$app/state'
   import { ALL_METRICS, HYPERPARAMS, scatter_options } from '#lib/labels.ts'
-  import { is_finite_num } from '#lib/metrics.ts'
+  import { is_finite_number } from 'matterviz/utils'
   import {
     COMPARE_GROUPS,
     COST_ROWS,
@@ -31,11 +31,11 @@
   )
 
   // MultiSelect matches options by value, so chips may be rebuilt from the selection.
-  // Unscored models get -Infinity so they sort last (and still fail is_finite_num)
+  // Unscored models get -Infinity so they sort last (and still fail is_finite_number)
   const option_for = ({ model_key, model_name, lifecycle, CPS, dates }: ModelData) => ({
     value: model_key,
     label: `${model_name}${lifecycle === `active` ? `` : ` (${lifecycle})`}`,
-    cps: is_finite_num(CPS) ? CPS : -Infinity,
+    cps: is_finite_number(CPS) ? CPS : -Infinity,
     added: dates.benchmark_added ?? ``,
   })
   type ModelOption = ReturnType<typeof option_for>
@@ -97,7 +97,7 @@
           {opt.label}
           {#if type === `option`}
             <small class="option-detail">
-              {#if is_finite_num(opt.cps)}{format_num(opt.cps, `.3f`)}{/if}
+              {#if is_finite_number(opt.cps)}{format_num(opt.cps, `.3f`)}{/if}
               {#if option_sort === `added`}· {opt.added}{/if}
             </small>
           {/if}
@@ -188,6 +188,8 @@
                         {#snippet trigger(trigger_props)}<span
                             role="button"
                             tabindex="0"
+                            class:muted={part.muted}
+                            aria-label={part.muted === undefined ? undefined : part.title}
                             {...trigger_props}>{part.text}</span
                           >{/snippet}
                         {#if cell.parts}{part.title}{:else}{@html part.title}{/if}
@@ -231,6 +233,9 @@
 </Dialog>
 
 <style>
+  .muted {
+    opacity: 0.35;
+  }
   .head {
     display: flex;
     flex-wrap: wrap;

@@ -114,7 +114,6 @@ export type ModelMetadata = {
    */
   architecture_types: [ArchitectureType, ...ArchitectureType[]]
   targets: TargetType
-  openness: 'OSOD' | 'OSCD' | 'CSOD' | 'CSCD'
   metrics?: {
     phonons?: PhononMetrics
     geo_opt?: GeoOptMetrics

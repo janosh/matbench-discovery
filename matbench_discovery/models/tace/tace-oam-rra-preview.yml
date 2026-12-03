@@ -51,7 +51,6 @@ environment:
   - torch-geometric==2.7.0
   - pytorch-lightning==2.5.5
   python_version: '3.14'
-openness: OSOD
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

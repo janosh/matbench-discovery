@@ -43,7 +43,6 @@ environment:
   - numpy==1.24.0
   - pandas==1.5.1
   python_version: '3.10'
-openness: OSOD
 architecture_types: [transformer]
 train_task: RP2RE
 test_task: IP2E

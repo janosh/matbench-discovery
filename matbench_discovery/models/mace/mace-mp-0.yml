@@ -55,7 +55,6 @@ environment:
   - pymatgen==2023.7.14
   - numpy==1.25.0
   python_version: '3.14'
-openness: OSOD
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

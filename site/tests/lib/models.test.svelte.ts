@@ -11,12 +11,14 @@ import {
   MODELS,
   update_models_cps,
 } from '#lib/models.svelte.ts'
-import type { ModelData } from '#lib/types.ts'
+import type { ModelData, Openness } from '#lib/types.ts'
 import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.ts'
 import { parse_yaml } from 'svelte-widgets/yaml'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
+
+const OPEN: Openness = { S: true, D: true, W: true }
 
 describe(`calculate_training_sizes`, () => {
   it.each([
@@ -204,21 +206,31 @@ describe(`make_table_filters`, () => {
     ({ training, training_sets, expected }) => {
       const filters = make_table_filters()
       filters.training = training
-      expect(filters.matches({ training_sets, openness: `OSOD`, targets: `EFS_G` })).toBe(
+      expect(filters.matches({ training_sets, openness: OPEN, targets: `EFS_G` })).toBe(
         expected,
       )
     },
   )
 
   it.each([
-    { openness: [`OSOD`], model_openness: `OSOD`, expected: true },
-    { openness: [`OSOD`], model_openness: `CSCD`, expected: false },
-    { openness: [`OSCD`, `CSCD`], model_openness: `OSOD`, expected: false },
+    { openness: { S: `require` }, model_openness: OPEN, expected: true },
+    {
+      openness: { S: `require` },
+      model_openness: { ...OPEN, S: false },
+      expected: false,
+    },
+    { openness: { W: `exclude` }, model_openness: { ...OPEN, W: false }, expected: true },
+    { openness: { W: `exclude` }, model_openness: OPEN, expected: false },
+    {
+      openness: { S: `require`, D: `exclude` },
+      model_openness: { ...OPEN, D: false },
+      expected: true,
+    },
   ] as const)(
     `openness filter $openness matches $model_openness -> $expected`,
     ({ openness, model_openness, expected }) => {
       const filters = make_table_filters()
-      filters.openness = [...openness]
+      filters.openness = { ...openness }
       expect(
         filters.matches({
           training_sets: [`MPtrj`],
@@ -252,7 +264,7 @@ describe(`make_table_filters`, () => {
       expect(
         filters.matches({
           training_sets: [],
-          openness: `OSOD`,
+          openness: OPEN,
           targets: model_targets,
         }),
       ).toBe(expected)
@@ -261,7 +273,7 @@ describe(`make_table_filters`, () => {
 
   it(`round-trips the targets URL param incl. the cleared (empty) state`, () => {
     const filters = make_table_filters()
-    filters.read(new URLSearchParams(`targets=-M,direct`))
+    filters.read(new URLSearchParams(`targets=-M,gradient,direct`)) // last mode wins
     expect(filters.targets).toStrictEqual({ M: `exclude` })
     expect(filters.fs_mode).toBe(`direct`)
     expect(filters.targets_param).toBe(`-M,direct`)
@@ -275,12 +287,39 @@ describe(`make_table_filters`, () => {
     // prototype keys are not outputs: they must not become constraints hiding every model
     filters.read(new URLSearchParams(`targets=toString,-constructor,__proto__,S`))
     expect(filters.targets).toStrictEqual({ S: `require` })
-    expect(
-      filters.matches({ training_sets: [], openness: `OSOD`, targets: `EFS_G` }),
-    ).toBe(true)
+    expect(filters.matches({ training_sets: [], openness: OPEN, targets: `EFS_G` })).toBe(
+      true,
+    )
   })
 
-  it(`set_training cycles require -> off and toggle_openness keeps at least one`, () => {
+  it(`round-trips the openness URL param in canonical S, D, W order`, () => {
+    const filters = make_table_filters()
+    filters.read(new URLSearchParams(`openness=-W,S,toString,X`))
+    expect(filters.openness).toStrictEqual({ W: `exclude`, S: `require` })
+    expect(filters.url_entries).toContainEqual([`openness`, `S,-W`])
+    expect(filters.n_active).toBe(2)
+    filters.read(new URLSearchParams(`openness=D,-D`)) // last token wins
+    expect(filters.openness).toStrictEqual({ D: `exclude` })
+    // empty, absent and pre-derivation labels like OSODOW leave openness unfiltered
+    for (const query of [`openness=`, ``, `openness=OSODOW,s`]) {
+      filters.read(new URLSearchParams(query))
+      expect(filters.openness).toStrictEqual({})
+      expect(filters.n_active).toBe(0)
+    }
+  })
+
+  it.each([
+    [`mace-mp-0`, OPEN],
+    [`gnome`, { S: true, D: false, W: false }],
+    [`gxtnet-s-oam`, { S: false, D: true, W: false }],
+    [`orb-v3`, { S: true, D: false, W: true }], // trained on an unreleased dataset
+  ] as const)(`derives %s openness from licenses and training sets`, (key, expected) => {
+    expect(MODELS.find((model) => model.model_key === key)?.openness).toStrictEqual(
+      expected,
+    )
+  })
+
+  it(`set_training and set_openness cycle require -> exclude -> off`, () => {
     const filters = make_table_filters()
     filters.set_training(`MPtrj`, `require`)
     expect(filters.training.MPtrj).toBe(`require`)
@@ -289,10 +328,11 @@ describe(`make_table_filters`, () => {
     filters.set_training(`MPtrj`, `exclude`) // same mode again clears it
     expect(filters.training.MPtrj).toBeUndefined()
 
-    for (const openness of [`OSOD`, `OSCD`, `CSOD`, `CSCD`] as const) {
-      filters.toggle_openness(openness)
-    }
-    expect(filters.openness).toHaveLength(1) // refuses to hide the last value
+    filters.set_openness(`W`, `exclude`)
+    expect(filters.openness).toStrictEqual({ W: `exclude` })
+    filters.set_openness(`W`, `exclude`)
+    expect(filters.openness).toStrictEqual({})
+    filters.set_openness(`D`, `require`)
     filters.clear()
     expect(filters.n_active).toBe(0)
   })

@@ -356,7 +356,9 @@ def check_submission(model: Model, checks: Checklist) -> bool:
             continue
 
         if calc_spec is None:
-            record = checks.fail if task == "kappa" else checks.skip
+            # nobody but the authors can run a model whose weights are unreleased
+            unreleased = model.metadata["license"]["checkpoint"] == "unreleased"
+            record = checks.fail if task == "kappa" and not unreleased else checks.skip
             record(
                 f"{task} shared runner unsupported: no registered calculator for "
                 f"{model.name}"

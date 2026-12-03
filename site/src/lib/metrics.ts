@@ -1,5 +1,7 @@
 import type { CellVal } from 'svelte-widgets/table'
 import { format_num } from 'svelte-widgets/format'
+import { capitalize } from 'matterviz/labels'
+import { is_finite_number } from 'matterviz/utils'
 import { is_invalid, sort_table_rows } from 'svelte-widgets/table'
 import DATASETS from '$pkg/datasets.yml'
 import { format_date } from '#lib'
@@ -26,10 +28,18 @@ import type {
   Reproducibility,
   TargetType,
 } from '#lib/schema/model.d.ts'
-import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
+import {
+  OPENNESS_PARTS,
+  openness_keys,
+  type DiscoverySet,
+  type Label,
+  type ModelData,
+  type Openness,
+  type TimedTask,
+} from '#lib/types.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { escape_html, strip_html } from 'svelte-widgets/utils'
-import { resolve_path } from 'svelte-widgets/json-tree/path'
+import { get_value_at_path } from 'svelte-widgets/json-tree/utils'
 
 export const targets_tooltips: Record<TargetType, string> = {
   E: `Energy`,
@@ -47,12 +57,13 @@ export const model_role_from_targets = (targets: TargetType) =>
     ? { label: `Energy predictor`, title: `Structure-to-energy predictor (no forces)` }
     : { label: `Interatomic potential`, title: `Force-capable interatomic potential` }
 
-export const openness_tooltips: Record<ModelMetadata[`openness`], string> = {
-  OSOD: `Open source, open data`,
-  OSCD: `Open source, closed data`,
-  CSOD: `Closed source, open data`,
-  CSCD: `Closed source, closed data`,
-} as const
+// e.g. `Open source code, open training data, closed weights`
+export const openness_text = (openness: Openness): string =>
+  capitalize(
+    openness_keys
+      .map((key) => `${openness[key] ? `open` : `closed`} ${OPENNESS_PARTS[key]}`)
+      .join(`, `),
+  )
 
 export const discovery_task_tooltips: Record<
   ModelMetadata[`train_task`] | ModelMetadata[`test_task`],
@@ -73,7 +84,7 @@ export const discovery_task_tooltips: Record<
 
 // empty path returns undefined, not the whole model
 export const get_nested_value = (model: object, dotted_path: string): unknown =>
-  dotted_path ? resolve_path(model, dotted_path) : undefined
+  dotted_path ? get_value_at_path(model, dotted_path) : undefined
 
 export function get_nested_number(
   model: ModelData,
@@ -82,9 +93,6 @@ export function get_nested_number(
   const value = get_nested_value(model, dotted_path)
   return typeof value === `number` ? value : undefined
 }
-
-export const is_finite_num = (value: unknown): value is number =>
-  typeof value === `number` && Number.isFinite(value)
 
 // Wrap a numeric value (and optional unit) in a sortable span, or `n/a` when undefined
 const sortable_span = (value: number | undefined, unit = ``): string =>
@@ -224,7 +232,7 @@ export function missing_metric_reason(model: ModelData, metric: Label): string {
       const missing = components.filter((component) => {
         const value = metric_value(model, component)
         return (
-          !is_finite_num(value) ||
+          !is_finite_number(value) ||
           ((component.property ?? component.key) === `run_time_sec` && value <= 0)
         )
       })
@@ -414,7 +422,7 @@ export function assemble_row_data(
   const metric_num = (model: ModelData, label: Label) =>
     get_nested_number(model, label_data_path(label))
   const finite_positive = (value: unknown): value is number =>
-    is_finite_num(value) && value > 0
+    is_finite_number(value) && value > 0
   // t/t_min columns: wall time relative to the fastest model in the current
   // filtered view (roster-dependent, so computed here rather than stored on models)
   const time_multiplier = (run_time_label: Label) => {

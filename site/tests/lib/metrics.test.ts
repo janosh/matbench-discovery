@@ -15,6 +15,7 @@ import {
   get_nested_value,
   label_data_path,
   missing_metric_reason,
+  openness_text,
   repro_cell_html,
   sort_models,
   test_set_informed_note,
@@ -35,6 +36,19 @@ it(`every metric declares a direction except the deliberate exceptions`, () => {
     `symmetry_increase_1e-2`,
     `symmetry_increase_1e-5`,
   ])
+})
+
+it.each([
+  [
+    { S: false, D: true, W: false },
+    `Closed source code, open training data, closed weights`,
+  ],
+  [
+    { S: true, D: false, W: true },
+    `Open source code, closed training data, open weights`,
+  ],
+] as const)(`openness_text(%o) spells out each part`, (openness, expected) => {
+  expect(openness_text(openness)).toBe(expected)
 })
 
 describe(`format_train_set`, () => {

@@ -40,7 +40,6 @@ environment:
   - numpy==1.24.0
   - pandas==1.5.1
   python_version: '3.11'
-openness: OSOD
 architecture_types: [fingerprint, random_forest]
 train_task: RS2RE
 test_task: IS2E

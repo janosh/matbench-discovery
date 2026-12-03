@@ -22,7 +22,6 @@ from matbench_discovery.enums import (
     Key,
     LabelEnum,
     Model,
-    Open,
     Task,
     TestSubset,
     resolve_verified_file,
@@ -31,7 +30,7 @@ from matbench_discovery.remote import figshare
 from tests.utils import make_mock_response, patch_model_metadata
 
 
-@pytest.mark.parametrize("enum_cls", [ArchitectureType, Key, Open, Task, TestSubset])
+@pytest.mark.parametrize("enum_cls", [ArchitectureType, Key, Task, TestSubset])
 def test_label_enum_values_and_labels(enum_cls: type[LabelEnum]) -> None:
     """Every labeled-enum member has a non-empty, unique string value and label."""
     values = [member.value for member in enum_cls]

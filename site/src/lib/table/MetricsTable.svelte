@@ -2,6 +2,7 @@
   import type {
     CellSnippet,
     CellSnippetArgs,
+    Pagination,
     RowData,
     TableSort,
   } from 'svelte-widgets/table'
@@ -49,10 +50,10 @@
     Code,
     Download,
     Graph,
-    Paper,
+    Article,
     PullRequest,
     RSS,
-    Unavailable,
+    CircleDashed,
   } from 'svelte-widgets/icons'
   import { tooltip } from 'svelte-widgets/attachments'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -70,7 +71,7 @@
   type LinkData = MetricsRow[`Links`]
   const export_id = $props.id()
   const resource_links = [
-    [`paper`, `Read model paper`, Paper],
+    [`paper`, `Read model paper`, Article],
     [`repo`, `View source code`, Code],
     [`pr_url`, `View pull request`, PullRequest],
     [`checkpoint`, `Download model checkpoint`, Download],
@@ -122,6 +123,7 @@
     sort = $bindable([...default_sort]),
     column_preset = `default`,
     repro_task,
+    pagination,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     discovery_set?: DiscoverySet
@@ -137,6 +139,7 @@
     column_preset?: string
     // task page whose rerun checks get a Reproducible column
     repro_task?: TimedTask
+    pagination?: Pagination
   } = $props()
   // rows left after search/filters in the table's displayed order (all pages), bound
   // from HeatmapTable so export and comparison seeding follow what the table shows
@@ -483,7 +486,7 @@
       </a>
     {:else}
       <span title="{title} (not available)">
-        <Icon icon={Unavailable} />
+        <Icon icon={CircleDashed} />
       </span>
     {/if}
   {/each}
@@ -551,6 +554,7 @@
   {columns}
   bind:sort
   bind:visible_rows
+  {pagination}
   {show_row_numbers}
   default_num_format=".3f"
   bind:show_heatmap={filters.show_heatmap}

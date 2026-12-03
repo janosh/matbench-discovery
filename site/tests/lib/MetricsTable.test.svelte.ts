@@ -1344,9 +1344,8 @@ describe(`MetricsTable`, () => {
       expect(headers.length).toBeGreaterThan(0)
       headers.forEach((header) => {
         expect(header.getAttribute(`draggable`)).toBe(`true`)
-        expect(header.getAttribute(`aria-dropeffect`)).toBe(`move`)
         expect(header.hasAttribute(`data-drag-side`)).toBe(false)
-        expect(header.hasAttribute(`aria-grabbed`)).toBe(false)
+        expect(header.classList.contains(`dragging`)).toBe(false)
       })
     })
   })

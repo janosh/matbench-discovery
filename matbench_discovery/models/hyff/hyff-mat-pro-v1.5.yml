@@ -30,7 +30,6 @@ environment:
   - safetensors>=0.4
   - warp-lang==1.10.1
   - nvalchemi-toolkit-ops==0.3.1
-openness: OSOD
 architecture_types:
 - gnn
 train_task: S2EFS

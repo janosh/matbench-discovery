@@ -111,6 +111,10 @@ main {
   margin-inline: auto;
   max-inline-size: var(--main-max-width);
 }
+/* the URL-filtered leaderboard and its ranking note wait for query params to apply (see app.html) */
+html.url-pending :is(.table-container.leaderboard, .ranking-context) {
+  visibility: hidden;
+}
 button {
   color: var(--btn-text);
   cursor: pointer;
@@ -272,6 +276,19 @@ input:focus {
 }
 input:focus {
   outline: none;
+}
+select {
+  font: inherit;
+  line-height: 1.3;
+  color: inherit;
+  padding: 0.15em 0.5em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--page-bg);
+  cursor: pointer;
+  &:disabled {
+    cursor: not-allowed;
+  }
 }
 kbd {
   border: 1px solid var(--border);

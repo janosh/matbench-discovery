@@ -1,7 +1,8 @@
 import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
 import { DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.ts'
-import { is_finite_num } from '#lib/metrics.ts'
+import { is_finite_number } from 'matterviz/utils'
 import MdPage from '#routes/benchmarks/md/+page.svelte'
+import { flushSync } from 'svelte'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   doc_query,
@@ -20,6 +21,7 @@ import {
 describe(`MD Task Page`, () => {
   it(`renders page structure with filtered leaderboard and scatter`, () => {
     mount(MdPage, { target: document.body })
+    flushSync() // render the viewport-gated scatter, on screen via the IntersectionObserver stub
     expect(document.querySelector(`h1`)?.textContent).toContain(
       `Molecular Dynamics Metrics`,
     )
@@ -69,7 +71,7 @@ describe(`MD Task Page`, () => {
     expect(filter_summary_badge(`Training data`)).toContain(`(1)`)
     // the scatter applies the table filters too (its size picker counts plotted models)
     const sized = ACTIVE_MODELS.filter(
-      (model) => has_md_metrics(model) && is_finite_num(model.model_params),
+      (model) => has_md_metrics(model) && is_finite_number(model.model_params),
     )
     const shown = sized.filter((model) => !model.training_sets.includes(`OMat24`))
     expect(shown.length).toBeLessThan(sized.length)

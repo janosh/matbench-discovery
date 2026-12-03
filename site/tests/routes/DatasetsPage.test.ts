@@ -3,7 +3,7 @@ import DATASETS from '$pkg/datasets.yml'
 import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
 import Page from '#routes/data/sets/+page.svelte'
 import type { ScatterPlot } from 'matterviz/plot'
-import { tick, type ComponentProps } from 'svelte'
+import { flushSync, tick, type ComponentProps } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   choose_scatter_property,
@@ -44,6 +44,7 @@ describe(`Datasets Page`, () => {
   it(`renders all datasets with informative metadata and a permanent plot`, () => {
     plot_mock.mockClear()
     mount(Page, { target: document.body })
+    flushSync() // render the viewport-gated scatter, on screen via the IntersectionObserver stub
     expect(rows()).toHaveLength(Object.keys(DATASETS).length)
     expect(document.querySelectorAll(`.data-table th`)).toHaveLength(12)
     expect(sorted_header()?.textContent).toContain(`Models`)

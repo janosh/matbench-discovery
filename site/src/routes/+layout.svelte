@@ -1,6 +1,6 @@
 <script lang="ts">
   import { dev } from '$app/env'
-  import { goto } from '$app/navigation'
+  import { afterNavigate, goto } from '$app/navigation'
   import { page } from '$app/state'
   import DATASETS from '$pkg/datasets.yml'
   import { title_case } from '#lib/labels.ts'
@@ -17,10 +17,10 @@
   import ThemeToggle from 'svelte-widgets/ThemeToggle.svelte'
   import Toc from 'svelte-widgets/Toc.svelte'
   import type { CmdAction, FooterLink } from 'svelte-widgets'
-  import { Changelog, Email, GitHub, RSS, Search } from 'svelte-widgets/icons'
+  import { History, Email, GitHub, RSS, Search } from 'svelte-widgets/icons'
   import MODELING_TASKS from '$pkg/modeling-tasks.yml'
   import pkg from '#site/package.json'
-  import type { Snippet } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import { heading_anchors } from 'svelte-widgets/heading-anchors'
   // MathML from markdown math, styled with the system math font
   // oxlint-disable-next-line no-unassigned-import
@@ -33,6 +33,11 @@
   let search_open = $state(false)
   bind_comparison_url()
   bind_score_weights()
+  // Reveal the leaderboard hidden by app.html on loads with query params, once the pages'
+  // afterNavigate URL reads have rendered (tick), so no frame shows unfiltered content.
+  afterNavigate(() => {
+    void tick().then(() => document.documentElement.classList.remove(`url-pending`))
+  })
   // Load on first use, then retain the dialog's axis/picker state across reopenings.
   let comparison_module =
     $state.raw<Promise<typeof import('#lib/model/ModelComparison.svelte')>>()
@@ -61,7 +66,7 @@
       label: `Contact`,
       icon: Email,
     },
-    { href: `/changelog`, label: `Changelog`, icon: Changelog },
+    { href: `/changelog`, label: `Changelog`, icon: History },
     {
       href: `/rss.xml`,
       label: `RSS`,
@@ -166,7 +171,7 @@
   bind:open={search_open}
   navigate={(url) => goto(url)}
   strip_html_suffix
-  placeholder="Search models, datasets, and page text…"
+  labels={{ search_placeholder: `Search models, datasets, and page text…` }}
   input_props={{ style: `padding: 0.3em 0.6em` }}
   style="overflow: hidden"
   li_option_props={{ style: `padding: 0.15em 0.6em` }}

@@ -74,7 +74,7 @@ To add a model to the leaderboard, open a model-submission pull request to the [
    - `model_key`: lowercase kebab-case, also the URL slug; the parent folder `<family>/` is lowercase snake_case.
    - `checkpoint_url`: a direct download link, while `license.checkpoint_url` points to the checkpoint's license.
    - `environment.dependencies`: your model-specific packages (see item 2).
-   - `training_sets`: keys from [`datasets.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/datasets.yml) in registry order; `openness` ends in `OD` exactly when they're all public.
+   - `training_sets`: keys from [`datasets.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/datasets.yml) in registry order. The site derives openness from these and `license`: source code and weights count as open unless `license.code`/`license.checkpoint` is `unreleased` (gated downloads anyone can request count as open), training data only when every training set has `access: public`.
    - `hyperparams.evaluation.kappa`: the phonon protocol your κ run used.
    - Metrics (scores, `cost`) are written by the shared runners' `--write-yaml`, not by hand. Put free-form context under `notes`; the schema rejects unknown keys.
 

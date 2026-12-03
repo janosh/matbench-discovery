@@ -13,6 +13,7 @@
   import { sort_from_param, sort_url_entry } from 'svelte-widgets/table'
   import { clamp_integer } from 'svelte-widgets/utils'
   import { ColorBar } from 'matterviz/plot'
+  import { is_finite_number } from 'matterviz/utils'
   import { get_d3_interpolator } from 'matterviz/colors'
   import { flip } from 'svelte/animate'
   import { fade } from 'svelte/transition'
@@ -72,7 +73,7 @@
     if (!sort_by.better) return [NaN, NaN]
     const vals = models
       .map((model) => get_nested_value(model, sort_by_path))
-      .filter((val): val is number => typeof val === `number` && !isNaN(val))
+      .filter(is_finite_number)
     return vals.length ? [Math.min(...vals), Math.max(...vals)] : [0, 1]
   })
   // RdBu from red (worst, 0) to blue (best, 1)

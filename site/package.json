@@ -36,8 +36,8 @@
     "svelte-widgets": "github:janosh/svelte-widgets#main",
     "temml": "^0.14.0",
     "typescript": "^6.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
-    "vite-plus": "1.8.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
+    "vite-plus": "1.9.0"
   },
   "packageManager": "pnpm@12.23.0",
   "author-url": "https://janosh.dev",

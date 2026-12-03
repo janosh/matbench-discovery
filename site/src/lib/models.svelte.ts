@@ -89,8 +89,15 @@ function to_model_data(
     }
   }
   const sizes = calculate_training_sizes(metadata.training_sets)
+  const { license, training_sets } = metadata
   return {
     ...metadata,
+    // gated downloads anyone can request count as open; partial data access does not
+    openness: {
+      S: license.code !== `unreleased`,
+      D: training_sets.every((set_key) => DATASETS[set_key].access === `public`),
+      W: license.checkpoint !== `unreleased`,
+    },
     dirname: key.split(`/`).at(-2) ?? ``,
     color: MODEL_COLORS[index % MODEL_COLORS.length],
     CPS: Number.NaN,

@@ -64,7 +64,6 @@ environment:
   - ase==3.29.0
   - pymatgen==2026.9.24
   python_version: '3.14'
-openness: OSOD
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

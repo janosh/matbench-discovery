@@ -25,10 +25,10 @@
   import {
     cost_annotation,
     get_nested_value,
-    is_finite_num,
     label_data_path,
     metric_data_path,
   } from '#lib/metrics.ts'
+  import { is_finite_number } from 'matterviz/utils'
   import { wide_legend } from '#lib/fig-helpers.ts'
   import { pareto_staircase, sota_frontier_indices, sota_step_line } from '#lib/sota.ts'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
@@ -153,7 +153,7 @@
   )
   const model_count = (prop: ScatterOption): number => {
     const accessor = label_accessor(prop)
-    return filtered_models.filter((model) => is_finite_num(accessor(model))).length
+    return filtered_models.filter((model) => is_finite_number(accessor(model))).length
   }
 
   const format_label_title = (prop: Label | undefined): string =>
@@ -166,7 +166,7 @@
   let plot_data = $derived(
     filtered_models.flatMap((model) => {
       const values = axis_accessors.map((accessor) => accessor(model))
-      if (!values.every(is_finite_num)) return []
+      if (!values.every(is_finite_number)) return []
       const [x, y, color_value, size_value] = values
       const { name: model_name, key: model_key, href } = get_identity(model)
       const benchmark_added = get_nested_value(model, `dates.benchmark_added`)
@@ -347,12 +347,28 @@
     ticks: 5,
   })
   const picker_id = $props.id()
+  // Mount the plot once it nears the viewport: its markers and label placement were
+  // ~45% of the landing page's startup task, though it sits below the leaderboard.
+  let near_view = $state(false)
+  const mount_when_near = (node: HTMLElement) => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return
+        near_view = true
+        observer.disconnect()
+      },
+      { rootMargin: `50% 0px` },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }
 </script>
 
 <div
   class={[`dynamic-scatter`, bleed && `bleed-1400`]}
   style="margin-block: 2em"
   {@attach collapse_on_outside_click}
+  {@attach mount_when_near}
 >
   <div class="controls-row">
     <div class="property-picker">
@@ -428,94 +444,102 @@
     <p style="text-align: center">No {item_name} have values for all selected columns.</p>
   {/if}
 
-  <!-- page-colored halo keeps labels readable where they cross grid lines or the best-so-far line -->
-  <ScatterPlot
-    style="height: 600px; --scatter-point-label-halo: var(--page-bg)"
-    {series}
-    bind:tooltip_point
-    {legend}
-    padding={{ b: 70 }}
-    x_axis={axis_config(`x`)}
-    y_axis={axis_config(`y`)}
-    on_axis_change={(axis, key) => {
-      if (axis === `x`) x_key = key
-      else if (axis === `y`) y_key = key
-    }}
-    bind:display
-    color_scale={{
-      scheme: `interpolateViridis`,
-      // Compress below one so small counts get more of the color range.
-      type:
-        scales.color === `arcsinh` ? { type: `arcsinh`, threshold: 0.25 } : scales.color,
-    }}
-    size_scale={{
-      radius_range: [4, 13],
-      type: scales.size,
-    }}
-    color_bar={{
-      title: format_label_title(axes.color_value),
-      tick_format: colorbar_tick_format(axes.color_value),
-      property_options: options,
-      selected_property_key: color_key,
-      on_property_change: (key) => (color_key = key),
-      categories:
-        color_entries &&
-        Object.fromEntries(
-          color_entries.map(([category, color]) => [title_case(category), color]),
-        ),
-    }}
-    label_placement_config={{
-      leader_line_threshold: 15,
-      max_neighbors: { count: 3, radius: 40 },
-      // Avoid blocking point-tween frames while axes change scale.
-      sa_iterations: 100,
-      // Crowded clusters trade covering markers against label collisions; 3x matterviz's
-      // default marker weight halves covered markers on the CPS plot without new collisions
-      weights: { marker: 300 },
-    }}
-    point_events={{
-      ...point_events,
-      onclick: (payload) => {
-        const { model_key, href } = payload.point.metadata ?? {}
-        if (model_selection && typeof model_key === `string`) comparison.toggle(model_key)
-        else if (typeof href === `string`) void goto(href)
-        point_events?.onclick?.(payload)
-      },
-    }}
-    {...rest}
-  >
-    {#snippet controls_extra()}
-      <label title="Toggle point labels on the plot">
-        <input type="checkbox" bind:checked={show_model_labels} /> Show Labels
-      </label>
-    {/snippet}
+  {#if !near_view}
+    <!-- same height as the plot, including a height in a style override (rest.style) -->
+    <div style="height: 600px; {rest.style ?? ``}"></div>
+  {:else}
+    <!-- page-colored halo keeps labels readable where they cross grid lines or the best-so-far line -->
+    <ScatterPlot
+      style="height: 600px; --scatter-point-label-halo: var(--page-bg)"
+      {series}
+      bind:tooltip_point
+      {legend}
+      padding={{ b: 70 }}
+      x_axis={axis_config(`x`)}
+      y_axis={axis_config(`y`)}
+      on_axis_change={(axis, key) => {
+        if (axis === `x`) x_key = key
+        else if (axis === `y`) y_key = key
+      }}
+      bind:display
+      color_scale={{
+        scheme: `interpolateViridis`,
+        // Compress below one so small counts get more of the color range.
+        type:
+          scales.color === `arcsinh`
+            ? { type: `arcsinh`, threshold: 0.25 }
+            : scales.color,
+      }}
+      size_scale={{
+        radius_range: [4, 13],
+        type: scales.size,
+      }}
+      color_bar={{
+        title: format_label_title(axes.color_value),
+        tick_format: colorbar_tick_format(axes.color_value),
+        property_options: options,
+        selected_property_key: color_key,
+        on_property_change: (key) => (color_key = key),
+        categories:
+          color_entries &&
+          Object.fromEntries(
+            color_entries.map(([category, color]) => [title_case(category), color]),
+          ),
+      }}
+      label_placement_config={{
+        leader_line_threshold: 15,
+        max_neighbors: { count: 3, radius: 40 },
+        // Avoid blocking point-tween frames while axes change scale.
+        sa_iterations: 100,
+        // Crowded clusters trade covering markers against label collisions; 3x matterviz's
+        // default marker weight halves covered markers on the CPS plot without new collisions
+        weights: { marker: 300 },
+      }}
+      point_events={{
+        ...point_events,
+        onclick: (payload) => {
+          const { model_key, href } = payload.point.metadata ?? {}
+          if (model_selection && typeof model_key === `string`)
+            comparison.toggle(model_key)
+          else if (typeof href === `string`) void goto(href)
+          point_events?.onclick?.(payload)
+        },
+      }}
+      {...rest}
+    >
+      {#snippet controls_extra()}
+        <label title="Toggle point labels on the plot">
+          <input type="checkbox" bind:checked={show_model_labels} /> Show Labels
+        </label>
+      {/snippet}
 
-    {#snippet tooltip({ x_formatted, y_formatted, metadata })}
-      {#if metadata}
-        <strong>{metadata.model_name}</strong><br />
-        {@html axes.x?.label}: {x_formatted}
-        {#if axes.x?.key === `benchmark_added` && metadata.days_ago}
-          <small>({metadata.days_ago})</small>{/if}<br />
-        {@html axes.y?.label}: {y_formatted}<br />
-        {#if is_finite_num(metadata.color_value) && ![`model_params`, `benchmark_added`].includes(axes.color_value?.key ?? ``)}
-          {@html axes.color_value?.label}:
-          {color_entries
-            ? title_case(color_entries[metadata.color_value][0])
-            : format_value_or_num(metadata.color_value, axes.color_value?.format)}<br />
+      {#snippet tooltip({ x_formatted, y_formatted, metadata })}
+        {#if metadata}
+          <strong>{metadata.model_name}</strong><br />
+          {@html axes.x?.label}: {x_formatted}
+          {#if axes.x?.key === `benchmark_added` && metadata.days_ago}
+            <small>({metadata.days_ago})</small>{/if}<br />
+          {@html axes.y?.label}: {y_formatted}<br />
+          {#if is_finite_number(metadata.color_value) && ![`model_params`, `benchmark_added`].includes(axes.color_value?.key ?? ``)}
+            {@html axes.color_value?.label}:
+            {color_entries
+              ? title_case(color_entries[metadata.color_value][0])
+              : format_value_or_num(metadata.color_value, axes.color_value?.format)}<br />
+          {/if}
+          {#if is_finite_number(metadata.size_value)}
+            {@html axes.size_value.label}:
+            {format_value_or_num(metadata.size_value, axes.size_value.format)}<br />
+          {/if}
+          <!-- time or speed-weighted axes name their GPU -->
+          {@const cost = [axes.x, axes.y]
+            .map((axis) => axis && cost_annotation(metadata, axis))
+            .find(Boolean)}
+          {#if cost}<small>{cost}</small><br />{/if}
+          {#if model_selection}<small>Click to select or deselect this model.</small>{/if}
         {/if}
-        {#if is_finite_num(metadata.size_value)}
-          {@html axes.size_value.label}:
-          {format_value_or_num(metadata.size_value, axes.size_value.format)}<br />
-        {/if}
-        <!-- time or speed-weighted axes name their GPU -->
-        {@const cost = [axes.x, axes.y]
-          .map((axis) => axis && cost_annotation(metadata, axis))
-          .find(Boolean)}
-        {#if cost}<small>{cost}</small><br />{/if}
-        {#if model_selection}<small>Click to select or deselect this model.</small>{/if}
-      {/if}
-    {/snippet}
-  </ScatterPlot>
+      {/snippet}
+    </ScatterPlot>
+  {/if}
 </div>
 
 <style>

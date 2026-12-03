@@ -32,7 +32,6 @@ license:
 environment:
   dependencies: ['upet==0.1.0', metatomic-ase]
   python_version: '3.12'
-openness: OSOD
 architecture_types: [transformer]
 train_task: S2EFS
 test_task: IS2RE-SR

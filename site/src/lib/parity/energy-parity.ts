@@ -8,7 +8,7 @@ import {
 } from '../asset-loader.ts'
 import type { ParityBase, ParityModel, ParityPoint } from '../asset-loader.ts'
 import energy_parity_manifest_json from './energy-parity-manifest.json'
-import { is_finite_num } from '../metrics.ts'
+import { is_finite_number } from 'matterviz/utils'
 
 export const energy_parity_manifest = energy_parity_manifest_json
 export type EnergyKind = `e-form` | `each`
@@ -157,10 +157,10 @@ export function get_energy_parity_point(
   const e_form_pred = model.e_form_pred[row_idx]
   const n_sites = base.n_sites[row_idx]
   if (
-    !is_finite_num(e_form_true) ||
-    !is_finite_num(each_true) ||
-    !is_finite_num(e_form_pred) ||
-    !is_finite_num(n_sites)
+    !is_finite_number(e_form_true) ||
+    !is_finite_number(each_true) ||
+    !is_finite_number(e_form_pred) ||
+    !is_finite_number(n_sites)
   ) {
     return null
   }
