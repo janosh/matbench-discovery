@@ -108,7 +108,7 @@ def resolve_sharded_prefix(
     return selected_shard_dir, selected_shard_dir.removesuffix("-shards")
 
 
-def dependency_run_args(
+def isolated_run_args(
     args: argparse.Namespace,
     model_key: str,
     value_options: Mapping[str, object],

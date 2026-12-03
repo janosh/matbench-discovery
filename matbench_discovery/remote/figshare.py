@@ -246,7 +246,7 @@ def publish_if_changed(article_id: int, draft_file_ids: set[int]) -> bool:
     version. IDs, not names: a re-upload keeps its name but gets a new ID. This also
     publishes uploads or deletions a failed earlier run left in the draft.
     """
-    published = get_existing_files(article_id, published=True)
+    published = article_files_by_name(article_id, published=True)
     published_ids = {copy["id"] for copies in published.values() for copy in copies}
     if draft_file_ids == published_ids:
         return False
@@ -302,7 +302,7 @@ def list_article_files(
         page += 1
 
 
-def get_existing_files(
+def article_files_by_name(
     article_id: int, *, published: bool = False
 ) -> dict[str, list[dict[str, Any]]]:
     """Files in the article (its published version if ``published``) by name, each

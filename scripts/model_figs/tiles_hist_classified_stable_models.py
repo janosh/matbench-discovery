@@ -6,16 +6,19 @@ data set and separate true/false positives/negatives.
 
 # %%
 from matbench_discovery import STABILITY_THRESHOLD, payload_numerics, site_payloads
-from matbench_discovery.cli import cli_args, complete_models, is_full_model_run
-from matbench_discovery.data import load_df_wbm_with_preds
+from matbench_discovery.cli import (
+    cli_args,
+    is_full_roster_run,
+    selected_discovery_models,
+)
+from matbench_discovery.data import load_wbm_preds
 from matbench_discovery.enums import Key
 from matbench_discovery.metrics import discovery
 
-is_full_model_run()  # check --models/--full-roster before loading, not at the write
+is_full_roster_run()  # check --models/--full-roster before loading, not at the write
 
-test_subset = cli_args.test_subset
-models_to_plot = complete_models()
-df_preds = load_df_wbm_with_preds(models=models_to_plot, subset=test_subset)
+models_to_plot = selected_discovery_models()
+df_preds = load_wbm_preds(models=models_to_plot, subset=cli_args.test_subset)
 
 
 # %%
@@ -58,7 +61,7 @@ for model in models_to_plot:
 bin_centers = payload_numerics.histogram([], bins=n_bins, value_range=hist_range)["x"]
 provenance = site_payloads.build_discovery_payload_provenance(
     generator=__file__,
-    test_subset=test_subset.value,
+    test_subset=cli_args.test_subset.value,
     parameters={
         "coordinate_decimals": payload_numerics.COORD_DECIMALS,
         "f1_decimals": 4,

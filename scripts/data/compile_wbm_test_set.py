@@ -23,8 +23,8 @@ from matbench_discovery.formation_energy import calc_energy_from_e_refs
 from matbench_discovery.remote.download import download_file
 from matbench_discovery.wbm import (
     WBM_ELEMENTAL_REF_ENERGIES,
+    is_unique_wbm_prototype,
     mp2020_corrected,
-    unique_wbm_prototypes,
 )
 
 # links to google drive files received via email from 1st author Hai-Chen Wang
@@ -607,7 +607,7 @@ assert n_legacy == 39_591, f"{n_legacy=:,} expected 39,591"
 
 # Rebuild cohort membership from relaxed labels and original WBM hull distances.
 df_mp = pd.read_csv(DataFiles.mp_energies.path, usecols=[Key.protostructure_spglib])
-df_summary[Key.uniq_proto] = unique_wbm_prototypes(
+df_summary[Key.uniq_proto] = is_unique_wbm_prototype(
     df_summary, df_mp[Key.protostructure_spglib]
 )
 pd.testing.assert_series_equal(df_summary[Key.uniq_proto], archived[Key.uniq_proto])

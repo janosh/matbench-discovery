@@ -25,7 +25,7 @@ from asset_helpers import (
 )
 
 from matbench_discovery import ROOT
-from matbench_discovery.data import load_df_wbm_with_preds
+from matbench_discovery.data import load_wbm_preds
 from matbench_discovery.enums import DataFiles, Key
 
 if TYPE_CHECKING:
@@ -133,7 +133,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(argv)
     manifest_path = Path(args.manifest)
     models = resolve_models(args.models)
-    df_preds = load_df_wbm_with_preds(models=models, pbar=True)
+    df_preds = load_wbm_preds(models=models, pbar=True)
     if args.limit_rows is not None:
         df_preds = df_preds.head(args.limit_rows)
 

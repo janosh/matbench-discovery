@@ -26,7 +26,7 @@ from pymatgen.entries.computed_entries import ComputedStructureEntry
 import matbench_discovery.discovery as discovery_core
 import scripts.run_discovery as discovery_runner
 from matbench_discovery import artifact_path
-from matbench_discovery.calculators import CALCULATORS, load_calculator_with_runtime
+from matbench_discovery.calculators import CALCULATORS, load_calculator
 from matbench_discovery.cost import cost_block
 from matbench_discovery.data import make_file_ref
 from matbench_discovery.discovery import (
@@ -58,7 +58,7 @@ if TYPE_CHECKING:
 
 
 # per-process run provenance of an EMT "model" that took 1.5 s to load
-EMT_RUNTIME = load_calculator_with_runtime("emt")[1] | {"load_time_sec": 1.5}
+EMT_RUNTIME = load_calculator("emt")[1] | {"load_time_sec": 1.5}
 
 
 def bulk_atoms(material_id: str, element: str = "Cu", repeat: int = 1) -> Atoms:

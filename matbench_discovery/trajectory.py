@@ -10,7 +10,6 @@ only used for the MD rollout (integrator + calculators) and interop (``to_ase`` 
 ``from_ase``).
 """
 
-import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -23,7 +22,7 @@ if TYPE_CHECKING:
     from ase import Atoms
 
 # bump when the on-disk layout changes incompatibly; readers fail closed on mismatch
-TRAJECTORY_SCHEMA = 1
+TRAJECTORY_SCHEMA_VERSION = 1
 # per-frame array fields (None when absent); atomic_numbers/pbc are frame-independent
 _FRAME_FIELDS = ("positions", "cell", "energy", "forces", "stress", "md_step")
 
@@ -208,18 +207,14 @@ class Trajectory:
         constant atom count and column layout across frames (true for these NVT
         references); a varying atom count fails loud on the frame-stride check.
         """
-        import bz2
-        import gzip
-        import lzma
         import re
         from io import StringIO
 
         import pandas as pd
+        from ase.io.formats import open_with_compression
         from ase.symbols import symbols2numbers
 
-        openers = {".xz": lzma.open, ".gz": gzip.open, ".bz2": bz2.open}
-        opener = openers.get(os.path.splitext(path)[1], open)
-        with opener(path, mode="rt") as file:
+        with open_with_compression(path) as file:  # text mode, by .gz/.bz2/.xz suffix
             lines = file.read().split("\n")
         while lines and not lines[-1].strip():  # tolerate trailing blank lines
             lines.pop()
@@ -356,7 +351,7 @@ class Trajectory:
             md_step=md_step,
         )
 
-    def write_to_h5_group(self, group: h5py.Group) -> None:
+    def to_h5_group(self, group: h5py.Group) -> None:
         """Write this trajectory's arrays + metadata into an open HDF5 group.
 
         An ``h5py.File`` is also a ``Group``, so this backs both single-trajectory
@@ -365,7 +360,7 @@ class Trajectory:
         """
         chunk_frames = min(self.n_frames, 512) or 1
         chunks_for = _frame_field_shapes(chunk_frames, self.n_atoms)
-        group.attrs["schema"] = TRAJECTORY_SCHEMA
+        group.attrs["schema"] = TRAJECTORY_SCHEMA_VERSION
         group.create_dataset("atomic_numbers", data=self.atomic_numbers)
         group.create_dataset("pbc", data=self.pbc)
         for name in _FRAME_FIELDS:
@@ -375,19 +370,19 @@ class Trajectory:
                 )
 
     @classmethod
-    def read_from_h5_group(
+    def from_h5_group(
         cls, group: h5py.Group, *, frames: slice = slice(None)
     ) -> Trajectory:
-        """Read (a slice of) frames from an HDF5 group written by ``write_to_h5_group``.
+        """Read (a slice of) frames from an HDF5 group written by ``to_h5_group``.
 
         Only the requested frames are read/decompressed, so strided or head reads of
         huge trajectories are cheap. Fails closed on a schema mismatch.
         """
         schema = int(group.attrs.get("schema", -1))
-        if schema != TRAJECTORY_SCHEMA:
+        if schema != TRAJECTORY_SCHEMA_VERSION:
             raise ValueError(
                 f"{group.name} has trajectory schema {schema}, expected "
-                f"{TRAJECTORY_SCHEMA}; regenerate it from the source trajectory"
+                f"{TRAJECTORY_SCHEMA_VERSION}; regenerate it from the source trajectory"
             )
         kwargs = {name: group[name][frames] for name in _FRAME_FIELDS if name in group}
         return cls(

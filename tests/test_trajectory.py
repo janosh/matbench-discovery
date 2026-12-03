@@ -11,7 +11,7 @@ from ase import Atoms
 from ase.calculators.singlepoint import SinglePointCalculator
 
 from matbench_discovery.md import read_trajectory
-from matbench_discovery.trajectory import TRAJECTORY_SCHEMA, Trajectory
+from matbench_discovery.trajectory import TRAJECTORY_SCHEMA_VERSION, Trajectory
 
 rng = np.random.default_rng(seed=0)
 
@@ -121,10 +121,10 @@ def test_trajectory_hdf5_roundtrip(tmp_path: Path, *, results: bool) -> None:
     traj = make_traj(n_frames=20, n_atoms=5, results=results)
     path = str(tmp_path / "traj.h5")
     with h5py.File(path, "w") as file:
-        traj.write_to_h5_group(file)
+        traj.to_h5_group(file)
 
     with h5py.File(path, "r") as file:
-        full = Trajectory.read_from_h5_group(file)
+        full = Trajectory.from_h5_group(file)
     np.testing.assert_array_equal(full.positions, traj.positions)
     np.testing.assert_array_equal(full.cell, traj.cell)
     assert (full.atomic_numbers == traj.atomic_numbers).all()
@@ -136,10 +136,10 @@ def test_trajectory_hdf5_roundtrip(tmp_path: Path, *, results: bool) -> None:
             assert getattr(full, field) is None
 
     with h5py.File(path, "r+") as file:
-        strided = Trajectory.read_from_h5_group(file, frames=slice(0, 20, 4))
-        file.attrs["schema"] = TRAJECTORY_SCHEMA + 1
+        strided = Trajectory.from_h5_group(file, frames=slice(0, 20, 4))
+        file.attrs["schema"] = TRAJECTORY_SCHEMA_VERSION + 1
         with pytest.raises(ValueError, match="trajectory schema"):
-            Trajectory.read_from_h5_group(file)
+            Trajectory.from_h5_group(file)
     assert strided.n_frames == 5
     np.testing.assert_array_equal(strided.positions, traj.positions[0:20:4])
 
@@ -195,7 +195,7 @@ def test_from_ase_rejects_bad_input(frames: list[Atoms], match: str) -> None:
         Trajectory.from_ase(frames)
 
 
-@pytest.mark.parametrize("suffix", ["", ".xz", ".gz"])
+@pytest.mark.parametrize("suffix", ["", ".xz", ".gz", ".bz2"])
 def test_from_extxyz_matches_ase_parser(tmp_path: Path, suffix: str) -> None:
     """The fast bulk reader matches the ASE extxyz reader, compressed or not."""
     traj = make_traj(n_frames=5, n_atoms=4)

@@ -129,11 +129,8 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
         raise
 
 
-def maybe_auto_download_file(
-    url: str,
-    abs_path: str,
-    label: str | None = None,
-    md5: str | None = None,
+def ensure_downloaded(
+    abs_path: str, url: str, *, label: str, md5: str | None = None
 ) -> bool:
     """Download a missing or checksum-stale file, else reuse the cached copy.
 

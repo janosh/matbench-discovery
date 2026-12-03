@@ -31,7 +31,7 @@ import os
 from matbench_discovery import artifact_path, today
 from matbench_discovery.calculators import (
     CALCULATORS,
-    load_calculator_with_runtime,
+    load_calculator,
     resolve_cli_calculator,
 )
 from matbench_discovery.data import artifact_filename
@@ -42,7 +42,7 @@ from matbench_discovery.md import (
 )
 from matbench_discovery.runners import (
     add_common_runner_args,
-    dependency_run_args,
+    isolated_run_args,
     run_isolated,
 )
 
@@ -93,7 +93,7 @@ def main() -> int:
             "model metrics. Aggregate with scripts/evals/md.py --md-run-dir <dir>."
         )
 
-    run_args = dependency_run_args(
+    run_args = isolated_run_args(
         args,
         args.model,
         {
@@ -118,15 +118,15 @@ def main() -> int:
     from matbench_discovery.enums import Model
 
     # resolve the submission Model once (None for debug models like emt without an
-    # enum entry); its YAML path gives the arch subdir (orb_v3 -> models/orb)
+    # enum entry); its family gives the arch subdir (orb_v3 -> models/orb)
     try:
         model = Model.from_ref(args.model)
     except ValueError:
         model = None
-    arch_dir = os.path.dirname(model.rel_path) if model else args.model
+    arch_dir = model.family if model else args.model
     out_dir = args.out_dir or artifact_path(f"models/{arch_dir}/{today}-md-nvt")
 
-    calculator, runtime = load_calculator_with_runtime(
+    calculator, runtime = load_calculator(
         args.model, device=args.device, dtype=args.dtype, task="md"
     )
     df_md = run_md_benchmark(

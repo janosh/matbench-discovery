@@ -32,7 +32,7 @@ LEGACY_ARTIFACT_COST_KEYS: Final = (
 GPU_DEPENDENT_COST_KEYS: Final = ("run_time_sec", "load_time_sec", "max_gpu_mem_gb")
 # runtime overrides once a process's model load is charged to one of its units
 # (rollout, element file, material): merges sum load time and process counts
-LOAD_CHARGED: Final = {"load_time_sec": 0.0, "n_processes": 0}
+LOAD_ALREADY_CHARGED: Final = {"load_time_sec": 0.0, "n_processes": 0}
 
 
 def _is_finite_number(value: object) -> TypeIs[int | float]:
@@ -66,10 +66,10 @@ def merge_audit_metadata(
 
     Units (shards, rollout sessions, element files, materials) ran in parallel or in
     sequence, so run/load times and process counts are summed (~ one serial sweep;
-    a process charges its load to one unit, see LOAD_CHARGED), memory peaks maxed.
-    Cost is all-or-nothing and never blocks merging predictions: a numeric field
-    missing from any unit is dropped, a mixed or partial run label drops the whole
-    cost block (with a warning), and GPU-dependent costs need a hardware label.
+    a process charges its load to one unit, see LOAD_ALREADY_CHARGED), memory peaks
+    maxed. Cost is all-or-nothing and never blocks merging predictions: a numeric
+    field missing from any unit is dropped, a mixed or partial run label drops the
+    whole cost block (with a warning), and GPU-dependent costs need a hardware label.
 
     Raises:
         ValueError: If strict and the units' package ``versions`` differ or are

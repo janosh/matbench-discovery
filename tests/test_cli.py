@@ -96,13 +96,13 @@ def test_payload_scope_is_explicit(
     monkeypatch.setattr(cli.cli_args, "full_roster", full_roster)
     if models_explicit == full_roster:
         with pytest.raises(SystemExit, match="2"):
-            cli.is_full_model_run()
+            cli.is_full_roster_run()
     else:
-        assert cli.is_full_model_run() is full_roster
+        assert cli.is_full_roster_run() is full_roster
 
 
-def test_complete_models(monkeypatch: pytest.MonkeyPatch) -> None:
-    """complete_models keeps only active CLI models with a discovery pred_file."""
+def test_selected_discovery_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    """selected_discovery_models keeps active CLI models with a discovery pred_file."""
     pred_metrics = {"discovery": {"pred_file": {"name": "models/fake/preds.csv.gz"}}}
     metadata_by_model: dict[Model, dict[str, object]] = {
         # inactive listed first must not shadow later complete models
@@ -114,7 +114,7 @@ def test_complete_models(monkeypatch: pytest.MonkeyPatch) -> None:
     for model, metadata in metadata_by_model.items():
         patch_model_metadata(monkeypatch, model, metadata)
     monkeypatch.setattr(cli.cli_args, "models", list(metadata_by_model))
-    assert cli.complete_models() == [Model["chgnet_0_3_0"]]
+    assert cli.selected_discovery_models() == [Model["chgnet_0_3_0"]]
 
 
 @pytest.mark.parametrize(

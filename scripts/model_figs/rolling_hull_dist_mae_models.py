@@ -4,22 +4,23 @@
 import numpy as np
 
 from matbench_discovery import payload_numerics, site_payloads
-from matbench_discovery.cli import cli_args, complete_models, is_full_model_run
-from matbench_discovery.data import load_discovery_predictions
-from matbench_discovery.enums import Key, TestSubset
+from matbench_discovery.cli import (
+    cli_args,
+    is_full_roster_run,
+    selected_discovery_models,
+)
+from matbench_discovery.enums import Key
+from matbench_discovery.metrics.element_errors import load_hull_dist_preds
 
-is_full_model_run()  # check --models/--full-roster before loading, not at the write
+is_full_roster_run()  # check --models/--full-roster before loading, not at the write
 
-df_preds, df_each_pred, _df_each_err = load_discovery_predictions()
-test_subset = cli_args.test_subset
-if test_subset == TestSubset.uniq_protos:
-    df_preds = df_preds.query(Key.uniq_proto)
-    df_each_pred = df_each_pred.loc[df_preds.index]
+models = selected_discovery_models()
+df_preds, df_each_pred = load_hull_dist_preds(models, cli_args.test_subset)
 
 window = 0.04
 rolling_x = np.arange(-0.2, 0.2, 0.005)
 rolling_models: list[dict[str, object]] = []
-for model in complete_models():
+for model in models:
     each_pred = df_each_pred[model.key].dropna()
     each_true = df_preds[Key.each_true].loc[each_pred.index]
     abs_error = (each_pred - each_true).abs()
@@ -51,7 +52,7 @@ density = {
 }
 provenance = site_payloads.build_discovery_payload_provenance(
     generator=__file__,
-    test_subset=test_subset.value,
+    test_subset=cli_args.test_subset.value,
     parameters={
         "coordinate_decimals": payload_numerics.COORD_DECIMALS,
         "density_bins": 200,

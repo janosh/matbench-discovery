@@ -5,14 +5,17 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
-from typing import TYPE_CHECKING, Any
+import os
+from argparse import Namespace
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, Literal
 from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from matbench_discovery import payload_numerics, site_payloads
+from matbench_discovery import cli, payload_numerics, site_payloads
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -233,17 +236,19 @@ def write_test_payload(
     *,
     shared: object = 1,
     metadata: dict[str, Any] | None = None,
-    target_keys: set[str] | None = None,
+    target_keys: set[str] | Literal["cli"] | None = None,
 ) -> dict[str, Any]:
     """Write and read one complete test payload."""
-    site_payloads.write_jsonl_payload(
-        path,
+    site_payloads.write_site_payload(
+        os.path.basename(path).removesuffix(".jsonl"),
         {
             **(metadata or make_metadata(tmp_path)),
             "shared": shared,
             "models": models,
         },
-        target_keys=target_keys,
+        directory=os.path.dirname(path),
+        # "cli" omits the argument so the writer's own default is what gets tested
+        **({} if target_keys == "cli" else {"target_keys": target_keys}),
     )
     return site_payloads.read_jsonl_payload(path)
 
@@ -297,12 +302,18 @@ def test_writer_rejects_invalid_model_identity(
         write_test_payload(f"{tmp_path}/bad.jsonl", tmp_path, [model] * count)
 
 
-def test_writer_replaces_targeted_records_or_full_payload(tmp_path: Path) -> None:
+def test_writer_replaces_targeted_records_or_full_payload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Targeted writes preserve peers while full writes replace the payload."""
     path = f"{tmp_path}/payload.jsonl"
     model_a = make_model(tmp_path, "model-a", [1])
     model_b = make_model(tmp_path, "model-b", [2])
-    before = write_test_payload(path, tmp_path, [model_a, model_b])
+    # target_keys="cli" (the default) reads the selection from the command line:
+    # --full-roster rewrites all, so a missing file is fine (a splice would raise)
+    full_roster = Namespace(models=cli.models_arg.default, full_roster=True)
+    monkeypatch.setattr(cli, "cli_args", full_roster)
+    before = write_test_payload(path, tmp_path, [model_a, model_b], target_keys="cli")
     with pytest.raises(ValueError, match="unselected model keys"):
         write_test_payload(path, tmp_path, [model_a, model_b], target_keys={"model-a"})
     changed_a = make_model(
@@ -310,12 +321,11 @@ def test_writer_replaces_targeted_records_or_full_payload(tmp_path: Path) -> Non
     )
     metadata = make_metadata(tmp_path)
     metadata["audit"]["runtime"]["python"] = "0.0.0"
+    # --models splices only the selected models' records, keeping model-b's
+    selected = Namespace(models=[SimpleNamespace(key="model-a")], full_roster=False)
+    monkeypatch.setattr(cli, "cli_args", selected)
     after = write_test_payload(
-        path,
-        tmp_path,
-        [changed_a],
-        metadata=metadata,
-        target_keys={"model-a"},
+        path, tmp_path, [changed_a], metadata=metadata, target_keys="cli"
     )
     assert after["models"] == [changed_a, model_b]
     assert before | {"audit": metadata["audit"], "models": after["models"]} == after

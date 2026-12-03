@@ -14,17 +14,17 @@ from pymatgen.core import Composition
 from matbench_discovery import ROOT
 from matbench_discovery.data_page_payloads import (
     SERIES_COLORS,
-    build_arity_hist_payload,
-    build_element_counts_payload,
+    build_arity_hist,
+    build_dataset_element_counts,
     build_mp_elemental_ref_energies,
-    build_mp_trj_hist_payload,
-    build_route_element_counts,
+    build_mp_trj_hist,
+    build_mp_vs_wbm_element_counts,
     build_spacegroup_sunbursts,
     build_wbm_e_form_hist,
     build_wbm_hull_dist_hist,
 )
 from matbench_discovery.enums import DataFiles, Key
-from matbench_discovery.formation_energy import mp_elem_ref_entries
+from matbench_discovery.formation_energy import mp_elemental_ref_entries
 
 
 def test_export_benchmark_element_counts(
@@ -125,9 +125,9 @@ def test_build_spacegroup_sunbursts() -> None:
     }
 
 
-def test_build_arity_hist_payload() -> None:
+def test_build_arity_hist() -> None:
     """Arity payload normalizes each dataset independently."""
-    payload = build_arity_hist_payload(
+    payload = build_arity_hist(
         pd.Series(["H2", "H2O"]),
         pd.Series(["LiFeO2", "NaCl"]),
         pd.Series(["SiO2", "Al2O3"]),
@@ -143,7 +143,7 @@ def test_build_arity_hist_payload() -> None:
     assert all(sum(series["y"]) == pytest.approx(1) for series in payload["datasets"])
 
 
-def test_build_mp_trj_hist_payload() -> None:
+def test_build_mp_trj_hist() -> None:
     """MPtrj payload combines scalar, nested, and structure-size histograms."""
     df_mp_trj = pd.DataFrame(
         {
@@ -157,7 +157,7 @@ def test_build_mp_trj_hist_payload() -> None:
             Key.atom_nums: [[1, 8], [6, 1, 1]],
         }
     )
-    payload = build_mp_trj_hist_payload(df_mp_trj)
+    payload = build_mp_trj_hist(df_mp_trj)
     assert set(payload) == {"e-form", "forces", "stresses", "magmoms", "n-sites"}
     assert payload["n-sites"]["y"] == [0, 2]
     assert payload["n-sites"]["cumulative"] == [0.0, 1.0]
@@ -172,15 +172,15 @@ def test_build_mp_trj_hist_payload() -> None:
         [],
     ],
 )
-def test_build_route_and_comparison_element_counts(wbm_formulas: list[str]) -> None:
-    """Route counts and the MP/WBM comparison share occurrence inputs."""
+def test_build_dataset_element_counts(wbm_formulas: list[str]) -> None:
+    """Per-dataset, per-batch and per-arity counts match pymatviz.count_elements."""
     df_mp = pd.DataFrame({Key.formula: ["Li2O", "NaCl", "NaN"]})
     df_wbm = pd.DataFrame(
         {Key.formula: wbm_formulas},
         index=[f"wbm-{step}-1" for step in range(1, len(wbm_formulas) + 1)],
     )
     df_mp_trj = pd.DataFrame({Key.formula: ["Fe0.1Ni0.9O", "Fe0.1Ni0.9O", "LiF"]})
-    counts = build_route_element_counts(df_mp, df_wbm, df_mp_trj)
+    counts = build_dataset_element_counts(df_mp, df_wbm, df_mp_trj)
 
     for dataset, formulas in (
         ("mp", df_mp[Key.formula].iloc[:2]),
@@ -212,13 +212,15 @@ def test_build_route_and_comparison_element_counts(wbm_formulas: list[str]) -> N
         )
 
 
-def test_element_counts_payload_normalizes_each_dataset_by_own_size() -> None:
+def test_mp_vs_wbm_element_counts_normalize_by_own_size() -> None:
     """Normalized counts divide by each dataset's own size and skip absent elements."""
     # 20 MP structures: Li in 15, O in 12, Kr in 11; Kr never appears in WBM
     mp_counts = pd.Series({"Li": 15, "O": 12, "Kr": 11}, dtype="Int64")
     wbm_formulas = pd.Series(["LiO"] * 30 + ["Li"] * 10)  # 40 WBM structures
     wbm_x, mp_x = ["O", "Li"], ["Kr", "O", "Li"]
-    payload = build_element_counts_payload(mp_counts, wbm_formulas, n_mp_structures=20)
+    payload = build_mp_vs_wbm_element_counts(
+        mp_counts, wbm_formulas, n_mp_structures=20
+    )
     assert payload == {
         "raw": [
             {"label": "WBM", "x": wbm_x, "y": [30.0, 40.0]},
@@ -238,7 +240,7 @@ def test_available_static_builders_match_committed_payloads() -> None:
     df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False).set_index(
         Key.mat_id
     )
-    route_mp_counts = pd.read_json(
+    mp_occurrence_counts = pd.read_json(
         f"{ROOT}/site/src/routes/data/mp-element-counts-by-occurrence.json",
         typ="series",
     )
@@ -246,14 +248,14 @@ def test_available_static_builders_match_committed_payloads() -> None:
         "hist-wbm-e-form-per-atom": build_wbm_e_form_hist(df_wbm[Key.e_form_wbm]),
         "hist-wbm-hull-dist": build_wbm_hull_dist_hist(df_wbm[Key.each_true]),
         "mp-elemental-ref-energies": build_mp_elemental_ref_energies(
-            mp_elem_ref_entries
+            mp_elemental_ref_entries
         ),
         "spacegroup-sunbursts": build_spacegroup_sunbursts(
             df_mp[Key.protostructure_spglib].str.split("_").str[2].astype(int),
             df_wbm[Key.init_protostructure_spglib].str.split("_").str[2].astype(int),
         ),
-        "element-counts-mp-vs-wbm": build_element_counts_payload(
-            route_mp_counts,
+        "element-counts-mp-vs-wbm": build_mp_vs_wbm_element_counts(
+            mp_occurrence_counts,
             df_wbm.query(Key.uniq_proto)[Key.formula],
             n_mp_structures=len(df_mp),
         ),
@@ -273,12 +275,12 @@ def test_available_static_builders_match_committed_payloads() -> None:
         assert len(series["x"]) == len(series["y"])
         assert all(isinstance(value, int | float) for value in series["y"])
 
-    route_counts = build_route_element_counts(
+    dataset_counts = build_dataset_element_counts(
         df_mp,
         df_wbm,
         pd.DataFrame({Key.formula: ["Li2O"]}),
     )
-    for name, expected in route_counts.items():
+    for name, expected in dataset_counts.items():
         if name.startswith("mp-trj"):
             continue
         committed = pd.read_json(

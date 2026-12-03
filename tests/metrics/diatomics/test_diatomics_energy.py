@@ -99,6 +99,15 @@ def test_pbe_reference_energy_metrics() -> None:
     assert calc_pbe_vib_freq_error(
         "H", seps_ref, energies_ref, seps_pred, energies_pred
     ) == pytest.approx(99.1, abs=1)
+    # H2 force constant 575.5 N/m (1 eV/A^2 = 16.02176634 N/m) has the experimental
+    # harmonic wavenumber 4401.2 cm^-1. A 4x stiffer prediction doubles it, so the
+    # error equals it, pinning the SI unit conversions
+    seps = np.linspace(0.5, 1.0, 51)
+    k_h2 = 575.5 / 16.02176634
+    ref_well, pred_well = (0.5 * k * (seps - 0.74) ** 2 for k in (k_h2, 4 * k_h2))
+    assert calc_pbe_vib_freq_error(
+        "H-H", seps, ref_well, seps, pred_well
+    ) == pytest.approx(4401.2, rel=1e-3)
 
 
 def test_wall_dist_penalizes_unreached_prediction_threshold() -> None:

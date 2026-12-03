@@ -11,7 +11,7 @@ from ase.formula import Formula
 
 from matbench_discovery.diatomics import (
     DiatomicResults,
-    calc_diatomic_curve,
+    calc_diatomic_curves,
     generate_diatomics,
 )
 
@@ -91,7 +91,7 @@ STALE_CU_CURVE = {
     ],
     ids=["fresh", "stale-distance-grid", "cache-hit", "failed-element-reset"],
 )
-def test_calc_diatomic_curve_results(
+def test_calc_diatomic_curves_results(
     distances: list[float],
     initial_results: DiatomicResults,
     cu_max_dist: float,
@@ -102,8 +102,10 @@ def test_calc_diatomic_curve_results(
     pairs = [(1, 1), ("H", 1), (np.int64(8), "O"), ("Cu", 29)]
     initial_results = copy.deepcopy(initial_results)  # results are updated in-place
     calculator = CuRangeLimitedEMT(cu_max_dist)
-    results = calc_diatomic_curve(pairs, calculator, "test", distances, initial_results)
-    fresh_results = calc_diatomic_curve(pairs, EMT(), "test", distances, {})
+    results = calc_diatomic_curves(
+        pairs, calculator, "test", distances, initial_results
+    )
+    fresh_results = calc_diatomic_curves(pairs, EMT(), "test", distances, {})
 
     assert set(results) == {"H-H", "O-O", "Cu-Cu"}
     expected_cu_curves = {
@@ -124,10 +126,10 @@ def test_calc_diatomic_curve_results(
             assert results[formula] == curve, formula
 
 
-def test_calc_diatomic_curve_energy_minimum_and_force_directions() -> None:
+def test_calc_diatomic_curves_energy_minimum_and_force_directions() -> None:
     """Interior energy minimum; on-axis forces repel short, attract long, flip there."""
     distances = np.linspace(5, 1.5, 36)  # Å, spans the Cu-Cu equilibrium distance
-    results = calc_diatomic_curve([("Cu", "Cu")], EMT(), "test", distances, {})
+    results = calc_diatomic_curves([("Cu", "Cu")], EMT(), "test", distances, {})
 
     energies = results["Cu-Cu"]["energies"]
     min_energy_idx = int(np.argmin(energies))

@@ -3,6 +3,7 @@
 import numpy as np
 from ase.data import atomic_masses, atomic_numbers
 from numpy.typing import ArrayLike
+from scipy.constants import angstrom, atomic_mass, centi, electron_volt, speed_of_light
 
 PBE_WALL_ENERGY_THRESHOLDS_EV: tuple[float, ...] = (1, 5, 10, 20, 50, 100)
 
@@ -225,12 +226,10 @@ def _vibrational_wavenumber_cm(elem_symbol: str, curvature_ev_per_a2: float) -> 
     if not np.isfinite(curvature_ev_per_a2) or curvature_ev_per_a2 <= 0:
         return np.nan
     atomic_symbol = elem_symbol.split("-", maxsplit=1)[0]
-    reduced_mass_kg = (
-        atomic_masses[atomic_numbers[atomic_symbol]] * 1.66053906660e-27 / 2
-    )
-    force_constant_n_per_m = curvature_ev_per_a2 * 16.02176634
+    reduced_mass_kg = atomic_masses[atomic_numbers[atomic_symbol]] * atomic_mass / 2
+    force_constant_n_per_m = curvature_ev_per_a2 * electron_volt / angstrom**2
     angular_freq_per_s = np.sqrt(force_constant_n_per_m / reduced_mass_kg)
-    return float(angular_freq_per_s / (2 * np.pi * 2.99792458e10))
+    return float(angular_freq_per_s / (2 * np.pi * speed_of_light / centi))
 
 
 def calc_pbe_vib_freq_error(

@@ -148,7 +148,7 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
         patch.object(Model, "metrics", new_callable=PropertyMock, return_value=metrics),
         patch.object(
             analyze_geo_opt.symmetry,
-            "get_sym_info_from_structs",
+            "analyze_symmetry",
             side_effect=fake_sym_info,
         ) as mock_sym_info,
         patch.object(
@@ -183,6 +183,7 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
         mock_write.assert_not_called()
     else:
         mock_write.assert_called_once()
+        assert mock_write.call_args.args[0] is Model["alignn"]
         assert mock_write.call_args.kwargs["regenerated"] is recomputed
         # script joins with "/", so normalize before comparing (Windows uses "\")
         written_csv_path = os.path.normpath(mock_write.call_args.args[3])
@@ -205,9 +206,7 @@ def test_write_dft_reference_never_overwrites(
         return df_sym
 
     with (
-        patch.object(
-            analyze_geo_opt.symmetry, "get_sym_info_from_structs", simultaneous
-        ),
+        patch.object(analyze_geo_opt.symmetry, "analyze_symmetry", simultaneous),
         ThreadPoolExecutor(max_workers=2) as pool,
     ):
         jobs = [
@@ -228,23 +227,25 @@ def test_write_dft_reference_never_overwrites(
 
 
 @pytest.mark.parametrize(
-    ("moyo_version", "write_reference", "error"),
+    ("symprec", "moyo_version", "write_reference", "error"),
     [
-        ("0.21.0", False, "WBM load reached"),
-        ("0.22.0", False, "moyopy 0.22.0 does not match the registered"),
+        ("1e-2", "0.21.0", False, "WBM load reached"),
+        ("1e-2", "0.22.0", False, "moyopy 0.22.0 does not match the registered"),
         # substring matches must not pass (0.2 is not 0.21.0)
-        ("0.2", False, "moyopy 0.2 does not match the registered"),
-        ("0.22.0", True, "WBM load reached"),
+        ("1e-2", "0.2", False, "moyopy 0.2 does not match the registered"),
+        ("1e-2", "0.22.0", True, "WBM load reached"),
+        ("0.5", "0.21.0", True, "No registered DFT reference for symprec=0.5"),
     ],
 )
 def test_main_checks_dft_reference_against_moyopy(
+    symprec: str,
     moyo_version: str,
     write_reference: bool,
     error: str,
     analyze_geo_opt: ModuleType,
 ) -> None:
-    """main() compares registered DFT references to moyopy before the WBM load."""
-    raw_args = ["--models", "alignn", "--symprec", "1e-2"]
+    """main() checks the symprec has a DFT reference matching moyopy before WBM load."""
+    raw_args = ["--models", "alignn", "--symprec", symprec]
     raw_args += ["--write-dft-reference"] * write_reference
     with (
         patch.object(

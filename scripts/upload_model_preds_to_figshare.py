@@ -121,7 +121,7 @@ def update_one_modeling_task_article(
     print(f"Now updating article at {article_url}")
 
     # dry runs without an article use placeholder ID 0, which has no files to list
-    article_files = figshare.get_existing_files(article_id) if article_id else {}
+    article_files = figshare.article_files_by_name(article_id) if article_id else {}
     print(f"Found {len(article_files)} existing file names:")
     for idx, (file_name, copies) in enumerate(article_files.items(), start=1):
         print(f"{idx}. {file_name}: {[copy['id'] for copy in copies]}")

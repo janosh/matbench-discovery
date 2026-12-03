@@ -25,7 +25,7 @@ from packaging.requirements import Requirement
 from packaging.version import Version
 
 from matbench_discovery import ROOT, calculators, runs
-from matbench_discovery.calculators import CALCULATORS, load_calculator
+from matbench_discovery.calculators import CALCULATORS, make_calculator
 from matbench_discovery.enums import MODELS_DIR, Model
 from tests.utils import patch_model_metadata
 
@@ -33,14 +33,14 @@ from tests.utils import patch_model_metadata
 HOST = f"{sys.platform}-{platform.machine()}"
 
 
-def test_load_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_make_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """EMT loads with no deps, undeclared non-default dtype and unknown keys raise."""
     # emt has no model YAML: must stay an eager CalcSpec, not _runtime_calc_spec.
     assert isinstance(CALCULATORS._data["emt"], calculators.CalcSpec)  # noqa: SLF001
-    assert isinstance(load_calculator("emt"), EMT)
-    assert isinstance(load_calculator("emt", dtype="float64"), EMT)
+    assert isinstance(make_calculator("emt"), EMT)
+    assert isinstance(make_calculator("emt", dtype="float64"), EMT)
     with pytest.raises(ValueError, match="emt calculator has no dtype option"):
-        load_calculator("emt", dtype="float32")
+        make_calculator("emt", dtype="float32")
 
     seen_dtype = ""
     seen_checkpoint: str | None = None
@@ -60,7 +60,7 @@ def test_load_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     )
     checkpoint_path = str(tmp_path / "model.pt")
     Path(checkpoint_path).write_bytes(b"checkpoint")
-    load_calculator(
+    make_calculator(
         "mace-mp-0", device="cpu", dtype="float32", checkpoint=checkpoint_path
     )
     assert seen_dtype == "float32"
@@ -80,7 +80,7 @@ def test_load_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
             configurable_calc, auto_checkpoint=True, checkpoint_ext=".pt"
         ),
     )
-    load_calculator("mace_mp_0", device="cpu")
+    make_calculator("mace_mp_0", device="cpu")
     assert seen_checkpoint == checkpoint_path
 
     monkeypatch.setitem(
@@ -89,15 +89,15 @@ def test_load_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         calculators.CalcSpec(configurable_calc, requires_checkpoint=True),
     )
     with pytest.raises(ValueError, match="requires an explicit checkpoint"):
-        load_calculator("equiformer_v3_mp", device="cpu")
+        make_calculator("equiformer_v3_mp", device="cpu")
 
     with pytest.raises(ValueError, match="Unknown model"):
-        load_calculator("does-not-exist")
+        make_calculator("does-not-exist")
 
 
-def test_load_calculator_with_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
     """Runtime records weights' device/dtype and load time, rejecting ignored args."""
-    calc, runtime = calculators.load_calculator_with_runtime("emt")
+    calc, runtime = calculators.load_calculator("emt")
     assert isinstance(calc, EMT)
     cpu = runs.detect_hardware("cpu")
     labels = ("backend", "device", "hardware", "acceleration", "n_processes")
@@ -128,16 +128,16 @@ def test_load_calculator_with_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(
         calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(no_dtype_factory)
     )
-    _, runtime = calculators.load_calculator_with_runtime("mace_mp_0", device="cpu")
+    _, runtime = calculators.load_calculator("mace_mp_0", device="cpu")
     assert (runtime["backend"], runtime["dtype"]) == ("torch", "float32")
     assert runtime["acceleration"] == ["cuequivariance"]
     with pytest.raises(ValueError, match="factory ignores the device"):
-        calculators.load_calculator_with_runtime("mace_mp_0", device="cuda")
+        calculators.load_calculator("mace_mp_0", device="cuda")
     monkeypatch.setitem(
         calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(float64_factory)
     )
     with pytest.raises(ValueError, match="weights are float32 but dtype='float64'"):
-        calculators.load_calculator_with_runtime("mace_mp_0", device="cpu")
+        calculators.load_calculator("mace_mp_0", device="cpu")
 
 
 def test_equflash_uv_command_uses_isolated_override_project() -> None:
@@ -847,6 +847,35 @@ def test_download_checkpoint_replaces_zero_byte_cache(
     assert dest.read_bytes() == b"checkpoint"
 
 
+def test_stage_checkpoint_copies_atomically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Staging reuses a matching cache and leaves no temp file on a mid-copy change."""
+    source, dest = tmp_path / "model.ckpt", tmp_path / "cache" / "model.ckpt"
+    source.write_bytes(b"weights-v1")
+    calculators._stage_checkpoint(f"{source}", f"{dest}")  # noqa: SLF001
+    assert dest.read_bytes() == b"weights-v1"
+    dest_inode = os.stat(dest).st_ino
+    calculators._stage_checkpoint(f"{source}", f"{dest}")  # noqa: SLF001
+    assert os.stat(dest).st_ino == dest_inode  # cache hit: no os.replace
+
+    source.write_bytes(b"weights-v2")
+    real_copy = calculators.shutil.copy
+
+    def copy_then_touch(src: str, dst: str) -> None:
+        real_copy(src, dst)
+        # concurrent writer; size change so coarse fs timestamps can't hide it
+        source.write_bytes(b"weights-v3-longer")
+
+    monkeypatch.setattr(calculators.shutil, "copy", copy_then_touch)
+    with pytest.raises(RuntimeError, match="Source changed while staging"):
+        calculators._stage_checkpoint(f"{source}", f"{dest}")  # noqa: SLF001
+    assert dest.read_bytes() == b"weights-v1"  # old cache kept
+    # filelock versions differ on deleting the .lock file at release
+    leftovers = [name for name in os.listdir(dest.parent) if not name.endswith(".lock")]
+    assert leftovers == ["model.ckpt"]
+
+
 @pytest.mark.parametrize(
     ("model_key", "head", "checkpoint"),
     [
@@ -1334,7 +1363,7 @@ def test_ilmlip_guarded_calculate(ilmlip_stub: Mock) -> None:
 def test_hyff_task_routing_and_budget_errors_propagate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """HyFF stays eager off CUDA MD, load_calculator routes task='md' to the labeled
+    """HyFF stays eager off CUDA MD, make_calculator routes task='md' to the labeled
     compiled fp32 engine, and its per-process engine budget error propagates.
     """
 
@@ -1390,12 +1419,12 @@ def test_hyff_task_routing_and_budget_errors_propagate(
     for model_key in ("hyff_mat_pro_v1_5", "hyff_mat_flash_v1_5"):
         # non-MD tasks and CPU MD stay eager and unlabeled
         for device, task in (("cuda", None), ("cuda", "kappa"), ("cpu", "md")):
-            calc = calculators.load_calculator(
+            calc = calculators.make_calculator(
                 model_key, device=device, checkpoint=str(ckpt), task=task
             )
             assert (calc.engine, calc.options) == ("eager", {})
             assert getattr(calc, calculators.ACCELERATION_ATTR, ()) == ()
-        md_calc = calculators.load_calculator(
+        md_calc = calculators.make_calculator(
             model_key, device="cuda", checkpoint=str(ckpt), task="md"
         )
         assert (md_calc.engine, md_calc.options) == ("fast", {"precision": "fp32"})

@@ -132,12 +132,12 @@ def test_resolve_verified_file_rechecks_stale_cache(
     expected_md5 = hashlib.md5(b"fresh", usedforsecurity=False).hexdigest()
     actual_md5 = hashlib.md5(b"stale", usedforsecurity=False).hexdigest()
 
-    def repair_file(_url: str, repair_path: str, **_kwargs: object) -> None:
+    def repair_file(repair_path: str, _url: str, **_kwargs: object) -> None:
         """Replace stale bytes only in the successful repair case."""
         if repair_succeeds:
             Path(repair_path).write_bytes(b"fresh")
 
-    monkeypatch.setattr(enums_mod, "maybe_auto_download_file", repair_file)
+    monkeypatch.setattr(enums_mod, "ensure_downloaded", repair_file)
 
     def resolve() -> str:
         """Resolve the test artifact with its expected checksum."""
@@ -185,7 +185,7 @@ def test_model_md_path_returns_path_for_dict_md(
     download_calls: list[tuple[object, ...]] = []
     monkeypatch.setattr(
         enums_mod,
-        "maybe_auto_download_file",
+        "ensure_downloaded",
         lambda *args, **_kwargs: download_calls.append(args),
     )
     expected_path = f"{artifact_cache}/{rel_path}"

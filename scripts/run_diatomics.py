@@ -42,16 +42,16 @@ from ase.data import chemical_symbols
 from matbench_discovery import artifact_path, today
 from matbench_discovery.calculators import (
     CALCULATORS,
-    load_calculator_with_runtime,
+    load_calculator,
     resolve_cli_calculator,
 )
-from matbench_discovery.cost import LOAD_CHARGED, merge_audit_metadata
+from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
 from matbench_discovery.data import artifact_date_from_prefix, artifact_filename
 from matbench_discovery.diatomics import (
+    HOMO_NUCLEAR_KEY,
     CurveDict,
     DiatomicResults,
-    calc_diatomic_curve,
-    homo_nuc,
+    calc_diatomic_curves,
 )
 from matbench_discovery.metrics.diatomics import DIATOMIC_WALL_R_MIN_FACTOR, eval_window
 from matbench_discovery.metrics.diatomics.exclusions import (
@@ -61,7 +61,7 @@ from matbench_discovery.metrics.diatomics.exclusions import (
 from matbench_discovery.runners import (
     add_common_runner_args,
     add_shard_args,
-    dependency_run_args,
+    isolated_run_args,
     resolve_sharded_prefix,
     run_isolated,
 )
@@ -108,7 +108,7 @@ def predict_curves(
     (NaN/Infinity are not valid JSON and unscored points carry no information).
     """
     curves: DiatomicResults = {}
-    calc_diatomic_curve(
+    calc_diatomic_curves(
         pairs=[(z_value, z_value) for z_value in z_values],
         calculator=calculator,
         model_name=model_key,
@@ -134,7 +134,7 @@ def write_results(
 ) -> dict[str, object]:
     """Write curves + run provenance in the schema DiatomicCurves.from_dict reads."""
     results: dict[str, object] = {
-        homo_nuc: curves,
+        HOMO_NUCLEAR_KEY: curves,
         "hetero-nuclear": {},
         "distances": distances.tolist(),
         # provenance (hardware, run time, exclusions) so shards can be aggregated later
@@ -196,7 +196,7 @@ def main() -> int:
     if args.merge_shards and args.shard_index is not None:
         parser.error("--shard-index is incompatible with --merge-shards")
 
-    run_args = dependency_run_args(
+    run_args = isolated_run_args(
         args,
         args.model,
         {
@@ -286,7 +286,7 @@ def main() -> int:
                 distances = np.asarray(shard_distances)
             elif shard_distances != distances.tolist():
                 parser.error(f"Inconsistent distances in {shard_path}")
-            curves.update(shard.get(homo_nuc, {}))
+            curves.update(shard.get(HOMO_NUCLEAR_KEY, {}))
             shard_metadatas.append(shard.get("run_metadata", {}))
         expected_formulas = {
             f"{chemical_symbols[z_value]}-{chemical_symbols[z_value]}"
@@ -314,7 +314,7 @@ def main() -> int:
         print(f"Merged {len(curves)}/{max_z} diatomic curves into {json_path}")
     else:
         z_values = all_z_values[shard_index::n_shards]
-        calculator, runtime = load_calculator_with_runtime(
+        calculator, runtime = load_calculator(
             args.model, device=args.device, dtype=args.dtype, checkpoint=args.checkpoint
         )
         hardware = runtime["hardware"]
@@ -347,7 +347,7 @@ def main() -> int:
                     args.model, invalid_formulas
                 ),
             }
-            runtime = {**runtime, **LOAD_CHARGED}
+            runtime = {**runtime, **LOAD_ALREADY_CHARGED}
             if n_shards > 1:
                 out_path = f"{shard_dir}/Z{z_group[0]:03d}-diatomics.json.gz"
             else:  # final artifact: same merged run_metadata form as --merge-shards

@@ -87,10 +87,10 @@ def histogram(
 def sankey_payload(df: pd.DataFrame, source: str, target: str) -> dict[str, Any]:
     """Sankey payload of (source, target) value pairs in two DataFrame columns.
 
-    Same flows as ``pymatviz.sankey.sankey_flow_data``, which is only on pymatviz
-    main (the pinned 0.18.0 lacks it): rows with NaN in either column drop out, each
-    side gets its own node per distinct value (labeled ``value: count`` over linked
-    rows) and links are sorted.
+    Same flows as ``pymatviz.sankey.sankey_flow_data`` on pymatviz main; the pinned
+    0.18.0's ``process_data.sankey_flow_data`` merges a value in both columns into one
+    node. Rows with NaN in either column drop out, each side gets its own node per
+    distinct value (labeled ``value: count`` over linked rows) and links are sorted.
     """
     flows = (
         df[[source, target]]

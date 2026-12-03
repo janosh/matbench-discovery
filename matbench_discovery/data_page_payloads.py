@@ -106,7 +106,7 @@ def build_spacegroup_sunbursts(
     }
 
 
-def build_arity_hist_payload(
+def build_arity_hist(
     mp_formulas: pd.Series,
     mp_trj_formulas: pd.Series,
     wbm_formulas: pd.Series,
@@ -136,7 +136,7 @@ def build_arity_hist_payload(
     }
 
 
-def build_mp_trj_hist_payload(df_mp_trj: pd.DataFrame) -> dict[str, Any]:
+def build_mp_trj_hist(df_mp_trj: pd.DataFrame) -> dict[str, Any]:
     """Build the combined MPtrj energy, force, stress, magmom, and size histograms."""
     n_sites = df_mp_trj[Key.atom_nums].map(len)
     n_sites_hist, n_sites_bins = np.histogram(
@@ -161,7 +161,7 @@ def build_mp_trj_hist_payload(df_mp_trj: pd.DataFrame) -> dict[str, Any]:
     }
 
 
-def build_route_element_counts(
+def build_dataset_element_counts(
     df_mp: pd.DataFrame,
     df_wbm: pd.DataFrame,
     df_mp_trj: pd.DataFrame,
@@ -217,7 +217,7 @@ def build_route_element_counts(
     return counts | wbm_counts
 
 
-def build_element_counts_payload(
+def build_mp_vs_wbm_element_counts(
     mp_occurrence_counts: pd.Series,
     wbm_unique_formulas: pd.Series,
     *,

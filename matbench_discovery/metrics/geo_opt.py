@@ -7,9 +7,9 @@ import pandas as pd
 
 from matbench_discovery import artifact_name
 from matbench_discovery.data import (
-    canonical_scientific_notation,
     commented_map_with_units,
     merge_file_ref,
+    symprec_key,
     update_yaml_file,
 )
 from matbench_discovery.enums import Key, Model
@@ -57,8 +57,8 @@ def rmsd_auc(
 
 
 def write_metrics_to_yaml(
-    df_geo_opt: pd.DataFrame,
     model: Model,
+    df_geo_opt: pd.DataFrame,
     symprec: float,
     analysis_file_path: str,
     *,
@@ -70,8 +70,8 @@ def write_metrics_to_yaml(
     CSV gets a fresh file reference until its bytes are published.
 
     Args:
-        df_geo_opt (pd.DataFrame): Geometric optimization metrics
         model (Model): Model to write metrics for
+        df_geo_opt (pd.DataFrame): Geometric optimization metrics
         symprec (float): Symmetry precision used for analysis
         analysis_file_path (str): Path to analysis file
         regenerated (bool): Whether this run wrote new analysis bytes.
@@ -112,7 +112,6 @@ def write_metrics_to_yaml(
         },
         metric_units,
     )
-    symprec_key = f"symprec={canonical_scientific_notation(symprec)}"
 
     def merge_block(previous: dict[str, Any]) -> dict[str, Any]:
         """Merge new metrics over the prior block under update_yaml_file's lock."""
@@ -123,7 +122,8 @@ def write_metrics_to_yaml(
             metrics_for_symprec.setdefault(key, val)
         return metrics_for_symprec
 
-    update_yaml_file(model.yaml_path, f"metrics.geo_opt.{symprec_key}", merge_block)
+    yaml_key = f"metrics.geo_opt.{symprec_key(symprec)}"
+    update_yaml_file(model.yaml_path, yaml_key, merge_block)
     model.__dict__.pop("metadata", None)
     return metrics_for_symprec
 

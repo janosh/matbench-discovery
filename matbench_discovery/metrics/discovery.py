@@ -10,7 +10,7 @@ import pandas as pd
 from sklearn.metrics import r2_score
 
 from matbench_discovery import STABILITY_THRESHOLD
-from matbench_discovery.data import MAX_E_FORM_ERROR_THRESHOLD, align_to_index
+from matbench_discovery.data import MAX_E_FORM_ERROR, align_to_index
 from matbench_discovery.enums import Key, Model, TestSubset
 
 
@@ -225,23 +225,23 @@ def prepare_model_predictions(
     df_reference: pd.DataFrame,
     model_preds: pd.Series,
     *,
-    max_error_threshold: float = MAX_E_FORM_ERROR_THRESHOLD,
+    max_e_form_error: float = MAX_E_FORM_ERROR,
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Clean and align discovery predictions using the leaderboard convention.
 
     Pass unrounded reference energies and predictions: predictions more than
-    ``max_error_threshold`` eV/atom from DFT are masked first, then reference columns
+    ``max_e_form_error`` eV/atom from DFT are masked first, then reference columns
     and predictions are rounded to three decimals. Reference rows without a prediction
     become NaN (missing predictions).
 
     Raises:
-        ValueError: If max_error_threshold is negative or NaN, or predictions have
+        ValueError: If max_e_form_error is negative or NaN, or predictions have
             duplicate IDs or IDs not in df_reference.
     """
-    if not max_error_threshold >= 0:  # also rejects NaN
-        raise ValueError(f"{max_error_threshold=} must be nonnegative")
+    if not max_e_form_error >= 0:  # also rejects NaN
+        raise ValueError(f"{max_e_form_error=} must be nonnegative")
     predictions = _align_preds(df_reference, model_preds)
-    bad_mask = abs(predictions - df_reference[Key.e_form_dft]) > max_error_threshold
+    bad_mask = abs(predictions - df_reference[Key.e_form_dft]) > max_e_form_error
     predictions = predictions.mask(bad_mask).round(3)
     metric_reference = df_reference.loc[
         :, [Key.each_true, Key.e_form_dft, Key.uniq_proto]
@@ -305,7 +305,7 @@ def calc_discovery_metrics(
     return metrics_by_subset
 
 
-def write_all_metrics_to_yaml(
+def write_metrics_to_yaml(
     model: Model,
     metrics_by_subset: Mapping[TestSubset, Mapping[str, float]],
     df_wbm: pd.DataFrame,

@@ -10,23 +10,24 @@ expected hit rate for a given DFT calculation budget.
 import numpy as np
 
 from matbench_discovery import STABILITY_THRESHOLD, payload_numerics, site_payloads
-from matbench_discovery.cli import cli_args, complete_models, is_full_model_run
-from matbench_discovery.data import load_discovery_predictions
-from matbench_discovery.enums import Key, TestSubset
+from matbench_discovery.cli import (
+    cli_args,
+    is_full_roster_run,
+    selected_discovery_models,
+)
+from matbench_discovery.enums import Key
 from matbench_discovery.metrics.discovery import classify_stable
+from matbench_discovery.metrics.element_errors import load_hull_dist_preds
 
-is_full_model_run()  # check --models/--full-roster before loading, not at the write
+is_full_roster_run()  # check --models/--full-roster before loading, not at the write
 
-df_preds, df_each_pred, _df_each_err = load_discovery_predictions()
-test_subset = cli_args.test_subset
-if test_subset == TestSubset.uniq_protos:
-    df_preds = df_preds.query(Key.uniq_proto)
-    df_each_pred = df_each_pred.loc[df_preds.index]
+models = selected_discovery_models()
+df_preds, df_each_pred = load_hull_dist_preds(models, cli_args.test_subset)
 
 
 # %%
 cum_pr_models = []
-for model in complete_models():
+for model in models:
     each_pred = (
         df_each_pred[model.key].sort_index(kind="stable").sort_values(kind="stable")
     )
@@ -67,7 +68,7 @@ for model in complete_models():
 n_stable = int((df_preds[Key.each_true] <= STABILITY_THRESHOLD).sum())
 provenance = site_payloads.build_discovery_payload_provenance(
     generator=__file__,
-    test_subset=test_subset.value,
+    test_subset=cli_args.test_subset.value,
     parameters={
         "coordinate_decimals": payload_numerics.COORD_DECIMALS,
         "curve_end_decimals": 5,

@@ -11,7 +11,7 @@ from typing import Any, Self
 import yaml
 
 from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, artifact_path, file_digest
-from matbench_discovery.remote.download import maybe_auto_download_file
+from matbench_discovery.remote.download import ensure_downloaded
 
 # axis-label unit suffix, same string as pymatviz<=0.18's (since removed) eV_per_atom
 eV_per_atom = (  # noqa: N816
@@ -43,13 +43,11 @@ def resolve_verified_file(
     md5: str | None,
 ) -> str:
     """Resolve a cached file and reject it unless its declared MD5 verifies."""
-    # verified cache hit: return before maybe_auto_download_file hashes the file again
+    # verified cache hit: return before ensure_downloaded hashes the file again
     if md5 is not None and os.path.isfile(abs_path) and _md5_verified(abs_path, md5):
         return abs_path
     # download_file verifies md5 while streaming, so a fresh download needs no re-hash
-    if url is not None and maybe_auto_download_file(
-        url, abs_path, label=label, md5=md5
-    ):
+    if url is not None and ensure_downloaded(abs_path, url, label=label, md5=md5):
         return abs_path
     if not os.path.isfile(abs_path):
         raise FileNotFoundError(
@@ -185,8 +183,6 @@ class Key(LabelEnum):
     hall_symbol = "hall_symbol", "Hall symbol"
     wyckoff_symbols = "wyckoff_symbols", "Wyckoff symbols"
     n_sym_ops = "n_sym_ops", "Total number of symmetries"
-    n_rot_syms = "n_rot_syms", "Number of rotational symmetries"
-    n_trans_syms = "n_trans_syms", "Number of translational symmetries"
     n_sym_ops_mae = (
         "n_sym_ops_mae",
         "Mean Absolute Error in Number of Symmetry Operations",
@@ -232,7 +228,7 @@ class Task(LabelEnum):
 
 @unique
 class Targets(LabelEnum):
-    """Thermodynamic stability prediction task types."""
+    """Training targets: energy plus gradient-based (G) or direct (D) forces, stress."""
 
     E = "E", "Energy"
     EF_G = "EF_G", "EF<sub>G</sub>"  # Energy with gradient-based Forces

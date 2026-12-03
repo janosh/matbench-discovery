@@ -34,9 +34,9 @@ from ase import Atoms
 from ase.calculators.calculator import Calculator, all_changes
 from filelock import FileLock
 
-from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, file_digest
+from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, atomic_output_path, file_digest
 
-CHECKPOINT_DIR = f"{DEFAULT_CACHE_DIR}/md-checkpoints"
+CHECKPOINT_DIR = f"{DEFAULT_CACHE_DIR}/model-checkpoints"
 # runner --dtype default; factories without a dtype parameter only accept this value
 DEFAULT_DTYPE = "float64"
 # generous: AOTInductor exports (TACE) compile every kernel ahead of time
@@ -142,12 +142,10 @@ def _stage_checkpoint(source: str, dest: str) -> None:
             and cached_dest[0] == source_hash
         ):
             return
-        tmp_dest = f"{dest}.tmp"
-        shutil.copy(source, tmp_dest)
-        if _file_state(source) != source_state:
-            os.remove(tmp_dest)
-            raise RuntimeError(f"Source changed while staging {dest}")
-        os.replace(tmp_dest, dest)
+        with atomic_output_path(dest) as tmp_dest:
+            shutil.copy(source, tmp_dest)
+            if _file_state(source) != source_state:
+                raise RuntimeError(f"Source changed while staging {dest}")
 
 
 def _native_target(device: str) -> str:
@@ -1252,11 +1250,11 @@ def _ilmlip(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
     ILMLIP_MIN_VOLUME per atom raises, so a relaxation running away into a collapse
     fails instead of growing its neighbor lists without bound.
     """
-    from ilmlip import load_calculator
+    from ilmlip import load_calculator as load_ilmlip_calculator
 
     engine, kernels = ("cpp", "cpu") if device == "cpu" else ("jax", "fused")
     jax_kwargs = {"kernels": kernels} if engine == "jax" else {}
-    calc = load_calculator(
+    calc = load_ilmlip_calculator(
         checkpoint, device=device, engine=engine, dtype=dtype, **jax_kwargs
     )
 
@@ -1723,7 +1721,7 @@ def resolve_cli_calculator(
         parser.error(f"{exc}, see --list-models")
 
 
-def load_calculator(
+def make_calculator(
     model_key: str,
     device: str | None = None,
     dtype: str = DEFAULT_DTYPE,
@@ -1772,14 +1770,14 @@ def load_calculator(
     return calc_spec.make_calc(device, **kwargs)
 
 
-def load_calculator_with_runtime(
+def load_calculator(
     model_key: str,
     device: str | None = None,
     dtype: str = DEFAULT_DTYPE,
     checkpoint: str | None = None,
     task: str | None = None,
 ) -> tuple[Calculator, dict[str, Any]]:
-    """load_calculator() plus the per-process run provenance every task runner
+    """make_calculator() plus the per-process run provenance every task runner
     records with its costs: where the model actually runs (runs.detect_runtime),
     acceleration flags, the factory call's wall time (lazy JIT warm-up stays in the
     tasks' steady-state run time), package versions and host/Slurm identity.
@@ -1795,7 +1793,7 @@ def load_calculator_with_runtime(
     model_key = resolve_calculator_key(model_key)
     device = resolve_device(model_key, device)
     load_start = time.perf_counter()
-    calculator = load_calculator(
+    calculator = make_calculator(
         model_key, device=device, dtype=dtype, checkpoint=checkpoint, task=task
     )
     load_time_sec = round(time.perf_counter() - load_start, 2)

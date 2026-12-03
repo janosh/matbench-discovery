@@ -24,7 +24,7 @@ import re
 import sys
 import zlib
 from itertools import starmap
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from matbench_discovery.enums import Model
 
@@ -155,7 +155,7 @@ def build_discovery_payload_provenance(
     hull_dist payloads also hash payload_numerics and metrics.discovery.pred_hull_dist.
     """
     from matbench_discovery import PKG_DIR, payload_numerics
-    from matbench_discovery.data import MAX_E_FORM_ERROR_THRESHOLD
+    from matbench_discovery.data import MAX_E_FORM_ERROR
     from matbench_discovery.enums import DataFiles
 
     sources: dict[str, str] = {}
@@ -168,7 +168,7 @@ def build_discovery_payload_provenance(
         | dict(benchmark_inputs or {}),
         source_files=sources | dict(source_files or {}),
         parameters={
-            "max_formation_energy_error": MAX_E_FORM_ERROR_THRESHOLD,
+            "max_formation_energy_error": MAX_E_FORM_ERROR,
             "prediction_round_decimals": 3,
             "test_subset": test_subset,
             **parameters,
@@ -319,13 +319,26 @@ def read_jsonl_payload(path: str) -> dict[str, Any]:
     return base | derived | {"models": models}
 
 
-def write_jsonl_payload(
-    path: str,
+def write_site_payload(
+    name: str,
     payload: dict[str, Any],
     *,
-    target_keys: set[str] | None,
+    directory: str | None = None,
+    target_keys: set[str] | Literal["cli"] | None = "cli",
 ) -> int:
-    """Replace a full payload or splice records selected by immutable model key."""
+    """Write one strict multi-model payload to ``<directory>/<name>.jsonl``.
+
+    target_keys=None replaces the whole roster; a set splices only those models'
+    records into the committed file. The default "cli" takes the command line's
+    selection: None for --full-roster, else the --models keys.
+    """
+    from matbench_discovery import SITE_FIG_DATA, cli
+
+    path = f"{SITE_FIG_DATA if directory is None else directory}/{name}.jsonl"
+    if target_keys == "cli":  # parse argv only when the CLI decides the selection
+        target_keys = {model.key for model in cli.cli_args.models}
+        if cli.is_full_roster_run():
+            target_keys = None
     missing_sections = {"identity", "audit", "models"} - set(payload)
     if missing_sections:
         raise ValueError(f"Payload generation is missing {sorted(missing_sections)}")
@@ -416,20 +429,3 @@ def write_jsonl_payload(
         f"({n_bytes:,} bytes, {len(fresh_models)} models)"
     )
     return n_bytes
-
-
-def write_site_payload(
-    name: str, payload: dict[str, Any], *, directory: str | None = None
-) -> int:
-    """Write one strict multi-model payload to ``<directory>/<name>.jsonl``."""
-    from matbench_discovery import SITE_FIG_DATA
-    from matbench_discovery.cli import cli_args, is_full_model_run
-
-    target_keys = None
-    if not is_full_model_run():
-        target_keys = {model.key for model in cli_args.models}
-    return write_jsonl_payload(
-        f"{directory or SITE_FIG_DATA}/{name}.jsonl",
-        payload,
-        target_keys=target_keys,
-    )

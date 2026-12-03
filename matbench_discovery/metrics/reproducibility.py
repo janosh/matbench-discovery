@@ -41,7 +41,7 @@ def score_files(
     """Model-level scores of prediction files, computed like the published ones.
 
     Diatomics: PBE reference, interpolate=200, the model's curated exclusions
-    dropped, finite means (scripts/evals/diatomic_metrics.py). MD: calc_md_metrics
+    dropped, finite means (scripts/evals/diatomics.py). MD: calc_md_metrics
     minus cost and n_systems over combined per-system CSVs, each covering exactly the
     systems of ``paths[0]`` (the registered file).
     """
@@ -80,7 +80,7 @@ def rel_change(value: float, reference: float) -> float:
     return abs(value - reference) / abs(reference)
 
 
-def make_block(
+def make_verdict_block(
     task: ReproTask,
     registered: Mapping[str, float],
     run_scores: Sequence[Mapping[str, float]],

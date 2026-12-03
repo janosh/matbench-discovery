@@ -507,7 +507,7 @@ def calc_vdos_error(
     return float(min(1, w1 / sigma_ref) * 100)
 
 
-def get_trajectory_pressures(trajectory: TrajectoryLike) -> np.ndarray:
+def calc_pressures(trajectory: TrajectoryLike) -> np.ndarray:
     """Per-frame pressures in GPa from the per-frame Voigt stresses (paper Eq. 5),
     vectorized over frames. Raises ValueError if the trajectory has no stress data.
     """
@@ -722,8 +722,8 @@ def evaluate_md_system(
     log_progress("pressure")
     if ref_matched.stress is not None and pred_matched.stress is not None:
         metrics |= calc_pressure_metrics(
-            get_trajectory_pressures(ref_matched),
-            get_trajectory_pressures(pred_matched),
+            calc_pressures(ref_matched),
+            calc_pressures(pred_matched),
         )
     else:  # one or both trajectories lack stress -> undefined pressure metrics
         metrics |= dict.fromkeys(

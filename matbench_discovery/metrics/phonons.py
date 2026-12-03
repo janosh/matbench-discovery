@@ -158,7 +158,7 @@ def _symmetric_relative_difference(predicted: object, reference: object) -> floa
     )
 
 
-def calc_kappa_metrics_from_dfs(
+def calc_kappa_metrics_per_material(
     df_pred: pd.DataFrame,
     df_true: pd.DataFrame,
 ) -> pd.DataFrame:
@@ -192,7 +192,7 @@ def calc_kappa_metrics_from_dfs(
         )
     )
     df_pred[Key.sre] = df_pred[Key.srd].abs()
-    srme, srme_censored = calc_kappa_srme_dataframes(df_pred, df_true)
+    srme, srme_censored = calc_kappa_srme_per_material(df_pred, df_true)
     df_pred[Key.srme] = srme
     df_pred[SRME_CENSORED] = srme_censored
     df_pred[Key.true_kappa_tot_avg] = true_kappa
@@ -200,7 +200,7 @@ def calc_kappa_metrics_from_dfs(
     return df_pred
 
 
-def evaluate_kappa_predictions(df_predictions: pd.DataFrame) -> dict[str, float | None]:
+def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
     """Evaluate complete PhononDB predictions and return aggregate metrics."""
     from matbench_discovery.phonons import read_kappa_json
 
@@ -209,7 +209,7 @@ def evaluate_kappa_predictions(df_predictions: pd.DataFrame) -> dict[str, float 
         raise ValueError("Cannot evaluate kappa predictions: duplicate material IDs")
     if set(df_predictions.index) != set(df_reference.index):
         raise ValueError("Cannot evaluate kappa predictions: reference IDs differ")
-    df_metrics = calc_kappa_metrics_from_dfs(
+    df_metrics = calc_kappa_metrics_per_material(
         df_predictions.loc[df_reference.index], df_reference
     )
     # a missing column raises; missing flags (failed before harmonics) count as False.
@@ -391,7 +391,7 @@ def _mode_kappa_values(kappas: pd.Series) -> np.ndarray | None:
     return None
 
 
-def calc_kappa_srme_dataframes(
+def calc_kappa_srme_per_material(
     df_pred: pd.DataFrame, df_true: pd.DataFrame
 ) -> tuple[list[float], list[bool]]:
     """Calculate Symmetric Relative Mean Error (SRME) for each material.

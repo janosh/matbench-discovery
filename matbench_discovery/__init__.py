@@ -128,6 +128,8 @@ def artifact_name(file_path: str) -> str:
 
 # no import-time makedirs: writers create the directories they write to
 MP_DIR = f"{DEFAULT_CACHE_DIR}/mp"
+# MPtrj per-frame summary, built by scripts/data/build_mp_trj_summary.py
+MP_TRJ_SUMMARY_PATH = f"{MP_DIR}/2022-09-16-mp-trj-summary.json.bz2"
 WBM_DIR = f"{DEFAULT_CACHE_DIR}/wbm"
 
 # threshold on hull distance for a material to be considered stable

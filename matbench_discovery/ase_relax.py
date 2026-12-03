@@ -52,6 +52,6 @@ def canonical_optimizer_name(name: str) -> str:
     return name
 
 
-def canonical_filter_name(name: str | None) -> str | None:
+def canonical_cell_filter_name(name: str | None) -> str | None:
     """Validate a cell-filter name, mapping 'none' to None (fixed cell)."""
     return None if resolve_cell_filter(name) is None else name

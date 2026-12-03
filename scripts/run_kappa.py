@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING
 from matbench_discovery import artifact_path, file_digest, today
 from matbench_discovery.calculators import (
     CALCULATORS,
-    load_calculator_with_runtime,
+    load_calculator,
     resolve_calculator_key,
     resolve_checkpoint,
     resolve_device,
@@ -47,7 +47,7 @@ from matbench_discovery.phonons.pipeline import (
 from matbench_discovery.runners import (
     add_common_runner_args,
     add_shard_args,
-    dependency_run_args,
+    isolated_run_args,
     resolve_sharded_prefix,
     run_isolated,
     validate_sharded_write_args,
@@ -137,7 +137,7 @@ def resolved_artifact_identifier(model: Model, checkpoint: str | None) -> str | 
 
 def print_cmd_args(args: argparse.Namespace, model_key: str) -> list[str]:
     """Forward meaningful options into a dependency-isolated uv command."""
-    return dependency_run_args(
+    return isolated_run_args(
         args,
         model_key,
         {
@@ -176,7 +176,7 @@ def write_yaml_results(
             force_file_path=artifacts.force_file_path,
         )
         return
-    metrics = phonon_metrics.evaluate_kappa_predictions(artifacts.predictions)
+    metrics = phonon_metrics.calc_kappa_metrics(artifacts.predictions)
     phonon_metrics.write_metrics_to_yaml(
         model,
         metrics,
@@ -336,11 +336,8 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         parser.error(str(exc))
 
     resolved_device = resolve_device(model_key, args.device)
-    calculator, runtime = load_calculator_with_runtime(
-        model_key,
-        device=resolved_device,
-        dtype=args.dtype,
-        checkpoint=args.checkpoint,
+    calculator, runtime = load_calculator(
+        model_key, device=resolved_device, dtype=args.dtype, checkpoint=args.checkpoint
     )
     checkpoint = resolved_artifact_identifier(model, args.checkpoint)
     records = run_kappa_shard(

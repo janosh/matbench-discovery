@@ -106,7 +106,7 @@ def main(
         # remote listing lets us skip re-uploading unchanged files. Figshare accepts
         # uploads next to a same-name file, so a name can have several copies
         copies_by_name = (
-            {} if article_id is None else figshare.get_existing_files(article_id)
+            {} if article_id is None else figshare.article_files_by_name(article_id)
         )
         print(f"Found {len(copies_by_name)} existing file names on Figshare")
 

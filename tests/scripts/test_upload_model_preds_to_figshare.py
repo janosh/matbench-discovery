@@ -99,7 +99,7 @@ def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleName
     monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "geo_opt", 2)
     for name, stub in {
         "get_article": lambda _id: {"version": 1},
-        "get_existing_files": lambda article_id, published=False: {
+        "article_files_by_name": lambda article_id, published=False: {
             **env.listings.get((article_id, published), {})  # fresh copy
         },
         "upload_file": upload_file,

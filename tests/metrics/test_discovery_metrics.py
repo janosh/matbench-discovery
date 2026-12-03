@@ -14,15 +14,16 @@ from sklearn.metrics import (
     r2_score,
 )
 
-from matbench_discovery.data import load_discovery_predictions
+from matbench_discovery.cli import cli_args, selected_discovery_models
 from matbench_discovery.enums import Key, Model, TestSubset
+from matbench_discovery.metrics import element_errors
 from matbench_discovery.metrics.discovery import (
     calc_discovery_metrics,
     classify_stable,
     pred_hull_dist,
     prepare_model_predictions,
     stable_metrics,
-    write_all_metrics_to_yaml,
+    write_metrics_to_yaml,
 )
 from tests.utils import import_repo_script, patch_model_metadata
 
@@ -77,7 +78,7 @@ def test_prepare_model_predictions_masks_rounds_and_aligns() -> None:
         with pytest.raises(ValueError, match=r"reference has 1 duplicate labels"):
             score(df_dup_ref, pd.Series([0.1, 0.1, 0.2], index=df_dup_ref.index))
     with pytest.raises(ValueError, match="must be nonnegative"):
-        prepare_model_predictions(df_reference, model_preds, max_error_threshold=np.nan)
+        prepare_model_predictions(df_reference, model_preds, max_e_form_error=np.nan)
     # NaN would turn True under astype(bool) and enter the unique-prototype subset
     with pytest.raises(ValueError, match="unique_prototype column has missing values"):
         calc_discovery_metrics(
@@ -325,9 +326,7 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
         encoding="utf-8",
     )
     mock_model = cast("Model", SimpleNamespace(yaml_path=str(test_yaml)))
-    written = write_all_metrics_to_yaml(
-        mock_model, metrics_by_subset, df_test, model_preds
-    )
+    written = write_metrics_to_yaml(mock_model, metrics_by_subset, df_test, model_preds)
     assert written[TestSubset.full_test_set][str(Key.missing_preds)] == 2
     assert written[TestSubset.uniq_protos][str(Key.missing_preds)] == 1
     yaml_text = test_yaml.read_text(encoding="utf-8")
@@ -377,13 +376,13 @@ def test_discovery_eval_skips_incomplete_cli_model(
     metadata = {"model_name": "Fake Net", "lifecycle": lifecycle, "metrics": metrics}
     patch_model_metadata(monkeypatch, model, metadata)
     monkeypatch.setattr(eval_discovery.cli_args, "models", [model])
-    monkeypatch.setattr(eval_discovery, "is_full_model_run", lambda: False)
+    monkeypatch.setattr(eval_discovery, "is_full_roster_run", lambda: False)
 
     def fail_load(**_kwargs: object) -> None:
         """Fail if the eval loads WBM predictions for an all-incomplete selection."""
-        raise AssertionError("load_df_wbm_with_preds must not be called")
+        raise AssertionError("load_wbm_preds must not be called")
 
-    monkeypatch.setattr(data, "load_df_wbm_with_preds", fail_load)
+    monkeypatch.setattr(data, "load_wbm_preds", fail_load)
 
     assert eval_discovery.main() == exit_code
     stdout = capsys.readouterr().out
@@ -409,14 +408,20 @@ def test_discovery_prediction_frames(
     def load_predictions(*, models: list[Model], subset: object = None) -> pd.DataFrame:
         """Exercise real roster selection without loading gigabytes to check shapes."""
         assert {model.key for model in models} == full_discovery_model_keys
-        assert subset is None
+        assert subset is cli_args.test_subset  # --test-subset reaches the loader
         return raw.copy()
 
     monkeypatch.setattr(
-        "matbench_discovery.metrics.element_errors.load_df_wbm_with_preds",
+        "matbench_discovery.metrics.element_errors.load_wbm_preds",
         load_predictions,
     )
-    df_preds, df_each_pred, df_each_err = load_discovery_predictions()
+    models = selected_discovery_models()
+    df_preds, df_each_pred = element_errors.load_hull_dist_preds(
+        models, cli_args.test_subset
+    )
+    _df_preds, df_each_err = element_errors.load_prediction_errors(
+        models, cli_args.test_subset
+    )
     assert set(df_each_pred) == set(df_each_err) == full_discovery_model_keys
     for frame in (df_preds, df_each_pred, df_each_err):
         pd.testing.assert_index_equal(frame.index, material_ids)
@@ -479,10 +484,8 @@ def test_discovery_eval_scores_unrounded_predictions(
     )
     scored: list[tuple[pd.DataFrame, pd.Series]] = []  # (df_wbm, model_preds)
     for module in (data, element_errors):  # the rounded loader the script used to call
-        monkeypatch.setattr(
-            module, "load_df_wbm_with_preds", lambda **_kwargs: raw.copy()
-        )
-    monkeypatch.setattr(eval_discovery, "complete_models", lambda: [model])
+        monkeypatch.setattr(module, "load_wbm_preds", lambda **_kwargs: raw.copy())
+    monkeypatch.setattr(eval_discovery, "selected_discovery_models", lambda: [model])
     monkeypatch.setattr(eval_discovery.cli_args, "models", [model])
     monkeypatch.setattr(
         eval_discovery,

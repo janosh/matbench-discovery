@@ -6,8 +6,9 @@ import pandas as pd
 from pymatgen.core import Composition
 
 from matbench_discovery import ROOT
-from matbench_discovery.data import align_to_index, load_df_wbm_with_preds
+from matbench_discovery.data import align_to_index, load_wbm_preds
 from matbench_discovery.enums import Key, Model, TestSubset
+from matbench_discovery.metrics.discovery import pred_hull_dist
 
 TEST_SET_STD_COL = "Test set standard deviation"
 TRAIN_COUNT_COL = "MP Occurrences"
@@ -22,30 +23,49 @@ def load_prediction_errors(
     Formation-energy and energy-above-hull errors are identical because every model
     uses the same fixed DFT convex hull.
     """
-    predictions = load_df_wbm_with_preds(models=models, subset=subset).round(3)
+    predictions = load_wbm_preds(models=models, subset=subset).round(3)
     model_keys = [model.key for model in models]
     errors = predictions[model_keys].sub(predictions[Key.e_form_dft], axis="index")
     return predictions, errors
 
 
-def derive_element_data(
-    predictions: pd.DataFrame,
+def load_hull_dist_preds(
+    models: Sequence[Model], subset: TestSubset | None = None
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Return element atomic fractions (NaN for absent elements, so independent of
-    unit-cell multiplicity) and benchmark occurrence/statistics columns.
+    """Rounded WBM predictions plus each model's predicted distance to the hull."""
+    predictions, _errors = load_prediction_errors(models, subset)
+    model_keys = [model.key for model in models]
+    each_pred = pred_hull_dist(
+        predictions[model_keys], predictions[Key.each_true], predictions[Key.e_form_dft]
+    )
+    return predictions, each_pred
+
+
+def atomic_fractions(formulas: pd.Series) -> pd.DataFrame:
+    """Atomic fraction of each element per formula, NaN where absent, so Fe4O6 and
+    Fe2O3 get identical rows.
     """
-    compositions = pd.DataFrame(
-        Composition(formula).fractional_composition.as_dict()
-        for formula in predictions[Key.formula]
-    ).set_index(predictions.index)
-    element_data = (
+    return pd.DataFrame(
+        Composition(formula).fractional_composition.as_dict() for formula in formulas
+    ).set_index(formulas.index)
+
+
+def element_benchmark_stats(
+    fractions: pd.DataFrame, each_true: pd.Series
+) -> pd.DataFrame:
+    """Per element: MP training-set occurrences and the standard deviation of DFT hull
+    distances over test structures containing it. Rows pair by label.
+    """
+    stats = (
         pd.read_json(MP_COUNTS_PATH, typ="series").rename(TRAIN_COUNT_COL).to_frame()
     )
-    element_data.index.name = "symbol"
-    element_data[TEST_SET_STD_COL] = (
-        compositions.where(pd.isna, 1) * predictions[Key.each_true].to_numpy()[:, None]
-    ).std()
-    return compositions, element_data
+    stats.index.name = "symbol"
+    each_true = align_to_index(each_true, fractions.index, label="each_true")
+    # 1 where the element is present, NaN (skipped by std) where absent
+    stats[TEST_SET_STD_COL] = (
+        fractions.where(pd.isna, 1).mul(each_true, axis="index").std()
+    )
+    return stats
 
 
 def mean_abs_error_by_element(weights: pd.DataFrame, errors: pd.Series) -> pd.Series:

@@ -67,7 +67,7 @@ def test_upload_preserves_unicode_yaml(
     )
     monkeypatch.setattr(uploader, "round_trip_yaml", YAML())
     monkeypatch.setattr(figshare, "get_article", lambda _id: {"version": 1})
-    monkeypatch.setattr(figshare, "get_existing_files", lambda _id, **_kw: {})
+    monkeypatch.setattr(figshare, "article_files_by_name", lambda _id, **_kw: {})
     monkeypatch.setattr(figshare, "list_article_files", lambda _id, **_kw: [])
     monkeypatch.setattr(figshare, "make_request", MagicMock(side_effect=AssertionError))
     if uploader is upload_data:
@@ -88,7 +88,7 @@ def test_dry_run_without_article_makes_no_api_calls(
 ) -> None:
     """A dry run for a task without an article never queries Figshare for files."""
     monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "phonons", None)
-    for api_fn in ("get_existing_files", "list_article_files", "create_article"):
+    for api_fn in ("article_files_by_name", "list_article_files", "create_article"):
         monkeypatch.setattr(figshare, api_fn, MagicMock(side_effect=AssertionError))
     monkeypatch.setattr(figshare, "make_request", MagicMock(side_effect=AssertionError))
     upload_models.update_one_modeling_task_article(
@@ -356,7 +356,7 @@ def test_list_article_files_errors(capsys: pytest.CaptureFixture) -> None:
     with patch("requests.request", return_value=mock_response):
         # should return empty list for 404 errors
         assert figshare.list_article_files(12345) == []
-        assert figshare.get_existing_files(12345) == {}
+        assert figshare.article_files_by_name(12345) == {}
 
     stdout, stderr = capsys.readouterr()
     assert not stdout
@@ -392,13 +392,13 @@ def test_list_article_files_errors(capsys: pytest.CaptureFixture) -> None:
         ),
     ],
 )
-def test_get_existing_files(
+def test_article_files_by_name(
     files: list[dict[str, Any]], expected: dict[str, list[dict[str, Any]]]
 ) -> None:
-    """Test get_existing_files with various file configurations."""
+    """article_files_by_name groups files by name without mutating the input."""
     original_files = [file.copy() for file in files]
     with patch("matbench_discovery.remote.figshare.make_request", return_value=files):
-        assert figshare.get_existing_files(12345) == expected
+        assert figshare.article_files_by_name(12345) == expected
     assert files == original_files
 
 

@@ -92,7 +92,7 @@ def main() -> int:
     registered, *scores = repro.score_files(
         task, model, [registered_path, *run_paths, *repeat_paths]
     )
-    block = repro.make_block(
+    block = repro.make_verdict_block(
         task,
         registered,
         scores[: len(runs)],

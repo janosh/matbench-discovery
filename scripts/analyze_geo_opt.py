@@ -37,11 +37,11 @@ from matbench_discovery import (
 from matbench_discovery.cli import cli_parser, parse_cli_args
 from matbench_discovery.data import (
     artifact_filename,
-    canonical_scientific_notation,
     file_lock,
     file_ref_name,
     file_ref_url,
     parse_artifact_filename,
+    symprec_key,
 )
 from matbench_discovery.enums import DataFiles, Key, Model, resolve_verified_file
 from matbench_discovery.metrics import geo_opt
@@ -127,7 +127,7 @@ def analyze_model_symprec(
             return None
         geo_opt_path = artifact_path(geo_opt_name)
 
-        symprec_str = f"symprec={canonical_scientific_notation(symprec)}"
+        symprec_str = symprec_key(symprec)
         geo_opt_basename = os.path.basename(geo_opt_path)
         if parse_artifact_filename(geo_opt_basename) != "geo_opt":
             raise ValueError(f"Expected geo-opt artifact, got {geo_opt_path!r}")
@@ -185,7 +185,7 @@ def analyze_model_symprec(
             model_structs = load_model_structs(model, debug_mode)
 
             pbar_desc = f"Process {pbar_pos}: Analyzing {model.label} for {symprec=}"
-            df_model_analysis = symmetry.get_sym_info_from_structs(
+            df_model_analysis = symmetry.analyze_symmetry(
                 model_structs,
                 pbar=dict(desc=pbar_desc, position=pbar_pos, leave=True),
                 symprec=symprec,
@@ -217,7 +217,7 @@ def analyze_model_symprec(
             )
         else:
             geo_opt.write_metrics_to_yaml(
-                df_metrics, model, symprec, geo_opt_csv_path, regenerated=not reuse_csv
+                model, df_metrics, symprec, geo_opt_csv_path, regenerated=not reuse_csv
             )
         return df_metrics
 
@@ -229,12 +229,12 @@ def write_dft_reference(
     moyo version (never overwriting one) to upload and register in data-files.yml.
     """
     out_path = (
-        f"{out_dir}/wbm/{today}-dft-geo-opt-symprec="
-        f"{canonical_scientific_notation(symprec)}-moyo={moyo_version}.csv.gz"
+        f"{out_dir}/wbm/{today}-dft-geo-opt-{symprec_key(symprec)}"
+        f"-moyo={moyo_version}.csv.gz"
     )
     if os.path.isfile(out_path):
         raise FileExistsError(f"Refusing to overwrite DFT reference {out_path}")
-    df_dft_analysis = symmetry.get_sym_info_from_structs(
+    df_dft_analysis = symmetry.analyze_symmetry(
         dft_structs,
         pbar=dict(desc=f"Getting DFT symmetries {symprec=}"),
         symprec=symprec,
@@ -291,11 +291,10 @@ def main(raw_args: list[str] | None = None) -> int:
     # version, so a mismatch fails here instead of silently mixing moyo versions.
     reference_files: dict[float, DataFiles] = {}
     for symprec in symprec_values:
-        symprec_str = f"symprec={canonical_scientific_notation(symprec)}"
         data_file = DFT_REFERENCE_FILES.get(symprec)
         if data_file is None:
             raise ValueError(
-                f"No registered DFT reference for {symprec_str}, available: "
+                f"No registered DFT reference for {symprec=}, available: "
                 f"{sorted(DFT_REFERENCE_FILES)}"
             )
         ref_suffix = f"-moyo={moyo_version}.csv.gz"

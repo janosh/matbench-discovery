@@ -15,12 +15,12 @@ uv pip install -e ./matbench-discovery
 `matbench-discovery` is the benchmark's reference implementation: it fetches the datasets, provides the shared task runners and computes every leaderboard metric. To reproduce a model's discovery metrics:
 
 ```python
-from matbench_discovery.data import load_df_wbm_with_preds
+from matbench_discovery.data import load_wbm_preds
 from matbench_discovery.enums import Model, TestSubset
 from matbench_discovery.metrics import discovery
 
 model = Model.mace_mp_0
-df_wbm = load_df_wbm_with_preds(models=[model])  # cached in ~/.cache/matbench-discovery
+df_wbm = load_wbm_preds(models=[model])  # cached in ~/.cache/matbench-discovery
 df_ref, preds = discovery.prepare_model_predictions(df_wbm, df_wbm[model.key])
 metrics = discovery.calc_discovery_metrics(
     df_ref, preds, uniq_proto_prevalence=discovery.wbm_uniq_proto_prevalence()

@@ -1,6 +1,10 @@
 """Calculate discovery metrics for selected models and write them to model YAMLs."""
 
-from matbench_discovery.cli import cli_args, complete_models, is_full_model_run
+from matbench_discovery.cli import (
+    cli_args,
+    is_full_roster_run,
+    selected_discovery_models,
+)
 from matbench_discovery.discovery import write_discovery_metrics
 from matbench_discovery.enums import Model
 from scripts.evals import evaluate_models
@@ -8,7 +12,7 @@ from scripts.evals import evaluate_models
 
 def main() -> int:
     """Evaluate complete discovery models and fail if any evaluation fails."""
-    models = complete_models()
+    models = selected_discovery_models()
     inactive = []  # predictions but not active: a named model must not pass unscored
     for model in cli_args.models:
         if model not in models:
@@ -18,17 +22,17 @@ def main() -> int:
                 f"\nSkipping {model.label}: {reason or 'incomplete discovery metrics'}"
             )
             inactive += [model] if has_preds else []
-    if inactive and not is_full_model_run():
+    if inactive and not is_full_roster_run():
         return 1
     if not models:  # nothing selected has predictions, which is not an error
         return 0
 
     # deferred: loading every model's WBM predictions costs several GB
-    from matbench_discovery.data import load_df_wbm_with_preds
+    from matbench_discovery.data import load_wbm_preds
 
     # unrounded, like scripts/run_discovery.py: write_discovery_metrics masks outliers
     # before rounding, so both writers must hand it the same raw values
-    df_preds = load_df_wbm_with_preds(models=models)
+    df_preds = load_wbm_preds(models=models)
 
     def evaluate_one(model: Model) -> None:
         print(f"\nProcessing {model.label}...")

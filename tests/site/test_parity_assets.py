@@ -614,9 +614,7 @@ def test_targeted_energy_requires_matching_structure_bundles(
 ) -> None:
     """A targeted energy refresh cannot recreate shared structure assets."""
     df_preds = pd.DataFrame({energy_assets.Key.mat_id: ["material-1"]})
-    monkeypatch.setattr(
-        energy_assets, "load_df_wbm_with_preds", lambda **_kwargs: df_preds
-    )
+    monkeypatch.setattr(energy_assets, "load_wbm_preds", lambda **_kwargs: df_preds)
     monkeypatch.setattr(energy_assets, "read_manifest", lambda _path: {})
 
     with pytest.raises(ValueError, match="structures changed; run a full refresh"):

@@ -12,9 +12,9 @@ import pandas as pd
 import pymatviz as pmv
 from pymatgen.core import Composition
 
-from matbench_discovery import MP_DIR, PDF_FIGS
+from matbench_discovery import MP_DIR, MP_TRJ_SUMMARY_PATH, PDF_FIGS
 from matbench_discovery.data import df_wbm
-from matbench_discovery.data_page_payloads import build_route_element_counts
+from matbench_discovery.data_page_payloads import build_dataset_element_counts
 from matbench_discovery.enums import DataFiles, Key
 
 for directory in (MP_DIR, PDF_FIGS):
@@ -36,13 +36,12 @@ assert sum(df_mp[Key.formula].isna() | df_mp[Key.formula].eq("")) == 0
 
 
 # %% --- load preprocessed MPtrj summary data if available ---
-mp_trj_summary_path = f"{MP_DIR}/2022-09-16-mp-trj-summary.json.bz2"
-if os.path.isfile(mp_trj_summary_path):
-    df_mp_trj = pd.read_json(mp_trj_summary_path)
+if os.path.isfile(MP_TRJ_SUMMARY_PATH):
+    df_mp_trj = pd.read_json(MP_TRJ_SUMMARY_PATH)
     df_mp_trj.index.name = "frame_id"
 else:
     raise FileNotFoundError(
-        f"{mp_trj_summary_path} not found, build it with "
+        f"{MP_TRJ_SUMMARY_PATH} not found, build it with "
         "uv run --with-editable . scripts/data/build_mp_trj_summary.py"
     )
 
@@ -158,8 +157,8 @@ fig_ptable_sites.to_img(f"{PDF_FIGS}/mp-trj-n-sites-ptable-hists.pdf")
 
 # %%
 # Preserve the route payload convention: three literal "NaN" MP formulas are
-# parsed as missing rather than sodium nitride inside build_route_element_counts.
-route_elem_counts = build_route_element_counts(df_mp, df_wbm, df_mp_trj)
+# parsed as missing rather than sodium nitride inside build_dataset_element_counts.
+route_elem_counts = build_dataset_element_counts(df_mp, df_wbm, df_mp_trj)
 mp_occu_counts = route_elem_counts["mp-element-counts-by-occurrence"]
 trj_occu_counts = route_elem_counts["mp-trj-element-counts-by-occurrence"]
 

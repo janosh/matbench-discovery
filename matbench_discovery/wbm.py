@@ -66,7 +66,9 @@ def mp2020_corrected(
     return pd.DataFrame(rows, index=pd.Index(entry_ids, name=Key.mat_id))
 
 
-def unique_wbm_prototypes(summary: pd.DataFrame, mp_prototypes: pd.Series) -> pd.Series:
+def is_unique_wbm_prototype(
+    summary: pd.DataFrame, mp_prototypes: pd.Series
+) -> pd.Series:
     """Select the lowest original WBM hull distance per novel relaxed prototype.
 
     Raises:

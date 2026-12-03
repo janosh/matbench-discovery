@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from matbench_discovery import ROOT, payload_numerics, site_payloads
-from matbench_discovery.cli import cli_args, is_full_model_run
+from matbench_discovery.cli import cli_args, is_full_roster_run
 from matbench_discovery.enums import DataFiles, Key, Model
 
 KAPPA_DECIMALS: Final = 4
@@ -94,7 +94,7 @@ def model_payload(
     """
     from matbench_discovery.metrics import phonons as phonon_metrics
 
-    df_metrics = phonon_metrics.calc_kappa_metrics_from_dfs(df_ml.copy(), df_dft)
+    df_metrics = phonon_metrics.calc_kappa_metrics_per_material(df_ml.copy(), df_dft)
 
     # per-material columns, all aligned to material_ids (None = missing/unusable).
     # dict order defines the payload key order
@@ -178,7 +178,7 @@ def model_payload(
 def main() -> int:
     """Build the kappa-103-analysis payload across all requested models."""
     # validate --models/--full-roster before loading predictions, not at the write
-    full_roster = is_full_model_run()
+    full_roster = is_full_roster_run()
     import ase.io
 
     from matbench_discovery.phonons import read_kappa_json

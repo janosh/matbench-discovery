@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 from matbench_discovery import artifact_name, artifact_path, today
 from matbench_discovery.calculators import (
     CALCULATORS,
-    load_calculator_with_runtime,
+    load_calculator,
     resolve_cli_calculator,
 )
 from matbench_discovery.cost import with_cost_block
@@ -61,7 +61,7 @@ from matbench_discovery.enums import Model
 from matbench_discovery.runners import (
     add_common_runner_args,
     add_shard_args,
-    dependency_run_args,
+    isolated_run_args,
     resolve_sharded_prefix,
     run_isolated,
     validate_sharded_write_args,
@@ -122,7 +122,7 @@ def _resolve_output_paths(
 
 def _print_cmd_args(args: argparse.Namespace, model_key: str) -> list[str]:
     """Forward meaningful CLI options into a dependency-isolated uv command."""
-    return dependency_run_args(
+    return isolated_run_args(
         args,
         model_key,
         {
@@ -310,7 +310,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         material_id: atoms_by_id[material_id] for material_id in assigned_material_ids
     }
     shard_path = f"{shard_dir}/shard-{shard_index:03d}-of-{n_shards:03d}.jsonl"
-    calculator, runtime = load_calculator_with_runtime(
+    calculator, runtime = load_calculator(
         model_key, device=args.device, dtype=args.dtype
     )
     shard = run_discovery_shard(

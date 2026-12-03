@@ -20,7 +20,7 @@ from tqdm import tqdm
 
 from matbench_discovery import atomic_output_path, json_ready
 from matbench_discovery.ase_relax import (
-    canonical_filter_name,
+    canonical_cell_filter_name,
     canonical_optimizer_name,
     resolve_cell_filter,
     resolve_optimizer,
@@ -96,7 +96,9 @@ class RelaxationSettings:
         object.__setattr__(
             self, "ase_optimizer", canonical_optimizer_name(self.ase_optimizer)
         )
-        object.__setattr__(self, "cell_filter", canonical_filter_name(self.cell_filter))
+        object.__setattr__(
+            self, "cell_filter", canonical_cell_filter_name(self.cell_filter)
+        )
 
     @classmethod
     def from_model(
@@ -221,7 +223,7 @@ class ShardHeader:
 @dataclass
 class ShardSegment:
     """One execution (OS process) of a resumable shard: its segment_start runtime
-    (calculators.load_calculator_with_runtime) and the records it wrote.
+    (calculators.load_calculator) and the records it wrote.
     """
 
     runtime: dict[str, Any]
@@ -483,7 +485,7 @@ def run_discovery_shard(
     """Run or resume one shard, appending a durable record after each structure.
 
     Each execution appends a ``segment_start`` event holding ``runtime``
-    (calculators.load_calculator_with_runtime), then records with their run time
+    (calculators.load_calculator), then records with their run time
     and memory peaks. A resume under other run labels than an earlier segment's
     raises (runs.check_resume_labels).
 
@@ -671,7 +673,7 @@ def write_discovery_metrics(
         model_preds,
         uniq_proto_prevalence=discovery_metrics.wbm_uniq_proto_prevalence(),
     )
-    return discovery_metrics.write_all_metrics_to_yaml(
+    return discovery_metrics.write_metrics_to_yaml(
         model, metrics_by_subset, metric_reference, model_preds
     )
 
@@ -786,14 +788,9 @@ def write_discovery_artifacts(
     for output_path in (pred_file_path, geo_opt_file_path, run_info_path):
         if output_parent := os.path.dirname(output_path):
             os.makedirs(output_parent, exist_ok=True)
-    # to_csv infers gzip from the .gz suffix; index.name is already DISCOVERY_ID_COL
+    # pandas infers gzip from the .gz suffix; index.name is already DISCOVERY_ID_COL
     df_predictions[[DISCOVERY_PRED_COL]].to_csv(pred_file_path)
-    pd.DataFrame(geo_opt_rows).to_json(
-        geo_opt_file_path,
-        orient="records",
-        lines=True,
-        compression="gzip" if geo_opt_file_path.endswith(".gz") else None,
-    )
+    pd.DataFrame(geo_opt_rows).to_json(geo_opt_file_path, orient="records", lines=True)
 
     # merged cost + audit provenance, so the YAML cost block is artifact-backed
     with open(run_info_path, mode="w", encoding="utf-8") as file:

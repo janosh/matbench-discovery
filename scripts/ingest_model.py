@@ -42,7 +42,6 @@ Regenerate and commit payloads in any PR that changes their format or the roster
 import argparse
 import datetime as dt
 import gzip
-import hashlib
 import json
 import os
 import platform
@@ -54,7 +53,7 @@ from collections import Counter
 from collections.abc import Sequence
 from functools import partialmethod
 
-from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, artifact_path
+from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, artifact_path, file_digest
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.cost import cost_provenance_problems
 from matbench_discovery.data import (
@@ -130,7 +129,7 @@ EVAL_STEPS = (
     ("Discovery metrics", False, True, "scripts/evals/discovery.py"),
     ("Kappa metrics", True, True, "scripts/evals/kappa.py"),
     ("Geo-opt analysis", True, True, "scripts/analyze_geo_opt.py"),
-    ("Diatomic metrics", True, False, "scripts/evals/diatomic_metrics.py"),
+    ("Diatomic metrics", True, False, "scripts/evals/diatomics.py"),
 )
 FIG_STEPS = (
     (
@@ -475,10 +474,7 @@ def publish_parity_assets(checks: Checklist) -> None:
             expected_digest = f"sha256:{entry['sha256']}"
             actual_digest = published.get(name)
             if name not in published and os.path.isfile(f"{ROOT}/{asset_path}"):
-                with open(f"{ROOT}/{asset_path}", "rb") as file:
-                    actual_digest = (
-                        f"sha256:{hashlib.file_digest(file, 'sha256').hexdigest()}"
-                    )
+                actual_digest = f"sha256:{file_digest(f'{ROOT}/{asset_path}')}"
             if actual_digest != expected_digest:
                 conflicts.append(name)
             elif name not in published:

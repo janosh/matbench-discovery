@@ -11,7 +11,7 @@ import pandas as pd
 from pymatgen.core.tensors import Tensor
 from tqdm import tqdm
 
-from matbench_discovery import MP_DIR
+from matbench_discovery import MP_TRJ_SUMMARY_PATH
 from matbench_discovery.data import ase_atoms_from_zip
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.formation_energy import (
@@ -19,10 +19,7 @@ from matbench_discovery.formation_energy import (
     mp_elemental_ref_energies,
 )
 
-mp_trj_summary_path = f"{MP_DIR}/2022-09-16-mp-trj-summary.json.bz2"
-
-
-# %% extract extXYZ files from zipped directory without unpacking the whole archive
+# extract extXYZ files from zipped directory without unpacking the whole archive
 # takes ~8 mins on M2 Max
 # takes ~5 mins on M3 Max
 atoms_list = ase_atoms_from_zip(DataFiles.mp_trj_extxyz.path)
@@ -83,4 +80,4 @@ df_mp_trj[Key.stress_trace] = [
 
 
 # %%
-df_mp_trj.to_json(mp_trj_summary_path)
+df_mp_trj.to_json(MP_TRJ_SUMMARY_PATH)

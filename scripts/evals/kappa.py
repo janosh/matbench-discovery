@@ -17,7 +17,7 @@ def evaluate_one(model: Model) -> str | None:
 
     print(f"\nProcessing {model.label}...")
     df_ml = read_kappa_json(kappa_103_path)
-    metrics = phonons.evaluate_kappa_predictions(df_ml)
+    metrics = phonons.calc_kappa_metrics(df_ml)
 
     for key in ("srme", "sre", "srd"):
         print(f"\tκ_{key.upper()}={metrics[key]:.4f}")

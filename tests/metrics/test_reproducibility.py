@@ -44,7 +44,7 @@ VALIDATOR = Draft7Validator(DEFS["Reproducibility"] | {"definitions": DEFS})
         ("md", MD, [MD, {"rdf": 11.0}], "inconclusive", {"rdf": 0.1}),
     ],
 )  # fmt: skip
-def test_make_block_verdicts(
+def test_make_verdict_block_verdicts(
     task: repro.ReproTask,
     registered: dict[str, float],
     runs: list[dict[str, float]],
@@ -54,7 +54,9 @@ def test_make_block_verdicts(
     """Verdicts follow the per-task rules and blocks validate against the schema."""
     cause = "unknown" if status == "drifted" else None
     note = None if status == "reproduced" else "why"
-    block = repro.make_block(task, registered, runs, runs=RUNS, cause=cause, note=note)
+    block = repro.make_verdict_block(
+        task, registered, runs, runs=RUNS, cause=cause, note=note
+    )
     assert block["status"] == status
     assert block["rel_changes"] == pytest.approx(rel_changes, rel=1e-12)
     assert list(block)[:2] == ["checked", "status"]
@@ -70,26 +72,28 @@ def test_make_block_verdicts(
         ({}, "inconclusive", None, None),
     ],
 )
-def test_make_block_cause_note_rules(
+def test_make_verdict_block_cause_note_rules(
     run: dict[str, float], status: str, cause: str | None, note: str | None
 ) -> None:
     """Python and schema agree: a cause iff drifted, a note unless reproduced."""
     with pytest.raises(ValueError, match=f"{status} verdict needs"):
-        repro.make_block("diatomics", DIAT, [run], runs=RUNS, cause=cause, note=note)
-    block = repro.make_block("diatomics", DIAT, [DIAT], runs=RUNS)
+        repro.make_verdict_block(
+            "diatomics", DIAT, [run], runs=RUNS, cause=cause, note=note
+        )
+    block = repro.make_verdict_block("diatomics", DIAT, [DIAT], runs=RUNS)
     overrides = {"status": status, "cause": cause, "note": note}
     block |= {key: val for key, val in overrides.items() if val}
     assert list(VALIDATOR.iter_errors(block))
 
 
-def test_make_block_repeat_rel_change() -> None:
+def test_make_verdict_block_repeat_rel_change() -> None:
     """Repeats measure the max change over ordered pairs of verdict metrics only."""
     repeats = [MD | {"rdf": 20.0, "force_rmse": 40.004}, MD]
-    block = repro.make_block("md", MD, [MD], runs=RUNS, repeat_scores=repeats)
+    block = repro.make_verdict_block("md", MD, [MD], runs=RUNS, repeat_scores=repeats)
     assert block["repeat_rel_change"] == pytest.approx(1e-4, rel=1e-6)
     # 1.5 vs 1.0 -> 0.5 beats 1.0 vs 1.5 -> 1/3
     repeats = [DIAT | {"a": 1.2}, DIAT | {"a": 1.5}, DIAT]
-    block = repro.make_block(
+    block = repro.make_verdict_block(
         "diatomics", DIAT, [DIAT], runs=RUNS, repeat_scores=repeats
     )
     assert block["repeat_rel_change"] == 0.5

@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from matbench_discovery.remote.download import download_file, maybe_auto_download_file
+from matbench_discovery.remote.download import download_file, ensure_downloaded
 from tests.utils import make_mock_response
 
 
@@ -282,7 +282,7 @@ def test_overlapping_downloads_use_independent_temporary_files(tmp_path: Path) -
     ],
     ids=["unchecked", "checksum_match", "checksum_mismatch", "missing"],
 )
-def test_maybe_auto_download_file_validates_existing_file(
+def test_ensure_downloaded_validates_existing_file(
     tmp_path: Path,
     md5: str | None,
     expected_content: bytes | None,
@@ -297,7 +297,7 @@ def test_maybe_auto_download_file_validates_existing_file(
         Path(abs_path).write_bytes(b"cached")
 
     with patch("requests.get", return_value=make_mock_response(b"fresh")) as mock_get:
-        downloaded = maybe_auto_download_file(url, abs_path, label="test", md5=md5)
+        downloaded = ensure_downloaded(abs_path, url, label="test", md5=md5)
     assert Path(abs_path).read_bytes() == (expected_content or b"fresh")
     assert mock_get.called is should_download
     assert downloaded is should_download

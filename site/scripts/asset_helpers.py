@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, TypeGuard
 import numpy as np
 import pandas as pd
 
-from matbench_discovery import atomic_output_path
+from matbench_discovery import atomic_output_path, file_digest
 from matbench_discovery.enums import Model
 from matbench_discovery.site_payloads import write_json_gz as write_shared_json_gz
 
@@ -194,8 +194,7 @@ def write_json_gz(path: Path, data: Mapping[str, object]) -> dict[str, str]:
     )
     asset_path = path.with_name(asset_name)
     n_bytes = write_shared_json_gz(str(asset_path), payload)
-    with open(asset_path, "rb") as file:
-        sha256 = hashlib.file_digest(file, "sha256").hexdigest()
+    sha256 = file_digest(str(asset_path))
     print(f"Wrote {asset_path} ({n_bytes / 1024:.1f} KiB)")
     return {"asset": asset_name, "sha256": sha256}
 

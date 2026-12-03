@@ -33,7 +33,7 @@ from matbench_discovery.data import (
     file_ref_url,
     glob_to_df,
     iter_file_refs,
-    load_df_wbm_with_preds,
+    load_wbm_preds,
     make_file_ref,
     merge_file_ref,
     parse_artifact_filename,
@@ -45,8 +45,8 @@ from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
 from matbench_discovery.metrics import element_errors
 from matbench_discovery.wbm import (
     WBM_ELEMENTAL_REF_ENERGIES,
+    is_unique_wbm_prototype,
     mp2020_corrected,
-    unique_wbm_prototypes,
 )
 
 atoms1 = Atoms("H2O", positions=[[0, 0, 0], [0, 0, 1], [0, 1, 0]], cell=[5, 5, 5])
@@ -104,19 +104,19 @@ def test_wbm_reference_and_unique_prototypes() -> None:
         },
         index=rows,
     )
-    mask = unique_wbm_prototypes(summary, pd.Series(["C"]))
+    mask = is_unique_wbm_prototype(summary, pd.Series(["C"]))
     assert mask.to_dict() == dict(zip(rows, [False, True, False, False], strict=True))
     # duplicate IDs silently paired energy-sorted flags by position: [True, False, ...]
     summary = summary.iloc[:3].set_axis(["same ID", "same ID", "known"])
     with pytest.raises(ValueError, match=r"duplicate IDs: \['same ID'\]"):
-        unique_wbm_prototypes(summary, pd.Series(["C"]))
+        is_unique_wbm_prototype(summary, pd.Series(["C"]))
     # NaN labels compare equal in duplicated(): only one of them was kept as unique
     summary = summary.set_axis(["no label 1", "no label 2", "known"])
     summary.loc[summary.index[:2], Key.protostructure_spglib] = np.nan
     with pytest.raises(
         ValueError, match=r"2 summary rows have no .* label: \['no label 1', 'no la"
     ):
-        unique_wbm_prototypes(summary, pd.Series(["C"]))
+        is_unique_wbm_prototype(summary, pd.Series(["C"]))
 
 
 def test_df_wbm_mp2020_corrections_match_current_scheme() -> None:
@@ -259,7 +259,7 @@ def test_ase_atoms_from_zip_with_limit(
 
 
 @pytest.mark.parametrize(
-    ("models", "max_error_threshold"),
+    ("models", "max_e_form_error"),
     [
         ([], None),
         (["wrenformer"], None),
@@ -267,41 +267,37 @@ def test_ase_atoms_from_zip_with_limit(
         (["wrenformer"], 0.1),
     ],
 )
-def test_load_df_wbm_with_preds(
-    models: list[str], max_error_threshold: float | None, mock_wbm_preds: Mock
+def test_load_wbm_preds(
+    models: list[str], max_e_form_error: float | None, mock_wbm_preds: Mock
 ) -> None:
     """Model selection and outlier thresholds preserve the canonical WBM rows."""
-    df_wbm_with_preds = load_df_wbm_with_preds(
-        models=models, max_error_threshold=max_error_threshold, pbar=False
+    df_wbm_preds = load_wbm_preds(
+        models=models, max_e_form_error=max_e_form_error, pbar=False
     )
     assert mock_wbm_preds.call_count == len(models)
-    assert len(df_wbm_with_preds) == len(df_wbm)
+    assert len(df_wbm_preds) == len(df_wbm)
 
-    assert list(df_wbm_with_preds) == list(df_wbm) + [
-        Model[model].key for model in models
-    ]
-    assert df_wbm_with_preds.index.name == Key.mat_id
+    assert list(df_wbm_preds) == list(df_wbm) + [Model[model].key for model in models]
+    assert df_wbm_preds.index.name == Key.mat_id
 
     for model_name in models:
         model = Model[model_name]
-        if max_error_threshold is not None:
-            error = abs(
-                df_wbm_with_preds[model.key] - df_wbm_with_preds[Key.e_form_dft]
-            )
-            n_kept = df_wbm_with_preds[model.key].notna().sum()
-            assert np.all(error[~error.isna()] <= max_error_threshold)
-            assert 0 < n_kept < 499 if max_error_threshold < 1 else n_kept == 499
+        if max_e_form_error is not None:
+            error = abs(df_wbm_preds[model.key] - df_wbm_preds[Key.e_form_dft])
+            n_kept = df_wbm_preds[model.key].notna().sum()
+            assert np.all(error[~error.isna()] <= max_e_form_error)
+            assert 0 < n_kept < 499 if max_e_form_error < 1 else n_kept == 499
         else:
-            assert df_wbm_with_preds[model.key].notna().sum() == 499
+            assert df_wbm_preds[model.key].notna().sum() == 499
 
 
-def test_load_df_wbm_with_preds_mock_data_models(mock_wbm_preds: Mock) -> None:
+def test_load_wbm_preds_mock_data_models(mock_wbm_preds: Mock) -> None:
     """Default loading selects active models; inactive ones load by any ref."""
     inactive_model = Model["alphanet_v1_mptrj"]
     inactive_model_refs = (inactive_model, inactive_model.name, inactive_model.label)
-    df_default = load_df_wbm_with_preds(pbar=False)
+    df_default = load_wbm_preds(pbar=False)
     inactive_cols = [
-        list(load_df_wbm_with_preds(models=[model_ref], pbar=False))
+        list(load_wbm_preds(models=[model_ref], pbar=False))
         for model_ref in inactive_model_refs
     ]
 
@@ -317,12 +313,12 @@ def test_load_df_wbm_with_preds_mock_data_models(mock_wbm_preds: Mock) -> None:
 
 
 @pytest.mark.network
-def test_load_df_wbm_max_error_threshold() -> None:
+def test_load_wbm_preds_max_e_form_error() -> None:
     """Tighter outlier thresholds monotonically increase missing predictions."""
     model = Model["mace_mp_0"]
-    df_no_threshold = load_df_wbm_with_preds(models=[model], max_error_threshold=None)
-    df_high_threshold = load_df_wbm_with_preds(models=[model], max_error_threshold=10)
-    df_low_threshold = load_df_wbm_with_preds(models=[model], max_error_threshold=0.1)
+    df_no_threshold = load_wbm_preds(models=[model], max_e_form_error=None)
+    df_high_threshold = load_wbm_preds(models=[model], max_e_form_error=10)
+    df_low_threshold = load_wbm_preds(models=[model], max_e_form_error=0.1)
 
     missing_counts = [
         frame[model.key].isna().sum()
@@ -332,14 +328,14 @@ def test_load_df_wbm_max_error_threshold() -> None:
     assert missing_counts == sorted(missing_counts)
 
 
-def test_load_df_wbm_with_preds_errors() -> None:
-    """Test error handling in load_df_wbm_with_preds function."""
+def test_load_wbm_preds_errors() -> None:
+    """Test error handling in load_wbm_preds function."""
     with pytest.raises(ValueError, match="not found in Model"):
-        load_df_wbm_with_preds(models=["InvalidModel"])
+        load_wbm_preds(models=["InvalidModel"])
 
     for threshold in (-1, float("nan")):  # NaN would mask nothing
-        with pytest.raises(ValueError, match=f"max_error_threshold={threshold} must"):
-            load_df_wbm_with_preds(max_error_threshold=threshold)
+        with pytest.raises(ValueError, match=f"max_e_form_error={threshold} must"):
+            load_wbm_preds(max_e_form_error=threshold)
 
 
 @pytest.mark.parametrize(
@@ -386,7 +382,7 @@ def test_align_to_index(
         ),
     ],
 )
-def test_load_df_wbm_with_preds_validates_pred_file(
+def test_load_wbm_preds_validates_pred_file(
     pred_cols: dict[str, Any], error: str | None
 ) -> None:
     """Prediction files need ID and energy columns and unique, known WBM IDs."""
@@ -398,13 +394,11 @@ def test_load_df_wbm_with_preds_validates_pred_file(
         patch.object(data_module.pd, "read_csv", return_value=pd.DataFrame(pred_cols)),
     ):
         if error is None:
-            preds_col = load_df_wbm_with_preds(models=["alignn"], pbar=False).iloc[
-                :, -1
-            ]
+            preds_col = load_wbm_preds(models=["alignn"], pbar=False).iloc[:, -1]
             assert preds_col.dropna().index.tolist() == WBM_IDS
         else:
             with pytest.raises(ValueError, match=error):
-                load_df_wbm_with_preds(models=["alignn"], pbar=False)
+                load_wbm_preds(models=["alignn"], pbar=False)
 
 
 @pytest.mark.parametrize(
@@ -419,14 +413,14 @@ def test_load_df_wbm_with_preds_validates_pred_file(
         None,
     ],
 )
-def test_load_df_wbm_with_preds_subset(
+def test_load_wbm_preds_subset(
     subset: str | TestSubset | list[str] | pd.Index | None, mock_wbm_preds: Mock
 ) -> None:
     """Subset selectors return exactly the requested WBM material IDs."""
     # Default model selection is covered above; one prediction column exercises
     # subsetting without loading every model for each selector.
     model = Model["mace_mpa_0"]
-    df_subset = load_df_wbm_with_preds(models=[model], subset=subset, pbar=False)
+    df_subset = load_wbm_preds(models=[model], subset=subset, pbar=False)
     assert mock_wbm_preds.call_count == 1
     if subset is None or (isinstance(subset, str) and subset == "full_test_set"):
         expected_index = df_wbm.index
@@ -454,7 +448,7 @@ def test_prediction_errors_and_element_enrichment(
         },
         index=pd.Index(["wbm-1", "wbm-2"], name=Key.mat_id),
     )
-    monkeypatch.setattr(element_errors, "load_df_wbm_with_preds", lambda **_kwargs: raw)
+    monkeypatch.setattr(element_errors, "load_wbm_preds", lambda **_kwargs: raw)
 
     predictions, errors = element_errors.load_prediction_errors(models)
     expected_predictions = raw.round(3)
@@ -469,7 +463,10 @@ def test_prediction_errors_and_element_enrichment(
         "read_json",
         lambda *_args, **_kwargs: pd.Series({"Fe": 10, "O": 20}),
     )
-    compositions, element_data = element_errors.derive_element_data(predictions)
+    compositions = element_errors.atomic_fractions(predictions[Key.formula])
+    element_data = element_errors.element_benchmark_stats(
+        compositions, predictions[Key.each_true]
+    )
     assert compositions.to_dict("index") == {
         "wbm-1": {"Fe": 0.4, "O": 0.6},
         "wbm-2": {"Fe": 0.5, "O": 0.5},
@@ -492,9 +489,17 @@ def test_prediction_errors_and_element_enrichment(
 
     # element-projected errors use atomic fractions, so Fe4O6 counts like Fe2O3;
     # absent elements and missing predictions don't enter the mean
-    formulas = pd.DataFrame({Key.formula: ["Fe2O3", "Fe4O6", "Li2O", "FeO"]})
-    formulas[Key.each_true] = 0.0
-    fractions, _ = element_errors.derive_element_data(formulas)
+    fractions = element_errors.atomic_fractions(
+        pd.Series(["Fe2O3", "Fe4O6", "Li2O", "FeO"])
+    )
+    # the std covers only structures containing the element (Fe: not Li2O) and pairs
+    # hull distances with structures by label, so reversed rows give the same stats
+    each_true = pd.Series([0.1, 0.2, 0.7, 1.5])
+    for hull_dists in (each_true, each_true.iloc[::-1]):
+        stats = element_errors.element_benchmark_stats(fractions, hull_dists)
+        assert stats[element_errors.TEST_SET_STD_COL]["Fe"] == pytest.approx(
+            pd.Series([0.1, 0.2, 1.5]).std(), rel=1e-12
+        )
     pd.testing.assert_series_equal(
         fractions.loc[0], fractions.loc[1], check_names=False
     )

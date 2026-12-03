@@ -30,32 +30,16 @@ df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False)
 df_mp = df_mp.set_index(Key.mat_id)
 
 
-# %%
-wbm_occu_counts = pmv.count_elements(
-    df_wbm[Key.formula], count_mode=ElemCountMode.occurrence
-)
-wbm_occu_counts = wbm_occu_counts.dropna().astype(int)
-wbm_comp_counts = pmv.count_elements(
-    df_wbm[Key.formula], count_mode=ElemCountMode.composition
-)
-wbm_comp_counts = wbm_comp_counts.dropna().astype(int)
-
-mp_occu_counts = pmv.count_elements(
-    df_mp[Key.formula], count_mode=ElemCountMode.occurrence
-)
-mp_occu_counts = mp_occu_counts.dropna().astype(int)
-
-mp_comp_counts = pmv.count_elements(
-    df_mp[Key.formula], count_mode=ElemCountMode.composition
-)
-mp_comp_counts = mp_comp_counts.dropna().astype(int)
-
-all_counts = (
-    ("wbm", "occurrence", wbm_occu_counts),
-    ("wbm", "composition", wbm_comp_counts),
-    ("mp", "occurrence", mp_occu_counts),
-    ("mp", "composition", mp_comp_counts),
-)
+# %% (dataset, count mode) -> element counts
+all_counts = {
+    (dataset, count_mode): pmv.count_elements(df[Key.formula], count_mode=count_mode)
+    .dropna()
+    .astype(int)
+    for dataset, df in (("wbm", df_wbm), ("mp", df_mp))
+    for count_mode in (ElemCountMode.occurrence, ElemCountMode.composition)
+}
+wbm_occu_counts = all_counts["wbm", ElemCountMode.occurrence]
+mp_occu_counts = all_counts["mp", ElemCountMode.occurrence]
 
 
 # %% print prevalence of stable structures in full WBM and uniq-prototypes only
@@ -93,7 +77,7 @@ fig_ptable.to_img(f"{PDF_FIGS}/{img_name}.pdf")
 
 
 # %%
-for dataset, count_mode, elem_counts in all_counts:
+for (dataset, count_mode), elem_counts in all_counts.items():
     fig = pmv.ptable_heatmap(
         elem_counts.drop("Xe")[elem_counts > 1],
         color_bar=dict(title=f"{dataset.upper()} {count_mode} counts"),

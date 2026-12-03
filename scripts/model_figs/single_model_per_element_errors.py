@@ -6,17 +6,25 @@ import json
 import pandas as pd
 
 from matbench_discovery import SITE_DIR, payload_numerics, site_payloads
-from matbench_discovery.cli import cli_args, complete_models, is_full_model_run
+from matbench_discovery.cli import (
+    cli_args,
+    is_full_roster_run,
+    selected_discovery_models,
+)
+from matbench_discovery.enums import Key
 from matbench_discovery.metrics import element_errors
 
-is_full_model_run()  # check --models/--full-roster before loading, not at the write
+is_full_roster_run()  # check --models/--full-roster before loading, not at the write
 
-models_to_plot = complete_models()
+models_to_plot = selected_discovery_models()
 
 df_predictions, df_each_err = element_errors.load_prediction_errors(
     models_to_plot, subset=cli_args.test_subset
 )
-df_comp, df_elem_err = element_errors.derive_element_data(df_predictions)
+df_comp = element_errors.atomic_fractions(df_predictions[Key.formula])
+df_elem_err = element_errors.element_benchmark_stats(
+    df_comp, df_predictions[Key.each_true]
+)
 prediction_error_source = {"prediction_error_loader": element_errors.__file__}
 model_identities = {
     model.key: site_payloads.discovery_model_identity(model) for model in models_to_plot

@@ -16,11 +16,12 @@ os.dup2(2, 1)
 
 import tensorflow as tf  # noqa: E402
 from ase import Atoms  # noqa: E402
+from ase.units import GPa  # noqa: E402
 from m3gnet.models import M3GNet, M3GNetCalculator, Potential  # noqa: E402
 
 potential = Potential(M3GNet.load())
 # stress_weight converts m3gnet's GPa to ASE's eV/Å^3
-calc = M3GNetCalculator(potential=potential, stress_weight=1 / 160.21766208)
+calc = M3GNetCalculator(potential=potential, stress_weight=GPa)
 reply_channel.write(json.dumps({"ready": True}) + "\n")
 reply_channel.flush()
 for line in sys.stdin:

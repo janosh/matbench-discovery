@@ -23,8 +23,11 @@ from filelock import FileLock
 from tqdm import tqdm
 
 from matbench_discovery import ROOT, atomic_output_path, file_digest, json_ready
-from matbench_discovery.ase_relax import canonical_filter_name, canonical_optimizer_name
-from matbench_discovery.cost import LOAD_CHARGED, merge_audit_metadata
+from matbench_discovery.ase_relax import (
+    canonical_cell_filter_name,
+    canonical_optimizer_name,
+)
+from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
 from matbench_discovery.enums import DataFiles, Key, Model
 from matbench_discovery.phonons import check_imaginary_freqs, force_sets
 from matbench_discovery.phonons.adapters import StandardKappaAdapter, get_kappa_adapter
@@ -153,7 +156,7 @@ class KappaSettings:
         if not (isinstance(self.is_plusminus, bool) or self.is_plusminus == "auto"):
             raise TypeError("is_plusminus must be a boolean or 'auto'")
 
-        filter_name = canonical_filter_name(self.ase_filter)
+        filter_name = canonical_cell_filter_name(self.ase_filter)
         object.__setattr__(self, "temperatures", temperatures)
         object.__setattr__(
             self, "ase_optimizer", canonical_optimizer_name(self.ase_optimizer)
@@ -725,10 +728,10 @@ def run_kappa_shard(
 ) -> tuple[KappaRecord, ...]:
     """Run or resume one atom-balanced shard with atomic records per material.
 
-    Each record's run metadata holds ``runtime``
-    (calculators.load_calculator_with_runtime) with the manifest's dtype/device, its
-    run time and memory peaks (accumulated over retries) and the process's model
-    load if it is the process's first computed material (cost.LOAD_CHARGED).
+    Each record's run metadata holds ``runtime`` (calculators.load_calculator) with
+    the manifest's dtype/device, its run time and memory peaks (accumulated over
+    retries) and the process's model load if it is the process's first computed
+    material (cost.LOAD_ALREADY_CHARGED).
     """
     adapter = adapter or get_kappa_adapter(model_key)
     manifest = build_kappa_manifest(
@@ -809,7 +812,10 @@ def run_kappa_shard(
             previous = existing_record.run_metadata if existing_record else {}
             metadata = {  # a retry accumulates the earlier attempts' cost
                 **runtime,
-                **{key: runtime[key] + previous.get(key, 0) for key in LOAD_CHARGED},
+                **{
+                    key: runtime[key] + previous.get(key, 0)
+                    for key in LOAD_ALREADY_CHARGED
+                },
                 "run_time_sec": elapsed + previous.get("run_time_sec", 0),
                 "shard_index": shard_index,
                 "completed_at": datetime.now(UTC).isoformat(),
@@ -820,7 +826,7 @@ def run_kappa_shard(
                 metadata[key] = max(value, previous.get(key, value))
             if existing_record is not None:
                 metadata["retry_count"] = previous.get("retry_count", 0) + 1
-            runtime = {**runtime, **LOAD_CHARGED}
+            runtime = {**runtime, **LOAD_ALREADY_CHARGED}
             record = KappaRecord(
                 material_id=material_id,
                 result=computation.result,

@@ -221,7 +221,7 @@ def make_atoms_by_id() -> dict[str, Atoms]:
     return atoms_by_id
 
 
-# per-process runtime provenance (load_calculator_with_runtime shape) of the stub
+# per-process runtime provenance (load_calculator shape) of the stub
 KAPPA_TEST_RUNTIME = (
     {"cost_source": "runner", "backend": "none", "device": "cpu"}
     | {"hardware": "test hardware", "acceleration": [], "load_time_sec": 2.0}

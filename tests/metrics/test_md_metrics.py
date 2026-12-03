@@ -565,7 +565,7 @@ def test_calc_vdos_error_grid_sampling_invariant() -> None:
 # === pressure ===
 
 
-def test_get_trajectory_pressures(np_rng: np.random.Generator) -> None:
+def test_calc_pressures(np_rng: np.random.Generator) -> None:
     """Pressures average the full 3D stress trace (anisotropic: 3 GPa, not 1.5)."""
     stress_diagonals = [[-0.5] * 3, [1.0] * 3, [-2.0] * 3, [-1.0, -2.0, -6.0]]
     frames = make_jiggled_frames(len(stress_diagonals), np_rng)
@@ -573,7 +573,7 @@ def test_get_trajectory_pressures(np_rng: np.random.Generator) -> None:
         stress = np.array([*diagonal, 0, 0, 0]) * units.GPa
         atoms.calc = SinglePointCalculator(atoms, stress=stress)
     np.testing.assert_allclose(
-        md_metrics.get_trajectory_pressures(frames),
+        md_metrics.calc_pressures(frames),
         [0.5, -1.0, 2.0, 3.0],
         rtol=1e-10,
         atol=1e-12,

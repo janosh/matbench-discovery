@@ -83,6 +83,18 @@ def test_force_model_discovery_pipelines_pass_checklist(
     )
 
 
+@pytest.mark.parametrize(
+    "script",
+    [
+        *ingest.PAYLOAD_SCRIPTS,
+        *(step[-1] for step in (*ingest.EVAL_STEPS, *ingest.FIG_STEPS)),
+    ],
+)
+def test_ingest_step_scripts_exist(script: str) -> None:
+    """Every payload, eval and figure step points at an existing script."""
+    assert os.path.isfile(f"{ingest.ROOT}/{script.split(maxsplit=1)[0]}")
+
+
 def test_clear_dry_run_outputs(tmp_path: Path) -> None:
     """Dry-run shards and artifacts go (harmonic subdirs too), real outputs stay."""
     stale = [

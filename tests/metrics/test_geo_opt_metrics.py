@@ -214,14 +214,14 @@ def test_write_geo_opt_metrics_to_yaml(
     prior_yaml = yaml_path.read_bytes()
     with pytest.raises(ValueError, match="must be inside"):
         geo_opt.write_metrics_to_yaml(
-            df_metrics, model, 1e-2, analysis_file_path, regenerated=regenerated
+            model, df_metrics, 1e-2, analysis_file_path, regenerated=regenerated
         )
     assert yaml_path.read_bytes() == prior_yaml
 
     # the local cache path is recorded as its models/... artifact name
     geo_opt.write_metrics_to_yaml(
-        df_metrics,
         model,
+        df_metrics,
         1e-2,
         artifact_path(analysis_file_path),
         regenerated=regenerated,
@@ -253,6 +253,6 @@ def test_write_geo_opt_metrics_rejects_missing_values(
 
     with pytest.raises(ValueError, match=rf"\['{key}'\] are missing"):
         geo_opt.write_metrics_to_yaml(
-            df_metrics, Model["alignn"], 1e-2, artifact_path(_GEO), regenerated=True
+            Model["alignn"], df_metrics, 1e-2, artifact_path(_GEO), regenerated=True
         )
     assert yaml_path.read_text(encoding="utf-8") == "metrics: {}\n"

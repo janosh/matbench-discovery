@@ -21,7 +21,7 @@ def test_analyze_symmetry_multiple_structures(
         "tetragonal": tetragonal_struct,
         "monoclinic": monoclinic_struct,
     }
-    df_sym = symmetry.get_sym_info_from_structs(structures)
+    df_sym = symmetry.analyze_symmetry(structures)
 
     assert len(df_sym) == 3
     assert list(df_sym[Key.spg_num]) == [229, 47, 3]
@@ -32,14 +32,11 @@ def test_analyze_symmetry_multiple_structures(
         Key.international_spg_name,
         Key.wyckoff_symbols,
         Key.n_sym_ops,
-        Key.n_rot_syms,
-        Key.n_trans_syms,
         Key.hall_symbol,
         Key.symprec,
         Key.angle_tolerance,
     ]
-    for col in (Key.n_sym_ops, Key.n_rot_syms, Key.n_trans_syms):
-        assert list(df_sym[col]) == [96, 8, 2]
+    assert list(df_sym[Key.n_sym_ops]) == [96, 8, 2]
     assert list(df_sym[Key.international_spg_name]) == ["I m -3 m", "P m m m", "P 2"]
     # Hall symbols are the setting-specific symbols, not the international short names
     assert df_sym[Key.hall_symbol].iloc[0] == "-I 4 2 3"
@@ -52,8 +49,8 @@ def test_pred_vs_ref_struct_symmetry(tetragonal_struct: Structure) -> None:
     pred_struct = tetragonal_struct.copy()
     # displace one O off its Wyckoff site: lowers symmetry and gives a nonzero RMSD
     pred_struct.translate_sites([1], [0.05, 0.02, 0.01], frac_coords=False)
-    df_ml = symmetry.get_sym_info_from_structs({key: pred_struct})
-    df_dft = symmetry.get_sym_info_from_structs({key: tetragonal_struct})
+    df_ml = symmetry.analyze_symmetry({key: pred_struct})
+    df_dft = symmetry.analyze_symmetry({key: tetragonal_struct})
     df_ml_in = df_ml.assign(**{Key.structure: [pred_struct]})
     df_dft_in = df_dft.assign(**{Key.structure: [tetragonal_struct]})
 
@@ -79,7 +76,7 @@ def test_pred_vs_ref_struct_symmetry(tetragonal_struct: Structure) -> None:
     # IDs without a DFT reference keep their row with missing RMSD and max distance
     preds = {key: pred_struct, "pred-only": tetragonal_struct}
     df_partial = symmetry.pred_vs_ref_struct_symmetry(
-        symmetry.get_sym_info_from_structs(preds),
+        symmetry.analyze_symmetry(preds),
         df_dft,
         preds,
         {key: tetragonal_struct},
@@ -106,7 +103,7 @@ def test_geo_opt_relaxed_boundary_cell() -> None:
     structures = {
         "boundary": Structure(lattice, ["Si", "O"], [[0, 0, 0], [0.25, 0.26, 0.2]])
     }
-    summary = symmetry.get_sym_info_from_structs(structures)
+    summary = symmetry.analyze_symmetry(structures)
     result = symmetry.pred_vs_ref_struct_symmetry(
         summary, summary, structures, structures
     )
@@ -116,14 +113,28 @@ def test_geo_opt_relaxed_boundary_cell() -> None:
     assert rmsd == pytest.approx(0, abs=1e-14)
 
 
-def test_analyze_symmetry_failure_names_structure(cubic_struct: Structure) -> None:
-    """A failed symmetry search raises with a note naming the material ID."""
-    overlapping = Structure(Lattice.cubic(4), ["Na", "Cl"], np.zeros((2, 3)))
-    with pytest.raises(ValueError, match="symmetry search failed") as exc_info:
-        symmetry.get_sym_info_from_structs(
-            {"ok": cubic_struct, "overlapping": overlapping}, pbar=False
-        )
-    assert exc_info.value.__notes__ == [f"{Key.mat_id}='overlapping'"]
+@pytest.mark.parametrize(
+    ("bad_input", "exc_type", "match"),
+    [
+        (
+            Structure(Lattice.cubic(4), ["Na", "Cl"], np.zeros((2, 3))),
+            ValueError,
+            "symmetry search failed",
+        ),
+        ("not a structure", TypeError, None),  # moyopy raises; its wording is not ours
+    ],
+)
+def test_analyze_symmetry_failure_names_structure(
+    cubic_struct: Structure,
+    bad_input: Structure | str,
+    exc_type: type[Exception],
+    match: str | None,
+) -> None:
+    """Search failures and non-structure inputs raise with a note naming the ID."""
+    structures = {"ok": cubic_struct, "bad": bad_input}
+    with pytest.raises(exc_type, match=match) as exc_info:
+        symmetry.analyze_symmetry(structures, pbar=False)
+    assert exc_info.value.__notes__ == [f"{Key.mat_id}='bad'"]
 
 
 @pytest.mark.parametrize("cell", ["supercell", "primitive"])
@@ -136,8 +147,8 @@ def test_analyze_symmetry_is_cell_choice_invariant(
         if cell == "supercell"
         else SpacegroupAnalyzer(cubic_struct).get_primitive_standard_structure()
     )
-    df_conventional = symmetry.get_sym_info_from_structs({"conventional": cubic_struct})
-    df_other = symmetry.get_sym_info_from_structs({cell: other_struct})
+    df_conventional = symmetry.analyze_symmetry({"conventional": cubic_struct})
+    df_other = symmetry.analyze_symmetry({cell: other_struct})
     for df_sym, mat_id in ((df_conventional, "conventional"), (df_other, cell)):
         assert df_sym.index.name == Key.mat_id
         assert df_sym.index.tolist() == [mat_id]
@@ -147,8 +158,6 @@ def test_analyze_symmetry_is_cell_choice_invariant(
     cols_to_drop = [  # columns that depend on the cell choice
         Key.wyckoff_symbols,
         Key.n_sym_ops,
-        Key.n_rot_syms,
-        Key.n_trans_syms,
     ]
     df_other.index = df_conventional.index
     pd.testing.assert_frame_equal(
@@ -167,7 +176,7 @@ def test_analyze_symmetry_with_ase_atoms(cubic_struct: Structure) -> None:
     assert isinstance(atoms, Atoms)
 
     pbar_kwargs = {"disable": True}
-    df_ase = symmetry.get_sym_info_from_structs({"ase": atoms}, pbar=pbar_kwargs)
+    df_ase = symmetry.analyze_symmetry({"ase": atoms}, pbar=pbar_kwargs)
     assert pbar_kwargs == {"disable": True}  # caller's dict is not mutated
 
     assert df_ase.index.tolist() == ["ase"]
@@ -180,14 +189,12 @@ def test_analyze_symmetry_with_ase_atoms(cubic_struct: Structure) -> None:
     assert fcc_row[Key.n_sym_ops] == 192
     assert fcc_row[Key.wyckoff_symbols] == ["a"] * 4
 
-    df_mixed = symmetry.get_sym_info_from_structs({"pmg": cubic_struct, "ase": atoms})
+    df_mixed = symmetry.analyze_symmetry({"pmg": cubic_struct, "ase": atoms})
     assert df_mixed.index.tolist() == ["pmg", "ase"]
     assert df_mixed[Key.spg_num].tolist() == [229, 225]
 
     # should give same results for Structure and equivalent Atoms
-    df_struct = symmetry.get_sym_info_from_structs({"struct": cubic_struct})
-    df_atoms = symmetry.get_sym_info_from_structs(
-        {"atoms": cubic_struct.to_ase_atoms()}
-    )
+    df_struct = symmetry.analyze_symmetry({"struct": cubic_struct})
+    df_atoms = symmetry.analyze_symmetry({"atoms": cubic_struct.to_ase_atoms()})
     df_struct.index = df_atoms.index
     pd.testing.assert_frame_equal(df_struct, df_atoms)

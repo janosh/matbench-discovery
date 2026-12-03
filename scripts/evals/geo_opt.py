@@ -17,22 +17,17 @@ import numpy as np
 import pandas as pd
 
 from matbench_discovery import artifact_path, payload_numerics, site_payloads
-from matbench_discovery.cli import cli_args, is_full_model_run
-from matbench_discovery.data import (
-    canonical_scientific_notation,
-    file_ref_name,
-    file_ref_url,
-)
+from matbench_discovery.cli import cli_args, is_full_roster_run
+from matbench_discovery.data import file_ref_name, file_ref_url, symprec_key
 from matbench_discovery.enums import DataFiles, Key, resolve_verified_file
 from matbench_discovery.metrics import geo_opt
 
 # validate --models/--full-roster before minutes of loading, not at the first write
-full_roster = is_full_model_run()
+full_roster = is_full_roster_run()
 
 symprec = 1e-5
 metric_lvl = "metric"
-# must match the key written by metrics/geo_opt.py, else lookups silently miss
-symprec_str = f"symprec={canonical_scientific_notation(symprec)}"
+symprec_str = symprec_key(symprec)
 df_dft_analysis = pd.read_csv(DataFiles.wbm_dft_geo_opt_symprec_1e_5.path, index_col=0)
 
 

@@ -57,7 +57,7 @@ def get_elemental_ref_entries(
 
 # contains all MP elemental reference entries to compute formation energies
 # produced by get_elemental_ref_entries() in build_mp_reference_entries.py
-mp_elem_ref_entries = (
+mp_elemental_ref_entries = (
     pd.read_json(DataFiles.mp_elemental_ref_entries.path, typ="series")
     .map(ComputedEntry.from_dict)
     .to_dict()
@@ -66,7 +66,7 @@ mp_elem_ref_entries = (
 # tested to agree with TRI's MP reference energies
 # https://github.com/TRI-AMDD/CAMD/blob/1c965cba636/camd/utils/data.py#L134
 mp_elemental_ref_energies = {
-    elem: entry.energy_per_atom for elem, entry in mp_elem_ref_entries.items()
+    elem: entry.energy_per_atom for elem, entry in mp_elemental_ref_entries.items()
 }
 
 

@@ -86,7 +86,7 @@ def __getattr__(name: str) -> Namespace:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-def is_full_model_run() -> bool:
+def is_full_roster_run() -> bool:
     """Return whether payload generation explicitly selected the complete roster."""
     cli_args = _cli_args()
     models_were_explicit = cli_args.models is not models_arg.default
@@ -95,7 +95,7 @@ def is_full_model_run() -> bool:
     return cli_args.full_roster
 
 
-def complete_models() -> list[Model]:
+def selected_discovery_models() -> list[Model]:
     """Return CLI-selected active models that have discovery prediction files."""
     return [
         model
