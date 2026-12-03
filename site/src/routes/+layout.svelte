@@ -33,7 +33,7 @@
   let search_open = $state(false)
   bind_comparison_url()
   bind_score_weights()
-  // Reveal <main> hidden by app.html on loads with query params, once the pages'
+  // Reveal the leaderboard hidden by app.html on loads with query params, once the pages'
   // afterNavigate URL reads have rendered (tick), so no frame shows unfiltered content.
   afterNavigate(() => {
     void tick().then(() => document.documentElement.classList.remove(`url-pending`))

@@ -12,8 +12,8 @@
     <meta name="twitter:creator" content="@jrib_" />
 
     <meta charset="utf-8" />
-    <!-- Query params (filters, sort, columns, ...) apply after hydration. Hide <main> until
-    then so prerendered unfiltered content doesn't flash (+layout.svelte reveals it). -->
+    <!-- Query params (filters, sort, columns, ...) apply after hydration. Hide the leaderboard
+    until then so its prerendered unfiltered rows don't flash (+layout.svelte reveals it). -->
     <script>
       if (location.search) document.documentElement.classList.add(`url-pending`)
     </script>
