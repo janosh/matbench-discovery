@@ -17,7 +17,7 @@
   import ThemeToggle from 'svelte-widgets/ThemeToggle.svelte'
   import Toc from 'svelte-widgets/Toc.svelte'
   import type { CmdAction, FooterLink } from 'svelte-widgets'
-  import { Changelog, Email, GitHub, RSS, Search } from 'svelte-widgets/icons'
+  import { History, Email, GitHub, RSS, Search } from 'svelte-widgets/icons'
   import MODELING_TASKS from '$pkg/modeling-tasks.yml'
   import pkg from '#site/package.json'
   import type { Snippet } from 'svelte'
@@ -61,7 +61,7 @@
       label: `Contact`,
       icon: Email,
     },
-    { href: `/changelog`, label: `Changelog`, icon: Changelog },
+    { href: `/changelog`, label: `Changelog`, icon: History },
     {
       href: `/rss.xml`,
       label: `RSS`,

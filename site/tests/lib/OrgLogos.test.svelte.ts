@@ -1,5 +1,5 @@
 import type { Author, OrgLogo } from '#lib/types.ts'
-import { Magnetic, Meta } from 'svelte-widgets/icons'
+import { Meta, NeuralNetwork } from 'svelte-widgets/icons'
 import OrgLogos from '#lib/model/OrgLogos.svelte'
 import { flushSync, type ComponentProps } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -74,7 +74,7 @@ describe(`OrgLogos.svelte`, () => {
 
   it(`keeps stroked preview icons and lists unknown affiliations without a logo`, async () => {
     const popover = await open_popover({
-      org_logos: [{ name: `Magnetic`, icon: Magnetic }],
+      org_logos: [{ name: `Neural Lab`, icon: NeuralNetwork }],
       authors: [
         { name: `Ada Lovelace`, affiliation: `Unlisted Lab` },
         { name: `Alan Turing` },

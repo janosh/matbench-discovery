@@ -49,10 +49,10 @@
     Code,
     Download,
     Graph,
-    Paper,
+    Article,
     PullRequest,
     RSS,
-    Unavailable,
+    CircleDashed,
   } from 'svelte-widgets/icons'
   import { tooltip } from 'svelte-widgets/attachments'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -70,7 +70,7 @@
   type LinkData = MetricsRow[`Links`]
   const export_id = $props.id()
   const resource_links = [
-    [`paper`, `Read model paper`, Paper],
+    [`paper`, `Read model paper`, Article],
     [`repo`, `View source code`, Code],
     [`pr_url`, `View pull request`, PullRequest],
     [`checkpoint`, `Download model checkpoint`, Download],
@@ -483,7 +483,7 @@
       </a>
     {:else}
       <span title="{title} (not available)">
-        <Icon icon={Unavailable} />
+        <Icon icon={CircleDashed} />
       </span>
     {/if}
   {/each}

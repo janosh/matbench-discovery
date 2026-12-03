@@ -20,7 +20,7 @@
   import {
     API,
     Cross,
-    Databases,
+    Database,
     DOI,
     Download,
     Edit,
@@ -307,7 +307,7 @@
   </span>
 {/snippet}
 
-<h1 id="datasets"><Icon icon={Databases} style="vertical-align: -3pt" /> Datasets</h1>
+<h1 id="datasets"><Icon icon={Database} style="vertical-align: -3pt" /> Datasets</h1>
 <p>
   Explore materials datasets for training, validation, and testing, plus source
   repositories. Open a dataset’s info button for coverage and caveats.
@@ -405,15 +405,14 @@
 </p>
 
 <style>
-  input,
-  select {
+  input {
     font: inherit;
-    padding: 0.2em 0.4em;
+    line-height: 1.3;
+    padding: 0.15em 0.5em;
     border: 1px solid var(--border);
     border-radius: 4px;
     background: var(--page-bg);
     color: inherit;
-    height: 2em;
   }
   input::placeholder {
     color: inherit;

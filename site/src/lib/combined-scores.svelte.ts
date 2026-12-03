@@ -7,6 +7,7 @@ import {
 } from '#lib/labels.ts'
 import type { DiatomicsMetrics, MdMetrics } from '#lib/schema/model.d.ts'
 import { untrack } from 'svelte'
+import { is_finite_number } from 'matterviz/utils'
 import type { Label, ModelData } from '#lib/types.ts'
 
 export const DEFAULT_CPS_CONFIG = {
@@ -124,7 +125,7 @@ export function calculate_cmds(
     const { weight } = cmds_config[key]
     const value = values[key]
     // any missing/invalid component with non-zero weight invalidates the score
-    if (typeof value !== `number` || !Number.isFinite(value) || value < 0) {
+    if (!is_finite_number(value) || value < 0) {
       terms.push({ weight, value: null })
       continue
     }

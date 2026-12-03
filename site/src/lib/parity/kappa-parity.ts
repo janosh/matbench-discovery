@@ -8,7 +8,7 @@ import {
 } from '../asset-loader.ts'
 import type { ParityBase, ParityModel, ParityPoint } from '../asset-loader.ts'
 import kappa_parity_manifest_json from './kappa-parity-manifest.json'
-import { is_finite_num } from '../metrics.ts'
+import { is_finite_number } from 'matterviz/utils'
 
 export type KappaAnalysis = typeof kappa_analysis_data
 
@@ -119,7 +119,7 @@ export function get_kappa_parity_point(
   const x = base.kappa_dft[row_idx]
   const y = model.kappa_ml[row_idx]
   // require positive conductivities: physically meaningful and log-scale safe
-  if (!is_finite_num(x) || !is_finite_num(y) || x <= 0 || y <= 0) return null
+  if (!is_finite_number(x) || !is_finite_number(y) || x <= 0 || y <= 0) return null
 
   return {
     material_id: base.material_ids[row_idx],

@@ -3,7 +3,7 @@
 // functions so prerender loaders can slice the 1 MB payload down to what a page needs.
 import type { KappaAnalysis } from '#lib/parity/kappa-parity.ts'
 import { median } from 'd3-array'
-import { is_finite_num } from '#lib/metrics.ts'
+import { is_finite_number } from 'matterviz/utils'
 import { SPACEGROUP_NUM_TO_SYMBOL } from 'matterviz/symmetry'
 
 // Hermann-Mauguin symbol as HTML: screw-axis subscripts (P6_3mc -> P6<sub>3</sub>mc)
@@ -72,7 +72,7 @@ function model_rows(analysis: KappaAnalysis, idx: number): KappaMaterialModelRow
         label: model.label,
         kappa_ml,
         kappa_ratio:
-          is_finite_num(kappa_ml) && is_finite_num(kappa_dft) && kappa_dft > 0
+          is_finite_number(kappa_ml) && is_finite_number(kappa_dft) && kappa_dft > 0
             ? kappa_ml / kappa_dft
             : null,
         srme: model.srme[idx],
@@ -93,9 +93,9 @@ function summarize(
   idx: number,
   rows: KappaMaterialModelRow[],
 ): KappaMaterialSummary {
-  const scored = rows.filter((row) => is_finite_num(row.srme))
+  const scored = rows.filter((row) => is_finite_number(row.srme))
   const extreme = (row: KappaMaterialModelRow | undefined) =>
-    row && is_finite_num(row.srme)
+    row && is_finite_number(row.srme)
       ? { model_key: row.model_key, label: row.label, srme: row.srme }
       : null
   return {

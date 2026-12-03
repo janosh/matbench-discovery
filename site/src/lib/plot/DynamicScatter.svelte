@@ -25,10 +25,10 @@
   import {
     cost_annotation,
     get_nested_value,
-    is_finite_num,
     label_data_path,
     metric_data_path,
   } from '#lib/metrics.ts'
+  import { is_finite_number } from 'matterviz/utils'
   import { wide_legend } from '#lib/fig-helpers.ts'
   import { pareto_staircase, sota_frontier_indices, sota_step_line } from '#lib/sota.ts'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
@@ -153,7 +153,7 @@
   )
   const model_count = (prop: ScatterOption): number => {
     const accessor = label_accessor(prop)
-    return filtered_models.filter((model) => is_finite_num(accessor(model))).length
+    return filtered_models.filter((model) => is_finite_number(accessor(model))).length
   }
 
   const format_label_title = (prop: Label | undefined): string =>
@@ -166,7 +166,7 @@
   let plot_data = $derived(
     filtered_models.flatMap((model) => {
       const values = axis_accessors.map((accessor) => accessor(model))
-      if (!values.every(is_finite_num)) return []
+      if (!values.every(is_finite_number)) return []
       const [x, y, color_value, size_value] = values
       const { name: model_name, key: model_key, href } = get_identity(model)
       const benchmark_added = get_nested_value(model, `dates.benchmark_added`)
@@ -497,13 +497,13 @@
         {#if axes.x?.key === `benchmark_added` && metadata.days_ago}
           <small>({metadata.days_ago})</small>{/if}<br />
         {@html axes.y?.label}: {y_formatted}<br />
-        {#if is_finite_num(metadata.color_value) && ![`model_params`, `benchmark_added`].includes(axes.color_value?.key ?? ``)}
+        {#if is_finite_number(metadata.color_value) && ![`model_params`, `benchmark_added`].includes(axes.color_value?.key ?? ``)}
           {@html axes.color_value?.label}:
           {color_entries
             ? title_case(color_entries[metadata.color_value][0])
             : format_value_or_num(metadata.color_value, axes.color_value?.format)}<br />
         {/if}
-        {#if is_finite_num(metadata.size_value)}
+        {#if is_finite_number(metadata.size_value)}
           {@html axes.size_value.label}:
           {format_value_or_num(metadata.size_value, axes.size_value.format)}<br />
         {/if}

@@ -7,13 +7,13 @@ import {
   cost_tag,
   discovery_task_tooltips,
   format_metric,
-  is_finite_num,
   metric_value,
   missing_metric_reason,
   openness_tooltips,
   targets_tooltips,
   training_set_link,
 } from '#lib/metrics.ts'
+import { is_finite_number } from 'matterviz/utils'
 import { ACTIVE_MODELS, MODELS } from '#lib/models.svelte.ts'
 import { competition_rank, RANKED_METRICS } from '#lib/rankings.ts'
 import type { Author, Label, ModelData } from '#lib/types.ts'
@@ -381,13 +381,13 @@ export function compare_cells(
   const values = models.map((model) => row_value(row, model))
   const sign = row.better === `lower` ? -1 : 1 // larger sign * value is always better
   const field_nums = row.better
-    ? field.map((model) => row_value(row, model)).filter(is_finite_num)
+    ? field.map((model) => row_value(row, model)).filter(is_finite_number)
     : []
-  const numbers = values.filter(is_finite_num)
+  const numbers = values.filter(is_finite_number)
   const best = numbers.length > 1 ? Math.max(...numbers.map((num) => sign * num)) : NaN
   return values.map((value, idx) => {
     const model = models[idx]
-    if (!is_finite_num(value)) {
+    if (!is_finite_number(value)) {
       const parts = row.parts?.(model) ?? []
       const text = parts.length > 0 ? parts.map((part) => part.text).join(``) : value
       if (typeof text !== `string` || !text)

@@ -4,6 +4,7 @@ import type { DiscoverySet, Label, OrgLogo, TimedTask } from '#lib/types.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { Meta, Microsoft } from 'svelte-widgets/icons'
 import { strip_html } from 'svelte-widgets/utils'
+import { capitalize } from 'matterviz/labels'
 
 import type {
   DiscoveryMetricsLabels,
@@ -719,9 +720,8 @@ const CATEGORY_LABELS = Object.fromEntries(
 )
 CATEGORY_LABELS.hyperparams = `Hyperparams`
 
-const to_title = (str: string) => str.charAt(0).toUpperCase() + str.slice(1)
 export const title_case = (str: string) =>
-  str.replaceAll(`_`, ` `).split(` `).map(to_title).join(` `)
+  str.replaceAll(`_`, ` `).split(` `).map(capitalize).join(` `)
 
 // Affiliation substrings mapped to static files or bundled icons.
 const org_logos = {
