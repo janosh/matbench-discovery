@@ -19,7 +19,8 @@ vi.mock(`#lib/server/model-details.ts`, () => ({ model_details: () => details })
 
 vi.mock(`#lib/models.svelte.ts`, () => ({ MODELS: [model] }))
 
-const load_model = () => load({ params: { slug: model.model_key } } as Parameters<typeof load>[0])
+const load_model = () =>
+  load({ params: { slug: model.model_key } } as Parameters<typeof load>[0])
 
 // CSVs written by scripts/evals/md.py use eV and empty cells for unavailable values.
 const csv_fixture = [
