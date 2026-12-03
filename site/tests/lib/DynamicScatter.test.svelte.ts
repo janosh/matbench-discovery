@@ -514,7 +514,7 @@ it(`point tooltips on a wall-time axis name the GPU`, async () => {
   )
 })
 
-it(`traces the running best on a date x-axis with a directed y metric`, async () => {
+it(`traces the running best to today on a date x-axis`, async () => {
   const models = (
     [
       [`2024-01-01`, 0.5],
@@ -532,18 +532,15 @@ it(`traces the running best on a date x-axis with a directed y metric`, async ()
     y_key: ALL_METRICS.F1.key,
     show_pareto_frontier: true,
   })
-  // the dashed gray running-best line steps 0.5 -> 0.7 (the 0.4 dip sets no record) at the
-  // second record's date and runs on to today, past the last record
-  const frontier = document.querySelectorAll(`path[stroke-dasharray="5 3"]`)
-  expect(frontier).toHaveLength(1)
-  const path_d = frontier[0].getAttribute(`d`) ?? ``
+  // steps 0.5 -> 0.7 (the 0.4 dip sets no record), then runs on past the last record
+  const path_d = doc_query(`path[stroke-dasharray="5 3"]`).getAttribute(`d`) ?? ``
   const coords = [...path_d.matchAll(/(?<x>-?[\d.]+),(?<y>-?[\d.]+)/g)].map(
-    ({ groups }) => ({ x: Number(groups?.x), y: Number(groups?.y) }),
+    ({ groups }) => [Number(groups?.x), Number(groups?.y)],
   )
-  const y_pxs = coords.map(({ y }) => y)
+  const y_pxs = coords.map(([, y_px]) => y_px)
   expect(new Set(y_pxs).size).toBe(2)
-  const end = coords.at(-1)
-  expect(end?.y).toBe(Math.min(...y_pxs)) // ends on the highest F1 (SVG y points down)
-  const step = coords.find(({ y }) => y === end?.y)
-  expect(end?.x).toBeGreaterThan(step?.x ?? Infinity)
+  const [end_x, end_y] = coords.at(-1) ?? []
+  expect(end_y).toBe(Math.min(...y_pxs)) // ends on the best F1 (SVG y points down)
+  const step_x = coords.find(([, y_px]) => y_px === end_y)?.[0]
+  expect(end_x).toBeGreaterThan(step_x ?? Infinity)
 })

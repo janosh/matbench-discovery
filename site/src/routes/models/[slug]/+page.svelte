@@ -29,6 +29,7 @@
   import type { ChemicalElement } from 'matterviz'
   import { ButtonGroup, CopyButton, Icon, Popover } from 'svelte-widgets'
   import {
+    Article,
     Calendar,
     CalendarCheck,
     Directory,
@@ -43,7 +44,6 @@
     Graph,
     MissingMetadata,
     NeuralNetwork,
-    Article,
     PullRequest,
     PyPI,
     Scale,

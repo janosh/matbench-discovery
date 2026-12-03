@@ -47,13 +47,13 @@
   import { copy_text, download } from 'svelte-widgets/browser'
   import { ActionMenu, type CmdAction, Icon, Popover } from 'svelte-widgets'
   import {
+    Article,
+    CircleDashed,
     Code,
     Download,
     Graph,
-    Article,
     PullRequest,
     RSS,
-    CircleDashed,
   } from 'svelte-widgets/icons'
   import { tooltip } from 'svelte-widgets/attachments'
   import type { HTMLAttributes } from 'svelte/elements'

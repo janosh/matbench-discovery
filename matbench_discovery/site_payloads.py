@@ -24,7 +24,7 @@ import re
 import sys
 import zlib
 from itertools import starmap
-from typing import TYPE_CHECKING, Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final
 
 from matbench_discovery.enums import Model
 
@@ -319,26 +319,13 @@ def read_jsonl_payload(path: str) -> dict[str, Any]:
     return base | derived | {"models": models}
 
 
-def write_site_payload(
-    name: str,
+def write_jsonl_payload(
+    path: str,
     payload: dict[str, Any],
     *,
-    directory: str | None = None,
-    target_keys: set[str] | Literal["cli"] | None = "cli",
+    target_keys: set[str] | None,
 ) -> int:
-    """Write one strict multi-model payload to ``<directory>/<name>.jsonl``.
-
-    target_keys=None replaces the whole roster; a set splices only those models'
-    records into the committed file. The default "cli" takes the command line's
-    selection: None for --full-roster, else the --models keys.
-    """
-    from matbench_discovery import SITE_FIG_DATA, cli
-
-    path = f"{SITE_FIG_DATA if directory is None else directory}/{name}.jsonl"
-    if target_keys == "cli":  # parse argv only when the CLI decides the selection
-        target_keys = {model.key for model in cli.cli_args.models}
-        if cli.is_full_roster_run():
-            target_keys = None
+    """Replace a full payload or splice records selected by immutable model key."""
     missing_sections = {"identity", "audit", "models"} - set(payload)
     if missing_sections:
         raise ValueError(f"Payload generation is missing {sorted(missing_sections)}")
@@ -429,3 +416,20 @@ def write_site_payload(
         f"({n_bytes:,} bytes, {len(fresh_models)} models)"
     )
     return n_bytes
+
+
+def write_site_payload(
+    name: str, payload: dict[str, Any], *, directory: str | None = None
+) -> int:
+    """Write one strict multi-model payload to ``<directory>/<name>.jsonl``."""
+    from matbench_discovery import SITE_FIG_DATA
+    from matbench_discovery.cli import cli_args, is_full_roster_run
+
+    target_keys = None
+    if not is_full_roster_run():
+        target_keys = {model.key for model in cli_args.models}
+    return write_jsonl_payload(
+        f"{directory or SITE_FIG_DATA}/{name}.jsonl",
+        payload,
+        target_keys=target_keys,
+    )

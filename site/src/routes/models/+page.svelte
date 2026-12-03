@@ -5,12 +5,7 @@
   import { Icon, Popover } from 'svelte-widgets'
   import { Info } from 'svelte-widgets/icons'
   import { ALL_METRICS, MD_METRICS, METADATA_COLS } from '#lib/labels.ts'
-  import {
-    get_nested_number,
-    get_nested_value,
-    label_data_path,
-    sort_models,
-  } from '#lib/metrics.ts'
+  import { get_nested_number, label_data_path, sort_models } from '#lib/metrics.ts'
   import { MODELS } from '#lib/models.svelte.ts'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import type { TableSort } from 'svelte-widgets/table'
@@ -76,16 +71,16 @@
   let [min_val, max_val] = $derived.by(() => {
     if (!sort_by.better) return [NaN, NaN]
     const vals = models
-      .map((model) => get_nested_value(model, sort_by_path))
+      .map((model) => get_nested_number(model, sort_by_path))
       .filter(is_finite_number)
     return vals.length ? [Math.min(...vals), Math.max(...vals)] : [0, 1]
   })
-  // RdBu from red (worst) to blue (best); missing values stay uncolored
+  // RdBu from red (worst) to blue (best); names and missing values stay uncolored
   let card_color = $derived(
     make_cell_color_scale(
       { min: min_val, max: max_val, min_positive: null },
       sort_by.better ?? undefined,
-      `interpolateRdBu`,
+      sort_by.better ? `interpolateRdBu` : null,
     ),
   )
 </script>
@@ -184,10 +179,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
 
   <ol class="models full-bleed">
     {#each models.slice(0, model_limit) as model (model.model_key)}
-      <!-- without a direction min/max are NaN, where a finite value would map to d3's black -->
-      {@const { bg, text } = card_color(
-        sort_by.better ? get_nested_number(model, sort_by_path) : undefined,
-      )}
+      {@const { bg, text } = card_color(get_nested_number(model, sort_by_path))}
       <li
         animate:flip={{ duration: 400 }}
         in:fade={{ delay: 100 }}

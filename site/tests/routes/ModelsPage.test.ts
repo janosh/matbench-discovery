@@ -1,6 +1,6 @@
 import { MODELS } from '#lib/models.svelte.ts'
 import { ALL_METRICS } from '#lib/labels.ts'
-import { get_nested_number, label_data_path, sort_models } from '#lib/metrics.ts'
+import { sort_models } from '#lib/metrics.ts'
 import { is_finite_number } from 'matterviz/utils'
 import ModelsPage from '#routes/models/+page.svelte'
 import { get_d3_interpolator } from 'matterviz/colors'
@@ -41,13 +41,13 @@ describe(`Models Page`, () => {
       `Card titles colored by CPS`,
     )
     // cards with a CPS are colored, unscored ones stay uncolored, none black (d3's NaN color)
-    const cps_path = label_data_path(ALL_METRICS.CPS)
     for (const card of model_cards()) {
       const title = doc_query(`h2`, card)
       const model = MODELS.find(({ model_key }) => model_key === title.id)
       if (!model) throw new Error(`no model for card ${title.id}`)
-      const has_cps = is_finite_number(get_nested_number(model, cps_path))
-      expect(title.style.backgroundColor !== ``, title.id).toBe(has_cps)
+      expect(title.style.backgroundColor !== ``, title.id).toBe(
+        is_finite_number(model.CPS),
+      )
       expect(title.style.backgroundColor).not.toBe(`rgb(0, 0, 0)`)
     }
     doc_query<HTMLButtonElement>(`button#CPS`).focus()

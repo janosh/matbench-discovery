@@ -376,7 +376,7 @@ def ase_atoms_from_zip(
             if not filename.endswith(".extxyz"):
                 continue
             with zip_file.open(filename) as file:
-                # buffered read: ~15% faster than streaming lines from the zip
+                # buffered read: ~50x faster than streaming lines from the zip
                 content = io.StringIO(io.TextIOWrapper(file, encoding="utf-8").read())
                 # every frame, in case a member holds a trajectory
                 atoms_list.extend(ase.io.iread(content, format="extxyz", index=":"))
