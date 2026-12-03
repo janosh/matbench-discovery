@@ -1100,6 +1100,17 @@ describe(`MetricsTable`, () => {
     ])
     await choose_export(`Copy table`)
     expect(copy).toHaveBeenLastCalledWith(csv?.replaceAll(`,`, `\t`))
+    // copy_text confirms each write in a toast, and shows (not throws) a failed one
+    const toast_text = (text: string) =>
+      vi.waitFor(() =>
+        expect(document.querySelector(`.copy-toast`)?.textContent).toBe(text),
+      )
+    await toast_text(`Copied!`)
+    const log_error = vi.spyOn(console, `error`).mockImplementation(() => {})
+    copy.mockRejectedValueOnce(new Error(`denied`))
+    await choose_export(`Copy table`)
+    await toast_text(`Copy failed`)
+    expect(log_error).toHaveBeenCalledWith(expect.any(Error), expect.any(String))
     const copied_html_table = async () => {
       await choose_export(`Copy table as HTML`)
       const item = copy_html.mock.lastCall?.[0][0]
@@ -1119,6 +1130,7 @@ describe(`MetricsTable`, () => {
     expect(await copied_html_table()).toEqual(
       csv?.split(`\n`).map((row) => row.split(`,`)),
     )
+    await toast_text(`Copied!`)
 
     // Changing this view uses shallow URL writes: page.url intentionally stays stale.
     for (const name of [`Params`, `Training Set`, `Org`]) {

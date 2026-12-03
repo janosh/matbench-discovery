@@ -5,6 +5,7 @@ import type * as KappaModes from '#lib/parity/kappa-modes.ts'
 import type * as KappaParity from '#lib/parity/kappa-parity.ts'
 import { has_kappa_parity_model } from '#lib/parity/kappa-parity.ts'
 import MaterialPage from '#routes/materials/phonons/[material_id]/+page.svelte'
+import { spacegroup_symbol_html } from 'matterviz/symmetry'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { heading_texts, header_name, mount, selected_chips } from '../index.ts'
 
@@ -37,6 +38,10 @@ describe(`material page`, () => {
     mount(MaterialPage, { target: document.body, props: { data: { material } } })
 
     expect(document.querySelectorAll(`tbody tr`)).toHaveLength(rows.length)
+    // space group as HTML symbol plus number (spacegroup_symbol_html is null when unknown)
+    const spg_html = spacegroup_symbol_html(material.spg_num)
+    expect(spg_html).toMatch(/<sub>|<span/)
+    expect(document.body.innerHTML).toContain(`${spg_html} (${material.spg_num}), `)
     expect(heading_texts()).not.toContain(`PBE reference structure`)
     // DOS defaults to the best and worst scored model that has a parity asset
     const dos_defaults = [best, worst]

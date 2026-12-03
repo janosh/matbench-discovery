@@ -1,6 +1,7 @@
 import { MODELS } from '#lib/models.svelte.ts'
 import { ALL_METRICS } from '#lib/labels.ts'
-import { sort_models } from '#lib/metrics.ts'
+import { get_nested_number, label_data_path, sort_models } from '#lib/metrics.ts'
+import { is_finite_number } from 'matterviz/utils'
 import ModelsPage from '#routes/models/+page.svelte'
 import { get_d3_interpolator } from 'matterviz/colors'
 import { tick } from 'svelte'
@@ -39,8 +40,15 @@ describe(`Models Page`, () => {
     expect(doc_query(`.colorbar`, legend).textContent).toContain(
       `Card titles colored by CPS`,
     )
+    // cards with a CPS are colored, unscored ones stay uncolored, none black (d3's NaN color)
+    const cps_path = label_data_path(ALL_METRICS.CPS)
     for (const card of model_cards()) {
-      expect(doc_query(`h2`, card).style.backgroundColor).not.toBe(``)
+      const title = doc_query(`h2`, card)
+      const model = MODELS.find(({ model_key }) => model_key === title.id)
+      if (!model) throw new Error(`no model for card ${title.id}`)
+      const has_cps = is_finite_number(get_nested_number(model, cps_path))
+      expect(title.style.backgroundColor !== ``, title.id).toBe(has_cps)
+      expect(title.style.backgroundColor).not.toBe(`rgb(0, 0, 0)`)
     }
     doc_query<HTMLButtonElement>(`button#CPS`).focus()
     await vi.waitFor(() =>
@@ -124,14 +132,11 @@ describe(`Models Page`, () => {
         expect(card.querySelector(`.metrics li.active .metric-label`)?.innerHTML).toBe(
           Object.values(ALL_METRICS).find((metric) => metric.key === key)?.label,
         )
-        // names have no better/worse direction, so titles keep the neutral background
-        // instead of a NaN color scale position (d3 returns black for NaN)
+        // names have no better/worse direction, so titles stay uncolored instead of
+        // taking a NaN color scale position (d3 returns black for NaN)
         const { backgroundColor } = doc_query(`h2`, card).style
-        if (key === `Model`) expect(backgroundColor).toBe(`rgba(255, 255, 255, 0.6)`)
-        else
-          expect([`rgba(255, 255, 255, 0.6)`, `rgb(0, 0, 0)`]).not.toContain(
-            backgroundColor,
-          )
+        if (key === `Model`) expect(backgroundColor).toBe(``)
+        else expect([``, `rgb(0, 0, 0)`]).not.toContain(backgroundColor)
       }
       // Inspecting another metric must not activate the matching page-level sort button.
       doc_query(`.metrics .metric-label`).click()

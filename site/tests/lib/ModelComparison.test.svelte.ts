@@ -2,7 +2,6 @@ import { afterNavigate, onNavigate, type AfterNavigate } from '$app/navigation'
 import { page } from '$app/state'
 import DATASETS from '$pkg/datasets.yml'
 import { ALL_METRICS } from '#lib/labels.ts'
-import { format_duration } from '#lib/metrics.ts'
 import {
   ACTIVE_MODELS,
   bind_score_weights,
@@ -111,17 +110,6 @@ function with_reactive_page_url(): void {
 beforeEach(reset_comparison)
 
 describe(`compare_cells`, () => {
-  it.each([
-    [0.4, `0s`],
-    [52, `52s`],
-    [108.15, `1m 48s`],
-    [10_720.95, `2h 58m 41s`],
-    [7205, `2h 0m 5s`],
-    [220_585.84, `2d 13h 16m`],
-  ])(`formats %s s as %s`, (seconds, expected) => {
-    expect(format_duration(seconds)).toBe(expected)
-  })
-
   it(`shows units on values: durations for seconds, plain decimals for small GB`, () => {
     const model = MODELS.find((entry) => entry.metrics?.md?.cost?.max_gpu_mem_gb)
     if (!model) throw new Error(`no model with MD VRAM`)

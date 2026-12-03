@@ -42,8 +42,9 @@
   import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
   import type { Column } from 'matterviz/table'
   import { HeatmapTable } from 'matterviz/table'
+  import { is_finite_number } from 'matterviz/utils'
   import { escape_html, strip_html } from 'svelte-widgets/utils'
-  import { download } from 'svelte-widgets/browser'
+  import { copy_text, download } from 'svelte-widgets/browser'
   import { ActionMenu, type CmdAction, Icon, Popover } from 'svelte-widgets'
   import {
     Code,
@@ -290,13 +291,18 @@
         const html_row = (values: string[], tag: `th` | `td`) =>
           `<tr>${values.map((value) => `<${tag} style="border: 1px solid #ccc; padding: 4px 8px; text-align: left">${escape_html(value)}</${tag}>`).join(``)}</tr>`
         const html = `<table style="border-collapse: collapse"><thead>${html_row(matrix.headers, `th`)}</thead><tbody>${matrix.rows.map((row) => html_row(row, `td`)).join(``)}</tbody></table>`
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            'text/html': new Blob([html], { type: `text/html` }),
-            'text/plain': new Blob([text], { type: `text/plain` }),
-          }),
-        ])
-      } else if (export_format === `copy`) await navigator.clipboard.writeText(text)
+        await copy_text(text, {
+          on_error: console.error,
+          write: (plain) =>
+            navigator.clipboard.write([
+              new ClipboardItem({
+                'text/html': new Blob([html], { type: `text/html` }),
+                'text/plain': new Blob([plain], { type: `text/plain` }),
+              }),
+            ]),
+        })
+      } else if (export_format === `copy`)
+        await copy_text(text, { on_error: console.error })
       else download(text, `matbench-discovery-${discovery_set}.csv`, `text/csv`)
       return
     }
@@ -450,7 +456,7 @@
     <span data-title={missing_metric_reason((row as MetricsRow).model, col as Label)}
       >n/a</span
     >
-  {:else if typeof val === `number`}
+  {:else if is_finite_number(val)}
     <!-- times, slowdowns and speed-weighted scores name their GPU in the tooltip -->
     <span data-title={cost_annotation((row as MetricsRow).model, col as Label)}
       >{format_metric(val, {

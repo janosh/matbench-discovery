@@ -1,9 +1,5 @@
 import kappa_analysis from '#figs/kappa-103-analysis.jsonl'
-import {
-  kappa_material,
-  kappa_material_summaries,
-  spacegroup_html,
-} from '#lib/materials.ts'
+import { kappa_material, kappa_material_summaries } from '#lib/materials.ts'
 import { describe, expect, it } from 'vite-plus/test'
 
 describe(`kappa_material`, () => {
@@ -94,16 +90,5 @@ describe(`kappa_material_summaries`, () => {
       expect(best.srme).toBeLessThanOrEqual(median_srme)
       expect(median_srme).toBeLessThanOrEqual(worst.srme)
     }
-  })
-})
-
-describe(`spacegroup_html`, () => {
-  it.each([
-    [186, `P6<sub>3</sub>mc (186)`],
-    [225, `Fm<span style="text-decoration: overline">3</span>m (225)`],
-    [1, `P1 (1)`],
-    [999, `999`],
-  ])(`spacegroup %i -> %s`, (spg_num, expected) => {
-    expect(spacegroup_html(spg_num)).toBe(expected)
   })
 })

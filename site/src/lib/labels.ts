@@ -1,5 +1,5 @@
 import { format_datetime } from 'svelte-widgets/table'
-import { format_num } from 'svelte-widgets/format'
+import { format_num, format_power_ten } from 'svelte-widgets/format'
 import type { DiscoverySet, Label, OrgLogo, TimedTask } from '#lib/types.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { Meta, Microsoft } from 'svelte-widgets/icons'
@@ -33,16 +33,6 @@ export const N_SCORED_DIATOMIC_ELEMENTS = 87
 const pct = (weight: number): string => format_num(weight, `.0%`)
 const { vdos_error, adf_error, run_time_sec, pressure_error } = DEFAULT_CMDS_WEIGHTS
 const { accuracy, geometry, speed, physicality } = DEFAULT_CDS_WEIGHTS
-
-// Format scientific notation with superscript, e.g. for symprec in geo_opt metrics
-export const format_power_ten = (text: string): string =>
-  text
-    .replaceAll(
-      /(?<base>\d+(?:\.\d+)?)e\+?(?<exponent>-?\d+)/gi,
-      `$<base>×10<sup>$<exponent></sup>`,
-    )
-    // collapse a bare mantissa of 1 (1×10^n -> 10^n) without touching e.g. 9.01×10^n
-    .replaceAll(/(?<![\d.])1×10/g, `10`)
 
 // Plain-text label for exports, keeping sub/superscripts readable: E<sub>MAE</sub> -> E_MAE,
 // R<sup>2</sup> -> R^2 (bare tag stripping would run them together as EMAE, R2)

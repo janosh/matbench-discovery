@@ -50,7 +50,7 @@
     Versions,
   } from 'svelte-widgets/icons'
   import { format_relative_time, get_org_logo, MD_METRICS } from '#lib/labels.ts'
-  import { humanize } from 'matterviz/labels'
+  import { humanize, plural } from 'matterviz/labels'
   import { HeatmapTable } from 'matterviz/table'
   import { ColorBar } from 'matterviz/plot'
   import { PeriodicTable, TableInset } from 'matterviz/periodic-table'
@@ -309,7 +309,7 @@
     >
       <Icon icon={Scale} />
       {#if comparing && n_others > 0}
-        Comparing with {n_others} other{n_others === 1 ? `` : `s`}
+        Comparing with {plural(n_others, `other`)}
       {:else}
         Compare with…
       {/if}

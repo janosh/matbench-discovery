@@ -1,12 +1,16 @@
 <script lang="ts">
-  import { pick_contrast_color } from 'svelte-widgets/attachments'
   import ModelCard from '#lib/model/ModelCard.svelte'
   import GitHubActivityScatter from '#lib/plot/GitHubActivityScatter.svelte'
   import type { Label } from '#lib/types.ts'
   import { Icon, Popover } from 'svelte-widgets'
   import { Info } from 'svelte-widgets/icons'
   import { ALL_METRICS, MD_METRICS, METADATA_COLS } from '#lib/labels.ts'
-  import { get_nested_value, label_data_path, sort_models } from '#lib/metrics.ts'
+  import {
+    get_nested_number,
+    get_nested_value,
+    label_data_path,
+    sort_models,
+  } from '#lib/metrics.ts'
   import { MODELS } from '#lib/models.svelte.ts'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import type { TableSort } from 'svelte-widgets/table'
@@ -14,7 +18,7 @@
   import { clamp_integer } from 'svelte-widgets/utils'
   import { ColorBar } from 'matterviz/plot'
   import { is_finite_number } from 'matterviz/utils'
-  import { get_d3_interpolator } from 'matterviz/colors'
+  import { make_cell_color_scale } from 'matterviz/table'
   import { flip } from 'svelte/animate'
   import { fade } from 'svelte/transition'
   import github_activity_data from './mlip-github-activity.json'
@@ -76,13 +80,14 @@
       .filter(is_finite_number)
     return vals.length ? [Math.min(...vals), Math.max(...vals)] : [0, 1]
   })
-  // RdBu from red (worst, 0) to blue (best, 1)
-  const rd_bu = get_d3_interpolator(`interpolateRdBu`)
-  const bg_color = (val: number): string => {
-    if (isNaN(val)) return `rgba(255, 255, 255, 0.6)` // Default background for NaN values
-    const frac = (val - min_val) / (max_val - min_val)
-    return rd_bu(lower_is_better ? 1 - frac : frac)
-  }
+  // RdBu from red (worst) to blue (best); missing values stay uncolored
+  let card_color = $derived(
+    make_cell_color_scale(
+      { min: min_val, max: max_val, min_positive: null },
+      sort_by.better,
+      `interpolateRdBu`,
+    ),
+  )
 </script>
 
 <h1 id="models">Models</h1>
@@ -179,11 +184,10 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
 
   <ol class="models full-bleed">
     {#each models.slice(0, model_limit) as model (model.model_key)}
-      {@const metric_val = sort_by.better
-        ? get_nested_value(model, sort_by_path)
-        : Number.NaN}
-      {@const bg_clr = bg_color(metric_val as number)}
-      {@const text_color = pick_contrast_color({ bg_color: bg_clr, backdrop: `white` })}
+      <!-- without a direction min/max are NaN, where a finite value would map to d3's black -->
+      {@const { bg, text } = card_color(
+        sort_by.better ? get_nested_number(model, sort_by_path) : undefined,
+      )}
       <li
         animate:flip={{ duration: 400 }}
         in:fade={{ delay: 100 }}
@@ -193,7 +197,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
           {model}
           {metrics}
           sort_by={sort_by.key}
-          title_style="background-color: {bg_clr}; color: {text_color};"
+          title_style={bg ? `background-color: ${bg}; color: ${text};` : ``}
         />
       </li>
     {/each}

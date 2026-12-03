@@ -4,21 +4,6 @@
 import type { KappaAnalysis } from '#lib/parity/kappa-parity.ts'
 import { median } from 'd3-array'
 import { is_finite_number } from 'matterviz/utils'
-import { SPACEGROUP_NUM_TO_SYMBOL } from 'matterviz/symmetry'
-
-// Hermann-Mauguin symbol as HTML: screw-axis subscripts (P6_3mc -> P6<sub>3</sub>mc)
-// and rotoinversion overbars (Fm-3m -> Fm3̄m), followed by the spacegroup number
-export function spacegroup_html(spg_num: number): string {
-  const symbol = SPACEGROUP_NUM_TO_SYMBOL[spg_num]
-  if (!symbol) return String(spg_num)
-  const html = symbol
-    .replaceAll(/_(?<digit>\d)/g, `<sub>$<digit></sub>`)
-    .replaceAll(
-      /-(?<digit>\d)/g,
-      `<span style="text-decoration: overline">$<digit></span>`,
-    )
-  return `${html} (${spg_num})`
-}
 
 export type KappaMaterialModelRow = {
   model_key: string

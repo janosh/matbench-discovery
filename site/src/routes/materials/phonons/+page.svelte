@@ -1,7 +1,7 @@
 <script lang="ts">
   import { HeatmapTable, type Column } from 'matterviz/table'
   import { compact_formula, FormulaText } from 'matterviz/composition'
-  import { spacegroup_html } from '#lib/materials.ts'
+  import { spacegroup_symbol_html } from 'matterviz/symmetry'
   import type { CellSnippetArgs } from 'svelte-widgets/table'
   import type { PageData } from './$types'
 
@@ -14,7 +14,7 @@
     data.materials.map((material) => ({
       Material: `<a href="/materials/phonons/${material.material_id}">${material.material_id}</a>`,
       Formula: material.formula,
-      Spacegroup: spacegroup_html(material.spg_num),
+      Spacegroup: `${spacegroup_symbol_html(material.spg_num)} (${material.spg_num})`,
       kappa_dft: material.kappa_dft,
       median_srme: material.median_srme,
       median_kappa_ratio: material.median_kappa_ratio,
