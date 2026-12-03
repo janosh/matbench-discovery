@@ -12,13 +12,13 @@
     cost_annotation,
     discovery_task_tooltips,
     get_nested_value,
-    is_finite_num,
     metric_value,
     missing_metric_reason,
     model_role_from_targets,
     openness_text,
     targets_tooltips,
   } from '#lib/metrics.ts'
+  import { is_finite_number } from 'matterviz/utils'
   import { has_energy_parity_model } from '#lib/parity/energy-parity.ts'
   import { has_kappa_parity_model } from '#lib/parity/kappa-parity.ts'
   import EnergyParityPlot from '#lib/plot/EnergyParityPlot.svelte'
@@ -43,7 +43,7 @@
     Graph,
     MissingMetadata,
     NeuralNetwork,
-    Paper,
+    Article,
     PullRequest,
     PyPI,
     Scale,
@@ -195,7 +195,7 @@
   // where the label alone doesn't say it (acronyms)
   let external_links = $derived([
     [model.repo, `Repo`, GitHub, undefined],
-    [model.paper, `Paper`, Paper, undefined],
+    [model.paper, `Paper`, Article, undefined],
     [model.docs, `Docs`, Docs, undefined],
     [model.doi, `DOI`, DOI, `Digital Object Identifier`],
     [
@@ -350,7 +350,7 @@
   <section class="overview" aria-labelledby="model-overview">
     <h2 id="model-overview">Model overview</h2>
     <p>{model_role.label}: {targets_tooltips[model.targets]}.</p>
-    {#if is_finite_num(model.CPS)}
+    {#if is_finite_number(model.CPS)}
       <p>
         <a href="/">CPS {format_num(model.CPS, `.3`)}</a> combines discovery, geometry optimization,
         and phonons. Inspect individual task results below.
@@ -383,7 +383,7 @@
       {@const available = has_task_results(task)}
       {@const value = metric_value(model, metric)}
       {@const rank_entry = ranks.find((entry) => entry.metric.key === metric.key)}
-      {@const cost = is_finite_num(value) ? cost_annotation(model, metric) : undefined}
+      {@const cost = is_finite_number(value) ? cost_annotation(model, metric) : undefined}
       <Popover trigger_mode="hover" trap_focus={false} aria-label="Metric rank">
         {#snippet trigger(trigger_props)}
           <a
@@ -405,7 +405,7 @@
             {...trigger_props}
           >
             <span class="metric-label">{@html metric.label}</span>
-            {#if is_finite_num(value)}
+            {#if is_finite_number(value)}
               <strong>{format_num(value, metric.format ?? `.3`)}</strong>
               {#if rank_entry}
                 <small style:color={rank_color(rank_entry.rank, rank_entry.n_models)}
@@ -421,7 +421,7 @@
           Ranked <strong>{rank_entry.rank} of {rank_entry.n_models}</strong> active models
           with this metric.<br />
         {/if}
-        {#if is_finite_num(value)}
+        {#if is_finite_number(value)}
           {@html metric.description ?? ``}
           {#if cost}<br />{cost}{/if}
         {:else}

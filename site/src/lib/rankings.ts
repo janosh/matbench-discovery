@@ -2,7 +2,8 @@
 // model detail pages. Values are read via the same label paths the metrics table
 // uses, so ranks always agree with the leaderboard.
 import { ALL_METRICS, MD_METRICS } from '#lib/labels.ts'
-import { is_finite_num, metric_value } from '#lib/metrics.ts'
+import { metric_value } from '#lib/metrics.ts'
+import { is_finite_number } from 'matterviz/utils'
 import type { Label, ModelData } from '#lib/types.ts'
 
 // headline metrics to rank models by, with the page where each leaderboard lives.
@@ -56,10 +57,10 @@ export function model_metric_ranks<M extends Label>(
 
   return metrics.flatMap((metric) => {
     const value = metric_value(model, metric)
-    if (!is_finite_num(value)) return []
+    if (!is_finite_number(value)) return []
     const all_values = models
       .map((entry) => metric_value(entry, metric))
-      .filter(is_finite_num)
+      .filter(is_finite_number)
     return [{ metric, ...competition_rank(value, all_values, metric.better), value }]
   })
 }

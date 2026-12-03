@@ -1,6 +1,7 @@
 import type { CellVal } from 'svelte-widgets/table'
 import { format_num } from 'svelte-widgets/format'
 import { capitalize } from 'matterviz/labels'
+import { is_finite_number } from 'matterviz/utils'
 import { is_invalid, sort_table_rows } from 'svelte-widgets/table'
 import DATASETS from '$pkg/datasets.yml'
 import { format_date } from '#lib'
@@ -92,9 +93,6 @@ export function get_nested_number(
   const value = get_nested_value(model, dotted_path)
   return typeof value === `number` ? value : undefined
 }
-
-export const is_finite_num = (value: unknown): value is number =>
-  typeof value === `number` && Number.isFinite(value)
 
 // Wrap a numeric value (and optional unit) in a sortable span, or `n/a` when undefined
 const sortable_span = (value: number | undefined, unit = ``): string =>
@@ -234,7 +232,7 @@ export function missing_metric_reason(model: ModelData, metric: Label): string {
       const missing = components.filter((component) => {
         const value = metric_value(model, component)
         return (
-          !is_finite_num(value) ||
+          !is_finite_number(value) ||
           ((component.property ?? component.key) === `run_time_sec` && value <= 0)
         )
       })
@@ -424,7 +422,7 @@ export function assemble_row_data(
   const metric_num = (model: ModelData, label: Label) =>
     get_nested_number(model, label_data_path(label))
   const finite_positive = (value: unknown): value is number =>
-    is_finite_num(value) && value > 0
+    is_finite_number(value) && value > 0
   // t/t_min columns: wall time relative to the fastest model in the current
   // filtered view (roster-dependent, so computed here rather than stored on models)
   const time_multiplier = (run_time_label: Label) => {

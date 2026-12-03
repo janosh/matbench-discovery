@@ -2,6 +2,7 @@
   import { format_num } from 'svelte-widgets/format'
   import { goto } from '$app/navigation'
   import { ScatterPlot } from 'matterviz/plot'
+  import { is_finite_number } from 'matterviz/utils'
   import type { ComponentProps } from 'svelte'
   import type { GitHubActivityData, Label } from '#lib/types.ts'
 
@@ -50,7 +51,7 @@
         },
       }
       const values = [point.x, point.y, point.color_value, point.size_value]
-      if (!values.every((val) => typeof val === `number` && isFinite(val))) return []
+      if (!values.every(is_finite_number)) return []
       return [point]
     }),
   )

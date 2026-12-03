@@ -15,7 +15,8 @@
     METADATA_COLS,
     PHONON_METRICS,
   } from '#lib/labels.ts'
-  import { is_finite_num, metric_value } from '#lib/metrics.ts'
+  import { metric_value } from '#lib/metrics.ts'
+  import { is_finite_number } from 'matterviz/utils'
   import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
   import type { DiscoverySet, Label, ModelData } from '#lib/types.ts'
@@ -147,7 +148,9 @@
 
   // Each task view includes only models with its headline metric.
   let has_preset_data = $derived((model: ModelData) =>
-    is_finite_num(metric_value(model, preset_primary_metrics[col_preset], discovery_set)),
+    is_finite_number(
+      metric_value(model, preset_primary_metrics[col_preset], discovery_set),
+    ),
   )
   const { filters } = task_page_filters(
     (model) => has_preset_data(model),

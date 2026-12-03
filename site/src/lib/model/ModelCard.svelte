@@ -5,11 +5,11 @@
     cost_annotation,
     format_metric,
     get_nested_number,
-    is_finite_num,
     label_data_path,
     missing_metric_reason,
     training_set_link,
   } from '#lib/metrics.ts'
+  import { is_finite_number } from 'matterviz/utils'
   import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
   import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.ts'
   import pkg from '#site/package.json'
@@ -26,7 +26,7 @@
     GitHub,
     Info,
     NeuralNetwork,
-    Paper,
+    Article,
   } from 'svelte-widgets/icons'
   import { tooltip } from 'svelte-widgets/attachments'
 
@@ -47,7 +47,7 @@
 
   let links = $derived([
     [model.repo, `Repo`, GitHub],
-    [model.paper, `Paper`, Paper],
+    [model.paper, `Paper`, Article],
     [model.docs, `Docs`, Docs],
     [model.checkpoint_url, `Checkpoint`, Download],
     [
@@ -119,7 +119,7 @@
       <!-- resolve by the label's own data path so any metric works (symmetry metrics
       live under metrics.geo_opt.symprec=..., which a hardcoded section merge would miss) -->
       {@const value = get_nested_number(model, label_data_path(metric))}
-      {@const has_value = is_finite_num(value)}
+      {@const has_value = is_finite_number(value)}
       {@const rank_entry = ranks.find((entry) => entry.metric.key === key)}
       {@const cost = has_value ? cost_annotation(model, metric) : undefined}
       <li class:active={sort_by == key}>

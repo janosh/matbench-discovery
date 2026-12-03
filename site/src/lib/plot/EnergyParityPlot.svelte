@@ -19,6 +19,7 @@
   import { ParityLoadController } from '#lib/parity/load-controller.svelte.ts'
   import type { LoadStatus } from '#lib/asset-loader.ts'
   import { to_error } from 'svelte-widgets/utils'
+  import { is_finite_number } from 'matterviz/utils'
   import type { ModelData } from '#lib/types.ts'
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { Spinner } from 'svelte-widgets'
@@ -189,7 +190,7 @@
     const material_id = base.material_ids[row_idx]
     const formula = base.formulas[row_idx]
     const n_sites = base.n_sites[row_idx]
-    if (typeof n_sites !== `number` || !Number.isFinite(n_sites)) return null
+    if (!is_finite_number(n_sites)) return null
     const measure_text = formula
       ? `${material_id}\n${compact_formula(formula)}`
       : material_id
