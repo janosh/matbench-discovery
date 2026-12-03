@@ -2,6 +2,7 @@ import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
 import { DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.ts'
 import { is_finite_number } from 'matterviz/utils'
 import MdPage from '#routes/benchmarks/md/+page.svelte'
+import { flushSync } from 'svelte'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   doc_query,
@@ -20,6 +21,7 @@ import {
 describe(`MD Task Page`, () => {
   it(`renders page structure with filtered leaderboard and scatter`, () => {
     mount(MdPage, { target: document.body })
+    flushSync() // render the viewport-gated scatter, on screen via the IntersectionObserver stub
     expect(document.querySelector(`h1`)?.textContent).toContain(
       `Molecular Dynamics Metrics`,
     )

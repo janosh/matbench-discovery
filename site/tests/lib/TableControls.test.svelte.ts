@@ -6,9 +6,8 @@ import {
   ALL_TRAINING_SETS,
   make_table_filters,
 } from '#lib/models.svelte.ts'
-import { OPENNESS_OPTIONS, type Openness } from '#lib/url-state.svelte.ts'
 import { comparison } from '#lib/model-comparison.svelte.ts'
-import type { ModelData } from '#lib/types.ts'
+import type { ModelData, Openness } from '#lib/types.ts'
 import { tick } from 'svelte'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
@@ -18,6 +17,9 @@ import {
   open_column_menu,
   open_filter_menu,
 } from '../index.ts'
+
+const OPEN: Openness = { S: true, D: true, W: true }
+const CLOSED_DATA: Openness = { S: true, D: false, W: true }
 
 describe(`TableControls`, () => {
   it.each([755, 756, 1000])(
@@ -170,10 +172,10 @@ describe(`TableControls`, () => {
   it(`counts the current cohort with other constraints and exposes removable filter chips`, async () => {
     onTestFinished(() => comparison.keys.clear())
     const models = [
-      [`facet-a`, [`MPtrj`, `OMat24`], `OSOD`, `EFS_G`],
-      [`facet-b`, [`MPtrj`], `OSOD`, `EF_D`],
-      [`facet-c`, [`OMat24`], `OSCD`, `EF_G`],
-      [`facet-d`, [`MPtrj`, `OMat24`], `OSOD`, `E`],
+      [`facet-a`, [`MPtrj`, `OMat24`], OPEN, `EFS_G`],
+      [`facet-b`, [`MPtrj`], OPEN, `EF_D`],
+      [`facet-c`, [`OMat24`], CLOSED_DATA, `EF_G`],
+      [`facet-d`, [`MPtrj`, `OMat24`], OPEN, `E`],
     ].map(([model_key, training_sets, openness, targets]) => ({
       ...ACTIVE_MODELS[0],
       model_key,
@@ -200,13 +202,27 @@ describe(`TableControls`, () => {
     filters.set_target(`F`, `require`)
     filters.set_training(`MPtrj`, `require`)
     filters.set_training(`OMat24`, `exclude`)
-    filters.openness = [`OSOD`]
+    filters.set_openness(`D`, `require`)
     await tick()
-    // OMat24 ignores its own exclusion but retains MPtrj, required forces and OSOD.
+    // OMat24 ignores its own exclusion but retains MPtrj, required forces and open data.
     expect(await panel_text(`Training data`)).toContain(`OMat24 (1)`)
     expect(await panel_text(`Training data`)).toContain(`MPtrj (1)`)
-    expect(await panel_text(`Openness`)).toContain(`OSOD (1)`)
-    expect(await panel_text(`Openness`)).toContain(`OSCD (0)`)
+    expect(await panel_text(`Openness`)).toContain(`training data (D) (1 open, 0 closed)`)
+    filters.set_openness(`D`, `exclude`)
+    await tick()
+    // the D count ignores its own closed-data filter, S and W counts apply it
+    expect(await panel_text(`Openness`)).toContain(`training data (D) (1 open, 0 closed)`)
+    expect(await panel_text(`Openness`)).toContain(`source code (S) (0 open, 0 closed)`)
+    // without dataset filters, F-capable a, b and c remain; c alone has closed data
+    filters.set_training(`MPtrj`, `require`)
+    filters.set_training(`OMat24`, `exclude`)
+    await tick()
+    expect(await panel_text(`Openness`)).toContain(`source code (S) (1 open, 0 closed)`)
+    expect(await panel_text(`Openness`)).toContain(`training data (D) (2 open, 1 closed)`)
+    filters.set_training(`MPtrj`, `require`)
+    filters.set_training(`OMat24`, `exclude`)
+    filters.set_openness(`D`, `require`)
+    await tick()
     expect(await panel_text(`Targets`)).toContain(`stress (S) (0)`)
     await remove_filter(`exclude OMat24`)
     expect(filters.training).toEqual({ MPtrj: `require` })
@@ -219,10 +235,10 @@ describe(`TableControls`, () => {
     expect(await panel_text(`Targets`)).toContain(`direct (1)`)
     expect(await panel_text(`Targets`)).toContain(`gradient (1)`)
     await remove_filter(`Forces/stress: gradient`)
-    await remove_filter(`Openness: OSOD`)
+    await remove_filter(`training data: open`)
     await remove_filter(`require MPtrj`)
     expect(filters.fs_mode).toBe(`any`)
-    expect(filters.openness).toEqual(OPENNESS_OPTIONS)
+    expect(filters.openness).toEqual({})
     expect(filters.training).toEqual({})
 
     comparison.keys.add(`facet-c`)
@@ -263,46 +279,60 @@ describe(`TableControls`, () => {
       compliant_btn.click()
       await tick()
 
-      expect(filters.openness).toStrictEqual([`OSOD`])
-      // the preset selects OSOD models trained only on MP-anchored data
+      expect(filters.openness).toStrictEqual({ S: `require`, D: `require`, W: `require` })
+      // the preset selects fully open models trained only on MP-anchored data
       const targets = `EFS_G`
       const filter_model = (training_sets: string[], openness: Openness) => ({
         training_sets,
         openness,
         targets,
       })
-      expect(filters.matches(filter_model([`MPtrj`, `MP 2022`], `OSOD`))).toBe(true)
-      expect(filters.matches(filter_model([`MPtrj`, `OMat24`], `OSOD`))).toBe(false)
-      expect(filters.matches(filter_model([`MPtrj`], `CSOD`))).toBe(false)
+      expect(filters.matches(filter_model([`MPtrj`, `MP 2022`], OPEN))).toBe(true)
+      expect(filters.matches(filter_model([`MPtrj`, `OMat24`], OPEN))).toBe(false)
+      expect(filters.matches(filter_model([`MPtrj`], { ...OPEN, W: false }))).toBe(false)
       // Derived filter entries must follow in-place updates and deletion immediately.
       filters.set_target(`F`, `exclude`)
-      expect(filters.matches(filter_model([`MPtrj`], `OSOD`))).toBe(false)
+      expect(filters.matches(filter_model([`MPtrj`], OPEN))).toBe(false)
       filters.set_target(`F`, `exclude`)
-      expect(filters.matches(filter_model([`MPtrj`], `OSOD`))).toBe(true)
+      expect(filters.matches(filter_model([`MPtrj`], OPEN))).toBe(true)
     },
   )
 
-  it(`openness dropdown toggles values but never hides the last one`, async () => {
+  it(`openness dropdown requires a part open or closed and clicking again clears it`, async () => {
     const filters = await mount_with_filters()
-
     const dropdown = await open_filter_menu(`Openness`)
-    const boxes = [...dropdown.querySelectorAll<HTMLInputElement>(`input`)]
-    expect(boxes).toHaveLength(OPENNESS_OPTIONS.length)
-    expect(boxes.every((box) => box.checked)).toBe(true)
-
-    // uncheck all but the last; UI badge tracks the active count
-    for (const box of boxes.slice(0, -1)) {
-      box.click()
+    const box = (label: string) => {
+      const input = dropdown.querySelector<HTMLInputElement>(
+        `input[aria-label="${label}"]`,
+      )
+      if (!input) throw new Error(`${label} checkbox not found`)
+      return input
+    }
+    expect(dropdown.querySelectorAll(`input`)).toHaveLength(6) // S/D/W x open/closed
+    // row labels are bold, their (letter) (counts) suffix is not
+    expect([...dropdown.querySelectorAll(`strong`)].map((el) => el.textContent)).toEqual([
+      `source code`,
+      `training data`,
+      `weights`,
+    ])
+    const click = async (label: string) => {
+      box(label).click()
       await tick()
     }
-    expect(filters.openness).toStrictEqual([OPENNESS_OPTIONS.at(-1)])
-    expect(filter_menu_trigger(`Openness`).textContent).toContain(`Openness (1/4)`)
 
-    // clicking the sole remaining option must not empty the filter
-    boxes.at(-1)?.click()
-    await tick()
-    expect(filters.openness).toStrictEqual([OPENNESS_OPTIONS.at(-1)])
-    expect(boxes.at(-1)?.checked).toBe(true)
+    await click(`closed weights`)
+    expect(filters.openness).toStrictEqual({ W: `exclude` })
+    expect(filter_menu_trigger(`Openness`).textContent).toContain(`Openness (1)`)
+    expect(filters.matches({ training_sets: [], openness: OPEN, targets: `EF_G` })).toBe(
+      false,
+    )
+    // switching modes moves the check, clicking the active mode clears it
+    await click(`open weights`)
+    expect(filters.openness).toStrictEqual({ W: `require` })
+    expect(box(`closed weights`).checked).toBe(false)
+    await click(`open weights`)
+    expect(filters.openness).toStrictEqual({})
+    expect(filter_menu_trigger(`Openness`).textContent?.trim()).toBe(`Openness`)
   })
 
   it(`renders HTML column labels and descriptions as markup`, async () => {

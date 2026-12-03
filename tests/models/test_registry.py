@@ -37,7 +37,6 @@ from matbench_discovery.enums import (
     MODELS_DIR,
     ArchitectureType,
     Model,
-    Open,
     Targets,
     Task,
 )
@@ -48,12 +47,6 @@ with open(f"{ROOT}/tests/model-schema.yml", encoding="utf-8") as file:
 
 DATASETS = load_datasets()
 MODEL_YAML_PATHS = sorted(glob(f"{MODELS_DIR}/[!_]*/[!_]*.yml"))
-# registry keys (what training_sets lists), not display names
-OPEN_DATASETS = {
-    key
-    for key, dataset in DATASETS.items()
-    if isinstance(dataset, dict) and dataset.get("access") == "public"
-}
 TEST_TASK_NAMES = {"IP2E", "IS2E", "IS2RE", "IS2RE_SR"}
 with open(f"{PKG_DIR}/data-files.yml", encoding="utf-8") as file:
     DATA_FILE_URLS = {
@@ -205,7 +198,6 @@ def test_datasets_yaml_matches_python_registry() -> None:
     ("py_values", "schema_property"),
     [
         ({member.value for member in ArchitectureType}, "architecture_types"),
-        ({member.value for member in Open}, "openness"),
         ({member.value for member in Targets}, "targets"),
         (
             {task.value for task in Task if task.name not in TEST_TASK_NAMES},
@@ -332,7 +324,14 @@ def test_runnable_models_have_complete_shared_settings() -> None:
         for model in Model
         if model.metadata.get("hyperparams", {}).get("evaluation", {}).get("kappa")
     }
-    assert configured_models == set(CALCULATORS) - {"emt"}
+    unreleased = {
+        model.name
+        for model in Model
+        if model.metadata["license"]["checkpoint"] == "unreleased"
+    }
+    # models without released weights keep the kappa settings they recorded
+    assert set(CALCULATORS) - {"emt"} <= configured_models
+    assert configured_models - set(CALCULATORS) <= unreleased
     for model_key in CALCULATORS:
         assert isinstance(RelaxationSettings.from_model(model_key), RelaxationSettings)
     for model_key in configured_models:
@@ -347,17 +346,6 @@ def test_runnable_models_have_complete_shared_settings() -> None:
         if model.metrics.get("phonons", {}).get("kappa_103")
     }
     assert prediction_models - configured_models == {"matris_v050_mptrj"}
-
-
-@pytest.mark.parametrize("model", list(Model))
-def test_open_data_models_marked_od(model: Model) -> None:
-    """Models trained only on public datasets declare open data (*OD)."""
-    training_sets = set(model.metadata["training_sets"])
-    if training_sets <= OPEN_DATASETS:
-        assert model.metadata["openness"].endswith("OD"), (
-            f"{model.label} was only trained on open datasets {sorted(training_sets)} "
-            f"but is marked {model.metadata['openness']}"
-        )
 
 
 # known gaps of active models; backfill with scripts/run_<task>.py
@@ -407,7 +395,7 @@ def test_active_models_complete_every_task() -> None:
 
 @pytest.mark.parametrize("model", Model.active())
 def test_active_model_metadata_policy(model: Model) -> None:
-    """Active model metadata follows ordering, openness, and length policies."""
+    """Active model metadata follows ordering and length policies."""
     training_sets = model.metadata["training_sets"]
     training_set_keys = set(training_sets)
     assert training_set_keys <= set(DATASETS), f"Invalid training set: {training_sets}"

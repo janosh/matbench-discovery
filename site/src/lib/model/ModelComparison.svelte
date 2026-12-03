@@ -188,6 +188,8 @@
                         {#snippet trigger(trigger_props)}<span
                             role="button"
                             tabindex="0"
+                            class:muted={part.muted}
+                            aria-label={part.muted === undefined ? undefined : part.title}
                             {...trigger_props}>{part.text}</span
                           >{/snippet}
                         {#if cell.parts}{part.title}{:else}{@html part.title}{/if}
@@ -231,6 +233,9 @@
 </Dialog>
 
 <style>
+  .muted {
+    opacity: 0.35;
+  }
   .head {
     display: flex;
     flex-wrap: wrap;

@@ -879,9 +879,6 @@ properties:
       $ref: '#/definitions/ArchitectureType'
   targets:
     $ref: '#/definitions/TargetType'
-  openness:
-    type: string
-    enum: [OSOD, OSCD, CSOD, CSCD]
   metrics:
     type: object
     additionalProperties: false
@@ -919,7 +916,6 @@ required:
   - model_name
   - model_params
   - model_version
-  - openness
   - paper
   - pr_url
   - repo

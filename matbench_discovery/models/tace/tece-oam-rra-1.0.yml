@@ -48,7 +48,6 @@ environment:
   - openequivariance==0.6.4
   - torch==2.13.0
   python_version: '3.13'
-openness: OSOD
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

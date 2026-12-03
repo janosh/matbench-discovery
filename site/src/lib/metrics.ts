@@ -1,5 +1,6 @@
 import type { CellVal } from 'svelte-widgets/table'
 import { format_duration, format_num } from 'svelte-widgets/format'
+import { capitalize } from 'matterviz/labels'
 import { is_finite_number } from 'matterviz/utils'
 import { is_invalid, sort_table_rows } from 'svelte-widgets/table'
 import DATASETS from '$pkg/datasets.yml'
@@ -27,7 +28,15 @@ import type {
   Reproducibility,
   TargetType,
 } from '#lib/schema/model.d.ts'
-import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
+import {
+  OPENNESS_PARTS,
+  openness_keys,
+  type DiscoverySet,
+  type Label,
+  type ModelData,
+  type Openness,
+  type TimedTask,
+} from '#lib/types.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { escape_html, strip_html } from 'svelte-widgets/utils'
 import { get_value_at_path } from 'svelte-widgets/json-tree/utils'
@@ -48,12 +57,13 @@ export const model_role_from_targets = (targets: TargetType) =>
     ? { label: `Energy predictor`, title: `Structure-to-energy predictor (no forces)` }
     : { label: `Interatomic potential`, title: `Force-capable interatomic potential` }
 
-export const openness_tooltips: Record<ModelMetadata[`openness`], string> = {
-  OSOD: `Open source, open data`,
-  OSCD: `Open source, closed data`,
-  CSOD: `Closed source, open data`,
-  CSCD: `Closed source, closed data`,
-} as const
+// e.g. `Open source code, open training data, closed weights`
+export const openness_text = (openness: Openness): string =>
+  capitalize(
+    openness_keys
+      .map((key) => `${openness[key] ? `open` : `closed`} ${OPENNESS_PARTS[key]}`)
+      .join(`, `),
+  )
 
 export const discovery_task_tooltips: Record<
   ModelMetadata[`train_task`] | ModelMetadata[`test_task`],

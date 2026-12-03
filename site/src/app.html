@@ -12,6 +12,11 @@
     <meta name="twitter:creator" content="@jrib_" />
 
     <meta charset="utf-8" />
+    <!-- Query params (filters, sort, columns, ...) apply after hydration. Hide the leaderboard
+    until then so its prerendered unfiltered rows don't flash (+layout.svelte reveals it). -->
+    <script>
+      if (location.search) document.documentElement.classList.add(`url-pending`)
+    </script>
     <meta name="viewport" content="width=device-width,initial-scale=1" />
 
     <meta property="og:type" content="article" />

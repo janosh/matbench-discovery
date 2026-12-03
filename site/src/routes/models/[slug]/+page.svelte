@@ -15,7 +15,7 @@
     metric_value,
     missing_metric_reason,
     model_role_from_targets,
-    openness_tooltips,
+    openness_text,
     targets_tooltips,
   } from '#lib/metrics.ts'
   import { is_finite_number } from 'matterviz/utils'
@@ -215,7 +215,7 @@
     Specifications: [
       [`Architecture`, model.architecture_types.join(`, `)],
       [`Outputs`, targets_tooltips[model.targets], model.targets],
-      [`Openness`, openness_tooltips[model.openness], model.openness],
+      [`Openness`, openness_text(model.openness)],
     ],
     'Discovery protocol': [
       [`Training`, discovery_task_tooltips[model.train_task], model.train_task],
@@ -418,8 +418,8 @@
           </a>
         {/snippet}
         {#if rank_entry}
-          Ranked {rank_entry.rank} of {rank_entry.n_models} active models with this metric.<br
-          />
+          Ranked <strong>{rank_entry.rank} of {rank_entry.n_models}</strong> active models
+          with this metric.<br />
         {/if}
         {#if is_finite_number(value)}
           {@html metric.description ?? ``}

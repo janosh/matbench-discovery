@@ -11,11 +11,7 @@ import { parse_dependency_spec } from '#lib/environment.ts'
 import { get_org_logo } from '#lib/labels.ts'
 import { comparison } from '#lib/model-comparison.svelte.ts'
 import { model_metric_ranks, RANKED_METRICS } from '#lib/rankings.ts'
-import {
-  discovery_task_tooltips,
-  openness_tooltips,
-  targets_tooltips,
-} from '#lib/metrics.ts'
+import { discovery_task_tooltips, openness_text, targets_tooltips } from '#lib/metrics.ts'
 import { model_details } from '#lib/server/model-details.ts'
 import type { ModelData, ModelDetails } from '#lib/types.ts'
 import * as predictions from '#lib/server/predictions.ts'
@@ -275,7 +271,7 @@ describe(`Model Detail Page`, () => {
         `Outputs`,
         `${targets_tooltips[test_model.targets]} ${test_model.targets.replaceAll(`_`, ``)}`,
       ],
-      [`Openness`, `${openness_tooltips[test_model.openness]} ${test_model.openness}`],
+      [`Openness`, openness_text(test_model.openness)],
       [
         `Training`,
         `${discovery_task_tooltips[test_model.train_task]} ${test_model.train_task}`,
@@ -470,10 +466,11 @@ describe(`Model Detail Page`, () => {
     )
     rank_links[0]?.dispatchEvent(new MouseEvent(`mouseenter`))
     await vi.waitFor(() =>
-      expect(document.querySelector(`.popover`)?.textContent?.trim()).toMatch(
-        /^Ranked \d+ of \d+ active models with this metric/,
-      ),
+      expect(
+        document.querySelector(`.popover`)?.textContent?.trim().replaceAll(/\s+/g, ` `),
+      ).toMatch(/^Ranked \d+ of \d+ active models with this metric/),
     )
+    expect(doc_query(`.popover strong`).textContent).toMatch(/^\d+ of \d+$/)
     expect(document.querySelector(`.popover br`)).not.toBeNull()
     rank_links[0].dispatchEvent(new MouseEvent(`mouseleave`))
     rank_links[3].dispatchEvent(new MouseEvent(`mouseenter`))

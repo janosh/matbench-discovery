@@ -9,14 +9,19 @@ import {
   format_metric,
   metric_value,
   missing_metric_reason,
-  openness_tooltips,
   targets_tooltips,
   training_set_link,
 } from '#lib/metrics.ts'
 import { is_finite_number } from 'matterviz/utils'
 import { ACTIVE_MODELS, MODELS } from '#lib/models.svelte.ts'
 import { competition_rank, RANKED_METRICS } from '#lib/rankings.ts'
-import type { Author, Label, ModelData } from '#lib/types.ts'
+import {
+  OPENNESS_PARTS,
+  openness_keys,
+  type Author,
+  type Label,
+  type ModelData,
+} from '#lib/types.ts'
 import { bind_url_params } from '#lib/url-state.svelte.ts'
 import { escape_html } from 'svelte-widgets/utils'
 import { SvelteSet } from 'svelte/reactivity'
@@ -103,8 +108,9 @@ export function bind_comparison_url(): void {
 }
 
 // A piece of a text cell: plain text, optionally linked (site-relative or external) and/or
-// with a hover tooltip carrying details that don't fit in the cell
-type CellPart = { text: string; href?: string; title?: string }
+// with a hover tooltip carrying details that don't fit in the cell. `muted` greys out a
+// part and makes its title the accessible name (e.g. a closed openness letter).
+type CellPart = { text: string; href?: string; title?: string; muted?: boolean }
 // A comparison row is a metric/metadata label, optionally with a custom accessor for
 // values not addressable by a dotted path (protocol summaries). `parts`
 // renders text cells richly (links, tooltips); `title` adds a tooltip to numeric cells.
@@ -195,8 +201,16 @@ export const COMPARE_GROUPS: CompareGroup[] = [
       text_row(
         `openness`,
         `Openness`,
-        `Whether source code and training data are open`,
-        ({ openness }) => [{ text: openness, title: openness_tooltips[openness] }],
+        `Whether source code (S), training data (D) and weights (W) are open. Closed parts are greyed out.`,
+        ({ openness }) =>
+          join_parts(
+            openness_keys.map((key) => ({
+              text: key,
+              title: `${openness[key] ? `Open` : `Closed`} ${OPENNESS_PARTS[key]}`,
+              muted: !openness[key],
+            })),
+            ` `,
+          ),
       ),
       text_row(
         `training_sets`,

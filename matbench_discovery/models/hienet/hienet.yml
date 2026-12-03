@@ -50,7 +50,6 @@ environment:
   - torch-ema==0.3.0
   python_version: '3.14'
   find_links: ['https://data.pyg.org/whl/torch-2.10.0+cu128.html']
-openness: OSOD
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR

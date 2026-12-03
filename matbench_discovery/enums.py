@@ -253,16 +253,6 @@ class ArchitectureType(LabelEnum):
 
 
 @unique
-class Open(LabelEnum):
-    """Openness of data and code for a model."""
-
-    OSOD = "OSOD", "open source, open data"
-    CSOD = "CSOD", "closed source, open data"
-    OSCD = "OSCD", "open source, closed data"
-    CSCD = "CSCD", "closed source, closed data"
-
-
-@unique
 class TestSubset(LabelEnum):
     """Which subset of the test data to use for evaluation."""
 

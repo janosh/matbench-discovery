@@ -733,6 +733,7 @@ const org_logos = {
   'Institute of Computing Technology, Chinese Academy of Science, Beijing': `/logos/institute-of-computing-technology-chinese-academy-of-sciences-beijing.svg`,
   'Johns Hopkins University': `/logos/johns-hopkins-university.svg`,
   'Kairos Materials': `/logos/kairos-materials.svg`,
+  'LG AI Research': `/logos/lg-ai-research.svg`,
   'Massachusetts Institute of Technology': `/logos/massachusetts-institute-of-technology.svg`,
   'Microsoft Research': Microsoft,
   'MIR Group, Harvard University': `/logos/materials-intelligence-research-group-harvard-university.svg`,

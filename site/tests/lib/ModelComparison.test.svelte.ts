@@ -122,6 +122,22 @@ describe(`compare_cells`, () => {
     expect(compare_cells(time_row, [model])[0].text).toMatch(/^(?:\d+[dhms] ?){1,3}$/)
   })
 
+  it(`greys out closed openness parts with a spelled-out title per letter`, () => {
+    const gnome = MODELS.find((model) => model.model_key === `gnome`)
+    const openness_row = COMPARE_GROUPS.flatMap((group) => group.rows).find(
+      (entry) => entry.key === `openness`,
+    )
+    if (!gnome || !openness_row) throw new Error(`gnome or openness row missing`)
+    const letters = compare_cells(openness_row, [gnome])[0].parts?.filter(
+      (part) => part.title,
+    )
+    expect(letters?.map(({ text, title, muted }) => [text, title, muted])).toEqual([
+      [`S`, `Open source code`, false],
+      [`D`, `Closed training data`, true],
+      [`W`, `Closed weights`, true],
+    ])
+  })
+
   const field = as_models([0.5, 1, 2, 3, 7, null])
   // compared models are field members where the value exists there (like active models on
   // the real leaderboard), else stand-ins outside the field (superseded/deprecated models)

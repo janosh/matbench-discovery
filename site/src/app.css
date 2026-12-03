@@ -111,6 +111,10 @@ main {
   margin-inline: auto;
   max-inline-size: var(--main-max-width);
 }
+/* the URL-filtered leaderboard and its ranking note wait for query params to apply (see app.html) */
+html.url-pending :is(.table-container.leaderboard, .ranking-context) {
+  visibility: hidden;
+}
 button {
   color: var(--btn-text);
   cursor: pointer;
