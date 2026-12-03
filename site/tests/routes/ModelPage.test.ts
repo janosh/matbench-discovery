@@ -466,10 +466,11 @@ describe(`Model Detail Page`, () => {
     )
     rank_links[0]?.dispatchEvent(new MouseEvent(`mouseenter`))
     await vi.waitFor(() =>
-      expect(document.querySelector(`.popover`)?.textContent?.trim()).toMatch(
-        /^Ranked \d+ of \d+ active models with this metric/,
-      ),
+      expect(
+        document.querySelector(`.popover`)?.textContent?.trim().replaceAll(/\s+/g, ` `),
+      ).toMatch(/^Ranked \d+ of \d+ active models with this metric/),
     )
+    expect(doc_query(`.popover strong`).textContent).toMatch(/^\d+ of \d+$/)
     expect(document.querySelector(`.popover br`)).not.toBeNull()
     rank_links[0].dispatchEvent(new MouseEvent(`mouseleave`))
     rank_links[3].dispatchEvent(new MouseEvent(`mouseenter`))

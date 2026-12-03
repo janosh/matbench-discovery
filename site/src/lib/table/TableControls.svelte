@@ -159,7 +159,7 @@
     >
     {@render filter_mode_headers()}
     {#each training_sets_by_model_count as dataset_key (dataset_key)}
-      <span>{dataset_key} ({counts.training[dataset_key] ?? 0})</span>
+      <span><strong>{dataset_key}</strong> ({counts.training[dataset_key] ?? 0})</span>
       {#each TRAIN_FILTER_MODES as mode (mode)}
         <input
           type="checkbox"
@@ -178,7 +178,9 @@
     {@render filter_mode_headers(Object.values(openness_mode_labels))}
     {#each openness_keys as key (key)}
       {@const { open, closed } = counts.openness[key]}
-      <span>{OPENNESS_PARTS[key]} ({key}) ({open} open, {closed} closed)</span>
+      <span
+        ><strong>{OPENNESS_PARTS[key]}</strong> ({key}) ({open} open, {closed} closed)</span
+      >
       {#each TRAIN_FILTER_MODES as mode (mode)}
         <input
           type="checkbox"
@@ -200,7 +202,7 @@
     </span>
     {@render filter_mode_headers()}
     {#each target_outputs as [key, label] (key)}
-      <span>{label} ({key}) ({counts.targets[key] ?? 0})</span>
+      <span><strong>{label}</strong> ({key}) ({counts.targets[key] ?? 0})</span>
       {#each TRAIN_FILTER_MODES as mode (mode)}
         <input
           type="checkbox"
@@ -211,11 +213,11 @@
       {/each}
     {/each}
     <span class="fs-mode">
-      forces/stress via
+      <strong>forces/stress via</strong>
       <span class="fs-mode-options">
         {#each FS_MODES as mode (mode)}
           <label>
-            {mode} ({counts.fs_modes[mode] ?? 0})
+            <strong>{mode}</strong> ({counts.fs_modes[mode] ?? 0})
             <input
               type="radio"
               name="fs-mode-{uid}-{mobile ? `mobile` : `desktop`}"

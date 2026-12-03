@@ -418,8 +418,8 @@
           </a>
         {/snippet}
         {#if rank_entry}
-          Ranked {rank_entry.rank} of {rank_entry.n_models} active models with this metric.<br
-          />
+          Ranked <strong>{rank_entry.rank} of {rank_entry.n_models}</strong> active models
+          with this metric.<br />
         {/if}
         {#if is_finite_num(value)}
           {@html metric.description ?? ``}

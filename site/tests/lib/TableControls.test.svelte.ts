@@ -309,6 +309,12 @@ describe(`TableControls`, () => {
       return input
     }
     expect(dropdown.querySelectorAll(`input`)).toHaveLength(6) // S/D/W x open/closed
+    // row labels are bold, their (letter) (counts) suffix is not
+    expect([...dropdown.querySelectorAll(`strong`)].map((el) => el.textContent)).toEqual([
+      `source code`,
+      `training data`,
+      `weights`,
+    ])
     const click = async (label: string) => {
       box(label).click()
       await tick()
