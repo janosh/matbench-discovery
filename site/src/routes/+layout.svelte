@@ -171,7 +171,7 @@
   bind:open={search_open}
   navigate={(url) => goto(url)}
   strip_html_suffix
-  placeholder="Search models, datasets, and page text…"
+  labels={{ search_placeholder: `Search models, datasets, and page text…` }}
   input_props={{ style: `padding: 0.3em 0.6em` }}
   style="overflow: hidden"
   li_option_props={{ style: `padding: 0.15em 0.6em` }}

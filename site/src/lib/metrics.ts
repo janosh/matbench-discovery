@@ -38,7 +38,7 @@ import {
 } from '#lib/types.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { escape_html, strip_html } from 'svelte-widgets/utils'
-import { resolve_path } from 'svelte-widgets/json-tree/path'
+import { get_value_at_path } from 'svelte-widgets/json-tree/utils'
 
 export const targets_tooltips: Record<TargetType, string> = {
   E: `Energy`,
@@ -83,7 +83,7 @@ export const discovery_task_tooltips: Record<
 
 // empty path returns undefined, not the whole model
 export const get_nested_value = (model: object, dotted_path: string): unknown =>
-  dotted_path ? resolve_path(model, dotted_path) : undefined
+  dotted_path ? get_value_at_path(model, dotted_path) : undefined
 
 export function get_nested_number(
   model: ModelData,
