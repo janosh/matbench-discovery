@@ -100,6 +100,19 @@ describe(`format_train_set`, () => {
     expect(result).toContain(mptrj.name)
   })
 
+  it.each([
+    [[`MPtrj`, `OMat24`, `sAlex`], `OAM`],
+    [[`MPtrj`, `OMat24`, `sAlex`, `ELEMENTA`], `OAM+<a href="/data/`],
+    [[`MPtrj`, `sAlex`], `<a href="/data/`],
+  ])(`collapses OMat24 + sAlex + MPtrj in %o into one OAM label`, (sets, cell_start) => {
+    const result = format_train_set(sets, {})
+    const cell = /<small>(?<cell>.*)<\/small>/.exec(result)?.groups?.cell ?? ``
+    expect(cell.startsWith(cell_start)).toBe(true)
+    // the cell names each OAM dataset at most once (as OAM), the tooltip lists them all
+    expect(cell).not.toContain(`>OMat24<`)
+    for (const key of sets) expect(result).toContain(DATASETS[key].name)
+  })
+
   it(`shows materials and structures when they differ`, () => {
     const result = format_train_set([`MPtrj`], {
       n_training_structures: mptrj.n_structures,
@@ -370,9 +383,8 @@ describe(`assemble_row_data`, () => {
         test_models,
       )
 
-      // aria-label on a plain <span> is ignored without a role
       expect(row?.Model).toContain(
-        `<span role="img" title="${expected_title}" aria-label="${expected_title}">`,
+        `<span class="excluded" title="${expected_title}">*</span>`,
       )
     },
   )

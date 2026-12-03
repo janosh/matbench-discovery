@@ -7,7 +7,7 @@ import {
   HYPERPARAMS,
   MD_METRICS,
 } from '#lib/labels.ts'
-import { training_set_link } from '#lib/metrics.ts'
+import { test_set_informed_note, training_set_link } from '#lib/metrics.ts'
 import { comparison } from '#lib/model-comparison.svelte.ts'
 import {
   ACTIVE_MODELS,
@@ -66,6 +66,12 @@ const mock_mobile_media = (initial_mobile: boolean) => {
 }
 const ranking_context = () =>
   doc_query(`.ranking-context`).textContent?.replaceAll(/\s+/g, ` `)
+// open the ⓘ popover holding the †, * and CPS notes and return its text
+const table_notes = async (): Promise<string | undefined> => {
+  doc_query<HTMLButtonElement>(`button[aria-label="Table notes"]`).click()
+  await tick()
+  return doc_query(`.table-notes`).textContent?.replaceAll(/\s+/g, ` `)
+}
 // click a column's visibility checkbox in the (popover) column menu
 const toggle_column = async (name: string): Promise<void> => {
   const column_menu = await open_column_menu()
@@ -157,8 +163,9 @@ describe(`MetricsTable`, () => {
     expect(context_group.getAttribute(`role`)).toBe(`group`)
     expect(context_group.getAttribute(`aria-label`)).toBe(`Ranking context`)
     expect(ranking_context()).toContain(`Sorted by CPS (descending)`)
-    expect(ranking_context()).toContain(`MD and diatomics are excluded`)
-    expect(ranking_context()).toContain(`CPS uses unique-prototype discovery scores`)
+    const notes = await table_notes()
+    expect(notes).toContain(`MD and diatomics are excluded`)
+    expect(notes).toContain(`CPS uses unique-prototype discovery scores`)
     for (const subset of [`full_test_set`, `unique_prototypes`] as const) {
       discovery_set = subset
       await tick()
@@ -204,22 +211,22 @@ describe(`MetricsTable`, () => {
       expect(content.textContent).toContain(`(higher=better)`)
     })
 
-    const pred_files_button = doc_query<HTMLButtonElement>(
-      `tbody button[aria-label="Download model prediction files"]`,
+    const links_button = doc_query<HTMLButtonElement>(
+      `tbody button[aria-label="Links and prediction files"]`,
     )
-    expect(document.querySelector(`.pred-files-dropdown`)).toBeNull()
+    expect(document.querySelector(`.links-dropdown`)).toBeNull()
 
     // outside-press and Escape dismissal is the Popover's own (native light dismiss)
     for (const open of [true, false]) {
-      pred_files_button.click()
+      links_button.click()
       await tick()
-      expect(pred_files_button.getAttribute(`aria-expanded`)).toBe(String(open))
-      const dropdown = document.querySelector(`.pred-files-dropdown`)
-      expect(dropdown?.textContent?.includes(`Files for`) ?? false).toBe(open)
+      expect(links_button.getAttribute(`aria-expanded`)).toBe(String(open))
+      const dropdown = document.querySelector(`.links-dropdown`)
+      expect(dropdown?.textContent?.includes(`Prediction files`) ?? false).toBe(open)
     }
   })
 
-  it(`marks test-set-informed models once by name and their scores in italics`, () => {
+  it(`marks test-set-informed models once by name and their scores in italics`, async () => {
     const informed_key = `dpa-4.1-max-oam-pft` // evidence entries for phonons and discovery
     mount_table({
       model_filter: ({ model_key }: ModelData) =>
@@ -256,18 +263,24 @@ describe(`MetricsTable`, () => {
     expect(kappa?.getAttribute(`data-title`)).toContain(
       `Phonons test set informed this model's development`,
     )
-    expect(ranking_context()).toContain(`† after a model name`)
+    expect(await table_notes()).toContain(`† A benchmark test set informed`)
     // one † per informed row, none in score cells
     expect(doc_query(`table`).textContent?.match(/†/g)).toHaveLength(1)
   })
 
-  it(`omits the † legend when no listed model is test-set informed`, () => {
+  it(`omits the notes button when no listed model has a † or * and CPS is hidden`, () => {
+    const plain_model = ACTIVE_MODELS.find(
+      (model) =>
+        !test_set_informed_note(model) &&
+        !Object.keys(model.metrics?.diatomics?.excluded_formula_reasons ?? {}).length,
+    )
+    if (!plain_model) throw new Error(`No model without † or *`)
     mount_table({
-      model_filter: ({ model_key }: ModelData) => model_key === `equflash-29m-oam`,
+      model_filter: ({ model_key }: ModelData) => model_key === plain_model.model_key,
       col_filter: col_keys_filter(`Model`, `F1`),
     })
-    expect(document.querySelector(`.informed`)).toBeNull()
-    expect(ranking_context()).not.toContain(`†`)
+    expect(document.querySelector(`td :is(.informed, .excluded)`)).toBeNull()
+    expect(document.querySelector(`button[aria-label="Table notes"]`)).toBeNull()
   })
 
   it(`explains every n/a cell and displays the reason on hover`, async () => {
@@ -550,7 +563,6 @@ describe(`MetricsTable`, () => {
         await tick()
         expect(ranking_context()).toContain(`Sorted by ${header}`)
         expect(ranking_context()).not.toContain(`Discovery:`)
-        expect(document.querySelector(`.cps-context`)).toBeNull()
 
         const values = cell_values()
         expect(values.length).toBeGreaterThan(1)
@@ -585,7 +597,9 @@ describe(`MetricsTable`, () => {
         // HTML cells get no td[data-sort-value] (HeatmapTable reads it off the inner
         // span instead), so a value there would mean raw markup leaked onto the td
         expect(cell.hasAttribute(`data-sort-value`)).toBe(false)
-        expect(cell.querySelector(`a[href^="/data/"]`)).not.toBeNull()
+        // OMat24+sAlex+MPtrj collapse into a plain OAM label (datasets in the tooltip)
+        const has_link = cell.querySelector(`a[href^="/data/"]`) !== null
+        expect(has_link || /\bOAM\b/.test(cell.textContent ?? ``)).toBe(true)
       }
       // the clipped cell keeps its full text as tooltip and one accessible link per
       // dataset (the visual tail of a split link is aria-hidden)
@@ -675,57 +689,57 @@ describe(`MetricsTable`, () => {
   })
 
   describe(`Links Column`, () => {
-    it(`renders external links, unavailable icons, and prediction file buttons`, async () => {
+    it(`lists only each model's available links and its prediction files`, async () => {
       const col_filter = (col: Label) => [`Model`, `Links`].includes(col.label)
       mount_table({ col_filter })
+      await tick()
 
-      await tick() // Wait for component to process data
-
-      const links_cells = [...document.querySelectorAll(`td[data-col="Links"]`)]
-      expect(links_cells).toHaveLength(visible_row_count())
-
-      let rows_with_links = 0
-      for (const cell of links_cells) {
-        const links = [...cell.querySelectorAll(`a`)]
-        if (links.length > 1) rows_with_links++
-
-        for (const link of links) {
-          expect(link.getAttribute(`target`)).toBe(`_blank`)
-          expect(link.getAttribute(`rel`)).toBe(`noopener noreferrer`)
-
-          expect(link.getAttribute(`title`)).toMatch(/\S/)
-          expect(link.getAttribute(`href`)).toMatch(/\S/)
-
-          // Each link should have a resolved SVG glyph, not an obsolete string icon.
-          const svg = link.querySelector(`svg`)
-          expect(svg?.getAttribute(`viewBox`)).toMatch(/\S/)
-        }
-      }
-
-      // At least half of rows should have multiple links
-      expect(rows_with_links).toBeGreaterThan(links_cells.length / 2)
-
-      const missing_icon_titles = links_cells.flatMap((cell) =>
-        [...cell.querySelectorAll(`span[title$="(not available)"] svg`)].map((icon) =>
-          icon.closest(`span`)?.getAttribute(`title`),
-        ),
-      )
-      // Note: this might fail if all models have all links, which is unlikely
-      expect(missing_icon_titles.length).toBeGreaterThan(0)
-      // titled like the link they stand in for, never by raw data keys like pr_url
-      expect(missing_icon_titles.filter((title) => title?.includes(`_`))).toEqual([])
-
-      // Find all pred_files buttons (every row renders one)
-      const pred_file_buttons = [
-        ...document.querySelectorAll(
-          `button[aria-label="Download model prediction files"]`,
+      const buttons = [
+        ...document.querySelectorAll<HTMLButtonElement>(
+          `td[data-col="Links"] button[aria-label="Links and prediction files"]`,
         ),
       ]
-      expect(pred_file_buttons).toHaveLength(visible_row_count())
+      expect(buttons).toHaveLength(visible_row_count())
+      let rows_missing_links = 0
+      for (const button of buttons) {
+        const model_key = button
+          .closest(`tr`)
+          ?.querySelector(`a[href^="/models/"]`)
+          ?.getAttribute(`href`)
+          ?.slice(`/models/`.length)
+        const model = ACTIVE_MODELS.find((md) => md.model_key === model_key)
+        if (!model) throw new Error(`no model for row ${model_key}`)
+        const expected_hrefs = [
+          model.paper ?? model.doi,
+          model.repo,
+          model.pr_url,
+          model.checkpoint_url,
+        ].filter(Boolean)
+        if (expected_hrefs.length < 4) rows_missing_links++
 
-      for (const button of pred_file_buttons) {
-        expect(button.querySelector(`svg`)).not.toBeNull()
+        button.click()
+        await tick()
+        const dropdown = doc_query(`.links-dropdown`)
+        const [resource_list, files_list] = dropdown.querySelectorAll(`ul, ol`)
+        const resource_links = [...resource_list.querySelectorAll(`a`)]
+        // no placeholders for missing resources: the menu holds exactly the available ones
+        expect(resource_links.map((link) => link.getAttribute(`href`))).toEqual(
+          expected_hrefs,
+        )
+        for (const link of [...resource_links, ...files_list.querySelectorAll(`a`)]) {
+          expect(link.getAttribute(`target`)).toBe(`_blank`)
+          expect(link.getAttribute(`rel`)).toBe(`noopener noreferrer`)
+          expect(link.textContent).toMatch(/\S/)
+        }
+        for (const link of resource_links) {
+          expect(link.querySelector(`svg`)?.getAttribute(`viewBox`)).toMatch(/\S/)
+        }
+        expect(files_list.querySelectorAll(`a`).length).toBeGreaterThan(0)
+        button.click() // close before opening the next row's menu
+        await tick()
       }
+      // the data has models without some links, so the filtering is exercised
+      expect(rows_missing_links).toBeGreaterThan(0)
     })
   })
 

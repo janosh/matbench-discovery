@@ -49,10 +49,9 @@
   import { ActionMenu, type CmdAction, Icon, Popover } from 'svelte-widgets'
   import {
     Article,
-    CircleDashed,
     Code,
     Download,
-    Graph,
+    LinkVariant,
     PullRequest,
     RSS,
   } from 'svelte-widgets/icons'
@@ -72,10 +71,10 @@
   type LinkData = MetricsRow[`Links`]
   const export_id = $props.id()
   const resource_links = [
-    [`paper`, `Read model paper`, Article],
-    [`repo`, `View source code`, Code],
-    [`pr_url`, `View pull request`, PullRequest],
-    [`checkpoint`, `Download model checkpoint`, Download],
+    [`paper`, `Paper`, Article],
+    [`repo`, `Source code`, Code],
+    [`pr_url`, `Benchmark pull request`, PullRequest],
+    [`checkpoint`, `Model checkpoint`, Download],
   ] as const
   const format_element_count = (elements: string[]) =>
     `${elements.length}${elements.length ? ` (${elements.join(`, `)})` : ``}`
@@ -257,9 +256,17 @@
   const show_cps_context = $derived(
     columns.some((column) => column.visible && column.key === `CPS`),
   )
-  // explain the † and italics once whenever a listed model carries a †
+  // explain the name markers (†, *) and CPS in the notes popover only when they apply
   const show_informed_context = $derived(
     metrics_data.some((row) => test_set_informed_note((row as MetricsRow).model)),
+  )
+  const show_excluded_context = $derived(
+    metrics_data.some(
+      (row) =>
+        Object.keys(
+          (row as MetricsRow).model.metrics?.diatomics?.excluded_formula_reasons ?? {},
+        ).length > 0,
+    ),
   )
   const cps_total_weight = $derived(
     Object.values(CPS_CONFIG).reduce((total, { weight }) => total + weight, 0),
@@ -483,29 +490,32 @@
 
 {#snippet links_cell({ val }: CellSnippetArgs)}
   {@const links = val as LinkData}
-  {#each resource_links as [key, title, icon] (key)}
-    {@const href = links[key]}
-    {#if href}
-      <a {href} target="_blank" rel="noopener noreferrer" {title}>
-        <Icon {icon} />
-      </a>
-    {:else}
-      <span title="{title} (not available)">
-        <Icon icon={CircleDashed} />
-      </span>
-    {/if}
-  {/each}
-  <Popover class="pred-files-dropdown" aria-label="Files for {links.pred_files.name}">
+  <!-- one button per row instead of an icon per resource: the menu lists only what exists -->
+  <Popover
+    class="links-dropdown"
+    aria-label="Links and files for {links.pred_files.name}"
+  >
     {#snippet trigger(trigger_props)}
       <button
         style="background: none; padding: 0"
-        aria-label="Download model prediction files"
+        aria-label="Links and prediction files"
         {...trigger_props}
       >
-        <Icon icon={Graph} />
+        <Icon icon={LinkVariant} />
       </button>
     {/snippet}
-    <h4 style="margin: 0">Files for {links.pred_files.name}</h4>
+    <ul style="list-style: none; margin: 0 0 0.5em; padding: 0">
+      {#each resource_links as [key, label, icon] (key)}
+        {@const href = links[key]}
+        {#if href}
+          <li>
+            <a {href} target="_blank" rel="noopener noreferrer"><Icon {icon} /> {label}</a
+            >
+          </li>
+        {/if}
+      {/each}
+    </ul>
+    <h4 style="margin: 0">Prediction files</h4>
     <ol style="margin: 0; padding-left: 1em">
       {#each links.pred_files.files as { name: file_name, url, size } (url)}
         <li>
@@ -518,38 +528,50 @@
 {/snippet}
 
 <div class="ranking-context" role="group" aria-label="Ranking context">
-  <p>
-    <strong>{metrics_data.length} of {cohort_models.length} eligible models</strong>
-    · {#if sort.length}Sorted by {#each sort as criterion, idx}{@const label =
-          columns.find(
-            (col) => col.id === criterion.column,
-          )?.label}{#if idx}{`, then `}{/if}{#if label}{@html label}{:else}{criterion.column}{/if}
-        ({criterion.dir === `asc` ? `ascending` : `descending`}){/each}{:else}Sort order:
-      see column headers{/if}
-    {#if show_discovery_context}· Discovery: {DISCOVERY_SET_LABELS[discovery_set]
-        .label}{/if}
-    {#if show_row_numbers}· Row numbers follow this filtered order.{/if}
-  </p>
-  {#if show_informed_context}
-    <p>
-      † after a model name: a benchmark test set informed its development (training data,
-      tuning or checkpoint selection). Its affected scores are in <em>italics</em>, as
-      they are not blind tests. Hover the † for the tasks, click it for the evidence.
-    </p>
-  {/if}
-  {#if show_cps_context}
-    <p class="cps-context">
-      CPS combines discovery F1 ({format_num(
-        CPS_CONFIG.F1.weight / cps_total_weight,
-        `.0%`,
-      )}), geometry RMSD AUC ({format_num(
-        CPS_CONFIG.RMSD.weight / cps_total_weight,
-        `.0%`,
-      )}), and phonons κ<sub>SRME</sub> ({format_num(
-        CPS_CONFIG.κ_SRME.weight / cps_total_weight,
-        `.0%`,
-      )}). MD and diatomics are excluded. CPS uses unique-prototype discovery scores.
-    </p>
+  <strong>{metrics_data.length} of {cohort_models.length} eligible models</strong>
+  · {#if sort.length}Sorted by {#each sort as criterion, idx}{@const label = columns.find(
+        (col) => col.id === criterion.column,
+      )?.label}{#if idx}{`, then `}{/if}{#if label}{@html label}{:else}{criterion.column}{/if}
+      ({criterion.dir === `asc` ? `ascending` : `descending`}){/each}{:else}Sort order:
+    see column headers{/if}
+  {#if show_discovery_context}· Discovery: {DISCOVERY_SET_LABELS[discovery_set]
+      .label}{/if}
+  {#if show_row_numbers}· Row numbers follow this filtered order.{/if}
+  {#if show_informed_context || show_excluded_context || show_cps_context}
+    <Popover class="table-notes" aria-label="Table notes">
+      {#snippet trigger(trigger_props)}
+        <button class="notes-button" aria-label="Table notes" {...trigger_props}>ⓘ</button
+        >
+      {/snippet}
+      {#if show_informed_context}
+        <p>
+          <strong>†</strong> A benchmark test set informed the model's development
+          (training data, tuning or checkpoint selection). Its affected scores are in
+          <em>italics</em>, as they are not blind tests. Hover the † for the tasks, click
+          it for the evidence.
+        </p>
+      {/if}
+      {#if show_excluded_context}
+        <p>
+          <strong>*</strong> The model's diatomics metrics exclude some element pairs. Hover
+          the * to see which ones and why.
+        </p>
+      {/if}
+      {#if show_cps_context}
+        <p>
+          <strong>CPS</strong> combines discovery F1 ({format_num(
+            CPS_CONFIG.F1.weight / cps_total_weight,
+            `.0%`,
+          )}), geometry RMSD AUC ({format_num(
+            CPS_CONFIG.RMSD.weight / cps_total_weight,
+            `.0%`,
+          )}), and phonons κ<sub>SRME</sub> ({format_num(
+            CPS_CONFIG.κ_SRME.weight / cps_total_weight,
+            `.0%`,
+          )}). MD and diatomics are excluded. CPS uses unique-prototype discovery scores.
+        </p>
+      {/if}
+    </Popover>
   {/if}
 </div>
 
@@ -674,12 +696,9 @@
     font-size: 0.85em;
     text-align: center;
     color: var(--text-secondary);
-    p {
-      margin: 0.25em 0;
-    }
   }
   @media (pointer: coarse), (max-width: 600px) {
-    :global(.leaderboard td[data-col='Links']) :is(a, button) {
+    :global(.leaderboard td[data-col='Links'] button) {
       display: inline-grid;
       place-items: center;
       min-width: 32px;
@@ -689,9 +708,25 @@
   span.informed {
     font-style: italic;
   }
-  /* the model-name † built in assemble_row_data */
-  :global(td a.informed) {
+  /* the model-name markers built in assemble_row_data */
+  :global(td :is(a.informed, span.excluded)) {
     margin-inline-start: 0.2em;
     text-decoration: none;
+  }
+  :global(td span.excluded) {
+    cursor: help;
+  }
+  .notes-button {
+    background: none;
+    padding: 0 0.2em;
+    font-size: 1.1em;
+    color: inherit;
+  }
+  :global(.table-notes) {
+    max-width: min(32em, 90vw);
+    text-align: start;
+    p {
+      margin: 0.4em 0;
+    }
   }
 </style>

@@ -323,6 +323,10 @@ export function training_set_link(key: string) {
   }
 }
 
+// the training data of 30+ models (their names' -OAM suffix): cells show it as one OAM
+// label, with each dataset still listed in the tooltip
+const OAM_SETS = [`OMat24`, `sAlex`, `MPtrj`]
+
 export function format_train_set(
   model_train_sets: string[],
   model: Pick<ModelData, `n_training_structures` | `n_training_materials`>,
@@ -335,11 +339,16 @@ export function format_train_set(
   // render `_x` dataset-key suffixes as subscripts, e.g. ω_q -> ω<sub>q</sub>
   const sub = (key: string) =>
     key.replaceAll(/_(?<subscript>\w+)/g, `<sub>$<subscript></sub>`)
-  const dataset_links = links
-    .map(
-      ({ text, href }) => `<a href="${escape_html(href)}">${sub(escape_html(text))}</a>`,
-    )
-    .join(`+`)
+  const is_oam = OAM_SETS.every((key) => model_train_sets.includes(key))
+  const dataset_links = [
+    ...(is_oam ? [`OAM`] : []),
+    ...links
+      .filter(({ text }) => !is_oam || !OAM_SETS.includes(text))
+      .map(
+        ({ text, href }) =>
+          `<a href="${escape_html(href)}">${sub(escape_html(text))}</a>`,
+      ),
+  ].join(`+`)
   const new_line = `&#013;` // Line break that works in title attribute
   const dataset_tooltip =
     tooltip.length > 1 ? `${new_line}• ${tooltip.join(`${new_line}• `)}` : ``
@@ -451,9 +460,8 @@ export function assemble_row_data(
           )
           .join(`; `)}`,
       )
-      name_markers =
-        `<span role="img" title="${exclusion_note}" aria-label="${exclusion_note}">` +
-        `<span aria-hidden="true">*</span></span>`
+      // the table sanitizer keeps only class/title/href/target/rel, so no role or aria-label
+      name_markers = `<span class="excluded" title="${exclusion_note}">*</span>`
     }
     // one † per model, not per score: affected scores are set in italics instead
     const informed = test_set_informed_note(model)
