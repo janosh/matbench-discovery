@@ -2,7 +2,9 @@
 non-analytical correction term (NAC).
 """
 
-from matbench_discovery.cli import cli_args
+from collections.abc import Sequence
+
+from matbench_discovery.cli import parse_cli_args
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import phonons
 from matbench_discovery.phonons import read_kappa_json
@@ -32,8 +34,9 @@ def evaluate_one(model: Model) -> str | None:
     return None
 
 
-def main() -> int:
+def main(raw_args: Sequence[str] | None = None) -> int:
     """Evaluate kappa metrics with the shared sweep's failure and skip handling."""
+    cli_args = parse_cli_args(raw_args)
     return evaluate_models("phonons", cli_args.models, evaluate_one)
 
 

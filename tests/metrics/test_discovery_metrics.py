@@ -15,7 +15,7 @@ from sklearn.metrics import (
     r2_score,
 )
 
-from matbench_discovery.cli import cli_args, selected_discovery_models
+from matbench_discovery.cli import parse_cli_args, selected_discovery_models
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.metrics import element_errors
 from matbench_discovery.metrics.discovery import (
@@ -379,8 +379,6 @@ def test_discovery_eval_skips_incomplete_cli_model(
     model = Model["alignn"]
     metadata = {"model_name": "Fake Net", "lifecycle": lifecycle, "metrics": metrics}
     patch_model_metadata(monkeypatch, model, metadata)
-    monkeypatch.setattr(eval_discovery.cli_args, "models", [model])
-    monkeypatch.setattr(eval_discovery, "is_full_roster_run", lambda: False)
 
     def fail_load(**_kwargs: object) -> None:
         """Fail if the eval loads WBM predictions for an all-incomplete selection."""
@@ -388,7 +386,7 @@ def test_discovery_eval_skips_incomplete_cli_model(
 
     monkeypatch.setattr(wbm, "load_wbm_preds", fail_load)
 
-    assert eval_discovery.main() == exit_code
+    assert eval_discovery.main(["--models", model.name]) == exit_code
     stdout = capsys.readouterr().out
     assert f"Skipping Fake Net: {reason}" in stdout
     assert "Processing" not in stdout
@@ -408,6 +406,7 @@ def test_discovery_prediction_frames(
         index=material_ids,
     )
     raw.loc[material_ids[0], Model["mace_mpa_0"].key] = np.nan
+    cli_args = parse_cli_args([])
 
     def load_predictions(*, models: list[Model], subset: object = None) -> pd.DataFrame:
         """Exercise real roster selection without loading gigabytes to check shapes."""
@@ -419,7 +418,7 @@ def test_discovery_prediction_frames(
         "matbench_discovery.metrics.element_errors.load_wbm_preds",
         load_predictions,
     )
-    models = selected_discovery_models()
+    models = selected_discovery_models(cli_args)
     df_preds, df_each_pred = element_errors.load_hull_dist_preds(
         models, cli_args.test_subset
     )
@@ -489,14 +488,15 @@ def test_discovery_eval_scores_unrounded_predictions(
     scored: list[tuple[pd.DataFrame, pd.Series]] = []  # (df_wbm, model_preds)
     for module in (wbm, element_errors):  # the rounded loader the script used to call
         monkeypatch.setattr(module, "load_wbm_preds", lambda **_kwargs: raw.copy())
-    monkeypatch.setattr(eval_discovery, "selected_discovery_models", lambda: [model])
-    monkeypatch.setattr(eval_discovery.cli_args, "models", [model])
+    monkeypatch.setattr(
+        eval_discovery, "selected_discovery_models", lambda _cli_args: [model]
+    )
     monkeypatch.setattr(
         eval_discovery,
         "write_discovery_metrics",
         lambda _model, *frames: scored.append(frames) or {},
     )
-    assert eval_discovery.main() == 0
+    assert eval_discovery.main(["--models", model.key]) == 0
     ((df_scored, preds_scored),) = scored
     pd.testing.assert_frame_equal(df_scored, raw, check_exact=True)
     pd.testing.assert_series_equal(preds_scored, raw[model.key], check_exact=True)

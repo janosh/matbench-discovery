@@ -9,7 +9,6 @@ import pandas as pd
 import pytest
 import yaml
 
-from matbench_discovery import cli
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import make_file_ref
 from tests.utils import import_repo_script, patch_model_metadata
@@ -18,8 +17,6 @@ from tests.utils import import_repo_script, patch_model_metadata
 def patch_eval_md(monkeypatch: pytest.MonkeyPatch, *, systems: list[str]) -> ModuleType:
     """Import scripts/evals/md.py and patch it to use a tiny test reference set."""
     eval_md = import_repo_script("eval_md", "scripts/evals/md.py")
-    # main() re-parses the shared CLI args: restore them for later tests
-    monkeypatch.setattr(cli, "cli_args", cli.cli_args)
     monkeypatch.setattr(eval_md, "default_md_reference_path", lambda: "ref.h5")
     monkeypatch.setattr(eval_md, "list_reference_systems", lambda _path: systems)
     return eval_md

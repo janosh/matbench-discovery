@@ -86,19 +86,17 @@ def test_cli_parser_invalid_args(
 @pytest.mark.parametrize("models_explicit", [False, True])
 @pytest.mark.parametrize("full_roster", [False, True])
 def test_payload_scope_is_explicit(
-    monkeypatch: pytest.MonkeyPatch,
     models_explicit: bool,
     full_roster: bool,
 ) -> None:
     """Payload generation requires exactly one targeted or full-roster scope."""
-    models = [Model["chgnet_0_3_0"]] if models_explicit else cli.models_arg.default
-    monkeypatch.setattr(cli.cli_args, "models", models)
-    monkeypatch.setattr(cli.cli_args, "full_roster", full_roster)
+    argv = ["--models", "chgnet_0_3_0"] if models_explicit else []
+    cli_args = cli.parse_cli_args([*argv, *["--full-roster"] * full_roster])
     if models_explicit == full_roster:
         with pytest.raises(SystemExit, match="2"):
-            cli.is_full_roster_run()
+            cli.is_full_roster_run(cli_args)
     else:
-        assert cli.is_full_roster_run() is full_roster
+        assert cli.is_full_roster_run(cli_args) is full_roster
 
 
 def test_selected_discovery_models(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -113,8 +111,10 @@ def test_selected_discovery_models(monkeypatch: pytest.MonkeyPatch) -> None:
     }
     for model, metadata in metadata_by_model.items():
         patch_model_metadata(monkeypatch, model, metadata)
-    monkeypatch.setattr(cli.cli_args, "models", list(metadata_by_model))
-    assert cli.selected_discovery_models() == [Model["chgnet_0_3_0"]]
+    cli_args = cli.parse_cli_args(
+        ["--models", *(model.name for model in metadata_by_model)]
+    )
+    assert cli.selected_discovery_models(cli_args) == [Model["chgnet_0_3_0"]]
 
 
 @pytest.mark.parametrize(
@@ -131,8 +131,7 @@ def test_parse_cli_args_is_strict(
     jupyter: bool,
     expected_dry_run: bool | None,
 ) -> None:
-    """Shared CLI parsing rejects unknown flags outside Jupyter and caches args."""
-    monkeypatch.setattr(cli, "cli_args", cli.cli_args)  # restore cache afterwards
+    """Shared CLI parsing rejects unknown flags outside Jupyter."""
     if jupyter:
         monkeypatch.setitem(sys.modules, "ipykernel", ModuleType("ipykernel"))
     else:
@@ -143,4 +142,4 @@ def test_parse_cli_args_is_strict(
         return
     args = cli.parse_cli_args(argv)
     assert args.dry_run is expected_dry_run
-    assert cli.cli_args is args
+    assert not hasattr(cli, "cli_args")  # parsing returns args, no module-level cache

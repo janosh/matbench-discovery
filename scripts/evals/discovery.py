@@ -1,8 +1,10 @@
 """Calculate discovery metrics for selected models and write them to model YAMLs."""
 
+from collections.abc import Sequence
+
 from matbench_discovery.cli import (
-    cli_args,
     is_full_roster_run,
+    parse_cli_args,
     selected_discovery_models,
 )
 from matbench_discovery.enums import Model
@@ -10,9 +12,10 @@ from matbench_discovery.metrics.discovery import write_discovery_metrics
 from scripts.evals import evaluate_models
 
 
-def main() -> int:
+def main(raw_args: Sequence[str] | None = None) -> int:
     """Evaluate complete discovery models and fail if any evaluation fails."""
-    models = selected_discovery_models()
+    cli_args = parse_cli_args(raw_args)
+    models = selected_discovery_models(cli_args)
     inactive = []  # predictions but not active: a named model must not pass unscored
     for model in cli_args.models:
         if model not in models:
@@ -22,7 +25,7 @@ def main() -> int:
                 f"\nSkipping {model.label}: {reason or 'incomplete discovery metrics'}"
             )
             inactive += [model] if has_preds else []
-    if inactive and not is_full_roster_run():
+    if inactive and not is_full_roster_run(cli_args):
         return 1
     if not models:  # nothing selected has predictions, which is not an error
         return 0

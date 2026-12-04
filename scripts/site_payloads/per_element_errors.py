@@ -7,16 +7,18 @@ import pandas as pd
 
 from matbench_discovery import payload_numerics, site_payloads
 from matbench_discovery.cli import (
-    cli_args,
     is_full_roster_run,
+    parse_cli_args,
     selected_discovery_models,
 )
 from matbench_discovery.enums import Key
 from matbench_discovery.metrics import element_errors
 
-is_full_roster_run()  # check --models/--full-roster before loading, not at the write
+cli_args = parse_cli_args()
+# check --models/--full-roster before loading, not at the write
+target_models = None if is_full_roster_run(cli_args) else cli_args.models
 
-models_to_plot = selected_discovery_models()
+models_to_plot = selected_discovery_models(cli_args)
 
 df_predictions, df_each_err = element_errors.load_prediction_errors(
     models_to_plot, subset=cli_args.test_subset
@@ -66,6 +68,7 @@ site_payloads.write_site_payload(
             hull_dist=False,
         ),
     },
+    target_models=target_models,
 )
 
 
@@ -120,4 +123,5 @@ site_payloads.write_site_payload(
         ),
         "models": elem_err_models,
     },
+    target_models=target_models,
 )

@@ -7,17 +7,19 @@ data set and separate true/false positives/negatives.
 # %%
 from matbench_discovery import STABILITY_THRESHOLD, payload_numerics, site_payloads
 from matbench_discovery.cli import (
-    cli_args,
     is_full_roster_run,
+    parse_cli_args,
     selected_discovery_models,
 )
 from matbench_discovery.enums import Key
 from matbench_discovery.metrics import discovery
 from matbench_discovery.wbm import load_wbm_preds
 
-is_full_roster_run()  # check --models/--full-roster before loading, not at the write
+cli_args = parse_cli_args()
+# check --models/--full-roster before loading, not at the write
+target_models = None if is_full_roster_run(cli_args) else cli_args.models
 
-models_to_plot = selected_discovery_models()
+models_to_plot = selected_discovery_models(cli_args)
 df_preds = load_wbm_preds(models=models_to_plot, subset=cli_args.test_subset)
 
 
@@ -78,4 +80,5 @@ site_payloads.write_site_payload(
         "bin_centers": bin_centers,
         "models": clf_models,
     },
+    target_models=target_models,
 )

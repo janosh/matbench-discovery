@@ -5,16 +5,18 @@ import sklearn.metrics as sk_metrics
 
 from matbench_discovery import STABILITY_THRESHOLD, payload_numerics, site_payloads
 from matbench_discovery.cli import (
-    cli_args,
     is_full_roster_run,
+    parse_cli_args,
     selected_discovery_models,
 )
 from matbench_discovery.enums import Key
 from matbench_discovery.metrics.element_errors import load_hull_dist_preds
 
-is_full_roster_run()  # check --models/--full-roster before loading, not at the write
+cli_args = parse_cli_args()
+# check --models/--full-roster before loading, not at the write
+target_models = None if is_full_roster_run(cli_args) else cli_args.models
 
-models = selected_discovery_models()
+models = selected_discovery_models(cli_args)
 df_preds, df_each_pred = load_hull_dist_preds(models, cli_args.test_subset)
 
 
@@ -49,4 +51,6 @@ provenance = site_payloads.build_discovery_payload_provenance(
     },
     packages=("scikit-learn",),
 )
-site_payloads.write_site_payload("roc-models", {**provenance, "models": roc_models})
+site_payloads.write_site_payload(
+    "roc-models", {**provenance, "models": roc_models}, target_models=target_models
+)

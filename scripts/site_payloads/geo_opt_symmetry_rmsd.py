@@ -17,14 +17,16 @@ import numpy as np
 import pandas as pd
 
 from matbench_discovery import artifact_path, payload_numerics, site_payloads
-from matbench_discovery.cli import cli_args, is_full_roster_run
+from matbench_discovery.cli import is_full_roster_run, parse_cli_args
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.metrics import geo_opt
 from matbench_discovery.model_yaml import file_ref_name, file_ref_url, symprec_key
 from matbench_discovery.remote.download import resolve_verified_file
 
+cli_args = parse_cli_args()
 # validate --models/--full-roster before minutes of loading, not at the first write
-full_roster = is_full_roster_run()
+full_roster = is_full_roster_run(cli_args)
+target_models = None if full_roster else cli_args.models
 
 symprec = 1e-5
 metric_lvl = "metric"
@@ -128,6 +130,7 @@ site_payloads.write_site_payload(
         ),
         "models": spg_sankey_models,
     },
+    target_models=target_models,
 )
 
 
@@ -158,6 +161,7 @@ site_payloads.write_site_payload(
         **payload_provenance({"sigma_significant_digits": 3}),
         "models": sym_ops_models,
     },
+    target_models=target_models,
 )
 
 
@@ -199,4 +203,5 @@ site_payloads.write_site_payload(
         ),
         "models": rmsd_cdf_models,
     },
+    target_models=target_models,
 )

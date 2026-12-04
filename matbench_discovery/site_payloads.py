@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any, Final
 from matbench_discovery.enums import Model
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
 PAYLOAD_SCHEMA_VERSION: Final = 2
 
@@ -418,14 +418,17 @@ def write_jsonl_payload(
     return n_bytes
 
 
-def write_site_payload(name: str, payload: dict[str, Any]) -> int:
-    """Write one strict multi-model payload to ``site/src/figs/<name>.jsonl``."""
+def write_site_payload(
+    name: str, payload: dict[str, Any], *, target_models: Iterable[Model] | None
+) -> int:
+    """Write one strict multi-model payload to ``site/src/figs/<name>.jsonl``,
+    updating only target_models' records, or the full roster when None.
+    """
     from matbench_discovery import SITE_FIG_DATA
-    from matbench_discovery.cli import cli_args, is_full_roster_run
 
     target_keys = None
-    if not is_full_roster_run():
-        target_keys = {model.key for model in cli_args.models}
+    if target_models is not None:
+        target_keys = {model.key for model in target_models}
     return write_jsonl_payload(
         f"{SITE_FIG_DATA}/{name}.jsonl",
         payload,

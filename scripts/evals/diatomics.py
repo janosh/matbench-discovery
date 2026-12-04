@@ -3,16 +3,18 @@
 import gzip
 import json
 import numbers
+from collections.abc import Sequence
 
-from matbench_discovery.cli import cli_args
+from matbench_discovery.cli import parse_cli_args
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import diatomics
 from matbench_discovery.metrics.diatomics import DiatomicCurves
 from scripts.evals import evaluate_models
 
 
-def main() -> int:
+def main(raw_args: Sequence[str] | None = None) -> int:
     """Evaluate diatomic metrics with the shared sweep's failure and skip handling."""
+    cli_args = parse_cli_args(raw_args)
     pbe_ref_curves = diatomics.load_dft_reference_curves("PBE")
 
     def evaluate_one(model: Model) -> str | None:

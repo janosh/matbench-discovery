@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from matbench_discovery import ROOT, payload_numerics, site_payloads
-from matbench_discovery.cli import cli_args, is_full_roster_run
+from matbench_discovery.cli import is_full_roster_run, parse_cli_args
 from matbench_discovery.enums import DataFiles, Key, Model
 
 KAPPA_DECIMALS: Final = 4
@@ -177,8 +177,9 @@ def model_payload(
 
 def main() -> int:
     """Build the kappa-103-analysis payload across all requested models."""
+    cli_args = parse_cli_args()
     # validate --models/--full-roster before loading predictions, not at the write
-    full_roster = is_full_roster_run()
+    full_roster = is_full_roster_run(cli_args)
     import ase.io
 
     from matbench_discovery.phonons import read_kappa_json
@@ -254,7 +255,11 @@ def main() -> int:
         ],
         "models": models,
     }
-    site_payloads.write_site_payload("kappa-103-analysis", payload)
+    site_payloads.write_site_payload(
+        "kappa-103-analysis",
+        payload,
+        target_models=None if full_roster else cli_args.models,
+    )
     return 0
 
 
