@@ -48,7 +48,7 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
         hostname == "figshare.com" or hostname.endswith(".figshare.com")
     ) and "/files/" in parsed.path:
         file_id = parsed.path.rsplit("/files/", maxsplit=1)[-1]
-        url = f"https://api.figshare.com/v2/file/download/{file_id}"
+        url = f"https://api.figshare.com/v3/file/download/{file_id}"
 
     is_huggingface = parsed.scheme == "https" and (
         hostname == "huggingface.co" or hostname.endswith(".huggingface.co")

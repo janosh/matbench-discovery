@@ -42,11 +42,11 @@ def process_exclusion_prefixes(items: list[str], all_items: list[str]) -> list[s
     return [item for item in include_items or all_items if item not in excluded_items]
 
 
-def get_article_metadata(task_info: dict[str, Any]) -> dict[str, Sequence[object]]:
-    """Get metadata for creating a new Figshare article for a modeling task."""
-    return {
-        "title": f"Matbench Discovery - Model Predictions for {task_info['label']}",
-        "description": f"""
+def get_article_metadata(task_info: dict[str, Any]) -> dict[str, Any]:
+    """Figshare create payload for a modeling task's article."""
+    return figshare.dataset_item_metadata(
+        title=f"Matbench Discovery - Model Predictions for {task_info['label']}",
+        description=f"""
         This dataset contains model predictions from various models evaluated on the
         Matbench Discovery benchmark for the {task_info["label"].lower()} task.
 
@@ -55,10 +55,8 @@ def get_article_metadata(task_info: dict[str, Any]) -> dict[str, Sequence[object
         For more information about the benchmark and models, visit:
         https://github.com/janosh/matbench-discovery.
         """.strip(),
-        "defined_type": "dataset",
-        "tags": [*pyproject["keywords"], f"task-{task_info['label']}"],
-        "categories": list(figshare.CATEGORIES),
-    }
+        keywords=[*pyproject["keywords"], f"task-{task_info['label']}"],
+    )
 
 
 def resolve_artifact_path(model_dir: str, relative_file_path: str) -> str:

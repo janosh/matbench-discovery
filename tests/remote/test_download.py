@@ -21,22 +21,22 @@ from tests.utils import make_mock_response
         # Standard figshare.com/files/ format
         (
             "https://figshare.com/files/12345",
-            "https://api.figshare.com/v2/file/download/12345",
+            "https://api.figshare.com/v3/file/download/12345",
         ),
         # ndownloader path variant
         (
             "https://figshare.com/ndownloader/files/99999",
-            "https://api.figshare.com/v2/file/download/99999",
+            "https://api.figshare.com/v3/file/download/99999",
         ),
         # ndownloader subdomain variant
         (
             "https://ndownloader.figshare.com/files/55555",
-            "https://api.figshare.com/v2/file/download/55555",
+            "https://api.figshare.com/v3/file/download/55555",
         ),
         # Query params stripped
         (
             "https://ndownloader.figshare.com/files/55555?access_token=abc",
-            "https://api.figshare.com/v2/file/download/55555",
+            "https://api.figshare.com/v3/file/download/55555",
         ),
         # Non-figshare URL unchanged
         ("https://example.com/files/test.gz", "https://example.com/files/test.gz"),

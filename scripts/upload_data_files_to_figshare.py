@@ -82,14 +82,12 @@ def main(
     The original MPtrj training set, with energies, forces, stresses and (partial)
     magmoms, is available at https://figshare.com/articles/dataset/23713842.
     """.replace("\n", " ").strip()
-    metadata = {
-        "title": "Matbench Discovery - Data Files",
-        "description": description,
-        "defined_type": "dataset",
-        "tags": pyproject["keywords"],
-        "categories": list(figshare.CATEGORIES),
-        "references": list(pyproject["urls"].values()),
-    }
+    metadata = figshare.dataset_item_metadata(
+        title="Matbench Discovery - Data Files",
+        description=description,
+        keywords=pyproject["keywords"],
+        references=list(pyproject["urls"].values()),
+    )
 
     if article_id is None:
         if dry_run:

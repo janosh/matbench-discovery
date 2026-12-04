@@ -15,7 +15,8 @@ from matbench_discovery import ROOT, file_digest
 from matbench_discovery.remote import download
 
 ENV_PATH: Final[str] = f"{ROOT}/site/.env"
-BASE_URL: Final[str] = "https://api.figshare.com/v2"
+# V3 API: "articles" are "items" and item metadata is nested under "fields"
+BASE_URL: Final[str] = "https://api.figshare.com/v3"
 CLI_TIMEOUT: Final = 30
 
 ARTICLE_URL_PREFIX: Final = "https://figshare.com/articles/dataset"
@@ -37,7 +38,7 @@ MODEL_PRED_ARTICLE_IDS: Final[dict[str, int | None]] = {
     "md": 32815880,
 }
 
-# category IDs can be found at https://api.figshare.com/v2/categories
+# category IDs (same in V2 and V3) at https://api.figshare.com/v3/categories
 CATEGORIES: Final[dict[int, str]] = {
     25162: "Structure and dynamics of materials",
     25144: "Inorganic materials (incl. nanomaterials)",
@@ -112,19 +113,37 @@ def make_request(
         return response.content
 
 
-def create_article(metadata: Mapping[str, Sequence[object]]) -> int:
-    """Create a new Figshare article with given metadata and return the article ID.
-
-    Args:
-        metadata (dict): Article metadata including title, description, etc.
-
-    Returns:
-        int: The ID of the created article.
+def dataset_item_metadata(
+    title: str,
+    description: str,
+    keywords: Sequence[str],
+    references: Sequence[str] = (),
+) -> dict[str, Any]:
+    """V3 create payload of a dataset item. Metadata goes under ``fields``, whose
+    unknown names Figshare rejects, e.g. V2's ``tags`` (now ``keywords``) and
+    ``references`` (now ``related_materials``).
     """
-    url = f"{BASE_URL}/account/articles"
-    result = make_request("POST", url, data=metadata)
-    print(f"Created article: {result['location']} with title {metadata['title']}\n")
-    return make_request("GET", result["location"])["id"]
+    fields: dict[str, Any] = {
+        "title": title,
+        "description": description,
+        "keywords": list(keywords),
+        "categories": list(CATEGORIES),
+    }
+    if references:
+        fields["related_materials"] = [
+            {"identifier": url, "identifier_type": "URL", "relation": "References"}
+            for url in references
+        ]
+    return {"item_type_name": "dataset", "fields": fields}
+
+
+def create_article(metadata: Mapping[str, Any]) -> int:
+    """Create a Figshare item (V3 API: metadata nested under ``fields``) and return
+    its ID.
+    """
+    result = make_request("POST", f"{BASE_URL}/account/items", data=metadata)
+    print(f"Created article: {result['location']} titled {metadata['fields']['title']}")
+    return result["entity_id"]
 
 
 def get_file_hash_and_size(file_name: str) -> tuple[str, int]:
@@ -146,7 +165,7 @@ def upload_file(article_id: int, file_path: str, file_name: str) -> int:
     """
     md5, size = get_file_hash_and_size(file_path)
     data = dict(name=file_name, md5=md5, size=size)
-    endpoint = f"{BASE_URL}/account/articles/{article_id}/files"
+    endpoint = f"{BASE_URL}/account/items/{article_id}/files"
     result = make_request("POST", endpoint, data=data)
     file_info = make_request("GET", result["location"])
 
@@ -188,7 +207,7 @@ def verify_upload(
     backoff capped at 30 s (~21 min over 45 attempts): giving up early wastes the
     upload, since a rerun cannot match the unhashed copy by checksum and replaces it.
     """
-    endpoint = f"{BASE_URL}/account/articles/{article_id}/files/{file_id}"
+    endpoint = f"{BASE_URL}/account/items/{article_id}/files/{file_id}"
     for attempt in range(attempts):
         if remote_md5 := make_request("GET", endpoint).get("computed_md5"):
             if remote_md5 != expected_md5:
@@ -209,7 +228,7 @@ def get_article(article_id: int) -> dict[str, Any] | None:
     """Metadata of a Figshare article on the account, drafts included; None if not
     found. Its ``version`` counts published versions (0 for a never-published draft).
     """
-    article_url = f"{BASE_URL}/account/articles/{article_id}"
+    article_url = f"{BASE_URL}/account/items/{article_id}"
     try:
         return make_request("GET", article_url)
     except requests.HTTPError as exc:
@@ -281,7 +300,7 @@ def list_article_files(
         try:
             page_files = make_request(
                 "GET",
-                f"{BASE_URL}/{'' if published else 'account/'}articles/{article_id}"
+                f"{BASE_URL}/{'' if published else 'account/'}items/{article_id}"
                 f"/files?page_size={page_size}&page={page}",
             )
         except requests.HTTPError as exc:
@@ -364,11 +383,11 @@ def _extract_task_type(filename: str) -> str:
 
 def delete_file(article_id: int, file_id: int) -> None:
     """Delete a file from a Figshare article, raising on API errors."""
-    make_request("DELETE", f"{BASE_URL}/account/articles/{article_id}/files/{file_id}")
+    make_request("DELETE", f"{BASE_URL}/account/items/{article_id}/files/{file_id}")
     print(f"Successfully deleted file with ID {file_id} from article {article_id}")
 
 
 def publish_article(article_id: int) -> None:
     """Publish a Figshare article, raising on API errors."""
-    make_request("POST", f"{BASE_URL}/account/articles/{article_id}/publish")
+    make_request("POST", f"{BASE_URL}/account/items/{article_id}/publish")
     print(f"Published article {article_id} at {ARTICLE_URL_PREFIX}/{article_id}")
