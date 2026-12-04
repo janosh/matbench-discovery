@@ -19,6 +19,7 @@ from matbench_discovery.wbm import (
     is_unique_wbm_prototype,
     load_df_wbm,
     load_wbm_preds,
+    mask_e_form_outliers,
     mp2020_corrected,
     wbm_elemental_ref_energies,
 )
@@ -102,7 +103,7 @@ def test_df_wbm_mp2020_corrections_match_current_scheme() -> None:
 def mock_wbm_preds() -> Iterator[Mock]:
     """Serve 499 MACE-MPA-0 WBM preds per model, yield resolve_verified_file mock."""
     df_mock = pd.read_csv(f"{TEST_FILES}/mock-wbm-energy-preds.csv.gz").rename(
-        columns={str(Key.formation_energy_per_atom): "e_form_per_atom"}
+        columns={str(Key.formation_energy_per_atom): str(Key.e_form_pred)}
     )
     with (
         patch(
@@ -126,7 +127,10 @@ def mock_wbm_preds() -> Iterator[Mock]:
     ],
 )
 def test_load_wbm_preds(
-    models: list[str], max_e_form_error: float | None, mock_wbm_preds: Mock
+    models: list[str],
+    max_e_form_error: float | None,
+    mock_wbm_preds: Mock,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Model selection and outlier thresholds preserve the canonical WBM rows."""
     df_wbm_preds = load_wbm_preds(
@@ -146,6 +150,9 @@ def test_load_wbm_preds(
             n_kept = df_wbm_preds[model.key].notna().sum()
             assert np.all(error[~error.isna()] <= max_e_form_error)
             assert 0 < n_kept < 499 if max_e_form_error < 1 else n_kept == 499
+            # the count line reports exactly the masked predictions, none if 0
+            n_masked_msg = f"{499 - n_kept:,} of 499 unrealistic preds for {model_name}"
+            assert (n_masked_msg in capsys.readouterr().out) == (n_kept < 499)
         else:
             assert df_wbm_preds[model.key].notna().sum() == 499
 
@@ -196,6 +203,31 @@ def test_load_wbm_preds_errors() -> None:
     for threshold in (-1, float("nan")):  # NaN would mask nothing
         with pytest.raises(ValueError, match=f"max_e_form_error={threshold} must"):
             load_wbm_preds(max_e_form_error=threshold)
+
+
+@pytest.mark.parametrize(
+    ("pred", "dft", "expected"),
+    [
+        (1.0, 6.0, 1.0),  # error exactly at the threshold is kept
+        (1.0, 6.0 + 1e-9, float("nan")),  # just past it is masked
+        (-4.0, 1.0, -4.0),  # negative error at the threshold is kept
+        (float("nan"), 1.0, float("nan")),  # missing prediction stays missing
+        (1.0, float("nan"), 1.0),  # no DFT reference: nothing to compare, kept
+        (float("inf"), 1.0, float("nan")),  # infinite errors are masked
+        (float("-inf"), 1.0, float("nan")),
+    ],
+)
+def test_mask_e_form_outliers(pred: float, dft: float, expected: float) -> None:
+    """Errors above (not at) the threshold become NaN, paired by index label."""
+    # shuffled DFT index: inputs must pair by label, not position
+    preds = pd.Series([pred, 0.0], index=["wbm-a", "wbm-b"])
+    e_form_dft = pd.Series([0.0, dft], index=["wbm-b", "wbm-a"])
+    masked = mask_e_form_outliers(preds, e_form_dft, max_e_form_error=5.0)
+    assert masked.index.tolist() == ["wbm-a", "wbm-b"]
+    np.testing.assert_equal(masked.to_numpy(), [expected, 0.0])
+    for threshold in (-1, float("nan")):
+        with pytest.raises(ValueError, match=f"max_e_form_error={threshold} must"):
+            mask_e_form_outliers(preds, e_form_dft, max_e_form_error=threshold)
 
 
 @pytest.mark.parametrize(

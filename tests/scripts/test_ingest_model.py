@@ -528,20 +528,25 @@ URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
 @pytest.mark.parametrize(
     ("lifecycle", "refs", "sidecar", "expected"),
     [
-        ("active", {"phonon_file": URL_REF}, [], ("ok", "found in YAML")),
-        ("pending", {}, [], ("fail", "required in")),
-        ("exempt", {}, [], ("skip", "run predates sidecars")),
-        ("pending", {"force_file": URL_REF}, [], ("fail", "required in")),
-        ("pending", {"phonon_file": URL_REF}, [3, 3], ("ok", "v3 (2)")),
+        ("active", {"phonon_file": URL_REF}, [], ("ok", "found in YAML", False)),
+        ("pending", {}, [], ("fail", "required in", False)),
+        ("exempt", {}, [], ("skip", "run predates sidecars", False)),
+        ("pending", {"force_file": URL_REF}, [], ("fail", "required in", False)),
+        ("pending", {"phonon_file": URL_REF}, [3, 3], ("ok", "v3 (2)", True)),
         (
             "pending",
             {"harmonic": {"phonon_file": {"name": SIDECAR_NAME}}},  # on disk
             [3, 3],
-            ("ok", "v3 (2)"),
+            ("ok", "v3 (2)", True),
         ),
-        ("pending", {"phonon_file": URL_REF}, [3, 2], ("fail", "schema {2, 3}")),
-        ("pending", {"phonon_file": URL_REF}, "corrupt", ("fail", "BadGzipFile")),
-        ("pending", {"phonon_file": URL_REF}, {"mp-0": 3}, ("fail", "not a JSON")),
+        ("pending", {"phonon_file": URL_REF}, [3, 2], ("fail", "schema {2, 3}", True)),
+        ("pending", {"phonon_file": URL_REF}, "corrupt", ("fail", "BadGzipFile", True)),
+        (
+            "pending",
+            {"phonon_file": URL_REF},
+            {"mp-0": 3},
+            ("fail", "not a JSON", True),
+        ),
     ],
 )
 def test_kappa_requires_v3_harmonic_sidecar(
@@ -550,7 +555,7 @@ def test_kappa_requires_v3_harmonic_sidecar(
     lifecycle: str,
     refs: dict[str, object],
     sidecar: list[int] | dict[str, int] | str,
-    expected: tuple[str, str],
+    expected: tuple[str, str, bool],
 ) -> None:
     """Kappa needs a phonon_file unless exempt; pending sidecars must be schema v3."""
     model = Model["mace_mpa_0"]
@@ -592,9 +597,8 @@ def test_kappa_requires_v3_harmonic_sidecar(
     assert len(sidecar_msgs) == 1, sidecar_msgs
     assert sidecar_msgs[0][0] == status[expected[0]]
     assert expected[1] in sidecar_msgs[0][1], sidecar_msgs
-    read_msgs = ("schema", "unreadable")
-    assert bool(reads) == any(word in sidecar_msgs[0][1] for word in read_msgs)
-    assert reads in ([], [artifact_path(SIDECAR_NAME)])
+    # expected[2]: whether the check had to open the sidecar file
+    assert reads == ([artifact_path(SIDECAR_NAME)] if expected[2] else [])
 
 
 def test_sidecar_exempt_models_lack_phonon_file() -> None:
