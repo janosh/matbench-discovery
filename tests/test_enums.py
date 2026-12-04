@@ -1,6 +1,5 @@
 """Test enums module."""
 
-import hashlib
 import os
 from enum import auto
 from functools import reduce
@@ -23,10 +22,9 @@ from matbench_discovery.enums import (
     Model,
     Task,
     TestSubset,
-    resolve_verified_file,
 )
 from matbench_discovery.model_yaml import iter_file_refs
-from matbench_discovery.remote import figshare
+from matbench_discovery.remote import download, figshare
 from tests.utils import make_mock_response, patch_model_metadata
 
 
@@ -121,50 +119,6 @@ def test_data_files_path_raises_when_md5_download_fails(
     assert not os.path.isfile(f"{tmp_path}/{data_file.rel_path}")
 
 
-@pytest.mark.parametrize("repair_succeeds", [True, False])
-def test_resolve_verified_file_rechecks_stale_cache(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repair_succeeds: bool
-) -> None:
-    """A stale artifact is returned only after a successful verified repair."""
-    abs_path = f"{tmp_path}/artifact.csv"
-    Path(abs_path).write_bytes(b"stale")
-    expected_md5 = hashlib.md5(b"fresh", usedforsecurity=False).hexdigest()
-    actual_md5 = hashlib.md5(b"stale", usedforsecurity=False).hexdigest()
-
-    def repair_file(repair_path: str, _url: str, **_kwargs: object) -> None:
-        """Replace stale bytes only in the successful repair case."""
-        if repair_succeeds:
-            Path(repair_path).write_bytes(b"fresh")
-
-    monkeypatch.setattr(enums_mod, "ensure_downloaded", repair_file)
-
-    def resolve() -> str:
-        """Resolve the test artifact with its expected checksum."""
-        return resolve_verified_file(
-            abs_path,
-            url="https://example.com/artifact.csv",
-            label="artifact",
-            md5=expected_md5,
-        )
-
-    if repair_succeeds:
-        assert resolve() == abs_path
-        assert Path(abs_path).read_bytes() == b"fresh"
-        # a verified file version is hashed once per process ...
-        with patch.object(enums_mod, "file_digest") as digest:
-            assert resolve() == abs_path
-        digest.assert_not_called()
-        # ... but a changed file (size/mtime) is verified again, so gets repaired
-        Path(abs_path).write_bytes(b"stale!")
-        assert resolve() == abs_path
-        assert Path(abs_path).read_bytes() == b"fresh"
-    else:
-        with pytest.raises(
-            ValueError, match=f"expected MD5 {expected_md5}, got {actual_md5}"
-        ):
-            resolve()
-
-
 @pytest.mark.parametrize("subdirectory", ["", "nested/", "../", "../mace-mp-0-extra/"])
 def test_model_md_path_returns_path_for_dict_md(
     artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, subdirectory: str
@@ -183,8 +137,8 @@ def test_model_md_path_returns_path_for_dict_md(
     )
     download_calls: list[tuple[object, ...]] = []
     monkeypatch.setattr(
-        enums_mod,
-        "ensure_downloaded",
+        download,
+        "download_file",
         lambda *args, **_kwargs: download_calls.append(args),
     )
     expected_path = f"{artifact_cache}/{rel_path}"

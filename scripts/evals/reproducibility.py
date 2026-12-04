@@ -23,13 +23,14 @@ import posixpath
 
 from matbench_discovery import artifact_path, file_digest
 from matbench_discovery.cli import cli_parser, parse_cli_args
-from matbench_discovery.enums import Model, resolve_verified_file
+from matbench_discovery.enums import Model
 from matbench_discovery.metrics import reproducibility as repro
 from matbench_discovery.model_yaml import (
     make_file_ref,
     update_yaml_file,
     validate_artifact_path,
 )
+from matbench_discovery.remote.download import resolve_verified_file
 
 
 def main() -> int:

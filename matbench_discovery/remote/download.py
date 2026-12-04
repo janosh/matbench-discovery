@@ -1,4 +1,4 @@
-"""Files download functions."""
+"""File downloads, and cached files verified against their declared MD5."""
 
 import hashlib
 import os
@@ -129,22 +129,48 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
         raise
 
 
-def ensure_downloaded(
-    abs_path: str, url: str, *, label: str, md5: str | None = None
-) -> bool:
-    """Download a missing or checksum-stale file, else reuse the cached copy.
+# (path, size, mtime_ns, md5) of files whose MD5 already verified in this process
+_verified_files: set[tuple[str, int, int, str]] = set()
 
-    Returns:
-        bool: True if the file was freshly downloaded (and, when md5 is given,
-            verified while streaming), False if the cached copy was reused.
+
+def _md5_matches(abs_path: str, md5: str) -> bool:
+    """Whether a file's MD5 matches, hashing it once per (path, size, mtime) version."""
+    file_stat = os.stat(abs_path)
+    version = (abs_path, file_stat.st_size, file_stat.st_mtime_ns, md5)
+    if version in _verified_files:
+        return True
+    if file_digest(abs_path, "md5") != md5:
+        return False
+    _verified_files.add(version)
+    return True
+
+
+def resolve_verified_file(
+    abs_path: str, *, url: str | None, label: str, md5: str | None
+) -> str:
+    """Return abs_path once it holds a file whose declared MD5 (if any) verifies,
+    downloading a missing or checksum-stale file from url (if any).
+
+    Raises:
+        FileNotFoundError: If the file is missing and there is no URL to fetch it.
+        ValueError: If the cached file fails its MD5 check and there is no URL to
+            repair it, or a fresh download fails it (cached file left unchanged).
     """
     if os.path.isfile(abs_path):
-        if md5 is None:
-            return False
-        if (cached_md5 := file_digest(abs_path, "md5")) == md5:
-            return False
-        print(f"Cached file {abs_path!r} has MD5 {cached_md5}, expected {md5}")
+        if md5 is None or _md5_matches(abs_path, md5):
+            return abs_path
+        if url is None:
+            raise ValueError(
+                f"Stale cached file for {label!r} at {abs_path}: "
+                f"expected MD5 {md5}, got {file_digest(abs_path, 'md5')}"
+            )
+        print(f"Cached file {abs_path!r} fails its MD5 check, expected {md5}")
+    elif url is None:
+        raise FileNotFoundError(f"No {label!r} at {abs_path} and no URL to fetch it")
 
     print(f"Downloading {label!r} from {url!r} to {abs_path!r}")
     download_file(abs_path, url, md5=md5)
-    return True
+    if md5 is not None:  # verified while streaming, so the next call needs no re-hash
+        file_stat = os.stat(abs_path)
+        _verified_files.add((abs_path, file_stat.st_size, file_stat.st_mtime_ns, md5))
+    return abs_path

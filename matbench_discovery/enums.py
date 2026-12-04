@@ -10,55 +10,13 @@ from typing import Any, Self
 
 import yaml
 
-from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, artifact_path, file_digest
-from matbench_discovery.remote.download import ensure_downloaded
+from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, artifact_path
+from matbench_discovery.remote.download import resolve_verified_file
 
 # axis-label unit suffix, same string as pymatviz<=0.18's (since removed) eV_per_atom
 eV_per_atom = (  # noqa: N816
     "<span style='font-size: 0.8em; font-weight: lighter;'>(eV/atom)</span>"
 )
-
-
-# (path, size, mtime_ns, md5) of files whose MD5 already verified in this process
-_VERIFIED_FILES: set[tuple[str, int, int, str]] = set()
-
-
-def _md5_verified(abs_path: str, md5: str) -> bool:
-    """Whether a file's MD5 matches, hashing it once per (path, size, mtime) version."""
-    file_stat = os.stat(abs_path)
-    version = (abs_path, file_stat.st_size, file_stat.st_mtime_ns, md5)
-    if version in _VERIFIED_FILES:
-        return True
-    if file_digest(abs_path, "md5") != md5:
-        return False
-    _VERIFIED_FILES.add(version)
-    return True
-
-
-def resolve_verified_file(
-    abs_path: str,
-    *,
-    url: str | None,
-    label: str,
-    md5: str | None,
-) -> str:
-    """Resolve a cached file and reject it unless its declared MD5 verifies."""
-    # verified cache hit: return before ensure_downloaded hashes the file again
-    if md5 is not None and os.path.isfile(abs_path) and _md5_verified(abs_path, md5):
-        return abs_path
-    # download_file verifies md5 while streaming, so a fresh download needs no re-hash
-    if url is not None and ensure_downloaded(abs_path, url, label=label, md5=md5):
-        return abs_path
-    if not os.path.isfile(abs_path):
-        raise FileNotFoundError(
-            f"Failed to resolve {label!r} at {abs_path} with {url=}"
-        )
-    if md5 is not None and not _md5_verified(abs_path, md5):
-        raise ValueError(
-            f"Stale cached file for {label!r} at {abs_path}: "
-            f"expected MD5 {md5}, got {file_digest(abs_path, 'md5')}"
-        )
-    return abs_path
 
 
 class LabelEnum(StrEnum):
