@@ -47,7 +47,6 @@ from matbench_discovery.calculators import (
     resolve_cli_calculator,
 )
 from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
-from matbench_discovery.data import artifact_date_from_prefix, artifact_filename
 from matbench_discovery.diatomics import (
     HOMO_NUCLEAR_KEY,
     CurveDict,
@@ -59,6 +58,7 @@ from matbench_discovery.metrics.diatomics.exclusions import (
     get_excluded_formula_reasons,
     is_non_mp_formula,
 )
+from matbench_discovery.model_yaml import artifact_date_from_prefix, artifact_filename
 from matbench_discovery.runners import (
     add_common_runner_args,
     add_shard_args,

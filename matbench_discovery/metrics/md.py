@@ -23,7 +23,7 @@ from scipy.stats import wasserstein_distance
 
 from matbench_discovery import artifact_name
 from matbench_discovery.cost import COST_KEYS, merge_audit_metadata, with_cost_block
-from matbench_discovery.data import (
+from matbench_discovery.model_yaml import (
     commented_map_with_units,
     make_file_ref,
     update_yaml_file,

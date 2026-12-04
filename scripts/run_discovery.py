@@ -41,13 +41,6 @@ from matbench_discovery.calculators import (
     resolve_cli_calculator,
 )
 from matbench_discovery.cost import with_cost_block
-from matbench_discovery.data import (
-    artifact_date_from_prefix,
-    artifact_filename,
-    load_df_wbm,
-    make_file_ref,
-    update_yaml_file,
-)
 from matbench_discovery.discovery import (
     ARCHIVED_DISCOVERY_MODELS,
     DISCOVERY_PRED_COL,
@@ -61,6 +54,12 @@ from matbench_discovery.discovery import (
     write_discovery_metrics,
 )
 from matbench_discovery.enums import Model
+from matbench_discovery.model_yaml import (
+    artifact_date_from_prefix,
+    artifact_filename,
+    make_file_ref,
+    update_yaml_file,
+)
 from matbench_discovery.runners import (
     add_common_runner_args,
     add_shard_args,
@@ -70,6 +69,7 @@ from matbench_discovery.runners import (
     validate_sharded_write_args,
 )
 from matbench_discovery.runs import partition_material_ids, shard_selection
+from matbench_discovery.wbm import load_df_wbm
 
 
 def build_parser() -> argparse.ArgumentParser:

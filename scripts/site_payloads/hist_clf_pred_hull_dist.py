@@ -11,9 +11,9 @@ from matbench_discovery.cli import (
     is_full_roster_run,
     selected_discovery_models,
 )
-from matbench_discovery.data import load_wbm_preds
 from matbench_discovery.enums import Key
 from matbench_discovery.metrics import discovery
+from matbench_discovery.wbm import load_wbm_preds
 
 is_full_roster_run()  # check --models/--full-roster before loading, not at the write
 

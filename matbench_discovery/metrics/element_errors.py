@@ -6,9 +6,9 @@ import pandas as pd
 from pymatgen.core import Composition
 
 from matbench_discovery import ROOT
-from matbench_discovery.data import align_to_index, load_wbm_preds
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.metrics.discovery import pred_hull_dist
+from matbench_discovery.wbm import align_to_index, load_wbm_preds
 
 TEST_SET_STD_COL = "Test set standard deviation"
 TRAIN_COUNT_COL = "MP Occurrences"

@@ -25,13 +25,7 @@ from matbench_discovery import (
 )
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.cost import cost_provenance_problems
-from matbench_discovery.data import (
-    FORCE_TASKS,
-    iter_file_refs,
-    load_datasets,
-    task_coverage,
-    validate_artifact_path,
-)
+from matbench_discovery.data import load_datasets
 from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS
 from matbench_discovery.enums import (
     MODELS_DIR,
@@ -39,6 +33,12 @@ from matbench_discovery.enums import (
     Model,
     Targets,
     Task,
+)
+from matbench_discovery.model_yaml import (
+    FORCE_TASKS,
+    iter_file_refs,
+    task_coverage,
+    validate_artifact_path,
 )
 from tests.utils import import_repo_script
 

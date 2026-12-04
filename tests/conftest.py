@@ -100,16 +100,6 @@ def df_float() -> pd.DataFrame:
 
 
 @pytest.fixture
-def df_mixed() -> pd.DataFrame:
-    rng = np.random.default_rng(seed=0)
-
-    floats = rng.random(size=10)
-    bools = rng.choice([True, False], size=10)
-    strings = rng.choice([*"abcdef"], size=10)
-    return pd.DataFrame(dict(floats=floats, bools=bools, strings=strings))
-
-
-@pytest.fixture
 def pred_ref_diatomic_curves() -> tuple[DiatomicCurves, DiatomicCurves]:
     """Reference and predicted diatomic curves for H and He."""
     distances = np.logspace(1, -1, 40)

@@ -265,7 +265,7 @@ def cost_provenance_problems(metrics: Mapping[str, object]) -> list[str]:
     import gzip
 
     from matbench_discovery import artifact_path
-    from matbench_discovery.data import file_ref_name
+    from matbench_discovery.model_yaml import file_ref_name
 
     problems: list[str] = []
     for section_path, ref_key in COST_SECTIONS.items():

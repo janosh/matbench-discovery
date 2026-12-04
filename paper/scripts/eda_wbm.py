@@ -17,9 +17,10 @@ from pymatgen.core import Structure
 from pymatviz.enums import ElemCountMode
 
 from matbench_discovery import PDF_FIGS, STABILITY_THRESHOLD, WBM_DIR
-from matbench_discovery.data import load_datasets, load_df_wbm
+from matbench_discovery.data import load_datasets
 from matbench_discovery.data_page_payloads import SERIES_COLORS
 from matbench_discovery.enums import DataFiles, Key
+from matbench_discovery.wbm import load_df_wbm
 
 for directory in (PDF_FIGS, WBM_DIR):
     os.makedirs(directory, exist_ok=True)

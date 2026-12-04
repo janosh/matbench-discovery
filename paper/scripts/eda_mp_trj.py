@@ -13,9 +13,9 @@ import pymatviz as pmv
 from pymatgen.core import Composition
 
 from matbench_discovery import MP_DIR, MP_TRJ_SUMMARY_PATH, PDF_FIGS
-from matbench_discovery.data import load_df_wbm
 from matbench_discovery.data_page_payloads import build_dataset_element_counts
 from matbench_discovery.enums import DataFiles, Key
+from matbench_discovery.wbm import load_df_wbm
 
 for directory in (MP_DIR, PDF_FIGS):
     os.makedirs(directory, exist_ok=True)

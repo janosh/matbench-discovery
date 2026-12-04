@@ -7,10 +7,10 @@ import pandas as pd
 
 from matbench_discovery import artifact_path, today
 from matbench_discovery.cli import cli_parser, parse_cli_args
-from matbench_discovery.data import artifact_filename
 from matbench_discovery.enums import Model
 from matbench_discovery.md import default_md_reference_path, list_reference_systems
 from matbench_discovery.metrics import md as md_metrics
+from matbench_discovery.model_yaml import artifact_filename
 from scripts.evals import evaluate_models
 
 md_group = cli_parser.add_argument_group("md")

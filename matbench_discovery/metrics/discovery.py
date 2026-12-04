@@ -10,8 +10,8 @@ import pandas as pd
 from sklearn.metrics import r2_score
 
 from matbench_discovery import STABILITY_THRESHOLD
-from matbench_discovery.data import MAX_E_FORM_ERROR, align_to_index, load_df_wbm
 from matbench_discovery.enums import Key, Model, TestSubset
+from matbench_discovery.wbm import MAX_E_FORM_ERROR, align_to_index, load_df_wbm
 
 
 @overload
@@ -314,7 +314,7 @@ def write_metrics_to_yaml(
     Replaces every subset block wholesale (moving it after the other keys); keeps
     pred_file and cost provenance.
     """
-    from matbench_discovery.data import commented_map_with_units, update_yaml_file
+    from matbench_discovery.model_yaml import commented_map_with_units, update_yaml_file
 
     units = {
         "MAE": "eV/atom",

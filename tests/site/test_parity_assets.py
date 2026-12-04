@@ -31,8 +31,8 @@ import requests
 import yaml
 
 from matbench_discovery import ROOT, json_ready
-from matbench_discovery.data import kappa_sidecar_section
 from matbench_discovery.enums import Model
+from matbench_discovery.model_yaml import kappa_sidecar_section
 from matbench_discovery.phonons.pipeline import write_json_records
 from tests.utils import import_repo_script, make_harmonic_record
 

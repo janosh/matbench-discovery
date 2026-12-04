@@ -12,7 +12,6 @@ import pytest
 from pymatgen.core import Composition
 
 from matbench_discovery import ROOT
-from matbench_discovery.data import load_df_wbm
 from matbench_discovery.data_page_payloads import (
     SERIES_COLORS,
     build_arity_hist,
@@ -26,6 +25,7 @@ from matbench_discovery.data_page_payloads import (
 )
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.formation_energy import mp_elemental_ref_entries
+from matbench_discovery.wbm import load_df_wbm
 
 
 def test_export_benchmark_element_counts(

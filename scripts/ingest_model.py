@@ -56,7 +56,9 @@ from functools import partialmethod
 from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, artifact_path, file_digest
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.cost import cost_provenance_problems
-from matbench_discovery.data import (
+from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS, RelaxationSettings
+from matbench_discovery.enums import Model
+from matbench_discovery.model_yaml import (
     file_ref_url,
     iter_file_refs,
     kappa_sidecar_section,
@@ -64,8 +66,6 @@ from matbench_discovery.data import (
     task_coverage,
     validate_artifact_path,
 )
-from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS, RelaxationSettings
-from matbench_discovery.enums import Model
 from matbench_discovery.phonons.harmonic import HARMONIC_SCHEMA_VERSION
 from matbench_discovery.phonons.pipeline import KappaSettings
 from matbench_discovery.remote import figshare

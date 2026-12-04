@@ -25,8 +25,8 @@ from asset_helpers import (
 )
 
 from matbench_discovery import ROOT
-from matbench_discovery.data import load_wbm_preds
 from matbench_discovery.enums import DataFiles, Key
+from matbench_discovery.wbm import load_wbm_preds
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

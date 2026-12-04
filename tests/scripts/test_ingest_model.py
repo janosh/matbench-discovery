@@ -13,8 +13,8 @@ import pytest
 
 import scripts.ingest_model as ingest
 from matbench_discovery import artifact_path
-from matbench_discovery.data import kappa_sidecar_section
 from matbench_discovery.enums import Model
+from matbench_discovery.model_yaml import kappa_sidecar_section
 
 
 def msgs(checks: ingest.Checklist, status: str) -> list[str]:

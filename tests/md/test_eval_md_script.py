@@ -10,8 +10,8 @@ import pytest
 import yaml
 
 from matbench_discovery import cli
-from matbench_discovery.data import make_file_ref
 from matbench_discovery.enums import Model
+from matbench_discovery.model_yaml import make_file_ref
 from tests.utils import import_repo_script, patch_model_metadata
 
 

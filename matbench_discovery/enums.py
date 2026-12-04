@@ -424,7 +424,8 @@ class Model(Files, base_dir=MODELS_DIR):
         file_key: str = "pred_file",
     ) -> str | None:
         """Resolve a metrics file ref to a local path, downloading when a URL is set."""
-        from matbench_discovery.data import (
+        # deferred: keeps ruamel.yaml and filelock out of every enums import
+        from matbench_discovery.model_yaml import (
             file_ref_name,
             file_ref_url,
             validate_artifact_path,

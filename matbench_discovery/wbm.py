@@ -1,21 +1,171 @@
-"""Conversions from WBM source entries into benchmark reference data."""
+"""WBM test set: summary and prediction loaders, plus conversions from WBM source
+entries into benchmark reference data.
+"""
 
+import functools
 from collections.abc import Sequence
 from typing import Any
 
 import pandas as pd
-from pymatgen.entries.compatibility import MaterialsProject2020Compatibility
-from pymatgen.entries.computed_entries import ComputedStructureEntry
 from tqdm import tqdm
 
-from matbench_discovery.enums import Key
-from matbench_discovery.formation_energy import mp_elemental_ref_energies
+from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
 
-# The published WBM formation-energy calculation used elemental energies to 4 decimals:
-# https://github.com/janosh/matbench-discovery/blob/a7f693d1/matbench_discovery/energy.py#L74-L77
-WBM_ELEMENTAL_REF_ENERGIES = {
-    element: round(energy, 4) for element, energy in mp_elemental_ref_energies.items()
-}
+
+@functools.cache
+def wbm_elemental_ref_energies() -> dict[str, float]:
+    """MP elemental reference energies (eV/atom) rounded to 4 decimals.
+
+    The published WBM formation-energy calculation used 4 decimals:
+    https://github.com/janosh/matbench-discovery/blob/a7f693d1/matbench_discovery/energy.py#L74-L77
+    """
+    # deferred: formation_energy downloads and parses the MP reference entries
+    from matbench_discovery.formation_energy import mp_elemental_ref_energies
+
+    return {
+        element: round(energy, 4)
+        for element, energy in mp_elemental_ref_energies.items()
+    }
+
+
+@functools.cache
+def load_df_wbm() -> pd.DataFrame:
+    """Load the WBM summary dataframe indexed by material ID (column kept too).
+
+    Cached: every call returns the same object, so callers that add or modify
+    columns should ``.copy()`` first or their changes leak into later callers.
+    """
+    # str() around Key.mat_id added for https://github.com/janosh/matbench-discovery/issues/81
+    return pd.read_csv(DataFiles.wbm_summary.path).set_index(
+        str(Key.mat_id), drop=False
+    )
+
+
+# formation-energy predictions further than this from DFT (eV/atom) are treated as
+# unrealistic outliers and masked out of all downstream metrics
+MAX_E_FORM_ERROR = 5.0
+
+
+def align_to_index(
+    values: pd.Series,
+    index: pd.Index,
+    *,
+    label: str,
+    allow_missing: bool = False,
+) -> pd.Series:
+    """Reorder values to index by label. With allow_missing, index labels without a
+    value become NaN (missing predictions).
+
+    Raises:
+        ValueError: If index or values have duplicate labels, values have labels
+            outside index, or lack some of index's labels (unless
+            allow_missing): pandas would silently drop or NaN-fill them.
+    """
+    for name, labels in (("reference", index), (label, values.index)):
+        if not labels.is_unique:
+            dupes = labels[labels.duplicated()].unique().tolist()
+            raise ValueError(f"{name} has {len(dupes):,} duplicate labels: {dupes[:5]}")
+    if values.index.equals(index):
+        return values
+    if len(unknown := values.index.difference(index)):
+        raise ValueError(
+            f"{label} has {len(unknown):,} labels not in the reference: "
+            f"{unknown[:5].tolist()}"
+        )
+    if not allow_missing and len(missing := index.difference(values.index)):
+        raise ValueError(
+            f"{label} lacks {len(missing):,} reference labels: {missing[:5].tolist()}"
+        )
+    return values.reindex(index)
+
+
+def load_wbm_preds(
+    *,
+    models: Sequence[str | Model] | None = None,
+    pbar: bool = True,
+    subset: pd.Index | Sequence[str] | TestSubset | None = None,
+    max_e_form_error: float | None = MAX_E_FORM_ERROR,
+) -> pd.DataFrame:
+    """Load WBM summary dataframe with model predictions from disk.
+
+    Args:
+        models (Sequence[str | Model] | None, optional): Models to load, given as
+            Model members, enum names, or canonical keys. Defaults to active models
+            when None. Pass an empty sequence to load no model predictions.
+        pbar (bool, optional): Whether to show progress bar. Defaults to True.
+        subset (pd.Index | Sequence[str] | TestSubset | None, optional):
+            Subset of material IDs to keep. Defaults to None (same as
+            TestSubset.full_test_set), which loads all materials.
+            TestSubset.uniq_protos drops WBM structures with matching prototype in MP
+            training set and duplicate prototypes in WBM test set (keeping only the most
+            stable structure per prototype). This increases the 'OOD-ness' of WBM.
+        max_e_form_error (float, optional): Maximum absolute error between predicted
+            and DFT formation energies before a prediction is filtered out as
+            unrealistic. Doing this filtering is acceptable as it could also be done by
+            a practitioner doing a prospective discovery effort. Predictions exceeding
+            this threshold will be ignored in all downstream calculations of metrics.
+            Defaults to 5 eV/atom.
+
+    Raises:
+        ValueError: On unknown model names, or a prediction file without ID or
+            e_form_per_atom column, with duplicate IDs, or with IDs outside the WBM
+            test set. WBM materials without a prediction are allowed and stay NaN.
+
+    Returns:
+        pd.DataFrame: WBM summary with prediction columns keyed by ``model_key``.
+    """
+    models_to_load = (
+        Model.active() if models is None else tuple(map(Model.from_ref, models))
+    )
+
+    if max_e_form_error is not None and not max_e_form_error >= 0:
+        raise ValueError(f"{max_e_form_error=} must be nonnegative")
+
+    model_name = ""
+    df_out = load_df_wbm().copy()
+
+    try:
+        prog_bar = tqdm(models_to_load, disable=not pbar, desc="Loading preds")
+        for model in prog_bar:
+            model_key, model_name = model.key, model.name
+            prog_bar.set_postfix_str(model_name)
+
+            pred_path = model.discovery_path
+            df_preds = pd.read_csv(pred_path)
+            if missing_cols := {str(Key.mat_id), "e_form_per_atom"} - set(df_preds):
+                raise ValueError(
+                    f"{pred_path} has no {sorted(missing_cols)} column(s), "
+                    f"found {list(df_preds)}"
+                )
+            df_out[model_key] = align_to_index(
+                df_preds.set_index(Key.mat_id)["e_form_per_atom"],
+                df_out.index,
+                label=pred_path,
+                allow_missing=True,
+            )
+            if max_e_form_error is not None:
+                bad_mask = (
+                    abs(df_out[model_key] - df_out[Key.e_form_dft]) > max_e_form_error
+                )
+                n_preds, n_bad = df_out[model_key].notna().sum(), bad_mask.sum()
+                df_out.loc[bad_mask, model_key] = pd.NA
+                if n_bad > 0:
+                    print(
+                        f"{n_bad:,} of {n_preds:,} unrealistic preds for {model_name}"
+                    )
+    except Exception as exc:
+        exc.add_note(f"Failed to load {model_name=}")
+        raise
+
+    # isinstance guard: a pd.Index subset would make the == comparison elementwise.
+    # TestSubset(str) also rejects unknown subset names instead of indexing by them.
+    if isinstance(subset, str):
+        if TestSubset(subset) == TestSubset.uniq_protos:
+            df_out = df_out.query(Key.uniq_proto)
+    elif subset is not None:
+        df_out = df_out.loc[subset]
+
+    return df_out
 
 
 def mp2020_corrected(
@@ -40,6 +190,10 @@ def mp2020_corrected(
     Raises:
         ValueError: If any entry is incompatible with the MP2020 scheme.
     """
+    # deferred: pymatgen is slow to import and only needed to build the test set
+    from pymatgen.entries.compatibility import MaterialsProject2020Compatibility
+    from pymatgen.entries.computed_entries import ComputedStructureEntry
+
     compatibility = MaterialsProject2020Compatibility()
     entry_ids: list[str | None] = []
     rows: list[dict[str, Any]] = []

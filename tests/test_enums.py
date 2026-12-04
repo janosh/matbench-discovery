@@ -14,7 +14,6 @@ import requests
 
 from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, file_digest
 from matbench_discovery import enums as enums_mod
-from matbench_discovery.data import iter_file_refs
 from matbench_discovery.enums import (
     ArchitectureType,
     DataFiles,
@@ -26,6 +25,7 @@ from matbench_discovery.enums import (
     TestSubset,
     resolve_verified_file,
 )
+from matbench_discovery.model_yaml import iter_file_refs
 from matbench_discovery.remote import figshare
 from tests.utils import make_mock_response, patch_model_metadata
 

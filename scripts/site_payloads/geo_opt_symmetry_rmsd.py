@@ -18,9 +18,9 @@ import pandas as pd
 
 from matbench_discovery import artifact_path, payload_numerics, site_payloads
 from matbench_discovery.cli import cli_args, is_full_roster_run
-from matbench_discovery.data import file_ref_name, file_ref_url, symprec_key
 from matbench_discovery.enums import DataFiles, Key, resolve_verified_file
 from matbench_discovery.metrics import geo_opt
+from matbench_discovery.model_yaml import file_ref_name, file_ref_url, symprec_key
 
 # validate --models/--full-roster before minutes of loading, not at the first write
 full_roster = is_full_roster_run()

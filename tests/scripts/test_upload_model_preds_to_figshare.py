@@ -11,8 +11,8 @@ from unittest.mock import MagicMock, PropertyMock
 import pytest
 
 import scripts.upload_model_preds_to_figshare as upload
-from matbench_discovery.data import round_trip_yaml
 from matbench_discovery.enums import Model
+from matbench_discovery.model_yaml import round_trip_yaml
 
 MODEL = Model["mace_mp_0"]
 PRED_REL = "models/arch/model/geo-opt.jsonl.gz"

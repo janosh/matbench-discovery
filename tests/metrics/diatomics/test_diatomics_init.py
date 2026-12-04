@@ -12,7 +12,6 @@ import yaml
 from ase.data import atomic_numbers, covalent_radii, vdw_alvarez
 
 from matbench_discovery import artifact_path
-from matbench_discovery.data import file_ref_url, make_file_ref, update_yaml_file
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics import diatomics
 from matbench_discovery.metrics.diatomics import (
@@ -20,6 +19,7 @@ from matbench_discovery.metrics.diatomics import (
     DiatomicCurves,
     eval_window,
 )
+from matbench_discovery.model_yaml import file_ref_url, make_file_ref, update_yaml_file
 from tests.utils import patch_model_metadata
 
 

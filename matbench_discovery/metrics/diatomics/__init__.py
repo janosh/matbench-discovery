@@ -19,12 +19,6 @@ from numpy.typing import ArrayLike
 from matbench_discovery import artifact_name
 from matbench_discovery.calculators import CalcModel
 from matbench_discovery.cost import with_cost_block
-from matbench_discovery.data import (
-    FileRef,
-    file_ref_name,
-    merge_file_ref,
-    update_yaml_file,
-)
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics.diatomics.energy import (
     calc_energy_diff_flips,
@@ -41,6 +35,12 @@ from matbench_discovery.metrics.diatomics.force import (
     calc_force_jump,
     calc_force_mae,
     calc_force_total_variation,
+)
+from matbench_discovery.model_yaml import (
+    FileRef,
+    file_ref_name,
+    merge_file_ref,
+    update_yaml_file,
 )
 
 

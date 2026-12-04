@@ -22,9 +22,9 @@ from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.formation_energy import calc_energy_from_e_refs
 from matbench_discovery.remote.download import download_file
 from matbench_discovery.wbm import (
-    WBM_ELEMENTAL_REF_ENERGIES,
     is_unique_wbm_prototype,
     mp2020_corrected,
+    wbm_elemental_ref_energies,
 )
 
 # links to google drive files received via email from 1st author Hai-Chen Wang
@@ -557,7 +557,7 @@ e_forms_raw = np.array(
     [
         calc_energy_from_e_refs(
             {"composition": comp_dict, "energy": uncorrected_energy},
-            ref_energies=WBM_ELEMENTAL_REF_ENERGIES,
+            ref_energies=wbm_elemental_ref_energies(),
         )
         for comp_dict, uncorrected_energy in zip(
             df_wbm_corr.composition, df_wbm_corr.uncorrected_energy, strict=True

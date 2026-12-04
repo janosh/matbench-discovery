@@ -14,9 +14,9 @@ from ase.calculators.singlepoint import SinglePointCalculator
 from ase.data import atomic_masses
 
 from matbench_discovery import artifact_path
-from matbench_discovery.data import update_yaml_file
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import md as md_metrics
+from matbench_discovery.model_yaml import update_yaml_file
 from tests.utils import patch_model_metadata
 
 PRESSURE_COLS = ("pressure_mae", "pressure_wasserstein", "pressure_error")

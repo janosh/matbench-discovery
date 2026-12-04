@@ -27,7 +27,7 @@ from matbench_discovery.ase_relax import (
 )
 from matbench_discovery.calculators import CalcModel, model_key_of
 from matbench_discovery.cost import merge_audit_metadata
-from matbench_discovery.data import ase_atoms_from_zip, load_df_wbm
+from matbench_discovery.data import ase_atoms_from_zip
 from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
 from matbench_discovery.runs import (
     check_resume_labels,
@@ -37,6 +37,7 @@ from matbench_discovery.runs import (
     model_supports_elements,
     reset_gpu_peak_memory,
 )
+from matbench_discovery.wbm import load_df_wbm
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

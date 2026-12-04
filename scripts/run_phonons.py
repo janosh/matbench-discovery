@@ -33,8 +33,8 @@ from matbench_discovery.calculators import (
     resolve_checkpoint,
     resolve_device,
 )
-from matbench_discovery.data import artifact_date_from_prefix, artifact_filename
 from matbench_discovery.enums import DataFiles, Model
+from matbench_discovery.model_yaml import artifact_date_from_prefix, artifact_filename
 from matbench_discovery.phonons.pipeline import (
     KappaArtifacts,
     KappaSettings,

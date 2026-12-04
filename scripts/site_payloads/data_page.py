@@ -19,7 +19,6 @@ from ase.data import chemical_symbols
 from pymatgen.core import Composition
 
 from matbench_discovery import MP_TRJ_SUMMARY_PATH, ROOT, SITE_FIG_DATA
-from matbench_discovery.data import load_df_wbm
 from matbench_discovery.data_page_payloads import (
     build_arity_hist,
     build_dataset_element_counts,
@@ -32,6 +31,7 @@ from matbench_discovery.data_page_payloads import (
 )
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.site_payloads import write_json_gz
+from matbench_discovery.wbm import load_df_wbm
 
 ROUTE_DATA_DIR = f"{ROOT}/site/src/routes/data"
 

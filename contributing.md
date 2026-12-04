@@ -15,7 +15,7 @@ uv pip install -e ./matbench-discovery
 `matbench-discovery` is the benchmark's reference implementation: it fetches the datasets, provides the shared task runners and computes every leaderboard metric. To reproduce a model's discovery metrics:
 
 ```python
-from matbench_discovery.data import load_wbm_preds
+from matbench_discovery.wbm import load_wbm_preds
 from matbench_discovery.enums import Model, TestSubset
 from matbench_discovery.metrics import discovery
 
@@ -46,7 +46,7 @@ To add a model to the leaderboard, open a model-submission pull request to the [
    - molecular dynamics: `<yyyy-mm-dd>-md-metrics.csv.gz`.
    - diatomics: `<yyyy-mm-dd>-diatomics.json.gz`.
 
-   `matbench_discovery.data.parse_artifact_filename` validates paths. Record each artifact as a nested object:
+   `matbench_discovery.model_yaml.parse_artifact_filename` validates paths. Record each artifact as a nested object:
 
    ```yaml
    pred_file:

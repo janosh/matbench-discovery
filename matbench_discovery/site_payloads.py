@@ -155,8 +155,8 @@ def build_discovery_payload_provenance(
     hull_dist payloads also hash payload_numerics and metrics.discovery.pred_hull_dist.
     """
     from matbench_discovery import PKG_DIR, payload_numerics
-    from matbench_discovery.data import MAX_E_FORM_ERROR
     from matbench_discovery.enums import DataFiles
+    from matbench_discovery.wbm import MAX_E_FORM_ERROR
 
     sources: dict[str, str] = {}
     if hull_dist:

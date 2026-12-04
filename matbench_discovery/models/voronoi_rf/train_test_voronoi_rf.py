@@ -2,6 +2,7 @@
 
 # %%
 import os
+from glob import glob
 from importlib.metadata import version
 
 import joblib
@@ -14,8 +15,8 @@ from sklearn.metrics import r2_score
 from sklearn.pipeline import Pipeline
 
 from matbench_discovery import artifact_path, today
-from matbench_discovery.data import glob_to_df, load_df_wbm
 from matbench_discovery.enums import DataFiles, Key, Task
+from matbench_discovery.wbm import load_df_wbm
 
 __author__ = "Janosh Riebesell"
 __date__ = "2022-11-26"
@@ -41,7 +42,9 @@ job_name = "train-test-voronoi-rf"
 
 # %%
 train_path = f"{data_dir}/2022-11-25-features-mp/voronoi-features-mp-*.csv.bz2"
-df_train = glob_to_df(train_path).set_index(Key.mat_id)
+if not (train_files := glob(train_path)):
+    raise FileNotFoundError(f"No files matching glob {train_path=}")
+df_train = pd.concat(map(pd.read_csv, train_files)).set_index(Key.mat_id)
 print(f"{df_train.shape=}")
 
 df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False).set_index(Key.mat_id)

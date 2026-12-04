@@ -12,11 +12,10 @@ import pandas as pd
 import pytest
 from numpy.testing import assert_allclose
 
-from matbench_discovery import artifact_path
-from matbench_discovery import data as mbd_data
-from matbench_discovery.data import make_file_ref
+from matbench_discovery import artifact_path, model_yaml
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics import phonons as phonon_metrics
+from matbench_discovery.model_yaml import make_file_ref
 
 _KAPPA_MODEL_DIR = "models/mace/mace-mp-0"
 KAPPA_PRED = f"{_KAPPA_MODEL_DIR}/2026-07-01-phonons-kappa-103.json.gz"
@@ -600,14 +599,14 @@ def kappa_yaml_model(tmp_path: Path, kappa_103: Mapping[str, object]) -> Model:
     yaml_path = f"{tmp_path}/model.yml"
     with open(yaml_path, mode="w", encoding="utf-8") as file:
         doc = {"metrics": {"phonons": {"kappa_103": kappa_103}}}
-        mbd_data.round_trip_yaml.dump(doc, file)
+        model_yaml.round_trip_yaml.dump(doc, file)
     return cast("Model", SimpleNamespace(yaml_path=yaml_path, name="test_model"))
 
 
 def read_kappa_103(model: Model) -> dict[str, Any]:
     """Read back a model YAML's metrics.phonons.kappa_103."""
     with open(model.yaml_path, encoding="utf-8") as file:
-        return mbd_data.round_trip_yaml.load(file)["metrics"]["phonons"]["kappa_103"]
+        return model_yaml.round_trip_yaml.load(file)["metrics"]["phonons"]["kappa_103"]
 
 
 KAPPA_YAML_METRICS = {
@@ -759,7 +758,7 @@ def test_write_harmonic_to_yaml(artifact_cache: Path) -> None:
 
     # a same-name rerun is new content: old url/md5 and cost (tag) never carry over
     uploaded = {"name": phonon_path, "url": "https://example.com/old", "md5": "0" * 32}
-    mbd_data.update_yaml_file(
+    model_yaml.update_yaml_file(
         model.yaml_path,
         "metrics.phonons.kappa_103.harmonic",
         {"phonon_file": uploaded, "cost": {"source": "salvaged"}},

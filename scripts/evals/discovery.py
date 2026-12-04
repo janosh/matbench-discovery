@@ -28,7 +28,7 @@ def main() -> int:
         return 0
 
     # deferred: loading every model's WBM predictions costs several GB
-    from matbench_discovery.data import load_wbm_preds
+    from matbench_discovery.wbm import load_wbm_preds
 
     # unrounded, like scripts/run_discovery.py: write_discovery_metrics masks outliers
     # before rounding, so both writers must hand it the same raw values

@@ -28,7 +28,6 @@ import scripts.run_discovery as discovery_runner
 from matbench_discovery import artifact_path
 from matbench_discovery.calculators import CALCULATORS, CalcModel, load_calculator
 from matbench_discovery.cost import cost_block
-from matbench_discovery.data import make_file_ref
 from matbench_discovery.discovery import (
     DISCOVERY_PRED_COL,
     DiscoveryArtifacts,
@@ -43,6 +42,7 @@ from matbench_discovery.discovery import (
 )
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.formation_energy import calc_energy_from_e_refs
+from matbench_discovery.model_yaml import make_file_ref
 from matbench_discovery.runners import ISOLATED_ENV_VAR
 from matbench_discovery.runs import (
     material_id_hash,

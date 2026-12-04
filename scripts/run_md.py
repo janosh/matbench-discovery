@@ -34,12 +34,12 @@ from matbench_discovery.calculators import (
     load_calculator,
     resolve_cli_calculator,
 )
-from matbench_discovery.data import artifact_filename
 from matbench_discovery.md import (
     default_md_reference_path,
     list_reference_systems,
     run_md_benchmark,
 )
+from matbench_discovery.model_yaml import artifact_filename
 from matbench_discovery.runners import (
     add_common_runner_args,
     isolated_run_args,

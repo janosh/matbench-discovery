@@ -7,9 +7,9 @@ import pandas as pd
 import pytest
 
 from matbench_discovery import artifact_path
-from matbench_discovery.data import make_file_ref, round_trip_yaml
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics import geo_opt
+from matbench_discovery.model_yaml import make_file_ref, round_trip_yaml
 from tests.utils import patch_model_metadata
 
 _GEO = "models/alignn/alignn/2026-07-01-geo-opt-symprec=1e-2-moyo=0.4.2.csv.gz"

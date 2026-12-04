@@ -369,7 +369,7 @@ def test_discovery_eval_skips_incomplete_cli_model(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Named models without predictions are skipped; inactive ones with them fail."""
-    from matbench_discovery import data
+    from matbench_discovery import wbm
 
     eval_discovery = import_repo_script("eval_discovery", "scripts/evals/discovery.py")
     model = Model["alignn"]
@@ -382,7 +382,7 @@ def test_discovery_eval_skips_incomplete_cli_model(
         """Fail if the eval loads WBM predictions for an all-incomplete selection."""
         raise AssertionError("load_wbm_preds must not be called")
 
-    monkeypatch.setattr(data, "load_wbm_preds", fail_load)
+    monkeypatch.setattr(wbm, "load_wbm_preds", fail_load)
 
     assert eval_discovery.main() == exit_code
     stdout = capsys.readouterr().out
@@ -466,7 +466,7 @@ def test_discovery_eval_scores_unrounded_predictions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The eval script scores the same unrounded values as the discovery runner."""
-    from matbench_discovery import data
+    from matbench_discovery import wbm
     from matbench_discovery.metrics import element_errors
 
     eval_discovery = import_repo_script("eval_discovery", "scripts/evals/discovery.py")
@@ -483,7 +483,7 @@ def test_discovery_eval_scores_unrounded_predictions(
         index=pd.Index(["wbm-1-1", "wbm-1-2"], name=Key.mat_id),
     )
     scored: list[tuple[pd.DataFrame, pd.Series]] = []  # (df_wbm, model_preds)
-    for module in (data, element_errors):  # the rounded loader the script used to call
+    for module in (wbm, element_errors):  # the rounded loader the script used to call
         monkeypatch.setattr(module, "load_wbm_preds", lambda **_kwargs: raw.copy())
     monkeypatch.setattr(eval_discovery, "selected_discovery_models", lambda: [model])
     monkeypatch.setattr(eval_discovery.cli_args, "models", [model])

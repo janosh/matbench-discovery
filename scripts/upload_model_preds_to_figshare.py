@@ -18,13 +18,13 @@ from tqdm import tqdm
 
 from matbench_discovery import PKG_DIR, ROOT, artifact_path
 from matbench_discovery.cli import cli_parser, models_arg, parse_cli_args
-from matbench_discovery.data import (
+from matbench_discovery.enums import Model, resolve_verified_file
+from matbench_discovery.model_yaml import (
     iter_file_refs,
     round_trip_yaml,
     update_yaml_file,
     validate_artifact_path,
 )
-from matbench_discovery.enums import Model, resolve_verified_file
 from matbench_discovery.remote import figshare
 
 with open(f"{ROOT}/pyproject.toml", mode="rb") as toml_file:

@@ -9,8 +9,8 @@ from typing import Any
 from tqdm import tqdm
 
 from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, ROOT
-from matbench_discovery.data import round_trip_yaml
 from matbench_discovery.enums import DataFiles
+from matbench_discovery.model_yaml import round_trip_yaml
 from matbench_discovery.remote import figshare
 
 

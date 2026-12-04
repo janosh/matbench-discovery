@@ -35,7 +35,9 @@ from matbench_discovery import (
     today,
 )
 from matbench_discovery.cli import cli_parser, parse_cli_args
-from matbench_discovery.data import (
+from matbench_discovery.enums import DataFiles, Key, Model, resolve_verified_file
+from matbench_discovery.metrics import geo_opt
+from matbench_discovery.model_yaml import (
     artifact_filename,
     file_lock,
     file_ref_name,
@@ -43,8 +45,6 @@ from matbench_discovery.data import (
     parse_artifact_filename,
     symprec_key,
 )
-from matbench_discovery.enums import DataFiles, Key, Model, resolve_verified_file
-from matbench_discovery.metrics import geo_opt
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

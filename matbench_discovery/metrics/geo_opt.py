@@ -6,13 +6,13 @@ import numpy as np
 import pandas as pd
 
 from matbench_discovery import artifact_name
-from matbench_discovery.data import (
+from matbench_discovery.enums import Key, Model
+from matbench_discovery.model_yaml import (
     commented_map_with_units,
     merge_file_ref,
     symprec_key,
     update_yaml_file,
 )
-from matbench_discovery.enums import Key, Model
 
 # normalized RMSD at and beyond which a structure scores 0 in rmsd_auc
 RMSD_AUC_CUTOFF: Final = 0.05
