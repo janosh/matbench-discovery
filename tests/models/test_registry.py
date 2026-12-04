@@ -223,13 +223,16 @@ def test_enums_match_schema(py_values: set[str], schema_property: str) -> None:
     assert py_values == set(schema_values)
 
 
-def test_cell_filter_schema_matches_relaxation() -> None:
-    """Both schema cell_filter enums accept exactly what relaxation resolves."""
-    from matbench_discovery.relaxation import CELL_FILTERS, NO_CELL_FILTER
+def test_relaxation_schema_matches_relaxation() -> None:
+    """Both schemas' struct_optimizer and cell_filter enums accept exactly what
+    relaxation resolves.
+    """
+    from matbench_discovery.relaxation import CELL_FILTERS, NO_CELL_FILTER, OPTIMIZERS
 
     evaluation = MODEL_SCHEMA["definitions"]["Hyperparams"]["properties"]["evaluation"]
     phonons = MODEL_SCHEMA["definitions"]["PhononSettings"]
     for properties in (evaluation["properties"], phonons["properties"]):
+        assert set(properties["struct_optimizer"]["enum"]) == set(OPTIMIZERS)
         schema_values = properties["cell_filter"]["enum"]
         assert set(schema_values) == {*CELL_FILTERS, NO_CELL_FILTER, None}
 

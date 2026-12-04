@@ -5,16 +5,20 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ase.filters import ExpCellFilter, FrechetCellFilter
-from ase.optimize import FIRE, GoodOldQuasiNewton
+from ase.optimize import BFGS, FIRE, LBFGS, GoodOldQuasiNewton
 
 if TYPE_CHECKING:
     from ase.filters import Filter
     from ase.optimize.optimize import Optimizer
 
 
-# only the optimizers and cell filters benchmark submissions were validated with,
-# keyed by their exact YAML names
-OPTIMIZERS: dict[str, type[Optimizer]] = {"FIRE": FIRE, "GOQN": GoodOldQuasiNewton}
+# supported structure optimizers and cell filters, keyed by their exact YAML names
+OPTIMIZERS: dict[str, type[Optimizer]] = {
+    "FIRE": FIRE,
+    "BFGS": BFGS,
+    "LBFGS": LBFGS,
+    "GOQN": GoodOldQuasiNewton,
+}
 CELL_FILTERS: dict[str, type[Filter]] = {
     "FrechetCellFilter": FrechetCellFilter,
     "ExpCellFilter": ExpCellFilter,

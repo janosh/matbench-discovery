@@ -235,7 +235,7 @@ export const HYPERPARAMS: HyperparamLabels = {
     key: `Optimizer`,
     label: `Optimizer`,
     path: `hyperparams.evaluation`,
-    description: `Structure optimizer used for relaxation (FIRE or GOQN)`,
+    description: `Structure optimizer used for relaxation (FIRE, BFGS, LBFGS or GOQN)`,
   },
   cell_filter: {
     key: `Cell filter`,

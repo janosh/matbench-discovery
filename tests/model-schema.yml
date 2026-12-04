@@ -144,7 +144,9 @@ definitions:
           type: number
           enum: [300]
       struct_optimizer:
+        # relaxation.OPTIMIZERS names
         type: string
+        enum: [FIRE, BFGS, LBFGS, GOQN]
       cell_filter:
         # relaxation.CELL_FILTERS names, or none/null for a fixed cell
         type: [string, 'null']
@@ -721,7 +723,9 @@ definitions:
             type: integer
             minimum: 0
           struct_optimizer:
+            # relaxation.OPTIMIZERS names
             type: string
+            enum: [FIRE, BFGS, LBFGS, GOQN]
           cell_filter:
             # relaxation.CELL_FILTERS names, or none/null for a fixed cell
             type: [string, 'null']

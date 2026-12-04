@@ -51,6 +51,7 @@ from matbench_discovery.phonons.schema import (
     normalize_kappa_result,
     voigt_6_to_full_3x3,
 )
+from matbench_discovery.relaxation import OPTIMIZERS, resolve_optimizer
 from tests.utils import make_harmonic_record, patch_model_metadata
 
 if TYPE_CHECKING:
@@ -306,6 +307,11 @@ def test_kappa_settings_validate_and_canonicalize() -> None:
         )
     assert settings.digest == PhononSettings.from_mapping(raw_settings).digest
 
+    for name, optimizer_cls in OPTIMIZERS.items():  # every supported optimizer
+        assert PhononSettings(struct_optimizer=name).struct_optimizer == name
+        assert resolve_optimizer(name) is optimizer_cls
+    assert {"FIRE", "BFGS", "LBFGS", "GOQN"} <= set(OPTIMIZERS)
+
     raw_settings.pop("protocol")
     with pytest.raises(ValueError, match="protocol must be"):
         PhononSettings.from_mapping(raw_settings)
@@ -329,9 +335,10 @@ def test_kappa_settings_validate_and_canonicalize() -> None:
         ("max_atoms_per_batch", 0, ValueError, "positive integer or null"),
         # real ASE classes outside the validated registry are rejected too
         ("cell_filter", "UnitCellFilter", ValueError, "Unknown ASE cell filter"),
-        ("struct_optimizer", "BFGS", ValueError, "Unknown ASE optimizer"),
+        ("struct_optimizer", "MDMin", ValueError, "Unknown ASE optimizer"),
         # names are exact: former case and short aliases are rejected
         ("struct_optimizer", "goqn", ValueError, "Unknown ASE optimizer"),
+        ("struct_optimizer", "lbfgs", ValueError, "Unknown ASE optimizer"),
         ("struct_optimizer", "GoodOldQuasiNewton", ValueError, "Unknown ASE optimizer"),
         ("cell_filter", "exp", ValueError, "Unknown ASE cell filter"),
         ("cell_filter", "NONE", ValueError, "Unknown ASE cell filter"),
