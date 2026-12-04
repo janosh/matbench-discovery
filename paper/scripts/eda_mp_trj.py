@@ -120,42 +120,6 @@ fig_ptable_forces.show()
 fig_ptable_forces.to_img(f"{PDF_FIGS}/mp-trj-forces-ptable-hists.pdf")
 
 
-# %% plot histogram of number of sites per element
-ptable_n_sites_hist_path = f"{MP_DIR}/2022-09-16-mp-trj-elem-n-sites.json.bz2"
-srs_mp_trj_elem_n_sites = locals().get("srs_mp_trj_elem_n_sites")
-
-if os.path.isfile(ptable_n_sites_hist_path):
-    srs_mp_trj_elem_n_sites = pd.read_json(ptable_n_sites_hist_path, typ="series")
-elif srs_mp_trj_elem_n_sites is None:
-    # construct a series of lists of site numbers per element (i.e. how often each
-    # element appears in a structure with n sites)
-    # create all df cols as int dtype
-    df_mp_trj_elem_n_sites = pd.DataFrame(
-        [
-            dict.fromkeys(set(site_nums), len(site_nums))
-            for site_nums in df_mp_trj[Key.atom_nums]
-        ]
-    )
-    mp_trj_elem_n_sites = {
-        col: list(df_mp_trj_elem_n_sites[col].dropna().astype(int))
-        for col in df_mp_trj_elem_n_sites
-    }
-    srs_mp_trj_elem_n_sites = pd.Series(mp_trj_elem_n_sites).sort_index()
-    srs_mp_trj_elem_n_sites.to_json(ptable_n_sites_hist_path)
-
-
-fig_ptable_sites = pmv.ptable_hists(
-    srs_mp_trj_elem_n_sites,
-    log_y=True,
-    color_bar=dict(title="Number of Sites"),
-    labels=lambda hist_vals: si_count(len(hist_vals)),
-    x_range=(1, 300),
-    color_scale="interpolateViridis",
-)
-fig_ptable_sites.show()
-fig_ptable_sites.to_img(f"{PDF_FIGS}/mp-trj-n-sites-ptable-hists.pdf")
-
-
 # %%
 # Preserve the route payload convention: three literal "NaN" MP formulas are
 # parsed as missing rather than sodium nitride inside build_dataset_element_counts.

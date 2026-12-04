@@ -31,16 +31,14 @@ df_mp = df_mp.set_index(Key.mat_id)
 df_wbm = load_df_wbm()
 
 
-# %% (dataset, count mode) -> element counts
-all_counts = {
-    (dataset, count_mode): pmv.count_elements(df[Key.formula], count_mode=count_mode)
+# %% dataset -> element occurrence counts
+occu_counts = {
+    dataset: pmv.count_elements(df[Key.formula], count_mode=ElemCountMode.occurrence)
     .dropna()
     .astype(int)
     for dataset, df in (("wbm", df_wbm), ("mp", df_mp))
-    for count_mode in (ElemCountMode.occurrence, ElemCountMode.composition)
 }
-wbm_occu_counts = all_counts["wbm", ElemCountMode.occurrence]
-mp_occu_counts = all_counts["mp", ElemCountMode.occurrence]
+wbm_occu_counts, mp_occu_counts = occu_counts["wbm"], occu_counts["mp"]
 
 
 # %% print prevalence of stable structures in full WBM and uniq-prototypes only
@@ -78,14 +76,14 @@ fig_ptable.to_img(f"{PDF_FIGS}/{img_name}.pdf")
 
 
 # %%
-for (dataset, count_mode), elem_counts in all_counts.items():
+for dataset, elem_counts in occu_counts.items():
     fig = pmv.ptable_heatmap(
         elem_counts.drop("Xe")[elem_counts > 1],
-        color_bar=dict(title=f"{dataset.upper()} {count_mode} counts"),
+        color_bar=dict(title=f"{dataset.upper()} occurrence counts"),
         log=True,
     )
     fig.show()
-    fig.to_img(f"{PDF_FIGS}/{dataset}-element-{count_mode}-counts.pdf")
+    fig.to_img(f"{PDF_FIGS}/{dataset}-element-counts-by-occurrence-log.pdf")
 
 
 # %% histogram of energy distance to MP convex hull for WBM
@@ -154,7 +152,7 @@ suffix = {
     Key.e_form_dft: "e-form",
     Key.e_form_raw: "e-form-uncorrected",
 }[e_col]
-img_name = f"hist-wbm-{suffix}"
+img_name = f"hist-WBM-{suffix}"
 fig.to_img(f"{PDF_FIGS}/{img_name}.pdf", width=600, height=300)
 
 
