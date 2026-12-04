@@ -1,0 +1,245 @@
+import { CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
+import {
+  ALL_METRICS,
+  DIATOMICS_METRICS,
+  MD_METRICS,
+  PHONON_METRICS,
+} from '#lib/labels.ts'
+import { get_nested_value, label_data_path, type TaskKey } from '#lib/metrics.ts'
+import { MODELS } from '#lib/models.svelte.ts'
+import {
+  assemble_row_data,
+  repro_cell_html,
+  test_set_informed_note,
+} from '#lib/table/rows.ts'
+import type { ModelData } from '#lib/types.ts'
+import { describe, expect, it, onTestFinished } from 'vite-plus/test'
+import { REPRO_CASES } from '../../index.ts'
+
+describe(`assemble_row_data`, () => {
+  const test_model_keys = [`mace-mp-0`, `chgnet-0.3.0`]
+  const model_filter = (model: ModelData): boolean =>
+    test_model_keys.includes(model.model_key)
+  const get_test_rows = () => assemble_row_data(`unique_prototypes`, model_filter)
+  const tece_model = MODELS.find((model) => model.model_key === `tece-oam-rra-1.0`)
+  if (!tece_model) throw new Error(`missing TECE-OAM-RRA-1.0 test fixture`)
+
+  it(`returns formatted rows for selected models with expected properties`, () => {
+    const rows = get_test_rows()
+
+    expect(rows).toHaveLength(test_model_keys.length)
+    const mace_row = rows.find((row) => row.Model.includes(`mace-mp-0`))
+
+    expect(mace_row?.model_key).toBe(`mace-mp-0`)
+    expect(mace_row?.graph_construction_radius).toBe(
+      `<span data-sort-value="6">6 Å</span>`,
+    )
+    // Missing metadata carries its own explanation.
+    const n_layers_val = mace_row?.n_layers as string
+    expect(n_layers_val).toMatch(
+      /^<span (?:data-sort-value="\d+">\d+|data-title="[^"]+">n\/a)<\/span>$/,
+    )
+    // phonon cells carry the raw YAML values from each label's data path
+    const mace = MODELS.find(({ model_key }) => model_key === `mace-mp-0`)
+    if (!mace) throw new Error(`Missing mace-mp-0`)
+    for (const metric of Object.values(PHONON_METRICS)) {
+      const expected = get_nested_value(mace, label_data_path(metric))
+      expect(typeof expected, metric.key).toBe(`number`)
+      expect(mace_row?.[metric.key]).toBe(expected)
+    }
+    const cps_vals = rows.map((row) => row.CPS) as number[]
+    expect(cps_vals).toStrictEqual(
+      cps_vals.toSorted((score_1, score_2) => score_2 - score_1),
+    )
+    expect(JSON.stringify(mace_row?.Links)).not.toMatch(/icon|title|viewBox/)
+  })
+
+  it(`includes task-only models without discovery metrics`, () => {
+    const model_key = `task-only-regression`
+    const task_only_model = {
+      ...tece_model,
+      model_key,
+      model_name: `Task-only regression`,
+      metrics: { diatomics: { pbe_energy_mae: 1 } },
+    } as ModelData
+
+    const rows = assemble_row_data(
+      `unique_prototypes`,
+      (model) => model.model_key === model_key,
+      () => true,
+      [task_only_model],
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0].F1).toBeUndefined()
+    expect(rows[0][DIATOMICS_METRICS.pbe_energy_mae.key]).toBe(1)
+  })
+
+  it.each([
+    { task: `diatomics`, multiplier_key: `diatomics_time_multiplier` },
+    { task: `md`, multiplier_key: `md_time_multiplier` },
+  ] as const)(
+    `computes $task runtime multipliers relative to fastest shown model`,
+    ({ task, multiplier_key }) => {
+      const rows = assemble_row_data(
+        `unique_prototypes`,
+        (model) => model.model_key.startsWith(`${task}-time-`),
+        () => true,
+        Object.entries({
+          Fast: 10,
+          Medium: 20,
+          Slow: 40,
+          Zero: 0,
+          Missing: undefined,
+          Infinite: Infinity,
+          NaN: Number.NaN,
+        }).map(([model_name, run_time_sec]) => ({
+          ...tece_model,
+          model_key: `${task}-time-${model_name.toLowerCase()}`,
+          model_name,
+          metrics: {
+            ...tece_model.metrics,
+            [task]: run_time_sec === undefined ? {} : { cost: { run_time_sec } },
+          },
+        })),
+      )
+
+      expect(
+        Object.fromEntries(
+          rows.map((row) => [
+            row.model_name,
+            (row as Record<string, unknown>)[multiplier_key],
+          ]),
+        ),
+      ).toEqual({
+        Fast: 1,
+        Medium: 2,
+        Slow: 4,
+        Zero: undefined,
+        Missing: undefined,
+        Infinite: undefined,
+        NaN: undefined,
+      })
+    },
+  )
+
+  it.each([
+    {
+      model_key: `sevennet-l3i5`,
+      diatomics: undefined,
+      expected_title: `Diatomics metrics exclude He-He due to exploding errors`,
+    },
+    {
+      model_key: `mixed-diatomics-exclusions`,
+      diatomics: {
+        excluded_formula_reasons: {
+          'H-H': `unsupported "quoted" reason`,
+          'He-He': `exploding errors`,
+          'Li-Li': `exploding errors`,
+        },
+      },
+      expected_title:
+        `Diatomics metrics exclude H-H due to unsupported &quot;quoted&quot; reason; ` +
+        `He-He, Li-Li due to exploding errors`,
+    },
+  ])(
+    `renders name-marker tooltip for $model_key`,
+    ({ model_key, diatomics, expected_title }) => {
+      const test_models = [
+        ...MODELS,
+        ...(diatomics
+          ? [
+              {
+                ...tece_model,
+                model_key,
+                model_name: `Mixed Diatomics Exclusions`,
+                metrics: { ...tece_model.metrics, diatomics },
+              } as ModelData,
+            ]
+          : []),
+      ]
+      const [row] = assemble_row_data(
+        `unique_prototypes`,
+        (model) => model.model_key === model_key,
+        () => true,
+        test_models,
+      )
+
+      expect(row?.Model).toContain(
+        `<span class="excluded" title="${expected_title}">*</span>`,
+      )
+    },
+  )
+})
+
+const note = (tasks: string, plural = false) =>
+  `${tasks} test set${plural ? `s` : ``} informed this model's development`
+
+// a score is flagged only when its own task's test set informed the model; CPS when any of
+// its weighted tasks did; runtimes, memory and slowdowns never. Tasks are given per evidence
+// entry, so the note must merge entries, drop repeats and list tasks in MODELING_TASKS order.
+it.each([
+  [ALL_METRICS.F1, [[`discovery`]], note(`Discovery`)],
+  [ALL_METRICS.κ_SRME, [[`discovery`]], undefined],
+  [ALL_METRICS.κ_SRME, [[`discovery`], [`phonons`]], note(`Phonons`)],
+  [ALL_METRICS.CPS, [[`phonons`]], note(`Phonons`)],
+  [
+    ALL_METRICS.CPS,
+    [[`phonons`, `geo_opt`]],
+    note(`Geometry Optimization and Phonons`, true),
+  ],
+  [
+    ALL_METRICS.CPS,
+    [[`phonons`], [`discovery`, `phonons`]],
+    note(`Discovery and Phonons`, true),
+  ],
+  [ALL_METRICS.CPS, [[`md`]], undefined],
+  [ALL_METRICS.F1, undefined, undefined],
+  // no label: every informed task (the model-name †)
+  [
+    undefined,
+    [[`phonons`], [`md`, `discovery`]],
+    note(`Discovery, Phonons, and Molecular Dynamics`, true),
+  ],
+  [undefined, undefined, undefined],
+  [MD_METRICS.md_run_time_sec, [[`md`]], undefined],
+  [MD_METRICS.md_time_multiplier, [[`md`]], undefined],
+] as const)(`test_set_informed_note(%o, %o)`, (label, task_lists, expected) => {
+  const test_set_informed = task_lists?.map((tasks: readonly TaskKey[]) => ({ tasks }))
+  expect(test_set_informed_note({ test_set_informed }, label)).toBe(expected)
+})
+
+it(`test_set_informed_note skips CPS tasks weighted zero`, () => {
+  const { weight } = CPS_CONFIG.κ_SRME
+  onTestFinished(() => {
+    CPS_CONFIG.κ_SRME.weight = weight
+  })
+  CPS_CONFIG.κ_SRME.weight = 0
+  expect(
+    test_set_informed_note(
+      { test_set_informed: [{ tasks: [`phonons`] }] },
+      ALL_METRICS.CPS,
+    ),
+  ).toBeUndefined()
+})
+
+it.each([
+  [REPRO_CASES.reproduced, `✓ Reproduced`, `0`, `Rerun reproduced within 0.1%`],
+  [
+    REPRO_CASES.drifted,
+    `≠ Drifted`,
+    `2`,
+    `Rerun drifted (environment change): torch 2.9`,
+  ],
+  [REPRO_CASES.inconclusive, `? Inconclusive`, `1`, `Rerun inconclusive`],
+  [undefined, `not checked`, `3`, `No rerun check yet`],
+])(`repro_cell_html(%o)`, (reproducibility, text, rank, title) => {
+  const model = { ...MODELS[0], metrics: { md: { reproducibility } } }
+  const cell = new DOMParser()
+    .parseFromString(repro_cell_html(model, `md`), `text/html`)
+    .querySelector(`span`)
+  expect([cell?.textContent, cell?.dataset.sortValue, cell?.title]).toEqual([
+    text,
+    rank,
+    title,
+  ])
+})

@@ -54,7 +54,7 @@ environment:
   - torch==2.13.0+cu132
   - e3nn==0.6.0
   python_version: '3.14'
-  project: matbench_discovery/models/deepmd/dpa41-env
+  project: matbench_discovery/models/deepmd/deepmd-env
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
@@ -89,11 +89,11 @@ training_cost:
     hours_per_device: 7.86
 hyperparams:
   evaluation:
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     max_force: 0.02
     max_steps: 500
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
   architecture:
@@ -156,7 +156,7 @@ metrics:
       md5: 163c7c4e45e0b7a3c5ba14963e630c11
     rmsd_auc: 0.8338 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 2.7774 # unitless
+      n_sym_ops_mae: 2.7774 # dimensionless
       symmetry_decrease: 0.3573 # fraction
       symmetry_match: 0.4287 # fraction
       symmetry_increase: 0.1614 # fraction
@@ -168,7 +168,7 @@ metrics:
         size: 6857887
         md5: 5197ea297826437e7de73e39e12b3217
     symprec=1e-2:
-      n_sym_ops_mae: 1.9423 # unitless
+      n_sym_ops_mae: 1.9423 # dimensionless
       symmetry_decrease: 0.1231 # fraction
       symmetry_match: 0.7489 # fraction
       symmetry_increase: 0.1135 # fraction

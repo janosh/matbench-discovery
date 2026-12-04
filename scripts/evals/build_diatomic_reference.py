@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 import math
 import os
@@ -20,6 +19,7 @@ from matbench_discovery.metrics.diatomics.reference import (
     merge_postprocessed_min_energy_curve,
     point_energy,
 )
+from matbench_discovery.site_payloads import write_json_gz
 
 FUNC_LABEL = {"pbe": "PBE", "r2scan": "r2SCAN"}
 XC_ORDER = ("pbe", "r2scan")
@@ -218,15 +218,7 @@ def build_reference(
             f"short_candidates={summary['short_candidate_pairs']}"
         )
 
-    if out_dir := os.path.dirname(out_path):
-        os.makedirs(out_dir, exist_ok=True)
-    payload = json.dumps(refs, separators=(",", ":")).encode()
-    # Fixed mtime + no filename makes identical references byte-for-byte reproducible.
-    with (
-        open(out_path, "wb") as file,
-        gzip.GzipFile(filename="", mode="wb", fileobj=file, mtime=0) as gzip_file,
-    ):
-        gzip_file.write(payload)
+    write_json_gz(out_path, refs)  # mtime=0, no filename: byte-reproducible
     return summary
 
 

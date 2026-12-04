@@ -50,34 +50,33 @@ hyperparams:
   evaluation:
     max_force: 0.02
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       temperatures: [300]
-      ase_optimizer: FIRE
-      ase_filter: FrechetCellFilter
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
       max_steps: 300
-      force_max: 0.0001
+      max_force: 0.0001
       save_forces: true
   architecture:
     graph_construction_radius: 6.0
 
 notes:
-  figshare_doi: https://doi.org/10.6084/m9.figshare.35010493
   description: |
     Möbius OAM is an equivariant atomistic model pretrained on OMat24 and
     fine-tuned on sAlex and MPTrj. This submission contains the public EQ
     inference checkpoint and the discovery, geometry-optimization, and phonon
     thermal-conductivity artifacts generated from it. The public model key is
     intentionally kept as mobius-oam.
-  benchmark: |
+  evaluation: |
     Discovery and geometry optimization artifacts remain from Matbench Discovery
     commit 7a7a941, float32 inference, FIRE/FrechetCellFilter, max_force 0.02 eV/Å,
     and max_steps 500. The κ full run uses current main commit
     6d587c184cdb4a4865dc0b15b04a5e6d77ed464f, 0.03 Å displacement, 300 K,
-    force_max 1e-4, max_steps 300, save_forces=true, and the complete benchmark
+    max_force 1e-4, max_steps 300, save_forces=true, and the complete benchmark
     supercells and q meshes.
   reproducibility: |
     The public model.pt is state-identical to the historical epoch-0001
@@ -86,8 +85,12 @@ notes:
     stored in the Möbius checkpoint and this model.pt contains float32 weights.
     The current κ rerun stores the required harmonic schema v3 sidecar and HDF5
     force sidecar. Artifact names, sizes, and MD5 values are recorded below.
-  checkpoint_sha256: 9d05e3cbad32ef410ab68d9853de5f0a50877ba807e778e0ab570e67e68d72cd
-  inference_weight_sha256: 971e74ddfea4026d5507bd5158c825ec4ad07fb58d287670cd3d6ecd5bff3712
+
+    **Figshare DOI:** https://doi.org/10.6084/m9.figshare.35010493
+
+    **Checkpoint SHA-256:** 9d05e3cbad32ef410ab68d9853de5f0a50877ba807e778e0ab570e67e68d72cd
+
+    **Inference weight SHA-256:** 971e74ddfea4026d5507bd5158c825ec4ad07fb58d287670cd3d6ecd5bff3712
 
 metrics:
   discovery:
@@ -143,7 +146,7 @@ metrics:
       md5: 5f3b2b82bc5d5bc5261cb045cdf2165f
     rmsd_auc: 0.7863 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 2.0576 # unitless
+      n_sym_ops_mae: 2.0576 # dimensionless
       symmetry_decrease: 0.0489 # fraction
       symmetry_match: 0.7015 # fraction
       symmetry_increase: 0.2441 # fraction
@@ -155,7 +158,7 @@ metrics:
         size: 6875970
         md5: 699c8d159faa8ebd05713e8162c5bfcc
     symprec=1e-2:
-      n_sym_ops_mae: 1.7064 # unitless
+      n_sym_ops_mae: 1.7064 # dimensionless
       symmetry_decrease: 0.0472 # fraction
       symmetry_match: 0.818 # fraction
       symmetry_increase: 0.1275 # fraction

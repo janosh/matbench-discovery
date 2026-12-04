@@ -46,7 +46,7 @@ environment:
   - cuequivariance==0.9.0
   - ggnn @ git+https://github.com/SamsungDS/GGNN@16b5cae47437
   python_version: '3.14'
-  project: matbench_discovery/models/equflash/kappa-env
+  project: matbench_discovery/models/equflash/equflash-env
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
@@ -58,9 +58,9 @@ hyperparams:
   evaluation:
     max_force: 0.02
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       relaxation_mode: two-stage
@@ -117,7 +117,7 @@ metrics:
       md5: 80d4b7bf3d20c67039d805f8d0e67ffc
     rmsd_auc: 0.8068 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 2.0595 # unitless
+      n_sym_ops_mae: 2.0595 # dimensionless
       symmetry_decrease: 0.0489 # fraction
       symmetry_match: 0.7019 # fraction
       symmetry_increase: 0.244 # fraction
@@ -129,7 +129,7 @@ metrics:
         size: 6963470
         md5: acbcafdacc055d0bc9d3d96de5369c67
     symprec=1e-2:
-      n_sym_ops_mae: 1.6925 # unitless
+      n_sym_ops_mae: 1.6925 # dimensionless
       symmetry_decrease: 0.0468 # fraction
       symmetry_match: 0.8198 # fraction
       symmetry_increase: 0.1264 # fraction

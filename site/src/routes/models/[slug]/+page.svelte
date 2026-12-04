@@ -29,6 +29,7 @@
   import type { ChemicalElement } from 'matterviz'
   import { ButtonGroup, CopyButton, Icon, Popover } from 'svelte-widgets'
   import {
+    Article,
     Calendar,
     CalendarCheck,
     Directory,
@@ -43,14 +44,13 @@
     Graph,
     MissingMetadata,
     NeuralNetwork,
-    Article,
     PullRequest,
     PyPI,
     Scale,
     Versions,
   } from 'svelte-widgets/icons'
   import { format_relative_time, get_org_logo, MD_METRICS } from '#lib/labels.ts'
-  import { humanize } from 'matterviz/labels'
+  import { humanize, plural } from 'matterviz/labels'
   import { HeatmapTable } from 'matterviz/table'
   import { ColorBar } from 'matterviz/plot'
   import { PeriodicTable, TableInset } from 'matterviz/periodic-table'
@@ -173,8 +173,8 @@
           : `compare=${[...new Set([...comparison.keys, key])].join(`,`)}`
   // Registry tests enforce a shared calculator for every declared phonon protocol.
   let runner_command = $derived(
-    model.hyperparams?.evaluation?.kappa
-      ? `uv run scripts/run_kappa.py --model ${model.model_key} --print-cmd --dry-run`
+    model.hyperparams?.evaluation?.phonons
+      ? `uv run scripts/run_phonons.py --model ${model.model_key} --print-cmd --dry-run`
       : undefined,
   )
   // Rank against the active leaderboard cohort and track live score weights.
@@ -309,7 +309,7 @@
     >
       <Icon icon={Scale} />
       {#if comparing && n_others > 0}
-        Comparing with {n_others} other{n_others === 1 ? `` : `s`}
+        Comparing with {plural(n_others, `other`)}
       {:else}
         Compare with…
       {/if}
@@ -686,8 +686,8 @@
     <section class="test-set-informed">
       <h2 id="test-set-informed">Test-set informed</h2>
       <p>
-        Scores on these tasks are marked † on the leaderboards because their test sets
-        informed this model's development.
+        Leaderboards mark this model's name with † and set its scores on these tasks in
+        italics because their test sets informed its development.
       </p>
       <ul>
         {#each model.test_set_informed as { tasks, source, reason, url, location, quote }}
@@ -759,7 +759,7 @@
       {#if runner_command}
         <p>
           From a repository checkout, run <code
-            >uv run scripts/run_kappa.py --list-models</code
+            >uv run scripts/run_phonons.py --list-models</code
           >
           to check checkpoint requirements. If this model requires one, add
           <code>--checkpoint /path/to/checkpoint</code> below. Then execute the printed command

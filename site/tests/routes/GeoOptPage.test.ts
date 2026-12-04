@@ -178,7 +178,7 @@ describe(`Geo Opt Task Page`, () => {
     const f_max_header = header_html.find((html) => html.includes(`f<sub>max</sub>`))
     expect(f_max_header).toContain(`(${HYPERPARAMS.max_force.unit})`)
 
-    expect(header_texts).toContain(HYPERPARAMS.ase_optimizer.label)
+    expect(header_texts).toContain(HYPERPARAMS.struct_optimizer.label)
     expect(header_texts).toContain(HYPERPARAMS.max_steps.label)
     expect(header_texts).toContain(HYPERPARAMS.cell_filter.label)
     // settings columns fade their heatmap to half the opacity of the metric columns

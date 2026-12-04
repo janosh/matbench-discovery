@@ -16,6 +16,7 @@
   import { strip_html } from 'svelte-widgets/utils'
   import { Icon, Popover } from 'svelte-widgets'
   import {
+    Article,
     Calendar,
     CalendarCheck,
     Database,
@@ -26,7 +27,6 @@
     GitHub,
     Info,
     NeuralNetwork,
-    Article,
   } from 'svelte-widgets/icons'
   import { tooltip } from 'svelte-widgets/attachments'
 

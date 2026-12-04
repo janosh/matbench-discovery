@@ -6,13 +6,13 @@ import numpy as np
 import pandas as pd
 
 from matbench_discovery import artifact_name
-from matbench_discovery.data import (
-    canonical_scientific_notation,
+from matbench_discovery.enums import Key, Model
+from matbench_discovery.model_yaml import (
     commented_map_with_units,
     merge_file_ref,
+    symprec_key,
     update_yaml_file,
 )
-from matbench_discovery.enums import Key, Model
 
 # normalized RMSD at and beyond which a structure scores 0 in rmsd_auc
 RMSD_AUC_CUTOFF: Final = 0.05
@@ -57,34 +57,33 @@ def rmsd_auc(
 
 
 def write_metrics_to_yaml(
-    df_geo_opt: pd.DataFrame,
     model: Model,
-    symprec: float,
+    df_geo_opt: pd.DataFrame,
     analysis_file_path: str,
     *,
+    symprec: float,
     regenerated: bool = False,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Write geometric optimization metrics to model's YAML file.
 
     A cached file retains its registered URL and checksum. A renamed or regenerated
     CSV gets a fresh file reference until its bytes are published.
 
     Args:
-        df_geo_opt (pd.DataFrame): Geometric optimization metrics
         model (Model): Model to write metrics for
-        symprec (float): Symmetry precision used for analysis
+        df_geo_opt (pd.DataFrame): Geometric optimization metrics
         analysis_file_path (str): Path to analysis file
+        symprec (float): Symmetry precision used for analysis
         regenerated (bool): Whether this run wrote new analysis bytes.
 
     Returns:
-        dict[str, object]: Geometric optimization metrics for this model and
-            symmetry precision.
+        dict[str, Any]: The written metrics.geo_opt section.
     """
     analysis_file_path = artifact_name(analysis_file_path)
 
     row = df_geo_opt.iloc[0]
     metric_units: dict[str, str] = {
-        Key.n_sym_ops_mae: "unitless",
+        Key.n_sym_ops_mae: "dimensionless",
         Key.symmetry_decrease: "fraction",
         Key.symmetry_match: "fraction",
         Key.symmetry_increase: "fraction",
@@ -112,7 +111,6 @@ def write_metrics_to_yaml(
         },
         metric_units,
     )
-    symprec_key = f"symprec={canonical_scientific_notation(symprec)}"
 
     def merge_block(previous: dict[str, Any]) -> dict[str, Any]:
         """Merge new metrics over the prior block under update_yaml_file's lock."""
@@ -123,9 +121,10 @@ def write_metrics_to_yaml(
             metrics_for_symprec.setdefault(key, val)
         return metrics_for_symprec
 
-    update_yaml_file(model.yaml_path, f"metrics.geo_opt.{symprec_key}", merge_block)
+    yaml_key = f"metrics.geo_opt.{symprec_key(symprec)}"
+    written = update_yaml_file(model.yaml_path, yaml_key, merge_block)
     model.__dict__.pop("metadata", None)
-    return metrics_for_symprec
+    return dict(written["metrics"]["geo_opt"])
 
 
 def calc_geo_opt_metrics(

@@ -10,7 +10,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from matbench_discovery.remote.download import download_file, maybe_auto_download_file
+from matbench_discovery.remote import download
+from matbench_discovery.remote.download import download_file, resolve_verified_file
 from tests.utils import make_mock_response
 
 
@@ -20,22 +21,22 @@ from tests.utils import make_mock_response
         # Standard figshare.com/files/ format
         (
             "https://figshare.com/files/12345",
-            "https://api.figshare.com/v2/file/download/12345",
+            "https://api.figshare.com/v3/file/download/12345",
         ),
         # ndownloader path variant
         (
             "https://figshare.com/ndownloader/files/99999",
-            "https://api.figshare.com/v2/file/download/99999",
+            "https://api.figshare.com/v3/file/download/99999",
         ),
         # ndownloader subdomain variant
         (
             "https://ndownloader.figshare.com/files/55555",
-            "https://api.figshare.com/v2/file/download/55555",
+            "https://api.figshare.com/v3/file/download/55555",
         ),
         # Query params stripped
         (
             "https://ndownloader.figshare.com/files/55555?access_token=abc",
-            "https://api.figshare.com/v2/file/download/55555",
+            "https://api.figshare.com/v3/file/download/55555",
         ),
         # Non-figshare URL unchanged
         ("https://example.com/files/test.gz", "https://example.com/files/test.gz"),
@@ -282,7 +283,7 @@ def test_overlapping_downloads_use_independent_temporary_files(tmp_path: Path) -
     ],
     ids=["unchecked", "checksum_match", "checksum_mismatch", "missing"],
 )
-def test_maybe_auto_download_file_validates_existing_file(
+def test_resolve_verified_file_validates_existing_file(
     tmp_path: Path,
     md5: str | None,
     expected_content: bytes | None,
@@ -297,13 +298,62 @@ def test_maybe_auto_download_file_validates_existing_file(
         Path(abs_path).write_bytes(b"cached")
 
     with patch("requests.get", return_value=make_mock_response(b"fresh")) as mock_get:
-        downloaded = maybe_auto_download_file(url, abs_path, label="test", md5=md5)
+        resolved = resolve_verified_file(abs_path, url=url, label="test", md5=md5)
+    assert resolved == abs_path
     assert Path(abs_path).read_bytes() == (expected_content or b"fresh")
     assert mock_get.called is should_download
-    assert downloaded is should_download
     assert (f"Downloading 'test' from {url!r}" in capsys.readouterr().out) is (
         should_download
     )
+    # without a URL, a missing file can't be fetched
+    with pytest.raises(FileNotFoundError, match=r"No 'test' at .* no URL"):
+        resolve_verified_file(f"{abs_path}.missing", url=None, label="test", md5=md5)
+
+
+@pytest.mark.parametrize("repair_succeeds", [True, False])
+def test_resolve_verified_file_rechecks_stale_cache(
+    tmp_path: Path, repair_succeeds: bool
+) -> None:
+    """Stale files return only after a verified repair, hashed once per version."""
+    abs_path = f"{tmp_path}/artifact.csv"
+    Path(abs_path).write_bytes(b"stale")
+    expected_md5 = hashlib.md5(b"fresh", usedforsecurity=False).hexdigest()
+    actual_md5 = hashlib.md5(b"stale", usedforsecurity=False).hexdigest()
+    served = make_mock_response(b"fresh" if repair_succeeds else b"stale")
+
+    def resolve(url: str | None = "https://example.com/artifact.csv") -> str:
+        """Resolve the test artifact with its expected checksum."""
+        with patch("requests.get", return_value=served):
+            return resolve_verified_file(
+                abs_path, url=url, label="artifact", md5=expected_md5
+            )
+
+    if repair_succeeds:
+        assert resolve() == abs_path
+        assert Path(abs_path).read_bytes() == b"fresh"
+        # the download verified the new version while streaming, so it is not
+        # hashed again in this process ...
+        with patch.object(download, "file_digest") as digest:
+            assert resolve() == abs_path
+        digest.assert_not_called()
+        # ... but a changed file (size/mtime) is verified again, so gets repaired
+        Path(abs_path).write_bytes(b"stale!")
+        assert resolve() == abs_path
+        assert Path(abs_path).read_bytes() == b"fresh"
+    else:
+        # a download that fails verification leaves the cached file unchanged
+        with pytest.raises(ValueError, match=f"MD5 mismatch.*expected {expected_md5}"):
+            resolve()
+        assert Path(abs_path).read_bytes() == b"stale"
+    # without a URL, a stale file can't be repaired. Replace the file like a real
+    # rewrite (new inode): a same-size in-place write within one mtime tick (coarse
+    # on Windows/older Linux) would still hit the verified-version cache
+    Path(f"{abs_path}.tmp").write_bytes(b"stale")
+    os.replace(f"{abs_path}.tmp", abs_path)
+    with pytest.raises(
+        ValueError, match=f"expected MD5 {expected_md5}, got {actual_md5}"
+    ):
+        resolve(url=None)
 
 
 @pytest.mark.parametrize(

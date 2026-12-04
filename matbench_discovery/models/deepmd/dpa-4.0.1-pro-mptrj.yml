@@ -69,9 +69,9 @@ hyperparams:
   evaluation:
     max_force: 0.02
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
   architecture:
@@ -131,7 +131,7 @@ notes:
   description: |
     DPA-4.0.1-Pro-MPtrj is the DPA4-Pro universal interatomic potential trained
     only on the MPtrj dataset for this Matbench Discovery submission.
-  architecture: |
+
     DPA4 is an SE(3)-equivariant potential built on an EMFA (Edge-conditioned,
     Multi-Focus, Attention) SO(2)-equivariant convolution: a low-rank edge-node
     SO(2)-equivariant product, a multi-focus design for message nonlinearity,
@@ -184,7 +184,7 @@ metrics:
       md5: ebee944990ebccf558ca143c2b283e6c
     rmsd_auc: 0.7651 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 2.2967 # unitless
+      n_sym_ops_mae: 2.2967 # dimensionless
       symmetry_decrease: 0.208 # fraction
       symmetry_match: 0.6632 # fraction
       symmetry_increase: 0.1038 # fraction
@@ -196,7 +196,7 @@ metrics:
         size: 6933888
         md5: df1f43465c9452dff66ad1a3d269900b
     symprec=1e-5:
-      n_sym_ops_mae: 3.522 # unitless
+      n_sym_ops_mae: 3.522 # dimensionless
       symmetry_decrease: 0.4099 # fraction
       symmetry_match: 0.3899 # fraction
       symmetry_increase: 0.1423 # fraction

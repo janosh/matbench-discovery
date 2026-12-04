@@ -82,7 +82,7 @@ def batched_displacement_forces(
     return forces
 
 
-def calculate_fc2_set(ph3: Phono3py, calculator: Calculator) -> np.ndarray:
+def calc_fc2_set(ph3: Phono3py, calculator: Calculator) -> np.ndarray:
     """Evaluate the FC2 displacement forces and assign them to ``ph3.phonon_forces``.
 
     Requires initializing Phono3py with an FC2 supercell matrix.
@@ -97,7 +97,7 @@ def calculate_fc2_set(ph3: Phono3py, calculator: Calculator) -> np.ndarray:
     return force_set
 
 
-def calculate_fc3_set(
+def calc_fc3_set(
     ph3: Phono3py, calculator: Calculator, *, max_evaluations: int | None = None
 ) -> np.ndarray:
     """Evaluate the FC3 displacement forces and assign them to ``ph3.forces``.
@@ -150,7 +150,7 @@ def init_phono3py(
     return ph3
 
 
-def get_fc2_and_freqs(
+def calc_fc2_and_freqs(
     ph3: Phono3py, calculator: Calculator
 ) -> tuple[Phono3py, np.ndarray, np.ndarray]:
     """Return ph3 with symmetrized FC2 fit to its force set from an ASE calculator,
@@ -159,14 +159,14 @@ def get_fc2_and_freqs(
     """
     if ph3.mesh_numbers is None:
         raise ValueError("phono3py has no mesh_numbers to calculate phonons on")
-    fc2_set = calculate_fc2_set(ph3, calculator)
+    fc2_set = calc_fc2_set(ph3, calculator)
     ph3.produce_fc2(symmetrize_fc2=True)
     ph3.init_phph_interaction(symmetrize_fc3q=False)
     ph3.run_phonon_solver()
     return ph3, fc2_set, ph3.get_phonon_data()[0]
 
 
-def calculate_conductivity(
+def calc_conductivity(
     ph3: Phono3py,
     temperatures: Sequence[float],
     boundary_mfp: float = 1e6,

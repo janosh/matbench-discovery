@@ -33,7 +33,7 @@
       visible: true,
     })),
     ...[
-      HYPERPARAMS.ase_optimizer,
+      HYPERPARAMS.struct_optimizer,
       HYPERPARAMS.max_steps,
       HYPERPARAMS.max_force,
       HYPERPARAMS.cell_filter,

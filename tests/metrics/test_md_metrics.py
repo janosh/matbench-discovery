@@ -14,9 +14,9 @@ from ase.calculators.singlepoint import SinglePointCalculator
 from ase.data import atomic_masses
 
 from matbench_discovery import artifact_path
-from matbench_discovery.data import update_yaml_file
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import md as md_metrics
+from matbench_discovery.model_yaml import update_yaml_file
 from tests.utils import patch_model_metadata
 
 PRESSURE_COLS = ("pressure_mae", "pressure_wasserstein", "pressure_error")
@@ -565,7 +565,7 @@ def test_calc_vdos_error_grid_sampling_invariant() -> None:
 # === pressure ===
 
 
-def test_get_trajectory_pressures(np_rng: np.random.Generator) -> None:
+def test_calc_pressures(np_rng: np.random.Generator) -> None:
     """Pressures average the full 3D stress trace (anisotropic: 3 GPa, not 1.5)."""
     stress_diagonals = [[-0.5] * 3, [1.0] * 3, [-2.0] * 3, [-1.0, -2.0, -6.0]]
     frames = make_jiggled_frames(len(stress_diagonals), np_rng)
@@ -573,7 +573,7 @@ def test_get_trajectory_pressures(np_rng: np.random.Generator) -> None:
         stress = np.array([*diagonal, 0, 0, 0]) * units.GPa
         atoms.calc = SinglePointCalculator(atoms, stress=stress)
     np.testing.assert_allclose(
-        md_metrics.get_trajectory_pressures(frames),
+        md_metrics.calc_pressures(frames),
         [0.5, -1.0, 2.0, 3.0],
         rtol=1e-10,
         atol=1e-12,
@@ -907,14 +907,17 @@ def test_write_metrics_to_yaml(
     assert yaml_path.read_bytes() == prior_yaml
 
     # the local cache path is recorded as its models/... artifact name
-    md_metrics.write_metrics_to_yaml(
-        model, metrics, pred_file_path=artifact_path(path), pred_file_url=url
+    written = md_metrics.write_metrics_to_yaml(
+        model, metrics, pred_file_path=artifact_path(path)
     )
 
     text = yaml_path.read_text(encoding="utf-8")
     md = yaml.safe_load(text)["metrics"]["md"]
+    assert written == md, "returns the written section"
     assert list(md)[:2] == ["pred_file", "cost"]
-    assert md["pred_file"] == {"name": path, "url": url}
+    assert md["pred_file"] == {"name": path}
+    # the upload script later adds the URL, which a recompute must keep
+    update_yaml_file(str(yaml_path), "metrics.md.pred_file", {"url": url})
     assert "  cost: {source: runner, hardware: NVIDIA H200, acceleration: " in text
     assert "energy_rmse: 1.2346 # meV/atom" in text
     assert "force_rmse: 98.7654 # meV/Å" in text

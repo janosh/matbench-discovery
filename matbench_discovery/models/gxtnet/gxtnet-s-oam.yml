@@ -72,13 +72,13 @@ hyperparams:
   evaluation:
     max_force: 0.02
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       max_steps: 300
-      force_max: 0.0001
+      max_force: 0.0001
       relaxation_mode: two-stage
       is_plusminus: true
   architecture:
@@ -100,12 +100,14 @@ notes:
   training: |
     OMat24 pre-training (direct, then conservative), followed by a 1-epoch conservative fine-tune on MPtrj + sAlex with
     MPtrj repeated 8x: 11.38M MPtrj + 10.45M sAlex = 21.83M samples per epoch (52 : 48).
-  benchmark: |
+  evaluation: |
     Shared runners at upstream 6d587c1. Discovery, geo-opt (float32) and kappa (float64) on 8x NVIDIA L40S; MD (seed 0) and
     diatomics on one NVIDIA H200 with float32 + torch.compile + CUDA-graph replay, MD also with TF32 matmuls (accuracy equal to
     the full-fp32 run within 0.002).
-  checkpoint_sha256: 5f3f5ef665c1a402e21dfc2fee4c54a6b077d3b4de55a095b5655be5dc49dc12
-  figshare_doi: https://doi.org/10.6084/m9.figshare.35168680
+  reproducibility: |
+    **Checkpoint SHA-256:** 5f3f5ef665c1a402e21dfc2fee4c54a6b077d3b4de55a095b5655be5dc49dc12
+
+    **Figshare DOI:** https://doi.org/10.6084/m9.figshare.35168680
 
 metrics:
   discovery:
@@ -158,7 +160,7 @@ metrics:
       md5: cff8a9ef0d8d65247abf935632e32641
     rmsd_auc: 0.7421 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 10.1727 # unitless
+      n_sym_ops_mae: 10.1727 # dimensionless
       symmetry_decrease: 0.8685 # fraction
       symmetry_match: 0.1301 # fraction
       symmetry_increase: 0.0002 # fraction
@@ -170,7 +172,7 @@ metrics:
         size: 6046677
         md5: 4b9c88858420b7ab6133ef535c34a731
     symprec=1e-2:
-      n_sym_ops_mae: 8.0096 # unitless
+      n_sym_ops_mae: 8.0096 # dimensionless
       symmetry_decrease: 0.6142 # fraction
       symmetry_match: 0.3369 # fraction
       symmetry_increase: 0.0369 # fraction

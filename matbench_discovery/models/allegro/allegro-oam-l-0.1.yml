@@ -65,9 +65,9 @@ hyperparams:
   evaluation:
     max_force: 0.05
     max_steps: 500
-    ase_optimizer: GOQN
+    struct_optimizer: GOQN
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.05
   architecture:
@@ -98,7 +98,7 @@ hyperparams:
     learning_rate_schedule: ReduceLROnPlateau - factor=0.1, patience=10, min_lr=1e-6
 notes:
   description: Large Allegro foundation potential; see <https://www.nequip.net/models/mir-group/Allegro-OAM-L:0.1> for details and <https://arxiv.org/abs/2504.16068> for model/training infrastructure.
-  steps: |
+  training: |
     Training performed by: (1) pre-training on OMat24; (2) fine-tuning on MPtrj+sAlex, with a reduced learning rate (1e-4), energy-loss-upweighting (1:1:0.01 instead of 1:5:0.01) and `StochasticWeightAveraging` (SWA).
 
 metrics:
@@ -180,7 +180,7 @@ metrics:
       md5: d725bf21722d32a024ea6e72512b3610
     rmsd_auc: 0.7822 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7418 # unitless
+      n_sym_ops_mae: 1.7418 # dimensionless
       symmetry_decrease: 0.0542 # fraction
       symmetry_match: 0.816 # fraction
       symmetry_increase: 0.1226 # fraction
@@ -192,7 +192,7 @@ metrics:
         size: 8232597
         md5: ba2941e5bd169eaf74a9db0f9d6c4b45
     symprec=1e-5:
-      n_sym_ops_mae: 1.924 # unitless
+      n_sym_ops_mae: 1.924 # dimensionless
       symmetry_decrease: 0.0753 # fraction
       symmetry_match: 0.7162 # fraction
       symmetry_increase: 0.2023 # fraction

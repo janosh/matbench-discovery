@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     from ase.calculators.calculator import Calculator
 
-homo_nuc = "homo-nuclear"
+HOMO_NUCLEAR_KEY = "homo-nuclear"
 atom_num_symbol_map = dict(enumerate(chemical_symbols))
 # one curve's distances/energies/forces lists, keyed by formula in DiatomicResults
 CurveDict = dict[str, list[float | list[list[float]]]]
@@ -66,7 +66,7 @@ def generate_diatomics(
     ]
 
 
-def calc_diatomic_curve(
+def calc_diatomic_curves(
     pairs: Sequence[tuple[str | int, str | int]],
     calculator: Calculator,
     model_name: str,

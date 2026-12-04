@@ -18,15 +18,17 @@ from pymatgen.entries.computed_entries import ComputedStructureEntry
 from pymatgen.io.ase import AseAtomsAdaptor
 from tqdm import tqdm
 
-from matbench_discovery import atomic_output_path, json_ready
-from matbench_discovery.ase_relax import (
-    canonical_filter_name,
+from matbench_discovery import atomic_output_path, atomic_write_json, json_ready
+from matbench_discovery.calculators import CalcModel, model_key_of
+from matbench_discovery.cost import merge_audit_metadata
+from matbench_discovery.datasets import ase_atoms_from_zip
+from matbench_discovery.enums import DataFiles, Key, Model
+from matbench_discovery.relaxation import (
+    canonical_cell_filter_name,
     canonical_optimizer_name,
     resolve_cell_filter,
     resolve_optimizer,
 )
-from matbench_discovery.cost import merge_audit_metadata
-from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
 from matbench_discovery.runs import (
     check_resume_labels,
     material_id_from_atoms,
@@ -35,6 +37,7 @@ from matbench_discovery.runs import (
     model_supports_elements,
     reset_gpu_peak_memory,
 )
+from matbench_discovery.wbm import load_df_wbm
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -43,10 +46,9 @@ if TYPE_CHECKING:
     from ase.calculators.calculator import Calculator
 
 # schema 2: segment_start events (process runtime), records with run time + memory
-DISCOVERY_SHARD_SCHEMA_VERSION = 2
-DISCOVERY_PRED_COL = "e_form_per_atom"
-DISCOVERY_STRUCT_COL = "structure"
-DISCOVERY_ID_COL = "material_id"
+# v3: header model_key holds the hyphenated YAML model_key, not the Model enum name;
+# settings.struct_optimizer was ase_optimizer
+DISCOVERY_SHARD_SCHEMA_VERSION = 3
 DEFAULT_DRY_RUN_STRUCTURES = 4
 ARCHIVED_DISCOVERY_MODELS: dict[str, str] = {
     **dict.fromkeys(
@@ -87,7 +89,7 @@ class RelaxationSettings:
 
     max_force: float = 0.05
     max_steps: int = 500
-    ase_optimizer: str = "FIRE"
+    struct_optimizer: str = "FIRE"
     cell_filter: str | None = "FrechetCellFilter"
 
     def __post_init__(self) -> None:
@@ -99,47 +101,46 @@ class RelaxationSettings:
         if self.max_steps < 0:
             raise ValueError(f"max_steps must be non-negative, got {self.max_steps}")
         object.__setattr__(
-            self, "ase_optimizer", canonical_optimizer_name(self.ase_optimizer)
+            self, "struct_optimizer", canonical_optimizer_name(self.struct_optimizer)
         )
-        object.__setattr__(self, "cell_filter", canonical_filter_name(self.cell_filter))
+        object.__setattr__(
+            self, "cell_filter", canonical_cell_filter_name(self.cell_filter)
+        )
 
     @classmethod
     def from_model(
         cls,
-        model_key: str,
+        model: CalcModel,
         *,
         max_force: float | None = None,
         max_steps: int | None = None,
-        ase_optimizer: str | None = None,
+        struct_optimizer: str | None = None,
         cell_filter: str | None = None,
     ) -> RelaxationSettings:
         """Load settings from a model YAML and apply explicit overrides.
 
         Raises:
-            ValueError: If model_key is neither a registered model nor the "emt"
-                debug calculator (which has no model YAML).
+            TypeError: If the model YAML's hyperparams or hyperparams.evaluation is not
+                a mapping. The "emt" debug calculator has no YAML, so it gets the field
+                defaults.
         """
-        hyperparams = (
-            {}
-            if model_key == "emt"
-            else Model.from_ref(model_key).metadata.get("hyperparams", {})
-        )
+        hyperparams = {} if model == "emt" else model.metadata.get("hyperparams", {})
         if not isinstance(hyperparams, dict):
-            raise TypeError(f"{model_key} hyperparams must be a mapping")
+            raise TypeError(f"{model} hyperparams must be a mapping")
         evaluation = hyperparams.get("evaluation", {})
         if not isinstance(evaluation, dict):
-            raise TypeError(f"{model_key} hyperparams.evaluation must be a mapping")
+            raise TypeError(f"{model} hyperparams.evaluation must be a mapping")
 
         overrides = {
             "max_force": max_force,
             "max_steps": max_steps,
-            "ase_optimizer": ase_optimizer,
+            "struct_optimizer": struct_optimizer,
             "cell_filter": cell_filter,
         }
         casts: dict[str, Callable[[Any], Any]] = {
             "max_force": float,
             "max_steps": int,
-            "ase_optimizer": str,
+            "struct_optimizer": str,
         }
         # explicit flag > YAML value (incl. a YAML null cell_filter) > field default
         kwargs = {
@@ -226,7 +227,7 @@ class ShardHeader:
 @dataclass
 class ShardSegment:
     """One execution (OS process) of a resumable shard: its segment_start runtime
-    (calculators.load_calculator_with_runtime) and the records it wrote.
+    (calculators.load_calculator) and the records it wrote.
     """
 
     runtime: dict[str, Any]
@@ -279,13 +280,11 @@ class DiscoveryArtifacts:
 
 
 def load_wbm_atoms(
-    model_key: str,
+    model: CalcModel,
     *,
     dry_run: bool = False,
 ) -> dict[str, Atoms]:
     """Load WBM initial structures and optionally select a small smoke-test subset."""
-    from matbench_discovery.data import ase_atoms_from_zip, df_wbm
-
     read_limit = 2048 if dry_run else None
     atoms_list = ase_atoms_from_zip(DataFiles.wbm_initial_atoms.path, limit=read_limit)
     atoms_by_id: dict[str, Atoms] = {}
@@ -295,7 +294,7 @@ def load_wbm_atoms(
             raise ValueError(f"Duplicate WBM structure {material_id!r}")
         atoms_by_id[material_id] = atoms
 
-    expected_ids = list(map(str, df_wbm.index))
+    expected_ids = list(map(str, load_df_wbm().index))
     if not dry_run:
         missing_ids = set(expected_ids) - set(atoms_by_id)
         extra_ids = set(atoms_by_id) - set(expected_ids)
@@ -311,12 +310,12 @@ def load_wbm_atoms(
         for material_id in expected_ids
         if material_id in atoms_by_id
         and model_supports_elements(
-            model_key, atoms_by_id[material_id].get_chemical_symbols()
+            model, atoms_by_id[material_id].get_chemical_symbols()
         )
     ]
     selected_ids = candidate_ids[:DEFAULT_DRY_RUN_STRUCTURES]
     if not selected_ids:
-        raise ValueError(f"No dry-run-compatible WBM structures found for {model_key}")
+        raise ValueError(f"No dry-run-compatible WBM structures found for {model}")
     return {material_id: atoms_by_id[material_id] for material_id in selected_ids}
 
 
@@ -334,7 +333,7 @@ def relax_atoms(
     if settings.max_steps > 0:
         filter_cls = resolve_cell_filter(settings.cell_filter)
         relax_target = filter_cls(atoms) if filter_cls is not None else atoms
-        optimizer_cls = resolve_optimizer(settings.ase_optimizer)
+        optimizer_cls = resolve_optimizer(settings.struct_optimizer)
         optimizer = optimizer_cls(relax_target, logfile=None)
         converged = bool(
             optimizer.run(fmax=settings.max_force, steps=settings.max_steps)
@@ -475,7 +474,7 @@ def _discard_interrupted_header(shard_path: str) -> None:
 def run_discovery_shard(
     *,
     calculator: Calculator,
-    model_key: str,
+    model: CalcModel,
     atoms_by_id: Mapping[str, Atoms],
     assigned_material_ids: Sequence[str],
     shard_path: str,
@@ -488,7 +487,7 @@ def run_discovery_shard(
     """Run or resume one shard, appending a durable record after each structure.
 
     Each execution appends a ``segment_start`` event holding ``runtime``
-    (calculators.load_calculator_with_runtime), then records with their run time
+    (calculators.load_calculator), then records with their run time
     and memory peaks. A resume under other run labels than an earlier segment's
     raises (runs.check_resume_labels).
 
@@ -497,7 +496,7 @@ def run_discovery_shard(
     interleave duplicate records and poison the shard for every later read.
     """
     header = ShardHeader(
-        model_key=model_key,
+        model_key=model_key_of(model),
         shard_index=shard_index,
         n_shards=n_shards,
         assigned_material_ids=tuple(assigned_material_ids),
@@ -544,7 +543,7 @@ def run_discovery_shard(
         _append_shard_event(
             shard_path, {"type": "segment_start", "runtime": dict(runtime)}
         )
-        for material_id in tqdm(pending_ids, desc=f"{model_key} discovery shard"):
+        for material_id in tqdm(pending_ids, desc=f"{model} discovery shard"):
             start_time = time.perf_counter()
             try:
                 record = relax_atoms(atoms_by_id[material_id], calculator, settings)
@@ -577,10 +576,11 @@ def run_discovery_shard(
 def merge_discovery_shards(
     shard_paths: Sequence[str],
     *,
-    model_key: str,
+    model: CalcModel,
     expected_material_ids: Sequence[str],
 ) -> MergedDiscoveryRun:
     """Strictly merge shards, rejecting duplicate, missing, or foreign materials."""
+    model_key = model_key_of(model)
     if not shard_paths:
         raise ValueError("No discovery shard files supplied")
     shards = [read_discovery_shard(path) for path in sorted(shard_paths)]
@@ -662,25 +662,6 @@ def merge_discovery_shards(
     )
 
 
-def write_discovery_metrics(
-    model: Model, df_wbm: pd.DataFrame, preds: pd.Series
-) -> dict[TestSubset, dict[str, str | float]]:
-    """Score WBM formation-energy predictions and write all subsets to the YAML."""
-    from matbench_discovery.metrics import discovery as discovery_metrics
-
-    metric_reference, model_preds = discovery_metrics.prepare_model_predictions(
-        df_wbm, preds
-    )
-    metrics_by_subset = discovery_metrics.calc_discovery_metrics(
-        metric_reference,
-        model_preds,
-        uniq_proto_prevalence=discovery_metrics.wbm_uniq_proto_prevalence(),
-    )
-    return discovery_metrics.write_all_metrics_to_yaml(
-        model, metrics_by_subset, metric_reference, model_preds
-    )
-
-
 def _load_wbm_cse_frame(material_ids: Sequence[str] | None = None) -> pd.DataFrame:
     """Load canonical WBM entries, subsetting before expensive CSE hydration."""
     df_wbm_cse = pd.read_json(
@@ -708,13 +689,12 @@ def write_discovery_artifacts(
     elemental_ref_energies: Mapping[str, float] | None = None,
 ) -> DiscoveryArtifacts:
     """Apply MP2020 corrections and write canonical prediction CSV and JSONL."""
-    from matbench_discovery.data import df_wbm
     from matbench_discovery.formation_energy import (
         calc_energy_from_e_refs,
         mp_elemental_ref_energies,
     )
 
-    df_summary = df_wbm if df_wbm_summary is None else df_wbm_summary
+    df_summary = load_df_wbm() if df_wbm_summary is None else df_wbm_summary
     successful_ids = [
         record.material_id
         for record in merged_run.records
@@ -739,7 +719,7 @@ def write_discovery_artifacts(
         row = output_rows[record.material_id] = {
             "energy": record.energy,
             "corrected_energy": np.nan,
-            DISCOVERY_PRED_COL: np.nan,
+            Key.e_form_pred: np.nan,
             "converged": record.converged,
             "n_steps": record.n_steps,
             "error": record.error,
@@ -766,15 +746,15 @@ def write_discovery_artifacts(
             raise ValueError(f"No WBM summary row for {record.material_id}")
         formula = str(df_summary.loc[record.material_id, Key.formula])
         row["corrected_energy"] = float(processed_entry.energy)
-        row[DISCOVERY_PRED_COL] = calc_energy_from_e_refs(
+        row[Key.e_form_pred] = calc_energy_from_e_refs(
             formula,
             ref_energies=ref_energies,
             total_energy=float(processed_entry.energy),
         )
         geo_opt_rows.append(
             {
-                DISCOVERY_ID_COL: record.material_id,
-                DISCOVERY_STRUCT_COL: record.structure,
+                Key.mat_id: record.material_id,
+                Key.structure: record.structure,
                 "energy": record.energy,
                 "converged": record.converged,
                 "n_steps": record.n_steps,
@@ -782,7 +762,7 @@ def write_discovery_artifacts(
         )
 
     df_predictions = pd.DataFrame.from_dict(output_rows, orient="index")
-    df_predictions.index.name = DISCOVERY_ID_COL
+    df_predictions.index.name = Key.mat_id
     numeric_cols = df_predictions.select_dtypes(include="number").columns
     df_predictions[numeric_cols] = df_predictions[numeric_cols].round(4)
     run_info_path = (
@@ -791,19 +771,14 @@ def write_discovery_artifacts(
     for output_path in (pred_file_path, geo_opt_file_path, run_info_path):
         if output_parent := os.path.dirname(output_path):
             os.makedirs(output_parent, exist_ok=True)
-    # to_csv infers gzip from the .gz suffix; index.name is already DISCOVERY_ID_COL
-    df_predictions[[DISCOVERY_PRED_COL]].to_csv(pred_file_path)
-    pd.DataFrame(geo_opt_rows).to_json(
-        geo_opt_file_path,
-        orient="records",
-        lines=True,
-        compression="gzip" if geo_opt_file_path.endswith(".gz") else None,
-    )
+    # pandas infers gzip from the .gz suffix; index.name is already Key.mat_id
+    df_predictions[[Key.e_form_pred]].to_csv(pred_file_path)
+    pd.DataFrame(geo_opt_rows).to_json(geo_opt_file_path, orient="records", lines=True)
 
     # merged cost + audit provenance, so the YAML cost block is artifact-backed
-    with open(run_info_path, mode="w", encoding="utf-8") as file:
-        json.dump({"run_metadata": merged_run.run_metadata}, file, indent=2)
-        file.write("\n")
+    atomic_write_json(
+        run_info_path, {"run_metadata": merged_run.run_metadata}, indent=2
+    )
 
     return DiscoveryArtifacts(
         pred_file_path=pred_file_path,

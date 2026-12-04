@@ -63,12 +63,12 @@ hyperparams:
   evaluation:
     max_force: 0.02
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
-      force_max: 0.0001
+      max_force: 0.0001
       max_steps: 300
   architecture:
     n_layers: 2
@@ -108,7 +108,8 @@ hyperparams:
 
 notes:
   description: MACE-SOYO is based on the MACE-MH-1 architecture, with modifications to edge weights, equivariant RMSNorm, and the readout. Compared with the original MACE-MH-1 implementation, inference and training are accelerated using AOTI and torch.compile, respectively. It also adopts the warmup–stable–decay (WSD) learning-rate schedule used in DPA4.
-  checkpoint: The benchmark runners download the .pth checkpoint and export it once per GPU architecture to an AOTI .pt2 package (CUDA only). The kappa and diatomics runners also accept an already exported .pt2 via --checkpoint. Benchmarks use the salexmp head.
+  evaluation: Benchmarks use the salexmp head.
+  reproducibility: The benchmark runners download the .pth checkpoint and export it once per GPU architecture to an AOTI .pt2 package (CUDA only). The kappa and diatomics runners also accept an already exported .pt2 via --checkpoint.
 
 
 metrics:
@@ -222,7 +223,7 @@ metrics:
       md5: 8711762af4b8aa69e4b4d2e58e92bdf8
     rmsd_auc: 0.7967 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 2.1816 # unitless
+      n_sym_ops_mae: 2.1816 # dimensionless
       symmetry_decrease: 0.0677 # fraction
       symmetry_match: 0.6863 # fraction
       symmetry_increase: 0.2397 # fraction
@@ -234,7 +235,7 @@ metrics:
         size: 6922679
         md5: c3108b2bd0d1f2ef37a195cdee24208a
     symprec=1e-2:
-      n_sym_ops_mae: 1.7109 # unitless
+      n_sym_ops_mae: 1.7109 # dimensionless
       symmetry_decrease: 0.0475 # fraction
       symmetry_match: 0.8178 # fraction
       symmetry_increase: 0.1273 # fraction

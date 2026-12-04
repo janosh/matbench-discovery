@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from matbench_discovery.phonons.adapters.standard import StandardKappaAdapter
+from matbench_discovery.phonons.adapters.standard import StandardPhononAdapter
 
 if TYPE_CHECKING:
     from ase.calculators.calculator import Calculator
 
-    from matbench_discovery.phonons.pipeline import KappaSettings
+    from matbench_discovery.phonons.pipeline import PhononSettings
 
 
-class PetKappaAdapter(StandardKappaAdapter):
+class PetPhononAdapter(StandardPhononAdapter):
     """Wrap PET in metatomic's rotational symmetrizer, which batches its internal
     rotational quadrature (settings.batch_size) on every ASE force call.
     """
@@ -20,7 +20,7 @@ class PetKappaAdapter(StandardKappaAdapter):
     name = "pet"
 
     def prepare_calculator(
-        self, calculator: Calculator, settings: KappaSettings
+        self, calculator: Calculator, settings: PhononSettings
     ) -> Calculator:
         """Wrap a metatomic calculator in its rotational symmetrizer."""
         from metatomic_ase import SymmetrizedCalculator

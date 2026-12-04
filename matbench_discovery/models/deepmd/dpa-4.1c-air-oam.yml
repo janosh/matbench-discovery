@@ -50,7 +50,7 @@ environment:
   - torch==2.13.0+cu132
   - e3nn==0.6.0
   python_version: '3.14'
-  project: matbench_discovery/models/deepmd/dpa41-env
+  project: matbench_discovery/models/deepmd/deepmd-env
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
@@ -68,18 +68,18 @@ training_cost:
     hours_per_device: 2.44
 hyperparams:
   evaluation:
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       temperatures:
       - 300
-      ase_optimizer: FIRE
-      ase_filter: FrechetCellFilter
-      force_max: 0.0001
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
+      max_force: 0.0001
       max_steps: 300
       symprec: 1.0e-05
       conductivity_broken_symm: false
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     max_force: 0.02
     max_steps: 500
     cell_filter: FrechetCellFilter
@@ -146,7 +146,7 @@ metrics:
       url: https://figshare.com/files/71651401
     rmsd_auc: 0.7215 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 2.0077 # unitless
+      n_sym_ops_mae: 2.0077 # dimensionless
       symmetry_decrease: 0.0426 # fraction
       symmetry_match: 0.7098 # fraction
       symmetry_increase: 0.2426 # fraction
@@ -158,7 +158,7 @@ metrics:
         size: 6838393
         md5: c62dbcbd4348dd188b00965ea04ffee6
     symprec=1e-2:
-      n_sym_ops_mae: 1.7488 # unitless
+      n_sym_ops_mae: 1.7488 # dimensionless
       symmetry_decrease: 0.0488 # fraction
       symmetry_match: 0.8144 # fraction
       symmetry_increase: 0.1293 # fraction

@@ -11,8 +11,8 @@ from unittest.mock import MagicMock, PropertyMock
 import pytest
 
 import scripts.upload_model_preds_to_figshare as upload
-from matbench_discovery.data import round_trip_yaml
 from matbench_discovery.enums import Model
+from matbench_discovery.model_yaml import round_trip_yaml
 
 MODEL = Model["mace_mp_0"]
 PRED_REL = "models/arch/model/geo-opt.jsonl.gz"
@@ -99,7 +99,7 @@ def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleName
     monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "geo_opt", 2)
     for name, stub in {
         "get_article": lambda _id: {"version": 1},
-        "get_existing_files": lambda article_id, published=False: {
+        "article_files_by_name": lambda article_id, published=False: {
             **env.listings.get((article_id, published), {})  # fresh copy
         },
         "upload_file": upload_file,

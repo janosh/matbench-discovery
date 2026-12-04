@@ -9,8 +9,8 @@ from typing import Any
 from tqdm import tqdm
 
 from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, ROOT
-from matbench_discovery.data import round_trip_yaml
 from matbench_discovery.enums import DataFiles
+from matbench_discovery.model_yaml import round_trip_yaml
 from matbench_discovery.remote import figshare
 
 
@@ -82,14 +82,12 @@ def main(
     The original MPtrj training set, with energies, forces, stresses and (partial)
     magmoms, is available at https://figshare.com/articles/dataset/23713842.
     """.replace("\n", " ").strip()
-    metadata = {
-        "title": "Matbench Discovery - Data Files",
-        "description": description,
-        "defined_type": "dataset",
-        "tags": pyproject["keywords"],
-        "categories": list(figshare.CATEGORIES),
-        "references": list(pyproject["urls"].values()),
-    }
+    metadata = figshare.dataset_item_metadata(
+        title="Matbench Discovery - Data Files",
+        description=description,
+        keywords=pyproject["keywords"],
+        references=list(pyproject["urls"].values()),
+    )
 
     if article_id is None:
         if dry_run:
@@ -106,7 +104,7 @@ def main(
         # remote listing lets us skip re-uploading unchanged files. Figshare accepts
         # uploads next to a same-name file, so a name can have several copies
         copies_by_name = (
-            {} if article_id is None else figshare.get_existing_files(article_id)
+            {} if article_id is None else figshare.article_files_by_name(article_id)
         )
         print(f"Found {len(copies_by_name)} existing file names on Figshare")
 

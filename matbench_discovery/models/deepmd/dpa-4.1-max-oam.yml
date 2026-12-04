@@ -50,7 +50,7 @@ environment:
   - torch==2.13.0+cu132
   - e3nn==0.6.0
   python_version: '3.14'
-  project: matbench_discovery/models/deepmd/dpa41-env
+  project: matbench_discovery/models/deepmd/deepmd-env
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
@@ -75,18 +75,18 @@ training_cost:
     hours_per_device: 80.055
 hyperparams:
   evaluation:
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       temperatures:
       - 300
-      ase_optimizer: FIRE
-      ase_filter: FrechetCellFilter
-      force_max: 0.0001
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
+      max_force: 0.0001
       max_steps: 300
       symprec: 1.0e-05
       conductivity_broken_symm: false
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     max_force: 0.02
     max_steps: 500
     cell_filter: FrechetCellFilter
@@ -101,13 +101,10 @@ notes:
     angular-degree coupling in SO(2) convolutions, multi-focus representations,
     attention and Wigner bilinear nonlinearities. Forces and stresses are derived from
     a single energy model.
-  evaluation: >-
-    Per-structure relaxation convergence and iteration counts were not recorded. MD
-    energy and force RMSEs are not reported because the labeled reference data are not
-    publicly available.
-  diatomics: >-
-    Some homonuclear pairs, especially Ne, exhibit large errors and numerical
-    sensitivity at short separations. No elements were excluded from the metrics.
+  evaluation: |
+    Per-structure relaxation convergence and iteration counts were not recorded. MD energy and force RMSEs are not reported because the labeled reference data are not publicly available.
+
+    **Diatomics:** Some homonuclear pairs, especially Ne, exhibit large errors and numerical sensitivity at short separations. No elements were excluded from the metrics.
 metrics:
   discovery:
     pred_file:
@@ -151,7 +148,7 @@ metrics:
       url: https://figshare.com/files/71651356
     rmsd_auc: 0.8348 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 2.7805 # unitless
+      n_sym_ops_mae: 2.7805 # dimensionless
       symmetry_decrease: 0.3576 # fraction
       symmetry_match: 0.4281 # fraction
       symmetry_increase: 0.1614 # fraction
@@ -163,7 +160,7 @@ metrics:
         size: 6862473
         md5: e2d15cc7202cb58d1e8089b60a3cfa71
     symprec=1e-2:
-      n_sym_ops_mae: 1.9512 # unitless
+      n_sym_ops_mae: 1.9512 # dimensionless
       symmetry_decrease: 0.1247 # fraction
       symmetry_match: 0.7474 # fraction
       symmetry_increase: 0.1133 # fraction

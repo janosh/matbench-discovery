@@ -31,18 +31,18 @@ import os
 from matbench_discovery import artifact_path, today
 from matbench_discovery.calculators import (
     CALCULATORS,
-    load_calculator_with_runtime,
+    load_calculator,
     resolve_cli_calculator,
 )
-from matbench_discovery.data import artifact_filename
 from matbench_discovery.md import (
     default_md_reference_path,
     list_reference_systems,
     run_md_benchmark,
 )
+from matbench_discovery.model_yaml import artifact_filename
 from matbench_discovery.runners import (
     add_common_runner_args,
-    dependency_run_args,
+    isolated_run_args,
     run_isolated,
 )
 
@@ -79,10 +79,11 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    model_key = resolve_cli_calculator(parser, args.model, list_models=args.list_models)
-    if model_key is None:
+    calc_model = resolve_cli_calculator(
+        parser, args.model, list_models=args.list_models, task="md"
+    )
+    if calc_model is None:
         return 0
-    args.model = model_key
     if args.write_yaml and args.dry_run:
         parser.error("--write-yaml is incompatible with --dry-run")
     # a subset run writes model-level metrics from incomplete coverage; aggregation
@@ -93,9 +94,9 @@ def main() -> int:
             "model metrics. Aggregate with scripts/evals/md.py --md-run-dir <dir>."
         )
 
-    run_args = dependency_run_args(
+    run_args = isolated_run_args(
         args,
-        args.model,
+        calc_model,
         {
             "out-dir": args.out_dir,
             "ref-file": args.ref_file,
@@ -111,27 +112,22 @@ def main() -> int:
     )
     if args.systems is not None:
         run_args.extend(("--systems", *args.systems))
-    command = CALCULATORS[args.model].uv_run_cmd("scripts/run_md.py", *run_args)
+    command = CALCULATORS[calc_model].uv_run_cmd("scripts/run_md.py", *run_args)
     if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
         return code
 
-    from matbench_discovery.enums import Model
-
-    # resolve the submission Model once (None for debug models like emt without an
-    # enum entry); its YAML path gives the arch subdir (orb_v3 -> models/orb)
-    try:
-        model = Model.from_ref(args.model)
-    except ValueError:
-        model = None
-    arch_dir = os.path.dirname(model.rel_path) if model else args.model
+    # the submission Model (None for the emt debug calculator, which has no YAML); its
+    # family gives the arch subdir (orb_v3 -> models/orb)
+    model = None if calc_model == "emt" else calc_model
+    arch_dir = model.family if model else calc_model
     out_dir = args.out_dir or artifact_path(f"models/{arch_dir}/{today}-md-nvt")
 
-    calculator, runtime = load_calculator_with_runtime(
-        args.model, device=args.device, dtype=args.dtype, task="md"
+    calculator, runtime = load_calculator(
+        calc_model, device=args.device, dtype=args.dtype, task="md"
     )
     df_md = run_md_benchmark(
         calculator=calculator,
-        model_key=args.model,
+        model=calc_model,
         out_dir=out_dir,
         ref_file=args.ref_file,
         private_ref_file=args.private_ref_file,
@@ -147,13 +143,13 @@ def main() -> int:
     from matbench_discovery.metrics import md as md_metrics
 
     model_metrics = md_metrics.calc_md_metrics(df_md)
-    print(f"\n{args.model} model-level MD metrics:")
+    print(f"\n{calc_model} model-level MD metrics:")
     for key, val in model_metrics.items():
         print(f"  {key}: {val:.4f}" if isinstance(val, float) else f"  {key}: {val}")
 
     if args.write_yaml:
         if model is None:  # debug models like emt have no YAML to write to
-            print(f"Skipping metrics.md write: {args.model!r} is not a Model")
+            print(f"Skipping metrics.md write: {calc_model!r} is not a Model")
             return 0
         # same exact-coverage gate as scripts/evals/md.py before publishing metrics
         ref_systems = list_reference_systems(
@@ -161,7 +157,7 @@ def main() -> int:
         )
         if problems := md_metrics.coverage_problems(df_md.index, set(ref_systems)):
             raise ValueError(
-                f"Not writing metrics.md for {args.model}: {'; '.join(problems)}"
+                f"Not writing metrics.md for {calc_model}: {'; '.join(problems)}"
             )
         artifact_name = artifact_filename(today, "md_metrics")
         csv_path = artifact_path(f"{model.artifact_dir}/{artifact_name}")

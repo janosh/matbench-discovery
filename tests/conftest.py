@@ -11,14 +11,9 @@ from pymatgen.core import Lattice, Structure
 from requests.adapters import HTTPAdapter, Retry
 
 import matbench_discovery
-from matbench_discovery import cli
 from matbench_discovery.metrics.diatomics import DiatomicCurves
 from matbench_discovery.remote import download
 from matbench_discovery.runners import ISOLATED_ENV_VAR
-
-# scripts and helpers read cli.cli_args, which strictly parses sys.argv on first use;
-# give them the shared defaults instead of pytest's own flags
-cli.parse_cli_args([])
 
 
 @pytest.fixture(autouse=True)
@@ -97,16 +92,6 @@ def monoclinic_struct() -> Structure:
 def df_float() -> pd.DataFrame:
     rng = np.random.default_rng(seed=0)
     return pd.DataFrame(rng.normal(size=(10, 5)), columns=list("ABCDE"))
-
-
-@pytest.fixture
-def df_mixed() -> pd.DataFrame:
-    rng = np.random.default_rng(seed=0)
-
-    floats = rng.random(size=10)
-    bools = rng.choice([True, False], size=10)
-    strings = rng.choice([*"abcdef"], size=10)
-    return pd.DataFrame(dict(floats=floats, bools=bools, strings=strings))
 
 
 @pytest.fixture

@@ -12,7 +12,7 @@ from tqdm import tqdm
 from matbench_discovery.enums import Key
 
 
-def get_sym_info_from_structs(
+def analyze_symmetry(
     structures: Mapping[str, Structure | ase.atoms.Atoms],
     *,
     pbar: bool | dict[str, Any] = True,
@@ -51,11 +51,7 @@ def get_sym_info_from_structs(
     )
 
     for struct_key, struct in iterator:
-        if not isinstance(struct, (Structure, ase.atoms.Atoms)):
-            raise TypeError(
-                f"Expected Structure or Atoms for {struct_key!r}, got {type(struct)}"
-            )
-        try:
+        try:  # from_py_obj raises TypeError for non-Structure/Atoms inputs
             sym_data = moyopy.MoyoDataset(
                 MoyoAdapter.from_py_obj(struct),
                 symprec=symprec,
@@ -75,8 +71,6 @@ def get_sym_info_from_structs(
             Key.international_spg_name: hall_symbol_entry.hm_short,
             Key.wyckoff_symbols: sym_data.wyckoffs,
             Key.n_sym_ops: sym_ops.num_operations,
-            Key.n_rot_syms: len(sym_ops.rotations),
-            Key.n_trans_syms: len(sym_ops.translations),
             Key.hall_symbol: hall_symbol_entry.hall_symbol,
             Key.symprec: symprec,
             Key.angle_tolerance: angle_tolerance,

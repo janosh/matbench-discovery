@@ -4,63 +4,19 @@ import functools
 import keyword
 import os
 import re
-from enum import EnumType, StrEnum, _EnumDict, auto, unique
+from enum import StrEnum, auto, unique
 from glob import glob
 from typing import Any, Self
 
 import yaml
 
-from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, artifact_path, file_digest
-from matbench_discovery.remote.download import maybe_auto_download_file
+from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, artifact_path
+from matbench_discovery.remote.download import resolve_verified_file
 
 # axis-label unit suffix, same string as pymatviz<=0.18's (since removed) eV_per_atom
 eV_per_atom = (  # noqa: N816
     "<span style='font-size: 0.8em; font-weight: lighter;'>(eV/atom)</span>"
 )
-
-
-# (path, size, mtime_ns, md5) of files whose MD5 already verified in this process
-_VERIFIED_FILES: set[tuple[str, int, int, str]] = set()
-
-
-def _md5_verified(abs_path: str, md5: str) -> bool:
-    """Whether a file's MD5 matches, hashing it once per (path, size, mtime) version."""
-    file_stat = os.stat(abs_path)
-    version = (abs_path, file_stat.st_size, file_stat.st_mtime_ns, md5)
-    if version in _VERIFIED_FILES:
-        return True
-    if file_digest(abs_path, "md5") != md5:
-        return False
-    _VERIFIED_FILES.add(version)
-    return True
-
-
-def resolve_verified_file(
-    abs_path: str,
-    *,
-    url: str | None,
-    label: str,
-    md5: str | None,
-) -> str:
-    """Resolve a cached file and reject it unless its declared MD5 verifies."""
-    # verified cache hit: return before maybe_auto_download_file hashes the file again
-    if md5 is not None and os.path.isfile(abs_path) and _md5_verified(abs_path, md5):
-        return abs_path
-    # download_file verifies md5 while streaming, so a fresh download needs no re-hash
-    if url is not None and maybe_auto_download_file(
-        url, abs_path, label=label, md5=md5
-    ):
-        return abs_path
-    if not os.path.isfile(abs_path):
-        raise FileNotFoundError(
-            f"Failed to resolve {label!r} at {abs_path} with {url=}"
-        )
-    if md5 is not None and not _md5_verified(abs_path, md5):
-        raise ValueError(
-            f"Stale cached file for {label!r} at {abs_path}: "
-            f"expected MD5 {md5}, got {file_digest(abs_path, 'md5')}"
-        )
-    return abs_path
 
 
 class LabelEnum(StrEnum):
@@ -93,6 +49,8 @@ class Key(LabelEnum):
         f"DFT raw E<sub>form</sub> {eV_per_atom}",
     )
     e_form_wbm = "e_form_per_atom_wbm", f"WBM E<sub>form</sub> {eV_per_atom}"
+    # prediction column of model discovery CSVs
+    e_form_pred = "e_form_per_atom", f"Predicted E<sub>form</sub> {eV_per_atom}"
     each_true = "e_above_hull_mp2020_corrected_ppd_mp", "E<sub>MP hull dist</sub>"
     each_wbm = "e_above_hull_wbm", "E<sub>WBM hull dist</sub>"
 
@@ -185,8 +143,6 @@ class Key(LabelEnum):
     hall_symbol = "hall_symbol", "Hall symbol"
     wyckoff_symbols = "wyckoff_symbols", "Wyckoff symbols"
     n_sym_ops = "n_sym_ops", "Total number of symmetries"
-    n_rot_syms = "n_rot_syms", "Number of rotational symmetries"
-    n_trans_syms = "n_trans_syms", "Number of translational symmetries"
     n_sym_ops_mae = (
         "n_sym_ops_mae",
         "Mean Absolute Error in Number of Symmetry Operations",
@@ -232,7 +188,7 @@ class Task(LabelEnum):
 
 @unique
 class Targets(LabelEnum):
-    """Thermodynamic stability prediction task types."""
+    """Training targets: energy plus gradient-based (G) or direct (D) forces, stress."""
 
     E = "E", "Energy"
     EF_G = "EF_G", "EF<sub>G</sub>"  # Energy with gradient-based Forces
@@ -264,71 +220,6 @@ class TestSubset(LabelEnum):
 
     uniq_protos = "unique_prototypes", "Unique Structure Prototypes"
     full_test_set = "full_test_set", "Full Test Set"
-
-
-class MetaFiles(EnumType):
-    """Metaclass of Files enum that adds base_dir class kwarg."""
-
-    _base_dir: str
-
-    def __new__(
-        cls,
-        name: str,
-        bases: tuple[type, ...],
-        namespace: _EnumDict,
-        base_dir: str = DEFAULT_CACHE_DIR,
-    ) -> MetaFiles:
-        """Create new Files enum with given base directory."""
-        obj = super().__new__(cls, name, bases, namespace)
-        obj._base_dir = base_dir
-        return obj
-
-    @property
-    def base_dir(cls) -> str:
-        """Base directory of the file."""
-        return cls._base_dir
-
-
-class Files(StrEnum, metaclass=MetaFiles):
-    """Enum of data files with associated file directories and URLs."""
-
-    def __new__(cls, val: str, file_path: str) -> Self:
-        """Create a member identified by ``val`` and holding its relative file path."""
-        # pass val to str.__new__ so the member's underlying string content is its
-        # value. Without it, every member is the empty string "", so str.__eq__ and
-        # str.__hash__ (inherited, not overridden) make all members compare equal and
-        # hash to 0, silently collapsing any set/dict/`in` use of members.
-        obj = str.__new__(cls, val)
-        obj._value_ = val
-        obj.__dict__ |= dict(file_path=file_path)
-        return obj
-
-    def __repr__(self) -> str:
-        """String representation of the file."""
-        return f"{type(self).__name__}.{self.name}"
-
-    def __str__(self) -> str:
-        """String representation of the file."""
-        return self.name
-
-    @property
-    def url(self) -> str:
-        """URL associated with the file."""
-        raise NotImplementedError(
-            f"{type(self).__name__} must implement 'url' property"
-        )
-
-    @property
-    def label(self) -> str:
-        """Label associated with the file."""
-        raise NotImplementedError(
-            f"{type(self).__name__} must implement 'label' property"
-        )
-
-    @property
-    def rel_path(self) -> str:
-        """Path of the file relative to its class's base_dir."""
-        return self.__dict__["file_path"]
 
 
 MODEL_KEY_PATTERN = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
@@ -365,14 +256,36 @@ def _model_members() -> dict[str, tuple[auto, str]]:
     return dict(sorted(members.items()))  # name order, as the members were written
 
 
-class Model(Files, base_dir=MODELS_DIR):
+class Model(StrEnum):
     """Registry of non-aborted model YAML files, built from MODELS_DIR at import.
 
     YAML ``model_key`` values determine member names. YAML metadata also provides
     lifecycle, metrics, hyperparams, package versions, links, and submission details.
     """
 
+    def __new__(cls, val: str, rel_path: str) -> Self:
+        """Create a member identified by ``val`` and holding its YAML path relative to
+        MODELS_DIR.
+        """
+        # pass val to str.__new__ so the member's underlying string content is its
+        # value. Without it, every member is the empty string "", so str.__eq__ and
+        # str.__hash__ (inherited, not overridden) make all members compare equal and
+        # hash to 0, silently collapsing any set/dict/`in` use of members.
+        obj = str.__new__(cls, val)
+        obj._value_ = val
+        obj.__dict__["rel_path"] = rel_path
+        return obj
+
+    def __repr__(self) -> str:
+        """Model.<name>, without the default <Model.name: 'value'> noise."""
+        return f"{type(self).__name__}.{self.name}"
+
     locals().update(_model_members())  # one member per non-aborted model YAML
+
+    @property
+    def rel_path(self) -> str:
+        """YAML path relative to MODELS_DIR."""
+        return self.__dict__["rel_path"]
 
     @functools.cached_property  # cache to avoid re-reading same file multiple times
     def metadata(self) -> dict[str, Any]:
@@ -418,7 +331,7 @@ class Model(Files, base_dir=MODELS_DIR):
     @property
     def yaml_path(self) -> str:
         """YAML file path associated with the model."""
-        return f"{type(self).base_dir}/{self.rel_path}"
+        return f"{MODELS_DIR}/{self.rel_path}"
 
     def _metric_pred_path(
         self,
@@ -428,7 +341,8 @@ class Model(Files, base_dir=MODELS_DIR):
         file_key: str = "pred_file",
     ) -> str | None:
         """Resolve a metrics file ref to a local path, downloading when a URL is set."""
-        from matbench_discovery.data import (
+        # deferred: keeps ruamel.yaml and filelock out of every enums import
+        from matbench_discovery.model_yaml import (
             file_ref_name,
             file_ref_url,
             validate_artifact_path,
@@ -529,14 +443,15 @@ class Model(Files, base_dir=MODELS_DIR):
         return None
 
 
-class DataFiles(Files):
-    """Data-file registry whose paths and metadata come from ``data-files.yml``."""
+class DataFiles(StrEnum):
+    """Data-file registry whose paths and metadata come from ``data-files.yml``.
 
-    def __new__(cls, val: str) -> Self:
-        """Create a registry member identified only by its stable YAML key."""
-        obj = str.__new__(cls, val)
-        obj._value_ = val
-        return obj
+    Members are identified by their YAML key (auto() makes each value its name).
+    """
+
+    def __repr__(self) -> str:
+        """DataFiles.<name>, without the default <DataFiles.name: 'value'> noise."""
+        return f"{type(self).__name__}.{self.name}"
 
     all_mp_tasks = auto()
     mp_computed_structure_entries = auto()
@@ -594,7 +509,7 @@ class DataFiles(Files):
     @property
     def path(self) -> str:
         """Return the downloaded file only after validating its declared MD5."""
-        abs_path = f"{type(self).base_dir}/{self.rel_path}"
+        abs_path = f"{DEFAULT_CACHE_DIR}/{self.rel_path}"
         return resolve_verified_file(
             abs_path,
             url=self.url,

@@ -31,8 +31,8 @@ import requests
 import yaml
 
 from matbench_discovery import ROOT, json_ready
-from matbench_discovery.data import kappa_sidecar_section
 from matbench_discovery.enums import Model
+from matbench_discovery.model_yaml import kappa_sidecar_section
 from matbench_discovery.phonons.pipeline import write_json_records
 from tests.utils import import_repo_script, make_harmonic_record
 
@@ -614,9 +614,7 @@ def test_targeted_energy_requires_matching_structure_bundles(
 ) -> None:
     """A targeted energy refresh cannot recreate shared structure assets."""
     df_preds = pd.DataFrame({energy_assets.Key.mat_id: ["material-1"]})
-    monkeypatch.setattr(
-        energy_assets, "load_df_wbm_with_preds", lambda **_kwargs: df_preds
-    )
+    monkeypatch.setattr(energy_assets, "load_wbm_preds", lambda **_kwargs: df_preds)
     monkeypatch.setattr(energy_assets, "read_manifest", lambda _path: {})
 
     with pytest.raises(ValueError, match="structures changed; run a full refresh"):

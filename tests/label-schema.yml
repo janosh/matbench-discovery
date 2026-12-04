@@ -102,7 +102,7 @@ definitions:
       graph_construction_radius: { $ref: '#/definitions/Label' }
       max_force: { $ref: '#/definitions/Label' }
       max_steps: { $ref: '#/definitions/Label' }
-      ase_optimizer: { $ref: '#/definitions/Label' }
+      struct_optimizer: { $ref: '#/definitions/Label' }
       cell_filter: { $ref: '#/definitions/Label' }
       displacement_distance: { $ref: '#/definitions/Label' }
       batch_size: { $ref: '#/definitions/Label' }
@@ -116,7 +116,7 @@ definitions:
       - graph_construction_radius
       - max_force
       - max_steps
-      - ase_optimizer
+      - struct_optimizer
       - cell_filter
       - displacement_distance
       - batch_size

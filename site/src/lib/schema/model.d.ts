@@ -94,12 +94,7 @@ export type ModelMetadata = {
    */
   test_set_informed?: [TestSetEvidence, ...TestSetEvidence[]]
   hyperparams?: Hyperparams
-  notes?: {
-    description?: string
-    training?: string
-    html?: Record<string, string>
-    [k: string]: unknown
-  }
+  notes?: Notes
   model_params: number
   /**
    * Ensemble size. Omit for single models (default 1); only set when > 1.
@@ -397,7 +392,7 @@ export interface Person {
   corresponding?: boolean
 }
 /**
- * Isolated runner / provenance environment. Keyed by model_key (dashes and dots mapped to underscores) when loading CALCULATORS specs.
+ * Isolated runner / provenance environment. CALCULATORS registers its spec under the Model enum name (model_key with dashes and dots as underscores).
  *
  *
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -441,12 +436,10 @@ export interface Hyperparams {
      * Geometry-optimization force convergence threshold in eV/Å.
      */
     max_force?: number
-    force_max?: number
     max_steps?: number
-    ase_optimizer?: string
-    ase_filter?: string | null
-    cell_filter?: string
-    kappa?: KappaSettings
+    struct_optimizer?: string
+    cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
+    phonons?: PhononSettings
     [k: string]: unknown
   }
   architecture?: {
@@ -476,9 +469,9 @@ export interface Hyperparams {
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "KappaSettings".
+ * via the `definition` "PhononSettings".
  */
-export interface KappaSettings {
+export interface PhononSettings {
   protocol: 'phonondb-v1'
   displacement_distance?: number
   /**
@@ -486,17 +479,10 @@ export interface KappaSettings {
    * @maxItems 1
    */
   temperatures?: [300]
-  ase_optimizer?: string
-  ase_filter?:
-    | 'FrechetCellFilter'
-    | 'ExpCellFilter'
-    | 'UnitCellFilter'
-    | 'frechet'
-    | 'exp'
-    | 'none'
-    | null
+  struct_optimizer?: string
+  cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
   max_steps?: number
-  force_max?: number
+  max_force?: number
   symprec?: number
   relax_symprec?: number
   enforce_relax_symm?: boolean
@@ -506,6 +492,36 @@ export interface KappaSettings {
   max_atoms_per_batch?: number | null
   relaxation_mode?: 'single-stage' | 'two-stage' | 'none'
   save_forces?: boolean
+}
+/**
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "Notes".
+ */
+export interface Notes {
+  /**
+   * What the model is (architecture, design, intended applications).
+   */
+  description?: string
+  /**
+   * How the checkpoint was trained (data, stages, recipe, ablations, test-set overlap).
+   */
+  training?: string
+  /**
+   * How the benchmark predictions were produced (hardware, precision, engines, reruns, missing predictions) and task-specific caveats.
+   */
+  evaluation?: string
+  /**
+   * Known model deficiencies (e.g. discontinuities, unphysical short-range behavior).
+   */
+  limitations?: string
+  /**
+   * Provenance for reproducing or verifying the submission (reproduction commands, pinned commits, checkpoint hashes, DOIs, release dates).
+   */
+  reproducibility?: string
+  /**
+   * Filled at site build time with the other keys rendered to HTML.
+   */
+  html?: Record<string, string>
 }
 /**
  * Reported training hardware/cost. Omit the whole field when unknown — do not add a placeholder reason.

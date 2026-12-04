@@ -1,6 +1,6 @@
 # fairchem-core v1 (eqV2/eSEN) on the Python 3.14 runner stack: fairchem-core 1.10 pins
 # torch~=2.4 and numpy<2, which have no cp314 wheels, so overrides lift them (same
-# pattern as models/equflash/kappa-env)
+# pattern as models/equflash/equflash-env)
 [project]
 name = "matbench-discovery-fairchem-v1"
 version = "0"

@@ -42,28 +42,30 @@ from ase.data import chemical_symbols
 from matbench_discovery import artifact_path, today
 from matbench_discovery.calculators import (
     CALCULATORS,
-    load_calculator_with_runtime,
+    CalcModel,
+    load_calculator,
     resolve_cli_calculator,
 )
-from matbench_discovery.cost import LOAD_CHARGED, merge_audit_metadata
-from matbench_discovery.data import artifact_date_from_prefix, artifact_filename
+from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
 from matbench_discovery.diatomics import (
+    HOMO_NUCLEAR_KEY,
     CurveDict,
     DiatomicResults,
-    calc_diatomic_curve,
-    homo_nuc,
+    calc_diatomic_curves,
 )
 from matbench_discovery.metrics.diatomics import DIATOMIC_WALL_R_MIN_FACTOR, eval_window
 from matbench_discovery.metrics.diatomics.exclusions import (
     get_excluded_formula_reasons,
     is_non_mp_formula,
 )
+from matbench_discovery.model_yaml import artifact_date_from_prefix, artifact_filename
 from matbench_discovery.runners import (
     add_common_runner_args,
     add_shard_args,
-    dependency_run_args,
+    isolated_run_args,
     resolve_sharded_prefix,
     run_isolated,
+    validate_sharded_write_args,
 )
 from matbench_discovery.runs import memory_peaks, shard_selection
 
@@ -98,7 +100,7 @@ def trim_curve_to_finite(formula: str, curve: CurveDict) -> CurveDict | None:
 
 def predict_curves(
     calculator: Calculator,
-    model_key: str,
+    model: CalcModel,
     z_values: Sequence[int],
     distances: np.ndarray,
 ) -> tuple[DiatomicResults, list[str]]:
@@ -108,10 +110,10 @@ def predict_curves(
     (NaN/Infinity are not valid JSON and unscored points carry no information).
     """
     curves: DiatomicResults = {}
-    calc_diatomic_curve(
+    calc_diatomic_curves(
         pairs=[(z_value, z_value) for z_value in z_values],
         calculator=calculator,
-        model_name=model_key,
+        model_name=str(model),
         distances=distances,
         results=curves,
     )
@@ -134,7 +136,7 @@ def write_results(
 ) -> dict[str, object]:
     """Write curves + run provenance in the schema DiatomicCurves.from_dict reads."""
     results: dict[str, object] = {
-        homo_nuc: curves,
+        HOMO_NUCLEAR_KEY: curves,
         "hetero-nuclear": {},
         "distances": distances.tolist(),
         # provenance (hardware, run time, exclusions) so shards can be aggregated later
@@ -181,24 +183,23 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    model_key = resolve_cli_calculator(parser, args.model, list_models=args.list_models)
-    if model_key is None:
+    calc_model = resolve_cli_calculator(
+        parser, args.model, list_models=args.list_models, task="diatomics"
+    )
+    if calc_model is None:
         return 0
-    args.model = model_key
     if args.min_dist <= 0 or args.max_dist <= 0 or args.max_dist <= args.min_dist:
         parser.error("--min-dist and --max-dist must be positive with max > min")
     if args.max_z < 1:
         parser.error("--max-z must be a positive integer")
     if args.n_points < 2:
         parser.error("--n-points must be >= 2 (a curve needs at least 2 points)")
-    if args.write_yaml and args.dry_run:
-        parser.error("--write-yaml is incompatible with --dry-run")
-    if args.merge_shards and args.shard_index is not None:
-        parser.error("--shard-index is incompatible with --merge-shards")
+    # an unsharded run writes the final artifact, so it may --write-yaml unmerged
+    validate_sharded_write_args(parser, args, write_requires_merge=False)
 
-    run_args = dependency_run_args(
+    run_args = isolated_run_args(
         args,
-        args.model,
+        calc_model,
         {
             "dtype": args.dtype,
             "device": args.device,
@@ -214,19 +215,14 @@ def main() -> int:
         },
         ("dry-run", "merge-shards", "write-yaml", "replace-author-reported"),
     )
-    command = CALCULATORS[args.model].uv_run_cmd("scripts/run_diatomics.py", *run_args)
+    command = CALCULATORS[calc_model].uv_run_cmd("scripts/run_diatomics.py", *run_args)
     if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
         return code
 
-    from matbench_discovery.enums import Model
-
-    # resolve the submission Model once (None for debug models like emt without an enum
-    # entry); its per-model artifact dir is e.g. mace_mpa_0 -> models/mace/mace-mpa-0
-    try:
-        model = Model.from_ref(args.model)
-    except ValueError:
-        model = None
-    model_dir = model.artifact_dir if model else f"models/{args.model}"
+    # the submission Model (None for the emt debug calculator, which has no YAML); its
+    # per-model artifact dir is e.g. mace_mpa_0 -> models/mace/mace-mpa-0
+    model = None if calc_model == "emt" else calc_model
+    model_dir = model.artifact_dir if model else f"models/{calc_model}"
     out_dir = args.out_dir or artifact_path(model_dir)
 
     max_z = 3 if args.dry_run else args.max_z
@@ -286,7 +282,7 @@ def main() -> int:
                 distances = np.asarray(shard_distances)
             elif shard_distances != distances.tolist():
                 parser.error(f"Inconsistent distances in {shard_path}")
-            curves.update(shard.get(homo_nuc, {}))
+            curves.update(shard.get(HOMO_NUCLEAR_KEY, {}))
             shard_metadatas.append(shard.get("run_metadata", {}))
         expected_formulas = {
             f"{chemical_symbols[z_value]}-{chemical_symbols[z_value]}"
@@ -301,11 +297,11 @@ def main() -> int:
         # deliberately no run-discovered invalid_formulas here (unlike the single-run
         # branch below): a shard's self-reported exclusions must not leak into the
         # merged output, so missing curves are only accepted once curated in the YAML
-        exclusion_reasons = get_excluded_formula_reasons(args.model)
+        exclusion_reasons = get_excluded_formula_reasons(calc_model)
         if unexpected_missing := missing_formulas - set(exclusion_reasons):
             parser.error(f"Missing curves in shards: {sorted(unexpected_missing)}")
         if not curves:
-            parser.error(f"{args.model}: shards in {shard_dir} hold 0 diatomic curves")
+            parser.error(f"{calc_model}: shards in {shard_dir} hold 0 diatomic curves")
         # all-or-nothing cost provenance: mixed GPUs or any shard missing a field
         # drops it rather than reporting a partial sum or one shard's label
         run_metadata = merge_audit_metadata(shard_metadatas, strict=True)
@@ -314,12 +310,12 @@ def main() -> int:
         print(f"Merged {len(curves)}/{max_z} diatomic curves into {json_path}")
     else:
         z_values = all_z_values[shard_index::n_shards]
-        calculator, runtime = load_calculator_with_runtime(
-            args.model, device=args.device, dtype=args.dtype, checkpoint=args.checkpoint
+        calculator, runtime = load_calculator(
+            calc_model, device=args.device, dtype=args.dtype, checkpoint=args.checkpoint
         )
         hardware = runtime["hardware"]
         print(
-            f"\nPredicting {len(z_values)} diatomic curves for {args.model} on "
+            f"\nPredicting {len(z_values)} diatomic curves for {calc_model} on "
             f"{hardware} (shard {shard_index + 1}/{n_shards})"
         )
         # sharded runs write one resumable file per element (what --merge-shards
@@ -329,7 +325,7 @@ def main() -> int:
         for z_group in z_groups:
             start_time = time.perf_counter()
             curves, invalid_formulas = predict_curves(
-                calculator, args.model, z_group, distances
+                calculator, calc_model, z_group, distances
             )
             if n_shards == 1 and not curves:  # never write an empty final artifact
                 break
@@ -344,10 +340,10 @@ def main() -> int:
                 **memory_peaks(runtime, succeeded=bool(curves)),
                 "completed_at": datetime.now(UTC).isoformat(),
                 "excluded_formula_reasons": get_excluded_formula_reasons(
-                    args.model, invalid_formulas
+                    calc_model, invalid_formulas
                 ),
             }
-            runtime = {**runtime, **LOAD_CHARGED}
+            runtime = {**runtime, **LOAD_ALREADY_CHARGED}
             if n_shards > 1:
                 out_path = f"{shard_dir}/Z{z_group[0]:03d}-diatomics.json.gz"
             else:  # final artifact: same merged run_metadata form as --merge-shards
@@ -364,19 +360,19 @@ def main() -> int:
         # task without any curve (e.g. an env/package incompatibility) failed
         if n_curves_written == 0:
             raise RuntimeError(
-                f"{args.model} wrote 0 diatomic curves for Z={z_values} "
+                f"{calc_model} wrote 0 diatomic curves for Z={z_values} "
                 f"(shard {shard_index + 1}/{n_shards}): every pair failed"
             )
 
     if args.write_yaml:
         if model is None:  # debug models like emt have no YAML to write to
-            print(f"Skipping metrics.diatomics write: {args.model!r} is not a Model")
+            print(f"Skipping metrics.diatomics write: {calc_model!r} is not a Model")
             return 0
         from matbench_discovery.metrics import diatomics
 
         ref_curves = diatomics.load_dft_reference_curves("PBE")
         pred_curves = diatomics.DiatomicCurves.from_dict(results)
-        metrics = diatomics.score_diatomic_curves(args.model, ref_curves, pred_curves)
+        metrics = diatomics.score_diatomic_curves(calc_model, ref_curves, pred_curves)
         mean_metrics = diatomics.write_metrics_to_yaml(
             model,
             metrics,
@@ -387,7 +383,7 @@ def main() -> int:
                 ref_curves, pred_curves, metrics
             ),
         )
-        print(f"\n{args.model} mean diatomic metrics:")
+        print(f"\n{calc_model} mean diatomic metrics:")
         for key, val in mean_metrics.items():
             print(f"  {key}: {val}")
     return 0

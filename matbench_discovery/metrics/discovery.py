@@ -3,15 +3,22 @@ positive/negative and compute performance metrics.
 """
 
 from collections.abc import Mapping, Sequence
-from typing import overload
+from typing import Any, overload
 
 import numpy as np
 import pandas as pd
+from ruamel.yaml.comments import CommentedMap
 from sklearn.metrics import r2_score
 
 from matbench_discovery import STABILITY_THRESHOLD
-from matbench_discovery.data import MAX_E_FORM_ERROR_THRESHOLD, align_to_index
 from matbench_discovery.enums import Key, Model, TestSubset
+from matbench_discovery.model_yaml import commented_map_with_units, update_yaml_file
+from matbench_discovery.wbm import (
+    MAX_E_FORM_ERROR,
+    align_to_index,
+    load_df_wbm,
+    mask_e_form_outliers,
+)
 
 
 @overload
@@ -215,9 +222,7 @@ def wbm_uniq_proto_prevalence() -> float:
     The DAF denominator, computed from the unrounded hull distances so re-evaluated
     models stay comparable to published leaderboard values.
     """
-    from matbench_discovery.data import df_wbm
-
-    each_true_uniq = df_wbm.query(Key.uniq_proto)[Key.each_true]
+    each_true_uniq = load_df_wbm().query(Key.uniq_proto)[Key.each_true]
     return float((each_true_uniq <= STABILITY_THRESHOLD).mean())
 
 
@@ -225,24 +230,24 @@ def prepare_model_predictions(
     df_reference: pd.DataFrame,
     model_preds: pd.Series,
     *,
-    max_error_threshold: float = MAX_E_FORM_ERROR_THRESHOLD,
+    max_e_form_error: float = MAX_E_FORM_ERROR,
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Clean and align discovery predictions using the leaderboard convention.
 
     Pass unrounded reference energies and predictions: predictions more than
-    ``max_error_threshold`` eV/atom from DFT are masked first, then reference columns
+    ``max_e_form_error`` eV/atom from DFT are masked first, then reference columns
     and predictions are rounded to three decimals. Reference rows without a prediction
     become NaN (missing predictions).
 
     Raises:
-        ValueError: If max_error_threshold is negative or NaN, or predictions have
+        ValueError: If max_e_form_error is negative or NaN, or predictions have
             duplicate IDs or IDs not in df_reference.
     """
-    if not max_error_threshold >= 0:  # also rejects NaN
-        raise ValueError(f"{max_error_threshold=} must be nonnegative")
-    predictions = _align_preds(df_reference, model_preds)
-    bad_mask = abs(predictions - df_reference[Key.e_form_dft]) > max_error_threshold
-    predictions = predictions.mask(bad_mask).round(3)
+    predictions = mask_e_form_outliers(
+        _align_preds(df_reference, model_preds),
+        df_reference[Key.e_form_dft],
+        max_e_form_error,
+    ).round(3)
     metric_reference = df_reference.loc[
         :, [Key.each_true, Key.e_form_dft, Key.uniq_proto]
     ].round(3)
@@ -305,19 +310,19 @@ def calc_discovery_metrics(
     return metrics_by_subset
 
 
-def write_all_metrics_to_yaml(
+def write_metrics_to_yaml(
     model: Model,
     metrics_by_subset: Mapping[TestSubset, Mapping[str, float]],
+    *,
     df_wbm: pd.DataFrame,
     model_preds: pd.Series,
-) -> dict[TestSubset, dict[str, str | float]]:
-    """Round and rewrite metrics.discovery in one locked update.
+) -> dict[str, Any]:
+    """Round and rewrite metrics.discovery in one locked update and return the
+    written section. df_wbm and model_preds give the missing-prediction counts.
 
     Replaces every subset block wholesale (moving it after the other keys); keeps
     pred_file and cost provenance.
     """
-    from matbench_discovery.data import commented_map_with_units, update_yaml_file
-
     units = {
         "MAE": "eV/atom",
         "RMSE": "eV/atom",
@@ -333,17 +338,16 @@ def write_all_metrics_to_yaml(
         TestSubset.full_test_set: int(missing.sum()),
         TestSubset.uniq_protos: int(missing[uniq_proto_mask].sum()),
     }
-    written: dict[TestSubset, dict[str, str | float]] = {}
+    subset_blocks: dict[str, CommentedMap] = {}
     for test_subset, metrics in metrics_by_subset.items():
         rounded = {
             key: int(value) if units[key] == "count" else round(float(value), 3)
             for key, value in metrics.items()
         }
         rounded[str(Key.missing_preds)] = n_missing[test_subset]
-        written[test_subset] = commented_map_with_units(rounded, units)
+        subset_blocks[str(test_subset)] = commented_map_with_units(rounded, units)
 
-    subset_blocks = {str(subset): block for subset, block in written.items()}
-    update_yaml_file(
+    written = update_yaml_file(
         model.yaml_path,
         "metrics.discovery",
         lambda section: {
@@ -351,4 +355,22 @@ def write_all_metrics_to_yaml(
             **subset_blocks,
         },
     )
-    return written
+    return dict(written["metrics"]["discovery"])
+
+
+def write_discovery_metrics(
+    model: Model, df_wbm: pd.DataFrame, preds: pd.Series
+) -> dict[str, Any]:
+    """Score unrounded WBM formation-energy predictions with the leaderboard
+    convention (prepare_model_predictions), write all subsets to the model YAML and
+    return the written metrics.discovery section.
+    """
+    metric_reference, model_preds = prepare_model_predictions(df_wbm, preds)
+    metrics_by_subset = calc_discovery_metrics(
+        metric_reference,
+        model_preds,
+        uniq_proto_prevalence=wbm_uniq_proto_prevalence(),
+    )
+    return write_metrics_to_yaml(
+        model, metrics_by_subset, df_wbm=metric_reference, model_preds=model_preds
+    )

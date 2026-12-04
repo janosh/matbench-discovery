@@ -18,14 +18,15 @@ from tqdm import tqdm
 
 from matbench_discovery import PKG_DIR, ROOT, artifact_path
 from matbench_discovery.cli import cli_parser, models_arg, parse_cli_args
-from matbench_discovery.data import (
+from matbench_discovery.enums import Model
+from matbench_discovery.model_yaml import (
     iter_file_refs,
     round_trip_yaml,
     update_yaml_file,
     validate_artifact_path,
 )
-from matbench_discovery.enums import Model, resolve_verified_file
 from matbench_discovery.remote import figshare
+from matbench_discovery.remote.download import resolve_verified_file
 
 with open(f"{ROOT}/pyproject.toml", mode="rb") as toml_file:
     pyproject = tomllib.load(toml_file)["project"]
@@ -41,11 +42,11 @@ def process_exclusion_prefixes(items: list[str], all_items: list[str]) -> list[s
     return [item for item in include_items or all_items if item not in excluded_items]
 
 
-def get_article_metadata(task_info: dict[str, Any]) -> dict[str, Sequence[object]]:
-    """Get metadata for creating a new Figshare article for a modeling task."""
-    return {
-        "title": f"Matbench Discovery - Model Predictions for {task_info['label']}",
-        "description": f"""
+def get_article_metadata(task_info: dict[str, Any]) -> dict[str, Any]:
+    """Figshare create payload for a modeling task's article."""
+    return figshare.dataset_item_metadata(
+        title=f"Matbench Discovery - Model Predictions for {task_info['label']}",
+        description=f"""
         This dataset contains model predictions from various models evaluated on the
         Matbench Discovery benchmark for the {task_info["label"].lower()} task.
 
@@ -54,10 +55,8 @@ def get_article_metadata(task_info: dict[str, Any]) -> dict[str, Sequence[object
         For more information about the benchmark and models, visit:
         https://github.com/janosh/matbench-discovery.
         """.strip(),
-        "defined_type": "dataset",
-        "tags": [*pyproject["keywords"], f"task-{task_info['label']}"],
-        "categories": list(figshare.CATEGORIES),
-    }
+        keywords=[*pyproject["keywords"], f"task-{task_info['label']}"],
+    )
 
 
 def resolve_artifact_path(model_dir: str, relative_file_path: str) -> str:
@@ -121,7 +120,7 @@ def update_one_modeling_task_article(
     print(f"Now updating article at {article_url}")
 
     # dry runs without an article use placeholder ID 0, which has no files to list
-    article_files = figshare.get_existing_files(article_id) if article_id else {}
+    article_files = figshare.article_files_by_name(article_id) if article_id else {}
     print(f"Found {len(article_files)} existing file names:")
     for idx, (file_name, copies) in enumerate(article_files.items(), start=1):
         print(f"{idx}. {file_name}: {[copy['id'] for copy in copies]}")

@@ -36,13 +36,12 @@ Regenerate and commit payloads in any PR that changes their format or the roster
 - Parity assets live on the GitHub release: run
   site/scripts/generate-{energy,kappa}-parity-assets.py, then `--publish-parity`, and
   commit both manifests.
-- Data-page payloads come from scripts/export_data_fig_payloads.py instead.
+- Data-page payloads come from scripts/site_payloads/data_page.py instead.
 """
 
 import argparse
 import datetime as dt
 import gzip
-import hashlib
 import json
 import os
 import platform
@@ -54,10 +53,12 @@ from collections import Counter
 from collections.abc import Sequence
 from functools import partialmethod
 
-from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, artifact_path
+from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, artifact_path, file_digest
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.cost import cost_provenance_problems
-from matbench_discovery.data import (
+from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS, RelaxationSettings
+from matbench_discovery.enums import Model
+from matbench_discovery.model_yaml import (
     file_ref_url,
     iter_file_refs,
     kappa_sidecar_section,
@@ -65,10 +66,8 @@ from matbench_discovery.data import (
     task_coverage,
     validate_artifact_path,
 )
-from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS, RelaxationSettings
-from matbench_discovery.enums import Model
 from matbench_discovery.phonons.harmonic import HARMONIC_SCHEMA_VERSION
-from matbench_discovery.phonons.pipeline import KappaSettings
+from matbench_discovery.phonons.pipeline import PhononSettings
 from matbench_discovery.remote import figshare
 
 LINUX_IMAGE = "python:3.14-trixie"  # has gcc for source builds
@@ -109,28 +108,28 @@ def on_linux(command: Sequence[str], *, amd64: bool) -> list[str]:
 PASS, FAIL, SKIP = "✓", "✗", "○"
 # task_coverage statuses that mean the task has results worth checking artifacts for
 COVERED_STATUSES = frozenset({"complete", "partial"})
-# kappa runs from before harmonic sidecars without a phonon_file; a run_kappa.py
+# phonons runs from before harmonic sidecars without a phonon_file; a run_phonons.py
 # --harmonic-only rerun would add theirs
 SIDECAR_EXEMPT_MODELS = frozenset(
     {"alignn-ff-mptrj", "equiformer-v3-mp", "equiformer-v3-oam", "prophet-oame-mbd"}
 )
 # each entry is the `uv run` argument string for one payload script
 PAYLOAD_SCRIPTS = (
-    "scripts/model_figs/roc_curves_models.py",
-    "scripts/model_figs/hull_dist_box_plot.py",
-    "scripts/model_figs/cumulative_metrics.py",
-    "scripts/model_figs/rolling_hull_dist_mae_models.py",
-    "scripts/model_figs/tiles_hist_classified_stable_models.py",
-    "scripts/model_figs/single_model_per_element_errors.py",
-    "scripts/model_figs/kappa_103_analysis.py",
-    "scripts/evals/geo_opt.py",
+    "scripts/site_payloads/roc_models.py",
+    "scripts/site_payloads/box_hull_dist_errors.py",
+    "scripts/site_payloads/cumulative_precision_recall.py",
+    "scripts/site_payloads/rolling_mae_vs_hull_dist.py",
+    "scripts/site_payloads/hist_clf_pred_hull_dist.py",
+    "scripts/site_payloads/per_element_errors.py",
+    "scripts/site_payloads/kappa_103_analysis.py",
+    "scripts/site_payloads/geo_opt_symmetry_rmsd.py",
 )
 # (label, skipped for energy-only models, fatal on failure, `uv run` args).
 EVAL_STEPS = (
     ("Discovery metrics", False, True, "scripts/evals/discovery.py"),
-    ("Kappa metrics", True, True, "scripts/evals/kappa.py"),
-    ("Geo-opt analysis", True, True, "scripts/analyze_geo_opt.py"),
-    ("Diatomic metrics", True, False, "scripts/evals/diatomic_metrics.py"),
+    ("Phonons metrics", True, True, "scripts/evals/phonons.py"),
+    ("Geo-opt analysis", True, True, "scripts/evals/geo_opt.py"),
+    ("Diatomic metrics", True, False, "scripts/evals/diatomics.py"),
 )
 FIG_STEPS = (
     (
@@ -197,7 +196,7 @@ def uv_run_args(args: str) -> tuple[str, ...]:
 
 
 def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
-    """Require the schema-v3 harmonic sidecar the shared kappa runner writes as
+    """Require the schema-v3 harmonic sidecar the shared phonons runner writes as
     ``phonon_file`` (FC2 for new phonon metrics without rerunning the model, band
     modes for the site). Of the active models only SIDECAR_EXEMPT_MODELS may lack it.
     A pending submission's sidecar (downloaded if archived) is read to check its
@@ -229,7 +228,7 @@ def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
     if versions != {HARMONIC_SCHEMA_VERSION}:
         checks.fail(
             f"{label} has schema {versions}, needs v{HARMONIC_SCHEMA_VERSION} "
-            "(rerun kappa with the shared runner)"
+            "(rerun phonons with the shared runner)"
         )
     else:
         checks.ok(f"{label} uses schema v{HARMONIC_SCHEMA_VERSION} ({len(records)})")
@@ -317,7 +316,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
 
     clear_dry_run_outputs(artifact_path(model.artifact_dir))
 
-    calc_spec = CALCULATORS.get(model.name)
+    calc_spec = CALCULATORS.get(model)
     if calc_spec is not None and calc_spec.project is None and calc_spec.deps:
         # CPU hosts dry-run CPU builds, so also resolve the YAML's CUDA stack as-is
         command = [
@@ -334,7 +333,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
         else:
             checks.ok("model stack resolves for linux x86_64")
     phonons_available = task_coverage(metadata, "phonons")[0] in COVERED_STATUSES
-    for task in ("discovery", "kappa", "diatomics"):
+    for task in ("discovery", "phonons", "diatomics"):
         if energy_only and task != "discovery":
             checks.skip(f"{task} test script check skipped (targets=E, no forces)")
             continue
@@ -351,14 +350,16 @@ def check_submission(model: Model, checks: Checklist) -> bool:
             )
             continue
 
-        if task == "kappa" and not phonons_available:
-            checks.skip("kappa shared runner check skipped (phonons unavailable)")
+        if task == "phonons" and not phonons_available:
+            checks.skip("phonons shared runner check skipped (task unavailable)")
             continue
 
         if calc_spec is None:
             # nobody but the authors can run a model whose weights are unreleased
             unreleased = model.metadata["license"]["checkpoint"] == "unreleased"
-            record = checks.fail if task == "kappa" and not unreleased else checks.skip
+            record = (
+                checks.fail if task == "phonons" and not unreleased else checks.skip
+            )
             record(
                 f"{task} shared runner unsupported: no registered calculator for "
                 f"{model.name}"
@@ -368,15 +369,15 @@ def check_submission(model: Model, checks: Checklist) -> bool:
         try:
             if not os.path.isfile(runner):
                 raise ValueError(f"shared runner not found: {runner}")
-            if not (task == "kappa" and calc_spec.requires_checkpoint):
+            if not (task == "phonons" and calc_spec.requires_checkpoint):
                 # the runner relaunches itself in the model's env
                 command = ["uv", "run", runner, "--model", model.name, "--dry-run"]
                 amd64 = calc_spec.project is not None
                 subprocess.run(on_linux(command, amd64=amd64), check=True, cwd=ROOT)
             if task == "discovery":
-                RelaxationSettings.from_model(model.name)
-            elif task == "kappa":
-                KappaSettings.from_model(model.name)
+                RelaxationSettings.from_model(model)
+            elif task == "phonons":
+                PhononSettings.from_model(model)
         except (
             subprocess.CalledProcessError,
             OSError,
@@ -477,10 +478,7 @@ def publish_parity_assets(checks: Checklist) -> None:
             expected_digest = f"sha256:{entry['sha256']}"
             actual_digest = published.get(name)
             if name not in published and os.path.isfile(f"{ROOT}/{asset_path}"):
-                with open(f"{ROOT}/{asset_path}", "rb") as file:
-                    actual_digest = (
-                        f"sha256:{hashlib.file_digest(file, 'sha256').hexdigest()}"
-                    )
+                actual_digest = f"sha256:{file_digest(f'{ROOT}/{asset_path}')}"
             if actual_digest != expected_digest:
                 conflicts.append(name)
             elif name not in published:

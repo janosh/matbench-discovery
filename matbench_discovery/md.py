@@ -28,8 +28,9 @@ from ase.md.nose_hoover_chain import NoseHooverChainNVT
 from ase.md.velocitydistribution import MaxwellBoltzmannDistribution
 from tqdm import tqdm
 
-from matbench_discovery import atomic_output_path, today
-from matbench_discovery.cost import LOAD_CHARGED, merge_audit_metadata
+from matbench_discovery import atomic_output_path, atomic_write_json, today
+from matbench_discovery.calculators import CalcModel
+from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
 from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.runs import (
     check_resume_labels,
@@ -44,7 +45,7 @@ THERMOSTAT_TIME_SCALE_FS = 25.0
 
 # === single-file multi-system reference dataset ===
 # DynaMat v1.0 references ship as one HDF5 with a group per system, each carrying the
-# trajectory arrays (guarded by Trajectory's per-group TRAJECTORY_SCHEMA) plus its
+# trajectory arrays (guarded by per-group TRAJECTORY_SCHEMA_VERSION) plus its
 # saved-frame interval (dt_fs) and target temperature as group attrs. Self-describing
 # -> no separate settings CSV or system-name matching.
 
@@ -73,7 +74,7 @@ def write_reference_h5(
             # strip supervised labels so the public artifact can't double as a
             # validation set; dataclasses.replace keeps any future fields intact
             public = dataclasses.replace(trajectory, energy=None, forces=None)
-            public.write_to_h5_group(group)
+            public.to_h5_group(group)
             group.attrs["dt_fs"] = float(dt_fs)
             group.attrs["temperature_kelvin"] = float(temperature_kelvin)
             n_written += 1
@@ -101,7 +102,7 @@ def read_reference_trajectory(
                 f"{system_name!r} not in reference {path!r}; e.g. {sorted(file)[:5]}"
             )
         group = file[system_name]
-        trajectory = Trajectory.read_from_h5_group(group, frames=frames)
+        trajectory = Trajectory.from_h5_group(group, frames=frames)
         dt_fs = float(group.attrs["dt_fs"])
         temperature_kelvin = float(group.attrs["temperature_kelvin"])
     return trajectory, dt_fs, temperature_kelvin
@@ -265,7 +266,7 @@ class NvtParams:
 # closed (recompute) rather than silently corrupting trajectories.
 # Schema 3: the cost units of the sessions so far (runtime + steady-state run time +
 # memory peaks), whose run labels a resume must match (never mixing GPUs).
-CHECKPOINT_SCHEMA = 3
+CHECKPOINT_SCHEMA_VERSION = 3
 NpzValue = np.ndarray | np.generic | str | int | float | bool
 
 
@@ -356,7 +357,7 @@ def _load_checkpoint(
     except KeyError, TypeError, ValueError:
         print(f"  ignoring checkpoint {ckpt_path}: missing/corrupt schema metadata")
         return None
-    if schema != CHECKPOINT_SCHEMA or ase_version != ase.__version__:
+    if schema != CHECKPOINT_SCHEMA_VERSION or ase_version != ase.__version__:
         print(f"  ignoring checkpoint {ckpt_path}: schema/version mismatch")
         return None
 
@@ -427,7 +428,7 @@ def run_nvt_md_resumable(
     deterministic trajectory. Only on completion is ``.part`` atomically promoted to
     ``out_path`` and the checkpoint removed. Returns the full trajectory.
 
-    Each session's cost unit (``runtime`` from calculators.load_calculator_with_runtime,
+    Each session's cost unit (``runtime`` from calculators.load_calculator,
     steady-state run time, memory peaks) persists in the checkpoint and, on
     completion, all are merged into a ``run_info_path(out_path)`` sidecar, so the
     rollout's cost survives later reuse.
@@ -507,7 +508,7 @@ def run_nvt_md_resumable(
             pos, mom, eta, p_eta = _nvt_state_attrs(dynamics)
             _atomic_savez(
                 ckpt_path,
-                schema=CHECKPOINT_SCHEMA,
+                schema=CHECKPOINT_SCHEMA_VERSION,
                 ase_version=ase.__version__,
                 nsteps=dynamics.nsteps,
                 n_steps=n_steps,
@@ -545,11 +546,7 @@ def run_nvt_md_resumable(
         "nvt_params": dataclasses.asdict(params),
         "completed_at": datetime.now(UTC).isoformat(),
     }
-    with (
-        atomic_output_path(run_info_path(out_path)) as tmp_path,
-        open(tmp_path, mode="w", encoding="utf-8") as file,
-    ):
-        json.dump(run_info, file, indent=2)
+    atomic_write_json(run_info_path(out_path), run_info, indent=2)
     os.replace(part_path, out_path)  # atomic promote only once complete
     with contextlib.suppress(FileNotFoundError):
         os.remove(ckpt_path)
@@ -611,7 +608,7 @@ def validate_pred_trajectory(
 def run_md_benchmark(
     *,
     calculator: Calculator,
-    model_key: str,
+    model: CalcModel,
     out_dir: str,
     ref_file: str | None = None,
     private_ref_file: str | None = None,
@@ -636,7 +633,8 @@ def run_md_benchmark(
 
     Args:
         calculator: ASE calculator for the model under test.
-        model_key: Model enum name/key, used in output filenames.
+        model: Calculator model. Output filenames hold its enum name (which
+            scripts/evals/md.py globs), so cached rollouts stay reusable.
         out_dir: Directory for rollout trajectories and the metrics CSV.
         ref_file: Reference HDF5 (one group per system, each carrying dt_fs and
             temperature_kelvin attrs). Defaults to the auto-downloaded DynaMat v1.0 set.
@@ -650,7 +648,7 @@ def run_md_benchmark(
         dry_run: Smoke test: one system, a handful of MD steps, and a capped reference
             slice, to verify the model + pipeline run error-free in seconds without
             writing outputs. Returned metrics are not meaningful.
-        runtime: calculators.load_calculator_with_runtime() provenance, recorded in
+        runtime: calculators.load_calculator() provenance, recorded in
             each new rollout's run info.
 
     Returns:
@@ -677,7 +675,7 @@ def run_md_benchmark(
             name
             for name in system_names
             if model_supports_elements(
-                model_key,
+                model,
                 read_reference_trajectory(ref_file, name, max_frames=1)[0]
                 .frame_as_atoms(0)
                 .get_chemical_symbols(),
@@ -685,7 +683,7 @@ def run_md_benchmark(
         )
         if (dry_run_name := next(supported_names, None)) is None:
             raise ValueError(
-                f"No system in {system_names} has elements {model_key} supports"
+                f"No system in {system_names} has elements {model} supports"
             )
         system_names = [dry_run_name]
         # enough recorded frames that time-matching keeps >=4 even for the coarsest
@@ -696,8 +694,8 @@ def run_md_benchmark(
 
     pred_time_step_fs = time_step_fs * record_interval
     rows: list[dict[str, float | int | str]] = []
-    for system_name in tqdm(system_names, desc=f"MD systems ({model_key})"):
-        progress_label = f"{model_key} {system_name}"
+    for system_name in tqdm(system_names, desc=f"MD systems ({model})"):
+        progress_label = f"{model} {system_name}"
         # dry run reads only the first 64 reference frames; the HDF5 reader only
         # decompresses the frames it returns
         ref_trajectory, ref_time_step_fs, temperature_kelvin = (
@@ -714,7 +712,7 @@ def run_md_benchmark(
         )
         initial_atoms = ref_trajectory.frame_as_atoms(0)
 
-        pred_traj_path = f"{out_dir}/{system_name}-nvt-{model_key}.extxyz"
+        pred_traj_path = f"{out_dir}/{system_name}-nvt-{model}.extxyz"
         target_frames = n_steps // record_interval + 1
         if dry_run:  # in-memory run, no checkpoint/output files
             pred_frames = run_nvt_md(
@@ -757,7 +755,8 @@ def run_md_benchmark(
                     progress_label=progress_label,
                     runtime=runtime,
                 )
-                runtime = {**runtime, **LOAD_CHARGED}  # its first rollout carries it
+                # its first rollout carries the model load; copy, never mutate
+                runtime = {**runtime, **LOAD_ALREADY_CHARGED}
 
         system_metrics = md_metrics.evaluate_md_system(
             ref_trajectory,
@@ -796,12 +795,12 @@ def run_md_benchmark(
 
     df_md = pd.DataFrame(rows).set_index("system")
     if dry_run:
-        print(f"Dry run OK for {model_key}: pipeline ran on {system_names}")
+        print(f"Dry run OK for {model}: pipeline ran on {system_names}")
         return df_md
 
     # suffix avoids collisions when parallel single-system jobs share out_dir
     suffix = f"-{'-'.join(system_names)}" if systems is not None else ""
-    csv_path = f"{out_dir}/{today}-{model_key}-md-metrics{suffix}.csv.gz"
+    csv_path = f"{out_dir}/{today}-{model}-md-metrics{suffix}.csv.gz"
     df_md.to_csv(csv_path)
-    print(f"Per-system MD metrics for {model_key} saved to {csv_path!r}")
+    print(f"Per-system MD metrics for {model} saved to {csv_path!r}")
     return df_md

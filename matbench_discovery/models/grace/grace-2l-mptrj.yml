@@ -51,9 +51,9 @@ hyperparams:
   evaluation:
     max_force: 0.03
     max_steps: 300
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
   architecture:
@@ -133,7 +133,7 @@ metrics:
       md5: e32e1b8aa461c82cbdf38b6a70834769
     rmsd_auc: 0.66 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 1.8839 # unitless
+      n_sym_ops_mae: 1.8839 # dimensionless
       symmetry_decrease: 0.0349 # fraction
       symmetry_match: 0.7316 # fraction
       symmetry_increase: 0.2292 # fraction
@@ -145,7 +145,7 @@ metrics:
         size: 6745239
         md5: aa023824fe929485ebaaa82f102a9d29
     symprec=1e-2:
-      n_sym_ops_mae: 1.8496 # unitless
+      n_sym_ops_mae: 1.8496 # dimensionless
       symmetry_decrease: 0.0596 # fraction
       symmetry_match: 0.8107 # fraction
       symmetry_increase: 0.1228 # fraction

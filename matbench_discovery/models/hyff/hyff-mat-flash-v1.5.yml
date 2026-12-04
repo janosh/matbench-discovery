@@ -66,18 +66,18 @@ hyperparams:
   evaluation:
     max_force: 0.02
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
     dtype: float32
     tf32: false
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       temperatures:
       - 300
-      ase_optimizer: FIRE
-      ase_filter: FrechetCellFilter
-      force_max: 0.0001
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
+      max_force: 0.0001
       max_steps: 300
       enforce_relax_symm: true
       relax_symprec: 0.01
@@ -156,7 +156,7 @@ metrics:
       url: https://figshare.com/files/72134218
     rmsd_auc: 0.731 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7502 # unitless
+      n_sym_ops_mae: 1.7502 # dimensionless
       symmetry_decrease: 0.0505 # fraction
       symmetry_match: 0.8148 # fraction
       symmetry_increase: 0.1272 # fraction
@@ -168,7 +168,7 @@ metrics:
         size: 6828951
         md5: 0b18b0c083966f82bea61672e21b5078
     symprec=1e-5:
-      n_sym_ops_mae: 2.0816 # unitless
+      n_sym_ops_mae: 2.0816 # dimensionless
       symmetry_decrease: 0.0579 # fraction
       symmetry_match: 0.6969 # fraction
       symmetry_increase: 0.2393 # fraction

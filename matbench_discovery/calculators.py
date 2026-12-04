@@ -5,7 +5,9 @@ env via CalcSpec.uv_run_cmd (uv run --with, or --project for override-heavy stac
 like EquFlash).
 Factories import packages lazily so listing models needs only core deps.
 
-Registry keys are Model enum names so metrics write to the right YAML.
+CALCULATORS is keyed by Model enum names. Model is a StrEnum valued by those names,
+so ``CALCULATORS[model]`` looks a model up by its enum member. The one non-Model key is
+the 'emt' debug calculator (see CalcModel).
 """
 
 import argparse
@@ -27,16 +29,22 @@ import zipfile
 from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
-from typing import Any
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
 from ase import Atoms
 from ase.calculators.calculator import Calculator, all_changes
 from filelock import FileLock
 
-from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, file_digest
+from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, atomic_output_path, file_digest
 
-CHECKPOINT_DIR = f"{DEFAULT_CACHE_DIR}/md-checkpoints"
+if TYPE_CHECKING:
+    from matbench_discovery.enums import Model
+
+# a registered model, or the YAML-less CPU EMT calculator runners use for smoke tests
+type CalcModel = Model | Literal["emt"]
+
+CHECKPOINT_DIR = f"{DEFAULT_CACHE_DIR}/model-checkpoints"
 # runner --dtype default; factories without a dtype parameter only accept this value
 DEFAULT_DTYPE = "float64"
 # generous: AOTInductor exports (TACE) compile every kernel ahead of time
@@ -79,23 +87,23 @@ def _cached_file_sha256(path: str) -> tuple[str, tuple[int, int, int]] | None:
         return None
 
 
-def download_checkpoint(model_key: str, ext: str | None = None) -> str:
+def download_checkpoint(model: Model, ext: str | None = None) -> str:
     """Download a model's weights from its YAML checkpoint_url to a local cache
     and return the path. Normalizes HuggingFace /blob/ to /resolve/ and
     sciebo share links to direct downloads; figshare URLs are handled by
     download_file. Cached after the first call.
 
     Args:
-        model_key: Model enum name whose YAML carries checkpoint_url.
+        model: Model whose YAML carries checkpoint_url. Its enum name prefixes the
+            cached file name.
         ext: Force this file extension (e.g. '.pth' for deepmd, whose loader picks
             its backend by suffix). Defaults to the extension parsed from the URL.
     """
-    from matbench_discovery.enums import Model
     from matbench_discovery.remote.download import download_file
 
-    url = Model.from_ref(model_key).metadata["checkpoint_url"]
+    url = model.metadata["checkpoint_url"]
     if not url:
-        raise ValueError(f"{model_key} has no checkpoint_url in its YAML")
+        raise ValueError(f"{model} has no checkpoint_url in its YAML")
     parsed = urlsplit(url)
     hostname = parsed.hostname or ""
     if hostname == "huggingface.co":
@@ -108,7 +116,7 @@ def download_checkpoint(model_key: str, ext: str | None = None) -> str:
 
     ext = ext or os.path.splitext(url.split("?")[0])[1] or ".ckpt"
     url_hash = hashlib.sha256(url.encode()).hexdigest()[:12]
-    dest = f"{CHECKPOINT_DIR}/{model_key}-{url_hash}{ext}"
+    dest = f"{CHECKPOINT_DIR}/{model.name}-{url_hash}{ext}"
     os.makedirs(CHECKPOINT_DIR, exist_ok=True)
     # serialize concurrent same-model downloads: parallel array tasks otherwise race on
     # download_file's temp-file rename, leaving losers with a vanished .part file
@@ -119,7 +127,7 @@ def download_checkpoint(model_key: str, ext: str | None = None) -> str:
             download_file(dest, url)
     if not _is_non_empty_file(dest):
         raise RuntimeError(
-            f"Empty checkpoint for {model_key} downloaded from {url} to {dest}"
+            f"Empty checkpoint for {model} downloaded from {url} to {dest}"
         )
     return dest
 
@@ -142,12 +150,10 @@ def _stage_checkpoint(source: str, dest: str) -> None:
             and cached_dest[0] == source_hash
         ):
             return
-        tmp_dest = f"{dest}.tmp"
-        shutil.copy(source, tmp_dest)
-        if _file_state(source) != source_state:
-            os.remove(tmp_dest)
-            raise RuntimeError(f"Source changed while staging {dest}")
-        os.replace(tmp_dest, dest)
+        with atomic_output_path(dest) as tmp_dest:
+            shutil.copy(source, tmp_dest)
+            if _file_state(source) != source_state:
+                raise RuntimeError(f"Source changed while staging {dest}")
 
 
 def _native_target(device: str) -> str:
@@ -346,24 +352,22 @@ class CalcSpec:
 
 
 def _runtime_calc_spec(
-    model_key: str,
     make_calc: Callable[..., Calculator],
     *,
     requires_checkpoint: bool = False,
     auto_checkpoint: bool = False,
     checkpoint_ext: str | None = None,
-) -> Callable[[], CalcSpec]:
+) -> Callable[[Model], CalcSpec]:
     """Lazy CalcSpec factory that reads environment from the model YAML.
 
-    model_key must be a Model enum name with an environment block.
-    Debug-only keys like emt (no YAML) must register an eager CalcSpec.
+    _CalcRegistry calls it with the Model it is registered under, whose YAML needs an
+    environment block. Debug-only keys like emt (no YAML) register an eager CalcSpec.
     """
 
-    def build() -> CalcSpec:
+    def build(model: Model) -> CalcSpec:
         """Build the CalcSpec from the model YAML's environment block."""
-        from matbench_discovery.enums import MODELS_DIR, Model
+        from matbench_discovery.enums import MODELS_DIR
 
-        model = Model[model_key]
         environment = model.metadata["environment"]
         uv_config = f"{MODELS_DIR}/{model.family}/uv.toml"
         return CalcSpec(
@@ -381,18 +385,18 @@ def _runtime_calc_spec(
     return build
 
 
-def _worker_spec(model_key: str, script: str) -> Callable[[], CalcSpec]:
+def _worker_spec(script: str) -> Callable[[Model], CalcSpec]:
     """Lazy spec for a model whose stack can't install on the runners' Python (e.g.
     TensorFlow has no cp314 wheels): its YAML python_version and dependencies build a
     separate interpreter running script (relative to MODELS_DIR), which
     WorkerCalculator talks to.
     """
 
-    def build() -> CalcSpec:
+    def build(model: Model) -> CalcSpec:
         """Build the worker command from the model YAML's environment block."""
-        from matbench_discovery.enums import MODELS_DIR, Model
+        from matbench_discovery.enums import MODELS_DIR
 
-        environment = Model[model_key].metadata["environment"]
+        environment = model.metadata["environment"]
         deps = tuple(environment["dependencies"])
         command = [
             *("uv", "run", "--no-project", "--python", environment["python_version"]),
@@ -403,9 +407,7 @@ def _worker_spec(model_key: str, script: str) -> Callable[[], CalcSpec]:
         def make_calc(device: str) -> Calculator:
             """Start the model worker (CPU only)."""
             if device != "cpu":
-                raise ValueError(
-                    f"{model_key} runs in a CPU-only worker, got {device=}"
-                )
+                raise ValueError(f"{model} runs in a CPU-only worker, got {device=}")
             return WorkerCalculator(command)
 
         return CalcSpec(make_calc, deps=deps, worker=True)
@@ -414,15 +416,13 @@ def _worker_spec(model_key: str, script: str) -> Callable[[], CalcSpec]:
 
 
 def _checkpoint_spec(
-    model_key: str,
     make_calc: Callable[..., Calculator],
     *,
     ext: str | None = None,
     requires_checkpoint: bool = False,
-) -> Callable[[], CalcSpec]:
+) -> Callable[[Model], CalcSpec]:
     """Lazy YAML-backed spec with auto-download or required-checkpoint flags."""
     return _runtime_calc_spec(
-        model_key,
         make_calc,
         requires_checkpoint=requires_checkpoint,
         auto_checkpoint=not requires_checkpoint,
@@ -431,44 +431,47 @@ def _checkpoint_spec(
 
 
 def _named_spec(
-    factory: Callable[[str], Callable[..., Calculator]],
-    model_key: str,
-    *,
-    checkpoint: bool = False,
-    ext: str | None = None,
-    requires_checkpoint: bool = False,
-) -> Callable[[], CalcSpec]:
-    """Register factory(model_key) under the same YAML-backed key."""
-    if checkpoint:
-        return _checkpoint_spec(
-            model_key,
-            factory(model_key),
-            ext=ext,
-            requires_checkpoint=requires_checkpoint,
-        )
-    return _runtime_calc_spec(model_key, factory(model_key))
+    factory: Callable[[Model], Callable[..., Calculator]],
+    spec: Callable[..., Callable[[Model], CalcSpec]] = _runtime_calc_spec,
+    **spec_kwargs: str | bool | None,
+) -> Callable[[Model], CalcSpec]:
+    """Lazy spec (built by spec, e.g. _checkpoint_spec) whose calculator factory
+    needs the Model itself.
+    """
+
+    def build(model: Model) -> CalcSpec:
+        """Build factory(model) into the CalcSpec for model."""
+        return spec(factory(model), **spec_kwargs)(model)
+
+    return build
 
 
 class _CalcRegistry(MutableMapping[str, CalcSpec]):
     """Resolve lazy CalcSpec builders on first [] / .get / iteration."""
 
-    def __init__(self, mapping: dict[str, CalcSpec | Callable[[], CalcSpec]]) -> None:
-        """Store resolved specs or lazy builders keyed by calculator key."""
+    def __init__(
+        self, mapping: dict[str, CalcSpec | Callable[[Model], CalcSpec]]
+    ) -> None:
+        """Store resolved specs or lazy builders keyed by Model enum name."""
         self._data = dict(mapping)
 
     def __getitem__(self, key: str) -> CalcSpec:
         """Return the CalcSpec for key, building and caching a lazy entry once."""
+        from matbench_discovery.enums import Model
+
         value = self._data[key]
         if not isinstance(value, CalcSpec):
-            self._data[key] = value = value()
+            self._data[key] = value = value(Model[key])
         return value
 
-    def __setitem__(self, key: str, value: CalcSpec | Callable[[], CalcSpec]) -> None:
+    def __setitem__(
+        self, key: str, value: CalcSpec | Callable[[Model], CalcSpec]
+    ) -> None:
         """Register a resolved spec or lazy builder under key."""
         self._data[key] = value
 
     def __delitem__(self, key: str) -> None:
-        """Remove a registered calculator key."""
+        """Remove a registered calculator."""
         del self._data[key]
 
     def __contains__(self, key: object) -> bool:
@@ -480,33 +483,33 @@ class _CalcRegistry(MutableMapping[str, CalcSpec]):
         return iter(self._data)
 
     def __len__(self) -> int:
-        """Return the number of registered calculator keys."""
+        """Return the number of registered calculators."""
         return len(self._data)
 
 
-def resolve_checkpoint(model_key: str, checkpoint: str | None = None) -> str | None:
+def resolve_checkpoint(model: CalcModel, checkpoint: str | None = None) -> str | None:
     """Resolve and validate an explicit or registry-managed checkpoint file."""
-    spec = CALCULATORS[resolve_calculator_key(model_key)]
+    spec = CALCULATORS[model]
     if checkpoint is not None:
         checkpoint = os.path.abspath(checkpoint)
         if not _is_non_empty_file(checkpoint):
             raise FileNotFoundError(f"Checkpoint file not found or empty: {checkpoint}")
         return checkpoint
     if spec.requires_checkpoint:
-        raise ValueError(f"{model_key} requires an explicit checkpoint")
-    if spec.auto_checkpoint:
-        return download_checkpoint(model_key, ext=spec.checkpoint_ext)
-    return None
+        raise ValueError(f"{model} requires an explicit checkpoint")
+    if model == "emt" or not spec.auto_checkpoint:
+        return None
+    return download_checkpoint(model, ext=spec.checkpoint_ext)
 
 
-def resolve_device(model_key: str, device: str | None = None) -> str:
+def resolve_device(model: CalcModel, device: str | None = None) -> str:
     """Resolve an explicit device, else 'cuda' if a GPU is visible to torch. Non-torch
     backends (TensorFlow GRACE, JAX nequix) have no torch installed and ignore the
     device, so they get 'cpu' rather than failing on the import.
     """
     if device is not None:
         return device
-    if model_key == "emt":
+    if model == "emt":
         return "cpu"
     try:
         import torch
@@ -623,7 +626,9 @@ def _mattersim(checkpoint: str) -> Callable[[str], Calculator]:
     return make_calc
 
 
-def _sevennet(model: str, modal: str | None = None) -> Callable[..., Calculator]:
+def _sevennet(
+    package_model: str, modal: str | None = None
+) -> Callable[..., Calculator]:
     """SevenNet by package model name (or an explicit checkpoint override)."""
 
     def make_calc(device: str, checkpoint: str | None = None) -> Calculator:
@@ -632,9 +637,9 @@ def _sevennet(model: str, modal: str | None = None) -> Callable[..., Calculator]
 
         kwargs = {"modal": modal} if modal else {}
         os.makedirs(CHECKPOINT_DIR, exist_ok=True)
-        with FileLock(f"{CHECKPOINT_DIR}/sevennet-{model}.lock"):
+        with FileLock(f"{CHECKPOINT_DIR}/sevennet-{package_model}.lock"):
             return SevenNetCalculator(
-                model=checkpoint or model, device=device, **kwargs
+                model=checkpoint or package_model, device=device, **kwargs
             )
 
     return make_calc
@@ -861,7 +866,7 @@ _DPA4_GRAPH = _deepmd_graph("--pt", nlist_backend="native")
 _DPA4C_GRAPH = _deepmd_graph("--pt-expt", neighbor_graph_method="cell")
 
 
-def _tace(model_key: str, *, accelerate: bool = True) -> Callable[..., Calculator]:
+def _tace(model: Model, *, accelerate: bool = True) -> Callable[..., Calculator]:
     """TACE from a checkpoint, AOTI-exported per GPU arch unless accelerate=False."""
 
     def make_calc(device: str, checkpoint: str) -> Calculator:
@@ -878,7 +883,7 @@ def _tace(model_key: str, *, accelerate: bool = True) -> Callable[..., Calculato
         compiled = checkpoint
         if not checkpoint.endswith(".pt2"):
             target = _native_target(device)
-            compiled = f"{CHECKPOINT_DIR}/{model_key}-{target}-oeq-aoti.pt2"
+            compiled = f"{CHECKPOINT_DIR}/{model.name}-{target}-oeq-aoti.pt2"
             _run_to_atomic_output(
                 [
                     sys.executable,
@@ -927,9 +932,7 @@ def _prophet(device: str, checkpoint: str) -> Calculator:
     return _with_acceleration(calc, *(("prophet_kernels",) if use_kernel else ()))
 
 
-def _nequip(
-    model_key: str, *, compile_aoti: bool = True
-) -> Callable[[str], Calculator]:
+def _nequip(model: Model, *, compile_aoti: bool = True) -> Callable[[str], Calculator]:
     """NequIP/Allegro calculator from the model's nequip.net registry entry.
 
     compile_aoti=False evaluates the saved model eagerly (no nequip-compile), for
@@ -941,9 +944,7 @@ def _nequip(
         """Load the registry model eagerly or from its cached AOTI compilation."""
         from nequip.integrations.ase import NequIPCalculator
 
-        from matbench_discovery.enums import Model
-
-        url = Model.from_ref(model_key).metadata["checkpoint_url"]
+        url = model.metadata["checkpoint_url"]
         registry = f"nequip.net:{url.split('nequip.net/models/')[-1]}"
         if not compile_aoti:
             # private nequip API, but the only eager loader for saved/registry models
@@ -956,7 +957,7 @@ def _nequip(
         # Python 3.14 annotations (torch<2.10 AOTI lacked the aten._linalg_det c-shim,
         # miscompiling atomic_energy on the OAM models). Cache + lock: builds once per
         # GPU arch, since the exported kernels are compute-capability specific.
-        compiled = f"{CHECKPOINT_DIR}/{model_key}-{_native_target(device)}.nequip.pt2"
+        compiled = f"{CHECKPOINT_DIR}/{model.name}-{_native_target(device)}.nequip.pt2"
         _run_to_atomic_output(
             [
                 "nequip-compile",
@@ -998,7 +999,7 @@ def _eqnorm(model_variant: str) -> Callable[..., Calculator]:
     return make_calc
 
 
-def _nequix(model_key: str) -> Callable[..., Calculator]:
+def _nequix(model: Model) -> Callable[..., Calculator]:
     """Nequix (JAX backend) loaded from our staged checkpoint."""
 
     def make_calc(
@@ -1011,14 +1012,14 @@ def _nequix(model_key: str) -> Callable[..., Calculator]:
         # NequixCalculator auto-downloads by name via figshare (WAF can serve 0 bytes);
         # stage our checkpoint and pass model_path so it loads ours directly.
         # use_kernel=False avoids the openequivariance extension (installed separately)
-        dest = os.path.expanduser(f"~/.cache/nequix/{model_key}.nqx")
+        dest = os.path.expanduser(f"~/.cache/nequix/{model.name}.nqx")
         _stage_checkpoint(checkpoint, dest)
         return NequixCalculator(model_path=dest, backend="jax", use_kernel=False)
 
     return make_calc
 
 
-def _matris(model: str, cache_name: str) -> Callable[..., Calculator]:
+def _matris(package_model: str, cache_name: str) -> Callable[..., Calculator]:
     """MatRIS by registered name, loading our checkpoint staged in its cache."""
 
     def make_calc(device: str, checkpoint: str) -> Calculator:
@@ -1031,12 +1032,12 @@ def _matris(model: str, cache_name: str) -> Callable[..., Calculator]:
         _stage_checkpoint(
             checkpoint, os.path.expanduser(f"~/.cache/matris/{cache_name}")
         )
-        return MatRISCalculator(model=model, device=device)
+        return MatRISCalculator(model=package_model, device=device)
 
     return make_calc
 
 
-def _alphanet(model_key: str, config_url: str) -> Callable[..., Calculator]:
+def _alphanet(model: Model, *, config_url: str) -> Callable[..., Calculator]:
     """AlphaNet from a checkpoint plus its commit-pinned architecture config."""
 
     def make_calc(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
@@ -1049,7 +1050,7 @@ def _alphanet(model_key: str, config_url: str) -> Callable[..., Calculator]:
         # AlphaNet needs an architecture config json (not bundled in the weights) that
         # matches the checkpoint; use the model-specific commit-pinned upstream config
         config_hash = hashlib.sha256(config_url.encode()).hexdigest()[:12]
-        config_path = f"{CHECKPOINT_DIR}/{model_key}-config-{config_hash}.json"
+        config_path = f"{CHECKPOINT_DIR}/{model.name}-config-{config_hash}.json"
         os.makedirs(CHECKPOINT_DIR, exist_ok=True)
         with FileLock(f"{config_path}.lock"):
             if not _is_non_empty_file(config_path):
@@ -1252,11 +1253,11 @@ def _ilmlip(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
     ILMLIP_MIN_VOLUME per atom raises, so a relaxation running away into a collapse
     fails instead of growing its neighbor lists without bound.
     """
-    from ilmlip import load_calculator
+    from ilmlip import load_calculator as load_ilmlip_calculator
 
     engine, kernels = ("cpp", "cpu") if device == "cpu" else ("jax", "fused")
     jax_kwargs = {"kernels": kernels} if engine == "jax" else {}
-    calc = load_calculator(
+    calc = load_ilmlip_calculator(
         checkpoint, device=device, engine=engine, dtype=dtype, **jax_kwargs
     )
 
@@ -1517,177 +1518,154 @@ _ALPHANET_PRETRAINED = (
 
 
 def _deepmd_spec(
-    model_key: str,
-    make_calc: Callable[..., Calculator] = _deepmd,
-    *,
-    ext: str = ".pth",
-) -> Callable[[], CalcSpec]:
+    make_calc: Callable[..., Calculator] = _deepmd, *, ext: str = ".pth"
+) -> Callable[[Model], CalcSpec]:
     """YAML-backed DeePMD spec with managed checkpoint download.
 
     DP selects its backend by file suffix, so force ext (figshare URLs are
     extensionless and would otherwise save as '.ckpt').
     """
-    return _checkpoint_spec(model_key, make_calc, ext=ext)
+    return _checkpoint_spec(make_calc, ext=ext)
 
 
 CALCULATORS: _CalcRegistry = _CalcRegistry(
     {
-        "mace_soyo_mptrj": _checkpoint_spec(
-            "mace_soyo_mptrj", _mace_soyo("mptraj"), ext=".pth"
-        ),
-        "mace_soyo_oam": _checkpoint_spec(
-            "mace_soyo_oam", _mace_soyo("salexmp"), ext=".pth"
-        ),
-        "mace_mp_0": _runtime_calc_spec("mace_mp_0", _mace("medium")),
-        "mace_mpa_0": _runtime_calc_spec("mace_mpa_0", _mace("medium-mpa-0")),
-        "mobius_oam": _checkpoint_spec("mobius_oam", _rune_mobius(), ext=".pt"),
-        "orb_v2": _runtime_calc_spec("orb_v2", _orb("orb-v2")),
-        "orb_v3": _runtime_calc_spec("orb_v3", _orb("orb-v3-conservative-inf-mpa")),
-        "orb_v2_mptrj": _runtime_calc_spec("orb_v2_mptrj", _orb("orb-mptraj-only-v2")),
-        "mattersim_v1_5m": _runtime_calc_spec(
-            "mattersim_v1_5m", _mattersim("mattersim-v1.0.0-5m.pth")
-        ),
-        "sevennet_0": _runtime_calc_spec("sevennet_0", _sevennet("7net-0")),
-        "sevennet_l3i5": _runtime_calc_spec("sevennet_l3i5", _sevennet("7net-l3i5")),
-        "sevennet_mf_ompa": _checkpoint_spec(
-            "sevennet_mf_ompa",
-            _sevennet_from_url(modal="mpa"),
-        ),
+        "mace_soyo_mptrj": _checkpoint_spec(_mace_soyo("mptraj"), ext=".pth"),
+        "mace_soyo_oam": _checkpoint_spec(_mace_soyo("salexmp"), ext=".pth"),
+        "mace_mp_0": _runtime_calc_spec(_mace("medium")),
+        "mace_mpa_0": _runtime_calc_spec(_mace("medium-mpa-0")),
+        "mobius_oam": _checkpoint_spec(_rune_mobius(), ext=".pt"),
+        "orb_v2": _runtime_calc_spec(_orb("orb-v2")),
+        "orb_v3": _runtime_calc_spec(_orb("orb-v3-conservative-inf-mpa")),
+        "orb_v2_mptrj": _runtime_calc_spec(_orb("orb-mptraj-only-v2")),
+        "mattersim_v1_5m": _runtime_calc_spec(_mattersim("mattersim-v1.0.0-5m.pth")),
+        "sevennet_0": _runtime_calc_spec(_sevennet("7net-0")),
+        "sevennet_l3i5": _runtime_calc_spec(_sevennet("7net-l3i5")),
+        "sevennet_mf_ompa": _checkpoint_spec(_sevennet_from_url(modal="mpa")),
         "sevennet_omni_i12": _runtime_calc_spec(
-            "sevennet_omni_i12", _sevennet("7net-omni-i12", modal="mpa")
+            _sevennet("7net-omni-i12", modal="mpa")
         ),
-        "grace_2l_oam": _runtime_calc_spec("grace_2l_oam", _grace("GRACE-2L-OAM")),
-        "grace_1l_oam": _runtime_calc_spec("grace_1l_oam", _grace("GRACE-1L-OAM")),
-        "grace_2l_oam_l": _runtime_calc_spec(
-            "grace_2l_oam_l", _grace("GRACE-2L-OMAT-large-ft-AM")
-        ),
-        "grace_3l_oam_l": _runtime_calc_spec(
-            "grace_3l_oam_l", _grace("GRACE-3L-OMAT-large-ft-AM")
-        ),
-        "grace_2l_mptrj": _runtime_calc_spec(
-            "grace_2l_mptrj", _grace("GRACE-2L-MP-r6")
-        ),
-        "chgnet_0_3_0": _runtime_calc_spec("chgnet_0_3_0", _chgnet),
-        "hienet": _checkpoint_spec("hienet", _hienet),
-        "prophet_oame_mbd": _checkpoint_spec("prophet_oame_mbd", _prophet, ext=".pt"),
-        "nequip_mp_l_0_1": _named_spec(_nequip, "nequip_mp_l_0_1"),
-        "nequip_oam_l_0_1": _named_spec(_nequip, "nequip_oam_l_0_1"),
+        "grace_2l_oam": _runtime_calc_spec(_grace("GRACE-2L-OAM")),
+        "grace_1l_oam": _runtime_calc_spec(_grace("GRACE-1L-OAM")),
+        "grace_2l_oam_l": _runtime_calc_spec(_grace("GRACE-2L-OMAT-large-ft-AM")),
+        "grace_3l_oam_l": _runtime_calc_spec(_grace("GRACE-3L-OMAT-large-ft-AM")),
+        "grace_2l_mptrj": _runtime_calc_spec(_grace("GRACE-2L-MP-r6")),
+        "chgnet_0_3_0": _runtime_calc_spec(_chgnet),
+        "hienet": _checkpoint_spec(_hienet),
+        "prophet_oame_mbd": _checkpoint_spec(_prophet, ext=".pt"),
+        "nequip_mp_l_0_1": _named_spec(_nequip),
+        "nequip_oam_l_0_1": _named_spec(_nequip),
         # eager: its AOTI package SIGFPEs in the aten._linalg_det proxy fallback
-        "nequip_oam_xl_0_1": _runtime_calc_spec(
-            "nequip_oam_xl_0_1", _nequip("nequip_oam_xl_0_1", compile_aoti=False)
+        "nequip_oam_xl_0_1": _named_spec(
+            functools.partial(_nequip, compile_aoti=False)
         ),
-        "allegro_mp_l_0_1": _named_spec(_nequip, "allegro_mp_l_0_1"),
-        "allegro_oam_l_0_1": _named_spec(_nequip, "allegro_oam_l_0_1"),
+        "allegro_mp_l_0_1": _named_spec(_nequip),
+        "allegro_oam_l_0_1": _named_spec(_nequip),
         "matris_10m_oam": _checkpoint_spec(
-            "matris_10m_oam", _matris("matris_10m_oam", "MatRIS_10M_OAM.pth.tar")
+            _matris("matris_10m_oam", "MatRIS_10M_OAM.pth.tar")
         ),
         "matris_10m_mp": _checkpoint_spec(
-            "matris_10m_mp", _matris("matris_10m_mp", "MatRIS_10M_MP.pth.tar")
+            _matris("matris_10m_mp", "MatRIS_10M_MP.pth.tar")
         ),
-        "eqnorm_mptrj": _checkpoint_spec(
-            "eqnorm_mptrj", _eqnorm("eqnorm-mptrj"), ext=".pt"
+        "eqnorm_mptrj": _checkpoint_spec(_eqnorm("eqnorm-mptrj"), ext=".pt"),
+        "nequix_mp_1": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
+        "nequix_mp_1_pft": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
+        "pet_oam_xl_1_0_0": _checkpoint_spec(_pet),
+        "alphanet_v1_mptrj": _named_spec(
+            functools.partial(
+                _alphanet, config_url=f"{_ALPHANET_PRETRAINED}/MPtrj/mp.json"
+            ),
+            _checkpoint_spec,
         ),
-        "nequix_mp_1": _named_spec(_nequix, "nequix_mp_1", checkpoint=True, ext=".nqx"),
-        "nequix_mp_1_pft": _named_spec(
-            _nequix, "nequix_mp_1_pft", checkpoint=True, ext=".nqx"
+        "alphanet_v1_oam": _named_spec(
+            functools.partial(
+                _alphanet, config_url=f"{_ALPHANET_PRETRAINED}/OMA/oma.json"
+            ),
+            _checkpoint_spec,
         ),
-        "pet_oam_xl_1_0_0": _checkpoint_spec("pet_oam_xl_1_0_0", _pet),
-        "alphanet_v1_mptrj": _checkpoint_spec(
-            "alphanet_v1_mptrj",
-            _alphanet("alphanet_v1_mptrj", f"{_ALPHANET_PRETRAINED}/MPtrj/mp.json"),
-        ),
-        "alphanet_v1_oam": _checkpoint_spec(
-            "alphanet_v1_oam",
-            _alphanet("alphanet_v1_oam", f"{_ALPHANET_PRETRAINED}/OMA/oma.json"),
-        ),
-        "m3gnet": _worker_spec("m3gnet", "m3gnet/tf_worker.py"),
-        "alignn_ff_mptrj": _checkpoint_spec("alignn_ff_mptrj", _alignn, ext=".zip"),
-        "eqv2_s_dens_mp": _checkpoint_spec("eqv2_s_dens_mp", _fairchem),
-        "eqv2_m_omat_salex_mp": _checkpoint_spec("eqv2_m_omat_salex_mp", _fairchem),
-        "esen_30m_oam": _checkpoint_spec("esen_30m_oam", _fairchem),
-        "esen_30m_mp": _checkpoint_spec("esen_30m_mp", _fairchem),
-        "equiformer_v3_mp": _checkpoint_spec(
-            "equiformer_v3_mp", _fairchem, requires_checkpoint=True
-        ),
-        "equiformer_v3_oam": _checkpoint_spec(
-            "equiformer_v3_oam", _fairchem, requires_checkpoint=True
-        ),
+        "m3gnet": _worker_spec("m3gnet/tf_worker.py"),
+        "alignn_ff_mptrj": _checkpoint_spec(_alignn, ext=".zip"),
+        "eqv2_s_dens_mp": _checkpoint_spec(_fairchem),
+        "eqv2_m_omat_salex_mp": _checkpoint_spec(_fairchem),
+        "esen_30m_oam": _checkpoint_spec(_fairchem),
+        "esen_30m_mp": _checkpoint_spec(_fairchem),
+        "equiformer_v3_mp": _checkpoint_spec(_fairchem, requires_checkpoint=True),
+        "equiformer_v3_oam": _checkpoint_spec(_fairchem, requires_checkpoint=True),
         # superseded TACE models keep the eager stack their metrics were published
         # with: their torch 2.9.1 pins predate the torch>=2.11 AOTI export needs
-        "tace_v1_oam_m": _checkpoint_spec(
-            "tace_v1_oam_m", _tace("tace_v1_oam_m", accelerate=False)
+        "tace_v1_oam_m": _named_spec(
+            functools.partial(_tace, accelerate=False), _checkpoint_spec
         ),
-        "tace_oam_rra_preview": _checkpoint_spec(
-            "tace_oam_rra_preview", _tace("tace_oam_rra_preview", accelerate=False)
+        "tace_oam_rra_preview": _named_spec(
+            functools.partial(_tace, accelerate=False), _checkpoint_spec
         ),
-        "tace_oam_l": _named_spec(_tace, "tace_oam_l", checkpoint=True),
-        "tece_oam_rra_1_0": _named_spec(_tace, "tece_oam_rra_1_0", checkpoint=True),
-        "bam_mp_core": _checkpoint_spec("bam_mp_core", _bam, ext=".pkl"),
-        "bam_mp_dens": _checkpoint_spec("bam_mp_dens", _bam, ext=".pkl"),
-        "race_v2_1_9m_oam_replay": _checkpoint_spec(
-            "race_v2_1_9m_oam_replay", _race_v2, ext=".pkl"
-        ),
-        "dpa_3_1_mptrj": _deepmd_spec("dpa_3_1_mptrj"),
-        "dpa_3_1_3m_ft": _deepmd_spec("dpa_3_1_3m_ft"),
-        "dpa3_v2_mptrj": _deepmd_spec("dpa3_v2_mptrj"),
-        "dpa3_v2_openlam": _deepmd_spec("dpa3_v2_openlam"),
-        "dpa3_v1_mptrj": _deepmd_spec("dpa3_v1_mptrj", _deepmd_archive, ext=".zip"),
-        "dpa3_v1_openlam": _deepmd_spec("dpa3_v1_openlam", _deepmd_archive, ext=".zip"),
-        "dpa_4_0_pro_mptrj": _deepmd_spec(
-            "dpa_4_0_pro_mptrj", _deepmd_freeze, ext=".pt"
-        ),
+        "tace_oam_l": _named_spec(_tace, _checkpoint_spec),
+        "tece_oam_rra_1_0": _named_spec(_tace, _checkpoint_spec),
+        "bam_mp_core": _checkpoint_spec(_bam, ext=".pkl"),
+        "bam_mp_dens": _checkpoint_spec(_bam, ext=".pkl"),
+        "race_v2_1_9m_oam_replay": _checkpoint_spec(_race_v2, ext=".pkl"),
+        "dpa_3_1_mptrj": _deepmd_spec(),
+        "dpa_3_1_3m_ft": _deepmd_spec(),
+        "dpa3_v2_mptrj": _deepmd_spec(),
+        "dpa3_v2_openlam": _deepmd_spec(),
+        "dpa3_v1_mptrj": _deepmd_spec(_deepmd_archive, ext=".zip"),
+        "dpa3_v1_openlam": _deepmd_spec(_deepmd_archive, ext=".zip"),
+        "dpa_4_0_pro_mptrj": _deepmd_spec(_deepmd_freeze, ext=".pt"),
         # eager .pt (plain _deepmd, no freeze) for every task: its registered
         # diatomics ran the eager checkpoint and deepmd 3.2's frozen .pt2 (see
         # _deepmd_freeze) shape-guards nall != nloc, failing on ghost-free isolated
         # dimers (NB its 2026-09-05 kappa harmonic run used the frozen .pt2)
-        "dpa_4_0_1_pro_mptrj": _deepmd_spec("dpa_4_0_1_pro_mptrj", ext=".pt"),
-        "dpa_4_1_air_oam": _deepmd_spec("dpa_4_1_air_oam", _DPA4_GRAPH, ext=".pt"),
-        "dpa_4_1_max_oam": _deepmd_spec("dpa_4_1_max_oam", _DPA4_GRAPH, ext=".pt"),
-        "dpa_4_1_max_oam_pft": _deepmd_spec(
-            "dpa_4_1_max_oam_pft", _DPA4_GRAPH, ext=".pt"
-        ),
-        "dpa_4_1c_air_oam": _deepmd_spec("dpa_4_1c_air_oam", _DPA4C_GRAPH, ext=".pt"),
-        "equflash_29m_oam": _checkpoint_spec("equflash_29m_oam", _equflash, ext=".pt"),
-        "equflashv2_45m_oam": _checkpoint_spec(
-            "equflashv2_45m_oam", _equflash, ext=".pt"
-        ),
-        "mena_lam_6": _checkpoint_spec("mena_lam_6", _mena_lam6, ext=".pt"),
-        "ilmlip_s_oam_mpa": _checkpoint_spec("ilmlip_s_oam_mpa", _ilmlip, ext=".pt"),
-        "ilmlip_xl_oam_mpa": _checkpoint_spec("ilmlip_xl_oam_mpa", _ilmlip, ext=".pt"),
-        "ilmlip_xxl_oam_mpa": _checkpoint_spec(
-            "ilmlip_xxl_oam_mpa", _ilmlip, ext=".pt"
-        ),
-        "hyff_mat_pro_v1_5": _checkpoint_spec(
-            "hyff_mat_pro_v1_5", _hyff("mat-pro"), ext=".safetensors"
-        ),
-        "hyff_mat_flash_v1_5": _checkpoint_spec(
-            "hyff_mat_flash_v1_5", _hyff("mat-flash"), ext=".safetensors"
-        ),
+        "dpa_4_0_1_pro_mptrj": _deepmd_spec(ext=".pt"),
+        "dpa_4_1_air_oam": _deepmd_spec(_DPA4_GRAPH, ext=".pt"),
+        "dpa_4_1_max_oam": _deepmd_spec(_DPA4_GRAPH, ext=".pt"),
+        "dpa_4_1_max_oam_pft": _deepmd_spec(_DPA4_GRAPH, ext=".pt"),
+        "dpa_4_1c_air_oam": _deepmd_spec(_DPA4C_GRAPH, ext=".pt"),
+        "equflash_29m_oam": _checkpoint_spec(_equflash, ext=".pt"),
+        "equflashv2_45m_oam": _checkpoint_spec(_equflash, ext=".pt"),
+        "mena_lam_6": _checkpoint_spec(_mena_lam6, ext=".pt"),
+        "ilmlip_s_oam_mpa": _checkpoint_spec(_ilmlip, ext=".pt"),
+        "ilmlip_xl_oam_mpa": _checkpoint_spec(_ilmlip, ext=".pt"),
+        "ilmlip_xxl_oam_mpa": _checkpoint_spec(_ilmlip, ext=".pt"),
+        "hyff_mat_pro_v1_5": _checkpoint_spec(_hyff("mat-pro"), ext=".safetensors"),
+        "hyff_mat_flash_v1_5": _checkpoint_spec(_hyff("mat-flash"), ext=".safetensors"),
         # Eager: no Model YAML / environment; do not wrap with _runtime_calc_spec.
         "emt": CalcSpec(_emt),
     }
 )
 
 
-def _model_ref_key(model_ref: str) -> str:
-    """Resolve a Model ref to its registry key, preserving debug-only keys."""
+def model_key_of(model: CalcModel) -> str:
+    """Hyphenated YAML model_key of a calculator model ('emt' for the debug model)."""
+    return model if model == "emt" else model.key
+
+
+def resolve_calculator(
+    model_ref: str, *, task: str, archived_reasons: Mapping[str, str] | None = None
+) -> CalcModel:
+    """Resolve a Model enum name, model_key or 'emt' to a registered calculator model.
+
+    Raises:
+        ValueError: If the reference names no model, a model archived for this task
+            (archived_reasons maps Model enum names to reasons), or one without a
+            registered calculator.
+    """
     from matbench_discovery.enums import Model
 
+    if model_ref == "emt":
+        return "emt"
+    unknown = ValueError(
+        f"Unknown model {model_ref!r}, pick from {sorted(CALCULATORS)} or "
+        "register it in matbench_discovery/calculators.py"
+    )
     try:
-        return Model.from_ref(model_ref).name
+        model = Model.from_ref(model_ref)
     except ValueError:
-        return model_ref
-
-
-def resolve_calculator_key(model_ref: str) -> str:
-    """Resolve a Model ref or debug key to a registered calculator key."""
-    model_key = _model_ref_key(model_ref)
-    if model_key not in CALCULATORS:
-        raise ValueError(
-            f"Unknown model {model_ref!r}, pick from {sorted(CALCULATORS)} or "
-            "register it in matbench_discovery/calculators.py"
-        )
-    return model_key
+        raise unknown from None
+    if archived_reasons and (reason := archived_reasons.get(model)):
+        raise ValueError(f"{model} is archived for {task}: {reason}")
+    if model not in CALCULATORS:
+        raise unknown
+    return model
 
 
 def resolve_cli_calculator(
@@ -1695,36 +1673,36 @@ def resolve_cli_calculator(
     model_ref: str | None,
     *,
     list_models: bool = False,
+    task: str,
     archived_reasons: Mapping[str, str] | None = None,
-    task: str = "task",
-) -> str | None:
+) -> CalcModel | None:
     """Shared-runner CLI preamble: print the registry or resolve --model.
 
-    Returns None after printing one key: deps line per registered calculator
-    for --list-models. Otherwise resolves the model reference to a calculator
-    key, exiting via parser.error when the model is missing, archived for this
-    task (per archived_reasons), or not registered.
+    Returns None after printing one name: deps line per registered calculator
+    for --list-models. Otherwise resolves the model reference via
+    resolve_calculator, exiting via parser.error when the model is missing,
+    archived for this task (per archived_reasons), or not registered.
     """
     if list_models:
-        for model_key, spec in CALCULATORS.items():
-            if archived_reasons and model_key in archived_reasons:
+        for model_name, spec in CALCULATORS.items():
+            if archived_reasons and model_name in archived_reasons:
                 continue
-            print(f"{model_key}: {', '.join(spec.runner_deps()) or '(core deps only)'}")
+            print(
+                f"{model_name}: {', '.join(spec.runner_deps()) or '(core deps only)'}"
+            )
         return None
     if not model_ref:
         parser.error("--model is required (or pass --list-models)")
-
-    model_key = _model_ref_key(model_ref)
-    if archived_reasons and (reason := archived_reasons.get(model_key)):
-        parser.error(f"{model_key} {task} is archived: {reason}")
     try:
-        return resolve_calculator_key(model_key)
+        return resolve_calculator(
+            model_ref, task=task, archived_reasons=archived_reasons
+        )
     except ValueError as exc:
         parser.error(f"{exc}, see --list-models")
 
 
-def load_calculator(
-    model_key: str,
+def make_calculator(
+    model: CalcModel,
     device: str | None = None,
     dtype: str = DEFAULT_DTYPE,
     checkpoint: str | None = None,
@@ -1733,7 +1711,7 @@ def load_calculator(
     """Instantiate the ASE calculator for a registered model.
 
     Args:
-        model_key: Key into CALCULATORS (a Model enum name).
+        model: Registered calculator model (see resolve_calculator).
         device: 'cuda' or 'cpu'. Defaults to auto-detection (cuda if torch sees a GPU,
             except the CPU-only 'emt' debug model).
         dtype: Floating-point precision ('float64' or 'float32'). Passed to
@@ -1747,24 +1725,23 @@ def load_calculator(
     Returns:
         Calculator: The model's ASE calculator.
     """
-    model_key = resolve_calculator_key(model_key)
-    device = resolve_device(model_key, device)
-    calc_spec = CALCULATORS[model_key]
-    checkpoint = resolve_checkpoint(model_key, checkpoint)
+    device = resolve_device(model, device)
+    calc_spec = CALCULATORS[model]
+    checkpoint = resolve_checkpoint(model, checkpoint)
     factory_params = inspect.signature(calc_spec.make_calc).parameters
     kwargs: dict[str, str] = {}
     if "dtype" in factory_params:
         kwargs["dtype"] = dtype
     elif dtype != DEFAULT_DTYPE:
         raise ValueError(
-            f"{model_key} calculator has no dtype option, so {dtype=} would be "
+            f"{model} calculator has no dtype option, so {dtype=} would be "
             f"ignored; only the package default ({DEFAULT_DTYPE=}) is supported"
         )
     # Pass optional runtime values only to factories that explicitly declare them.
     if checkpoint is not None:
         if "checkpoint" not in factory_params:
             raise ValueError(
-                f"{model_key} does not support an explicit checkpoint override"
+                f"{model} does not support an explicit checkpoint override"
             )
         kwargs["checkpoint"] = checkpoint
     if task is not None and "task" in factory_params:
@@ -1772,14 +1749,14 @@ def load_calculator(
     return calc_spec.make_calc(device, **kwargs)
 
 
-def load_calculator_with_runtime(
-    model_key: str,
+def load_calculator(
+    model: CalcModel,
     device: str | None = None,
     dtype: str = DEFAULT_DTYPE,
     checkpoint: str | None = None,
     task: str | None = None,
 ) -> tuple[Calculator, dict[str, Any]]:
-    """load_calculator() plus the per-process run provenance every task runner
+    """make_calculator() plus the per-process run provenance every task runner
     records with its costs: where the model actually runs (runs.detect_runtime),
     acceleration flags, the factory call's wall time (lazy JIT warm-up stays in the
     tasks' steady-state run time), package versions and host/Slurm identity.
@@ -1792,11 +1769,10 @@ def load_calculator_with_runtime(
 
     from matbench_discovery.runs import detect_runtime, package_versions
 
-    model_key = resolve_calculator_key(model_key)
-    device = resolve_device(model_key, device)
+    device = resolve_device(model, device)
     load_start = time.perf_counter()
-    calculator = load_calculator(
-        model_key, device=device, dtype=dtype, checkpoint=checkpoint, task=task
+    calculator = make_calculator(
+        model, device=device, dtype=dtype, checkpoint=checkpoint, task=task
     )
     load_time_sec = round(time.perf_counter() - load_start, 2)
     runtime: dict[str, Any] = {
@@ -1805,14 +1781,14 @@ def load_calculator_with_runtime(
     }
     if runtime["backend"] == "torch" and runtime["device"] != device.split(":", 1)[0]:
         raise ValueError(
-            f"{model_key} weights are on {runtime['device']!r} but {device=} was "
+            f"{model} weights are on {runtime['device']!r} but {device=} was "
             "requested: the calculator factory ignores the device"
         )
-    calc_spec = CALCULATORS[model_key]
+    calc_spec = CALCULATORS[model]
     if "dtype" in inspect.signature(calc_spec.make_calc).parameters:
         if runtime.get("dtype", dtype) != dtype:
             raise ValueError(
-                f"{model_key} weights are {runtime['dtype']} but {dtype=} was requested"
+                f"{model} weights are {runtime['dtype']} but {dtype=} was requested"
             )
         runtime["dtype"] = dtype
     runtime |= {
@@ -1834,7 +1810,7 @@ def load_calculator_with_runtime(
         )
     )
     print(
-        f"Loaded {model_key} on {runtime['hardware']} ({runtime['device']}, "
+        f"Loaded {model} on {runtime['hardware']} ({runtime['device']}, "
         f"{runtime.get('dtype', 'dtype n/a')}) in {load_time_sec} s"
     )
     return calculator, runtime

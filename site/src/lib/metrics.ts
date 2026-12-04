@@ -1,10 +1,9 @@
 import type { CellVal } from 'svelte-widgets/table'
-import { format_num } from 'svelte-widgets/format'
+import { format_duration, format_num } from 'svelte-widgets/format'
 import { capitalize } from 'matterviz/labels'
 import { is_finite_number } from 'matterviz/utils'
-import { is_invalid, sort_table_rows } from 'svelte-widgets/table'
+import { sort_table_rows } from 'svelte-widgets/table'
 import DATASETS from '$pkg/datasets.yml'
-import { format_date } from '#lib'
 import {
   CDS_COMPONENTS,
   CDS_CONFIG,
@@ -12,22 +11,13 @@ import {
   CPS_CONFIG,
   type CdsPillar,
 } from '#lib/combined-scores.svelte.ts'
-import { ACTIVE_MODELS, get_pred_file_urls } from '#lib/models.svelte.ts'
 import {
   ALL_METRICS,
   DISCOVERY_METRICS,
   DIATOMICS_METRICS,
-  HYPERPARAMS,
   MD_METRICS,
-  METADATA_COLS,
-  REPRO_COLS,
 } from '#lib/labels.ts'
-import type {
-  Cost,
-  ModelMetadata,
-  Reproducibility,
-  TargetType,
-} from '#lib/schema/model.d.ts'
+import type { Cost, ModelMetadata, TargetType } from '#lib/schema/model.d.ts'
 import {
   OPENNESS_PARTS,
   openness_keys,
@@ -94,12 +84,6 @@ export function get_nested_number(
   return typeof value === `number` ? value : undefined
 }
 
-// Wrap a numeric value (and optional unit) in a sortable span, or `n/a` when undefined
-const sortable_span = (value: number | undefined, unit = ``): string =>
-  value === undefined
-    ? `n/a`
-    : `<span data-sort-value="${value}">${value}${unit && ` ${unit}`}</span>`
-
 // Build dot-separated data access path from a label, preferring `property` (actual
 // data field name) over `key` when the two differ
 export const label_data_path = (label: Label | undefined): string =>
@@ -133,42 +117,6 @@ export function metric_task(label: Pick<Label, `key` | `path`>): TaskKey | undef
   return raw_task && Object.hasOwn(MODELING_TASKS, raw_task)
     ? (raw_task as TaskKey)
     : undefined
-}
-
-const informed_note = (tasks: TaskKey[]): string => {
-  const names = new Intl.ListFormat(`en`).format(
-    tasks.map((task) => MODELING_TASKS[task].label),
-  )
-  return `${names} test set${tasks.length > 1 ? `s` : ``} informed this model's development (click for the evidence)`
-}
-
-// Why a model's score in this column is not a blind test: its task's test set (results or
-// materials) informed training, tuning or checkpoint selection. CPS is flagged when any of
-// its weighted tasks is; runtimes and memory are not scores and are never flagged.
-export function test_set_informed_note(
-  model: { test_set_informed?: readonly { tasks: readonly TaskKey[] }[] },
-  label: Label,
-): string | undefined {
-  const informed = new Set(model.test_set_informed?.flatMap(({ tasks }) => tasks))
-  if (
-    informed.size === 0 ||
-    label.key.endsWith(`time_multiplier`) ||
-    label.path?.endsWith(`.cost`)
-  ) {
-    return undefined
-  }
-  const scored = new Set(
-    label.key === ALL_METRICS.CPS.key
-      ? Object.values(CPS_CONFIG)
-          .filter(({ weight }) => weight > 0)
-          .map(metric_task)
-      : [metric_task(label)],
-  )
-  // MODELING_TASKS order, not YAML order, so notes read the same for every model
-  const tasks = (Object.keys(MODELING_TASKS) as TaskKey[]).filter(
-    (task) => informed.has(task) && scored.has(task),
-  )
-  return tasks.length > 0 ? informed_note(tasks) : undefined
 }
 
 // Put shared availability notes after the task reasons, once per combined score.
@@ -251,10 +199,6 @@ export function missing_metric_reason(model: ModelData, metric: Label): string {
   return [...new Set(reasons_for(metric)), ...notes].join(` `)
 }
 
-// Append "(higher|lower)=better" hint to a column tooltip where applicable
-export const append_better_hint = ({ description, better }: Label): string | undefined =>
-  description && better ? `${description} (${better}=better)` : description
-
 // === Inference cost provenance ===
 // Speeds are scored as reported on each model's own GPU (never hardware-normalized), so
 // every displayed time or speed-weighted score names its GPU and timing source on hover.
@@ -272,28 +216,6 @@ export function cost_tag(model: object, task: TimedTask): string | undefined {
     get_nested_value(model, `metrics.${task}.cost`) ?? {}
   if (!source || run_time_sec === undefined) return undefined
   return `${hardware} (${COST_SOURCES[source]})`
-}
-
-// Seconds as up to three consecutive units from the largest nonzero one: 2d 13h 16m, 4m 18s
-const DURATION_UNITS = [
-  [`d`, 86_400],
-  [`h`, 3600],
-  [`m`, 60],
-  [`s`, 1],
-] as const
-export function format_duration(seconds: number): string {
-  let rest = Math.round(seconds)
-  const counts = DURATION_UNITS.map(([unit, size]) => {
-    const count = Math.floor(rest / size)
-    rest %= size
-    return { count, unit }
-  })
-  const first = counts.findIndex(({ count }) => count > 0)
-  if (first === -1) return `0s`
-  return counts
-    .slice(first, first + 3)
-    .map(({ count, unit }) => `${count}${unit}`)
-    .join(` `)
 }
 
 // A metric value as shown in cards and tables: durations for seconds, else the label's format
@@ -345,6 +267,10 @@ export function training_set_link(key: string) {
   }
 }
 
+// the training data of 30+ models (their names' -OAM suffix): cells show it as one OAM
+// label, with each dataset still listed in the tooltip
+const OAM_SETS = [`OMat24`, `sAlex`, `MPtrj`]
+
 export function format_train_set(
   model_train_sets: string[],
   model: Pick<ModelData, `n_training_structures` | `n_training_materials`>,
@@ -357,11 +283,16 @@ export function format_train_set(
   // render `_x` dataset-key suffixes as subscripts, e.g. ω_q -> ω<sub>q</sub>
   const sub = (key: string) =>
     key.replaceAll(/_(?<subscript>\w+)/g, `<sub>$<subscript></sub>`)
-  const dataset_links = links
-    .map(
-      ({ text, href }) => `<a href="${escape_html(href)}">${sub(escape_html(text))}</a>`,
-    )
-    .join(`+`)
+  const is_oam = OAM_SETS.every((key) => model_train_sets.includes(key))
+  const dataset_links = [
+    ...(is_oam ? [`OAM`] : []),
+    ...links
+      .filter(({ text }) => !is_oam || !OAM_SETS.includes(text))
+      .map(
+        ({ text, href }) =>
+          `<a href="${escape_html(href)}">${sub(escape_html(text))}</a>`,
+      ),
+  ].join(`+`)
   const new_line = `&#013;` // Line break that works in title attribute
   const dataset_tooltip =
     tooltip.length > 1 ? `${new_line}• ${tooltip.join(`${new_line}• `)}` : ``
@@ -389,158 +320,6 @@ export function format_train_set(
   )
 }
 
-type MetricsRowData = Pick<ModelData, `org_logos` | `authors`> & {
-  model_key: string
-  model_name: string
-  Model: string
-  CPS: ModelData[`CPS`]
-  model: ModelData
-  class?: string
-  Links: Record<`paper` | `repo` | `pr_url` | `checkpoint`, string | null> & {
-    pred_files: { files: ReturnType<typeof get_pred_file_urls>; name: string }
-  }
-  [key: string]: CellVal | ModelData[`org_logos` | `authors`]
-}
-
-const metadata_labels = [...Object.values(HYPERPARAMS), ...Object.values(METADATA_COLS)]
-
-export function assemble_row_data(
-  discovery_set: DiscoverySet,
-  model_filter: (model: ModelData) => boolean,
-  filter_matches: (model: ModelData) => boolean = () => true,
-  models: ModelData[] = ACTIVE_MODELS, // injectable for tests
-): MetricsRowData[] {
-  const license_str = (license: string, url: string | null | undefined) =>
-    url?.startsWith(`http`)
-      ? `<a href="${url}" target="_blank" rel="noopener noreferrer" title="View license">${license}</a>`
-      : `<span title="License file not available">${license}</span>`
-
-  const filtered_models = models.filter(
-    (model) => model_filter(model) && filter_matches(model),
-  )
-
-  const metric_num = (model: ModelData, label: Label) =>
-    get_nested_number(model, label_data_path(label))
-  const finite_positive = (value: unknown): value is number =>
-    is_finite_number(value) && value > 0
-  // t/t_min columns: wall time relative to the fastest model in the current
-  // filtered view (roster-dependent, so computed here rather than stored on models)
-  const time_multiplier = (run_time_label: Label) => {
-    const fastest = Math.min(
-      ...filtered_models
-        .map((model) => metric_num(model, run_time_label))
-        .filter(finite_positive),
-    )
-    return (model: ModelData) => {
-      const run_time = metric_num(model, run_time_label)
-      return finite_positive(run_time) ? run_time / fastest : undefined
-    }
-  }
-  const md_time_multiplier = time_multiplier(MD_METRICS.md_run_time_sec)
-  const diatomics_time_multiplier = time_multiplier(
-    DIATOMICS_METRICS.diatomics_run_time_sec,
-  )
-  const all_metrics = filtered_models.map((model) => {
-    const { license, metrics } = model
-    const targets = model.targets.replaceAll(/_(?<char>.)/g, `<sub>$<char></sub>`)
-    const targets_str = `<span title="${targets_tooltips[model.targets]}">${targets}</span>`
-
-    const code_license = license_str(license.code, license.code_url)
-    const checkpoint_license = license_str(license.checkpoint, license.checkpoint_url)
-
-    const r_cut = model.hyperparams?.architecture?.graph_construction_radius
-
-    const { ase_optimizer, max_steps, max_force, cell_filter } =
-      model.hyperparams?.evaluation ?? {}
-    const { n_layers } = model.hyperparams?.architecture ?? {}
-    const kappa_dx = model.hyperparams?.evaluation?.kappa?.displacement_distance
-    const cell_filter_display = cell_filter?.replace(/CellFilter$/, ``)
-    const diatomics_metrics = metrics?.diatomics ?? null
-    const excluded_formula_reasons = diatomics_metrics?.excluded_formula_reasons ?? {}
-    // group excluded formulas by reason for a compact tooltip like
-    // "Diatomics metrics exclude A-A, B-B due to <reason>; C-C due to <other>"
-    let name_markers = ``
-    if (Object.keys(excluded_formula_reasons).length > 0) {
-      const formulas_by_reason = Map.groupBy(
-        Object.entries(excluded_formula_reasons),
-        ([, reason]) => reason,
-      )
-      const exclusion_note = escape_html(
-        `Diatomics metrics exclude ${[...formulas_by_reason]
-          .map(
-            ([reason, entries]) =>
-              `${entries.map(([formula]) => formula).join(`, `)}${reason ? ` due to ${reason}` : ``}`,
-          )
-          .join(`; `)}`,
-      )
-      name_markers =
-        `<span role="img" title="${exclusion_note}" aria-label="${exclusion_note}">` +
-        `<span aria-hidden="true">*</span></span>`
-    }
-
-    const row: MetricsRowData = {
-      model_key: model.model_key,
-      model_name: model.model_name,
-      model,
-      Model: `<a title="Version: ${model.model_version ?? `unknown`}" href="/models/${model.model_key}" data-sort-value="${model.model_name}">${model.model_name}</a>${name_markers}`,
-      ...Object.fromEntries(
-        Object.values(ALL_METRICS).map((label) => [
-          label.key,
-          metric_value(model, label, discovery_set),
-        ]),
-      ),
-      CPS: model.CPS,
-      // computed after the spreads so they override the (pathless) spread entries
-      [MD_METRICS.md_time_multiplier.key]: md_time_multiplier(model),
-      [DIATOMICS_METRICS.diatomics_time_multiplier.key]: diatomics_time_multiplier(model),
-      'Training Set': format_train_set(model.training_sets, model),
-      [REPRO_COLS.md.key]: repro_cell_html(model, `md`),
-      [REPRO_COLS.diatomics.key]: repro_cell_html(model, `diatomics`),
-      [HYPERPARAMS.model_params.key]:
-        `<span title="${format_num(model.model_params, `,`)} trainable model parameters" data-sort-value="${model.model_params}">${format_num(model.model_params)}</span>`,
-      [HYPERPARAMS.ase_optimizer.key]: ase_optimizer ?? `n/a`,
-      [HYPERPARAMS.max_steps.key]: sortable_span(max_steps),
-      [HYPERPARAMS.max_force.key]: sortable_span(max_force),
-      [HYPERPARAMS.cell_filter.key]: cell_filter_display
-        ? `<span data-sort-value="${cell_filter}">${cell_filter_display}</span>`
-        : `n/a`,
-      [HYPERPARAMS.n_layers.key]: sortable_span(n_layers),
-      Targets: targets_str,
-      [METADATA_COLS.benchmark_added.key]:
-        `<span title="${model.dates.benchmark_added ? format_date(model.dates.benchmark_added) : `Unknown`}" data-sort-value="${new Date(model.dates.benchmark_added ?? ``).getTime()}">${model.dates.benchmark_added ?? `n/a`}</span>`,
-      Links: {
-        paper: model.paper ?? model.doi,
-        repo: model.repo,
-        pr_url: model.pr_url,
-        checkpoint: model.checkpoint_url,
-        pred_files: { files: get_pred_file_urls(model), name: model.model_name },
-      },
-      [METADATA_COLS.checkpoint_license.label]: checkpoint_license,
-      [METADATA_COLS.code_license.label]: code_license,
-      [HYPERPARAMS.graph_construction_radius.key]: sortable_span(r_cut, `Å`),
-      [HYPERPARAMS.displacement_distance.key]: sortable_span(kappa_dx, `Å`),
-      org_logos: model.org_logos,
-      authors: model.authors,
-    }
-    for (const label of metadata_labels) {
-      if (is_invalid(row[label.key]) || row[label.key] === `n/a`) {
-        row[label.key] =
-          `<span data-title="${escape_html(missing_metric_reason(model, label))}">n/a</span>`
-      }
-    }
-    return row
-  })
-
-  // Sort by combined performance score (descending)
-  return all_metrics.toSorted((row1, row2) => {
-    const score1 = row1.CPS ?? Number.NaN
-    const score2 = row2.CPS ?? Number.NaN
-    // NaN scores sort to the bottom
-    if (Number.isNaN(score1)) return Number.isNaN(score2) ? 0 : 1
-    return Number.isNaN(score2) ? -1 : score2 - score1
-  })
-}
-
 // Sort models by a dotted metric path (`Model` sorts by name); missing values sink either way
 export const sort_models = (
   models: ModelData[],
@@ -556,22 +335,3 @@ export const sort_models = (
     })),
     [{ column: `value`, dir: order }],
   ).map(({ model }) => model)
-
-// === Reproducibility ===
-// Leaderboard Reproducible cell for rerun checks of registered task results
-// (metrics.<task>.reproducibility): status text, sort rank (unchecked last) and color
-const REPRO_CELLS: Record<Reproducibility[`status`], [string, number, string]> = {
-  reproduced: [`✓ Reproduced`, 0, `inherit`],
-  inconclusive: [`? Inconclusive`, 1, `var(--text-secondary)`],
-  drifted: [`≠ Drifted`, 2, `var(--warning)`],
-}
-export function repro_cell_html(model: ModelData, task: TimedTask): string {
-  const repro = model.metrics?.[task]?.reproducibility
-  if (!repro) {
-    return `<span title="No rerun check yet" data-sort-value="3" style="color: var(--text-secondary)">not checked</span>`
-  }
-  const { status, cause, note } = repro
-  const [text, rank, color] = REPRO_CELLS[status]
-  const title = `Rerun ${status}${status === `reproduced` ? ` within 0.1%` : ``}${cause ? ` (${cause.replaceAll(`_`, ` `)})` : ``}${note ? `: ${note}` : ``}`
-  return `<span title="${escape_html(title)}" data-sort-value="${rank}" style="white-space: nowrap; color: ${color}">${text}</span>`
-}

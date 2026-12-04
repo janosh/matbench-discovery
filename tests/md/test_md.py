@@ -23,9 +23,9 @@ from ase.calculators.calculator import PropertyNotImplementedError
 from ase.calculators.emt import EMT
 
 from matbench_discovery import today
-from matbench_discovery.calculators import load_calculator_with_runtime
+from matbench_discovery.calculators import load_calculator
 from matbench_discovery.md import (
-    CHECKPOINT_SCHEMA,
+    CHECKPOINT_SCHEMA_VERSION,
     THERMOSTAT_TIME_SCALE_FS,
     NpzValue,
     NvtParams,
@@ -43,7 +43,7 @@ from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.trajectory import Trajectory
 
 # per-process run provenance of an EMT "model" that took 1.5 s to load
-EMT_RUNTIME = load_calculator_with_runtime("emt")[1] | {"load_time_sec": 1.5}
+EMT_RUNTIME = load_calculator("emt")[1] | {"load_time_sec": 1.5}
 
 
 def _run_cu_reference_rollout(atoms: Atoms) -> list[Atoms]:
@@ -73,7 +73,7 @@ def _make_reference_h5(
     if labeled:  # write_reference_h5 strips labels, so write the group directly
         with h5py.File(ref_file, "w") as file:
             group = file.create_group(system)
-            reference.write_to_h5_group(group)
+            reference.to_h5_group(group)
             group.attrs.update(dt_fs=0.25, temperature_kelvin=300.0)
     else:
         write_reference_h5(ref_file, [(system, reference, 0.25, 300.0)])
@@ -91,7 +91,7 @@ def _run_tiny_benchmark(
     """Run the tiny EMT benchmark configuration shared by pipeline tests."""
     return run_md_benchmark(
         calculator=EMT(),
-        model_key="emt",
+        model="emt",
         out_dir=str(out_dir),
         ref_file=ref_file,
         private_ref_file=private_ref_file,
@@ -464,7 +464,7 @@ def test_run_nvt_md_resumable_ignores_corrupt_checkpoint(tmp_path: Path) -> None
         {"seed": 1},
         {"temperature_kelvin": 301.0},
         {"time_step_fs": 0.5},
-        {"schema": CHECKPOINT_SCHEMA + 1},
+        {"schema": CHECKPOINT_SCHEMA_VERSION + 1},
         {"ase_version": "0.0.0-other"},
     ],
     ids=["unchanged", "seed", "temperature", "time_step", "schema", "ase_version"],
@@ -489,7 +489,9 @@ def test_load_checkpoint_rejects_changed_run_parameters(
 
     param_changes = dict(changed or {})
     if "schema" in param_changes:  # a newer code version bumped the checkpoint layout
-        monkeypatch.setattr(md_mod, "CHECKPOINT_SCHEMA", param_changes.pop("schema"))
+        monkeypatch.setattr(
+            md_mod, "CHECKPOINT_SCHEMA_VERSION", param_changes.pop("schema")
+        )
     if "ase_version" in param_changes:  # ASE upgraded between sessions
         monkeypatch.setattr(md_mod.ase, "__version__", param_changes.pop("ase_version"))
     # params of _run_short_resumable (run_nvt_md_resumable defaults otherwise)

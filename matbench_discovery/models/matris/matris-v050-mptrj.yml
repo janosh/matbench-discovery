@@ -68,7 +68,7 @@ hyperparams:
   evaluation:
     max_force: 0.05
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
   architecture:
     n_layers: 6
@@ -136,7 +136,7 @@ metrics:
       md5: 6202e0c12812a4510087d172adfd41f6
     rmsd_auc: 0.7084 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 5.71 # unitless
+      n_sym_ops_mae: 5.71 # dimensionless
       symmetry_decrease: 0.593 # fraction
       symmetry_match: 0.3362 # fraction
       symmetry_increase: 0.0619 # fraction
@@ -148,7 +148,7 @@ metrics:
         size: 6870683
         md5: 04580fc44c21febfe5710c2b050dd9f1
     symprec=1e-2:
-      n_sym_ops_mae: 2.059 # unitless
+      n_sym_ops_mae: 2.059 # dimensionless
       symmetry_decrease: 0.0955 # fraction
       symmetry_match: 0.7874 # fraction
       symmetry_increase: 0.1091 # fraction

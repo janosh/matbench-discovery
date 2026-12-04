@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from ase.constraints import FixSymmetry
 
-from matbench_discovery.ase_relax import resolve_cell_filter, resolve_optimizer
+from matbench_discovery.relaxation import resolve_cell_filter, resolve_optimizer
 
 if TYPE_CHECKING:
     from ase import Atoms
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from ase.filters import Filter
     from phono3py.api_phono3py import Phono3py
 
-    from matbench_discovery.phonons.pipeline import KappaSettings
+    from matbench_discovery.phonons.pipeline import PhononSettings
 
 NO_TILT_MASK = [True, True, True, False, False, False]
 
@@ -52,12 +52,12 @@ def space_group_number(atoms: Atoms, symprec: float) -> int:
 
 
 def run_optimizer(
-    atoms: Atoms, settings: KappaSettings, *, no_tilt: bool, log_file: str | None
+    atoms: Atoms, settings: PhononSettings, *, no_tilt: bool, log_file: str | None
 ) -> int:
     """Run the configured ASE optimizer on atoms (in the configured cell filter, tilts
     masked if no_tilt) and return its step count.
     """
-    filter_class = resolve_cell_filter(settings.ase_filter)
+    filter_class = resolve_cell_filter(settings.cell_filter)
     target: Atoms | Filter = (
         atoms
         if filter_class is None
@@ -66,12 +66,12 @@ def run_optimizer(
     if log_file and (log_parent := os.path.dirname(log_file)):
         os.makedirs(log_parent, exist_ok=True)
     # ASE annotates Optimizer(atoms: Atoms) although it accepts any Filter
-    optimizer = resolve_optimizer(settings.ase_optimizer)(target, logfile=log_file)
-    optimizer.run(fmax=settings.force_max, steps=settings.max_steps)
+    optimizer = resolve_optimizer(settings.struct_optimizer)(target, logfile=log_file)
+    optimizer.run(fmax=settings.max_force, steps=settings.max_steps)
     return int(optimizer.get_number_of_steps())
 
 
-class StandardKappaAdapter:
+class StandardPhononAdapter:
     """Run the common ASE relaxation and serial phono3py force evaluation."""
 
     name = "standard"
@@ -79,7 +79,7 @@ class StandardKappaAdapter:
     def prepare_calculator(
         self,
         calculator: Calculator,
-        settings: KappaSettings,  # noqa: ARG002
+        settings: PhononSettings,  # noqa: ARG002
     ) -> Calculator:
         """Return a standard calculator unchanged."""
         return calculator
@@ -88,7 +88,7 @@ class StandardKappaAdapter:
         self,
         atoms: Atoms,
         calculator: Calculator,
-        settings: KappaSettings,
+        settings: PhononSettings,
         *,
         log_file: str | None,
     ) -> RelaxationResult:
@@ -137,7 +137,7 @@ class StandardKappaAdapter:
     def _relax_two_stage(
         self,
         atoms: Atoms,
-        settings: KappaSettings,
+        settings: PhononSettings,
         *,
         initial_spg_num: int,
         initial_info: dict[str, Any],
@@ -182,7 +182,7 @@ class StandardKappaAdapter:
             redirected_to_symmetry=redirected,
         )
 
-    def init_phono3py(self, atoms: Atoms, settings: KappaSettings) -> Phono3py:
+    def init_phono3py(self, atoms: Atoms, settings: PhononSettings) -> Phono3py:
         """Initialize phono3py from canonical PhononDB metadata keys."""
         from matbench_discovery.phonons import thermal_conductivity as ltc
 
@@ -196,52 +196,50 @@ class StandardKappaAdapter:
             is_plusminus=settings.is_plusminus,
         )
 
-    def calculate_fc2(
+    def calc_fc2(
         self,
         phono3py: Phono3py,
         calculator: Calculator,
-        settings: KappaSettings,  # noqa: ARG002
+        settings: PhononSettings,  # noqa: ARG002
     ) -> tuple[Phono3py, np.ndarray, np.ndarray]:
         """Calculate FC2 and frequencies with serial ASE force calls."""
         from matbench_discovery.phonons import thermal_conductivity as ltc
 
-        return ltc.get_fc2_and_freqs(phono3py, calculator)
+        return ltc.calc_fc2_and_freqs(phono3py, calculator)
 
     def harmonic_phonons(
         self,
         phono3py: Phono3py,
-        settings: KappaSettings,  # noqa: ARG002
+        settings: PhononSettings,  # noqa: ARG002
     ) -> dict[str, Any]:
         """Derive band path, eigenvectors, DOS and thermal properties from FC2.
 
-        Runs after calculate_fc2 for every material, so it must not depend on FC3 or
+        Runs after calc_fc2 for every material, so it must not depend on FC3 or
         the conductivity solver.
         """
         from matbench_discovery.phonons.harmonic import harmonic_data_from_phono3py
 
         return harmonic_data_from_phono3py(phono3py)
 
-    def calculate_fc3(
+    def calc_fc3(
         self,
         phono3py: Phono3py,
         calculator: Calculator,
-        settings: KappaSettings,  # noqa: ARG002
+        settings: PhononSettings,  # noqa: ARG002
         *,
         max_evaluations: int | None = None,
     ) -> np.ndarray:
         """Calculate FC3 with serial ASE force calls.
 
-        Every adapter's calculate_fc3 must assign the returned force set to
+        Every adapter's calc_fc3 must assign the returned force set to
         ``phono3py.forces``: the pipeline calls ``produce_fc3`` right after.
         """
         from matbench_discovery.phonons import thermal_conductivity as ltc
 
-        return ltc.calculate_fc3_set(
-            phono3py, calculator, max_evaluations=max_evaluations
-        )
+        return ltc.calc_fc3_set(phono3py, calculator, max_evaluations=max_evaluations)
 
 
-class FairchemKappaAdapter(StandardKappaAdapter):
+class FairchemPhononAdapter(StandardPhononAdapter):
     """Disable training-only force scaling before standard ASE evaluation."""
 
     name = "fairchem"
@@ -249,7 +247,7 @@ class FairchemKappaAdapter(StandardKappaAdapter):
     def prepare_calculator(
         self,
         calculator: Calculator,
-        settings: KappaSettings,  # noqa: ARG002
+        settings: PhononSettings,  # noqa: ARG002
     ) -> Calculator:
         """Remove a checkpoint trainer's scaler when the API exposes it."""
         if hasattr(trainer := getattr(calculator, "trainer", None), "scaler"):

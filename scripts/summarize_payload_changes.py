@@ -135,7 +135,6 @@ def summarize() -> str:
             "--untracked-files=all",
             "--",
             "site/src/figs",
-            "site/src/routes/models/per-element-each-errors.jsonl",
             cwd=repo_root,
         ).split("\0")
         if entry and entry[3:].endswith(".jsonl")

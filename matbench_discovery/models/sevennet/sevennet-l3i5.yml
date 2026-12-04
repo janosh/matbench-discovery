@@ -58,9 +58,9 @@ hyperparams:
   evaluation:
     max_force: 0.05
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # run by test_sevennet_kappa_with_ray.py with k_srme's init_phono3py default
   architecture:
@@ -189,7 +189,7 @@ metrics:
       md5: e0595138dada18001796768384a366c2
     rmsd_auc: 0.6686 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 2.7175 # unitless
+      n_sym_ops_mae: 2.7175 # dimensionless
       symmetry_decrease: 0.3667 # fraction
       symmetry_match: 0.4412 # fraction
       symmetry_increase: 0.1451 # fraction
@@ -201,7 +201,7 @@ metrics:
         size: 7885677
         md5: d6c2480edaef195d925c915a4d09d05b
     symprec=1e-2:
-      n_sym_ops_mae: 1.938 # unitless
+      n_sym_ops_mae: 1.938 # dimensionless
       symmetry_decrease: 0.0895 # fraction
       symmetry_match: 0.788 # fraction
       symmetry_increase: 0.1134 # fraction

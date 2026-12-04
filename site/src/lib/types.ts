@@ -66,6 +66,21 @@ export interface DiatomicsCurves {
   'hetero-nuclear'?: Record<string, { energies: number[]; forces: number[][] }>
 }
 
+// Diatomic curves as served by benchmarks/diatomics/curves/[key].json. DFT references add
+// per-formula distance grids plus the per-point electronic state shown in plot
+// tooltips; model predictions carry energies only
+export type PageDiatomicCurve = {
+  energies: number[]
+  distances?: number[]
+  magmoms?: ([number, number] | null)[] // site-projected moments of the two atoms (μB)
+  spin_candidates?: (string | null)[] // winning NUPDOWN (as string) or `afm`
+  bond_forces?: number[] // force on atom 2 along the bond (eV/Å), > 0 = repulsive
+}
+export type PageDiatomicsCurves = {
+  distances: number[]
+  'homo-nuclear': Record<string, PageDiatomicCurve>
+}
+
 export interface GitHubActivityData {
   name: string
   repo: string

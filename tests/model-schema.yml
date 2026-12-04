@@ -126,7 +126,7 @@ definitions:
       cost:
         $ref: '#/definitions/Cost'
 
-  KappaSettings:
+  PhononSettings:
     type: object
     additionalProperties: false
     properties:
@@ -143,15 +143,18 @@ definitions:
         items:
           type: number
           enum: [300]
-      ase_optimizer:
+      struct_optimizer:
+        # relaxation.OPTIMIZERS names
         type: string
-      ase_filter:
+        enum: [FIRE, BFGS, LBFGS, GOQN]
+      cell_filter:
+        # relaxation.CELL_FILTERS names, or none/null for a fixed cell
         type: [string, 'null']
-        enum: [FrechetCellFilter, ExpCellFilter, UnitCellFilter, frechet, exp, none, null]
+        enum: [FrechetCellFilter, ExpCellFilter, none, null]
       max_steps:
         type: integer
         minimum: 0
-      force_max:
+      max_force:
         type: number
         exclusiveMinimum: 0
       symprec:
@@ -585,6 +588,32 @@ definitions:
         maxLength: 400
         description: Short verbatim excerpt the assessment rests on.
 
+  # Free-form Markdown context shown as one section per key on the model page
+  Notes:
+    type: object
+    additionalProperties: false
+    properties:
+      description:
+        type: string
+        description: What the model is (architecture, design, intended applications).
+      training:
+        type: string
+        description: How the checkpoint was trained (data, stages, recipe, ablations, test-set overlap).
+      evaluation:
+        type: string
+        description: How the benchmark predictions were produced (hardware, precision, engines, reruns, missing predictions) and task-specific caveats.
+      limitations:
+        type: string
+        description: Known model deficiencies (e.g. discontinuities, unphysical short-range behavior).
+      reproducibility:
+        type: string
+        description: Provenance for reproducing or verifying the submission (reproduction commands, pinned commits, checkpoint hashes, DOIs, release dates).
+      html:
+        type: object
+        additionalProperties:
+          type: string
+        description: Filled at site build time with the other keys rendered to HTML.
+
   Dates:
     type: object
     additionalProperties: false
@@ -602,8 +631,8 @@ definitions:
     additionalProperties: false
     required: [dependencies, python_version]
     description: >
-      Isolated runner / provenance environment. Keyed by model_key (dashes and
-      dots mapped to underscores) when loading CALCULATORS specs.
+      Isolated runner / provenance environment. CALCULATORS registers its spec
+      under the Model enum name (model_key with dashes and dots as underscores).
     properties:
       dependencies:
         type: array
@@ -690,20 +719,19 @@ definitions:
             type: number
             exclusiveMinimum: 0
             description: Geometry-optimization force convergence threshold in eV/Å.
-          force_max:
-            type: number
-            exclusiveMinimum: 0
           max_steps:
             type: integer
             minimum: 0
-          ase_optimizer:
+          struct_optimizer:
+            # relaxation.OPTIMIZERS names
             type: string
-          ase_filter:
-            type: [string, 'null']
+            enum: [FIRE, BFGS, LBFGS, GOQN]
           cell_filter:
-            type: string
-          kappa:
-            $ref: '#/definitions/KappaSettings'
+            # relaxation.CELL_FILTERS names, or none/null for a fixed cell
+            type: [string, 'null']
+            enum: [FrechetCellFilter, ExpCellFilter, none, null]
+          phonons:
+            $ref: '#/definitions/PhononSettings'
       architecture:
         type: object
         additionalProperties: true
@@ -831,19 +859,7 @@ properties:
   hyperparams:
     $ref: '#/definitions/Hyperparams'
   notes:
-    type: object
-    additionalProperties: true
-    propertyNames:
-      pattern: '^[a-z0-9]+(?:_[a-z0-9]+)*$'
-    properties:
-      description:
-        type: string
-      training:
-        type: string
-      html:
-        type: object
-        additionalProperties:
-          type: string
+    $ref: '#/definitions/Notes'
   model_params:
     type: integer
     minimum: 0

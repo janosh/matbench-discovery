@@ -25,13 +25,7 @@ from matbench_discovery import (
 )
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.cost import cost_provenance_problems
-from matbench_discovery.data import (
-    FORCE_TASKS,
-    iter_file_refs,
-    load_datasets,
-    task_coverage,
-    validate_artifact_path,
-)
+from matbench_discovery.datasets import load_datasets
 from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS
 from matbench_discovery.enums import (
     MODELS_DIR,
@@ -39,6 +33,12 @@ from matbench_discovery.enums import (
     Model,
     Targets,
     Task,
+)
+from matbench_discovery.model_yaml import (
+    FORCE_TASKS,
+    iter_file_refs,
+    task_coverage,
+    validate_artifact_path,
 )
 from tests.utils import import_repo_script
 
@@ -223,6 +223,20 @@ def test_enums_match_schema(py_values: set[str], schema_property: str) -> None:
     assert py_values == set(schema_values)
 
 
+def test_relaxation_schema_matches_relaxation() -> None:
+    """Both schemas' struct_optimizer and cell_filter enums accept exactly what
+    relaxation resolves.
+    """
+    from matbench_discovery.relaxation import CELL_FILTERS, NO_CELL_FILTER, OPTIMIZERS
+
+    evaluation = MODEL_SCHEMA["definitions"]["Hyperparams"]["properties"]["evaluation"]
+    phonons = MODEL_SCHEMA["definitions"]["PhononSettings"]
+    for properties in (evaluation["properties"], phonons["properties"]):
+        assert set(properties["struct_optimizer"]["enum"]) == set(OPTIMIZERS)
+        schema_values = properties["cell_filter"]["enum"]
+        assert set(schema_values) == {*CELL_FILTERS, NO_CELL_FILTER, None}
+
+
 def test_model_registry_identity() -> None:
     """Model YAMLs, enum members, registries, and family dirs stay aligned."""
     yaml_paths = [
@@ -243,7 +257,7 @@ def test_model_registry_identity() -> None:
         assert Model.from_ref(model_key) is model
         assert "family" not in metadata
         assert model.family == family_dir
-        # yaml_path is base_dir + rel_path, so rel_path pins the full path
+        # yaml_path is MODELS_DIR + rel_path, so rel_path pins the full path
         assert model.rel_path == f"{family_dir}/{model_key}.yml"
         # artifact dirs are keyed by model_key, matching the validated artifact paths
         assert model.artifact_dir == f"models/{family_dir}/{model_key}"
@@ -291,7 +305,7 @@ def test_model_key_schema_requires_canonical_keys(
     assert bool(re.search(pattern, model_key)) is is_valid
 
 
-@pytest.mark.parametrize("task", ["diatomics", "discovery", "kappa", "md"])
+@pytest.mark.parametrize("task", ["diatomics", "discovery", "md", "phonons"])
 def test_shared_runners_reject_write_yaml_dry_run(
     task: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -303,10 +317,10 @@ def test_shared_runners_reject_write_yaml_dry_run(
         os.path.normpath, glob(f"{MODELS_DIR}/**/*.py", recursive=True)
     )
     assert os.path.normpath(f"{MODELS_DIR}/m3gnet/tf_worker.py") in family_scripts
-    assert not glob(f"{MODELS_DIR}/**/test_*_{task}.py", recursive=True)
+    assert not glob(f"{MODELS_DIR}/**/test_*.py", recursive=True)
     runner = import_repo_script(f"run_{task}", f"scripts/run_{task}.py")
     argv = ["--model", "emt", "--write-yaml", "--dry-run"]
-    if task in {"discovery", "kappa"}:
+    if task in {"discovery", "phonons"}:
         argv.append("--merge-shards")  # their YAML writes are merge-only
     monkeypatch.setattr(sys, "argv", [f"run_{task}", *argv])
     with pytest.raises(SystemExit, match="2"):
@@ -315,30 +329,32 @@ def test_shared_runners_reject_write_yaml_dry_run(
 
 
 def test_runnable_models_have_complete_shared_settings() -> None:
-    """Every calculator-backed model has parseable relaxation and kappa settings."""
+    """Every calculator-backed model has parseable relaxation and phonon settings."""
     from matbench_discovery.discovery import RelaxationSettings
-    from matbench_discovery.phonons.pipeline import KappaSettings
+    from matbench_discovery.phonons.pipeline import PhononSettings
 
     configured_models = {
         model.name
         for model in Model
-        if model.metadata.get("hyperparams", {}).get("evaluation", {}).get("kappa")
+        if model.metadata.get("hyperparams", {}).get("evaluation", {}).get("phonons")
     }
     unreleased = {
         model.name
         for model in Model
         if model.metadata["license"]["checkpoint"] == "unreleased"
     }
-    # models without released weights keep the kappa settings they recorded
+    # models without released weights keep the phonon settings they recorded
     assert set(CALCULATORS) - {"emt"} <= configured_models
     assert configured_models - set(CALCULATORS) <= unreleased
-    for model_key in CALCULATORS:
-        assert isinstance(RelaxationSettings.from_model(model_key), RelaxationSettings)
-    for model_key in configured_models:
-        assert isinstance(KappaSettings.from_model(model_key), KappaSettings)
+    for model_name in CALCULATORS:
+        model = "emt" if model_name == "emt" else Model[model_name]
+        assert isinstance(RelaxationSettings.from_model(model), RelaxationSettings)
+    for model_name in configured_models:
+        model = Model[model_name]
+        assert isinstance(PhononSettings.from_model(model), PhononSettings)
         # explicit so a protocol-default change can't relabel recorded kappa runs
-        kappa = Model[model_key].metadata["hyperparams"]["evaluation"]["kappa"]
-        assert "displacement_distance" in kappa, f"{model_key} must pin it"
+        phonon_settings = model.metadata["hyperparams"]["evaluation"]["phonons"]
+        assert "displacement_distance" in phonon_settings, f"{model} must pin it"
 
     prediction_models = {
         model.name
@@ -436,10 +452,10 @@ def test_environment_package_names_are_lowercase() -> None:
 
 def test_environments_drive_calculator_dependencies() -> None:
     """Registered calculators expose exactly their YAML environment blocks."""
-    for calculator_key, calc_spec in CALCULATORS.items():
-        if calculator_key == "emt":
+    for model_name, calc_spec in CALCULATORS.items():
+        if model_name == "emt":
             continue
-        model = Model[calculator_key]
+        model = Model[model_name]
         environment = model.metadata["environment"]
         assert calc_spec.deps == tuple(environment["dependencies"])
         assert calc_spec.find_links == tuple(environment.get("find_links", []))
@@ -513,6 +529,24 @@ def test_kappa_schema_rejects_duplicate_harmonic_refs() -> None:
     assert definition_errors(
         "KappaMetrics", metrics | {"harmonic": harmonic, "phonon_file": {"name": "c"}}
     )
+
+
+@pytest.mark.parametrize(
+    ("notes", "valid"),
+    [
+        ({"description": "a", "training": "b", "evaluation": "c"}, True),
+        ({"limitations": "a", "reproducibility": "b", "html": {"training": "c"}}, True),
+        ({"data_leakage": "a"}, False),
+        ({"description": "a", "long": "b"}, False),
+        ({"training": 1}, False),
+    ],
+)
+def test_notes_schema_allows_only_fixed_keys(
+    notes: dict[str, object], valid: bool
+) -> None:
+    """Model notes accept only the fixed Markdown section keys."""
+    errors = definition_errors("Notes", notes)
+    assert (not errors) is valid, errors
 
 
 @pytest.mark.parametrize("model", Model, ids=str)

@@ -20,7 +20,8 @@ import {
   numbers_url_entry,
   type UrlParamEntry,
 } from 'svelte-widgets/browser'
-import { bind_url_params, UrlTableFilters } from './url-state.svelte.ts'
+import { UrlTableFilters } from '#lib/table/url-filters.svelte.ts'
+import { bind_url_params } from '#lib/url-state.svelte.ts'
 
 // client bundles lack the ServerOnlyModelKey fields (see #lib/types.js)
 export const MODEL_METADATA_PATHS = import.meta.glob<

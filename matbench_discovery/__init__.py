@@ -1,6 +1,8 @@
 """Global variables used all across the matbench_discovery package."""
 
+import gzip
 import hashlib
+import json
 import math
 import os
 import tempfile
@@ -66,6 +68,22 @@ def atomic_output_path(path: str, *, overwrite: bool = True) -> Generator[str]:
             os.remove(temporary_path)
 
 
+def atomic_write_json(path: str, data: object, *, indent: int | None = None) -> None:
+    """Atomically write strict JSON (json_ready, sorted keys, fsynced), gzipped when
+    ``path`` ends in ``.gz``. An error mid-serialization leaves any old file intact.
+    """
+    open_fn = gzip.open if path.endswith(".gz") else open
+    with (
+        atomic_output_path(path) as temporary_path,
+        open_fn(temporary_path, mode="wt", encoding="utf-8") as file,
+    ):
+        json.dump(
+            json_ready(data), file, sort_keys=True, allow_nan=False, indent=indent
+        )
+        file.flush()
+        os.fsync(file.fileno())
+
+
 def json_ready(value: object, *, nan_to_none: bool = True) -> object:
     """Recursively convert NumPy scalars and arrays, tuples and mappings to strict
     JSON data. Non-finite floats become None, or raise ValueError when nan_to_none
@@ -128,6 +146,8 @@ def artifact_name(file_path: str) -> str:
 
 # no import-time makedirs: writers create the directories they write to
 MP_DIR = f"{DEFAULT_CACHE_DIR}/mp"
+# MPtrj per-frame summary, built by scripts/data/build_mp_trj_summary.py
+MP_TRJ_SUMMARY_PATH = f"{MP_DIR}/2022-09-16-mp-trj-summary.json.bz2"
 WBM_DIR = f"{DEFAULT_CACHE_DIR}/wbm"
 
 # threshold on hull distance for a material to be considered stable

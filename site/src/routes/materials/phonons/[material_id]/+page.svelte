@@ -1,7 +1,7 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
   import { goto } from '$app/navigation'
-  import { spacegroup_html, type KappaMaterialModelRow } from '#lib/materials.ts'
+  import type { KappaMaterialModelRow } from '#lib/materials.ts'
   import {
     as_phonon_dos,
     has_kappa_parity_model,
@@ -18,7 +18,7 @@
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { ScatterPlot, type DataSeries } from 'matterviz/plot'
   import type { PhononDos } from 'matterviz/spectral'
-  import { spacegroup_to_crystal_sys } from 'matterviz/symmetry'
+  import { spacegroup_symbol_html, spacegroup_to_crystal_sys } from 'matterviz/symmetry'
   import { HeatmapTable, type Column } from 'matterviz/table'
   import { MultiSelect, Spinner } from 'svelte-widgets'
   import { to_error } from 'svelte-widgets/utils'
@@ -28,7 +28,7 @@
   let material = $derived(data.material)
   let { material_id, formula, spg_num, kappa_dft } = $derived(material)
   let spg_label = $derived(
-    `${spacegroup_html(spg_num)}, ${spacegroup_to_crystal_sys(spg_num) ?? `unknown system`}`,
+    `${spacegroup_symbol_html(spg_num)} (${spg_num}), ${spacegroup_to_crystal_sys(spg_num) ?? `unknown system`}`,
   )
 
   const failure_labels = [

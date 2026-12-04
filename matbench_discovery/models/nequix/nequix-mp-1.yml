@@ -68,13 +68,13 @@ hyperparams:
   evaluation:
     max_force: 0.02
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       max_steps: 500
-      force_max: 0.02
+      max_force: 0.02
   architecture:
     graph_construction_radius: 6.0
   training:
@@ -184,7 +184,7 @@ metrics:
       md5: a181716a7f21c1581d4965fd5789c8be
     rmsd_auc: 0.6828 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 2.0464 # unitless
+      n_sym_ops_mae: 2.0464 # dimensionless
       symmetry_decrease: 0.0607 # fraction
       symmetry_match: 0.6999 # fraction
       symmetry_increase: 0.2335 # fraction
@@ -196,7 +196,7 @@ metrics:
         size: 7165717
         md5: a7b66d7670e7ac34390a6ebbdff0ec6d
     symprec=1e-2:
-      n_sym_ops_mae: 1.7968 # unitless
+      n_sym_ops_mae: 1.7968 # dimensionless
       symmetry_decrease: 0.0554 # fraction
       symmetry_match: 0.8111 # fraction
       symmetry_increase: 0.1261 # fraction

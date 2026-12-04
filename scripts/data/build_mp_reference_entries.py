@@ -14,13 +14,13 @@ from pymatgen.entries.computed_entries import ComputedEntry
 from tqdm import tqdm
 
 from matbench_discovery import MP_DIR, ROOT, today
-from matbench_discovery.data import query_mp_api
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.formation_energy import (
     calc_energy_from_e_refs,
     get_elemental_ref_entries,
     mp_elemental_ref_energies,
 )
+from matbench_discovery.remote.mp_api import query_mp_api
 
 os.makedirs(MP_DIR, exist_ok=True)
 

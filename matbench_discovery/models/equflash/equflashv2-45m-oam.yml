@@ -48,7 +48,7 @@ environment:
   - cuequivariance==0.9.0
   - ggnn @ git+https://github.com/SamsungDS/GGNN@16b5cae47437
   python_version: '3.14'
-  project: matbench_discovery/models/equflash/kappa-env
+  project: matbench_discovery/models/equflash/equflash-env
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
@@ -65,16 +65,16 @@ hyperparams:
   evaluation:
     max_force: 0.02
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       relaxation_mode: two-stage
       max_atoms_per_batch: 128
   architecture:
     graph_construction_radius: 6.0
-notes: # notes can have any key, be multiline and support markdown.
+notes:
   description: EquFlashV2 is an E(3)-equivariant machine learning force field that adopts a Transformer-style block architecture without attention mechanisms. Instead, it uses Clebsch–Gordan tensor product message passing, efficiently enabled by cuEquivariance, together with a bilinear gate activation for equivariant feature interactions.
 
 metrics:
@@ -120,7 +120,7 @@ metrics:
       md5: e3b213413bf8003f6d7abc276d55d025
     rmsd_auc: 0.8249 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.6878 # unitless
+      n_sym_ops_mae: 1.6878 # dimensionless
       symmetry_decrease: 0.0474 # fraction
       symmetry_match: 0.8202 # fraction
       symmetry_increase: 0.1251 # fraction
@@ -132,7 +132,7 @@ metrics:
         size: 8143878
         md5: fd1997a58e02cd3bad6adbf651efdbbd
     symprec=1e-5:
-      n_sym_ops_mae: 2.0782 # unitless
+      n_sym_ops_mae: 2.0782 # dimensionless
       symmetry_decrease: 0.0507 # fraction
       symmetry_match: 0.7005 # fraction
       symmetry_increase: 0.2434 # fraction

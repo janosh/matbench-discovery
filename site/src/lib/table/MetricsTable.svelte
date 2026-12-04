@@ -16,18 +16,24 @@
   import { format_num } from 'svelte-widgets/format'
   import { goto } from '$app/navigation'
   import data_files from '$pkg/data-files.yml'
-  import { bind_url_params, type UrlTableFilters } from '#lib/url-state.svelte.ts'
+  import { bind_url_params } from '#lib/url-state.svelte.ts'
+  import type { UrlTableFilters } from '#lib/table/url-filters.svelte.ts'
   import { MediaQuery } from 'svelte/reactivity'
   import { onMount, untrack } from 'svelte'
   import { CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
   import OrgLogos from '#lib/model/OrgLogos.svelte'
   import TableControls from '#lib/table/TableControls.svelte'
   import {
-    append_better_hint,
+    cost_annotation,
     format_metric,
+    metric_value,
     missing_metric_reason,
-    test_set_informed_note,
   } from '#lib/metrics.ts'
+  import {
+    append_better_hint,
+    assemble_row_data,
+    test_set_informed_note,
+  } from '#lib/table/rows.ts'
   import {
     comparison,
     mark_compared_rows,
@@ -43,17 +49,17 @@
   import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
   import type { Column } from 'matterviz/table'
   import { HeatmapTable } from 'matterviz/table'
+  import { is_finite_number } from 'matterviz/utils'
   import { escape_html, strip_html } from 'svelte-widgets/utils'
-  import { download } from 'svelte-widgets/browser'
+  import { copy_text, download } from 'svelte-widgets/browser'
   import { ActionMenu, type CmdAction, Icon, Popover } from 'svelte-widgets'
   import {
+    Article,
     Code,
     Download,
-    Graph,
-    Article,
+    LinkVariant,
     PullRequest,
     RSS,
-    CircleDashed,
   } from 'svelte-widgets/icons'
   import { tooltip } from 'svelte-widgets/attachments'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -64,17 +70,16 @@
     METADATA_COLS,
     REPRO_COLS,
     plain_label,
-  } from '../labels.ts'
-  import { assemble_row_data, cost_annotation, metric_value } from '../metrics.ts'
+  } from '#lib/labels.ts'
 
   type MetricsRow = ReturnType<typeof assemble_row_data>[number]
   type LinkData = MetricsRow[`Links`]
   const export_id = $props.id()
   const resource_links = [
-    [`paper`, `Read model paper`, Article],
-    [`repo`, `View source code`, Code],
-    [`pr_url`, `View pull request`, PullRequest],
-    [`checkpoint`, `Download model checkpoint`, Download],
+    [`paper`, `Paper`, Article],
+    [`repo`, `Source code`, Code],
+    [`pr_url`, `Benchmark pull request`, PullRequest],
+    [`checkpoint`, `Model checkpoint`, Download],
   ] as const
   const format_element_count = (elements: string[]) =>
     `${elements.length}${elements.length ? ` (${elements.join(`, `)})` : ``}`
@@ -256,16 +261,16 @@
   const show_cps_context = $derived(
     columns.some((column) => column.visible && column.key === `CPS`),
   )
-  // explain the † marks once whenever a visible cell carries one
+  // explain the name markers (†, *) and CPS in the notes popover only when they apply
   const show_informed_context = $derived(
-    metrics_data.some((row) =>
-      columns.some(
-        (col) =>
-          col.visible &&
-          col.key !== undefined &&
-          !is_invalid(row[col.key]) &&
-          test_set_informed_note((row as MetricsRow).model, col as Label),
-      ),
+    metrics_data.some((row) => test_set_informed_note((row as MetricsRow).model)),
+  )
+  const show_excluded_context = $derived(
+    metrics_data.some(
+      (row) =>
+        Object.keys(
+          (row as MetricsRow).model.metrics?.diatomics?.excluded_formula_reasons ?? {},
+        ).length > 0,
     ),
   )
   const cps_total_weight = $derived(
@@ -284,7 +289,10 @@
       const matrix = {
         headers: ordered_columns.map(({ label }) => plain_label(label)),
         rows: rows.map((row) =>
-          ordered_columns.map(({ id, key = id }) => cell_text(row[key])),
+          // plain model names, without the * and † markers (as in JSON exports)
+          ordered_columns.map(({ id, key = id }) =>
+            key === `Model` ? row.model.model_name : cell_text(row[key]),
+          ),
         ),
         numeric: [],
       }
@@ -293,13 +301,18 @@
         const html_row = (values: string[], tag: `th` | `td`) =>
           `<tr>${values.map((value) => `<${tag} style="border: 1px solid #ccc; padding: 4px 8px; text-align: left">${escape_html(value)}</${tag}>`).join(``)}</tr>`
         const html = `<table style="border-collapse: collapse"><thead>${html_row(matrix.headers, `th`)}</thead><tbody>${matrix.rows.map((row) => html_row(row, `td`)).join(``)}</tbody></table>`
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            'text/html': new Blob([html], { type: `text/html` }),
-            'text/plain': new Blob([text], { type: `text/plain` }),
-          }),
-        ])
-      } else if (export_format === `copy`) await navigator.clipboard.writeText(text)
+        await copy_text(text, {
+          on_error: console.error,
+          write: (plain) =>
+            navigator.clipboard.write([
+              new ClipboardItem({
+                'text/html': new Blob([html], { type: `text/html` }),
+                'text/plain': new Blob([plain], { type: `text/plain` }),
+              }),
+            ]),
+        })
+      } else if (export_format === `copy`)
+        await copy_text(text, { on_error: console.error })
       else download(text, `matbench-discovery-${discovery_set}.csv`, `text/csv`)
       return
     }
@@ -433,6 +446,10 @@
 {/snippet}
 
 {#snippet metric_cell({ row, col, val }: CellSnippetArgs)}
+  <!-- italics mark scores whose test set informed the model (its name carries a †) -->
+  {@const informed = is_invalid(val)
+    ? undefined
+    : test_set_informed_note((row as MetricsRow).model, col as Label)}
   {@const coverage =
     col.key === ALL_METRICS.pbe_vib_freq_error.key
       ? (row as MetricsRow).model.metrics?.diatomics?.pbe_vib_freq_coverage
@@ -440,7 +457,13 @@
   <!-- the fit count only earns its width when some elements lack a valid fit -->
   {#if coverage && coverage.n_valid < coverage.n_eligible}
     <span
-      data-title={`Valid fits: ${coverage.n_valid}/${coverage.n_eligible} reference-eligible elements. No valid fit: ${format_element_count(coverage.failed_elements)}. Unavailable curves: ${format_element_count(coverage.missing_elements)}.`}
+      class={{ informed }}
+      data-title={[
+        `Valid fits: ${coverage.n_valid}/${coverage.n_eligible} reference-eligible elements. No valid fit: ${format_element_count(coverage.failed_elements)}. Unavailable curves: ${format_element_count(coverage.missing_elements)}.`,
+        informed,
+      ]
+        .filter(Boolean)
+        .join(`\n`)}
     >
       {typeof val === `number` && !is_invalid(val)
         ? format_num(val, col.format ?? `.3f`)
@@ -453,9 +476,13 @@
     <span data-title={missing_metric_reason((row as MetricsRow).model, col as Label)}
       >n/a</span
     >
-  {:else if typeof val === `number`}
+  {:else if is_finite_number(val)}
     <!-- times, slowdowns and speed-weighted scores name their GPU in the tooltip -->
-    <span data-title={cost_annotation((row as MetricsRow).model, col as Label)}
+    <span
+      class={{ informed }}
+      data-title={[cost_annotation((row as MetricsRow).model, col as Label), informed]
+        .filter(Boolean)
+        .join(`\n`) || undefined}
       >{format_metric(val, {
         unit: (col as Label).unit,
         format: col.format ?? `.3f`,
@@ -464,43 +491,36 @@
   {:else}
     {val}
   {/if}
-  {@const informed = is_invalid(val)
-    ? undefined
-    : test_set_informed_note((row as MetricsRow).model, col as Label)}
-  {#if informed}<sup class="informed"
-      ><a
-        href="/models/{(row as MetricsRow).model.model_key}#test-set-informed"
-        aria-label={informed}
-        data-title={informed}>†</a
-      ></sup
-    >{/if}
 {/snippet}
 
 {#snippet links_cell({ val }: CellSnippetArgs)}
   {@const links = val as LinkData}
-  {#each resource_links as [key, title, icon] (key)}
-    {@const href = links[key]}
-    {#if href}
-      <a {href} target="_blank" rel="noopener noreferrer" {title}>
-        <Icon {icon} />
-      </a>
-    {:else}
-      <span title="{title} (not available)">
-        <Icon icon={CircleDashed} />
-      </span>
-    {/if}
-  {/each}
-  <Popover class="pred-files-dropdown" aria-label="Files for {links.pred_files.name}">
+  <!-- one button per row instead of an icon per resource: the menu lists only what exists -->
+  <Popover
+    class="links-dropdown"
+    aria-label="Links and files for {links.pred_files.name}"
+  >
     {#snippet trigger(trigger_props)}
       <button
         style="background: none; padding: 0"
-        aria-label="Download model prediction files"
+        aria-label="Links and prediction files"
         {...trigger_props}
       >
-        <Icon icon={Graph} />
+        <Icon icon={LinkVariant} />
       </button>
     {/snippet}
-    <h4 style="margin: 0">Files for {links.pred_files.name}</h4>
+    <ul style="list-style: none; margin: 0 0 0.5em; padding: 0">
+      {#each resource_links as [key, label, icon] (key)}
+        {@const href = links[key]}
+        {#if href}
+          <li>
+            <a {href} target="_blank" rel="noopener noreferrer"><Icon {icon} /> {label}</a
+            >
+          </li>
+        {/if}
+      {/each}
+    </ul>
+    <h4 style="margin: 0">Prediction files</h4>
     <ol style="margin: 0; padding-left: 1em">
       {#each links.pred_files.files as { name: file_name, url, size } (url)}
         <li>
@@ -513,38 +533,50 @@
 {/snippet}
 
 <div class="ranking-context" role="group" aria-label="Ranking context">
-  <p>
-    <strong>{metrics_data.length} of {cohort_models.length} eligible models</strong>
-    · {#if sort.length}Sorted by {#each sort as criterion, idx}{@const label =
-          columns.find(
-            (col) => col.id === criterion.column,
-          )?.label}{#if idx}{`, then `}{/if}{#if label}{@html label}{:else}{criterion.column}{/if}
-        ({criterion.dir === `asc` ? `ascending` : `descending`}){/each}{:else}Sort order:
-      see column headers{/if}
-    {#if show_discovery_context}· Discovery: {DISCOVERY_SET_LABELS[discovery_set]
-        .label}{/if}
-    {#if show_row_numbers}· Row numbers follow this filtered order.{/if}
-  </p>
-  {#if show_informed_context}
-    <p>
-      † marks scores on a test set that informed the model's development (training data,
-      tuning or checkpoint selection), so they are not blind tests. Hover a † for the
-      tasks, click it for the evidence.
-    </p>
-  {/if}
-  {#if show_cps_context}
-    <p class="cps-context">
-      CPS combines discovery F1 ({format_num(
-        CPS_CONFIG.F1.weight / cps_total_weight,
-        `.0%`,
-      )}), geometry RMSD AUC ({format_num(
-        CPS_CONFIG.RMSD.weight / cps_total_weight,
-        `.0%`,
-      )}), and phonons κ<sub>SRME</sub> ({format_num(
-        CPS_CONFIG.κ_SRME.weight / cps_total_weight,
-        `.0%`,
-      )}). MD and diatomics are excluded. CPS uses unique-prototype discovery scores.
-    </p>
+  <strong>{metrics_data.length} of {cohort_models.length} eligible models</strong>
+  · {#if sort.length}Sorted by {#each sort as criterion, idx}{@const label = columns.find(
+        (col) => col.id === criterion.column,
+      )?.label}{#if idx}{`, then `}{/if}{#if label}{@html label}{:else}{criterion.column}{/if}
+      ({criterion.dir === `asc` ? `ascending` : `descending`}){/each}{:else}Sort order:
+    see column headers{/if}
+  {#if show_discovery_context}· Discovery: {DISCOVERY_SET_LABELS[discovery_set]
+      .label}{/if}
+  {#if show_row_numbers}· Row numbers follow this filtered order.{/if}
+  {#if show_informed_context || show_excluded_context || show_cps_context}
+    <Popover class="table-notes" aria-label="Table notes">
+      {#snippet trigger(trigger_props)}
+        <button class="notes-button" aria-label="Table notes" {...trigger_props}>ⓘ</button
+        >
+      {/snippet}
+      {#if show_informed_context}
+        <p>
+          <strong>†</strong> A benchmark test set informed the model's development
+          (training data, tuning or checkpoint selection). Its affected scores are in
+          <em>italics</em>, as they are not blind tests. Hover the † for the tasks, click
+          it for the evidence.
+        </p>
+      {/if}
+      {#if show_excluded_context}
+        <p>
+          <strong>*</strong> The model's diatomics metrics exclude some element pairs. Hover
+          the * to see which ones and why.
+        </p>
+      {/if}
+      {#if show_cps_context}
+        <p>
+          <strong>CPS</strong> combines discovery F1 ({format_num(
+            CPS_CONFIG.F1.weight / cps_total_weight,
+            `.0%`,
+          )}), geometry RMSD AUC ({format_num(
+            CPS_CONFIG.RMSD.weight / cps_total_weight,
+            `.0%`,
+          )}), and phonons κ<sub>SRME</sub> ({format_num(
+            CPS_CONFIG.κ_SRME.weight / cps_total_weight,
+            `.0%`,
+          )}). MD and diatomics are excluded. CPS uses unique-prototype discovery scores.
+        </p>
+      {/if}
+    </Popover>
   {/if}
 </div>
 
@@ -669,16 +701,37 @@
     font-size: 0.85em;
     text-align: center;
     color: var(--text-secondary);
-    p {
-      margin: 0.25em 0;
-    }
   }
   @media (pointer: coarse), (max-width: 600px) {
-    :global(.leaderboard td[data-col='Links']) :is(a, button) {
+    :global(.leaderboard td[data-col='Links'] button) {
       display: inline-grid;
       place-items: center;
       min-width: 32px;
       min-height: 36px;
+    }
+  }
+  span.informed {
+    font-style: italic;
+  }
+  /* the model-name markers built in assemble_row_data */
+  :global(td :is(a.informed, span.excluded)) {
+    margin-inline-start: 0.2em;
+    text-decoration: none;
+  }
+  :global(td span.excluded) {
+    cursor: help;
+  }
+  .notes-button {
+    background: none;
+    padding: 0 0.2em;
+    font-size: 1.1em;
+    color: inherit;
+  }
+  :global(.table-notes) {
+    max-width: min(32em, 90vw);
+    text-align: start;
+    p {
+      margin: 0.4em 0;
     }
   }
 </style>

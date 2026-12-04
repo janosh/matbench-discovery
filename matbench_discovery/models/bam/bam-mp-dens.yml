@@ -77,17 +77,17 @@ training_cost:
     hours_per_device: 858.0 # 620.2 h measured for epochs ~33-118, scaled to all 118 epochs
 hyperparams:
   evaluation:
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
     max_force: 0.05
     max_steps: 500
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
-      force_max: 1.0e-4
+      max_force: 1.0e-4
       symprec: 1.0e-5
-      ase_optimizer: FIRE
-      ase_filter: FrechetCellFilter
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
   architecture:
     graph_construction_radius: 7.0
     max_neighbors:
@@ -214,7 +214,7 @@ metrics:
       md5: 608eead8a86c56211bb86e46cef2a4ef
     rmsd_auc: 0.6807 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 1.9173 # unitless
+      n_sym_ops_mae: 1.9173 # dimensionless
       symmetry_decrease: 0.063 # fraction
       symmetry_match: 0.7242 # fraction
       symmetry_increase: 0.2076 # fraction
@@ -226,7 +226,7 @@ metrics:
         size: 7358532
         md5: e16e7c10eb6d6d40a2f69b8bc77be809
     symprec=1e-2:
-      n_sym_ops_mae: 1.8649 # unitless
+      n_sym_ops_mae: 1.8649 # dimensionless
       symmetry_decrease: 0.0623 # fraction
       symmetry_match: 0.8101 # fraction
       symmetry_increase: 0.1207 # fraction

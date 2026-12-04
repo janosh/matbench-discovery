@@ -61,11 +61,11 @@ training_sets: [MPtrj]
 model_params: 412525
 hyperparams:
   evaluation:
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
     max_steps: 500
     max_force: 0.05
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
   architecture:
@@ -77,7 +77,7 @@ notes:
     The Crystal Hamiltonian Graph Neural Network (CHGNet) is a universal GNN-based interatomic potential trained on energies, forces, stresses and magnetic moments from the MP trajectory dataset containing ∼1.5 million inorganic structures.
     ![CHGNet Pipeline](https://user-images.githubusercontent.com/30958850/222924937-1d09bbce-ee18-4b19-8061-ec689cd15887.svg)
   training: Using pre-trained model with 412,525 params released with paper. The MPtrj data set used to train CHGNet was pulled in September 2022 from the at-the-time latest [v2021.11.10 MP release](https://docs.materialsproject.org/changes/database-versions#v2021.11.10) (see [description for construction of MPtrj](https://github.com/CederGroupHub/chgnet/blob/7c21a9488/examples/QueryMPtrj.md)). The CHGNet authors' MPtrj data set has since been used to train other models like [MACE-MP](https://arxiv.org/abs/2401.00096) and [Equiformer v1/2](https://github.com/pbenner/equitrain).
-  corrections: Unlike e.g. [M3GNet](/models/m3gnet) which predicts raw DFT energies, CHGNet targets include MP2020 corrections. Hence no need to correct again.
+  evaluation: Unlike e.g. [M3GNet](/models/m3gnet) which predicts raw DFT energies, CHGNet targets include MP2020 corrections. Hence no need to correct again.
 
 metrics:
   diatomics:
@@ -158,7 +158,7 @@ metrics:
       md5: 22896c9b7d99999ca80cd906626f6587
     rmsd_auc: 0.616 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 3.0856 # unitless
+      n_sym_ops_mae: 3.0856 # dimensionless
       symmetry_decrease: 0.224 # fraction
       symmetry_match: 0.6062 # fraction
       symmetry_increase: 0.1601 # fraction
@@ -170,7 +170,7 @@ metrics:
         size: 6846356
         md5: 2815e0833d5af38d07428f9d7b654b1b
     symprec=1e-2:
-      n_sym_ops_mae: 2.0184 # unitless
+      n_sym_ops_mae: 2.0184 # dimensionless
       symmetry_decrease: 0.0922 # fraction
       symmetry_match: 0.7921 # fraction
       symmetry_increase: 0.1076 # fraction

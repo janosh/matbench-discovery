@@ -1,7 +1,7 @@
 """MPtrj exploratory data analysis (EDA) for the frozen paper figures in paper/figs.
 
 The website builds its MPtrj histograms and element-count periodic tables from the
-payloads written by scripts/export_data_fig_payloads.py.
+payloads written by scripts/site_payloads/data_page.py.
 """
 
 # %%
@@ -12,10 +12,10 @@ import pandas as pd
 import pymatviz as pmv
 from pymatgen.core import Composition
 
-from matbench_discovery import MP_DIR, PDF_FIGS
-from matbench_discovery.data import df_wbm
-from matbench_discovery.data_page_payloads import build_route_element_counts
+from matbench_discovery import MP_DIR, MP_TRJ_SUMMARY_PATH, PDF_FIGS
+from matbench_discovery.data_page_payloads import build_dataset_element_counts
 from matbench_discovery.enums import DataFiles, Key
+from matbench_discovery.wbm import load_df_wbm
 
 for directory in (MP_DIR, PDF_FIGS):
     os.makedirs(directory, exist_ok=True)
@@ -32,17 +32,17 @@ def si_count(count: int) -> str:
 # %% load MP element counts by occurrence to compute ratio with MPtrj
 df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False)
 df_mp = df_mp.set_index(Key.mat_id)
+df_wbm = load_df_wbm()
 assert sum(df_mp[Key.formula].isna() | df_mp[Key.formula].eq("")) == 0
 
 
 # %% --- load preprocessed MPtrj summary data if available ---
-mp_trj_summary_path = f"{MP_DIR}/2022-09-16-mp-trj-summary.json.bz2"
-if os.path.isfile(mp_trj_summary_path):
-    df_mp_trj = pd.read_json(mp_trj_summary_path)
+if os.path.isfile(MP_TRJ_SUMMARY_PATH):
+    df_mp_trj = pd.read_json(MP_TRJ_SUMMARY_PATH)
     df_mp_trj.index.name = "frame_id"
 else:
     raise FileNotFoundError(
-        f"{mp_trj_summary_path} not found, build it with "
+        f"{MP_TRJ_SUMMARY_PATH} not found, build it with "
         "uv run --with-editable . scripts/data/build_mp_trj_summary.py"
     )
 
@@ -120,46 +120,10 @@ fig_ptable_forces.show()
 fig_ptable_forces.to_img(f"{PDF_FIGS}/mp-trj-forces-ptable-hists.pdf")
 
 
-# %% plot histogram of number of sites per element
-ptable_n_sites_hist_path = f"{MP_DIR}/2022-09-16-mp-trj-elem-n-sites.json.bz2"
-srs_mp_trj_elem_n_sites = locals().get("srs_mp_trj_elem_n_sites")
-
-if os.path.isfile(ptable_n_sites_hist_path):
-    srs_mp_trj_elem_n_sites = pd.read_json(ptable_n_sites_hist_path, typ="series")
-elif srs_mp_trj_elem_n_sites is None:
-    # construct a series of lists of site numbers per element (i.e. how often each
-    # element appears in a structure with n sites)
-    # create all df cols as int dtype
-    df_mp_trj_elem_n_sites = pd.DataFrame(
-        [
-            dict.fromkeys(set(site_nums), len(site_nums))
-            for site_nums in df_mp_trj[Key.atom_nums]
-        ]
-    )
-    mp_trj_elem_n_sites = {
-        col: list(df_mp_trj_elem_n_sites[col].dropna().astype(int))
-        for col in df_mp_trj_elem_n_sites
-    }
-    srs_mp_trj_elem_n_sites = pd.Series(mp_trj_elem_n_sites).sort_index()
-    srs_mp_trj_elem_n_sites.to_json(ptable_n_sites_hist_path)
-
-
-fig_ptable_sites = pmv.ptable_hists(
-    srs_mp_trj_elem_n_sites,
-    log_y=True,
-    color_bar=dict(title="Number of Sites"),
-    labels=lambda hist_vals: si_count(len(hist_vals)),
-    x_range=(1, 300),
-    color_scale="interpolateViridis",
-)
-fig_ptable_sites.show()
-fig_ptable_sites.to_img(f"{PDF_FIGS}/mp-trj-n-sites-ptable-hists.pdf")
-
-
 # %%
 # Preserve the route payload convention: three literal "NaN" MP formulas are
-# parsed as missing rather than sodium nitride inside build_route_element_counts.
-route_elem_counts = build_route_element_counts(df_mp, df_wbm, df_mp_trj)
+# parsed as missing rather than sodium nitride inside build_dataset_element_counts.
+route_elem_counts = build_dataset_element_counts(df_mp, df_wbm, df_mp_trj)
 mp_occu_counts = route_elem_counts["mp-element-counts-by-occurrence"]
 trj_occu_counts = route_elem_counts["mp-trj-element-counts-by-occurrence"]
 

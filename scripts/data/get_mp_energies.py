@@ -25,8 +25,8 @@ from pymatgen.core import Element, Structure
 from tqdm import tqdm
 
 from matbench_discovery import MP_DIR, STABILITY_THRESHOLD, today
-from matbench_discovery.data import DataFiles, query_mp_api
-from matbench_discovery.enums import Key
+from matbench_discovery.enums import DataFiles, Key
+from matbench_discovery.remote.mp_api import query_mp_api
 
 os.makedirs(MP_DIR, exist_ok=True)
 potcar_spec_key = "potcar_spec"

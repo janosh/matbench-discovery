@@ -101,11 +101,11 @@ size: 5M
 model_params: 4549142
 hyperparams:
   evaluation:
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: ExpCellFilter
     max_steps: 500
     max_force: 0.02
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
   architecture:
@@ -118,16 +118,22 @@ hyperparams:
     seed: 42
     units: 256
 notes:
-  description: This is an open source version of MatterSim V1 based on M3GNet architecture.
-  training: MatterSim was trained on a large, closed dataset covering diverse combinations of 89 elements across many temperatures and pressures.
-  tested_applications: |
+  description: |
+    This is an open source version of MatterSim V1 based on M3GNet architecture.
+
+    **Tested applications:**
+
     - Energy, force, stress prediction
     - Molecular dynamics simulations
     - Phonons
     - Mechanical properties
     - Free energy and phase diagrams
     - Materials discovery
-  training_data_sources: |
+  training: |
+    MatterSim was trained on a large, closed dataset covering diverse combinations of 89 elements across many temperatures and pressures.
+
+    **Training data sources:**
+
     - Materials Project
     - Alexandria dataset
     - newly generated structures and MD trajectories
@@ -212,7 +218,7 @@ metrics:
       md5: e0210a52ce5a55147abe9003355fd08c
     rmsd_auc: 0.7411 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.745 # unitless
+      n_sym_ops_mae: 1.745 # dimensionless
       symmetry_decrease: 0.0524 # fraction
       symmetry_match: 0.8148 # fraction
       symmetry_increase: 0.1254 # fraction
@@ -224,7 +230,7 @@ metrics:
         size: 6852366
         md5: b4ce1b0c0633296169c9ee2e1f4a9c42
     symprec=1e-5:
-      n_sym_ops_mae: 2.1407 # unitless
+      n_sym_ops_mae: 2.1407 # dimensionless
       symmetry_decrease: 0.0754 # fraction
       symmetry_match: 0.6874 # fraction
       symmetry_increase: 0.2305 # fraction

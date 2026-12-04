@@ -5,8 +5,7 @@ import { by_benchmark_added_desc } from '#lib'
 import DFT_REFERENCES from '#lib/diatomics-dft.json.gz'
 import { ACTIVE_MODELS, has_diatomics_curves } from '#lib/models.svelte.ts'
 import { fetch_diatomics_data } from '#lib/server/predictions.ts'
-import type { DiatomicsCurves } from '#lib/types.ts'
-import type { PageDiatomicsCurves } from '#routes/benchmarks/diatomics/diatomics.svelte.ts'
+import type { DiatomicsCurves, PageDiatomicsCurves } from '#lib/types.ts'
 
 // newest first: the page's color palette and curve picker follow this order
 export const diatomic_models = ACTIVE_MODELS.filter(has_diatomics_curves).toSorted(

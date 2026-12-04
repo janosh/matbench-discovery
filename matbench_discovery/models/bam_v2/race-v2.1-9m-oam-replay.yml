@@ -84,18 +84,18 @@ test_set_informed:
 model_params: 9017332
 hyperparams:
   evaluation:
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
     max_force: 0.05
     max_steps: 500
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
-      force_max: 1.0e-4
+      max_force: 1.0e-4
       max_steps: 300
       symprec: 1.0e-5
-      ase_optimizer: FIRE
-      ase_filter: FrechetCellFilter
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
   architecture:
     graph_construction_radius: 7.0
     max_neighbors:
@@ -113,7 +113,7 @@ notes:
     OMat24 pretraining from scratch (2 data epochs), fine-tuning on MPtrj ×8 + sAlex ×1 (6.2 data epochs), then a
     replay stage of about 1 data epoch on the fine-tuning stream plus 20 % of OMat24 (forces and stress only).
     The submitted checkpoint is the last epoch of this schedule; no epoch was selected on benchmark scores.
-  benchmark_runs: |
+  evaluation: |
     Every run uses the JAX model on race_v2.inference.relax_batched.RaceEvaluator in float64. Core exclusion was on
     for κ (the registered calculator always switches it on), MD and diatomics, and off for discovery and geometry
     optimization. No atom pair of the WBM initial or model-relaxed structures or the PhononDB structures lies within
@@ -176,7 +176,7 @@ metrics:
       md5: 35f72f8f73c417e88cfdddc4686999e3
     rmsd_auc: 0.7908 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7943 # unitless
+      n_sym_ops_mae: 1.7943 # dimensionless
       symmetry_decrease: 0.0547 # fraction
       symmetry_match: 0.8168 # fraction
       symmetry_increase: 0.1216 # fraction
@@ -188,7 +188,7 @@ metrics:
         size: 6838442
         md5: eea5e08d6847d42f89df7560562caecd
     symprec=1e-5:
-      n_sym_ops_mae: 1.8812 # unitless
+      n_sym_ops_mae: 1.8812 # dimensionless
       symmetry_decrease: 0.0323 # fraction
       symmetry_match: 0.7316 # fraction
       symmetry_increase: 0.2318 # fraction

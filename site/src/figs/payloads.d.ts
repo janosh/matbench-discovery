@@ -121,6 +121,17 @@ declare module '#figs/element-prevalence-vs-error.jsonl' {
   export default data
 }
 
+// per-element hull-distance MAE heatmaps on the models page; values map element
+// symbol to error (null where the element is absent)
+declare module '#figs/per-element-each-errors.jsonl' {
+  const data: PayloadBase & {
+    mp_occurrences: Record<string, number | null>
+    test_set_standard_deviation: Record<string, number | null>
+    models: (KeyedModel & { values: Record<string, number | null> })[]
+  }
+  export default data
+}
+
 // === data pages ===
 declare module '#figs/hist-wbm-e-form-per-atom.json.gz' {
   const data: HistBins

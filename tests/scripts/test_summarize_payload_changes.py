@@ -53,15 +53,11 @@ def test_summarize_diffs_working_tree_against_head(
     """The report identifies shared, added, removed, and updated records."""
     monkeypatch.chdir(tmp_path)
     fig_dir = "site/src/figs"
-    route_dir = "site/src/routes/models"
     os.makedirs(fig_dir)
-    os.makedirs(route_dir)
     demo_path = f"{fig_dir}/demo.jsonl"
     deleted_path = f"{fig_dir}/deleted.jsonl"
-    route_path = f"{route_dir}/per-element-each-errors.jsonl"
     write_payload(demo_path, {"model-a": 1, "model-b": 2})
     write_payload(deleted_path, {"model-a": 1})
-    write_payload(route_path, {"model-a": 1})
 
     git_config = ["git", "-c", "user.email=test@test", "-c", "user.name=test"]
     for command in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "init"]):
@@ -74,7 +70,6 @@ def test_summarize_diffs_working_tree_against_head(
         identity_version=1.0,
     )
     write_payload(f"{fig_dir}/new.jsonl", {"model-a": 1})
-    write_payload(route_path, {"model-a": 2})
     os.remove(deleted_path)
 
     monkeypatch.chdir(run_dir)
@@ -85,7 +80,5 @@ def test_summarize_diffs_working_tree_against_head(
         "- `demo`: identity (parameters); shared data (max |Δ|=1, max rel=0.5); "
         "added: model-c; removed: model-b; updated: model-a "
         "(max |Δ|=2, max rel=0.666667)\n"
-        "- `new`: identity; shared data; added: model-a\n"
-        "- `per-element-each-errors`: updated: model-a "
-        "(max |Δ|=1, max rel=0.5)"
+        "- `new`: identity; shared data; added: model-a"
     )

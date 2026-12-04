@@ -67,7 +67,7 @@ def test_upload_preserves_unicode_yaml(
     )
     monkeypatch.setattr(uploader, "round_trip_yaml", YAML())
     monkeypatch.setattr(figshare, "get_article", lambda _id: {"version": 1})
-    monkeypatch.setattr(figshare, "get_existing_files", lambda _id, **_kw: {})
+    monkeypatch.setattr(figshare, "article_files_by_name", lambda _id, **_kw: {})
     monkeypatch.setattr(figshare, "list_article_files", lambda _id, **_kw: [])
     monkeypatch.setattr(figshare, "make_request", MagicMock(side_effect=AssertionError))
     if uploader is upload_data:
@@ -88,7 +88,7 @@ def test_dry_run_without_article_makes_no_api_calls(
 ) -> None:
     """A dry run for a task without an article never queries Figshare for files."""
     monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "phonons", None)
-    for api_fn in ("get_existing_files", "list_article_files", "create_article"):
+    for api_fn in ("article_files_by_name", "list_article_files", "create_article"):
         monkeypatch.setattr(figshare, api_fn, MagicMock(side_effect=AssertionError))
     monkeypatch.setattr(figshare, "make_request", MagicMock(side_effect=AssertionError))
     upload_models.update_one_modeling_task_article(
@@ -183,23 +183,56 @@ def test_get_article(status_code: int, expected: bool | None) -> None:
             article = {"id": 12345, "version": 7} if expected else None
             assert figshare.get_article(12345) == article
             return
-        err_msg = "article_url='https://api.figshare.com/v2/account/articles/12345'"
+        err_msg = "article_url='https://api.figshare.com/v3/account/items/12345'"
         with pytest.raises(requests.HTTPError, match=err_msg):
             figshare.get_article(12345)
 
 
-def test_create_article(capsys: pytest.CaptureFixture) -> None:
-    """Article creation follows the returned location and reports its title."""
-    metadata = {"title": "Test", "description": "Desc", "tags": ["tag1", "tag2"]}
-    article_id = 12345
+@pytest.mark.parametrize(
+    ("references", "related_materials"),
+    [
+        ((), None),
+        (
+            ["https://a.org", "https://b.org"],
+            [
+                {"identifier": url, "identifier_type": "URL", "relation": "References"}
+                for url in ("https://a.org", "https://b.org")
+            ],
+        ),
+    ],
+    ids=["no-references", "references"],
+)
+def test_create_article(
+    capsys: pytest.CaptureFixture,
+    references: list[str],
+    related_materials: list[dict[str, str]] | None,
+) -> None:
+    """Creation POSTs the V3 payload (metadata under fields, no V2 defined_type,
+    tags or references keys) and returns the new item's entity_id.
+    """
+    metadata = figshare.dataset_item_metadata(
+        "Test", "Desc", ("tag1", "tag2"), references=references
+    )
+    fields = {
+        "title": "Test",
+        "description": "Desc",
+        "keywords": ["tag1", "tag2"],
+        "categories": list(figshare.CATEGORIES),
+    }
+    if related_materials:
+        fields["related_materials"] = related_materials
+    assert metadata == {"item_type_name": "dataset", "fields": fields}
+
     with patch(
         "matbench_discovery.remote.figshare.make_request",
-        side_effect=[{"location": "loc"}, {"id": article_id}],
-    ):
-        assert figshare.create_article(metadata) == article_id
+        return_value={"entity_id": 12345, "location": "loc", "warnings": []},
+    ) as request:
+        assert figshare.create_article(metadata) == 12345
 
-        stdout = capsys.readouterr().out
-        assert stdout == f"Created article: loc with title {metadata['title']}\n\n"
+    request.assert_called_once_with(
+        "POST", "https://api.figshare.com/v3/account/items", data=metadata
+    )
+    assert capsys.readouterr().out == "Created article: loc titled Test\n"
 
 
 @pytest.mark.parametrize(
@@ -330,17 +363,24 @@ DUMMY_FILES = [
     ],
     ids=["empty", "single-page", "paginated"],
 )
-def test_list_article_files(pages: list[list[dict[str, Any]]]) -> None:
-    """Collect all files and request consecutive pages until a short page arrives."""
+@pytest.mark.parametrize(
+    ("published", "path"), [(False, "account/items"), (True, "items")]
+)
+def test_list_article_files(
+    pages: list[list[dict[str, Any]]], published: bool, path: str
+) -> None:
+    """Collect all files and request consecutive pages until a short page arrives,
+    from the draft (account) or the public published version.
+    """
     with patch(
         "matbench_discovery.remote.figshare.make_request",
         side_effect=pages,
     ) as request:
-        assert figshare.list_article_files(12345) == [
+        assert figshare.list_article_files(12345, published=published) == [
             file for page in pages for file in page
         ]
 
-    base_url = f"{figshare.BASE_URL}/account/articles/12345/files?page_size=1000"
+    base_url = f"https://api.figshare.com/v3/{path}/12345/files?page_size=1000"
     assert [mock_call.args for mock_call in request.call_args_list] == [
         ("GET", f"{base_url}&page={page}") for page in range(1, len(pages) + 1)
     ]
@@ -356,7 +396,7 @@ def test_list_article_files_errors(capsys: pytest.CaptureFixture) -> None:
     with patch("requests.request", return_value=mock_response):
         # should return empty list for 404 errors
         assert figshare.list_article_files(12345) == []
-        assert figshare.get_existing_files(12345) == {}
+        assert figshare.article_files_by_name(12345) == {}
 
     stdout, stderr = capsys.readouterr()
     assert not stdout
@@ -392,13 +432,13 @@ def test_list_article_files_errors(capsys: pytest.CaptureFixture) -> None:
         ),
     ],
 )
-def test_get_existing_files(
+def test_article_files_by_name(
     files: list[dict[str, Any]], expected: dict[str, list[dict[str, Any]]]
 ) -> None:
-    """Test get_existing_files with various file configurations."""
+    """article_files_by_name groups files by name without mutating the input."""
     original_files = [file.copy() for file in files]
     with patch("matbench_discovery.remote.figshare.make_request", return_value=files):
-        assert figshare.get_existing_files(12345) == expected
+        assert figshare.article_files_by_name(12345) == expected
     assert files == original_files
 
 

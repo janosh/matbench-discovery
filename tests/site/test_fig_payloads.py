@@ -19,9 +19,9 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from matbench_discovery import ROOT, SITE_DIR, SITE_FIG_DATA, site_payloads
+from matbench_discovery import ROOT, SITE_FIG_DATA, site_payloads
 from matbench_discovery.enums import Model, TestSubset
-from scripts.model_figs.kappa_103_analysis import row_flag
+from scripts.site_payloads.kappa_103_analysis import row_flag
 
 
 def reject_json_constant(const: str) -> None:
@@ -93,10 +93,8 @@ def test_no_orphan_payloads() -> None:
     )
 
 
-def test_per_element_each_errors_payload() -> None:
-    """Each per-element-each-errors column maps a key to finite per-element values."""
-    path = f"{SITE_DIR}/routes/models/per-element-each-errors.jsonl"
-    payload = site_payloads.read_jsonl_payload(path)
+def check_per_element_each_errors() -> None:
+    payload = load_payload("per-element-each-errors")
     assert_num_list(list(payload["mp_occurrences"].values()))
     assert_num_list(list(payload["test_set_standard_deviation"].values()))
     columns = payload["models"]
@@ -295,6 +293,7 @@ EXPECTED_PAYLOADS = {
     "rolling-mae-vs-hull-dist": check_rolling_mae,
     "hist-clf-pred-hull-dist": check_hist_clf,
     "element-prevalence-vs-error": check_element_prevalence,
+    "per-element-each-errors": check_per_element_each_errors,
     "hist-wbm-e-form-per-atom": lambda: assert_xy(
         load_payload("hist-wbm-e-form-per-atom"), bar_width=True
     ),
@@ -361,9 +360,6 @@ def test_multi_model_payload_provenance_matches_computation() -> None:
         for name in os.listdir(SITE_FIG_DATA)
         if name.endswith(".jsonl")
     }
-    paths["per-element-each-errors"] = (
-        f"{SITE_DIR}/routes/models/per-element-each-errors.jsonl"
-    )
     assert set(paths) == set(RECIPE_ROLES)
     for name, path in paths.items():
         payload = site_payloads.read_jsonl_payload(path)
@@ -414,7 +410,10 @@ ROSTER_CASES = [
         (
             name,
             has_geo_opt_analysis,
-            "Run `uv run --with-editable . scripts/evals/geo_opt.py --full-roster`.",
+            (
+                "Run `uv run --with-editable . "
+                "scripts/site_payloads/geo_opt_symmetry_rmsd.py --full-roster`."
+            ),
         )
         for name in GEO_OPT_PAYLOADS
     ),

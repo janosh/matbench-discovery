@@ -24,9 +24,15 @@ from scipy.constants import hbar
 from scipy.constants import k as k_boltzmann
 from scipy.stats import wasserstein_distance
 
+from matbench_discovery import artifact_name
 from matbench_discovery.cost import with_cost_block
-from matbench_discovery.data import file_ref_name, make_file_ref, merge_file_ref
 from matbench_discovery.enums import DataFiles, Key, Model
+from matbench_discovery.model_yaml import (
+    file_ref_name,
+    make_file_ref,
+    merge_file_ref,
+    update_yaml_file,
+)
 
 KAPPA_ERROR_MAX = 2.0
 SRME_CENSORED = "srme_censored"
@@ -158,7 +164,7 @@ def _symmetric_relative_difference(predicted: object, reference: object) -> floa
     )
 
 
-def calc_kappa_metrics_from_dfs(
+def calc_kappa_metrics_per_material(
     df_pred: pd.DataFrame,
     df_true: pd.DataFrame,
 ) -> pd.DataFrame:
@@ -180,7 +186,7 @@ def calc_kappa_metrics_from_dfs(
         - DFT_kappa_tot_avg: Reference DFT conductivity values
     """
     df_pred = df_pred.copy()
-    df_pred[Key.kappa_tot_avg] = df_pred[Key.kappa_tot_rta].map(calculate_kappa_avg)
+    df_pred[Key.kappa_tot_avg] = df_pred[Key.kappa_tot_rta].map(calc_kappa_avg)
 
     true_kappa = df_true.loc[df_pred.index, Key.kappa_tot_avg]
     df_pred[Key.srd] = list(
@@ -192,7 +198,7 @@ def calc_kappa_metrics_from_dfs(
         )
     )
     df_pred[Key.sre] = df_pred[Key.srd].abs()
-    srme, srme_censored = calc_kappa_srme_dataframes(df_pred, df_true)
+    srme, srme_censored = calc_kappa_srme_per_material(df_pred, df_true)
     df_pred[Key.srme] = srme
     df_pred[SRME_CENSORED] = srme_censored
     df_pred[Key.true_kappa_tot_avg] = true_kappa
@@ -200,7 +206,7 @@ def calc_kappa_metrics_from_dfs(
     return df_pred
 
 
-def evaluate_kappa_predictions(df_predictions: pd.DataFrame) -> dict[str, float | None]:
+def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
     """Evaluate complete PhononDB predictions and return aggregate metrics."""
     from matbench_discovery.phonons import read_kappa_json
 
@@ -209,7 +215,7 @@ def evaluate_kappa_predictions(df_predictions: pd.DataFrame) -> dict[str, float 
         raise ValueError("Cannot evaluate kappa predictions: duplicate material IDs")
     if set(df_predictions.index) != set(df_reference.index):
         raise ValueError("Cannot evaluate kappa predictions: reference IDs differ")
-    df_metrics = calc_kappa_metrics_from_dfs(
+    df_metrics = calc_kappa_metrics_per_material(
         df_predictions.loc[df_reference.index], df_reference
     )
     # a missing column raises; missing flags (failed before harmonics) count as False.
@@ -342,7 +348,7 @@ def phonon_spectrum_w1(prediction: pd.Series, reference: pd.Series) -> float | N
     )
 
 
-def calculate_kappa_avg(kappa: np.ndarray) -> np.ndarray | float:
+def calc_kappa_avg(kappa: np.ndarray) -> np.ndarray | float:
     """Directionally average thermal conductivity from WTE-RTA outputs.
 
     Returns the trace average for tensors, i.e. the mean of diagonal components across
@@ -385,13 +391,13 @@ def _mode_kappa_values(kappas: pd.Series) -> np.ndarray | None:
             continue
         mode_kappa = kappas[mode_key]
         if mode_key == Key.mode_kappa_tot_rta:
-            mode_kappa = calculate_kappa_avg(mode_kappa)
+            mode_kappa = calc_kappa_avg(mode_kappa)
         if (mode_values := _finite_array(mode_kappa)) is not None:
             return mode_values
     return None
 
 
-def calc_kappa_srme_dataframes(
+def calc_kappa_srme_per_material(
     df_pred: pd.DataFrame, df_true: pd.DataFrame
 ) -> tuple[list[float], list[bool]]:
     """Calculate Symmetric Relative Mean Error (SRME) for each material.
@@ -538,10 +544,11 @@ def write_metrics_to_yaml(
     run_info_path: str | None = None,
     replace_pred_file: bool = False,
     replace_author_reported: bool = False,
-) -> None:
-    """Write kappa metrics to a model YAML file's phonons section. The conductivity
-    run's cost block (cost.with_cost_block on run_metadata) is left untouched by a
-    metric recompute without run_metadata.
+) -> dict[str, Any]:
+    """Write kappa metrics to a model YAML file's phonons section and return the
+    written metrics.phonons.kappa_103 section. The conductivity run's cost block
+    (cost.with_cost_block on run_metadata) is left untouched by a metric recompute
+    without run_metadata.
 
     Args:
         model: Model to write metrics for.
@@ -558,9 +565,6 @@ def write_metrics_to_yaml(
             retained. Default preserves existing metadata.
         replace_author_reported: Allow replacing an author_reported cost block.
     """
-    from matbench_discovery import artifact_name
-    from matbench_discovery.data import update_yaml_file
-
     pred_file_path = artifact_name(pred_file_path)
 
     def update_kappa_103(kappa_103: dict[str, Any]) -> dict[str, Any]:
@@ -614,7 +618,10 @@ def write_metrics_to_yaml(
             replace_author_reported=replace_author_reported,
         )
 
-    update_yaml_file(model.yaml_path, "metrics.phonons.kappa_103", update_kappa_103)
+    written = update_yaml_file(
+        model.yaml_path, "metrics.phonons.kappa_103", update_kappa_103
+    )
+    return dict(written["metrics"]["phonons"]["kappa_103"])
 
 
 def write_harmonic_to_yaml(
@@ -625,14 +632,11 @@ def write_harmonic_to_yaml(
     run_info_path: str,
     force_file_path: str | None = None,
 ) -> dict[str, Any]:
-    """Register a ``run_kappa.py --harmonic-only`` rerun's artifacts and cost under
+    """Register a ``run_phonons.py --harmonic-only`` rerun's artifacts and cost under
     ``metrics.phonons.kappa_103.harmonic`` and return that subsection. The
     conductivity run is untouched except for its top-level phonon_file/force_file,
     which the schema forbids next to a harmonic subsection.
     """
-    from matbench_discovery import artifact_name
-    from matbench_discovery.data import update_yaml_file
-
     # every rerun is new content even at the same filenames: no old url/md5/cost
     harmonic = {
         key: make_file_ref(artifact_name(path))

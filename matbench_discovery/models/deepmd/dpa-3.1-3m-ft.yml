@@ -63,9 +63,9 @@ hyperparams:
   evaluation:
     max_force: 0.05
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: ExpCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
   architecture:
@@ -200,7 +200,7 @@ metrics:
       md5: f1faf08c388652d8a006e48ef9262f50
     rmsd_auc: 0.7471 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 2.0174 # unitless
+      n_sym_ops_mae: 2.0174 # dimensionless
       symmetry_decrease: 0.0539 # fraction
       symmetry_match: 0.7274 # fraction
       symmetry_increase: 0.2138 # fraction
@@ -212,7 +212,7 @@ metrics:
         size: 6833129
         md5: 5199703530e79fea9efd2be290a168ee
     symprec=1e-2:
-      n_sym_ops_mae: 1.8811 # unitless
+      n_sym_ops_mae: 1.8811 # dimensionless
       symmetry_decrease: 0.0502 # fraction
       symmetry_match: 0.8109 # fraction
       symmetry_increase: 0.1317 # fraction

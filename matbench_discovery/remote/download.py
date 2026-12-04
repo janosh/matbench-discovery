@@ -1,4 +1,4 @@
-"""Files download functions."""
+"""File downloads, and cached files verified against their declared MD5."""
 
 import hashlib
 import os
@@ -48,7 +48,7 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
         hostname == "figshare.com" or hostname.endswith(".figshare.com")
     ) and "/files/" in parsed.path:
         file_id = parsed.path.rsplit("/files/", maxsplit=1)[-1]
-        url = f"https://api.figshare.com/v2/file/download/{file_id}"
+        url = f"https://api.figshare.com/v3/file/download/{file_id}"
 
     is_huggingface = parsed.scheme == "https" and (
         hostname == "huggingface.co" or hostname.endswith(".huggingface.co")
@@ -129,25 +129,58 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
         raise
 
 
-def maybe_auto_download_file(
-    url: str,
-    abs_path: str,
-    label: str | None = None,
-    md5: str | None = None,
-) -> bool:
-    """Download a missing or checksum-stale file, else reuse the cached copy.
+# (path, inode, size, mtime_ns, md5) of files whose MD5 already verified in this
+# process
+_verified_files: set[tuple[str, int, int, int, str]] = set()
 
-    Returns:
-        bool: True if the file was freshly downloaded (and, when md5 is given,
-            verified while streaming), False if the cached copy was reused.
+
+def _file_version(abs_path: str, md5: str) -> tuple[str, int, int, int, str]:
+    """Key a file version by inode, size and mtime. Replacing a file (download,
+    atomic write) gives a new inode; the one change this misses is a same-size
+    in-place rewrite within one mtime tick (coarse on Windows and older Linux).
+    """
+    file_stat = os.stat(abs_path)
+    return (abs_path, file_stat.st_ino, file_stat.st_size, file_stat.st_mtime_ns, md5)
+
+
+def _md5_matches(abs_path: str, md5: str) -> bool:
+    """Whether a file's MD5 matches, hashing each file version (see _file_version)
+    only once per process.
+    """
+    version = _file_version(abs_path, md5)
+    if version in _verified_files:
+        return True
+    if file_digest(abs_path, "md5") != md5:
+        return False
+    _verified_files.add(version)
+    return True
+
+
+def resolve_verified_file(
+    abs_path: str, *, url: str | None, label: str, md5: str | None
+) -> str:
+    """Return abs_path once it holds a file whose declared MD5 (if any) verifies,
+    downloading a missing or checksum-stale file from url (if any).
+
+    Raises:
+        FileNotFoundError: If the file is missing and there is no URL to fetch it.
+        ValueError: If the cached file fails its MD5 check and there is no URL to
+            repair it, or a fresh download fails it (cached file left unchanged).
     """
     if os.path.isfile(abs_path):
-        if md5 is None:
-            return False
-        if (cached_md5 := file_digest(abs_path, "md5")) == md5:
-            return False
-        print(f"Cached file {abs_path!r} has MD5 {cached_md5}, expected {md5}")
+        if md5 is None or _md5_matches(abs_path, md5):
+            return abs_path
+        if url is None:
+            raise ValueError(
+                f"Stale cached file for {label!r} at {abs_path}: "
+                f"expected MD5 {md5}, got {file_digest(abs_path, 'md5')}"
+            )
+        print(f"Cached file {abs_path!r} fails its MD5 check, expected {md5}")
+    elif url is None:
+        raise FileNotFoundError(f"No {label!r} at {abs_path} and no URL to fetch it")
 
     print(f"Downloading {label!r} from {url!r} to {abs_path!r}")
     download_file(abs_path, url, md5=md5)
-    return True
+    if md5 is not None:  # verified while streaming, so the next call needs no re-hash
+        _verified_files.add(_file_version(abs_path, md5))
+    return abs_path

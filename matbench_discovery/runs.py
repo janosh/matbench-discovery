@@ -15,6 +15,8 @@ from matbench_discovery.enums import Key
 if TYPE_CHECKING:
     from ase import Atoms
 
+    from matbench_discovery.calculators import CalcModel
+
 # where the timed work ran: merged units must agree on each, and resumed work must
 # match the sessions before it (plus their package versions)
 RUN_LABEL_KEYS: Final = ("hardware", "device", "dtype", "acceleration", "backend")
@@ -239,18 +241,19 @@ def shard_selection(n_shards: int | None, shard_index: int | None) -> tuple[int,
     return n_shards, shard_index
 
 
-# Element sets of registered models restricted to part of the periodic table (the
-# model registry declares no supported elements); other models count as universal.
-RESTRICTED_MODEL_ELEMENTS: Final = {
+# Element sets of calculator models (keyed by Model enum name or "emt") restricted to
+# part of the periodic table (the model registry declares no supported elements);
+# other models count as universal.
+RESTRICTED_MODEL_ELEMENTS: Final[dict[str, frozenset[str]]] = {
     "emt": frozenset({"H", "Al", "Ni", "Cu", "Pd", "Ag", "Pt", "Au"}),
 }
 
 
-def model_supports_elements(model_key: str, symbols: Iterable[str]) -> bool:
-    """Whether model_key can evaluate a structure with these element symbols, used
+def model_supports_elements(model: CalcModel, symbols: Iterable[str]) -> bool:
+    """Whether model can evaluate a structure with these element symbols, used
     by the runners' dry runs to pick structures a restricted debug model handles.
     """
-    elements = RESTRICTED_MODEL_ELEMENTS.get(model_key)
+    elements = RESTRICTED_MODEL_ELEMENTS.get(model)
     return elements is None or set(symbols) <= elements
 
 

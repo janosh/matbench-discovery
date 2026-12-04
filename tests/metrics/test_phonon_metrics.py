@@ -12,11 +12,10 @@ import pandas as pd
 import pytest
 from numpy.testing import assert_allclose
 
-from matbench_discovery import artifact_path
-from matbench_discovery import data as mbd_data
-from matbench_discovery.data import make_file_ref
+from matbench_discovery import artifact_path, model_yaml
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics import phonons as phonon_metrics
+from matbench_discovery.model_yaml import make_file_ref
 
 _KAPPA_MODEL_DIR = "models/mace/mace-mp-0"
 KAPPA_PRED = f"{_KAPPA_MODEL_DIR}/2026-07-01-phonons-kappa-103.json.gz"
@@ -119,11 +118,9 @@ def series_multi_temp() -> pd.Series:
         (np.asarray(None, dtype=float), np.nan, "failed scalar"),
     ],
 )
-def test_calculate_kappa_avg(
-    tensor: object, expected: object, description: str
-) -> None:
+def test_calc_kappa_avg(tensor: object, expected: object, description: str) -> None:
     """Test calculation of average thermal conductivity with various inputs."""
-    avg = phonon_metrics.calculate_kappa_avg(np.asarray(tensor))
+    avg = phonon_metrics.calc_kappa_avg(np.asarray(tensor))
     assert_allclose(avg, np.asarray(expected), rtol=1e-6, err_msg=description)
 
 
@@ -240,7 +237,7 @@ def test_calc_kappa_srme_invalid_predictions_score_two(
     # all-zero prediction scores exactly 2; SRME numerators only use mode kappas
     reference = df_true.copy()
     reference.loc[0, Key.kappa_tot_avg] = 1
-    srme_values, censored_flags = phonon_metrics.calc_kappa_srme_dataframes(
+    srme_values, censored_flags = phonon_metrics.calc_kappa_srme_per_material(
         modified, reference
     )
     assert (srme_values[0], censored_flags[0]) == (2, censored)
@@ -273,7 +270,7 @@ def test_calc_kappa_metrics_with_different_values(
     df_pred_copy[Key.kappa_tot_rta] = [2 * np.diag([1, 2, 3]), 4 * np.eye(3)]
     df_pred_copy[Key.mode_kappa_tot_rta] = [2 * np.diag([1, 2, 3]), 4 * np.eye(3)]
 
-    df_out = phonon_metrics.calc_kappa_metrics_from_dfs(df_pred_copy, df_true)
+    df_out = phonon_metrics.calc_kappa_metrics_per_material(df_pred_copy, df_true)
     pd.testing.assert_index_equal(df_out.index, df_pred.index)
     assert set(df_out) == {
         Key.sre,
@@ -315,7 +312,7 @@ def test_calc_kappa_srme_temperature_dependence(series_multi_temp: pd.Series) ->
     ml_data[Key.init_spg_num] = 1
 
     with pytest.raises(ValueError, match="Reference kappa"):
-        phonon_metrics.calc_kappa_srme_dataframes(
+        phonon_metrics.calc_kappa_srme_per_material(
             pd.DataFrame([ml_data]), pd.DataFrame([dft_data])
         )
 
@@ -339,7 +336,7 @@ def test_calc_kappa_srme_rejects_invalid_reference(invalid_value: float) -> None
         reference[Key.mode_kappa_tot_rta] = np.full((3, 3), np.nan)
         prediction[Key.has_imag_ph_modes] = True
         with pytest.raises(ValueError, match="Reference mode"):
-            phonon_metrics.calc_kappa_srme_dataframes(
+            phonon_metrics.calc_kappa_srme_per_material(
                 pd.DataFrame([prediction]), pd.DataFrame([reference])
             )
         prediction[Key.kappa_tot_avg] = np.array([np.nan])
@@ -354,7 +351,7 @@ def test_calc_kappa_srme_rejects_invalid_reference(invalid_value: float) -> None
         (None, [False, False]),
     ],
 )
-def test_calc_kappa_srme_dataframes_missing_init_spg_uses_reference(
+def test_calc_kappa_srme_per_material_missing_init_spg_uses_reference(
     df_minimal: pd.DataFrame,
     reference_spg_col: str | None,
     expected_failures: list[bool],
@@ -366,12 +363,14 @@ def test_calc_kappa_srme_dataframes_missing_init_spg_uses_reference(
     if reference_spg_col is not None:
         df_true[reference_spg_col] = [225, 225]
 
-    srme_values, _censored = phonon_metrics.calc_kappa_srme_dataframes(df_pred, df_true)
+    srme_values, _censored = phonon_metrics.calc_kappa_srme_per_material(
+        df_pred, df_true
+    )
     assert [value == 2 for value in srme_values] == expected_failures
 
 
 @pytest.mark.parametrize("imag_modes_dtype", ["object", "float64", "boolean"])
-def test_evaluate_kappa_predictions_returns_all_aggregate_metrics(
+def test_calc_kappa_metrics_returns_all_aggregate_metrics(
     monkeypatch: pytest.MonkeyPatch, imag_modes_dtype: str
 ) -> None:
     """Aggregate scoring includes signed bias, failures, imaginary modes, and W1."""
@@ -423,7 +422,7 @@ def test_evaluate_kappa_predictions_returns_all_aggregate_metrics(
         return reference
 
     monkeypatch.setattr(phonons, "read_kappa_json", read_reference)
-    metrics = phonon_metrics.evaluate_kappa_predictions(predictions)
+    metrics = phonon_metrics.calc_kappa_metrics(predictions)
 
     assert metrics == pytest.approx(
         {
@@ -437,16 +436,16 @@ def test_evaluate_kappa_predictions_returns_all_aggregate_metrics(
     )
     # an absent imaginary-mode column must fail loud, not score a 0% rate
     with pytest.raises(KeyError, match="has_imag_ph_modes"):
-        phonon_metrics.evaluate_kappa_predictions(
+        phonon_metrics.calc_kappa_metrics(
             predictions.drop(columns=[Key.has_imag_ph_modes])
         )
     predictions[Key.ph_freqs] = [None] * len(predictions)
-    no_spectrum_metrics = phonon_metrics.evaluate_kappa_predictions(predictions)
+    no_spectrum_metrics = phonon_metrics.calc_kappa_metrics(predictions)
     assert no_spectrum_metrics["spectrum_w1"] is None
     for key in (Key.kappa_tot_rta, Key.mode_kappa_tot_rta):
         predictions[key] = [failed_tensor] * len(predictions)
     predictions[Key.has_imag_ph_modes] = True
-    failed_metrics = phonon_metrics.evaluate_kappa_predictions(predictions)
+    failed_metrics = phonon_metrics.calc_kappa_metrics(predictions)
     assert failed_metrics["srd"] == -2
     assert failed_metrics["sre"] == 2
     assert failed_metrics["failure_rate"] == 1
@@ -529,7 +528,7 @@ def test_diffuson_kappa_min_rejects_bad_input(
 )
 def test_kappa_analysis_canonical_spacegroups(spacegroup_num: object) -> None:
     """Analysis reads valid initial space groups and rejects unplottable ones."""
-    from scripts.model_figs.kappa_103_analysis import canonical_spacegroup_numbers
+    from scripts.site_payloads.kappa_103_analysis import canonical_spacegroup_numbers
 
     df_reference = pd.DataFrame({Key.init_spg_num: [spacegroup_num]}, index=["mp-1"])
     if spacegroup_num == 225:
@@ -543,7 +542,7 @@ def test_kappa_analysis_uses_shared_spectrum_helpers(
     df_pred: pd.DataFrame, df_true: pd.DataFrame
 ) -> None:
     """The analysis payload reports the canonical metric's spectrum W1 per material."""
-    from scripts.model_figs.kappa_103_analysis import model_payload
+    from scripts.site_payloads.kappa_103_analysis import model_payload
 
     material_ids = ["mp-1", "mp-2"]
     df_pred = df_pred.set_axis(material_ids)
@@ -580,7 +579,7 @@ def test_kappa_analysis_uses_shared_spectrum_helpers(
     assert payload["freq_w1_mean"] == pytest.approx(np.mean([0, 0.5 / 3]), abs=1e-4)
 
 
-def test_evaluate_kappa_predictions_rejects_duplicate_ids(
+def test_calc_kappa_metrics_rejects_duplicate_ids(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Duplicate prediction IDs cannot silently receive extra metric weight."""
@@ -592,7 +591,7 @@ def test_evaluate_kappa_predictions_rejects_duplicate_ids(
 
     monkeypatch.setattr(phonons, "read_kappa_json", read_reference)
     with pytest.raises(ValueError, match="duplicate material IDs"):
-        phonon_metrics.evaluate_kappa_predictions(pd.DataFrame(index=["mp-1", "mp-1"]))
+        phonon_metrics.calc_kappa_metrics(pd.DataFrame(index=["mp-1", "mp-1"]))
 
 
 def kappa_yaml_model(tmp_path: Path, kappa_103: Mapping[str, object]) -> Model:
@@ -600,14 +599,14 @@ def kappa_yaml_model(tmp_path: Path, kappa_103: Mapping[str, object]) -> Model:
     yaml_path = f"{tmp_path}/model.yml"
     with open(yaml_path, mode="w", encoding="utf-8") as file:
         doc = {"metrics": {"phonons": {"kappa_103": kappa_103}}}
-        mbd_data.round_trip_yaml.dump(doc, file)
+        model_yaml.round_trip_yaml.dump(doc, file)
     return cast("Model", SimpleNamespace(yaml_path=yaml_path, name="test_model"))
 
 
 def read_kappa_103(model: Model) -> dict[str, Any]:
     """Read back a model YAML's metrics.phonons.kappa_103."""
     with open(model.yaml_path, encoding="utf-8") as file:
-        return mbd_data.round_trip_yaml.load(file)["metrics"]["phonons"]["kappa_103"]
+        return model_yaml.round_trip_yaml.load(file)["metrics"]["phonons"]["kappa_103"]
 
 
 KAPPA_YAML_METRICS = {
@@ -714,8 +713,8 @@ def test_write_metrics_to_yaml(
     }
     metrics = kwargs.pop("metrics", KAPPA_METRICS)
     pred_path = artifact_path(KAPPA_PRED)
-    phonon_metrics.write_metrics_to_yaml(model, metrics, pred_path, **kwargs)
-    assert read_kappa_103(model) == expected
+    written = phonon_metrics.write_metrics_to_yaml(model, metrics, pred_path, **kwargs)
+    assert read_kappa_103(model) == expected == written
 
     # paths outside the cache's models/ dir never land in the YAML
     with pytest.raises(ValueError, match="must be inside"):
@@ -759,7 +758,7 @@ def test_write_harmonic_to_yaml(artifact_cache: Path) -> None:
 
     # a same-name rerun is new content: old url/md5 and cost (tag) never carry over
     uploaded = {"name": phonon_path, "url": "https://example.com/old", "md5": "0" * 32}
-    mbd_data.update_yaml_file(
+    model_yaml.update_yaml_file(
         model.yaml_path,
         "metrics.phonons.kappa_103.harmonic",
         {"phonon_file": uploaded, "cost": {"source": "salvaged"}},

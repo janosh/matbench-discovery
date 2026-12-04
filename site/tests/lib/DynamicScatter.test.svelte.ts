@@ -1,6 +1,6 @@
 import { goto } from '$app/navigation'
 import { comparison, mark_compared_rows } from '#lib/model-comparison.svelte.ts'
-import { HYPERPARAMS, MD_METRICS, METADATA_COLS } from '#lib/labels.ts'
+import { ALL_METRICS, HYPERPARAMS, MD_METRICS, METADATA_COLS } from '#lib/labels.ts'
 import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
 import { get_d3_interpolator } from 'matterviz/colors'
 import { type ComponentProps, tick } from 'svelte'
@@ -559,4 +559,35 @@ it(`point tooltips on a wall-time axis name the GPU`, async () => {
   expect(doc_query(`.plot-tooltip`).textContent).toContain(
     `Timed on H200 (earlier cluster run)`,
   )
+})
+
+it(`traces the running best to today on a date x-axis`, async () => {
+  const models = (
+    [
+      [`2024-01-01`, 0.5],
+      [`2024-06-01`, 0.4],
+      [`2025-01-01`, 0.7],
+    ] as const
+  ).map(([benchmark_added, F1], idx) => ({
+    ...make_models(idx + 1)[0],
+    dates: { benchmark_added },
+    metrics: { discovery: { unique_prototypes: { F1 } } },
+  }))
+  await mount_scatter({
+    models,
+    x_key: METADATA_COLS.benchmark_added.key,
+    y_key: ALL_METRICS.F1.key,
+    show_pareto_frontier: true,
+  })
+  // steps 0.5 -> 0.7 (the 0.4 dip sets no record), then runs on past the last record
+  const path_d = doc_query(`path[stroke-dasharray="5 3"]`).getAttribute(`d`) ?? ``
+  const coords = [...path_d.matchAll(/(?<x>-?[\d.]+),(?<y>-?[\d.]+)/g)].map(
+    ({ groups }) => [Number(groups?.x), Number(groups?.y)],
+  )
+  const y_pxs = coords.map(([, y_px]) => y_px)
+  expect(new Set(y_pxs).size).toBe(2)
+  const [end_x, end_y] = coords.at(-1) ?? []
+  expect(end_y).toBe(Math.min(...y_pxs)) // ends on the best F1 (SVG y points down)
+  const step_x = coords.find(([, y_px]) => y_px === end_y)?.[0]
+  expect(end_x).toBeGreaterThan(step_x ?? Infinity)
 })

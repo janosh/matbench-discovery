@@ -11,8 +11,8 @@ import {
   RulerSquareCompass,
   Thermometer,
 } from 'svelte-widgets/icons'
-import benchmark_counts from '#routes/data/benchmark-element-counts.json'
-import wbm_counts from '#routes/data/wbm-element-counts-by-occurrence.json'
+import benchmark_counts from '#figs/element-counts/benchmark-element-counts.json'
+import wbm_counts from '#figs/element-counts/wbm-element-counts-by-occurrence.json'
 
 const n_elements = (counts: Record<string, number | null>) =>
   Object.values(counts).filter((count) => count !== null && count > 0).length

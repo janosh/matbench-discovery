@@ -190,7 +190,7 @@ describe(`Phonons Task Page`, () => {
       const href = doc_query(`a[href^="/models/"]`, row).getAttribute(`href`)
       const model = model_by_key.get(href?.slice(`/models/`.length) ?? ``)
       if (!model) throw new Error(`no leaderboard model for row link ${href}`)
-      const dx = model.hyperparams?.evaluation?.kappa?.displacement_distance
+      const dx = model.hyperparams?.evaluation?.phonons?.displacement_distance
       expect(
         row.querySelectorAll(`td`)[dx_idx].textContent?.trim(),
         model.model_key,

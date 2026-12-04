@@ -15,12 +15,12 @@ uv pip install -e ./matbench-discovery
 `matbench-discovery` is the benchmark's reference implementation: it fetches the datasets, provides the shared task runners and computes every leaderboard metric. To reproduce a model's discovery metrics:
 
 ```python
-from matbench_discovery.data import load_df_wbm_with_preds
+from matbench_discovery.wbm import load_wbm_preds
 from matbench_discovery.enums import Model, TestSubset
 from matbench_discovery.metrics import discovery
 
 model = Model.mace_mp_0
-df_wbm = load_df_wbm_with_preds(models=[model])  # cached in ~/.cache/matbench-discovery
+df_wbm = load_wbm_preds(models=[model])  # cached in ~/.cache/matbench-discovery
 df_ref, preds = discovery.prepare_model_predictions(df_wbm, df_wbm[model.key])
 metrics = discovery.calc_discovery_metrics(
     df_ref, preds, uniq_proto_prevalence=discovery.wbm_uniq_proto_prevalence()
@@ -28,7 +28,7 @@ metrics = discovery.calc_discovery_metrics(
 print(metrics[TestSubset.full_test_set])  # {'F1': 0.668, 'DAF': 3.411, ...}
 ```
 
-- `enums` holds the `Model` and `DataFiles` registries and column names; `data` loads them into dataframes.
+- `enums` holds the `Model` and `DataFiles` registries and column names; `wbm` loads the WBM summary and model predictions into dataframes, `model_yaml` reads and updates model YAMLs, and `datasets` reads the training-set files.
 - `metrics.{discovery,geo_opt,phonons,md,diatomics}` compute each task's leaderboard numbers.
 - `discovery`, `phonons`, `md` and `diatomics` run the tasks, `calculators` builds each model's ASE calculator.
 
@@ -42,11 +42,11 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
    - geometry optimization: `<yyyy-mm-dd>-geo-opt.jsonl.gz`: final relaxed structures with `energy`, `converged`, `n_steps`, and WBM material IDs in [JSON Lines format](https://jsonlines.org). Optional analysis files use `<yyyy-mm-dd>-geo-opt-symprec=<symprec>-moyo=<version>.csv.gz`.
    - discovery: `<yyyy-mm-dd>-discovery.csv.gz`: compressed CSV with `material_id` and final `e_form_per_atom` columns.
-   - phonons: `<yyyy-mm-dd>-phonons-kappa-103.json.gz`: predictions for exactly the 103 PhononDB material IDs, using canonical fields `material_id`, `init_spg_num`, `final_spg_num`, `has_imag_ph_modes`, and `ph_freqs`. Legacy spellings such as `mp_id`, `spg_num`, and `frequencies` are rejected on load, not converted. The shared runner also writes `-phonons.json.gz` (YAML key `phonon_file`, required for every phonon submission and must be schema v3, which the shared kappa runner writes): unrounded compact FC2 (primitive-atom rows, which phonopy expands losslessly) with cell bases and masses, weighted mesh spectra, seekpath bands with eigenvectors and group velocities, tetrahedron DOS, and thermal properties. Restore schema v3 records with `matbench_discovery.phonons.harmonic.phonopy_from_harmonic_data(record)` to evaluate new metrics without MLIP force calls. Each harmonic analysis reports its own `errors`, which also appear as `phonon_errors` in predictions and never invalidate successful conductivity. Resume skips recorded failures unless `--retry-failures` is passed. The site displays modes for successful band paths. The runner also writes the raw FC2/FC3 finite-displacement force sets to `-forces.h5` (YAML key `force_file`, ~45 MB for a full run, ~2-3 MB for a harmonic-only FC2 run): per material the relaxed unit cell, supercell and primitive matrices, phono3py displacement datasets and float32 forces. Refit force constants from them without MLIP calls via `ph3 = matbench_discovery.phonons.force_sets.load_phono3py(path, material_id)`, then `ph3.produce_fc2()` / `ph3.produce_fc3()`. Set `save_forces: false` in the kappa hyperparams to skip it. Run provenance goes in `-run-info.json`.
+   - phonons: `<yyyy-mm-dd>-phonons-kappa-103.json.gz`: predictions for exactly the 103 PhononDB material IDs, using canonical fields `material_id`, `init_spg_num`, `final_spg_num`, `has_imag_ph_modes`, and `ph_freqs`. Legacy spellings such as `mp_id`, `spg_num`, and `frequencies` are rejected on load, not converted. The shared runner also writes `-phonons.json.gz` (YAML key `phonon_file`, required for every phonon submission and must be schema v3, which the shared phonons runner writes): unrounded compact FC2 (primitive-atom rows, which phonopy expands losslessly) with cell bases and masses, weighted mesh spectra, seekpath bands with eigenvectors and group velocities, tetrahedron DOS, and thermal properties. Restore schema v3 records with `matbench_discovery.phonons.harmonic.phonopy_from_harmonic_data(record)` to evaluate new metrics without MLIP force calls. Each harmonic analysis reports its own `errors`, which also appear as `phonon_errors` in predictions and never invalidate successful conductivity. Resume skips recorded failures unless `--retry-failures` is passed. The site displays modes for successful band paths. The runner also writes the raw FC2/FC3 finite-displacement force sets to `-forces.h5` (YAML key `force_file`, ~45 MB for a full run, ~2-3 MB for a harmonic-only FC2 run): per material the relaxed unit cell, supercell and primitive matrices, phono3py displacement datasets and float32 forces. Refit force constants from them without MLIP calls via `ph3 = matbench_discovery.phonons.force_sets.load_phono3py(path, material_id)`, then `ph3.produce_fc2()` / `ph3.produce_fc3()`. Set `save_forces: false` in the kappa hyperparams to skip it. Run provenance goes in `-run-info.json`.
    - molecular dynamics: `<yyyy-mm-dd>-md-metrics.csv.gz`.
    - diatomics: `<yyyy-mm-dd>-diatomics.json.gz`.
 
-   `matbench_discovery.data.parse_artifact_filename` validates paths. Record each artifact as a nested object:
+   `matbench_discovery.model_yaml.parse_artifact_filename` validates paths. Record each artifact as a nested object:
 
    ```yaml
    pred_file:
@@ -62,7 +62,7 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
    Optionally, also share full relaxation trajectories (per-step energies, forces and stresses): they help diagnose relaxations that failed or went haywire.
 
-2. Reproducible inference code. If your model exposes an ASE calculator, register its constructor in [`matbench_discovery/calculators.py`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/calculators.py) and declare its isolated `uv` dependencies in YAML `environment`. The shared runners run on Python 3.14 with `matbench-discovery`'s own `ase`, `numpy`, `pymatgen`, `phonopy`, etc., so they install only your model-specific packages from `environment.dependencies` (e.g. your package, `torch`, PyG wheels) and treat `python_version` and pins of packages `matbench-discovery` already depends on as submission provenance. Your calculator stack must therefore resolve on Python 3.14 alongside those versions (`scripts/ingest_model.py` checks this). The shared runners [`scripts/run_discovery.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_discovery.py), [`scripts/run_kappa.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_kappa.py), [`scripts/run_md.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_md.py), and [`scripts/run_diatomics.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_diatomics.py) are the only entry points for calculator-backed models: don't add per-model forks or join scripts. Calculator integration belongs in the same model PR, where CI tests it.
+2. Reproducible inference code. If your model exposes an ASE calculator, register its constructor in [`matbench_discovery/calculators.py`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/calculators.py) and declare its isolated `uv` dependencies in YAML `environment`. The shared runners run on Python 3.14 with `matbench-discovery`'s own `ase`, `numpy`, `pymatgen`, `phonopy`, etc., so they install only your model-specific packages from `environment.dependencies` (e.g. your package, `torch`, PyG wheels) and treat `python_version` and pins of packages `matbench-discovery` already depends on as submission provenance. Your calculator stack must therefore resolve on Python 3.14 alongside those versions (`scripts/ingest_model.py` checks this). The shared runners [`scripts/run_discovery.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_discovery.py), [`scripts/run_phonons.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_phonons.py), [`scripts/run_md.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_md.py), and [`scripts/run_diatomics.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_diatomics.py) are the only entry points for calculator-backed models: don't add per-model forks or join scripts. Calculator integration belongs in the same model PR, where CI tests it.
 
    Models without an ASE calculator may need a task-specific `test_<model_key>_<task>.py` or an archived direct-prediction submission; discuss this before opening the PR. If the model was trained specifically for this benchmark, include `train_<model_key>.py` or a family-level `train_<family>.py`.
 
@@ -75,10 +75,10 @@ To add a model to the leaderboard, open a model-submission pull request to the [
    - `checkpoint_url`: a direct download link, while `license.checkpoint_url` points to the checkpoint's license.
    - `environment.dependencies`: your model-specific packages (see item 2).
    - `training_sets`: keys from [`datasets.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/datasets.yml) in registry order. The site derives openness from these and `license`: source code and weights count as open unless `license.code`/`license.checkpoint` is `unreleased` (gated downloads anyone can request count as open), training data only when every training set has `access: public`.
-   - `hyperparams.evaluation.kappa`: the phonon protocol your κ run used.
-   - Metrics (scores, `cost`) are written by the shared runners' `--write-yaml`, not by hand. Put free-form context under `notes`; the schema rejects unknown keys.
+   - `hyperparams.evaluation.phonons`: the phonon protocol your κ run used.
+   - Metrics (scores, `cost`) are written by the shared runners' `--write-yaml`, not by hand. Put free-form context under `notes`, which takes only the keys `description`, `training`, `evaluation`, `reproducibility` and `limitations`; the schema rejects unknown keys.
 
-   Set `test_set_informed` when test materials or results of any task (`discovery`, `geo_opt`, `phonons`, `diatomics`, `md`) influenced the submitted model, directly or through earlier checkpoints. This includes test materials in the training or validation data, architecture or hyperparameter choices made from test-set ablations (even on a subsample), design changes prompted by test-set errors, checkpoint selection by benchmark score, and fine-tuning judged on the test task. Standard training sets (MPtrj, OMat24, sAlex, ...) and choices validated only on non-test data don't count. Add one entry per piece of evidence: the `tasks` it covers, its `source` (`authors` if self-reported, `paper` or `code`), a one-sentence `reason`, a `url` where readers can check it and a short verbatim `quote` where possible. Papers need a `location` (section, table, figure or equation); author statements and code need a URL fixed in time (a PR comment, or a link pinned to a commit), since PR descriptions and branches change. Training on a dataset whose `test_overlap` in `datasets.yml` lists a task requires flagging that task. Scores on the listed tasks are marked † on the leaderboards, not excluded, and the model page lists the evidence.
+   Set `test_set_informed` when test materials or results of any task (`discovery`, `geo_opt`, `phonons`, `diatomics`, `md`) influenced the submitted model, directly or through earlier checkpoints. This includes test materials in the training or validation data, architecture or hyperparameter choices made from test-set ablations (even on a subsample), design changes prompted by test-set errors, checkpoint selection by benchmark score, and fine-tuning judged on the test task. Standard training sets (MPtrj, OMat24, sAlex, ...) and choices validated only on non-test data don't count. Add one entry per piece of evidence: the `tasks` it covers, its `source` (`authors` if self-reported, `paper` or `code`), a one-sentence `reason`, a `url` where readers can check it and a short verbatim `quote` where possible. Papers need a `location` (section, table, figure or equation); author statements and code need a URL fixed in time (a PR comment, or a link pinned to a commit), since PR descriptions and branches change. Training on a dataset whose `test_overlap` in `datasets.yml` lists a task requires flagging that task. The model gets a † after its name on the leaderboards and its scores on the listed tasks are set in italics, not excluded; the model page lists the evidence.
 
    ```yaml
    test_set_informed:
@@ -132,14 +132,14 @@ You may include other supporting files such as metadata and model features (belo
 Calculator-backed models (item 2) then need only the shared runners: `--dry-run` smoke-tests the isolated environment before a full run. Model-specific phonon batching or relaxation belongs in a typed adapter under `matbench_discovery/phonons/adapters`, not a forked executable.
 
 ```sh
-uv run scripts/run_<task>.py --model <model_key> --dry-run  # task: discovery, kappa, md or diatomics
+uv run scripts/run_<task>.py --model <model_key> --dry-run  # task: discovery, phonons, md or diatomics
 uv run scripts/run_<task>.py --model <model_key>  # md and diatomics: add --write-yaml
-uv run scripts/run_<task>.py --model <model_key> --merge-shards --write-yaml  # discovery and kappa, once all shards finish
+uv run scripts/run_<task>.py --model <model_key> --merge-shards --write-yaml  # discovery and phonons, once all shards finish
 ```
 
 Each runner relaunches itself in the model's isolated `uv` environment built from the YAML `environment`; `--print-cmd` prints that command instead, e.g. for Slurm job scripts.
 
-Sharded discovery, kappa and diatomics runs take explicit zero-based shard flags, e.g. `--n-shards 10 --shard-index $SLURM_ARRAY_TASK_ID` in an `sbatch --array=0-9` job; rerun failed shards with the same `--n-shards` and their original indices. Kappa shards are balanced deterministically by atom count and resume from atomic per-material records. Only a strict, complete `--merge-shards --write-yaml` step updates model metadata, and official YAML writes reject protocol overrides and noncanonical dataset content.
+Sharded discovery, phonons and diatomics runs take explicit zero-based shard flags, e.g. `--n-shards 10 --shard-index $SLURM_ARRAY_TASK_ID` in an `sbatch --array=0-9` job; rerun failed shards with the same `--n-shards` and their original indices. Phonons shards are balanced deterministically by atom count and resume from atomic per-material records. Only a strict, complete `--merge-shards --write-yaml` step updates model metadata, and official YAML writes reject protocol overrides and noncanonical dataset content.
 
 The MD runner's `--write-yaml` records model-level metrics under `metrics.md` and writes the per-system predictions to `<yyyy-mm-dd>-md-metrics.csv.gz`. Public runs compute only observable metrics; energy/force RMSEs are maintainer-computed private-label diagnostics, not required from external submissions.
 
@@ -203,7 +203,7 @@ uv run --with-editable . scripts/ingest_model.py <model_key>
 It will:
 
 1. **Check PR requirements**: model metadata, prediction URLs, shared-runner registration, and any task-specific scripts
-2. **Run evaluation scripts**: discovery, kappa (phonon), geo-opt analysis, and diatomic metrics for your model
+2. **Run evaluation scripts**: discovery, phonons (thermal conductivity), geo-opt analysis, and diatomic metrics for your model
 3. **Generate figures**: the energy and kappa parity assets
 4. **Activate and refresh payloads**: if every check passes, set `lifecycle: active` and splice the model into the committed site payloads (incl. per-element errors)
 

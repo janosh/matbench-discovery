@@ -316,10 +316,10 @@ export const COMPARE_GROUPS: CompareGroup[] = [
         `Relaxation`,
         `ASE optimizer, force threshold and step limit used to relax structures`,
         ({ hyperparams }) => {
-          const { ase_optimizer, max_force, max_steps } = hyperparams?.evaluation ?? {}
+          const { struct_optimizer, max_force, max_steps } = hyperparams?.evaluation ?? {}
           return text_part(
-            ase_optimizer &&
-              `${ase_optimizer} · f_max ${max_force ?? `?`} eV/Å · ${max_steps ?? `?`} steps`,
+            struct_optimizer &&
+              `${struct_optimizer} · f_max ${max_force ?? `?`} eV/Å · ${max_steps ?? `?`} steps`,
           )
         },
       ),

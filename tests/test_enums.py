@@ -1,8 +1,6 @@
 """Test enums module."""
 
-import hashlib
 import os
-from enum import auto
 from functools import reduce
 from operator import getitem
 from pathlib import Path
@@ -12,21 +10,19 @@ from unittest.mock import patch
 import pytest
 import requests
 
-from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, file_digest
+from matbench_discovery import ROOT, file_digest
 from matbench_discovery import enums as enums_mod
-from matbench_discovery.data import iter_file_refs
 from matbench_discovery.enums import (
     ArchitectureType,
     DataFiles,
-    Files,
     Key,
     LabelEnum,
     Model,
     Task,
     TestSubset,
-    resolve_verified_file,
 )
-from matbench_discovery.remote import figshare
+from matbench_discovery.model_yaml import iter_file_refs
+from matbench_discovery.remote import download, figshare
 from tests.utils import make_mock_response, patch_model_metadata
 
 
@@ -44,25 +40,9 @@ def test_label_enum_values_and_labels(enum_cls: type[LabelEnum]) -> None:
     assert len(labels) == len(set(labels)), "Labels must be unique"
 
 
-def test_files_enum() -> None:
-    """Files subclasses take base_dir from a class keyword and must define url/label."""
-    assert Files.base_dir == DEFAULT_CACHE_DIR
-
-    class SubFiles(Files, base_dir="foo"):
-        test_file = auto(), "test/file.txt"
-
-    assert SubFiles.base_dir == "foo"
-    assert SubFiles.test_file.rel_path == "test/file.txt"
-    for prop in ("url", "label"):
-        with pytest.raises(
-            NotImplementedError, match=f"SubFiles must implement '{prop}'"
-        ):
-            getattr(SubFiles.test_file, prop)
-
-
 @pytest.mark.parametrize("enum_cls", [Model, DataFiles])
-def test_files_members_are_distinct(enum_cls: type[Files]) -> None:
-    """Files members compare and hash by value instead of collapsing into one."""
+def test_files_members_are_distinct(enum_cls: type[Model | DataFiles]) -> None:
+    """Members compare and hash by value instead of collapsing; str/repr name them."""
     members = list(enum_cls)
     # a set of members must keep every distinct member, not collapse to one
     assert len({*members}) == len(members)
@@ -73,6 +53,7 @@ def test_files_members_are_distinct(enum_cls: type[Files]) -> None:
     assert first == first.value
     assert hash(first) == hash(first.value)
     assert str(first) == first.name == first.value
+    assert repr(first) == f"{enum_cls.__name__}.{first.name}"
 
 
 def test_diatomics_reference_md5_matches_bundled_copy() -> None:
@@ -98,7 +79,7 @@ def test_data_files_path_raises_when_md5_download_fails(
     """DataFiles.path surfaces failed checksum verification to callers."""
     data_file = DataFiles.mp_energies
     expected_md5 = "0" * 32
-    monkeypatch.setattr(DataFiles, "_base_dir", str(tmp_path))
+    monkeypatch.setattr(enums_mod, "DEFAULT_CACHE_DIR", str(tmp_path))
     monkeypatch.setitem(
         data_file.__dict__,
         "yaml",
@@ -121,50 +102,6 @@ def test_data_files_path_raises_when_md5_download_fails(
     assert not os.path.isfile(f"{tmp_path}/{data_file.rel_path}")
 
 
-@pytest.mark.parametrize("repair_succeeds", [True, False])
-def test_resolve_verified_file_rechecks_stale_cache(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repair_succeeds: bool
-) -> None:
-    """A stale artifact is returned only after a successful verified repair."""
-    abs_path = f"{tmp_path}/artifact.csv"
-    Path(abs_path).write_bytes(b"stale")
-    expected_md5 = hashlib.md5(b"fresh", usedforsecurity=False).hexdigest()
-    actual_md5 = hashlib.md5(b"stale", usedforsecurity=False).hexdigest()
-
-    def repair_file(_url: str, repair_path: str, **_kwargs: object) -> None:
-        """Replace stale bytes only in the successful repair case."""
-        if repair_succeeds:
-            Path(repair_path).write_bytes(b"fresh")
-
-    monkeypatch.setattr(enums_mod, "maybe_auto_download_file", repair_file)
-
-    def resolve() -> str:
-        """Resolve the test artifact with its expected checksum."""
-        return resolve_verified_file(
-            abs_path,
-            url="https://example.com/artifact.csv",
-            label="artifact",
-            md5=expected_md5,
-        )
-
-    if repair_succeeds:
-        assert resolve() == abs_path
-        assert Path(abs_path).read_bytes() == b"fresh"
-        # a verified file version is hashed once per process ...
-        with patch.object(enums_mod, "file_digest") as digest:
-            assert resolve() == abs_path
-        digest.assert_not_called()
-        # ... but a changed file (size/mtime) is verified again, so gets repaired
-        Path(abs_path).write_bytes(b"stale!")
-        assert resolve() == abs_path
-        assert Path(abs_path).read_bytes() == b"fresh"
-    else:
-        with pytest.raises(
-            ValueError, match=f"expected MD5 {expected_md5}, got {actual_md5}"
-        ):
-            resolve()
-
-
 @pytest.mark.parametrize("subdirectory", ["", "nested/", "../", "../mace-mp-0-extra/"])
 def test_model_md_path_returns_path_for_dict_md(
     artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, subdirectory: str
@@ -183,8 +120,8 @@ def test_model_md_path_returns_path_for_dict_md(
     )
     download_calls: list[tuple[object, ...]] = []
     monkeypatch.setattr(
-        enums_mod,
-        "maybe_auto_download_file",
+        download,
+        "download_file",
         lambda *args, **_kwargs: download_calls.append(args),
     )
     expected_path = f"{artifact_cache}/{rel_path}"

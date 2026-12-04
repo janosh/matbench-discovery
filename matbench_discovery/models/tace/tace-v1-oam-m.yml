@@ -64,9 +64,9 @@ hyperparams:
   evaluation:
     max_force: 0.05
     max_steps: 500
-    ase_optimizer: GOQN
+    struct_optimizer: GOQN
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
   architecture:
@@ -91,7 +91,7 @@ hyperparams:
 notes:
   description: |
     Based on irreducible Cartesian tensors, described in https://arxiv.org/abs/2509.14961 and https://arxiv.org/abs/2512.16882.
-  steps: |
+  training: |
     Training performed by: (1) pre-training on OMat24 (lr-4e-3, loss-1:8:8); (2) fine-tuning on MPtrj+sAlex (lr-1e-4, loss-1:1:2).
 
 metrics:
@@ -137,7 +137,7 @@ metrics:
       md5: c811af63218e77e5c4203bfd1b69d019
     rmsd_auc: 0.7784 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7372 # unitless
+      n_sym_ops_mae: 1.7372 # dimensionless
       symmetry_decrease: 0.0544 # fraction
       symmetry_match: 0.8168 # fraction
       symmetry_increase: 0.1219 # fraction
@@ -149,7 +149,7 @@ metrics:
         size: 7532165
         md5: c8578efd30b399f6d11483e8dd165100
     symprec=1e-5:
-      n_sym_ops_mae: 1.828 # unitless
+      n_sym_ops_mae: 1.828 # dimensionless
       symmetry_decrease: 0.0559 # fraction
       symmetry_match: 0.7327 # fraction
       symmetry_increase: 0.2061 # fraction

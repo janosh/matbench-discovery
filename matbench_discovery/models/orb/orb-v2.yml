@@ -59,9 +59,9 @@ hyperparams:
   evaluation:
     max_force: 0.02
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
       is_plusminus: true
@@ -87,8 +87,8 @@ hyperparams:
 notes:
   description: |
     ORB is a pretrained model for atomic simulations. ORB uses a pretrained diffusion model backbone which is fine-tuned on MPtrj + Alexandria.
-  data_leakage: |
-    Testing on Orb v2 showed that brief (less than 1 epoch) fine-tuning gave identical metrics whether fine-tuning on Alexandria or sAlex.
+  training: |
+    **Data leakage:** Testing on Orb v2 showed that brief (less than 1 epoch) fine-tuning gave identical metrics whether fine-tuning on Alexandria or sAlex.
 
 metrics:
   diatomics:
@@ -170,7 +170,7 @@ metrics:
       md5: cd3c90e27325e1c18b6cc50197aa0ebf
     rmsd_auc: 0.69 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 9.933 # unitless
+      n_sym_ops_mae: 9.933 # dimensionless
       symmetry_decrease: 0.8531 # fraction
       symmetry_match: 0.1433 # fraction
       symmetry_increase: 0.0034 # fraction
@@ -182,7 +182,7 @@ metrics:
         size: 6230020
         md5: e408f0a7c71bc3328c64bddc5ddc9d09
     symprec=1e-2:
-      n_sym_ops_mae: 5.0618 # unitless
+      n_sym_ops_mae: 5.0618 # dimensionless
       symmetry_decrease: 0.4546 # fraction
       symmetry_match: 0.4928 # fraction
       symmetry_increase: 0.0452 # fraction

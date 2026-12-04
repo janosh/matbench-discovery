@@ -152,7 +152,7 @@ describe(`Model Detail Page`, () => {
     }
     const notes = {
       html: {
-        data_leakage: `<h3>Model notes</h3><p>Model description</p><ul><li>Run notes</li></ul>`,
+        evaluation: `<h3>Model notes</h3><p>Model description</p><ul><li>Run notes</li></ul>`,
       },
     }
     mount_page({ ...test_model, hyperparams, pypi }, { notes })
@@ -172,8 +172,8 @@ describe(`Model Detail Page`, () => {
     const note_heading = doc_query(`.notes h3`)
     expect(note_heading.textContent).toBe(`Model notes`)
     // note keys render as sentence-case headings but keep the YAML key as anchor id
-    const key_heading = doc_query(`.notes h2#data_leakage`)
-    expect(key_heading.textContent?.trim()).toBe(`Data leakage`)
+    const key_heading = doc_query(`.notes h2#evaluation`)
+    expect(key_heading.textContent?.trim()).toBe(`Evaluation`)
     expect(getComputedStyle(note_heading).textAlign).not.toBe(`center`)
     expect(getComputedStyle(doc_query(`.discovery-detail h3`)).textAlign).toBe(`center`)
     if (test_model.dates.paper_published)
@@ -356,14 +356,14 @@ describe(`Model Detail Page`, () => {
         ...test_model,
         license: { ...test_model.license, checkpoint },
         hyperparams: configured
-          ? { evaluation: { kappa: { protocol: `phonondb-v1` } } }
+          ? { evaluation: { phonons: { protocol: `phonondb-v1` } } }
           : undefined,
       })
       const command = document.querySelector(`.runner-command code`)
       expect(Boolean(command)).toBe(configured && checkpoint !== `unreleased`)
       if (command)
         expect(command.textContent).toBe(
-          `uv run scripts/run_kappa.py --model ${test_model.model_key} --print-cmd --dry-run`,
+          `uv run scripts/run_phonons.py --model ${test_model.model_key} --print-cmd --dry-run`,
         )
       expect(Boolean(document.querySelector(`.run-model a[href="#dependencies"]`))).toBe(
         checkpoint !== `unreleased`,

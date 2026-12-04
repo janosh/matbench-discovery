@@ -72,9 +72,9 @@ hyperparams:
   evaluation:
     max_force: 0.05
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
   architecture:
@@ -104,7 +104,7 @@ hyperparams:
 notes:
   description: ALIGNN 2.0 universal force field, a pure-PyTorch reimplementation of the atomistic line graph neural network without DGL. Messages pass alternately over an atom graph and a line graph whose nodes are bonds and whose edges carry bond angles. Energy is the only predicted quantity; forces and stress come from one backward pass through the bond vectors. Each atom starts from its CGCNN features plus a learned per-element vector, since the CGCNN features alone are identical for Gd/Sm, Th/Np, La/Ce and Ho/Er.
   training: Trained from scratch on uncorrected MPtrj energies per atom, forces and stress (L1 loss, weights 1, 1 and 0.1) with a random frame-level split of 1,422,355 training and 79,019 each validation and test frames. 30 epochs, OneCycle with peak learning rate 3e-4, AdamW. The submitted checkpoint has the lowest validation loss (the final epoch).
-  known_limitations: The energy is discontinuous where neighbors cross the 5 Å graph cutoff (the energy of a Si dimer jumps by 2.2 eV between 4.9999 and 5.0001 Å) and the 3.5 Å three-body cutoff (0.15 eV for the same dimer), because the polynomial envelope only scales the initial bond embedding up to 4 Å while messages still pass along every edge out to 5 Å; the cap of 52 neighbors per atom adds further jumps in dense structures. Bonds shorter than 1 Å get a linear repulsive penalty (0.1 eV/Å per directed edge) that enters the forces but not the returned energy, so forces and energies are inconsistent there. MPtrj is PBE without dispersion, so van der Waals-bound structures are poorly described.
+  limitations: The energy is discontinuous where neighbors cross the 5 Å graph cutoff (the energy of a Si dimer jumps by 2.2 eV between 4.9999 and 5.0001 Å) and the 3.5 Å three-body cutoff (0.15 eV for the same dimer), because the polynomial envelope only scales the initial bond embedding up to 4 Å while messages still pass along every edge out to 5 Å; the cap of 52 neighbors per atom adds further jumps in dense structures. Bonds shorter than 1 Å get a linear repulsive penalty (0.1 eV/Å per directed edge) that enters the forces but not the returned energy, so forces and energies are inconsistent there. MPtrj is PBE without dispersion, so van der Waals-bound structures are poorly described.
 metrics:
   phonons:
     kappa_103:
@@ -163,7 +163,7 @@ metrics:
       md5: 773ada061cd2e0e46df61804a1672fc8
     rmsd_auc: 0.6457 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 3.4092 # unitless
+      n_sym_ops_mae: 3.4092 # dimensionless
       symmetry_decrease: 0.2366 # fraction
       symmetry_match: 0.586 # fraction
       symmetry_increase: 0.1669 # fraction
@@ -175,7 +175,7 @@ metrics:
         size: 6884663
         md5: 5ad2f70a6cb2b4a409a858453f178bd8
     symprec=1e-2:
-      n_sym_ops_mae: 1.9805 # unitless
+      n_sym_ops_mae: 1.9805 # dimensionless
       symmetry_decrease: 0.0893 # fraction
       symmetry_match: 0.7967 # fraction
       symmetry_increase: 0.1072 # fraction

@@ -22,7 +22,7 @@ The decision to abort testing ALIGNN FF was made after weeks of work due to ongo
 
 We attempted fine-tuning the [`alignnff_wt10` checkpoint](https://github.com/usnistgov/alignn/blob/461b35fe/alignn/ff/alignnff_wt10/best_model.pt).
 
-The patch [`alignn-ff/alignn-ff-2023.07.05.patch`](alignn-ff/alignn-ff-2023.07.05.patch)
+The patch [`alignn-ff-2023.07.05.patch`](alignn-ff-2023.07.05.patch)
 fixes the following issue:
 
 ```bash

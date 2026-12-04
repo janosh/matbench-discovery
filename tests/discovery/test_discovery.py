@@ -26,11 +26,9 @@ from pymatgen.entries.computed_entries import ComputedStructureEntry
 import matbench_discovery.discovery as discovery_core
 import scripts.run_discovery as discovery_runner
 from matbench_discovery import artifact_path
-from matbench_discovery.calculators import CALCULATORS, load_calculator_with_runtime
+from matbench_discovery.calculators import CALCULATORS, CalcModel, load_calculator
 from matbench_discovery.cost import cost_block
-from matbench_discovery.data import make_file_ref
 from matbench_discovery.discovery import (
-    DISCOVERY_PRED_COL,
     DiscoveryArtifacts,
     MergedDiscoveryRun,
     RelaxationRecord,
@@ -43,6 +41,7 @@ from matbench_discovery.discovery import (
 )
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.formation_energy import calc_energy_from_e_refs
+from matbench_discovery.model_yaml import make_file_ref
 from matbench_discovery.runners import ISOLATED_ENV_VAR
 from matbench_discovery.runs import (
     material_id_hash,
@@ -58,7 +57,7 @@ if TYPE_CHECKING:
 
 
 # per-process run provenance of an EMT "model" that took 1.5 s to load
-EMT_RUNTIME = load_calculator_with_runtime("emt")[1] | {"load_time_sec": 1.5}
+EMT_RUNTIME = load_calculator("emt")[1] | {"load_time_sec": 1.5}
 
 
 def bulk_atoms(material_id: str, element: str = "Cu", repeat: int = 1) -> Atoms:
@@ -74,7 +73,7 @@ def run_single_point_shard(
     """Run an EMT shard with fixed-cell settings, allowing overrides."""
     kwargs: dict[str, Any] = {
         "calculator": EMT(),
-        "model_key": "emt",
+        "model": "emt",
         "atoms_by_id": atoms_by_id,
         "assigned_material_ids": list(atoms_by_id),
         "shard_path": shard_path,
@@ -89,18 +88,16 @@ def run_single_point_shard(
 
 
 @pytest.mark.parametrize(
-    ("model_key", "expected_ids"),
+    ("model", "expected_ids"),
     [
         ("emt", ["wbm-2", "wbm-4", "wbm-5"]),
-        ("mace_mp_0", ["wbm-1", "wbm-2", "wbm-3", "wbm-4"]),
+        (Model["mace_mp_0"], ["wbm-1", "wbm-2", "wbm-3", "wbm-4"]),
     ],
 )
 def test_load_wbm_atoms_dry_run_skips_unsupported_elements(
-    monkeypatch: pytest.MonkeyPatch, model_key: str, expected_ids: list[str]
+    monkeypatch: pytest.MonkeyPatch, model: CalcModel, expected_ids: list[str]
 ) -> None:
     """Dry runs pick only WBM structures whose elements the model supports."""
-    from matbench_discovery import data
-
     elements = {
         "wbm-1": "In",
         "wbm-2": "Cu",
@@ -109,9 +106,12 @@ def test_load_wbm_atoms_dry_run_skips_unsupported_elements(
         "wbm-5": "Cu",
     }
     atoms_list = list(starmap(bulk_atoms, elements.items()))
-    monkeypatch.setattr(data, "ase_atoms_from_zip", lambda *_args, **_kw: atoms_list)
-    monkeypatch.setattr(data, "df_wbm", pd.DataFrame(index=list(elements)))
-    selected = discovery_core.load_wbm_atoms(model_key, dry_run=True)
+    monkeypatch.setattr(
+        discovery_core, "ase_atoms_from_zip", lambda *_args, **_kw: atoms_list
+    )
+    df_fake_wbm = pd.DataFrame(index=list(elements))
+    monkeypatch.setattr(discovery_core, "load_df_wbm", lambda: df_fake_wbm)
+    selected = discovery_core.load_wbm_atoms(model, dry_run=True)
     assert list(selected) == expected_ids
 
 
@@ -204,7 +204,7 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         compatibility=compatibility,
         elemental_ref_energies=ref_energies,
     )
-    pred_col = DISCOVERY_PRED_COL
+    pred_col = Key.e_form_pred
     assert artifacts.predictions.loc[material_id, pred_col] == pytest.approx(
         expected_e_form
     )
@@ -232,6 +232,28 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
     assert os.path.samefile(artifacts.run_info_path, f"{tmp_path}/preds-run-info.json")
     with open(artifacts.run_info_path, encoding="utf-8") as file:
         assert json.load(file) == {"run_metadata": merged_run.run_metadata}
+    run_info_file = tmp_path / "preds-run-info.json"
+    prior_run_info = run_info_file.read_bytes()
+
+    # run_info is written atomically: a value failing mid-serialization raises and
+    # keeps the previous file intact, with no partial or temp file left behind
+    unserializable = dataclasses.replace(
+        merged_run, run_metadata={**merged_run.run_metadata, "bad": object()}
+    )
+    with pytest.raises(TypeError, match="object is not JSON serializable"):
+        write_discovery_artifacts(
+            unserializable,
+            pred_file_path=str(pred_file),
+            geo_opt_file_path=str(geo_file),
+            df_wbm_summary=df_summary,
+            df_wbm_cse=df_entries,
+            compatibility=compatibility,
+            elemental_ref_energies=ref_energies,
+        )
+    assert run_info_file.read_bytes() == prior_run_info
+    assert sorted(os.listdir(tmp_path)) == sorted(
+        path.name for path in (pred_file, geo_file, run_info_file)
+    )
 
 
 def test_write_yaml_results_masks_outliers_and_updates_yaml(
@@ -240,7 +262,7 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
     """--write-yaml masks unrealistic outliers and writes subset metrics + artifact
     names, refusing outputs outside the cache's models/ dir.
     """
-    import matbench_discovery.data as data_module
+    import matbench_discovery.metrics.discovery as discovery_metrics
 
     material_ids = ["wbm-1", "wbm-2", "wbm-3", "wbm-4"]
     df_fake_wbm = pd.DataFrame(
@@ -251,8 +273,10 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
         },
         index=pd.Index(material_ids, name=str(Key.mat_id)),
     )
-    monkeypatch.setattr(data_module, "df_wbm", df_fake_wbm)
-    pred_col = DISCOVERY_PRED_COL
+    # the runner scores against it and the DAF denominator comes from it
+    for module in (discovery_runner, discovery_metrics):
+        monkeypatch.setattr(module, "load_df_wbm", lambda: df_fake_wbm)
+    pred_col = Key.e_form_pred
     model_dir = "models/mace/mace-mp-0"
     pred_name, geo_name, run_info_name = (
         f"{model_dir}/2026-07-02-{name}"
@@ -358,14 +382,14 @@ FAILED_RECORD = RelaxationRecord(material_id="wbm-1-2", error="RuntimeError('boo
     ("shard_settings", "records", "error_match"),
     [
         (
-            RelaxationSettings.from_model("mace_mp_0", max_steps=7),
+            RelaxationSettings.from_model(Model["mace_mp_0"], max_steps=7),
             (SUCCESS_RECORD,),
             "CLI-overridden",
         ),
-        (RelaxationSettings.from_model("mace_mp_0"), (SUCCESS_RECORD,), None),
+        (RelaxationSettings.from_model(Model["mace_mp_0"]), (SUCCESS_RECORD,), None),
         # every relaxation failed: refuse the merge instead of reporting success
         (
-            RelaxationSettings.from_model("mace_mp_0"),
+            RelaxationSettings.from_model(Model["mace_mp_0"]),
             (FAILED_RECORD,),
             "mace_mp_0: merged shards hold 0 successful relaxations",
         ),
@@ -381,7 +405,7 @@ def test_merge_write_yaml_requires_verified_settings(
 ) -> None:
     """--merge-shards --write-yaml refuses overridden settings or 0 successes."""
     merged_run = MergedDiscoveryRun(
-        model_key="mace_mp_0",
+        model_key="mace-mp-0",
         settings=shard_settings,
         records=records,
         run_metadata={},
@@ -417,10 +441,10 @@ def test_cli_rejects_archived_discovery_models(
     capsys: pytest.CaptureFixture[str], model_ref: str
 ) -> None:
     """Archived model names and YAML keys fail with their canonical reason."""
-    model_key = Model.from_ref(model_ref).name
+    model_name = Model.from_ref(model_ref).name
     with pytest.raises(SystemExit, match="2"):
         discovery_runner.main(["--model", model_ref, "--print-cmd", "--dry-run"])
-    assert f"{model_key} discovery is archived:" in capsys.readouterr().err
+    assert f"{model_name} is archived for discovery:" in capsys.readouterr().err
 
 
 def test_list_models_matches_calculator_registry(
@@ -439,7 +463,7 @@ def test_list_models_matches_calculator_registry(
 @pytest.mark.parametrize("cuda_host", [True, False])
 @pytest.mark.parametrize("print_cmd", [True, False])
 @pytest.mark.parametrize(
-    ("model_key", "extra_args"),
+    ("model_name", "extra_args"),
     [
         ("mace_mp_0", ["--max-steps", "3"]),
         ("emt", []),
@@ -448,7 +472,7 @@ def test_list_models_matches_calculator_registry(
 def test_dependency_isolated_command(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
-    model_key: str,
+    model_name: str,
     extra_args: list[str],
     print_cmd: bool,
     cuda_host: bool,
@@ -465,7 +489,7 @@ def test_dependency_isolated_command(
     nvidia_smi = "/usr/bin/nvidia-smi" if cuda_host else None
     monkeypatch.setattr(shutil, "which", lambda _name: nvidia_smi)
     monkeypatch.delenv(ISOLATED_ENV_VAR)  # a user's shell, not a relaunched runner
-    cli_args = ["--model", model_key, "--dry-run", *extra_args]
+    cli_args = ["--model", model_name, "--dry-run", *extra_args]
     if print_cmd:
         assert discovery_runner.main([*cli_args, "--print-cmd"]) == 0
         command = capsys.readouterr().out
@@ -477,13 +501,13 @@ def test_dependency_isolated_command(
         command = shlex.join(args)
         assert marker == "1"
     assert "uv run --no-project" in command
-    runner_deps = CALCULATORS[model_key].runner_deps(cpu=not cuda_host)
+    runner_deps = CALCULATORS[model_name].runner_deps(cpu=not cuda_host)
     assert all(f"--with {shlex.quote(dep)}" in command for dep in runner_deps)
     # MACE-MP-0's fused-kernel wheel dlopens libcuda, so CPU hosts must not get it
     assert ("cuequivariance-ops-torch-cu12" in command) == (
-        cuda_host and model_key == "mace_mp_0"
+        cuda_host and model_name == "mace_mp_0"
     )
-    assert f"scripts/run_discovery.py --model {model_key}" in command
+    assert f"scripts/run_discovery.py --model {model_name}" in command
     assert all(arg in command for arg in extra_args)
     assert "--dry-run" in command
     assert "--print-cmd" not in command
@@ -522,10 +546,10 @@ def test_cli_returns_failure_when_any_relaxation_fails(
     """A shard cannot report success when even one material fails."""
 
     def load_partially_failing_atoms(
-        model_key: str, *, dry_run: bool = False
+        model: CalcModel, *, dry_run: bool = False
     ) -> dict[str, Atoms]:
         """Return one EMT-compatible and one incompatible structure."""
-        assert model_key == "emt"
+        assert model == "emt"
         assert dry_run is True
         return {
             "wbm-cu": bulk_atoms("wbm-cu"),
@@ -542,7 +566,7 @@ def test_cli_returns_failure_when_any_relaxation_fails(
 def test_relaxation_settings_load_yaml_and_overrides(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """YAML hyperparameters load, flags take precedence, unknown models raise."""
+    """YAML hyperparameters load, flags take precedence, emt needs no YAML."""
     evaluation = {"max_force": 0.02, "max_steps": 300, "cell_filter": None}
     model = Model["mace_mp_0"]
     patch_model_metadata(
@@ -550,15 +574,15 @@ def test_relaxation_settings_load_yaml_and_overrides(
         model,
         {**model.metadata, "hyperparams": {"evaluation": evaluation}},
     )
-    # YAML null cell_filter overrides the field default, ase_optimizer falls back
-    assert RelaxationSettings.from_model("mace_mp_0") == RelaxationSettings(
-        max_force=0.02, max_steps=300, ase_optimizer="FIRE", cell_filter=None
+    # YAML null cell_filter overrides the field default, struct_optimizer falls back
+    assert RelaxationSettings.from_model(model) == RelaxationSettings(
+        max_force=0.02, max_steps=300, struct_optimizer="FIRE", cell_filter=None
     )
     overridden = RelaxationSettings.from_model(
-        "mace_mp_0",
+        model,
         max_force=0.01,
         max_steps=7,
-        ase_optimizer="GOQN",
+        struct_optimizer="GOQN",
         cell_filter="FrechetCellFilter",
     )
     assert overridden == RelaxationSettings(0.01, 7, "GOQN", "FrechetCellFilter")
@@ -567,8 +591,6 @@ def test_relaxation_settings_load_yaml_and_overrides(
     )
     # only the EMT debug calculator may lack a model YAML
     assert RelaxationSettings.from_model("emt") == RelaxationSettings()
-    with pytest.raises(ValueError, match="'not-a-model' not found in Model enum"):
-        RelaxationSettings.from_model("not-a-model")
 
 
 @pytest.mark.parametrize(
@@ -576,7 +598,7 @@ def test_relaxation_settings_load_yaml_and_overrides(
     [
         ({"max_force": 0}, "max_force"),
         ({"max_steps": -1}, "max_steps"),
-        ({"ase_optimizer": "unknown"}, "optimizer"),
+        ({"struct_optimizer": "unknown"}, "optimizer"),
         ({"cell_filter": "unknown"}, "cell filter"),
     ],
 )
@@ -705,7 +727,7 @@ def test_shard_resume_preserves_success_and_failure_records(tmp_path: Path) -> N
 def test_shard_resume_handles_incomplete_events_and_header_change(
     tmp_path: Path,
 ) -> None:
-    """Resume repairs incomplete events but rejects changed settings."""
+    """Resume repairs incomplete events; changed settings and old schemas fail."""
     material_id = "wbm-1"
     shard_path = tmp_path / "shard-000-of-001.jsonl"
     run_single_point_shard({material_id: bulk_atoms(material_id)}, str(shard_path))
@@ -722,6 +744,23 @@ def test_shard_resume_handles_incomplete_events_and_header_change(
 
     run_single_point_shard({material_id: bulk_atoms(material_id)}, str(shard_path))
     assert read_discovery_shard(str(shard_path)).ignored_trailing_line is False
+    # headers store the hyphenated YAML model_key, not the Model enum name
+    mace_path = f"{tmp_path}/mace-shard-000-of-001.jsonl"
+    atoms_by_id = {material_id: bulk_atoms(material_id)}
+    run_single_point_shard(atoms_by_id, mace_path, model=Model["mace_mp_0"])
+    assert read_discovery_shard(mace_path).header.model_key == "mace-mp-0"
+    merged_run = merge_discovery_shards(
+        [mace_path], model=Model["mace_mp_0"], expected_material_ids=[material_id]
+    )
+    assert merged_run.model_key == merged_run.run_metadata["model_key"] == "mace-mp-0"
+    # pre-v3 headers (Model enum name as model_key) are rejected, not misread
+    with open(mace_path, encoding="utf-8") as file:
+        header_line, *event_lines = file.readlines()
+    old_header = json.loads(header_line) | {"schema_version": 2}
+    with open(mace_path, mode="w", encoding="utf-8") as file:
+        file.writelines([f"{json.dumps(old_header)}\n", *event_lines])
+    with pytest.raises(ValueError, match="Unsupported discovery shard schema 2"):
+        read_discovery_shard(mace_path)
 
     with pytest.raises(ValueError, match="does not match this run"):
         run_single_point_shard(
@@ -791,7 +830,7 @@ def test_merge_rejects_incomplete_duplicate_and_wrong_coverage(tmp_path: Path) -
             dataset_material_ids=material_ids,
         )
     merge = partial(
-        merge_discovery_shards, model_key="emt", expected_material_ids=material_ids
+        merge_discovery_shards, model="emt", expected_material_ids=material_ids
     )
     merged_run = merge([shard_0, shard_1])
     assert [record.material_id for record in merged_run.records] == ["wbm-1", "wbm-2"]

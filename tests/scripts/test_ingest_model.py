@@ -13,8 +13,8 @@ import pytest
 
 import scripts.ingest_model as ingest
 from matbench_discovery import artifact_path
-from matbench_discovery.data import kappa_sidecar_section
 from matbench_discovery.enums import Model
+from matbench_discovery.model_yaml import kappa_sidecar_section
 
 
 def msgs(checks: ingest.Checklist, status: str) -> list[str]:
@@ -73,7 +73,7 @@ def test_force_model_discovery_pipelines_pass_checklist(
     assert not msgs(checks, ingest.FAIL)
     assert {command[-4] for command in shared_runner_calls} == {
         f"{ingest.ROOT}/scripts/run_{task}.py"
-        for task in ("discovery", "kappa", "diatomics")
+        for task in ("discovery", "phonons", "diatomics")
     }
     # dry-run outputs live in the artifact cache, not the checkout
     assert cleared == [f"{artifact_cache}/{Model['mace_mpa_0'].artifact_dir}"]
@@ -81,6 +81,18 @@ def test_force_model_discovery_pipelines_pass_checklist(
         command[-3:] == ["--model", Model["mace_mpa_0"].name, "--dry-run"]
         for command in shared_runner_calls
     )
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        *ingest.PAYLOAD_SCRIPTS,
+        *(step[-1] for step in (*ingest.EVAL_STEPS, *ingest.FIG_STEPS)),
+    ],
+)
+def test_ingest_step_scripts_exist(script: str) -> None:
+    """Every payload, eval and figure step points at an existing script."""
+    assert os.path.isfile(f"{ingest.ROOT}/{script.split(maxsplit=1)[0]}")
 
 
 def test_clear_dry_run_outputs(tmp_path: Path) -> None:
@@ -129,18 +141,18 @@ def test_on_linux(monkeypatch: pytest.MonkeyPatch, host_os: str, amd64: bool) ->
 
 
 @pytest.mark.parametrize(
-    ("model_key", "reason"),
+    ("model_name", "reason"),
     [
         ("alignn", "archived direct predictor without an ASE calculator"),
         ("gxtnet_s_oam", "model weights were not released"),  # derived from license
     ],
 )
 def test_archived_discovery_models_skip_shared_runner(
-    model_key: str, reason: str
+    model_name: str, reason: str
 ) -> None:
     """Archived models report why shared discovery execution is unavailable."""
     checks = ingest.Checklist()
-    ingest.check_submission(Model[model_key], checks)
+    ingest.check_submission(Model[model_name], checks)
     assert f"discovery is archived: {reason}" in msgs(checks, ingest.SKIP)
     assert not any("discovery model" in msg for msg in msgs(checks, ingest.FAIL))
     assert not any(
@@ -161,7 +173,9 @@ def test_kappa_without_calculator_fails_unless_weights_unreleased(
     monkeypatch.setitem(license_info, "checkpoint", checkpoint_license)
     checks = ingest.Checklist()
     ingest.check_submission(Model["gxtnet_s_oam"], checks)
-    assert any("kappa shared runner unsupported" in msg for msg in msgs(checks, status))
+    assert any(
+        "phonons shared runner unsupported" in msg for msg in msgs(checks, status)
+    )
 
 
 def test_unregistered_discovery_model_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -171,7 +185,7 @@ def test_unregistered_discovery_model_fails(monkeypatch: pytest.MonkeyPatch) -> 
     ingest.check_submission(Model["mace_mpa_0"], checks)
     failures = "\n".join(msgs(checks, ingest.FAIL))
     assert "discovery model is not registered" in failures
-    assert "kappa shared runner unsupported" in failures
+    assert "phonons shared runner unsupported" in failures
 
 
 RUNNER_ERROR = "Invalid shared {task} runner configuration:"
@@ -181,7 +195,7 @@ RUNNER_ERROR = "Invalid shared {task} runner configuration:"
     ("missing_runner", "process_error", "failing_tasks"),
     [
         ("discovery", None, ["discovery"]),
-        ("kappa", None, ["kappa"]),
+        ("phonons", None, ["phonons"]),
         ("diatomics", None, ["diatomics"]),
         (
             None,
@@ -346,7 +360,7 @@ def test_run_payload_refresh_scopes(run_cmd_calls: list[tuple[str, ...]]) -> Non
     *script_calls, report_call, test_call = run_cmd_calls
     assert len(script_calls) == len(ingest.PAYLOAD_SCRIPTS)
     assert any(
-        "single_model_per_element_errors.py" in " ".join(cmd) for cmd in script_calls
+        "scripts/site_payloads/per_element_errors.py" in cmd for cmd in script_calls
     )
     assert all(
         cmd[2:4] == ("--with-editable", ".")
@@ -368,11 +382,11 @@ def test_run_model_steps_appends_model_args(
 ) -> None:
     """Per-model eval subprocesses run against the editable project with --models."""
     checks = ingest.Checklist()
-    steps = [("Geo-opt analysis", True, True, "scripts/analyze_geo_opt.py")]
+    steps = [("Geo-opt analysis", True, True, "scripts/evals/geo_opt.py")]
     ingest.run_model_steps(
         "evals", steps, Model["mace_mpa_0"], checks, energy_only=False
     )
-    expected = ("uv", "run", "--with-editable", ".", "scripts/analyze_geo_opt.py")
+    expected = ("uv", "run", "--with-editable", ".", "scripts/evals/geo_opt.py")
     assert run_cmd_calls == [(*expected, "--models", "mace_mpa_0")]
     assert checks.n_failed == 0
 
@@ -514,20 +528,25 @@ URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
 @pytest.mark.parametrize(
     ("lifecycle", "refs", "sidecar", "expected"),
     [
-        ("active", {"phonon_file": URL_REF}, [], ("ok", "found in YAML")),
-        ("pending", {}, [], ("fail", "required in")),
-        ("exempt", {}, [], ("skip", "run predates sidecars")),
-        ("pending", {"force_file": URL_REF}, [], ("fail", "required in")),
-        ("pending", {"phonon_file": URL_REF}, [3, 3], ("ok", "v3 (2)")),
+        ("active", {"phonon_file": URL_REF}, [], ("ok", "found in YAML", False)),
+        ("pending", {}, [], ("fail", "required in", False)),
+        ("exempt", {}, [], ("skip", "run predates sidecars", False)),
+        ("pending", {"force_file": URL_REF}, [], ("fail", "required in", False)),
+        ("pending", {"phonon_file": URL_REF}, [3, 3], ("ok", "v3 (2)", True)),
         (
             "pending",
             {"harmonic": {"phonon_file": {"name": SIDECAR_NAME}}},  # on disk
             [3, 3],
-            ("ok", "v3 (2)"),
+            ("ok", "v3 (2)", True),
         ),
-        ("pending", {"phonon_file": URL_REF}, [3, 2], ("fail", "schema {2, 3}")),
-        ("pending", {"phonon_file": URL_REF}, "corrupt", ("fail", "BadGzipFile")),
-        ("pending", {"phonon_file": URL_REF}, {"mp-0": 3}, ("fail", "not a JSON")),
+        ("pending", {"phonon_file": URL_REF}, [3, 2], ("fail", "schema {2, 3}", True)),
+        ("pending", {"phonon_file": URL_REF}, "corrupt", ("fail", "BadGzipFile", True)),
+        (
+            "pending",
+            {"phonon_file": URL_REF},
+            {"mp-0": 3},
+            ("fail", "not a JSON", True),
+        ),
     ],
 )
 def test_kappa_requires_v3_harmonic_sidecar(
@@ -536,7 +555,7 @@ def test_kappa_requires_v3_harmonic_sidecar(
     lifecycle: str,
     refs: dict[str, object],
     sidecar: list[int] | dict[str, int] | str,
-    expected: tuple[str, str],
+    expected: tuple[str, str, bool],
 ) -> None:
     """Kappa needs a phonon_file unless exempt; pending sidecars must be schema v3."""
     model = Model["mace_mpa_0"]
@@ -578,9 +597,8 @@ def test_kappa_requires_v3_harmonic_sidecar(
     assert len(sidecar_msgs) == 1, sidecar_msgs
     assert sidecar_msgs[0][0] == status[expected[0]]
     assert expected[1] in sidecar_msgs[0][1], sidecar_msgs
-    read_msgs = ("schema", "unreadable")
-    assert bool(reads) == any(word in sidecar_msgs[0][1] for word in read_msgs)
-    assert reads in ([], [artifact_path(SIDECAR_NAME)])
+    # expected[2]: whether the check had to open the sidecar file
+    assert reads == ([artifact_path(SIDECAR_NAME)] if expected[2] else [])
 
 
 def test_sidecar_exempt_models_lack_phonon_file() -> None:

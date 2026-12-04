@@ -40,7 +40,7 @@ dependencies = [
   "phonopy>=3.5.1",
   "pymatgen>=2026.9.24",
   # strict pin on pymatviz due to https://github.com/janosh/matbench-discovery/issues/209
-  "pymatviz[export]==0.18.0",
+  "pymatviz==0.18.0",
   # enums and data load YAML with the libyaml CSafeLoader
   "pyyaml>=6.0.3",
   "ruamel.yaml>=0.19.1",
@@ -130,9 +130,6 @@ testpaths = ["tests"]
 addopts = "-p no:warnings"
 pythonpath = ["."]
 markers = ["network: checks live remote URLs and release assets"]
-
-[tool.codespell]
-ignore-words-list = "nd,te,fpr,matris,titel"
 
 [tool.ty.src]
 # PEP 723 model scripts carry their own requires-python / deps; type-check the library instead.
@@ -233,18 +230,6 @@ entry = "bash -c 'cd site && node_modules/.bin/svelte-kit sync && node_modules/.
 language = "system"
 types_or = ["ts", "svelte"]
 pass_filenames = false
-
-[[tool.prek.repos]]
-repo = "https://github.com/codespell-project/codespell"
-rev = "v2.4.3"
-
-[[tool.prek.repos.hooks]]
-id = "codespell"
-stages = ["pre-commit", "commit-msg"]
-exclude_types = ["json", "svg"]
-# the bibliography's author names and chemical terms aren't typos
-exclude = '^(pyproject\.toml|paper/references\.yml)$'
-args = ["--check-filenames"]
 
 [[tool.prek.repos]]
 repo = "https://github.com/igorshubovych/markdownlint-cli"

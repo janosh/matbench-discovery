@@ -115,7 +115,7 @@ notes:
     training). Every axis's winning value matched the architecture
     reported in Merchant et al., despite this project training on a different,
     reduced-scale dataset than the original paper.
-  ablation: |
+
     Architecture components were validated by ablation before the final recipe
     was locked. Three single-seed runs at 200 epochs on the earlier training
     loop (no EMA, no gradient accumulation, early stopping enabled) each removed

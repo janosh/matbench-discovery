@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any, Final
 from matbench_discovery.enums import Model
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
 PAYLOAD_SCHEMA_VERSION: Final = 2
 
@@ -155,8 +155,8 @@ def build_discovery_payload_provenance(
     hull_dist payloads also hash payload_numerics and metrics.discovery.pred_hull_dist.
     """
     from matbench_discovery import PKG_DIR, payload_numerics
-    from matbench_discovery.data import MAX_E_FORM_ERROR_THRESHOLD
     from matbench_discovery.enums import DataFiles
+    from matbench_discovery.wbm import MAX_E_FORM_ERROR
 
     sources: dict[str, str] = {}
     if hull_dist:
@@ -168,7 +168,7 @@ def build_discovery_payload_provenance(
         | dict(benchmark_inputs or {}),
         source_files=sources | dict(source_files or {}),
         parameters={
-            "max_formation_energy_error": MAX_E_FORM_ERROR_THRESHOLD,
+            "max_formation_energy_error": MAX_E_FORM_ERROR,
             "prediction_round_decimals": 3,
             "test_subset": test_subset,
             **parameters,
@@ -419,17 +419,18 @@ def write_jsonl_payload(
 
 
 def write_site_payload(
-    name: str, payload: dict[str, Any], *, directory: str | None = None
+    name: str, payload: dict[str, Any], *, target_models: Iterable[Model] | None
 ) -> int:
-    """Write one strict multi-model payload to ``<directory>/<name>.jsonl``."""
+    """Write one strict multi-model payload to ``site/src/figs/<name>.jsonl``,
+    updating only target_models' records, or the full roster when None.
+    """
     from matbench_discovery import SITE_FIG_DATA
-    from matbench_discovery.cli import cli_args, is_full_model_run
 
     target_keys = None
-    if not is_full_model_run():
-        target_keys = {model.key for model in cli_args.models}
+    if target_models is not None:
+        target_keys = {model.key for model in target_models}
     return write_jsonl_payload(
-        f"{directory or SITE_FIG_DATA}/{name}.jsonl",
+        f"{SITE_FIG_DATA}/{name}.jsonl",
         payload,
         target_keys=target_keys,
     )

@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 
 import scripts.upload_data_files_to_figshare as upload_data
-from matbench_discovery.data import round_trip_yaml
 from matbench_discovery.enums import DataFiles
+from matbench_discovery.model_yaml import round_trip_yaml
 
 DATA_FILE = DataFiles.wbm_summary
 PYPROJECT = {"keywords": ["mlip"], "urls": {"Repo": "https://example.com"}}

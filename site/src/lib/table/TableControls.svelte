@@ -3,6 +3,7 @@
   import DATASETS from '$pkg/datasets.yml'
   import { fit_toolbar_links } from './fit-toolbar-links.ts'
   import type { Column } from 'matterviz/table'
+  import { plural } from 'matterviz/labels'
   import { comparison } from '#lib/model-comparison.svelte.ts'
   import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
   import {
@@ -19,7 +20,7 @@
     TARGET_OUTPUTS,
     type TargetOutput,
     type UrlTableFilters,
-  } from '#lib/url-state.svelte.ts'
+  } from '#lib/table/url-filters.svelte.ts'
   import { Icon, Popover, Sheet } from 'svelte-widgets'
   import { Cross, Filter, Scale } from 'svelte-widgets/icons'
   import { ColumnPicker } from 'svelte-widgets/table'
@@ -334,7 +335,7 @@
     class="compare"
     onclick={open_comparison}
     title={selected_count
-      ? `Open the side-by-side comparison of the ${selected_count} selected model${selected_count === 1 ? `` : `s`}`
+      ? `Open the side-by-side comparison of the ${plural(selected_count, `selected model`)}`
       : `Compare the top ${N_SEED_MODELS} models side by side. Pick others by double-clicking a row or from its right-click menu`}
     {@attach tooltip()}
   >

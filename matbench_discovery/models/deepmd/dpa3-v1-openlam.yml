@@ -61,9 +61,9 @@ hyperparams:
   evaluation:
     max_force: 0.05
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: ExpCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # a 0.03 Å rerun reproduces the stored Γ frequencies to 8e-5 THz, 0.01 Å is off by up to 7e-2
   architecture:
@@ -160,7 +160,7 @@ metrics:
       md5: 54e0408ea6ffe9ef1656d0379e29dd6b
     rmsd_auc: 0.7525 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 2.1478 # unitless
+      n_sym_ops_mae: 2.1478 # dimensionless
       symmetry_decrease: 0.0657 # fraction
       symmetry_match: 0.7188 # fraction
       symmetry_increase: 0.2094 # fraction
@@ -172,7 +172,7 @@ metrics:
         size: 6846764
         md5: 8dfdcf4b4d03da032ab6f7c43ad09cc0
     symprec=1e-2:
-      n_sym_ops_mae: 1.8913 # unitless
+      n_sym_ops_mae: 1.8913 # dimensionless
       symmetry_decrease: 0.0515 # fraction
       symmetry_match: 0.8097 # fraction
       symmetry_increase: 0.1314 # fraction

@@ -3,7 +3,7 @@ Start with comparing MP and WBM elemental prevalence.
 
 The website builds its WBM histograms, element counts, elemental reference energies,
 space group sunbursts and arity histograms from the payloads written by
-scripts/export_data_fig_payloads.py.
+scripts/site_payloads/data_page.py.
 """
 
 # %%
@@ -17,45 +17,29 @@ from pymatgen.core import Structure
 from pymatviz.enums import ElemCountMode
 
 from matbench_discovery import PDF_FIGS, STABILITY_THRESHOLD, WBM_DIR
-from matbench_discovery.data import df_wbm, load_datasets
 from matbench_discovery.data_page_payloads import SERIES_COLORS
+from matbench_discovery.datasets import load_datasets
 from matbench_discovery.enums import DataFiles, Key
+from matbench_discovery.wbm import load_df_wbm
 
 for directory in (PDF_FIGS, WBM_DIR):
     os.makedirs(directory, exist_ok=True)
 
 
-# %% load MP training set
+# %% load MP training set and WBM test set
 df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False)
 df_mp = df_mp.set_index(Key.mat_id)
+df_wbm = load_df_wbm()
 
 
-# %%
-wbm_occu_counts = pmv.count_elements(
-    df_wbm[Key.formula], count_mode=ElemCountMode.occurrence
-)
-wbm_occu_counts = wbm_occu_counts.dropna().astype(int)
-wbm_comp_counts = pmv.count_elements(
-    df_wbm[Key.formula], count_mode=ElemCountMode.composition
-)
-wbm_comp_counts = wbm_comp_counts.dropna().astype(int)
-
-mp_occu_counts = pmv.count_elements(
-    df_mp[Key.formula], count_mode=ElemCountMode.occurrence
-)
-mp_occu_counts = mp_occu_counts.dropna().astype(int)
-
-mp_comp_counts = pmv.count_elements(
-    df_mp[Key.formula], count_mode=ElemCountMode.composition
-)
-mp_comp_counts = mp_comp_counts.dropna().astype(int)
-
-all_counts = (
-    ("wbm", "occurrence", wbm_occu_counts),
-    ("wbm", "composition", wbm_comp_counts),
-    ("mp", "occurrence", mp_occu_counts),
-    ("mp", "composition", mp_comp_counts),
-)
+# %% dataset -> element occurrence counts
+occu_counts = {
+    dataset: pmv.count_elements(df[Key.formula], count_mode=ElemCountMode.occurrence)
+    .dropna()
+    .astype(int)
+    for dataset, df in (("wbm", df_wbm), ("mp", df_mp))
+}
+wbm_occu_counts, mp_occu_counts = occu_counts["wbm"], occu_counts["mp"]
 
 
 # %% print prevalence of stable structures in full WBM and uniq-prototypes only
@@ -93,14 +77,14 @@ fig_ptable.to_img(f"{PDF_FIGS}/{img_name}.pdf")
 
 
 # %%
-for dataset, count_mode, elem_counts in all_counts:
+for dataset, elem_counts in occu_counts.items():
     fig = pmv.ptable_heatmap(
         elem_counts.drop("Xe")[elem_counts > 1],
-        color_bar=dict(title=f"{dataset.upper()} {count_mode} counts"),
+        color_bar=dict(title=f"{dataset.upper()} occurrence counts"),
         log=True,
     )
     fig.show()
-    fig.to_img(f"{PDF_FIGS}/{dataset}-element-{count_mode}-counts.pdf")
+    fig.to_img(f"{PDF_FIGS}/{dataset}-element-counts-by-occurrence-log.pdf")
 
 
 # %% histogram of energy distance to MP convex hull for WBM
@@ -169,7 +153,7 @@ suffix = {
     Key.e_form_dft: "e-form",
     Key.e_form_raw: "e-form-uncorrected",
 }[e_col]
-img_name = f"hist-wbm-{suffix}"
+img_name = f"hist-WBM-{suffix}"
 fig.to_img(f"{PDF_FIGS}/{img_name}.pdf", width=600, height=300)
 
 

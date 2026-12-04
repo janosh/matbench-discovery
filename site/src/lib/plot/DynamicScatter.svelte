@@ -4,7 +4,12 @@
   import type { Label, DiscoverySet } from '#lib/types.ts'
   import { extent } from 'd3-array'
   import { format_value_or_num } from 'matterviz/labels'
-  import { create_collapsible_legend, ScatterPlot } from 'matterviz/plot'
+  import {
+    create_collapsible_legend,
+    pareto_staircase,
+    running_best_line,
+    ScatterPlot,
+  } from 'matterviz/plot'
   import type {
     AxisConfig,
     DataSeries,
@@ -30,7 +35,6 @@
   } from '#lib/metrics.ts'
   import { is_finite_number } from 'matterviz/utils'
   import { wide_legend } from '#lib/fig-helpers.ts'
-  import { pareto_staircase, sota_frontier_indices, sota_step_line } from '#lib/sota.ts'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
   import { untrack } from 'svelte'
@@ -265,11 +269,8 @@
 
     if (label_data_path(axes.x).includes(`date`)) {
       // field-progress view: which releases moved the frontier, and where it stands
-      const points = plot_data.map((pt) => ({ date: pt.x, value: pt.y }))
-      const records = sota_frontier_indices(points, y_better).map((idx) => points[idx])
-      if (records.length === 0) return null
-      const { x, y } = sota_step_line(records, Date.now())
-      return line_series(`Running best`, x, y)
+      const line = running_best_line(plot_data, y_better, Date.now())
+      return line && line_series(`Running best`, line.x, line.y)
     }
 
     if (!x_better) return null

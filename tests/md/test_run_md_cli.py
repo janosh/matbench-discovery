@@ -46,7 +46,7 @@ def test_run_md_cli_write_yaml_skips_non_submission_model(
         captured_kwargs.update(kwargs)
         return pd.DataFrame({"rdf_error": [1.0], "vdos_error": [2.0]})
 
-    monkeypatch.setattr(RUN_MD, "load_calculator_with_runtime", fake_load_calculator)
+    monkeypatch.setattr(RUN_MD, "load_calculator", fake_load_calculator)
     monkeypatch.setattr(RUN_MD, "run_md_benchmark", fake_run_md_benchmark)
     monkeypatch.setenv("MBD_MD_PRIVATE_REF_FILE", "/private/ref.h5")
     monkeypatch.setattr(sys, "argv", ["run_md", "--model", "emt", "--write-yaml"])
@@ -75,7 +75,7 @@ def test_run_md_cli_write_yaml_rejects_incomplete_coverage(
     with open(yaml_path, encoding="utf-8") as file:
         yaml_before = file.read()
     yaml_writes: list[object] = []
-    monkeypatch.setattr(RUN_MD, "load_calculator_with_runtime", fake_load_calculator)
+    monkeypatch.setattr(RUN_MD, "load_calculator", fake_load_calculator)
     monkeypatch.setattr(
         RUN_MD,
         "run_md_benchmark",
