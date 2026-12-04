@@ -40,7 +40,7 @@ dependencies = [
   "phonopy>=3.5.1",
   "pymatgen>=2026.9.24",
   # strict pin on pymatviz due to https://github.com/janosh/matbench-discovery/issues/209
-  "pymatviz[export]==0.18.0",
+  "pymatviz==0.18.0",
   # enums and data load YAML with the libyaml CSafeLoader
   "pyyaml>=6.0.3",
   "ruamel.yaml>=0.19.1",
