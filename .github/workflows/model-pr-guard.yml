@@ -3,7 +3,8 @@ name: Model PR guard
 # Model registry, schema, URL and parity checks. New submissions use
 # `lifecycle: pending`, so they pass before ingestion adds their payloads and parity
 # assets and sets them active. Stale payloads fail the main suite's provenance tests.
-# Runs on all PRs, main pushes, and weekly drift checks.
+# Runs on all PRs, main pushes, and weekly drift checks. Main pushes and PRs into main
+# run only the live `network` checks: test.yml already runs the offline ones there.
 
 on:
   pull_request:
@@ -24,6 +25,8 @@ jobs:
   model-pr-guard:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      UV_NO_PROJECT: '1'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,4 +48,7 @@ jobs:
       - name: Model registry, schemas, prediction URLs and parity assets
         env:
           GH_TOKEN: ${{ github.token }} # avoids GitHub API rate limits
-        run: uv run --with-editable . --with pytest --with jsonschema pytest tests/models/ tests/site/test_parity_assets.py tests/test_enums.py -q --durations=10
+        run: >-
+          uv run --with-editable . --with pytest --with jsonschema pytest
+          tests/models/ tests/site/test_parity_assets.py tests/test_enums.py -q --durations=10
+          ${{ (github.event_name == 'push' || github.base_ref == 'main') && '-m network' || '' }}
