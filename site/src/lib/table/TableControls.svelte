@@ -20,7 +20,7 @@
     TARGET_OUTPUTS,
     type TargetOutput,
     type UrlTableFilters,
-  } from '#lib/url-state.svelte.ts'
+  } from '#lib/table/url-filters.svelte.ts'
   import { Icon, Popover, Sheet } from 'svelte-widgets'
   import { Cross, Filter, Scale } from 'svelte-widgets/icons'
   import { ColumnPicker } from 'svelte-widgets/table'
