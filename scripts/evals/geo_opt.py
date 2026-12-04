@@ -28,6 +28,7 @@ import pandas as pd
 from pymatgen.core import Structure
 
 from matbench_discovery import (
+    DEFAULT_CACHE_DIR,
     artifact_path,
     atomic_output_path,
     file_digest,
@@ -322,7 +323,7 @@ def main(raw_args: list[str] | None = None) -> int:
 
     dft_analysis_dict: dict[float, pd.DataFrame] = {
         symprec: write_dft_reference(
-            dft_structs, symprec, moyo_version, DataFiles.base_dir
+            dft_structs, symprec, moyo_version, DEFAULT_CACHE_DIR
         )
         if args.write_dft_reference
         else pd.read_csv(data_file.path).set_index(Key.mat_id)

@@ -254,7 +254,7 @@ def test_model_registry_identity() -> None:
         assert Model.from_ref(model_key) is model
         assert "family" not in metadata
         assert model.family == family_dir
-        # yaml_path is base_dir + rel_path, so rel_path pins the full path
+        # yaml_path is MODELS_DIR + rel_path, so rel_path pins the full path
         assert model.rel_path == f"{family_dir}/{model_key}.yml"
         # artifact dirs are keyed by model_key, matching the validated artifact paths
         assert model.artifact_dir == f"models/{family_dir}/{model_key}"

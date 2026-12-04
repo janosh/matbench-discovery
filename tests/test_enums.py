@@ -1,7 +1,6 @@
 """Test enums module."""
 
 import os
-from enum import auto
 from functools import reduce
 from operator import getitem
 from pathlib import Path
@@ -11,12 +10,11 @@ from unittest.mock import patch
 import pytest
 import requests
 
-from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, file_digest
+from matbench_discovery import ROOT, file_digest
 from matbench_discovery import enums as enums_mod
 from matbench_discovery.enums import (
     ArchitectureType,
     DataFiles,
-    Files,
     Key,
     LabelEnum,
     Model,
@@ -42,25 +40,9 @@ def test_label_enum_values_and_labels(enum_cls: type[LabelEnum]) -> None:
     assert len(labels) == len(set(labels)), "Labels must be unique"
 
 
-def test_files_enum() -> None:
-    """Files subclasses take base_dir from a class keyword and must define url/label."""
-    assert Files.base_dir == DEFAULT_CACHE_DIR
-
-    class SubFiles(Files, base_dir="foo"):
-        test_file = auto(), "test/file.txt"
-
-    assert SubFiles.base_dir == "foo"
-    assert SubFiles.test_file.rel_path == "test/file.txt"
-    for prop in ("url", "label"):
-        with pytest.raises(
-            NotImplementedError, match=f"SubFiles must implement '{prop}'"
-        ):
-            getattr(SubFiles.test_file, prop)
-
-
 @pytest.mark.parametrize("enum_cls", [Model, DataFiles])
-def test_files_members_are_distinct(enum_cls: type[Files]) -> None:
-    """Files members compare and hash by value instead of collapsing into one."""
+def test_files_members_are_distinct(enum_cls: type[Model | DataFiles]) -> None:
+    """Members compare and hash by value instead of collapsing; str/repr name them."""
     members = list(enum_cls)
     # a set of members must keep every distinct member, not collapse to one
     assert len({*members}) == len(members)
@@ -71,6 +53,7 @@ def test_files_members_are_distinct(enum_cls: type[Files]) -> None:
     assert first == first.value
     assert hash(first) == hash(first.value)
     assert str(first) == first.name == first.value
+    assert repr(first) == f"{enum_cls.__name__}.{first.name}"
 
 
 def test_diatomics_reference_md5_matches_bundled_copy() -> None:
@@ -96,7 +79,7 @@ def test_data_files_path_raises_when_md5_download_fails(
     """DataFiles.path surfaces failed checksum verification to callers."""
     data_file = DataFiles.mp_energies
     expected_md5 = "0" * 32
-    monkeypatch.setattr(DataFiles, "_base_dir", str(tmp_path))
+    monkeypatch.setattr(enums_mod, "DEFAULT_CACHE_DIR", str(tmp_path))
     monkeypatch.setitem(
         data_file.__dict__,
         "yaml",

@@ -4,7 +4,7 @@ import functools
 import keyword
 import os
 import re
-from enum import EnumType, StrEnum, _EnumDict, auto, unique
+from enum import StrEnum, auto, unique
 from glob import glob
 from typing import Any, Self
 
@@ -220,71 +220,6 @@ class TestSubset(LabelEnum):
     full_test_set = "full_test_set", "Full Test Set"
 
 
-class MetaFiles(EnumType):
-    """Metaclass of Files enum that adds base_dir class kwarg."""
-
-    _base_dir: str
-
-    def __new__(
-        cls,
-        name: str,
-        bases: tuple[type, ...],
-        namespace: _EnumDict,
-        base_dir: str = DEFAULT_CACHE_DIR,
-    ) -> MetaFiles:
-        """Create new Files enum with given base directory."""
-        obj = super().__new__(cls, name, bases, namespace)
-        obj._base_dir = base_dir
-        return obj
-
-    @property
-    def base_dir(cls) -> str:
-        """Base directory of the file."""
-        return cls._base_dir
-
-
-class Files(StrEnum, metaclass=MetaFiles):
-    """Enum of data files with associated file directories and URLs."""
-
-    def __new__(cls, val: str, file_path: str) -> Self:
-        """Create a member identified by ``val`` and holding its relative file path."""
-        # pass val to str.__new__ so the member's underlying string content is its
-        # value. Without it, every member is the empty string "", so str.__eq__ and
-        # str.__hash__ (inherited, not overridden) make all members compare equal and
-        # hash to 0, silently collapsing any set/dict/`in` use of members.
-        obj = str.__new__(cls, val)
-        obj._value_ = val
-        obj.__dict__ |= dict(file_path=file_path)
-        return obj
-
-    def __repr__(self) -> str:
-        """String representation of the file."""
-        return f"{type(self).__name__}.{self.name}"
-
-    def __str__(self) -> str:
-        """String representation of the file."""
-        return self.name
-
-    @property
-    def url(self) -> str:
-        """URL associated with the file."""
-        raise NotImplementedError(
-            f"{type(self).__name__} must implement 'url' property"
-        )
-
-    @property
-    def label(self) -> str:
-        """Label associated with the file."""
-        raise NotImplementedError(
-            f"{type(self).__name__} must implement 'label' property"
-        )
-
-    @property
-    def rel_path(self) -> str:
-        """Path of the file relative to its class's base_dir."""
-        return self.__dict__["file_path"]
-
-
 MODEL_KEY_PATTERN = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
 # each model family's YAMLs, readme, envs and scripts ship inside the package so pip
 # installs see the same registry as clones; prediction artifacts live in the cache dir
@@ -319,14 +254,36 @@ def _model_members() -> dict[str, tuple[auto, str]]:
     return dict(sorted(members.items()))  # name order, as the members were written
 
 
-class Model(Files, base_dir=MODELS_DIR):
+class Model(StrEnum):
     """Registry of non-aborted model YAML files, built from MODELS_DIR at import.
 
     YAML ``model_key`` values determine member names. YAML metadata also provides
     lifecycle, metrics, hyperparams, package versions, links, and submission details.
     """
 
+    def __new__(cls, val: str, rel_path: str) -> Self:
+        """Create a member identified by ``val`` and holding its YAML path relative to
+        MODELS_DIR.
+        """
+        # pass val to str.__new__ so the member's underlying string content is its
+        # value. Without it, every member is the empty string "", so str.__eq__ and
+        # str.__hash__ (inherited, not overridden) make all members compare equal and
+        # hash to 0, silently collapsing any set/dict/`in` use of members.
+        obj = str.__new__(cls, val)
+        obj._value_ = val
+        obj.__dict__["rel_path"] = rel_path
+        return obj
+
+    def __repr__(self) -> str:
+        """Model.<name>, without the default <Model.name: 'value'> noise."""
+        return f"{type(self).__name__}.{self.name}"
+
     locals().update(_model_members())  # one member per non-aborted model YAML
+
+    @property
+    def rel_path(self) -> str:
+        """YAML path relative to MODELS_DIR."""
+        return self.__dict__["rel_path"]
 
     @functools.cached_property  # cache to avoid re-reading same file multiple times
     def metadata(self) -> dict[str, Any]:
@@ -372,7 +329,7 @@ class Model(Files, base_dir=MODELS_DIR):
     @property
     def yaml_path(self) -> str:
         """YAML file path associated with the model."""
-        return f"{type(self).base_dir}/{self.rel_path}"
+        return f"{MODELS_DIR}/{self.rel_path}"
 
     def _metric_pred_path(
         self,
@@ -484,14 +441,15 @@ class Model(Files, base_dir=MODELS_DIR):
         return None
 
 
-class DataFiles(Files):
-    """Data-file registry whose paths and metadata come from ``data-files.yml``."""
+class DataFiles(StrEnum):
+    """Data-file registry whose paths and metadata come from ``data-files.yml``.
 
-    def __new__(cls, val: str) -> Self:
-        """Create a registry member identified only by its stable YAML key."""
-        obj = str.__new__(cls, val)
-        obj._value_ = val
-        return obj
+    Members are identified by their YAML key (auto() makes each value its name).
+    """
+
+    def __repr__(self) -> str:
+        """DataFiles.<name>, without the default <DataFiles.name: 'value'> noise."""
+        return f"{type(self).__name__}.{self.name}"
 
     all_mp_tasks = auto()
     mp_computed_structure_entries = auto()
@@ -549,7 +507,7 @@ class DataFiles(Files):
     @property
     def path(self) -> str:
         """Return the downloaded file only after validating its declared MD5."""
-        abs_path = f"{type(self).base_dir}/{self.rel_path}"
+        abs_path = f"{DEFAULT_CACHE_DIR}/{self.rel_path}"
         return resolve_verified_file(
             abs_path,
             url=self.url,
