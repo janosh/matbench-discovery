@@ -18,7 +18,7 @@ from pymatgen.entries.computed_entries import ComputedStructureEntry
 from pymatgen.io.ase import AseAtomsAdaptor
 from tqdm import tqdm
 
-from matbench_discovery import atomic_output_path, json_ready
+from matbench_discovery import atomic_output_path, atomic_write_json, json_ready
 from matbench_discovery.ase_relax import (
     canonical_cell_filter_name,
     canonical_optimizer_name,
@@ -775,9 +775,9 @@ def write_discovery_artifacts(
     pd.DataFrame(geo_opt_rows).to_json(geo_opt_file_path, orient="records", lines=True)
 
     # merged cost + audit provenance, so the YAML cost block is artifact-backed
-    with open(run_info_path, mode="w", encoding="utf-8") as file:
-        json.dump({"run_metadata": merged_run.run_metadata}, file, indent=2)
-        file.write("\n")
+    atomic_write_json(
+        run_info_path, {"run_metadata": merged_run.run_metadata}, indent=2
+    )
 
     return DiscoveryArtifacts(
         pred_file_path=pred_file_path,

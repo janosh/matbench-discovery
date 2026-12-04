@@ -1,6 +1,8 @@
 """Global variables used all across the matbench_discovery package."""
 
+import gzip
 import hashlib
+import json
 import math
 import os
 import tempfile
@@ -64,6 +66,22 @@ def atomic_output_path(path: str, *, overwrite: bool = True) -> Generator[str]:
     finally:
         if os.path.isfile(temporary_path):
             os.remove(temporary_path)
+
+
+def atomic_write_json(path: str, data: object, *, indent: int | None = None) -> None:
+    """Atomically write strict JSON (json_ready, sorted keys, fsynced), gzipped when
+    ``path`` ends in ``.gz``. An error mid-serialization leaves any old file intact.
+    """
+    open_fn = gzip.open if path.endswith(".gz") else open
+    with (
+        atomic_output_path(path) as temporary_path,
+        open_fn(temporary_path, mode="wt", encoding="utf-8") as file,
+    ):
+        json.dump(
+            json_ready(data), file, sort_keys=True, allow_nan=False, indent=indent
+        )
+        file.flush()
+        os.fsync(file.fileno())
 
 
 def json_ready(value: object, *, nan_to_none: bool = True) -> object:

@@ -22,7 +22,13 @@ import pandas as pd
 from filelock import FileLock
 from tqdm import tqdm
 
-from matbench_discovery import ROOT, atomic_output_path, file_digest, json_ready
+from matbench_discovery import (
+    ROOT,
+    atomic_output_path,
+    atomic_write_json,
+    file_digest,
+    json_ready,
+)
 from matbench_discovery.ase_relax import (
     canonical_cell_filter_name,
     canonical_optimizer_name,
@@ -1115,15 +1121,3 @@ def dry_run_settings(settings: KappaSettings) -> KappaSettings:
         max_steps=min(settings.max_steps, 2),
         save_forces=settings.harmonic_only,
     )
-
-
-def atomic_write_json(path: str, data: object) -> None:
-    """Atomically write strict JSON, gzip-compressed when ``path`` ends in ``.gz``."""
-    open_fn = gzip.open if path.endswith(".gz") else open
-    with (
-        atomic_output_path(path) as temporary_path,
-        open_fn(temporary_path, mode="wt", encoding="utf-8") as file,
-    ):
-        json.dump(json_ready(data), file, sort_keys=True, allow_nan=False)
-        file.flush()
-        os.fsync(file.fileno())

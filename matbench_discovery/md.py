@@ -28,7 +28,7 @@ from ase.md.nose_hoover_chain import NoseHooverChainNVT
 from ase.md.velocitydistribution import MaxwellBoltzmannDistribution
 from tqdm import tqdm
 
-from matbench_discovery import atomic_output_path, today
+from matbench_discovery import atomic_output_path, atomic_write_json, today
 from matbench_discovery.calculators import CalcModel
 from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
 from matbench_discovery.metrics import md as md_metrics
@@ -546,11 +546,7 @@ def run_nvt_md_resumable(
         "nvt_params": dataclasses.asdict(params),
         "completed_at": datetime.now(UTC).isoformat(),
     }
-    with (
-        atomic_output_path(run_info_path(out_path)) as tmp_path,
-        open(tmp_path, mode="w", encoding="utf-8") as file,
-    ):
-        json.dump(run_info, file, indent=2)
+    atomic_write_json(run_info_path(out_path), run_info, indent=2)
     os.replace(part_path, out_path)  # atomic promote only once complete
     with contextlib.suppress(FileNotFoundError):
         os.remove(ckpt_path)

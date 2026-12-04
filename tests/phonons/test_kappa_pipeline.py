@@ -17,7 +17,7 @@ import pandas as pd
 import pytest
 from ase import Atoms
 
-from matbench_discovery import file_digest
+from matbench_discovery import atomic_write_json, file_digest
 from matbench_discovery.calculators import CalcModel
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.phonons import force_sets
@@ -36,7 +36,6 @@ from matbench_discovery.phonons.pipeline import (
     KappaComputation,
     KappaRecord,
     KappaSettings,
-    atomic_write_json,
     calc_kappa_for_structure,
     checkpoint_digest,
     kappa_source_paths,

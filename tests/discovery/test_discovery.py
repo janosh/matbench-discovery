@@ -232,6 +232,28 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
     assert os.path.samefile(artifacts.run_info_path, f"{tmp_path}/preds-run-info.json")
     with open(artifacts.run_info_path, encoding="utf-8") as file:
         assert json.load(file) == {"run_metadata": merged_run.run_metadata}
+    run_info_file = tmp_path / "preds-run-info.json"
+    prior_run_info = run_info_file.read_bytes()
+
+    # run_info is written atomically: a value failing mid-serialization raises and
+    # keeps the previous file intact, with no partial or temp file left behind
+    unserializable = dataclasses.replace(
+        merged_run, run_metadata={**merged_run.run_metadata, "bad": object()}
+    )
+    with pytest.raises(TypeError, match="object is not JSON serializable"):
+        write_discovery_artifacts(
+            unserializable,
+            pred_file_path=str(pred_file),
+            geo_opt_file_path=str(geo_file),
+            df_wbm_summary=df_summary,
+            df_wbm_cse=df_entries,
+            compatibility=compatibility,
+            elemental_ref_energies=ref_energies,
+        )
+    assert run_info_file.read_bytes() == prior_run_info
+    assert sorted(os.listdir(tmp_path)) == sorted(
+        path.name for path in (pred_file, geo_file, run_info_file)
+    )
 
 
 def test_write_yaml_results_masks_outliers_and_updates_yaml(
