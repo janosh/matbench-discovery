@@ -29,16 +29,19 @@ from matbench_discovery import (
     file_digest,
     json_ready,
 )
-from matbench_discovery.ase_relax import (
-    canonical_cell_filter_name,
-    canonical_optimizer_name,
-)
 from matbench_discovery.calculators import CalcModel, model_key_of
 from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
 from matbench_discovery.enums import DataFiles, Key, Model
 from matbench_discovery.phonons import check_imaginary_freqs, force_sets
-from matbench_discovery.phonons.adapters import StandardKappaAdapter, get_kappa_adapter
+from matbench_discovery.phonons.adapters import (
+    StandardPhononAdapter,
+    get_phonon_adapter,
+)
 from matbench_discovery.phonons.schema import normalize_kappa_result
+from matbench_discovery.relaxation import (
+    canonical_cell_filter_name,
+    canonical_optimizer_name,
+)
 from matbench_discovery.runs import (
     check_resume_labels,
     material_id_from_atoms,
@@ -57,9 +60,9 @@ KAPPA_RECORD_SCHEMA_VERSION = 3
 # v6: settings max_force/cell_filter/struct_optimizer (were force_max/ase_filter/
 # ase_optimizer), model_key holds the hyphenated YAML model_key (was the Model enum
 # name)
-KAPPA_MANIFEST_SCHEMA_VERSION = 6
+PHONON_MANIFEST_SCHEMA_VERSION = 6
 PHONONDB_N_STRUCTURES = 103
-KAPPA_MANIFEST_FILE = "manifest.json"
+PHONON_MANIFEST_FILE = "manifest.json"
 KAPPA_RECORD_DIR = "records"
 # per-material sidecar folders inside a shard dir, keyed by the KappaRecord field that
 # stores the shard-relative path
@@ -76,7 +79,7 @@ PlusMinusSetting = bool | Literal["auto"]
 
 
 @dataclass(frozen=True)
-class KappaSettings:
+class PhononSettings:
     """Validated model-specific protocol for the PhononDB kappa benchmark."""
 
     # PhononDB-PBE reference force sets use 0.03 Å for every fc2 and fc3 displacement
@@ -187,30 +190,30 @@ class KappaSettings:
             )
 
     @classmethod
-    def from_mapping(cls, data: Mapping[str, Any]) -> KappaSettings:
+    def from_mapping(cls, data: Mapping[str, Any]) -> PhononSettings:
         """Construct settings from a versioned protocol and sparse overrides."""
         overrides = dict(data)
         protocol = overrides.pop("protocol", None)
         if protocol != KAPPA_PROTOCOL:
             raise ValueError(
-                f"hyperparams.evaluation.kappa protocol must be {KAPPA_PROTOCOL!r}, "
+                f"hyperparams.evaluation.phonons protocol must be {KAPPA_PROTOCOL!r}, "
                 f"got {protocol!r}"
             )
         return cls(**overrides)
 
     @classmethod
-    def from_model(cls, model: Model) -> KappaSettings:
-        """Load a model's versioned ``hyperparams.evaluation.kappa`` protocol."""
+    def from_model(cls, model: Model) -> PhononSettings:
+        """Load a model's versioned ``hyperparams.evaluation.phonons`` protocol."""
         hyperparams = model.metadata.get("hyperparams")
         if not isinstance(hyperparams, dict):
             raise TypeError(f"{model.name} hyperparams must be a mapping")
         evaluation = hyperparams.get("evaluation")
         if not isinstance(evaluation, dict):
             raise TypeError(f"{model.name} hyperparams.evaluation must be a mapping")
-        kappa_data = evaluation.get("kappa")
+        kappa_data = evaluation.get("phonons")
         if not isinstance(kappa_data, dict):
             raise TypeError(
-                f"{model.name} has no verified hyperparams.evaluation.kappa settings"
+                f"{model.name} has no verified hyperparams.evaluation.phonons settings"
             )
         return cls.from_mapping(kappa_data)
 
@@ -227,7 +230,7 @@ class KappaSettings:
 
 
 @dataclass(frozen=True)
-class KappaRunManifest:
+class PhononRunManifest:
     """Immutable identity and deterministic assignments for one sharded run."""
 
     model_key: str
@@ -237,7 +240,7 @@ class KappaRunManifest:
     material_id_hash: str
     n_shards: int
     assignments: tuple[tuple[str, ...], ...]
-    settings: KappaSettings
+    settings: PhononSettings
     settings_hash: str
     adapter_name: str
     source_hash: str
@@ -246,19 +249,19 @@ class KappaRunManifest:
     dtype: str | None
     device: str
     dry_run: bool = False
-    schema_version: int = KAPPA_MANIFEST_SCHEMA_VERSION
+    schema_version: int = PHONON_MANIFEST_SCHEMA_VERSION
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> KappaRunManifest:
+    def from_dict(cls, data: Mapping[str, Any]) -> PhononRunManifest:
         """Hydrate and validate a manifest from JSON data."""
-        # check the schema before KappaSettings(**settings) so older manifests (e.g. v5
+        # check the schema before PhononSettings(**settings) so older manifests (e.g. v5
         # force_max/ase_filter/ase_optimizer settings) fail on their version, not a
         # field TypeError
         schema_version = int(data.get("schema_version", -1))
-        if schema_version != KAPPA_MANIFEST_SCHEMA_VERSION:
+        if schema_version != PHONON_MANIFEST_SCHEMA_VERSION:
             raise ValueError(
                 f"Unsupported kappa manifest schema {schema_version}, "
-                f"expected {KAPPA_MANIFEST_SCHEMA_VERSION}"
+                f"expected {PHONON_MANIFEST_SCHEMA_VERSION}"
             )
         settings_data = data.get("settings")
         if not isinstance(settings_data, dict):
@@ -273,7 +276,7 @@ class KappaRunManifest:
             assignments=tuple(
                 tuple(map(str, assignment)) for assignment in data["assignments"]
             ),
-            settings=KappaSettings(**settings_data),
+            settings=PhononSettings(**settings_data),
             settings_hash=str(data["settings_hash"]),
             adapter_name=str(data["adapter_name"]),
             source_hash=str(data["source_hash"]),
@@ -373,7 +376,7 @@ class MergedKappaRun:
     """A complete, strictly validated set of PhononDB material records."""
 
     shard_dir: str
-    manifest: KappaRunManifest
+    manifest: PhononRunManifest
     records: tuple[KappaRecord, ...]
     run_metadata: dict[str, Any]
 
@@ -418,17 +421,17 @@ def checkpoint_digest(checkpoint: str | None) -> str | None:
     return digest
 
 
-def kappa_source_paths(adapter: StandardKappaAdapter, model: CalcModel) -> set[str]:
+def kappa_source_paths(adapter: StandardPhononAdapter, model: CalcModel) -> set[str]:
     """Resolve every source file whose bytes define a kappa run's outputs.
 
     Any module that shapes predictions or sidecars belongs here: one that is missing
     leaves the digest unmoved across an edit, so a resume keeps stale outputs.
     """
-    from matbench_discovery import ase_relax, calculators, cost, phonons, runs
+    from matbench_discovery import calculators, cost, phonons, relaxation, runs
     from matbench_discovery.phonons import harmonic, schema, thermal_conductivity
 
     source_paths = {
-        os.path.realpath(ase_relax.__file__),
+        os.path.realpath(relaxation.__file__),
         os.path.realpath(__file__),
         os.path.realpath(calculators.__file__),
         # imported inside harmonic_phonons, so the adapter MRO loop below misses it
@@ -451,7 +454,7 @@ def kappa_source_paths(adapter: StandardKappaAdapter, model: CalcModel) -> set[s
     return source_paths
 
 
-def kappa_source_digest(adapter: StandardKappaAdapter, model: CalcModel) -> str:
+def kappa_source_digest(adapter: StandardPhononAdapter, model: CalcModel) -> str:
     """Hash shared runner, pipeline, calculator, schema, and adapter source files."""
     source_hasher = hashlib.sha256()
     for source_path in sorted(kappa_source_paths(adapter, model)):
@@ -504,19 +507,19 @@ def build_kappa_manifest(
     model: CalcModel,
     atoms_by_id: Mapping[str, Atoms],
     dataset_path: str,
-    settings: KappaSettings,
-    adapter: StandardKappaAdapter,
+    settings: PhononSettings,
+    adapter: StandardPhononAdapter,
     n_shards: int,
     dtype: str | None,
     device: str,
     checkpoint: str | None = None,
     dry_run: bool = False,
-) -> KappaRunManifest:
+) -> PhononRunManifest:
     """Build the deterministic immutable manifest expected by every shard."""
     material_ids = tuple(atoms_by_id)
     assignments = tuple(map(tuple, partition_material_ids(atoms_by_id, n_shards)))
     effective_settings = dry_run_settings(settings) if dry_run else settings
-    manifest = KappaRunManifest(
+    manifest = PhononRunManifest(
         model_key=model_key_of(model),
         dataset_path=os.path.abspath(dataset_path),
         dataset_hash=file_digest(dataset_path),
@@ -537,10 +540,10 @@ def build_kappa_manifest(
     return manifest
 
 
-def ensure_kappa_manifest(shard_dir: str, expected_manifest: KappaRunManifest) -> None:
+def ensure_kappa_manifest(shard_dir: str, expected_manifest: PhononRunManifest) -> None:
     """Atomically create a run manifest or require an exact existing match."""
     os.makedirs(shard_dir, exist_ok=True)
-    manifest_path = f"{shard_dir}/{KAPPA_MANIFEST_FILE}"
+    manifest_path = f"{shard_dir}/{PHONON_MANIFEST_FILE}"
     with FileLock(f"{manifest_path}.lock"):
         if os.path.isfile(manifest_path):
             existing_manifest = read_kappa_manifest(manifest_path)
@@ -559,13 +562,13 @@ def ensure_kappa_manifest(shard_dir: str, expected_manifest: KappaRunManifest) -
             atomic_write_json(manifest_path, asdict(expected_manifest))
 
 
-def read_kappa_manifest(path: str) -> KappaRunManifest:
+def read_kappa_manifest(path: str) -> PhononRunManifest:
     """Read and validate one immutable kappa run manifest."""
     with open(path, encoding="utf-8") as file:
         data = json.load(file)
     if not isinstance(data, dict):
         raise TypeError(f"Kappa manifest {path} must contain a mapping")
-    return KappaRunManifest.from_dict(data)
+    return PhononRunManifest.from_dict(data)
 
 
 def record_filename(material_id: str) -> str:
@@ -591,7 +594,7 @@ def should_calc_conductivity(
     *,
     has_imaginary_modes: bool,
     broken_symmetry: bool,
-    settings: KappaSettings,
+    settings: PhononSettings,
 ) -> bool:
     """Gate conductivity on a dynamically stable, symmetry-preserving relaxation.
 
@@ -609,8 +612,8 @@ def calc_kappa_for_structure(
     *,
     atoms: Atoms,
     calculator: Calculator,
-    settings: KappaSettings,
-    adapter: StandardKappaAdapter,
+    settings: PhononSettings,
+    adapter: StandardPhononAdapter,
     log_file: str | None = None,
     max_fc3_evaluations: int | None = None,
 ) -> KappaComputation:
@@ -726,8 +729,8 @@ def run_kappa_shard(
     shard_dir: str,
     shard_index: int,
     n_shards: int,
-    settings: KappaSettings,
-    adapter: StandardKappaAdapter | None = None,
+    settings: PhononSettings,
+    adapter: StandardPhononAdapter | None = None,
     checkpoint: str | None = None,
     dtype: str | None = "float64",
     device: str = "cpu",
@@ -742,7 +745,7 @@ def run_kappa_shard(
     retries) and the process's model load if it is the process's first computed
     material (cost.LOAD_ALREADY_CHARGED).
     """
-    adapter = adapter or get_kappa_adapter(model)
+    adapter = adapter or get_phonon_adapter(model)
     manifest = build_kappa_manifest(
         model=model,
         atoms_by_id=atoms_by_id,
@@ -857,7 +860,7 @@ def run_kappa_shard(
     return records
 
 
-def _manifest_provenance(manifest: KappaRunManifest) -> dict[str, Any]:
+def _manifest_provenance(manifest: PhononRunManifest) -> dict[str, Any]:
     """Return immutable manifest fields copied into record and run metadata."""
     return {
         "model_key": manifest.model_key,
@@ -870,7 +873,9 @@ def _manifest_provenance(manifest: KappaRunManifest) -> dict[str, Any]:
     }
 
 
-def validate_record_provenance(record: KappaRecord, manifest: KappaRunManifest) -> None:
+def validate_record_provenance(
+    record: KappaRecord, manifest: PhononRunManifest
+) -> None:
     """Require a record's immutable run hashes to match its manifest."""
     expected = _manifest_provenance(manifest)
     mismatches = {
@@ -917,7 +922,7 @@ def merge_kappa_shards(
     require_103: bool = False,
 ) -> MergedKappaRun:
     """Strictly merge complete records, rejecting missing, extra, or mixed runs."""
-    manifest = read_kappa_manifest(f"{shard_dir}/{KAPPA_MANIFEST_FILE}")
+    manifest = read_kappa_manifest(f"{shard_dir}/{PHONON_MANIFEST_FILE}")
     if manifest.model_key != (model_key := model_key_of(model)):
         raise ValueError(
             f"Manifest model {manifest.model_key!r} does not match {model_key!r}"
@@ -1116,7 +1121,7 @@ def stream_phonon_artifact(
         write_json_records(output_file, sidecar_payloads())
 
 
-def dry_run_settings(settings: KappaSettings) -> KappaSettings:
+def dry_run_settings(settings: PhononSettings) -> PhononSettings:
     """Cap relaxation and force-sidecar work for a one-structure smoke test."""
     return replace(
         settings,

@@ -37,8 +37,8 @@ from matbench_discovery.enums import DataFiles, Model
 from matbench_discovery.model_yaml import artifact_date_from_prefix, artifact_filename
 from matbench_discovery.phonons.pipeline import (
     KappaArtifacts,
-    KappaSettings,
     MergedKappaRun,
+    PhononSettings,
     checkpoint_digest,
     load_phonondb_atoms,
     merge_kappa_shards,
@@ -65,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
         argparse.ArgumentParser(description=__doc__),
         dry_run_help="Run a bounded one-structure end-to-end smoke test",
         list_models_help=(
-            "Print calculators with verified hyperparams.evaluation.kappa settings"
+            "Print calculators with verified hyperparams.evaluation.phonons settings"
         ),
     )
     add_shard_args(
@@ -99,7 +99,7 @@ def kappa_models() -> tuple[Model, ...]:
         if model not in CALCULATORS:
             continue
         try:
-            KappaSettings.from_model(model)
+            PhononSettings.from_model(model)
         except TypeError, ValueError:
             continue
         models.append(model)
@@ -201,7 +201,7 @@ def validate_yaml_write_provenance(model: Model, merged_run: MergedKappaRun) -> 
     """
     if merged_run.run_metadata.get("n_failed") != 0:
         raise ValueError("Cannot write kappa YAML metrics from failed records")
-    verified_settings = KappaSettings.from_model(model)
+    verified_settings = PhononSettings.from_model(model)
     if merged_run.manifest.settings.harmonic_only:
         verified_settings = replace(
             verified_settings, harmonic_only=True, save_forces=True
@@ -245,7 +245,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     try:
         # Model.from_ref rejects the emt debug calculator, which has no kappa YAML
         model = Model.from_ref(resolve_calculator(args.model, task="phonons"))
-        settings = KappaSettings.from_model(model)
+        settings = PhononSettings.from_model(model)
         if args.harmonic_only:
             settings = replace(settings, harmonic_only=True, save_forces=True)
     except (TypeError, ValueError) as exc:

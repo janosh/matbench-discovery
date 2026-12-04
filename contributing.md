@@ -28,7 +28,7 @@ metrics = discovery.calc_discovery_metrics(
 print(metrics[TestSubset.full_test_set])  # {'F1': 0.668, 'DAF': 3.411, ...}
 ```
 
-- `enums` holds the `Model` and `DataFiles` registries and column names; `wbm` loads the WBM summary and model predictions into dataframes, `model_yaml` reads and updates model YAMLs, and `data` reads the training-set files.
+- `enums` holds the `Model` and `DataFiles` registries and column names; `wbm` loads the WBM summary and model predictions into dataframes, `model_yaml` reads and updates model YAMLs, and `datasets` reads the training-set files.
 - `metrics.{discovery,geo_opt,phonons,md,diatomics}` compute each task's leaderboard numbers.
 - `discovery`, `phonons`, `md` and `diatomics` run the tasks, `calculators` builds each model's ASE calculator.
 
@@ -75,7 +75,7 @@ To add a model to the leaderboard, open a model-submission pull request to the [
    - `checkpoint_url`: a direct download link, while `license.checkpoint_url` points to the checkpoint's license.
    - `environment.dependencies`: your model-specific packages (see item 2).
    - `training_sets`: keys from [`datasets.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/datasets.yml) in registry order. The site derives openness from these and `license`: source code and weights count as open unless `license.code`/`license.checkpoint` is `unreleased` (gated downloads anyone can request count as open), training data only when every training set has `access: public`.
-   - `hyperparams.evaluation.kappa`: the phonon protocol your κ run used.
+   - `hyperparams.evaluation.phonons`: the phonon protocol your κ run used.
    - Metrics (scores, `cost`) are written by the shared runners' `--write-yaml`, not by hand. Put free-form context under `notes`, which takes only the keys `description`, `training`, `evaluation`, `reproducibility` and `limitations`; the schema rejects unknown keys.
 
    Set `test_set_informed` when test materials or results of any task (`discovery`, `geo_opt`, `phonons`, `diatomics`, `md`) influenced the submitted model, directly or through earlier checkpoints. This includes test materials in the training or validation data, architecture or hyperparameter choices made from test-set ablations (even on a subsample), design changes prompted by test-set errors, checkpoint selection by benchmark score, and fine-tuning judged on the test task. Standard training sets (MPtrj, OMat24, sAlex, ...) and choices validated only on non-test data don't count. Add one entry per piece of evidence: the `tasks` it covers, its `source` (`authors` if self-reported, `paper` or `code`), a one-sentence `reason`, a `url` where readers can check it and a short verbatim `quote` where possible. Papers need a `location` (section, table, figure or equation); author statements and code need a URL fixed in time (a PR comment, or a link pinned to a commit), since PR descriptions and branches change. Training on a dataset whose `test_overlap` in `datasets.yml` lists a task requires flagging that task. The model gets a † after its name on the leaderboards and its scores on the listed tasks are set in italics, not excluded; the model page lists the evidence.

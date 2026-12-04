@@ -75,7 +75,7 @@ training_cost:
     hours_per_device: 63.91
 hyperparams:
   evaluation:
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       temperatures:

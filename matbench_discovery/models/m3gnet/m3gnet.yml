@@ -51,7 +51,7 @@ hyperparams:
     cell_filter: ExpCellFilter
     max_steps: 500
     max_force: 0.05
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # shared-runner default (scripts/run_phonons.py), matching PhononDB-PBE
   architecture:

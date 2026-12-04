@@ -25,7 +25,7 @@ from matbench_discovery import (
 )
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.cost import cost_provenance_problems
-from matbench_discovery.data import load_datasets
+from matbench_discovery.datasets import load_datasets
 from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS
 from matbench_discovery.enums import (
     MODELS_DIR,
@@ -223,13 +223,13 @@ def test_enums_match_schema(py_values: set[str], schema_property: str) -> None:
     assert py_values == set(schema_values)
 
 
-def test_cell_filter_schema_matches_ase_relax() -> None:
-    """Both schema cell_filter enums accept exactly what ase_relax resolves."""
-    from matbench_discovery.ase_relax import CELL_FILTERS, NO_CELL_FILTER
+def test_cell_filter_schema_matches_relaxation() -> None:
+    """Both schema cell_filter enums accept exactly what relaxation resolves."""
+    from matbench_discovery.relaxation import CELL_FILTERS, NO_CELL_FILTER
 
     evaluation = MODEL_SCHEMA["definitions"]["Hyperparams"]["properties"]["evaluation"]
-    kappa = MODEL_SCHEMA["definitions"]["KappaSettings"]
-    for properties in (evaluation["properties"], kappa["properties"]):
+    phonons = MODEL_SCHEMA["definitions"]["PhononSettings"]
+    for properties in (evaluation["properties"], phonons["properties"]):
         schema_values = properties["cell_filter"]["enum"]
         assert set(schema_values) == {*CELL_FILTERS, NO_CELL_FILTER, None}
 
@@ -326,21 +326,21 @@ def test_shared_runners_reject_write_yaml_dry_run(
 
 
 def test_runnable_models_have_complete_shared_settings() -> None:
-    """Every calculator-backed model has parseable relaxation and kappa settings."""
+    """Every calculator-backed model has parseable relaxation and phonon settings."""
     from matbench_discovery.discovery import RelaxationSettings
-    from matbench_discovery.phonons.pipeline import KappaSettings
+    from matbench_discovery.phonons.pipeline import PhononSettings
 
     configured_models = {
         model.name
         for model in Model
-        if model.metadata.get("hyperparams", {}).get("evaluation", {}).get("kappa")
+        if model.metadata.get("hyperparams", {}).get("evaluation", {}).get("phonons")
     }
     unreleased = {
         model.name
         for model in Model
         if model.metadata["license"]["checkpoint"] == "unreleased"
     }
-    # models without released weights keep the kappa settings they recorded
+    # models without released weights keep the phonon settings they recorded
     assert set(CALCULATORS) - {"emt"} <= configured_models
     assert configured_models - set(CALCULATORS) <= unreleased
     for model_name in CALCULATORS:
@@ -348,10 +348,10 @@ def test_runnable_models_have_complete_shared_settings() -> None:
         assert isinstance(RelaxationSettings.from_model(model), RelaxationSettings)
     for model_name in configured_models:
         model = Model[model_name]
-        assert isinstance(KappaSettings.from_model(model), KappaSettings)
+        assert isinstance(PhononSettings.from_model(model), PhononSettings)
         # explicit so a protocol-default change can't relabel recorded kappa runs
-        kappa = model.metadata["hyperparams"]["evaluation"]["kappa"]
-        assert "displacement_distance" in kappa, f"{model} must pin it"
+        phonon_settings = model.metadata["hyperparams"]["evaluation"]["phonons"]
+        assert "displacement_distance" in phonon_settings, f"{model} must pin it"
 
     prediction_models = {
         model.name

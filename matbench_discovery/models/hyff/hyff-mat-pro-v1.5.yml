@@ -66,7 +66,7 @@ hyperparams:
     cell_filter: FrechetCellFilter
     dtype: float32
     tf32: false
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       temperatures:

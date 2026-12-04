@@ -439,7 +439,7 @@ export interface Hyperparams {
     max_steps?: number
     struct_optimizer?: string
     cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
-    kappa?: KappaSettings
+    phonons?: PhononSettings
     [k: string]: unknown
   }
   architecture?: {
@@ -469,9 +469,9 @@ export interface Hyperparams {
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "KappaSettings".
+ * via the `definition` "PhononSettings".
  */
-export interface KappaSettings {
+export interface PhononSettings {
   protocol: 'phonondb-v1'
   displacement_distance?: number
   /**

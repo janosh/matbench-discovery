@@ -149,7 +149,7 @@ These sunburst diagrams show the spacegroup distribution of MP (left) and WBM (r
 The `DataFiles` class in `matbench_discovery.enums` automatically downloads and locally caches data files needed for model training and testing. For example, to download and access the WBM summary data:
 
 ```py
-from matbench_discovery.data import ase_atoms_from_zip
+from matbench_discovery.datasets import ase_atoms_from_zip
 from matbench_discovery.enums import DataFiles
 import pandas as pd
 

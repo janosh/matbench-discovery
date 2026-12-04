@@ -67,7 +67,7 @@ hyperparams:
     max_steps: 500
     struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       relaxation_mode: two-stage

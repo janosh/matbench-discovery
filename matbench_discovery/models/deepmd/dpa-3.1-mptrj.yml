@@ -63,7 +63,7 @@ hyperparams:
     max_steps: 500
     struct_optimizer: FIRE
     cell_filter: ExpCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
   architecture:

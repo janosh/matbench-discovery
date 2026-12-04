@@ -126,7 +126,7 @@ definitions:
       cost:
         $ref: '#/definitions/Cost'
 
-  KappaSettings:
+  PhononSettings:
     type: object
     additionalProperties: false
     properties:
@@ -146,7 +146,7 @@ definitions:
       struct_optimizer:
         type: string
       cell_filter:
-        # ase_relax.CELL_FILTERS names, or none/null for a fixed cell
+        # relaxation.CELL_FILTERS names, or none/null for a fixed cell
         type: [string, 'null']
         enum: [FrechetCellFilter, ExpCellFilter, none, null]
       max_steps:
@@ -723,11 +723,11 @@ definitions:
           struct_optimizer:
             type: string
           cell_filter:
-            # ase_relax.CELL_FILTERS names, or none/null for a fixed cell
+            # relaxation.CELL_FILTERS names, or none/null for a fixed cell
             type: [string, 'null']
             enum: [FrechetCellFilter, ExpCellFilter, none, null]
-          kappa:
-            $ref: '#/definitions/KappaSettings'
+          phonons:
+            $ref: '#/definitions/PhononSettings'
       architecture:
         type: object
         additionalProperties: true

@@ -19,16 +19,16 @@ from pymatgen.io.ase import AseAtomsAdaptor
 from tqdm import tqdm
 
 from matbench_discovery import atomic_output_path, atomic_write_json, json_ready
-from matbench_discovery.ase_relax import (
+from matbench_discovery.calculators import CalcModel, model_key_of
+from matbench_discovery.cost import merge_audit_metadata
+from matbench_discovery.datasets import ase_atoms_from_zip
+from matbench_discovery.enums import DataFiles, Key, Model
+from matbench_discovery.relaxation import (
     canonical_cell_filter_name,
     canonical_optimizer_name,
     resolve_cell_filter,
     resolve_optimizer,
 )
-from matbench_discovery.calculators import CalcModel, model_key_of
-from matbench_discovery.cost import merge_audit_metadata
-from matbench_discovery.data import ase_atoms_from_zip
-from matbench_discovery.enums import DataFiles, Key, Model
 from matbench_discovery.runs import (
     check_resume_labels,
     material_id_from_atoms,

@@ -67,7 +67,7 @@ from matbench_discovery.model_yaml import (
     validate_artifact_path,
 )
 from matbench_discovery.phonons.harmonic import HARMONIC_SCHEMA_VERSION
-from matbench_discovery.phonons.pipeline import KappaSettings
+from matbench_discovery.phonons.pipeline import PhononSettings
 from matbench_discovery.remote import figshare
 
 LINUX_IMAGE = "python:3.14-trixie"  # has gcc for source builds
@@ -377,7 +377,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
             if task == "discovery":
                 RelaxationSettings.from_model(model)
             elif task == "phonons":
-                KappaSettings.from_model(model)
+                PhononSettings.from_model(model)
         except (
             subprocess.CalledProcessError,
             OSError,

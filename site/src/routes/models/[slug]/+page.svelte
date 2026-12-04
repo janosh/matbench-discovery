@@ -173,7 +173,7 @@
           : `compare=${[...new Set([...comparison.keys, key])].join(`,`)}`
   // Registry tests enforce a shared calculator for every declared phonon protocol.
   let runner_command = $derived(
-    model.hyperparams?.evaluation?.kappa
+    model.hyperparams?.evaluation?.phonons
       ? `uv run scripts/run_phonons.py --model ${model.model_key} --print-cmd --dry-run`
       : undefined,
   )

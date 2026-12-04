@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from ase.constraints import FixSymmetry
 
-from matbench_discovery.ase_relax import resolve_cell_filter, resolve_optimizer
+from matbench_discovery.relaxation import resolve_cell_filter, resolve_optimizer
 
 if TYPE_CHECKING:
     from ase import Atoms
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from ase.filters import Filter
     from phono3py.api_phono3py import Phono3py
 
-    from matbench_discovery.phonons.pipeline import KappaSettings
+    from matbench_discovery.phonons.pipeline import PhononSettings
 
 NO_TILT_MASK = [True, True, True, False, False, False]
 
@@ -52,7 +52,7 @@ def space_group_number(atoms: Atoms, symprec: float) -> int:
 
 
 def run_optimizer(
-    atoms: Atoms, settings: KappaSettings, *, no_tilt: bool, log_file: str | None
+    atoms: Atoms, settings: PhononSettings, *, no_tilt: bool, log_file: str | None
 ) -> int:
     """Run the configured ASE optimizer on atoms (in the configured cell filter, tilts
     masked if no_tilt) and return its step count.
@@ -71,7 +71,7 @@ def run_optimizer(
     return int(optimizer.get_number_of_steps())
 
 
-class StandardKappaAdapter:
+class StandardPhononAdapter:
     """Run the common ASE relaxation and serial phono3py force evaluation."""
 
     name = "standard"
@@ -79,7 +79,7 @@ class StandardKappaAdapter:
     def prepare_calculator(
         self,
         calculator: Calculator,
-        settings: KappaSettings,  # noqa: ARG002
+        settings: PhononSettings,  # noqa: ARG002
     ) -> Calculator:
         """Return a standard calculator unchanged."""
         return calculator
@@ -88,7 +88,7 @@ class StandardKappaAdapter:
         self,
         atoms: Atoms,
         calculator: Calculator,
-        settings: KappaSettings,
+        settings: PhononSettings,
         *,
         log_file: str | None,
     ) -> RelaxationResult:
@@ -137,7 +137,7 @@ class StandardKappaAdapter:
     def _relax_two_stage(
         self,
         atoms: Atoms,
-        settings: KappaSettings,
+        settings: PhononSettings,
         *,
         initial_spg_num: int,
         initial_info: dict[str, Any],
@@ -182,7 +182,7 @@ class StandardKappaAdapter:
             redirected_to_symmetry=redirected,
         )
 
-    def init_phono3py(self, atoms: Atoms, settings: KappaSettings) -> Phono3py:
+    def init_phono3py(self, atoms: Atoms, settings: PhononSettings) -> Phono3py:
         """Initialize phono3py from canonical PhononDB metadata keys."""
         from matbench_discovery.phonons import thermal_conductivity as ltc
 
@@ -200,7 +200,7 @@ class StandardKappaAdapter:
         self,
         phono3py: Phono3py,
         calculator: Calculator,
-        settings: KappaSettings,  # noqa: ARG002
+        settings: PhononSettings,  # noqa: ARG002
     ) -> tuple[Phono3py, np.ndarray, np.ndarray]:
         """Calculate FC2 and frequencies with serial ASE force calls."""
         from matbench_discovery.phonons import thermal_conductivity as ltc
@@ -210,7 +210,7 @@ class StandardKappaAdapter:
     def harmonic_phonons(
         self,
         phono3py: Phono3py,
-        settings: KappaSettings,  # noqa: ARG002
+        settings: PhononSettings,  # noqa: ARG002
     ) -> dict[str, Any]:
         """Derive band path, eigenvectors, DOS and thermal properties from FC2.
 
@@ -225,7 +225,7 @@ class StandardKappaAdapter:
         self,
         phono3py: Phono3py,
         calculator: Calculator,
-        settings: KappaSettings,  # noqa: ARG002
+        settings: PhononSettings,  # noqa: ARG002
         *,
         max_evaluations: int | None = None,
     ) -> np.ndarray:
@@ -239,7 +239,7 @@ class StandardKappaAdapter:
         return ltc.calc_fc3_set(phono3py, calculator, max_evaluations=max_evaluations)
 
 
-class FairchemKappaAdapter(StandardKappaAdapter):
+class FairchemPhononAdapter(StandardPhononAdapter):
     """Disable training-only force scaling before standard ASE evaluation."""
 
     name = "fairchem"
@@ -247,7 +247,7 @@ class FairchemKappaAdapter(StandardKappaAdapter):
     def prepare_calculator(
         self,
         calculator: Calculator,
-        settings: KappaSettings,  # noqa: ARG002
+        settings: PhononSettings,  # noqa: ARG002
     ) -> Calculator:
         """Remove a checkpoint trainer's scaler when the API exposes it."""
         if hasattr(trainer := getattr(calculator, "trainer", None), "scaler"):

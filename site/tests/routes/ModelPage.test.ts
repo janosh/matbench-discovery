@@ -356,7 +356,7 @@ describe(`Model Detail Page`, () => {
         ...test_model,
         license: { ...test_model.license, checkpoint },
         hyperparams: configured
-          ? { evaluation: { kappa: { protocol: `phonondb-v1` } } }
+          ? { evaluation: { phonons: { protocol: `phonondb-v1` } } }
           : undefined,
       })
       const command = document.querySelector(`.runner-command code`)

@@ -63,7 +63,7 @@ hyperparams:
     max_steps: 500
     struct_optimizer: FIRE
     cell_filter: ExpCellFilter
-    kappa:
+    phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # a 0.03 Å rerun reproduces the stored Γ frequencies to 8e-5 THz, 0.01 Å is off by up to 7e-2
   architecture:

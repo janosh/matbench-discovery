@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from ase import Atoms
 
-from matbench_discovery.data import ase_atoms_from_zip
+from matbench_discovery.datasets import ase_atoms_from_zip
 from matbench_discovery.enums import Key
 
 atoms1 = Atoms("H2O", positions=[[0, 0, 0], [0, 0, 1], [0, 1, 0]], cell=[5, 5, 5])

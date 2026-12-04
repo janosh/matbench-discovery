@@ -14,12 +14,12 @@ from ase.calculators.calculator import Calculator
 from phonopy.structure.atoms import PhonopyAtoms
 
 from matbench_discovery.enums import Key
-from matbench_discovery.phonons.adapters.equflash import EquFlashKappaAdapter
+from matbench_discovery.phonons.adapters.equflash import EquFlashPhononAdapter
 from matbench_discovery.phonons.adapters.standard import (
-    FairchemKappaAdapter,
-    StandardKappaAdapter,
+    FairchemPhononAdapter,
+    StandardPhononAdapter,
 )
-from matbench_discovery.phonons.pipeline import KappaSettings
+from matbench_discovery.phonons.pipeline import PhononSettings
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -181,11 +181,11 @@ def test_standard_relax_only_masks_tilts_with_symmetry_constraint(
     patch_relaxation(monkeypatch, filter_stub)
     atoms = Atoms("H", cell=np.eye(3), positions=[[0, 0, 0]], pbc=True)
 
-    result = StandardKappaAdapter().relax(
+    result = StandardPhononAdapter().relax(
         atoms,
         # compressive stress must report its magnitude, not a signed max of ~0
         EchoCalculator(stress=(-3, -3, -3, 0, 0, 0)),
-        KappaSettings(enforce_relax_symm=enforce_relax_symm, max_steps=1),
+        PhononSettings(enforce_relax_symm=enforce_relax_symm, max_steps=1),
         log_file=None,
     )
 
@@ -203,10 +203,10 @@ def test_standard_relax_with_emt(enforce_relax_symm: bool) -> None:
     atoms = bulk("Cu", "fcc", a=3.61 * 1.02, cubic=True)
     if not enforce_relax_symm:
         atoms.rattle(stdev=0.01, seed=0)
-    settings = KappaSettings(
+    settings = PhononSettings(
         enforce_relax_symm=enforce_relax_symm, max_force=1e-3, max_steps=300
     )
-    result = StandardKappaAdapter().relax(atoms, EMT(), settings, log_file=None)
+    result = StandardPhononAdapter().relax(atoms, EMT(), settings, log_file=None)
     if enforce_relax_symm:
         assert (result.initial_spg_num, result.final_spg_num) == (225, 225)
     assert 0 < result.n_steps < 300
@@ -218,8 +218,8 @@ def test_standard_relax_with_emt(enforce_relax_symm: bool) -> None:
     assert not result.atoms.constraints
 
     unrelaxed = bulk("Cu", "fcc", a=3.61 * 1.02, cubic=True)
-    skipped = StandardKappaAdapter().relax(
-        unrelaxed, EMT(), KappaSettings(relaxation_mode="none"), log_file=None
+    skipped = StandardPhononAdapter().relax(
+        unrelaxed, EMT(), PhononSettings(relaxation_mode="none"), log_file=None
     )
     assert skipped.atoms is unrelaxed
     assert (skipped.n_steps, skipped.max_stress) == (0, None)
@@ -228,8 +228,8 @@ def test_standard_relax_with_emt(enforce_relax_symm: bool) -> None:
 def test_fairchem_adapter_disables_training_scaler() -> None:
     """Fairchem preparation removes checkpoint force scaling exactly once."""
     calculator = SimpleNamespace(trainer=SimpleNamespace(scaler=object()))
-    prepared = FairchemKappaAdapter().prepare_calculator(
-        cast("Calculator", calculator), KappaSettings()
+    prepared = FairchemPhononAdapter().prepare_calculator(
+        cast("Calculator", calculator), PhononSettings()
     )
     assert prepared is calculator
     assert calculator.trainer.scaler is None
@@ -258,9 +258,9 @@ def test_init_phono3py_forwards_q_point_mesh_and_plusminus(
         "q_mesh": [4, 5, 6],
     }
     with pytest.raises(KeyError, match="q_point_mesh"):
-        StandardKappaAdapter().init_phono3py(atoms, KappaSettings())
+        StandardPhononAdapter().init_phono3py(atoms, PhononSettings())
     atoms.info["q_point_mesh"] = atoms.info.pop("q_mesh")
-    StandardKappaAdapter().init_phono3py(atoms, KappaSettings(is_plusminus=True))
+    StandardPhononAdapter().init_phono3py(atoms, PhononSettings(is_plusminus=True))
     assert initializer_kwargs["q_point_mesh"] == (4, 5, 6)
     assert initializer_kwargs["is_plusminus"] is True
 
@@ -300,8 +300,8 @@ def test_equflash_fc3_streams_graph_batches_and_preserves_null_entries(
             forces=None,
         ),
     )
-    force_set = EquFlashKappaAdapter().calc_fc3(
-        phono3py, calculator, KappaSettings(batch_size=2), max_evaluations=2
+    force_set = EquFlashPhononAdapter().calc_fc3(
+        phono3py, calculator, PhononSettings(batch_size=2), max_evaluations=2
     )
 
     assert trainer.batch_sizes == [2]
@@ -316,10 +316,10 @@ def test_equflash_two_stage_relax_redirects_symmetry(
     """EquFlash retains constrained geometry when unconstrained symmetry changes."""
     patch_relaxation(monkeypatch, None)
     atoms = Atoms("HH", cell=np.eye(3), positions=[[0] * 3, [0.5] * 3], pbc=True)
-    result = EquFlashKappaAdapter().relax(
+    result = EquFlashPhononAdapter().relax(
         atoms,
         EchoCalculator(),
-        KappaSettings(relaxation_mode="two-stage"),
+        PhononSettings(relaxation_mode="two-stage"),
         log_file=None,
     )
     assert result.initial_spg_num == 225

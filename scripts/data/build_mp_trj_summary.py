@@ -12,7 +12,7 @@ from pymatgen.core.tensors import Tensor
 from tqdm import tqdm
 
 from matbench_discovery import MP_TRJ_SUMMARY_PATH
-from matbench_discovery.data import ase_atoms_from_zip
+from matbench_discovery.datasets import ase_atoms_from_zip
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.formation_energy import (
     calc_energy_from_e_refs,

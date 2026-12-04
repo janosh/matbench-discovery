@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from matbench_discovery.phonons.adapters.standard import StandardKappaAdapter
+from matbench_discovery.phonons.adapters.standard import StandardPhononAdapter
 from matbench_discovery.phonons.thermal_conductivity import batched_displacement_forces
 
 if TYPE_CHECKING:
@@ -13,10 +13,10 @@ if TYPE_CHECKING:
     from ase.calculators.calculator import Calculator
     from phono3py.api_phono3py import Phono3py
 
-    from matbench_discovery.phonons.pipeline import KappaSettings
+    from matbench_discovery.phonons.pipeline import PhononSettings
 
 
-class EquFlashKappaAdapter(StandardKappaAdapter):
+class EquFlashPhononAdapter(StandardPhononAdapter):
     """Use the shared two-stage relaxation and EquFlash's batched FC3."""
 
     name = "equflash"
@@ -25,7 +25,7 @@ class EquFlashKappaAdapter(StandardKappaAdapter):
         self,
         phono3py: Phono3py,
         calculator: Calculator,
-        settings: KappaSettings,
+        settings: PhononSettings,
         *,
         max_evaluations: int | None = None,
     ) -> np.ndarray:

@@ -140,7 +140,7 @@ export function assemble_row_data(
     const { struct_optimizer, max_steps, max_force, cell_filter } =
       model.hyperparams?.evaluation ?? {}
     const { n_layers } = model.hyperparams?.architecture ?? {}
-    const kappa_dx = model.hyperparams?.evaluation?.kappa?.displacement_distance
+    const kappa_dx = model.hyperparams?.evaluation?.phonons?.displacement_distance
     const cell_filter_display = cell_filter?.replace(/CellFilter$/, ``)
     const diatomics_metrics = metrics?.diatomics ?? null
     const excluded_formula_reasons = diatomics_metrics?.excluded_formula_reasons ?? {}
