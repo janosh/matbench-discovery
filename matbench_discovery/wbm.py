@@ -46,6 +46,23 @@ def load_df_wbm() -> pd.DataFrame:
 MAX_E_FORM_ERROR = 5.0
 
 
+def mask_e_form_outliers(
+    e_form_pred: pd.Series,
+    e_form_dft: pd.Series,
+    max_e_form_error: float = MAX_E_FORM_ERROR,
+) -> pd.Series:
+    """Mask (set NaN) formation-energy predictions more than max_e_form_error
+    eV/atom from DFT. Pass unrounded energies: rounding first moves predictions
+    across the threshold. Inputs pair by index label.
+
+    Raises:
+        ValueError: If max_e_form_error is negative or NaN (NaN would mask nothing).
+    """
+    if not max_e_form_error >= 0:  # also rejects NaN
+        raise ValueError(f"{max_e_form_error=} must be nonnegative")
+    return e_form_pred.mask(abs(e_form_pred - e_form_dft) > max_e_form_error)
+
+
 def align_to_index(
     values: pd.Series,
     index: pd.Index,
@@ -118,6 +135,7 @@ def load_wbm_preds(
         Model.active() if models is None else tuple(map(Model.from_ref, models))
     )
 
+    # fail before reading any file, not only once mask_e_form_outliers runs
     if max_e_form_error is not None and not max_e_form_error >= 0:
         raise ValueError(f"{max_e_form_error=} must be nonnegative")
 
@@ -132,27 +150,27 @@ def load_wbm_preds(
 
             pred_path = model.discovery_path
             df_preds = pd.read_csv(pred_path)
-            if missing_cols := {str(Key.mat_id), "e_form_per_atom"} - set(df_preds):
+            if missing_cols := {str(Key.mat_id), str(Key.e_form_pred)} - set(df_preds):
                 raise ValueError(
                     f"{pred_path} has no {sorted(missing_cols)} column(s), "
                     f"found {list(df_preds)}"
                 )
-            df_out[model_key] = align_to_index(
-                df_preds.set_index(Key.mat_id)["e_form_per_atom"],
+            preds = align_to_index(
+                df_preds.set_index(Key.mat_id)[Key.e_form_pred],
                 df_out.index,
                 label=pred_path,
                 allow_missing=True,
             )
             if max_e_form_error is not None:
-                bad_mask = (
-                    abs(df_out[model_key] - df_out[Key.e_form_dft]) > max_e_form_error
+                n_preds = preds.notna().sum()
+                preds = mask_e_form_outliers(
+                    preds, df_out[Key.e_form_dft], max_e_form_error
                 )
-                n_preds, n_bad = df_out[model_key].notna().sum(), bad_mask.sum()
-                df_out.loc[bad_mask, model_key] = pd.NA
-                if n_bad > 0:
+                if n_bad := n_preds - preds.notna().sum():
                     print(
                         f"{n_bad:,} of {n_preds:,} unrealistic preds for {model_name}"
                     )
+            df_out[model_key] = preds
     except Exception as exc:
         exc.add_note(f"Failed to load {model_name=}")
         raise

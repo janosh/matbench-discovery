@@ -43,7 +43,6 @@ from matbench_discovery.calculators import (
 from matbench_discovery.cost import with_cost_block
 from matbench_discovery.discovery import (
     ARCHIVED_DISCOVERY_MODELS,
-    DISCOVERY_PRED_COL,
     DiscoveryArtifacts,
     RelaxationSettings,
     dry_run_settings,
@@ -51,9 +50,9 @@ from matbench_discovery.discovery import (
     merge_discovery_shards,
     run_discovery_shard,
     write_discovery_artifacts,
-    write_discovery_metrics,
 )
-from matbench_discovery.enums import Model
+from matbench_discovery.enums import Key, Model
+from matbench_discovery.metrics.discovery import write_discovery_metrics
 from matbench_discovery.model_yaml import (
     artifact_date_from_prefix,
     artifact_filename,
@@ -177,7 +176,7 @@ def _write_yaml_results(
         update_yaml_file(model.yaml_path, f"metrics.{task}", update)
         print(f"Updated {task} file refs; re-upload if a prior Figshare URL existed")
     write_discovery_metrics(
-        model, load_df_wbm(), artifacts.predictions[DISCOVERY_PRED_COL]
+        model, load_df_wbm(), artifacts.predictions[Key.e_form_pred]
     )
 
 

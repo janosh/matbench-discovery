@@ -28,7 +28,7 @@ from matbench_discovery.ase_relax import (
 from matbench_discovery.calculators import CalcModel, model_key_of
 from matbench_discovery.cost import merge_audit_metadata
 from matbench_discovery.data import ase_atoms_from_zip
-from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
+from matbench_discovery.enums import DataFiles, Key, Model
 from matbench_discovery.runs import (
     check_resume_labels,
     material_id_from_atoms,
@@ -48,9 +48,6 @@ if TYPE_CHECKING:
 # schema 2: segment_start events (process runtime), records with run time + memory
 # v3: header model_key holds the hyphenated YAML model_key, not the Model enum name
 DISCOVERY_SHARD_SCHEMA_VERSION = 3
-DISCOVERY_PRED_COL = "e_form_per_atom"
-DISCOVERY_STRUCT_COL = "structure"
-DISCOVERY_ID_COL = "material_id"
 DEFAULT_DRY_RUN_STRUCTURES = 4
 ARCHIVED_DISCOVERY_MODELS: dict[str, str] = {
     **dict.fromkeys(
@@ -664,25 +661,6 @@ def merge_discovery_shards(
     )
 
 
-def write_discovery_metrics(
-    model: Model, df_wbm: pd.DataFrame, preds: pd.Series
-) -> dict[TestSubset, dict[str, str | float]]:
-    """Score WBM formation-energy predictions and write all subsets to the YAML."""
-    from matbench_discovery.metrics import discovery as discovery_metrics
-
-    metric_reference, model_preds = discovery_metrics.prepare_model_predictions(
-        df_wbm, preds
-    )
-    metrics_by_subset = discovery_metrics.calc_discovery_metrics(
-        metric_reference,
-        model_preds,
-        uniq_proto_prevalence=discovery_metrics.wbm_uniq_proto_prevalence(),
-    )
-    return discovery_metrics.write_metrics_to_yaml(
-        model, metrics_by_subset, metric_reference, model_preds
-    )
-
-
 def _load_wbm_cse_frame(material_ids: Sequence[str] | None = None) -> pd.DataFrame:
     """Load canonical WBM entries, subsetting before expensive CSE hydration."""
     df_wbm_cse = pd.read_json(
@@ -740,7 +718,7 @@ def write_discovery_artifacts(
         row = output_rows[record.material_id] = {
             "energy": record.energy,
             "corrected_energy": np.nan,
-            DISCOVERY_PRED_COL: np.nan,
+            Key.e_form_pred: np.nan,
             "converged": record.converged,
             "n_steps": record.n_steps,
             "error": record.error,
@@ -767,15 +745,15 @@ def write_discovery_artifacts(
             raise ValueError(f"No WBM summary row for {record.material_id}")
         formula = str(df_summary.loc[record.material_id, Key.formula])
         row["corrected_energy"] = float(processed_entry.energy)
-        row[DISCOVERY_PRED_COL] = calc_energy_from_e_refs(
+        row[Key.e_form_pred] = calc_energy_from_e_refs(
             formula,
             ref_energies=ref_energies,
             total_energy=float(processed_entry.energy),
         )
         geo_opt_rows.append(
             {
-                DISCOVERY_ID_COL: record.material_id,
-                DISCOVERY_STRUCT_COL: record.structure,
+                Key.mat_id: record.material_id,
+                Key.structure: record.structure,
                 "energy": record.energy,
                 "converged": record.converged,
                 "n_steps": record.n_steps,
@@ -783,7 +761,7 @@ def write_discovery_artifacts(
         )
 
     df_predictions = pd.DataFrame.from_dict(output_rows, orient="index")
-    df_predictions.index.name = DISCOVERY_ID_COL
+    df_predictions.index.name = Key.mat_id
     numeric_cols = df_predictions.select_dtypes(include="number").columns
     df_predictions[numeric_cols] = df_predictions[numeric_cols].round(4)
     run_info_path = (
@@ -792,8 +770,8 @@ def write_discovery_artifacts(
     for output_path in (pred_file_path, geo_opt_file_path, run_info_path):
         if output_parent := os.path.dirname(output_path):
             os.makedirs(output_parent, exist_ok=True)
-    # pandas infers gzip from the .gz suffix; index.name is already DISCOVERY_ID_COL
-    df_predictions[[DISCOVERY_PRED_COL]].to_csv(pred_file_path)
+    # pandas infers gzip from the .gz suffix; index.name is already Key.mat_id
+    df_predictions[[Key.e_form_pred]].to_csv(pred_file_path)
     pd.DataFrame(geo_opt_rows).to_json(geo_opt_file_path, orient="records", lines=True)
 
     # merged cost + audit provenance, so the YAML cost block is artifact-backed

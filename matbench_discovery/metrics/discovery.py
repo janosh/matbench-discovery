@@ -11,7 +11,12 @@ from sklearn.metrics import r2_score
 
 from matbench_discovery import STABILITY_THRESHOLD
 from matbench_discovery.enums import Key, Model, TestSubset
-from matbench_discovery.wbm import MAX_E_FORM_ERROR, align_to_index, load_df_wbm
+from matbench_discovery.wbm import (
+    MAX_E_FORM_ERROR,
+    align_to_index,
+    load_df_wbm,
+    mask_e_form_outliers,
+)
 
 
 @overload
@@ -236,11 +241,11 @@ def prepare_model_predictions(
         ValueError: If max_e_form_error is negative or NaN, or predictions have
             duplicate IDs or IDs not in df_reference.
     """
-    if not max_e_form_error >= 0:  # also rejects NaN
-        raise ValueError(f"{max_e_form_error=} must be nonnegative")
-    predictions = _align_preds(df_reference, model_preds)
-    bad_mask = abs(predictions - df_reference[Key.e_form_dft]) > max_e_form_error
-    predictions = predictions.mask(bad_mask).round(3)
+    predictions = mask_e_form_outliers(
+        _align_preds(df_reference, model_preds),
+        df_reference[Key.e_form_dft],
+        max_e_form_error,
+    ).round(3)
     metric_reference = df_reference.loc[
         :, [Key.each_true, Key.e_form_dft, Key.uniq_proto]
     ].round(3)
@@ -350,3 +355,20 @@ def write_metrics_to_yaml(
         },
     )
     return written
+
+
+def write_discovery_metrics(
+    model: Model, df_wbm: pd.DataFrame, preds: pd.Series
+) -> dict[TestSubset, dict[str, str | float]]:
+    """Score unrounded WBM formation-energy predictions with the leaderboard
+    convention (prepare_model_predictions) and write all subsets to the model YAML.
+    """
+    metric_reference, model_preds = prepare_model_predictions(df_wbm, preds)
+    metrics_by_subset = calc_discovery_metrics(
+        metric_reference,
+        model_preds,
+        uniq_proto_prevalence=wbm_uniq_proto_prevalence(),
+    )
+    return write_metrics_to_yaml(
+        model, metrics_by_subset, metric_reference, model_preds
+    )

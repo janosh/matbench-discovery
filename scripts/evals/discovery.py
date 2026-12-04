@@ -5,8 +5,8 @@ from matbench_discovery.cli import (
     is_full_roster_run,
     selected_discovery_models,
 )
-from matbench_discovery.discovery import write_discovery_metrics
 from matbench_discovery.enums import Model
+from matbench_discovery.metrics.discovery import write_discovery_metrics
 from scripts.evals import evaluate_models
 
 

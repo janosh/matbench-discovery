@@ -49,6 +49,8 @@ class Key(LabelEnum):
         f"DFT raw E<sub>form</sub> {eV_per_atom}",
     )
     e_form_wbm = "e_form_per_atom_wbm", f"WBM E<sub>form</sub> {eV_per_atom}"
+    # prediction column of model discovery CSVs
+    e_form_pred = "e_form_per_atom", f"Predicted E<sub>form</sub> {eV_per_atom}"
     each_true = "e_above_hull_mp2020_corrected_ppd_mp", "E<sub>MP hull dist</sub>"
     each_wbm = "e_above_hull_wbm", "E<sub>WBM hull dist</sub>"
 

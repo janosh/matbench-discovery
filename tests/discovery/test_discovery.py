@@ -29,7 +29,6 @@ from matbench_discovery import artifact_path
 from matbench_discovery.calculators import CALCULATORS, CalcModel, load_calculator
 from matbench_discovery.cost import cost_block
 from matbench_discovery.discovery import (
-    DISCOVERY_PRED_COL,
     DiscoveryArtifacts,
     MergedDiscoveryRun,
     RelaxationRecord,
@@ -205,7 +204,7 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         compatibility=compatibility,
         elemental_ref_energies=ref_energies,
     )
-    pred_col = DISCOVERY_PRED_COL
+    pred_col = Key.e_form_pred
     assert artifacts.predictions.loc[material_id, pred_col] == pytest.approx(
         expected_e_form
     )
@@ -255,7 +254,7 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
     # the runner scores against it and the DAF denominator comes from it
     for module in (discovery_runner, discovery_metrics):
         monkeypatch.setattr(module, "load_df_wbm", lambda: df_fake_wbm)
-    pred_col = DISCOVERY_PRED_COL
+    pred_col = Key.e_form_pred
     model_dir = "models/mace/mace-mp-0"
     pred_name, geo_name, run_info_name = (
         f"{model_dir}/2026-07-02-{name}"
