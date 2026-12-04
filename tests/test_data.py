@@ -28,11 +28,11 @@ from matbench_discovery.data import (
     artifact_filename,
     ase_atoms_from_zip,
     canonical_scientific_notation,
-    df_wbm,
     file_ref_name,
     file_ref_url,
     glob_to_df,
     iter_file_refs,
+    load_df_wbm,
     load_wbm_preds,
     make_file_ref,
     merge_file_ref,
@@ -62,7 +62,7 @@ atoms2.info["bandgap"] = 2.34
 atoms2.info["magmoms"] = np.array([0.1, -0.1, 0.1])
 
 dummy_atoms = [atoms1, atoms2]
-WBM_IDS = df_wbm.index[:3].tolist()
+WBM_IDS = ["wbm-1-1", "wbm-1-2", "wbm-1-3"]  # first 3 rows of load_df_wbm()
 
 
 def write_atoms_zip(atoms_list: list[Atoms], zip_path: Path) -> None:
@@ -82,9 +82,12 @@ def dummy_atoms_zip(tmp_path: Path) -> Path:
     return zip_path
 
 
-def test_df_wbm() -> None:
-    """The canonical WBM dataframe has its expected shape and core columns."""
+def test_load_df_wbm() -> None:
+    """The cached WBM dataframe has its expected shape, index and core columns."""
+    df_wbm = load_df_wbm()
+    assert load_df_wbm() is df_wbm
     assert df_wbm.shape == (256_963, 18)
+    assert df_wbm.index[:3].tolist() == WBM_IDS
     assert df_wbm.index.name == Key.mat_id
     assert set(df_wbm) > {
         *(Key.formula, Key.mat_id, Key.bandgap_pbe, Key.e_form_dft, Key.each_true),
@@ -134,7 +137,7 @@ def test_df_wbm_mp2020_corrections_match_current_scheme() -> None:
     cses = [entries[mat_id] for mat_id in sorted(mat_ids)]
     df_corr = mp2020_corrected(cses)
     assert list(df_corr.index) == sorted(mat_ids)
-    stored = df_wbm.loc[sorted(mat_ids), "e_correction_per_atom_mp2020"]
+    stored = load_df_wbm().loc[sorted(mat_ids), "e_correction_per_atom_mp2020"]
     np.testing.assert_allclose(df_corr.correction_per_atom, stored, rtol=0, atol=1e-6)
     for (mat_id, row), cse in zip(df_corr.iterrows(), cses, strict=True):
         n_atoms = sum(cse["composition"].values())
@@ -275,6 +278,7 @@ def test_load_wbm_preds(
         models=models, max_e_form_error=max_e_form_error, pbar=False
     )
     assert mock_wbm_preds.call_count == len(models)
+    df_wbm = load_df_wbm()
     assert len(df_wbm_preds) == len(df_wbm)
 
     assert list(df_wbm_preds) == list(df_wbm) + [Model[model].key for model in models]
@@ -302,6 +306,7 @@ def test_load_wbm_preds_mock_data_models(mock_wbm_preds: Mock) -> None:
     ]
 
     default_cols = list(df_default)
+    df_wbm = load_df_wbm()
     assert default_cols == [*df_wbm, *(model.key for model in Model.active())]
     assert set(default_cols).isdisjoint(
         model.key for model in Model if not model.is_active
@@ -422,6 +427,7 @@ def test_load_wbm_preds_subset(
     model = Model["mace_mpa_0"]
     df_subset = load_wbm_preds(models=[model], subset=subset, pbar=False)
     assert mock_wbm_preds.call_count == 1
+    df_wbm = load_df_wbm()
     if subset is None or (isinstance(subset, str) and subset == "full_test_set"):
         expected_index = df_wbm.index
     elif isinstance(subset, list | pd.Index):

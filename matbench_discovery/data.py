@@ -383,8 +383,18 @@ def ase_atoms_from_zip(
     return atoms_list
 
 
-# str() around Key.mat_id added for https://github.com/janosh/matbench-discovery/issues/81
-df_wbm = pd.read_csv(DataFiles.wbm_summary.path).set_index(str(Key.mat_id), drop=False)
+@functools.cache
+def load_df_wbm() -> pd.DataFrame:
+    """Load the WBM summary dataframe indexed by material ID (column kept too).
+
+    Cached: every call returns the same object, so callers that add or modify
+    columns should ``.copy()`` first or their changes leak into later callers.
+    """
+    # str() around Key.mat_id added for https://github.com/janosh/matbench-discovery/issues/81
+    return pd.read_csv(DataFiles.wbm_summary.path).set_index(
+        str(Key.mat_id), drop=False
+    )
+
 
 # formation-energy predictions further than this from DFT (eV/atom) are treated as
 # unrealistic outliers and masked out of all downstream metrics
@@ -467,7 +477,7 @@ def load_wbm_preds(
         raise ValueError(f"{max_e_form_error=} must be nonnegative")
 
     model_name = ""
-    df_out = df_wbm.copy()
+    df_out = load_df_wbm().copy()
 
     try:
         prog_bar = tqdm(models_to_load, disable=not pbar, desc="Loading preds")

@@ -26,6 +26,7 @@ from matbench_discovery.ase_relax import (
     resolve_optimizer,
 )
 from matbench_discovery.cost import merge_audit_metadata
+from matbench_discovery.data import ase_atoms_from_zip, load_df_wbm
 from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
 from matbench_discovery.runs import (
     check_resume_labels,
@@ -286,8 +287,6 @@ def load_wbm_atoms(
     dry_run: bool = False,
 ) -> dict[str, Atoms]:
     """Load WBM initial structures and optionally select a small smoke-test subset."""
-    from matbench_discovery.data import ase_atoms_from_zip, df_wbm
-
     read_limit = 2048 if dry_run else None
     atoms_list = ase_atoms_from_zip(DataFiles.wbm_initial_atoms.path, limit=read_limit)
     atoms_by_id: dict[str, Atoms] = {}
@@ -297,7 +296,7 @@ def load_wbm_atoms(
             raise ValueError(f"Duplicate WBM structure {material_id!r}")
         atoms_by_id[material_id] = atoms
 
-    expected_ids = list(map(str, df_wbm.index))
+    expected_ids = list(map(str, load_df_wbm().index))
     if not dry_run:
         missing_ids = set(expected_ids) - set(atoms_by_id)
         extra_ids = set(atoms_by_id) - set(expected_ids)
@@ -710,13 +709,12 @@ def write_discovery_artifacts(
     elemental_ref_energies: Mapping[str, float] | None = None,
 ) -> DiscoveryArtifacts:
     """Apply MP2020 corrections and write canonical prediction CSV and JSONL."""
-    from matbench_discovery.data import df_wbm
     from matbench_discovery.formation_energy import (
         calc_energy_from_e_refs,
         mp_elemental_ref_energies,
     )
 
-    df_summary = df_wbm if df_wbm_summary is None else df_wbm_summary
+    df_summary = load_df_wbm() if df_wbm_summary is None else df_wbm_summary
     successful_ids = [
         record.material_id
         for record in merged_run.records

@@ -12,6 +12,7 @@ import pytest
 from pymatgen.core import Composition
 
 from matbench_discovery import ROOT
+from matbench_discovery.data import load_df_wbm
 from matbench_discovery.data_page_payloads import (
     SERIES_COLORS,
     build_arity_hist,
@@ -235,8 +236,7 @@ def test_mp_vs_wbm_element_counts_normalize_by_own_size() -> None:
 
 def test_available_static_builders_match_committed_payloads() -> None:
     """Builders reproducibly match committed payloads without the MPtrj cache."""
-    from matbench_discovery.data import df_wbm
-
+    df_wbm = load_df_wbm()
     df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False).set_index(
         Key.mat_id
     )

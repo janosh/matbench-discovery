@@ -99,8 +99,6 @@ def test_load_wbm_atoms_dry_run_skips_unsupported_elements(
     monkeypatch: pytest.MonkeyPatch, model_key: str, expected_ids: list[str]
 ) -> None:
     """Dry runs pick only WBM structures whose elements the model supports."""
-    from matbench_discovery import data
-
     elements = {
         "wbm-1": "In",
         "wbm-2": "Cu",
@@ -109,8 +107,11 @@ def test_load_wbm_atoms_dry_run_skips_unsupported_elements(
         "wbm-5": "Cu",
     }
     atoms_list = list(starmap(bulk_atoms, elements.items()))
-    monkeypatch.setattr(data, "ase_atoms_from_zip", lambda *_args, **_kw: atoms_list)
-    monkeypatch.setattr(data, "df_wbm", pd.DataFrame(index=list(elements)))
+    monkeypatch.setattr(
+        discovery_core, "ase_atoms_from_zip", lambda *_args, **_kw: atoms_list
+    )
+    df_fake_wbm = pd.DataFrame(index=list(elements))
+    monkeypatch.setattr(discovery_core, "load_df_wbm", lambda: df_fake_wbm)
     selected = discovery_core.load_wbm_atoms(model_key, dry_run=True)
     assert list(selected) == expected_ids
 
@@ -240,7 +241,7 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
     """--write-yaml masks unrealistic outliers and writes subset metrics + artifact
     names, refusing outputs outside the cache's models/ dir.
     """
-    import matbench_discovery.data as data_module
+    import matbench_discovery.metrics.discovery as discovery_metrics
 
     material_ids = ["wbm-1", "wbm-2", "wbm-3", "wbm-4"]
     df_fake_wbm = pd.DataFrame(
@@ -251,7 +252,9 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
         },
         index=pd.Index(material_ids, name=str(Key.mat_id)),
     )
-    monkeypatch.setattr(data_module, "df_wbm", df_fake_wbm)
+    # the runner scores against it and the DAF denominator comes from it
+    for module in (discovery_runner, discovery_metrics):
+        monkeypatch.setattr(module, "load_df_wbm", lambda: df_fake_wbm)
     pred_col = DISCOVERY_PRED_COL
     model_dir = "models/mace/mace-mp-0"
     pred_name, geo_name, run_info_name = (

@@ -42,6 +42,7 @@ from matbench_discovery.cost import with_cost_block
 from matbench_discovery.data import (
     artifact_date_from_prefix,
     artifact_filename,
+    load_df_wbm,
     make_file_ref,
     update_yaml_file,
 )
@@ -149,7 +150,6 @@ def _write_yaml_results(
     replace_author_reported: bool = False,
 ) -> None:
     """Register the new artifacts, their cost block and all discovery subsets."""
-    from matbench_discovery.data import df_wbm
 
     def update_discovery(section: dict[str, Any]) -> dict[str, Any]:
         """Swap in the new pred/run-info refs and the run's own cost block."""
@@ -174,7 +174,9 @@ def _write_yaml_results(
     ):
         update_yaml_file(model.yaml_path, f"metrics.{task}", update)
         print(f"Updated {task} file refs; re-upload if a prior Figshare URL existed")
-    write_discovery_metrics(model, df_wbm, artifacts.predictions[DISCOVERY_PRED_COL])
+    write_discovery_metrics(
+        model, load_df_wbm(), artifacts.predictions[DISCOVERY_PRED_COL]
+    )
 
 
 def validate_yaml_write_settings(model_key: str, settings: RelaxationSettings) -> None:
@@ -245,9 +247,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         if args.dry_run:
             expected_material_ids = list(load_wbm_atoms(model_key, dry_run=True))
         else:
-            from matbench_discovery.data import df_wbm
-
-            expected_material_ids = list(map(str, df_wbm.index))
+            expected_material_ids = list(map(str, load_df_wbm().index))
         try:
             merged_run = merge_discovery_shards(
                 shard_paths,

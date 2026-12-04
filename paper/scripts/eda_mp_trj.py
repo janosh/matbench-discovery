@@ -13,7 +13,7 @@ import pymatviz as pmv
 from pymatgen.core import Composition
 
 from matbench_discovery import MP_DIR, MP_TRJ_SUMMARY_PATH, PDF_FIGS
-from matbench_discovery.data import df_wbm
+from matbench_discovery.data import load_df_wbm
 from matbench_discovery.data_page_payloads import build_dataset_element_counts
 from matbench_discovery.enums import DataFiles, Key
 
@@ -32,6 +32,7 @@ def si_count(count: int) -> str:
 # %% load MP element counts by occurrence to compute ratio with MPtrj
 df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False)
 df_mp = df_mp.set_index(Key.mat_id)
+df_wbm = load_df_wbm()
 assert sum(df_mp[Key.formula].isna() | df_mp[Key.formula].eq("")) == 0
 
 

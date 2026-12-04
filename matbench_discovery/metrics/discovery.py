@@ -10,7 +10,7 @@ import pandas as pd
 from sklearn.metrics import r2_score
 
 from matbench_discovery import STABILITY_THRESHOLD
-from matbench_discovery.data import MAX_E_FORM_ERROR, align_to_index
+from matbench_discovery.data import MAX_E_FORM_ERROR, align_to_index, load_df_wbm
 from matbench_discovery.enums import Key, Model, TestSubset
 
 
@@ -215,9 +215,7 @@ def wbm_uniq_proto_prevalence() -> float:
     The DAF denominator, computed from the unrounded hull distances so re-evaluated
     models stay comparable to published leaderboard values.
     """
-    from matbench_discovery.data import df_wbm
-
-    each_true_uniq = df_wbm.query(Key.uniq_proto)[Key.each_true]
+    each_true_uniq = load_df_wbm().query(Key.uniq_proto)[Key.each_true]
     return float((each_true_uniq <= STABILITY_THRESHOLD).mean())
 
 

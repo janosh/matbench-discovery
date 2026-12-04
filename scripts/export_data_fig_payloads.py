@@ -19,6 +19,7 @@ from ase.data import chemical_symbols
 from pymatgen.core import Composition
 
 from matbench_discovery import MP_TRJ_SUMMARY_PATH, ROOT, SITE_FIG_DATA
+from matbench_discovery.data import load_df_wbm
 from matbench_discovery.data_page_payloads import (
     build_arity_hist,
     build_dataset_element_counts,
@@ -113,9 +114,10 @@ def main() -> None:
             "scripts/data/build_mp_trj_summary.py, then rerun this."
         )
 
-    df_mp_trj = pd.read_json(MP_TRJ_SUMMARY_PATH)
-    from matbench_discovery.data import df_wbm
     from matbench_discovery.formation_energy import mp_elemental_ref_entries
+
+    df_mp_trj = pd.read_json(MP_TRJ_SUMMARY_PATH)
+    df_wbm = load_df_wbm()
 
     df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False).set_index(
         Key.mat_id
