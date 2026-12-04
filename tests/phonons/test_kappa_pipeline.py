@@ -286,11 +286,11 @@ def test_kappa_settings_validate_and_canonicalize() -> None:
     """Sparse versioned settings use defaults and keep exact ASE names."""
     raw_settings = {
         "protocol": KAPPA_PROTOCOL,
-        "ase_optimizer": "GOQN",
+        "struct_optimizer": "GOQN",
         "cell_filter": "ExpCellFilter",
     }
     settings = KappaSettings.from_mapping(raw_settings)
-    assert settings.ase_optimizer == "GOQN"
+    assert settings.struct_optimizer == "GOQN"
     assert settings.cell_filter == "ExpCellFilter"
     assert settings.temperatures == (300.0,)
     assert settings.is_plusminus == "auto"
@@ -327,10 +327,10 @@ def test_kappa_settings_validate_and_canonicalize() -> None:
         ("max_atoms_per_batch", 0, ValueError, "positive integer or null"),
         # real ASE classes outside the validated registry are rejected too
         ("cell_filter", "UnitCellFilter", ValueError, "Unknown ASE cell filter"),
-        ("ase_optimizer", "BFGS", ValueError, "Unknown ASE optimizer"),
+        ("struct_optimizer", "BFGS", ValueError, "Unknown ASE optimizer"),
         # names are exact: former case and short aliases are rejected
-        ("ase_optimizer", "goqn", ValueError, "Unknown ASE optimizer"),
-        ("ase_optimizer", "GoodOldQuasiNewton", ValueError, "Unknown ASE optimizer"),
+        ("struct_optimizer", "goqn", ValueError, "Unknown ASE optimizer"),
+        ("struct_optimizer", "GoodOldQuasiNewton", ValueError, "Unknown ASE optimizer"),
         ("cell_filter", "exp", ValueError, "Unknown ASE cell filter"),
         ("cell_filter", "NONE", ValueError, "Unknown ASE cell filter"),
         ("relaxation_mode", "three-stage", ValueError, "must be one of"),

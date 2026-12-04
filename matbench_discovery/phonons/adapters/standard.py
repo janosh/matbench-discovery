@@ -66,7 +66,7 @@ def run_optimizer(
     if log_file and (log_parent := os.path.dirname(log_file)):
         os.makedirs(log_parent, exist_ok=True)
     # ASE annotates Optimizer(atoms: Atoms) although it accepts any Filter
-    optimizer = resolve_optimizer(settings.ase_optimizer)(target, logfile=log_file)
+    optimizer = resolve_optimizer(settings.struct_optimizer)(target, logfile=log_file)
     optimizer.run(fmax=settings.max_force, steps=settings.max_steps)
     return int(optimizer.get_number_of_steps())
 

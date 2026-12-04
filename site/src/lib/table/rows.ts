@@ -137,7 +137,7 @@ export function assemble_row_data(
 
     const r_cut = model.hyperparams?.architecture?.graph_construction_radius
 
-    const { ase_optimizer, max_steps, max_force, cell_filter } =
+    const { struct_optimizer, max_steps, max_force, cell_filter } =
       model.hyperparams?.evaluation ?? {}
     const { n_layers } = model.hyperparams?.architecture ?? {}
     const kappa_dx = model.hyperparams?.evaluation?.kappa?.displacement_distance
@@ -190,7 +190,7 @@ export function assemble_row_data(
       [REPRO_COLS.diatomics.key]: repro_cell_html(model, `diatomics`),
       [HYPERPARAMS.model_params.key]:
         `<span title="${format_num(model.model_params, `,`)} trainable model parameters" data-sort-value="${model.model_params}">${format_num(model.model_params)}</span>`,
-      [HYPERPARAMS.ase_optimizer.key]: ase_optimizer ?? `n/a`,
+      [HYPERPARAMS.struct_optimizer.key]: struct_optimizer ?? `n/a`,
       [HYPERPARAMS.max_steps.key]: sortable_span(max_steps),
       [HYPERPARAMS.max_force.key]: sortable_span(max_force),
       [HYPERPARAMS.cell_filter.key]: cell_filter_display

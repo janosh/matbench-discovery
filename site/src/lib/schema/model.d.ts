@@ -437,7 +437,7 @@ export interface Hyperparams {
      */
     max_force?: number
     max_steps?: number
-    ase_optimizer?: string
+    struct_optimizer?: string
     cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
     kappa?: KappaSettings
     [k: string]: unknown
@@ -479,7 +479,7 @@ export interface KappaSettings {
    * @maxItems 1
    */
   temperatures?: [300]
-  ase_optimizer?: string
+  struct_optimizer?: string
   cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
   max_steps?: number
   max_force?: number

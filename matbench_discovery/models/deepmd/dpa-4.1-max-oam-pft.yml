@@ -89,7 +89,7 @@ training_cost:
     hours_per_device: 7.86
 hyperparams:
   evaluation:
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     max_force: 0.02
     max_steps: 500
     cell_filter: FrechetCellFilter

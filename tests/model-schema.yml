@@ -143,7 +143,7 @@ definitions:
         items:
           type: number
           enum: [300]
-      ase_optimizer:
+      struct_optimizer:
         type: string
       cell_filter:
         # ase_relax.CELL_FILTERS names, or none/null for a fixed cell
@@ -720,7 +720,7 @@ definitions:
           max_steps:
             type: integer
             minimum: 0
-          ase_optimizer:
+          struct_optimizer:
             type: string
           cell_filter:
             # ase_relax.CELL_FILTERS names, or none/null for a fixed cell

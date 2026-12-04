@@ -47,7 +47,7 @@ training_sets: [MPF]
 model_params: 227549
 hyperparams:
   evaluation:
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: ExpCellFilter
     max_steps: 500
     max_force: 0.05

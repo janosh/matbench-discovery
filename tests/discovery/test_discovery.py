@@ -574,15 +574,15 @@ def test_relaxation_settings_load_yaml_and_overrides(
         model,
         {**model.metadata, "hyperparams": {"evaluation": evaluation}},
     )
-    # YAML null cell_filter overrides the field default, ase_optimizer falls back
+    # YAML null cell_filter overrides the field default, struct_optimizer falls back
     assert RelaxationSettings.from_model(model) == RelaxationSettings(
-        max_force=0.02, max_steps=300, ase_optimizer="FIRE", cell_filter=None
+        max_force=0.02, max_steps=300, struct_optimizer="FIRE", cell_filter=None
     )
     overridden = RelaxationSettings.from_model(
         model,
         max_force=0.01,
         max_steps=7,
-        ase_optimizer="GOQN",
+        struct_optimizer="GOQN",
         cell_filter="FrechetCellFilter",
     )
     assert overridden == RelaxationSettings(0.01, 7, "GOQN", "FrechetCellFilter")
@@ -598,7 +598,7 @@ def test_relaxation_settings_load_yaml_and_overrides(
     [
         ({"max_force": 0}, "max_force"),
         ({"max_steps": -1}, "max_steps"),
-        ({"ase_optimizer": "unknown"}, "optimizer"),
+        ({"struct_optimizer": "unknown"}, "optimizer"),
         ({"cell_filter": "unknown"}, "cell filter"),
     ],
 )

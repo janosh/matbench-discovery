@@ -61,7 +61,7 @@ hyperparams:
   evaluation:
     max_force: 0.05
     max_steps: 500
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: ExpCellFilter
     kappa:
       protocol: phonondb-v1

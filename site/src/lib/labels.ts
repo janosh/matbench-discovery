@@ -231,7 +231,7 @@ export const HYPERPARAMS: HyperparamLabels = {
 
     cell_style: HALF_HEATMAP,
   },
-  ase_optimizer: {
+  struct_optimizer: {
     key: `Optimizer`,
     label: `Optimizer`,
     path: `hyperparams.evaluation`,

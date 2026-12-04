@@ -54,8 +54,9 @@ if TYPE_CHECKING:
     from ase.calculators.calculator import Calculator
 
 KAPPA_RECORD_SCHEMA_VERSION = 3
-# v6: settings max_force/cell_filter (were force_max/ase_filter), model_key holds the
-# hyphenated YAML model_key (was the Model enum name)
+# v6: settings max_force/cell_filter/struct_optimizer (were force_max/ase_filter/
+# ase_optimizer), model_key holds the hyphenated YAML model_key (was the Model enum
+# name)
 KAPPA_MANIFEST_SCHEMA_VERSION = 6
 PHONONDB_N_STRUCTURES = 103
 KAPPA_MANIFEST_FILE = "manifest.json"
@@ -81,7 +82,7 @@ class KappaSettings:
     # PhononDB-PBE reference force sets use 0.03 Å for every fc2 and fc3 displacement
     displacement_distance: float = 0.03
     temperatures: tuple[float, ...] = (300.0,)
-    ase_optimizer: str = "FIRE"
+    struct_optimizer: str = "FIRE"
     cell_filter: str | None = "FrechetCellFilter"
     max_steps: int = 300
     max_force: float = 1e-4
@@ -131,8 +132,8 @@ class KappaSettings:
                 "max_atoms_per_batch must be a positive integer or null, got "
                 f"{self.max_atoms_per_batch}"
             )
-        if not isinstance(self.ase_optimizer, str):
-            raise TypeError("ase_optimizer must be a string")
+        if not isinstance(self.struct_optimizer, str):
+            raise TypeError("struct_optimizer must be a string")
         if self.cell_filter is not None and not isinstance(self.cell_filter, str):
             raise TypeError("cell_filter must be a string or null")
         if any(isinstance(temperature, bool) for temperature in self.temperatures):
@@ -168,7 +169,7 @@ class KappaSettings:
         filter_name = canonical_cell_filter_name(self.cell_filter)
         object.__setattr__(self, "temperatures", temperatures)
         object.__setattr__(
-            self, "ase_optimizer", canonical_optimizer_name(self.ase_optimizer)
+            self, "struct_optimizer", canonical_optimizer_name(self.struct_optimizer)
         )
         object.__setattr__(self, "cell_filter", filter_name)
 
@@ -251,7 +252,8 @@ class KappaRunManifest:
     def from_dict(cls, data: Mapping[str, Any]) -> KappaRunManifest:
         """Hydrate and validate a manifest from JSON data."""
         # check the schema before KappaSettings(**settings) so older manifests (e.g. v5
-        # force_max/ase_filter settings) fail on their version, not a field TypeError
+        # force_max/ase_filter/ase_optimizer settings) fail on their version, not a
+        # field TypeError
         schema_version = int(data.get("schema_version", -1))
         if schema_version != KAPPA_MANIFEST_SCHEMA_VERSION:
             raise ValueError(

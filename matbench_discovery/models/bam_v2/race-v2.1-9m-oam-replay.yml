@@ -84,7 +84,7 @@ test_set_informed:
 model_params: 9017332
 hyperparams:
   evaluation:
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: FrechetCellFilter
     max_force: 0.05
     max_steps: 500
@@ -94,7 +94,7 @@ hyperparams:
       max_force: 1.0e-4
       max_steps: 300
       symprec: 1.0e-5
-      ase_optimizer: FIRE
+      struct_optimizer: FIRE
       cell_filter: FrechetCellFilter
   architecture:
     graph_construction_radius: 7.0

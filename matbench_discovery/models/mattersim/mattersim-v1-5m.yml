@@ -101,7 +101,7 @@ size: 5M
 model_params: 4549142
 hyperparams:
   evaluation:
-    ase_optimizer: FIRE
+    struct_optimizer: FIRE
     cell_filter: ExpCellFilter
     max_steps: 500
     max_force: 0.02

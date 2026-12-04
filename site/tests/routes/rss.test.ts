@@ -94,7 +94,7 @@ describe(`RSS feed endpoint`, () => {
 
   it(`includes underscore-containing hyperparams in descriptions`, async () => {
     // regression: the filter used !key.includes('_') instead of startsWith, dropping
-    // nearly every hyperparam (max_steps, ase_optimizer, ...) so the section was empty
+    // nearly every hyperparam (max_steps, struct_optimizer, ...) so the section was empty
     const inner_underscore = (key: string) => key.includes(`_`) && !key.startsWith(`_`)
     const hyperparameter_key = MODELS.flatMap((model) =>
       Object.entries(model.hyperparams ?? {}).flatMap(([namespace, values]) =>

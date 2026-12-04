@@ -46,7 +46,8 @@ if TYPE_CHECKING:
     from ase.calculators.calculator import Calculator
 
 # schema 2: segment_start events (process runtime), records with run time + memory
-# v3: header model_key holds the hyphenated YAML model_key, not the Model enum name
+# v3: header model_key holds the hyphenated YAML model_key, not the Model enum name;
+# settings.struct_optimizer was ase_optimizer
 DISCOVERY_SHARD_SCHEMA_VERSION = 3
 DEFAULT_DRY_RUN_STRUCTURES = 4
 ARCHIVED_DISCOVERY_MODELS: dict[str, str] = {
@@ -88,7 +89,7 @@ class RelaxationSettings:
 
     max_force: float = 0.05
     max_steps: int = 500
-    ase_optimizer: str = "FIRE"
+    struct_optimizer: str = "FIRE"
     cell_filter: str | None = "FrechetCellFilter"
 
     def __post_init__(self) -> None:
@@ -100,7 +101,7 @@ class RelaxationSettings:
         if self.max_steps < 0:
             raise ValueError(f"max_steps must be non-negative, got {self.max_steps}")
         object.__setattr__(
-            self, "ase_optimizer", canonical_optimizer_name(self.ase_optimizer)
+            self, "struct_optimizer", canonical_optimizer_name(self.struct_optimizer)
         )
         object.__setattr__(
             self, "cell_filter", canonical_cell_filter_name(self.cell_filter)
@@ -113,7 +114,7 @@ class RelaxationSettings:
         *,
         max_force: float | None = None,
         max_steps: int | None = None,
-        ase_optimizer: str | None = None,
+        struct_optimizer: str | None = None,
         cell_filter: str | None = None,
     ) -> RelaxationSettings:
         """Load settings from a model YAML and apply explicit overrides.
@@ -133,13 +134,13 @@ class RelaxationSettings:
         overrides = {
             "max_force": max_force,
             "max_steps": max_steps,
-            "ase_optimizer": ase_optimizer,
+            "struct_optimizer": struct_optimizer,
             "cell_filter": cell_filter,
         }
         casts: dict[str, Callable[[Any], Any]] = {
             "max_force": float,
             "max_steps": int,
-            "ase_optimizer": str,
+            "struct_optimizer": str,
         }
         # explicit flag > YAML value (incl. a YAML null cell_filter) > field default
         kwargs = {
@@ -332,7 +333,7 @@ def relax_atoms(
     if settings.max_steps > 0:
         filter_cls = resolve_cell_filter(settings.cell_filter)
         relax_target = filter_cls(atoms) if filter_cls is not None else atoms
-        optimizer_cls = resolve_optimizer(settings.ase_optimizer)
+        optimizer_cls = resolve_optimizer(settings.struct_optimizer)
         optimizer = optimizer_cls(relax_target, logfile=None)
         converged = bool(
             optimizer.run(fmax=settings.max_force, steps=settings.max_steps)

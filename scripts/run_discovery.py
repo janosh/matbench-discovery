@@ -86,7 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--max-force", type=float)
     parser.add_argument("--max-steps", type=int)
-    parser.add_argument("--ase-optimizer")
+    parser.add_argument("--struct-optimizer")
     parser.add_argument(
         "--cell-filter",
         help="ASE filter class name, or 'none' for fixed-cell relaxation",
@@ -103,12 +103,12 @@ def _resolve_output_paths(
 ) -> tuple[str, str, str]:
     """Reuse one prior shard directory and emit canonical final artifact names."""
     dry_suffix = "-dry-run" if dry_run else ""
-    run_name = f"{today}-wbm-IS2RE-{settings.ase_optimizer}{dry_suffix}"
+    run_name = f"{today}-wbm-IS2RE-{settings.struct_optimizer}{dry_suffix}"
     default_prefix = f"{out_dir}/{run_name}"
     selected_shard_dir, artifact_prefix = resolve_sharded_prefix(
         default_prefix=default_prefix,
         prior_shard_pattern=(
-            f"{out_dir}/*-wbm-IS2RE-{settings.ase_optimizer}{dry_suffix}-shards"
+            f"{out_dir}/*-wbm-IS2RE-{settings.struct_optimizer}{dry_suffix}-shards"
         ),
         task="discovery",
         shard_dir=shard_dir,
@@ -134,7 +134,7 @@ def _print_cmd_args(args: argparse.Namespace, model: CalcModel) -> list[str]:
             "shard-dir": args.shard_dir,
             "max-force": args.max_force,
             "max-steps": args.max_steps,
-            "ase-optimizer": args.ase_optimizer,
+            "struct-optimizer": args.struct_optimizer,
             "cell-filter": args.cell_filter,
             "n-shards": args.n_shards,
             "shard-index": args.shard_index,
@@ -218,7 +218,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
             calc_model,
             max_force=args.max_force,
             max_steps=args.max_steps,
-            ase_optimizer=args.ase_optimizer,
+            struct_optimizer=args.struct_optimizer,
             cell_filter=args.cell_filter,
         )
         if args.dry_run:

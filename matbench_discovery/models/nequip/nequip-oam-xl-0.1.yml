@@ -66,7 +66,7 @@ hyperparams:
   evaluation:
     max_force: 0.005
     max_steps: 500
-    ase_optimizer: GOQN
+    struct_optimizer: GOQN
     cell_filter: FrechetCellFilter
     kappa:
       protocol: phonondb-v1
