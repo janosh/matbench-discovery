@@ -152,7 +152,7 @@ describe(`Model Detail Page`, () => {
     }
     const notes = {
       html: {
-        data_leakage: `<h3>Model notes</h3><p>Model description</p><ul><li>Run notes</li></ul>`,
+        evaluation: `<h3>Model notes</h3><p>Model description</p><ul><li>Run notes</li></ul>`,
       },
     }
     mount_page({ ...test_model, hyperparams, pypi }, { notes })
@@ -172,8 +172,8 @@ describe(`Model Detail Page`, () => {
     const note_heading = doc_query(`.notes h3`)
     expect(note_heading.textContent).toBe(`Model notes`)
     // note keys render as sentence-case headings but keep the YAML key as anchor id
-    const key_heading = doc_query(`.notes h2#data_leakage`)
-    expect(key_heading.textContent?.trim()).toBe(`Data leakage`)
+    const key_heading = doc_query(`.notes h2#evaluation`)
+    expect(key_heading.textContent?.trim()).toBe(`Evaluation`)
     expect(getComputedStyle(note_heading).textAlign).not.toBe(`center`)
     expect(getComputedStyle(doc_query(`.discovery-detail h3`)).textAlign).toBe(`center`)
     if (test_model.dates.paper_published)

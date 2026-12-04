@@ -128,7 +128,7 @@ hyperparams:
     ema_decay: 0.999
 notes:
   description: Nequix MP PFT is a fine-tuned version of Nequix MP 1, which was fine-tuned using phonon fine-tuning (PFT) on a subset of the MDR Phonon PBE dataset that is contained within MPtrj.
-  reproduction: |
+  reproducibility: |
     git clone https://github.com/atomicarchitects/nequix && cd nequix
     uv sync --extra pft
     bash data/download_pbe_mdr_preprocessed.sh

@@ -103,8 +103,8 @@ hyperparams:
 notes:
   description: |
     ORB-v3 is a pretrained model for atomic simulations. ORB-v3 uses a pretrained diffusion model backbone which is fine-tuned on MPtrj + Alexandria + OMAT.
-  data_leakage: |
-    Testing on Orb v2 showed that brief (less than 1 epoch) fine-tuning gave identical metrics whether fine-tuning on Alexandria or sAlex.
+  training: |
+    **Data leakage:** Testing on Orb v2 showed that brief (less than 1 epoch) fine-tuning gave identical metrics whether fine-tuning on Alexandria or sAlex.
 
     Orb v3 was fine-tuned for less than an epoch (10k steps with ~70x8 batch size), meaning it saw only a
     small part of the Alexandria dataset during fine-tuning. Testing with earlier Orb v2 showed minimal performance

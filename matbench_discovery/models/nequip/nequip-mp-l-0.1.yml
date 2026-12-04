@@ -96,7 +96,7 @@ hyperparams:
     learning_rate_schedule: ReduceLROnPlateau - factor=0.1, patience=100, min_lr=1e-6
 notes:
   description: Large 'compliant' NequIP foundation potential; see <https://www.nequip.net/models/mir-group/NequIP-MP-L:0.1> for details and <https://arxiv.org/abs/2504.16068> for model/training infrastructure.
-  steps: |
+  training: |
     Single training run on MPtrj with specified parameters.
 
 metrics:

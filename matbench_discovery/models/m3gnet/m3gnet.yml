@@ -67,11 +67,15 @@ hyperparams:
       stress: 0.1
     three_body_cutoff: 4.0
 notes:
-  description: M3GNet is a GNN-based universal (as in full periodic table) interatomic potential for materials trained on up to 3-body interactions in the initial, middle and final frame of MP DFT relaxations.
-  long: It thereby learns to emulate structure relaxation, MD simulations and property prediction of materials across diverse chemical spaces.
+  description: |
+    M3GNet is a GNN-based universal (as in full periodic table) interatomic potential for materials trained on up to 3-body interactions in the initial, middle and final frame of MP DFT relaxations.
+
+    It thereby learns to emulate structure relaxation, MD simulations and property prediction of materials across diverse chemical spaces.
   training: Using pre-trained model released with paper. Was only trained on initial, middle and final frames of a subset of 62,783 MP relaxation trajectories in the 2018 database release (see [related issue](https://github.com/materialsvirtuallab/m3gnet/issues/20#issuecomment-1207087219)).
-  testing: We also tried combining M3GNet with MEGNet where M3GNet is used to relax initial structures which are then passed to MEGNet to predict the formation energy.
-  rerun: Earlier κ, diatomics and MD results came from matgl's port of this checkpoint (M3GNet-MP-2021.2.8-PES), whose three-body update sent triplet messages to the wrong bonds when `threebody_cutoff < cutoff`, as in every pretrained M3GNet PES ([matgl#840](https://github.com/materialyzeai/matgl/pull/840)). All tasks were rerun with the original TensorFlow model on 2026-11-29 via the shared runners (models/m3gnet/tf_worker.py), dimers and other structures without bond triplets eagerly since m3gnet 0.2.4's zero-triplet guard fails under `tf.function` tracing (diatomics and the 425 discovery relaxations this affected were rerun on 2026-11-30). The 2023 relaxations used `Relaxer`'s default `stress_weight=0.01`, 1.6x the GPa to eV/Å³ factor, so part of the discovery and geo-opt change comes from correcting stress units. Run-info versions, backend and max_rss_gb of these runs describe the Python 3.14 runner, not the TF worker.
+  evaluation: |
+    We also tried combining M3GNet with MEGNet where M3GNet is used to relax initial structures which are then passed to MEGNet to predict the formation energy.
+
+    Earlier κ, diatomics and MD results came from matgl's port of this checkpoint (M3GNet-MP-2021.2.8-PES), whose three-body update sent triplet messages to the wrong bonds when `threebody_cutoff < cutoff`, as in every pretrained M3GNet PES ([matgl#840](https://github.com/materialyzeai/matgl/pull/840)). All tasks were rerun with the original TensorFlow model on 2026-11-29 via the shared runners (models/m3gnet/tf_worker.py), dimers and other structures without bond triplets eagerly since m3gnet 0.2.4's zero-triplet guard fails under `tf.function` tracing (diatomics and the 425 discovery relaxations this affected were rerun on 2026-11-30). The 2023 relaxations used `Relaxer`'s default `stress_weight=0.01`, 1.6x the GPa to eV/Å³ factor, so part of the discovery and geo-opt change comes from correcting stress units. Run-info versions, backend and max_rss_gb of these runs describe the Python 3.14 runner, not the TF worker.
 
 metrics:
   discovery:

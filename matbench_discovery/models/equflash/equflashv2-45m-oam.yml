@@ -74,7 +74,7 @@ hyperparams:
       max_atoms_per_batch: 128
   architecture:
     graph_construction_radius: 6.0
-notes: # notes can have any key, be multiline and support markdown.
+notes:
   description: EquFlashV2 is an E(3)-equivariant machine learning force field that adopts a Transformer-style block architecture without attention mechanisms. Instead, it uses Clebsch–Gordan tensor product message passing, efficiently enabled by cuEquivariance, together with a bilinear gate activation for equivariant feature interactions.
 
 metrics:

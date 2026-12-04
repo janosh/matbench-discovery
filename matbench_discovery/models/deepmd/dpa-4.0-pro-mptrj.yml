@@ -122,7 +122,7 @@ notes:
     DPA-4.0-Pro-MPtrj is a DeePMD-kit universal interatomic potential in the
     DPA4/SeZM architecture family, trained only on the MPtrj dataset for this
     Matbench Discovery submission.
-  architecture: |
+
     DPA4 uses local-frame SO(2)-equivariant message passing with envelope-gated
     attention over invariant channels. The submitted model has 8 interaction
     blocks, lmax=5, mmax=1, 96 channels, 16 radial basis functions, and a

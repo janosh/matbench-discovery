@@ -528,6 +528,24 @@ def test_kappa_schema_rejects_duplicate_harmonic_refs() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("notes", "valid"),
+    [
+        ({"description": "a", "training": "b", "evaluation": "c"}, True),
+        ({"limitations": "a", "reproducibility": "b", "html": {"training": "c"}}, True),
+        ({"data_leakage": "a"}, False),
+        ({"description": "a", "long": "b"}, False),
+        ({"training": 1}, False),
+    ],
+)
+def test_notes_schema_allows_only_fixed_keys(
+    notes: dict[str, object], valid: bool
+) -> None:
+    """Model notes accept only the fixed Markdown section keys."""
+    errors = definition_errors("Notes", notes)
+    assert (not errors) is valid, errors
+
+
 @pytest.mark.parametrize("model", Model, ids=str)
 def test_reproducibility_run_files_match_md5(model: Model) -> None:
     """Repro runs never reuse pred_file and local run files match size/md5."""

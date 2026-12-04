@@ -101,13 +101,10 @@ notes:
     angular-degree coupling in SO(2) convolutions, multi-focus representations,
     attention and Wigner bilinear nonlinearities. Forces and stresses are derived from
     a single energy model.
-  evaluation: >-
-    Per-structure relaxation convergence and iteration counts were not recorded. MD
-    energy and force RMSEs are not reported because the labeled reference data are not
-    publicly available.
-  diatomics: >-
-    Some homonuclear pairs, especially Ne, exhibit large errors and numerical
-    sensitivity at short separations. No elements were excluded from the metrics.
+  evaluation: |
+    Per-structure relaxation convergence and iteration counts were not recorded. MD energy and force RMSEs are not reported because the labeled reference data are not publicly available.
+
+    **Diatomics:** Some homonuclear pairs, especially Ne, exhibit large errors and numerical sensitivity at short separations. No elements were excluded from the metrics.
 metrics:
   discovery:
     pred_file:

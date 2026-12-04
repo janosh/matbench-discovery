@@ -115,25 +115,14 @@ notes:
     WSD schedule, crystal secant pair loss P_cry from step 406,311 and an 18-hour FP32
     cooldown.
     DynaMat MD did not inform design choices. The submitted checkpoint is the final training step.
-  discovery: >
-    WBM relaxations used the author's batched GPU-resident FP64 FIRE + FrechetCellFilter
-    engine (fmax 0.02 eV/A, max 500 steps, IEEE FP32 model with Dual-CSR CUDA kernels) on
-    one RTX PRO 6000 Blackwell, exported with
-    matbench_discovery.discovery.write_discovery_artifacts, so the 278.23 s run_time_sec is not comparable to serial ASE runner times. Against
-    serial ASE FIRE(FrechetCellFilter) on 50 random WBM structures (seed 42), 49/50 step
-    counts match exactly, with median |dE|/atom 5.7e-8 eV (max 1.7e-5) and median |dV|/V
-    1.5e-8 (max 1.8e-4).
-  phonons: >
-    phono3py 3.30.0 / phonopy 3.5.1 (displacement 0.03 A) in IEEE FP32 with Dual-CSR CUDA
-    kernels on one RTX PRO 6000 Blackwell GPU.
-  md: >
-    All 17 DynaMat v1.0 systems (80,000 NVT Nose-Hoover chain steps, dt 0.25 fs), one at a
-    time on one RTX PRO 6000 Blackwell GPU in IEEE FP32 with Dual-CSR, torch.compile and 10-step
-    CUDA graphs (Verlet skin 0.6 A), matching ASE NoseHooverChainNVT within 1e-7 A over
-    400 steps.
-  diatomics: >
-    Official 92 x 119 homonuclear diatomic grid, one dimer per ASE call on one RTX PRO
-    6000 Blackwell GPU in IEEE FP32 with Dual-CSR and CUDA graphs.
+  evaluation: |
+    **Discovery:** WBM relaxations used the author's batched GPU-resident FP64 FIRE + FrechetCellFilter engine (fmax 0.02 eV/A, max 500 steps, IEEE FP32 model with Dual-CSR CUDA kernels) on one RTX PRO 6000 Blackwell, exported with matbench_discovery.discovery.write_discovery_artifacts, so the 278.23 s run_time_sec is not comparable to serial ASE runner times. Against serial ASE FIRE(FrechetCellFilter) on 50 random WBM structures (seed 42), 49/50 step counts match exactly, with median |dE|/atom 5.7e-8 eV (max 1.7e-5) and median |dV|/V 1.5e-8 (max 1.8e-4).
+
+    **Phonons:** phono3py 3.30.0 / phonopy 3.5.1 (displacement 0.03 A) in IEEE FP32 with Dual-CSR CUDA kernels on one RTX PRO 6000 Blackwell GPU.
+
+    **MD:** All 17 DynaMat v1.0 systems (80,000 NVT Nose-Hoover chain steps, dt 0.25 fs), one at a time on one RTX PRO 6000 Blackwell GPU in IEEE FP32 with Dual-CSR, torch.compile and 10-step CUDA graphs (Verlet skin 0.6 A), matching ASE NoseHooverChainNVT within 1e-7 A over 400 steps.
+
+    **Diatomics:** Official 92 x 119 homonuclear diatomic grid, one dimer per ASE call on one RTX PRO 6000 Blackwell GPU in IEEE FP32 with Dual-CSR and CUDA graphs.
 
 metrics:
   discovery:

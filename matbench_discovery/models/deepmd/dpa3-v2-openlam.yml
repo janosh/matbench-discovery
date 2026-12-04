@@ -107,7 +107,8 @@ notes:
     Its model design ensures exceptional fitting accuracy and robust generalization both within and beyond the training domain.
     Furthermore, DPA3 maintains energy conservation and respects the physical symmetries of the potential energy surface, making it a dependable tool for a wide range of scientific applications.
 
-  checkpoint_released_at: '2025-03-14'
+  reproducibility: |
+    **Checkpoint released:** 2025-03-14
 metrics:
   discovery:
     pred_file:

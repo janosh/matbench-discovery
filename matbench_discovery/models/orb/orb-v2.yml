@@ -87,8 +87,8 @@ hyperparams:
 notes:
   description: |
     ORB is a pretrained model for atomic simulations. ORB uses a pretrained diffusion model backbone which is fine-tuned on MPtrj + Alexandria.
-  data_leakage: |
-    Testing on Orb v2 showed that brief (less than 1 epoch) fine-tuning gave identical metrics whether fine-tuning on Alexandria or sAlex.
+  training: |
+    **Data leakage:** Testing on Orb v2 showed that brief (less than 1 epoch) fine-tuning gave identical metrics whether fine-tuning on Alexandria or sAlex.
 
 metrics:
   diatomics:

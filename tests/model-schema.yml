@@ -586,6 +586,32 @@ definitions:
         maxLength: 400
         description: Short verbatim excerpt the assessment rests on.
 
+  # Free-form Markdown context shown as one section per key on the model page
+  Notes:
+    type: object
+    additionalProperties: false
+    properties:
+      description:
+        type: string
+        description: What the model is (architecture, design, intended applications).
+      training:
+        type: string
+        description: How the checkpoint was trained (data, stages, recipe, ablations, test-set overlap).
+      evaluation:
+        type: string
+        description: How the benchmark predictions were produced (hardware, precision, engines, reruns, missing predictions) and task-specific caveats.
+      limitations:
+        type: string
+        description: Known model deficiencies (e.g. discontinuities, unphysical short-range behavior).
+      reproducibility:
+        type: string
+        description: Provenance for reproducing or verifying the submission (reproduction commands, pinned commits, checkpoint hashes, DOIs, release dates).
+      html:
+        type: object
+        additionalProperties:
+          type: string
+        description: Filled at site build time with the other keys rendered to HTML.
+
   Dates:
     type: object
     additionalProperties: false
@@ -829,19 +855,7 @@ properties:
   hyperparams:
     $ref: '#/definitions/Hyperparams'
   notes:
-    type: object
-    additionalProperties: true
-    propertyNames:
-      pattern: '^[a-z0-9]+(?:_[a-z0-9]+)*$'
-    properties:
-      description:
-        type: string
-      training:
-        type: string
-      html:
-        type: object
-        additionalProperties:
-          type: string
+    $ref: '#/definitions/Notes'
   model_params:
     type: integer
     minimum: 0

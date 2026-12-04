@@ -131,7 +131,7 @@ notes:
   description: |
     DPA-4.0.1-Pro-MPtrj is the DPA4-Pro universal interatomic potential trained
     only on the MPtrj dataset for this Matbench Discovery submission.
-  architecture: |
+
     DPA4 is an SE(3)-equivariant potential built on an EMFA (Edge-conditioned,
     Multi-Focus, Attention) SO(2)-equivariant convolution: a low-rank edge-node
     SO(2)-equivariant product, a multi-focus design for message nonlinearity,

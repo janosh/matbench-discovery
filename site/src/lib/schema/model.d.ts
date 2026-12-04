@@ -94,12 +94,7 @@ export type ModelMetadata = {
    */
   test_set_informed?: [TestSetEvidence, ...TestSetEvidence[]]
   hyperparams?: Hyperparams
-  notes?: {
-    description?: string
-    training?: string
-    html?: Record<string, string>
-    [k: string]: unknown
-  }
+  notes?: Notes
   model_params: number
   /**
    * Ensemble size. Omit for single models (default 1); only set when > 1.
@@ -497,6 +492,36 @@ export interface KappaSettings {
   max_atoms_per_batch?: number | null
   relaxation_mode?: 'single-stage' | 'two-stage' | 'none'
   save_forces?: boolean
+}
+/**
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "Notes".
+ */
+export interface Notes {
+  /**
+   * What the model is (architecture, design, intended applications).
+   */
+  description?: string
+  /**
+   * How the checkpoint was trained (data, stages, recipe, ablations, test-set overlap).
+   */
+  training?: string
+  /**
+   * How the benchmark predictions were produced (hardware, precision, engines, reruns, missing predictions) and task-specific caveats.
+   */
+  evaluation?: string
+  /**
+   * Known model deficiencies (e.g. discontinuities, unphysical short-range behavior).
+   */
+  limitations?: string
+  /**
+   * Provenance for reproducing or verifying the submission (reproduction commands, pinned commits, checkpoint hashes, DOIs, release dates).
+   */
+  reproducibility?: string
+  /**
+   * Filled at site build time with the other keys rendered to HTML.
+   */
+  html?: Record<string, string>
 }
 /**
  * Reported training hardware/cost. Omit the whole field when unknown — do not add a placeholder reason.

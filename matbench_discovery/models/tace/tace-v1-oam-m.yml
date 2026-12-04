@@ -91,7 +91,7 @@ hyperparams:
 notes:
   description: |
     Based on irreducible Cartesian tensors, described in https://arxiv.org/abs/2509.14961 and https://arxiv.org/abs/2512.16882.
-  steps: |
+  training: |
     Training performed by: (1) pre-training on OMat24 (lr-4e-3, loss-1:8:8); (2) fine-tuning on MPtrj+sAlex (lr-1e-4, loss-1:1:2).
 
 metrics:

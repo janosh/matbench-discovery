@@ -113,7 +113,7 @@ notes:
     OMat24 pretraining from scratch (2 data epochs), fine-tuning on MPtrj ×8 + sAlex ×1 (6.2 data epochs), then a
     replay stage of about 1 data epoch on the fine-tuning stream plus 20 % of OMat24 (forces and stress only).
     The submitted checkpoint is the last epoch of this schedule; no epoch was selected on benchmark scores.
-  benchmark_runs: |
+  evaluation: |
     Every run uses the JAX model on race_v2.inference.relax_batched.RaceEvaluator in float64. Core exclusion was on
     for κ (the registered calculator always switches it on), MD and diatomics, and off for discovery and geometry
     optimization. No atom pair of the WBM initial or model-relaxed structures or the PhononDB structures lies within

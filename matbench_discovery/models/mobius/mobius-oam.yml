@@ -65,14 +65,13 @@ hyperparams:
     graph_construction_radius: 6.0
 
 notes:
-  figshare_doi: https://doi.org/10.6084/m9.figshare.35010493
   description: |
     Möbius OAM is an equivariant atomistic model pretrained on OMat24 and
     fine-tuned on sAlex and MPTrj. This submission contains the public EQ
     inference checkpoint and the discovery, geometry-optimization, and phonon
     thermal-conductivity artifacts generated from it. The public model key is
     intentionally kept as mobius-oam.
-  benchmark: |
+  evaluation: |
     Discovery and geometry optimization artifacts remain from Matbench Discovery
     commit 7a7a941, float32 inference, FIRE/FrechetCellFilter, max_force 0.02 eV/Å,
     and max_steps 500. The κ full run uses current main commit
@@ -86,8 +85,12 @@ notes:
     stored in the Möbius checkpoint and this model.pt contains float32 weights.
     The current κ rerun stores the required harmonic schema v3 sidecar and HDF5
     force sidecar. Artifact names, sizes, and MD5 values are recorded below.
-  checkpoint_sha256: 9d05e3cbad32ef410ab68d9853de5f0a50877ba807e778e0ab570e67e68d72cd
-  inference_weight_sha256: 971e74ddfea4026d5507bd5158c825ec4ad07fb58d287670cd3d6ecd5bff3712
+
+    **Figshare DOI:** https://doi.org/10.6084/m9.figshare.35010493
+
+    **Checkpoint SHA-256:** 9d05e3cbad32ef410ab68d9853de5f0a50877ba807e778e0ab570e67e68d72cd
+
+    **Inference weight SHA-256:** 971e74ddfea4026d5507bd5158c825ec4ad07fb58d287670cd3d6ecd5bff3712
 
 metrics:
   discovery:

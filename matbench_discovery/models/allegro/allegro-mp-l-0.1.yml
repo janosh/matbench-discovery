@@ -98,7 +98,7 @@ hyperparams:
     learning_rate_schedule: ReduceLROnPlateau - factor=0.5, patience=250, min_lr=1e-6
 notes:
   description: Large  'compliant' Allegro foundation potential; see <https://www.nequip.net/models/mir-group/Allegro-MP-L:0.1> for details and <https://arxiv.org/abs/2504.16068> for model/training infrastructure.
-  steps: Single training run on MPtrj with specified parameters.
+  training: Single training run on MPtrj with specified parameters.
 
 metrics:
   diatomics:

@@ -100,12 +100,14 @@ notes:
   training: |
     OMat24 pre-training (direct, then conservative), followed by a 1-epoch conservative fine-tune on MPtrj + sAlex with
     MPtrj repeated 8x: 11.38M MPtrj + 10.45M sAlex = 21.83M samples per epoch (52 : 48).
-  benchmark: |
+  evaluation: |
     Shared runners at upstream 6d587c1. Discovery, geo-opt (float32) and kappa (float64) on 8x NVIDIA L40S; MD (seed 0) and
     diatomics on one NVIDIA H200 with float32 + torch.compile + CUDA-graph replay, MD also with TF32 matmuls (accuracy equal to
     the full-fp32 run within 0.002).
-  checkpoint_sha256: 5f3f5ef665c1a402e21dfc2fee4c54a6b077d3b4de55a095b5655be5dc49dc12
-  figshare_doi: https://doi.org/10.6084/m9.figshare.35168680
+  reproducibility: |
+    **Checkpoint SHA-256:** 5f3f5ef665c1a402e21dfc2fee4c54a6b077d3b4de55a095b5655be5dc49dc12
+
+    **Figshare DOI:** https://doi.org/10.6084/m9.figshare.35168680
 
 metrics:
   discovery:

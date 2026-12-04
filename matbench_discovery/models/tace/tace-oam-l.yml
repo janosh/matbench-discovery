@@ -89,7 +89,7 @@ hyperparams:
 notes:
   description: |
     Support both Spherical tensor and irreducible Cartesian tensor.
-  steps: |
+  training: |
     Training performed by: (1) pre-training on 3 epoch OMat24 (lr-8e-3, loss-1:1:0.1); (2) fine-tuning on on 3 epoch MPtrj+sAlex (lr-1e-4, loss-1:1:0.1).
     A code bug left this intermediate model trained on only about a random 20% of the training data ([arXiv:2607.10664](https://arxiv.org/abs/2607.10664), Conclusion).
 
