@@ -15,11 +15,13 @@
   } = $props()
 
   const elem_counts = import.meta.glob<Record<ElementSymbol, number>>(
-    `../mp-trj-element-counts-by-*.json`,
+    `/src/figs/element-counts/mp-trj-element-counts-by-*.json`,
     { eager: true, import: 'default' },
   )
 
-  const elem_counts_key = $derived(`../mp-trj-element-counts-by-${count_mode}.json`)
+  const elem_counts_key = $derived(
+    `/src/figs/element-counts/mp-trj-element-counts-by-${count_mode}.json`,
+  )
   let mp_trj_elem_counts = $derived(elem_counts[elem_counts_key] ?? {})
 
   // narrow instead of casting: the data-files.yml index signature is DataFile | string

@@ -3,14 +3,16 @@
   import type { ElementSymbol } from 'matterviz'
 
   const elem_counts = import.meta.glob<Record<ElementSymbol, number>>(
-    `../*-element-counts-by-{occurrence,composition}*.json`,
+    `/src/figs/element-counts/*-element-counts-by-{occurrence,composition}.json`,
     { eager: true, import: 'default' },
   )
+  const counts_path = (dataset: string, count_mode: string) =>
+    `/src/figs/element-counts/${dataset}-element-counts-by-${count_mode}.json`
   const count_modes = [`occurrence`, `composition`]
   // static data: check every dataset/count-mode file once instead of per selection
   for (const count_mode of count_modes) {
     for (const dataset of [`mp`, `mp-trj`, `wbm`]) {
-      if (!elem_counts[`../${dataset}-element-counts-by-${count_mode}.json`])
+      if (!elem_counts[counts_path(dataset, count_mode)])
         throw new Error(`No ${dataset} data for count mode ${count_mode}!`)
     }
   }
@@ -81,7 +83,7 @@
 
 {#snippet elements_heatmap(dataset: `mp` | `wbm`)}
   <PtableHeatmap
-    heatmap_values={elem_counts[`../${dataset}-element-counts-by-${count_mode}.json`]}
+    heatmap_values={elem_counts[counts_path(dataset, count_mode)]}
     {color_scale}
     colorbar={{
       title: `${dataset.toUpperCase()} element counts by ${count_mode}`,

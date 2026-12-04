@@ -11,7 +11,7 @@ import pymatviz as pmv
 import pytest
 from pymatgen.core import Composition
 
-from matbench_discovery import ROOT
+from matbench_discovery import SITE_FIG_DATA
 from matbench_discovery.data_page_payloads import (
     SERIES_COLORS,
     build_arity_hist,
@@ -37,7 +37,8 @@ def test_export_benchmark_element_counts(
     monkeypatch.setattr(
         DataFiles, "path", property(lambda file: str(tmp_path / file.name))
     )
-    monkeypatch.setattr(exporter, "ROUTE_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(exporter, "ELEMENT_COUNTS_DIR", str(tmp_path))
+    monkeypatch.setattr(exporter, "SITE_FIG_DATA", str(tmp_path))
     ase.io.write(
         DataFiles.phonondb_pbe_103_structures.path,
         [ase.Atoms("H2O"), ase.Atoms("H2")],
@@ -241,7 +242,7 @@ def test_available_static_builders_match_committed_payloads() -> None:
         Key.mat_id
     )
     mp_occurrence_counts = pd.read_json(
-        f"{ROOT}/site/src/routes/data/mp-element-counts-by-occurrence.json",
+        f"{SITE_FIG_DATA}/element-counts/mp-element-counts-by-occurrence.json",
         typ="series",
     )
     expected_payloads = {
@@ -261,14 +262,14 @@ def test_available_static_builders_match_committed_payloads() -> None:
         ),
     }
     for name, expected in expected_payloads.items():
-        with gzip.open(f"{ROOT}/site/src/figs/{name}.json.gz", "rt") as file:
+        with gzip.open(f"{SITE_FIG_DATA}/{name}.json.gz", "rt") as file:
             assert json.load(file) == expected
 
     # matterviz bar series take numeric y only: null bins crash its bar labels
-    with gzip.open(f"{ROOT}/site/src/figs/mp-trj-hists.json.gz", "rt") as file:
+    with gzip.open(f"{SITE_FIG_DATA}/mp-trj-hists.json.gz", "rt") as file:
         bar_series = list(json.load(file).values())
     with gzip.open(
-        f"{ROOT}/site/src/figs/mp-vs-mp-trj-vs-wbm-arity-hist.json.gz", "rt"
+        f"{SITE_FIG_DATA}/mp-vs-mp-trj-vs-wbm-arity-hist.json.gz", "rt"
     ) as file:
         bar_series += json.load(file)["datasets"]
     for series in bar_series:
@@ -284,14 +285,16 @@ def test_available_static_builders_match_committed_payloads() -> None:
         if name.startswith("mp-trj"):
             continue
         committed = pd.read_json(
-            f"{ROOT}/site/src/routes/data/{name}.json", typ="series"
+            f"{SITE_FIG_DATA}/element-counts/{name}.json", typ="series"
         )
         pd.testing.assert_series_equal(
             committed, expected, check_dtype=False, check_names=False
         )
 
     for count_mode in ("occurrence", "composition"):
-        path = f"{ROOT}/site/src/routes/data/mp-trj-element-counts-by-{count_mode}.json"
+        path = (
+            f"{SITE_FIG_DATA}/element-counts/mp-trj-element-counts-by-{count_mode}.json"
+        )
         with open(path, encoding="utf-8") as file:
             payload = json.load(file)
         assert payload

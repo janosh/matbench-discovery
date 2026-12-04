@@ -13,7 +13,7 @@
   } from 'svelte-widgets/browser'
 
   const raw_counts = import.meta.glob<Record<ElementSymbol, number>>(
-    `../wbm-element-counts-*=*.json`,
+    `/src/figs/element-counts/wbm-element-counts-*=*.json`,
     { eager: true, import: 'default' },
   )
   // key files by their `arity=N`/`batch=N` filename suffix

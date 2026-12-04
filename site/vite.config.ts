@@ -290,7 +290,7 @@ export default {
   },
   fmt: {
     ...config.fmt,
-    ignorePatterns: [`src/routes/**/*.json`],
+    ignorePatterns: [`src/routes/**/*.json`, `src/figs/**/*.json`],
   },
   lint: {
     ...config.lint,

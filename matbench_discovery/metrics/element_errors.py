@@ -5,14 +5,14 @@ from collections.abc import Sequence
 import pandas as pd
 from pymatgen.core import Composition
 
-from matbench_discovery import ROOT
+from matbench_discovery import SITE_FIG_DATA
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.metrics.discovery import pred_hull_dist
 from matbench_discovery.wbm import align_to_index, load_wbm_preds
 
 TEST_SET_STD_COL = "Test set standard deviation"
 TRAIN_COUNT_COL = "MP Occurrences"
-MP_COUNTS_PATH = f"{ROOT}/site/src/routes/data/mp-element-counts-by-occurrence.json"
+MP_COUNTS_PATH = f"{SITE_FIG_DATA}/element-counts/mp-element-counts-by-occurrence.json"
 
 
 def load_prediction_errors(

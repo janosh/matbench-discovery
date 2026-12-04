@@ -418,10 +418,8 @@ def write_jsonl_payload(
     return n_bytes
 
 
-def write_site_payload(
-    name: str, payload: dict[str, Any], *, directory: str | None = None
-) -> int:
-    """Write one strict multi-model payload to ``<directory>/<name>.jsonl``."""
+def write_site_payload(name: str, payload: dict[str, Any]) -> int:
+    """Write one strict multi-model payload to ``site/src/figs/<name>.jsonl``."""
     from matbench_discovery import SITE_FIG_DATA
     from matbench_discovery.cli import cli_args, is_full_roster_run
 
@@ -429,7 +427,7 @@ def write_site_payload(
     if not is_full_roster_run():
         target_keys = {model.key for model in cli_args.models}
     return write_jsonl_payload(
-        f"{directory or SITE_FIG_DATA}/{name}.jsonl",
+        f"{SITE_FIG_DATA}/{name}.jsonl",
         payload,
         target_keys=target_keys,
     )

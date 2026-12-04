@@ -4,6 +4,7 @@ import { SvelteMap, type SvelteSet } from 'svelte/reactivity'
 import type { ButtonGroupOption } from 'svelte-widgets'
 import { in_view } from 'svelte-widgets/attachments'
 import { string_from_param, type UrlParamEntry } from 'svelte-widgets/browser'
+import type { PageDiatomicsCurves } from '#lib/types.ts'
 
 // Light, saturated-but-not-neon hues that read on both themes and carry black tooltip
 // text. DFT references take cyan/periwinkle, which the model palette leaves out.
@@ -109,20 +110,6 @@ export const make_plot_observer =
   }
 
 // === Curves served by curves/[key].json ===
-// DFT references add per-formula distance grids plus the per-point electronic state
-// shown in plot tooltips; model predictions carry energies only
-export type PageDiatomicCurve = {
-  energies: number[]
-  distances?: number[]
-  magmoms?: ([number, number] | null)[] // site-projected moments of the two atoms (μB)
-  spin_candidates?: (string | null)[] // winning NUPDOWN (as string) or `afm`
-  bond_forces?: number[] // force on atom 2 along the bond (eV/Å), > 0 = repulsive
-}
-export type PageDiatomicsCurves = {
-  distances: number[]
-  'homo-nuclear': Record<string, PageDiatomicCurve>
-}
-
 // Fetches each selected model's curves once; plots react as files arrive. A failed key
 // is retried the next time it is requested.
 export class DiatomicCurveCache {

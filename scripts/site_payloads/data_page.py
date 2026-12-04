@@ -18,7 +18,7 @@ import pandas as pd
 from ase.data import chemical_symbols
 from pymatgen.core import Composition
 
-from matbench_discovery import MP_TRJ_SUMMARY_PATH, ROOT, SITE_FIG_DATA
+from matbench_discovery import MP_TRJ_SUMMARY_PATH, SITE_FIG_DATA
 from matbench_discovery.data_page_payloads import (
     build_arity_hist,
     build_dataset_element_counts,
@@ -33,7 +33,7 @@ from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.site_payloads import write_json_gz
 from matbench_discovery.wbm import load_df_wbm
 
-ROUTE_DATA_DIR = f"{ROOT}/site/src/routes/data"
+ELEMENT_COUNTS_DIR = f"{SITE_FIG_DATA}/element-counts"
 
 
 def export_benchmark_element_counts() -> None:
@@ -58,7 +58,7 @@ def export_benchmark_element_counts() -> None:
             symbol for pair in pairs for symbol in set(pair.split("-"))
         )
     with open(
-        f"{ROUTE_DATA_DIR}/benchmark-element-counts.json", "w", encoding="utf-8"
+        f"{ELEMENT_COUNTS_DIR}/benchmark-element-counts.json", "w", encoding="utf-8"
     ) as file:
         json.dump(counts, file, indent=2, sort_keys=True)
         file.write("\n")
@@ -99,14 +99,14 @@ def export_benchmark_summary() -> None:
         "md_systems": systems,
     }
     with open(
-        f"{ROUTE_DATA_DIR}/benchmark-reference-summary.json", "w", encoding="utf-8"
+        f"{SITE_FIG_DATA}/benchmark-reference-summary.json", "w", encoding="utf-8"
     ) as file:
         json.dump(summary, file, indent=2, allow_nan=False)
         file.write("\n")
 
 
 def main() -> None:
-    """Write all model-independent figure and route-local JSON payloads."""
+    """Write all model-independent figure payloads and element counts."""
     if not os.path.isfile(MP_TRJ_SUMMARY_PATH):
         raise FileNotFoundError(
             f"MPtrj summary cache not found at {MP_TRJ_SUMMARY_PATH}. Regenerate it "
@@ -143,9 +143,9 @@ def main() -> None:
     for name, payload in payloads.items():
         write_json_gz(f"{SITE_FIG_DATA}/{name}.json.gz", payload)
 
-    route_counts = build_dataset_element_counts(df_mp, df_wbm, df_mp_trj)
-    for name, counts in route_counts.items():
-        counts.to_json(f"{ROUTE_DATA_DIR}/{name}.json")
+    dataset_counts = build_dataset_element_counts(df_mp, df_wbm, df_mp_trj)
+    for name, counts in dataset_counts.items():
+        counts.to_json(f"{ELEMENT_COUNTS_DIR}/{name}.json")
 
     export_benchmark_element_counts()
     export_benchmark_summary()
@@ -153,7 +153,7 @@ def main() -> None:
     write_json_gz(
         f"{SITE_FIG_DATA}/element-counts-mp-vs-wbm.json.gz",
         build_mp_vs_wbm_element_counts(
-            route_counts["mp-element-counts-by-occurrence"],
+            dataset_counts["mp-element-counts-by-occurrence"],
             df_wbm.query(Key.uniq_proto)[Key.formula],
             n_mp_structures=len(df_mp),
         ),

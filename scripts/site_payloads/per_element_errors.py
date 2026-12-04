@@ -5,7 +5,7 @@ import json
 
 import pandas as pd
 
-from matbench_discovery import SITE_DIR, payload_numerics, site_payloads
+from matbench_discovery import payload_numerics, site_payloads
 from matbench_discovery.cli import (
     cli_args,
     is_full_roster_run,
@@ -120,5 +120,4 @@ site_payloads.write_site_payload(
         ),
         "models": elem_err_models,
     },
-    directory=f"{SITE_DIR}/routes/models",
 )
