@@ -130,10 +130,18 @@ def isolated_run_args(
 
 
 def validate_sharded_write_args(
-    parser: argparse.ArgumentParser, args: argparse.Namespace
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+    *,
+    write_requires_merge: bool = True,
 ) -> None:
-    """Reject write/merge/shard combinations shared by sharded runners."""
-    if args.write_yaml and not args.merge_shards:
+    """Reject write/merge/shard combinations shared by sharded runners.
+
+    write_requires_merge=False allows --write-yaml without --merge-shards, for
+    runners whose unsharded run writes the final artifact (the caller must then
+    reject --write-yaml on a single shard of a multi-shard run itself).
+    """
+    if write_requires_merge and args.write_yaml and not args.merge_shards:
         parser.error("--write-yaml is only supported with --merge-shards")
     if args.write_yaml and args.dry_run:
         parser.error("--write-yaml is incompatible with --dry-run")

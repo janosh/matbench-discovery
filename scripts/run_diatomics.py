@@ -65,6 +65,7 @@ from matbench_discovery.runners import (
     isolated_run_args,
     resolve_sharded_prefix,
     run_isolated,
+    validate_sharded_write_args,
 )
 from matbench_discovery.runs import memory_peaks, shard_selection
 
@@ -193,10 +194,8 @@ def main() -> int:
         parser.error("--max-z must be a positive integer")
     if args.n_points < 2:
         parser.error("--n-points must be >= 2 (a curve needs at least 2 points)")
-    if args.write_yaml and args.dry_run:
-        parser.error("--write-yaml is incompatible with --dry-run")
-    if args.merge_shards and args.shard_index is not None:
-        parser.error("--shard-index is incompatible with --merge-shards")
+    # an unsharded run writes the final artifact, so it may --write-yaml unmerged
+    validate_sharded_write_args(parser, args, write_requires_merge=False)
 
     run_args = isolated_run_args(
         args,

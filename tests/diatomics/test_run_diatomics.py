@@ -48,6 +48,14 @@ def run_diatomics_fixture() -> ModuleType:
         ("--model emt --min-dist 2 --max-dist 1", True, DIST_ERROR),
         ("--model emt --max-z 0", True, "--max-z must be a positive integer"),
         ("--model emt --n-points 1", True, "--n-points must be >= 2"),
+        (
+            "--model emt --merge-shards --shard-index 0",
+            True,
+            "--shard-index is incompatible with --merge-shards",
+        ),
+        # unlike discovery/phonons, an unsharded run writes the final artifact, so
+        # --write-yaml needs no --merge-shards
+        ("--model mace-mp-0 --write-yaml", False, "--write-yaml"),
         ("--model mace-mp-0", False, "--model mace_mp_0"),
         # shared-runner models are resolved by name, no per-model branching
         ("--model sevennet_0", False, "--model sevennet_0"),
