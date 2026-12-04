@@ -531,7 +531,7 @@ def test_diffuson_kappa_min_rejects_bad_input(
 )
 def test_kappa_analysis_canonical_spacegroups(spacegroup_num: object) -> None:
     """Analysis reads valid initial space groups and rejects unplottable ones."""
-    from scripts.model_figs.kappa_103_analysis import canonical_spacegroup_numbers
+    from scripts.site_payloads.kappa_103_analysis import canonical_spacegroup_numbers
 
     df_reference = pd.DataFrame({Key.init_spg_num: [spacegroup_num]}, index=["mp-1"])
     if spacegroup_num == 225:
@@ -545,7 +545,7 @@ def test_kappa_analysis_uses_shared_spectrum_helpers(
     df_pred: pd.DataFrame, df_true: pd.DataFrame
 ) -> None:
     """The analysis payload reports the canonical metric's spectrum W1 per material."""
-    from scripts.model_figs.kappa_103_analysis import model_payload
+    from scripts.site_payloads.kappa_103_analysis import model_payload
 
     material_ids = ["mp-1", "mp-2"]
     df_pred = df_pred.set_axis(material_ids)

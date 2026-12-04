@@ -145,14 +145,14 @@ def test_equflash_uv_command_uses_isolated_override_project() -> None:
     calc_spec = CALCULATORS["equflash_29m_oam"]
     # exact equality also pins that project mode injects no --with, which would fight
     # the project's override-dependencies
-    assert calc_spec.uv_run_cmd("scripts/run_kappa.py") == [
+    assert calc_spec.uv_run_cmd("scripts/run_phonons.py") == [
         "uv",
         "run",
         "--project",
         "matbench_discovery/models/equflash/kappa-env",
         "--isolated",
         "python",
-        "scripts/run_kappa.py",
+        "scripts/run_phonons.py",
     ]
     assert calc_spec.deps  # still exposed for site provenance
 
@@ -1418,7 +1418,7 @@ def test_hyff_task_routing_and_budget_errors_propagate(
 
     for model_key in ("hyff_mat_pro_v1_5", "hyff_mat_flash_v1_5"):
         # non-MD tasks and CPU MD stay eager and unlabeled
-        for device, task in (("cuda", None), ("cuda", "kappa"), ("cpu", "md")):
+        for device, task in (("cuda", None), ("cuda", "phonons"), ("cpu", "md")):
             calc = calculators.make_calculator(
                 model_key, device=device, checkpoint=str(ckpt), task=task
             )

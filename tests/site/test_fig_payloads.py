@@ -21,7 +21,7 @@ import pytest
 
 from matbench_discovery import ROOT, SITE_DIR, SITE_FIG_DATA, site_payloads
 from matbench_discovery.enums import Model, TestSubset
-from scripts.model_figs.kappa_103_analysis import row_flag
+from scripts.site_payloads.kappa_103_analysis import row_flag
 
 
 def reject_json_constant(const: str) -> None:
@@ -414,7 +414,10 @@ ROSTER_CASES = [
         (
             name,
             has_geo_opt_analysis,
-            "Run `uv run --with-editable . scripts/evals/geo_opt.py --full-roster`.",
+            (
+                "Run `uv run --with-editable . "
+                "scripts/site_payloads/geo_opt_symmetry_rmsd.py --full-roster`."
+            ),
         )
         for name in GEO_OPT_PAYLOADS
     ),

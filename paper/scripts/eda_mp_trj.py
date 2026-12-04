@@ -1,7 +1,7 @@
 """MPtrj exploratory data analysis (EDA) for the frozen paper figures in paper/figs.
 
 The website builds its MPtrj histograms and element-count periodic tables from the
-payloads written by scripts/export_data_fig_payloads.py.
+payloads written by scripts/site_payloads/data_page.py.
 """
 
 # %%

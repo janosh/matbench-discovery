@@ -394,7 +394,7 @@ def test_generated_models_use_stable_registry_provenance(
 ) -> None:
     """Merge identity is the registry ID unless an explicit checkpoint is passed."""
     from matbench_discovery.calculators import CALCULATORS
-    from scripts import run_kappa
+    from scripts import run_phonons
 
     model = Model["nequip_mp_l_0_1"]
     # pin the runtime-compiled spec shape (no managed or required checkpoint)
@@ -413,26 +413,26 @@ def test_generated_models_use_stable_registry_provenance(
         checkpoint_path = f"{tmp_path}/model.pt"
         with open(checkpoint_path, mode="wb") as file:
             file.write(b"checkpoint")
-    assert run_kappa.resolved_artifact_identifier(model, checkpoint_path) == (
+    assert run_phonons.resolved_artifact_identifier(model, checkpoint_path) == (
         os.path.abspath(checkpoint_path) if checkpoint_path else registry_id
     )
 
 
 def test_kappa_output_paths_reuse_exactly_one_prior_shard_tree(tmp_path: Path) -> None:
     """Implicit paths reuse one dated shard tree and reject ambiguous histories."""
-    from scripts import run_kappa
+    from scripts import run_phonons
 
     out_dir = f"{tmp_path}/outputs"
     first_shard_dir = f"{out_dir}/2026-07-08-phonondb-kappa-103-shards"
     os.makedirs(first_shard_dir)
-    paths = run_kappa.resolve_output_paths(
+    paths = run_phonons.resolve_output_paths(
         out_dir=out_dir, dry_run=False, shard_dir=None
     )
     assert tuple(map(os.path.normpath, paths)) == (
         os.path.normpath(first_shard_dir),
         os.path.normpath(f"{out_dir}/2026-07-08-phonons-kappa-103.json.gz"),
     )
-    harmonic_paths = run_kappa.resolve_output_paths(
+    harmonic_paths = run_phonons.resolve_output_paths(
         out_dir=out_dir, dry_run=False, shard_dir=None, harmonic_only=True
     )
     assert all(
@@ -441,14 +441,14 @@ def test_kappa_output_paths_reuse_exactly_one_prior_shard_tree(tmp_path: Path) -
     )
     custom_shard_dir = f"{out_dir}/2026-07-10-phonondb-kappa-103-shards"
     assert os.path.normpath(
-        run_kappa.resolve_output_paths(
+        run_phonons.resolve_output_paths(
             out_dir=out_dir, dry_run=False, shard_dir=custom_shard_dir
         )[1]
     ) == os.path.normpath(f"{out_dir}/2026-07-10-phonons-kappa-103.json.gz")
 
     os.makedirs(f"{out_dir}/2026-07-09-phonondb-kappa-103-shards")
-    with pytest.raises(ValueError, match="Multiple kappa shard directories"):
-        run_kappa.resolve_output_paths(out_dir=out_dir, dry_run=False, shard_dir=None)
+    with pytest.raises(ValueError, match="Multiple phonons shard directories"):
+        run_phonons.resolve_output_paths(out_dir=out_dir, dry_run=False, shard_dir=None)
 
 
 @pytest.mark.parametrize(
@@ -503,7 +503,7 @@ def test_kappa_cli_checkpoint_and_mode_args(
 ) -> None:
     """The kappa CLI requires declared checkpoints and guards harmonic-only YAML."""
     from matbench_discovery.calculators import CALCULATORS
-    from scripts import run_kappa
+    from scripts import run_phonons
 
     # synthetic checkpoint requirement decouples the test from live registry pins
     monkeypatch.setitem(
@@ -513,10 +513,10 @@ def test_kappa_cli_checkpoint_and_mode_args(
     )
     if exit_code:
         with pytest.raises(SystemExit, match=str(exit_code)):
-            run_kappa.main(argv)
+            run_phonons.main(argv)
         assert expected_text in capsys.readouterr().err
     else:
-        assert run_kappa.main(argv) == 0
+        assert run_phonons.main(argv) == 0
         assert expected_text in capsys.readouterr().out
 
 
@@ -532,7 +532,7 @@ def test_yaml_write_requires_verified_settings(
     change: str | None, match: str | None
 ) -> None:
     """Official metrics reject overridden protocols and failed records."""
-    from scripts import run_kappa
+    from scripts import run_phonons
 
     settings = KappaSettings.from_model("mace_mp_0")
     manifest = SimpleNamespace(settings=settings)
@@ -546,7 +546,7 @@ def test_yaml_write_requires_verified_settings(
         SimpleNamespace(manifest=manifest, run_metadata=run_metadata),
     )
     validate = functools.partial(
-        run_kappa.validate_yaml_write_provenance, Model["mace_mp_0"], merged_run
+        run_phonons.validate_yaml_write_provenance, Model["mace_mp_0"], merged_run
     )
     if match is None:
         validate()
@@ -1093,5 +1093,5 @@ def test_kappa_source_paths_covers_every_output_defining_module() -> None:
         "pipeline.py",
         "schema.py",
         "thermal_conductivity.py",
-        "run_kappa.py",
+        "run_phonons.py",
     } <= basenames, f"unhashed kappa source modules; got {sorted(basenames)}"

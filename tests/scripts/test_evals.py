@@ -14,7 +14,7 @@ Outcome = str | Exception | None  # skip reason, raised error, or success
     [
         ({}, 0, "0 skipped, 0 failed"),  # selecting nothing is not a failure
         ({MODEL_A: None}, 0, "0 skipped, 0 failed"),
-        # all-skipped is not a failure (e.g. kappa evals for a force model with
+        # all-skipped is not a failure (e.g. phonons evals for a force model with
         # no phonon predictions must not fail ingestion)
         ({MODEL_A: "no artifact"}, 0, "1 skipped, 0 failed"),
         ({MODEL_A: "no artifact", MODEL_B: "no artifact"}, 0, "2 skipped, 0 failed"),

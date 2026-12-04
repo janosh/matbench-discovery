@@ -1,4 +1,4 @@
-// Per-model harmonic phonon "modes" assets for the kappa task page: the seekpath band
+// Per-model harmonic phonon "modes" assets for the phonons task page: the seekpath band
 // path per phononDB material, converted into matterviz PhononModeData for the
 // PhononModeExplorer. Only models whose kappa run stored the harmonic sidecar
 // (`phonon_file` in the model YAML) get one. site/scripts/generate-kappa-parity-assets.py

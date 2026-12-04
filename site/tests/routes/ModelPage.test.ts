@@ -363,7 +363,7 @@ describe(`Model Detail Page`, () => {
       expect(Boolean(command)).toBe(configured && checkpoint !== `unreleased`)
       if (command)
         expect(command.textContent).toBe(
-          `uv run scripts/run_kappa.py --model ${test_model.model_key} --print-cmd --dry-run`,
+          `uv run scripts/run_phonons.py --model ${test_model.model_key} --print-cmd --dry-run`,
         )
       expect(Boolean(document.querySelector(`.run-model a[href="#dependencies"]`))).toBe(
         checkpoint !== `unreleased`,

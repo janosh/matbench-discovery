@@ -3,7 +3,7 @@ Start with comparing MP and WBM elemental prevalence.
 
 The website builds its WBM histograms, element counts, elemental reference energies,
 space group sunbursts and arity histograms from the payloads written by
-scripts/export_data_fig_payloads.py.
+scripts/site_payloads/data_page.py.
 """
 
 # %%

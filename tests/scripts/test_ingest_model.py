@@ -73,7 +73,7 @@ def test_force_model_discovery_pipelines_pass_checklist(
     assert not msgs(checks, ingest.FAIL)
     assert {command[-4] for command in shared_runner_calls} == {
         f"{ingest.ROOT}/scripts/run_{task}.py"
-        for task in ("discovery", "kappa", "diatomics")
+        for task in ("discovery", "phonons", "diatomics")
     }
     # dry-run outputs live in the artifact cache, not the checkout
     assert cleared == [f"{artifact_cache}/{Model['mace_mpa_0'].artifact_dir}"]
@@ -173,7 +173,9 @@ def test_kappa_without_calculator_fails_unless_weights_unreleased(
     monkeypatch.setitem(license_info, "checkpoint", checkpoint_license)
     checks = ingest.Checklist()
     ingest.check_submission(Model["gxtnet_s_oam"], checks)
-    assert any("kappa shared runner unsupported" in msg for msg in msgs(checks, status))
+    assert any(
+        "phonons shared runner unsupported" in msg for msg in msgs(checks, status)
+    )
 
 
 def test_unregistered_discovery_model_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -183,7 +185,7 @@ def test_unregistered_discovery_model_fails(monkeypatch: pytest.MonkeyPatch) -> 
     ingest.check_submission(Model["mace_mpa_0"], checks)
     failures = "\n".join(msgs(checks, ingest.FAIL))
     assert "discovery model is not registered" in failures
-    assert "kappa shared runner unsupported" in failures
+    assert "phonons shared runner unsupported" in failures
 
 
 RUNNER_ERROR = "Invalid shared {task} runner configuration:"
@@ -193,7 +195,7 @@ RUNNER_ERROR = "Invalid shared {task} runner configuration:"
     ("missing_runner", "process_error", "failing_tasks"),
     [
         ("discovery", None, ["discovery"]),
-        ("kappa", None, ["kappa"]),
+        ("phonons", None, ["phonons"]),
         ("diatomics", None, ["diatomics"]),
         (
             None,
@@ -358,7 +360,7 @@ def test_run_payload_refresh_scopes(run_cmd_calls: list[tuple[str, ...]]) -> Non
     *script_calls, report_call, test_call = run_cmd_calls
     assert len(script_calls) == len(ingest.PAYLOAD_SCRIPTS)
     assert any(
-        "single_model_per_element_errors.py" in " ".join(cmd) for cmd in script_calls
+        "scripts/site_payloads/per_element_errors.py" in cmd for cmd in script_calls
     )
     assert all(
         cmd[2:4] == ("--with-editable", ".")
@@ -380,11 +382,11 @@ def test_run_model_steps_appends_model_args(
 ) -> None:
     """Per-model eval subprocesses run against the editable project with --models."""
     checks = ingest.Checklist()
-    steps = [("Geo-opt analysis", True, True, "scripts/analyze_geo_opt.py")]
+    steps = [("Geo-opt analysis", True, True, "scripts/evals/geo_opt.py")]
     ingest.run_model_steps(
         "evals", steps, Model["mace_mpa_0"], checks, energy_only=False
     )
-    expected = ("uv", "run", "--with-editable", ".", "scripts/analyze_geo_opt.py")
+    expected = ("uv", "run", "--with-editable", ".", "scripts/evals/geo_opt.py")
     assert run_cmd_calls == [(*expected, "--models", "mace_mpa_0")]
     assert checks.n_failed == 0
 

@@ -625,7 +625,7 @@ def write_harmonic_to_yaml(
     run_info_path: str,
     force_file_path: str | None = None,
 ) -> dict[str, Any]:
-    """Register a ``run_kappa.py --harmonic-only`` rerun's artifacts and cost under
+    """Register a ``run_phonons.py --harmonic-only`` rerun's artifacts and cost under
     ``metrics.phonons.kappa_103.harmonic`` and return that subsection. The
     conductivity run is untouched except for its top-level phonon_file/force_file,
     which the schema forbids next to a harmonic subsection.

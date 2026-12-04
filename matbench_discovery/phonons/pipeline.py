@@ -428,7 +428,7 @@ def kappa_source_paths(adapter: StandardKappaAdapter, model_key: str) -> set[str
         os.path.realpath(force_sets.__file__),
         os.path.realpath(schema.__file__),
         os.path.realpath(thermal_conductivity.__file__),
-        os.path.realpath(f"{ROOT}/scripts/run_kappa.py"),
+        os.path.realpath(f"{ROOT}/scripts/run_phonons.py"),
     }
     if (calc_spec := calculators.CALCULATORS.get(model_key)) and calc_spec.project:
         source_paths.add(os.path.realpath(f"{ROOT}/{calc_spec.project}/pyproject.toml"))

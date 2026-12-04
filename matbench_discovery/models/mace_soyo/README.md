@@ -9,7 +9,7 @@ Both v0.1 checkpoints are MIT-licensed [release assets](https://github.com/Princ
 - [`mace_soyo_mptraj.pth`](https://github.com/PrincessHakuryu/MACE-SOYO/releases/download/v0.1/mace_soyo_mptraj.pth) (MACE-SOYO-MPtrj): one `mptraj` head, trained on MPtrj.
 - [`mace_soyo_oam.pth`](https://github.com/PrincessHakuryu/MACE-SOYO/releases/download/v0.1/mace_soyo_oam.pth) (MACE-SOYO-OAM): trained on OMat24, sAlex and MPtrj. Benchmarks use its `salexmp` head.
 
-The shared runners (e.g. `uv run scripts/run_discovery.py --model mace_soyo_oam`) download the `.pth` checkpoint and export it once per GPU architecture to an AOTI `.pt2` package, which needs `nvcc`. The kappa and diatomics runners also accept an already exported `.pt2` via `--checkpoint`.
+The shared runners (e.g. `uv run scripts/run_discovery.py --model mace_soyo_oam`) download the `.pth` checkpoint and export it once per GPU architecture to an AOTI `.pt2` package, which needs `nvcc`. The phonons and diatomics runners also accept an already exported `.pt2` via `--checkpoint`.
 
 ## Comparison with MACE-MH-1 on MPtrj
 

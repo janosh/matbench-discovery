@@ -36,7 +36,7 @@ Regenerate and commit payloads in any PR that changes their format or the roster
 - Parity assets live on the GitHub release: run
   site/scripts/generate-{energy,kappa}-parity-assets.py, then `--publish-parity`, and
   commit both manifests.
-- Data-page payloads come from scripts/export_data_fig_payloads.py instead.
+- Data-page payloads come from scripts/site_payloads/data_page.py instead.
 """
 
 import argparse
@@ -108,27 +108,27 @@ def on_linux(command: Sequence[str], *, amd64: bool) -> list[str]:
 PASS, FAIL, SKIP = "✓", "✗", "○"
 # task_coverage statuses that mean the task has results worth checking artifacts for
 COVERED_STATUSES = frozenset({"complete", "partial"})
-# kappa runs from before harmonic sidecars without a phonon_file; a run_kappa.py
+# phonons runs from before harmonic sidecars without a phonon_file; a run_phonons.py
 # --harmonic-only rerun would add theirs
 SIDECAR_EXEMPT_MODELS = frozenset(
     {"alignn-ff-mptrj", "equiformer-v3-mp", "equiformer-v3-oam", "prophet-oame-mbd"}
 )
 # each entry is the `uv run` argument string for one payload script
 PAYLOAD_SCRIPTS = (
-    "scripts/model_figs/roc_curves_models.py",
-    "scripts/model_figs/hull_dist_box_plot.py",
-    "scripts/model_figs/cumulative_metrics.py",
-    "scripts/model_figs/rolling_hull_dist_mae_models.py",
-    "scripts/model_figs/tiles_hist_classified_stable_models.py",
-    "scripts/model_figs/single_model_per_element_errors.py",
-    "scripts/model_figs/kappa_103_analysis.py",
-    "scripts/evals/geo_opt.py",
+    "scripts/site_payloads/roc_models.py",
+    "scripts/site_payloads/box_hull_dist_errors.py",
+    "scripts/site_payloads/cumulative_precision_recall.py",
+    "scripts/site_payloads/rolling_mae_vs_hull_dist.py",
+    "scripts/site_payloads/hist_clf_pred_hull_dist.py",
+    "scripts/site_payloads/per_element_errors.py",
+    "scripts/site_payloads/kappa_103_analysis.py",
+    "scripts/site_payloads/geo_opt_symmetry_rmsd.py",
 )
 # (label, skipped for energy-only models, fatal on failure, `uv run` args).
 EVAL_STEPS = (
     ("Discovery metrics", False, True, "scripts/evals/discovery.py"),
-    ("Kappa metrics", True, True, "scripts/evals/kappa.py"),
-    ("Geo-opt analysis", True, True, "scripts/analyze_geo_opt.py"),
+    ("Phonons metrics", True, True, "scripts/evals/phonons.py"),
+    ("Geo-opt analysis", True, True, "scripts/evals/geo_opt.py"),
     ("Diatomic metrics", True, False, "scripts/evals/diatomics.py"),
 )
 FIG_STEPS = (
@@ -196,7 +196,7 @@ def uv_run_args(args: str) -> tuple[str, ...]:
 
 
 def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
-    """Require the schema-v3 harmonic sidecar the shared kappa runner writes as
+    """Require the schema-v3 harmonic sidecar the shared phonons runner writes as
     ``phonon_file`` (FC2 for new phonon metrics without rerunning the model, band
     modes for the site). Of the active models only SIDECAR_EXEMPT_MODELS may lack it.
     A pending submission's sidecar (downloaded if archived) is read to check its
@@ -228,7 +228,7 @@ def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
     if versions != {HARMONIC_SCHEMA_VERSION}:
         checks.fail(
             f"{label} has schema {versions}, needs v{HARMONIC_SCHEMA_VERSION} "
-            "(rerun kappa with the shared runner)"
+            "(rerun phonons with the shared runner)"
         )
     else:
         checks.ok(f"{label} uses schema v{HARMONIC_SCHEMA_VERSION} ({len(records)})")
@@ -333,7 +333,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
         else:
             checks.ok("model stack resolves for linux x86_64")
     phonons_available = task_coverage(metadata, "phonons")[0] in COVERED_STATUSES
-    for task in ("discovery", "kappa", "diatomics"):
+    for task in ("discovery", "phonons", "diatomics"):
         if energy_only and task != "discovery":
             checks.skip(f"{task} test script check skipped (targets=E, no forces)")
             continue
@@ -350,14 +350,16 @@ def check_submission(model: Model, checks: Checklist) -> bool:
             )
             continue
 
-        if task == "kappa" and not phonons_available:
-            checks.skip("kappa shared runner check skipped (phonons unavailable)")
+        if task == "phonons" and not phonons_available:
+            checks.skip("phonons shared runner check skipped (task unavailable)")
             continue
 
         if calc_spec is None:
             # nobody but the authors can run a model whose weights are unreleased
             unreleased = model.metadata["license"]["checkpoint"] == "unreleased"
-            record = checks.fail if task == "kappa" and not unreleased else checks.skip
+            record = (
+                checks.fail if task == "phonons" and not unreleased else checks.skip
+            )
             record(
                 f"{task} shared runner unsupported: no registered calculator for "
                 f"{model.name}"
@@ -367,14 +369,14 @@ def check_submission(model: Model, checks: Checklist) -> bool:
         try:
             if not os.path.isfile(runner):
                 raise ValueError(f"shared runner not found: {runner}")
-            if not (task == "kappa" and calc_spec.requires_checkpoint):
+            if not (task == "phonons" and calc_spec.requires_checkpoint):
                 # the runner relaunches itself in the model's env
                 command = ["uv", "run", runner, "--model", model.name, "--dry-run"]
                 amd64 = calc_spec.project is not None
                 subprocess.run(on_linux(command, amd64=amd64), check=True, cwd=ROOT)
             if task == "discovery":
                 RelaxationSettings.from_model(model.name)
-            elif task == "kappa":
+            elif task == "phonons":
                 KappaSettings.from_model(model.name)
         except (
             subprocess.CalledProcessError,

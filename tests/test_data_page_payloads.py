@@ -32,7 +32,7 @@ def test_export_benchmark_element_counts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Occurrence counts ignore atom multiplicity, frames, and duplicate functionals."""
-    from scripts import export_data_fig_payloads as exporter
+    from scripts.site_payloads import data_page as exporter
 
     monkeypatch.setattr(
         DataFiles, "path", property(lambda file: str(tmp_path / file.name))

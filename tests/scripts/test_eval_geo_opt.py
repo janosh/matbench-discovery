@@ -1,4 +1,4 @@
-"""Tests for scripts/analyze_geo_opt.py's per-model, per-symprec analysis step."""
+"""Tests for scripts/evals/geo_opt.py's per-model, per-symprec analysis step."""
 
 import gzip
 import json
@@ -25,10 +25,10 @@ ARTIFACT_DIR = Model["alignn"].artifact_dir  # models/<family>/<key> in the cach
 STALE_REF = {"analysis_file": {"name": f"{ARTIFACT_DIR}/{STALE_CSV}"}}
 
 
-@pytest.fixture(scope="module", name="analyze_geo_opt")
-def analyze_geo_opt_fixture() -> ModuleType:
-    """scripts/analyze_geo_opt.py imported once for all tests in this module."""
-    return import_repo_script("analyze_geo_opt", "scripts/analyze_geo_opt.py")
+@pytest.fixture(scope="module", name="eval_geo_opt")
+def eval_geo_opt_fixture() -> ModuleType:
+    """scripts/evals/geo_opt.py imported once for all tests in this module."""
+    return import_repo_script("eval_geo_opt", "scripts/evals/geo_opt.py")
 
 
 def write_geo_opt_file(model_dir: Path, material_ids: list[str]) -> Path:
@@ -100,7 +100,7 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
     cached: bool,
     geo_opt_metrics: dict[str, object],
     geo_opt_rewritten: bool,
-    analyze_geo_opt: ModuleType,
+    eval_geo_opt: ModuleType,
     artifact_cache: Path,
 ) -> None:
     """Cached CSVs skip geo-opt files unless changed since; debug spares real output."""
@@ -147,18 +147,18 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
         ) as mock_geo_opt_path,
         patch.object(Model, "metrics", new_callable=PropertyMock, return_value=metrics),
         patch.object(
-            analyze_geo_opt.symmetry,
+            eval_geo_opt.symmetry,
             "analyze_symmetry",
             side_effect=fake_sym_info,
         ) as mock_sym_info,
         patch.object(
-            analyze_geo_opt.symmetry,
+            eval_geo_opt.symmetry,
             "pred_vs_ref_struct_symmetry",
             side_effect=fake_pred_vs_ref,
         ),
-        patch.object(analyze_geo_opt.geo_opt, "write_metrics_to_yaml") as mock_write,
+        patch.object(eval_geo_opt.geo_opt, "write_metrics_to_yaml") as mock_write,
     ):
-        df_metrics = analyze_geo_opt.analyze_model_symprec(
+        df_metrics = eval_geo_opt.analyze_model_symprec(
             Model["alignn"],
             SYMPREC,
             MOYO_VERSION,
@@ -191,7 +191,7 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
 
 
 def test_write_dft_reference_never_overwrites(
-    analyze_geo_opt: ModuleType, tmp_path: Path
+    eval_geo_opt: ModuleType, tmp_path: Path
 ) -> None:
     """--write-dft-reference writes a new dated file, never clobbering an old one."""
     df_sym = pd.DataFrame(
@@ -206,17 +206,15 @@ def test_write_dft_reference_never_overwrites(
         return df_sym
 
     with (
-        patch.object(analyze_geo_opt.symmetry, "analyze_symmetry", simultaneous),
+        patch.object(eval_geo_opt.symmetry, "analyze_symmetry", simultaneous),
         ThreadPoolExecutor(max_workers=2) as pool,
     ):
-        jobs = [
-            pool.submit(analyze_geo_opt.write_dft_reference, *args) for _ in range(2)
-        ]
+        jobs = [pool.submit(eval_geo_opt.write_dft_reference, *args) for _ in range(2)]
         errors = [job.exception() for job in jobs]
         assert sum(error is None for error in errors) == 1
         assert sum(isinstance(error, FileExistsError) for error in errors) == 1
         with pytest.raises(FileExistsError, match="Refusing to overwrite"):
-            analyze_geo_opt.write_dft_reference(*args)
+            eval_geo_opt.write_dft_reference(*args)
     (out_path,) = (tmp_path / "wbm").iterdir()
     assert out_path.name.endswith(
         f"-dft-geo-opt-symprec=1e-2-moyo={MOYO_VERSION}.csv.gz"
@@ -242,27 +240,27 @@ def test_main_checks_dft_reference_against_moyopy(
     moyo_version: str,
     write_reference: bool,
     error: str,
-    analyze_geo_opt: ModuleType,
+    eval_geo_opt: ModuleType,
 ) -> None:
     """main() checks the symprec has a DFT reference matching moyopy before WBM load."""
     raw_args = ["--models", "alignn", "--symprec", symprec]
     raw_args += ["--write-dft-reference"] * write_reference
     with (
         patch.object(
-            analyze_geo_opt.importlib.metadata, "version", return_value=moyo_version
+            eval_geo_opt.importlib.metadata, "version", return_value=moyo_version
         ),
         patch.object(
-            analyze_geo_opt.DataFiles,
+            eval_geo_opt.DataFiles,
             "path",
             new_callable=PropertyMock,
             side_effect=RuntimeError("WBM load reached"),
         ),
         patch.object(
-            analyze_geo_opt.DataFiles,
+            eval_geo_opt.DataFiles,
             "rel_path",
             new_callable=PropertyMock,
             return_value="wbm/dft-geo-opt-symprec=1e-2-moyo=0.21.0.csv.gz",
         ),
         pytest.raises((ValueError, RuntimeError), match=error),
     ):
-        analyze_geo_opt.main(raw_args)
+        eval_geo_opt.main(raw_args)

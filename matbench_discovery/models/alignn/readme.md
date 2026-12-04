@@ -30,5 +30,5 @@ predictions:
 The legacy one-off discovery executable that generated
 `2023-06-03-mp-e-form-alignn-wbm-IS2RE.csv.gz` was retired when
 [PR #375](https://github.com/janosh/matbench-discovery/pull/375) centralized
-discovery execution in `models/run_discovery.py`. ALIGNN is an archived
+discovery execution in `scripts/run_discovery.py`. ALIGNN is an archived
 direct-prediction submission and does not expose an ASE calculator for that runner.

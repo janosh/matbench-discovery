@@ -1,11 +1,12 @@
-"""Unified dependency-isolated PhononDB kappa runner for registered MLIPs.
+"""Unified dependency-isolated PhononDB phonons runner (harmonic phonons and
+thermal conductivity) for registered MLIPs.
 
 Examples:
-    uv run scripts/run_kappa.py --list-models
-    uv run scripts/run_kappa.py --model mace_mp_0 --dry-run
-    uv run scripts/run_kappa.py --model mace_mp_0 --n-shards 8 --shard-index 0
-    uv run scripts/run_kappa.py --model mace_mp_0 --merge-shards --write-yaml
-    uv run scripts/run_kappa.py --model mace_mp_0 --print-cmd  # for job scripts
+    uv run scripts/run_phonons.py --list-models
+    uv run scripts/run_phonons.py --model mace_mp_0 --dry-run
+    uv run scripts/run_phonons.py --model mace_mp_0 --n-shards 8 --shard-index 0
+    uv run scripts/run_phonons.py --model mace_mp_0 --merge-shards --write-yaml
+    uv run scripts/run_phonons.py --model mace_mp_0 --print-cmd  # for job scripts
 """
 
 # /// script
@@ -59,7 +60,7 @@ if TYPE_CHECKING:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the unified kappa command-line parser."""
+    """Build the unified phonons command-line parser."""
     parser = add_common_runner_args(
         argparse.ArgumentParser(description=__doc__),
         dry_run_help="Run a bounded one-structure end-to-end smoke test",
@@ -118,7 +119,7 @@ def resolve_output_paths(
     selected_shard_dir, artifact_stem = resolve_sharded_prefix(
         default_prefix=default_stem,
         prior_shard_pattern=f"{out_dir}/*-phonondb-kappa-103{dry_suffix}-shards",
-        task="kappa",
+        task="phonons",
         shard_dir=shard_dir,
     )
     artifact_date = artifact_date_from_prefix(artifact_stem, fallback=today)
@@ -219,7 +220,7 @@ def validate_cli_args(
 
 
 def main(raw_args: Sequence[str] | None = None) -> int:
-    """Run, resume, or merge the unified PhononDB kappa benchmark."""
+    """Run, resume, or merge the unified PhononDB phonons benchmark."""
     parser = build_parser()
     args = parser.parse_args(raw_args)
     if args.list_models:
@@ -255,7 +256,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         parser.error(f"{model_key} requires --checkpoint")
 
     command = CALCULATORS[model_key].uv_run_cmd(
-        "scripts/run_kappa.py", *print_cmd_args(args, model_key)
+        "scripts/run_phonons.py", *print_cmd_args(args, model_key)
     )
     if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
         return code
@@ -359,7 +360,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     )
     n_failures = sum(record.error is not None for record in records)
     print(
-        f"Completed kappa shard {shard_index + 1}/{n_shards} with "
+        f"Completed phonons shard {shard_index + 1}/{n_shards} with "
         f"{len(records):,} records ({n_failures:,} failures) in {shard_dir}"
     )
     return int(n_failures > 0)

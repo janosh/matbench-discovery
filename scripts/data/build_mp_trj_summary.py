@@ -1,4 +1,4 @@
-"""Build the MPtrj per-frame summary cache read by scripts/export_data_fig_payloads.py
+"""Build the MPtrj per-frame summary cache read by scripts/site_payloads/data_page.py
 and paper/scripts/eda_mp_trj.py.
 """
 

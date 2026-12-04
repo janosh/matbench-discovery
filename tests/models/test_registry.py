@@ -291,7 +291,7 @@ def test_model_key_schema_requires_canonical_keys(
     assert bool(re.search(pattern, model_key)) is is_valid
 
 
-@pytest.mark.parametrize("task", ["diatomics", "discovery", "kappa", "md"])
+@pytest.mark.parametrize("task", ["diatomics", "discovery", "md", "phonons"])
 def test_shared_runners_reject_write_yaml_dry_run(
     task: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -306,7 +306,7 @@ def test_shared_runners_reject_write_yaml_dry_run(
     assert not glob(f"{MODELS_DIR}/**/test_*_{task}.py", recursive=True)
     runner = import_repo_script(f"run_{task}", f"scripts/run_{task}.py")
     argv = ["--model", "emt", "--write-yaml", "--dry-run"]
-    if task in {"discovery", "kappa"}:
+    if task in {"discovery", "phonons"}:
         argv.append("--merge-shards")  # their YAML writes are merge-only
     monkeypatch.setattr(sys, "argv", [f"run_{task}", *argv])
     with pytest.raises(SystemExit, match="2"):
