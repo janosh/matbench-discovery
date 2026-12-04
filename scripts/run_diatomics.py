@@ -42,6 +42,7 @@ from ase.data import chemical_symbols
 from matbench_discovery import artifact_path, today
 from matbench_discovery.calculators import (
     CALCULATORS,
+    CalcModel,
     load_calculator,
     resolve_cli_calculator,
 )
@@ -98,7 +99,7 @@ def trim_curve_to_finite(formula: str, curve: CurveDict) -> CurveDict | None:
 
 def predict_curves(
     calculator: Calculator,
-    model_key: str,
+    model: CalcModel,
     z_values: Sequence[int],
     distances: np.ndarray,
 ) -> tuple[DiatomicResults, list[str]]:
@@ -111,7 +112,7 @@ def predict_curves(
     calc_diatomic_curves(
         pairs=[(z_value, z_value) for z_value in z_values],
         calculator=calculator,
-        model_name=model_key,
+        model_name=str(model),
         distances=distances,
         results=curves,
     )
@@ -181,10 +182,11 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    model_key = resolve_cli_calculator(parser, args.model, list_models=args.list_models)
-    if model_key is None:
+    calc_model = resolve_cli_calculator(
+        parser, args.model, list_models=args.list_models, task="diatomics"
+    )
+    if calc_model is None:
         return 0
-    args.model = model_key
     if args.min_dist <= 0 or args.max_dist <= 0 or args.max_dist <= args.min_dist:
         parser.error("--min-dist and --max-dist must be positive with max > min")
     if args.max_z < 1:
@@ -198,7 +200,7 @@ def main() -> int:
 
     run_args = isolated_run_args(
         args,
-        args.model,
+        calc_model,
         {
             "dtype": args.dtype,
             "device": args.device,
@@ -214,19 +216,14 @@ def main() -> int:
         },
         ("dry-run", "merge-shards", "write-yaml", "replace-author-reported"),
     )
-    command = CALCULATORS[args.model].uv_run_cmd("scripts/run_diatomics.py", *run_args)
+    command = CALCULATORS[calc_model].uv_run_cmd("scripts/run_diatomics.py", *run_args)
     if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
         return code
 
-    from matbench_discovery.enums import Model
-
-    # resolve the submission Model once (None for debug models like emt without an enum
-    # entry); its per-model artifact dir is e.g. mace_mpa_0 -> models/mace/mace-mpa-0
-    try:
-        model = Model.from_ref(args.model)
-    except ValueError:
-        model = None
-    model_dir = model.artifact_dir if model else f"models/{args.model}"
+    # the submission Model (None for the emt debug calculator, which has no YAML); its
+    # per-model artifact dir is e.g. mace_mpa_0 -> models/mace/mace-mpa-0
+    model = None if calc_model == "emt" else calc_model
+    model_dir = model.artifact_dir if model else f"models/{calc_model}"
     out_dir = args.out_dir or artifact_path(model_dir)
 
     max_z = 3 if args.dry_run else args.max_z
@@ -301,11 +298,11 @@ def main() -> int:
         # deliberately no run-discovered invalid_formulas here (unlike the single-run
         # branch below): a shard's self-reported exclusions must not leak into the
         # merged output, so missing curves are only accepted once curated in the YAML
-        exclusion_reasons = get_excluded_formula_reasons(args.model)
+        exclusion_reasons = get_excluded_formula_reasons(calc_model)
         if unexpected_missing := missing_formulas - set(exclusion_reasons):
             parser.error(f"Missing curves in shards: {sorted(unexpected_missing)}")
         if not curves:
-            parser.error(f"{args.model}: shards in {shard_dir} hold 0 diatomic curves")
+            parser.error(f"{calc_model}: shards in {shard_dir} hold 0 diatomic curves")
         # all-or-nothing cost provenance: mixed GPUs or any shard missing a field
         # drops it rather than reporting a partial sum or one shard's label
         run_metadata = merge_audit_metadata(shard_metadatas, strict=True)
@@ -315,11 +312,11 @@ def main() -> int:
     else:
         z_values = all_z_values[shard_index::n_shards]
         calculator, runtime = load_calculator(
-            args.model, device=args.device, dtype=args.dtype, checkpoint=args.checkpoint
+            calc_model, device=args.device, dtype=args.dtype, checkpoint=args.checkpoint
         )
         hardware = runtime["hardware"]
         print(
-            f"\nPredicting {len(z_values)} diatomic curves for {args.model} on "
+            f"\nPredicting {len(z_values)} diatomic curves for {calc_model} on "
             f"{hardware} (shard {shard_index + 1}/{n_shards})"
         )
         # sharded runs write one resumable file per element (what --merge-shards
@@ -329,7 +326,7 @@ def main() -> int:
         for z_group in z_groups:
             start_time = time.perf_counter()
             curves, invalid_formulas = predict_curves(
-                calculator, args.model, z_group, distances
+                calculator, calc_model, z_group, distances
             )
             if n_shards == 1 and not curves:  # never write an empty final artifact
                 break
@@ -344,7 +341,7 @@ def main() -> int:
                 **memory_peaks(runtime, succeeded=bool(curves)),
                 "completed_at": datetime.now(UTC).isoformat(),
                 "excluded_formula_reasons": get_excluded_formula_reasons(
-                    args.model, invalid_formulas
+                    calc_model, invalid_formulas
                 ),
             }
             runtime = {**runtime, **LOAD_ALREADY_CHARGED}
@@ -364,19 +361,19 @@ def main() -> int:
         # task without any curve (e.g. an env/package incompatibility) failed
         if n_curves_written == 0:
             raise RuntimeError(
-                f"{args.model} wrote 0 diatomic curves for Z={z_values} "
+                f"{calc_model} wrote 0 diatomic curves for Z={z_values} "
                 f"(shard {shard_index + 1}/{n_shards}): every pair failed"
             )
 
     if args.write_yaml:
         if model is None:  # debug models like emt have no YAML to write to
-            print(f"Skipping metrics.diatomics write: {args.model!r} is not a Model")
+            print(f"Skipping metrics.diatomics write: {calc_model!r} is not a Model")
             return 0
         from matbench_discovery.metrics import diatomics
 
         ref_curves = diatomics.load_dft_reference_curves("PBE")
         pred_curves = diatomics.DiatomicCurves.from_dict(results)
-        metrics = diatomics.score_diatomic_curves(args.model, ref_curves, pred_curves)
+        metrics = diatomics.score_diatomic_curves(calc_model, ref_curves, pred_curves)
         mean_metrics = diatomics.write_metrics_to_yaml(
             model,
             metrics,
@@ -387,7 +384,7 @@ def main() -> int:
                 ref_curves, pred_curves, metrics
             ),
         )
-        print(f"\n{args.model} mean diatomic metrics:")
+        print(f"\n{calc_model} mean diatomic metrics:")
         for key, val in mean_metrics.items():
             print(f"  {key}: {val}")
     return 0

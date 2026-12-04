@@ -25,9 +25,7 @@ def main() -> int:
             pred_data = json.load(file)
 
         pred_curves = DiatomicCurves.from_dict(pred_data)
-        metrics = diatomics.score_diatomic_curves(
-            model.name, pbe_ref_curves, pred_curves
-        )
+        metrics = diatomics.score_diatomic_curves(model, pbe_ref_curves, pred_curves)
         mean_metrics = diatomics.write_metrics_to_yaml(
             model,
             metrics,

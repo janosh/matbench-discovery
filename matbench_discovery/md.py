@@ -29,6 +29,7 @@ from ase.md.velocitydistribution import MaxwellBoltzmannDistribution
 from tqdm import tqdm
 
 from matbench_discovery import atomic_output_path, today
+from matbench_discovery.calculators import CalcModel
 from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
 from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.runs import (
@@ -611,7 +612,7 @@ def validate_pred_trajectory(
 def run_md_benchmark(
     *,
     calculator: Calculator,
-    model_key: str,
+    model: CalcModel,
     out_dir: str,
     ref_file: str | None = None,
     private_ref_file: str | None = None,
@@ -636,7 +637,8 @@ def run_md_benchmark(
 
     Args:
         calculator: ASE calculator for the model under test.
-        model_key: Model enum name/key, used in output filenames.
+        model: Calculator model. Output filenames hold its enum name (which
+            scripts/evals/md.py globs), so cached rollouts stay reusable.
         out_dir: Directory for rollout trajectories and the metrics CSV.
         ref_file: Reference HDF5 (one group per system, each carrying dt_fs and
             temperature_kelvin attrs). Defaults to the auto-downloaded DynaMat v1.0 set.
@@ -677,7 +679,7 @@ def run_md_benchmark(
             name
             for name in system_names
             if model_supports_elements(
-                model_key,
+                model,
                 read_reference_trajectory(ref_file, name, max_frames=1)[0]
                 .frame_as_atoms(0)
                 .get_chemical_symbols(),
@@ -685,7 +687,7 @@ def run_md_benchmark(
         )
         if (dry_run_name := next(supported_names, None)) is None:
             raise ValueError(
-                f"No system in {system_names} has elements {model_key} supports"
+                f"No system in {system_names} has elements {model} supports"
             )
         system_names = [dry_run_name]
         # enough recorded frames that time-matching keeps >=4 even for the coarsest
@@ -696,8 +698,8 @@ def run_md_benchmark(
 
     pred_time_step_fs = time_step_fs * record_interval
     rows: list[dict[str, float | int | str]] = []
-    for system_name in tqdm(system_names, desc=f"MD systems ({model_key})"):
-        progress_label = f"{model_key} {system_name}"
+    for system_name in tqdm(system_names, desc=f"MD systems ({model})"):
+        progress_label = f"{model} {system_name}"
         # dry run reads only the first 64 reference frames; the HDF5 reader only
         # decompresses the frames it returns
         ref_trajectory, ref_time_step_fs, temperature_kelvin = (
@@ -714,7 +716,7 @@ def run_md_benchmark(
         )
         initial_atoms = ref_trajectory.frame_as_atoms(0)
 
-        pred_traj_path = f"{out_dir}/{system_name}-nvt-{model_key}.extxyz"
+        pred_traj_path = f"{out_dir}/{system_name}-nvt-{model}.extxyz"
         target_frames = n_steps // record_interval + 1
         if dry_run:  # in-memory run, no checkpoint/output files
             pred_frames = run_nvt_md(
@@ -797,12 +799,12 @@ def run_md_benchmark(
 
     df_md = pd.DataFrame(rows).set_index("system")
     if dry_run:
-        print(f"Dry run OK for {model_key}: pipeline ran on {system_names}")
+        print(f"Dry run OK for {model}: pipeline ran on {system_names}")
         return df_md
 
     # suffix avoids collisions when parallel single-system jobs share out_dir
     suffix = f"-{'-'.join(system_names)}" if systems is not None else ""
-    csv_path = f"{out_dir}/{today}-{model_key}-md-metrics{suffix}.csv.gz"
+    csv_path = f"{out_dir}/{today}-{model}-md-metrics{suffix}.csv.gz"
     df_md.to_csv(csv_path)
-    print(f"Per-system MD metrics for {model_key} saved to {csv_path!r}")
+    print(f"Per-system MD metrics for {model} saved to {csv_path!r}")
     return df_md

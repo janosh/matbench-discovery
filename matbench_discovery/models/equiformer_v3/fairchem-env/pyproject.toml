@@ -1,6 +1,6 @@
 # EquiformerV3 ships its own fairchem-core v1 fork; the published metrics were measured
 # with this fork. Its torch~=2.x/numpy<2 pins have no cp314 wheels, so overrides lift
-# them onto the Python 3.14 runner stack (same pattern as models/equflash/kappa-env)
+# them onto the Python 3.14 runner stack (same pattern as models/equflash/equflash-env)
 [project]
 name = "matbench-discovery-equiformer-v3"
 version = "0"

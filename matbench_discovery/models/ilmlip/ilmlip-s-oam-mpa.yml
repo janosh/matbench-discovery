@@ -71,8 +71,8 @@ hyperparams:
       displacement_distance: 0.03
       temperatures: [300]
       ase_optimizer: FIRE
-      ase_filter: FrechetCellFilter
-      force_max: 0.0001
+      cell_filter: FrechetCellFilter
+      max_force: 0.0001
       max_steps: 300
       symprec: 1.0e-05
       conductivity_broken_symm: false

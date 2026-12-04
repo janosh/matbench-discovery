@@ -78,7 +78,7 @@ hyperparams:
       protocol: phonondb-v1
       displacement_distance: 0.03
       max_steps: 300
-      force_max: 0.0001
+      max_force: 0.0001
       relaxation_mode: two-stage
       is_plusminus: true
   architecture:

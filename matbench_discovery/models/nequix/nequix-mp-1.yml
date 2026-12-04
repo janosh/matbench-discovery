@@ -74,7 +74,7 @@ hyperparams:
       protocol: phonondb-v1
       displacement_distance: 0.03
       max_steps: 500
-      force_max: 0.02
+      max_force: 0.02
   architecture:
     graph_construction_radius: 6.0
   training:

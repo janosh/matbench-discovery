@@ -76,8 +76,8 @@ hyperparams:
       temperatures:
       - 300
       ase_optimizer: FIRE
-      ase_filter: FrechetCellFilter
-      force_max: 0.0001
+      cell_filter: FrechetCellFilter
+      max_force: 0.0001
       max_steps: 300
       enforce_relax_symm: true
       relax_symprec: 0.01

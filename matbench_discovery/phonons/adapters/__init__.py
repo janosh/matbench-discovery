@@ -2,22 +2,23 @@
 
 from __future__ import annotations
 
+from matbench_discovery.calculators import CalcModel
 from matbench_discovery.phonons.adapters.standard import (
     FairchemKappaAdapter,
     StandardKappaAdapter,
 )
 
 
-def get_kappa_adapter(model_key: str) -> StandardKappaAdapter:
+def get_kappa_adapter(model: CalcModel) -> StandardKappaAdapter:
     """Instantiate the custom adapter for a model or the standard ASE adapter."""
-    if model_key == "pet_oam_xl_1_0_0":
+    if model == "pet_oam_xl_1_0_0":
         from matbench_discovery.phonons.adapters.pet import PetKappaAdapter
 
         return PetKappaAdapter()
-    if model_key.startswith("equflash"):
+    if model.startswith("equflash"):
         from matbench_discovery.phonons.adapters.equflash import EquFlashKappaAdapter
 
         return EquFlashKappaAdapter()
-    if model_key.startswith(("eqv2_", "esen_", "equiformer_v3_")):
+    if model.startswith(("eqv2_", "esen_", "equiformer_v3_")):
         return FairchemKappaAdapter()
     return StandardKappaAdapter()

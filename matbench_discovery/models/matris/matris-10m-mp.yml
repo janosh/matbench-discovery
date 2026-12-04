@@ -77,7 +77,7 @@ hyperparams:
     kappa:
       protocol: phonondb-v1
       displacement_distance: 0.03
-      force_max: 0.00001
+      max_force: 0.00001
   architecture:
     n_layers: 10
     graph_construction_radius: 6.0

@@ -91,11 +91,11 @@ hyperparams:
     kappa:
       protocol: phonondb-v1
       displacement_distance: 0.03
-      force_max: 1.0e-4
+      max_force: 1.0e-4
       max_steps: 300
       symprec: 1.0e-5
       ase_optimizer: FIRE
-      ase_filter: FrechetCellFilter
+      cell_filter: FrechetCellFilter
   architecture:
     graph_construction_radius: 7.0
     max_neighbors:

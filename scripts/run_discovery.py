@@ -32,6 +32,8 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from matbench_discovery.calculators import CalcModel
+
 from matbench_discovery import artifact_name, artifact_path, today
 from matbench_discovery.calculators import (
     CALCULATORS,
@@ -121,11 +123,11 @@ def _resolve_output_paths(
     )
 
 
-def _print_cmd_args(args: argparse.Namespace, model_key: str) -> list[str]:
+def _print_cmd_args(args: argparse.Namespace, model: CalcModel) -> list[str]:
     """Forward meaningful CLI options into a dependency-isolated uv command."""
     return isolated_run_args(
         args,
-        model_key,
+        model,
         {
             "dtype": args.dtype,
             "device": args.device,
@@ -179,13 +181,13 @@ def _write_yaml_results(
     )
 
 
-def validate_yaml_write_settings(model_key: str, settings: RelaxationSettings) -> None:
+def validate_yaml_write_settings(model: Model, settings: RelaxationSettings) -> None:
     """Require official YAML metrics to come from the model's verified protocol."""
-    verified_settings = RelaxationSettings.from_model(model_key)
+    verified_settings = RelaxationSettings.from_model(model)
     if settings != verified_settings:
         raise ValueError(
             "Cannot write discovery YAML metrics from CLI-overridden relaxation "
-            f"settings: shards used {settings}, {model_key} YAML specifies "
+            f"settings: shards used {settings}, {model} YAML specifies "
             f"{verified_settings}"
         )
 
@@ -195,26 +197,26 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(raw_args)
 
-    model_key = resolve_cli_calculator(
+    calc_model = resolve_cli_calculator(
         parser,
         args.model,
         list_models=args.list_models,
         archived_reasons=ARCHIVED_DISCOVERY_MODELS,
         task="discovery",
     )
-    if model_key is None:
+    if calc_model is None:
         return 0
     validate_sharded_write_args(parser, args)
 
-    command = CALCULATORS[model_key].uv_run_cmd(
-        "scripts/run_discovery.py", *_print_cmd_args(args, model_key)
+    command = CALCULATORS[calc_model].uv_run_cmd(
+        "scripts/run_discovery.py", *_print_cmd_args(args, calc_model)
     )
     if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
         return code
 
     try:
         settings = RelaxationSettings.from_model(
-            model_key,
+            calc_model,
             max_force=args.max_force,
             max_steps=args.max_steps,
             ase_optimizer=args.ase_optimizer,
@@ -225,11 +227,9 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     except (TypeError, ValueError) as exc:
         parser.error(str(exc))
 
-    try:
-        model = Model.from_ref(model_key)
-    except ValueError:
-        model = None
-    model_dir = model.artifact_dir if model else f"models/{model_key}"
+    # the submission Model (None for the emt debug calculator, which has no YAML)
+    model = None if calc_model == "emt" else calc_model
+    model_dir = model.artifact_dir if model else f"models/{calc_model}"
     out_dir = args.out_dir or artifact_path(model_dir)
     try:
         shard_dir, pred_file_path, geo_opt_file_path = _resolve_output_paths(
@@ -245,13 +245,13 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         shard_suffix = f"{args.n_shards:03d}" if args.n_shards is not None else "*"
         shard_paths = sorted(glob.glob(f"{shard_dir}/shard-*-of-{shard_suffix}.jsonl"))
         if args.dry_run:
-            expected_material_ids = list(load_wbm_atoms(model_key, dry_run=True))
+            expected_material_ids = list(load_wbm_atoms(calc_model, dry_run=True))
         else:
             expected_material_ids = list(map(str, load_df_wbm().index))
         try:
             merged_run = merge_discovery_shards(
                 shard_paths,
-                model_key=model_key,
+                model=calc_model,
                 expected_material_ids=expected_material_ids,
             )
         except (OSError, TypeError, ValueError) as exc:
@@ -266,12 +266,12 @@ def main(raw_args: Sequence[str] | None = None) -> int:
             for record in merged_run.records
         ):
             parser.error(
-                f"{model_key}: merged shards hold 0 successful relaxations out of "
+                f"{calc_model}: merged shards hold 0 successful relaxations out of "
                 f"{len(merged_run.records):,} attempts"
             )
         if args.write_yaml and model is not None:
             try:
-                validate_yaml_write_settings(model_key, merged_run.settings)
+                validate_yaml_write_settings(model, merged_run.settings)
             except ValueError as exc:
                 parser.error(str(exc))
         artifacts = write_discovery_artifacts(
@@ -287,7 +287,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         print(f"Wrote run provenance to {artifacts.run_info_path}")
         if args.write_yaml:
             if model is None:
-                print(f"Skipping YAML write: {model_key!r} is not a Model")
+                print(f"Skipping YAML write: {calc_model!r} is not a Model")
             else:
                 _write_yaml_results(
                     model,
@@ -300,7 +300,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
 
     try:
         n_shards, shard_index = shard_selection(args.n_shards, args.shard_index)
-        atoms_by_id = load_wbm_atoms(model_key, dry_run=args.dry_run)
+        atoms_by_id = load_wbm_atoms(calc_model, dry_run=args.dry_run)
         shard_assignments = partition_material_ids(atoms_by_id, n_shards)
     except ValueError as exc:
         parser.error(str(exc))
@@ -311,12 +311,12 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     }
     shard_path = f"{shard_dir}/shard-{shard_index:03d}-of-{n_shards:03d}.jsonl"
     calculator, runtime = load_calculator(
-        model_key, device=args.device, dtype=args.dtype
+        calc_model, device=args.device, dtype=args.dtype
     )
     shard = run_discovery_shard(
         calculator=calculator,
         runtime=runtime,
-        model_key=model_key,
+        model=calc_model,
         atoms_by_id=atoms_by_id,
         assigned_material_ids=assigned_material_ids,
         shard_path=shard_path,

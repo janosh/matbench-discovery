@@ -51,7 +51,7 @@ def score_files(
         for path in paths:
             with gzip.open(path, mode="rb") as file:
                 pred = DiatomicCurves.from_dict(json.load(file))
-            metrics = diatomics.score_diatomic_curves(model.name, ref_curves, pred)
+            metrics = diatomics.score_diatomic_curves(model, ref_curves, pred)
             scores.append(diatomics.diatomic_metric_means(metrics))
         return scores
     frames = [

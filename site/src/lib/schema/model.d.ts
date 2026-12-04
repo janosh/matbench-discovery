@@ -397,7 +397,7 @@ export interface Person {
   corresponding?: boolean
 }
 /**
- * Isolated runner / provenance environment. Keyed by model_key (dashes and dots mapped to underscores) when loading CALCULATORS specs.
+ * Isolated runner / provenance environment. CALCULATORS registers its spec under the Model enum name (model_key with dashes and dots as underscores).
  *
  *
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -441,11 +441,9 @@ export interface Hyperparams {
      * Geometry-optimization force convergence threshold in eV/Å.
      */
     max_force?: number
-    force_max?: number
     max_steps?: number
     ase_optimizer?: string
-    ase_filter?: string | null
-    cell_filter?: string
+    cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
     kappa?: KappaSettings
     [k: string]: unknown
   }
@@ -487,16 +485,9 @@ export interface KappaSettings {
    */
   temperatures?: [300]
   ase_optimizer?: string
-  ase_filter?:
-    | 'FrechetCellFilter'
-    | 'ExpCellFilter'
-    | 'UnitCellFilter'
-    | 'frechet'
-    | 'exp'
-    | 'none'
-    | null
+  cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
   max_steps?: number
-  force_max?: number
+  max_force?: number
   symprec?: number
   relax_symprec?: number
   enforce_relax_symm?: boolean

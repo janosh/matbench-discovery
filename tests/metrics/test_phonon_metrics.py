@@ -119,11 +119,9 @@ def series_multi_temp() -> pd.Series:
         (np.asarray(None, dtype=float), np.nan, "failed scalar"),
     ],
 )
-def test_calculate_kappa_avg(
-    tensor: object, expected: object, description: str
-) -> None:
+def test_calc_kappa_avg(tensor: object, expected: object, description: str) -> None:
     """Test calculation of average thermal conductivity with various inputs."""
-    avg = phonon_metrics.calculate_kappa_avg(np.asarray(tensor))
+    avg = phonon_metrics.calc_kappa_avg(np.asarray(tensor))
     assert_allclose(avg, np.asarray(expected), rtol=1e-6, err_msg=description)
 
 

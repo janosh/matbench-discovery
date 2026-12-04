@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from ase.data import atomic_numbers, covalent_radii
 
+from matbench_discovery.calculators import CalcModel
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics.diatomics.exclusions import drop_metric_exclusions
 from tests.utils import import_repo_script, patch_model_metadata
@@ -23,13 +24,13 @@ DIST_ERROR = "--min-dist and --max-dist must be positive with max > min"
 
 
 @pytest.fixture
-def curated_model(monkeypatch: pytest.MonkeyPatch) -> str:
-    """Key of a model whose diatomics metrics carry only CURATED_REASONS."""
+def curated_model(monkeypatch: pytest.MonkeyPatch) -> Model:
+    """A model whose diatomics metrics carry only CURATED_REASONS."""
     diatomics_metrics = {"excluded_formula_reasons": CURATED_REASONS}
     # keep the real identity fields (model_key etc.) that Model.from_ref scans
     metadata = {**CURATED_MODEL.metadata, "metrics": {"diatomics": diatomics_metrics}}
     patch_model_metadata(monkeypatch, CURATED_MODEL, metadata)
-    return CURATED_MODEL.name
+    return CURATED_MODEL
 
 
 @pytest.fixture(scope="module", name="run_diatomics")
@@ -120,7 +121,7 @@ def test_trim_curve_to_finite(run_diatomics: ModuleType) -> None:
 
 
 def test_run_diatomics_exclusion_reasons(
-    run_diatomics: ModuleType, curated_model: str
+    run_diatomics: ModuleType, curated_model: Model
 ) -> None:
     """Curated + run-discovered exclusion reasons and their use in metric drops."""
     assert run_diatomics.get_excluded_formula_reasons(curated_model) == CURATED_REASONS
@@ -137,13 +138,10 @@ def test_run_diatomics_exclusion_reasons(
         "Cu": {"energy_jump": 2.0}
     }
 
-    # debug calculators without a Model entry have no curated exclusions, but a
-    # mistyped model key fails instead of silently skipping its curated reasons
+    # the emt debug calculator has no Model entry, hence no curated exclusions
     assert run_diatomics.get_excluded_formula_reasons("emt", ["X-X"]) == {
         "X-X": "invalid or unsupported curve"
     }
-    with pytest.raises(ValueError, match="not found in Model enum"):
-        run_diatomics.get_excluded_formula_reasons(f"{curated_model}m")
 
 
 def write_diatomics_shard(
@@ -167,7 +165,7 @@ def write_diatomics_shard(
 
 
 @pytest.mark.parametrize(
-    ("model_key", "second_shard_metadata", "should_raise", "shard_date", "dry_run"),
+    ("model_name", "second_shard_metadata", "should_raise", "shard_date", "dry_run"),
     [
         (CURATED_MODEL.name, LEAKED_REASONS, False, None, False),
         # shards written on an earlier date are picked up via resolve_sharded_prefix
@@ -188,7 +186,7 @@ def write_diatomics_shard(
 )
 @pytest.mark.usefixtures("curated_model")
 def test_run_diatomics_merge_shards_exclusion_gate(
-    model_key: str,
+    model_name: str,
     second_shard_metadata: dict[str, object],
     should_raise: bool,
     shard_date: str | None,
@@ -210,7 +208,7 @@ def test_run_diatomics_merge_shards_exclusion_gate(
     }
     write_diatomics_shard(shard_dir, 1, curves)
     write_diatomics_shard(shard_dir, 2, {}, run_metadata=second_shard_metadata)
-    cli = f"run_diatomics --model {model_key} --merge-shards --max-z 2"
+    cli = f"run_diatomics --model {model_name} --merge-shards --max-z 2"
     if dry_run:  # --dry-run forces max-z 3, so Li-Li must be present too
         write_diatomics_shard(shard_dir, 3, {"Li-Li": curves["H-H"]})
         # a real run's shards from the same day must be left alone
@@ -248,7 +246,7 @@ def test_run_diatomics_fails_without_curves(
     """All-failed runs exit non-zero naming the model and write no artifact."""
 
     def all_pairs_fail(
-        _calculator: object, _model_key: str, z_group: list[int], _distances: object
+        _calculator: object, _model: CalcModel, z_group: list[int], _distances: object
     ) -> tuple[dict[str, object], list[str]]:
         """Stand-in for predict_curves where every pair raised."""
         return {}, [f"Z{z_value}" for z_value in z_group]

@@ -180,7 +180,7 @@ def calc_kappa_metrics_per_material(
         - DFT_kappa_tot_avg: Reference DFT conductivity values
     """
     df_pred = df_pred.copy()
-    df_pred[Key.kappa_tot_avg] = df_pred[Key.kappa_tot_rta].map(calculate_kappa_avg)
+    df_pred[Key.kappa_tot_avg] = df_pred[Key.kappa_tot_rta].map(calc_kappa_avg)
 
     true_kappa = df_true.loc[df_pred.index, Key.kappa_tot_avg]
     df_pred[Key.srd] = list(
@@ -342,7 +342,7 @@ def phonon_spectrum_w1(prediction: pd.Series, reference: pd.Series) -> float | N
     )
 
 
-def calculate_kappa_avg(kappa: np.ndarray) -> np.ndarray | float:
+def calc_kappa_avg(kappa: np.ndarray) -> np.ndarray | float:
     """Directionally average thermal conductivity from WTE-RTA outputs.
 
     Returns the trace average for tensors, i.e. the mean of diagonal components across
@@ -385,7 +385,7 @@ def _mode_kappa_values(kappas: pd.Series) -> np.ndarray | None:
             continue
         mode_kappa = kappas[mode_key]
         if mode_key == Key.mode_kappa_tot_rta:
-            mode_kappa = calculate_kappa_avg(mode_kappa)
+            mode_kappa = calc_kappa_avg(mode_kappa)
         if (mode_values := _finite_array(mode_kappa)) is not None:
             return mode_values
     return None

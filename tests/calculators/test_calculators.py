@@ -6,6 +6,7 @@ import inspect
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import time
@@ -34,7 +35,7 @@ HOST = f"{sys.platform}-{platform.machine()}"
 
 
 def test_make_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """EMT loads with no deps, undeclared non-default dtype and unknown keys raise."""
+    """EMT loads with no deps, undeclared non-default dtype and unknown refs raise."""
     # emt has no model YAML: must stay an eager CalcSpec, not _runtime_calc_spec.
     assert isinstance(CALCULATORS._data["emt"], calculators.CalcSpec)  # noqa: SLF001
     assert isinstance(make_calculator("emt"), EMT)
@@ -60,15 +61,16 @@ def test_make_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     )
     checkpoint_path = str(tmp_path / "model.pt")
     Path(checkpoint_path).write_bytes(b"checkpoint")
+    mace_mp_0 = Model["mace_mp_0"]
     make_calculator(
-        "mace-mp-0", device="cpu", dtype="float32", checkpoint=checkpoint_path
+        mace_mp_0, device="cpu", dtype="float32", checkpoint=checkpoint_path
     )
     assert seen_dtype == "float32"
     assert seen_checkpoint == os.path.abspath(checkpoint_path)
 
-    def download_checkpoint_stub(model_key: str, ext: str | None = None) -> str:
+    def download_checkpoint_stub(model: Model, ext: str | None = None) -> str:
         """Return the local artifact used to test registry-managed downloads."""
-        assert model_key == "mace_mp_0"
+        assert model is mace_mp_0
         assert ext == ".pt"
         return checkpoint_path
 
@@ -80,7 +82,7 @@ def test_make_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
             configurable_calc, auto_checkpoint=True, checkpoint_ext=".pt"
         ),
     )
-    make_calculator("mace_mp_0", device="cpu")
+    make_calculator(mace_mp_0, device="cpu")
     assert seen_checkpoint == checkpoint_path
 
     monkeypatch.setitem(
@@ -89,10 +91,48 @@ def test_make_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         calculators.CalcSpec(configurable_calc, requires_checkpoint=True),
     )
     with pytest.raises(ValueError, match="requires an explicit checkpoint"):
-        make_calculator("equiformer_v3_mp", device="cpu")
+        make_calculator(Model["equiformer_v3_mp"], device="cpu")
 
-    with pytest.raises(ValueError, match="Unknown model"):
-        make_calculator("does-not-exist")
+
+@pytest.mark.parametrize(
+    ("model_ref", "expected", "model_key"),
+    [
+        ("emt", "emt", "emt"),
+        ("mace_mp_0", Model["mace_mp_0"], "mace-mp-0"),
+        ("mace-mp-0", Model["mace_mp_0"], "mace-mp-0"),
+        ("chgnet-0.3.0", Model["chgnet_0_3_0"], "chgnet-0.3.0"),
+    ],
+)
+def test_resolve_calculator(
+    model_ref: str, expected: calculators.CalcModel, model_key: str
+) -> None:
+    """CLI refs (enum name or model_key) resolve to the enum, keyed by model_key."""
+    model = calculators.resolve_calculator(model_ref, task="md")
+    assert model is expected or model == expected == "emt"
+    assert calculators.model_key_of(model) == model_key
+
+
+@pytest.mark.parametrize(
+    ("model_ref", "archived_reasons", "match"),
+    [
+        ("does-not-exist", None, "Unknown model 'does-not-exist'"),
+        # a Model without a registered calculator
+        ("matris-v050-mptrj", None, "Unknown model 'matris-v050-mptrj'"),
+        (
+            "mace-mp-0",
+            {"mace_mp_0": "retired"},
+            "mace_mp_0 is archived for md: retired",
+        ),
+    ],
+)
+def test_resolve_calculator_rejects(
+    model_ref: str, archived_reasons: dict[str, str] | None, match: str
+) -> None:
+    """Unknown, unregistered and archived model refs raise with a clear reason."""
+    with pytest.raises(ValueError, match=match):
+        calculators.resolve_calculator(
+            model_ref, archived_reasons=archived_reasons, task="md"
+        )
 
 
 def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -128,16 +168,17 @@ def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(
         calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(no_dtype_factory)
     )
-    _, runtime = calculators.load_calculator("mace_mp_0", device="cpu")
+    mace_mp_0 = Model["mace_mp_0"]
+    _, runtime = calculators.load_calculator(mace_mp_0, device="cpu")
     assert (runtime["backend"], runtime["dtype"]) == ("torch", "float32")
     assert runtime["acceleration"] == ["cuequivariance"]
     with pytest.raises(ValueError, match="factory ignores the device"):
-        calculators.load_calculator("mace_mp_0", device="cuda")
+        calculators.load_calculator(mace_mp_0, device="cuda")
     monkeypatch.setitem(
         calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(float64_factory)
     )
     with pytest.raises(ValueError, match="weights are float32 but dtype='float64'"):
-        calculators.load_calculator("mace_mp_0", device="cpu")
+        calculators.load_calculator(mace_mp_0, device="cpu")
 
 
 def test_equflash_uv_command_uses_isolated_override_project() -> None:
@@ -149,7 +190,7 @@ def test_equflash_uv_command_uses_isolated_override_project() -> None:
         "uv",
         "run",
         "--project",
-        "matbench_discovery/models/equflash/kappa-env",
+        "matbench_discovery/models/equflash/equflash-env",
         "--isolated",
         "python",
         "scripts/run_phonons.py",
@@ -168,7 +209,8 @@ def test_uv_command_layers_model_packages_on_runner_env(
         "extra_index_urls": ["https://example.org/simple"],
     }
     patch_model_metadata(monkeypatch, Model["mace_mp_0"], {"environment": environment})
-    calc_spec = calculators._runtime_calc_spec("mace_mp_0", EMT)()  # noqa: SLF001
+    model = Model["mace_mp_0"]
+    calc_spec = calculators._runtime_calc_spec(EMT)(model)  # noqa: SLF001
     assert calc_spec.deps == tuple(environment["dependencies"])
     assert calc_spec.uv_run_cmd("scripts/run_md.py", "--model", "mace_mp_0") == [
         *("uv", "run", "--no-project"),
@@ -353,11 +395,15 @@ def test_m3gnet_worker_spec_runs_yaml_env_outside_runner(
 
 def test_project_backed_yaml_deps_match_install_project() -> None:
     """Provenance pins must match the authoritative project (no silent drift)."""
-    for model_key, calc_spec in CALCULATORS.items():
+    for model_name, calc_spec in CALCULATORS.items():
         if not calc_spec.project:
             continue
+        # one naming scheme: <family>/<package stack>-env, e.g. deepmd/deepmd-env
+        assert re.fullmatch(
+            r"matbench_discovery/models/[a-z0-9_]+/[a-z0-9]+-env", calc_spec.project
+        ), model_name
         pyproject_path = f"{ROOT}/{calc_spec.project}/pyproject.toml"
-        assert os.path.isfile(pyproject_path), model_key
+        assert os.path.isfile(pyproject_path), model_name
         with open(pyproject_path, mode="rb") as file:
             pyproject = tomllib.load(file)
         project_deps = {
@@ -366,21 +412,21 @@ def test_project_backed_yaml_deps_match_install_project() -> None:
         }
         # ingest emulates linux/amd64 for every project env (scripts/ingest_model.py)
         x86_only = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
-        assert pyproject["tool"]["uv"]["environments"] == x86_only, model_key
+        assert pyproject["tool"]["uv"]["environments"] == x86_only, model_name
         missing = [dep for dep in calc_spec.deps if dep not in project_deps]
         assert not missing, (
-            f"{model_key}: YAML environment.dependencies {missing} are not in "
+            f"{model_name}: YAML environment.dependencies {missing} are not in "
             f"{calc_spec.project}; keep display pins identical to the install project"
         )
 
 
 def test_checkpoint_specs_accept_declared_overrides() -> None:
     """Managed/required checkpoints are a required factory arg (no inner download)."""
-    for model_key, calc_spec in CALCULATORS.items():
+    for model_name, calc_spec in CALCULATORS.items():
         if calc_spec.auto_checkpoint or calc_spec.requires_checkpoint:
             params = inspect.signature(calc_spec.make_calc).parameters
-            assert "checkpoint" in params, model_key
-            assert params["checkpoint"].default is inspect.Parameter.empty, model_key
+            assert "checkpoint" in params, model_name
+            assert params["checkpoint"].default is inspect.Parameter.empty, model_name
 
 
 def test_corrected_model_factory_contracts() -> None:
@@ -390,28 +436,28 @@ def test_corrected_model_factory_contracts() -> None:
         "sevennet_mf_ompa": ("modal", "mpa"),
         "alphanet_v1_mptrj": ("config_url", "/pretrained/MPtrj/mp.json"),
     }
-    for model_key, (field_name, expected) in expected_closure_values.items():
-        value = inspect.getclosurevars(CALCULATORS[model_key].make_calc).nonlocals[
+    for model_name, (field_name, expected) in expected_closure_values.items():
+        value = inspect.getclosurevars(CALCULATORS[model_name].make_calc).nonlocals[
             field_name
         ]
         assert value == expected or str(value).endswith(expected)
     assert "orb-v3-conservative-inf-mpa" in Model["orb_v3"].metadata["checkpoint_url"]
     # TACE's OEQ/AOTI export needs torch>=2.11, so TACE factories may only accelerate
     # when their YAML pins a new enough torch (older pins must stay eager)
-    tace_keys = [
+    tace_names = [
         key
         for key in CALCULATORS
         if getattr(CALCULATORS[key].make_calc, "__qualname__", "").startswith("_tace.")
     ]
-    assert len(tace_keys) >= 2, tace_keys
-    for model_key in tace_keys:
-        calc_spec = CALCULATORS[model_key]
+    assert len(tace_names) >= 2, tace_names
+    for model_name in tace_names:
+        calc_spec = CALCULATORS[model_name]
         accelerate = inspect.getclosurevars(calc_spec.make_calc).nonlocals["accelerate"]
         torch_pin = next(
             Requirement(dep) for dep in calc_spec.deps if dep.startswith("torch==")
         )
         torch_version = Version(next(iter(torch_pin.specifier)).version)
-        assert accelerate is (torch_version >= Version("2.11")), model_key
+        assert accelerate is (torch_version >= Version("2.11")), model_name
 
 
 def test_alphanet_factory_honors_requested_dtype(
@@ -433,8 +479,11 @@ def test_alphanet_factory_honors_requested_dtype(
     monkeypatch.setattr(calculators, "CHECKPOINT_DIR", str(tmp_path))
     config_url = "https://example.com/config.json"
     config_hash = hashlib.sha256(config_url.encode()).hexdigest()[:12]
-    (tmp_path / f"fake-config-{config_hash}.json").write_text("{}", encoding="utf-8")
-    factory = calculators._alphanet("fake", config_url)  # noqa: SLF001
+    config_path = tmp_path / f"alphanet_v1_oam-config-{config_hash}.json"
+    config_path.write_text("{}", encoding="utf-8")
+    factory = calculators._alphanet(  # noqa: SLF001
+        Model["alphanet_v1_oam"], config_url=config_url
+    )
     calculator = factory(
         "cpu", dtype="float64", checkpoint=str(tmp_path / "model.ckpt")
     )
@@ -539,7 +588,7 @@ def test_tace_factory_acceleration_paths(
     checkpoint = str(tmp_path / "model.pt")
     Path(checkpoint).write_bytes(b"checkpoint")
 
-    calc = calculators._tace("tace_oam_l")("cuda", checkpoint=checkpoint)  # noqa: SLF001
+    calc = calculators._tace(Model["tace_oam_l"])("cuda", checkpoint=checkpoint)  # noqa: SLF001
     # the enabled acceleration paths are recorded as cost labels
     assert getattr(calc, calculators.ACCELERATION_ATTR) == (
         "openequivariance",
@@ -559,11 +608,11 @@ def test_tace_factory_acceleration_paths(
     # a pre-compiled .pt2 and both eager paths (v1, CPU) skip the export
     packaged = str(tmp_path / "ready.pt2")
     Path(packaged).write_bytes(b"package")
-    calculators._tace("tace_oam_l")("cuda", checkpoint=packaged)  # noqa: SLF001
-    calculators._tace("tace_v1_oam_m", accelerate=False)(  # noqa: SLF001
+    calculators._tace(Model["tace_oam_l"])("cuda", checkpoint=packaged)  # noqa: SLF001
+    calculators._tace(Model["tace_v1_oam_m"], accelerate=False)(  # noqa: SLF001
         "cuda", checkpoint=checkpoint
     )
-    eager = calculators._tace("tace_oam_l")("cpu", checkpoint=checkpoint)  # noqa: SLF001
+    eager = calculators._tace(Model["tace_oam_l"])("cpu", checkpoint=checkpoint)  # noqa: SLF001
     assert not hasattr(eager, calculators.ACCELERATION_ATTR)
     assert len(export_calls) == 1
     assert calc_calls[1:] == [
@@ -634,10 +683,10 @@ def test_archive_extraction_replaces_invalid_cache(
 
 
 @pytest.mark.parametrize(
-    ("model_key", "eager"), [("nequip_oam_l_0_1", False), ("nequip_oam_xl_0_1", True)]
+    ("model_name", "eager"), [("nequip_oam_l_0_1", False), ("nequip_oam_xl_0_1", True)]
 )
 def test_nequip_factory_load_path(
-    model_key: str, eager: bool, monkeypatch: pytest.MonkeyPatch
+    model_name: str, eager: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """NequIP/Allegro load AOTI .nequip.pt2s, except eager NequIP-OAM-XL (SIGFPEs)."""
     compile_stub = Mock()
@@ -656,7 +705,7 @@ def test_nequip_factory_load_path(
     monkeypatch.setitem(sys.modules, "torch", torch)
     monkeypatch.setattr(calculators, "_run_to_atomic_output", compile_stub)
 
-    calc = CALCULATORS[model_key].make_calc("cuda")
+    calc = CALCULATORS[model_name].make_calc("cuda")
     if eager:
         compile_stub.assert_not_called()
         (registry,), kwargs = eager_loader.call_args
@@ -667,15 +716,15 @@ def test_nequip_factory_load_path(
     (command, output_path), compile_kwargs = compile_stub.call_args
     assert command[command.index("--mode") + 1] == "aotinductor"
     # AOTI kernels are arch- and torch-specific, so both key the cached package
-    assert output_path.endswith(f"{model_key}-{HOST}-cuda-sm90.nequip.pt2")
+    assert output_path.endswith(f"{model_name}-{HOST}-cuda-sm90.nequip.pt2")
     assert compile_kwargs["tool_packages"] == ("nequip", "torch")
     compiled_loader.assert_called_once_with(compile_path=output_path, device="cuda")
     assert getattr(calc, calculators.ACCELERATION_ATTR) == ("torch_aot_inductor",)
 
 
-@pytest.mark.parametrize("model_key", ["dpa_4_0_1_pro_mptrj", "dpa_4_0_pro_mptrj"])
+@pytest.mark.parametrize("model_name", ["dpa_4_0_1_pro_mptrj", "dpa_4_0_pro_mptrj"])
 def test_dpa_4_0_checkpoint_loading(
-    monkeypatch: pytest.MonkeyPatch, model_key: str
+    monkeypatch: pytest.MonkeyPatch, model_name: str
 ) -> None:
     """DPA-4.0.1 loads its .pt eagerly; DPA-4.0 freezes a .pt2 per OS, arch, device."""
     deepmd_calculator = ModuleType("deepmd.calculator")
@@ -685,9 +734,9 @@ def test_dpa_4_0_checkpoint_loading(
     freeze = Mock()
     monkeypatch.setattr(calculators, "_run_to_atomic_output", freeze)
 
-    spec = CALCULATORS[model_key]
+    spec = CALCULATORS[model_name]
     assert isinstance(spec.make_calc("cpu", checkpoint="/ckpt/dpa.pt"), EMT)
-    if model_key == "dpa_4_0_1_pro_mptrj":  # frozen .pt2 breaks on isolated dimers
+    if model_name == "dpa_4_0_1_pro_mptrj":  # frozen .pt2 breaks on isolated dimers
         freeze.assert_not_called()
         deepmd_calculator.DP.assert_called_once_with("/ckpt/dpa.pt")
         return
@@ -827,10 +876,8 @@ def test_download_checkpoint_replaces_zero_byte_cache(
 
     monkeypatch.setenv("HF_TOKEN", "hf_test")
     monkeypatch.setattr(calculators, "CHECKPOINT_DIR", f"{tmp_path}")
-    from_ref_mock = classmethod(
-        lambda _model_cls, _model_key: SimpleNamespace(metadata={"checkpoint_url": url})
-    )
-    monkeypatch.setattr(Model, "from_ref", from_ref_mock)
+    model = Model["mace_mp_0"]
+    patch_model_metadata(monkeypatch, model, {"checkpoint_url": url})
 
     def download_file_mock(destination_path: str, download_url: str) -> None:
         """Verify normalized URLs; the shared downloader owns authentication."""
@@ -839,10 +886,11 @@ def test_download_checkpoint_replaces_zero_byte_cache(
 
     monkeypatch.setattr(download, "download_file", download_file_mock)
     url_hash = hashlib.sha256(resolved_url.encode()).hexdigest()[:12]
-    dest = tmp_path / f"fake-{url_hash}.ckpt"
+    # cached under the enum name, which existing checkpoint caches use
+    dest = tmp_path / f"mace_mp_0-{url_hash}.ckpt"
     dest.write_bytes(b"")
 
-    actual_path = os.path.normpath(calculators.download_checkpoint("fake", ext=".ckpt"))
+    actual_path = os.path.normpath(calculators.download_checkpoint(model, ext=".ckpt"))
     assert actual_path == os.path.normpath(f"{dest}")
     assert dest.read_bytes() == b"checkpoint"
 
@@ -877,7 +925,7 @@ def test_stage_checkpoint_copies_atomically(
 
 
 @pytest.mark.parametrize(
-    ("model_key", "head", "checkpoint"),
+    ("model_name", "head", "checkpoint"),
     [
         ("mace_soyo_mptrj", "mptraj", "model.pth"),
         ("mace_soyo_oam", "salexmp", "model.pth"),
@@ -887,7 +935,7 @@ def test_stage_checkpoint_copies_atomically(
 def test_mace_soyo_exports_per_gpu_arch(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    model_key: str,
+    model_name: str,
     head: str,
     checkpoint: str,
 ) -> None:
@@ -906,7 +954,7 @@ def test_mace_soyo_exports_per_gpu_arch(
     path = f"{tmp_path}/{checkpoint}"
     with open(path, mode="wb") as file:
         file.write(b"weights")
-    make_calc = CALCULATORS[model_key].make_calc
+    make_calc = CALCULATORS[model_name].make_calc
 
     make_calc("cuda", path)
     kwargs = calc_cls.call_args.kwargs
@@ -1416,16 +1464,16 @@ def test_hyff_task_routing_and_budget_errors_propagate(
     ckpt = tmp_path / "weights.safetensors"
     ckpt.write_bytes(b"weights")
 
-    for model_key in ("hyff_mat_pro_v1_5", "hyff_mat_flash_v1_5"):
+    for model in (Model["hyff_mat_pro_v1_5"], Model["hyff_mat_flash_v1_5"]):
         # non-MD tasks and CPU MD stay eager and unlabeled
         for device, task in (("cuda", None), ("cuda", "phonons"), ("cpu", "md")):
             calc = calculators.make_calculator(
-                model_key, device=device, checkpoint=str(ckpt), task=task
+                model, device=device, checkpoint=str(ckpt), task=task
             )
             assert (calc.engine, calc.options) == ("eager", {})
             assert getattr(calc, calculators.ACCELERATION_ATTR, ()) == ()
         md_calc = calculators.make_calculator(
-            model_key, device="cuda", checkpoint=str(ckpt), task="md"
+            model, device="cuda", checkpoint=str(ckpt), task="md"
         )
         assert (md_calc.engine, md_calc.options) == ("fast", {"precision": "fp32"})
         assert md_calc.eager_loaded

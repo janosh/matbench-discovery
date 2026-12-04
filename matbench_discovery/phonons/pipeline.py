@@ -27,6 +27,7 @@ from matbench_discovery.ase_relax import (
     canonical_cell_filter_name,
     canonical_optimizer_name,
 )
+from matbench_discovery.calculators import CalcModel, model_key_of
 from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
 from matbench_discovery.enums import DataFiles, Key, Model
 from matbench_discovery.phonons import check_imaginary_freqs, force_sets
@@ -47,7 +48,9 @@ if TYPE_CHECKING:
     from ase.calculators.calculator import Calculator
 
 KAPPA_RECORD_SCHEMA_VERSION = 3
-KAPPA_MANIFEST_SCHEMA_VERSION = 5
+# v6: settings max_force/cell_filter (were force_max/ase_filter), model_key holds the
+# hyphenated YAML model_key (was the Model enum name)
+KAPPA_MANIFEST_SCHEMA_VERSION = 6
 PHONONDB_N_STRUCTURES = 103
 KAPPA_MANIFEST_FILE = "manifest.json"
 KAPPA_RECORD_DIR = "records"
@@ -73,9 +76,9 @@ class KappaSettings:
     displacement_distance: float = 0.03
     temperatures: tuple[float, ...] = (300.0,)
     ase_optimizer: str = "FIRE"
-    ase_filter: str | None = "FrechetCellFilter"
+    cell_filter: str | None = "FrechetCellFilter"
     max_steps: int = 300
-    force_max: float = 1e-4
+    max_force: float = 1e-4
     symprec: float = 1e-5
     relax_symprec: float = 0.01
     enforce_relax_symm: bool = True
@@ -92,7 +95,7 @@ class KappaSettings:
         """Canonicalize names and reject physically or structurally invalid values."""
         for field_name in (
             "displacement_distance",
-            "force_max",
+            "max_force",
             "symprec",
             "relax_symprec",
         ):
@@ -124,8 +127,8 @@ class KappaSettings:
             )
         if not isinstance(self.ase_optimizer, str):
             raise TypeError("ase_optimizer must be a string")
-        if self.ase_filter is not None and not isinstance(self.ase_filter, str):
-            raise TypeError("ase_filter must be a string or null")
+        if self.cell_filter is not None and not isinstance(self.cell_filter, str):
+            raise TypeError("cell_filter must be a string or null")
         if any(isinstance(temperature, bool) for temperature in self.temperatures):
             raise TypeError("temperatures must contain numbers, not booleans")
         temperatures = tuple(float(temperature) for temperature in self.temperatures)
@@ -156,12 +159,12 @@ class KappaSettings:
         if not (isinstance(self.is_plusminus, bool) or self.is_plusminus == "auto"):
             raise TypeError("is_plusminus must be a boolean or 'auto'")
 
-        filter_name = canonical_cell_filter_name(self.ase_filter)
+        filter_name = canonical_cell_filter_name(self.cell_filter)
         object.__setattr__(self, "temperatures", temperatures)
         object.__setattr__(
             self, "ase_optimizer", canonical_optimizer_name(self.ase_optimizer)
         )
-        object.__setattr__(self, "ase_filter", filter_name)
+        object.__setattr__(self, "cell_filter", filter_name)
 
     def validate_for_adapter(self, adapter_name: str) -> None:
         """Reject execution options ignored by the selected adapter."""
@@ -189,9 +192,8 @@ class KappaSettings:
         return cls(**overrides)
 
     @classmethod
-    def from_model(cls, model_ref: str) -> KappaSettings:
+    def from_model(cls, model: Model) -> KappaSettings:
         """Load a model's versioned ``hyperparams.evaluation.kappa`` protocol."""
-        model = Model.from_ref(model_ref)
         hyperparams = model.metadata.get("hyperparams")
         if not isinstance(hyperparams, dict):
             raise TypeError(f"{model.name} hyperparams must be a mapping")
@@ -242,7 +244,14 @@ class KappaRunManifest:
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> KappaRunManifest:
         """Hydrate and validate a manifest from JSON data."""
+        # check the schema before KappaSettings(**settings) so older manifests (e.g. v5
+        # force_max/ase_filter settings) fail on their version, not a field TypeError
         schema_version = int(data.get("schema_version", -1))
+        if schema_version != KAPPA_MANIFEST_SCHEMA_VERSION:
+            raise ValueError(
+                f"Unsupported kappa manifest schema {schema_version}, "
+                f"expected {KAPPA_MANIFEST_SCHEMA_VERSION}"
+            )
         settings_data = data.get("settings")
         if not isinstance(settings_data, dict):
             raise TypeError("Kappa manifest settings must be a mapping")
@@ -264,18 +273,12 @@ class KappaRunManifest:
             dtype=_optional_str(data.get("dtype")),
             device=str(data["device"]),
             dry_run=bool(data.get("dry_run", False)),
-            schema_version=schema_version,
         )
         manifest.validate()
         return manifest
 
     def validate(self) -> None:
-        """Reject malformed assignments, hashes, and unsupported schema versions."""
-        if self.schema_version != KAPPA_MANIFEST_SCHEMA_VERSION:
-            raise ValueError(
-                f"Unsupported kappa manifest schema {self.schema_version}, "
-                f"expected {KAPPA_MANIFEST_SCHEMA_VERSION}"
-            )
+        """Reject malformed assignments and hashes."""
         if self.n_shards < 1 or len(self.assignments) != self.n_shards:
             raise ValueError(
                 f"Manifest has {len(self.assignments)} assignments for "
@@ -407,7 +410,7 @@ def checkpoint_digest(checkpoint: str | None) -> str | None:
     return digest
 
 
-def kappa_source_paths(adapter: StandardKappaAdapter, model_key: str) -> set[str]:
+def kappa_source_paths(adapter: StandardKappaAdapter, model: CalcModel) -> set[str]:
     """Resolve every source file whose bytes define a kappa run's outputs.
 
     Any module that shapes predictions or sidecars belongs here: one that is missing
@@ -430,7 +433,7 @@ def kappa_source_paths(adapter: StandardKappaAdapter, model_key: str) -> set[str
         os.path.realpath(thermal_conductivity.__file__),
         os.path.realpath(f"{ROOT}/scripts/run_phonons.py"),
     }
-    if (calc_spec := calculators.CALCULATORS.get(model_key)) and calc_spec.project:
+    if (calc_spec := calculators.CALCULATORS.get(model)) and calc_spec.project:
         source_paths.add(os.path.realpath(f"{ROOT}/{calc_spec.project}/pyproject.toml"))
     for adapter_class in type(adapter).mro():
         if (module := sys.modules.get(adapter_class.__module__)) and (
@@ -440,10 +443,10 @@ def kappa_source_paths(adapter: StandardKappaAdapter, model_key: str) -> set[str
     return source_paths
 
 
-def kappa_source_digest(adapter: StandardKappaAdapter, model_key: str) -> str:
+def kappa_source_digest(adapter: StandardKappaAdapter, model: CalcModel) -> str:
     """Hash shared runner, pipeline, calculator, schema, and adapter source files."""
     source_hasher = hashlib.sha256()
-    for source_path in sorted(kappa_source_paths(adapter, model_key)):
+    for source_path in sorted(kappa_source_paths(adapter, model)):
         if not os.path.isfile(source_path):
             raise FileNotFoundError(f"Kappa source file not found: {source_path}")
         source_hasher.update(os.path.basename(source_path).encode())
@@ -455,11 +458,11 @@ def kappa_source_digest(adapter: StandardKappaAdapter, model_key: str) -> str:
 def load_phonondb_atoms(
     dataset_path: str | None = None,
     *,
-    model_key: str,
+    model: CalcModel,
     dry_run: bool = False,
 ) -> dict[str, Atoms]:
     """Load the canonical 103 structures, or for a dry run only the smallest one whose
-    elements model_key supports.
+    elements model supports.
     """
     from ase.io import read
 
@@ -481,18 +484,16 @@ def load_phonondb_atoms(
     candidates = [
         (material_id, atoms)
         for material_id, atoms in atoms_by_id.items()
-        if model_supports_elements(model_key, atoms.get_chemical_symbols())
+        if model_supports_elements(model, atoms.get_chemical_symbols())
     ]
     if not candidates:
-        raise ValueError(
-            f"No PhononDB structure has only elements {model_key} supports"
-        )
+        raise ValueError(f"No PhononDB structure has only elements {model} supports")
     return dict([min(candidates, key=lambda item: (len(item[1]), item[0]))])
 
 
 def build_kappa_manifest(
     *,
-    model_key: str,
+    model: CalcModel,
     atoms_by_id: Mapping[str, Atoms],
     dataset_path: str,
     settings: KappaSettings,
@@ -508,7 +509,7 @@ def build_kappa_manifest(
     assignments = tuple(map(tuple, partition_material_ids(atoms_by_id, n_shards)))
     effective_settings = dry_run_settings(settings) if dry_run else settings
     manifest = KappaRunManifest(
-        model_key=model_key,
+        model_key=model_key_of(model),
         dataset_path=os.path.abspath(dataset_path),
         dataset_hash=file_digest(dataset_path),
         material_ids=material_ids,
@@ -518,7 +519,7 @@ def build_kappa_manifest(
         settings=effective_settings,
         settings_hash=effective_settings.digest,
         adapter_name=adapter.name,
-        source_hash=kappa_source_digest(adapter, model_key),
+        source_hash=kappa_source_digest(adapter, model),
         checkpoint_hash=checkpoint_digest(checkpoint),
         dtype=dtype,
         device=device,
@@ -578,7 +579,7 @@ def read_kappa_record(path: str) -> KappaRecord:
     return KappaRecord.from_dict(data)
 
 
-def should_calculate_conductivity(
+def should_calc_conductivity(
     *,
     has_imaginary_modes: bool,
     broken_symmetry: bool,
@@ -596,7 +597,7 @@ def should_calculate_conductivity(
     )
 
 
-def calculate_kappa_for_structure(
+def calc_kappa_for_structure(
     *,
     atoms: Atoms,
     calculator: Calculator,
@@ -633,7 +634,7 @@ def calculate_kappa_for_structure(
         }
         error_stage = "ForceConstant"
         phono3py = adapter.init_phono3py(atoms, settings)
-        phono3py, fc2_set, frequencies = adapter.calculate_fc2(
+        phono3py, fc2_set, frequencies = adapter.calc_fc2(
             phono3py, calculator, settings
         )
         has_imaginary_modes = check_imaginary_freqs(frequencies)
@@ -660,12 +661,12 @@ def calculate_kappa_for_structure(
                     "traceback": traceback.format_exc(),
                 }
             }
-        if should_calculate_conductivity(
+        if should_calc_conductivity(
             has_imaginary_modes=has_imaginary_modes,
             broken_symmetry=bool(result["broken_symmetry"]),
             settings=settings,
         ):
-            fc3_set = adapter.calculate_fc3(
+            fc3_set = adapter.calc_fc3(
                 phono3py, calculator, settings, max_evaluations=max_fc3_evaluations
             )
             if forces is not None:
@@ -674,7 +675,7 @@ def calculate_kappa_for_structure(
             error_stage = "Conductivity"
             from matbench_discovery.phonons import thermal_conductivity as ltc
 
-            _phono3py, kappa_data, _conductivity = ltc.calculate_conductivity(
+            _phono3py, kappa_data, _conductivity = ltc.calc_conductivity(
                 phono3py, temperatures=settings.temperatures
             )
             result.update(kappa_data)
@@ -711,7 +712,7 @@ def _write_sidecar(
 def run_kappa_shard(
     *,
     calculator: Calculator,
-    model_key: str,
+    model: CalcModel,
     atoms_by_id: Mapping[str, Atoms],
     dataset_path: str,
     shard_dir: str,
@@ -733,9 +734,9 @@ def run_kappa_shard(
     retries) and the process's model load if it is the process's first computed
     material (cost.LOAD_ALREADY_CHARGED).
     """
-    adapter = adapter or get_kappa_adapter(model_key)
+    adapter = adapter or get_kappa_adapter(model)
     manifest = build_kappa_manifest(
-        model_key=model_key,
+        model=model,
         atoms_by_id=atoms_by_id,
         dataset_path=dataset_path,
         settings=settings,
@@ -760,9 +761,7 @@ def run_kappa_shard(
     runtime = {**runtime, **_manifest_provenance(manifest)}
     labels_checked = False
 
-    for material_id in tqdm(
-        assigned_ids, desc=f"{model_key} kappa shard {shard_index}"
-    ):
+    for material_id in tqdm(assigned_ids, desc=f"{model} kappa shard {shard_index}"):
         output_path = record_path(shard_dir, material_id)
         with FileLock(f"{output_path}.lock"):
             existing_record = (
@@ -796,7 +795,7 @@ def run_kappa_shard(
 
             reset_gpu_peak_memory(runtime)
             start_time = time.perf_counter()
-            computation = calculate_kappa_for_structure(
+            computation = calc_kappa_for_structure(
                 atoms=atoms_by_id[material_id],
                 calculator=calculator,
                 settings=settings,
@@ -905,13 +904,13 @@ def _validate_sidecars(
 def merge_kappa_shards(
     shard_dir: str,
     *,
-    model_key: str,
+    model: CalcModel,
     expected_material_ids: Sequence[str] | None = None,
     require_103: bool = False,
 ) -> MergedKappaRun:
     """Strictly merge complete records, rejecting missing, extra, or mixed runs."""
     manifest = read_kappa_manifest(f"{shard_dir}/{KAPPA_MANIFEST_FILE}")
-    if manifest.model_key != model_key:
+    if manifest.model_key != (model_key := model_key_of(model)):
         raise ValueError(
             f"Manifest model {manifest.model_key!r} does not match {model_key!r}"
         )

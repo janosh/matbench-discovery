@@ -25,6 +25,7 @@ from matbench_discovery.ase_relax import (
     resolve_cell_filter,
     resolve_optimizer,
 )
+from matbench_discovery.calculators import CalcModel, model_key_of
 from matbench_discovery.cost import merge_audit_metadata
 from matbench_discovery.data import ase_atoms_from_zip, load_df_wbm
 from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
@@ -44,7 +45,8 @@ if TYPE_CHECKING:
     from ase.calculators.calculator import Calculator
 
 # schema 2: segment_start events (process runtime), records with run time + memory
-DISCOVERY_SHARD_SCHEMA_VERSION = 2
+# v3: header model_key holds the hyphenated YAML model_key, not the Model enum name
+DISCOVERY_SHARD_SCHEMA_VERSION = 3
 DISCOVERY_PRED_COL = "e_form_per_atom"
 DISCOVERY_STRUCT_COL = "structure"
 DISCOVERY_ID_COL = "material_id"
@@ -109,7 +111,7 @@ class RelaxationSettings:
     @classmethod
     def from_model(
         cls,
-        model_key: str,
+        model: CalcModel,
         *,
         max_force: float | None = None,
         max_steps: int | None = None,
@@ -119,19 +121,16 @@ class RelaxationSettings:
         """Load settings from a model YAML and apply explicit overrides.
 
         Raises:
-            ValueError: If model_key is neither a registered model nor the "emt"
-                debug calculator (which has no model YAML).
+            TypeError: If the model YAML's hyperparams or hyperparams.evaluation is not
+                a mapping. The "emt" debug calculator has no YAML, so it gets the field
+                defaults.
         """
-        hyperparams = (
-            {}
-            if model_key == "emt"
-            else Model.from_ref(model_key).metadata.get("hyperparams", {})
-        )
+        hyperparams = {} if model == "emt" else model.metadata.get("hyperparams", {})
         if not isinstance(hyperparams, dict):
-            raise TypeError(f"{model_key} hyperparams must be a mapping")
+            raise TypeError(f"{model} hyperparams must be a mapping")
         evaluation = hyperparams.get("evaluation", {})
         if not isinstance(evaluation, dict):
-            raise TypeError(f"{model_key} hyperparams.evaluation must be a mapping")
+            raise TypeError(f"{model} hyperparams.evaluation must be a mapping")
 
         overrides = {
             "max_force": max_force,
@@ -282,7 +281,7 @@ class DiscoveryArtifacts:
 
 
 def load_wbm_atoms(
-    model_key: str,
+    model: CalcModel,
     *,
     dry_run: bool = False,
 ) -> dict[str, Atoms]:
@@ -312,12 +311,12 @@ def load_wbm_atoms(
         for material_id in expected_ids
         if material_id in atoms_by_id
         and model_supports_elements(
-            model_key, atoms_by_id[material_id].get_chemical_symbols()
+            model, atoms_by_id[material_id].get_chemical_symbols()
         )
     ]
     selected_ids = candidate_ids[:DEFAULT_DRY_RUN_STRUCTURES]
     if not selected_ids:
-        raise ValueError(f"No dry-run-compatible WBM structures found for {model_key}")
+        raise ValueError(f"No dry-run-compatible WBM structures found for {model}")
     return {material_id: atoms_by_id[material_id] for material_id in selected_ids}
 
 
@@ -476,7 +475,7 @@ def _discard_interrupted_header(shard_path: str) -> None:
 def run_discovery_shard(
     *,
     calculator: Calculator,
-    model_key: str,
+    model: CalcModel,
     atoms_by_id: Mapping[str, Atoms],
     assigned_material_ids: Sequence[str],
     shard_path: str,
@@ -498,7 +497,7 @@ def run_discovery_shard(
     interleave duplicate records and poison the shard for every later read.
     """
     header = ShardHeader(
-        model_key=model_key,
+        model_key=model_key_of(model),
         shard_index=shard_index,
         n_shards=n_shards,
         assigned_material_ids=tuple(assigned_material_ids),
@@ -545,7 +544,7 @@ def run_discovery_shard(
         _append_shard_event(
             shard_path, {"type": "segment_start", "runtime": dict(runtime)}
         )
-        for material_id in tqdm(pending_ids, desc=f"{model_key} discovery shard"):
+        for material_id in tqdm(pending_ids, desc=f"{model} discovery shard"):
             start_time = time.perf_counter()
             try:
                 record = relax_atoms(atoms_by_id[material_id], calculator, settings)
@@ -578,10 +577,11 @@ def run_discovery_shard(
 def merge_discovery_shards(
     shard_paths: Sequence[str],
     *,
-    model_key: str,
+    model: CalcModel,
     expected_material_ids: Sequence[str],
 ) -> MergedDiscoveryRun:
     """Strictly merge shards, rejecting duplicate, missing, or foreign materials."""
+    model_key = model_key_of(model)
     if not shard_paths:
         raise ValueError("No discovery shard files supplied")
     shards = [read_discovery_shard(path) for path in sorted(shard_paths)]

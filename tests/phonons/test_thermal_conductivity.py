@@ -55,7 +55,7 @@ def emt_fc2(atoms: Atoms) -> tuple[Phono3py, np.ndarray]:
         fc3_supercell=np.eye(3),
         q_point_mesh=(2, 2, 2),
     )
-    ph3, _fc2_set, mesh_freqs = ltc.get_fc2_and_freqs(ph3, EMT())
+    ph3, _fc2_set, mesh_freqs = ltc.calc_fc2_and_freqs(ph3, EMT())
     return ph3, mesh_freqs
 
 
@@ -122,7 +122,7 @@ def test_init_phono3py_rejects_invalid_q_point_mesh(
         )
 
 
-def test_calculate_conductivity(cu_atoms: Atoms) -> None:
+def test_calc_conductivity(cu_atoms: Atoms) -> None:
     """FC2, FC3 (incl. capped) and RTA give a positive isotropic fcc Cu kappa."""
     # in <=2x2x2 FC3 cells +R and -R are one image, so inversion cancels FC3; a 2x2x2
     # q-mesh only samples Gamma, X, L where fcc group velocities vanish (kappa ~ 0)
@@ -133,7 +133,7 @@ def test_calculate_conductivity(cu_atoms: Atoms) -> None:
         q_point_mesh=(4, 4, 4),
     )
     emt_calc = EMT()
-    cu_ph3, fc2_set, freqs = ltc.get_fc2_and_freqs(cu_ph3, emt_calc)
+    cu_ph3, fc2_set, freqs = ltc.calc_fc2_and_freqs(cu_ph3, emt_calc)
     assert fc2_set.shape == (
         len(cu_ph3.phonon_supercells_with_displacements),
         len(cu_ph3.phonon_supercell),
@@ -143,17 +143,17 @@ def test_calculate_conductivity(cu_atoms: Atoms) -> None:
     assert freqs.shape == (n_bz_grid, n_bands)
 
     n_fc3_displacements = len(cu_ph3.supercells_with_displacements)
-    capped_forces = ltc.calculate_fc3_set(cu_ph3, emt_calc, max_evaluations=0)
+    capped_forces = ltc.calc_fc3_set(cu_ph3, emt_calc, max_evaluations=0)
     assert capped_forces.shape == (n_fc3_displacements, len(cu_ph3.supercell), 3)
     assert np.count_nonzero(capped_forces) == 0
-    fc3_set = ltc.calculate_fc3_set(cu_ph3, calculator=emt_calc)
+    fc3_set = ltc.calc_fc3_set(cu_ph3, calculator=emt_calc)
     assert fc3_set.shape == capped_forces.shape
     assert cu_ph3.forces is not None
     np.testing.assert_array_equal(cu_ph3.forces, fc3_set)  # assigned for produce_fc3
 
     cu_ph3.produce_fc3(symmetrize_fc3r=True)
 
-    _ph3, kappa_dict, kappa = ltc.calculate_conductivity(cu_ph3, [300])
+    _ph3, kappa_dict, kappa = ltc.calc_conductivity(cu_ph3, [300])
 
     required_keys = {
         Key.kappa_tot_rta,
@@ -183,7 +183,7 @@ def test_calculate_conductivity(cu_atoms: Atoms) -> None:
     np.testing.assert_allclose(kappa_voigt[3:], 0, rtol=0, atol=1e-10 * kappa_voigt[0])
 
 
-def test_calculate_mode_kappa_tot() -> None:
+def test_calc_mode_kappa_tot() -> None:
     """Coherence term reduces to a plain band sum for constant heat capacity."""
     rng = np.random.default_rng(seed=0)
     # array axes are T, q-points, bands, xyz (coherence has an extra bands axis)
@@ -219,7 +219,7 @@ class MockCalculator(Calculator):
         return self.forces
 
 
-def test_calculate_fc2_set_with_non_diagonal_supercell() -> None:
+def test_calc_fc2_set_with_non_diagonal_supercell() -> None:
     """FC2 keeps forces and displacement shape for a non-diagonal supercell."""
     atoms = PhonopyAtoms(  # minimal Si2 diamond-like cell
         symbols=["Si", "Si"],
@@ -237,7 +237,7 @@ def test_calculate_fc2_set_with_non_diagonal_supercell() -> None:
     expected_forces = np.tile(
         [[force_scale, 0, 0], [-force_scale, 0, 0]], (expected_det, 1)
     )
-    force_set = ltc.calculate_fc2_set(ph3, MockCalculator(expected_forces))
+    force_set = ltc.calc_fc2_set(ph3, MockCalculator(expected_forces))
     assert len(ph3.phonon_supercell) == len(atoms) * expected_det
     assert force_set.shape == (
         len(ph3.phonon_supercells_with_displacements),

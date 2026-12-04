@@ -50,7 +50,7 @@ environment:
   - torch==2.13.0+cu132
   - e3nn==0.6.0
   python_version: '3.14'
-  project: matbench_discovery/models/deepmd/dpa41-env
+  project: matbench_discovery/models/deepmd/deepmd-env
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
@@ -74,8 +74,8 @@ hyperparams:
       temperatures:
       - 300
       ase_optimizer: FIRE
-      ase_filter: FrechetCellFilter
-      force_max: 0.0001
+      cell_filter: FrechetCellFilter
+      max_force: 0.0001
       max_steps: 300
       symprec: 1.0e-05
       conductivity_broken_symm: false

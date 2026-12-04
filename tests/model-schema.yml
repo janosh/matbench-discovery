@@ -145,13 +145,14 @@ definitions:
           enum: [300]
       ase_optimizer:
         type: string
-      ase_filter:
+      cell_filter:
+        # ase_relax.CELL_FILTERS names, or none/null for a fixed cell
         type: [string, 'null']
-        enum: [FrechetCellFilter, ExpCellFilter, UnitCellFilter, frechet, exp, none, null]
+        enum: [FrechetCellFilter, ExpCellFilter, none, null]
       max_steps:
         type: integer
         minimum: 0
-      force_max:
+      max_force:
         type: number
         exclusiveMinimum: 0
       symprec:
@@ -602,8 +603,8 @@ definitions:
     additionalProperties: false
     required: [dependencies, python_version]
     description: >
-      Isolated runner / provenance environment. Keyed by model_key (dashes and
-      dots mapped to underscores) when loading CALCULATORS specs.
+      Isolated runner / provenance environment. CALCULATORS registers its spec
+      under the Model enum name (model_key with dashes and dots as underscores).
     properties:
       dependencies:
         type: array
@@ -690,18 +691,15 @@ definitions:
             type: number
             exclusiveMinimum: 0
             description: Geometry-optimization force convergence threshold in eV/Å.
-          force_max:
-            type: number
-            exclusiveMinimum: 0
           max_steps:
             type: integer
             minimum: 0
           ase_optimizer:
             type: string
-          ase_filter:
-            type: [string, 'null']
           cell_filter:
-            type: string
+            # ase_relax.CELL_FILTERS names, or none/null for a fixed cell
+            type: [string, 'null']
+            enum: [FrechetCellFilter, ExpCellFilter, none, null]
           kappa:
             $ref: '#/definitions/KappaSettings'
       architecture:

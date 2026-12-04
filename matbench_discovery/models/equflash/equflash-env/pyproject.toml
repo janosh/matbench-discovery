@@ -1,5 +1,5 @@
 [project]
-name = "matbench-discovery-equflash-kappa"
+name = "matbench-discovery-equflash"
 version = "0"
 requires-python = ">=3.14"
 dependencies = [

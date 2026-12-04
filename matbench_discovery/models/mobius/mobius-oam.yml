@@ -57,9 +57,9 @@ hyperparams:
       displacement_distance: 0.03
       temperatures: [300]
       ase_optimizer: FIRE
-      ase_filter: FrechetCellFilter
+      cell_filter: FrechetCellFilter
       max_steps: 300
-      force_max: 0.0001
+      max_force: 0.0001
       save_forces: true
   architecture:
     graph_construction_radius: 6.0
@@ -77,7 +77,7 @@ notes:
     commit 7a7a941, float32 inference, FIRE/FrechetCellFilter, max_force 0.02 eV/Å,
     and max_steps 500. The κ full run uses current main commit
     6d587c184cdb4a4865dc0b15b04a5e6d77ed464f, 0.03 Å displacement, 300 K,
-    force_max 1e-4, max_steps 300, save_forces=true, and the complete benchmark
+    max_force 1e-4, max_steps 300, save_forces=true, and the complete benchmark
     supercells and q meshes.
   reproducibility: |
     The public model.pt is state-identical to the historical epoch-0001

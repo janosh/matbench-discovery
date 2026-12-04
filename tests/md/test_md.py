@@ -91,7 +91,7 @@ def _run_tiny_benchmark(
     """Run the tiny EMT benchmark configuration shared by pipeline tests."""
     return run_md_benchmark(
         calculator=EMT(),
-        model_key="emt",
+        model="emt",
         out_dir=str(out_dir),
         ref_file=ref_file,
         private_ref_file=private_ref_file,

@@ -204,7 +204,7 @@ def test_standard_relax_with_emt(enforce_relax_symm: bool) -> None:
     if not enforce_relax_symm:
         atoms.rattle(stdev=0.01, seed=0)
     settings = KappaSettings(
-        enforce_relax_symm=enforce_relax_symm, force_max=1e-3, max_steps=300
+        enforce_relax_symm=enforce_relax_symm, max_force=1e-3, max_steps=300
     )
     result = StandardKappaAdapter().relax(atoms, EMT(), settings, log_file=None)
     if enforce_relax_symm:
@@ -300,7 +300,7 @@ def test_equflash_fc3_streams_graph_batches_and_preserves_null_entries(
             forces=None,
         ),
     )
-    force_set = EquFlashKappaAdapter().calculate_fc3(
+    force_set = EquFlashKappaAdapter().calc_fc3(
         phono3py, calculator, KappaSettings(batch_size=2), max_evaluations=2
     )
 

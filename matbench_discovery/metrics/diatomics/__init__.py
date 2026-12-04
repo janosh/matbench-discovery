@@ -17,6 +17,7 @@ from ase.data import atomic_numbers, covalent_radii, vdw_alvarez
 from numpy.typing import ArrayLike
 
 from matbench_discovery import artifact_name
+from matbench_discovery.calculators import CalcModel
 from matbench_discovery.cost import with_cost_block
 from matbench_discovery.data import (
     FileRef,
@@ -425,7 +426,7 @@ def calc_diatomic_metrics(
 
 
 def score_diatomic_curves(
-    model_key: str, ref_curves: DiatomicCurves, pred_curves: DiatomicCurves
+    model: CalcModel, ref_curves: DiatomicCurves, pred_curves: DiatomicCurves
 ) -> dict[str, dict[str, float]]:
     """Per-element diatomic metrics scored as published.
 
@@ -436,7 +437,7 @@ def score_diatomic_curves(
     from matbench_discovery.metrics.diatomics.exclusions import drop_metric_exclusions
 
     metrics = calc_diatomic_metrics(ref_curves, pred_curves, interpolate=200)
-    return drop_metric_exclusions(model_key, metrics)
+    return drop_metric_exclusions(model, metrics)
 
 
 def calc_vib_freq_coverage(

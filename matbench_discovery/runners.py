@@ -11,6 +11,8 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Mapping, Sequence
 
+    from matbench_discovery.calculators import CalcModel
+
 
 # set in the relaunched process so it runs instead of relaunching again
 ISOLATED_ENV_VAR = "MBD_ISOLATED_RUNNER"
@@ -36,7 +38,9 @@ def add_common_runner_args(
     list_models_help: str = "Print registered models and exit",
 ) -> argparse.ArgumentParser:
     """Add the model-selection and dependency-isolation flags every runner shares."""
-    parser.add_argument("--model", help="Calculator name or model key")
+    parser.add_argument(
+        "--model", help="Model enum name or model_key (or emt for the debug calculator)"
+    )
     parser.add_argument("--list-models", action="store_true", help=list_models_help)
     parser.add_argument(
         "--print-cmd",
@@ -110,12 +114,12 @@ def resolve_sharded_prefix(
 
 def isolated_run_args(
     args: argparse.Namespace,
-    model_key: str,
+    model: CalcModel,
     value_options: Mapping[str, object],
     flags: Sequence[str],
 ) -> list[str]:
     """Forward set values and enabled flags to a dependency-isolated command."""
-    run_args = ["--model", model_key]
+    run_args = ["--model", str(model)]
     for option, value in value_options.items():
         if value is not None:
             run_args.extend((f"--{option}", str(value)))

@@ -57,7 +57,7 @@ def run_optimizer(
     """Run the configured ASE optimizer on atoms (in the configured cell filter, tilts
     masked if no_tilt) and return its step count.
     """
-    filter_class = resolve_cell_filter(settings.ase_filter)
+    filter_class = resolve_cell_filter(settings.cell_filter)
     target: Atoms | Filter = (
         atoms
         if filter_class is None
@@ -67,7 +67,7 @@ def run_optimizer(
         os.makedirs(log_parent, exist_ok=True)
     # ASE annotates Optimizer(atoms: Atoms) although it accepts any Filter
     optimizer = resolve_optimizer(settings.ase_optimizer)(target, logfile=log_file)
-    optimizer.run(fmax=settings.force_max, steps=settings.max_steps)
+    optimizer.run(fmax=settings.max_force, steps=settings.max_steps)
     return int(optimizer.get_number_of_steps())
 
 
@@ -196,7 +196,7 @@ class StandardKappaAdapter:
             is_plusminus=settings.is_plusminus,
         )
 
-    def calculate_fc2(
+    def calc_fc2(
         self,
         phono3py: Phono3py,
         calculator: Calculator,
@@ -205,7 +205,7 @@ class StandardKappaAdapter:
         """Calculate FC2 and frequencies with serial ASE force calls."""
         from matbench_discovery.phonons import thermal_conductivity as ltc
 
-        return ltc.get_fc2_and_freqs(phono3py, calculator)
+        return ltc.calc_fc2_and_freqs(phono3py, calculator)
 
     def harmonic_phonons(
         self,
@@ -214,14 +214,14 @@ class StandardKappaAdapter:
     ) -> dict[str, Any]:
         """Derive band path, eigenvectors, DOS and thermal properties from FC2.
 
-        Runs after calculate_fc2 for every material, so it must not depend on FC3 or
+        Runs after calc_fc2 for every material, so it must not depend on FC3 or
         the conductivity solver.
         """
         from matbench_discovery.phonons.harmonic import harmonic_data_from_phono3py
 
         return harmonic_data_from_phono3py(phono3py)
 
-    def calculate_fc3(
+    def calc_fc3(
         self,
         phono3py: Phono3py,
         calculator: Calculator,
@@ -231,14 +231,12 @@ class StandardKappaAdapter:
     ) -> np.ndarray:
         """Calculate FC3 with serial ASE force calls.
 
-        Every adapter's calculate_fc3 must assign the returned force set to
+        Every adapter's calc_fc3 must assign the returned force set to
         ``phono3py.forces``: the pipeline calls ``produce_fc3`` right after.
         """
         from matbench_discovery.phonons import thermal_conductivity as ltc
 
-        return ltc.calculate_fc3_set(
-            phono3py, calculator, max_evaluations=max_evaluations
-        )
+        return ltc.calc_fc3_set(phono3py, calculator, max_evaluations=max_evaluations)
 
 
 class FairchemKappaAdapter(StandardKappaAdapter):

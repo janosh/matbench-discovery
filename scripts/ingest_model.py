@@ -316,7 +316,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
 
     clear_dry_run_outputs(artifact_path(model.artifact_dir))
 
-    calc_spec = CALCULATORS.get(model.name)
+    calc_spec = CALCULATORS.get(model)
     if calc_spec is not None and calc_spec.project is None and calc_spec.deps:
         # CPU hosts dry-run CPU builds, so also resolve the YAML's CUDA stack as-is
         command = [
@@ -375,9 +375,9 @@ def check_submission(model: Model, checks: Checklist) -> bool:
                 amd64 = calc_spec.project is not None
                 subprocess.run(on_linux(command, amd64=amd64), check=True, cwd=ROOT)
             if task == "discovery":
-                RelaxationSettings.from_model(model.name)
+                RelaxationSettings.from_model(model)
             elif task == "phonons":
-                KappaSettings.from_model(model.name)
+                KappaSettings.from_model(model)
         except (
             subprocess.CalledProcessError,
             OSError,

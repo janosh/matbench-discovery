@@ -21,7 +21,7 @@ class EquFlashKappaAdapter(StandardKappaAdapter):
 
     name = "equflash"
 
-    def calculate_fc3(
+    def calc_fc3(
         self,
         phono3py: Phono3py,
         calculator: Calculator,

@@ -29,7 +29,7 @@ from matbench_discovery import artifact_path, file_digest, today
 from matbench_discovery.calculators import (
     CALCULATORS,
     load_calculator,
-    resolve_calculator_key,
+    resolve_calculator,
     resolve_checkpoint,
     resolve_device,
 )
@@ -92,16 +92,18 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def kappa_model_keys() -> tuple[str, ...]:
+def kappa_models() -> tuple[Model, ...]:
     """Return registered calculators with versioned YAML-backed kappa settings."""
-    model_keys = []
-    for model_key in CALCULATORS:
+    models = []
+    for model in Model:
+        if model not in CALCULATORS:
+            continue
         try:
-            KappaSettings.from_model(model_key)
+            KappaSettings.from_model(model)
         except TypeError, ValueError:
             continue
-        model_keys.append(model_key)
-    return tuple(model_keys)
+        models.append(model)
+    return tuple(models)
 
 
 def resolve_output_paths(
@@ -130,17 +132,17 @@ def resolve_output_paths(
 
 def resolved_artifact_identifier(model: Model, checkpoint: str | None) -> str | None:
     """Return an actual checkpoint path when managed, else a stable model ID."""
-    checkpoint_path = resolve_checkpoint(model.name, checkpoint)
+    checkpoint_path = resolve_checkpoint(model, checkpoint)
     if checkpoint_path:
         return checkpoint_path
     return model.metadata["checkpoint_url"]
 
 
-def print_cmd_args(args: argparse.Namespace, model_key: str) -> list[str]:
+def print_cmd_args(args: argparse.Namespace, model: Model) -> list[str]:
     """Forward meaningful options into a dependency-isolated uv command."""
     return isolated_run_args(
         args,
-        model_key,
+        model,
         {
             "dtype": args.dtype,
             "device": args.device,
@@ -199,7 +201,7 @@ def validate_yaml_write_provenance(model: Model, merged_run: MergedKappaRun) -> 
     """
     if merged_run.run_metadata.get("n_failed") != 0:
         raise ValueError("Cannot write kappa YAML metrics from failed records")
-    verified_settings = KappaSettings.from_model(model.name)
+    verified_settings = KappaSettings.from_model(model)
     if merged_run.manifest.settings.harmonic_only:
         verified_settings = replace(
             verified_settings, harmonic_only=True, save_forces=True
@@ -224,8 +226,8 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(raw_args)
     if args.list_models:
-        for model_key in kappa_model_keys():
-            spec = CALCULATORS[model_key]
+        for model in kappa_models():
+            spec = CALCULATORS[model]
             checkpoint_note = (
                 " [requires --checkpoint]" if spec.requires_checkpoint else ""
             )
@@ -234,29 +236,29 @@ def main(raw_args: Sequence[str] | None = None) -> int:
                 if spec.project
                 else ", ".join(spec.runner_deps()) or "(core deps only)"
             )
-            print(f"{model_key}{checkpoint_note}: {dependency_description}")
+            print(f"{model}{checkpoint_note}: {dependency_description}")
         return 0
     if not args.model:
         parser.error("--model is required (or pass --list-models)")
     validate_cli_args(parser, args)
 
     try:
-        model_key = resolve_calculator_key(args.model)
-        model = Model.from_ref(model_key)
-        settings = KappaSettings.from_model(model_key)
+        # Model.from_ref rejects the emt debug calculator, which has no kappa YAML
+        model = Model.from_ref(resolve_calculator(args.model, task="phonons"))
+        settings = KappaSettings.from_model(model)
         if args.harmonic_only:
             settings = replace(settings, harmonic_only=True, save_forces=True)
     except (TypeError, ValueError) as exc:
         parser.error(f"{exc}, see --list-models")
     if (
-        CALCULATORS[model_key].requires_checkpoint
+        CALCULATORS[model].requires_checkpoint
         and not args.checkpoint
         and (not args.merge_shards or args.write_yaml)
     ):
-        parser.error(f"{model_key} requires --checkpoint")
+        parser.error(f"{model} requires --checkpoint")
 
-    command = CALCULATORS[model_key].uv_run_cmd(
-        "scripts/run_phonons.py", *print_cmd_args(args, model_key)
+    command = CALCULATORS[model].uv_run_cmd(
+        "scripts/run_phonons.py", *print_cmd_args(args, model)
     )
     if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
         return code
@@ -277,12 +279,12 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         try:
             atoms_by_id = load_phonondb_atoms(
                 dataset_path,
-                model_key=model_key,
+                model=model,
                 dry_run=args.dry_run,
             )
             merged_run = merge_kappa_shards(
                 shard_dir,
-                model_key=model_key,
+                model=model,
                 expected_material_ids=tuple(atoms_by_id),
                 require_103=not args.dry_run,
             )
@@ -330,20 +332,20 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         n_shards, shard_index = shard_selection(args.n_shards, args.shard_index)
         atoms_by_id = load_phonondb_atoms(
             dataset_path,
-            model_key=model_key,
+            model=model,
             dry_run=args.dry_run,
         )
     except ValueError as exc:
         parser.error(str(exc))
 
-    resolved_device = resolve_device(model_key, args.device)
+    resolved_device = resolve_device(model, args.device)
     calculator, runtime = load_calculator(
-        model_key, device=resolved_device, dtype=args.dtype, checkpoint=args.checkpoint
+        model, device=resolved_device, dtype=args.dtype, checkpoint=args.checkpoint
     )
     checkpoint = resolved_artifact_identifier(model, args.checkpoint)
     records = run_kappa_shard(
         calculator=calculator,
-        model_key=model_key,
+        model=model,
         atoms_by_id=atoms_by_id,
         dataset_path=dataset_path,
         shard_dir=shard_dir,

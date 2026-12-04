@@ -6,7 +6,6 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
-from types import ModuleType
 from unittest.mock import PropertyMock, patch
 
 import pandas as pd
@@ -14,7 +13,7 @@ import pytest
 from pymatgen.core import Lattice, Structure
 
 from matbench_discovery.enums import Key, Model
-from tests.utils import import_repo_script
+from scripts.evals import geo_opt as eval_geo_opt
 
 MOYO_VERSION = "0.4.2"
 SYMPREC = 1e-2
@@ -23,12 +22,6 @@ ANALYSIS_CSV = f"2026-07-01-geo-opt-symprec=1e-2-moyo={MOYO_VERSION}.csv.gz"
 STALE_CSV = "2026-07-01-geo-opt-symprec=1e-2-moyo=0.4.1.csv.gz"
 ARTIFACT_DIR = Model["alignn"].artifact_dir  # models/<family>/<key> in the cache dir
 STALE_REF = {"analysis_file": {"name": f"{ARTIFACT_DIR}/{STALE_CSV}"}}
-
-
-@pytest.fixture(scope="module", name="eval_geo_opt")
-def eval_geo_opt_fixture() -> ModuleType:
-    """scripts/evals/geo_opt.py imported once for all tests in this module."""
-    return import_repo_script("eval_geo_opt", "scripts/evals/geo_opt.py")
 
 
 def write_geo_opt_file(model_dir: Path, material_ids: list[str]) -> Path:
@@ -100,7 +93,6 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
     cached: bool,
     geo_opt_metrics: dict[str, object],
     geo_opt_rewritten: bool,
-    eval_geo_opt: ModuleType,
     artifact_cache: Path,
 ) -> None:
     """Cached CSVs skip geo-opt files unless changed since; debug spares real output."""
@@ -190,9 +182,7 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
         assert written_csv_path == os.path.normpath(full_csv_path)
 
 
-def test_write_dft_reference_never_overwrites(
-    eval_geo_opt: ModuleType, tmp_path: Path
-) -> None:
+def test_write_dft_reference_never_overwrites(tmp_path: Path) -> None:
     """--write-dft-reference writes a new dated file, never clobbering an old one."""
     df_sym = pd.DataFrame(
         {"spg_num": [225]}, index=pd.Index(["wbm-1-1"], name="material_id")
@@ -240,7 +230,6 @@ def test_main_checks_dft_reference_against_moyopy(
     moyo_version: str,
     write_reference: bool,
     error: str,
-    eval_geo_opt: ModuleType,
 ) -> None:
     """main() checks the symprec has a DFT reference matching moyopy before WBM load."""
     raw_args = ["--models", "alignn", "--symprec", symprec]

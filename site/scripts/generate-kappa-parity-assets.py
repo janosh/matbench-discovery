@@ -42,7 +42,7 @@ from pymatgen.core import Structure
 from matbench_discovery import ROOT
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.metrics.phonons import (
-    calculate_kappa_avg,
+    calc_kappa_avg,
     mode_weights_for_freqs,
     phonon_spectrum_data,
 )
@@ -101,11 +101,11 @@ def scalar_from_avg(value: npt.ArrayLike) -> float | None:
 def scalar_from_rta(value: npt.ArrayLike) -> float | None:
     """Directionally average an RTA conductivity at the first temperature.
 
-    calculate_kappa_avg handles Voigt 6-vectors, 3x3 tensors and 3-vectors, each
+    calc_kappa_avg handles Voigt 6-vectors, 3x3 tensors and 3-vectors, each
     optionally prefixed by a leading temperature axis (it warns and returns NaN, here
     mapped to None, for malformed input).
     """
-    kappa_avg = np.ravel(calculate_kappa_avg(np.asarray(value, dtype=float)))
+    kappa_avg = np.ravel(calc_kappa_avg(np.asarray(value, dtype=float)))
     return clean_float(kappa_avg[0], KAPPA_DECIMALS) if kappa_avg.size else None
 
 
