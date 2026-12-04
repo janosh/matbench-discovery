@@ -129,14 +129,25 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
         raise
 
 
-# (path, size, mtime_ns, md5) of files whose MD5 already verified in this process
-_verified_files: set[tuple[str, int, int, str]] = set()
+# (path, inode, size, mtime_ns, md5) of files whose MD5 already verified in this
+# process
+_verified_files: set[tuple[str, int, int, int, str]] = set()
+
+
+def _file_version(abs_path: str, md5: str) -> tuple[str, int, int, int, str]:
+    """Key a file version by inode, size and mtime. Replacing a file (download,
+    atomic write) gives a new inode; the one change this misses is a same-size
+    in-place rewrite within one mtime tick (coarse on Windows and older Linux).
+    """
+    file_stat = os.stat(abs_path)
+    return (abs_path, file_stat.st_ino, file_stat.st_size, file_stat.st_mtime_ns, md5)
 
 
 def _md5_matches(abs_path: str, md5: str) -> bool:
-    """Whether a file's MD5 matches, hashing it once per (path, size, mtime) version."""
-    file_stat = os.stat(abs_path)
-    version = (abs_path, file_stat.st_size, file_stat.st_mtime_ns, md5)
+    """Whether a file's MD5 matches, hashing each file version (see _file_version)
+    only once per process.
+    """
+    version = _file_version(abs_path, md5)
     if version in _verified_files:
         return True
     if file_digest(abs_path, "md5") != md5:
@@ -171,6 +182,5 @@ def resolve_verified_file(
     print(f"Downloading {label!r} from {url!r} to {abs_path!r}")
     download_file(abs_path, url, md5=md5)
     if md5 is not None:  # verified while streaming, so the next call needs no re-hash
-        file_stat = os.stat(abs_path)
-        _verified_files.add((abs_path, file_stat.st_size, file_stat.st_mtime_ns, md5))
+        _verified_files.add(_file_version(abs_path, md5))
     return abs_path

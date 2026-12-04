@@ -345,8 +345,11 @@ def test_resolve_verified_file_rechecks_stale_cache(
         with pytest.raises(ValueError, match=f"MD5 mismatch.*expected {expected_md5}"):
             resolve()
         assert Path(abs_path).read_bytes() == b"stale"
-    # without a URL, a stale file can't be repaired
-    Path(abs_path).write_bytes(b"stale")
+    # without a URL, a stale file can't be repaired. Replace the file like a real
+    # rewrite (new inode): a same-size in-place write within one mtime tick (coarse
+    # on Windows/older Linux) would still hit the verified-version cache
+    Path(f"{abs_path}.tmp").write_bytes(b"stale")
+    os.replace(f"{abs_path}.tmp", abs_path)
     with pytest.raises(
         ValueError, match=f"expected MD5 {expected_md5}, got {actual_md5}"
     ):
