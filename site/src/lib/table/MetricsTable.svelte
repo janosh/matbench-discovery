@@ -24,11 +24,16 @@
   import OrgLogos from '#lib/model/OrgLogos.svelte'
   import TableControls from '#lib/table/TableControls.svelte'
   import {
-    append_better_hint,
+    cost_annotation,
     format_metric,
+    metric_value,
     missing_metric_reason,
-    test_set_informed_note,
   } from '#lib/metrics.ts'
+  import {
+    append_better_hint,
+    assemble_row_data,
+    test_set_informed_note,
+  } from '#lib/table/rows.ts'
   import {
     comparison,
     mark_compared_rows,
@@ -65,8 +70,7 @@
     METADATA_COLS,
     REPRO_COLS,
     plain_label,
-  } from '../labels.ts'
-  import { assemble_row_data, cost_annotation, metric_value } from '../metrics.ts'
+  } from '#lib/labels.ts'
 
   type MetricsRow = ReturnType<typeof assemble_row_data>[number]
   type LinkData = MetricsRow[`Links`]

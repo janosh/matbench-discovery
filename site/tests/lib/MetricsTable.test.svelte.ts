@@ -7,7 +7,8 @@ import {
   HYPERPARAMS,
   MD_METRICS,
 } from '#lib/labels.ts'
-import { test_set_informed_note, training_set_link } from '#lib/metrics.ts'
+import { training_set_link } from '#lib/metrics.ts'
+import { test_set_informed_note } from '#lib/table/rows.ts'
 import { comparison } from '#lib/model-comparison.svelte.ts'
 import {
   ACTIVE_MODELS,
