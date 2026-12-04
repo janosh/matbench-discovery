@@ -177,8 +177,9 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
         mock_write.assert_called_once()
         assert mock_write.call_args.args[0] is Model["alignn"]
         assert mock_write.call_args.kwargs["regenerated"] is recomputed
+        assert mock_write.call_args.kwargs["symprec"] == SYMPREC
         # script joins with "/", so normalize before comparing (Windows uses "\")
-        written_csv_path = os.path.normpath(mock_write.call_args.args[3])
+        written_csv_path = os.path.normpath(mock_write.call_args.args[2])
         assert written_csv_path == os.path.normpath(full_csv_path)
 
 

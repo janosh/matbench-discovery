@@ -24,9 +24,15 @@ from scipy.constants import hbar
 from scipy.constants import k as k_boltzmann
 from scipy.stats import wasserstein_distance
 
+from matbench_discovery import artifact_name
 from matbench_discovery.cost import with_cost_block
 from matbench_discovery.enums import DataFiles, Key, Model
-from matbench_discovery.model_yaml import file_ref_name, make_file_ref, merge_file_ref
+from matbench_discovery.model_yaml import (
+    file_ref_name,
+    make_file_ref,
+    merge_file_ref,
+    update_yaml_file,
+)
 
 KAPPA_ERROR_MAX = 2.0
 SRME_CENSORED = "srme_censored"
@@ -538,10 +544,11 @@ def write_metrics_to_yaml(
     run_info_path: str | None = None,
     replace_pred_file: bool = False,
     replace_author_reported: bool = False,
-) -> None:
-    """Write kappa metrics to a model YAML file's phonons section. The conductivity
-    run's cost block (cost.with_cost_block on run_metadata) is left untouched by a
-    metric recompute without run_metadata.
+) -> dict[str, Any]:
+    """Write kappa metrics to a model YAML file's phonons section and return the
+    written metrics.phonons.kappa_103 section. The conductivity run's cost block
+    (cost.with_cost_block on run_metadata) is left untouched by a metric recompute
+    without run_metadata.
 
     Args:
         model: Model to write metrics for.
@@ -558,9 +565,6 @@ def write_metrics_to_yaml(
             retained. Default preserves existing metadata.
         replace_author_reported: Allow replacing an author_reported cost block.
     """
-    from matbench_discovery import artifact_name
-    from matbench_discovery.model_yaml import update_yaml_file
-
     pred_file_path = artifact_name(pred_file_path)
 
     def update_kappa_103(kappa_103: dict[str, Any]) -> dict[str, Any]:
@@ -614,7 +618,10 @@ def write_metrics_to_yaml(
             replace_author_reported=replace_author_reported,
         )
 
-    update_yaml_file(model.yaml_path, "metrics.phonons.kappa_103", update_kappa_103)
+    written = update_yaml_file(
+        model.yaml_path, "metrics.phonons.kappa_103", update_kappa_103
+    )
+    return dict(written["metrics"]["phonons"]["kappa_103"])
 
 
 def write_harmonic_to_yaml(
@@ -630,9 +637,6 @@ def write_harmonic_to_yaml(
     conductivity run is untouched except for its top-level phonon_file/force_file,
     which the schema forbids next to a harmonic subsection.
     """
-    from matbench_discovery import artifact_name
-    from matbench_discovery.model_yaml import update_yaml_file
-
     # every rerun is new content even at the same filenames: no old url/md5/cost
     harmonic = {
         key: make_file_ref(artifact_name(path))

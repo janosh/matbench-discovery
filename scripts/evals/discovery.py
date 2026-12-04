@@ -36,9 +36,8 @@ def main() -> int:
 
     def evaluate_one(model: Model) -> None:
         print(f"\nProcessing {model.label}...")
-        written = write_discovery_metrics(model, df_preds, df_preds[model.key])
-        for test_subset in written:
-            print(f"\tUpdated discovery metrics for {test_subset}")
+        write_discovery_metrics(model, df_preds, df_preds[model.key])
+        print(f"\tUpdated metrics.discovery in {model.yaml_path}")
 
     return evaluate_models("discovery", models, evaluate_one)
 

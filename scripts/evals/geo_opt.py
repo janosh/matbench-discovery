@@ -219,7 +219,11 @@ def analyze_model_symprec(
             )
         else:
             geo_opt.write_metrics_to_yaml(
-                model, df_metrics, symprec, geo_opt_csv_path, regenerated=not reuse_csv
+                model,
+                df_metrics,
+                geo_opt_csv_path,
+                symprec=symprec,
+                regenerated=not reuse_csv,
             )
         return df_metrics
 

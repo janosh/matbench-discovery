@@ -7,6 +7,7 @@ from typing import cast
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 from sklearn.metrics import (
     classification_report,
     mean_absolute_error,
@@ -326,10 +327,13 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
         encoding="utf-8",
     )
     mock_model = cast("Model", SimpleNamespace(yaml_path=str(test_yaml)))
-    written = write_metrics_to_yaml(mock_model, metrics_by_subset, df_test, model_preds)
+    written = write_metrics_to_yaml(
+        mock_model, metrics_by_subset, df_wbm=df_test, model_preds=model_preds
+    )
     assert written[TestSubset.full_test_set][str(Key.missing_preds)] == 2
     assert written[TestSubset.uniq_protos][str(Key.missing_preds)] == 1
     yaml_text = test_yaml.read_text(encoding="utf-8")
+    assert written == yaml.safe_load(yaml_text)["metrics"]["discovery"]
     assert "TPR:" not in yaml_text
     assert "Recall:" in yaml_text
     assert "full_test_set:" in yaml_text

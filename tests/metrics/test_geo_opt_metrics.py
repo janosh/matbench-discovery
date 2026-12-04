@@ -214,19 +214,24 @@ def test_write_geo_opt_metrics_to_yaml(
     prior_yaml = yaml_path.read_bytes()
     with pytest.raises(ValueError, match="must be inside"):
         geo_opt.write_metrics_to_yaml(
-            model, df_metrics, 1e-2, analysis_file_path, regenerated=regenerated
+            model,
+            df_metrics,
+            analysis_file_path,
+            symprec=1e-2,
+            regenerated=regenerated,
         )
     assert yaml_path.read_bytes() == prior_yaml
 
     # the local cache path is recorded as its models/... artifact name
-    geo_opt.write_metrics_to_yaml(
+    written = geo_opt.write_metrics_to_yaml(
         model,
         df_metrics,
-        1e-2,
         artifact_path(analysis_file_path),
+        symprec=1e-2,
         regenerated=regenerated,
     )
     geo_opt_block = round_trip_yaml.load(yaml_path.read_text())["metrics"]["geo_opt"]
+    assert written == geo_opt_block, "returns the written section"
     actual_block = geo_opt_block[symprec_key]
     # the cached model metadata is refreshed to the written file reference
     analysis_ref = model.metrics["geo_opt"][symprec_key]["analysis_file"]
@@ -253,6 +258,10 @@ def test_write_geo_opt_metrics_rejects_missing_values(
 
     with pytest.raises(ValueError, match=rf"\['{key}'\] are missing"):
         geo_opt.write_metrics_to_yaml(
-            Model["alignn"], df_metrics, 1e-2, artifact_path(_GEO), regenerated=True
+            Model["alignn"],
+            df_metrics,
+            artifact_path(_GEO),
+            symprec=1e-2,
+            regenerated=True,
         )
     assert yaml_path.read_text(encoding="utf-8") == "metrics: {}\n"

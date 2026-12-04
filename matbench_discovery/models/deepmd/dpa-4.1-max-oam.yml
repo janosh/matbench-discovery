@@ -151,7 +151,7 @@ metrics:
       url: https://figshare.com/files/71651356
     rmsd_auc: 0.8348 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 2.7805 # unitless
+      n_sym_ops_mae: 2.7805 # dimensionless
       symmetry_decrease: 0.3576 # fraction
       symmetry_match: 0.4281 # fraction
       symmetry_increase: 0.1614 # fraction
@@ -163,7 +163,7 @@ metrics:
         size: 6862473
         md5: e2d15cc7202cb58d1e8089b60a3cfa71
     symprec=1e-2:
-      n_sym_ops_mae: 1.9512 # unitless
+      n_sym_ops_mae: 1.9512 # dimensionless
       symmetry_decrease: 0.1247 # fraction
       symmetry_match: 0.7474 # fraction
       symmetry_increase: 0.1133 # fraction

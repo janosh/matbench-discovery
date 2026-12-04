@@ -713,8 +713,8 @@ def test_write_metrics_to_yaml(
     }
     metrics = kwargs.pop("metrics", KAPPA_METRICS)
     pred_path = artifact_path(KAPPA_PRED)
-    phonon_metrics.write_metrics_to_yaml(model, metrics, pred_path, **kwargs)
-    assert read_kappa_103(model) == expected
+    written = phonon_metrics.write_metrics_to_yaml(model, metrics, pred_path, **kwargs)
+    assert read_kappa_103(model) == expected == written
 
     # paths outside the cache's models/ dir never land in the YAML
     with pytest.raises(ValueError, match="must be inside"):

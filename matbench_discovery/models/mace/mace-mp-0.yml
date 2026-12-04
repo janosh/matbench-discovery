@@ -166,7 +166,7 @@ metrics:
       md5: f6c7587f51da193b073c8b033523a25d
     rmsd_auc: 0.6422 # fraction
     symprec=1e-5:
-      n_sym_ops_mae: 1.8427 # unitless
+      n_sym_ops_mae: 1.8427 # dimensionless
       symmetry_decrease: 0.034 # fraction
       symmetry_match: 0.7369 # fraction
       symmetry_increase: 0.2249 # fraction
@@ -178,7 +178,7 @@ metrics:
         size: 6707888
         md5: d06791018a1c9ae43ddd339e22b9f791
     symprec=1e-2:
-      n_sym_ops_mae: 1.8498 # unitless
+      n_sym_ops_mae: 1.8498 # dimensionless
       symmetry_decrease: 0.0608 # fraction
       symmetry_match: 0.811 # fraction
       symmetry_increase: 0.1211 # fraction

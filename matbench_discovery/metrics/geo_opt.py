@@ -59,11 +59,11 @@ def rmsd_auc(
 def write_metrics_to_yaml(
     model: Model,
     df_geo_opt: pd.DataFrame,
-    symprec: float,
     analysis_file_path: str,
     *,
+    symprec: float,
     regenerated: bool = False,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Write geometric optimization metrics to model's YAML file.
 
     A cached file retains its registered URL and checksum. A renamed or regenerated
@@ -72,19 +72,18 @@ def write_metrics_to_yaml(
     Args:
         model (Model): Model to write metrics for
         df_geo_opt (pd.DataFrame): Geometric optimization metrics
-        symprec (float): Symmetry precision used for analysis
         analysis_file_path (str): Path to analysis file
+        symprec (float): Symmetry precision used for analysis
         regenerated (bool): Whether this run wrote new analysis bytes.
 
     Returns:
-        dict[str, object]: Geometric optimization metrics for this model and
-            symmetry precision.
+        dict[str, Any]: The written metrics.geo_opt section.
     """
     analysis_file_path = artifact_name(analysis_file_path)
 
     row = df_geo_opt.iloc[0]
     metric_units: dict[str, str] = {
-        Key.n_sym_ops_mae: "unitless",
+        Key.n_sym_ops_mae: "dimensionless",
         Key.symmetry_decrease: "fraction",
         Key.symmetry_match: "fraction",
         Key.symmetry_increase: "fraction",
@@ -123,9 +122,9 @@ def write_metrics_to_yaml(
         return metrics_for_symprec
 
     yaml_key = f"metrics.geo_opt.{symprec_key(symprec)}"
-    update_yaml_file(model.yaml_path, yaml_key, merge_block)
+    written = update_yaml_file(model.yaml_path, yaml_key, merge_block)
     model.__dict__.pop("metadata", None)
-    return metrics_for_symprec
+    return dict(written["metrics"]["geo_opt"])
 
 
 def calc_geo_opt_metrics(

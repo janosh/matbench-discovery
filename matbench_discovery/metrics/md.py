@@ -799,7 +799,6 @@ def write_metrics_to_yaml(
     model: Model,
     metrics: Mapping[str, object],
     pred_file_path: str | None = None,
-    pred_file_url: str | None = None,
     *,
     replace_author_reported: bool = False,
 ) -> dict[str, Any]:
@@ -810,10 +809,8 @@ def write_metrics_to_yaml(
     cost.with_cost_block. ``pred_file_path=None`` recomputes the registered CSV
     (keeping its file ref), a path registers a new CSV. A legacy CSV cost without a
     cost_source that no YAML cost block tags is unattributable, so it is skipped
-    (with a message) rather than published or guessed.
+    (with a message) rather than published or guessed. Returns the written section.
     """
-    if pred_file_path is None and pred_file_url is not None:
-        raise ValueError("pred_file_url requires pred_file_path")
     artifact_cost = {key: val for key, val in metrics.items() if key in MD_COST_COLS}
     scores: dict[str, Any] = {}
     for key, value in metrics.items():
@@ -827,9 +824,7 @@ def write_metrics_to_yaml(
         """Keep the registered file ref on recompute, never stale metrics or costs."""
         block: dict[str, Any] = {}
         if pred_file_path is not None:
-            block["pred_file"] = make_file_ref(
-                artifact_name(pred_file_path), url=pred_file_url
-            )
+            block["pred_file"] = make_file_ref(artifact_name(pred_file_path))
         elif "pred_file" in existing:
             block["pred_file"] = existing["pred_file"]
         cost = artifact_cost
