@@ -417,7 +417,7 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
 )
 
 const scored_diatomic_range = `scored range from 0.9× covalent radius to min(3.1× Alvarez vdW radius, max sampled distance)`
-const scored_diatomic_wall_range = `repulsive-wall range from 0.8× covalent radius to min(3.1× Alvarez vdW radius, max sampled distance)`
+const pbe_diatomic_window = `the range from the first PBE point at most 5 eV above the energy at 6 Å to the largest separation both curves reach`
 
 export const DIATOMICS_METRICS = metric_group(
   { path: `metrics.diatomics`, better: `lower`, format: `.3~g` },
@@ -438,27 +438,27 @@ export const DIATOMICS_METRICS = metric_group(
     },
     pbe_wall_dist_mae: {
       label: `Δr<sub>wall</sub>`,
-      description: `Mean repulsive-wall distance error relative to PBE over the ${scored_diatomic_wall_range}, at 1, 5, 10, 20, 50 and 100 eV above the well minimum where reached by the reference; predictions that miss a supported threshold receive the full reference-radius error`,
+      description: `Mean error relative to PBE of the separation at which the repulsive wall, followed inwards from the well, first reaches 1, 5, 10, 20, 50 and 100 eV above it, where PBE reaches them. Predictions that never reach an energy, or first fall that far below the well, count as having their wall at zero separation`,
       unit: `Å`,
     },
     pbe_energy_mae: {
       label: `E<sub>MAE</sub>`,
-      description: `Mean absolute energy error relative to PBE over ${scored_diatomic_range}, after aligning curves at the largest shared separation`,
+      description: `Mean absolute energy error relative to PBE over ${pbe_diatomic_window}, after aligning curves at the largest shared separation`,
       unit: `eV`,
     },
     pbe_bond_length_error: {
       label: `Δr<sub>e</sub>`,
-      description: `Equilibrium bond-length error relative to PBE from a local quadratic fit near the minimum over ${scored_diatomic_range}`,
+      description: `Equilibrium bond-length error relative to PBE from a local quadratic fit near the minimum over ${pbe_diatomic_window}, for pairs PBE binds by at least 0.05 eV`,
       unit: `Å`,
     },
     pbe_well_depth_error: {
       label: `ΔD<sub>e</sub>`,
-      description: `Well-depth error relative to PBE over ${scored_diatomic_range}, D_e = E(r_max) - E_min`,
+      description: `Well-depth error relative to PBE over ${pbe_diatomic_window}, D_e = E(r_max) - E_min, for pairs PBE binds by at least 0.05 eV`,
       unit: `eV`,
     },
     pbe_force_mae: {
       label: `F<sub>MAE</sub>`,
-      description: `Mean absolute error of the along-bond force component relative to PBE over ${scored_diatomic_range}`,
+      description: `Mean absolute force error relative to PBE over ${pbe_diatomic_window}. Each atom contributes the error along the bond plus the absolute values of both predicted perpendicular components`,
       unit: `eV/Å`,
     },
     pbe_vib_freq_error: {
@@ -478,6 +478,11 @@ export const DIATOMICS_METRICS = metric_group(
     force_jump: {
       label: `F<sub>jump</sub>`,
       description: `Mean force jump at force-direction flip points over ${scored_diatomic_range}`,
+      unit: `eV/Å`,
+    },
+    force_energy_mismatch: {
+      label: `F≠−∇E`,
+      description: `How closely the force along the bond matches the negative slope of the model's energy curve. Median over elements. Near zero for conservative forces unless the energy jumps between samples. This diagnostic does not affect CDS`,
       unit: `eV/Å`,
     },
     diatomics_combined_score: {

@@ -301,6 +301,7 @@ export type DiatomicsMetrics = {
   force_flips?: number
   force_total_variation?: number
   force_jump?: number
+  force_energy_mismatch?: number
   reproducibility?: Reproducibility
 }
 /**

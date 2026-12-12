@@ -228,10 +228,10 @@ metrics:
       size: 503988
       md5: a9091d8913ef8de525bc5982980e9296
     cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 258.12, max_rss_gb: 3.192, max_gpu_mem_gb: 0.765}
-    pbe_wall_dist_mae: 0.5654
-    pbe_energy_mae: 8.552
-    pbe_bond_length_error: 0.3493
-    pbe_well_depth_error: 7.621
+    pbe_wall_dist_mae: 0.1925
+    pbe_energy_mae: 0.5245
+    pbe_bond_length_error: 0.257
+    pbe_well_depth_error: 0.5386
     pbe_vib_freq_error: 629.0
     tortuosity: 1.365
     energy_diff_flips: 3.356
@@ -239,7 +239,8 @@ metrics:
     force_flips: 3.598
     force_total_variation: 49280.0
     force_jump: 57630.0
-    pbe_force_mae: 146.7
+    force_energy_mismatch: 0.1216
+    pbe_force_mae: 0.7359
     pbe_vib_freq_coverage:
       n_valid: 78
       n_eligible: 81

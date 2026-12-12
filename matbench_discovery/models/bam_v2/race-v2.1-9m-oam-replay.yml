@@ -206,10 +206,10 @@ metrics:
       size: 265807
       md5: dc995868a4b6bcae2c8a869a9693c907
     cost: {source: author_reported, hardware: NVIDIA GH200 120GB, device: gpu, dtype: float64, acceleration: [tight_padding], n_shards: 1, n_processes: 1, run_time_sec: 57.48, load_time_sec: 30.46}
-    pbe_wall_dist_mae: 0.1422
-    pbe_energy_mae: 1.488
+    pbe_wall_dist_mae: 0.07471
+    pbe_energy_mae: 0.4035
     pbe_bond_length_error: 0.2222
-    pbe_well_depth_error: 0.5376
+    pbe_well_depth_error: 0.562
     pbe_vib_freq_error: 61.02
     tortuosity: 1.094
     energy_diff_flips: 2.195
@@ -217,7 +217,8 @@ metrics:
     force_flips: 2.322
     force_total_variation: 4913.0
     force_jump: 3250.0
-    pbe_force_mae: 30.62
+    force_energy_mismatch: 0.00746
+    pbe_force_mae: 0.6351
     pbe_vib_freq_coverage:
       n_valid: 79
       n_eligible: 81

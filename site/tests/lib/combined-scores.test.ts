@@ -232,10 +232,10 @@ describe(`calculate_cds`, () => {
       { ...baseline_cds_values, pbe_energy_mae: 0, pbe_force_mae: 0 },
       4 / 9,
     ],
-    // along-bond force MAE (eV/Å) half its baseline of 15: 4/9 * (5/9 + 4/9 * 1/2)
+    // force MAE (eV/Å) half its baseline of 2: 4/9 * (5/9 + 4/9 * 1/2)
     [
-      `force MAE at 7.5 eV/Å`,
-      { ...baseline_cds_values, pbe_energy_mae: 0, pbe_force_mae: 7.5 },
+      `force MAE at 1 eV/Å`,
+      { ...baseline_cds_values, pbe_energy_mae: 0, pbe_force_mae: 1 },
       28 / 81,
     ],
   ])(`default-weight score: %s = %f`, (_desc, values, expected) => {

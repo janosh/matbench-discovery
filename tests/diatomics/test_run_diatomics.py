@@ -108,9 +108,11 @@ def test_trim_curve_to_finite(run_diatomics: ModuleType) -> None:
         # Cu wall scoring starts at ~1.06 A; a NaN below that is unscored.
         ("Cu-Cu", 0, np.nan, distances[1:]),
         ("Cu-Cu", wall_idx, np.nan, None),
-        # 6 A is inside Cu's window but above H's ~3.7 A upper bound.
+        # the wall metric must not follow a curve past a failure
+        ("Cu-Cu", 3, np.nan, distances[4:]),
+        # PBE errors align curves at 6 A, also for H with its ~3.7 A general window
         ("Cu-Cu", -1, np.inf, None),
-        ("H-H", -1, np.nan, distances[:-1]),
+        ("H-H", -1, np.nan, None),
     ):
         energies = [1.0] * 30
         energies[bad_idx] = value
@@ -121,8 +123,9 @@ def test_trim_curve_to_finite(run_diatomics: ModuleType) -> None:
             assert trimmed is None, (formula, bad_idx)
         else:
             assert trimmed is not None, (formula, bad_idx)
-            assert len(trimmed["energies"]) == len(trimmed["distances"]) == 29
             assert trimmed["distances"] == expected_distances
+            assert len(trimmed["energies"]) == len(expected_distances)
+            assert len(trimmed["forces"]) == len(expected_distances)
 
     empty_curve = {"distances": [], "energies": [], "forces": []}
     assert run_diatomics.trim_curve_to_finite("Cu-Cu", empty_curve) is None

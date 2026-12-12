@@ -107,10 +107,10 @@ metrics:
       size: 263506
       md5: 9f9ffc68ca0071cb8b02ed3d54424308
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, acceleration: [torch_aot_inductor], n_shards: 1, n_processes: 1, run_time_sec: 55.15, load_time_sec: 37.04, max_rss_gb: 1.507, max_gpu_mem_gb: 0.066}
-    pbe_wall_dist_mae: 0.2108
-    pbe_energy_mae: 1.999
-    pbe_bond_length_error: 0.3674
-    pbe_well_depth_error: 1.118
+    pbe_wall_dist_mae: 0.1666
+    pbe_energy_mae: 0.8052
+    pbe_bond_length_error: 0.3593
+    pbe_well_depth_error: 0.8568
     pbe_vib_freq_error: 118.2
     tortuosity: 1.026
     energy_diff_flips: 1.828
@@ -118,7 +118,8 @@ metrics:
     force_flips: 1.839
     force_total_variation: 372.5
     force_jump: 2.188
-    pbe_force_mae: 9.471
+    force_energy_mismatch: 0.0002726
+    pbe_force_mae: 1.899
     pbe_vib_freq_coverage:
       n_valid: 80
       n_eligible: 81
@@ -126,8 +127,10 @@ metrics:
       - Ac
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
-      status: reproduced
+      checked: '2026-12-12'
+      status: drifted
+      cause: unknown
+      note: Only the median force-energy mismatch changed, from 0.0002726 to 0.0002747 eV/A. It does not enter CDS.
       tolerance: 0.001
       runs:
       - label: published run (2026-06-28, H200)
@@ -136,7 +139,8 @@ metrics:
           url: https://figshare.com/files/70349775
           size: 261091
           md5: 615f98991277055a2e55987200d13883
-      rel_changes: {}
+      rel_changes:
+        force_energy_mismatch: 0.0077
   discovery:
     pred_file:
       name: models/nequip/nequip-mp-l-0.1/2025-08-27-discovery.csv.gz

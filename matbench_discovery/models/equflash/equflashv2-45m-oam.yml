@@ -185,10 +185,10 @@ metrics:
       Pa-Pa: invalid or unsupported curve
       Th-Th: invalid or unsupported curve
       U-U: invalid or unsupported curve
-    pbe_wall_dist_mae: 0.1122
-    pbe_energy_mae: 1.33
-    pbe_bond_length_error: 0.2659
-    pbe_well_depth_error: 0.4431
+    pbe_wall_dist_mae: 0.1012
+    pbe_energy_mae: 0.6781
+    pbe_bond_length_error: 0.3242
+    pbe_well_depth_error: 0.4533
     pbe_vib_freq_error: 49.53
     tortuosity: 1.064
     energy_diff_flips: 1.578
@@ -196,7 +196,8 @@ metrics:
     force_flips: 1.566
     force_total_variation: 362.3
     force_jump: 44.91
-    pbe_force_mae: 5.399
+    force_energy_mismatch: 0.00467
+    pbe_force_mae: 1.964
     pbe_vib_freq_coverage:
       n_valid: 77
       n_eligible: 81
@@ -207,7 +208,7 @@ metrics:
       - Th
       - U
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -217,7 +218,8 @@ metrics:
           url: https://figshare.com/files/68484283
           size: 208546
           md5: 60688787a47db4438ac464a4bcc7a98c
-      rel_changes: {}
+      rel_changes:
+        force_energy_mismatch: 0.000214
   md:
     pred_file:
       name: models/equflash/equflashv2-45m-oam/2026-12-12-md-metrics.csv.gz

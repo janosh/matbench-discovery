@@ -6,6 +6,9 @@ from numpy.typing import ArrayLike
 from scipy.constants import angstrom, atomic_mass, centi, electron_volt, speed_of_light
 
 PBE_WALL_ENERGY_THRESHOLDS_EV: tuple[float, ...] = (1, 5, 10, 20, 50, 100)
+# PBE metrics other than the wall distance start at the first reference point at most
+# this far above the energy at the largest separation, leaving out the repulsive wall
+PBE_WINDOW_MAX_ENERGY_EV = 5.0
 
 
 def _validate_diatomic_curve(
@@ -123,22 +126,35 @@ def _quadratic_well_fit(seps: ArrayLike, energies: ArrayLike) -> tuple[float, fl
     return float(seps[min_idx]), float(curvature)
 
 
-def _repulsive_radius_at_threshold(
-    seps: ArrayLike, energies: ArrayLike, threshold_ev: float
-) -> float:
-    """Invert the repulsive branch to r at E_min + threshold_ev."""
-    seps, energies = _validate_diatomic_curve(seps, energies)
-    min_idx = int(np.argmin(energies))
-    if min_idx == 0:
-        return np.nan
+def _inner_wall(
+    seps: ArrayLike, energies: ArrayLike, r_start: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Find the well outside the repulsive wall, then walk inwards until the first
+    failed calculation. Return descending distances and energies relative to the well.
+    """
+    seps, energies = np.asarray(seps), np.asarray(energies)
+    order = np.argsort(seps)
+    seps, energies = seps[order], energies[order]
+    start_idx = int(np.searchsorted(seps, r_start, side="right")) - 1
+    if start_idx < 0:
+        raise ValueError(f"Curve does not reach {r_start=} Å")
+    well_idx = start_idx + int(np.argmin(energies[start_idx:]))
+    seps, energies = seps[well_idx::-1], energies[well_idx::-1] - energies[well_idx]
+    failed = np.flatnonzero(~np.isfinite(energies))
+    if failed.size:
+        return seps[: failed[0]], energies[: failed[0]]
+    return seps, energies
 
-    radii_inward = seps[min_idx::-1]
-    energy_above_min = energies[min_idx::-1] - energies[min_idx]
-    monotonic_energy = np.maximum.accumulate(energy_above_min)
-    unique_energy, unique_idx = np.unique(monotonic_energy, return_index=True)
-    if len(unique_energy) < 2 or threshold_ev > unique_energy[-1]:
+
+def _wall_radius(seps: np.ndarray, energies: np.ndarray, threshold_ev: float) -> float:
+    """Return the distance at which an inner wall first rises threshold_ev above the
+    well, or NaN if it never does or first falls that far below the well (a hole).
+    """
+    reached = np.flatnonzero(np.abs(energies) >= threshold_ev)
+    if reached.size == 0 or energies[reached[0]] < 0:
         return np.nan
-    return float(np.interp(threshold_ev, unique_energy, radii_inward[unique_idx]))
+    crossing = slice(reached[0] - 1, reached[0] + 1)
+    return float(np.interp(threshold_ev, energies[crossing], seps[crossing]))
 
 
 def calc_pbe_wall_dist_mae(
@@ -146,25 +162,28 @@ def calc_pbe_wall_dist_mae(
     energy_ref: ArrayLike,
     seps_pred: ArrayLike,
     energy_pred: ArrayLike,
+    r_start: float,
     *,
     thresholds_ev: tuple[float, ...] = PBE_WALL_ENERGY_THRESHOLDS_EV,
 ) -> float:
     """Mean wall-radius error from 1 to 100 eV above the well.
 
-    Thresholds beyond the reference wall are skipped. If the reference reaches a
-    threshold but the prediction does not within the scored range, the missing crossing
-    receives the full reference-radius error instead of being silently dropped.
+    Takes whole curves, starting at or below r_start, and follows each inwards from its
+    lowest point beyond r_start. Thresholds beyond the reference wall are skipped. If
+    the prediction has no wall at a threshold the reference reaches (too soft, a hole or
+    a failed calculation first), that counts as a wall at zero distance: the error is
+    the full reference radius.
     """
+    ref_wall = _inner_wall(seps_ref, energy_ref, r_start)
+    pred_wall = _inner_wall(seps_pred, energy_pred, r_start)
     errors = []
     for threshold_ev in thresholds_ev:
-        radius_ref = _repulsive_radius_at_threshold(seps_ref, energy_ref, threshold_ev)
-        if not np.isfinite(radius_ref):
+        radius_ref = _wall_radius(*ref_wall, threshold_ev)
+        if np.isnan(radius_ref):
             continue
-        radius_pred = _repulsive_radius_at_threshold(
-            seps_pred, energy_pred, threshold_ev
-        )
+        radius_pred = _wall_radius(*pred_wall, threshold_ev)
         errors.append(
-            abs(radius_pred - radius_ref) if np.isfinite(radius_pred) else radius_ref
+            radius_ref if np.isnan(radius_pred) else abs(radius_pred - radius_ref)
         )
     return float(np.mean(errors)) if errors else np.nan
 

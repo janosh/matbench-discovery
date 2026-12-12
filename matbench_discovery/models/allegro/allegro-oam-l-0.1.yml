@@ -109,10 +109,10 @@ metrics:
       size: 266315
       md5: 9ed7b3c5ba99a9a05fdfc2b0e126f708
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, acceleration: [torch_aot_inductor], n_shards: 1, n_processes: 1, run_time_sec: 16.86, load_time_sec: 26.7, max_rss_gb: 1.492, max_gpu_mem_gb: 0.076}
-    pbe_wall_dist_mae: 0.1509
-    pbe_energy_mae: 0.8988
+    pbe_wall_dist_mae: 0.1183
+    pbe_energy_mae: 0.2595
     pbe_bond_length_error: 0.2009
-    pbe_well_depth_error: 0.4439
+    pbe_well_depth_error: 0.4432
     pbe_vib_freq_error: 53.33
     tortuosity: 1.046
     energy_diff_flips: 1.448
@@ -120,14 +120,15 @@ metrics:
     force_flips: 1.368
     force_total_variation: 180.7
     force_jump: 17.83
-    pbe_force_mae: 3.164
+    force_energy_mismatch: 0.003482
+    pbe_force_mae: 0.6169
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
       failed_elements: []
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -137,7 +138,8 @@ metrics:
           url: https://figshare.com/files/70349718
           size: 263223
           md5: 412e833e6f847e92e36f2f1b4345c182
-      rel_changes: {}
+      rel_changes:
+        force_energy_mismatch: 0.000287
   discovery:
     pred_file:
       name: models/allegro/allegro-oam-l-0.1/2025-09-08-discovery.csv.gz

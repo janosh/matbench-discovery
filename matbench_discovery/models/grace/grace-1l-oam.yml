@@ -71,10 +71,10 @@ metrics:
       size: 256962
       md5: 39b653cfd5f9922fe823aa6b78464af0
     cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 79.27}
-    pbe_wall_dist_mae: 0.1588
-    pbe_energy_mae: 3.314
+    pbe_wall_dist_mae: 0.1127
+    pbe_energy_mae: 3.136
     pbe_bond_length_error: 0.2631
-    pbe_well_depth_error: 3.225
+    pbe_well_depth_error: 3.546
     pbe_vib_freq_error: 70.73
     tortuosity: 1.086
     energy_diff_flips: 2.379
@@ -82,7 +82,8 @@ metrics:
     force_flips: 2.149
     force_total_variation: 129.6
     force_jump: 3.569
-    pbe_force_mae: 4.785
+    force_energy_mismatch: 0.4212
+    pbe_force_mae: 0.947
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81

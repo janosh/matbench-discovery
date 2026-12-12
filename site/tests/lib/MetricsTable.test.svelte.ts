@@ -850,6 +850,7 @@ describe(`MetricsTable`, () => {
       `FTV`, // DIATOMICS_METRICS
       `Fflips`, // DIATOMICS_METRICS
       `Fjump`, // DIATOMICS_METRICS
+      `F≠−∇E`, // DIATOMICS_METRICS
       `ΔDe`, // DIATOMICS_METRICS
       `Δrwall`, // DIATOMICS_METRICS
       `Δre`, // DIATOMICS_METRICS

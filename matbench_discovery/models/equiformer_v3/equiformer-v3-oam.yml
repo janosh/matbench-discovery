@@ -190,10 +190,10 @@ metrics:
       size: 539863
       md5: c2a6423bcdacdc9ff60d2b51abbb89db
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 612.65, load_time_sec: 22.53, max_rss_gb: 2.436, max_gpu_mem_gb: 0.328}
-    pbe_wall_dist_mae: 0.5572
-    pbe_energy_mae: 1.763
+    pbe_wall_dist_mae: 0.5147
+    pbe_energy_mae: 1.297
     pbe_bond_length_error: 0.7111
-    pbe_well_depth_error: 2.327
+    pbe_well_depth_error: 2.321
     pbe_vib_freq_error: 214.4
     tortuosity: 1.296
     energy_diff_flips: 7.103
@@ -201,7 +201,8 @@ metrics:
     force_flips: 7.115
     force_total_variation: 562.4
     force_jump: 641.9
-    pbe_force_mae: 11.6
+    force_energy_mismatch: 0.3362
+    pbe_force_mae: 6.956
     pbe_vib_freq_coverage:
       n_valid: 76
       n_eligible: 81
@@ -213,7 +214,7 @@ metrics:
       - V
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -223,7 +224,8 @@ metrics:
           url: https://figshare.com/files/68484277
           size: 540818
           md5: 97cdbeb8239dd444c6fc8fbc8e5663a6
-      rel_changes: {}
+      rel_changes:
+        pbe_force_mae: 0.000144
   md:
     pred_file:
       name: models/equiformer_v3/equiformer-v3-oam/2026-12-12-md-metrics.csv.gz

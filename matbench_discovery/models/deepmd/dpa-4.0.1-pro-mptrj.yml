@@ -260,10 +260,10 @@ metrics:
       size: 511608
       md5: 99665766d47eacc961bf7d1faea5eecd
     cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 701.62, max_rss_gb: 2.346, max_gpu_mem_gb: 0.461}
-    pbe_wall_dist_mae: 0.5072
-    pbe_energy_mae: 3.205
-    pbe_bond_length_error: 0.3966
-    pbe_well_depth_error: 87.63
+    pbe_wall_dist_mae: 0.3425
+    pbe_energy_mae: 0.4756
+    pbe_bond_length_error: 0.319
+    pbe_well_depth_error: 0.6372
     pbe_vib_freq_error: 5126.0
     tortuosity: 2.344
     energy_diff_flips: 4.253
@@ -271,7 +271,8 @@ metrics:
     force_flips: 4.218
     force_total_variation: 1578000000.0
     force_jump: 1762000000.0
-    pbe_force_mae: 2468000.0
+    force_energy_mismatch: 0.04438
+    pbe_force_mae: 8724.0
     pbe_vib_freq_coverage:
       n_valid: 77
       n_eligible: 81
@@ -313,9 +314,9 @@ metrics:
           size: 511114
           md5: a240be6f0021d43a00804b1ba153b0d3
       rel_changes:
-        pbe_wall_dist_mae: 0.00237
-        pbe_energy_mae: 0.0153
-        pbe_well_depth_error: 0.022
+        pbe_energy_mae: 0.00147
+        pbe_bond_length_error: 0.00125
+        pbe_well_depth_error: 0.0308
         pbe_vib_freq_error: 0.00351
         tortuosity: 0.0102
         energy_diff_flips: 0.00541
@@ -323,5 +324,6 @@ metrics:
         force_flips: 0.0273
         force_total_variation: 7.28
         force_jump: 10.1
-        pbe_force_mae: 3.83
+        force_energy_mismatch: 0.000225
+        pbe_force_mae: 0.761
       repeat_rel_change: 6.14

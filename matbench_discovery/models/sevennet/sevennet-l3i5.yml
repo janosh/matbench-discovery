@@ -96,10 +96,10 @@ metrics:
     cost: {source: salvaged, hardware: NVIDIA A100-SXM4-80GB, run_time_sec: 2733.1}
     excluded_formula_reasons:
       He-He: exploding errors
-    pbe_wall_dist_mae: 0.2239
-    pbe_energy_mae: 1.102
-    pbe_bond_length_error: 0.2979
-    pbe_well_depth_error: 6.607
+    pbe_wall_dist_mae: 0.1083
+    pbe_energy_mae: 0.3646
+    pbe_bond_length_error: 0.2735
+    pbe_well_depth_error: 0.5784
     pbe_vib_freq_error: 142.3
     tortuosity: 1.073
     energy_diff_flips: 1.953
@@ -107,7 +107,8 @@ metrics:
     force_flips: 2.058
     force_total_variation: 563.6
     force_jump: 192.5
-    pbe_force_mae: 7.395
+    force_energy_mismatch: 0.02495
+    pbe_force_mae: 0.9181
     pbe_vib_freq_coverage:
       n_valid: 80
       n_eligible: 81
@@ -134,10 +135,10 @@ metrics:
           size: 218524
           md5: 492975123d9be253be806f2aa7d10f05
       rel_changes:
-        pbe_wall_dist_mae: 0.0103
-        pbe_energy_mae: 0.02
-        pbe_bond_length_error: 0.0154
-        pbe_well_depth_error: 0.0401
+        pbe_wall_dist_mae: 0.00923
+        pbe_energy_mae: 0.0296
+        pbe_bond_length_error: 0.0121
+        pbe_well_depth_error: 0.0832
         pbe_vib_freq_error: 0.0232
         tortuosity: 0.0028
         energy_diff_flips: 0.00512
@@ -145,7 +146,8 @@ metrics:
         force_flips: 0.00729
         force_total_variation: 0.0394
         force_jump: 0.039
-        pbe_force_mae: 0.0327
+        force_energy_mismatch: 0.0313
+        pbe_force_mae: 0.0345
         n_curves: 0.0465
       repeat_rel_change: 0.0
   discovery:

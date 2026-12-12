@@ -21,6 +21,8 @@ from matbench_discovery.calculators import CalcModel
 from matbench_discovery.cost import with_cost_block
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics.diatomics.energy import (
+    PBE_WINDOW_MAX_ENERGY_EV,
+    _interp_curve,
     calc_energy_diff_flips,
     calc_energy_jump,
     calc_pbe_bond_length_error,
@@ -31,6 +33,7 @@ from matbench_discovery.metrics.diatomics.energy import (
     calc_tortuosity,
 )
 from matbench_discovery.metrics.diatomics.force import (
+    calc_force_energy_mismatch,
     calc_force_flips,
     calc_force_jump,
     calc_force_mae,
@@ -69,6 +72,7 @@ DIATOMIC_METRIC_KEYS = frozenset(
         Key.energy_diff_flips,
         Key.force_total_variation,
         Key.force_jump,
+        Key.force_energy_mismatch,
         Key.pbe_wall_dist_mae,
         Key.pbe_energy_mae,
         Key.pbe_bond_length_error,
@@ -248,8 +252,8 @@ def eval_window(
     """Return the element-specific metric-evaluation window.
 
     The default lower bound matches MLIP Arena at ``0.9 * covalent_radius`` so the
-    steep repulsive wall does not dominate every magnitude metric. Reference-relative
-    wall scoring passes ``r_min_factor=0.8`` to include the full DFT-supported range.
+    steep repulsive wall does not dominate every magnitude metric. The runner passes
+    ``r_min_factor=0.8`` to require finite predictions over the full DFT range.
 
     Args:
         elem_symbol (str): Homonuclear pair label, e.g. "H-H".
@@ -320,8 +324,8 @@ def calc_diatomic_metrics(
         if _homo_key(elem_symbol) in NON_MP_ELEMENTS:
             continue  # score all models on the same MP-supported element set
         # Restrict general metrics to MLIP Arena's element-specific window so the steep
-        # repulsive wall does not dominate every magnitude metric. The dedicated wall
-        # metric below uses the full DFT range down to 0.8 * covalent radius.
+        # repulsive wall does not dominate every magnitude metric. PBE errors below
+        # use a window set by the reference energy instead.
         pred_dists = pred_data.distances
         seps_max = float(pred_dists.max())
         r_min, r_max = eval_window(elem_symbol, seps_max)
@@ -360,60 +364,75 @@ def calc_diatomic_metrics(
             and _homo_key(elem_symbol) not in low_quality_refs
             and (ref_data := ref_curves.homo_nuclear.get(elem_symbol))
         ):
-            ref_dists = ref_data.distances
+            order = np.argsort(ref_data.distances)
+            ref_dists = ref_data.distances[order]
+            ref_energies = ref_data.energies[order]
             ref_mask = (ref_dists >= r_min) & (ref_dists <= r_max)
-            seps_ref = ref_dists[ref_mask]
-            ref_energies = ref_data.energies[ref_mask]
-            if len(seps_ref) >= 2:
-                pair_args = (seps_ref, ref_energies, seps_pred, pred_energies)
-                metric_calls[:0] = [
-                    (Key.pbe_energy_mae, calc_pbe_energy_mae, pair_args),
-                    (
-                        Key.pbe_bond_length_error,
-                        calc_pbe_bond_length_error,
-                        pair_args,
-                    ),
-                    (Key.pbe_well_depth_error, calc_pbe_well_depth_error, pair_args),
-                    (
-                        Key.pbe_vib_freq_error,
-                        calc_pbe_vib_freq_error,
-                        (elem_symbol, *pair_args),
-                    ),
-                ]
-                force_interpolate = metric_kwargs.get(Key.pbe_force_mae, {}).get(
-                    "interpolate", False
+            vib_freq_args = (
+                elem_symbol,
+                ref_dists[ref_mask],
+                ref_energies[ref_mask],
+                *energy_args,
+            )
+            metric_calls.insert(
+                0, (Key.pbe_vib_freq_error, calc_pbe_vib_freq_error, vib_freq_args)
+            )
+
+            # Keep the prediction just below the PBE cutoff for interpolation.
+            # Only the wall metric follows the curves deeper into the repulsive wall.
+            above_far = ref_energies - ref_energies[-1]
+            r_start = float(ref_dists[above_far <= PBE_WINDOW_MAX_ENERGY_EV][0])
+            r_end = min(float(ref_dists[-1]), seps_max)
+            in_window = pred_dists <= r_end
+            in_window &= pred_dists >= pred_dists[pred_dists <= r_start].max(initial=0)
+            distances = pred_dists[in_window]
+            energies = pred_data.energies[in_window]
+            forces = pred_data.forces[in_window]
+            if (
+                pred_dists.min() <= r_start < r_end
+                and len(distances) >= 2
+                and np.isfinite(energies).all()
+                and np.isfinite(forces).all()
+            ):
+                inside = (ref_dists >= r_start) & (ref_dists < r_end)
+                seps_ref = np.append(ref_dists[inside], r_end)
+                pair_args = (
+                    seps_ref,
+                    np.interp(seps_ref, ref_dists, ref_energies),
+                    distances,
+                    energies,
                 )
-                same_grid = np.array_equal(seps_ref, seps_pred)
-                has_overlap = max(seps_ref.min(), seps_pred.min()) <= min(
-                    seps_ref.max(), seps_pred.max()
+                force_pair_args = (
+                    seps_ref,
+                    _interp_curve(seps_ref, ref_dists, ref_data.forces[order]),
+                    distances,
+                    forces,
                 )
-                if same_grid or (force_interpolate and has_overlap):
-                    force_pair_args = (
-                        seps_ref,
-                        ref_data.forces[ref_mask],
-                        seps_pred,
-                        pred_forces,
-                    )
-                    metric_calls.append(
-                        (Key.pbe_force_mae, calc_force_mae, force_pair_args)
-                    )
-            wall_r_min = eval_window(
-                elem_symbol, seps_max, r_min_factor=DIATOMIC_WALL_R_MIN_FACTOR
-            )[0]
-            # The generated DFT endpoint can differ from exactly 0.8*r_cov by one
-            # floating-point ulp, so include numerically equal boundary points.
-            wall_r_min -= 1e-12
-            pred_wall_mask = (pred_dists >= wall_r_min) & (pred_dists <= r_max)
-            ref_wall_mask = (ref_dists >= wall_r_min) & (ref_dists <= r_max)
-            if pred_wall_mask.sum() >= 2 and ref_wall_mask.sum() >= 2:
                 wall_args = (
-                    ref_dists[ref_wall_mask],
-                    ref_data.energies[ref_wall_mask],
-                    pred_dists[pred_wall_mask],
-                    pred_data.energies[pred_wall_mask],
+                    ref_dists,
+                    ref_energies,
+                    pred_dists,
+                    pred_data.energies,
+                    r_start,
                 )
-                metric_calls.insert(
-                    0, (Key.pbe_wall_dist_mae, calc_pbe_wall_dist_mae, wall_args)
+                metric_calls[:0] = [
+                    (Key.pbe_wall_dist_mae, calc_pbe_wall_dist_mae, wall_args),
+                    (Key.pbe_energy_mae, calc_pbe_energy_mae, pair_args),
+                    (Key.pbe_bond_length_error, calc_pbe_bond_length_error, pair_args),
+                    (Key.pbe_well_depth_error, calc_pbe_well_depth_error, pair_args),
+                ]
+                metric_calls += [
+                    (
+                        Key.force_energy_mismatch,
+                        calc_force_energy_mismatch,
+                        (distances, energies, forces),
+                    ),
+                    (Key.pbe_force_mae, calc_force_mae, force_pair_args),
+                ]
+            else:
+                print(
+                    f"Skipping {elem_symbol} PBE errors: prediction doesn't cover the "
+                    f"compared {r_start:.2f}-{r_end:.2f} Å"
                 )
 
         results[elem_symbol] = {
@@ -449,7 +468,15 @@ def score_diatomic_curves(
     excluded = {_homo_key(formula) for formula in excluded_formula_reasons}
     eligible = ref_curves.homo_nuclear.keys() - NON_MP_ELEMENTS - excluded
     metrics = calc_diatomic_metrics(ref_curves, pred_curves, interpolate=200)
+    # A curve can pass the smoothness checks but fail in the wider PBE window.
+    # Count it as missing unless the reference itself failed the quality gate.
     scored = {elem: values for elem, values in metrics.items() if elem in eligible}
+    unscored = {
+        elem for elem, values in scored.items() if Key.pbe_energy_mae not in values
+    }
+    if unscored:
+        for elem in unscored - find_low_quality_dft_refs(ref_curves):
+            del scored[elem]
     if not scored:
         raise ValueError(f"{model}: no scorable diatomic curves")
     # The site derives coverage from exclusions. A partial file must never get
@@ -504,7 +531,8 @@ def calc_vib_freq_coverage(
 
 def diatomic_metric_means(metrics: dict[str, dict[str, float]]) -> dict[str, float]:
     """Finite per-element means per metric at 4 significant figures, in first-seen
-    metric order. All-nonfinite metrics are omitted.
+    metric order. All-nonfinite metrics are omitted. The force-energy mismatch is a
+    median, as it's meant to tell how a model computes forces, not if a curve explodes.
     """
     metric_values: dict[str, list[float]] = {}
     for elem_metrics in metrics.values():
@@ -512,11 +540,14 @@ def diatomic_metric_means(metrics: dict[str, dict[str, float]]) -> dict[str, flo
             values = metric_values.setdefault(str(metric), [])
             if value is not None and np.isfinite(value):
                 values.append(value)
-    return {
-        metric: float(f"{np.mean(values):.4}")
+    averages = {
+        metric: np.median(values)
+        if metric == Key.force_energy_mismatch
+        else np.mean(values)
         for metric, values in metric_values.items()
         if values
     }
+    return {metric: float(f"{average:.4}") for metric, average in averages.items()}
 
 
 def write_metrics_to_yaml(

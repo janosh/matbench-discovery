@@ -80,8 +80,8 @@ def test_pbe_reference_energy_metrics() -> None:
     energies_pred = k_pred * (seps_pred - r_pred_eq) ** 2 + e_pred_min
 
     assert calc_pbe_wall_dist_mae(
-        seps_ref, energies_ref, seps_pred, energies_pred, thresholds_ev=(1,)
-    ) == pytest.approx(0.187, abs=0.01)
+        seps_ref, energies_ref, seps_pred, energies_pred, 1, thresholds_ev=(0.2,)
+    ) == pytest.approx(0.139, abs=1e-3)
     assert calc_pbe_energy_mae(
         seps_ref, energies_ref, seps_pred, energies_pred, interpolate=200
     ) == pytest.approx(0.118, abs=0.01)
@@ -110,19 +110,43 @@ def test_pbe_reference_energy_metrics() -> None:
     ) == pytest.approx(4401.2, rel=1e-3)
 
 
-def test_wall_dist_penalizes_unreached_prediction_threshold() -> None:
-    """A too-soft predicted wall receives the full reference-radius error."""
-    separations = np.array([0.5, 1.0, 1.5, 2.0])
-    reference_energies = np.array([100.0, 25.0, 0.0, 0.0])
-    predicted_energies = np.array([10.0, 5.0, 0.0, 0.0])
+@pytest.mark.parametrize(
+    "pred_energies, expected",
+    [
+        # reference radii are 1.5, 1 and 0.5 A at 10, 20 and 30 eV above the well
+        ([0, 10, 20, 30], 0),
+        ([0, 20, 20, 30], (0.25 + 0.5) / 3),  # reaches 10 and 20 eV further out
+        ([0, 10, 20, 25], 0.5 / 3),  # never reaches 30 eV: wall at zero distance
+        ([0, 10, 20, 25, 35], 0.125 / 3),  # reaches it inside the reference's range
+        ([0, 10, -50, 30], (1 + 0.5) / 3),  # a hole ends the wall
+        ([0, -5, 20, 30], 0.3 / 3),  # a dip shallower than 10 eV doesn't
+        ([0, 10, np.nan, 30], (1 + 0.5) / 3),  # nor is it followed past a failure
+        ([0, 10, 20, 30, np.nan], 0),  # failures beyond all thresholds don't matter
+    ],
+)
+def test_wall_dist_mae(pred_energies: list[float], expected: float) -> None:
+    """Walls count where first reached from the well, and at zero distance if never."""
+    seps = np.array([2, 1.5, 1, 0.5, 0.25])
+    # energies beyond r_start = 2 A set the well, here at 2 A, on an arbitrary offset
+    pred_seps = np.append(seps[: len(pred_energies)], 3)
+    energies = np.append(pred_energies, 1) - 7
+    error = calc_pbe_wall_dist_mae(
+        np.append(seps[:4], 3),
+        np.array([0, 10, 20, 30, 1]),
+        pred_seps,
+        energies,
+        2,
+        thresholds_ev=(10, 20, 30, 40),  # the reference never reaches 40 eV
+    )
+    assert error == pytest.approx(expected, abs=1e-12)
 
-    assert calc_pbe_wall_dist_mae(
-        separations,
-        reference_energies,
-        separations,
-        predicted_energies,
-        thresholds_ev=(50,),
-    ) == pytest.approx(5 / 6)
+
+def test_wall_dist_mae_unreached_reference() -> None:
+    """A reference without any wall gives NaN."""
+    seps, flat = np.array([1, 2]), np.zeros(2)
+    assert np.isnan(calc_pbe_wall_dist_mae(seps, flat, seps, flat, 1))
+    with pytest.raises(ValueError, match="does not reach"):
+        calc_pbe_wall_dist_mae(seps, flat, seps + 1, flat, 1)
 
 
 def test_pbe_reference_metrics_skip_unbound_refs() -> None:

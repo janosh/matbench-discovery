@@ -162,7 +162,7 @@ def h_curves(
     [
         (1.5, 0, 0, 1.22),
         (1.5, 1, 0, 1.22),
-        (2.0, 0, 868.04, 3.35),
+        (2.0, 0, 14.08, 3.35),
     ],
     ids=["no_mod", "vertical_shift", "morse"],
 )
@@ -532,23 +532,69 @@ def test_general_window_excludes_deeper_overlap() -> None:
     assert metrics["H"][Key.energy_jump] == pytest.approx(0)
 
 
-def test_wall_metric_uses_full_dft_range() -> None:
-    """Wall scoring reaches 0.8*r_cov without extending general energy MAE."""
-    radius_h = covalent_radii[atomic_numbers["H"]]
-    distances = np.array(
-        [0.8 * radius_h, 0.85 * radius_h, 0.9 * radius_h, 0.35, 0.5, 0.74, 1.2, 2, 3]
+def test_diatomic_metric_means() -> None:
+    """One exploding curve dominates means, but not the median force-energy mismatch."""
+    metrics = {
+        element: {"pbe_energy_mae": value, "force_energy_mismatch": value}
+        for element, value in {"H": 1, "He": 2, "Li": 1e6, "Be": np.nan}.items()
+    }
+    assert diatomics.diatomic_metric_means(metrics) == {
+        "pbe_energy_mae": 333300,
+        "force_energy_mismatch": 2,
+    }
+
+
+def test_pbe_metrics_window() -> None:
+    """PBE errors start 5 eV up the PBE wall and reach 6 A. Only walls go deeper."""
+    distances = np.linspace(0.3, 6, 58)
+    energies = base_curve(distances)
+    above_far = energies - energies[-1]
+    start_idx = int(np.flatnonzero(above_far <= 5)[0])
+    ref_curves = h_curves(distances, energies)
+
+    def score(
+        energies: np.ndarray, distances: np.ndarray = distances
+    ) -> dict[str, float]:
+        pred_curves = h_curves(distances, energies)
+        metrics = diatomics.calc_diatomic_metrics(
+            ref_curves, pred_curves, interpolate=200
+        )["H"]
+        return {key: val for key, val in metrics.items() if key.startswith("pbe_")}
+
+    wall_key = Key.pbe_wall_dist_mae
+    exact = score(energies)
+    assert exact == pytest.approx(dict.fromkeys(exact, 0), abs=1e-12)
+    # softer above the window: only the wall distance notices
+    softer = energies.copy()
+    softer[:start_idx] = energies[start_idx] + 0.5 * (
+        energies[:start_idx] - energies[start_idx]
     )
-    reference_energies = np.array([100, 50, 20, 5, 0, -1, -0.5, 0, 0])
-    predicted_energies = reference_energies.copy()
-    predicted_energies[:2] = 20
+    soft_errors = score(softer)
+    assert soft_errors.pop(wall_key) > 0.01
+    assert soft_errors == pytest.approx(dict.fromkeys(soft_errors, 0), abs=1e-12)
+    # wrong at 5 A, beyond H's ~3.7 A general window: energy and force errors notice
+    bump = energies + np.exp(-((distances - 5) ** 2) / 0.1)
+    assert score(bump)[Key.pbe_energy_mae] > 0.05
 
-    metrics = diatomics.calc_diatomic_metrics(
-        ref_curves=h_curves(distances, reference_energies),
-        pred_curves=h_curves(distances, predicted_energies),
-    )["H"]
-
-    assert metrics[Key.pbe_energy_mae] == pytest.approx(0)
-    assert metrics[Key.pbe_wall_dist_mae] == pytest.approx(0.08538778)
+    # a prediction ending early is compared up to its end, where both are aligned
+    short = distances <= 5.5
+    assert score(energies[short], distances[short]) == pytest.approx(exact, abs=1e-3)
+    # without a point at or below the window start, or failing at 5 A, there are no
+    # PBE errors but the vibrational frequency
+    failed = np.where(distances == distances[47], np.nan, energies)
+    late = distances > distances[start_idx]
+    for pred_energies, pred_distances in (
+        (failed, distances),
+        (energies[late], distances[late]),
+    ):
+        assert set(score(pred_energies, pred_distances)) == {Key.pbe_vib_freq_error}
+        with pytest.raises(ValueError, match="no scorable diatomic curves"):
+            diatomics.score_diatomic_curves(
+                Model["mace_mp_0"],
+                ref_curves,
+                h_curves(pred_distances, pred_energies),
+                excluded_formula_reasons={},
+            )
 
 
 def test_write_metrics_drops_deprecated_and_handles_nan(

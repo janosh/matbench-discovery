@@ -113,10 +113,10 @@ metrics:
       size: 246826
       md5: 70ecb6308b7a1943456e89db248258d1
     cost: {source: runner, hardware: NVIDIA H200, device: gpu, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 61.11, load_time_sec: 9.95, max_rss_gb: 5.737}
-    pbe_wall_dist_mae: 0.6747
-    pbe_energy_mae: 1.597
-    pbe_bond_length_error: 0.382
-    pbe_well_depth_error: 0.5512
+    pbe_wall_dist_mae: 0.5783
+    pbe_energy_mae: 0.3892
+    pbe_bond_length_error: 0.3682
+    pbe_well_depth_error: 0.5403
     pbe_vib_freq_error: 89.9
     tortuosity: 1.306
     energy_diff_flips: 2.172
@@ -124,15 +124,18 @@ metrics:
     force_flips: 2.172
     force_total_variation: 79.92
     force_jump: 16.73
-    pbe_force_mae: 8.007
+    force_energy_mismatch: 0.001569
+    pbe_force_mae: 0.8474
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
       failed_elements: []
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
-      status: reproduced
+      checked: '2026-12-12'
+      status: drifted
+      cause: unknown
+      note: Only the median force-energy mismatch changed, from 0.001569 to 0.001587 eV/A. It does not enter CDS.
       tolerance: 0.001
       runs:
       - label: published run (2026-06-28, H200)
@@ -141,7 +144,8 @@ metrics:
           url: https://figshare.com/files/66104669
           size: 242473
           md5: 297aecca67628880c944c0a8d7b0152a
-      rel_changes: {}
+      rel_changes:
+        force_energy_mismatch: 0.0115
   discovery:
     pred_file:
       name: models/nequix/nequix-mp-1/2025-08-17-discovery.csv.gz

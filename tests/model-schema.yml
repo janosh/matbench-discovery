@@ -432,6 +432,8 @@ definitions:
         type: number
       force_jump:
         type: number
+      force_energy_mismatch:
+        type: number
       reproducibility:
         $ref: '#/definitions/Reproducibility'
     allOf: *task_status_reason_rule

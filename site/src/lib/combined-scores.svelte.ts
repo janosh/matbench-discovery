@@ -176,6 +176,11 @@ export const update_models_cmds = (models: ModelData[], config: CmdsConfig) =>
 // two orders of magnitude, 57s-4500s across models, so a linear clamp would compress
 // most of the field into the top decile; log treats 2x slower the same at any scale).
 // Baselines are frozen reference scales so scores stay stable as models are added.
+// Baselines of the PBE errors are those of a guess that ignores the elements, over the 87
+// scored pairs: no interaction at all for energy (0.82 eV) and force (2.07 eV/Å), the
+// median PBE value for every pair for bond length (0.67 Å), well depth (1.51 eV) and wall
+// distance (0.26 Å). ML-PEG's "bad" thresholds are the same. For scale, r2SCAN differs from
+// PBE by 0.19 eV, 0.26 eV/Å, 0.13 Å, 0.42 eV and 0.026 Å.
 // floor=1 for metrics with a physical minimum of 1: tortuosity (path length /
 // net displacement) and force_flips (a well-formed PEC has exactly one force
 // zero-crossing at the equilibrium bond length).
@@ -188,14 +193,13 @@ export const update_models_cmds = (models: ModelData[], config: CmdsConfig) =>
 // Component weights sum to 1 within each pillar.
 export const CDS_COMPONENTS = {
   accuracy: [
-    { key: `pbe_energy_mae`, weight: 5 / 9, baseline: 4, floor: 0, log: false }, // eV
-    // along-bond force MAE: 15 = 3x the baseline of the former 6-component mean
-    { key: `pbe_force_mae`, weight: 4 / 9, baseline: 15, floor: 0, log: false }, // eV/Å
+    { key: `pbe_energy_mae`, weight: 5 / 9, baseline: 0.8, floor: 0, log: false }, // eV
+    { key: `pbe_force_mae`, weight: 4 / 9, baseline: 2, floor: 0, log: false }, // eV/Å
   ],
   geometry: [
-    { key: `pbe_wall_dist_mae`, weight: 1 / 2, baseline: 0.5, floor: 0, log: false }, // Å
-    { key: `pbe_bond_length_error`, weight: 1 / 3, baseline: 0.8, floor: 0, log: false }, // Å
-    { key: `pbe_well_depth_error`, weight: 1 / 6, baseline: 3.5, floor: 0, log: false }, // eV
+    { key: `pbe_wall_dist_mae`, weight: 1 / 2, baseline: 0.25, floor: 0, log: false }, // Å
+    { key: `pbe_bond_length_error`, weight: 1 / 3, baseline: 0.7, floor: 0, log: false }, // Å
+    { key: `pbe_well_depth_error`, weight: 1 / 6, baseline: 1.5, floor: 0, log: false }, // eV
   ],
   speed: [
     { key: `run_time_sec`, weight: 1, baseline: 5000, floor: 50, log: true }, // s

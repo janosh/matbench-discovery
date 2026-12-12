@@ -186,10 +186,10 @@ metrics:
       size: 222492
       md5: 09de947129ce109370daffe1cf7c6c79
     cost: {source: runner, hardware: CPU (arm), device: cpu, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 453.1, load_time_sec: 6.91, max_rss_gb: 0.298}
-    pbe_wall_dist_mae: 0.1654
-    pbe_energy_mae: 1.04
-    pbe_bond_length_error: 0.3606
-    pbe_well_depth_error: 0.8284
+    pbe_wall_dist_mae: 0.1282
+    pbe_energy_mae: 0.5589
+    pbe_bond_length_error: 0.3549
+    pbe_well_depth_error: 0.8293
     pbe_vib_freq_error: 728.9
     tortuosity: 1.076
     energy_diff_flips: 2.195
@@ -197,7 +197,8 @@ metrics:
     force_flips: 2.184
     force_total_variation: 206.0
     force_jump: 64.54
-    pbe_force_mae: 3.471
+    force_energy_mismatch: 0.03758
+    pbe_force_mae: 1.183
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81

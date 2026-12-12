@@ -117,10 +117,10 @@ metrics:
       size: 233572
       md5: 4b0ece9800c58e5e76ece9093c592b26
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 480.83, load_time_sec: 5.49, max_rss_gb: 2.053, max_gpu_mem_gb: 0.075}
-    pbe_wall_dist_mae: 0.2068
-    pbe_energy_mae: 0.963
+    pbe_wall_dist_mae: 0.1647
+    pbe_energy_mae: 0.3584
     pbe_bond_length_error: 0.302
-    pbe_well_depth_error: 0.5188
+    pbe_well_depth_error: 0.5228
     pbe_vib_freq_error: 59.82
     tortuosity: 1.016
     energy_diff_flips: 1.471
@@ -128,15 +128,18 @@ metrics:
     force_flips: 1.46
     force_total_variation: 138.1
     force_jump: 12.43
-    pbe_force_mae: 5.337
+    force_energy_mismatch: 0.001808
+    pbe_force_mae: 0.7517
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
       failed_elements: []
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
-      status: reproduced
+      checked: '2026-12-12'
+      status: drifted
+      cause: unknown
+      note: Only the median force-energy mismatch changed, from 0.001808 to 0.001805 eV/A. It does not enter CDS.
       tolerance: 0.001
       runs:
       - label: published run (2026-06-29, H200)
@@ -145,7 +148,8 @@ metrics:
           url: https://figshare.com/files/66104603
           size: 227913
           md5: 65da27a8244db36fb739836da8b2976c
-      rel_changes: {}
+      rel_changes:
+        force_energy_mismatch: 0.00166
   discovery:
     pred_file:
       name: models/eqnorm/eqnorm-mptrj/2025-06-16-discovery.csv.gz

@@ -182,10 +182,10 @@ metrics:
       Pa-Pa: invalid or unsupported curve
       Th-Th: invalid or unsupported curve
       U-U: invalid or unsupported curve
-    pbe_wall_dist_mae: 0.1374
-    pbe_energy_mae: 9.583e+28
+    pbe_wall_dist_mae: 0.08883
+    pbe_energy_mae: 167400000000.0
     pbe_bond_length_error: 0.2346
-    pbe_well_depth_error: 0.4181
+    pbe_well_depth_error: 0.4242
     pbe_vib_freq_error: 47.43
     tortuosity: 1.021
     energy_diff_flips: 1.422
@@ -193,7 +193,8 @@ metrics:
     force_flips: 1.398
     force_total_variation: 8.136e+32
     force_jump: 16790.0
-    pbe_force_mae: 4.977e+30
+    force_energy_mismatch: 0.001585
+    pbe_force_mae: 14420000000000.0
     pbe_vib_freq_coverage:
       n_valid: 74
       n_eligible: 81

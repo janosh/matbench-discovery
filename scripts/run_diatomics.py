@@ -73,8 +73,10 @@ from matbench_discovery.runs import memory_peaks, shard_selection
 def trim_curve_to_finite(formula: str, curve: CurveDict) -> CurveDict | None:
     """Trim unscored non-finite points or reject a curve with scored ones.
 
-    JSON cannot store NaN/Infinity. The scored range starts at 0.8x covalent radius;
-    a non-finite value within it returns None so the curve is recorded as excluded.
+    JSON cannot store NaN/Infinity. The scored range is 0.8x covalent radius, where DFT
+    curves start, to the largest distance, where PBE errors align the curves; a
+    non-finite value within it returns None so the curve is recorded as excluded. Below
+    it, the curve is cut at the outermost non-finite point, where the wall metric ends.
     """
     energies = np.asarray(curve["energies"], dtype=float)
     forces = np.asarray(curve["forces"], dtype=float)
@@ -82,19 +84,18 @@ def trim_curve_to_finite(formula: str, curve: CurveDict) -> CurveDict | None:
         return None
     distances = np.asarray(curve["distances"], dtype=float)
     finite = np.isfinite(energies) & np.isfinite(forces).all(axis=(1, 2))
-    r_min, r_max = eval_window(
-        formula,
-        float(distances.max()),
-        r_min_factor=DIATOMIC_WALL_R_MIN_FACTOR,
+    r_min, _ = eval_window(
+        formula, distances.max(), r_min_factor=DIATOMIC_WALL_R_MIN_FACTOR
     )
-    if not finite[(distances >= r_min - 1e-12) & (distances <= r_max)].all():
+    if not finite[distances >= r_min - 1e-12].all():
         return None
     if finite.all():
         return curve
+    kept = distances > distances[~finite].max()
     return {
-        "distances": distances[finite].tolist(),
-        "energies": energies[finite].tolist(),
-        "forces": forces[finite].tolist(),
+        "distances": distances[kept].tolist(),
+        "energies": energies[kept].tolist(),
+        "forces": forces[kept].tolist(),
     }
 
 

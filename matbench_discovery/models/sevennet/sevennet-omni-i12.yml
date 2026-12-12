@@ -125,10 +125,10 @@ metrics:
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1201.45, load_time_sec: 7.47, max_rss_gb: 2.07, max_gpu_mem_gb: 0.481}
     excluded_formula_reasons:
       Bi-Bi: exploding errors
-    pbe_wall_dist_mae: 0.1271
-    pbe_energy_mae: 0.6041
+    pbe_wall_dist_mae: 0.056
+    pbe_energy_mae: 0.3312
     pbe_bond_length_error: 0.2539
-    pbe_well_depth_error: 0.4809
+    pbe_well_depth_error: 0.4947
     pbe_vib_freq_error: 57.65
     tortuosity: 1.034
     energy_diff_flips: 1.535
@@ -136,7 +136,8 @@ metrics:
     force_flips: 1.512
     force_total_variation: 630.7
     force_jump: 15.8
-    pbe_force_mae: 5.052
+    force_energy_mismatch: 0.004587
+    pbe_force_mae: 0.5934
     pbe_vib_freq_coverage:
       n_valid: 77
       n_eligible: 81
@@ -147,7 +148,7 @@ metrics:
       - Rb
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -159,6 +160,7 @@ metrics:
           md5: fd4a767e120863f0dfc9b65c76c5d2ba
       rel_changes:
         force_total_variation: 0.000159
+        force_energy_mismatch: 0.000218
   discovery:
     pred_file:
       name: models/sevennet/sevennet-omni-i12/2026-01-12-discovery.csv.gz
