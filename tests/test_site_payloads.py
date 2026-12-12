@@ -369,6 +369,11 @@ def _recipe_source(records: list[dict[str, Any]]) -> dict[str, Any]:
             "repo-relative POSIX",
         ),
         (
+            lambda recs: _recipe_source(recs).update(path="C:/abs/gen.py"),
+            ValueError,
+            "repo-relative POSIX",
+        ),
+        (
             lambda recs: _recipe_source(recs).update(path="tests/../gen.py"),
             ValueError,
             "repo-relative POSIX",

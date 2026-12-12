@@ -1,7 +1,6 @@
 """Tests for scripts/md_pack_rollouts.py's lossless extxyz rollout packing."""
 
 import io
-import re
 import tarfile
 from compression import zstd
 from pathlib import Path
@@ -125,13 +124,16 @@ def test_pack_unpack_cli(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> N
 
     # a rollout that can't be packed or scored fails by name and leaves no tar
     tar_path.unlink()
-    (model_dir / "Au-nvt-toy_model.extxyz").write_bytes(b"cut off")
+    broken = model_dir / "Au-nvt-toy_model.extxyz"
+    broken.write_bytes(b"cut off")
     with pytest.raises(FileNotFoundError, match=r"Au-nvt-toy_model-run-info"):
         md_pack_rollouts.main(pack_args)
     (model_dir / "Au-nvt-toy_model-run-info.json").write_text("{}")
-    error = re.escape(f"can't pack {model_dir}/Au-nvt-toy_model.extxyz: file is empty")
-    with pytest.raises(ValueError, match=error):
+    with pytest.raises(ValueError, match="file is empty") as exc:
         md_pack_rollouts.main(pack_args)
+    assert (
+        str(exc.value).replace("\\", "/").startswith(f"can't pack {broken.as_posix()}:")
+    )
     assert list(out_dir.iterdir()) == []
     # a model's own directory instead of its parent
     with pytest.raises(SystemExit):

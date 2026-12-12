@@ -17,6 +17,7 @@ import gzip
 import hashlib
 import importlib.metadata
 import json
+import ntpath
 import operator
 import os
 import posixpath
@@ -243,7 +244,8 @@ def _validate_artifact_manifest(entries: object, *, source_files: bool = False) 
             if (
                 not isinstance(path, str)
                 or not path
-                or os.path.isabs(path)
+                or posixpath.isabs(path)
+                or ntpath.splitdrive(path)[0]
                 or "\\" in path
                 or path != posixpath.normpath(path)
                 or path in {".", ".."}

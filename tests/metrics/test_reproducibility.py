@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -181,7 +182,10 @@ def test_score_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         stale_paths[1]
     )
     for stale_path, n_stale in zip(stale_paths, (2, 1), strict=True):
-        problem = rf"{stale_path}: {n_stale} of 2 systems .* MD scoring protocol"
+        problem = (
+            re.escape(f"{stale_path}: {n_stale} of 2 systems")
+            + " .* MD scoring protocol"
+        )
         for paths in ([stale_path], [md_path, stale_path], [stale_path, md_path]):
             with pytest.raises(ValueError, match=problem):
                 repro.score_files("md", model, paths)
