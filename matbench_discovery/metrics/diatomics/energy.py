@@ -126,8 +126,13 @@ def _quadratic_well_fit(seps: ArrayLike, energies: ArrayLike) -> tuple[float, fl
     return float(seps[min_idx]), float(curvature)
 
 
+def _window_grid(seps: np.ndarray, start: float, end: float) -> np.ndarray:
+    """Keep the original interior samples and include both exact endpoints."""
+    return np.concatenate(([start], seps[(seps > start) & (seps < end)], [end]))
+
+
 def _inner_wall(
-    seps: ArrayLike, energies: ArrayLike, r_start: float
+    seps: ArrayLike, energies: ArrayLike, r_start: float, r_end: float
 ) -> tuple[np.ndarray, np.ndarray]:
     """Find the well outside the repulsive wall, then walk inwards until the first
     failed calculation. Return descending distances and energies relative to the well.
@@ -135,11 +140,16 @@ def _inner_wall(
     seps, energies = np.asarray(seps), np.asarray(energies)
     order = np.argsort(seps)
     seps, energies = seps[order], energies[order]
-    start_idx = int(np.searchsorted(seps, r_start, side="right")) - 1
-    if start_idx < 0:
+    if not seps[0] <= r_start <= seps[-1]:
         raise ValueError(f"Curve does not reach {r_start=} Å")
-    well_idx = start_idx + int(np.argmin(energies[start_idx:]))
-    seps, energies = seps[well_idx::-1], energies[well_idx::-1] - energies[well_idx]
+    # Samples below the window can cross a wall threshold but cannot set the well.
+    inner = seps[seps < r_start]
+    grid = _window_grid(seps, r_start, min(r_end, seps[-1]))
+    distances = np.concatenate((inner, grid))
+    energies = np.interp(distances, seps, energies)
+    well_idx = len(inner) + int(np.argmin(energies[len(inner) :]))
+    seps = distances[well_idx::-1]
+    energies = energies[well_idx::-1] - energies[well_idx]
     failed = np.flatnonzero(~np.isfinite(energies))
     if failed.size:
         return seps[: failed[0]], energies[: failed[0]]
@@ -174,8 +184,9 @@ def calc_pbe_wall_dist_mae(
     a failed calculation first), that counts as a wall at zero distance: the error is
     the full reference radius.
     """
-    ref_wall = _inner_wall(seps_ref, energy_ref, r_start)
-    pred_wall = _inner_wall(seps_pred, energy_pred, r_start)
+    r_end = float(np.asarray(seps_ref).max())
+    ref_wall = _inner_wall(seps_ref, energy_ref, r_start, r_end)
+    pred_wall = _inner_wall(seps_pred, energy_pred, r_start, r_end)
     errors = []
     for threshold_ev in thresholds_ev:
         radius_ref = _wall_radius(*ref_wall, threshold_ev)

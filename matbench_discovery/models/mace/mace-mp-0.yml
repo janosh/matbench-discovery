@@ -88,8 +88,8 @@ metrics:
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float64, acceleration: [cuequivariance], n_shards: 1, n_processes: 1, run_time_sec: 227.96, load_time_sec: 9.67, max_rss_gb: 4.231, max_gpu_mem_gb: 0.117}
     pbe_wall_dist_mae: 0.2435
     pbe_energy_mae: 0.4852
-    pbe_bond_length_error: 0.3425
-    pbe_well_depth_error: 0.7922
+    pbe_bond_length_error: 0.342
+    pbe_well_depth_error: 0.793
     pbe_vib_freq_error: 70.69
     tortuosity: 1.279
     energy_diff_flips: 1.368

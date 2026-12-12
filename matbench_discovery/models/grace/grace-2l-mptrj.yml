@@ -72,8 +72,8 @@ metrics:
     cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 92.04}
     pbe_wall_dist_mae: 0.832
     pbe_energy_mae: 1.558
-    pbe_bond_length_error: 0.3858
-    pbe_well_depth_error: 3.378
+    pbe_bond_length_error: 0.3766
+    pbe_well_depth_error: 3.362
     pbe_vib_freq_error: 118.6
     tortuosity: 1.292
     energy_diff_flips: 1.908

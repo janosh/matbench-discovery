@@ -634,6 +634,19 @@ def test_pbe_metrics_window() -> None:
     # a prediction ending early is compared up to its end, where both are aligned
     short = distances <= 5.5
     assert score(energies[short], distances[short]) == pytest.approx(exact, abs=1e-3)
+
+    # Deep minima just outside either endpoint must not set the well. Sampling
+    # the two linear segments at the cutoffs explicitly gives the same scores.
+    start = distances[start_idx]
+    grid = np.array([0.5, start - 0.125, start + 0.125, 1.5, 2, 3, 5.875, 6.125])
+    holes = np.array([100, -10, 10, -5, -2, -1, 10, -10])
+    clipped = np.sort(np.append(grid[:-1], [start, 6]))
+    expected = score(np.interp(clipped, grid, holes), clipped)
+    assert expected[Key.pbe_well_depth_error] < 0.01
+    actual = score(holes[::-1], grid[::-1])
+    for key in expected.keys() - {Key.pbe_vib_freq_error}:
+        assert actual[key] == expected[key]
+
     # without a point at or below the window start, or failing at 5 A, there are no
     # PBE errors but the vibrational frequency
     failed = np.where(distances == distances[47], np.nan, energies)

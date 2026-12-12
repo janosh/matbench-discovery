@@ -23,6 +23,7 @@ from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics.diatomics.energy import (
     PBE_WINDOW_MAX_ENERGY_EV,
     _interp_curve,
+    _window_grid,
     calc_energy_diff_flips,
     calc_energy_jump,
     calc_pbe_bond_length_error,
@@ -353,24 +354,27 @@ def calc_diatomic_metrics(
                 0, (Key.pbe_vib_freq_error, calc_pbe_vib_freq_error, vib_freq_args)
             )
 
-            # Keep the prediction just below the PBE cutoff for interpolation.
-            # Only the wall metric follows the curves deeper into the repulsive wall.
+            # Keep the native samples bracketing both endpoints for interpolation
+            # and the force-energy consistency check.
             above_far = ref_energies - ref_energies[-1]
             r_start = float(ref_dists[above_far <= PBE_WINDOW_MAX_ENERGY_EV][0])
             r_end = min(float(ref_dists[-1]), float(pred_dists.max()))
-            in_window = pred_dists <= r_end
-            in_window &= pred_dists >= pred_dists[pred_dists <= r_start].max(initial=0)
+            pred_order = np.argsort(pred_dists)
+            grid = pred_dists[pred_order]
+            left = grid.searchsorted(r_start, side="right") - 1
+            right = grid.searchsorted(r_end)
+            in_window = pred_order[left : right + 1]
             distances = pred_dists[in_window]
             energies = pred_data.energies[in_window]
             forces = pred_data.forces[in_window]
             if (
-                pred_dists.min() <= r_start < r_end
+                left >= 0
+                and r_start < r_end
                 and len(distances) >= 2
                 and np.isfinite(energies).all()
                 and np.isfinite(forces).all()
             ):
-                inside = (ref_dists >= r_start) & (ref_dists < r_end)
-                seps_ref = np.append(ref_dists[inside], r_end)
+                seps_ref = _window_grid(ref_dists, r_start, r_end)
                 pair_args = (
                     seps_ref,
                     np.interp(seps_ref, ref_dists, ref_energies),
@@ -380,7 +384,13 @@ def calc_diatomic_metrics(
                 # Binding eligibility depends on the full PBE well, even for
                 # predictions that end just short of 6 Å.
                 bound = ref_dists >= r_start
-                bond_args = (ref_dists[bound], ref_energies[bound], distances, energies)
+                well = _window_grid(distances, r_start, r_end)
+                bond_args = (
+                    ref_dists[bound],
+                    ref_energies[bound],
+                    well,
+                    np.interp(well, distances, energies),
+                )
                 force_pair_args = (
                     seps_ref,
                     _interp_curve(seps_ref, ref_dists, ref_data.forces[order]),
