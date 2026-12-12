@@ -56,11 +56,11 @@ license:
 
 environment:
   dependencies:
-  - bam-torch @ git+https://github.com/myung-group/BAM-torch@24ed0f042660a1e11ad5d91466b4275955df98c6
-  - torch==2.13.0 # +cu126 build used for inference
+  - bam-torch @ git+https://github.com/myung-group/BAM-torch@4ab70b0c7a954a827c9ac6ac4e8793411be5c45c
+  - torch==2.15.0
   - e3nn==0.6.0
   # optional equivariance backend
-  - openequivariance==0.7.0
+  - openequivariance==0.8.3
   - ase==3.29.0
   - pymatgen==2026.9.24
   python_version: '3.14'
@@ -102,39 +102,20 @@ notes:
 metrics:
   md:
     pred_file:
-      name: models/bam/bam-mp-dens/2026-10-19-md-metrics.csv.gz
-      url: https://figshare.com/files/70349799
-      size: 2002
-      md5: 2d1e37e70ba9a820bfd1b466576af30b
-    cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_processes: 17, run_time_sec: 53100.26, load_time_sec: 518.23, max_rss_gb: 2.872, max_gpu_mem_gb: 8.929}
-    energy_rmse: 1.5871 # meV/atom
-    force_rmse: 161.6609 # meV/Å
-    rdf_error: 6.1614 # %
-    adf_error: 2.5529 # %
-    vdos_error: 30.0704 # %
-    pressure_mae: 0.7627 # GPa
-    pressure_wasserstein: 0.7644 # GPa
-    pressure_error: 64.5421 # %
-    n_systems: 17 # count
-    reproducibility:
-      checked: '2026-10-20'
-      status: inconclusive
-      note: The published author run has no frame-wise energy/force RMSE to compare, and its trajectory metrics moved by at most 1.9% (ADF), consistent with rollout chaos.
-      tolerance: 0.001
-      runs:
-      - label: published run (2026-10-16, A100)
-        file:
-          name: models/bam/bam-mp-dens/2026-10-16-md-metrics.csv.gz
-          url: https://figshare.com/files/70333551
-          size: 1500
-          md5: 4a91088226787dbb40ef92f08b91db3f
-      rel_changes:
-        rdf_error: 0.0119
-        adf_error: 0.0191
-        vdos_error: 0.007
-        pressure_mae: 0.00124
-        pressure_wasserstein: 0.000913
-        pressure_error: 0.000236
+      name: models/bam/bam-mp-dens/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514639
+      size: 1194
+      md5: 73fc401f685b4140f0afb6509880c775
+    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 9633.0, load_time_sec: 19.6, max_rss_gb: 7.206, max_gpu_mem_gb: 9.032}
+    energy_rmse: 1.4825 # meV/atom
+    force_rmse: 146.2433 # meV/Å
+    rdf_error: 4.959 # %
+    adf_error: 2.5075 # %
+    vdos_error: 15.809 # %
+    pressure_mae: 0.4763 # GPa
+    pressure_wasserstein: 0.4767 # GPa
+    pressure_error: 62.1986 # %
+    n_systems: 8 # count
   diatomics:
     pred_file:
       name: models/bam/bam-mp-dens/2026-10-19-diatomics.json.gz
@@ -153,7 +134,7 @@ metrics:
     force_flips: 1.345
     force_total_variation: 102.8
     force_jump: 3.339
-    pbe_force_mae: 1.479
+    pbe_force_mae: 4.436
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -179,29 +160,29 @@ metrics:
       md5: 9b83f83c17b3e3c9b2a3840e21e7c21c
     cost: {source: author_reported, hardware: NVIDIA A100 40GB, run_time_sec: 467344}
     full_test_set:
-      F1: 0.75 # fraction
-      DAF: 4.086 # dimensionless
-      Precision: 0.699 # fraction
-      Recall: 0.81 # fraction
-      Accuracy: 0.908 # fraction
-      TP: 35605 # count
-      FP: 15339 # count
-      TN: 197667 # count
-      FN: 8352 # count
+      F1: 0.748 # fraction
+      DAF: 4.16 # dimensionless
+      Precision: 0.691 # fraction
+      Recall: 0.815 # fraction
+      Accuracy: 0.909 # fraction
+      TP: 34798 # count
+      FP: 15554 # count
+      TN: 198721 # count
+      FN: 7890 # count
       MAE: 0.041 # eV/atom
       RMSE: 0.082 # eV/atom
       R2: 0.794 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.761 # fraction
-      DAF: 4.632 # dimensionless
-      Precision: 0.705 # fraction
-      Recall: 0.825 # fraction
+      F1: 0.759 # fraction
+      DAF: 4.613 # dimensionless
+      Precision: 0.702 # fraction
+      Recall: 0.826 # fraction
       Accuracy: 0.92 # fraction
-      TP: 27440 # count
-      FP: 11470 # count
-      TN: 170776 # count
-      FN: 5802 # count
+      TP: 27093 # count
+      FP: 11483 # count
+      TN: 171200 # count
+      FN: 5712 # count
       MAE: 0.043 # eV/atom
       RMSE: 0.083 # eV/atom
       R2: 0.798 # dimensionless
@@ -254,9 +235,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/bam/bam-mp-dens/harmonic/2026-10-19-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334169
-          size: 23718873
-          md5: 9b5b48569504b845d039d02ebd05b322
+          url: https://figshare.com/files/72368812
+          size: 10770464
+          md5: 200d2c600b1e3dd59561f10128fbaef8
         force_file:
           name: models/bam/bam-mp-dens/harmonic/2026-10-19-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263108

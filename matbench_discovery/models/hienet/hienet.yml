@@ -33,23 +33,23 @@ license:
 
 environment:
   dependencies:
-  - hienet @ git+https://github.com/divelab/AIRS.git#subdirectory=OpenMat/HIENet
-  - torch==2.10.0
-  - torch-geometric==2.7.0
+  - hienet @ git+https://github.com/divelab/AIRS.git@594e8bad8cd0b24a207c818e09b39ccc0aebcd4d#subdirectory=OpenMat/HIENet
+  - torch==2.12.0
+  - torch-geometric==2.8.1
   - torch-scatter==2.1.2
-  - e3nn==0.5.6
-  - braceexpand
+  - e3nn==0.6.0
+  - braceexpand==0.1.7
   - numpy<2
-  - plotly<6
+  - plotly==7.2.0
   - ase==3.25.0
   - pymatviz==0.16.0
   - pyyaml==6.0.1
   - scikit-learn==1.7.0
   - pymatgen==2025.6.14
-  - wandb==0.20.1
+  - wandb==0.31.3
   - torch-ema==0.3.0
   python_version: '3.14'
-  find_links: ['https://data.pyg.org/whl/torch-2.10.0+cu128.html']
+  find_links: ['https://data.pyg.org/whl/torch-2.12.0+cu130.html']
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
@@ -123,7 +123,7 @@ metrics:
     force_flips: 2.287
     force_total_variation: 118.2
     force_jump: 3.029
-    pbe_force_mae: 1.347
+    pbe_force_mae: 4.041
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -148,29 +148,29 @@ metrics:
       size: 1322880
       md5: 50525b716267ba5e4396a6be01d83dc1
     full_test_set:
-      F1: 0.77 # fraction
-      DAF: 4.388 # dimensionless
-      Precision: 0.751 # fraction
-      Recall: 0.79 # fraction
-      Accuracy: 0.919 # fraction
-      TP: 34709 # count
-      FP: 11535 # count
-      TN: 201471 # count
-      FN: 9248 # count
+      F1: 0.768 # fraction
+      DAF: 4.48 # dimensionless
+      Precision: 0.744 # fraction
+      Recall: 0.794 # fraction
+      Accuracy: 0.92 # fraction
+      TP: 33886 # count
+      FP: 11645 # count
+      TN: 202630 # count
+      FN: 8802 # count
       MAE: 0.039 # eV/atom
       RMSE: 0.082 # eV/atom
       R2: 0.795 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.781 # fraction
-      DAF: 4.965 # dimensionless
-      Precision: 0.756 # fraction
+      F1: 0.779 # fraction
+      DAF: 4.949 # dimensionless
+      Precision: 0.753 # fraction
       Recall: 0.807 # fraction
       Accuracy: 0.93 # fraction
-      TP: 26832 # count
-      FP: 8670 # count
-      TN: 173576 # count
-      FN: 6410 # count
+      TP: 26479 # count
+      FP: 8663 # count
+      TN: 174020 # count
+      FN: 6326 # count
       MAE: 0.04 # eV/atom
       RMSE: 0.083 # eV/atom
       R2: 0.798 # dimensionless
@@ -208,20 +208,20 @@ metrics:
         md5: 7e0d4b6eff3212f6c6de100f05cf1145
   md:
     pred_file:
-      name: models/hienet/hienet/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66574910
-      size: 1733
-      md5: df8b2f31a076b6f01a9f018dbf42d10d
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 82631.1}
-    energy_rmse: 1.1753
-    force_rmse: 118.8973
-    rdf_error: 4.9918
-    adf_error: 2.2689
-    vdos_error: 24.3692
-    pressure_mae: 0.7196
-    pressure_wasserstein: 0.7264
-    pressure_error: 47.6248
-    n_systems: 17
+      name: models/hienet/hienet/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514705
+      size: 1210
+      md5: c97d617742e3d4b2195bc8cc452bd822
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 4, run_time_sec: 13033.03, load_time_sec: 49.03, max_rss_gb: 2.949, max_gpu_mem_gb: 3.786}
+    energy_rmse: 1.0615 # meV/atom
+    force_rmse: 90.0963 # meV/Å
+    rdf_error: 3.8056 # %
+    adf_error: 2.5171 # %
+    vdos_error: 7.5561 # %
+    pressure_mae: 0.4518 # GPa
+    pressure_wasserstein: 0.4758 # GPa
+    pressure_error: 49.8607 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.6423
@@ -238,9 +238,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/hienet/hienet/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334493
-          size: 23010472
-          md5: 231e72d66f5dce3a90bb250f1e4932ce
+          url: https://figshare.com/files/72368950
+          size: 10477718
+          md5: 56ce264b595a0cfd3ca5a58780e6dd6f
         force_file:
           name: models/hienet/hienet/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263189

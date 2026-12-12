@@ -44,9 +44,11 @@ license:
 
 environment:
   dependencies:
-  - deepmd-kit[torch]==3.1.3
-  - torch==2.10.0
-  - torch-geometric==2.7.0
+  # deepmd-kit 3.2.0 passes charge_spin to TorchScript models frozen with 3.1.x, which
+  # reject it; fixed on master after 3.2.0 (deepmodeling/deepmd-kit#6052)
+  - deepmd-kit[torch] @ git+https://github.com/deepmodeling/deepmd-kit@617fcefa96eff491211fd8b52cbd1d10ced29f83
+  - torch==2.15.0
+  - torch-geometric==2.8.1
   - ase==3.23.0
   - pymatgen==2024.6.10
   - numpy==1.26.4
@@ -65,7 +67,7 @@ hyperparams:
     cell_filter: ExpCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
+      displacement_distance: 0.03 # a 0.03 Å rerun reproduces the stored Γ frequencies (median rel. err. 5e-6 to 8e-6); 0.01 Å is off by 1e-3 to 6e-3
   architecture:
     n_layers: 24
     graph_construction_radius: 6.0
@@ -112,32 +114,32 @@ metrics:
       size: 1320322
       md5: 16a8a02bc8ff00c66170a0df9449bd11
     full_test_set:
-      F1: 0.789  # fraction
-      DAF: 4.419 # dimensionless
-      Precision: 0.758 # fraction
-      Recall: 0.822 # fraction
-      Accuracy: 0.924 # fraction
-      TP: 36235 # count
-      FP: 11555 # count
-      TN: 201316 # count
-      FN: 7857 # count
-      MAE: 0.036 # eV/atom
-      RMSE: 0.079 # eV/atom
-      R2: 0.809 # dimensionless
+      F1: 0.791 # fraction
+      DAF: 4.531 # dimensionless
+      Precision: 0.753 # fraction
+      Recall: 0.833 # fraction
+      Accuracy: 0.927 # fraction
+      TP: 35563 # count
+      FP: 11684 # count
+      TN: 202591 # count
+      FN: 7125 # count
+      MAE: 0.035 # eV/atom
+      RMSE: 0.078 # eV/atom
+      R2: 0.813 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.803  # fraction
-      DAF: 5.024 # dimensionless
+      F1: 0.806 # fraction
+      DAF: 5.046 # dimensionless
       Precision: 0.768 # fraction
-      Recall: 0.841 # fraction
-      Accuracy: 0.936 # fraction
-      TP: 28064 # count
-      FP: 8476 # count
-      TN: 173638 # count
-      FN: 5310 # count
-      MAE: 0.037 # eV/atom
-      RMSE: 0.08 # eV/atom
-      R2: 0.812 # dimensionless
+      Recall: 0.848 # fraction
+      Accuracy: 0.938 # fraction
+      TP: 27834 # count
+      FP: 8399 # count
+      TN: 174284 # count
+      FN: 4971 # count
+      MAE: 0.036 # eV/atom
+      RMSE: 0.079 # eV/atom
+      R2: 0.816 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -181,14 +183,14 @@ metrics:
       κ_SRE: 0.4966
       κ_SRD: -0.3494
       κ_failure_rate: 0.0388
-      imaginary_mode_rate: 0.0291
+      imaginary_mode_rate: 0.0294
       spectrum_w1: 0.5432
       harmonic:
         phonon_file:
           name: models/deepmd/dpa-3.1-mptrj/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334247
-          size: 23603083
-          md5: 83fdd5d3c4f7b29197482f3ee83f8457
+          url: https://figshare.com/files/72368851
+          size: 10638051
+          md5: 613eed79cdbf867a26a43f4c1b074c04
         force_file:
           name: models/deepmd/dpa-3.1-mptrj/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263135

@@ -53,16 +53,16 @@ environment:
   dependencies:
   # commit on main that holds the packaging patch (the runs used a wheel built from this tree)
   - bam-v2 @ git+https://github.com/myung-group/BAM_V2@c1873e0fe14cacb69775fdb54ccb281269fc82d8
-  - jax[cuda12]==0.12.0.1
-  - flax==0.12.10
+  - jax[cuda13]==0.12.1
+  - flax==0.12.12
   - optax
   - jraph
   - e3nn-jax==0.21.0
-  - vesin==0.6.2
+  - vesin==0.6.3
   # fused CUDA kernel of the edge tensor product and the symmetric contraction (GPUs of compute capability >= 8.0)
-  - cuequivariance==0.13.0
-  - cuequivariance-jax==0.13.0
-  - cuequivariance-ops-jax-cu12==0.13.0
+  - cuequivariance==0.14.0
+  - cuequivariance-jax==0.14.0
+  - cuequivariance-ops-jax-cu13==0.14.0
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
@@ -120,12 +120,12 @@ notes:
     its range (smallest d - r_in: 0.36, 0.41 and 0.96 Å), so those geometries give identical energies and forces
     either way.
 
-    Molecular dynamics and diatomic curves (2026-11-22): the benchmark's own code (matbench_discovery.md.run_md_benchmark,
-    predict_curves / write_results of models/run_diatomics.py, commit 6d587c1) called from the authors' script
+    Molecular dynamics was rerun by the maintainers in December 2026 with the shared runner and the registered calculator.
+
+    Diatomic curves (2026-11-22): the benchmark's own code (predict_curves / write_results of models/run_diatomics.py, commit 6d587c1) called from the authors' script
     scripts/eval/mbd/md_diatomics.py with its ASE calculator around the evaluator (graphs padded to the structure plus
     6 %: cost label tight_padding) on NVIDIA GH200, not through the registered calculator or models/run_*.py; the
-    registered calculator's RACE_V2_PAD=tight mode matches that padding. Per-system MD results were combined with
-    matbench-discovery's scripts/evals/md.py on 2026-11-25.
+    registered calculator's RACE_V2_PAD=tight mode matches that padding.
 
     Discovery and geometry optimization (2026-11-22): relaxed with a batched FIRE + FrechetCellFilter of the authors
     (fmax 0.05 eV/Å, at most 500 steps: the shared runner's settings), converted with
@@ -141,29 +141,29 @@ metrics:
       size: 1321129
       md5: f3c6be39edfe9c7d1b3c9f780609488a
     full_test_set:
-      F1: 0.882 # fraction
-      DAF: 5.209 # dimensionless
-      Precision: 0.891 # fraction
-      Recall: 0.874 # fraction
-      Accuracy: 0.96 # fraction
-      TP: 38413 # count
-      FP: 4695 # count
-      TN: 208311 # count
-      FN: 5544 # count
+      F1: 0.884 # fraction
+      DAF: 5.335 # dimensionless
+      Precision: 0.886 # fraction
+      Recall: 0.882 # fraction
+      Accuracy: 0.962 # fraction
+      TP: 37649 # count
+      FP: 4831 # count
+      TN: 209444 # count
+      FN: 5039 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.869 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.904 # fraction
-      DAF: 5.999 # dimensionless
+      F1: 0.905 # fraction
+      DAF: 5.995 # dimensionless
       Precision: 0.913 # fraction
-      Recall: 0.896 # fraction
+      Recall: 0.897 # fraction
       Accuracy: 0.971 # fraction
-      TP: 29769 # count
-      FP: 2826 # count
-      TN: 179420 # count
-      FN: 3473 # count
+      TP: 29429 # count
+      FP: 2815 # count
+      TN: 179868 # count
+      FN: 3376 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.876 # dimensionless
@@ -217,7 +217,7 @@ metrics:
     force_flips: 2.322
     force_total_variation: 4913.0
     force_jump: 3250.0
-    pbe_force_mae: 10.21
+    pbe_force_mae: 30.62
     pbe_vib_freq_coverage:
       n_valid: 79
       n_eligible: 81
@@ -227,18 +227,20 @@ metrics:
       missing_elements: []
   md:
     pred_file:
-      name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-25-md-metrics.csv.gz
-      url: https://figshare.com/files/72031231
-      size: 1593
-      md5: 7405171cb95e9c4bad3ee81c8dc2b4eb
-    cost: {source: author_reported, hardware: NVIDIA GH200 120GB, device: gpu, dtype: float64, acceleration: [tight_padding], n_processes: 2, run_time_sec: 20472.4, load_time_sec: 129.25, max_rss_gb: 7.159}
-    rdf_error: 3.1812 # %
-    adf_error: 1.3966 # %
-    vdos_error: 22.2966 # %
-    pressure_mae: 0.6135 # GPa
-    pressure_wasserstein: 0.631 # GPa
-    pressure_error: 39.2285 # %
-    n_systems: 17 # count
+      name: models/bam_v2/race-v2.1-9m-oam-replay/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514780
+      size: 1206
+      md5: 63fd05e3611bab33f6d542ebf04dda89
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_processes: 2, run_time_sec: 5609.44, load_time_sec: 34.86, max_rss_gb: 8.887}
+    energy_rmse: 0.4221 # meV/atom
+    force_rmse: 33.9861 # meV/Å
+    rdf_error: 2.1631 # %
+    adf_error: 0.8886 # %
+    vdos_error: 4.0792 # %
+    pressure_mae: 0.2687 # GPa
+    pressure_wasserstein: 0.3073 # GPa
+    pressure_error: 38.407 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.1616
@@ -259,9 +261,9 @@ metrics:
         md5: aa22ff25915ed7f0ebfba001b88cb4ea
       phonon_file:
         name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-26-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72134320
-        size: 28710468
-        md5: 5bcebad35c34d42fd67d9115f631af48
+        url: https://figshare.com/files/72369067
+        size: 10646065
+        md5: 390b4fd9eec4609770bf091af63e1bdf
       run_info_file:
         name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-26-phonons-kappa-103-run-info.json
         url: https://figshare.com/files/72134323

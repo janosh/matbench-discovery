@@ -160,29 +160,29 @@ metrics:
       size: 3011802
       md5: 8cc1989be96f0f6d7301dbc1e2429bbc
     full_test_set:
-      F1: 0.567 # fraction
-      DAF: 2.534 # dimensionless
-      Precision: 0.433 # fraction
-      Recall: 0.818 # fraction
+      F1: 0.56 # fraction
+      DAF: 2.557 # dimensionless
+      Precision: 0.425 # fraction
+      Recall: 0.821 # fraction
       Accuracy: 0.786 # fraction
-      TP: 35965 # count
-      FP: 47015 # count
-      TN: 165991 # count
-      FN: 7992 # count
+      TP: 35034 # count
+      FP: 47427 # count
+      TN: 166848 # count
+      FN: 7654 # count
       MAE: 0.084 # eV/atom
       RMSE: 0.141 # eV/atom
       R2: 0.388 # dimensionless
       missing_preds: 26 # count
     unique_prototypes:
-      F1: 0.558 # fraction
-      DAF: 2.768 # dimensionless
-      Precision: 0.421 # fraction
-      Recall: 0.826 # fraction
-      Accuracy: 0.798 # fraction
-      TP: 27468 # count
-      FP: 37724 # count
-      TN: 144522 # count
-      FN: 5774 # count
+      F1: 0.556 # fraction
+      DAF: 2.75 # dimensionless
+      Precision: 0.419 # fraction
+      Recall: 0.827 # fraction
+      Accuracy: 0.799 # fraction
+      TP: 27139 # count
+      FP: 37683 # count
+      TN: 145000 # count
+      FN: 5666 # count
       MAE: 0.086 # eV/atom
       RMSE: 0.141 # eV/atom
       R2: 0.413 # dimensionless

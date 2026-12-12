@@ -54,11 +54,10 @@ trained_by:
 environment:
   python_version: '3.14'
   dependencies:
-  # mace-soyo declares the rest (cuequivariance, warp, torch-geometric, ...); the +cu126 pin picks the CUDA 12.6 torch build
+  # Display/provenance pins; install is owned by project (override-dependencies).
   - mace-soyo @ git+https://github.com/PrincessHakuryu/MACE-SOYO.git@387b5114c974fb04b8aceffac82d1d8f10ea4ac0
   - torch==2.12.0+cu126
-  find_links:
-  - https://download.pytorch.org/whl/cu126/torch/
+  project: matbench_discovery/models/mace_soyo/soyo-env
 
 hyperparams:
   evaluation:
@@ -119,29 +118,29 @@ metrics:
       md5: 2696b18477437cfae3cb6fe35ac38c6c
     cost: {source: author_reported, hardware: NVIDIA GeForce RTX 4090, run_time_sec: 146560.24, max_rss_gb: 5.118, max_gpu_mem_gb: 0.262}
     full_test_set:
-      F1: 0.773 # fraction
-      DAF: 4.264 # dimensionless
-      Precision: 0.729 # fraction
-      Recall: 0.822 # fraction
-      Accuracy: 0.917 # fraction
-      TP: 36152 # count
-      FP: 13416 # count
-      TN: 199590 # count
-      FN: 7805 # count
+      F1: 0.77 # fraction
+      DAF: 4.35 # dimensionless
+      Precision: 0.723 # fraction
+      Recall: 0.825 # fraction
+      Accuracy: 0.918 # fraction
+      TP: 35219 # count
+      FP: 13512 # count
+      TN: 200763 # count
+      FN: 7469 # count
       MAE: 0.039 # eV/atom
       RMSE: 0.081 # eV/atom
       R2: 0.8 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.78 # fraction
-      DAF: 4.823 # dimensionless
-      Precision: 0.734 # fraction
+      F1: 0.779 # fraction
+      DAF: 4.81 # dimensionless
+      Precision: 0.732 # fraction
       Recall: 0.832 # fraction
       Accuracy: 0.928 # fraction
-      TP: 27656 # count
-      FP: 10010 # count
-      TN: 172236 # count
-      FN: 5586 # count
+      TP: 27303 # count
+      FP: 9984 # count
+      TN: 172699 # count
+      FN: 5502 # count
       MAE: 0.041 # eV/atom
       RMSE: 0.082 # eV/atom
       R2: 0.803 # dimensionless
@@ -197,9 +196,9 @@ metrics:
         md5: fdd081b02e4439efddfccfe42ef28c4b
       phonon_file:
         name: models/mace_soyo/mace-soyo-mptrj/phonon/2026-10-19-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72017977
-        size: 29032815
-        md5: fd0056b17b07c89c7d645ba5bdcc30d1
+        url: https://figshare.com/files/72368989
+        size: 10916553
+        md5: 2cc737834c345a48f43c8cf1bbba812e
       run_info_file:
         name: models/mace_soyo/mace-soyo-mptrj/phonon/2026-10-19-phonons-kappa-103-run-info.json
         url: https://figshare.com/files/72134284
@@ -208,18 +207,20 @@ metrics:
       cost: {source: runner, hardware: NVIDIA GeForce RTX 4090, n_shards: 1, run_time_sec: 2158.97, max_rss_gb: 4.593, max_gpu_mem_gb: 2.235}
   md:
     pred_file:
-      name: models/mace_soyo/mace-soyo-mptrj/2026-10-19-md-metrics.csv.gz
-      url: https://figshare.com/files/72017980
-      size: 1491
-      md5: a15d9f13aa356daded94157cfda5740a
-    cost: {source: runner, hardware: NVIDIA H200 NVL, run_time_sec: 10400.21, max_rss_gb: 5.711, max_gpu_mem_gb: 0.761}
-    rdf_error: 4.4063 # %
-    adf_error: 1.9915 # %
-    vdos_error: 23.3699 # %
-    pressure_mae: 0.7787 # GPa
-    pressure_wasserstein: 0.7823 # GPa
-    pressure_error: 53.2258 # %
-    n_systems: 17 # count
+      name: models/mace_soyo/mace-soyo-mptrj/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514732
+      size: 1239
+      md5: 8f652bcd2bafb7d6293ec713d2177587
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [cuequivariance, torch_aot_inductor], n_processes: 8, run_time_sec: 3329.97, load_time_sec: 439.04, max_rss_gb: 4.386, max_gpu_mem_gb: 0.717}
+    energy_rmse: 1.0324 # meV/atom
+    force_rmse: 80.8991 # meV/Å
+    rdf_error: 3.0121 # %
+    adf_error: 1.463 # %
+    vdos_error: 6.1525 # %
+    pressure_mae: 0.5124 # GPa
+    pressure_wasserstein: 0.5186 # GPa
+    pressure_error: 45.5565 # %
+    n_systems: 8 # count
   diatomics:
     pred_file:
       name: models/mace_soyo/mace-soyo-mptrj/diatomic/2026-10-19-diatomics.json.gz
@@ -238,7 +239,7 @@ metrics:
     force_flips: 1.172
     force_total_variation: 140.0
     force_jump: 6.946
-    pbe_force_mae: 1.36
+    pbe_force_mae: 4.08
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81

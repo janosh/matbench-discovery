@@ -36,12 +36,12 @@ license:
 environment:
   dependencies:
   - ilmlip==1.0.0
-  - torch==2.14.1
-  - vesin==0.6.2
-  - jax[cuda12]==0.11.2
-  - cuequivariance==0.12.0
-  - cuequivariance-jax==0.12.0
-  - cuequivariance-ops-jax-cu12==0.12.0
+  - torch==2.15.0
+  - vesin==0.6.3
+  - jax[cuda13]==0.12.1
+  - cuequivariance==0.14.0
+  - cuequivariance-jax==0.14.0
+  - cuequivariance-ops-jax-cu13==0.14.0
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -93,8 +93,8 @@ notes:
   evaluation: >-
     Discovery, kappa and diatomics ran with the shared runners in float32 on CPUs, through ILMlip's
     compiled C++ engine (discovery: one runner process per core, kappa: one per two cores, diatomics:
-    one process). MD ran in float32 (no TF32) on one GPU, through ILMlip's JAX engine with fused
-    cuEquivariance kernels, one process per system.
+    one process). MD was rerun by the maintainers in December 2026 with the shared runner in float64
+    on one GPU, through ILMlip's JAX engine with fused cuEquivariance kernels.
     The calculator raises for a cell below 2 Å^3 per atom (a relaxation running
     away into a collapse, whose neighbor lists would grow without bound); the runner records such a
     structure as a failed relaxation.
@@ -121,7 +121,7 @@ metrics:
     force_flips: 2.103
     force_total_variation: 1383.0
     force_jump: 1180.0
-    pbe_force_mae: 2.978
+    pbe_force_mae: 8.932
     pbe_vib_freq_coverage:
       n_valid: 78
       n_eligible: 81
@@ -132,18 +132,20 @@ metrics:
       missing_elements: []
   md:
     pred_file:
-      name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-md-metrics.csv.gz
-      url: https://figshare.com/files/72030289
-      size: 1593
-      md5: 6dcb72199af5f3c569457552c9e4b821
-    cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: gpu, dtype: float32, acceleration: [cuequivariance], n_processes: 17, run_time_sec: 37822.86, load_time_sec: 166.67, max_rss_gb: 6.069}
-    rdf_error: 3.8048 # %
-    adf_error: 1.4122 # %
-    vdos_error: 23.0714 # %
-    pressure_mae: 0.6712 # GPa
-    pressure_wasserstein: 0.6805 # GPa
-    pressure_error: 47.5857 # %
-    n_systems: 17 # count
+      name: models/ilmlip/ilmlip-xl-oam-mpa/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514717
+      size: 1189
+      md5: 3cc44d583f97f8b1a9210d810509f229
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_processes: 1, run_time_sec: 1144.98, load_time_sec: 11.38, max_rss_gb: 10.151}
+    energy_rmse: 0.6343 # meV/atom
+    force_rmse: 51.9714 # meV/Å
+    rdf_error: 2.1876 # %
+    adf_error: 1.1356 # %
+    vdos_error: 5.495 # %
+    pressure_mae: 0.2816 # GPa
+    pressure_wasserstein: 0.3029 # GPa
+    pressure_error: 44.6862 # %
+    n_systems: 8 # count
   discovery:
     pred_file:
       name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-discovery.csv.gz
@@ -157,29 +159,29 @@ metrics:
       md5: 93c801535c4f784dd18fbd33e5fb9f5e
     cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 64, n_processes: 64, run_time_sec: 92979.01, load_time_sec: 2170.47, max_rss_gb: 1.462}
     full_test_set:
-      F1: 0.88 # fraction
-      DAF: 5.222 # dimensionless
-      Precision: 0.893 # fraction
-      Recall: 0.867 # fraction
-      Accuracy: 0.959 # fraction
-      TP: 38101 # count
-      FP: 4555 # count
-      TN: 208451 # count
-      FN: 5856 # count
+      F1: 0.882 # fraction
+      DAF: 5.354 # dimensionless
+      Precision: 0.889 # fraction
+      Recall: 0.875 # fraction
+      Accuracy: 0.961 # fraction
+      TP: 37342 # count
+      FP: 4642 # count
+      TN: 209633 # count
+      FN: 5346 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.869 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.9 # fraction
-      DAF: 5.969 # dimensionless
-      Precision: 0.909 # fraction
-      Recall: 0.892 # fraction
-      Accuracy: 0.969 # fraction
-      TP: 29642 # count
-      FP: 2977 # count
-      TN: 179269 # count
-      FN: 3600 # count
+      DAF: 5.961 # dimensionless
+      Precision: 0.908 # fraction
+      Recall: 0.893 # fraction
+      Accuracy: 0.97 # fraction
+      TP: 29288 # count
+      FP: 2984 # count
+      TN: 179699 # count
+      FN: 3517 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.875 # dimensionless
@@ -235,9 +237,9 @@ metrics:
         md5: 03dba911793686f02f1456338ae535af
       phonon_file:
         name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72015745
-        size: 28898418
-        md5: c398bbb664bef94de7e5e36db5f0f5c5
+        url: https://figshare.com/files/72368962
+        size: 10787224
+        md5: 05bb00086f29ee39c8706b9d52879a93
       run_info_file:
         name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-phonons-kappa-103-run-info.json
         url: https://figshare.com/files/72030286

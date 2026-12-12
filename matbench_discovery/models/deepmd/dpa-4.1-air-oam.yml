@@ -102,7 +102,7 @@ notes:
     attention and Wigner bilinear nonlinearities. Forces and stresses are derived from
     a single energy model.
   evaluation: |
-    Per-structure relaxation convergence and iteration counts were not recorded. MD energy and force RMSEs are not reported because the labeled reference data are not publicly available. The submitted κ-103 predictions for CuH (mp-24093) did not come from the submitted FC2/FC3 forces (κ 5.11 vs 4.86 W/mK when refit from them). The maintainers recomputed that row's frequencies and κ from the stored forces with the original phono3py pipeline. The other 102 rows are unchanged, and the original file remains on Figshare.
+    Per-structure relaxation convergence and iteration counts were not recorded. The submitted κ-103 predictions for CuH (mp-24093) did not come from the submitted FC2/FC3 forces (κ 5.11 vs 4.86 W/mK when refit from them). The maintainers recomputed that row's frequencies and κ from the stored forces with the original phono3py pipeline. The other 102 rows are unchanged, and the original file remains on Figshare.
 
     **Diatomics:** Some homonuclear pairs, especially Ne, exhibit large errors and numerical sensitivity at short separations. No elements were excluded from the metrics.
 metrics:
@@ -113,29 +113,29 @@ metrics:
       md5: ed3468de9c4235fac3c3187725492812
       url: https://figshare.com/files/72017881
     full_test_set:
-      F1: 0.908 # fraction
-      DAF: 5.259 # dimensionless
-      Precision: 0.9 # fraction
-      Recall: 0.916 # fraction
-      Accuracy: 0.968 # fraction
-      TP: 40280 # count
-      FP: 4496 # count
-      TN: 208510 # count
-      FN: 3677 # count
+      F1: 0.909 # fraction
+      DAF: 5.4 # dimensionless
+      Precision: 0.897 # fraction
+      Recall: 0.921 # fraction
+      Accuracy: 0.969 # fraction
+      TP: 39314 # count
+      FP: 4510 # count
+      TN: 209765 # count
+      FN: 3374 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.867 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.927 # fraction
-      DAF: 6.045 # dimensionless
+      F1: 0.926 # fraction
+      DAF: 6.041 # dimensionless
       Precision: 0.92 # fraction
       Recall: 0.933 # fraction
       Accuracy: 0.977 # fraction
-      TP: 31018 # count
-      FP: 2689 # count
-      TN: 179557 # count
-      FN: 2224 # count
+      TP: 30614 # count
+      FP: 2673 # count
+      TN: 180010 # count
+      FN: 2191 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.873 # dimensionless
@@ -196,23 +196,25 @@ metrics:
         url: https://figshare.com/files/72030181
       phonon_file:
         name: models/deepmd/dpa-4.1-air-oam/2026-10-02-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72017884
-        size: 28672716
-        md5: 436253d7de910411be2499909d6b468f
+        url: https://figshare.com/files/72368860
+        size: 10636541
+        md5: 86cacb64a0c275cae76093c10c2d464e
   md:
     pred_file:
-      name: models/deepmd/dpa-4.1-air-oam/2026-10-22-md-metrics.csv.gz
-      size: 1541
-      md5: afde40d90a0de6e2a607d6fb89eed38b
-      url: https://figshare.com/files/72017887
-    cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 12665.92, max_rss_gb: 2.599, max_gpu_mem_gb: 1.33}
-    rdf_error: 3.2914929083781566
-    adf_error: 1.3389797879820065
-    vdos_error: 21.83664919035392
-    pressure_mae: 0.7259417816205403
-    pressure_wasserstein: 0.7410588571786586
-    pressure_error: 45.516988977789076
-    n_systems: 17
+      name: models/deepmd/dpa-4.1-air-oam/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514651
+      size: 1198
+      md5: 8b915c07ffaaa88acf213dfd2cb6178b
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 4298.2, load_time_sec: 23.59, max_rss_gb: 4.026, max_gpu_mem_gb: 1.303}
+    energy_rmse: 0.4381 # meV/atom
+    force_rmse: 38.2635 # meV/Å
+    rdf_error: 2.115 # %
+    adf_error: 0.9281 # %
+    vdos_error: 4.0155 # %
+    pressure_mae: 0.3004 # GPa
+    pressure_wasserstein: 0.3399 # GPa
+    pressure_error: 41.5758 # %
+    n_systems: 8 # count
   diatomics:
     pred_file:
       name: models/deepmd/dpa-4.1-air-oam/2026-10-22-diatomics.json.gz
@@ -231,7 +233,7 @@ metrics:
     force_flips: 3.092
     force_total_variation: 9354000.0
     force_jump: 16500000.0
-    pbe_force_mae: 13380.0
+    pbe_force_mae: 40150.0
     pbe_vib_freq_coverage:
       n_valid: 80
       n_eligible: 81

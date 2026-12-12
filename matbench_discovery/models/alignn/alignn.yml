@@ -55,35 +55,35 @@ hyperparams:
 metrics:
   discovery:
     pred_file:
-      name: models/alignn/alignn/2023-06-02-discovery.csv.gz
-      url: https://figshare.com/files/66646265
-      size: 1318215
-      md5: 3943041b7e7826019c846718b9e21262
+      name: models/alignn/alignn/2026-12-08-discovery.csv.gz
+      size: 1319804
+      md5: 390fb3a9e7e2fe9938b67a06ce01610c
+      url: https://figshare.com/files/72368788
     full_test_set:
-      F1: 0.564 # fraction
-      DAF: 2.916 # dimensionless
-      Precision: 0.499 # fraction
-      Recall: 0.649 # fraction
-      Accuracy: 0.828 # fraction
-      TP: 28512 # count
-      FP: 28643 # count
-      TN: 184363 # count
-      FN: 15445 # count
+      F1: 0.565 # fraction
+      DAF: 2.987 # dimensionless
+      Precision: 0.496 # fraction
+      Recall: 0.656 # fraction
+      Accuracy: 0.832 # fraction
+      TP: 27991 # count
+      FP: 28412 # count
+      TN: 185863 # count
+      FN: 14697 # count
       MAE: 0.092 # eV/atom
       RMSE: 0.154 # eV/atom
-      R2: 0.27 # dimensionless
+      R2: 0.275 # dimensionless
       missing_preds: 1 # count
     unique_prototypes:
-      F1: 0.565 # fraction
-      DAF: 3.201 # dimensionless
-      Precision: 0.487 # fraction
-      Recall: 0.672 # fraction
-      Accuracy: 0.84 # fraction
-      TP: 22352 # count
-      FP: 23515 # count
-      TN: 158731 # count
-      FN: 10890 # count
-      MAE: 0.094 # eV/atom
-      RMSE: 0.155 # eV/atom
-      R2: 0.293 # dimensionless
+      F1: 0.566 # fraction
+      DAF: 3.205 # dimensionless
+      Precision: 0.488 # fraction
+      Recall: 0.673 # fraction
+      Accuracy: 0.843 # fraction
+      TP: 22080 # count
+      FP: 23170 # count
+      TN: 159513 # count
+      FN: 10725 # count
+      MAE: 0.093 # eV/atom
+      RMSE: 0.154 # eV/atom
+      R2: 0.299 # dimensionless
       missing_preds: 0 # count

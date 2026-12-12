@@ -47,7 +47,7 @@ license:
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
 environment:
-  dependencies: ['nequip>=0.18', 'torch==2.11.0']
+  dependencies: ['nequip==0.19.2', 'torch==2.15.0']
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -118,14 +118,14 @@ metrics:
     force_flips: 1.575
     force_total_variation: 201.7
     force_jump: 5.586
-    pbe_force_mae: 0.621
+    pbe_force_mae: 1.863
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
       failed_elements: []
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -141,7 +141,8 @@ metrics:
           url: https://figshare.com/files/70368357
           size: 263260
           md5: 2f9172dfa50a3f6b76113513c2a9ce62
-      rel_changes: {}
+      rel_changes:
+        pbe_vib_freq_error: 0.000145
       repeat_rel_change: 0.0
   discovery:
     pred_file:
@@ -150,29 +151,29 @@ metrics:
       size: 1579363
       md5: 5d13ab672ecb7539adb7c01672541134
     full_test_set:
-      F1: 0.875 # fraction
-      DAF: 5.094 # dimensionless
-      Precision: 0.871 # fraction
-      Recall: 0.88 # fraction
-      Accuracy: 0.957 # fraction
-      TP: 38664 # count
-      FP: 5705 # count
-      TN: 207301 # count
-      FN: 5293 # count
+      F1: 0.877 # fraction
+      DAF: 5.217 # dimensionless
+      Precision: 0.867 # fraction
+      Recall: 0.887 # fraction
+      Accuracy: 0.959 # fraction
+      TP: 37885 # count
+      FP: 5832 # count
+      TN: 208443 # count
+      FN: 4803 # count
       MAE: 0.021 # eV/atom
       RMSE: 0.067 # eV/atom
       R2: 0.863 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.898 # fraction
-      DAF: 5.865 # dimensionless
-      Precision: 0.893 # fraction
-      Recall: 0.903 # fraction
-      Accuracy: 0.968 # fraction
-      TP: 30015 # count
-      FP: 3601 # count
-      TN: 178645 # count
-      FN: 3227 # count
+      DAF: 5.858 # dimensionless
+      Precision: 0.892 # fraction
+      Recall: 0.904 # fraction
+      Accuracy: 0.969 # fraction
+      TP: 29656 # count
+      FP: 3597 # count
+      TN: 179086 # count
+      FN: 3149 # count
       MAE: 0.021 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.87 # dimensionless
@@ -210,20 +211,20 @@ metrics:
         md5: 33e47c4e6150a88d9bcb2b606076d730
   md:
     pred_file:
-      name: models/nequip/nequip-oam-l-0.1/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/70333566
-      size: 1740
-      md5: 863970179ecceec8aa872c974c023a50
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 65073.83}
-    energy_rmse: 0.7021
-    force_rmse: 74.8646
-    rdf_error: 3.568
-    adf_error: 1.4564
-    vdos_error: 22.3789
-    pressure_mae: 0.8163
-    pressure_wasserstein: 0.8197
-    pressure_error: 49.14
-    n_systems: 17
+      name: models/nequip/nequip-oam-l-0.1/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514753
+      size: 1195
+      md5: 1553640574ad417985e489b776d6e4f8
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 1, run_time_sec: 6164.39, load_time_sec: 8.19, max_rss_gb: 3.591, max_gpu_mem_gb: 4.112}
+    energy_rmse: 0.4932 # meV/atom
+    force_rmse: 38.8778 # meV/Å
+    rdf_error: 2.3709 # %
+    adf_error: 0.9463 # %
+    vdos_error: 4.0777 # %
+    pressure_mae: 0.4797 # GPa
+    pressure_wasserstein: 0.4799 # GPa
+    pressure_error: 47.2239 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       pred_file:
@@ -240,9 +241,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/nequip/nequip-oam-l-0.1/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334571
-          size: 23537688
-          md5: 902e5310c31e574613dbd502124964c7
+          url: https://figshare.com/files/72369025
+          size: 10564892
+          md5: 1a6dbf24857fb05a7d73cba8393536a4
         force_file:
           name: models/nequip/nequip-oam-l-0.1/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263258

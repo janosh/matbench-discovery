@@ -109,9 +109,6 @@ notes:
     response.
   training: >-
     Chemical formulas present in κ-103 were excluded from the PFT data and anchor selection. The submitted checkpoint is the final training endpoint.
-  evaluation: >-
-    MD energy and force RMSEs are not reported because the labeled reference data are
-    not publicly available.
 
 metrics:
   discovery:
@@ -121,29 +118,29 @@ metrics:
       size: 1315880
       md5: 5b512c60ef4817efcecdbb90a11bf07a
     full_test_set:
-      F1: 0.92 # fraction
-      DAF: 5.333 # dimensionless
-      Precision: 0.912 # fraction
-      Recall: 0.927 # fraction
-      Accuracy: 0.972 # fraction
-      TP: 40759 # count
-      FP: 3917 # count
-      TN: 209089 # count
-      FN: 3198 # count
+      F1: 0.922 # fraction
+      DAF: 5.479 # dimensionless
+      Precision: 0.91 # fraction
+      Recall: 0.933 # fraction
+      Accuracy: 0.974 # fraction
+      TP: 39833 # count
+      FP: 3927 # count
+      TN: 210348 # count
+      FN: 2855 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.871 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.941 # fraction
-      DAF: 6.134 # dimensionless
-      Precision: 0.934 # fraction
+      F1: 0.94 # fraction
+      DAF: 6.128 # dimensionless
+      Precision: 0.933 # fraction
       Recall: 0.948 # fraction
       Accuracy: 0.982 # fraction
-      TP: 31499 # count
+      TP: 31097 # count
       FP: 2234 # count
-      TN: 180012 # count
-      FN: 1743 # count
+      TN: 180449 # count
+      FN: 1708 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.877 # dimensionless
@@ -205,23 +202,25 @@ metrics:
       cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, n_shards: 1, run_time_sec: 15413.45, max_rss_gb: 3.2, max_gpu_mem_gb: 62.901}
       phonon_file:
         name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-27-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72017908
-        size: 28693298
-        md5: 3aa60231e50457076b4a145033241e10
+        url: https://figshare.com/files/72368869
+        size: 10630688
+        md5: f0767232848a1f3dd7a87c58d1224e1d
   md:
     pred_file:
-      name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-29-md-metrics.csv.gz
-      url: https://figshare.com/files/72017911
-      size: 1584
-      md5: 71afcf8e8f47c7c94b32580c9dd53d0e
-    cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 220585.84, max_rss_gb: 3.176, max_gpu_mem_gb: 22.277}
-    rdf_error: 3.1153083079884705 # %
-    adf_error: 1.2417662497983921 # %
-    vdos_error: 20.947793631084863 # %
-    pressure_mae: 0.8043204017408606 # GPa
-    pressure_wasserstein: 0.8092138148514286 # GPa
-    pressure_error: 47.44151886982793 # %
-    n_systems: 17 # count
+      name: models/deepmd/dpa-4.1-max-oam-pft/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514657
+      size: 1245
+      md5: 2177ab03c07c3e6febdd2b99b4d9686f
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 15, run_time_sec: 77670.0, load_time_sec: 13158.85, max_rss_gb: 4.842, max_gpu_mem_gb: 22.25}
+    energy_rmse: 0.3021 # meV/atom
+    force_rmse: 27.8352 # meV/Å
+    rdf_error: 2.036 # %
+    adf_error: 0.8418 # %
+    vdos_error: 3.23 # %
+    pressure_mae: 0.2856 # GPa
+    pressure_wasserstein: 0.2957 # GPa
+    pressure_error: 36.392 # %
+    n_systems: 8 # count
   diatomics:
     pred_file:
       name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-28-diatomics.json.gz
@@ -240,7 +239,7 @@ metrics:
     force_flips: 3.598
     force_total_variation: 49280.0
     force_jump: 57630.0
-    pbe_force_mae: 48.89
+    pbe_force_mae: 146.7
     pbe_vib_freq_coverage:
       n_valid: 78
       n_eligible: 81

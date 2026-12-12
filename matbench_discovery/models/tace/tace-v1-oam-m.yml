@@ -102,32 +102,32 @@ metrics:
       size: 1647915
       md5: 1b511913eac359e39b6d2d902b8cece5
     full_test_set:
-      F1: 0.868  # fraction
-      DAF: 4.986 # dimensionless
-      Precision: 0.855 # fraction
-      Recall: 0.881 # fraction
-      Accuracy: 0.954 # fraction
-      TP: 38839 # count
-      FP: 6561 # count
-      TN: 206310 # count
-      FN: 5253 # count
-      MAE: 0.022 # eV/atom
-      RMSE: 0.068 # eV/atom
-      R2: 0.859 # dimensionless
+      F1: 0.873 # fraction
+      DAF: 5.131 # dimensionless
+      Precision: 0.852 # fraction
+      Recall: 0.894 # fraction
+      Accuracy: 0.957 # fraction
+      TP: 38172 # count
+      FP: 6613 # count
+      TN: 207662 # count
+      FN: 4516 # count
+      MAE: 0.021 # eV/atom
+      RMSE: 0.066 # eV/atom
+      R2: 0.864 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.889  # fraction
-      DAF: 5.749 # dimensionless
-      Precision: 0.879 # fraction
-      Recall: 0.9 # fraction
-      Accuracy: 0.965 # fraction
-      TP: 30042 # count
-      FP: 4141 # count
-      TN: 177973 # count
-      FN: 3332 # count
+      F1: 0.894 # fraction
+      DAF: 5.781 # dimensionless
+      Precision: 0.88 # fraction
+      Recall: 0.909 # fraction
+      Accuracy: 0.967 # fraction
+      TP: 29833 # count
+      FP: 4068 # count
+      TN: 178615 # count
+      FN: 2972 # count
       MAE: 0.022 # eV/atom
-      RMSE: 0.068 # eV/atom
-      R2: 0.865 # dimensionless
+      RMSE: 0.066 # eV/atom
+      R2: 0.871 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -176,9 +176,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/tace/tace-v1-oam-m/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334712
-          size: 23526339
-          md5: e958bf56aa29434957984ca1ccf8e985
+          url: https://figshare.com/files/72369109
+          size: 10543746
+          md5: 46887aa1bb056dac9a47278879a89025
         force_file:
           name: models/tace/tace-v1-oam-m/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263309

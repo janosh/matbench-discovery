@@ -50,8 +50,7 @@ hyperparams:
     graph_construction_radius: 5.0
 notes:
   description: |
-    Published in 2018, CGCNN was the first crystal graph convolutional neural network to directly learn 8 different DFT-computed material properties from a graph representing the atoms and bonds in a crystal.
-    ![Illustration of the crystal graph convolutional neural networks](https://researchgate.net/profile/Tian-Xie-11/publication/320726915/figure/fig1/AS:635258345119746@1528468800829/Illustration-of-the-crystal-graph-convolutional-neural-networks-a-Construction-of-the.png)
+    Introduced in 2017, CGCNN was the first crystal graph convolutional neural network to directly learn 8 different DFT-computed material properties from a graph representing the atoms and bonds in a crystal.
     Aviary CGCNN model is based on the original implementation in https://github.com/txie-93/cgcnn.
 
     CGCNN was among the first to show that just like in other areas of ML, given large enough training sets, neural networks can learn embeddings that reliably outperform all human-engineered structure features directly from the data.
@@ -64,29 +63,29 @@ metrics:
       size: 1610817
       md5: af5be4882a3634e64d7afd03c7daa577
     full_test_set:
-      F1: 0.511 # fraction
-      DAF: 2.643 # dimensionless
-      Precision: 0.452 # fraction
-      Recall: 0.588 # fraction
-      Accuracy: 0.808 # fraction
-      TP: 25837 # count
-      FP: 31313 # count
-      TN: 181693 # count
-      FN: 18120 # count
+      F1: 0.51 # fraction
+      DAF: 2.686 # dimensionless
+      Precision: 0.446 # fraction
+      Recall: 0.594 # fraction
+      Accuracy: 0.81 # fraction
+      TP: 25350 # count
+      FP: 31469 # count
+      TN: 182806 # count
+      FN: 17338 # count
       MAE: 0.135 # eV/atom
       RMSE: 0.229 # eV/atom
       R2: -0.621 # dimensionless
       missing_preds: 4 # count
     unique_prototypes:
-      F1: 0.507 # fraction
-      DAF: 2.869 # dimensionless
-      Precision: 0.437 # fraction
-      Recall: 0.605 # fraction
-      Accuracy: 0.819 # fraction
-      TP: 20112 # count
-      FP: 25943 # count
-      TN: 156303 # count
-      FN: 13130 # count
+      F1: 0.506 # fraction
+      DAF: 2.854 # dimensionless
+      Precision: 0.435 # fraction
+      Recall: 0.607 # fraction
+      Accuracy: 0.82 # fraction
+      TP: 19908 # count
+      FP: 25905 # count
+      TN: 156778 # count
+      FN: 12897 # count
       MAE: 0.138 # eV/atom
       RMSE: 0.233 # eV/atom
       R2: -0.601 # dimensionless

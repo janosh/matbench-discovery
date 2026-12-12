@@ -43,7 +43,7 @@ license:
 
 environment:
   dependencies:
-  - prophet-mlip @ git+https://github.com/kairosmaterial/prophet.git@dcfdc0b143978652d573630f1d2a6ce09e0c610a
+  - prophet-mlip @ git+https://github.com/kairosmaterial/prophet.git@62bc2769fa83214fd564c7df263ee254e73fc6e9
   - openequivariance>=0.6.8; platform_system == "Linux"
   - phono3py==3.30.0
   - moyopy>=0.12
@@ -128,29 +128,29 @@ metrics:
       md5: d0c5052a8911f4386305af963900ae86
       url: https://figshare.com/files/68516800
     full_test_set:
-      F1: 0.916 # fraction
-      DAF: 5.321 # dimensionless
-      Precision: 0.91 # fraction
-      Recall: 0.921 # fraction
-      Accuracy: 0.971 # fraction
-      TP: 40488 # count
-      FP: 3993 # count
-      TN: 209013 # count
-      FN: 3469 # count
+      F1: 0.915 # fraction
+      DAF: 5.458 # dimensionless
+      Precision: 0.907 # fraction
+      Recall: 0.924 # fraction
+      Accuracy: 0.972 # fraction
+      TP: 39432 # count
+      FP: 4057 # count
+      TN: 210218 # count
+      FN: 3256 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.867 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.933 # fraction
-      DAF: 6.109 # dimensionless
+      DAF: 6.108 # dimensionless
       Precision: 0.93 # fraction
       Recall: 0.937 # fraction
-      Accuracy: 0.979 # fraction
-      TP: 31143 # count
-      FP: 2343 # count
-      TN: 179903 # count
-      FN: 2099 # count
+      Accuracy: 0.98 # fraction
+      TP: 30730 # count
+      FP: 2320 # count
+      TN: 180363 # count
+      FN: 2075 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.874 # dimensionless
@@ -217,7 +217,7 @@ metrics:
     force_flips: 2.747
     force_total_variation: 344.6
     force_jump: 275.5
-    pbe_force_mae: 1.881
+    pbe_force_mae: 5.643
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -237,36 +237,17 @@ metrics:
       rel_changes: {}
   md:
     pred_file:
-      name: models/prophet/prophet-oame-mbd/2026-10-19-md-metrics.csv.gz
-      url: https://figshare.com/files/70356504
-      size: 2067
-      md5: 3a062f61744337f5d65bf9f8e9859d3a
-    cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [prophet_kernels], n_processes: 17, run_time_sec: 333704.46, load_time_sec: 614.96, max_rss_gb: 3.735, max_gpu_mem_gb: 18.685}
-    energy_rmse: 0.5429 # meV/atom
-    force_rmse: 52.375 # meV/Å
-    rdf_error: 3.4819 # %
-    adf_error: 1.3827 # %
-    vdos_error: 21.7994 # %
-    pressure_mae: 0.7635 # GPa
-    pressure_wasserstein: 0.7676 # GPa
-    pressure_error: 49.2016 # %
-    n_systems: 17 # count
-    reproducibility:
-      checked: '2026-10-20'
-      status: inconclusive
-      note: The published author run has no frame-wise energy/force RMSE to compare, and its trajectory metrics moved by 2.5% (RDF) and at most 4.1% (pressure error), consistent with rollout chaos.
-      tolerance: 0.001
-      runs:
-      - label: published run (2026-09-03, A800)
-        file:
-          name: models/prophet/prophet-oame-mbd/2026-09-03-md-metrics.csv.gz
-          url: https://figshare.com/files/68516815
-          size: 1524
-          md5: a6e64c134ce283238173762e81c1be7b
-      rel_changes:
-        rdf_error: 0.0245
-        adf_error: 0.0195
-        vdos_error: 0.00355
-        pressure_mae: 0.00207
-        pressure_wasserstein: 0.00603
-        pressure_error: 0.0407
+      name: models/prophet/prophet-oame-mbd/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514777
+      size: 1240
+      md5: a985ee64100e6711967892e4054f0564
+    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [prophet_kernels], n_processes: 6, run_time_sec: 46921.13, load_time_sec: 126.76, max_rss_gb: 6.443, max_gpu_mem_gb: 8.018}
+    energy_rmse: 0.4887 # meV/atom
+    force_rmse: 40.9176 # meV/Å
+    rdf_error: 2.4758 # %
+    adf_error: 1.2473 # %
+    vdos_error: 4.6401 # %
+    pressure_mae: 0.3353 # GPa
+    pressure_wasserstein: 0.3425 # GPa
+    pressure_error: 40.0284 # %
+    n_systems: 8 # count

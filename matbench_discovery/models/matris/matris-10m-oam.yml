@@ -43,8 +43,8 @@ license:
 
 environment:
   dependencies:
-  - matris @ git+https://github.com/HPC-AI-Team/MatRIS@677c6401227fcbc0553ed2dbf7f207a49ccb6e73
-  - torch==2.10.0
+  - matris==1.0.0
+  - torch==2.15.0
   - numpy<3
   - ase==3.26.0
   - pymatgen==2025.10.07
@@ -117,7 +117,7 @@ metrics:
     force_flips: 2.816
     force_total_variation: 288.0
     force_jump: 35.92
-    pbe_force_mae: 1.475
+    pbe_force_mae: 4.424
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -142,29 +142,29 @@ metrics:
       size: 1317288
       md5: bbbb50212f3c5acbd305aacbaf420bc3
     full_test_set:
-      F1: 0.909 # fraction
-      DAF: 5.311 # dimensionless
-      Precision: 0.908 # fraction
-      Recall: 0.909 # fraction
-      Accuracy: 0.969 # fraction
-      TP: 39941 # count
-      FP: 4025 # count
-      TN: 208981 # count
-      FN: 4016 # count
+      F1: 0.91 # fraction
+      DAF: 5.454 # dimensionless
+      Precision: 0.906 # fraction
+      Recall: 0.914 # fraction
+      Accuracy: 0.97 # fraction
+      TP: 38996 # count
+      FP: 4043 # count
+      TN: 210232 # count
+      FN: 3692 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.869 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.926 # fraction
-      DAF: 6.083 # dimensionless
+      F1: 0.927 # fraction
+      DAF: 6.081 # dimensionless
       Precision: 0.926 # fraction
-      Recall: 0.927 # fraction
-      Accuracy: 0.977 # fraction
-      TP: 30809 # count
-      FP: 2462 # count
-      TN: 179784 # count
-      FN: 2433 # count
+      Recall: 0.928 # fraction
+      Accuracy: 0.978 # fraction
+      TP: 30435 # count
+      FP: 2443 # count
+      TN: 180240 # count
+      FN: 2370 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.876 # dimensionless
@@ -202,20 +202,20 @@ metrics:
         md5: f2d9401665c3a0931511c24b5ccb31c0
   md:
     pred_file:
-      name: models/matris/matris-10m-oam/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66574949
-      size: 1742
-      md5: b5a9d40111ed0e9a0a9a2e6fa9c99ec6
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 511454.03}
-    energy_rmse: 0.6826
-    force_rmse: 71.8543
-    rdf_error: 3.5865
-    adf_error: 1.4905
-    vdos_error: 22.0326
-    pressure_mae: 0.8304
-    pressure_wasserstein: 0.8346
-    pressure_error: 49.9882
-    n_systems: 17
+      name: models/matris/matris-10m-oam/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514741
+      size: 1237
+      md5: 1d7e7da6f9d380cf92376aa7f096a95c
+    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_processes: 5, run_time_sec: 43418.58, load_time_sec: 43.49, max_rss_gb: 5.956, max_gpu_mem_gb: 26.033}
+    energy_rmse: 0.5176 # meV/atom
+    force_rmse: 44.9508 # meV/Å
+    rdf_error: 2.4209 # %
+    adf_error: 1.2062 # %
+    vdos_error: 4.5125 # %
+    pressure_mae: 0.3882 # GPa
+    pressure_wasserstein: 0.4073 # GPa
+    pressure_error: 45.1727 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.2183
@@ -232,9 +232,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/matris/matris-10m-oam/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334538
-          size: 23601101
-          md5: cbe4caa04054a341d22bfa46d0084958
+          url: https://figshare.com/files/72368998
+          size: 10606356
+          md5: 38284ec9962636e25d2f8b84ede0e741
         force_file:
           name: models/matris/matris-10m-oam/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263246

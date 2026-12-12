@@ -46,9 +46,9 @@ license:
 
 environment:
   dependencies:
-  - chgnet
+  - chgnet==0.4.2
   - anywidget
-  - torch==2.10.0
+  - torch==2.15.0
   - ase==3.22.0
   - pymatgen==2022.10.22
   - numpy==1.24.0
@@ -57,6 +57,7 @@ architecture_types: [gnn]
 train_task: S2EFSM
 test_task: IS2RE-SR
 targets: EFS_GM
+mp2020_corrected_targets: true
 training_sets: [MPtrj]
 model_params: 412525
 hyperparams:
@@ -98,7 +99,7 @@ metrics:
     force_flips: 2.011
     force_total_variation: 415.0
     force_jump: 205.5
-    pbe_force_mae: 4.521
+    pbe_force_mae: 13.56
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -123,29 +124,29 @@ metrics:
       size: 1322638
       md5: 3944fdbf7d1b041aae6ea811011008cc
     full_test_set:
-      F1: 0.612 # fraction
-      DAF: 3.051 # dimensionless
-      Precision: 0.522 # fraction
-      Recall: 0.741 # fraction
-      Accuracy: 0.84 # fraction
-      TP: 32559 # count
-      FP: 29816 # count
-      TN: 183190 # count
-      FN: 11398 # count
+      F1: 0.61 # fraction
+      DAF: 3.104 # dimensionless
+      Precision: 0.516 # fraction
+      Recall: 0.748 # fraction
+      Accuracy: 0.841 # fraction
+      TP: 31926 # count
+      FP: 29985 # count
+      TN: 184290 # count
+      FN: 10762 # count
       MAE: 0.061 # eV/atom
       RMSE: 0.1 # eV/atom
       R2: 0.691 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.613 # fraction
-      DAF: 3.377 # dimensionless
-      Precision: 0.514 # fraction
-      Recall: 0.759 # fraction
-      Accuracy: 0.852 # fraction
-      TP: 25218 # count
-      FP: 23832 # count
-      TN: 158414 # count
-      FN: 8024 # count
+      F1: 0.611 # fraction
+      DAF: 3.36 # dimensionless
+      Precision: 0.511 # fraction
+      Recall: 0.76 # fraction
+      Accuracy: 0.853 # fraction
+      TP: 24920 # count
+      FP: 23801 # count
+      TN: 158882 # count
+      FN: 7885 # count
       MAE: 0.063 # eV/atom
       RMSE: 0.103 # eV/atom
       R2: 0.69 # dimensionless
@@ -183,20 +184,20 @@ metrics:
         md5: 6beee8be31f7abd529b692438d03f4b0
   md:
     pred_file:
-      name: models/chgnet/chgnet-0.3.0/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/70333554
-      size: 1730
-      md5: e0884d4574d2c39a64117fb91059d00b
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 87023.79}
-    energy_rmse: 2.3775
-    force_rmse: 202.2351
-    rdf_error: 9.6568
-    adf_error: 6.2711
-    vdos_error: 35.6003
-    pressure_mae: 1.1106
-    pressure_wasserstein: 1.1162
-    pressure_error: 65.8987
-    n_systems: 17
+      name: models/chgnet/chgnet-0.3.0/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514642
+      size: 1207
+      md5: 43cb60bee155eca0a820fd727bb7cd2f
+    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 15780.56, load_time_sec: 14.2, max_rss_gb: 6.896, max_gpu_mem_gb: 3.159}
+    energy_rmse: 2.5901 # meV/atom
+    force_rmse: 165.4339 # meV/Å
+    rdf_error: 12.0742 # %
+    adf_error: 8.7387 # %
+    vdos_error: 23.6341 # %
+    pressure_mae: 0.933 # GPa
+    pressure_wasserstein: 0.9352 # GPa
+    pressure_error: 63.2129 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 1.7167
@@ -212,18 +213,18 @@ metrics:
       spectrum_w1: 1.8616
       harmonic:
         phonon_file:
-          name: models/chgnet/chgnet-0.3.0/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334181
-          size: 23516550
-          md5: 216d33d39482212a2e1cb4fc18ec5cf4
+          name: models/chgnet/chgnet-0.3.0/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/72368815
+          size: 10934286
+          md5: 0ca81037b529217b5d2b8a6e04d33c25
         force_file:
-          name: models/chgnet/chgnet-0.3.0/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263114
-          size: 2012721
-          md5: 64ec0208bd113a41e38924534e22c7ce
+          name: models/chgnet/chgnet-0.3.0/harmonic/2026-12-06-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/72368818
+          size: 2056189
+          md5: c69ff5366fb82f259dec5c34aa2dc09a
         run_info_file:
-          name: models/chgnet/chgnet-0.3.0/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334178
-          size: 7671
-          md5: 65dd78504d61d2bf041423540bdb3c1d
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 446.41, max_rss_gb: 2.244, max_gpu_mem_gb: 17.137}
+          name: models/chgnet/chgnet-0.3.0/harmonic/2026-12-06-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/72368821
+          size: 5170
+          md5: cac9af201b443f712ae8f4391ad37af2
+        cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 834.68, load_time_sec: 15.64, max_rss_gb: 24.097}

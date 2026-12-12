@@ -37,12 +37,12 @@ license:
 
 environment:
   dependencies:
-  - tensorpotential @ git+https://github.com/ICAMS/grace-tensorpotential@3115a9314
-  - tensorflow==2.16.2
-  - ase==3.23.0
-  - pymatgen==2023.7.14
-  - numpy==1.26.4
-  python_version: '3.12'
+  - tensorpotential==0.6.2.2
+  - tensorflow==2.21.0
+  - ase==3.30.0
+  - pymatgen==2026.10.24
+  - numpy==2.5.5
+  python_version: '3.13'
 architecture_types: [gnn]
 train_task: S2EF
 test_task: IS2RE-SR
@@ -61,6 +61,8 @@ hyperparams:
   architecture:
     graph_construction_radius: 6.0
 
+notes:
+  evaluation: The 2026-12-06 harmonic phonon sidecar comes from a CPU-only TensorFlow worker (models/tf_worker.py) on Python 3.11 with the pins of that date (tensorpotential git 3115a9314, tensorflow 2.16.2), before the 2026-12-08 bump to the pins above. Its run-info versions, backend and max_rss_gb describe the Python 3.14 runner, not the worker.
 metrics:
   diatomics:
     pred_file:
@@ -80,7 +82,7 @@ metrics:
     force_flips: 2.149
     force_total_variation: 129.6
     force_jump: 3.569
-    pbe_force_mae: 1.595
+    pbe_force_mae: 4.785
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -93,32 +95,32 @@ metrics:
       size: 2763538
       md5: 864e68c60d7561206573b56a6d3c4e1e
     full_test_set:
-      F1: 0.812 # fraction
-      DAF: 4.647 # dimensionless
-      Precision: 0.795 # fraction
-      Recall: 0.831 # fraction
-      Accuracy: 0.934 # fraction
-      TP: 36510 # count
-      FP: 9421 # count
-      TN: 203585 # count
-      FN: 7447 # count
+      F1: 0.814 # fraction
+      DAF: 4.758 # dimensionless
+      Precision: 0.79 # fraction
+      Recall: 0.839 # fraction
+      Accuracy: 0.936 # fraction
+      TP: 35832 # count
+      FP: 9499 # count
+      TN: 204776 # count
+      FN: 6856 # count
       MAE: 0.029 # eV/atom
       RMSE: 0.072 # eV/atom
       R2: 0.841 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.829 # fraction
-      DAF: 5.29 # dimensionless
-      Precision: 0.805 # fraction
-      Recall: 0.853 # fraction
+      DAF: 5.282 # dimensionless
+      Precision: 0.804 # fraction
+      Recall: 0.856 # fraction
       Accuracy: 0.946 # fraction
-      TP: 28371 # count
-      FP: 6859 # count
-      TN: 175387 # count
-      FN: 4871 # count
+      TP: 28066 # count
+      FP: 6839 # count
+      TN: 175844 # count
+      FN: 4739 # count
       MAE: 0.03 # eV/atom
       RMSE: 0.072 # eV/atom
-      R2: 0.846 # dimensionless
+      R2: 0.847 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -153,20 +155,20 @@ metrics:
         md5: 8f1141b678f3dbe283b6aa16af94a4bc
   md:
     pred_file:
-      name: models/grace/grace-1l-oam/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66574856
-      size: 1737
-      md5: f243cdf31260b874919eca08713bc6d0
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 11657.18}
-    energy_rmse: 1.0557
-    force_rmse: 121.5272
-    rdf_error: 4.3645
-    adf_error: 1.4896
-    vdos_error: 24.8034
-    pressure_mae: 0.7623
-    pressure_wasserstein: 0.7814
-    pressure_error: 52.8745
-    n_systems: 17
+      name: models/grace/grace-1l-oam/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514690
+      size: 1201
+      md5: e56858016f570ef6c204416feb4a4105
+    cost: {source: estimated, hardware: NVIDIA A100-PCIE-40GB, device: cuda, acceleration: [], n_processes: 8, run_time_sec: 3406, load_time_sec: 147.83, max_rss_gb: 2.846, max_gpu_mem_gb: 0.334} # measured 6888 s on a shared GPU
+    energy_rmse: 0.8807 # meV/atom
+    force_rmse: 68.8868 # meV/Å
+    rdf_error: 2.7172 # %
+    adf_error: 1.1096 # %
+    vdos_error: 7.4956 # %
+    pressure_mae: 0.4764 # GPa
+    pressure_wasserstein: 0.4973 # GPa
+    pressure_error: 57.525 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.5166 # https://github.com/MPA2suite/k_SRME/pull/20
@@ -182,18 +184,18 @@ metrics:
       spectrum_w1: 0.5526
       harmonic:
         phonon_file:
-          name: models/grace/grace-1l-oam/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334445
-          size: 25500690
-          md5: 32f98f39f625029e97f323a0762d3dea
+          name: models/grace/grace-1l-oam/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/72368908
+          size: 12567330
+          md5: 42c74b8febbd606e27f978663cf58b93
         force_file:
-          name: models/grace/grace-1l-oam/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263171
-          size: 1995385
-          md5: 7418faf2868b14c8d91d4c83c73a5ff8
+          name: models/grace/grace-1l-oam/harmonic/2026-12-06-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/72368911
+          size: 1920909
+          md5: b431d516647f0f1282adf06cbfea1282
         run_info_file:
-          name: models/grace/grace-1l-oam/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334454
-          size: 8055
-          md5: 7ae6c8cd6296c7a0b51c5060d03be115
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 451.91, max_rss_gb: 6.716}
+          name: models/grace/grace-1l-oam/harmonic/2026-12-06-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/72368914
+          size: 5096
+          md5: af02a026999245b76d5e4c0fd3bcc455
+        cost: {source: runner, hardware: CPU (x86_64), device: cpu, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1136.58, load_time_sec: 9.1, max_rss_gb: 0.306}

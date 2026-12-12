@@ -66,7 +66,7 @@ hyperparams:
     cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
+      displacement_distance: 0.03 # a 0.03 Å rerun matches the stored Γ frequencies to a median 8.5e-5; 0.01 Å is off by 41%
   architecture:
     graph_construction_radius: 12.0
     max_neighbors: 20
@@ -119,7 +119,7 @@ metrics:
     force_flips: 4.54
     force_total_variation: 176.1
     force_jump: 14.08
-    pbe_force_mae: 2.088
+    pbe_force_mae: 6.264
     pbe_vib_freq_coverage:
       n_valid: 78
       n_eligible: 81
@@ -147,29 +147,29 @@ metrics:
       size: 1326011
       md5: e8da37c6c7f3fa3f7cec666d2d0d8706
     full_test_set:
-      F1: 0.802 # fraction
-      DAF: 4.39 # dimensionless
-      Precision: 0.751 # fraction
-      Recall: 0.862 # fraction
+      F1: 0.797 # fraction
+      DAF: 4.459 # dimensionless
+      Precision: 0.741 # fraction
+      Recall: 0.864 # fraction
       Accuracy: 0.927 # fraction
-      TP: 37870 # count
-      FP: 12556 # count
-      TN: 200450 # count
-      FN: 6087 # count
+      TP: 36867 # count
+      FP: 12906 # count
+      TN: 201369 # count
+      FN: 5821 # count
       MAE: 0.035 # eV/atom
       RMSE: 0.083 # eV/atom
       R2: 0.789 # dimensionless
       missing_preds: 351 # count
     unique_prototypes:
-      F1: 0.819 # fraction
-      DAF: 5.078 # dimensionless
-      Precision: 0.773 # fraction
+      F1: 0.818 # fraction
+      DAF: 5.059 # dimensionless
+      Precision: 0.77 # fraction
       Recall: 0.872 # fraction
       Accuracy: 0.941 # fraction
-      TP: 28972 # count
-      FP: 8508 # count
-      TN: 173738 # count
-      FN: 4270 # count
+      TP: 28596 # count
+      FP: 8532 # count
+      TN: 174151 # count
+      FN: 4209 # count
       MAE: 0.036 # eV/atom
       RMSE: 0.084 # eV/atom
       R2: 0.793 # dimensionless
@@ -207,20 +207,20 @@ metrics:
         md5: cc5d5de9a0c9c23b3e0b77955db9c370
   md:
     pred_file:
-      name: models/eqv2/eqv2-s-dens-mp/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66574820
-      size: 1750
-      md5: 090e7134ff78b28e1bcbbd42d978d6f3
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 93184.11}
-    energy_rmse: 6.0618
-    force_rmse: 110.1912
-    rdf_error: 5.8936
-    adf_error: 2.2193
-    vdos_error: 26.5313
-    pressure_mae: 0.9664
-    pressure_wasserstein: 0.988
-    pressure_error: 56.0059
-    n_systems: 17
+      name: models/eqv2/eqv2-s-dens-mp/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514681
+      size: 1213
+      md5: 2518aa639b10fe6e7d1be7010fe4d2d5
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 6, run_time_sec: 20707.82, load_time_sec: 147.96, max_rss_gb: 4.053, max_gpu_mem_gb: 22.063}
+    energy_rmse: 6.7003 # meV/atom
+    force_rmse: 108.3376 # meV/Å
+    rdf_error: 4.2501 # %
+    adf_error: 2.5912 # %
+    vdos_error: 9.8032 # %
+    pressure_mae: 0.6297 # GPa
+    pressure_wasserstein: 0.6678 # GPa
+    pressure_error: 54.3084 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 1.6763 # eqV2 S without denoising (no DeNS) achieves slightly worse κ_SRME=1.772
@@ -236,18 +236,18 @@ metrics:
       spectrum_w1: 1.2869
       harmonic:
         phonon_file:
-          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334406
-          size: 22708771
-          md5: d96034da81b9f257eed65bf0215a38fc
+          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/72368893
+          size: 10793671
+          md5: a30a60297b99b8d6c9ef6d32c2a5ad10
         force_file:
-          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263159
-          size: 2212656
-          md5: 0788669209678ff18fbf37e8ebc73d0b
+          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-12-06-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/72368896
+          size: 2224030
+          md5: 59a7f9ba1ac2a357894e81f1269ae1fc
         run_info_file:
-          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334412
-          size: 8223
-          md5: db0f959a6094f1a643517c86de0307cc
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 937.38, max_rss_gb: 2.528, max_gpu_mem_gb: 28.782}
+          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-12-06-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/72368899
+          size: 5202
+          md5: 0160b2bf49b096398c2ab91d21a0ef96
+        cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 2331.83, load_time_sec: 31.06, max_rss_gb: 1.829, max_gpu_mem_gb: 28.758}

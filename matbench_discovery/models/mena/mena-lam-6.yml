@@ -29,7 +29,7 @@ license:
   checkpoint_url: https://github.com/iatecoding/mena-lab/blob/main/LICENSE-WEIGHTS
 environment:
   dependencies:
-  - mena-lab @ git+https://github.com/iatecoding/mena-lab.git@1ec64b0bca34bbdf118c0226b082723ec3a5fdf4
+  - mena-lab @ git+https://github.com/iatecoding/mena-lab.git@bdc5aca61d96d50cadb2478eb67e6ca6ec2300dd
   - torch>=2.6.0
   - vesin>=0.5.0
   - numpy>=2.0.0
@@ -120,7 +120,7 @@ notes:
 
     **Phonons:** phono3py 3.30.0 / phonopy 3.5.1 (displacement 0.03 A) in IEEE FP32 with Dual-CSR CUDA kernels on one RTX PRO 6000 Blackwell GPU.
 
-    **MD:** All 17 DynaMat v1.0 systems (80,000 NVT Nose-Hoover chain steps, dt 0.25 fs), one at a time on one RTX PRO 6000 Blackwell GPU in IEEE FP32 with Dual-CSR, torch.compile and 10-step CUDA graphs (Verlet skin 0.6 A), matching ASE NoseHooverChainNVT within 1e-7 A over 400 steps.
+    **MD:** Maintainer rerun in December 2026 with the shared runner and the registered calculator in FP32, without the torch.compile, CUDA-graph and Verlet-skin acceleration of the submitted run, so MD run times are not comparable to the author-reported ones of the other tasks.
 
     **Diatomics:** Official 92 x 119 homonuclear diatomic grid, one dimer per ASE call on one RTX PRO 6000 Blackwell GPU in IEEE FP32 with Dual-CSR and CUDA graphs.
 
@@ -139,28 +139,28 @@ metrics:
     cost: {source: author_reported, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 278.23, load_time_sec: 1.76, max_rss_gb: 2.935, max_gpu_mem_gb: 2.256}
     full_test_set:
       F1: 0.892 # fraction
-      DAF: 5.221 # dimensionless
-      Precision: 0.893 # fraction
-      Recall: 0.89 # fraction
-      Accuracy: 0.963 # fraction
-      TP: 39123 # count
-      FP: 4679 # count
-      TN: 208327 # count
-      FN: 4834 # count
+      DAF: 5.345 # dimensionless
+      Precision: 0.888 # fraction
+      Recall: 0.896 # fraction
+      Accuracy: 0.964 # fraction
+      TP: 38232 # count
+      FP: 4824 # count
+      TN: 209451 # count
+      FN: 4456 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.869 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.909 # fraction
-      DAF: 5.987 # dimensionless
-      Precision: 0.911 # fraction
-      Recall: 0.907 # fraction
+      DAF: 5.98 # dimensionless
+      Precision: 0.91 # fraction
+      Recall: 0.908 # fraction
       Accuracy: 0.972 # fraction
-      TP: 30150 # count
-      FP: 2930 # count
-      TN: 179316 # count
-      FN: 3092 # count
+      TP: 29797 # count
+      FP: 2936 # count
+      TN: 179747 # count
+      FN: 3008 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.875 # dimensionless
@@ -210,9 +210,9 @@ metrics:
         md5: 20f7fe59388def2fe36c2311763cc07c
       phonon_file:
         name: models/mena/mena-lam-6/2026-11-20-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/71982973
-        size: 23617010
-        md5: 4f1e802c4eb3d0302fec5aaf101c26c5
+        url: https://figshare.com/files/72369013
+        size: 10624003
+        md5: 58ab2be04d062d56d9b899e6e2a5255b
       run_info_file:
         name: models/mena/mena-lam-6/2026-11-20-phonons-kappa-103-run-info.json
         url: https://figshare.com/files/72134293
@@ -227,18 +227,20 @@ metrics:
       spectrum_w1: 0.1153
   md:
     pred_file:
-      name: models/mena/mena-lam-6/2026-11-22-md-metrics.csv.gz
-      url: https://figshare.com/files/72031180
-      size: 1616
-      md5: 5b3674b3550142041ea3844639477089
-    cost: {source: author_reported, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 2613.88, load_time_sec: 1.59, max_rss_gb: 3.18, max_gpu_mem_gb: 0.456}
-    rdf_error: 3.3563 # %
-    adf_error: 1.2983 # %
-    vdos_error: 22.3462 # %
-    pressure_mae: 0.776 # GPa
-    pressure_wasserstein: 0.7836 # GPa
-    pressure_error: 51.1125 # %
-    n_systems: 17 # count
+      name: models/mena/mena-lam-6/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514747
+      size: 1237
+      md5: 343ddd1cbe08a090642c7329fd066aa1
+    cost: {source: estimated, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 5442, load_time_sec: 735.58, max_rss_gb: 2.786, max_gpu_mem_gb: 0.306} # measured 8062 s on a shared GPU
+    energy_rmse: 0.6044 # meV/atom
+    force_rmse: 50.165 # meV/Å
+    rdf_error: 2.438 # %
+    adf_error: 1.0571 # %
+    vdos_error: 5.5884 # %
+    pressure_mae: 0.3433 # GPa
+    pressure_wasserstein: 0.3489 # GPa
+    pressure_error: 42.4106 # %
+    n_systems: 8 # count
   diatomics:
     pred_file:
       name: models/mena/mena-lam-6/2026-11-22-diatomics.json.gz
@@ -257,7 +259,7 @@ metrics:
     force_flips: 2.046
     force_total_variation: 134.4
     force_jump: 23.81
-    pbe_force_mae: 1.512
+    pbe_force_mae: 4.535
     pbe_vib_freq_coverage:
       n_valid: 80
       n_eligible: 81

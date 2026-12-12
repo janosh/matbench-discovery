@@ -90,7 +90,7 @@ metrics:
     force_flips: 3.218
     force_total_variation: 61.98
     force_jump: 20.12
-    pbe_force_mae: 2.66
+    pbe_force_mae: 7.979
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -115,29 +115,29 @@ metrics:
       size: 1316973
       md5: 11c30079072c928109cb826be9af3671
     full_test_set:
-      F1: 0.824 # fraction
-      DAF: 4.646 # dimensionless
-      Precision: 0.795 # fraction
-      Recall: 0.856 # fraction
+      F1: 0.822 # fraction
+      DAF: 4.748 # dimensionless
+      Precision: 0.789 # fraction
+      Recall: 0.859 # fraction
       Accuracy: 0.938 # fraction
-      TP: 37612 # count
-      FP: 9714 # count
-      TN: 203292 # count
-      FN: 6345 # count
+      TP: 36654 # count
+      FP: 9820 # count
+      TN: 204455 # count
+      FN: 6034 # count
       MAE: 0.032 # eV/atom
       RMSE: 0.076 # eV/atom
       R2: 0.823 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.836 # fraction
-      DAF: 5.297 # dimensionless
-      Precision: 0.806 # fraction
-      Recall: 0.868 # fraction
+      DAF: 5.29 # dimensionless
+      Precision: 0.805 # fraction
+      Recall: 0.869 # fraction
       Accuracy: 0.948 # fraction
-      TP: 28860 # count
-      FP: 6928 # count
-      TN: 175318 # count
-      FN: 4382 # count
+      TP: 28504 # count
+      FP: 6889 # count
+      TN: 175794 # count
+      FN: 4301 # count
       MAE: 0.033 # eV/atom
       RMSE: 0.077 # eV/atom
       R2: 0.827 # dimensionless
@@ -175,20 +175,20 @@ metrics:
         md5: 8037503ef4ed2cc970e05842b0aacbbf
   md:
     pred_file:
-      name: models/esen/esen-30m-mp/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66574832
-      size: 1717
-      md5: b5e7028fa5c10bfe97aeed528de6b744
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 214089.59}
-    energy_rmse: 0.8569
-    force_rmse: 81.3654
-    rdf_error: 4.1292
-    adf_error: 1.8722
-    vdos_error: 22.78
-    pressure_mae: 0.7832
-    pressure_wasserstein: 0.7862
-    pressure_error: 51.5299
-    n_systems: 17
+      name: models/esen/esen-30m-mp/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514684
+      size: 1227
+      md5: 83da0e40d6b084219322f301ef233094
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 55597.55, load_time_sec: 140.44, max_rss_gb: 3.639, max_gpu_mem_gb: 25.415}
+    energy_rmse: 0.8421 # meV/atom
+    force_rmse: 59.4694 # meV/Å
+    rdf_error: 2.876 # %
+    adf_error: 1.6153 # %
+    vdos_error: 5.6089 # %
+    pressure_mae: 0.478 # GPa
+    pressure_wasserstein: 0.489 # GPa
+    pressure_error: 46.7919 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.3398
@@ -200,14 +200,14 @@ metrics:
       κ_SRE: 0.1854
       κ_SRD: -0.1126
       κ_failure_rate: 0.0194
-      imaginary_mode_rate: 0.0097
+      imaginary_mode_rate: 0.0098
       spectrum_w1: 0.1469
       harmonic:
         phonon_file:
           name: models/esen/esen-30m-mp/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334415
-          size: 23083376
-          md5: 686968dc5fa47ab5765112d352e98a7f
+          url: https://figshare.com/files/72368902
+          size: 10577109
+          md5: 2243ff7e8f34766652f80c83cf41b459
         force_file:
           name: models/esen/esen-30m-mp/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263162

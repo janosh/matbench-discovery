@@ -125,32 +125,32 @@ metrics:
       size: 1319833
       md5: b4b6a3101ab8450448e9e08cfb340e6b
     full_test_set:
-      F1: 0.862  # fraction
-      DAF: 5.013 # dimensionless
-      Precision: 0.86 # fraction
-      Recall: 0.865 # fraction
-      Accuracy: 0.953 # fraction
-      TP: 38130 # count
-      FP: 6197 # count
-      TN: 206674 # count
-      FN: 5962 # count
-      MAE: 0.023 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.863 # dimensionless
+      F1: 0.869 # fraction
+      DAF: 5.169 # dimensionless
+      Precision: 0.859 # fraction
+      Recall: 0.879 # fraction
+      Accuracy: 0.956 # fraction
+      TP: 37533 # count
+      FP: 6179 # count
+      TN: 208096 # count
+      FN: 5155 # count
+      MAE: 0.022 # eV/atom
+      RMSE: 0.066 # eV/atom
+      R2: 0.868 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.883  # fraction
-      DAF: 5.754 # dimensionless
-      Precision: 0.88 # fraction
-      Recall: 0.885 # fraction
-      Accuracy: 0.963 # fraction
-      TP: 29549 # count
-      FP: 4042 # count
-      TN: 178072 # count
-      FN: 3825 # count
-      MAE: 0.023 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.869 # dimensionless
+      F1: 0.888 # fraction
+      DAF: 5.792 # dimensionless
+      Precision: 0.882 # fraction
+      Recall: 0.894 # fraction
+      Accuracy: 0.966 # fraction
+      TP: 29343 # count
+      FP: 3935 # count
+      TN: 178748 # count
+      FN: 3462 # count
+      MAE: 0.022 # eV/atom
+      RMSE: 0.065 # eV/atom
+      R2: 0.875 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -198,18 +198,18 @@ metrics:
       spectrum_w1: 0.2798
       harmonic:
         phonon_file:
-          name: models/deepmd/dpa3-v1-openlam/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334202
-          size: 23390295
-          md5: a7539f99ca22176fbdc9fe92624aaa66
+          name: models/deepmd/dpa3-v1-openlam/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/72368833
+          size: 10619323
+          md5: cb06e36499ac3179096a93af2179e81c
         force_file:
-          name: models/deepmd/dpa3-v1-openlam/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263120
-          size: 2145992
-          md5: b941b31e7654f2f9d16ba0eac7e880ca
+          name: models/deepmd/dpa3-v1-openlam/harmonic/2026-12-06-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/72368836
+          size: 2161064
+          md5: fc78a6aa63af69b02ecdbe004f4ae8e6
         run_info_file:
-          name: models/deepmd/dpa3-v1-openlam/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334208
-          size: 8211
-          md5: ac0d024fdca1a1472353d57e4a59d922
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 514.63, max_rss_gb: 3.038, max_gpu_mem_gb: 10.188}
+          name: models/deepmd/dpa3-v1-openlam/harmonic/2026-12-06-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/72368839
+          size: 5233
+          md5: c9105c46c662d2d9eda74a9639b527a3
+        cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 2, run_time_sec: 1319.91, load_time_sec: 38.48, max_rss_gb: 2.145, max_gpu_mem_gb: 10.139}

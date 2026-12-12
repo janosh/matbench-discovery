@@ -47,9 +47,9 @@ environment:
   # metrics were measured with rather than moving to the OEQ/AOTI pins
   dependencies:
   - tace @ git+https://github.com/xvzemin/tace@c669bee71c2f157dce80d80e8a8f0a08ddfc124c
-  - torch==2.10.0
-  - torch-geometric==2.7.0
-  - pytorch-lightning==2.5.5
+  - torch==2.11.0
+  - torch-geometric==2.8.1
+  - pytorch-lightning==2.6.6
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -114,7 +114,7 @@ metrics:
     force_flips: 2.851
     force_total_variation: 277.2
     force_jump: 33.68
-    pbe_force_mae: 2.519
+    pbe_force_mae: 7.556
     pbe_vib_freq_coverage:
       n_valid: 78
       n_eligible: 81
@@ -130,32 +130,32 @@ metrics:
       size: 1648904
       md5: 35baa72d394b562b890b25de4d8dcda0
     full_test_set:
-      F1: 0.909  # fraction
-      DAF: 5.295 # dimensionless
-      Precision: 0.909 # fraction
-      Recall: 0.91 # fraction
-      Accuracy: 0.969 # fraction
-      TP: 40123 # count
-      FP: 4041 # count
-      TN: 208830 # count
-      FN: 3969 # count
-      MAE: 0.018 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.859 # dimensionless
+      F1: 0.916 # fraction
+      DAF: 5.479 # dimensionless
+      Precision: 0.91 # fraction
+      Recall: 0.923 # fraction
+      Accuracy: 0.972 # fraction
+      TP: 39389 # count
+      FP: 3886 # count
+      TN: 210389 # count
+      FN: 3299 # count
+      MAE: 0.017 # eV/atom
+      RMSE: 0.066 # eV/atom
+      R2: 0.865 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.928  # fraction
-      DAF: 6.07 # dimensionless
-      Precision: 0.928 # fraction
-      Recall: 0.929 # fraction
-      Accuracy: 0.978 # fraction
-      TP: 30998 # count
-      FP: 2409 # count
-      TN: 179705 # count
-      FN: 2376 # count
-      MAE: 0.018 # eV/atom
-      RMSE: 0.068 # eV/atom
-      R2: 0.866 # dimensionless
+      F1: 0.934 # fraction
+      DAF: 6.11 # dimensionless
+      Precision: 0.93 # fraction
+      Recall: 0.938 # fraction
+      Accuracy: 0.98 # fraction
+      TP: 30762 # count
+      FP: 2309 # count
+      TN: 180374 # count
+      FN: 2043 # count
+      MAE: 0.017 # eV/atom
+      RMSE: 0.066 # eV/atom
+      R2: 0.871 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -190,19 +190,20 @@ metrics:
         md5: f715045af1946202ac7fd3b085ddcb64
   md:
     pred_file:
-      name: models/tace/tace-oam-rra-preview/2026-06-29-md-metrics.csv.gz
-      url: https://figshare.com/files/70349802
-      size: 1591
-      md5: 996bf53cf1384fb1b374371093ffe3b1
-    energy_rmse: 0.4726
-    force_rmse: 46.3072
-    rdf_error: 3.3074
-    adf_error: 1.3284
-    vdos_error: 21.9354
-    pressure_mae: 0.7995
-    pressure_wasserstein: 0.805
-    pressure_error: 45.5266
-    n_systems: 17
+      name: models/tace/tace-oam-rra-preview/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514792
+      size: 1254
+      md5: fa86851b289fbc65e410ddcad25716cd
+    cost: {source: estimated, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 11, run_time_sec: 77097, load_time_sec: 293.65, max_rss_gb: 2.885, max_gpu_mem_gb: 18.571} # measured 108580 s on a shared GPU
+    energy_rmse: 0.3863 # meV/atom
+    force_rmse: 36.2231 # meV/Å
+    rdf_error: 2.1747 # %
+    adf_error: 0.9713 # %
+    vdos_error: 4.8485 # %
+    pressure_mae: 0.3499 # GPa
+    pressure_wasserstein: 0.3594 # GPa
+    pressure_error: 37.4067 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       pred_file:
@@ -219,9 +220,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/tace/tace-oam-rra-preview/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334703
-          size: 23555710
-          md5: 62387230c1b9891b5abd3c3650743dad
+          url: https://figshare.com/files/72369103
+          size: 10578561
+          md5: 6547a2a2f40d9f1ee5b6c76034216935
         force_file:
           name: models/tace/tace-oam-rra-preview/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263306

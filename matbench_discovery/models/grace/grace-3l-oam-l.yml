@@ -34,8 +34,8 @@ license:
   checkpoint_url: https://github.com/ICAMS/grace-tensorpotential/blob/3f614c8ae6/LICENSE.md
 
 environment:
-  dependencies: ['tensorpotential @ git+https://github.com/ICAMS/grace-tensorpotential@3115a9314', 'tensorflow==2.20.0']
-  python_version: '3.12'
+  dependencies: ['tensorpotential==0.6.2.2', 'tensorflow==2.21.0']
+  python_version: '3.13'
 architecture_types: [gnn]
 train_task: S2EF
 test_task: IS2RE-SR
@@ -79,7 +79,7 @@ metrics:
     force_flips: 3.345
     force_total_variation: 173.4
     force_jump: 7.232
-    pbe_force_mae: 0.9398
+    pbe_force_mae: 2.819
     pbe_vib_freq_coverage:
       n_valid: 76
       n_eligible: 81
@@ -97,29 +97,29 @@ metrics:
       size: 2882111
       md5: dc28c5a853e7e55ea384bbfd637f8087
     full_test_set:
-      F1: 0.905 # fraction
-      DAF: 5.275 # dimensionless
-      Precision: 0.902 # fraction
-      Recall: 0.908 # fraction
-      Accuracy: 0.967 # fraction
-      TP: 39916 # count
-      FP: 4318 # count
-      TN: 208688 # count
-      FN: 4041 # count
+      F1: 0.907 # fraction
+      DAF: 5.414 # dimensionless
+      Precision: 0.899 # fraction
+      Recall: 0.914 # fraction
+      Accuracy: 0.969 # fraction
+      TP: 39014 # count
+      FP: 4366 # count
+      TN: 209909 # count
+      FN: 3674 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.869 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.925 # fraction
-      DAF: 6.065 # dimensionless
+      DAF: 6.061 # dimensionless
       Precision: 0.923 # fraction
-      Recall: 0.926 # fraction
+      Recall: 0.927 # fraction
       Accuracy: 0.977 # fraction
-      TP: 30784 # count
-      FP: 2558 # count
-      TN: 179688 # count
-      FN: 2458 # count
+      TP: 30401 # count
+      FP: 2548 # count
+      TN: 180135 # count
+      FN: 2404 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.876 # dimensionless
@@ -157,20 +157,20 @@ metrics:
         md5: 5f024b6d69dc14e65c46dc2df86d75c3
   md:
     pred_file:
-      name: models/grace/grace-3l-oam-l/2026-07-03-md-metrics.csv.gz
-      url: https://figshare.com/files/66574901
-      size: 1557
-      md5: 5959cba0d34f0d1ade25bd0f5abefbc7
-    cost: {source: author_reported, hardware: NVIDIA H200 NVL, run_time_sec: 27172.99}
-    energy_rmse: 0.535
-    force_rmse: 54.2289
-    rdf_error: 3.45
-    adf_error: 1.2845
-    vdos_error: 21.9708
-    pressure_mae: 0.7995
-    pressure_wasserstein: 0.8075
-    pressure_error: 43.1865
-    n_systems: 17
+      name: models/grace/grace-3l-oam-l/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514702
+      size: 1226
+      md5: 9d081d14c116eaa86ec2abf7529b45c4
+    cost: {source: estimated, hardware: NVIDIA A100-PCIE-40GB, device: cuda, acceleration: [], n_processes: 8, run_time_sec: 12154, load_time_sec: 261.47, max_rss_gb: 3.748, max_gpu_mem_gb: 1.948} # measured 36934 s on a shared GPU
+    energy_rmse: 0.4653 # meV/atom
+    force_rmse: 41.3424 # meV/Å
+    rdf_error: 2.495 # %
+    adf_error: 1.1158 # %
+    vdos_error: 4.0607 # %
+    pressure_mae: 0.3835 # GPa
+    pressure_wasserstein: 0.3855 # GPa
+    pressure_error: 42.7619 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.1211
@@ -187,9 +187,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/grace/grace-3l-oam-l/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334484
-          size: 23553549
-          md5: cc5ef919f7e5045c8278de6aef17759f
+          url: https://figshare.com/files/72368944
+          size: 10584088
+          md5: 1ff3de4f8acf88e54605b89fca9249fa
         force_file:
           name: models/grace/grace-3l-oam-l/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263186

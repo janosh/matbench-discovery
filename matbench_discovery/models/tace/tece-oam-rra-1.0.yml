@@ -44,9 +44,9 @@ license:
 environment:
   # Exact torch and OEQ versions are test pins, not TACE compatibility bounds.
   dependencies:
-  - tace @ git+https://github.com/xvzemin/tace@81f65a4c188bd09cec8d1419388f7afdcc1b6fd0
-  - openequivariance==0.6.4
-  - torch==2.13.0
+  - tace @ git+https://github.com/xvzemin/tace@1688acfcf2b6196f0a05a477d5bb1c48490a82a6
+  - openequivariance==0.8.3
+  - torch==2.15.0
   python_version: '3.13'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -110,7 +110,7 @@ metrics:
     force_flips: 3.586
     force_total_variation: 299.6
     force_jump: 70.13
-    pbe_force_mae: 2.174
+    pbe_force_mae: 6.521
     pbe_vib_freq_coverage:
       n_valid: 76
       n_eligible: 81
@@ -140,29 +140,29 @@ metrics:
       size: 1648875
       md5: 3db866edbc4a6bc337c9d2abd04f5210
     full_test_set:
-      F1: 0.916 # fraction
-      DAF: 5.336 # dimensionless
-      Precision: 0.913 # fraction
-      Recall: 0.919 # fraction
-      Accuracy: 0.971 # fraction
-      TP: 40391 # count
-      FP: 3859 # count
-      TN: 209147 # count
-      FN: 3566 # count
+      F1: 0.918 # fraction
+      DAF: 5.488 # dimensionless
+      Precision: 0.912 # fraction
+      Recall: 0.925 # fraction
+      Accuracy: 0.973 # fraction
+      TP: 39490 # count
+      FP: 3828 # count
+      TN: 210447 # count
+      FN: 3198 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.87 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.935 # fraction
-      DAF: 6.117 # dimensionless
-      Precision: 0.931 # fraction
-      Recall: 0.938 # fraction
+      F1: 0.936 # fraction
+      DAF: 6.12 # dimensionless
+      Precision: 0.932 # fraction
+      Recall: 0.94 # fraction
       Accuracy: 0.98 # fraction
-      TP: 31187 # count
-      FP: 2301 # count
-      TN: 179945 # count
-      FN: 2055 # count
+      TP: 30830 # count
+      FP: 2262 # count
+      TN: 180421 # count
+      FN: 1975 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.877 # dimensionless
@@ -200,20 +200,20 @@ metrics:
         md5: ad2154b9c8f667880b8e3d17b8a56339
   md:
     pred_file:
-      name: models/tace/tece-oam-rra-1.0/2026-07-26-md-metrics.csv.gz
-      url: https://figshare.com/files/66987023
-      size: 1867
-      md5: 3d44e2492f29ced1e3c6e5f4a45e9f81
-    cost: {source: runner, hardware: NVIDIA H200, run_time_sec: 187996.78, max_rss_gb: 3.3, max_gpu_mem_gb: 19.209}
-    energy_rmse: 0.4353 # meV/atom
-    force_rmse: 42.387 # meV/Å
-    rdf_error: 3.1921 # %
-    adf_error: 1.3553 # %
-    vdos_error: 21.6055 # %
-    pressure_mae: 0.799 # GPa
-    pressure_wasserstein: 0.8023 # GPa
-    pressure_error: 43.1188 # %
-    n_systems: 17 # count
+      name: models/tace/tece-oam-rra-1.0/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514795
+      size: 1257
+      md5: 361fa05ba06ee19e460494d05749203b
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 8, run_time_sec: 29279.04, load_time_sec: 195.63, max_rss_gb: 5.095, max_gpu_mem_gb: 17.648}
+    energy_rmse: 0.3394 # meV/atom
+    force_rmse: 32.6557 # meV/Å
+    rdf_error: 1.9828 # %
+    adf_error: 0.8534 # %
+    vdos_error: 3.4775 # %
+    pressure_mae: 0.3358 # GPa
+    pressure_wasserstein: 0.3472 # GPa
+    pressure_error: 38.6425 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       pred_file:
@@ -230,9 +230,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/tace/tece-oam-rra-1.0/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334721
-          size: 23545057
-          md5: 95d7384588ecfa588b49807b653cdace
+          url: https://figshare.com/files/72369115
+          size: 10558363
+          md5: b8e24db6f82b07c786b84e622ef12990
         force_file:
           name: models/tace/tece-oam-rra-1.0/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263312

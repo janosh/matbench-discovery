@@ -40,7 +40,7 @@ license:
   checkpoint_url: https://github.com/orbital-materials/orb-models/blob/637a98d49/LICENSE
 
 environment:
-  dependencies: ['orb-models==0.4.3', 'pynanoflann @ git+https://github.com/dwastberg/pynanoflann@af434039ae14bedcbb838a7808924d6689274168']
+  dependencies: ['orb-models==0.7.0']
   python_version: '3.12'
 architecture_types: [transformer]
 train_task: S2EFS
@@ -84,41 +84,43 @@ notes:
 metrics:
   diatomics:
     pred_file:
-      name: models/orb/orb-v2-mptrj/2026-10-19-diatomics.json.gz
-      url: https://figshare.com/files/70368309
-      size: 561929
-      md5: 8aa0e9c4ade23a094d369adde865c7e4
-    cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 97.46, load_time_sec: 6.38, max_rss_gb: 2.287, max_gpu_mem_gb: 0.199}
-    pbe_wall_dist_mae: 0.7327
-    pbe_energy_mae: 1.833
-    pbe_bond_length_error: 0.2538
-    pbe_well_depth_error: 0.4929
-    pbe_vib_freq_error: 321.0
-    tortuosity: 1.158
-    energy_diff_flips: 2.943
-    energy_jump: 2.211
+      name: models/orb/orb-v2-mptrj/2026-12-06-diatomics.json.gz
+      url: https://figshare.com/files/72369127
+      size: 538574
+      md5: 280559e48079be19132d05513e52389e
+    cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 75.22, load_time_sec: 4.06, max_rss_gb: 1.896, max_gpu_mem_gb: 0.136}
+    pbe_wall_dist_mae: 0.7338
+    pbe_energy_mae: 1.832
+    pbe_bond_length_error: 0.2532
+    pbe_well_depth_error: 0.493
+    pbe_vib_freq_error: 88.88
+    tortuosity: 1.022
+    energy_diff_flips: 2.391
+    energy_jump: 0.2225
     force_flips: 1.0
-    force_total_variation: 142.2
-    force_jump: 50.14
-    pbe_force_mae: 1.471
+    force_total_variation: 109.0
+    force_jump: 0.2321
+    pbe_force_mae: 4.042
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
       failed_elements: []
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
-      status: reproduced
+      checked: '2026-12-06'
+      status: drifted
+      cause: environment_change
+      note: CPU vs H200 float32 rounding (max |dE| 1.8e-5 eV over all curves) moves one He-He energy step across the 1e-3 eV flip threshold at r=0.33 A (-1.007e-3 vs -0.996e-3 eV), so energy_jump changes 0.2225 -> 0.2231; every other metric is unchanged.
       tolerance: 0.001
       runs:
-      - label: identical H200 repeat
+      - label: CPU strict float32 sweep (2026-12-06, Apple M-series CPU)
         file:
-          name: models/orb/orb-v2-mptrj/repeat/2026-10-20-diatomics.json.gz
-          url: https://figshare.com/files/70368312
-          size: 561928
-          md5: 03bd2d38967d13a69bc584ef50c1b456
-      rel_changes: {}
-      repeat_rel_change: 0.0
+          name: models/orb/orb-v2-mptrj/cpu-strict/2026-12-06-diatomics.json.gz
+          size: 547018
+          md5: 58f885765a8cad16b6019fee7fc25e2b
+          url: https://figshare.com/files/72369130
+      rel_changes:
+        energy_jump: 0.0027
   discovery:
     pred_file:
       name: models/orb/orb-v2-mptrj/2024-10-14-discovery.csv.gz
@@ -126,29 +128,29 @@ metrics:
       size: 1325089
       md5: 7ad5e62654b2b3511b912a939c085d36
     full_test_set:
-      F1: 0.759 # fraction
-      DAF: 4.213 # dimensionless
-      Precision: 0.721 # fraction
-      Recall: 0.801 # fraction
-      Accuracy: 0.913 # fraction
-      TP: 35190 # count
-      FP: 13637 # count
-      TN: 199369 # count
-      FN: 8767 # count
+      F1: 0.757 # fraction
+      DAF: 4.306 # dimensionless
+      Precision: 0.715 # fraction
+      Recall: 0.805 # fraction
+      Accuracy: 0.914 # fraction
+      TP: 34357 # count
+      FP: 13670 # count
+      TN: 200605 # count
+      FN: 8331 # count
       MAE: 0.043 # eV/atom
       RMSE: 0.089 # eV/atom
       R2: 0.756 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.769 # fraction
-      DAF: 4.734 # dimensionless
-      Precision: 0.721 # fraction
+      F1: 0.768 # fraction
+      DAF: 4.725 # dimensionless
+      Precision: 0.719 # fraction
       Recall: 0.824 # fraction
       Accuracy: 0.924 # fraction
-      TP: 27379 # count
-      FP: 10611 # count
-      TN: 171635 # count
-      FN: 5863 # count
+      TP: 27031 # count
+      FP: 10546 # count
+      TN: 172137 # count
+      FN: 5774 # count
       MAE: 0.044 # eV/atom
       RMSE: 0.09 # eV/atom
       R2: 0.76 # dimensionless
@@ -186,20 +188,20 @@ metrics:
         md5: 5114936e23157b36142a718d43e27acc
   md:
     pred_file:
-      name: models/orb/orb-v2-mptrj/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66575015
-      size: 1738
-      md5: e0bb3f859837c20c74e7a73c7475f2df
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 9442.94}
-    energy_rmse: 1.8851
-    force_rmse: 115.5047
-    rdf_error: 4.9339
-    adf_error: 2.4584
-    vdos_error: 23.2066
-    pressure_mae: 0.9339
-    pressure_wasserstein: 0.9453
-    pressure_error: 65.2442
-    n_systems: 17
+      name: models/orb/orb-v2-mptrj/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514768
+      size: 1185
+      md5: 0f554a75ff5438a7e9d0fc3558bd7387
+    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 2746.23, load_time_sec: 42.09, max_rss_gb: 6.625, max_gpu_mem_gb: 0.443}
+    energy_rmse: 1.7339 # meV/atom
+    force_rmse: 86.3845 # meV/Å
+    rdf_error: 4.3291 # %
+    adf_error: 2.4085 # %
+    vdos_error: 10.3459 # %
+    pressure_mae: 0.5944 # GPa
+    pressure_wasserstein: 0.6015 # GPa
+    pressure_error: 63.151 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 1.7255
@@ -215,18 +217,18 @@ metrics:
       spectrum_w1: 1.649
       harmonic:
         phonon_file:
-          name: models/orb/orb-v2-mptrj/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334628
-          size: 23672373
-          md5: 0ec88ad933488a4fbfca1d04a65e9b13
+          name: models/orb/orb-v2-mptrj/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/72369046
+          size: 11033351
+          md5: f5d3367f9d2faf8d21168b3c9ee5f69f
         force_file:
-          name: models/orb/orb-v2-mptrj/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263276
-          size: 3149873
-          md5: f025196b67c76e8df3f5a3e003b21602
+          name: models/orb/orb-v2-mptrj/harmonic/2026-12-06-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/72369049
+          size: 3049484
+          md5: 2a96d46bf69d44c196fee7ce8abc49d9
         run_info_file:
-          name: models/orb/orb-v2-mptrj/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334637
-          size: 8303
-          md5: b4d51f599b6a8831d1acfff27e041912
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 781.76, max_rss_gb: 2.591, max_gpu_mem_gb: 0.202}
+          name: models/orb/orb-v2-mptrj/harmonic/2026-12-06-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/72369052
+          size: 5205
+          md5: ec6d27058def3d0a6d3f9e4d763f7a2d
+        cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 849.5, load_time_sec: 22.58, max_rss_gb: 1.699, max_gpu_mem_gb: 0.177}

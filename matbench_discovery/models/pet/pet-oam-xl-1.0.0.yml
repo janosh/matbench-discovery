@@ -30,7 +30,7 @@ license:
   code_url: https://github.com/lab-cosmo/upet/blob/main/LICENSE
 
 environment:
-  dependencies: ['upet==0.1.0', metatomic-ase]
+  dependencies: ['upet==0.3.1', 'metatomic-ase==0.1.4']
   python_version: '3.12'
 architecture_types: [transformer]
 train_task: S2EFS
@@ -83,7 +83,7 @@ metrics:
     force_flips: 1.77
     force_total_variation: 301.9
     force_jump: 2.456
-    pbe_force_mae: 2.812
+    pbe_force_mae: 8.239
     pbe_vib_freq_coverage:
       n_valid: 54
       n_eligible: 81
@@ -117,7 +117,7 @@ metrics:
       - Zr
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -127,8 +127,7 @@ metrics:
           url: https://figshare.com/files/66104657
           size: 497832
           md5: 893d47e9aedc5dcdffb7daaf824bc7f7
-      rel_changes:
-        pbe_vib_freq_error: 0.000103
+      rel_changes: {}
   discovery:
     pred_file:
       name: models/pet/pet-oam-xl-1.0.0/2026-01-10-discovery.csv.gz
@@ -136,29 +135,29 @@ metrics:
       size: 1315508
       md5: 0e7d1c2f73118eadd33dc777ab48eb0a
     full_test_set:
-      F1: 0.91 # fraction
-      DAF: 5.349 # dimensionless
-      Precision: 0.915 # fraction
-      Recall: 0.905 # fraction
-      Accuracy: 0.969 # fraction
-      TP: 39762 # count
-      FP: 3693 # count
-      TN: 209313 # count
-      FN: 4195 # count
+      F1: 0.911 # fraction
+      DAF: 5.482 # dimensionless
+      Precision: 0.911 # fraction
+      Recall: 0.911 # fraction
+      Accuracy: 0.97 # fraction
+      TP: 38879 # count
+      FP: 3814 # count
+      TN: 210461 # count
+      FN: 3809 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.864 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.93 # fraction
-      DAF: 6.12 # dimensionless
-      Precision: 0.932 # fraction
-      Recall: 0.928 # fraction
-      Accuracy: 0.978 # fraction
-      TP: 30859 # count
-      FP: 2265 # count
-      TN: 179981 # count
-      FN: 2383 # count
+      DAF: 6.113 # dimensionless
+      Precision: 0.931 # fraction
+      Recall: 0.93 # fraction
+      Accuracy: 0.979 # fraction
+      TP: 30495 # count
+      FP: 2276 # count
+      TN: 180407 # count
+      FN: 2310 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.067 # eV/atom
       R2: 0.869 # dimensionless
@@ -196,20 +195,20 @@ metrics:
         md5: 22f505a4c60b016fbf868b86c961c214
   md:
     pred_file:
-      name: models/pet/pet-oam-xl-1.0.0/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/70333572
-      size: 1745
-      md5: 655fd6c8bbe736fc47065e4183b3d477
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 148665.98}
-    energy_rmse: 0.488
-    force_rmse: 43.2602
-    rdf_error: 3.0857
-    adf_error: 1.3402
-    vdos_error: 21.6993
-    pressure_mae: 0.7189
-    pressure_wasserstein: 0.737
-    pressure_error: 46.1391
-    n_systems: 17
+      name: models/pet/pet-oam-xl-1.0.0/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514774
+      size: 1226
+      md5: b152ad3c85d97079f9c87ebfdb1790b2
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [], n_processes: 7, run_time_sec: 54463.14, load_time_sec: 138.3, max_rss_gb: 4.438, max_gpu_mem_gb: 35.221}
+    energy_rmse: 0.3588 # meV/atom
+    force_rmse: 32.4342 # meV/Å
+    rdf_error: 2.1078 # %
+    adf_error: 0.9234 # %
+    vdos_error: 3.7975 # %
+    pressure_mae: 0.3906 # GPa
+    pressure_wasserstein: 0.4161 # GPa
+    pressure_error: 46.6224 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       pred_file:
@@ -226,9 +225,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/pet/pet-oam-xl-1.0.0/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334649
-          size: 23558158
-          md5: efc31640be92772ff6e19e0c22388c5d
+          url: https://figshare.com/files/72369064
+          size: 10637920
+          md5: 30a7db2d3c7261cec1dfea5b42e6989b
         force_file:
           name: models/pet/pet-oam-xl-1.0.0/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263285

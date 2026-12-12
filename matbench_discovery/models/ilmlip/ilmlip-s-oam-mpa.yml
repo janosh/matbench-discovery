@@ -36,12 +36,12 @@ license:
 environment:
   dependencies:
   - ilmlip==1.0.0
-  - torch==2.14.1
-  - vesin==0.6.2
-  - jax[cuda12]==0.11.2
-  - cuequivariance==0.12.0
-  - cuequivariance-jax==0.12.0
-  - cuequivariance-ops-jax-cu12==0.12.0
+  - torch==2.15.0
+  - vesin==0.6.3
+  - jax[cuda13]==0.12.1
+  - cuequivariance==0.14.0
+  - cuequivariance-jax==0.14.0
+  - cuequivariance-ops-jax-cu13==0.14.0
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -93,8 +93,8 @@ notes:
   evaluation: >-
     Discovery, kappa and diatomics ran with the shared runners in float32 on CPUs, through ILMlip's
     compiled C++ engine (discovery: one runner process per core, kappa: one per two cores, diatomics:
-    one process). MD ran in float32 (no TF32) on one GPU, through ILMlip's JAX engine with fused
-    cuEquivariance kernels, one process per system.
+    one process). MD was rerun by the maintainers in December 2026 with the shared runner in float64
+    on one GPU, through ILMlip's JAX engine with fused cuEquivariance kernels.
     The calculator raises for a cell below 2 Å^3 per atom (a relaxation running
     away into a collapse, whose neighbor lists would grow without bound); the runner records such a
     structure as a failed relaxation.
@@ -117,28 +117,28 @@ metrics:
     cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 64, n_processes: 64, run_time_sec: 34890.54, load_time_sec: 728.19, max_rss_gb: 1.079}
     full_test_set:
       F1: 0.777 # fraction
-      DAF: 4.653 # dimensionless
-      Precision: 0.796 # fraction
-      Recall: 0.759 # fraction
-      Accuracy: 0.926 # fraction
-      TP: 33383 # count
-      FP: 8555 # count
-      TN: 204451 # count
-      FN: 10574 # count
+      DAF: 4.752 # dimensionless
+      Precision: 0.789 # fraction
+      Recall: 0.766 # fraction
+      Accuracy: 0.927 # fraction
+      TP: 32684 # count
+      FP: 8721 # count
+      TN: 205554 # count
+      FN: 10004 # count
       MAE: 0.032 # eV/atom
       RMSE: 0.073 # eV/atom
       R2: 0.835 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.793 # fraction
-      DAF: 5.331 # dimensionless
-      Precision: 0.812 # fraction
-      Recall: 0.775 # fraction
+      DAF: 5.324 # dimensionless
+      Precision: 0.811 # fraction
+      Recall: 0.776 # fraction
       Accuracy: 0.938 # fraction
-      TP: 25774 # count
-      FP: 5982 # count
-      TN: 176264 # count
-      FN: 7468 # count
+      TP: 25473 # count
+      FP: 5953 # count
+      TN: 176730 # count
+      FN: 7332 # count
       MAE: 0.033 # eV/atom
       RMSE: 0.074 # eV/atom
       R2: 0.841 # dimensionless
@@ -194,9 +194,9 @@ metrics:
         md5: 6186335892e270dc7ff5e94520f24244
       phonon_file:
         name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72015565
-        size: 29139030
-        md5: 936a5a9f24081d5188b8594ff9e470a3
+        url: https://figshare.com/files/72368959
+        size: 10986223
+        md5: 811cf5a670dd40cc9f0563964d02c331
       run_info_file:
         name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-phonons-kappa-103-run-info.json
         url: https://figshare.com/files/72030268
@@ -221,7 +221,7 @@ metrics:
     force_flips: 2.011
     force_total_variation: 1989.0
     force_jump: 1772.0
-    pbe_force_mae: 3.764
+    pbe_force_mae: 11.29
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -229,15 +229,17 @@ metrics:
       missing_elements: []
   md:
     pred_file:
-      name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-md-metrics.csv.gz
-      url: https://figshare.com/files/72030271
-      size: 1560
-      md5: 45ffdb86532f26dfdbbe696758b6ee7e
-    cost: {source: runner, hardware: NVIDIA A100 80GB PCIe, device: gpu, dtype: float32, acceleration: [cuequivariance], n_processes: 17, run_time_sec: 12720.29, load_time_sec: 138.55, max_rss_gb: 3.576}
-    rdf_error: 5.0399 # %
-    adf_error: 2.0751 # %
-    vdos_error: 27.1472 # %
-    pressure_mae: 0.8819 # GPa
-    pressure_wasserstein: 0.8867 # GPa
-    pressure_error: 63.2691 # %
-    n_systems: 17 # count
+      name: models/ilmlip/ilmlip-s-oam-mpa/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514714
+      size: 1166
+      md5: 0afb236c7008014f33803d481ad593ee
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_processes: 2, run_time_sec: 821.24, load_time_sec: 23.52, max_rss_gb: 8.946}
+    energy_rmse: 1.0063 # meV/atom
+    force_rmse: 75.9393 # meV/Å
+    rdf_error: 3.1201 # %
+    adf_error: 1.6007 # %
+    vdos_error: 7.2832 # %
+    pressure_mae: 0.5805 # GPa
+    pressure_wasserstein: 0.5806 # GPa
+    pressure_error: 61.6781 # %
+    n_systems: 8 # count

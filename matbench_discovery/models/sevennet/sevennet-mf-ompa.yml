@@ -110,34 +110,34 @@ metrics:
       url: https://figshare.com/files/66646313
       size: 1344444
       md5: bbee516a1b6b2cc154d012d9283ac33f
-    unique_prototypes:
-      F1: 0.901  # fraction
-      DAF: 5.825 # dimensionless
-      Precision: 0.89 # fraction
-      Recall: 0.911 # fraction
-      Accuracy: 0.969 # fraction
-      TP: 30401 # count
-      FP: 3739 # count
-      TN: 178375 # count
-      FN: 2973 # count
-      MAE: 0.021 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.867 # dimensionless
-      missing_preds: 0 # count
     full_test_set:
-      F1: 0.884  # fraction
-      DAF: 5.082 # dimensionless
-      Precision: 0.872 # fraction
-      Recall: 0.895 # fraction
-      Accuracy: 0.96 # fraction
-      TP: 39484 # count
-      FP: 5799 # count
-      TN: 207072 # count
-      FN: 4608 # count
-      MAE: 0.021 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.861 # dimensionless
+      F1: 0.889 # fraction
+      DAF: 5.237 # dimensionless
+      Precision: 0.87 # fraction
+      Recall: 0.908 # fraction
+      Accuracy: 0.962 # fraction
+      TP: 38777 # count
+      FP: 5796 # count
+      TN: 208479 # count
+      FN: 3911 # count
+      MAE: 0.02 # eV/atom
+      RMSE: 0.066 # eV/atom
+      R2: 0.866 # dimensionless
       missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.906 # fraction
+      DAF: 5.859 # dimensionless
+      Precision: 0.892 # fraction
+      Recall: 0.921 # fraction
+      Accuracy: 0.971 # fraction
+      TP: 30201 # count
+      FP: 3658 # count
+      TN: 179025 # count
+      FN: 2604 # count
+      MAE: 0.021 # eV/atom
+      RMSE: 0.066 # eV/atom
+      R2: 0.872 # dimensionless
+      missing_preds: 0 # count
   geo_opt:
     pred_file:
       name: models/sevennet/sevennet-mf-ompa/2025-03-11-geo-opt.jsonl.gz
@@ -185,9 +185,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/sevennet/sevennet-mf-ompa/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334679
-          size: 23573998
-          md5: dd70042e2257b0d0d4b8d463492da14f
+          url: https://figshare.com/files/72369094
+          size: 10585185
+          md5: 6159f040af9a1cc093ddefc6789291b0
         force_file:
           name: models/sevennet/sevennet-mf-ompa/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263294

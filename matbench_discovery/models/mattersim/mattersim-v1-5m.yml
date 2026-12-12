@@ -88,7 +88,8 @@ license:
 
 environment:
   dependencies:
-  - mattersim
+  - mattersim==1.2.5
+  - torch==2.15.0
   - numpy==1.26.2
   - pymatgen==2024.5.1
   python_version: '3.14'
@@ -157,7 +158,7 @@ metrics:
     force_flips: 2.471
     force_total_variation: 225.4
     force_jump: 2.414
-    pbe_force_mae: 1.063
+    pbe_force_mae: 3.189
     pbe_vib_freq_coverage:
       n_valid: 80
       n_eligible: 81
@@ -183,29 +184,29 @@ metrics:
       size: 2894333
       md5: 3779100dfaa5b2f733464006287ed9e0
     full_test_set:
-      F1: 0.843 # fraction
-      DAF: 5.158 # dimensionless
-      Precision: 0.882 # fraction
-      Recall: 0.808 # fraction
-      Accuracy: 0.949 # fraction
-      TP: 35507 # count
-      FP: 4733 # count
-      TN: 208273 # count
-      FN: 8450 # count
+      F1: 0.847 # fraction
+      DAF: 5.292 # dimensionless
+      Precision: 0.879 # fraction
+      Recall: 0.818 # fraction
+      Accuracy: 0.951 # fraction
+      TP: 34898 # count
+      FP: 4799 # count
+      TN: 209476 # count
+      FN: 7790 # count
       MAE: 0.023 # eV/atom
       RMSE: 0.068 # eV/atom
       R2: 0.859 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.867 # fraction
-      DAF: 5.895 # dimensionless
+      F1: 0.868 # fraction
+      DAF: 5.89 # dimensionless
       Precision: 0.897 # fraction
-      Recall: 0.839 # fraction
-      Accuracy: 0.96 # fraction
-      TP: 27889 # count
-      FP: 3189 # count
-      TN: 179057 # count
-      FN: 5353 # count
+      Recall: 0.841 # fraction
+      Accuracy: 0.961 # fraction
+      TP: 27577 # count
+      FP: 3177 # count
+      TN: 179506 # count
+      FN: 5228 # count
       MAE: 0.023 # eV/atom
       RMSE: 0.067 # eV/atom
       R2: 0.868 # dimensionless
@@ -243,20 +244,20 @@ metrics:
         md5: baa8e2652c0dc7e3e6c069fd6590daa8
   md:
     pred_file:
-      name: models/mattersim/mattersim-v1-5m/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66574958
-      size: 1728
-      md5: bf453f2b62087acfc08efcffad3fcdfd
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 33705.03}
-    energy_rmse: 1.1775
-    force_rmse: 112.7295
-    rdf_error: 4.5991
-    adf_error: 2.0239
-    vdos_error: 23.0211
-    pressure_mae: 0.9319
-    pressure_wasserstein: 0.9458
-    pressure_error: 64.3483
-    n_systems: 17
+      name: models/mattersim/mattersim-v1-5m/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514744
+      size: 1207
+      md5: cd842f1c3ecf986712599c35f14d18b9
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 2, run_time_sec: 7239.5, load_time_sec: 29.14, max_rss_gb: 4.284, max_gpu_mem_gb: 2.05}
+    energy_rmse: 0.9757 # meV/atom
+    force_rmse: 67.7773 # meV/Å
+    rdf_error: 2.6379 # %
+    adf_error: 1.4444 # %
+    vdos_error: 5.4558 # %
+    pressure_mae: 0.5474 # GPa
+    pressure_wasserstein: 0.5654 # GPa
+    pressure_error: 56.7084 # %
+    n_systems: 8 # count
   phonons:
     kappa_103: # https://github.com/MPA2suite/k_SRME/pull/13
       κ_SRME: 0.5745 # dimensionless
@@ -272,18 +273,18 @@ metrics:
       spectrum_w1: 0.2503
       harmonic:
         phonon_file:
-          name: models/mattersim/mattersim-v1-5m/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334547
-          size: 23283243
-          md5: 16cdec860e7afc0e25f409f92ccdb4bb
+          name: models/mattersim/mattersim-v1-5m/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/72369001
+          size: 10747742
+          md5: 0a1b048d6ab5f84128b62b9a32066eb0
         force_file:
-          name: models/mattersim/mattersim-v1-5m/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263249
-          size: 2070813
-          md5: 5f55dc33037783b4a6ceedd4081ac0af
+          name: models/mattersim/mattersim-v1-5m/harmonic/2026-12-06-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/72369007
+          size: 2110869
+          md5: 5e708cac83591bfc8c4460ef5e04074c
         run_info_file:
-          name: models/mattersim/mattersim-v1-5m/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334553
-          size: 9956
-          md5: 50cad8072ba1ba133cf8588c0732ffb4
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 425.86, max_rss_gb: 2.519, max_gpu_mem_gb: 8.801}
+          name: models/mattersim/mattersim-v1-5m/harmonic/2026-12-06-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/72369010
+          size: 5242
+          md5: a9d25a7d4451e9eb8687fb8c2c8c5387
+        cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 4, n_processes: 5, run_time_sec: 940.29, load_time_sec: 120.94, max_rss_gb: 1.785, max_gpu_mem_gb: 8.734}

@@ -149,29 +149,29 @@ metrics:
       size: 1316682
       md5: 78fd7c8365a29446e25c317a152626ca
     full_test_set:
-      F1: 0.842 # fraction
-      DAF: 4.904 # dimensionless
-      Precision: 0.839 # fraction
-      Recall: 0.845 # fraction
-      Accuracy: 0.946 # fraction
-      TP: 37128 # count
-      FP: 7126 # count
-      TN: 205880 # count
-      FN: 6829 # count
+      F1: 0.843 # fraction
+      DAF: 5.026 # dimensionless
+      Precision: 0.835 # fraction
+      Recall: 0.852 # fraction
+      Accuracy: 0.947 # fraction
+      TP: 36349 # count
+      FP: 7189 # count
+      TN: 207086 # count
+      FN: 6339 # count
       MAE: 0.027 # eV/atom
       RMSE: 0.073 # eV/atom
       R2: 0.837 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.861 # fraction
-      DAF: 5.646 # dimensionless
-      Precision: 0.86 # fraction
-      Recall: 0.863 # fraction
-      Accuracy: 0.957 # fraction
-      TP: 28703 # count
-      FP: 4690 # count
-      TN: 177556 # count
-      FN: 4539 # count
+      F1: 0.862 # fraction
+      DAF: 5.641 # dimensionless
+      Precision: 0.859 # fraction
+      Recall: 0.865 # fraction
+      Accuracy: 0.958 # fraction
+      TP: 28366 # count
+      FP: 4664 # count
+      TN: 178019 # count
+      FN: 4439 # count
       MAE: 0.028 # eV/atom
       RMSE: 0.073 # eV/atom
       R2: 0.841 # dimensionless
@@ -209,20 +209,20 @@ metrics:
         md5: 3d573ee987eb5a0cfd003e76fc18ade3
   md:
     pred_file:
-      name: models/deepmd/dpa-4.0.1-pro-mptrj/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/70333560
-      size: 1746
-      md5: 1bf5ccd575e7298fd2ddfac090bf7cdb
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 263604.31}
-    energy_rmse: 0.5973
-    force_rmse: 59.3963
-    rdf_error: 3.6197
-    adf_error: 1.3743
-    vdos_error: 21.6378
-    pressure_mae: 0.7732
-    pressure_wasserstein: 0.7866
-    pressure_error: 47.3933
-    n_systems: 17
+      name: models/deepmd/dpa-4.0.1-pro-mptrj/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514648
+      size: 1245
+      md5: 039b1b67d82ae9e92c8252ba15f1b0ef
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 6, run_time_sec: 49461.49, load_time_sec: 45.51, max_rss_gb: 3.607, max_gpu_mem_gb: 33.21}
+    energy_rmse: 0.5462 # meV/atom
+    force_rmse: 49.5401 # meV/Å
+    rdf_error: 2.5945 # %
+    adf_error: 1.2488 # %
+    vdos_error: 4.7507 # %
+    pressure_mae: 0.4365 # GPa
+    pressure_wasserstein: 0.4589 # GPa
+    pressure_error: 44.7553 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.2114
@@ -239,9 +239,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/deepmd/dpa-4.0.1-pro-mptrj/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334256
-          size: 23627902
-          md5: 43df28809e65359e6c666f5b3fca1187
+          url: https://figshare.com/files/72368854
+          size: 10648956
+          md5: c8e2b3bd0533ea51398ef2352fc438ae
         force_file:
           name: models/deepmd/dpa-4.0.1-pro-mptrj/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263141
@@ -271,7 +271,7 @@ metrics:
     force_flips: 4.218
     force_total_variation: 1578000000.0
     force_jump: 1762000000.0
-    pbe_force_mae: 822600.0
+    pbe_force_mae: 2468000.0
     pbe_vib_freq_coverage:
       n_valid: 77
       n_eligible: 81
@@ -282,7 +282,7 @@ metrics:
       - Si
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: drifted
       cause: nondeterministic
       note: Short-range forces reach 1e13 eV/Å, so identical runs on different GPUs differ by up to 7.1× in force metrics and 7.3% in energy metrics.
@@ -313,10 +313,10 @@ metrics:
           size: 511114
           md5: a240be6f0021d43a00804b1ba153b0d3
       rel_changes:
-        pbe_wall_dist_mae: 0.00242
-        pbe_energy_mae: 0.0155
-        pbe_well_depth_error: 0.0219
-        pbe_vib_freq_error: 0.00368
+        pbe_wall_dist_mae: 0.00237
+        pbe_energy_mae: 0.0153
+        pbe_well_depth_error: 0.022
+        pbe_vib_freq_error: 0.00351
         tortuosity: 0.0102
         energy_diff_flips: 0.00541
         energy_jump: 0.157

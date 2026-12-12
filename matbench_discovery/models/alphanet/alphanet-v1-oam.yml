@@ -54,15 +54,15 @@ license:
 
 environment:
   dependencies:
-  - alphanet @ git+https://github.com/zmyybc/AlphaNet
-  - torch==2.10.0
-  - torch-geometric==2.7.0
-  - torch-scatter
+  - alphanet @ git+https://github.com/zmyybc/AlphaNet@621bc5f38e92e73f3c018f428841af43b778e3c8
+  - torch==2.12.0
+  - torch-geometric==2.8.1
+  - torch-scatter==2.1.2
   - numpy<2
   - ase==3.24.0
   - pymatgen==2024.6.10
   python_version: '3.14'
-  find_links: ['https://data.pyg.org/whl/torch-2.10.0+cu128.html']
+  find_links: ['https://data.pyg.org/whl/torch-2.12.0+cu130.html']
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
@@ -100,6 +100,7 @@ hyperparams:
 notes:
   description: |
     AlphaNet is a local frame-based equivariant model designed to tackle the challenges of achieving both accurate and efficient simulations for atomistic systems. AlphaNet enhances computational efficiency and accuracy by leveraging the local geometric structures of atomic environments through the construction of equivariant local frames and learnable frame transitions.
+  limitations: The energy has a cusp at high-symmetry sites, where the frame transition module takes an L1 norm (`torch.norm(vec1, dim=-2, p=1)`) of equivariant vector features that vanish by symmetry. Finite-difference force constants therefore gain a non-reciprocal stiffness that grows as the displacement shrinks (NaCl force-constant norm 31.8, 38.4 and 210 eV/Å² at 0.03, 0.01 and 0.001 Å vs 30.1 with the norm smoothed), and the phonon metrics depend on the displacement distance. Reported in [zmyybc/AlphaNet#14](https://github.com/zmyybc/AlphaNet/issues/14) and [zmyybc/AlphaNet#18](https://github.com/zmyybc/AlphaNet/issues/18); the upstream `lammps` branch switches to a smooth squared norm, which needs a retrained checkpoint.
 metrics:
   diatomics:
     pred_file:
@@ -121,7 +122,7 @@ metrics:
     force_flips: 2.0
     force_total_variation: 188.6
     force_jump: 4.378
-    pbe_force_mae: 1.008
+    pbe_force_mae: 3.024
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -147,28 +148,28 @@ metrics:
       md5: c4527dbd82573e664d1885815a90cf54
     full_test_set:
       F1: 0.889 # fraction
-      DAF: 5.034 # dimensionless
-      Precision: 0.861 # fraction
-      Recall: 0.918 # fraction
-      Accuracy: 0.961 # fraction
-      TP: 40349 # count
-      FP: 6507 # count
-      TN: 206499 # count
-      FN: 3608 # count
+      DAF: 5.157 # dimensionless
+      Precision: 0.857 # fraction
+      Recall: 0.924 # fraction
+      Accuracy: 0.962 # fraction
+      TP: 39453 # count
+      FP: 6598 # count
+      TN: 207677 # count
+      FN: 3235 # count
       MAE: 0.022 # eV/atom
       RMSE: 0.074 # eV/atom
       R2: 0.832 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.906 # fraction
-      DAF: 5.789 # dimensionless
+      F1: 0.907 # fraction
+      DAF: 5.786 # dimensionless
       Precision: 0.881 # fraction
-      Recall: 0.933 # fraction
-      Accuracy: 0.97 # fraction
-      TP: 31006 # count
-      FP: 4176 # count
-      TN: 178070 # count
-      FN: 2236 # count
+      Recall: 0.934 # fraction
+      Accuracy: 0.971 # fraction
+      TP: 30647 # count
+      FP: 4144 # count
+      TN: 178539 # count
+      FN: 2158 # count
       MAE: 0.023 # eV/atom
       RMSE: 0.075 # eV/atom
       R2: 0.835 # dimensionless
@@ -206,20 +207,20 @@ metrics:
         md5: ba98563af8c1781070199eaaf22b2bda
   md:
     pred_file:
-      name: models/alphanet/alphanet-v1-oam/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66574754
-      size: 1712
-      md5: ff833ff0ff43e9e195bb6690cc448001
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 33750.92}
-    energy_rmse: 1.3423
-    force_rmse: 142.3046
-    rdf_error: 5.2445
-    adf_error: 2.2196
-    vdos_error: 28.0536
-    pressure_mae: 0.974
-    pressure_wasserstein: 0.9742
-    pressure_error: 61.106
-    n_systems: 17
+      name: models/alphanet/alphanet-v1-oam/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514633
+      size: 1189
+      md5: 3a7630561d878202088ede7aa51f2417
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [], n_processes: 1, run_time_sec: 6586.56, load_time_sec: 11.18, max_rss_gb: 4.121, max_gpu_mem_gb: 5.948}
+    energy_rmse: 1.1051 # meV/atom
+    force_rmse: 96.0058 # meV/Å
+    rdf_error: 4.593 # %
+    adf_error: 2.7093 # %
+    vdos_error: 12.3294 # %
+    pressure_mae: 0.4652 # GPa
+    pressure_wasserstein: 0.4686 # GPa
+    pressure_error: 50.2144 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.6435
@@ -236,9 +237,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/alphanet/alphanet-v1-oam/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334151
-          size: 22677880
-          md5: 13192c4cebd82b235169052232d60e1a
+          url: https://figshare.com/files/72368803
+          size: 10152015
+          md5: 80feab558f9007be751a5fe5f6056310
         force_file:
           name: models/alphanet/alphanet-v1-oam/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263102
