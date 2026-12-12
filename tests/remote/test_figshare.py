@@ -217,7 +217,7 @@ def test_create_article(
         "title": "Test",
         "description": "Desc",
         "keywords": ["tag1", "tag2"],
-        "categories": list(figshare.CATEGORIES),
+        "categories": [{"id": 25162}, {"id": 25144}, {"id": 25186}],
     }
     if related_materials:
         fields["related_materials"] = related_materials

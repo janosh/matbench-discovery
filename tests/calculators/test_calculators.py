@@ -13,9 +13,11 @@ import time
 import tomllib
 import zipfile
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
+from urllib.parse import urlsplit
 
 import numpy as np
 import pytest
@@ -35,13 +37,13 @@ HOST = f"{sys.platform}-{platform.machine()}"
 
 
 def test_make_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """EMT loads with no deps, undeclared non-default dtype and unknown refs raise."""
+    """EMT loads; explicit dtypes a factory can't honor and unknown refs raise."""
     # emt has no model YAML: must stay an eager CalcSpec, not _runtime_calc_spec.
     assert isinstance(CALCULATORS._data["emt"], calculators.CalcSpec)  # noqa: SLF001
     assert isinstance(make_calculator("emt"), EMT)
-    assert isinstance(make_calculator("emt", dtype="float64"), EMT)
-    with pytest.raises(ValueError, match="emt calculator has no dtype option"):
-        make_calculator("emt", dtype="float32")
+    for dtype in ("float64", "float32"):  # float64 too: ORB etc. would ignore it
+        with pytest.raises(ValueError, match="emt calculator has no dtype option"):
+            make_calculator("emt", dtype=dtype)
 
     seen_dtype = ""
     seen_checkpoint: str | None = None
@@ -62,6 +64,8 @@ def test_make_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     checkpoint_path = str(tmp_path / "model.pt")
     Path(checkpoint_path).write_bytes(b"checkpoint")
     mace_mp_0 = Model["mace_mp_0"]
+    make_calculator(mace_mp_0, device="cpu")  # dtype=None keeps the factory default
+    assert seen_dtype == "float64"
     make_calculator(
         mace_mp_0, device="cpu", dtype="float32", checkpoint=checkpoint_path
     )
@@ -84,14 +88,6 @@ def test_make_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     )
     make_calculator(mace_mp_0, device="cpu")
     assert seen_checkpoint == checkpoint_path
-
-    monkeypatch.setitem(
-        calculators.CALCULATORS,
-        "equiformer_v3_mp",
-        calculators.CalcSpec(configurable_calc, requires_checkpoint=True),
-    )
-    with pytest.raises(ValueError, match="requires an explicit checkpoint"):
-        make_calculator(Model["equiformer_v3_mp"], device="cpu")
 
 
 @pytest.mark.parametrize(
@@ -146,6 +142,32 @@ def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
     assert runtime["load_time_sec"] >= 0
     assert "ase" in runtime["versions"]
 
+    # no dtype requested: a non-torch dtype factory records its own default
+    seen_dtypes: list[str] = []
+
+    def float32_factory(device: str, dtype: str = "float32") -> EMT:
+        """Non-torch factory whose own default precision is float32."""
+        del device
+        seen_dtypes.append(dtype)
+        return EMT()
+
+    def none_default_factory(device: str, dtype: str | None = None) -> EMT:
+        """Factory whose dtype default can't be recorded."""
+        del device, dtype
+        return EMT()
+
+    mace_mp_0 = Model["mace_mp_0"]
+    monkeypatch.setitem(
+        calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(float32_factory)
+    )
+    assert calculators.load_calculator(mace_mp_0, device="cpu")[1]["dtype"] == "float32"
+    assert seen_dtypes == ["float32"]
+    monkeypatch.setitem(
+        calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(none_default_factory)
+    )
+    with pytest.raises(TypeError, match="needs a str dtype default, got None"):
+        calculators.load_calculator(mace_mp_0, device="cpu")
+
     torch = pytest.importorskip("torch")
 
     class TorchCalc(EMT):
@@ -168,7 +190,6 @@ def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(
         calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(no_dtype_factory)
     )
-    mace_mp_0 = Model["mace_mp_0"]
     _, runtime = calculators.load_calculator(mace_mp_0, device="cpu")
     assert (runtime["backend"], runtime["dtype"]) == ("torch", "float32")
     assert runtime["acceleration"] == ["cuequivariance"]
@@ -179,6 +200,25 @@ def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     with pytest.raises(ValueError, match="weights are float32 but dtype='float64'"):
         calculators.load_calculator(mace_mp_0, device="cpu")
+    # a model that enabled TF32 matmuls is rejected, on CPU dry runs too
+    monkeypatch.setitem(
+        calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(no_dtype_factory)
+    )
+    try:
+        torch.set_float32_matmul_precision("medium")
+        with pytest.raises(ValueError, match="mace_mp_0 enabled TF32"):
+            calculators.load_calculator(mace_mp_0, device="cpu")
+    finally:
+        torch.set_float32_matmul_precision("highest")
+    for matmul, tf32 in (  # the newer fp32_precision API wins where it exists
+        (SimpleNamespace(fp32_precision="tf32", allow_tf32=False), True),
+        (SimpleNamespace(fp32_precision="ieee", allow_tf32=True), False),
+        (SimpleNamespace(allow_tf32=True), True),
+        (SimpleNamespace(allow_tf32=False), False),
+    ):
+        monkeypatch.setattr(torch.backends.cuda, "matmul", matmul)
+        with pytest.raises(ValueError, match="enabled TF32") if tf32 else nullcontext():
+            calculators.load_calculator(mace_mp_0, device="cpu")
 
 
 def test_equflash_uv_command_uses_isolated_override_project() -> None:
@@ -296,11 +336,17 @@ class M3GNetCalculator(Calculator):
 
     def __init__(self, potential, stress_weight):
         super().__init__()
+        self.potential = potential
         self.stress_weight = stress_weight
 
     def calculate(self, atoms=None, properties=None, system_changes=()):
         super().calculate(atoms, properties, system_changes)
         n_atoms, z_first = len(self.atoms), self.atoms.numbers[0]
+        graph = self.potential.graph_converter(atoms)
+        if graph is not self.potential.graph_converter(atoms):
+            raise ValueError("graph built twice per structure")
+        if len(graph.triple_bond_indices) != (n_atoms > 2):
+            raise ValueError("graph of another structure")
         if tf.config.eager != (n_atoms < 3):  # eager exactly without triplets
             raise ValueError(f"eager={tf.config.eager} for {n_atoms} atoms")
         if z_first == 3:  # Li: the worker crashes
@@ -316,21 +362,46 @@ class M3GNetCalculator(Calculator):
 def test_tf_worker_protocol_errors_crash_and_startup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Real tf_worker.py on a stub m3gnet: replies, model errors, respawn, bad start."""
+    """Real tf_worker.py on stub m3gnet/GRACE: replies, errors, respawn, startup."""
     (tmp_path / "tensorflow.py").write_text(
+        "import os\n"
         "class config:\n    eager = False\n    run_functions_eagerly = classmethod("
         "lambda cls, flag: setattr(cls, 'eager', flag))\n"
+        "    list_physical_devices = lambda kind: os.environ['STUB_GPUS'].split()\n"
+        "    set_visible_devices = lambda gpu, kind: None\n"
+        "    class experimental:\n"
+        "        enable_tensor_float_32_execution = lambda enabled: None\n"
+        "        get_device_details = lambda gpu: {'device_name': f'NVIDIA {gpu}'}\n"
+        "        get_memory_info = lambda gpu: {'peak': 2_500_000_000}\n"
     )
     (tmp_path / "m3gnet").mkdir()
     (tmp_path / "m3gnet" / "__init__.py").write_text("")
     (tmp_path / "m3gnet" / "models.py").write_text(STUB_M3GNET)
-    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    # duplicate dist-infos: the first on the path wins, as for importlib's lookup
+    for site, ver in (("site-a", "0.2.4"), ("site-b", "9.9")):
+        dist_info = tmp_path / site / f"M3GNet-{ver}.dist-info"
+        dist_info.mkdir(parents=True)
+        (dist_info / "METADATA").write_text(f"Name: M3GNet\nVersion: {ver}\n")
+    sites = (tmp_path, tmp_path / "site-a", tmp_path / "site-b")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(map(str, sites)))
+    worker = f"{MODELS_DIR}/tf_worker.py"
+    # the YAML spelling matches the dist-info's only after canonicalizing both
     calc = calculators.WorkerCalculator(
-        [sys.executable, f"{MODELS_DIR}/m3gnet/tf_worker.py"]
+        [sys.executable, worker, "cpu", "m3gnet"], ["m3GNet"]
     )
+    assert (calc.worker_gpu, calc.max_gpu_mem) == (None, None)
+    # Python and the YAML packages only, under their YAML names (first dist-info wins)
+    assert calc.versions == {"python": platform.python_version(), "m3GNet": "0.2.4"}
     atoms = Atoms("H3", positions=np.eye(3), cell=[5] * 3, pbc=True)
     atoms.calc = calc
     assert atoms.get_potential_energy() == -4.5  # graph mode for H3, eager for dimers
+    # Linux children inherit the parent's high-water mark, so only > 0 is checkable
+    if sys.platform != "win32":  # Windows workers report no RSS
+        assert (calc.max_rss or 0) > 0
+    spec = calculators.CalcSpec(lambda device: calc)  # noqa: ARG005
+    monkeypatch.setitem(calculators.CALCULATORS, "m3gnet", spec)
+    _, runtime = calculators.load_calculator(Model["m3gnet"], device="cpu")
+    assert runtime["worker_versions"] == calc.versions
     np.testing.assert_array_equal(atoms.get_forces(), [[0.1] * 3] * 3)
     np.testing.assert_allclose(atoms.get_stress(), [1.0] * 6, rtol=1e-15)  # GPa->eV/A^3
     for symbol, match in (
@@ -345,18 +416,90 @@ def test_tf_worker_protocol_errors_crash_and_startup(
         atoms.rattle(0.01, seed=0)  # serving after a model error, respawned after crash
         assert atoms.get_potential_energy() == -4.5
         assert (calc.worker is first_worker) == (symbol == "He")
-    # a worker that can't load fails at construction, not once per structure
-    with pytest.raises(RuntimeError, match=r"failed to start \(exit 4\)"):
-        calculators.WorkerCalculator([sys.executable, "-c", "raise SystemExit(4)"])
+    # a respawned worker must run the recorded environment: it is killed and its
+    # error re-raised without respawning per structure
+    calc.versions |= {"m3GNet": "0.2.3"}
+    with pytest.raises(RuntimeError, match="exited with code 3"):
+        other.get_potential_energy()  # the loop's last structure: Li2 crashes
+    mismatched_workers = []
+    for seed in (1, 2):
+        atoms.rattle(0.01, seed=seed)
+        with pytest.raises(RuntimeError, match=r"'m3GNet': '0\.2\.4'\}, not"):
+            atoms.get_potential_energy()
+        mismatched_workers.append(calc.worker)
+    assert mismatched_workers[0] is mismatched_workers[1]
+    assert mismatched_workers[0].poll() is not None
+    # the grace branch serves grace_fm(name), here EMT for the one known name
+    (tmp_path / "tensorpotential").mkdir()
+    (tmp_path / "tensorpotential" / "__init__.py").write_text("")
+    (tmp_path / "tensorpotential" / "calculator.py").write_text(
+        "from ase.calculators.emt import EMT\n"
+        "grace_fm = lambda name: {'GRACE-1L-OAM': EMT}[name]()\n"
+    )
+    atoms.calc = calculators.WorkerCalculator(
+        [sys.executable, worker, "cpu", "grace", "GRACE-1L-OAM"], []
+    )
+    assert atoms.get_potential_energy() == EMT().get_potential_energy(atoms)
+    # on cuda the worker names its GPU and peak VRAM, which label the run
+    gpu_command = [sys.executable, worker, "cuda", "grace", "GRACE-1L-OAM"]
+    monkeypatch.setenv("STUB_GPUS", "A100 H200")
+    gpu_calc = calculators.WorkerCalculator(gpu_command, [])
+    gpu_runtime = runs.detect_runtime(gpu_calc, requested_device="cuda")
+    assert gpu_runtime == {
+        "backend": "tensorflow",
+        "device": "cuda",
+        "hardware": "NVIDIA A100",
+    }
+    gpu_peaks = runs.memory_peaks(gpu_runtime, gpu_calc, succeeded=True)
+    assert gpu_peaks["max_gpu_mem_gb"] == 2.5
+    # without a GPU TensorFlow would silently run a cuda worker on the CPU
+    monkeypatch.setenv("STUB_GPUS", "")
+    with pytest.raises(RuntimeError, match="model worker failed to start"):
+        calculators.WorkerCalculator(gpu_command, [])
+    # max_rss is the running max over the ready line and every reply
+    rss_script = (
+        "import json, sys\n"
+        "print(json.dumps({'versions': {'python': '3'}, 'max_rss': 500}), flush=True)\n"
+        "for _line, rss in zip(sys.stdin, (100, 900)):\n"
+        "    print(json.dumps({'energy': 0.0, 'forces': [[0, 0, 0]] * 3,"
+        " 'stress': [0] * 6, 'max_rss': rss}), flush=True)\n"
+    )
+    atoms.calc = calculators.WorkerCalculator([sys.executable, "-c", rss_script], [])
+    for expected_rss in (500, 900):
+        atoms.rattle(0.01, seed=expected_rss)
+        atoms.get_potential_energy()
+        assert atoms.calc.max_rss == expected_rss
+    # bad argv, bad ready lines and missing YAML packages fail at construction
+    bad_argvs = (
+        *([], ["cpu"], ["m3gnet"], ["cuda:1", "m3gnet"], ["cpu", "grace"]),
+        *(["cpu", "grace", "a", "b"], ["cpu", "m3gnet", "extra"], ["cpu", "bogus"]),
+    )
+    bad_ready_lines = (  # EOF, non-JSON, non-dict, no versions or Python, list
+        *("", "\n", "garbled\n", "[1]\n", '"x"\n', "{}\n"),
+        *('{"versions": {}}\n', '{"versions": ["python"]}\n'),
+    )
+    for command, packages in (
+        *(([sys.executable, worker, *argv], []) for argv in bad_argvs),
+        *(
+            ([sys.executable, "-c", f"import sys; sys.stdout.write({line!r})"], [])
+            for line in bad_ready_lines
+        ),
+        ([sys.executable, worker, "cpu", "m3gnet"], ["tensorflow"]),
+    ):
+        with pytest.raises(RuntimeError, match="model worker failed to start"):
+            calculators.WorkerCalculator(command, packages)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
 def test_tf_worker_kill_reaches_process_group() -> None:
     """A garbled reply kills the worker's process group, so no reply shifts results."""
     # sleep stands in for the model process behind uv run
-    script = "echo '{\"ready\": true}'; sleep 60 & read line; echo garbled; wait"
+    script = (
+        'echo \'{"versions": {"python": "3"}}\'; sleep 60 & read line; '
+        "echo garbled; wait"
+    )
     atoms = Atoms("H3", positions=np.eye(3), cell=[5] * 3, pbc=True)
-    atoms.calc = calculators.WorkerCalculator(["/bin/sh", "-c", script])
+    atoms.calc = calculators.WorkerCalculator(["/bin/sh", "-c", script], [])
     first_worker = atoms.calc.worker
     assert os.getpgid(first_worker.pid) == first_worker.pid
     with pytest.raises(json.JSONDecodeError):
@@ -367,30 +510,80 @@ def test_tf_worker_kill_reaches_process_group() -> None:
             os.killpg(first_worker.pid, 0)
         except ProcessLookupError:
             break
+        except PermissionError:  # macOS, while only unreaped processes are left
+            pass
         time.sleep(0.05)
     else:
         pytest.fail("sleep outlived _kill_worker in the worker's process group")
 
 
-def test_m3gnet_worker_spec_runs_yaml_env_outside_runner(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("model_key", "worker_args"),
+    [
+        ("m3gnet", ["m3gnet"]),
+        ("grace_1l_oam", ["grace", "GRACE-1L-OAM"]),
+        ("grace_2l_oam", ["grace", "GRACE-2L-OAM"]),
+        ("grace_2l_mptrj", ["grace", "GRACE-2L-MP-r6"]),
+        ("grace_2l_oam_l", ["grace", "GRACE-2L-OMAT-large-ft-AM"]),
+        ("grace_3l_oam_l", ["grace", "GRACE-3L-OMAT-large-ft-AM"]),
+    ],
+)
+def test_tf_worker_spec_runs_yaml_env_outside_runner(
+    monkeypatch: pytest.MonkeyPatch, model_key: str, worker_args: list[str]
 ) -> None:
-    """TF M3GNet runs its YAML env in its own interpreter; the runner layers nothing."""
-    spec = CALCULATORS["m3gnet"]
-    environment = Model["m3gnet"].metadata["environment"]
-    assert spec.worker
+    """TF models run their YAML env in their own interpreter, no runner deps."""
+    spec = CALCULATORS[model_key]
+    environment = Model[model_key].metadata["environment"]
+    assert spec.worker_python == environment["python_version"]
     assert spec.deps == tuple(environment["dependencies"])
     assert spec.runner_deps() == ()
     assert "--with" not in spec.uv_run_cmd("scripts/run_md.py")
-    monkeypatch.setattr(calculators, "WorkerCalculator", lambda command: command)
-    with pytest.raises(ValueError, match="CPU-only worker"):
-        spec.make_calc("cuda")
-    command = spec.make_calc("cpu")
-    assert command[:5] == ["uv", "run", "--no-project", "--python", "3.11"]
-    assert [command[idx + 1] for idx, arg in enumerate(command) if arg == "--with"] == [
-        *environment["dependencies"]
+    made: list[tuple[list[str], list[str]]] = []
+    monkeypatch.setattr(
+        calculators, "WorkerCalculator", lambda *args: made.append(args)
+    )
+    with pytest.raises(ValueError, match="pick a GPU with CUDA_VISIBLE_DEVICES"):
+        spec.make_calc("cuda:1")
+    yaml_deps = environment["dependencies"]
+    gpu_deps = [
+        re.sub(r"^tensorflow(?===)", "tensorflow[and-cuda]", d) for d in yaml_deps
     ]
-    assert command[-2:] == ["python", f"{MODELS_DIR}/m3gnet/tf_worker.py"]
+    assert gpu_deps != yaml_deps
+    for device, worker_deps in (("cpu", yaml_deps), ("cuda", gpu_deps)):
+        spec.make_calc(device)
+        command, packages = made.pop()
+        assert packages == [Requirement(dep).name for dep in yaml_deps]
+        uv_run = ["uv", "run", "--no-project", "--python", spec.worker_python]
+        assert command[:5] == uv_run
+        with_deps = [
+            command[idx + 1] for idx, arg in enumerate(command) if arg == "--with"
+        ]
+        assert with_deps == worker_deps
+        tail = ["python", f"{MODELS_DIR}/tf_worker.py", device, *worker_args]
+        assert command[-len(tail) :] == tail
+
+
+@pytest.mark.parametrize(
+    ("model", "device", "expected"),
+    [
+        (Model["mace_mp_0"], None, "cuda"),
+        ("emt", None, "cpu"),
+        (Model["m3gnet"], None, "cpu"),  # TF workers need an explicit cuda
+        (Model["grace_2l_oam"], None, "cpu"),
+        (Model["grace_2l_oam"], "cuda", "cuda"),  # explicit devices pass through
+    ],
+)
+def test_resolve_device_keeps_tf_workers_on_cpu(
+    monkeypatch: pytest.MonkeyPatch,
+    model: calculators.CalcModel,
+    device: str | None,
+    expected: str,
+) -> None:
+    """With a GPU visible, torch models get cuda, EMT and TF workers cpu."""
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    assert calculators.resolve_device(model, device) == expected
 
 
 def test_project_backed_yaml_deps_match_install_project() -> None:
@@ -420,13 +613,89 @@ def test_project_backed_yaml_deps_match_install_project() -> None:
         )
 
 
-def test_checkpoint_specs_accept_declared_overrides() -> None:
-    """Managed/required checkpoints are a required factory arg (no inner download)."""
-    for model_name, calc_spec in CALCULATORS.items():
-        if calc_spec.auto_checkpoint or calc_spec.requires_checkpoint:
-            params = inspect.signature(calc_spec.make_calc).parameters
-            assert "checkpoint" in params, model_name
-            assert params["checkpoint"].default is inspect.Parameter.empty, model_name
+@pytest.mark.parametrize("model_key", ["orb_v2", "orb_v2_mptrj", "orb_v3"])
+def test_orb_loads_without_tf32(
+    monkeypatch: pytest.MonkeyPatch, model_key: str
+) -> None:
+    """ORB loads at float32-highest (no TF32) and brute-force kNN edges on ROCm."""
+    loaded: list[dict[str, object]] = []
+
+    def load(**kwargs: object) -> tuple[str, str]:
+        loaded.append(kwargs)
+        return "model", "adapter"
+
+    variant = inspect.getclosurevars(CALCULATORS[model_key].make_calc).nonlocals[
+        "variant"
+    ]
+    pretrained = ModuleType("orb_models.forcefield.pretrained")
+    pretrained.__dict__.update(ORB_PRETRAINED_MODELS={variant: load})
+    calc_module = "orb_models.forcefield.inference.calculator"
+    calculator = ModuleType(calc_module)
+    calculator.__dict__.update(
+        ORBCalculator=lambda *args, edge_method, device: (*args, edge_method, device)
+    )
+    monkeypatch.setitem(sys.modules, "orb_models.forcefield.pretrained", pretrained)
+    monkeypatch.setitem(sys.modules, calc_module, calculator)
+    for hip_version, edge_method in ((None, None), ("7.2.0", "knn_brute_force")):
+        torch_stub = SimpleNamespace(version=SimpleNamespace(hip=hip_version))
+        monkeypatch.setitem(sys.modules, "torch", torch_stub)
+        loaded.clear()
+        calc = CALCULATORS[model_key].make_calc("cuda")
+        assert loaded == [{"device": "cuda", "precision": "float32-highest"}]
+        # Warp-based knn_alchemi has no ROCm build: brute force on AMD GPUs only
+        assert calc == ("model", "adapter", edge_method, "cuda")
+
+
+@pytest.mark.parametrize(
+    ("device", "hip_version", "cueq"),
+    [("cuda", None, True), ("cuda", "7.2.0", False), ("cpu", None, False)],
+)
+def test_mace_enables_cueq_only_on_nvidia(
+    monkeypatch: pytest.MonkeyPatch, device: str, hip_version: str | None, cueq: bool
+) -> None:
+    """MACE enables cuEquivariance on CUDA GPUs only: its kernels have no ROCm build."""
+    loaded: list[dict[str, object]] = []
+
+    def mace_mp(**kwargs: object) -> EMT:
+        loaded.append(kwargs)
+        return EMT()
+
+    mace_calculators = ModuleType("mace.calculators")
+    mace_calculators.__dict__.update(mace_mp=mace_mp)
+    monkeypatch.setitem(sys.modules, "mace.calculators", mace_calculators)
+    torch_stub = SimpleNamespace(version=SimpleNamespace(hip=hip_version))
+    monkeypatch.setitem(sys.modules, "torch", torch_stub)
+    calc = CALCULATORS["mace_mp_0"].make_calc(device)
+    assert loaded[0]["enable_cueq"] is cueq
+    assert calc.__dict__[calculators.ACCELERATION_ATTR] == (
+        ("cuequivariance",) if cueq else ()
+    )
+
+
+AUTO_CHECKPOINT_MODELS = [
+    name for name, calc_spec in CALCULATORS.items() if calc_spec.auto_checkpoint
+]
+
+
+@pytest.mark.parametrize("model_name", AUTO_CHECKPOINT_MODELS)
+def test_auto_checkpoint_factory_and_weights_url(model_name: str) -> None:
+    """Managed checkpoints are a required factory arg (no inner download) whose YAML
+    checkpoint_url is a weights file download, not a repo or landing page.
+    """
+    params = inspect.signature(CALCULATORS[model_name].make_calc).parameters
+    assert "checkpoint" in params
+    assert params["checkpoint"].default is inspect.Parameter.empty
+    url = urlsplit(Model[model_name].metadata["checkpoint_url"])
+    host, path = url.hostname or "", url.path
+    if host.endswith("figshare.com"):
+        assert re.search(r"/files/\d+$", path)
+        return
+    weight_exts = {".ckpt", ".pkl", ".pt", ".pth", ".safetensors", ".zip"}
+    assert os.path.splitext(path)[1] in weight_exts
+    if host == "huggingface.co":
+        assert re.search("/(resolve|blob)/", path)
+    if host == "github.com":
+        assert re.search("/(releases/download|raw|blob)/", path)
 
 
 def test_corrected_model_factory_contracts() -> None:
@@ -434,7 +703,10 @@ def test_corrected_model_factory_contracts() -> None:
     expected_closure_values = {
         "orb_v3": ("variant", "orb-v3-conservative-inf-mpa"),
         "sevennet_mf_ompa": ("modal", "mpa"),
-        "alphanet_v1_mptrj": ("config_url", "/pretrained/MPtrj/mp.json"),
+        "alphanet_v1_mptrj": (  # the 256-channel config matching the MPtrj weights
+            "config_url",
+            "/243fe71cb96b02e934aeab13ac2b7e1a44c5c55d/pretrained/MPtrj/mp.json",
+        ),
     }
     for model_name, (field_name, expected) in expected_closure_values.items():
         value = inspect.getclosurevars(CALCULATORS[model_name].make_calc).nonlocals[
@@ -443,7 +715,10 @@ def test_corrected_model_factory_contracts() -> None:
         assert value == expected or str(value).endswith(expected)
     assert "orb-v3-conservative-inf-mpa" in Model["orb_v3"].metadata["checkpoint_url"]
     # TACE's OEQ/AOTI export needs torch>=2.11, so TACE factories may only accelerate
-    # when their YAML pins a new enough torch (older pins must stay eager)
+    # when their YAML pins a new enough torch (older pins must stay eager). The
+    # superseded preview keeps the eager stack its published metrics were measured
+    # with (no OEQ pin, see its YAML) even though its torch pin would allow AOTI.
+    eager_by_choice = {"tace_oam_rra_preview"}
     tace_names = [
         key
         for key in CALCULATORS
@@ -457,7 +732,11 @@ def test_corrected_model_factory_contracts() -> None:
             Requirement(dep) for dep in calc_spec.deps if dep.startswith("torch==")
         )
         torch_version = Version(next(iter(torch_pin.specifier)).version)
-        assert accelerate is (torch_version >= Version("2.11")), model_name
+        new_torch = torch_version >= Version("2.11")
+        assert accelerate is (new_torch and model_name not in eager_by_choice), (
+            model_name
+        )
+    assert eager_by_choice <= set(tace_names), eager_by_choice
 
 
 def test_alphanet_factory_honors_requested_dtype(
@@ -529,7 +808,7 @@ def test_pet_factory_casts_exported_model(
     torch_module.__dict__.update(float32=object(), float64=float64_dtype)
     metatomic_torch_module = ModuleType("metatomic.torch")
     metatomic_torch_module.__dict__["load_atomistic_model"] = lambda _path: fake_model
-    calculator_module = ModuleType("metatomic.torch.ase_calculator")
+    calculator_module = ModuleType("metatomic_ase")
     calculator_module.__dict__["MetatomicCalculator"] = lambda _model, **_kwargs: (
         SimpleNamespace()
     )
@@ -537,7 +816,7 @@ def test_pet_factory_casts_exported_model(
         "torch": torch_module,
         "metatomic": ModuleType("metatomic"),
         "metatomic.torch": metatomic_torch_module,
-        "metatomic.torch.ase_calculator": calculator_module,
+        "metatomic_ase": calculator_module,
     }.items():
         monkeypatch.setitem(sys.modules, module_name, module)
 
@@ -550,6 +829,21 @@ def test_pet_factory_casts_exported_model(
     )
     assert fake_model.capabilities().dtype == "float64"
     assert captured == {"dtype": float64_dtype, "device": "cpu"}
+
+
+def test_matris_factory_loads_checkpoint_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """MatRIS loads the YAML checkpoint by path; fast mode on CUDA, eager on ROCm."""
+    applications_module = ModuleType("matris.applications")
+    applications_module.__dict__["MatRISCalculator"] = lambda **kwargs: kwargs
+    monkeypatch.setitem(sys.modules, "matris", ModuleType("matris"))
+    monkeypatch.setitem(sys.modules, "matris.applications", applications_module)
+    ckpt = "/ckpts/MatRIS_10M_OAM.pth.tar"
+    # fast mode's JIT CUDA operators don't build with hipcc: eager torch on ROCm
+    for hip_version, mode in ((None, "fast"), ("7.2.0", "torch")):
+        torch_stub = SimpleNamespace(version=SimpleNamespace(hip=hip_version))
+        monkeypatch.setitem(sys.modules, "torch", torch_stub)
+        calc = calculators._matris("cuda", ckpt)  # noqa: SLF001
+        assert calc == {"model": ckpt, "device": "cuda", "mode": mode}
 
 
 def test_tace_factory_acceleration_paths(
@@ -574,7 +868,8 @@ def test_tace_factory_acceleration_paths(
     }.items():
         monkeypatch.setitem(sys.modules, module_name, module)
 
-    accel_flags = {"TACE_USE_OEQ": "1", "TACE_USE_COMPILE": "1"}
+    # EQX off: TACE >= 0.2.5 would otherwise pick its EQX kernels over OEQ
+    accel_flags = {"TACE_USE_OEQ": "1", "TACE_USE_COMPILE": "1", "TACE_USE_EQX": "0"}
     for flag in accel_flags:
         monkeypatch.delenv(flag, raising=False)
     monkeypatch.setattr(calculators, "CHECKPOINT_DIR", str(tmp_path))
@@ -602,7 +897,12 @@ def test_tace_factory_acceleration_paths(
     assert (dest, env_overrides) == (compiled, accel_flags)
     # TACE never unsets these, so leaking them would accelerate later eager calcs
     assert accel_flags.keys().isdisjoint(os.environ)
-    accelerated = {"device": "cuda", "enable_oeq": True, "enable_compile": True}
+    accelerated = {
+        "device": "cuda",
+        "enable_oeq": True,
+        "enable_compile": True,
+        "enable_eqx": False,
+    }
     assert calc_calls == [(compiled, accelerated)]
 
     # a pre-compiled .pt2 and both eager paths (v1, CPU) skip the export
@@ -1077,6 +1377,7 @@ def test_mena_lam6_routes_mp2020_u_flag_by_composition(
     """u_flag follows the MP2020 composition rule without mutating the input atoms."""
     atoms.calc = calc = make_mena()
     assert atoms.get_potential_energy() == -1.0
+    assert isinstance(calc, _FakeMenaCalc)
     assert calc.u_flags == [expected_u_flag]
     assert "u_flag" not in atoms.info
 
@@ -1090,6 +1391,7 @@ def test_mena_lam6_cache_follows_info_changes(
     assert mol.get_potential_energy() == mol.get_potential_energy() == -1.0
     mol.info["charge"] = 1
     assert mol.get_potential_energy() == -2.0
+    assert isinstance(calc, _FakeMenaCalc)
     assert calc.u_flags == [0, 0]  # one evaluation per state
 
 
@@ -1127,6 +1429,13 @@ class _FakeRaceEvaluator:
         return [(-1.5, np.full((2, 3), 2.0), np.full(6, 3.0))]
 
 
+def _race_evaluator(calc: Calculator) -> _FakeRaceEvaluator:
+    """Check that the calculator uses the injected evaluator."""
+    assert hasattr(calc, "evaluator")
+    assert isinstance(calc.evaluator, _FakeRaceEvaluator)
+    return calc.evaluator
+
+
 @pytest.fixture
 def make_race_v2(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Calculator]:
     """Stub jax, cuequivariance_jax and race_v2 for the RACE v2 factory."""
@@ -1141,22 +1450,11 @@ def make_race_v2(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Calculator]:
         device: str = "cpu",
         backend: str = "cpu",
         capability: str = "",
-        dce_rule: Callable[..., object] = lambda used_outputs, eqn: (used_outputs, eqn),
         **kwargs: str,
     ) -> Calculator:
         jax_device = SimpleNamespace(compute_capability=capability)
         stub("jax", devices=lambda: [jax_device], default_backend=lambda: backend)
-        stub("jax._src")
-        partial_eval = stub(
-            "jax._src.interpreters.partial_eval", dce_rules={"seg_poly_p": dce_rule}
-        )
-        stub("jax._src.interpreters", partial_eval=partial_eval)
         stub("cuequivariance_jax", segmented_polynomial=_fused_tp)
-        stub("cuequivariance_jax.segmented_polynomials")
-        stub(
-            "cuequivariance_jax.segmented_polynomials.segmented_polynomial",
-            segmented_polynomial_p="seg_poly_p",
-        )
         for name in ("race_v2", "race_v2.data", "race_v2.inference"):
             stub(name)
         stub(
@@ -1208,12 +1506,13 @@ def test_race_v2_factory(
     assert atoms.get_potential_energy() == -1.5
     np.testing.assert_array_equal(atoms.get_forces(), np.full((2, 3), 2.0))
     np.testing.assert_array_equal(atoms.get_stress(), np.full(6, 3.0))
-    assert calc.evaluator.env == {
+    evaluator = _race_evaluator(calc)
+    assert evaluator.env == {
         "BAM_CORE_EXCLUSION": '{"H-H": 0.5}',
         "BAM_PREDICT_X64": "1",
     }
     assert "BAM_CORE_EXCLUSION" not in os.environ  # exported only while building
-    [tp_in_call] = calc.evaluator.tp_calls
+    [tp_in_call] = evaluator.tp_calls
     assert (tp_in_call is not _fused_tp) == naive
     if naive:
         assert tp_in_call(method="uniform_1d") == {"method": "naive"}
@@ -1239,32 +1538,15 @@ def test_race_v2_padded_shapes(
     """Ladder shapes by default, tight shapes per atom count that only grow."""
     monkeypatch.setenv("RACE_V2_PAD", pad)
     calc = make_race_v2()
+    evaluator = _race_evaluator(calc)
     positions = np.outer(range(n_atoms), [1, 0, 0])
     atoms = Atoms(f"H{n_atoms}", positions=positions, cell=[40] * 3, pbc=True)
     for n_edges in edge_counts:
-        calc.evaluator.n_edges = n_edges
+        evaluator.n_edges = n_edges
         calc.calculate(atoms)
-    assert calc.evaluator.shapes == expected_shapes
+    assert evaluator.shapes == expected_shapes
     assert getattr(calc, calculators.ACCELERATION_ATTR) == (
         ("tight_padding",) if pad else ()
-    )
-
-
-@pytest.mark.parametrize("n_params", [2, 3])
-def test_race_v2_dce_rule_shim(
-    n_params: int, make_race_v2: Callable[..., Calculator]
-) -> None:
-    """A 2-arg cuequivariance DCE rule is adapted to jax 0.12's 3-arg call only."""
-    rule = (
-        (lambda used_outputs, eqn: (used_outputs, eqn))
-        if n_params == 2
-        else (lambda _used_outputs, live_inputs, _eqn: (live_inputs,))
-    )
-    make_race_v2(dce_rule=rule)
-    [registered] = sys.modules["jax._src.interpreters.partial_eval"].dce_rules.values()
-    assert (registered is rule) == (n_params == 3)
-    assert registered("used", "live", "eqn") == (
-        ("used", "eqn") if n_params == 2 else ("live",)
     )
 
 
@@ -1287,7 +1569,7 @@ def test_race_v2_factory_keeps_caller_core_exclusion(
 ) -> None:
     """A caller's BAM_CORE_EXCLUSION wins over the package default."""
     monkeypatch.setenv("BAM_CORE_EXCLUSION", "{}")
-    assert make_race_v2().evaluator.env["BAM_CORE_EXCLUSION"] == "{}"
+    assert _race_evaluator(make_race_v2()).env["BAM_CORE_EXCLUSION"] == "{}"
     assert os.environ["BAM_CORE_EXCLUSION"] == "{}"
 
 
@@ -1326,8 +1608,17 @@ def test_race_v2_rejects_unsupported_structures(
 ) -> None:
     """Partially periodic cells and unknown elements raise clear ValueErrors."""
     atoms.calc = make_race_v2()
+    with pytest.raises(ValueError, match="fully periodic"):
+        atoms.calc.calculate()
     with pytest.raises(ValueError, match=match):
         atoms.get_potential_energy()
+
+
+class _FakeILMLIP(EMT):
+    """EMT with the engine and kernel metadata provided by ilmlip."""
+
+    engine: str
+    kernels: str
 
 
 @pytest.fixture
@@ -1335,7 +1626,7 @@ def ilmlip_stub(monkeypatch: pytest.MonkeyPatch) -> Mock:
     """Stub ilmlip.load_calculator: EMT tagged with the engine and kernels it runs."""
 
     def load(*_args: object, engine: str, kernels: str = "", **_kwargs: object) -> EMT:
-        calc = EMT()
+        calc = _FakeILMLIP()
         calc.engine, calc.kernels = engine, kernels or "cpu"
         return calc
 
@@ -1366,6 +1657,7 @@ def test_ilmlip_engine_and_dtype_routing(
     )
     expected = ("cuequivariance",) if device == "cuda" else None
     assert getattr(calc, calculators.ACCELERATION_ATTR, None) == expected
+    assert isinstance(calc, _FakeILMLIP)
     calc.engine, calc.kernels = fallback
     ilmlip_stub.side_effect = lambda *_args, **_kwargs: calc
     with pytest.raises(RuntimeError, match=f"fell back to the {fallback[0]} engine"):
@@ -1376,7 +1668,7 @@ def test_ilmlip_guarded_calculate(ilmlip_stub: Mock) -> None:
     """Matches the wrapped model; collapsed cells and mid-run XLA kernels raise."""
     from ase.build import bulk
 
-    class SwitchingEMT(EMT):
+    class SwitchingEMT(_FakeILMLIP):
         switch = False
 
         def calculate(self, *args: object, **kwargs: object) -> None:
@@ -1470,11 +1762,13 @@ def test_hyff_task_routing_and_budget_errors_propagate(
             calc = calculators.make_calculator(
                 model, device=device, checkpoint=str(ckpt), task=task
             )
+            assert isinstance(calc, FakeHyFFCalculator)
             assert (calc.engine, calc.options) == ("eager", {})
             assert getattr(calc, calculators.ACCELERATION_ATTR, ()) == ()
         md_calc = calculators.make_calculator(
             model, device="cuda", checkpoint=str(ckpt), task="md"
         )
+        assert isinstance(md_calc, FakeHyFFCalculator)
         assert (md_calc.engine, md_calc.options) == ("fast", {"precision": "fp32"})
         assert md_calc.eager_loaded
         assert getattr(md_calc, calculators.ACCELERATION_ATTR) == ("hyff_compiled",)

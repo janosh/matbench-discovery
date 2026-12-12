@@ -7,7 +7,7 @@ import json
 import os
 import time
 from dataclasses import asdict, dataclass, field, replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pandas as pd
@@ -37,7 +37,7 @@ from matbench_discovery.runs import (
     model_supports_elements,
     reset_gpu_peak_memory,
 )
-from matbench_discovery.wbm import load_df_wbm
+from matbench_discovery.wbm import load_df_wbm, wbm_elemental_ref_energies
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -69,10 +69,6 @@ ARCHIVED_DISCOVERY_MODELS: dict[str, str] = {
     **dict.fromkeys(
         ("equflash_29m_oam", "equflashv2_45m_oam"),
         "batched runtime requires an unsupported --no-deps install",
-    ),
-    **dict.fromkeys(
-        ("equiformer_v3_mp", "equiformer_v3_oam"),
-        "no stable checkpoint artifact or isolated runtime",
     ),
     # nobody but the authors can run a model whose weights are unreleased
     **{
@@ -334,7 +330,8 @@ def relax_atoms(
         filter_cls = resolve_cell_filter(settings.cell_filter)
         relax_target = filter_cls(atoms) if filter_cls is not None else atoms
         optimizer_cls = resolve_optimizer(settings.struct_optimizer)
-        optimizer = optimizer_cls(relax_target, logfile=None)
+        # ASE annotates Atoms but calls __ase_optimizable__ on Atoms and Filter.
+        optimizer = optimizer_cls(cast("Atoms", relax_target), logfile=None)
         converged = bool(
             optimizer.run(fmax=settings.max_force, steps=settings.max_steps)
         )
@@ -555,7 +552,7 @@ def run_discovery_shard(
             cost = {
                 "run_time_sec": round(time.perf_counter() - start_time, 3),
                 # failures may legitimately never reach the GPU
-                **memory_peaks(runtime, succeeded=record.error is None),
+                **memory_peaks(runtime, calculator, succeeded=record.error is None),
             }
             record = replace(record, **cost)
             try:
@@ -683,32 +680,40 @@ def write_discovery_artifacts(
     *,
     pred_file_path: str,
     geo_opt_file_path: str,
+    apply_mp2020: bool,
     df_wbm_summary: pd.DataFrame | None = None,
     df_wbm_cse: pd.DataFrame | None = None,
     compatibility: MaterialsProject2020Compatibility | None = None,
     elemental_ref_energies: Mapping[str, float] | None = None,
 ) -> DiscoveryArtifacts:
-    """Apply MP2020 corrections and write canonical prediction CSV and JSONL."""
-    from matbench_discovery.formation_energy import (
-        calc_energy_from_e_refs,
-        mp_elemental_ref_energies,
-    )
+    """Write canonical prediction CSV and JSONL, MP2020-correcting energies if asked.
+
+    apply_mp2020=False is for models trained on MP2020-corrected targets (YAML
+    mp2020_corrected_targets): their predicted energies already include corrections,
+    so WBM entries are neither loaded nor corrected and corrected_energy = energy.
+    """
+    if not apply_mp2020 and (df_wbm_cse is not None or compatibility is not None):
+        raise ValueError("df_wbm_cse and compatibility need apply_mp2020=True")
+    from matbench_discovery.formation_energy import calc_energy_from_e_refs
+    from matbench_discovery.metrics.discovery import ENERGY_DECIMALS
 
     df_summary = load_df_wbm() if df_wbm_summary is None else df_wbm_summary
-    successful_ids = [
-        record.material_id
-        for record in merged_run.records
-        if record.structure is not None and record.energy is not None
-    ]
-    df_entries = (
-        _load_wbm_cse_frame(material_ids=successful_ids)
-        if df_wbm_cse is None
-        else df_wbm_cse.copy()
-    )
-    if Key.mat_id in df_entries:
-        df_entries = df_entries.set_index(Key.mat_id)
+    df_entries = None  # WBM entries carry the inputs of the MP2020 correction
+    if apply_mp2020:
+        successful_ids = [
+            record.material_id
+            for record in merged_run.records
+            if record.structure is not None and record.energy is not None
+        ]
+        df_entries = (
+            _load_wbm_cse_frame(material_ids=successful_ids)
+            if df_wbm_cse is None
+            else df_wbm_cse.copy()
+        )
+        if Key.mat_id in df_entries:
+            df_entries = df_entries.set_index(Key.mat_id)
     ref_energies = (
-        mp_elemental_ref_energies
+        wbm_elemental_ref_energies()
         if elemental_ref_energies is None
         else dict(elemental_ref_energies)
     )
@@ -726,30 +731,31 @@ def write_discovery_artifacts(
         }
         if record.structure is None or record.energy is None:
             continue
-        if record.material_id not in df_entries.index:
-            raise ValueError(
-                f"No WBM computed structure entry for {record.material_id}"
-            )
-        entry = df_entries.loc[record.material_id, Key.computed_structure_entry]
-        if df_wbm_cse is not None:
-            entry = copy.deepcopy(entry)
-        if isinstance(entry, dict):
-            entry = ComputedStructureEntry.from_dict(entry)
-        entry._energy = record.energy  # noqa: SLF001 - preserves legacy join semantics
-        entry._structure = Structure.from_dict(record.structure)  # noqa: SLF001
-        processed_entry = compatibility.process_entry(entry, clean=True)
-        if processed_entry is None:
-            row["error"] = "MP2020 compatibility rejected entry"
-            continue
+        corrected_energy = record.energy
+        if df_entries is not None:  # apply_mp2020
+            if record.material_id not in df_entries.index:
+                raise ValueError(
+                    f"No WBM computed structure entry for {record.material_id}"
+                )
+            entry = df_entries.loc[record.material_id, Key.computed_structure_entry]
+            if df_wbm_cse is not None:
+                entry = copy.deepcopy(entry)
+            if isinstance(entry, dict):
+                entry = ComputedStructureEntry.from_dict(entry)
+            entry._energy = record.energy  # noqa: SLF001 - legacy join semantics
+            entry._structure = Structure.from_dict(record.structure)  # noqa: SLF001
+            processed_entry = compatibility.process_entry(entry, clean=True)
+            if processed_entry is None:
+                row["error"] = "MP2020 compatibility rejected entry"
+                continue
+            corrected_energy = float(processed_entry.energy)
 
         if record.material_id not in df_summary.index:
             raise ValueError(f"No WBM summary row for {record.material_id}")
         formula = str(df_summary.loc[record.material_id, Key.formula])
-        row["corrected_energy"] = float(processed_entry.energy)
+        row["corrected_energy"] = corrected_energy
         row[Key.e_form_pred] = calc_energy_from_e_refs(
-            formula,
-            ref_energies=ref_energies,
-            total_energy=float(processed_entry.energy),
+            formula, ref_energies=ref_energies, total_energy=corrected_energy
         )
         geo_opt_rows.append(
             {
@@ -763,8 +769,10 @@ def write_discovery_artifacts(
 
     df_predictions = pd.DataFrame.from_dict(output_rows, orient="index")
     df_predictions.index.name = Key.mat_id
-    numeric_cols = df_predictions.select_dtypes(include="number").columns
-    df_predictions[numeric_cols] = df_predictions[numeric_cols].round(4)
+    # Match the WBM summary's reference energies and formation-energy grid.
+    df_predictions[Key.e_form_pred] = df_predictions[Key.e_form_pred].round(
+        ENERGY_DECIMALS
+    )
     run_info_path = (
         f"{pred_file_path.removesuffix('.gz').removesuffix('.csv')}-run-info.json"
     )

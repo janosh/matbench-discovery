@@ -9,7 +9,9 @@ The combined MD score (CMDS) is computed on the fly by the site from these
 components (like CPS), never here or in model YAMLs.
 """
 
+import gzip
 import math
+import time
 from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
@@ -21,7 +23,7 @@ from ase.data import atomic_masses, covalent_radii
 from ase.geometry import find_mic, get_distances, minkowski_reduce
 from scipy.stats import wasserstein_distance
 
-from matbench_discovery import artifact_name
+from matbench_discovery import artifact_name, artifact_path, atomic_output_path
 from matbench_discovery.cost import COST_KEYS, merge_audit_metadata, with_cost_block
 from matbench_discovery.model_yaml import (
     commented_map_with_units,
@@ -74,6 +76,51 @@ METRIC_UNITS = {
 }
 # mean-aggregated per-system error columns
 PER_SYSTEM_METRIC_COLS = tuple(key for key in METRIC_UNITS if key != "n_systems")
+# Unspliced references step at most 2.8x their median RMS frame-to-frame step (Pt3Co;
+# the 2.1-2.2x steps in Ag, Au and Cu are single dropped frames, which bias vDOS by
+# <1%); the splices below are 22-52x, so 5x separates them with margin on both sides.
+SPLICE_STEP_RATIO = 5.0
+# DynaMat v1.0 references neither run nor scored. naphthalene and pentacene
+# concatenate independent runs (find_splices), and DynaMat itself removed them: a
+# splice injects a velocity spike that dominates the vDOS. bulkCuAu (1.25 ps) and
+# bulkCuZrAl (1.42 ps up to its splice at frame 1418) are too short to tell models
+# apart: model median rdf_error (2.87, 2.47) is below the reference's own split-half
+# noise floor (7.1, 3.6). The remaining molecular crystals (anthracene, picene,
+# tetracene) left the DynaMat benchmark: their AIMD used other DFT settings than the
+# inorganic references and is being redone with the shared VASP settings. MAPbBr3 and
+# bulkPt3Co never reach equilibrium: MAPbBr3's kinetic energy does not equipartition
+# (H at 390-425 K, Pb and Br at 100-170 K over all 30 ps) and Pt3Co's single Nose-Hoover
+# thermostat swings 44-897 K (1st-99th percentile) for the whole run. Their scores show
+# it: Pt3Co alone ranks models' pressure opposite to the other systems (Spearman -0.65
+# vs the mean of the rest; others -0.29 to 0.44), and MAPbBr3 has the lowest vDOS rank
+# agreement (0.09; others 0.29-0.80).
+# md.list_reference_systems skips them all, and read_md_metric_csv drops their rows
+# from runs that predate the drop.
+DROPPED_REFERENCE_SYSTEMS = frozenset(
+    {
+        "anthracene_293K_Sharma_S",
+        "bulkCuAu_500K-Artrith_VASP",
+        "bulkCuZrAl_1500K_A.Wadowski-J.Schmidt_VASP",
+        "bulkPt3Co_300K_J.Kioseoglou_VASP",
+        "MAPbBr3_300K_Ivor_VASP",
+        "naphthalene_295K_Sharma_S",
+        "pentacene_295K_Sharma_S",
+        "picene_295K_Sharma_S",
+        "tetracene_295K_Sharma_S",
+    }
+)
+# Equilibration crop: reference and rollout both start from the same, mostly
+# ideal-lattice frame, so both carry a start-up transient that is not equilibrium
+# sampling. Scoring drops the same leading interval from both: 1 ps, capped at a
+# quarter of the matched span (scored_frame_windows) so the two references shorter
+# than 4 ps (bulkLiMgAlZnSn, 2.18 and 3.01 ps) keep >= 75% of their frames.
+EQUILIBRATION_FS = 1000
+# Version of the per-system scoring protocol, written to each per-system CSV row as
+# scoring_protocol. Bump on any change that moves per-system scores, so
+# check_scoring_protocol rejects CSVs scored by other code until they are rescored
+# (md.rescore_md_run). 2: symmetric equilibration crop (rows without the column
+# predate it).
+MD_SCORING_PROTOCOL = 2
 # per-system CSV cost columns: flat rollout run-info keys (md.run_info_row)
 MD_COST_COLS = tuple(
     "cost_source" if key == "source" else key for key in COST_KEYS if key != "n_shards"
@@ -118,42 +165,9 @@ def calc_rdf(
     shortest lattice vector, minimized over all frames, see min_image_radius) and
     raises if set above it.
     """
-    traj = _as_trajectory(trajectory)
-    if traj.n_frames == 0:
-        raise ValueError("Cannot compute RDF of empty trajectory")
-    if n_bins < 2:
-        raise ValueError(f"Need >= 2 RDF bins, got {n_bins=}")
-    n_atoms = traj.n_atoms
-    if n_atoms < 2:
-        raise ValueError(f"Cannot compute RDF with {n_atoms=} < 2")
-    mic_radius = min_image_radius(traj.cell, traj.pbc)
-    if r_max is None:
-        r_max = mic_radius
-    elif r_max > mic_radius + 1e-12:
-        raise ValueError(
-            f"{r_max=} exceeds minimum-image validity limit {mic_radius:.6g} A "
-            "for at least one trajectory frame"
-        )
-    if r_max <= 0:
-        raise ValueError(f"{r_max=} must be positive")
-
-    bin_edges = np.linspace(0, r_max, n_bins + 1)
-    counts = np.zeros(n_bins)
-    upper_tri_idx = np.triu_indices(n_atoms, k=1)
-    inv_volume_sum = 0.0  # per-frame densities make this exact for varying cells
-    for idx in range(traj.n_frames):
-        cell = traj.cell[idx]
-        # the same kernel Atoms.get_all_distances(mic=True) uses
-        _, dist_matrix = get_distances(traj.positions[idx], cell=cell, pbc=traj.pbc)
-        counts += np.histogram(dist_matrix[upper_tri_idx], bins=bin_edges)[0]
-        inv_volume_sum += 1 / abs(float(np.linalg.det(cell)))
-
-    radii = (bin_edges[:-1] + bin_edges[1:]) / 2
-    shell_volumes = 4 / 3 * np.pi * np.diff(bin_edges**3)
-    # Paper Eq. 4 normalization: rho*N shell volume. The upper-triangle histogram
-    # counts unordered pairs, hence the /2 relative to Eq. 4's ordered i != j sum.
-    ideal_counts = n_atoms**2 / 2 * inv_volume_sum * shell_volumes
-    return radii, counts / ideal_counts
+    return calc_rdf_adf(trajectory, n_rdf_bins=n_bins, r_max=r_max, n_adf_bins=None)[
+        "rdf"
+    ]
 
 
 def calc_rdf_error(
@@ -198,60 +212,121 @@ def calc_adf(
     many long-range neighbor pairs dominate, collapsing every structure's ADF onto the
     universal sin(theta) background and washing out the bonding-angle signal.
     """
+    return calc_rdf_adf(
+        trajectory, n_rdf_bins=None, n_adf_bins=n_bins, bond_tolerance=bond_tolerance
+    )["adf"]
+
+
+def calc_rdf_adf(
+    trajectory: TrajectoryLike,
+    *,
+    n_rdf_bins: int | None = 500,
+    r_max: float | None = None,
+    n_adf_bins: int | None = 180,
+    bond_tolerance: float = 1.25,
+) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """calc_rdf (key "rdf") and calc_adf (key "adf") in one pass over the frames, so
+    both histograms share each frame's minimum-image distance matrix, the dominant
+    cost of both. ``n_rdf_bins=None`` or ``n_adf_bins=None`` skips that distribution.
+    """
     traj = _as_trajectory(trajectory)
-    if traj.n_frames == 0:
-        raise ValueError("Cannot compute ADF of empty trajectory")
-    if n_bins < 2:
-        raise ValueError(f"Need >= 2 ADF bins, got {n_bins=}")
-    if bond_tolerance <= 0:
-        raise ValueError(f"{bond_tolerance=} must be positive")
     n_atoms = traj.n_atoms
-    if n_atoms < 3:
-        raise ValueError(f"Cannot compute ADF with {n_atoms=} < 3")
-    # Clamp only periodic systems to the minimum-image limit; isolated molecules have
-    # no image ambiguity, so keep their full covalent-radius cutoff.
-    r_cov = covalent_radii[traj.atomic_numbers]
-    bond_cutoffs = bond_tolerance * (r_cov[:, None] + r_cov[None, :])
-    if traj.pbc.any():
-        bond_cutoffs = np.minimum(bond_cutoffs, min_image_radius(traj.cell, traj.pbc))
-
-    bin_edges = np.linspace(0, 180, n_bins + 1)
-    counts = np.zeros(n_bins)
-    for frame_idx in range(traj.n_frames):
-        mic_vectors, distances = get_distances(
-            traj.positions[frame_idx], cell=traj.cell[frame_idx], pbc=traj.pbc
-        )
-        bonded = (distances > 1e-12) & (distances <= bond_cutoffs)
-        # directed bonds (center -> neighbor); np.nonzero is row-major so ``centers``
-        # is non-decreasing and each center's neighbors form one contiguous run
-        centers, neighbors = np.nonzero(bonded)
-        bond_unit_vecs = (
-            mic_vectors[centers, neighbors] / distances[centers, neighbors][:, None]
-        )
-        # all unordered neighbor pairs per center, computed only over bonded pairs (so
-        # this is O(n * coord^2), not the O(n^3) of a full all-triplet cosine tensor)
-        seg_starts = np.unique(centers, return_index=True)[1]
-        seg_counts = np.diff(np.append(seg_starts, len(centers)))
-        left_idx, right_idx = [], []
-        for start, count in zip(seg_starts, seg_counts, strict=True):
-            if count >= 2:  # need >= 2 neighbors to form an angle
-                tri_a, tri_b = np.triu_indices(count, k=1)
-                left_idx.append(start + tri_a)
-                right_idx.append(start + tri_b)
-        if not left_idx:
+    for label, n_bins, min_atoms in (("RDF", n_rdf_bins, 2), ("ADF", n_adf_bins, 3)):
+        if n_bins is None:
             continue
-        left = np.concatenate(left_idx)
-        right = np.concatenate(right_idx)
-        cosines = np.einsum("pd,pd->p", bond_unit_vecs[left], bond_unit_vecs[right])
-        pair_angles = np.degrees(np.arccos(np.clip(cosines, -1, 1)))
-        counts += np.histogram(pair_angles, bins=bin_edges)[0]
+        if traj.n_frames == 0:
+            raise ValueError(f"Cannot compute {label} of empty trajectory")
+        if n_bins < 2:
+            raise ValueError(f"Need >= 2 {label} bins, got {n_bins=}")
+        if label == "ADF" and bond_tolerance <= 0:
+            raise ValueError(f"{bond_tolerance=} must be positive")
+        if n_atoms < min_atoms:
+            raise ValueError(f"Cannot compute {label} with {n_atoms=} < {min_atoms}")
 
-    if not counts.any():
-        raise ValueError("Cannot compute ADF: no bonded neighbor angle pairs found")
+    if n_rdf_bins is not None:
+        mic_radius = min_image_radius(traj.cell, traj.pbc)
+        if r_max is None:
+            r_max = mic_radius
+        elif r_max > mic_radius + 1e-12:
+            raise ValueError(
+                f"{r_max=} exceeds minimum-image validity limit {mic_radius:.6g} A "
+                "for at least one trajectory frame"
+            )
+        if r_max <= 0:
+            raise ValueError(f"{r_max=} must be positive")
+        rdf_edges = np.linspace(0, r_max, n_rdf_bins + 1)
+        rdf_counts = np.zeros(n_rdf_bins)
+        upper_tri_idx = np.triu_indices(n_atoms, k=1)
+        inv_volume_sum = 0.0  # per-frame densities make this exact for varying cells
 
-    angles = (bin_edges[:-1] + bin_edges[1:]) / 2
-    bin_widths = np.diff(bin_edges)
-    return angles, counts / np.sum(counts * bin_widths)
+    if n_adf_bins is not None:
+        # Clamp only periodic systems to the minimum-image limit; isolated molecules
+        # have no image ambiguity, so keep their full covalent-radius cutoff.
+        r_cov = covalent_radii[traj.atomic_numbers]
+        bond_cutoffs = bond_tolerance * (r_cov[:, None] + r_cov[None, :])
+        if traj.pbc.any():
+            bond_cutoffs = np.minimum(
+                bond_cutoffs, min_image_radius(traj.cell, traj.pbc)
+            )
+        adf_edges = np.linspace(0, 180, n_adf_bins + 1)
+        adf_counts = np.zeros(n_adf_bins)
+
+    for idx in range(traj.n_frames):
+        cell = traj.cell[idx]
+        # the same kernel Atoms.get_all_distances(mic=True) uses
+        mic_vectors, distances = get_distances(
+            traj.positions[idx], cell=cell, pbc=traj.pbc
+        )
+        if n_rdf_bins is not None:
+            rdf_counts += np.histogram(distances[upper_tri_idx], bins=rdf_edges)[0]
+            inv_volume_sum += 1 / abs(float(np.linalg.det(cell)))
+        if n_adf_bins is not None:
+            adf_counts += np.histogram(
+                _bond_angles(mic_vectors, distances, bond_cutoffs), bins=adf_edges
+            )[0]
+
+    out: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    if n_rdf_bins is not None:
+        radii = (rdf_edges[:-1] + rdf_edges[1:]) / 2
+        shell_volumes = 4 / 3 * np.pi * np.diff(rdf_edges**3)
+        # Paper Eq. 4 normalization: rho*N shell volume. The upper-triangle histogram
+        # counts unordered pairs, hence the /2 relative to Eq. 4's ordered i != j sum.
+        ideal_counts = n_atoms**2 / 2 * inv_volume_sum * shell_volumes
+        out["rdf"] = radii, rdf_counts / ideal_counts
+    if n_adf_bins is not None:
+        if not adf_counts.any():
+            raise ValueError("Cannot compute ADF: no bonded neighbor angle pairs found")
+        angles = (adf_edges[:-1] + adf_edges[1:]) / 2
+        out["adf"] = angles, adf_counts / np.sum(adf_counts * np.diff(adf_edges))
+    return out
+
+
+def _bond_angles(
+    mic_vectors: np.ndarray, distances: np.ndarray, bond_cutoffs: np.ndarray
+) -> np.ndarray:
+    """Angles in degrees between every unordered pair of bonded neighbors of each
+    atom in one frame, from its (n_atoms, n_atoms[, 3]) minimum-image pair vectors
+    and distances and per-pair bond cutoffs (calc_adf).
+    """
+    bonded = (distances > 1e-12) & (distances <= bond_cutoffs)
+    # directed bonds (center -> neighbor); np.nonzero is row-major so ``centers`` is
+    # non-decreasing and each center's neighbors form one contiguous run
+    centers, neighbors = np.nonzero(bonded)
+    bond_unit_vecs = (
+        mic_vectors[centers, neighbors] / distances[centers, neighbors][:, None]
+    )
+    # all unordered neighbor pairs per center, computed only over bonded pairs (so
+    # this is O(n * coord^2), not the O(n^3) of a full all-triplet cosine tensor):
+    # bond ``left`` pairs with each later bond ``right`` of its center's run
+    # (the same pairs in the same order as per-center np.triu_indices(count, k=1))
+    run_ends = np.cumsum(np.bincount(centers, minlength=len(distances)))[centers]
+    n_later = run_ends - 1 - np.arange(len(centers))
+    left = np.repeat(np.arange(len(centers)), n_later)
+    # offsets 1, 2, ..., n_later[bond] within each bond's block of pairs
+    block_starts = np.repeat(np.cumsum(n_later) - n_later, n_later)
+    right = left + 1 + np.arange(len(left)) - block_starts
+    cosines = np.einsum("pd,pd->p", bond_unit_vecs[left], bond_unit_vecs[right])
+    return np.degrees(np.arccos(np.clip(cosines, -1, 1)))
 
 
 def calc_adf_error(
@@ -319,15 +394,57 @@ def calc_velocities(trajectory: TrajectoryLike, *, time_step_fs: float) -> np.nd
     if time_step_fs <= 0:
         raise ValueError(f"{time_step_fs=} must be positive")
 
-    positions = traj.positions
-    mic_displacements = [
-        find_mic(positions[idx + 1] - positions[idx], traj.cell[idx], traj.pbc)[0]
-        for idx in range(traj.n_frames - 1)
-    ]
-    unwrapped = positions[0] + np.cumsum(
-        [np.zeros_like(positions[0]), *mic_displacements], axis=0
+    unwrapped = traj.positions[0] + np.cumsum(
+        [np.zeros_like(traj.positions[0]), *mic_steps(traj)], axis=0
     )
     return np.gradient(unwrapped, time_step_fs, axis=0)
+
+
+def mic_steps(trajectory: TrajectoryLike) -> np.ndarray:
+    """Minimum-image displacements between consecutive frames, shape
+    (n_frames - 1, n_atoms, 3) in Angstrom.
+    """
+    traj = _as_trajectory(trajectory)
+    positions = traj.positions
+    return np.array(
+        [
+            find_mic(positions[idx + 1] - positions[idx], traj.cell[idx], traj.pbc)[0]
+            for idx in range(traj.n_frames - 1)
+        ]
+    ).reshape(traj.n_frames - 1, traj.n_atoms, 3)
+
+
+def find_splices(trajectory: TrajectoryLike) -> tuple[int, ...]:
+    """Frame indices that start a new segment of a spliced trajectory.
+
+    A frame starts a new segment when the RMS minimum-image step reaching it exceeds
+    SPLICE_STEP_RATIO times the trajectory's median RMS step, i.e. the saved frames
+    jump to an unrelated configuration (independent runs or restarts concatenated
+    into one file) instead of following continuous dynamics.
+    """
+    if (traj := _as_trajectory(trajectory)).n_frames < 3:
+        return ()
+    rms_steps = np.sqrt((mic_steps(traj) ** 2).sum(axis=-1).mean(axis=-1))
+    median_step = float(np.median(rms_steps))
+    if median_step <= 0:  # frozen trajectory: any motion at all would be a splice
+        raise ValueError("median frame-to-frame step is zero, cannot detect splices")
+    return tuple(
+        int(idx) + 1
+        for idx in np.flatnonzero(rms_steps > SPLICE_STEP_RATIO * median_step)
+    )
+
+
+def check_reference_splices(trajectory: TrajectoryLike, *, system_name: str) -> None:
+    """Raise if a reference joins independent runs (see find_splices), so a new or
+    changed reference file fails before any GPU time is spent. Pass the full
+    trajectory: the median step of a short head read is biased by cold-start frames
+    (MAPbBr3 moves ~50x slower than its median in its first 30 frames).
+    """
+    if splices := find_splices(trajectory):
+        raise ValueError(
+            f"reference {system_name!r} joins independent runs at frames {splices}. "
+            "Drop it (DROPPED_REFERENCE_SYSTEMS) only after inspecting the trajectory"
+        )
 
 
 def equipartition_temperature(
@@ -389,6 +506,49 @@ def check_reference_dt(
             "i.e. mislabeled or stale. Fix the reference before evaluating"
         )
     return kinetic_temp
+
+
+def read_md_metric_csv(path: str) -> pd.DataFrame:
+    """Per-system MD metric rows of a CSV, indexed by system, minus the rows of
+    DROPPED_REFERENCE_SYSTEMS that runs started before a drop still contain, so no
+    metric, cost, coverage check or protocol check counts them.
+    """
+    df_md = pd.read_csv(path, index_col="system")
+    df_md = df_md[~df_md.index.isin(list(DROPPED_REFERENCE_SYSTEMS))]
+    # dropped rows from older code that lack an integer column leave gaps that read
+    # as float64, so scored rows would be re-written as e.g. scoring_protocol 2.0
+    for col in ("n_atoms", "n_processes", "scoring_protocol"):
+        if col in df_md and df_md[col].notna().all():
+            if not df_md[col].mod(1).eq(0).all():
+                raise ValueError(f"{path}: expected integers in {col}")
+            df_md[col] = df_md[col].astype(int)
+    return df_md
+
+
+def check_scoring_protocol(df_md: pd.DataFrame, *, source: str) -> None:
+    """Raise unless every per-system row was scored under the current
+    MD_SCORING_PROTOCOL, so no model-level metric or comparison mixes scoring
+    protocols. A missing column (CSVs from before versioning) or value is stale.
+    """
+    # float NaN for a missing column, like the gaps of concatenated mixed shards
+    protocols = df_md.get("scoring_protocol", pd.Series(index=df_md.index, dtype=float))
+    other = protocols[protocols.isna() | protocols.ne(MD_SCORING_PROTOCOL)]
+    if other.empty:
+        return
+    found = sorted(set(other.dropna().tolist()))
+    if found and min(found) > MD_SCORING_PROTOCOL:
+        fix = "This checkout's scoring code is older than those rows: update it."
+    else:
+        fix = (
+            "Rescore them from their stored rollouts: uv run scripts/run_md.py "
+            "--model <model> --out-dir <run-dir> --rescore (CPU-only), then "
+            "scripts/evals/md.py --md-run-dir <run-dir>."
+        )
+    raise ValueError(
+        f"{source}: {len(other)} of {len(df_md)} systems were scored with MD scoring "
+        f"protocol {found or 'none'} != current {MD_SCORING_PROTOCOL}, e.g. "
+        f"{other.index[0]}. {fix}"
+    )
 
 
 def coverage_problems(index: pd.Index, expected: set[str]) -> list[str]:
@@ -467,7 +627,8 @@ def calc_vdos_error(
     if not 0 < band_frac <= 1:
         raise ValueError(f"band_frac must be in (0, 1], got {band_frac}")
     f_max = min(np.max(freqs_ref), np.max(freqs_pred))
-    grid = np.union1d(freqs_ref, freqs_pred)
+    # Even integer frequency grids have fractional endpoint bin widths.
+    grid = np.union1d(freqs_ref, freqs_pred).astype(float, copy=False)
     grid = grid[grid <= f_max]
     if len(grid) < 2:
         raise ValueError("Frequency grids have insufficient overlap")
@@ -586,7 +747,9 @@ def calc_pressure_histogram_error(
     edges = np.linspace(lo, hi, n_bins + 1)
     density_ref, _ = np.histogram(pressures_ref, bins=edges, density=True)
     density_pred, _ = np.histogram(pressures_pred, bins=edges, density=True)
-    return float(50 * np.sum(np.abs(density_ref - density_pred) * np.diff(edges)))
+    # Even disjoint supports can integrate to 2.0000000000000004 in float64.
+    distance = np.sum(np.abs(density_ref - density_pred) * np.diff(edges))
+    return float(50 * min(distance, 2))
 
 
 def calc_energy_force_rmse(
@@ -656,6 +819,46 @@ def matched_frame_counts(
     return n_common * ref_stride + 1, n_common * pred_stride + 1
 
 
+def scored_frame_windows(
+    *,
+    n_ref_frames: int,
+    n_pred_frames: int,
+    ref_time_step_fs: float,
+    pred_time_step_fs: float,
+) -> tuple[slice, slice, float, float]:
+    """Frame slices (ref, pred) covering the identical closed scoring interval
+    [t_crop, t_match] in both trajectories, plus t_crop and the scored span
+    t_match - t_crop in fs. t_match is matched_frame_counts' common end time and
+    t_crop the equilibration crop: EQUILIBRATION_FS, at most a quarter of t_match,
+    rounded down to the common (LCM) time grid so both windows start on a shared
+    timestamp. Raises ValueError if fewer than
+    4 common-grid frames remain (the vDOS minimum).
+    """
+    n_ref_use, n_pred_use = matched_frame_counts(
+        n_ref_frames=n_ref_frames,
+        n_pred_frames=n_pred_frames,
+        ref_time_step_fs=ref_time_step_fs,
+        pred_time_step_fs=pred_time_step_fs,
+    )
+    ref_stride, pred_stride = _time_strides(ref_time_step_fs, pred_time_step_fs)
+    n_common = (n_ref_use - 1) // ref_stride  # common-grid steps in [0, t_match]
+    # exact rationals: in floats 1000.0 // 0.2 is 4999.0, one step short
+    common_time_step = Fraction(str(ref_time_step_fs)) * ref_stride
+    n_skip = min(int(EQUILIBRATION_FS / common_time_step), n_common // 4)
+    if n_common - n_skip < 3:
+        raise ValueError(
+            f"Trajectories too short after time matching: {n_ref_use=}, {n_pred_use=}"
+            f" give {max(n_common - n_skip, -1) + 1} < 4 frames on the common grid "
+            f"after dropping {n_skip} equilibration steps"
+        )
+    return (
+        slice(n_skip * ref_stride, n_ref_use),
+        slice(n_skip * pred_stride, n_pred_use),
+        float(n_skip * common_time_step),
+        float((n_common - n_skip) * common_time_step),
+    )
+
+
 def evaluate_md_system(
     ref_trajectory: TrajectoryLike,
     pred_trajectory: TrajectoryLike,
@@ -666,12 +869,18 @@ def evaluate_md_system(
     progress_label: str | None = None,
 ) -> dict[str, float]:
     """All per-system MD metrics for one reference/predicted trajectory pair, keyed
-    by METRIC_UNITS column names.
+    by METRIC_UNITS column names, plus the informational ``equilibration_fs`` and
+    ``scored_span_fs`` of the scored window.
 
-    Both trajectories are truncated to the same total simulation time (given their
-    respective time steps in fs between saved frames) before computing observables,
-    matching the paper's same-simulation-length protocol. Pressure metrics are NaN
-    when either trajectory lacks stress data.
+    Both trajectories are scored on the same closed time interval [t_crop, t_match]
+    (scored_frame_windows): truncated to the same total simulation time t_match
+    (given their respective time steps in fs between saved frames), matching the
+    paper's same-simulation-length protocol, with the same leading equilibration
+    interval t_crop = min(EQUILIBRATION_FS, t_match / 4) dropped from both, since
+    both start from the same unequilibrated frame. The vDOS of both is computed
+    on their common (LCM) frame grid, so both velocity estimates share one
+    finite-difference spacing. Pressure metrics are NaN when either trajectory lacks
+    stress data.
 
     Args:
         ref_trajectory: Ab-initio reference trajectory.
@@ -685,38 +894,46 @@ def evaluate_md_system(
     def log_progress(stage: str) -> None:
         """Print a coarse metric-stage marker for long Slurm jobs."""
         if progress_label:
-            print(f"{progress_label}: {stage}", flush=True)
+            print(f"{time.strftime('%H:%M:%S')} {progress_label}: {stage}", flush=True)
 
     ref = _as_trajectory(ref_trajectory)
     pred = _as_trajectory(pred_trajectory)
-    n_ref_use, n_pred_use = matched_frame_counts(
+    ref_window, pred_window, equilibration_fs, scored_span_fs = scored_frame_windows(
         n_ref_frames=ref.n_frames,
         n_pred_frames=pred.n_frames,
         ref_time_step_fs=ref_time_step_fs,
         pred_time_step_fs=pred_time_step_fs,
     )
-    if n_ref_use < 4 or n_pred_use < 4:  # vDOS needs >= 4 frames
-        raise ValueError(
-            f"Trajectories too short after time matching: {n_ref_use=}, {n_pred_use=}"
-        )
-    ref_matched = ref[:n_ref_use]
-    pred_matched = pred[:n_pred_use]
+    ref_stride, pred_stride = _time_strides(ref_time_step_fs, pred_time_step_fs)
+    ref_matched = ref[ref_window]
+    pred_matched = pred[pred_window]
 
-    log_progress("RDF")
-    radii, g_r_ref = calc_rdf(ref_matched, n_bins=n_rdf_bins)
+    log_progress("RDF + ADF")
+    ref_structure = calc_rdf_adf(ref_matched, n_rdf_bins=n_rdf_bins)
+    radii, g_r_ref = ref_structure["rdf"]
     r_max = float(radii[-1] + (radii[1] - radii[0]) / 2)
-    _, g_r_pred = calc_rdf(pred_matched, n_bins=n_rdf_bins, r_max=r_max)
-    metrics = {"rdf_error": calc_rdf_error(radii, g_r_ref, g_r_pred)}
-    log_progress("ADF")
-    angles, adf_ref = calc_adf(ref_matched)
-    _, adf_pred = calc_adf(pred_matched)
-    metrics["adf_error"] = calc_adf_error(angles, adf_ref, adf_pred)
+    pred_structure = calc_rdf_adf(pred_matched, n_rdf_bins=n_rdf_bins, r_max=r_max)
+    angles, adf_ref = ref_structure["adf"]
+    metrics = {
+        "equilibration_fs": equilibration_fs,
+        "scored_span_fs": scored_span_fs,
+        "rdf_error": calc_rdf_error(radii, g_r_ref, pred_structure["rdf"][1]),
+        "adf_error": calc_adf_error(angles, adf_ref, pred_structure["adf"][1]),
+    }
 
     log_progress("vDOS")
-    ref_velocities = calc_velocities(ref_matched, time_step_fs=ref_time_step_fs)
-    pred_velocities = calc_velocities(pred_matched, time_step_fs=pred_time_step_fs)
-    freqs_ref, vdos_ref = calc_vdos(ref_velocities, time_step_fs=ref_time_step_fs)
-    freqs_pred, vdos_pred = calc_vdos(pred_velocities, time_step_fs=pred_time_step_fs)
+    # a central-difference velocity at spacing h damps a mode's power by
+    # sinc^2(omega h), so differencing each trajectory at its own spacing scored even
+    # a perfect model 5x coarser than its reference up to 26% vDOS error (C-H
+    # stretches); on the common grid the estimators are identical
+    common_time_step_fs = ref_time_step_fs * ref_stride
+    (freqs_ref, vdos_ref), (freqs_pred, vdos_pred) = (
+        calc_vdos(
+            calc_velocities(traj[::stride], time_step_fs=common_time_step_fs),
+            time_step_fs=common_time_step_fs,
+        )
+        for traj, stride in ((ref_matched, ref_stride), (pred_matched, pred_stride))
+    )
     metrics["vdos_error"] = calc_vdos_error(freqs_ref, vdos_ref, freqs_pred, vdos_pred)
 
     log_progress("pressure")
@@ -749,18 +966,30 @@ def aggregate_md_cost(df_md: pd.DataFrame) -> dict[str, object]:
     return merge_audit_metadata(units)
 
 
-def calc_md_metrics(df_md: pd.DataFrame) -> dict[str, object]:
+def calc_md_metrics(
+    df_md: pd.DataFrame,
+    *,
+    expected_systems: set[str] | None = None,
+    source: str = "per-system MD metrics",
+) -> dict[str, object]:
     """Aggregate per-system MD metric rows (one row per system with a subset of
     PER_SYSTEM_METRIC_COLS columns) into model-level metrics.
 
-    Means are taken over systems. Pressure means skip NaN rows of systems without
-    stress data (stress-less references are NaN for every model alike), but pressure
-    metrics are dropped when every row is NaN (a model without stress support) or the
-    pressure columns disagree on which rows are NaN. The combined MD score (CMDS) is
+    Means are taken over all systems, never a subset: a missing RDF, ADF or vDOS error
+    raises, and a missing pressure metric (a model without stress support) or private-
+    label RMSE drops that group. The combined MD score (CMDS) is
     deliberately absent: it is site-computed (see module docstring). Private-label
     energy/force RMSE rows are in eV but reported here in meV for readability.
-    Cost columns aggregate via aggregate_md_cost.
+    Cost columns aggregate via aggregate_md_cost. For publication or comparison,
+    pass expected_systems to require full coverage and the current scoring protocol.
     """
+    required_cols = {"rdf_error", "adf_error", "vdos_error"}
+    if expected_systems is not None:
+        if problems := coverage_problems(df_md.index, expected_systems):
+            raise ValueError(f"{source}: {'; '.join(problems)}")
+        check_scoring_protocol(df_md, source=source)
+        if missing := required_cols - set(df_md):
+            raise ValueError(f"{source}: missing MD metric columns {sorted(missing)}")
     metric_cols = [col for col in PER_SYSTEM_METRIC_COLS if col in df_md]
     if not metric_cols:
         raise ValueError(
@@ -771,28 +1000,53 @@ def calc_md_metrics(df_md: pd.DataFrame) -> dict[str, object]:
     # float64 view: the mean of an all-missing nullable column is pd.NA,
     # which float() rejects, where float64 gives the NaN the drop rules below expect
     df_scores = df_md[metric_cols].astype(float)
+    percentages = required_cols | {"pressure_error"}
+    for col, values in df_scores.items():
+        present = values.dropna()
+        if (
+            not np.isfinite(present).all()
+            or (present < 0).any()
+            or (col in percentages and (present > 100).any())
+        ):
+            raise ValueError(f"{source}: invalid {col} values")
     metrics |= {
         col: float(df_scores[col].mean())
         * (1000 if col in {"energy_rmse", "force_rmse"} else 1)
         for col in metric_cols
     }
-    # private-label diagnostics must cover every system or not be published at all: a
-    # NaN-skipping subset mean (mixed runs with/without a private ref) would silently
-    # misrepresent the model while n_systems suggests full coverage.
-    for col in ("energy_rmse", "force_rmse"):
-        if col in metrics and df_scores[col].isna().any():
-            del metrics[col]
-    # pressure NaNs differ: stress-less reference systems are NaN for every model
-    # alike, so NaN-skipping means stay comparable. An all-NaN column (model without
-    # stress support) has no mean to publish, and pressure columns with different NaN
-    # rows mean inconsistent per-system coverage.
-    pressure_cols = [col for col in metric_cols if col.startswith("pressure_")]
-    pressure_nan_masks = {tuple(df_scores[col].isna()) for col in pressure_cols}
-    if len(pressure_nan_masks) > 1 or df_scores[pressure_cols].isna().all().any():
-        for col in pressure_cols:
-            del metrics[col]
+    # a NaN-skipping subset mean would silently misrepresent the model while n_systems
+    # suggests full coverage
+    nan_cols = {col for col in metric_cols if df_scores[col].isna().any()}
+    pressure_cols = {col for col in metric_cols if col.startswith("pressure_")}
+    optional_cols = pressure_cols | {"energy_rmse", "force_rmse"}
+    if required := sorted(nan_cols - optional_cols):
+        raise ValueError(f"NaN {required} for some systems:\n{df_scores[required]}")
+    for col in nan_cols | (pressure_cols if nan_cols & pressure_cols else set()):
+        del metrics[col]
     metrics["n_systems"] = len(df_md)
     return metrics
+
+
+def register_md_predictions(
+    model: Model,
+    df_md: pd.DataFrame,
+    metrics: Mapping[str, object],
+    pred_file: str,
+    *,
+    replace_author_reported: bool,
+) -> None:
+    """Keep the old CSV if the YAML rejects a new run, e.g. a protected cost."""
+    out_csv = artifact_path(pred_file)
+    # Omit timestamp and file name so recombining identical rows needs no upload.
+    with atomic_output_path(out_csv) as tmp_csv:
+        with open(tmp_csv, mode="wb") as file:
+            file.write(gzip.compress(df_md.to_csv().encode(), mtime=0))
+        write_metrics_to_yaml(
+            model,
+            metrics,
+            pred_file_path=out_csv,
+            replace_author_reported=replace_author_reported,
+        )
 
 
 def write_metrics_to_yaml(
@@ -822,6 +1076,11 @@ def write_metrics_to_yaml(
 
     def replace_metrics(existing: dict[str, Any]) -> dict[str, Any]:
         """Keep the registered file ref on recompute, never stale metrics or costs."""
+        if "status" in existing:  # blanked on purpose, e.g. until the authors rerun MD
+            raise ValueError(
+                f"{model.name} metrics.md has status {existing['status']!r} "
+                f"({existing.get('reason')}); delete it to register MD results"
+            )
         block: dict[str, Any] = {}
         if pred_file_path is not None:
             block["pred_file"] = make_file_ref(artifact_name(pred_file_path))
@@ -843,8 +1102,9 @@ def write_metrics_to_yaml(
             context=f"{model.name} metrics.md",
             replace_author_reported=replace_author_reported,
         )
-        # a recompute of the same CSV keeps its reproducibility verdict (scores are
-        # unchanged); registering a new CSV invalidates it
+        # a recompute of the same CSV keeps its reproducibility verdict (rerun
+        # scripts/evals/reproducibility.py if a metric code change moved its scores);
+        # registering a new CSV invalidates it
         if pred_file_path is None and "reproducibility" in existing:
             block["reproducibility"] = existing["reproducibility"]
         return commented_map_with_units(block, METRIC_UNITS)

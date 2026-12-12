@@ -1,5 +1,6 @@
 """Tests for thermal conductivity metrics."""
 
+import re
 from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
@@ -401,10 +402,8 @@ def test_calc_kappa_metrics_returns_all_aggregate_metrics(
                 failed_tensor,
             ],
             Key.mode_weights: [np.ones(1)] * 3,
-            # the missing flag counts as False in the rate's denominator for every
-            # dtype (pd.NA in nullable booleans, NaN/None otherwise)
             Key.has_imag_ph_modes: pd.array(
-                [False, None, True], dtype=imag_modes_dtype
+                [False, False, True], dtype=imag_modes_dtype
             ),
             Key.final_spg_num: [1, 1, 1],
             Key.init_spg_num: [1, 1, 1],
@@ -434,11 +433,48 @@ def test_calc_kappa_metrics_returns_all_aggregate_metrics(
             "spectrum_w1": 0.5,
         }
     )
-    # an absent imaginary-mode column must fail loud, not score a 0% rate
+    # Only a failed calculation without a usable spectrum may omit its flag.
+    incomplete = predictions.copy()
+    incomplete[Key.has_imag_ph_modes] = pd.array(
+        [False, None, True], dtype=imag_modes_dtype
+    )
+    with pytest.raises(ValueError, match="missing has_imag_ph_modes"):
+        phonon_metrics.calc_kappa_metrics(incomplete)
+    incomplete[Key.has_imag_ph_modes] = pd.array(
+        [False, True, None], dtype=imag_modes_dtype
+    )
+    assert phonon_metrics.calc_kappa_metrics(incomplete)["imaginary_mode_rate"] == 0.5
+    for column, valid_data in (
+        (Key.ph_freqs, np.ones((1, 3))),
+        (Key.kappa_tot_rta, np.eye(3)),
+    ):
+        with pytest.raises(ValueError, match="missing has_imag_ph_modes"):
+            phonon_metrics.calc_kappa_metrics(
+                incomplete.assign(**{column: [valid_data] * 3})
+            )
+    # an absent imaginary-mode column or all-missing flags must fail loud, not
+    # score a 0% rate
     with pytest.raises(KeyError, match="has_imag_ph_modes"):
         phonon_metrics.calc_kappa_metrics(
             predictions.drop(columns=[Key.has_imag_ph_modes])
         )
+    with pytest.raises(ValueError, match="no material has a has_imag_ph_modes flag"):
+        phonon_metrics.calc_kappa_metrics(
+            predictions.assign(
+                **{Key.has_imag_ph_modes: pd.array([None] * 3, dtype=imag_modes_dtype)}
+            )
+        )
+    # truthy non-booleans like 2 or "False" must not silently count as stable
+    # mixed str and float bad values are listed, not a TypeError from sorting them
+    for bad_flags, listed in (
+        ([2.0, 0.0, 1.0], "['2.0']"),
+        (["False", True, False], "[\"'False'\"]"),
+        (["x", 2.0, True], "[\"'x'\", '2.0']"),
+    ):
+        with pytest.raises(ValueError, match=re.escape(f"has_imag_ph_modes {listed}")):
+            phonon_metrics.calc_kappa_metrics(
+                predictions.assign(**{Key.has_imag_ph_modes: bad_flags})
+            )
     predictions[Key.ph_freqs] = [None] * len(predictions)
     no_spectrum_metrics = phonon_metrics.calc_kappa_metrics(predictions)
     assert no_spectrum_metrics["spectrum_w1"] is None

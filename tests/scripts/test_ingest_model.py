@@ -6,15 +6,20 @@ import hashlib
 import json
 import os
 import subprocess
+import zlib
 from collections.abc import Callable
+from importlib import import_module
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import scripts.ingest_model as ingest
-from matbench_discovery import artifact_path
+from matbench_discovery import artifact_path, json_ready
+from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import kappa_sidecar_section
+from tests.utils import make_harmonic_record
 
 
 def msgs(checks: ingest.Checklist, status: str) -> list[str]:
@@ -60,6 +65,31 @@ def run_cmd_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
     return calls
 
 
+@pytest.mark.parametrize(
+    ("model_key", "python"), [("mace_mpa_0", "3.14"), ("grace_1l_oam", "3.13")]
+)
+def test_stack_resolves_on_the_python_that_runs_it(
+    monkeypatch: pytest.MonkeyPatch, model_key: str, python: str
+) -> None:
+    """Runner models resolve runner_deps on 3.14, TF workers their whole YAML stack."""
+    compiled: list[tuple[str, list[str]]] = []
+
+    def fake_run(command: list[str], **kwargs: str) -> None:
+        if command[:3] == ["uv", "pip", "compile"]:
+            python_version = command[command.index("--python-version") + 1]
+            compiled.append((python_version, kwargs["input"].splitlines()))
+
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    ingest.check_submission(Model[model_key], ingest.Checklist())
+    spec = CALCULATORS[model_key]
+    yaml_deps = list(Model[model_key].metadata["environment"]["dependencies"])
+    expected = yaml_deps if spec.worker_python else list(spec.runner_deps())
+    assert compiled == [(python, expected)]
+    assert any(dep.startswith("tensorflow") for dep in expected) == bool(
+        spec.worker_python
+    )
+
+
 def test_force_model_discovery_pipelines_pass_checklist(
     shared_runner_calls: list[list[str]],
     monkeypatch: pytest.MonkeyPatch,
@@ -93,6 +123,17 @@ def test_force_model_discovery_pipelines_pass_checklist(
 def test_ingest_step_scripts_exist(script: str) -> None:
     """Every payload, eval and figure step points at an existing script."""
     assert os.path.isfile(f"{ingest.ROOT}/{script.split(maxsplit=1)[0]}")
+
+
+def test_ingestion_evaluates_every_task_check_scores() -> None:
+    """Ingestion re-scores the tasks --check scores, with the eval scripts' scorers."""
+    # MD was once left out of ingestion
+    assert {step[-1] for step in ingest.EVAL_STEPS} == {
+        f"scripts/evals/{task}.py" for task in ingest.CHECK_SCORERS
+    }
+    for task in ("phonons", "md"):
+        eval_score = import_module(f"scripts.evals.{task}").score
+        assert ingest.CHECK_SCORERS[task] is eval_score
 
 
 def test_clear_dry_run_outputs(tmp_path: Path) -> None:
@@ -251,8 +292,9 @@ def test_energy_only_model_skips_force_tasks() -> None:
     checks = ingest.Checklist()
     assert ingest.check_submission(energy_only_model, checks) is True
     assert not msgs(checks, ingest.FAIL)
-    skips = msgs(checks, ingest.SKIP)
-    assert sum("skipped (targets=E" in msg for msg in skips) >= 4
+    skips = "\n".join(msgs(checks, ingest.SKIP))
+    assert skips.count("not required: energy-only (no forces)") == 4
+    assert skips.count("skipped (targets=E") == 2  # phonons + diatomics runners
 
 
 def test_all_active_models_have_required_metadata() -> None:
@@ -378,17 +420,23 @@ def test_run_payload_refresh_scopes(run_cmd_calls: list[tuple[str, ...]]) -> Non
 
 
 def test_run_model_steps_appends_model_args(
-    run_cmd_calls: list[tuple[str, ...]],
+    run_cmd_calls: list[tuple[str, ...]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Per-model eval subprocesses run against the editable project with --models."""
+    """Model steps run against the editable project with --models, failures recorded."""
     checks = ingest.Checklist()
-    steps = [("Geo-opt analysis", True, True, "scripts/evals/geo_opt.py")]
+    steps = [("Geo-opt analysis", True, "scripts/evals/geo_opt.py")]
     ingest.run_model_steps(
         "evals", steps, Model["mace_mpa_0"], checks, energy_only=False
     )
     expected = ("uv", "run", "--with-editable", ".", "scripts/evals/geo_opt.py")
     assert run_cmd_calls == [(*expected, "--models", "mace_mpa_0")]
     assert checks.n_failed == 0
+    monkeypatch.setattr(ingest, "run_cmd", lambda *_cmd: False)
+    steps = [("Diatomic metrics", True, "scripts/evals/diatomics.py")]
+    ingest.run_model_steps(
+        "evals", steps, Model["mace_mpa_0"], checks, energy_only=False
+    )
+    assert msgs(checks, ingest.FAIL) == ["Diatomic metrics failed"]
 
 
 def test_publish_parity_assets_once(
@@ -485,12 +533,12 @@ def test_activate_pending_only_flips_pending_lifecycle(
     expected: str,
     expected_added: str | None,
 ) -> None:
-    """Ingestion activates and dates pending submissions, leaving other lifecycles."""
+    """Ingestion activates and dates pending submissions only, other keys untouched."""
     model = Model["mace_mpa_0"]
     yaml_path = tmp_path / "model.yml"
     yaml_path.write_text(
         f"model_key: x\ndates:\n{dates or '  paper_published: 2026-01-01\n'}"
-        f"lifecycle: {lifecycle}\nnotes:\n  lifecycle: pending\n"
+        f"lifecycle: {lifecycle}\nnotes:\n  lifecycle: pending\ntest_set_informed: []\n"
     )
     monkeypatch.setattr(
         type(model), "yaml_path", property(lambda _self: str(yaml_path))
@@ -500,29 +548,485 @@ def test_activate_pending_only_flips_pending_lifecycle(
     assert model.metadata["lifecycle"] == expected
     assert model.metadata["dates"].get("benchmark_added") == expected_added
     assert model.metadata["notes"] == {"lifecycle": "pending"}  # nested key untouched
+    assert model.metadata["test_set_informed"] == []  # a reviewed "none" stays
 
 
-def test_main_activates_pending_models_only_after_validation(
+@pytest.mark.parametrize(
+    ("argv", "valid", "expected_calls"),
+    [
+        (["mace-mpa-0"], True, ["check", "steps", "steps", "activate", "payloads"]),
+        (["mace-mpa-0", "--check"], True, ["check", "score"]),  # writes nothing
+        # an invalid submission stops before evals that would only add noise
+        (["mace-mpa-0"], False, ["check"]),
+        (["mace-mpa-0", "--check"], False, ["check"]),
+    ],
+)
+def test_main_runs_steps_only_after_validation(
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    valid: bool,
+    expected_calls: list[str],
 ) -> None:
-    """Full ingestion activates the model between validation and its eval steps."""
+    """Ingestion activates and evaluates, --check only scores, both after validation."""
     calls: list[str] = []
 
-    def record(name: str, result: object = None) -> Callable[..., object]:
-        return lambda *_args, **_kwargs: calls.append(name) or result
+    def record(name: str) -> Callable[..., object]:
+        return lambda *_args, **_kwargs: calls.append(name)
 
-    monkeypatch.setattr(ingest, "check_submission", record("check", result=False))
+    def check(_model: Model, checks: ingest.Checklist) -> bool:
+        calls.append("check")
+        if not valid:
+            checks.fail("bad metadata")
+        return False
+
+    monkeypatch.setattr(ingest, "check_submission", check)
+    monkeypatch.setattr(ingest, "score_in_memory", record("score"))
     monkeypatch.setattr(ingest, "activate_pending", record("activate"))
     monkeypatch.setattr(ingest, "run_model_steps", record("steps"))
     monkeypatch.setattr(ingest, "run_payload_refresh", record("payloads"))
-    assert ingest.main(["mace-mpa-0"]) == 0
-    assert calls == ["check", "activate", "steps", "steps", "payloads"]
+    assert ingest.main(argv) == (0 if valid else 1)
+    assert calls == expected_calls
+    # the summary lists each failure, not just their count
+    assert ("Failed:  1\n    bad metadata\n" in capsys.readouterr().out) is not valid
+
+
+@pytest.mark.parametrize("failure", ["eval", "figures", "archive"])
+def test_failed_ingest_keeps_pending(
+    monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    """A failed step prevents activation and all later publication steps."""
+    calls = []
+
+    def step(name: str, checks: ingest.Checklist) -> None:
+        calls.append(name)
+        if name == failure:
+            checks.fail(name)
+
+    monkeypatch.setattr(ingest.figshare, "load_figshare_token", lambda: "token")
+    monkeypatch.setattr(ingest, "check_submission", lambda *_args: False)
+    monkeypatch.setattr(
+        ingest,
+        "run_model_steps",
+        lambda _title, steps, _model, checks, **_kwargs: step(
+            "eval" if steps == ingest.EVAL_STEPS else "figures", checks
+        ),
+    )
+    monkeypatch.setattr(
+        ingest, "run_archive", lambda _models, checks: step("archive", checks)
+    )
+    monkeypatch.setattr(
+        ingest, "activate_pending", lambda _model: pytest.fail("activated")
+    )
+    monkeypatch.setattr(
+        ingest, "publish_parity_assets", lambda _checks: pytest.fail("published")
+    )
+    assert ingest.main(["mace-mpa-0", "--archive"]) == 1
+    order = ["eval", "figures", "archive"]
+    assert calls == order[: order.index(failure) + 1]
+
+
+@pytest.mark.parametrize(
+    ("key_path", "value", "failure"),
+    [
+        (("metrics", "md"), "see paper", "AttributeError: 'str' object has no"),
+        (("metrics", "phonons", "kappa_103"), ["x"], "AttributeError: 'list' object"),
+        (("license",), "MIT", "TypeError: string indices must be"),
+    ],
+)
+def test_check_fails_schema_invalid_yaml(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    key_path: tuple[str, ...],
+    value: object,
+    failure: str,
+) -> None:
+    """A YAML that breaks the checklist itself is a failed check, not a crash."""
+    section = Model["mace_mpa_0"].metadata
+    for key in key_path[:-1]:
+        section = section[key]
+    monkeypatch.setitem(section, key_path[-1], value)
+    monkeypatch.setattr(
+        ingest, "score_in_memory", lambda *_args: pytest.fail("scored invalid YAML")
+    )
+    assert ingest.main(["mace-mpa-0", "--check"]) == 1
+    assert failure in capsys.readouterr().out.split("SUMMARY")[1]
+
+
+def test_score_in_memory(
+    monkeypatch: pytest.MonkeyPatch, run_cmd_calls: list[tuple[str, ...]]
+) -> None:
+    """--check scores each submitted task (geo-opt on a subset), recording errors."""
+    model = Model["mace_mpa_0"]
+    monkeypatch.delitem(model.metadata["metrics"], "md")  # no predictions: skipped
+
+    def raise_malformed(_model: Model) -> dict[str, object]:
+        raise TypeError("string indices must be integers")  # no check anticipates it
+
+    def not_called(_model: Model) -> dict[str, object]:
+        raise AssertionError("scored a task without predictions")
+
+    # the real diatomics scorer flattens what the eval script would write
+    eval_scores = {
+        "metrics": {"H": {"force_mae": 1.0}, "He": {"force_mae": 2.0}},
+        "run_metadata": {},
+        "vib_freq_coverage": {"n_valid": 1, "n_eligible": 2},
+    }
+    monkeypatch.setattr(ingest.eval_diatomics, "score", lambda _model: eval_scores)
+    scorers = {
+        "discovery": lambda _model: {"F1": 0.123456, "missing": 0},
+        "phonons": raise_malformed,
+        "md": not_called,
+        "diatomics": ingest.score_diatomics,
+        "geo_opt": ingest.score_geo_opt,
+    }
+    monkeypatch.setattr(ingest, "CHECK_SCORERS", scorers)
+    checks = ingest.Checklist()
+    ingest.score_in_memory(model, checks)
+    assert msgs(checks, ingest.FAIL) == [
+        "phonons scoring failed: TypeError: string indices must be integers"
+    ]
+    assert msgs(checks, ingest.PASS) == [
+        "discovery scored: F1=0.1235, missing=0",
+        "diatomics scored: curves=2, force_mae=1.5, vib_freq_fits=1/2",
+        f"geo_opt scored: max_structures={ingest.GEO_OPT_CHECK_SIZE}",
+    ]
+    (geo_opt_call,) = run_cmd_calls
+    assert geo_opt_call[4:] == (
+        *("scripts/evals/geo_opt.py", "--debug", str(ingest.GEO_OPT_CHECK_SIZE)),
+        *("--overwrite", "--models", model.name),
+    )
+    monkeypatch.setattr(ingest, "run_cmd", lambda *_cmd: False)
+    checks = ingest.Checklist()
+    ingest.score_in_memory(model, checks)
+    geo_opt_failure = "geo_opt scoring failed: ChildProcessError: scripts/evals/"
+    assert f"{geo_opt_failure}geo_opt.py failed" in msgs(checks, ingest.FAIL)
+
+
+@pytest.mark.parametrize(
+    ("model_name", "task", "section", "checkpoint", "expected"),
+    [
+        ("mace_mpa_0", "md", None, None, (ingest.FAIL, "md.pred_file) missing", True)),
+        # diatomics used to be optional although CI requires it
+        ("mace_mpa_0", "diatomics", None, None, (ingest.FAIL, "missing in", True)),
+        (
+            "mace_mpa_0",
+            "md",
+            {"status": "not_available", "reason": "NVT unstable"},
+            None,
+            (ingest.SKIP, "md.pred_file) not required: NVT unstable", False),
+        ),
+        (
+            "mace_mpa_0",
+            "md",
+            None,
+            "unreleased",
+            (ingest.SKIP, "not required: unreleased weights", False),
+        ),
+        # missing like CI sees it, but a TASK_BACKFILL gap
+        ("mobius_oam", "md", "keep", None, (ingest.SKIP, "missing: known gap", True)),
+    ],
+)
+def test_check_submission_requires_every_task(
+    monkeypatch: pytest.MonkeyPatch,
+    model_name: str,
+    task: str,
+    section: dict[str, str] | str | None,
+    checkpoint: str | None,
+    expected: tuple[str, str, bool],
+) -> None:
+    """Ingestion holds submissions to the every-task rule CI applies to active ones."""
+    model = Model[model_name]
+    if section is None:
+        monkeypatch.delitem(model.metadata["metrics"], task)
+    elif section != "keep":
+        monkeypatch.setitem(model.metadata["metrics"], task, section)
+    if checkpoint:
+        monkeypatch.setitem(model.metadata["license"], "checkpoint", checkpoint)
+    checks = ingest.Checklist()
+    ingest.check_submission(model, checks)
+    task_msgs = [
+        (status, msg)
+        for status, msg in checks.results
+        if msg.startswith(f"{task} pred")
+    ]
+    assert len(task_msgs) == 1, task_msgs
+    assert task_msgs[0][0] == expected[0]
+    assert expected[1] in task_msgs[0][1]
+    assert (task in ingest.missing_task_preds(model)) is expected[2]
+
+
+@pytest.mark.parametrize(
+    ("lifecycle", "answer", "expected"),
+    [
+        ("pending", None, ingest.FAIL),  # None: key absent
+        ("pending", [], ingest.PASS),
+        ("pending", {}, ingest.FAIL),
+        ("pending", [{"tasks": ["phonons"]}], ingest.PASS),
+        ("active", None, None),  # omission reads as "none" once reviewed
+    ],
+)
+def test_pending_submissions_answer_test_set_informed(
+    monkeypatch: pytest.MonkeyPatch,
+    lifecycle: str,
+    answer: list[dict[str, list[str]]] | dict | None,
+    expected: str | None,
+) -> None:
+    """Pending submissions must state test_set_informed, if only as []."""
+    model = Model["mace_mpa_0"]
+    monkeypatch.setitem(model.metadata, "lifecycle", lifecycle)
+    monkeypatch.delitem(model.metadata, "test_set_informed", raising=False)
+    if answer is not None:
+        monkeypatch.setitem(model.metadata, "test_set_informed", answer)
+    # both read (or download) a pending submission's files
+    monkeypatch.setattr(ingest, "check_harmonic_sidecar", lambda *_args: None)
+    monkeypatch.setattr(ingest, "check_run_provenance", lambda *_args: None)
+    checks = ingest.Checklist()
+    ingest.check_submission(model, checks)
+    statuses = [status for status, msg in checks.results if "test_set_informed" in msg]
+    assert statuses == ([expected] if expected else [])
+
+
+def test_pending_exemption_needs_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unexplained not_available status cannot waive a required task."""
+    model = Model["mace_mpa_0"]
+    monkeypatch.setitem(model.metadata, "lifecycle", "pending")
+    monkeypatch.setitem(model.metrics, "md", {"status": "not_available"})
+    monkeypatch.setattr(ingest, "check_harmonic_sidecar", lambda *_args: None)
+    monkeypatch.setattr(ingest, "check_run_provenance", lambda *_args: None)
+    checks = ingest.Checklist()
+    ingest.check_submission(model, checks)
+    assert any(
+        "not_available requires a reason" in msg for msg in msgs(checks, ingest.FAIL)
+    )
+
+
+# local labels compare as their release: torch 2.10.0+cu126 satisfies ==2.10.0+cu128
+# no run records the CUDA-only wheel: CPU runs rightly lack it
+RUN_PINS = [
+    *("mace-torch>=0.3.16", "torch==2.10.0+cu128", "ase==3.23.0"),
+    "cuequivariance-ops-torch-cu12==0.6.1",
+]
+RUN_VERSIONS = {
+    "python": "3.14.7",
+    "torch": "2.10.0+cu126",
+    "mace-torch": "0.3.16",
+    "ase": "3.29.0",  # runner-provided: its YAML pin (3.23.0) is provenance only
+    "numpy": "2.5.4",
+}
+# a model worker's environment is the YAML's alone: every pin applies, runner-provided
+# packages (ase) included, and only Python stays provenance
+WORKER_VERSIONS = {
+    "python": "3.11.9",
+    "torch": "2.10.0",
+    "mace-torch": "0.3.16",
+    "ase": "3.23.0",
+}
+ALL_PINS_ABSENT = "worker_versions lack YAML-pinned ['ase', 'mace-torch', 'torch']"
+
+
+def run_info(versions: object, worker_versions: object = None) -> str:
+    """Run-info JSON recording the runner's and optionally a worker's versions."""
+    worker = {} if worker_versions is None else {"worker_versions": worker_versions}
+    return json.dumps({"run_metadata": {"versions": versions} | worker})
+
+
+@pytest.mark.parametrize(
+    ("model_name", "diatomics_versions", "discovery_versions", "errors"),
+    [
+        # runner-provided packages may differ across tasks, CUDA builds of one
+        # release too
+        (
+            "mace_mpa_0",
+            RUN_VERSIONS | {"numpy": "2.5.5", "torch": "2.10.0+cu128"},
+            RUN_VERSIONS,
+            [],
+        ),
+        (
+            "mace_mpa_0",
+            RUN_VERSIONS | {"mace-torch": "0.3.17.dev3+g1a2b3c4.d20261201"},
+            RUN_VERSIONS | {"mace-torch": "0.3.17.dev3+g1a2b3c4.d20261201"},
+            ["mace-torch 0.3.17.dev3+g1a2b3c4.d20261201 is a dirty build"] * 2,
+        ),
+        (  # versioneer marks them .dirty; runner-provided packages are checked too
+            "mace_mpa_0",
+            RUN_VERSIONS | {"ase": "3.29.0+2.g1a2b3c4.dirty"},
+            RUN_VERSIONS,
+            ["ase 3.29.0+2.g1a2b3c4.dirty is a dirty build"],
+        ),
+        (
+            "mace_mpa_0",
+            RUN_VERSIONS | {"torch": "2.9.1"},
+            RUN_VERSIONS | {"torch": "2.9.1"},
+            ["torch 2.9.1 violates YAML pin torch==2.10.0"] * 2,
+        ),
+        (
+            "mace_mpa_0",
+            RUN_VERSIONS | {"mace-torch": "0.3.17"},
+            RUN_VERSIONS,
+            ["mace-torch differs across tasks"],
+        ),
+        # Python is provenance only: tasks may run on the contributor's and on the
+        # shared runners' Python
+        ("mace_mpa_0", RUN_VERSIONS | {"python": "3.12.13"}, RUN_VERSIONS, []),
+        (  # a run-info that omits the model's own packages proves nothing about them
+            "mace_mpa_0",
+            {"python": "3.14.7", "numpy": "2.5.4", "ase": "3.29.0"},
+            RUN_VERSIONS,
+            ["diatomics.pred_file versions lack YAML-pinned ['mace-torch', 'torch']"],
+        ),
+        (
+            "mace_mpa_0",
+            {},
+            RUN_VERSIONS,
+            ["diatomics.pred_file records no package versions"],
+        ),
+        (
+            "mace_mpa_0",
+            "{",
+            RUN_VERSIONS,
+            ["diatomics.pred_file unreadable: JSONDecodeError"],
+        ),
+        (
+            "mace_mpa_0",
+            run_info(["torch"]),
+            RUN_VERSIONS,
+            ["diatomics.pred_file records no package versions"],
+        ),
+        (
+            "mace_mpa_0",
+            run_info({"torch": 2.1}),
+            RUN_VERSIONS,
+            ["diatomics.pred_file has non-string versions for ['torch']"],
+        ),
+        (
+            "mace_mpa_0",
+            run_info({"torch": "2.10.0"}, ["ase"]),
+            RUN_VERSIONS,
+            ["diatomics.pred_file has non-mapping worker_versions"],
+        ),
+        # worker models: the runner's own versions (ase 3.29.0) aren't held to pins
+        ("m3gnet", run_info(RUN_VERSIONS, WORKER_VERSIONS), None, []),
+        (
+            "m3gnet",
+            run_info(RUN_VERSIONS, WORKER_VERSIONS | {"ase": "3.22.1"}),
+            None,
+            ["ase 3.22.1 violates YAML pin ase==3.23.0"],
+        ),
+        ("m3gnet", run_info(RUN_VERSIONS), None, [ALL_PINS_ABSENT]),
+        (  # worker Python is provenance only too, so it may differ across tasks
+            "m3gnet",
+            run_info(RUN_VERSIONS, WORKER_VERSIONS),
+            run_info(RUN_VERSIONS, WORKER_VERSIONS | {"python": "3.12.1"}),
+            [],
+        ),
+        ("mace_mpa_0", None, None, []),  # no run-info files: skipped
+    ],
+)
+def test_check_run_provenance(
+    monkeypatch: pytest.MonkeyPatch,
+    artifact_cache: Path,
+    model_name: str,
+    diatomics_versions: dict[str, str] | str | None,
+    discovery_versions: dict[str, str] | str | None,
+    errors: list[str],
+) -> None:
+    """Run versions must be clean, satisfy all YAML pins and agree across tasks."""
+    model = Model[model_name]
+    metrics: dict[str, object] = {}
+    for task, versions, ref_key, ext in (
+        ("diatomics", diatomics_versions, "pred_file", "diatomics.json.gz"),
+        ("discovery", discovery_versions, "run_info_file", "discovery-run-info.json"),
+    ):
+        if versions is None:
+            continue
+        name = f"{model.artifact_dir}/2026-12-01-{ext}"
+        path = artifact_cache / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        content = (  # a str is the file's raw (corrupt) content
+            versions if isinstance(versions, str) else run_info(versions)
+        )
+        if ext.endswith(".gz"):
+            path.write_bytes(gzip.compress(content.encode()))
+        else:
+            path.write_text(content)
+        metrics[task] = {ref_key: {"name": name}}
+    monkeypatch.setitem(model.metadata, "metrics", metrics)
+    monkeypatch.setitem(model.metadata["environment"], "dependencies", RUN_PINS)
+    checks = ingest.Checklist()
+    ingest.check_run_provenance(model, checks)
+    failures = msgs(checks, ingest.FAIL)
+    assert len(failures) == len(errors), failures
+    for error in errors:
+        assert any(error in failure for failure in failures), (error, failures)
+    if not errors:
+        (status, msg), *_ = checks.results
+        n_files = (diatomics_versions is not None) + (discovery_versions is not None)
+        assert (status, msg.split(": ")[1]) == (
+            (ingest.PASS, f"{n_files} run-info files match the YAML environment")
+            if n_files
+            else (ingest.SKIP, "no run-info files to check")
+        )
+
+
+@pytest.mark.parametrize("task", ["discovery", "phonons.kappa_103"])
+def test_missing_run_info(monkeypatch: pytest.MonkeyPatch, task: str) -> None:
+    """A prediction alone supplies no package versions for these tasks."""
+    model = Model["mace_mpa_0"]
+    section = {"pred_file": URL_REF}
+    metrics = (
+        {"discovery": section}
+        if task == "discovery"
+        else {"phonons": {"kappa_103": section}}
+    )
+    monkeypatch.setitem(model.metadata, "metrics", metrics)
+    checks = ingest.Checklist()
+    ingest.check_run_provenance(model, checks)
+    assert any(
+        f"{task}.run_info_file required" in msg for msg in msgs(checks, ingest.FAIL)
+    )
+
+
+def test_check_run_provenance_rejects_unparsable_pins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An invalid YAML pin fails the provenance check instead of crashing --check."""
+    model = Model["mace_mpa_0"]
+    pins = ["torch>=2.5.1+cu126"]  # PEP 440 allows local labels only with == and !=
+    monkeypatch.setitem(model.metadata["environment"], "dependencies", pins)
+    checks = ingest.Checklist()
+    ingest.check_run_provenance(model, checks)
+    [failure] = msgs(checks, ingest.FAIL)
+    assert "Run provenance: unparsable environment.dependencies pin" in failure
+    assert pins[0] in failure
 
 
 SIDECAR_NAME = (
     f"{Model['mace_mpa_0'].artifact_dir}/2026-01-02-phonons-kappa-103-phonons.json.gz"
 )
 URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
+
+
+def test_check_submission_survives_malformed_artifacts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Any exception from reading a contributor file is a failed check, not a crash."""
+    model = Model["mace_mpa_0"]
+    monkeypatch.setitem(model.metadata, "lifecycle", "pending")
+
+    def corrupt(*_args: object) -> None:
+        raise zlib.error("invalid block type")  # neither an OSError nor a ValueError
+
+    monkeypatch.setattr(ingest, "cost_provenance_problems", corrupt)
+    monkeypatch.setattr(ingest, "check_run_provenance", corrupt)
+    monkeypatch.setattr(ingest, "check_harmonic_sidecar", lambda *_args: None)
+    checks = ingest.Checklist()
+    ingest.check_submission(model, checks)
+    failures = msgs(checks, ingest.FAIL)
+    for label in ("Cost provenance: unreadable artifact", "Run provenance"):
+        assert f"{label}: error: invalid block type" in failures
+    # later checks still ran
+    assert any("uses shared runner" in msg for msg in msgs(checks, ingest.PASS))
 
 
 @pytest.mark.parametrize(
@@ -532,15 +1036,60 @@ URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
         ("pending", {}, [], ("fail", "required in", False)),
         ("exempt", {}, [], ("skip", "run predates sidecars", False)),
         ("pending", {"force_file": URL_REF}, [], ("fail", "required in", False)),
-        ("pending", {"phonon_file": URL_REF}, [3, 3], ("ok", "v3 (2)", True)),
+        # records override a valid v4 one (thermal curves, standard units), None
+        # drops a key
+        ("pending", {"phonon_file": URL_REF}, [{}, {}], ("ok", "v4 (2)", True)),
+        *(
+            (
+                "pending",
+                {"phonon_file": URL_REF},
+                [{}, override],
+                ("fail", message, True),
+            )
+            for override, message in (
+                ({"material_id": "mp-0"}, "unique, nonempty material IDs"),
+                ({"thermal_properties": {}}, "lack thermal_properties"),
+                ({"thermal_properties": {"temperatures": [0]}}, "invalid thermal grid"),
+                ({"fc2": {"force_constants": []}}, "invalid compact force_constants"),
+                ({"band_path": None}, "missing band_path"),
+            )
+        ),
         (
             "pending",
             {"harmonic": {"phonon_file": {"name": SIDECAR_NAME}}},  # on disk
-            [3, 3],
-            ("ok", "v3 (2)", True),
+            [{}, {}],
+            ("ok", "v4 (2)", True),
         ),
-        ("pending", {"phonon_file": URL_REF}, [3, 2], ("fail", "schema {2, 3}", True)),
-        ("pending", {"phonon_file": URL_REF}, "corrupt", ("fail", "BadGzipFile", True)),
+        (
+            "pending",
+            {"phonon_file": URL_REF},
+            [{}, {"schema_version": 3}],
+            ("fail", "schema {3, 4}", True),
+        ),
+        (
+            "pending",
+            {"phonon_file": URL_REF},
+            [{}, {"thermal_properties": None}],
+            ("fail", "1 of 2 records lack thermal_properties", True),
+        ),
+        (
+            "pending",
+            {"phonon_file": URL_REF},
+            [{"units": {"mesh.frequencies": "cm^-1"}}, {}],
+            ("fail", "1 of 2 records lack HARMONIC_UNITS", True),
+        ),
+        (
+            "pending",
+            {"phonon_file": URL_REF},
+            b"not gzip",
+            ("fail", "BadGzipFile", True),
+        ),
+        (  # gzip header, then an invalid deflate block: zlib.error, not an OSError
+            "pending",
+            {"phonon_file": URL_REF},
+            b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff" + b"\xff" * 16,
+            ("fail", "unreadable: error: Error -3", True),
+        ),
         (
             "pending",
             {"phonon_file": URL_REF},
@@ -549,15 +1098,15 @@ URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
         ),
     ],
 )
-def test_kappa_requires_v3_harmonic_sidecar(
+def test_kappa_requires_v4_harmonic_sidecar(
     monkeypatch: pytest.MonkeyPatch,
     artifact_cache: Path,
     lifecycle: str,
     refs: dict[str, object],
-    sidecar: list[int] | dict[str, int] | str,
+    sidecar: list[dict[str, object]] | dict[str, int] | bytes,
     expected: tuple[str, str, bool],
 ) -> None:
-    """Kappa needs a phonon_file unless exempt; pending sidecars must be schema v3."""
+    """Kappa needs a phonon_file; pending sidecars need v4, thermal curves and units."""
     model = Model["mace_mpa_0"]
     if lifecycle == "exempt":
         monkeypatch.setattr(ingest, "SIDECAR_EXEMPT_MODELS", {model.key})
@@ -571,15 +1120,27 @@ def test_kappa_requires_v3_harmonic_sidecar(
         monkeypatch.setitem(kappa_103, key, ref)
     sidecar_path = artifact_cache / SIDECAR_NAME
     sidecar_path.parent.mkdir(parents=True)
-    if sidecar == "corrupt":
-        sidecar_path.write_text("not gzip")
+    if isinstance(sidecar, bytes):  # written as is
+        sidecar_path.write_bytes(sidecar)
     else:
-        records = [
-            {"material_id": f"mp-{idx}", "schema_version": version}
-            for idx, version in enumerate(sidecar)
-        ]
+        valid = make_harmonic_record()
+        valid["fc2"] = {"force_constants": np.zeros((2, 2, 3, 3))}
+        valid["thermal_properties"]["temperatures"] = np.arange(0, 1001, 10)
+        for key in ("free_energy", "entropy", "heat_capacity"):
+            valid["thermal_properties"][key] = np.zeros(101)
+        if isinstance(sidecar, list):  # a dict is written as is
+            sidecar = [
+                {
+                    key: val
+                    for key, val in (
+                        valid | {"material_id": f"mp-{idx}"} | entry
+                    ).items()
+                    if val is not None
+                }
+                for idx, entry in enumerate(sidecar)
+            ]
         with gzip.open(sidecar_path, mode="wt", encoding="utf-8") as file:
-            json.dump(sidecar if isinstance(sidecar, dict) else records, file)
+            json.dump(json_ready(sidecar), file)
     # the real resolver must find the sidecar in the artifact cache (no download)
     reads: list[str | None] = []
     resolve_sidecar = Model.kappa_103_phonon_path.fget
@@ -588,6 +1149,8 @@ def test_kappa_requires_v3_harmonic_sidecar(
         "kappa_103_phonon_path",
         property(lambda self: reads.append(resolve_sidecar(self)) or reads[-1]),
     )
+    # verifies run-info files, which a pending submission would download from Figshare
+    monkeypatch.setattr(ingest, "check_run_provenance", lambda *_args: None)
     checks = ingest.Checklist()
     ingest.check_submission(model, checks)
     status = {"ok": ingest.PASS, "fail": ingest.FAIL, "skip": ingest.SKIP}
@@ -610,3 +1173,62 @@ def test_sidecar_exempt_models_lack_phonon_file() -> None:
         assert sidecars.get("pred_file"), key  # a kappa run exists
         # a rerun that adds a phonon_file must also drop its exemption
         assert "phonon_file" not in sidecars, key
+
+
+NO_REF, NOT_CACHED = "no run_info_file", "not cached"
+
+
+@pytest.mark.parametrize(
+    ("lifecycle", "run_info", "expected"),
+    [
+        # shared-runner settings, flat run_metadata and author-script top level
+        ("active", {"run_metadata": {"settings": {"dx": 0.03}}}, ("ok", "0.03 Å")),
+        ("active", {"run_metadata": {"dx": 0.03}}, ("ok", "0.03 Å")),
+        ("pending", {"dx": 0.03}, ("ok", "records the YAML's 0.03 Å")),
+        ("active", {"dx": 0.01}, ("fail", "ran at 0.01 Å, YAML pins 0.03 Å")),
+        # conflicting layouts: settings beat flat run_metadata, which beats top level
+        (
+            "active",
+            {"run_metadata": {"settings": {"dx": 0.03}, "dx": 0.01}, "dx": 0.01},
+            ("ok", "0.03 Å"),
+        ),
+        ("active", {"run_metadata": {"dx": 0.03}, "dx": 0.01}, ("ok", "0.03 Å")),
+        ("active", {"run_metadata": {}}, ("skip", "records no displacement_distance")),
+        ("active", NOT_CACHED, ("skip", "not in the cache dir")),
+        ("active", NO_REF, ("skip", "kappa_103 has no run_info_file")),
+        # a pending submission's run-info must resolve (download), never skip
+        ("pending", {}, ("fail", "records no displacement_distance")),
+        ("pending", NOT_CACHED, (FileNotFoundError, "no URL to fetch it")),
+    ],
+)
+def test_check_phonon_displacement(
+    monkeypatch: pytest.MonkeyPatch,
+    artifact_cache: Path,
+    lifecycle: str,
+    run_info: dict[str, object] | str,
+    expected: tuple[str | type[Exception], str],
+) -> None:
+    """Kappa prediction run-info must record the YAML's displacement_distance."""
+    model = Model["mace_mpa_0"]
+    monkeypatch.setitem(model.metadata, "lifecycle", lifecycle)
+    kappa_103 = model.metadata["metrics"]["phonons"]["kappa_103"]
+    monkeypatch.delitem(kappa_103, "run_info_file", raising=False)
+    name = f"{model.artifact_dir}/2026-01-01-phonons-kappa-103-run-info.json"
+    if run_info != NO_REF:
+        monkeypatch.setitem(kappa_103, "run_info_file", {"name": name})
+    if isinstance(run_info, dict):
+        path = artifact_cache / name
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(run_info).replace('"dx"', '"displacement_distance"'))
+    checks = ingest.Checklist()
+    want_state, want_msg = expected
+    if isinstance(want_state, type):
+        with pytest.raises(want_state, match=want_msg):
+            ingest.check_phonon_displacement(model, checks)
+        return
+    ingest.check_phonon_displacement(model, checks)
+    status = {"ok": ingest.PASS, "fail": ingest.FAIL, "skip": ingest.SKIP}
+    [(state, msg)] = checks.results
+    assert state == status[want_state], msg
+    assert msg.startswith("Phonon displacement: "), msg
+    assert want_msg in msg, msg

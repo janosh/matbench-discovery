@@ -1,6 +1,7 @@
 """Update Matbench Discovery Data Files Figshare article via API."""
 
 import argparse
+import json
 import os
 import tomllib
 from collections.abc import Sequence
@@ -8,7 +9,7 @@ from typing import Any
 
 from tqdm import tqdm
 
-from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, ROOT
+from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, ROOT, SITE_FIG_DATA
 from matbench_discovery.enums import DataFiles
 from matbench_discovery.model_yaml import round_trip_yaml
 from matbench_discovery.remote import figshare
@@ -205,6 +206,60 @@ def main(
     return 0
 
 
+def upload_md_reference_clips(
+    manifest_path: str, article_id: int, *, dry_run: bool = False
+) -> int:
+    """Upload the MD reference clips that scripts/site_payloads/data_page.py wrote to
+    the Data Files article, publish it, and record each clip's URL in the manifest.
+    Clips whose md5 a remote copy already has reuse that copy.
+    """
+    with open(manifest_path, encoding="utf-8") as file:
+        manifest: dict[str, dict[str, Any]] = json.load(file)
+    figshare.require_article(article_id, dry_run=dry_run)
+    copies_by_name = figshare.article_files_by_name(article_id)
+    # Check every replacement before changing anything on the article.
+    existing = {
+        (path, copy["computed_md5"]): copy["id"]
+        for path, copies in copies_by_name.items()
+        for copy in copies
+    }
+    for entry in manifest.values():
+        if (entry["path"], entry["md5"]) in existing:
+            continue
+        path = f"{DEFAULT_CACHE_DIR}/{entry['path']}"
+        if figshare.get_file_hash_and_size(path) != (entry["md5"], entry["size"]):
+            raise ValueError(f"{path} differs from {manifest_path}")
+    for name, entry in manifest.items():
+        copies = copies_by_name.get(entry["path"], [])
+        file_id = existing.get((entry["path"], entry["md5"]))
+        if file_id is None:
+            if dry_run:
+                print(f"[dry-run] Would upload {entry['path']} for {name}")
+                continue
+            file_id = figshare.upload_file(
+                article_id, f"{DEFAULT_CACHE_DIR}/{entry['path']}", entry["path"]
+            )
+        # the site fetches clips in the browser: figshare.com/files answers cross-origin
+        # requests with a bot check page, the ndownloader host with the file
+        entry["url"] = f"https://ndownloader.figshare.com/files/{file_id}"
+        if not dry_run:  # a name holds one file: drop outdated copies
+            for copy in copies:
+                if copy["id"] != file_id:
+                    figshare.delete_file(article_id, copy["id"])
+            copies_by_name[entry["path"]] = [{"id": file_id}]
+    if dry_run:
+        print(f"[dry-run] Would publish {article_id=} and update {manifest_path}")
+        return 0
+    figshare.publish_if_changed(
+        article_id,
+        {copy["id"] for copies in copies_by_name.values() for copy in copies},
+    )
+    with open(manifest_path, mode="w", encoding="utf-8") as file:
+        json.dump(manifest, file, indent=2)
+        file.write("\n")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser (strict, so typos like --dryrun fail instead of
     silently uploading and publishing).
@@ -212,7 +267,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Upload data files to Figshare", allow_abbrev=False
     )
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
         "--files",
         type=DataFiles,
         nargs="+",
@@ -224,6 +280,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print planned uploads/publishes without changing Figshare or the YAML",
     )
+    selection.add_argument(
+        "--md-clips",
+        action="store_true",
+        help="Upload the MD reference clips in site/src/figs/md-reference-clips.json "
+        "instead of data-files.yml entries",
+    )
     return parser
 
 
@@ -233,6 +295,16 @@ if __name__ == "__main__":
     with open(f"{ROOT}/pyproject.toml", mode="rb") as toml_file:
         pyproject = tomllib.load(toml_file)["project"]
 
+    if args.md_clips:
+        if figshare.DATA_FILES_ARTICLE_ID is None:
+            raise ValueError("DATA_FILES_ARTICLE_ID is not set")
+        raise SystemExit(
+            upload_md_reference_clips(
+                f"{SITE_FIG_DATA}/md-reference-clips.json",
+                figshare.DATA_FILES_ARTICLE_ID,
+                dry_run=args.dry_run,
+            )
+        )
     raise SystemExit(
         main(
             yaml_path=f"{PKG_DIR}/data-files.yml",

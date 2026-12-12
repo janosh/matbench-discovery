@@ -17,4 +17,4 @@ Both models were trained by the authors on the same MPtrj train/validation split
 
 On 4 A100s, MPtrj training took 5.0 GPU-days with compiled training (DPA4-Mini 5.8, DPA4-Neo 8.6, MACE-MH-1 with cuEquivariance 8.3). On a 576-atom NVT benchmark, an ASE step takes 11.2 ms, vs 22.7 ms for MACE-MH-1 with cuEquivariance and `torch.compile`.
 
-Discovery and phonons ran on an RTX 4090, MD and diatomics on an H200 NVL.
+Discovery and phonons ran on an RTX 4090 and diatomics on an H200 NVL. MD was rerun by the maintainers in December 2026 with the shared runner on an NVIDIA A100-SXM4-40GB.

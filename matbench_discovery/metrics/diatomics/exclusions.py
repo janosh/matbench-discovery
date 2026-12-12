@@ -27,15 +27,3 @@ def get_excluded_formula_reasons(
         for formula in sorted(reasons)
         if not is_non_mp_formula(formula)
     }
-
-
-def drop_metric_exclusions(
-    model: CalcModel, metrics: dict[str, dict[str, float]]
-) -> dict[str, dict[str, float]]:
-    """Remove model-specific pathological curves before metric aggregation."""
-    excluded = set(get_excluded_formula_reasons(model))
-    return {
-        key: value
-        for key, value in metrics.items()
-        if key not in excluded and f"{key}-{key}" not in excluded
-    }

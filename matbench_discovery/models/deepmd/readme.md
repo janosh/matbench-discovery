@@ -75,7 +75,7 @@ The Max and Air models use DPA4; C-Air uses DPA4C. All four models are trained o
 | [DPA-4.1C-Air-OAM](dpa-4.1c-air-oam.yml) | 433,673 | [Figshare](https://figshare.com/articles/dataset/DPA-4_1C-Air-OAM_model_checkpoint_and_Matbench_Discovery_predictions/34755132) |
 | [DPA-4.1-Max-OAM-PFT](dpa-4.1-max-oam-pft.yml) | 99,005,146 | [Figshare](https://figshare.com/articles/dataset/DPA-4_1-Max-OAM-PFT_model_checkpoint_and_Matbench_Discovery_predictions/34846080) |
 
-Training costs in the model cards include all training stages, including base-model training for PFT. The cards also report evaluation settings and limitations. All evaluations used NVIDIA RTX PRO 6000 Blackwell Server Edition GPUs.
+Training costs in the model cards include all training stages, including base-model training for PFT. The cards also report evaluation settings and limitations. All submitted evaluations used NVIDIA RTX PRO 6000 Blackwell Server Edition GPUs; MD was rerun by the maintainers in December 2026 with the shared runner on NVIDIA A100 GPUs.
 
 #### Inference
 

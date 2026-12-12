@@ -13,12 +13,14 @@ from ase.calculators.emt import EMT
 from phono3py.api_phono3py import Phono3py
 from phono3py.conductivity.calculators import RTACalculator
 from phonopy import Phonopy
+from phonopy.phonon.mesh import Mesh
 from phonopy.structure.atoms import PhonopyAtoms
 
 from matbench_discovery import json_ready
 from matbench_discovery.enums import Key
-from matbench_discovery.phonons import harmonic
+from matbench_discovery.phonons import check_imaginary_freqs, harmonic
 from matbench_discovery.phonons import thermal_conductivity as ltc
+from tests.utils import make_harmonic_record
 
 
 @pytest.mark.parametrize(
@@ -257,9 +259,84 @@ def test_harmonic_data_from_phono3py(cu_atoms: Atoms) -> None:
     mesh = data["mesh"]
     assert np.asarray(mesh["weights"]).sum() == np.prod(mesh["numbers"])
     assert mesh["frequencies"].shape[0] == len(mesh["q_points"]) == len(mesh["weights"])
-    # stable Cu: gamma acoustic modes land a few 1e-8 THz below zero on denser meshes,
-    # which phonopy drops but which must not be reported as imaginary
-    assert data["thermal_properties"]["n_imaginary_modes_excluded"] == 0
+    # stable Cu: gamma acoustic noise (measured -3e-8..+4e-8 THz on a 3x3x3 mesh) is
+    # dropped from the curves but must not be reported as imaginary
+    thermal = data["thermal_properties"]
+    assert thermal["n_modes"] == 3 * np.prod(mesh["numbers"])  # weighted: full grid
+    assert thermal["n_modes_excluded"] == 0
+    # nor may Gamma acoustic noise enter the curves when it lands above zero: an
+    # on-site FC2 shift lifts every eigenvalue by shift^2, putting them at ~+shift
+    # where phonopy's default cutoff=0 adds ~k_B [1 + ln(kT/hf)] entropy per mode.
+    # Odd mesh: phonopy shifts even meshes off Gamma
+
+    def modified_phonon(shift_thz: float, fc_scale: float = 1) -> Phonopy:
+        """Cu FC2 scaled by fc_scale, plus an on-site shift, on a 3x3x3 mesh."""
+        phonon = harmonic.phonopy_from_harmonic_data(data)
+        assert phonon.force_constants is not None
+        fc2 = phonon.force_constants * fc_scale
+        mass = phonon.primitive.masses[0]
+        on_site = (
+            np.sign(shift_thz) * mass * (shift_thz / phonon.unit_conversion_factor) ** 2
+        )
+        fc2[0, phonon.primitive.p2s_map[0]] += on_site * np.eye(3)
+        phonon.force_constants = fc2
+        phonon.run_mesh([3, 3, 3])
+        return phonon
+
+    thermal_by_case = {}
+    # soft: lowest off-Gamma mode 2.95 THz -> 5e-3 THz, a real branch any cutoff
+    # above it (like the 0.01 THz imaginary threshold) would wrongly drop. Negative
+    # shifts can't leak (phonopy drops them): above check_imaginary_freqs' -0.01 THz
+    # they are noise, below it an instability the counts must report
+    for case, shift_thz, fc_scale, n_excluded in (
+        ("noise", 0, 1, 0),
+        ("positive noise", 1e-6, 1, 0),
+        ("soft", 0, (5e-3 / 2.95) ** 2, 0),
+        ("negative noise", -5e-4, 1, 0),
+        ("imaginary", -0.05, 1, 3),
+    ):
+        phonon = modified_phonon(shift_thz, fc_scale)
+        thermal_by_case[case] = harmonic.harmonic_thermal_data(phonon)
+        assert isinstance(phonon.mesh, Mesh)
+        assert not np.asarray(phonon.mesh.qpoints)[0].any(), case  # Gamma comes first
+        freqs = phonon.mesh.frequencies
+        assert freqs[0] == pytest.approx([shift_thz] * 3, rel=1e-3, abs=1e-7), case
+        assert freqs[1:].min() > (4e-3 if case == "soft" else 2.9), case
+        assert check_imaginary_freqs(freqs) == (n_excluded > 0), case
+        # exactly the 3 Gamma acoustic modes (weight 1 of 27 q-points) are dropped
+        tp = phonon.thermal_properties
+        assert tp is not None
+        assert tp.number_of_integrated_modes == tp.number_of_modes - 3, case
+        assert thermal_by_case[case]["n_modes_excluded"] == n_excluded, case
+    # all-imaginary FC2: every mode but the 3 Gamma acoustic ones is excluded
+    unstable = harmonic.harmonic_thermal_data(modified_phonon(0, fc_scale=-1))
+    assert unstable["n_modes"] == 3 * 27
+    assert unstable["n_modes_excluded"] == 3 * 27 - 3
+    # phonopy's zero-point energy sums every f > 0 regardless of cutoff, so F keeps
+    # 3 * h * 1e-6 THz / 2 / 27 q-points = 2.2e-8 kJ/mol from the shifted Gamma modes
+    for key, atol in (
+        ("free_energy", 1e-7),
+        ("entropy", 1e-9),
+        ("heat_capacity", 1e-9),
+    ):
+        np.testing.assert_allclose(
+            thermal_by_case["positive noise"][key],
+            thermal_by_case["noise"][key],
+            rtol=1e-9,
+            atol=atol,
+        )
+    assert thermal_by_case["noise"]["cutoff_frequency"] == 1e-4
+    # FC2 breaking the acoustic sum rule beyond the cutoff fails loudly, as does a real
+    # branch soft enough (lowest off-Gamma mode 5e-5 THz) for the cutoff to drop it
+    for phonon, err_match in (
+        (modified_phonon(1e-3), r"Gamma acoustic mode at 0\.001 THz exceeds"),
+        (
+            modified_phonon(0, (5e-5 / 2.95) ** 2),
+            r"5 non-acoustic modes in \(0, 0\.0001\] THz \(lowest 5e-05 THz\)",
+        ),
+    ):
+        with pytest.raises(ValueError, match=err_match):
+            harmonic.harmonic_thermal_data(phonon)
     n_atoms = len(ph3.primitive)  # Cu FCC primitive has 1 atom
     band_path = data["band_path"]
     n_q = len(band_path["q_points"])
@@ -288,9 +365,15 @@ def test_harmonic_data_from_phono3py(cu_atoms: Atoms) -> None:
     assert band_path["q_points"].shape == (n_q, 3)
     assert band_path["distances"].shape == (n_q,)
     assert band_path["frequencies"].shape == (n_q, 3 * n_atoms)
-    assert band_path["group_velocities"].shape == (n_q, 3 * n_atoms, 3)
-    eigenvectors = band_path["eigenvectors"]
-    assert eigenvectors.shape == (n_q, 3 * n_atoms, n_atoms, 3, 2)
+    assert "group_velocities" not in band_path
+    endpoints = band_path["endpoint_indices"]
+    assert endpoints == sorted(
+        {seg[key] for seg in segments for key in ("start_index", "end_index")}
+    )
+    assert 0 < len(endpoints) < n_q  # interior path points carry no eigenvectors
+    eigenvectors = band_path["endpoint_eigenvectors"]
+    n_endpoints = len(endpoints)
+    assert eigenvectors.shape == (n_endpoints, 3 * n_atoms, n_atoms, 3, 2)
     # stored to EIGENVECTOR_DECIMALS: rounding each of the n = 6 * n_atoms components
     # by at most 0.5 * 10^-d shifts |e|^2 by at most 2 * 0.5 * 10^-d * sum|e_i|
     # <= sqrt(n) * 10^-d (Cauchy-Schwarz with |e| = 1)
@@ -298,7 +381,7 @@ def test_harmonic_data_from_phono3py(cu_atoms: Atoms) -> None:
         eigenvectors, np.round(eigenvectors, harmonic.EIGENVECTOR_DECIMALS)
     )
     np.testing.assert_allclose(
-        (eigenvectors.reshape(n_q, 3 * n_atoms, -1) ** 2).sum(axis=-1),
+        (eigenvectors.reshape(n_endpoints, 3 * n_atoms, -1) ** 2).sum(axis=-1),
         1,
         rtol=0,
         atol=np.sqrt(6 * n_atoms) * 10**-harmonic.EIGENVECTOR_DECIMALS,
@@ -309,8 +392,16 @@ def test_harmonic_data_from_phono3py(cu_atoms: Atoms) -> None:
     np.testing.assert_allclose(band_path["frequencies"][0], 0, rtol=0, atol=1e-6)
     # band frequencies live in the same window as the phono3py mesh frequencies
     assert band_path["frequencies"].max() == pytest.approx(mesh_freqs.max(), rel=0.05)
+    assert data["units"] == harmonic.HARMONIC_UNITS
+    # every numeric field has a unit; only the null-unless-set ones are absent here
+    assert set(harmonic.HARMONIC_UNITS) - numeric_leaves(data) == OPTIONAL_UNIT_FIELDS
+    assert numeric_leaves(data) <= set(harmonic.HARMONIC_UNITS)
+    # the hand-written fixture other tests use has the writer's layout
+    fixture = make_harmonic_record()
+    for section in ("primitive", "band_path", "dos", "thermal_properties"):
+        assert set(fixture[section]) == set(data[section]), section
     dos = data["dos"]
-    assert dos["mesh"] == [2, 2, 2]
+    assert "mesh" not in dos
     assert len(dos["frequencies"]) == len(dos["densities"])
     # the coarse fixture mesh under-resolves the tetrahedron DOS (2.25 states); on a
     # converged mesh the DOS integrates to 3N states per primitive cell
@@ -319,16 +410,42 @@ def test_harmonic_data_from_phono3py(cu_atoms: Atoms) -> None:
     )["dos"]
     n_states = np.trapezoid(dense_dos["densities"], dense_dos["frequencies"])
     assert n_states == pytest.approx(3 * n_atoms, rel=1e-3)
-    thermal = data["thermal_properties"]
     assert thermal["temperatures"][0] == 0
     assert thermal["temperatures"][-1] == harmonic.THERMAL_T_MAX
     assert thermal["heat_capacity"][0] == 0
-    # high-T heat capacity approaches the classical 3N k_B = 24.94 J/K/mol per atom
-    assert thermal["heat_capacity"][-1] == pytest.approx(3 * n_atoms * 8.314, rel=0.02)
+    # high-T heat capacity approaches the classical 3N k_B = 24.94 J/K/mol per atom,
+    # less the 3 Gamma acoustic modes the curves drop (1/8 of this 2x2x2 mesh)
+    n_curve_modes = thermal["n_modes"] - 3
+    assert thermal["heat_capacity"][-1] == pytest.approx(
+        8.314 * n_atoms * 3 * n_curve_modes / thermal["n_modes"], rel=0.01
+    )
     primitive = data["primitive"]
     assert primitive["symbols"] == ["Cu"]
     assert primitive["lattice"].shape == (3, 3)
     assert primitive["frac_coords"].shape == (n_atoms, 3)
+
+
+# fields HARMONIC_UNITS covers that are null unless set (no NAC or spins in kappa-103)
+NAC_UNIT_FIELDS = {f"fc2.nac_params.{key}" for key in ("born", "dielectric", "factor")}
+OPTIONAL_UNIT_FIELDS = {"fc2.unitcell.magnetic_moments", *NAC_UNIT_FIELDS}
+
+
+def numeric_leaves(node: object, path: str = "") -> set[str]:
+    """Dotted paths of a harmonic record's numeric fields, except schema/units."""
+    if isinstance(node, dict):
+        return set().union(
+            *(
+                numeric_leaves(val, f"{path}{key}.")
+                for key, val in node.items()
+                if f"{path}{key}" not in {"schema_version", "units"}
+            )
+        )
+    if isinstance(node, list) and node and all(isinstance(x, dict) for x in node):
+        return set().union(*(numeric_leaves(item, path) for item in node))
+    is_numeric = isinstance(node, (int, float, np.ndarray)) or (
+        isinstance(node, list) and all(isinstance(x, (int, float)) for x in node)
+    )
+    return {path.rstrip(".")} if is_numeric and not isinstance(node, bool) else set()
 
 
 @pytest.mark.parametrize(("compact_fc2", "with_nac"), [(False, False), (True, True)])
@@ -356,6 +473,9 @@ def test_harmonic_fc2_round_trip(compact_fc2: bool, with_nac: bool) -> None:
             "factor": 14.4,
         }
     data = harmonic.harmonic_phonon_data(phonon, mesh=(2, 2, 2))
+    nac_fields = NAC_UNIT_FIELDS if with_nac else set()
+    assert numeric_leaves(data) & NAC_UNIT_FIELDS == nac_fields
+    assert numeric_leaves(data) <= set(harmonic.HARMONIC_UNITS)
     restored = harmonic.phonopy_from_harmonic_data(
         json.loads(json.dumps(json_ready(data)))
     )
@@ -457,10 +577,15 @@ def test_harmonic_eigenvectors_are_dynamical_matrix_eigenvectors() -> None:
     assert n_atoms == 2
     # a transposed (wrong) layout would still pass the normalization check because
     # the eigenvector matrix is unitary, so verify the eigen-equation directly
-    for q_idx in range(0, len(band_path["q_points"]), 20):
-        phonon.dynamical_matrix.run(band_path["q_points"][q_idx])
-        dyn_mat = phonon.dynamical_matrix.dynamical_matrix
-        stored = band_path["eigenvectors"][q_idx]
+    # (passes at only 2 of the 8 endpoints, the R points, for a transposed layout)
+    dynamical_matrix = phonon.dynamical_matrix
+    assert dynamical_matrix is not None
+    for q_idx, stored in zip(
+        band_path["endpoint_indices"], band_path["endpoint_eigenvectors"], strict=True
+    ):
+        dynamical_matrix.run(band_path["q_points"][q_idx])
+        dyn_mat = dynamical_matrix.dynamical_matrix
+        assert dyn_mat is not None
         eig_vecs = (stored[..., 0] + 1j * stored[..., 1]).reshape(3 * n_atoms, -1)
         freqs = band_path["frequencies"][q_idx]
         eig_vals = np.sign(freqs) * (freqs / phonon.unit_conversion_factor) ** 2
@@ -469,14 +594,66 @@ def test_harmonic_eigenvectors_are_dynamical_matrix_eigenvectors() -> None:
                 dyn_mat @ eig_vec, eig_vals[band_idx] * eig_vec, rtol=0, atol=1e-4
             )
     # at Gamma the acoustic displacement is uniform: |e_atom| scales with sqrt(mass)
-    gamma_acoustic = band_path["eigenvectors"][0, :3]
+    assert band_path["endpoint_indices"][0] == 0  # the path starts at Gamma
+    gamma_acoustic = band_path["endpoint_eigenvectors"][0, :3]
     per_atom_norm = np.sqrt((gamma_acoustic**2).sum(axis=(2, 3)))  # (3 bands, 2 atoms)
     displacement = per_atom_norm / np.sqrt(np.asarray(phonon.primitive.masses))
     np.testing.assert_allclose(displacement[:, 1], displacement[:, 0], rtol=1e-3)
 
 
+@pytest.mark.parametrize(
+    ("gamma_q", "gamma_freqs", "off_gamma_min", "err_match"),
+    [
+        # phonopy drops f <= cutoff, so a real mode exactly at it is flagged
+        ([0, 0, 0], [1e-6, -1e-6, 2e-6, 3, 3, 3], 1e-4, r"lowest 0\.0001 THz"),
+        # any integer q-point is Gamma
+        (
+            [1, 0, 0],
+            [0.5, 0.5, 0.5, 3, 3, 3],
+            0.5,
+            r"acoustic mode at 0\.5 THz exceeds",
+        ),
+        # a Gamma optical mode in (0, cutoff] is not one of the 3 acoustic ones
+        (
+            [0, 0, 0],
+            [1e-6, -1e-6, 2e-6, 5e-5, 3, 3],
+            0.5,
+            r"1 non-acoustic .*5e-05 THz",
+        ),
+        # acoustic modes are the 3 smallest |f|, not the 3 most negative
+        ([0, 0, 0], [-1e-6, 2e-6, 1e-6, -3, 3, 3], 0.5, "reached thermal curves"),
+    ],
+)
+def test_harmonic_thermal_cutoff_guards(
+    monkeypatch: pytest.MonkeyPatch,
+    gamma_q: list[int],
+    gamma_freqs: list[float],
+    off_gamma_min: float,
+    err_match: str,
+) -> None:
+    """Guards flag exactly the modes the cutoff drops besides the 3 Gamma acoustic."""
+    atoms = PhonopyAtoms(symbols=["Cu"], cell=np.eye(3) * 3, scaled_positions=[[0] * 3])
+    phonon = Phonopy(atoms, supercell_matrix=np.eye(3, dtype=int))
+    mesh = {
+        "qpoints": np.array([gamma_q, [0.5, 0, 0]]),
+        "weights": np.array([1, 3]),
+        "frequencies": np.array([gamma_freqs, [off_gamma_min, 1, 1, 3, 3, 3]]),
+    }
+
+    def reached(**_kwargs: object) -> None:
+        raise RuntimeError("reached thermal curves")
+
+    monkeypatch.setattr(phonon, "get_mesh_dict", lambda: mesh)
+    monkeypatch.setattr(phonon, "run_thermal_properties", reached)
+    with pytest.raises((ValueError, RuntimeError), match=err_match):
+        harmonic.harmonic_thermal_data(phonon)
+    del mesh["frequencies"]
+    with pytest.raises(ValueError, match="iterative phonon mesh"):
+        harmonic.harmonic_thermal_data(phonon)
+
+
 def test_harmonic_thermal_properties_report_excluded_imaginary_modes() -> None:
-    """Thermal properties count the modes phonopy silently drops below 0 THz."""
+    """Thermal curves report the q-point weighted imaginary modes they leave out."""
     cell = PhonopyAtoms(
         symbols=["Na", "Cl"],
         cell=np.eye(3) * 4.0,
@@ -488,10 +665,20 @@ def test_harmonic_thermal_properties_report_excluded_imaginary_modes() -> None:
     force_constants = rng.normal(scale=0.5, size=(n_supercell, n_supercell, 3, 3))
     # symmetric FC2 -> real eigenvalues, a mix of stable and imaginary branches
     phonon.force_constants = force_constants + force_constants.transpose(1, 0, 3, 2)
+    # acoustic sum rule: the Gamma-centered mesh includes Gamma, whose guard needs it
+    phonon.symmetrize_force_constants()
     data = harmonic.harmonic_phonon_data(phonon, mesh=(4, 4, 4))
-    thermal = data["thermal_properties"]
-    n_excluded = thermal["n_imaginary_modes_excluded"]
-    assert 0 < n_excluded <= thermal["n_mesh_modes"]
+    assert data["errors"] == {}
+    thermal, mesh = data["thermal_properties"], data["mesh"]
+    freqs, weights = np.asarray(mesh["frequencies"]), np.asarray(mesh["weights"])
+    is_gamma = ~np.asarray(mesh["q_points"]).any(axis=1)
+    assert is_gamma.sum() == 1  # Gamma-centered even mesh
+    assert thermal["n_modes"] == 6 * 64
+    # brute force: weighted modes at or below the cutoff, minus the Gamma acoustic ones
+    n_excluded = int((weights[:, None] * (freqs <= 1e-4)).sum()) - 3
+    assert 0 < thermal["n_modes_excluded"] == n_excluded < 6 * 64
+    # an unweighted count over irreducible q-points gives a different number here
+    assert int((freqs <= 1e-4).sum()) - 3 != n_excluded
     # without the count nothing marks this: Cv falls short of the classical limit
     # 3*N*k_B purely because the dropped modes never contribute
     classical_limit = 3 * len(phonon.primitive) * 8.314

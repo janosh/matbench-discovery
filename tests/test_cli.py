@@ -94,9 +94,10 @@ def test_payload_scope_is_explicit(
     cli_args = cli.parse_cli_args([*argv, *["--full-roster"] * full_roster])
     if models_explicit == full_roster:
         with pytest.raises(SystemExit, match="2"):
-            cli.is_full_roster_run(cli_args)
+            cli.payload_target_models(cli_args)
     else:
-        assert cli.is_full_roster_run(cli_args) is full_roster
+        expected_targets = None if full_roster else [Model["chgnet_0_3_0"]]
+        assert cli.payload_target_models(cli_args) == expected_targets
 
 
 def test_selected_discovery_models(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -118,10 +119,32 @@ def test_selected_discovery_models(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize(
-    ("argv", "jupyter", "expected_dry_run"),
+    "argv", [[], ["--models", "alignn"], ["--models", "m3gnet", "alignn"]]
+)
+def test_eval_models(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
+    """Evals default to all non-pending models; --models yields exactly those named."""
+    superseded, pending = Model["alignn"], Model["m3gnet"]
+    assert superseded.metadata["lifecycle"] == "superseded"
+    patch_model_metadata(monkeypatch, pending, {"lifecycle": "pending"})
+    models = cli.eval_models(cli.parse_cli_args(argv))
+    if argv:
+        assert models == [Model[name] for name in argv[1:]]
+    else:
+        assert superseded in models
+        assert pending not in models
+        assert set(Model.active()) < set(models)  # strict: superseded ones too
+        # a payload flag evals would otherwise silently ignore
+        for flags in (["--full-roster"], ["--full-roster", "--models", "alignn"]):
+            with pytest.raises(SystemExit, match="2"):
+                cli.eval_models(cli.parse_cli_args(flags))
+
+
+@pytest.mark.parametrize(
+    ("argv", "jupyter", "expected_full_roster"),
     [
-        (["-n"], False, True),
-        (["--dryrun"], False, None),  # typo exits instead of silently defaulting
+        (["--full-roster"], False, True),
+        (["--fullroster"], False, None),  # typo exits instead of silently defaulting
+        (["--dry-run"], False, None),  # no shared flag that most scripts would ignore
         (["--f=/path/to/kernel.json"], True, False),  # Jupyter kernel flags pass
     ],
 )
@@ -129,17 +152,27 @@ def test_parse_cli_args_is_strict(
     monkeypatch: pytest.MonkeyPatch,
     argv: list[str],
     jupyter: bool,
-    expected_dry_run: bool | None,
+    expected_full_roster: bool | None,
 ) -> None:
     """Shared CLI parsing rejects unknown flags outside Jupyter."""
     if jupyter:
         monkeypatch.setitem(sys.modules, "ipykernel", ModuleType("ipykernel"))
     else:
         monkeypatch.delitem(sys.modules, "ipykernel", raising=False)
-    if expected_dry_run is None:
+    if expected_full_roster is None:
         with pytest.raises(SystemExit, match="2"):
             cli.parse_cli_args(argv)
         return
     args = cli.parse_cli_args(argv)
-    assert args.dry_run is expected_dry_run
+    assert args.full_roster is expected_full_roster
     assert not hasattr(cli, "cli_args")  # parsing returns args, no module-level cache
+
+
+def test_task_flags_stay_local() -> None:
+    """Importing MD scoring for ingestion must not change the shared CLI."""
+    from scripts.evals import md
+
+    argv = ["--md-run-dir", "outputs"]
+    assert cli.parse_cli_args(argv, parser=md.parser).md_run_dir == "outputs"
+    with pytest.raises(SystemExit, match="2"):
+        cli.parse_cli_args(argv)

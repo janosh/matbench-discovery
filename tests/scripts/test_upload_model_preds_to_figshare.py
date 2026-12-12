@@ -12,7 +12,7 @@ import pytest
 
 import scripts.upload_model_preds_to_figshare as upload
 from matbench_discovery.enums import Model
-from matbench_discovery.model_yaml import round_trip_yaml
+from matbench_discovery.model_yaml import round_trip_yaml, update_yaml_file
 
 MODEL = Model["mace_mp_0"]
 PRED_REL = "models/arch/model/geo-opt.jsonl.gz"
@@ -71,12 +71,15 @@ def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleName
     """Archive MODEL's geo_opt refs into article 2, recording Figshare calls."""
     yaml_path = f"{artifact_cache}/models/arch/model.yml"
     env = SimpleNamespace(listings={}, fetched=[], uploads=[], deletes=[], published=[])
+    env.reregister = {}  # changes another process makes to the uploaded pred_file ref
 
     def upload_file(article_id: int, _path: str, name: str) -> int:
         """Record the upload while another process edits the model YAML."""
         if not env.uploads:
             with open(yaml_path, mode="a", encoding="utf-8") as file:
                 file.write("notes: edited during upload\n")
+            if env.reregister:
+                update_yaml_file(yaml_path, "metrics.geo_opt.pred_file", env.reregister)
         env.uploads.append((article_id, name))
         return 20 + len(env.uploads)
 
@@ -135,20 +138,44 @@ def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleName
 
 
 @pytest.mark.parametrize(
-    ("items", "expected"),
+    ("items", "defaults", "expected"),
     [
-        (["a", "c"], ["a", "c"]),  # explicit inclusions
-        (["!b"], ["a", "c"]),  # exclusions start from all items
-        (["a", "b", "!b"], ["a"]),  # exclusions beat inclusions
-        (["!d"], None),  # typos (also behind !) are usage errors
+        (["a", "c"], None, ["a", "c"]),  # explicit inclusions
+        (["!b"], None, ["a", "c"]),  # exclusions start from all items
+        (["a", "b", "!b"], None, ["a"]),  # exclusions beat inclusions
+        (["!d"], None, None),  # typos (also behind !) are usage errors
+        # with defaults: nothing or only exclusions start from them, not all items
+        ([], ["a", "b"], ["a", "b"]),
+        (["!b"], ["a", "b"], ["a"]),
+        (["!c"], ["a", "b"], ["a", "b"]),  # excluding a non-default is a no-op
+        (["c", "!a"], ["a", "b"], ["c"]),  # explicit non-defaults are allowed
     ],
 )
 def test_process_exclusion_prefixes(
-    items: list[str], expected: list[str] | None
+    items: list[str], defaults: list[str] | None, expected: list[str] | None
 ) -> None:
-    """Explicit items win over the full list; ``!`` prefixes always exclude."""
+    """Explicit items win over the defaults; ``!`` prefixes always exclude."""
     with nullcontext() if expected else pytest.raises(SystemExit):
-        assert upload.process_exclusion_prefixes(items, ["a", "b", "c"]) == expected
+        processed = upload.process_exclusion_prefixes(items, ["a", "b", "c"], defaults)
+        assert processed == expected
+
+
+def test_main_parses_exclusions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Main takes !-prefixed --models and rejects flags it doesn't define."""
+    calls: list[tuple[str, list[Model]]] = []
+    monkeypatch.setattr(
+        upload,
+        "update_one_modeling_task_article",
+        lambda task, models, **_kwargs: calls.append((task, models)),
+    )
+    argv = ["--models", "!chgnet_0_3_0", "--tasks", "discovery", "--dry-run"]
+    assert upload.main(argv) == 0
+    [(task, models)] = calls
+    assert task == "discovery"
+    # exclusions subtract from the default (active models), not from every lifecycle
+    assert models == [model for model in Model.active() if model.name != "chgnet_0_3_0"]
+    with pytest.raises(SystemExit, match="2"):  # shared payload flags don't apply
+        upload.main(["--full-roster"])
 
 
 @pytest.mark.parametrize(
@@ -244,6 +271,17 @@ def test_upload_writes_file_refs_back_to_yaml(
         )
     for rel_path, ref in refs.items():
         assert ref == refs_in[rel_path]  # filtered out or dry: untouched
+
+
+def test_ref_changed_during_upload_keeps_its_new_content(
+    archive: SimpleNamespace,
+) -> None:
+    """The uploaded file's URL is never written to a ref that now names another file."""
+    archive.reregister = {"name": f"{PRED_REL}-new"}
+    with pytest.raises(RuntimeError, match=r"changed during the upload.*pred_file"):
+        archive.run({"pred_file": {"name": PRED_REL}}, {PRED_REL: ARTIFACT})
+    assert archive.uploads == [(2, PRED_REL)]
+    assert archive.written()["pred_file"] == archive.reregister
 
 
 @pytest.mark.parametrize(

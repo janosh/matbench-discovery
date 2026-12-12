@@ -156,6 +156,7 @@ def build_discovery_payload_provenance(
     """
     from matbench_discovery import PKG_DIR, payload_numerics
     from matbench_discovery.enums import DataFiles
+    from matbench_discovery.metrics.discovery import ENERGY_DECIMALS
     from matbench_discovery.wbm import MAX_E_FORM_ERROR
 
     sources: dict[str, str] = {}
@@ -169,7 +170,7 @@ def build_discovery_payload_provenance(
         source_files=sources | dict(source_files or {}),
         parameters={
             "max_formation_energy_error": MAX_E_FORM_ERROR,
-            "prediction_round_decimals": 3,
+            "energy_decimals": ENERGY_DECIMALS,
             "test_subset": test_subset,
             **parameters,
         },

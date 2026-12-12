@@ -1,7 +1,10 @@
 """Tests for the per-model sweep shared by scripts/evals."""
 
+from importlib import import_module
+
 import pytest
 
+from matbench_discovery import cli
 from matbench_discovery.enums import Model
 from scripts.evals import evaluate_models
 
@@ -50,3 +53,31 @@ def test_evaluate_models_exit_code(
 
     assert evaluate_models("test", list(outcomes), evaluate_one) == expected_code
     assert expected_tally in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("task", "path_attr"),
+    [("phonons", "kappa_103_path"), ("md", "md_path"), ("diatomics", "diatomics_path")],
+)
+def test_score_requires_declared_predictions(
+    monkeypatch: pytest.MonkeyPatch, task: str, path_attr: str
+) -> None:
+    """The write-free scorers shared with ingest's --check fail without predictions."""
+    monkeypatch.setattr(Model, path_attr, property(lambda _self: None))
+    with pytest.raises(ValueError, match=f"{MODEL_A.name} declares no .* pred_file"):
+        import_module(f"scripts.evals.{task}").score(MODEL_A)
+
+
+@pytest.mark.parametrize("task", ["phonons", "md", "diatomics"])
+def test_evals_default_to_eval_models(
+    monkeypatch: pytest.MonkeyPatch, task: str
+) -> None:
+    """With no --models, evals sweep every non-pending model, superseded included."""
+    module = import_module(f"scripts.evals.{task}")
+    swept: list[list[Model]] = []
+    monkeypatch.setattr(
+        module, "evaluate_models", lambda _task, models, _fn: swept.append(models) or 0
+    )
+    assert module.main([]) == 0
+    assert swept == [cli.eval_models(cli.parse_cli_args([]))]
+    assert Model["alignn"] in swept[0]  # superseded

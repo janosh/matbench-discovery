@@ -18,8 +18,6 @@ def parse_model(value: str) -> Model:
 cli_parser = ArgumentParser(
     description="CLI flags for evaluation, payload and analysis scripts.",
     allow_abbrev=False,
-    # scripts add their own flag groups, possibly again when tests re-import them
-    conflict_handler="resolve",
 )
 
 models_arg = cli_parser.add_argument(
@@ -28,13 +26,8 @@ models_arg = cli_parser.add_argument(
     type=parse_model,
     choices=Model,
     default=list(Model.active()),
-    help="Models to analyze. If none specified, analyzes active models.",
-)
-cli_parser.add_argument(
-    "-n",
-    "--dry-run",
-    action="store_true",
-    help="Print what would be done without actually doing it.",
+    help="Models to analyze. Defaults to active models, but to every non-pending one "
+    "in scripts/evals (reproducibility.py needs exactly one).",
 )
 payload_group = cli_parser.add_argument_group(
     "payload", "Arguments for controlling payload generation"
@@ -56,31 +49,51 @@ payload_group.add_argument(
 )
 
 
-def parse_cli_args(raw_args: Sequence[str] | None = None) -> Namespace:
-    """Strictly parse cli_parser (shared flags plus any groups a script added) from
-    raw_args, or sys.argv when None. Scripts call this once, after adding their own
-    argument groups, so --help lists them.
+def eval_parser() -> ArgumentParser:
+    """Extend shared options without leaking task-specific flags to other commands."""
+    return ArgumentParser(parents=[cli_parser], add_help=False, allow_abbrev=False)
+
+
+def parse_cli_args(
+    raw_args: Sequence[str] | None = None, *, parser: ArgumentParser = cli_parser
+) -> Namespace:
+    """Parse shared flags and any script-specific options from raw_args or sys.argv.
 
     Unknown flags exit with an error so typos can't silently fall back to defaults.
     The one exception is Jupyter: kernels pass their own flags (e.g. --f=kernel.json)
     when running a script's ``# %%`` cells interactively.
     """
-    args, unknown = cli_parser.parse_known_args(raw_args)
+    args, unknown = parser.parse_known_args(raw_args)
     if unknown and "ipykernel" not in sys.modules:
-        cli_parser.error(f"unrecognized arguments: {' '.join(unknown)}")
+        parser.error(f"unrecognized arguments: {' '.join(unknown)}")
     return args
 
 
-def is_full_roster_run(cli_args: Namespace) -> bool:
-    """Return whether payload generation explicitly selected the complete roster."""
-    models_were_explicit = cli_args.models is not models_arg.default
-    if cli_args.full_roster == models_were_explicit:
+def payload_target_models(cli_args: Namespace) -> list[Model] | None:
+    """Models whose site-payload entries to update: None for a --full-roster run,
+    which rewrites the whole payload. Exactly one of the two must be selected.
+    """
+    if cli_args.full_roster == (cli_args.models is not models_arg.default):
         cli_parser.error("select exactly one of --models or --full-roster")
-    return cli_args.full_roster
+    return None if cli_args.full_roster else cli_args.models
+
+
+def eval_models(cli_args: Namespace) -> list[Model]:
+    """Models an eval script scores: those named with --models, else every registered
+    model that isn't pending, so superseded models' published metrics stay current.
+    Exits on --full-roster, a payload flag evals would otherwise silently ignore.
+    """
+    if cli_args.full_roster:
+        cli_parser.error("--full-roster selects site payloads, not eval models")
+    if cli_args.models is not models_arg.default:
+        return cli_args.models
+    return [model for model in Model if model.metadata["lifecycle"] != "pending"]
 
 
 def selected_discovery_models(cli_args: Namespace) -> list[Model]:
-    """Return CLI-selected active models that have discovery prediction files."""
+    """Return CLI-selected active models that have discovery prediction files, for
+    leaderboard payloads. Eval scripts use eval_models instead.
+    """
     return [
         model
         for model in cli_args.models

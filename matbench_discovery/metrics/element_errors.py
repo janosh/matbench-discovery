@@ -18,12 +18,13 @@ MP_COUNTS_PATH = f"{SITE_FIG_DATA}/element-counts/mp-element-counts-by-occurrenc
 def load_prediction_errors(
     models: Sequence[Model], subset: TestSubset | None = None
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Load rounded WBM predictions and per-model formation-energy errors.
+    """Load WBM predictions and per-model formation-energy errors, unrounded like
+    the leaderboard metrics (see discovery.prepare_model_predictions).
 
     Formation-energy and energy-above-hull errors are identical because every model
     uses the same fixed DFT convex hull.
     """
-    predictions = load_wbm_preds(models=models, subset=subset).round(3)
+    predictions = load_wbm_preds(models=models, subset=subset)
     model_keys = [model.key for model in models]
     errors = predictions[model_keys].sub(predictions[Key.e_form_dft], axis="index")
     return predictions, errors
@@ -32,8 +33,8 @@ def load_prediction_errors(
 def load_hull_dist_preds(
     models: Sequence[Model], subset: TestSubset | None = None
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Rounded WBM predictions plus each model's predicted distance to the hull."""
-    predictions, _errors = load_prediction_errors(models, subset)
+    """WBM predictions plus each model's predicted distance to the hull."""
+    predictions = load_wbm_preds(models=models, subset=subset)
     model_keys = [model.key for model in models]
     each_pred = pred_hull_dist(
         predictions[model_keys], predictions[Key.each_true], predictions[Key.e_form_dft]

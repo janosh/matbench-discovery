@@ -6,7 +6,8 @@ Included metrics:
 - SRE (Symmetric Relative Error): Absolute value of SRD
 - SRME (Symmetric Relative Mean Error): Microscopic, mode-resolved error that avoids
   cancellation between over- and underpredicted mode contributions.
-- Failure and imaginary-mode rates across the PhononDB test set.
+- Failure rate across the PhononDB test set, and imaginary-mode rate over the
+  materials with computed harmonic phonons.
 - Spectrum W1: Wasserstein-1 distance between predicted and reference phonon spectra.
 
 Adapted from https://github.com/MPA2suite/k_SRME/blob/6ff4c867/k_srme/benchmark.py,
@@ -218,13 +219,32 @@ def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
     df_metrics = calc_kappa_metrics_per_material(
         df_predictions.loc[df_reference.index], df_reference
     )
-    # a missing column raises; missing flags (failed before harmonics) count as False.
-    # fillna: nullable booleans keep NA through eq(), and mean() would then
-    # skip those rows instead of counting them in the denominator
-    has_imag_modes = (
-        df_metrics[Key.has_imag_ph_modes].eq(other=True).fillna(value=False)
-    )
-    imaginary_mode_rate = float(has_imag_modes.mean())
+    # a missing column raises; materials without a flag (failed before the harmonic
+    # step) are left out of the rate and counted in failure_rate instead
+    imag_mode_flags = df_metrics[Key.has_imag_ph_modes].dropna()
+    if imag_mode_flags.empty:
+        raise ValueError(
+            "Cannot evaluate kappa predictions: "
+            "no material has a has_imag_ph_modes flag"
+        )
+    unflagged = df_metrics[df_metrics[Key.has_imag_ph_modes].isna()]
+    for material_id, row in unflagged.iterrows():
+        # A conductivity still proves the harmonic step ran when missing mode
+        # weights or a symmetry change prevent computing SRME.
+        if (
+            _single_kappa(row[Key.kappa_tot_avg]) is not None
+            or _finite_array(row.get(Key.ph_freqs)) is not None
+        ):
+            raise ValueError(
+                f"{material_id}: missing has_imag_ph_modes for computed phonons"
+            )
+    # 0/1 floats and ints pass
+    if not (is_bool := imag_mode_flags.isin([True, False])).all():
+        raise ValueError(
+            "Cannot evaluate kappa predictions: non-boolean has_imag_ph_modes "
+            f"{sorted(map(repr, set(imag_mode_flags[~is_bool])))}"
+        )
+    imaginary_mode_rate = float(imag_mode_flags.eq(other=True).mean())
     spectrum_w1_values = [
         round(distance, 4)
         for material_id in df_reference.index
@@ -366,7 +386,9 @@ def calc_kappa_avg(kappa: np.ndarray) -> np.ndarray | float:
     """
     try:
         kappa_arr = np.asarray(kappa, dtype=float)
-        if kappa_arr.ndim == 0:  # scalar NaN from a failed calculation
+        if kappa_arr.ndim == 0 and np.isnan(kappa_arr):
+            return np.array([np.nan])  # missing after a failed calculation
+        if kappa_arr.ndim == 0:
             raise ValueError(f"expected array-like kappa, got {kappa_arr=}")
         if kappa_arr.shape[-2:] == (3, 3):
             return np.trace(kappa_arr, axis1=-2, axis2=-1) / 3

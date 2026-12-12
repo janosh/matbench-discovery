@@ -12,7 +12,6 @@ from ase.data import atomic_numbers, covalent_radii
 
 from matbench_discovery.calculators import CalcModel
 from matbench_discovery.enums import Model
-from matbench_discovery.metrics.diatomics.exclusions import drop_metric_exclusions
 from tests.utils import import_repo_script, patch_model_metadata
 
 # synthetic curated exclusions, decoupled from any real model YAML's live pins
@@ -46,6 +45,7 @@ def run_diatomics_fixture() -> ModuleType:
         ("--model emt --min-dist -0.1", True, DIST_ERROR),
         ("--model emt --max-dist 0.1", True, DIST_ERROR),
         ("--model emt --min-dist 2 --max-dist 1", True, DIST_ERROR),
+        ("--model mace-mp-0 --write-yaml --max-z 2", True, "--write-yaml requires"),
         ("--model emt --max-z 0", True, "--max-z must be a positive integer"),
         ("--model emt --n-points 1", True, "--n-points must be >= 2"),
         (
@@ -139,12 +139,6 @@ def test_run_diatomics_exclusion_reasons(
     assert run_diatomics.get_excluded_formula_reasons(
         curated_model, ["He-He", "At-At", "X-X"]
     ) == CURATED_REASONS | {"X-X": "invalid or unsupported curve"}
-
-    # drop_metric_exclusions removes excluded formula and element-keyed metrics
-    metrics = {"He": {"energy_jump": 1.0}, "Cu": {"energy_jump": 2.0}}
-    assert drop_metric_exclusions(curated_model, metrics) == {
-        "Cu": {"energy_jump": 2.0}
-    }
 
     # the emt debug calculator has no Model entry, hence no curated exclusions
     assert run_diatomics.get_excluded_formula_reasons("emt", ["X-X"]) == {

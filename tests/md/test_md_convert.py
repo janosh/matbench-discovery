@@ -9,11 +9,12 @@ from ase.build import bulk
 from ase.calculators.emt import EMT
 
 from matbench_discovery.md import (
+    NvtParams,
     list_reference_systems,
     read_reference_trajectory,
     run_nvt_md,
 )
-from tests.utils import import_repo_script
+from tests.utils import DROPPED_SHORT_MD_SYSTEMS, import_repo_script
 
 PACKER = import_repo_script(
     "md_convert_references_to_hdf5", "scripts/md_convert_references_to_hdf5.py"
@@ -58,12 +59,15 @@ SYSTEM = "bulkCu_300K-Artrith_VASP"
 
 def write_raw_reference(tmp_path: Path, dt_fs: float = 0.25) -> list[ase.Atoms]:
     """Write one short EMT Cu NVT trajectory + settings CSV under tmp_path."""
-    frames = run_nvt_md(
-        bulk("Cu", cubic=True) * (2, 2, 2),
-        EMT(),
+    params = NvtParams(
         temperature_kelvin=300,
-        n_steps=8,
+        time_step_fs=0.25,
+        thermostat="nose_hoover",
+        thermostat_time_scale_fs=25,
         record_interval=1,
+    )
+    frames = run_nvt_md(
+        bulk("Cu", cubic=True) * (2, 2, 2), EMT(), params=params, n_steps=8
     )
     sys_dir = tmp_path / "raw" / SYSTEM
     sys_dir.mkdir(parents=True)
@@ -101,23 +105,33 @@ def test_md_convert_packs_reference(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("dt_fs", "extra_args", "error", "match"),
+    ("dt_fs", "extra_args", "error", "match", "stderr"),
     [
         # a typo'd --systems name must not silently pack fewer systems
-        (0.25, ("--systems", SYSTEM, "bulkCu_typo"), SystemExit, "2"),
+        (0.25, ("--systems", SYSTEM, "bulkCu_typo"), SystemExit, "2", "Unknown"),
+        (
+            0.25,
+            ("--systems", DROPPED_SHORT_MD_SYSTEMS[0]),
+            SystemExit,
+            "2",
+            "DROPPED_REFERENCE_SYSTEMS",
+        ),
         # 10x too large dt_fs underestimates equipartition T by 100x
-        (2.5, (), ValueError, "dt_fs=2.5 fs .* is likely wrong"),
+        (2.5, (), ValueError, "dt_fs=2.5 fs .* is likely wrong", ""),
     ],
 )
 def test_md_convert_rejects_bad_inputs(
     tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
     dt_fs: float,
     extra_args: tuple[str, ...],
     error: type[Exception],
     match: str,
+    stderr: str,
 ) -> None:
-    """Unknown --systems and wrong dt_fs fail instead of writing the HDF5."""
+    """Unknown or dropped --systems and wrong dt_fs fail instead of writing the HDF5."""
     write_raw_reference(tmp_path, dt_fs=dt_fs)
     with pytest.raises(error, match=match):
         PACKER.main(packer_argv(tmp_path, *extra_args))
+    assert stderr in capsys.readouterr().err
     assert not (tmp_path / "ref.h5").exists()

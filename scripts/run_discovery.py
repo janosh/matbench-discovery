@@ -52,7 +52,10 @@ from matbench_discovery.discovery import (
     write_discovery_artifacts,
 )
 from matbench_discovery.enums import Key, Model
-from matbench_discovery.metrics.discovery import write_discovery_metrics
+from matbench_discovery.metrics.discovery import (
+    calc_discovery_metrics,
+    write_metrics_to_yaml,
+)
 from matbench_discovery.model_yaml import (
     artifact_date_from_prefix,
     artifact_filename,
@@ -175,8 +178,9 @@ def _write_yaml_results(
     ):
         update_yaml_file(model.yaml_path, f"metrics.{task}", update)
         print(f"Updated {task} file refs; re-upload if a prior Figshare URL existed")
-    write_discovery_metrics(
-        model, load_df_wbm(), artifacts.predictions[Key.e_form_pred]
+    write_metrics_to_yaml(
+        model,
+        calc_discovery_metrics(load_df_wbm(), artifacts.predictions[Key.e_form_pred]),
     )
 
 
@@ -277,6 +281,8 @@ def main(raw_args: Sequence[str] | None = None) -> int:
             merged_run,
             pred_file_path=pred_file_path,
             geo_opt_file_path=geo_opt_file_path,
+            # models trained on MP2020-corrected energies must not be corrected twice
+            apply_mp2020=not (model and model.metadata.get("mp2020_corrected_targets")),
         )
         print(
             f"Wrote {artifacts.n_success:,} predictions "

@@ -273,7 +273,7 @@ def test_bundled_pbe_reference_is_smooth_and_bonded_along_x() -> None:
 
     assert diatomics.find_low_quality_dft_refs(ref_curves) == set()
     # model dimers are built along x (diatomics.generate_diatomics), and pbe_force_mae
-    # compares Cartesian components, so the reference must use the same bond axis
+    # scores the x component, so the reference must use the same bond axis
     for curve in ref_curves.homo_nuclear.values():
         forces = np.asarray(curve.forces)
         assert np.abs(forces[..., 1:]).max() < 0.15 * np.abs(forces[..., 0]).max()
@@ -454,6 +454,12 @@ def test_write_metrics_to_yaml(
         "versions": {"ase": "3.29.0"},
         "hostnames": ["node-a"],
     }
+    # Only a new registration imports the run's exclusions. A recompute uses
+    # precisely the roster scored using the YAML, even if it excludes nothing.
+    recomputed = diatomics.write_metrics_to_yaml(
+        model, metrics_by_element, run_metadata=file_run_metadata
+    )
+    assert "excluded_formula_reasons" not in recomputed
     result = diatomics.write_metrics_to_yaml(
         model,
         metrics_by_element,

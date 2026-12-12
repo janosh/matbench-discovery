@@ -18,27 +18,38 @@ def calc_force_mae(
     *,
     interpolate: bool | int = False,
 ) -> float:
-    """Calculate mean absolute error between two force curves.
-    Handles different x-samplings by interpolating to a common grid.
+    """Mean absolute error of the along-bond force component between two curves,
+    over both atoms. Handles different x-samplings by interpolating to a common grid.
+
+    Dimers are built along x (diatomics.generate_diatomics), so x is the bond
+    component. Perpendicular components vanish by symmetry and are not scored:
+    averaging them in would report a third of the along-bond error. (They hold
+    ~2e-4 eV/Å of numerical noise in the PBE reference and are nonzero for
+    non-equivariant models.)
 
     Args:
         seps_ref (ArrayLike): Reference interatomic distances (Å)
         f_ref (ArrayLike): Reference forces of shape
-            (n_distances, n_atoms, 3)
+            (n_distances, 2, 3)
         seps_pred (ArrayLike): Predicted interatomic distances (Å)
         f_pred (ArrayLike): Predicted forces of shape
-            (n_distances, n_atoms, 3)
+            (n_distances, 2, 3)
         interpolate (bool | int): If False (default), uses the provided points directly.
             If True, uses 100 points for interpolation.
             If an integer, uses that many points for interpolation.
 
     Returns:
-        float: Mean absolute error between the curves (eV/Å).
+        float: Mean absolute along-bond force error between the curves (eV/Å).
     """
-    _, f_ref, f_pred = _common_grid_pair(
-        seps_ref, f_ref, seps_pred, f_pred, interpolate=interpolate
+    ref, pred = np.asarray(f_ref), np.asarray(f_pred)
+    if ref.shape[1:] != (2, 3) or pred.shape[1:] != (2, 3):
+        raise ValueError(
+            f"forces need shape (n_distances, 2, 3), got {ref.shape} and {pred.shape}"
+        )
+    _, ref_x, pred_x = _common_grid_pair(
+        seps_ref, ref[..., 0], seps_pred, pred[..., 0], interpolate=interpolate
     )
-    return float(np.mean(np.abs(f_ref - f_pred)))
+    return float(np.mean(np.abs(ref_x - pred_x)))
 
 
 def calc_force_flips(

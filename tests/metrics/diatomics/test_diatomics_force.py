@@ -60,9 +60,10 @@ def test_force_mae(
     x_pred, f_pred = pred_curve.distances, pred_curve.forces
 
     mae = diatomics.calc_force_mae(x_ref, f_ref, x_pred, f_pred)
-    # same 240 |diffs| summed in reverse (sorted) order: measured rel error 1.9e-16,
-    # pairwise-summation bound ~log2(240) ~ 8 f64 eps
-    assert mae == pytest.approx(np.mean(np.abs(f_ref - f_pred)), rel=1.8e-15, abs=0)
+    # same 80 along-bond |diffs| summed in reverse (sorted) order: pairwise-summation
+    # bound ~log2(80) ~ 7 f64 eps
+    along_bond_mae = np.mean(np.abs(f_ref[..., 0] - f_pred[..., 0]))
+    assert mae == pytest.approx(along_bond_mae, rel=1.6e-15, abs=0)
 
     x_pred_modified = x_pred * 1.05  # 5% different spacing
     with pytest.raises(
@@ -80,6 +81,26 @@ def test_force_mae(
         x_ref, f_ref, x_pred_modified, f_pred, interpolate=50
     )
     assert abs(mae_interp - mae_custom_interp) < 0.5
+
+
+def test_force_mae_scores_along_bond_component() -> None:
+    """A 1 eV/Å along-bond error scores 1, not 1/3; perpendicular forces don't count."""
+    seps = np.linspace(1, 5, 7)
+    f_ref = x_forces(np.arange(3.0, -4.0, -1.0))  # integers: exact differences
+    f_pred = x_forces(np.arange(4.0, -3.0, -1.0))
+    assert diatomics.calc_force_mae(seps, f_ref, seps, f_pred) == 1
+    f_pred[..., 1:] = 0.25  # e.g. symmetry-breaking non-equivariant model forces
+    assert diatomics.calc_force_mae(seps, f_ref, seps, f_pred) == 1
+
+
+@pytest.mark.parametrize("shape", [(3,), (1, 3), (2, 1), (2, 4)])
+def test_force_mae_rejects_malformed_dimers(shape: tuple[int, ...]) -> None:
+    """Interpolation must not broadcast one atom's forces over both atoms."""
+    seps = np.arange(1, 4)
+    with pytest.raises(ValueError, match=r"need shape \(n_distances, 2, 3\)"):
+        diatomics.calc_force_mae(
+            seps, x_forces(seps), seps, np.zeros((3, *shape)), interpolate=200
+        )
 
 
 def test_force_mae_interpolation_uses_shared_distance_range() -> None:

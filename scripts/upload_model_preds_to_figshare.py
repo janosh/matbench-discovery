@@ -9,6 +9,7 @@ import operator
 import os
 import posixpath
 import tomllib
+from argparse import ArgumentParser
 from collections.abc import Sequence
 from functools import partial, reduce
 from typing import Any, Literal
@@ -17,7 +18,6 @@ import yaml
 from tqdm import tqdm
 
 from matbench_discovery import PKG_DIR, ROOT, artifact_path
-from matbench_discovery.cli import cli_parser, models_arg, parse_cli_args
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import (
     iter_file_refs,
@@ -32,14 +32,22 @@ with open(f"{ROOT}/pyproject.toml", mode="rb") as toml_file:
     pyproject = tomllib.load(toml_file)["project"]
 
 
-def process_exclusion_prefixes(items: list[str], all_items: list[str]) -> list[str]:
-    """Apply ``!`` exclusions to explicit items or all items; unknown names error."""
+def process_exclusion_prefixes(
+    items: list[str], all_items: list[str], default_items: list[str] | None = None
+) -> list[str]:
+    """Apply ``!`` exclusions to the explicit items, else to default_items (all_items
+    if None); names outside all_items error.
+    """
     if unknown := {item.removeprefix("!") for item in items} - {*all_items}:
-        cli_parser.error(f"unknown names {sorted(unknown)}")
+        raise SystemExit(f"unknown names {sorted(unknown)}")
     include_items = [item for item in items if not item.startswith("!")]
     excluded_items = {item[1:] for item in items if item.startswith("!")}
-    # explicit inclusions win; otherwise start from all items minus the exclusions
-    return [item for item in include_items or all_items if item not in excluded_items]
+    if default_items is None:
+        default_items = all_items
+    # explicit inclusions win; otherwise start from the defaults minus the exclusions
+    return [
+        item for item in include_items or default_items if item not in excluded_items
+    ]
 
 
 def get_article_metadata(task_info: dict[str, Any]) -> dict[str, Any]:
@@ -131,8 +139,11 @@ def update_one_modeling_task_article(
         else set()
     )
 
-    # model YAML -> (ref path, url/size/md5), written only after a successful publish
-    ref_updates: dict[str, list[tuple[tuple[str | int, ...], dict[str, Any]]]] = {}
+    # model YAML -> (ref path, ref as uploaded, url/size/md5), written only after a
+    # successful publish
+    ref_updates: dict[
+        str, list[tuple[tuple[str | int, ...], dict[str, Any], dict[str, Any]]]
+    ] = {}
     referenced: set[str] = set()  # names of the models' refs, also ones filtered out
     ref_md5s: dict[str, str] = {}  # filename -> content its refs in this run declare
     # all keyed by filename; values are (url, model) except deleted_files -> file ids
@@ -245,7 +256,9 @@ def update_one_modeling_task_article(
                 ref.update(url=file_url, size=file_size, md5=md5)
             if dict(ref) != prior_ref:
                 changes = {key: ref[key] for key in ("url", "size", "md5")}
-                ref_updates.setdefault(model.yaml_path, []).append((key_parts, changes))
+                ref_updates.setdefault(model.yaml_path, []).append(
+                    (key_parts, prior_ref, changes)
+                )
 
     # offered once all refs are known, so a file a ref points to is never deleted
     if (
@@ -298,14 +311,25 @@ def update_one_modeling_task_article(
 
     def apply_updates(section: dict[str, Any], yaml_path: str) -> dict[str, Any]:
         """Set each changed ref's url/size/md5 in the task section as on disk now."""
-        for key_parts, changes in ref_updates[yaml_path]:
-            reduce(operator.getitem, key_parts, section).update(changes)
+        for key_parts, prior_ref, changes in ref_updates[yaml_path]:
+            ref = reduce(operator.getitem, key_parts, section)
+            if dict(ref) == prior_ref:
+                ref.update(changes)
+            else:  # re-registered meanwhile: the uploaded file isn't this ref's
+                changed_refs.append(
+                    f"{yaml_path} {task}.{'.'.join(map(str, key_parts))}"
+                )
         return section
 
+    changed_refs: list[str] = []
     # locked and re-read, so edits made to the YAMLs during the upload survive
     for yaml_path in ref_updates:
         update_yaml_file(
             yaml_path, f"metrics.{task}", partial(apply_updates, yaml_path=yaml_path)
+        )
+    if changed_refs:
+        raise RuntimeError(
+            f"These file refs changed during the upload, rerun it: {changed_refs}"
         )
 
 
@@ -316,10 +340,22 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     # 'cps' is a dynamic metric with changing weights, nothing to archive
     modeling_tasks.pop("cps", None)
 
-    figshare_group = cli_parser.add_argument_group(
-        "figshare", "Arguments for Figshare upload functionality"
+    # own parser: '!'-prefixed exclusions aren't model names, so --models are strings
+    parser = ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        default=[],
+        help="Models to update. Defaults to active models. Prefix with '!' to exclude "
+        "from them.",
     )
-    figshare_group.add_argument(
+    parser.add_argument(
+        "-n",
+        "--dry-run",
+        action="store_true",
+        help="Print what would be uploaded, deleted and written without doing it.",
+    )
+    parser.add_argument(
         "--tasks",
         nargs="+",
         default=list(modeling_tasks),
@@ -327,31 +363,29 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         "Prefix with '!' to exclude. Note: exclamation mark needs to be "
         "backslash-escaped in shell.",
     )
-    figshare_group.add_argument(
+    parser.add_argument(
         "--file-type",
         choices=["all", "analysis", "force", "phonon", "pred"],
         default="all",
         help="Type of files to upload: analysis, force, phonon, pred or all (default)",
     )
-    figshare_group.add_argument(
+    parser.add_argument(
         "--force-reupload",
         action="store_true",
         help="Force reupload of files even if they already exist with the same hash",
     )
-    figshare_group.add_argument(
+    parser.add_argument(
         "--no-interactive",
         action="store_true",
         help="Disable interactive prompts for file deletion (files will be skipped)",
     )
-
-    models_arg.type = str
-    models_arg.choices = None
-    models_arg.default = [model.name for model in Model.active()]
-    args = parse_cli_args(raw_args)
+    args = parser.parse_args(raw_args)
 
     args.tasks = process_exclusion_prefixes(args.tasks, list(modeling_tasks))
     processed_models = process_exclusion_prefixes(
-        args.models, [model.name for model in Model]
+        args.models,
+        [model.name for model in Model],
+        [model.name for model in Model.active()],
     )
     args.models = [Model[model_name] for model_name in processed_models]
 

@@ -426,18 +426,37 @@ def calc_diatomic_metrics(
 
 
 def score_diatomic_curves(
-    model: CalcModel, ref_curves: DiatomicCurves, pred_curves: DiatomicCurves
+    model: CalcModel,
+    ref_curves: DiatomicCurves,
+    pred_curves: DiatomicCurves,
+    *,
+    excluded_formula_reasons: Mapping[str, str] | None = None,
+    allow_partial_rerun: bool = False,
 ) -> dict[str, dict[str, float]]:
     """Per-element diatomic metrics scored as published.
 
     Interpolates ref and pred onto 200 shared points and drops the model's curated
-    exclusions. Shared by the runner, the eval script and reproducibility checks.
+    exclusions. An independent rerun may lose curves, in which case the count
+    contributes to the reproducibility verdict. Published scores require full coverage.
     """
     # deferred: exclusions imports NON_MP_ELEMENTS from this module
-    from matbench_discovery.metrics.diatomics.exclusions import drop_metric_exclusions
+    from matbench_discovery.metrics.diatomics.exclusions import (
+        get_excluded_formula_reasons,
+    )
 
+    if excluded_formula_reasons is None:
+        excluded_formula_reasons = get_excluded_formula_reasons(model)
+    excluded = {_homo_key(formula) for formula in excluded_formula_reasons}
+    eligible = ref_curves.homo_nuclear.keys() - NON_MP_ELEMENTS - excluded
     metrics = calc_diatomic_metrics(ref_curves, pred_curves, interpolate=200)
-    return drop_metric_exclusions(model, metrics)
+    scored = {elem: values for elem, values in metrics.items() if elem in eligible}
+    if not scored:
+        raise ValueError(f"{model}: no scorable diatomic curves")
+    # The site derives coverage from exclusions. A partial file must never get
+    # the same coverage as a complete run.
+    if not allow_partial_rerun and (missing := eligible - scored.keys()):
+        raise ValueError(f"{model}: missing diatomic curves for {sorted(missing)}")
+    return scored
 
 
 def calc_vib_freq_coverage(
@@ -535,7 +554,7 @@ def write_metrics_to_yaml(
                 pred_name,
                 url=url if isinstance(url, str) else None,
             )
-        if exclusions := existing.get("excluded_formula_reasons") or run_metadata.get(
+        if exclusions := (existing if recompute else run_metadata).get(
             "excluded_formula_reasons"
         ):
             block["excluded_formula_reasons"] = exclusions

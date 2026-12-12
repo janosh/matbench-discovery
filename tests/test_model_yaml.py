@@ -95,6 +95,19 @@ metrics:
     )
     assert updated["metrics"]["discovery"] == {"mae": 0.9}
 
+    # In-place callable updates keep the section's hand-written comments
+    test_file.write_text(
+        "metrics:\n  discovery:\n    mae: 0.1 # hand-written note\n", encoding="utf-8"
+    )
+
+    def set_mae(section: dict[str, object]) -> dict[str, object]:
+        """Overwrite mae in place."""
+        section["mae"] = 0.2
+        return section
+
+    update_yaml_file(str(test_file), "metrics.discovery", set_mae)
+    assert "mae: 0.2 # hand-written note" in test_file.read_text(encoding="utf-8")
+
     # Dict updates honor preserve_existing.
     test_file.write_text(initial_yaml, encoding="utf-8")
     updated = update_yaml_file(

@@ -364,7 +364,10 @@ def update_yaml_file(
             else:
                 updated_data = data.copy()
         else:
-            updated_data = data(dict(previous) if isinstance(previous, dict) else {})
+            # copy() keeps a CommentedMap's comments, which dict() would drop
+            updated_data = data(
+                previous.copy() if isinstance(previous, dict) else CommentedMap()
+            )
         current[last] = updated_data
 
         with (

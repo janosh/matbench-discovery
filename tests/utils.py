@@ -12,6 +12,15 @@ import requests
 
 from matbench_discovery import ROOT
 from matbench_discovery.enums import Model
+from matbench_discovery.phonons.harmonic import HARMONIC_SCHEMA_VERSION, HARMONIC_UNITS
+
+# DynaMat references dropped as too short to score (in
+# metrics.md.DROPPED_REFERENCE_SYSTEMS), spelled out so that removing either from the
+# constant fails the tests using them
+DROPPED_SHORT_MD_SYSTEMS = (
+    "bulkCuAu_500K-Artrith_VASP",
+    "bulkCuZrAl_1500K_A.Wadowski-J.Schmidt_VASP",
+)
 
 
 def import_repo_script(module_name: str, rel_path: str) -> ModuleType:
@@ -30,17 +39,23 @@ def import_repo_script(module_name: str, rel_path: str) -> ModuleType:
 
 
 def make_harmonic_record(
-    n_atoms: int = 2, n_q: int = 4, material_id: str = "material-1"
+    n_atoms: int = 2, material_id: str = "material-1"
 ) -> dict[str, Any]:
-    """Minimal harmonic_phonon_data-style record with a GAMMA-X-L band path."""
-    n_bands = 3 * n_atoms
-    eigenvectors = np.zeros((n_q, n_bands, n_atoms, 3, 2))
-    eigenvectors[..., 0] = 1 / np.sqrt(3 * n_atoms)
-    half = n_q // 2
+    """Minimal harmonic_phonon_data-style record with a GAMMA-X-L band path of 5
+    q-points: interior points 1 and 3, X shared by both segments.
+    """
+    n_bands, n_q = 3 * n_atoms, 5
+    endpoint_indices = [0, 2, 4]
+    # a distinct global phase per endpoint, so mixing up storage position and q-point
+    # index shows up in the values
+    phases = 0.3 * np.arange(len(endpoint_indices))[:, None, None, None]
+    endpoint_eigenvectors = np.zeros((len(endpoint_indices), n_bands, n_atoms, 3, 2))
+    endpoint_eigenvectors[..., 0] = np.cos(phases) / np.sqrt(3 * n_atoms)
+    endpoint_eigenvectors[..., 1] = np.sin(phases) / np.sqrt(3 * n_atoms)
     return {
         "material_id": material_id,
-        "schema_version": 1,
-        "frequency_unit": "THz",
+        "schema_version": HARMONIC_SCHEMA_VERSION,
+        "units": HARMONIC_UNITS,
         "errors": {},
         "primitive": {
             "lattice": np.eye(3) * 3.123456789,
@@ -52,13 +67,13 @@ def make_harmonic_record(
             "segments": [
                 {
                     "start_index": 0,
-                    "end_index": half - 1,
+                    "end_index": 2,
                     "start_label": "GAMMA",
                     "end_label": "X",
                 },
                 {
-                    "start_index": half,
-                    "end_index": n_q - 1,
+                    "start_index": 2,
+                    "end_index": 4,
                     "start_label": "X",
                     "end_label": "L",
                 },
@@ -66,11 +81,14 @@ def make_harmonic_record(
             "q_points": np.linspace(0, 0.5, n_q)[:, None] * np.ones(3),
             "distances": np.linspace(0, 1.23456789, n_q),
             "frequencies": np.arange(n_q * n_bands).reshape(n_q, n_bands) / 7,
-            "eigenvectors": eigenvectors,
-            "group_velocities": np.zeros((n_q, n_bands, 3)),
+            "endpoint_indices": endpoint_indices,
+            "endpoint_eigenvectors": endpoint_eigenvectors,
         },
-        "dos": {"mesh": [2, 2, 2], "frequencies": [0.0, 1.0], "densities": [0, 1]},
+        "dos": {"frequencies": [0.0, 1.0], "densities": [0, 1]},
         "thermal_properties": {
+            "n_modes": n_bands,  # a one-q-point grid
+            "n_modes_excluded": 0,
+            "cutoff_frequency": 1e-4,
             "temperatures": [0.0, 300.0],
             "free_energy": [1.0, 0.0],
             "entropy": [0.0, 1.0],

@@ -178,8 +178,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--checkpoint",
-        help="Override the model checkpoint/artifact for supported calculators "
-        "(required by calculators without a managed checkpoint, e.g. equiformer_v3)",
+        help="Override the model checkpoint/artifact for supported calculators",
     )
     args = parser.parse_args()
 
@@ -192,6 +191,8 @@ def main() -> int:
         parser.error("--min-dist and --max-dist must be positive with max > min")
     if args.max_z < 1:
         parser.error("--max-z must be a positive integer")
+    if args.write_yaml and args.max_z != 92:
+        parser.error("--write-yaml requires --max-z 92")
     if args.n_points < 2:
         parser.error("--n-points must be >= 2 (a curve needs at least 2 points)")
     # an unsharded run writes the final artifact, so it may --write-yaml unmerged
@@ -332,25 +333,25 @@ def main() -> int:
             n_curves_written += len(curves)
             # steady-state compute: the first file carries the model load
             run_time_sec = round(time.perf_counter() - start_time, 2)
+            exclusion_reasons = get_excluded_formula_reasons(
+                calc_model, invalid_formulas
+            )
             run_metadata = {
                 **runtime,
                 "run_time_sec": run_time_sec,
                 "n_shards": n_shards,
                 # peak memory covers calculator load + sweep so far (one process)
-                **memory_peaks(runtime, succeeded=bool(curves)),
+                **memory_peaks(runtime, calculator, succeeded=bool(curves)),
                 "completed_at": datetime.now(UTC).isoformat(),
-                "excluded_formula_reasons": get_excluded_formula_reasons(
-                    calc_model, invalid_formulas
-                ),
+                "excluded_formula_reasons": exclusion_reasons,
             }
             runtime = {**runtime, **LOAD_ALREADY_CHARGED}
             if n_shards > 1:
                 out_path = f"{shard_dir}/Z{z_group[0]:03d}-diatomics.json.gz"
             else:  # final artifact: same merged run_metadata form as --merge-shards
                 out_path = json_path
-                exclusions = run_metadata["excluded_formula_reasons"]
                 run_metadata = merge_audit_metadata([run_metadata], strict=True)
-                run_metadata["excluded_formula_reasons"] = exclusions
+                run_metadata["excluded_formula_reasons"] = exclusion_reasons
             results = write_results(out_path, curves, distances, run_metadata)
             print(
                 f"Wrote {len(curves)}/{len(z_group)} diatomic curves to {out_path} "
@@ -372,7 +373,12 @@ def main() -> int:
 
         ref_curves = diatomics.load_dft_reference_curves("PBE")
         pred_curves = diatomics.DiatomicCurves.from_dict(results)
-        metrics = diatomics.score_diatomic_curves(calc_model, ref_curves, pred_curves)
+        metrics = diatomics.score_diatomic_curves(
+            calc_model,
+            ref_curves,
+            pred_curves,
+            excluded_formula_reasons=exclusion_reasons,
+        )
         mean_metrics = diatomics.write_metrics_to_yaml(
             model,
             metrics,

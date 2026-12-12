@@ -23,10 +23,12 @@ from matbench_discovery.metrics.discovery import (
     classify_stable,
     pred_hull_dist,
     prepare_model_predictions,
+    stability_roc,
     stable_metrics,
     write_metrics_to_yaml,
 )
-from tests.utils import import_repo_script, patch_model_metadata
+from scripts.evals import discovery as eval_discovery
+from tests.utils import patch_model_metadata
 
 df_full_discovery_metrics = pd.DataFrame.from_dict(
     {
@@ -41,8 +43,8 @@ df_full_discovery_metrics = pd.DataFrame.from_dict(
 full_discovery_model_keys = set(df_full_discovery_metrics.index)
 
 
-def test_prepare_model_predictions_masks_rounds_and_aligns() -> None:
-    """Discovery preparation applies one canonical cleaning convention."""
+def test_prepare_model_predictions_masks_and_aligns() -> None:
+    """Discovery preparation masks outliers and aligns, but never rounds."""
     material_ids = pd.Index(["wbm-1", "wbm-2"])
     df_reference = pd.DataFrame(
         {
@@ -54,18 +56,13 @@ def test_prepare_model_predictions_masks_rounds_and_aligns() -> None:
     )
     model_preds = pd.Series([6.0, 0.1236], index=material_ids[::-1])
 
-    rounded_reference, cleaned_preds = prepare_model_predictions(
-        df_reference, model_preds
-    )
-
-    assert rounded_reference[Key.each_true].tolist() == [0.1, 0.2]
-    assert cleaned_preds.loc["wbm-1"] == pytest.approx(0.124)
+    cleaned_preds = prepare_model_predictions(df_reference, model_preds)
+    assert cleaned_preds.index.equals(material_ids)
+    assert cleaned_preds.loc["wbm-1"] == 0.1236
     assert pd.isna(cleaned_preds.loc["wbm-2"])
-    assert rounded_reference.index.equals(material_ids)
-    assert rounded_reference[Key.uniq_proto].tolist() == [True, False]
 
     # a reference row without a prediction is a missing prediction, not an error
-    _, partial_preds = prepare_model_predictions(df_reference, model_preds.iloc[1:])
+    partial_preds = prepare_model_predictions(df_reference, model_preds.iloc[1:])
     assert partial_preds.isna().tolist() == [False, True]
 
     # IDs outside the reference raise at every public entry point (see
@@ -85,6 +82,51 @@ def test_prepare_model_predictions_masks_rounds_and_aligns() -> None:
         calc_discovery_metrics(
             df_reference.assign(**{Key.uniq_proto: [True, None]}), model_preds
         )
+
+
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+def test_threshold_ties_and_labels_are_exact(dtype: str) -> None:
+    """Exact hull-distance ties count as stable and labels are never rounded."""
+    material_ids = pd.Index([f"wbm-{idx}" for idx in range(4)])
+    df_wbm = pd.DataFrame(
+        {
+            Key.each_true: [-0.1, 0.0004, -0.2, 0.5],
+            Key.e_form_dft: [-0.8, -1.0, -0.5, -1.0],
+            Key.uniq_proto: [True, True, True, False],
+        },
+        index=material_ids,
+    )
+    preds = pd.Series([-0.7, -1.1, -0.4, -1.6], index=material_ids)
+    each_true, e_form_dft = df_wbm[Key.each_true], df_wbm[Key.e_form_dft]
+    # -0.7 + -0.1 - -0.8 is 1.1e-16 in floats, which would call row 0 unstable
+    each_pred = pred_hull_dist(preds, each_true, e_form_dft)
+    assert each_pred.tolist() == [0.0, -0.0996, -0.1, -0.1]
+
+    metrics_by_subset = calc_discovery_metrics(
+        df_wbm, prepare_model_predictions(df_wbm, preds)
+    )
+    # row 0 sits exactly on the hull: a TP. Row 1 is 0.4 meV/atom above it: an FP (a
+    # 3-decimal truth label would make it a TP). Both subsets share that label in DAF
+    # numerator and denominator: uniq-proto precision 2/3 over prevalence 2/3
+    uniq_metrics = metrics_by_subset[TestSubset.uniq_protos]
+    assert (uniq_metrics["TP"], uniq_metrics["FP"], uniq_metrics["FN"]) == (2, 1, 0)
+    assert uniq_metrics["DAF"] == 1
+    assert metrics_by_subset[TestSubset.full_test_set]["DAF"] == 1  # (2/4) / (2/4)
+
+    # thresholds with at most ENERGY_DECIMALS decimals compare exactly too
+    shifted = pred_hull_dist(
+        (preds + 0.05).astype(dtype), each_true.astype(dtype), e_form_dft.astype(dtype)
+    )
+    assert shifted.iloc[0] == 0.05
+    model_pos = classify_stable([0] * 4, shifted, stability_threshold=0.05)[0]
+    assert model_pos.all()
+    # Stored float32 is just below the half-micro-eV tie. Multiplication in
+    # float32 rounds it to 1000005.5, which would round up instead of down.
+    narrow = pd.DataFrame({"model": np.array([1.0000055], dtype=np.float32)})
+    result = pred_hull_dist(
+        narrow, pd.Series([0], dtype="int16"), pd.Series([1.000005])
+    )
+    assert result.iloc[0, 0] == 0
 
 
 @pytest.mark.parametrize(
@@ -123,6 +165,15 @@ def test_classify_stable(
         for classification, mask in zip(classifications, relabeled, strict=True):
             assert mask.index.equals(labeled_true.index)
             assert mask.tolist() == classification.tolist()
+
+
+def test_stability_roc() -> None:
+    """ROC counts stable materials as positives, including threshold ties."""
+    truth = pd.Series([-0.10, 0.0, 0.02, 0.1, 0.2, 0.3])
+    pred = pd.Series([-0.12, 0.015, -0.01, 0.02, 0.06, np.nan])
+    fpr, tpr, area = stability_roc(truth, pred[::-1])
+    assert tpr[fpr == 0].max() == 0.5  # reversed classes would give 2/3
+    assert area == pytest.approx(5 / 6, rel=0, abs=np.finfo(float).eps)
 
 
 def test_classify_stable_rejects_nan_threshold() -> None:
@@ -169,8 +220,9 @@ def test_classify_stable_nullable_inputs(
             [0.1, 0.2, 0.3],
             (np.nan, 0.0, np.nan, np.nan, 0, 0, 0, 3),
         ),
+        ([-0.1, 0.1], [0.1, -0.1], (0.0, 0.0, 0.0, 0.0, 0, 1, 0, 1)),
     ],
-    ids=["no-actual-stable", "no-actual-unstable"],
+    ids=["no-actual-stable", "no-actual-unstable", "no-correct-predictions"],
 )
 def test_stable_metrics_zero_class(
     each_true: list[float],
@@ -290,7 +342,6 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
 
     assert set(metrics_by_subset) == set(TestSubset)
     uniq_proto_idx = df_test.index[df_test[Key.uniq_proto]]
-    uniq_prevalence = (df_test.loc[uniq_proto_idx, Key.each_true] <= 0).mean()
     for subset, subset_idx in (
         (TestSubset.full_test_set, material_ids),
         (TestSubset.uniq_protos, uniq_proto_idx),
@@ -298,20 +349,10 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
         expected = stable_metrics(
             df_test.loc[subset_idx, Key.each_true],
             each_pred.loc[subset_idx],
-        )
-        if subset != TestSubset.full_test_set:
-            expected["DAF"] = expected["Precision"] / uniq_prevalence
+        ) | {Key.missing_preds: model_preds.loc[subset_idx].isna().sum()}
         assert metrics_by_subset[subset] == pytest.approx(expected, nan_ok=True)
 
-    # an explicit prevalence (e.g. from unrounded WBM hull distances) overrides the
-    # denominator derived from the possibly-rounded reference frame
-    overridden = calc_discovery_metrics(df_test, model_preds, uniq_proto_prevalence=0.5)
-    uniq_proto_metrics = overridden[TestSubset.uniq_protos]
-    assert uniq_proto_metrics["DAF"] == pytest.approx(
-        uniq_proto_metrics["Precision"] / 0.5
-    )
-
-    # a missing truth is in no class, so it also leaves the default DAF denominator:
+    # a missing truth is in no class, so it also leaves the DAF denominator:
     # the 3 remaining unique prototypes are all stable (prevalence 1, not 3/4)
     df_nan_truth = df_test.copy()
     df_nan_truth.loc["wbm-3", Key.each_true] = np.nan
@@ -327,9 +368,7 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
         encoding="utf-8",
     )
     mock_model = cast("Model", SimpleNamespace(yaml_path=str(test_yaml)))
-    written = write_metrics_to_yaml(
-        mock_model, metrics_by_subset, df_wbm=df_test, model_preds=model_preds
-    )
+    written = write_metrics_to_yaml(mock_model, metrics_by_subset)
     assert written[TestSubset.full_test_set][str(Key.missing_preds)] == 2
     assert written[TestSubset.uniq_protos][str(Key.missing_preds)] == 1
     yaml_text = test_yaml.read_text(encoding="utf-8")
@@ -351,31 +390,17 @@ def test_df_discovery_metrics() -> None:
     assert df_full_discovery_metrics.isna().sum().sum() == 0, "NaNs in metrics"
 
 
-@pytest.mark.parametrize(
-    ("lifecycle", "metrics", "exit_code", "reason"),
-    [
-        ("active", {}, 0, "incomplete discovery metrics"),
-        ("pending", {}, 0, "incomplete discovery metrics"),
-        (
-            "pending",
-            {"discovery": {"pred_file": {"name": "x"}}},
-            1,
-            "lifecycle pending",
-        ),
-    ],
-)
+@pytest.mark.parametrize("lifecycle", ["active", "superseded", "pending"])
+@pytest.mark.parametrize("metrics", [{}, {"discovery": None}])
 def test_discovery_eval_skips_incomplete_cli_model(
     lifecycle: str,
     metrics: dict[str, object],
-    exit_code: int,
-    reason: str,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Named models without predictions are skipped; inactive ones with them fail."""
+    """Named models without predictions are skipped without loading any, exit 0."""
     from matbench_discovery import wbm
 
-    eval_discovery = import_repo_script("eval_discovery", "scripts/evals/discovery.py")
     model = Model["alignn"]
     metadata = {"model_name": "Fake Net", "lifecycle": lifecycle, "metrics": metrics}
     patch_model_metadata(monkeypatch, model, metadata)
@@ -386,16 +411,16 @@ def test_discovery_eval_skips_incomplete_cli_model(
 
     monkeypatch.setattr(wbm, "load_wbm_preds", fail_load)
 
-    assert eval_discovery.main(["--models", model.name]) == exit_code
+    assert eval_discovery.main(["--models", model.name]) == 0
     stdout = capsys.readouterr().out
-    assert f"Skipping Fake Net: {reason}" in stdout
+    assert "Skipping Fake Net: no discovery pred_file" in stdout
     assert "Processing" not in stdout
 
 
 def test_discovery_prediction_frames(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Full-roster frames round, align hull energies, and match metric float order."""
+    """Full-roster frames stay unrounded, align hull energies, and match metrics."""
     material_ids = pd.Index(["wbm-2-1", "wbm-1-1", "wbm-3-1", "wbm-4-1"])
     raw = pd.DataFrame(
         {
@@ -428,16 +453,14 @@ def test_discovery_prediction_frames(
     assert set(df_each_pred) == set(df_each_err) == full_discovery_model_keys
     for frame in (df_preds, df_each_pred, df_each_err):
         pd.testing.assert_index_equal(frame.index, material_ids)
-    rounded = raw.round(3)
-    pd.testing.assert_frame_equal(df_preds, rounded, check_exact=True)
+    pd.testing.assert_frame_equal(df_preds, raw, check_exact=True)
     for model_key in full_discovery_model_keys:
-        # bit-identical to metrics' each_true + pred - e_form: the last row is exactly
-        # 0.0 (stable) in that order but 3.5e-18 (unstable) as pred+(each_true-e_form)
-        expected_each_pred = (
-            rounded[Key.each_true] + rounded[model_key] - rounded[Key.e_form_dft]
-        )
-        np.testing.assert_array_equal(df_each_pred[model_key], expected_each_pred)
         missing = model_key == Model["mace_mpa_0"].key
+        # sums on the 1e-6 eV grid are exact: the last row is 0.0 (stable), not the
+        # 3.5e-18 that adding the hull offset to the prediction leaves in floats
+        np.testing.assert_array_equal(
+            df_each_pred[model_key], [np.nan if missing else -0.2254, 0.45, np.nan, 0]
+        )
         # one f64 subtraction near unity: fewer than five eps
         np.testing.assert_allclose(
             df_each_err[model_key],
@@ -450,8 +473,8 @@ def test_discovery_prediction_frames(
     # pred_hull_dist pairs by label: reordered references give the same values in the
     # predictions' row order, other label sets raise instead of a NaN-padded union
     model_key = Model["mace_mpa_0"].key
-    each_true, e_form_dft = rounded[Key.each_true], rounded[Key.e_form_dft]
-    for preds in (rounded[model_key], rounded[[model_key]]):
+    each_true, e_form_dft = raw[Key.each_true], raw[Key.e_form_dft]
+    for preds in (raw[model_key], raw[[model_key]]):
         reordered = pred_hull_dist(preds, each_true[::-1], e_form_dft.sort_index())
         pd.testing.assert_index_equal(reordered.index, material_ids)
         np.testing.assert_array_equal(
@@ -465,38 +488,59 @@ def test_discovery_prediction_frames(
                 pred_hull_dist(preds, *bad_refs)
 
 
-def test_discovery_eval_scores_unrounded_predictions(
+def test_discovery_eval_and_check_share_scorer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The eval script scores the same unrounded values as the discovery runner."""
+    """Eval and --check share one score() of unrounded preds, superseded models too."""
     from matbench_discovery import wbm
-    from matbench_discovery.metrics import element_errors
+    from matbench_discovery.metrics import discovery
+    from scripts import ingest_model as ingest
 
-    eval_discovery = import_repo_script("eval_discovery", "scripts/evals/discovery.py")
-    model = Model["mace_mp_0"]
+    model = Model["alignn"]
+    assert model.metadata["lifecycle"] == "superseded"
     # 4.0105 - -0.9895 is exactly 5 eV/atom (kept), but 5.001 > 5 after rounding both,
-    # so the outlier mask must see unrounded energies, as in scripts/run_discovery.py
+    # so the outlier mask must see unrounded energies, as in scripts/run_discovery.py.
+    # wbm-1-5 is 6.5 eV/atom off (masked), wbm-1-4 and wbm-1-6 have no prediction.
     raw = pd.DataFrame(
         {
-            Key.e_form_dft: [-0.9895, -0.5004],
-            Key.each_true: [0.1004, 0.2],
-            Key.uniq_proto: [True, False],
-            model.key: [4.0105, -0.4996],
+            Key.e_form_dft: [-0.9895, -0.5004, -1.0, -1.0, -0.5, -0.3],
+            Key.each_true: [0.1004, 0.2, -0.05, -0.01, 0.3, 0.05],
+            Key.uniq_proto: [True, False, True, True, True, False],
+            model.key: [4.0105, -0.4996, -1.02, np.nan, 6.0, np.nan],
         },
-        index=pd.Index(["wbm-1-1", "wbm-1-2"], name=Key.mat_id),
+        index=pd.Index([f"wbm-1-{idx}" for idx in range(1, 7)], name=Key.mat_id),
     )
-    scored: list[tuple[pd.DataFrame, pd.Series]] = []  # (df_wbm, model_preds)
-    for module in (wbm, element_errors):  # the rounded loader the script used to call
-        monkeypatch.setattr(module, "load_wbm_preds", lambda **_kwargs: raw.copy())
-    monkeypatch.setattr(
-        eval_discovery, "selected_discovery_models", lambda _cli_args: [model]
-    )
+    monkeypatch.setattr(wbm, "load_wbm_preds", lambda **_kwargs: raw.copy())
+    scores: list[dict[TestSubset, dict[str, float]]] = []  # every score() call
+    real_score = eval_discovery.score
     monkeypatch.setattr(
         eval_discovery,
-        "write_discovery_metrics",
-        lambda _model, *frames: scored.append(frames) or {},
+        "score",
+        lambda *args: scores.append(real_score(*args)) or scores[-1],
+    )
+    written: dict[str, dict[str, object]] = {}
+    monkeypatch.setattr(
+        discovery,
+        "update_yaml_file",
+        lambda _path, _dotted, transform: {
+            "metrics": {"discovery": written.update(transform({})) or written}
+        },
     )
     assert eval_discovery.main(["--models", model.key]) == 0
-    ((df_scored, preds_scored),) = scored
-    pd.testing.assert_frame_equal(df_scored, raw, check_exact=True)
-    pd.testing.assert_series_equal(preds_scored, raw[model.key], check_exact=True)
+    check = ingest.score_discovery(model)
+
+    eval_scores, check_scores = scores  # both paths ran the one shared scorer
+    assert eval_scores == check_scores
+    # unrounded masking keeps wbm-1-1 (rounded, it would count as a 4th missing)
+    missing = {subset: eval_scores[subset][Key.missing_preds] for subset in TestSubset}
+    assert missing == {TestSubset.full_test_set: 3, TestSubset.uniq_protos: 2}
+    uniq_protos = written[TestSubset.uniq_protos]
+    assert all(np.isfinite(check[key]) for key in ("F1", "DAF", "MAE", "R2"))
+    for key in ("F1", "DAF", "MAE", "R2"):  # written values are rounded to 3 dp
+        assert round(check[key], 3) == uniq_protos[key]
+    # --check counts the full test set's missing predictions
+    assert check["missing"] == written[TestSubset.full_test_set][Key.missing_preds] == 3
+    assert uniq_protos[Key.missing_preds] == 2
+    raw[model.key] = np.nan
+    with pytest.raises(ValueError, match="no usable discovery predictions"):
+        ingest.score_discovery(model)

@@ -1,0 +1,25 @@
+# mace-soyo pins ase==3.29.0, whose NoseHooverChainNVT ignores the fixed center of mass
+# and so runs MD at 3N/(3N-3) of the target temperature; the override lifts it to 3.30
+[project]
+name = "matbench-discovery-mace-soyo"
+version = "0"
+requires-python = ">=3.14"
+dependencies = [
+  "matbench-discovery",
+  "mace-soyo @ git+https://github.com/PrincessHakuryu/MACE-SOYO.git@387b5114c974fb04b8aceffac82d1d8f10ea4ac0",
+  "torch==2.12.0+cu126",
+]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+override-dependencies = ["ase>=3.30"]
+
+[tool.uv.sources]
+matbench-discovery = { path = "../../../..", editable = true }
+torch = { index = "pytorch-cu126" }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

@@ -1,21 +1,26 @@
 """Harmonic phonon data derived from second-order force constants.
 
 The kappa pipeline only needs mesh frequencies, but the same FC2 also gives the full
-harmonic picture: high-symmetry band path with eigenvectors and group velocities,
-tetrahedron DOS on the benchmark mesh, and thermal properties. The sidecar retains
-unrounded FC2 and its defining cell data so new metrics can be evaluated offline.
+harmonic picture: high-symmetry band path with eigenvectors, tetrahedron DOS on the
+benchmark mesh, and thermal properties. The sidecar retains unrounded FC2 and its
+defining cell data so new metrics can be evaluated offline.
 
 Eigenvector layout follows phonopy's ``band.yaml``: mass-weighted dynamical-matrix
 eigenvectors normalized to ``sum |e|^2 = 1``, as ``[re, im]`` pairs per atom and
 Cartesian direction (the site animates them with matterviz ``PhononModeExplorer``).
-They are kept at every path q-point, not just the labeled ones the site animates
-(tens of MB gzipped per model, on the order of the prediction file), so bands can
-later be tracked through crossings by eigenvector overlap.
+They are stored only at segment endpoints, the labeled q-points the site animates
+(``endpoint_indices`` into the path). For eigenvectors elsewhere, band tracking by
+overlap or group velocities, rerun the path from FC2 with ``run_qpoints``, endpoints
+included: eigenvector phases and bases of degenerate modes depend on the LAPACK
+build, so only gauge-invariant quantities agree with the stored ones.
+Every numeric field's unit is in the record's ``units`` (keyed by dotted path).
 
 For a new metric, load a record from ``*-phonons.json.gz`` and reconstruct it with
 ``phonopy_from_harmonic_data(record)``. Evaluate the required q-points or mesh on that
 object, then keep scoring functions in ``metrics/phonons.py``. Existing mesh spectra
 already carry q-point multiplicities; band samples are not a Brillouin-zone measure.
+Compare mesh q-points modulo reciprocal lattice vectors: phonopy may pick a different
+representative for zone-boundary points between versions.
 Use the FC2 input for precision-sensitive work, since displayed eigenvectors are
 rounded. New derived properties belong in separate analysis functions, with their
 own entry in ``errors``; they must never enter the conductivity ``errors`` list.
@@ -38,14 +43,58 @@ if TYPE_CHECKING:
     from phono3py.api_phono3py import Phono3py
     from phonopy import Phonopy
 
-HARMONIC_SCHEMA_VERSION = 3
+HARMONIC_SCHEMA_VERSION = 4
 # seekpath's default q-point spacing along the path in 1/A (2 pi convention): the FCC Cu
 # GAMMA-X segment gets 69 points, in the range of phonopy's 51-point band.conf default
 BAND_PATH_REFERENCE_DISTANCE = 0.025
-FREQUENCY_UNIT = "THz"
+# unit of every numeric field, keyed by dotted path; stored in each record
+HARMONIC_UNITS = {
+    "fc2.unitcell.cell": "Angstrom",
+    "fc2.unitcell.masses": "amu",
+    "fc2.unitcell.scaled_positions": "fractional",
+    "fc2.unitcell.magnetic_moments": "Bohr magneton",  # null unless set
+    "fc2.supercell_matrix": "dimensionless",
+    "fc2.primitive_matrix": "dimensionless",
+    "fc2.symprec": "Angstrom",
+    "fc2.frequency_factor": "THz per sqrt(eV/Angstrom^2/amu)",
+    "fc2.force_constants": "eV/Angstrom^2",
+    # nac_params is null unless set (kappa-103 has no NAC)
+    "fc2.nac_params.born": "e (Born effective charge)",
+    "fc2.nac_params.dielectric": "dimensionless",
+    "fc2.nac_params.factor": "eV*Angstrom/e^2",
+    "primitive.lattice": "Angstrom",
+    "primitive.masses": "amu",
+    "primitive.frac_coords": "fractional",
+    "band_path.segments.start_index": "band_path q-point index",
+    "band_path.segments.end_index": "band_path q-point index (inclusive)",
+    "band_path.q_points": "fractional (reciprocal primitive basis)",
+    "band_path.distances": "1/Angstrom (including 2 pi)",
+    "band_path.frequencies": "THz (negative: imaginary)",
+    "band_path.endpoint_indices": "band_path q-point index",
+    "band_path.endpoint_eigenvectors": "dimensionless (mass-weighted, sum |e|^2 = 1)",
+    "mesh.numbers": "count",
+    "mesh.q_points": "fractional (reciprocal primitive basis)",
+    "mesh.weights": "count (q-point multiplicity)",
+    "mesh.frequencies": "THz (negative: imaginary)",
+    "dos.frequencies": "THz",
+    "dos.densities": "states/THz per primitive cell (integrates to 3 n_atoms)",
+    "thermal_properties.temperatures": "K",
+    "thermal_properties.free_energy": "kJ/mol of primitive cells, incl. zero-point",
+    "thermal_properties.entropy": "J/K/mol of primitive cells",
+    "thermal_properties.heat_capacity": "J/K/mol of primitive cells",
+    "thermal_properties.n_modes": "count (q-point weighted)",
+    "thermal_properties.n_modes_excluded": "count (q-point weighted)",
+    "thermal_properties.cutoff_frequency": "THz",
+}
+# changing the thermal grid or cutoff changes what sidecars mean: bump the schema
 THERMAL_T_MIN, THERMAL_T_MAX, THERMAL_T_STEP = 0.0, 1000.0, 10.0
+# THz, phono3py's default (which the kappa calculation uses too): modes at or below it
+# are left out of the thermal curves. Over all 65 kappa-103 sidecars, Gamma acoustic
+# noise reaches 2.2e-6 THz (46x below) and the lowest real off-Gamma mode 1.5e-3 THz
+# (15x above). 0.01 THz would drop real soft branches (S(300 K) -1.2% for m3gnet RbI)
+THERMAL_CUTOFF_FREQUENCY = 1e-4
 # eigenvector components are rounded to this many decimals: matterviz re-normalizes
-# within 1e-3 of |e|^2 = 1 and the rounding keeps the sidecar a few MB per material
+# within 1e-3 of |e|^2 = 1, and they compress better
 EIGENVECTOR_DECIMALS = 5
 # seekpath's standardized primitive must be the same lattice as phonopy's primitive
 # (possibly re-oriented and re-based) for the path's q-points to transfer
@@ -122,19 +171,16 @@ def phonopy_from_phono3py(ph3: Phono3py) -> Phonopy:
 
 
 def harmonic_band_data(phonon: Phonopy) -> dict[str, Any]:
-    """Compute seekpath bands, mass-weighted eigenvectors, and group velocities."""
+    """Compute seekpath bands with mass-weighted eigenvectors at segment endpoints."""
     path = seekpath_band_path(phonon)
     labels = path["explicit_kpoints_labels"]
-    phonon.run_qpoints(
-        path["explicit_kpoints_rel"],
-        with_eigenvectors=True,
-        with_group_velocities=True,
-    )
+    # eigenvectors on the whole path, not just endpoints: phonopy's frequencies differ
+    # by up to 5e-7 THz at Gamma between runs with and without them
+    phonon.run_qpoints(path["explicit_kpoints_rel"], with_eigenvectors=True)
     q_dict = phonon.get_qpoints_dict()
     eigenvectors = q_dict["eigenvectors"]
-    group_velocities = q_dict["group_velocities"]
-    if eigenvectors is None or group_velocities is None:
-        raise RuntimeError("phonopy q-point run lacks eigenvectors/group velocities")
+    if eigenvectors is None:
+        raise RuntimeError("phonopy q-point run lacks eigenvectors")
 
     # phonopy stores eigenvectors as (n_q, 3N, n_bands) with the column index = band and
     # the row index = 3 * atom + direction; reorder to (n_q, n_bands, N, 3) and split
@@ -159,45 +205,115 @@ def harmonic_band_data(phonon: Phonopy) -> dict[str, Any]:
             f"[{norm_sq.min():.6g}, {norm_sq.max():.6g}]"
         )
 
+    # inclusive q-point index ranges with seekpath labels (GAMMA, X, SIGMA_0...)
+    segments = [
+        {
+            "start_index": start,
+            "end_index": end - 1,
+            "start_label": labels[start],
+            "end_label": labels[end - 1],
+        }
+        for start, end in path["explicit_segments"]
+    ]
+    endpoint_indices = sorted(
+        {seg[key] for seg in segments for key in ("start_index", "end_index")}
+    )
     return {
-        # inclusive q-point index ranges with seekpath labels (GAMMA, X, SIGMA_0...)
-        "segments": [
-            {
-                "start_index": start,
-                "end_index": end - 1,
-                "start_label": labels[start],
-                "end_label": labels[end - 1],
-            }
-            for start, end in path["explicit_segments"]
-        ],
+        "segments": segments,
         "q_points": np.asarray(path["explicit_kpoints_rel"]),
         # 1/A with 2 pi (seekpath convention; phonopy's band.yaml omits the 2 pi)
         "distances": np.asarray(path["explicit_kpoints_linearcoord"]),
         "frequencies": q_dict["frequencies"],
-        "eigenvectors": np.round(eigenvector_array, EIGENVECTOR_DECIMALS),
-        # THz * Angstrom
-        "group_velocities": group_velocities,
+        "endpoint_indices": endpoint_indices,
+        "endpoint_eigenvectors": np.round(
+            eigenvector_array[endpoint_indices], EIGENVECTOR_DECIMALS
+        ),
     }
 
 
+def _mesh_arrays(phonon: Phonopy) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return q-points, multiplicities and frequencies of an evaluated mesh."""
+    mesh = phonon.get_mesh_dict()
+    if "frequencies" not in mesh:
+        raise ValueError("An iterative phonon mesh does not store frequencies")
+    return mesh["qpoints"], mesh["weights"], np.asarray(mesh["frequencies"])
+
+
 def harmonic_thermal_data(phonon: Phonopy) -> dict[str, Any]:
-    """Compute thermal curves on an already evaluated mesh, with instability counts."""
+    """Compute thermal curves on an already evaluated mesh, with the modes they omit.
+
+    The cutoff stands in for dropping exactly the 3 Gamma acoustic modes, which phonopy
+    has no option for. Both guards below make the two rules agree on every mesh.
+
+    Raises:
+        ValueError: If a Gamma acoustic mode lies above THERMAL_CUTOFF_FREQUENCY (the
+            FC2 breaks the acoustic sum rule enough that the cutoff can't remove it),
+            or a real non-acoustic mode lies in (0, cutoff] and would be dropped too.
+    """
+    q_points, weights, mesh_frequencies = _mesh_arrays(phonon)
+    # any integer q-point is Gamma (stored meshes may use another representative)
+    is_gamma = np.all(np.abs(q_points - np.round(q_points)) < 1e-8, axis=1)
+    # positive modes the cutoff drops but phonopy's default 0 keeps; negative ones are
+    # dropped either way
+    dropped_by_cutoff = (mesh_frequencies > 0) & (
+        mesh_frequencies <= THERMAL_CUTOFF_FREQUENCY
+    )
+    # Gamma acoustic modes the curves drop by design; ones below check_imaginary_freqs'
+    # -0.01 THz threshold signal an instability and count as excluded instead
+    n_gamma_acoustic = 0
+    for row in np.flatnonzero(is_gamma):
+        acoustic = np.argsort(np.abs(mesh_frequencies[row]))[:3]
+        acoustic_freqs = mesh_frequencies[row, acoustic]
+        # only positive ones leak: phonopy drops every mode at or below the cutoff
+        if (max_acoustic := acoustic_freqs.max()) > THERMAL_CUTOFF_FREQUENCY:
+            raise ValueError(
+                f"Gamma acoustic mode at {max_acoustic:.3g} THz exceeds the "
+                f"{THERMAL_CUTOFF_FREQUENCY} THz thermal cutoff (acoustic sum rule)"
+            )
+        dropped_by_cutoff[row, acoustic] = False
+        n_gamma_acoustic += (
+            weights[row] * (acoustic_freqs >= IMAGINARY_FREQ_THRESHOLD).sum()
+        )
+    if dropped_by_cutoff.any():
+        raise ValueError(
+            f"{dropped_by_cutoff.sum()} non-acoustic modes in "
+            f"(0, {THERMAL_CUTOFF_FREQUENCY}] THz (lowest "
+            f"{mesh_frequencies[dropped_by_cutoff].min():.3g} THz) would be dropped "
+            "from the thermal curves with the Gamma acoustic modes"
+        )
+    # phonopy's default cutoff_frequency=0 keeps Gamma acoustic modes whenever their
+    # numerical noise is positive (80% of stable kappa-103 materials), each adding
+    # k_B [1 + ln(kT/hf)] of entropy: S(300 K) up to +0.89%, S(10 K) +16% median
     phonon.run_thermal_properties(
-        t_min=THERMAL_T_MIN, t_max=THERMAL_T_MAX, t_step=THERMAL_T_STEP
+        t_min=THERMAL_T_MIN,
+        t_max=THERMAL_T_MAX,
+        t_step=THERMAL_T_STEP,
+        cutoff_frequency=THERMAL_CUTOFF_FREQUENCY,
     )
     thermal = phonon.get_thermal_properties_dict()
-    # phonopy's ThermalProperties silently drops modes below cutoff_frequency=0, so the
-    # curves of a dynamically unstable structure cover only some of its modes (measured
-    # Cv(1000 K) = 17.7 vs the 49.9 J/K/mol classical limit on a 2-atom cell with
-    # imaginary branches). Count them for consumers, against check_imaginary_freqs'
-    # threshold so the physically zero -0.01..0 THz noise band doesn't flag stable ones
-    mesh_frequencies = np.asarray(phonon.get_mesh_dict()["frequencies"])
-    n_imaginary_modes = int((mesh_frequencies < IMAGINARY_FREQ_THRESHOLD).sum())
+    if (thermal_props := phonon.thermal_properties) is None:  # narrows the type
+        raise RuntimeError("phonopy computed no thermal properties")
+    # dropping imaginary modes leaves the curves of a dynamically unstable structure
+    # covering only some of its modes (measured Cv(1000 K) = 17.7 vs the 49.9 J/K/mol
+    # classical limit on a 2-atom cell with imaginary branches). phonopy's counts are
+    # weighted by q-point multiplicity, so the ratio is the BZ share the curves miss.
+    # n_modes_excluded > 0 matches check_imaginary_freqs on the sidecar's own mesh for
+    # all 6693 kappa-103 records
+    n_modes_excluded = (
+        thermal_props.number_of_modes
+        - thermal_props.number_of_integrated_modes
+        - n_gamma_acoustic
+    )
 
     return {
-        # modes excluded from every series below (0 = all modes contribute)
-        "n_imaginary_modes_excluded": n_imaginary_modes,
-        "n_mesh_modes": int(mesh_frequencies.size),
+        # modes over the full q-point grid; excluded ones are every mode at or below
+        # the cutoff (imaginary, near-zero) except the 3 Gamma acoustic per Gamma point
+        # (unless those are below -0.01 THz).
+        # Curves are per mole of primitive cells (phonopy's convention); below ~50 K
+        # they are limited by the mesh density
+        "n_modes": int(thermal_props.number_of_modes),
+        "n_modes_excluded": int(n_modes_excluded),
+        "cutoff_frequency": THERMAL_CUTOFF_FREQUENCY,  # THz
         "temperatures": thermal["temperatures"],  # K
         "free_energy": thermal["free_energy"],  # kJ/mol
         "entropy": thermal["entropy"],  # J/K/mol
@@ -248,7 +364,7 @@ def harmonic_phonon_data(phonon: Phonopy, *, mesh: Sequence[int]) -> dict[str, A
         force_constants = force_constants[primitive.p2s_map]
     data: dict[str, Any] = {
         "schema_version": HARMONIC_SCHEMA_VERSION,
-        "frequency_unit": FREQUENCY_UNIT,
+        "units": HARMONIC_UNITS,
         "fc2": {
             "unitcell": {
                 "cell": np.asarray(unitcell.cell),
@@ -287,13 +403,14 @@ def harmonic_phonon_data(phonon: Phonopy, *, mesh: Sequence[int]) -> dict[str, A
 
     def mesh_data() -> dict[str, Any]:
         """Store q-points and their multiplicities together with mesh frequencies."""
-        phonon.run_mesh(list(mesh))
-        mesh_result = phonon.get_mesh_dict()
+        # Gamma-centered like phono3py's kappa grid (phonopy shifts even meshes)
+        phonon.run_mesh(list(mesh), is_gamma_center=True)
+        q_points, weights, frequencies = _mesh_arrays(phonon)
         return {
             "numbers": list(mesh),
-            "q_points": mesh_result["qpoints"],
-            "weights": mesh_result["weights"],
-            "frequencies": mesh_result["frequencies"],
+            "q_points": q_points,
+            "weights": weights,
+            "frequencies": frequencies,
         }
 
     collect("mesh", mesh_data)
@@ -305,7 +422,6 @@ def harmonic_phonon_data(phonon: Phonopy, *, mesh: Sequence[int]) -> dict[str, A
         phonon.run_total_dos()
         dos = phonon.get_total_dos_dict()
         return {
-            "mesh": list(mesh),
             "frequencies": dos["frequency_points"],
             "densities": dos["total_dos"],
         }

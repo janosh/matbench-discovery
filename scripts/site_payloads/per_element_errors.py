@@ -7,8 +7,8 @@ import pandas as pd
 
 from matbench_discovery import payload_numerics, site_payloads
 from matbench_discovery.cli import (
-    is_full_roster_run,
     parse_cli_args,
+    payload_target_models,
     selected_discovery_models,
 )
 from matbench_discovery.enums import Key
@@ -16,7 +16,7 @@ from matbench_discovery.metrics import element_errors
 
 cli_args = parse_cli_args()
 # check --models/--full-roster before loading, not at the write
-target_models = None if is_full_roster_run(cli_args) else cli_args.models
+target_models = payload_target_models(cli_args)
 
 models_to_plot = selected_discovery_models(cli_args)
 

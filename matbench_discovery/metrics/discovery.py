@@ -8,7 +8,7 @@ from typing import Any, overload
 import numpy as np
 import pandas as pd
 from ruamel.yaml.comments import CommentedMap
-from sklearn.metrics import r2_score
+from sklearn.metrics import auc, r2_score, roc_curve
 
 from matbench_discovery import STABILITY_THRESHOLD
 from matbench_discovery.enums import Key, Model, TestSubset
@@ -16,9 +16,14 @@ from matbench_discovery.model_yaml import commented_map_with_units, update_yaml_
 from matbench_discovery.wbm import (
     MAX_E_FORM_ERROR,
     align_to_index,
-    load_df_wbm,
     mask_e_form_outliers,
 )
+
+# WBM reference energies are stored to 1e-6 eV/atom (scripts/data/
+# compile_wbm_test_set.py writes the summary with round(6)). Predicted hull distances
+# are computed on this grid in exact arithmetic so stability calls at the threshold
+# are decided by the data.
+ENERGY_DECIMALS = 6
 
 
 @overload
@@ -33,9 +38,16 @@ def pred_hull_dist(
     e_form_pred: pd.Series | pd.DataFrame, each_true: pd.Series, e_form_dft: pd.Series
 ) -> pd.Series | pd.DataFrame:
     """Predicted hull distance (eV/atom) each_true + e_form_pred - e_form_dft for
-    one model (Series) or one column per model (DataFrame). With 3-decimal inputs,
-    hundreds of prototypes land exactly on the stability threshold where this float
-    operation order decides the class, so all metrics and payloads must use it.
+    one model (Series) or one column per model (DataFrame), exact on the
+    ENERGY_DECIMALS grid.
+
+    Each input is quantized to integer micro-eV/atom (references are stored at that
+    resolution, so only predictions are actually rounded) and summed as integer-valued
+    floats, which is exact below 2**53 micro-eV. In plain float arithmetic the sum
+    leaves ±1e-16 residues where the exact result is 0, so stability calls on the
+    threshold would follow operation order instead of the data. The result is
+    the double nearest the exact grid value: its sign and its comparison to any
+    threshold with at most ENERGY_DECIMALS decimals are exact.
 
     Inputs pair by index label and the result keeps e_form_pred's row order.
 
@@ -46,7 +58,13 @@ def pred_hull_dist(
     index = e_form_pred.index
     each_true = align_to_index(each_true, index, label="each_true")
     e_form_dft = align_to_index(e_form_dft, index, label="e_form_dft")
-    return e_form_pred.add(each_true, axis=0).sub(e_form_dft, axis=0)
+    scale = 10**ENERGY_DECIMALS
+    # Promote before scaling: float32 can round a near-tie onto a half-integer
+    # and narrow integer columns can overflow before round() even runs.
+    hull_offset = (each_true.astype(float) * scale).round() - (
+        e_form_dft.astype(float) * scale
+    ).round()
+    return (e_form_pred.astype(float) * scale).round().add(hull_offset, axis=0) / scale
 
 
 def _aligned_numeric(
@@ -88,6 +106,10 @@ def classify_stable(
     w.r.t DFT-ground truth labels). All energies are assumed to be in eV/atom
     (but shouldn't really matter as long as they're consistent).
 
+    Comparisons are exact for decimal inputs such as stored WBM hull distances and
+    pred_hull_dist output. Don't pass hull distances summed in plain float arithmetic:
+    values that are exactly on the threshold come out ±1e-16 off it.
+
     Args:
         each_true (Sequence[float] | pd.Series): Ground truth energy above convex hull
             values.
@@ -110,6 +132,13 @@ def classify_stable(
             _aligned_numeric), or stability_threshold is NaN.
     """
     each_true, each_pred = _aligned_numeric(each_true, each_pred)
+    return _classify_aligned(each_true, each_pred, stability_threshold)
+
+
+def _classify_aligned(
+    each_true: pd.Series, each_pred: pd.Series, stability_threshold: float
+) -> tuple[pd.Series, pd.Series, pd.Series, pd.Series]:
+    """Classify numeric hull distances already paired by material."""
     if stability_threshold is None or np.isnan(stability_threshold):
         raise ValueError("stability_threshold must be a real number")
     # NaN compares False: missing truths belong to neither class
@@ -130,6 +159,16 @@ def classify_stable(
 def _safe_div(numerator: float, denominator: float) -> float:
     """Ratio of two counts, NaN when the denominator is zero (or NaN)."""
     return numerator / denominator if denominator > 0 else float("nan")
+
+
+def stability_roc(
+    each_true: pd.Series, each_pred: pd.Series
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """ROC of stable materials, ranked by increasing predicted hull distance."""
+    truth, pred = _aligned_numeric(each_true, each_pred)
+    valid = truth.notna() & pred.notna()
+    fpr, tpr, _ = roc_curve(truth[valid] <= STABILITY_THRESHOLD, -pred[valid])
+    return fpr, tpr, float(auc(fpr, tpr))
 
 
 def stable_metrics(
@@ -167,9 +206,7 @@ def stable_metrics(
     each_true_arr, each_pred_arr = _aligned_numeric(each_true, each_pred)
     n_true_pos, n_false_neg, n_false_pos, n_true_neg = (
         int(mask.sum())
-        for mask in classify_stable(
-            each_true_arr, each_pred_arr, stability_threshold=stability_threshold
-        )
+        for mask in _classify_aligned(each_true_arr, each_pred_arr, stability_threshold)
     )
 
     n_total_pos = n_true_pos + n_false_neg
@@ -187,7 +224,10 @@ def stable_metrics(
     each_pred = each_pred_arr[~is_nan].to_numpy()
 
     return dict(
-        F1=_safe_div(2 * precision * recall, precision + recall),
+        # A complete miss has F1=0. Keep NaN if either input is undefined.
+        F1=0.0
+        if precision == recall == 0
+        else _safe_div(2 * precision * recall, precision + recall),
         DAF=_safe_div(precision, prevalence),
         Precision=precision,
         Recall=recall,
@@ -202,77 +242,47 @@ def stable_metrics(
     )
 
 
-def _align_preds(df_wbm: pd.DataFrame, model_preds: pd.Series) -> pd.Series:
-    """Reindex predictions onto the reference index and coerce to numeric.
-
-    Reference IDs without a prediction become NaN (missing predictions).
-
-    Raises:
-        ValueError: If predictions have duplicate IDs or IDs not in the reference.
-    """
-    aligned = align_to_index(
-        model_preds, df_wbm.index, label="Predictions", allow_missing=True
-    )
-    return pd.to_numeric(aligned, errors="coerce")
-
-
-def wbm_uniq_proto_prevalence() -> float:
-    """Fraction of stable materials among canonical WBM unique prototypes.
-
-    The DAF denominator, computed from the unrounded hull distances so re-evaluated
-    models stay comparable to published leaderboard values.
-    """
-    each_true_uniq = load_df_wbm().query(Key.uniq_proto)[Key.each_true]
-    return float((each_true_uniq <= STABILITY_THRESHOLD).mean())
-
-
 def prepare_model_predictions(
     df_reference: pd.DataFrame,
     model_preds: pd.Series,
     *,
     max_e_form_error: float = MAX_E_FORM_ERROR,
-) -> tuple[pd.DataFrame, pd.Series]:
+) -> pd.Series:
     """Clean and align discovery predictions using the leaderboard convention.
 
-    Pass unrounded reference energies and predictions: predictions more than
-    ``max_e_form_error`` eV/atom from DFT are masked first, then reference columns
-    and predictions are rounded to three decimals. Reference rows without a prediction
-    become NaN (missing predictions).
+    Returns the predictions aligned to df_reference's index, with those more than
+    ``max_e_form_error`` eV/atom from DFT masked and reference rows without a
+    prediction NaN (missing predictions). Nothing is rounded: truth labels use the
+    stored hull distances, since rounding them to 3 decimals would call 1,269 WBM
+    materials with 0 < E_hull <= 0.5 meV/atom stable, and pred_hull_dist quantizes
+    predictions to the reference resolution.
 
     Raises:
         ValueError: If max_e_form_error is negative or NaN, or predictions have
             duplicate IDs or IDs not in df_reference.
     """
-    predictions = mask_e_form_outliers(
-        _align_preds(df_reference, model_preds),
+    aligned = align_to_index(
+        model_preds, df_reference.index, label="Predictions", allow_missing=True
+    )
+    return mask_e_form_outliers(
+        pd.to_numeric(aligned, errors="coerce"),
         df_reference[Key.e_form_dft],
         max_e_form_error,
-    ).round(3)
-    metric_reference = df_reference.loc[
-        :, [Key.each_true, Key.e_form_dft, Key.uniq_proto]
-    ].round(3)
-    return metric_reference, predictions
+    )
 
 
 def calc_discovery_metrics(
-    df_wbm: pd.DataFrame,
-    model_preds: pd.Series,
-    *,
-    uniq_proto_prevalence: float | None = None,
+    df_wbm: pd.DataFrame, model_preds: pd.Series
 ) -> dict[TestSubset, dict[str, float]]:
     """Calculate discovery metrics for both canonical WBM test subsets.
 
-    ``model_preds`` contains formation energies in eV/atom. Predicted hull distances
-    use the fixed DFT convex hull, matching the leaderboard and eval script. Reference
-    columns and model predictions must use the same rounding convention.
-
-    ``uniq_proto_prevalence`` is the DAF denominator for the uniq-proto subset.
-    Callers evaluating against the canonical WBM test set must pass
-    :func:`wbm_uniq_proto_prevalence` since ``df_wbm`` reference columns are
-    conventionally rounded to 3 decimals, which flips ~430 barely-unstable unique
-    prototypes to stable and would silently inflate the prevalence by ~1.3% relative
-    to all published DAF values. Defaults to the prevalence of the (possibly rounded)
-    ``df_wbm`` frame, intended for synthetic test data only.
+    ``model_preds`` contains unrounded formation energies in eV/atom, cleaned here
+    with prepare_model_predictions (idempotent, so prepared input is fine). Each
+    subset's missing_preds counts its NaN predictions after outlier masking.
+    Predicted hull distances use the fixed DFT convex hull (pred_hull_dist),
+    matching the leaderboard and eval script. Each subset's DAF divides its
+    precision by the stable fraction of that same subset, so numerator and
+    denominator share one truth-label convention.
     """
     required_cols = {
         str(Key.each_true),
@@ -282,43 +292,30 @@ def calc_discovery_metrics(
     if missing_cols := required_cols - set(df_wbm):
         raise ValueError(f"WBM dataframe missing columns: {sorted(missing_cols)}")
 
-    model_preds = _align_preds(df_wbm, model_preds)
+    model_preds = prepare_model_predictions(df_wbm, model_preds)
     each_true = df_wbm[Key.each_true]
     each_pred = pred_hull_dist(model_preds, each_true, df_wbm[Key.e_form_dft])
     if df_wbm[Key.uniq_proto].isna().any():  # astype(bool) would make NaN True
         raise ValueError(f"{Key.uniq_proto} column has missing values")
     # boolean mask, not labels: .loc would repeat rows sharing a label
     uniq_mask = df_wbm[Key.uniq_proto].astype(bool).to_numpy()
-    metrics_by_subset = {
-        TestSubset.full_test_set: stable_metrics(each_true, each_pred),
+    missing = model_preds.isna().to_numpy()
+    return {
+        TestSubset.full_test_set: stable_metrics(each_true, each_pred)
+        | {str(Key.missing_preds): int(missing.sum())},
         TestSubset.uniq_protos: stable_metrics(
             each_true[uniq_mask], each_pred[uniq_mask]
-        ),
+        )
+        | {str(Key.missing_preds): int(missing[uniq_mask].sum())},
     }
-
-    if uniq_proto_prevalence is None:
-        # dropna: missing truths are in no class (see classify_stable), whatever the
-        # dtype (NaN <= 0 is False and would count as unstable, pd.NA is skipped)
-        uniq_proto_prevalence = (
-            each_true[uniq_mask].dropna() <= STABILITY_THRESHOLD
-        ).mean()
-    daf_denominator = (
-        uniq_proto_prevalence if uniq_proto_prevalence > 0 else float("nan")
-    )
-    uniq_proto_metrics = metrics_by_subset[TestSubset.uniq_protos]
-    uniq_proto_metrics["DAF"] = uniq_proto_metrics["Precision"] / daf_denominator
-    return metrics_by_subset
 
 
 def write_metrics_to_yaml(
     model: Model,
     metrics_by_subset: Mapping[TestSubset, Mapping[str, float]],
-    *,
-    df_wbm: pd.DataFrame,
-    model_preds: pd.Series,
 ) -> dict[str, Any]:
-    """Round and rewrite metrics.discovery in one locked update and return the
-    written section. df_wbm and model_preds give the missing-prediction counts.
+    """Round calc_discovery_metrics output and rewrite metrics.discovery in one
+    locked update, returning the written section.
 
     Replaces every subset block wholesale (moving it after the other keys); keeps
     pred_file and cost provenance.
@@ -331,20 +328,12 @@ def write_metrics_to_yaml(
         **dict.fromkeys(("Precision", "Recall", "Accuracy", "F1"), "fraction"),
         **dict.fromkeys(("TP", "FP", "TN", "FN", str(Key.missing_preds)), "count"),
     }
-    model_preds = _align_preds(df_wbm, model_preds)
-    missing = model_preds.isna()
-    uniq_proto_mask = df_wbm[Key.uniq_proto].astype(bool)
-    n_missing = {
-        TestSubset.full_test_set: int(missing.sum()),
-        TestSubset.uniq_protos: int(missing[uniq_proto_mask].sum()),
-    }
     subset_blocks: dict[str, CommentedMap] = {}
     for test_subset, metrics in metrics_by_subset.items():
         rounded = {
             key: int(value) if units[key] == "count" else round(float(value), 3)
             for key, value in metrics.items()
         }
-        rounded[str(Key.missing_preds)] = n_missing[test_subset]
         subset_blocks[str(test_subset)] = commented_map_with_units(rounded, units)
 
     written = update_yaml_file(
@@ -356,21 +345,3 @@ def write_metrics_to_yaml(
         },
     )
     return dict(written["metrics"]["discovery"])
-
-
-def write_discovery_metrics(
-    model: Model, df_wbm: pd.DataFrame, preds: pd.Series
-) -> dict[str, Any]:
-    """Score unrounded WBM formation-energy predictions with the leaderboard
-    convention (prepare_model_predictions), write all subsets to the model YAML and
-    return the written metrics.discovery section.
-    """
-    metric_reference, model_preds = prepare_model_predictions(df_wbm, preds)
-    metrics_by_subset = calc_discovery_metrics(
-        metric_reference,
-        model_preds,
-        uniq_proto_prevalence=wbm_uniq_proto_prevalence(),
-    )
-    return write_metrics_to_yaml(
-        model, metrics_by_subset, df_wbm=metric_reference, model_preds=model_preds
-    )

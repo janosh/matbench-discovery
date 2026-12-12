@@ -32,7 +32,7 @@ jobs:
             --exclude '%7B'
             --exclude-loopback
             --exclude 'https://figshare.com/files'
-            --exclude 'https://api.figshare.com/v2'
+            --exclude 'https://api.figshare.com/v3'
             --exclude 'https://figshare.com/articles/dataset'
             --exclude 'https://github.com/stenczelt/MACE-MP-work'
             -- ./**/*.{md,py,svelte,ts,yml,yaml,json}

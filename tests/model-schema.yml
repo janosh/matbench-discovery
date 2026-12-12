@@ -83,7 +83,7 @@ definitions:
     properties:
       source:
         type: string
-        enum: [runner, salvaged, author_reported]
+        enum: [runner, salvaged, author_reported, estimated]
       hardware:
         type: string
       device:
@@ -246,16 +246,14 @@ definitions:
     properties:
       status: &task_status
         type: string
-        enum: [complete, partial, not_available, not_applicable, pending]
+        enum: [partial, not_available, not_applicable, pending]
+        description: Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
       reason: &task_reason
         type: [string, 'null']
       kappa_103:
         $ref: '#/definitions/KappaMetrics'
     allOf: &task_status_reason_rule
       - if:
-          properties:
-            status:
-              enum: [partial, not_available, not_applicable, pending]
           required: [status]
         then:
           required: [reason]
@@ -263,6 +261,16 @@ definitions:
             reason:
               type: string
               minLength: 1
+      # explicit status overrides coverage inference, so only partial may sit beside results
+      - if:
+          properties:
+            status:
+              enum: [not_available, not_applicable, pending]
+          required: [status]
+        then:
+          maxProperties: 2
+      - dependencies:
+          reason: [status]
 
   GeoOptMetrics:
     type: object
@@ -854,8 +862,7 @@ properties:
     type: array
     items:
       $ref: '#/definitions/TestSetEvidence'
-    minItems: 1
-    description: Evidence that benchmark test sets (their results or their materials) informed training, tuning or checkpoint selection of this model or a checkpoint it builds on. Scores on the listed tasks are flagged on leaderboards.
+    description: Evidence that benchmark test sets (their results or their materials) informed training, tuning or checkpoint selection of this model or a checkpoint it builds on. Scores on the listed tasks are flagged on leaderboards. Pending submissions must answer, with [] if none did.
   hyperparams:
     $ref: '#/definitions/Hyperparams'
   notes:
@@ -895,6 +902,9 @@ properties:
       $ref: '#/definitions/ArchitectureType'
   targets:
     $ref: '#/definitions/TargetType'
+  mp2020_corrected_targets:
+    const: true
+    description: Training energies include MP2020 anion and +U corrections (e.g. CHGNet), so the discovery runner uses predicted energies as-is instead of correcting them again. Omit when the model predicts raw DFT energies.
   metrics:
     type: object
     additionalProperties: false

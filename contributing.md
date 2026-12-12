@@ -21,11 +21,8 @@ from matbench_discovery.metrics import discovery
 
 model = Model.mace_mp_0
 df_wbm = load_wbm_preds(models=[model])  # cached in ~/.cache/matbench-discovery
-df_ref, preds = discovery.prepare_model_predictions(df_wbm, df_wbm[model.key])
-metrics = discovery.calc_discovery_metrics(
-    df_ref, preds, uniq_proto_prevalence=discovery.wbm_uniq_proto_prevalence()
-)
-print(metrics[TestSubset.full_test_set])  # {'F1': 0.668, 'DAF': 3.411, ...}
+metrics = discovery.calc_discovery_metrics(df_wbm, df_wbm[model.key])
+print(metrics[TestSubset.full_test_set])  # {'F1': 0.665, 'DAF': 3.469, ...}
 ```
 
 - `enums` holds the `Model` and `DataFiles` registries and column names; `wbm` loads the WBM summary and model predictions into dataframes, `model_yaml` reads and updates model YAMLs, and `datasets` reads the training-set files.
@@ -36,15 +33,17 @@ Set `MBD_CACHE_DIR` to move the cache of downloads and runner outputs. Submittin
 
 ## ✨ &thinsp; How to submit a new model
 
-To add a model to the leaderboard, open a model-submission pull request to the [`main` branch][repo] as described in [Step 4](#step-4-open-a-pr-to-the-matbench-discovery-repo). The PR must include 3 items:
+To add a model to the leaderboard, open a model-submission pull request to the [`main` branch][repo] as described in [Step 5](#step-5-open-a-pr-to-the-matbench-discovery-repo). The PR must include 3 items:
 
-1. Your model's predictions, shared through cloud storage (we recommend [Figshare](https://figshare.com)) with stable direct-download links in your model YAML. Each artifact lives directly under `$MBD_CACHE_DIR/models/<family>/<model_key>/` and follows the canonical filename grammar:
+1. Your model's predictions, shared through cloud storage (we recommend [Figshare](https://figshare.com)) with stable direct-download links in your model YAML. Each artifact lives under `$MBD_CACHE_DIR/models/<family>/<model_key>/` (the shared runner puts harmonic-only reruns in a `harmonic/` subdirectory) and follows the canonical filename grammar:
 
    - geometry optimization: `<yyyy-mm-dd>-geo-opt.jsonl.gz`: final relaxed structures with `energy`, `converged`, `n_steps`, and WBM material IDs in [JSON Lines format](https://jsonlines.org). Optional analysis files use `<yyyy-mm-dd>-geo-opt-symprec=<symprec>-moyo=<version>.csv.gz`.
    - discovery: `<yyyy-mm-dd>-discovery.csv.gz`: compressed CSV with `material_id` and final `e_form_per_atom` columns.
-   - phonons: `<yyyy-mm-dd>-phonons-kappa-103.json.gz`: predictions for exactly the 103 PhononDB material IDs, using canonical fields `material_id`, `init_spg_num`, `final_spg_num`, `has_imag_ph_modes`, and `ph_freqs`. Legacy spellings such as `mp_id`, `spg_num`, and `frequencies` are rejected on load, not converted. The shared runner also writes `-phonons.json.gz` (YAML key `phonon_file`, required for every phonon submission and must be schema v3, which the shared phonons runner writes): unrounded compact FC2 (primitive-atom rows, which phonopy expands losslessly) with cell bases and masses, weighted mesh spectra, seekpath bands with eigenvectors and group velocities, tetrahedron DOS, and thermal properties. Restore schema v3 records with `matbench_discovery.phonons.harmonic.phonopy_from_harmonic_data(record)` to evaluate new metrics without MLIP force calls. Each harmonic analysis reports its own `errors`, which also appear as `phonon_errors` in predictions and never invalidate successful conductivity. Resume skips recorded failures unless `--retry-failures` is passed. The site displays modes for successful band paths. The runner also writes the raw FC2/FC3 finite-displacement force sets to `-forces.h5` (YAML key `force_file`, ~45 MB for a full run, ~2-3 MB for a harmonic-only FC2 run): per material the relaxed unit cell, supercell and primitive matrices, phono3py displacement datasets and float32 forces. Refit force constants from them without MLIP calls via `ph3 = matbench_discovery.phonons.force_sets.load_phono3py(path, material_id)`, then `ph3.produce_fc2()` / `ph3.produce_fc3()`. Set `save_forces: false` in the kappa hyperparams to skip it. Run provenance goes in `-run-info.json`.
+   - phonons: `<yyyy-mm-dd>-phonons-kappa-103.json.gz`: predictions for exactly the 103 PhononDB material IDs, using canonical fields `material_id`, `init_spg_num`, `final_spg_num`, `has_imag_ph_modes`, and `ph_freqs`. Legacy spellings such as `mp_id`, `spg_num`, and `frequencies` are rejected on load, not converted. The shared runner also writes `-phonons.json.gz` (YAML key `phonon_file`, required for every phonon submission and must be schema v4, which the shared phonons runner writes): unrounded compact FC2 (primitive-atom rows, which phonopy expands losslessly) with cell bases and masses, weighted mesh spectra, seekpath bands with eigenvectors at segment endpoints, tetrahedron DOS, thermal properties, and the unit of every numeric field in `units`. Restore schema v4 records with `matbench_discovery.phonons.harmonic.phonopy_from_harmonic_data(record)` to evaluate new metrics without MLIP force calls. Each harmonic analysis reports its own `errors`, which also appear as `phonon_errors` in predictions and never invalidate successful conductivity. Resume skips recorded failures unless `--retry-failures` is passed. The site displays modes for successful band paths. The runner also writes the raw FC2/FC3 finite-displacement force sets to `-forces.h5` (YAML key `force_file`, ~45 MB for a full run, ~2-3 MB for a harmonic-only FC2 run): per material the relaxed unit cell, supercell and primitive matrices, phono3py displacement datasets and float32 forces. Refit force constants from them without MLIP calls via `ph3 = matbench_discovery.phonons.force_sets.load_phono3py(path, material_id)`, then `ph3.produce_fc2()` / `ph3.produce_fc3()`. Set `save_forces: false` in the kappa hyperparams to skip it. Run provenance goes in `-run-info.json`.
    - molecular dynamics: `<yyyy-mm-dd>-md-metrics.csv.gz`.
    - diatomics: `<yyyy-mm-dd>-diatomics.json.gz`.
+
+   Submit all five tasks. A task your model can't run needs an explicit `metrics.<task>: {status: not_available, reason: <why>}` (`not_applicable` for tasks that don't apply; energy-only models get this for the force tasks automatically). Only models with unreleased weights may submit fewer tasks, since nobody else can run the rest. Ingestion and CI enforce this same rule.
 
    `matbench_discovery.model_yaml.parse_artifact_filename` validates paths. Record each artifact as a nested object:
 
@@ -75,10 +74,11 @@ To add a model to the leaderboard, open a model-submission pull request to the [
    - `checkpoint_url`: a direct download link, while `license.checkpoint_url` points to the checkpoint's license.
    - `environment.dependencies`: your model-specific packages (see item 2).
    - `training_sets`: keys from [`datasets.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/datasets.yml) in registry order. The site derives openness from these and `license`: source code and weights count as open unless `license.code`/`license.checkpoint` is `unreleased` (gated downloads anyone can request count as open), training data only when every training set has `access: public`.
+   - `mp2020_corrected_targets: true`: only if your training energies already include MP2020 anion and +U corrections (as CHGNet's do). The discovery runner then scores your predicted energies as-is instead of correcting them again. Training on MPtrj alone doesn't decide this: most MPtrj models learn uncorrected energies.
    - `hyperparams.evaluation.phonons`: the phonon protocol your κ run used.
    - Metrics (scores, `cost`) are written by the shared runners' `--write-yaml`, not by hand. Put free-form context under `notes`, which takes only the keys `description`, `training`, `evaluation`, `reproducibility` and `limitations`; the schema rejects unknown keys.
 
-   Set `test_set_informed` when test materials or results of any task (`discovery`, `geo_opt`, `phonons`, `diatomics`, `md`) influenced the submitted model, directly or through earlier checkpoints. This includes test materials in the training or validation data, architecture or hyperparameter choices made from test-set ablations (even on a subsample), design changes prompted by test-set errors, checkpoint selection by benchmark score, and fine-tuning judged on the test task. Standard training sets (MPtrj, OMat24, sAlex, ...) and choices validated only on non-test data don't count. Add one entry per piece of evidence: the `tasks` it covers, its `source` (`authors` if self-reported, `paper` or `code`), a one-sentence `reason`, a `url` where readers can check it and a short verbatim `quote` where possible. Papers need a `location` (section, table, figure or equation); author statements and code need a URL fixed in time (a PR comment, or a link pinned to a commit), since PR descriptions and branches change. Training on a dataset whose `test_overlap` in `datasets.yml` lists a task requires flagging that task. The model gets a † after its name on the leaderboards and its scores on the listed tasks are set in italics, not excluded; the model page lists the evidence.
+   Every submission must answer `test_set_informed`, with `test_set_informed: []` if nothing below applies. Set entries when test materials or results of any task (`discovery`, `geo_opt`, `phonons`, `diatomics`, `md`) influenced the submitted model, directly or through earlier checkpoints. This includes test materials in the training or validation data, architecture or hyperparameter choices made from test-set ablations (even on a subsample), design changes prompted by test-set errors, checkpoint selection by benchmark score, and fine-tuning judged on the test task. Standard training sets (MPtrj, OMat24, sAlex, ...) and choices validated only on non-test data don't count. Add one entry per piece of evidence: the `tasks` it covers, its `source` (`authors` if self-reported, `paper` or `code`), a one-sentence `reason`, a `url` where readers can check it and a short verbatim `quote` where possible. Papers need a `location` (section, table, figure or equation); author statements and code need a URL fixed in time (a PR comment, or a link pinned to a commit), since PR descriptions and branches change. Training on a dataset whose `test_overlap` in `datasets.yml` lists a task requires flagging that task. The model gets a † after its name on the leaderboards and its scores on the listed tasks are set in italics, not excluded; the model page lists the evidence.
 
    ```yaml
    test_set_informed:
@@ -153,7 +153,7 @@ Each task section (`metrics.discovery`, `metrics.diatomics`, `metrics.md`, `metr
 cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float64, acceleration: [cuequivariance], n_shards: 8, n_processes: 9, run_time_sec: 540.47, load_time_sec: 96.0, max_rss_gb: 4.632, max_gpu_mem_gb: 2.729}
 ```
 
-`source` is `runner` (recorded in the artifact), `salvaged` (our earlier cluster runs) or `author_reported` (your own hardware; must match the artifact if it records a cost). `hardware` uses `torch.cuda.get_device_name` spelling or `CPU (<arch>)`. `run_time_sec` is steady-state compute summed over units and `load_time_sec` model load/compile summed over processes; memory fields are peaks.
+`source` is `runner` (recorded in the artifact), `salvaged` (our earlier cluster runs), `author_reported` (your own hardware; must match the artifact if it records a cost) or `estimated` (modeled from a timed run that deviated from the protocol, e.g. on a shared GPU; a YAML comment gives the measured time and deviation). `hardware` uses `torch.cuda.get_device_name` spelling or `CPU (<arch>)`. `run_time_sec` is steady-state compute summed over units and `load_time_sec` model load/compile summed over processes; memory fields are peaks.
 
 The `Model` enum is built at import from every model YAML's `model_key`, so a new YAML is all a submission needs. Submit with `lifecycle: pending`: CI validates the model without requiring site payloads, and ingestion sets it `active` when it adds them. Models with `lifecycle: aborted` are omitted; `Model.active()` selects those with `lifecycle: active`.
 
@@ -163,7 +163,23 @@ The `Model` enum is built at import from every model YAML's `model_key`, so a ne
 
 Upload the canonical prediction artifacts for each submitted task to [Figshare](https://figshare.com) (or any cloud storage with stable direct-download links) and record their URLs in the corresponding `pred_file.url`, `analysis_file.url`, `force_file.url`, `phonon_file.url`, or `run_info_file.url` keys. Automated ingestion downloads these URLs, so they must resolve without authentication. During ingestion we archive copies to the project's Figshare articles and update those URLs (optionally adding `size`/`md5`).
 
-### Step 4: Open a PR to the [Matbench Discovery repo][repo]
+### Step 4: Validate your submission
+
+Before opening your PR, validate your submission with the ingestion script's write-free check mode (via [`uv`](https://docs.astral.sh/uv); `scripts/ingest_model.py --help` lists all flags). Off Linux it also needs Docker (e.g. [colima](https://github.com/abiosoft/colima)): the shared-runner dry runs run in a Linux container, since most model stacks ship Linux wheels only. Gated HuggingFace checkpoints use `$HF_TOKEN` or your `hf auth login`.
+
+```sh
+uv run --with-editable . scripts/ingest_model.py <model_key> --check
+# e.g. mace-mpa-0 or mace_mpa_0 (dashes and underscores both work)
+```
+
+It will:
+
+1. **Check PR requirements**: model metadata, predictions for every task (see item 1 above), prediction URLs, a `test_set_informed` answer, shared-runner registration and dry runs, and run provenance: the package versions your run-info files recorded must satisfy your YAML `environment.dependencies` pins (except packages `matbench-discovery` itself installs), agree across tasks and include no dirty builds (versions ending in `.dYYYYMMDD`, `+dYYYYMMDD` or `.dirty`, built from uncommitted changes). If anything fails, it stops here and lists every failed item.
+2. **Score your predictions in memory**: discovery, phonons, MD and diatomics metrics as the leaderboard computes them, and the geo-opt symmetry analysis on 1,000 relaxed structures.
+
+`--check` writes nothing to the repo: no metrics, `lifecycle` change, parity assets or site payloads. Keep `lifecycle: pending`; those come from the maintainer's ingestion run below.
+
+### Step 5: Open a PR to the [Matbench Discovery repo][repo]
 
 Commit and push your files on a branch called `<model_key>`:
 
@@ -187,29 +203,11 @@ gh pr create --repo janosh/matbench-discovery --base main \
   --template .github/PULL_REQUEST_TEMPLATE/new_model.md
 ```
 
-Done! Once tests pass, a maintainer reviews and ingests your model (see below), and after merge it appears on the leaderboard and in all site figures! 🎉
-
-### Step 5: Validate your submission
-
-Before marking your draft PR ready for review, validate your submission with the ingestion script (via [`uv`](https://docs.astral.sh/uv); `scripts/ingest_model.py --help` lists all flags). Off Linux it also needs Docker (e.g. [colima](https://github.com/abiosoft/colima)): the shared-runner dry runs run in a Linux container, since most model stacks ship Linux wheels only. Gated HuggingFace checkpoints use `$HF_TOKEN` or your `hf auth login`.
-
-#### Running the validation
-
-```sh
-uv run --with-editable . scripts/ingest_model.py <model_key>
-# e.g. mace-mpa-0 or mace_mpa_0 (dashes and underscores both work)
-```
-
-It will:
-
-1. **Check PR requirements**: model metadata, prediction URLs, shared-runner registration, and any task-specific scripts
-2. **Run evaluation scripts**: discovery, phonons (thermal conductivity), geo-opt analysis, and diatomic metrics for your model
-3. **Generate figures**: the energy and kappa parity assets
-4. **Activate and refresh payloads**: if every check passes, set `lifecycle: active` and splice the model into the committed site payloads (incl. per-element errors)
+Done! Once CI passes, a maintainer reviews and ingests your model (see below), and after merge it appears on the leaderboard and in all site figures! 🎉
 
 ## 🤖 &thinsp; Ingestion (what happens after your PR is opened)
 
-After review, a maintainer runs `scripts/ingest_model.py <model_key> --archive` and pushes the result onto your PR as one commit: evals rerun, your prediction files are archived to the project's Figshare articles (rewriting your YAML's URLs), parity assets and site payloads are regenerated and the model is set `active`. Merging the PR puts your model on the leaderboard. Maintainer details: `scripts/ingest_model.py --help`.
+After review, a maintainer runs `scripts/ingest_model.py <model_key> --archive` (it needs maintainer Figshare and release access) and pushes the result onto your PR as one commit: evals rerun, your prediction files are archived to the project's Figshare articles (rewriting your YAML's URLs), parity assets and site payloads are regenerated and the model is set `active`. Merging the PR puts your model on the leaderboard. Maintainer details: `scripts/ingest_model.py --help`.
 
 ## 😵‍💫 &thinsp; Troubleshooting
 

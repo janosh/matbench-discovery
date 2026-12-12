@@ -83,8 +83,9 @@ training checkpoint (model weights, Adam optimizer state, scheduler, and EMA sta
 Inference uses the single 6.5M-parameter model with its EMA weights, so
 `model_params` in the YAML reports 6,468,994.
 
-Loading this checkpoint requires `bam-torch` at BAM_DeNS commit `24ed0f0`, which passes
-the DeNS-era architecture options from the checkpoint config to the model.
+Loading this checkpoint requires `bam-torch` at or after commit `8cbadc8` on main (first
+made on the BAM_DeNS branch as `24ed0f0`), which passes the DeNS-era architecture
+options from the checkpoint config to the model.
 
 The benchmark predictions were computed with Python 3.13. The YAML sets
 `python_version: '3.14'` because the shared runners require Python >= 3.14; all four
@@ -104,7 +105,7 @@ hyperparameter selection.
 
 ## Relaxations
 
-BAM-MP-core geometry optimizations used ASE `FIRE` with `max_force=0.05` eV/Å or 500 steps.
+BAM-MP-core geometry optimizations used ASE `FIRE` with `FrechetCellFilter`, `max_force=0.05` eV/Å or 500 steps.
 
 BAM-MP-DeNS geometry optimizations used ASE `FIRE` with `FrechetCellFilter`, `max_force=0.05`
 eV/Å or 500 steps.

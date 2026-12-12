@@ -43,7 +43,7 @@ def _torch_runtime(obj: object) -> dict[str, str] | None:
     buffer reachable from ``obj`` (breadth-first over attributes and container
     items), None when no torch module is reachable.
     """
-    if "torch" not in sys.modules:  # never import torch for JAX/TensorFlow models
+    if "torch" not in sys.modules:  # never import torch for JAX models
         return None
     import torch
 
@@ -81,27 +81,22 @@ def detect_runtime(calculator: object, *, requested_device: str) -> dict[str, st
     calculator actually runs on.
 
     Torch models are located through their parameters (so a factory ignoring the
-    requested device is labeled truthfully), JAX/TensorFlow models through their
-    framework's first visible GPU. Unreachable torch modules fall back to backend
-    ``torch_probe`` labeled by the requested device (memory_peaks later requires
-    measured VRAM to back a GPU label).
+    requested device is labeled truthfully), JAX models through JAX's first visible
+    GPU. Unreachable torch modules fall back to backend ``torch_probe`` labeled by
+    the requested device (memory_peaks later requires measured VRAM to back a GPU
+    label). TensorFlow models run in a worker process that names its GPU
+    (WorkerCalculator.worker_gpu); on CPU they label ``none``.
     """
+    if worker_gpu := getattr(calculator, "worker_gpu", None):
+        return {"backend": "tensorflow", "device": "cuda", "hardware": worker_gpu}
     if (torch_runtime := _torch_runtime(calculator)) is not None:
         return torch_runtime
-    backend = next((name for name in ("jax", "tensorflow") if name in sys.modules), "")
-    if backend == "jax":
+    backend = "jax" if "jax" in sys.modules else ""
+    if backend:
         import jax
 
         if gpus := [dev for dev in jax.devices() if dev.platform == "gpu"]:
             return {"backend": "jax", "device": "gpu", "hardware": gpus[0].device_kind}
-    elif backend == "tensorflow":
-        import tensorflow as tf
-
-        if gpus := tf.config.list_physical_devices("GPU"):
-            details = tf.config.experimental.get_device_details(gpus[0])
-            if not (name := details.get("device_name")):
-                raise ValueError(f"TensorFlow GPU {gpus[0]} reports no device_name")
-            return {"backend": backend, "device": "gpu", "hardware": name}
     elif requested_device.startswith("cuda"):
         return {
             "backend": "torch_probe",
@@ -139,38 +134,53 @@ def reset_gpu_peak_memory(runtime: Mapping[str, Any]) -> None:
         pass
 
 
-def memory_peaks(runtime: Mapping[str, Any], *, succeeded: bool) -> dict[str, float]:
+def memory_peaks(
+    runtime: Mapping[str, Any], calculator: object, *, succeeded: bool
+) -> dict[str, float]:
     """Peak memory in GB (1e9 bytes, 3 decimals): ``max_rss_gb``, the host RSS
-    high-water mark since process start (not on Windows), and for torch CUDA runs
-    ``max_gpu_mem_gb``, the peak allocated VRAM on ``torch_device`` since the last
-    reset_gpu_peak_memory() (torch's counter reads 0 for JAX/TensorFlow).
+    high-water mark since process start plus, for a model worker (runtime records
+    ``worker_versions``), the worker's peak (calculator.max_rss; a sum of two
+    high-water marks, so an upper bound), omitted where neither reports RSS
+    (Windows); and ``max_gpu_mem_gb``, the peak allocated VRAM: for torch CUDA runs on
+    ``torch_device`` since the last reset_gpu_peak_memory() (torch's counter reads 0
+    for JAX), for a model worker since it started (calculator.max_gpu_mem).
 
     Raises:
         ValueError: If ``succeeded`` (a failed unit may never touch the GPU) but a
-            torch CUDA run allocated no VRAM: the model is not on its labeled GPU.
+            torch CUDA or TensorFlow run allocated no VRAM: the model is not on its
+            labeled GPU.
+            Or if a worker run's calculator has no max_rss (not the worker).
     """
     mem: dict[str, float] = {}
+    if "worker_versions" in runtime and not hasattr(calculator, "max_rss"):
+        raise ValueError(f"model worker run got non-worker calculator {calculator!r}")
+    raw_rss = getattr(calculator, "max_rss", None) or 0
     try:
         import resource
 
-        # ru_maxrss unit is bytes on macOS but KiB on Linux
-        factor = 1 if sys.platform == "darwin" else 1024
-        max_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * factor
-        mem["max_rss_gb"] = round(max_rss / 1e9, 3)
+        raw_rss += resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     except ImportError:
         pass
-    if not _is_torch_cuda_run(runtime):
-        return mem
-    # broad except like reset_gpu_peak_memory: memory introspection failing (broken
-    # CUDA runtime) must not crash a run after a multi-hour rollout
-    try:
-        import torch
+    if raw_rss:
+        # ru_maxrss unit is bytes on macOS but KiB on Linux
+        factor = 1 if sys.platform == "darwin" else 1024
+        mem["max_rss_gb"] = round(raw_rss * factor / 1e9, 3)
+    if runtime.get("backend") == "tensorflow":
+        worker_gpu_mem = getattr(calculator, "max_gpu_mem", None) or 0
+        mem["max_gpu_mem_gb"] = round(worker_gpu_mem / 1e9, 3)
+    elif _is_torch_cuda_run(runtime):
+        # broad except like reset_gpu_peak_memory: memory introspection failing (broken
+        # CUDA runtime) must not crash a run after a multi-hour rollout
+        try:
+            import torch
 
-        if torch.cuda.is_available():
-            peak = torch.cuda.max_memory_allocated(runtime.get("torch_device"))
-            mem["max_gpu_mem_gb"] = round(peak / 1e9, 3)
-    except Exception:  # noqa: BLE001, S110
-        pass
+            if torch.cuda.is_available():
+                peak = torch.cuda.max_memory_allocated(runtime.get("torch_device"))
+                mem["max_gpu_mem_gb"] = round(peak / 1e9, 3)
+        except Exception:  # noqa: BLE001, S110
+            pass
+    else:
+        return mem
     if succeeded and not mem.get("max_gpu_mem_gb", 0) > 0:
         raise ValueError(
             f"Run labeled {runtime.get('hardware')!r} on device "
@@ -184,14 +194,14 @@ def memory_peaks(runtime: Mapping[str, Any], *, succeeded: bool) -> dict[str, fl
 def check_resume_labels(
     previous: Mapping[str, Any], runtime: Mapping[str, Any], context: str
 ) -> None:
-    """Require work resumed by ``runtime`` to share the run labels and package
-    versions of the session that wrote ``previous``: a summed cost over two GPUs,
-    precisions or environments describes neither.
+    """Require work resumed by ``runtime`` to share the run labels and (runner and
+    model worker) package versions of the session that wrote ``previous``: a summed
+    cost over two GPUs, precisions or environments describes neither.
 
     Raises:
         ValueError: Naming the differing labels (before, now).
     """
-    keys = (*RUN_LABEL_KEYS, "versions")
+    keys = (*RUN_LABEL_KEYS, "versions", "worker_versions")
     labels = [{key: meta.get(key) for key in keys} for meta in (previous, runtime)]
     # JSON-normalized: stored labels round-tripped through JSON (tuples -> lists)
     before, now = json.loads(json.dumps(labels, default=str))

@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from ase import Atoms
+from ase.optimize import BFGS, FIRE, LBFGS, GoodOldQuasiNewton
 
 from matbench_discovery import atomic_write_json, file_digest
 from matbench_discovery.calculators import CalcModel
@@ -44,6 +45,7 @@ from matbench_discovery.phonons.pipeline import (
     record_path,
     run_kappa_shard,
     should_calc_conductivity,
+    stream_phonon_artifact,
     write_kappa_artifacts,
 )
 from matbench_discovery.phonons.schema import (
@@ -208,8 +210,9 @@ class PipelineAdapterStub(StandardPhononAdapter):
         """Record, assign and return one deterministic FC3 force set."""
         del calculator, settings, max_evaluations
         self.n_fc3_calls += 1
-        phono3py.forces = np.full((1, 1, 3), 3.0)
-        return phono3py.forces
+        forces = np.full((1, 1, 3), 3.0)
+        phono3py.forces = forces
+        return forces
 
 
 def make_atoms_by_id() -> dict[str, Atoms]:
@@ -283,7 +286,7 @@ def shard_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespac
     )
 
 
-def test_kappa_settings_validate_and_canonicalize() -> None:
+def test_phonon_settings_validate_and_canonicalize() -> None:
     """Sparse versioned settings use defaults and keep exact ASE names."""
     raw_settings = {
         "protocol": KAPPA_PROTOCOL,
@@ -296,21 +299,16 @@ def test_kappa_settings_validate_and_canonicalize() -> None:
     assert settings.temperatures == (300.0,)
     assert settings.is_plusminus == "auto"
     assert settings.save_forces is True  # raw force sets unless a model opts out
-    # default must match the 0.03 Å displacements of the PhononDB-PBE reference force
-    # sets; legacy runs at 0.01 Å pin that value explicitly in their model YAML, and
-    # k_SRME-era runs like MACE-MP-0 pin the 0.03 Å they actually used
+    # the default matches the 0.03 Å PhononDB-PBE reference
     assert settings.displacement_distance == 0.03
-    assert PhononSettings.from_model(Model["hienet"]).displacement_distance == 0.01
-    for model_name in ("mace_mp_0", "dpa3_v1_mptrj", "dpa3_v1_openlam"):
-        assert (
-            PhononSettings.from_model(Model[model_name]).displacement_distance == 0.03
-        )
     assert settings.digest == PhononSettings.from_mapping(raw_settings).digest
 
-    for name, optimizer_cls in OPTIMIZERS.items():  # every supported optimizer
+    # literal map: iterating OPTIMIZERS alone would pass a mix-up like "LBFGS": BFGS
+    expected = {"FIRE": FIRE, "BFGS": BFGS, "LBFGS": LBFGS, "GOQN": GoodOldQuasiNewton}
+    assert expected == OPTIMIZERS
+    for name, optimizer_cls in expected.items():
         assert PhononSettings(struct_optimizer=name).struct_optimizer == name
         assert resolve_optimizer(name) is optimizer_cls
-    assert {"FIRE", "BFGS", "LBFGS", "GOQN"} <= set(OPTIMIZERS)
 
     raw_settings.pop("protocol")
     with pytest.raises(ValueError, match="protocol must be"):
@@ -346,7 +344,7 @@ def test_kappa_settings_validate_and_canonicalize() -> None:
         ("is_plusminus", "sometimes", TypeError, "boolean or 'auto'"),
     ],
 )
-def test_kappa_settings_reject_invalid_values(
+def test_phonon_settings_reject_invalid_values(
     field_name: str,
     invalid_value: object,
     exception_type: type[Exception],
@@ -408,14 +406,10 @@ def test_generated_models_use_stable_registry_provenance(
     from scripts import run_phonons
 
     model = Model["nequip_mp_l_0_1"]
-    # pin the runtime-compiled spec shape (no managed or required checkpoint)
-    # before patching metadata, since resolving the lazy spec reads the real YAML
+    # pin the runtime-compiled spec shape (no managed checkpoint) before
+    # patching metadata, since resolving the lazy spec reads the real YAML
     monkeypatch.setitem(
-        CALCULATORS,
-        model.name,
-        replace(
-            CALCULATORS[model.name], requires_checkpoint=False, auto_checkpoint=False
-        ),
+        CALCULATORS, model.name, replace(CALCULATORS[model.name], auto_checkpoint=False)
     )
     registry_id = "https://example.com/models/synthetic-model-v1"
     patch_model_metadata(monkeypatch, model, {"checkpoint_url": registry_id})
@@ -463,72 +457,32 @@ def test_kappa_output_paths_reuse_exactly_one_prior_shard_tree(tmp_path: Path) -
 
 
 @pytest.mark.parametrize(
-    ("argv", "requires_checkpoint", "exit_code", "expected_text"),
+    ("argv", "expected_text"),
     [
-        # models without a downloadable artifact reject implicit calculator loading
-        (["--model", "mace_mp_0", "--print-cmd"], True, 2, "requires --checkpoint"),
-        (
-            ["--model", "mace_mp_0", "--merge-shards", "--write-yaml"],
-            True,
-            2,
-            "requires --checkpoint",
-        ),
         (
             ["--model", "mace_mp_0", "--checkpoint", "model.pt", "--print-cmd"],
-            True,
-            0,
             "--checkpoint model.pt",
         ),
-        (
-            ["--model", "mace_mp_0", "--harmonic-only", "--print-cmd"],
-            False,
-            0,
-            "--harmonic-only",
-        ),
+        (["--model", "mace_mp_0", "--harmonic-only", "--print-cmd"], "--harmonic-only"),
         (
             [
                 *("--model", "mace_mp_0", "--harmonic-only"),
                 *("--merge-shards", "--write-yaml", "--print-cmd"),
             ],
-            False,
-            0,
             # harmonic reruns register their artifacts + cost under kappa_103.harmonic
             "--merge-shards --write-yaml --harmonic-only",
         ),
     ],
-    ids=[
-        "no_checkpoint",
-        "merge_no_checkpoint",
-        "explicit_checkpoint",
-        "harmonic_only",
-        "harmonic_only_write_yaml",
-    ],
+    ids=["explicit_checkpoint", "harmonic_only", "harmonic_only_write_yaml"],
 )
 def test_kappa_cli_checkpoint_and_mode_args(
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-    argv: list[str],
-    requires_checkpoint: bool,
-    exit_code: int,
-    expected_text: str,
+    capsys: pytest.CaptureFixture[str], argv: list[str], expected_text: str
 ) -> None:
-    """The kappa CLI requires declared checkpoints and guards harmonic-only YAML."""
-    from matbench_discovery.calculators import CALCULATORS
+    """The kappa CLI forwards checkpoint overrides and harmonic-only YAML flags."""
     from scripts import run_phonons
 
-    # synthetic checkpoint requirement decouples the test from live registry pins
-    monkeypatch.setitem(
-        CALCULATORS,
-        "mace_mp_0",
-        replace(CALCULATORS["mace_mp_0"], requires_checkpoint=requires_checkpoint),
-    )
-    if exit_code:
-        with pytest.raises(SystemExit, match=str(exit_code)):
-            run_phonons.main(argv)
-        assert expected_text in capsys.readouterr().err
-    else:
-        assert run_phonons.main(argv) == 0
-        assert expected_text in capsys.readouterr().out
+    assert run_phonons.main(argv) == 0
+    assert expected_text in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -718,6 +672,16 @@ def test_calc_kappa_for_structure_runs_shared_physics_flow(
         np.testing.assert_array_equal(failed.forces["fc2_forces"], np.ones((1, 1, 3)))
         assert failed.forces["fc3_forces"] is None
         assert (failed.phonons is None) is harmonic_failure
+
+        monkeypatch.setattr(adapter.phono3py, "grid", None)
+        failed = calc_kappa_for_structure(
+            atoms=atoms,
+            calculator=cast("Calculator", object()),
+            settings=PhononSettings(relaxation_mode="none"),
+            adapter=adapter,
+        )
+        assert failed.error is not None
+        assert "initialized phonon grid" in failed.error
 
 
 def test_skipped_conductivity_rows_store_regular_grid_spectrum() -> None:
@@ -987,12 +951,25 @@ def test_resumable_shards_strict_merge_and_artifacts(
         phonon_rows = json.load(file)
     assert [row[str(Key.mat_id)] for row in phonon_rows] == list(atoms_by_id)
     for row, n_atoms in zip(phonon_rows, (1, 4, 2, 3), strict=True):
-        eigenvectors = np.asarray(row["band_path"]["eigenvectors"])
-        assert eigenvectors.shape == (4, 3 * n_atoms, n_atoms, 3, 2)
+        eigenvectors = np.asarray(row["band_path"]["endpoint_eigenvectors"])
+        assert eigenvectors.shape == (3, 3 * n_atoms, n_atoms, 3, 2)
         np.testing.assert_array_equal(
-            eigenvectors, make_harmonic_record(n_atoms)["band_path"]["eigenvectors"]
+            eigenvectors,
+            make_harmonic_record(n_atoms)["band_path"]["endpoint_eigenvectors"],
         )
         assert row["thermal_properties"]["temperatures"] == [0, 300]
+    # md5 depends only on content: gzip header without file name (FLG 0) or mtime,
+    # max compression (XFL 2), and a rewrite elsewhere gives identical bytes
+    with open(artifacts.phonon_file_path, mode="rb") as file:
+        sidecar_bytes = file.read()
+    assert sidecar_bytes[3:10] == bytes([0, 0, 0, 0, 0, 2, 255])
+    stream_phonon_artifact(
+        rewrite_path := f"{tmp_path}/rewrite.json.gz",
+        records=merged_run.records,
+        shard_dir=merged_run.shard_dir,
+    )
+    with open(rewrite_path, mode="rb") as file:
+        assert file.read() == sidecar_bytes
     # a successful record without its phonon sidecar is recomputed on resume and
     # rejected by the strict merge
     missing_sidecar_id = merged_run.records[1].material_id
@@ -1104,7 +1081,7 @@ def test_manifest_rejects_changed_settings(shard_env: SimpleNamespace) -> None:
     settings_data["ase_filter"] = settings_data.pop("cell_filter")
     atomic_write_json(manifest_path, {**manifest_data, "schema_version": 5})
     with pytest.raises(
-        ValueError, match="Unsupported kappa manifest schema 5, expected 6"
+        ValueError, match="Unsupported phonon manifest schema 5, expected 6"
     ):
         merge_kappa_shards(shard_env.shard_dir, model=Model["mace_mp_0"])
 

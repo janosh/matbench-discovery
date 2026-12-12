@@ -228,15 +228,12 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     if args.list_models:
         for model in kappa_models():
             spec = CALCULATORS[model]
-            checkpoint_note = (
-                " [requires --checkpoint]" if spec.requires_checkpoint else ""
-            )
             dependency_description = (
                 f"project={spec.project}"
                 if spec.project
                 else ", ".join(spec.runner_deps()) or "(core deps only)"
             )
-            print(f"{model}{checkpoint_note}: {dependency_description}")
+            print(f"{model}: {dependency_description}")
         return 0
     if not args.model:
         parser.error("--model is required (or pass --list-models)")
@@ -250,12 +247,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
             settings = replace(settings, harmonic_only=True, save_forces=True)
     except (TypeError, ValueError) as exc:
         parser.error(f"{exc}, see --list-models")
-    if (
-        CALCULATORS[model].requires_checkpoint
-        and not args.checkpoint
-        and (not args.merge_shards or args.write_yaml)
-    ):
-        parser.error(f"{model} requires --checkpoint")
 
     command = CALCULATORS[model].uv_run_cmd(
         "scripts/run_phonons.py", *print_cmd_args(args, model)

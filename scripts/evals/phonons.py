@@ -4,22 +4,28 @@ non-analytical correction term (NAC).
 
 from collections.abc import Sequence
 
-from matbench_discovery.cli import parse_cli_args
+from matbench_discovery.cli import eval_models, parse_cli_args
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import phonons
 from matbench_discovery.phonons import read_kappa_json
 from scripts.evals import evaluate_models
 
 
+def score(model: Model) -> dict[str, float | None]:
+    """Kappa metrics of the model's declared kappa-103 predictions (writes nothing)."""
+    # resolves (downloading if needed) and md5-verifies the file, raising if missing
+    if (kappa_103_path := model.kappa_103_path) is None:
+        raise ValueError(f"{model.name} declares no kappa_103 pred_file")
+    return phonons.calc_kappa_metrics(read_kappa_json(kappa_103_path))
+
+
 def evaluate_one(model: Model) -> str | None:
     """Recompute one model's kappa metrics and update its YAML."""
-    # resolves (downloading if needed) and md5-verifies the file, raising if missing
     if not (kappa_103_path := model.kappa_103_path):
         return "no kappa_103_path found"
 
     print(f"\nProcessing {model.label}...")
-    df_ml = read_kappa_json(kappa_103_path)
-    metrics = phonons.calc_kappa_metrics(df_ml)
+    metrics = score(model)
 
     for key in ("srme", "sre", "srd"):
         print(f"\tκ_{key.upper()}={metrics[key]:.4f}")
@@ -37,7 +43,7 @@ def evaluate_one(model: Model) -> str | None:
 def main(raw_args: Sequence[str] | None = None) -> int:
     """Evaluate kappa metrics with the shared sweep's failure and skip handling."""
     cli_args = parse_cli_args(raw_args)
-    return evaluate_models("phonons", cli_args.models, evaluate_one)
+    return evaluate_models("phonons", eval_models(cli_args), evaluate_one)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 all_mp_tasks:
   url: https://figshare.com/files/43350447
-  path: mp/2023-03-16-all-mp-tasks.json.gz
+  path: mp/2023-03-16-all-mp-tasks.zip
   description: Complete copy of the Materials Project database on 2023-03-16 (14 GB), exported through now-retired direct database access and preserved on Figshare (release [v2022.10.28](https://docs.materialsproject.org/changes/database-versions#v2022.10.28)).
   md5: e301824b358fb5cecfb5e1f769f025dd
 
@@ -27,7 +27,8 @@ mp_trj_original:
   url: https://figshare.com/files/43302033
   figshare: https://figshare.com/articles/dataset/23713842
   path: mp/2023-11-22-mp-trj.extxyz.zip
-  description: 1,580,395 pymatgen Structures along with 1,580,395 energies, 7,944,833 magnetic moments, 49,295,660 forces, and 14,223,555 stresses. Originally created to train CHGNet and later used by many other machine learning force fields.
+  description: 1,580,395 pymatgen Structures along with 1,580,395 energies, 7,944,833 magnetic moments, 49,295,660 forces, and 14,223,555 stresses. Originally created to train CHGNet and later used by many other machine learning force fields. This file is its ASE extended XYZ conversion, one `.extxyz` per MP material (145,923 files).
+  md5: a8f7348e7ba6274e29c16a2d03b07692
 
 mp_trj_extxyz:
   url: https://figshare.com/files/49034296
@@ -97,7 +98,7 @@ phonondb_pbe_103_kappa_no_nac:
 
 dynamat_v1_0_md_trajectories:
   path: md/2026-06-29-dynamat-v1.0-reference-trajectories.h5
-  description: DynaMat v1.0, a 17-system ab-initio NVT molecular dynamics reference set courtesy of working groups 2+4 of the COST Action "Data-driven Applications towards the Engineering of Functional Materials". It spans pure metals, alloys, high-entropy alloys, transition-metal dichalcogenides, perovskites and molecular crystals at 293-1500 K, used as references for the MD benchmark task. Single HDF5 file with one group per system holding label-free trajectory arrays (positions, cells and for most systems stresses, but no energies or forces) plus dt_fs (saved-frame interval) and temperature_kelvin as group attributes.
+  description: DynaMat v1.0, a 17-system ab-initio NVT molecular dynamics reference set courtesy of working groups 2+4 of the COST Action "Data-driven Applications towards the Engineering of Functional Materials". It spans pure metals, alloys, high-entropy alloys, transition-metal dichalcogenides, perovskites and molecular crystals at 293-1500 K, used as references for the MD benchmark task, which scores 8 of them (metrics.md.DROPPED_REFERENCE_SYSTEMS lists the rest). Single HDF5 file with one group per system holding label-free trajectory arrays (positions, cells and for most systems stresses, but no energies or forces) plus dt_fs (saved-frame interval) and temperature_kelvin as group attributes.
   md5: 09d32104888b9639599a15d3ecb124cb
   url: https://figshare.com/files/66309926
 

@@ -5,6 +5,7 @@ grep/sed, making it testable (tests/scripts/test_ingest_model.py) and robust to 
 formatting.
 
 Usage (works from any directory; subprocesses run from the repo root):
+    uv run --with-editable . scripts/ingest_model.py <model> --check  # contributors
     uv run --with-editable . scripts/ingest_model.py <model>  # checks+evals+payloads
     uv run --with-editable . scripts/ingest_model.py <model> --archive  # + uploads
     uv run --with-editable . scripts/ingest_model.py --payloads-only --full-roster
@@ -12,6 +13,10 @@ Usage (works from any directory; subprocesses run from the repo root):
     uv run --with-editable . scripts/ingest_model.py <models...> --archive-only
 
 Off Linux the shared-runner dry runs need Docker (e.g. colima), see on_linux.
+
+Contributors validate a submission with `<model> --check`: the checklist, then every
+submitted task scored in memory (geo-opt on a GEO_OPT_CHECK_SIZE subset). It writes
+nothing to the repo: no metrics, lifecycle flip, parity assets or payloads.
 
 Ingesting a model PR: after review run `<model> --archive` and push the result onto the
 PR as one commit. It validates the submission, runs all evals, archives the prediction
@@ -45,20 +50,36 @@ import gzip
 import json
 import os
 import platform
+import re
 import shlex
 import shutil
 import subprocess
 import sys
-from collections import Counter
-from collections.abc import Sequence
+import traceback
+from collections import Counter, defaultdict
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
 from functools import partialmethod
+from typing import Any
+
+import numpy as np
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
 
 from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, artifact_path, file_digest
-from matbench_discovery.calculators import CALCULATORS
-from matbench_discovery.cost import cost_provenance_problems
+from matbench_discovery.calculators import (
+    CALCULATORS,
+    cpu_requirement,
+    runner_provided_packages,
+)
+from matbench_discovery.cost import COST_SECTIONS, cost_provenance_problems
 from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS, RelaxationSettings
-from matbench_discovery.enums import Model
+from matbench_discovery.enums import Key, Model, TestSubset
+from matbench_discovery.metrics.diatomics import diatomic_metric_means
 from matbench_discovery.model_yaml import (
+    FORCE_TASKS,
+    file_ref_name,
     file_ref_url,
     iter_file_refs,
     kappa_sidecar_section,
@@ -66,9 +87,21 @@ from matbench_discovery.model_yaml import (
     task_coverage,
     validate_artifact_path,
 )
-from matbench_discovery.phonons.harmonic import HARMONIC_SCHEMA_VERSION
+from matbench_discovery.phonons.harmonic import (
+    HARMONIC_SCHEMA_VERSION,
+    HARMONIC_UNITS,
+    THERMAL_CUTOFF_FREQUENCY,
+    THERMAL_T_MAX,
+    THERMAL_T_MIN,
+    THERMAL_T_STEP,
+)
 from matbench_discovery.phonons.pipeline import PhononSettings
 from matbench_discovery.remote import figshare
+from matbench_discovery.remote.download import resolve_verified_file
+from scripts.evals import diatomics as eval_diatomics
+from scripts.evals import discovery as eval_discovery
+from scripts.evals import md as eval_md
+from scripts.evals import phonons as eval_phonons
 
 LINUX_IMAGE = "python:3.14-trixie"  # has gcc for source builds
 
@@ -108,6 +141,23 @@ def on_linux(command: Sequence[str], *, amd64: bool) -> list[str]:
 PASS, FAIL, SKIP = "✓", "✗", "○"
 # task_coverage statuses that mean the task has results worth checking artifacts for
 COVERED_STATUSES = frozenset({"complete", "partial"})
+TASKS = ("discovery", *sorted(FORCE_TASKS))
+# declared task statuses (metrics.<task>.status + reason) exempt from submitting it
+EXEMPT_STATUSES = frozenset({"not_applicable", "not_available"})
+# known gaps of active models; backfill with scripts/run_<task>.py
+TASK_BACKFILL = frozenset(
+    {
+        ("alignn_ff_mptrj", "diatomics"),
+        ("alignn_ff_mptrj", "md"),
+        ("mobius_oam", "diatomics"),
+        ("mobius_oam", "md"),
+    }
+)
+# local version of a build with uncommitted changes: setuptools-scm/hatch-vcs
+# +g1a2b3c.d20260101 (after commits since the last tag) or +d20260101 (on the tag),
+# versioneer +2.g1a2b3c.dirty
+DIRTY_BUILD = re.compile(r"[+.](d\d{8}|dirty)$")
+GEO_OPT_CHECK_SIZE = 1_000  # relaxed structures --check analyzes (all are parsed)
 # phonons runs from before harmonic sidecars without a phonon_file; a run_phonons.py
 # --harmonic-only rerun would add theirs
 SIDECAR_EXEMPT_MODELS = frozenset(
@@ -124,26 +174,18 @@ PAYLOAD_SCRIPTS = (
     "scripts/site_payloads/kappa_103_analysis.py",
     "scripts/site_payloads/geo_opt_symmetry_rmsd.py",
 )
-# (label, skipped for energy-only models, fatal on failure, `uv run` args).
+# (label, skipped for energy-only models, `uv run` args); failures are fatal, while
+# models without the task's predictions are skipped by the eval scripts themselves
 EVAL_STEPS = (
-    ("Discovery metrics", False, True, "scripts/evals/discovery.py"),
-    ("Phonons metrics", True, True, "scripts/evals/phonons.py"),
-    ("Geo-opt analysis", True, True, "scripts/evals/geo_opt.py"),
-    ("Diatomic metrics", True, False, "scripts/evals/diatomics.py"),
+    ("Discovery metrics", False, "scripts/evals/discovery.py"),
+    ("Phonons metrics", True, "scripts/evals/phonons.py"),
+    ("Geo-opt analysis", True, "scripts/evals/geo_opt.py"),
+    ("Diatomic metrics", True, "scripts/evals/diatomics.py"),
+    ("MD metrics", True, "scripts/evals/md.py"),
 )
 FIG_STEPS = (
-    (
-        "Energy parity assets",
-        False,
-        True,
-        "site/scripts/generate-energy-parity-assets.py",
-    ),
-    (
-        "Kappa parity assets",
-        True,
-        True,
-        "site/scripts/generate-kappa-parity-assets.py",
-    ),
+    ("Energy parity assets", False, "site/scripts/generate-energy-parity-assets.py"),
+    ("Kappa parity assets", True, "site/scripts/generate-kappa-parity-assets.py"),
 )
 
 
@@ -164,6 +206,17 @@ class Checklist:
     fail = partialmethod(record, FAIL)
     skip = partialmethod(record, SKIP)
 
+    @contextmanager
+    def guard(self, label: str) -> Generator[None]:
+        """Record any exception raised in the block as a failure that keeps its type
+        and message: contributor files can be malformed in ways no check anticipates.
+        """
+        try:
+            yield
+        except Exception as exc:  # noqa: BLE001 - a failed check, never a crash
+            traceback.print_exc()  # unanticipated, so keep the full context
+            self.fail(f"{label}: {type(exc).__name__}: {exc}")
+
     @property
     def n_failed(self) -> int:
         """Number of recorded results with FAIL status."""
@@ -172,9 +225,12 @@ class Checklist:
     def summary(self) -> str:
         """Render the passed/failed/skipped counts as a multi-line summary string."""
         counts = Counter(status for status, _ in self.results)
+        failures = "".join(
+            f"\n    {msg}" for status, msg in self.results if status == FAIL
+        )
         return (
             f"  {PASS} Passed:  {counts[PASS]}\n"
-            f"  {FAIL} Failed:  {counts[FAIL]}\n"
+            f"  {FAIL} Failed:  {counts[FAIL]}{failures}\n"
             f"  {SKIP} Skipped: {counts[SKIP]}"
         )
 
@@ -195,8 +251,193 @@ def uv_run_args(args: str) -> tuple[str, ...]:
     return ("uv", "run", "--with-editable", ".", *shlex.split(args))
 
 
+def task_pred_file(model: Model, task: str) -> object:
+    """A task's prediction file ref (phonons nest theirs under kappa_103), or None."""
+    preds = model.metrics.get(task) or {}
+    if task == "phonons":
+        preds = preds.get("kappa_103") or {}
+    return preds.get("pred_file")
+
+
+def missing_task_preds(model: Model) -> list[str]:
+    """TASKS the model lacks predictions for although it must submit them: every
+    task not declared not_applicable or not_available (metrics.<task>.status with a
+    reason), unless its weights are unreleased, since then nobody else can run the
+    rest. CI holds active models to the same rule (tests/models/test_registry.py),
+    allowing only the known gaps in TASK_BACKFILL.
+    """
+    if model.metadata["license"]["checkpoint"] == "unreleased":
+        return []
+    return [
+        task
+        for task in TASKS
+        if task_coverage(model.metadata, task)[0] not in EXEMPT_STATUSES
+        and not task_pred_file(model, task)
+    ]
+
+
+def check_run_provenance(model: Model, checks: Checklist) -> None:
+    """Check the package versions a pending submission's runs recorded (run_metadata
+    of each task's run-info, read or downloaded): no dirty builds, every YAML
+    environment pin recorded (CUDA-only wheels aside) and satisfied, and one version
+    of each model package across tasks. A worker model (CalcSpec.worker_python) is
+    held to all its pins by the worker's own environment (worker_versions). Other
+    models are held to the pins of packages the shared runners don't provide
+    themselves (runner_provided_packages) by versions. The Python version is
+    provenance only: a submission's tasks may run on the contributor's Python and on
+    the shared runners' Python.
+    """
+    label = "Run provenance"
+    # local labels (+cu126) name builds of one release, not other code, so pins and
+    # versions compare without them
+    try:
+        pins = {
+            canonicalize_name(req.name): SpecifierSet(
+                ",".join(
+                    f"{spec.operator}{spec.version.split('+')[0]}"
+                    for spec in req.specifier
+                )
+            )
+            for req in map(Requirement, model.metadata["environment"]["dependencies"])
+        }
+    except InvalidRequirement as exc:
+        checks.fail(f"{label}: unparsable environment.dependencies pin: {exc}")
+        return
+    calc_spec = CALCULATORS.get(model)
+    version_key = (
+        "worker_versions" if calc_spec and calc_spec.worker_python else "versions"
+    )
+    # a worker's environment is the YAML's alone, so nothing in it is provided
+    exempt = {"python"}
+    if version_key == "versions":
+        exempt |= runner_provided_packages()
+    problems: list[str] = []
+    model_versions: defaultdict[str, dict[str, str]] = defaultdict(dict)
+    n_files = 0
+    for section_path, ref_key in COST_SECTIONS.items():
+        if section_path == "md":  # a per-system CSV without package versions
+            continue
+        section: object = model.metrics
+        for key in section_path.split("."):
+            section = section.get(key) if isinstance(section, dict) else None
+        ref = section.get(ref_key) if isinstance(section, dict) else None
+        source = f"{section_path}.{ref_key}"
+        if not (name := file_ref_name(ref)):
+            if isinstance(section, dict) and section.get("pred_file"):
+                problems.append(f"{source} required with predictions")
+            continue
+        n_files += 1
+        try:
+            path = resolve_verified_file(
+                artifact_path(name),
+                url=file_ref_url(ref),
+                label=source,
+                md5=ref.get("md5") if isinstance(ref, dict) else None,
+            )
+            with (gzip.open if path.endswith(".gz") else open)(
+                path, mode="rt", encoding="utf-8"
+            ) as file:
+                run_metadata = json.load(file).get("run_metadata") or {}
+                recorded = {
+                    key: run_metadata.get(key, {})
+                    for key in ("versions", "worker_versions")
+                }
+        except (OSError, EOFError, ValueError, AttributeError) as exc:
+            problems.append(f"{source} unreadable: {type(exc).__name__}: {exc}")
+            continue
+        if not isinstance(recorded["versions"], dict) or not recorded["versions"]:
+            problems.append(f"{source} records no package versions")
+            continue
+        if not isinstance(recorded["worker_versions"], dict):
+            problems.append(f"{source} has non-mapping worker_versions")
+            continue
+        if bad := [
+            package
+            for versions in recorded.values()
+            for package, version in versions.items()
+            if not isinstance(version, str)
+        ]:
+            problems.append(f"{source} has non-string versions for {bad}")
+            continue
+        problems += [
+            f"{source}: {package} {version} is a dirty build (uncommitted changes), "
+            "rerun from a commit or release"
+            for versions in recorded.values()
+            for package, version in versions.items()
+            if DIRTY_BUILD.search(version)
+        ]
+        compared = {
+            package: version
+            for name, version in recorded[version_key].items()
+            if (package := canonicalize_name(name)) not in exempt
+        }
+        # CUDA-only wheels (*-cu12) are rightly absent from a CPU run's environment
+        if absent := sorted(
+            package
+            for package in pins.keys() - compared.keys() - exempt
+            if cpu_requirement(package)
+        ):
+            problems.append(f"{source} {version_key} lack YAML-pinned {absent}")
+        for package, version in compared.items():
+            model_versions[package][section_path] = version.split("+")[0]
+            pin = pins.get(package)
+            if pin is not None and not pin.contains(version, prereleases=True):
+                problems.append(
+                    f"{source}: {package} {version} violates YAML pin {package}{pin}"
+                )
+    for package, by_section in model_versions.items():
+        if len(set(by_section.values())) > 1:
+            problems.append(f"{package} differs across tasks: {by_section}")
+    for problem in problems:
+        checks.fail(f"{label}: {problem}")
+    if not n_files:
+        checks.skip(f"{label}: no run-info files to check")
+    elif not problems:
+        checks.ok(f"{label}: {n_files} run-info files match the YAML environment")
+
+
+def validate_harmonic_records(records: list[dict[str, Any]]) -> None:
+    """Check a pending sidecar for usable thermal curves, FC2 and band data."""
+    material_ids = [record.get(Key.mat_id) for record in records]
+    if not all(
+        isinstance(mat_id, str) and mat_id.strip() for mat_id in material_ids
+    ) or len(set(material_ids)) != len(records):
+        raise ValueError("expected unique, nonempty material IDs")
+    temperatures = np.arange(
+        THERMAL_T_MIN, THERMAL_T_MAX + THERMAL_T_STEP, THERMAL_T_STEP
+    )
+    for record in records:
+        mat_id = record[Key.mat_id]
+        thermal = record["thermal_properties"]
+        if (
+            not np.array_equal(thermal["temperatures"], temperatures)
+            or thermal["cutoff_frequency"] != THERMAL_CUTOFF_FREQUENCY
+        ):
+            raise ValueError(f"{mat_id}: invalid thermal grid or cutoff")
+        n_modes = thermal["n_modes"]
+        if not (n_modes > 0 and 0 <= thermal["n_modes_excluded"] <= n_modes):
+            raise ValueError(f"{mat_id}: invalid thermal mode counts")
+        for key in ("free_energy", "entropy", "heat_capacity"):
+            values = np.asarray(thermal[key])
+            if values.shape != temperatures.shape or not np.isfinite(values).all():
+                raise ValueError(f"{mat_id}: invalid {key} curve")
+        n_atoms = len(record["primitive"]["symbols"])
+        fc2 = np.asarray(record["fc2"]["force_constants"])
+        if (
+            not n_atoms
+            or fc2.ndim != 4
+            or fc2.shape[0] != n_atoms
+            or fc2.shape[2:] != (3, 3)
+            or not fc2.size
+            or not np.isfinite(fc2).all()
+        ):
+            raise ValueError(f"{mat_id}: invalid compact force_constants")
+        if not record.get("band_path") and "band_path" not in record["errors"]:
+            raise ValueError(f"{mat_id}: missing band_path")
+
+
 def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
-    """Require the schema-v3 harmonic sidecar the shared phonons runner writes as
+    """Require the schema-v4 harmonic sidecar the shared phonons runner writes as
     ``phonon_file`` (FC2 for new phonon metrics without rerunning the model, band
     modes for the site). Of the active models only SIDECAR_EXEMPT_MODELS may lack it.
     A pending submission's sidecar (downloaded if archived) is read to check its
@@ -212,7 +453,8 @@ def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
     if model.metadata["lifecycle"] != "pending":
         checks.ok(f"{label} found in YAML")
         return
-    try:  # a missing, corrupt or md5-mismatched file is a failed check, not a crash
+    # a missing, corrupt or md5-mismatched file is a failed check, not a crash
+    with checks.guard(f"{label} unreadable"):
         if (sidecar_path := model.kappa_103_phonon_path) is None:  # narrows the type
             raise ValueError("no file name")
         with gzip.open(sidecar_path, mode="rt", encoding="utf-8") as file:
@@ -221,23 +463,78 @@ def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
             isinstance(record, dict) for record in records
         ):
             raise ValueError("not a JSON array of records")
-    except (OSError, EOFError, ValueError) as exc:
-        checks.fail(f"{label} unreadable: {type(exc).__name__}: {exc}")
+        versions = {record.get("schema_version") for record in records}
+        n_no_thermal = sum(not record.get("thermal_properties") for record in records)
+        n_bad_units = sum(record.get("units") != HARMONIC_UNITS for record in records)
+        if versions != {HARMONIC_SCHEMA_VERSION}:
+            checks.fail(
+                f"{label} has schema {versions}, needs v{HARMONIC_SCHEMA_VERSION} "
+                "(rerun phonons with the shared runner)"
+            )
+        elif n_bad_units:
+            checks.fail(
+                f"{label}: {n_bad_units} of {len(records)} records lack "
+                "HARMONIC_UNITS as units"
+            )
+        elif n_no_thermal:
+            checks.fail(
+                f"{label}: {n_no_thermal} of {len(records)} records lack "
+                "thermal_properties (see their errors)"
+            )
+        else:
+            validate_harmonic_records(records)
+            checks.ok(
+                f"{label} uses schema v{HARMONIC_SCHEMA_VERSION} ({len(records)})"
+            )
+
+
+def check_phonon_displacement(model: Model, checks: Checklist) -> None:
+    """Require the kappa_103 prediction run-info to record the YAML's
+    displacement_distance, so the YAML never claims a protocol its predictions
+    weren't run with (harmonic sidecars are checked when the runner writes them).
+    Pending submissions' run-info is downloaded if needed, others' only read from the
+    cache dir.
+    """
+    label = "Phonon displacement"
+    expected = PhononSettings.from_model(model).displacement_distance
+    kappa_103 = (model.metrics.get("phonons") or {}).get("kappa_103") or {}
+    ref = kappa_103.get("run_info_file") or {}
+    if not (name := file_ref_name(ref)):
+        checks.skip(f"{label}: kappa_103 has no run_info_file to check")
         return
-    versions = {record.get("schema_version") for record in records}
-    if versions != {HARMONIC_SCHEMA_VERSION}:
-        checks.fail(
-            f"{label} has schema {versions}, needs v{HARMONIC_SCHEMA_VERSION} "
-            "(rerun phonons with the shared runner)"
+    path = artifact_path(name)
+    if model.metadata["lifecycle"] == "pending":
+        path = resolve_verified_file(
+            path, url=file_ref_url(ref), label=label, md5=ref.get("md5")
         )
+    elif not os.path.isfile(path):
+        checks.skip(f"{label}: {name} not in the cache dir")
+        return
+    with open(path, encoding="utf-8") as file:
+        run_info = json.load(file)
+    # shared-runner settings, flat run_metadata, or older author scripts' top level
+    run_metadata = run_info.get("run_metadata") or {}
+    recorded = (run_metadata.get("settings") or {}).get(
+        "displacement_distance",
+        run_metadata.get(
+            "displacement_distance", run_info.get("displacement_distance")
+        ),
+    )
+    if recorded is None:
+        report = (
+            checks.fail if model.metadata["lifecycle"] == "pending" else checks.skip
+        )
+        report(f"{label}: {name} records no displacement_distance")
+    elif recorded == expected:
+        checks.ok(f"{label}: kappa_103 run-info records the YAML's {expected} Å")
     else:
-        checks.ok(f"{label} uses schema v{HARMONIC_SCHEMA_VERSION} ({len(records)})")
+        checks.fail(f"{label}: kappa_103 ran at {recorded} Å, YAML pins {expected} Å")
 
 
 def clear_dry_run_outputs(model_dir: str) -> list[str]:
     """Delete a model's earlier dry-run shards and artifacts so the runner dry runs
     smoke-test the current code: resuming a complete dry-run shard tests nothing and a
-    stale kappa manifest fails on its source hash. Returns the deleted paths.
+    stale phonon manifest fails on its source hash. Returns the deleted paths.
     """
     import glob
 
@@ -271,68 +568,91 @@ def check_submission(model: Model, checks: Checklist) -> bool:
             validate_artifact_path(ref_name, expected_artifact_dir)
         except ValueError as exc:
             checks.fail(f"Invalid {'.'.join(map(str, key_path))}: {exc}")
-    # inference cost must be tagged and match the artifact it claims to come from
-    if cost_problems := cost_provenance_problems(metrics_by_task):
-        for problem in cost_problems:
-            checks.fail(f"Cost provenance: metrics.{problem}")
-    else:
-        checks.ok("Cost blocks match their local artifacts (or are author_reported)")
-
-    # E = energy only (no forces -> no relaxation, phonons or diatomics)
     energy_only = metadata.get("targets") == "E"
+    if checks.n_failed:  # don't read artifacts from invalid paths
+        return energy_only
     discovery = metrics_by_task.get("discovery")
     if isinstance(discovery, dict) and file_ref_url(discovery.get("pred_file")):
         checks.ok("Prediction file URL found in YAML (discovery.pred_file.url)")
     else:
         checks.fail(f"No discovery.pred_file.url found in {yaml_path}")
 
-    # (task, label, optional). phonons pred file nests under kappa_103.
-    force_tasks = (
-        ("geo_opt", "Relaxed structures file (geo_opt.pred_file)", False),
-        ("phonons", "Phonon predictions (phonons.kappa_103.pred_file)", False),
-        ("diatomics", "Diatomics predictions (diatomics.pred_file)", True),
-    )
-    for task, label, optional in force_tasks:
-        if energy_only:
-            checks.skip(f"{label} check skipped (targets=E, no forces)")
-            continue
+    missing_tasks = missing_task_preds(model)
+    for task in sorted(FORCE_TASKS):
         status, reason = task_coverage(metadata, task)
-        if status not in COVERED_STATUSES:
-            suffix = f": {reason}" if reason else ""
-            checks.skip(f"{label} declared {status!r}{suffix}")
-            continue
-        task_metrics = metrics_by_task.get(task)
-        if task == "phonons" and isinstance(task_metrics, dict):
-            task_metrics = task_metrics.get("kappa_103")
-        if isinstance(task_metrics, dict) and task_metrics.get("pred_file"):
+        section = "phonons.kappa_103" if task == "phonons" else task
+        label = f"{task} predictions ({section}.pred_file)"
+        if task_pred_file(model, task):
             checks.ok(f"{label} found in YAML")
+        elif (model.name, task) in TASK_BACKFILL:
+            checks.skip(f"{label} missing: known gap, backfill with run_{task}.py")
+        elif task in missing_tasks:
+            checks.fail(
+                f"{label} missing in {yaml_path}: submit every task, or declare "
+                f"metrics.{task}.status not_applicable/not_available with a reason"
+            )
+        elif status in EXEMPT_STATUSES:
+            if not reason and metadata["lifecycle"] == "pending":
+                checks.fail(f"{label}: {status} requires a reason")
+            else:
+                checks.skip(f"{label} not required: {reason or status}")
         else:
-            record = checks.skip if optional else checks.fail
-            location = "YAML" if optional else yaml_path
-            record(f"{label} not found in {location}")
+            checks.skip(f"{label} not required: unreleased weights")
 
-    if not energy_only and task_coverage(metadata, "phonons")[0] in COVERED_STATUSES:
+    if metadata["lifecycle"] == "pending":
+        if isinstance(metadata.get("test_set_informed"), list):
+            checks.ok("test_set_informed answered")
+        else:
+            checks.fail(
+                "test_set_informed missing: list the evidence that test sets informed "
+                "the model, or set `test_set_informed: []` (see contributing.md)"
+            )
+        with checks.guard("Run provenance"):
+            check_run_provenance(model, checks)
+
+    # Check costs after resolving run-info, including on an initially cold cache.
+    with checks.guard("Cost provenance: unreadable artifact"):
+        if cost_problems := cost_provenance_problems(metrics_by_task):
+            for problem in cost_problems:
+                checks.fail(f"Cost provenance: metrics.{problem}")
+        else:
+            checks.ok(
+                "Cost blocks match their local artifacts (or are author_reported)"
+            )
+
+    phonons_available = task_coverage(metadata, "phonons")[0] in COVERED_STATUSES
+    if not energy_only and phonons_available:
         check_harmonic_sidecar(model, checks)
+        # unreleased models without phonon settings (MatRIS v0.5.0) have nothing to pin
+        if metadata.get("hyperparams", {}).get("evaluation", {}).get("phonons"):
+            with checks.guard("Phonon displacement"):
+                check_phonon_displacement(model, checks)
 
     clear_dry_run_outputs(artifact_path(model.artifact_dir))
 
     calc_spec = CALCULATORS.get(model)
     if calc_spec is not None and calc_spec.project is None and calc_spec.deps:
-        # CPU hosts dry-run CPU builds, so also resolve the YAML's CUDA stack as-is
+        # CPU hosts dry-run CPU builds, so also resolve the YAML's CUDA stack as-is;
+        # worker models resolve their whole YAML stack on the worker's Python
+        python, stack = (
+            (calc_spec.worker_python, calc_spec.deps)
+            if calc_spec.worker_python
+            else ("3.14", calc_spec.runner_deps())
+        )
         command = [
             *("uv", "pip", "compile", "-q", "-o", os.devnull, "-", "--python-version"),
-            *("3.14", "--python-platform", "x86_64-manylinux_2_28"),
+            *(python, "--python-platform", "x86_64-manylinux_2_28"),
             *(f"--find-links={url}" for url in calc_spec.find_links),
             *(f"--extra-index-url={url}" for url in calc_spec.extra_index_url),
         ]
-        stack = "\n".join(calc_spec.runner_deps())
         try:
-            subprocess.run(command, check=True, cwd=ROOT, input=stack, text=True)
+            subprocess.run(
+                command, check=True, cwd=ROOT, input="\n".join(stack), text=True
+            )
         except (subprocess.CalledProcessError, OSError) as exc:
             checks.fail(f"model stack doesn't resolve for linux x86_64: {exc}")
         else:
             checks.ok("model stack resolves for linux x86_64")
-    phonons_available = task_coverage(metadata, "phonons")[0] in COVERED_STATUSES
     for task in ("discovery", "phonons", "diatomics"):
         if energy_only and task != "discovery":
             checks.skip(f"{task} test script check skipped (targets=E, no forces)")
@@ -369,11 +689,10 @@ def check_submission(model: Model, checks: Checklist) -> bool:
         try:
             if not os.path.isfile(runner):
                 raise ValueError(f"shared runner not found: {runner}")
-            if not (task == "phonons" and calc_spec.requires_checkpoint):
-                # the runner relaunches itself in the model's env
-                command = ["uv", "run", runner, "--model", model.name, "--dry-run"]
-                amd64 = calc_spec.project is not None
-                subprocess.run(on_linux(command, amd64=amd64), check=True, cwd=ROOT)
+            # the runner relaunches itself in the model's env
+            command = ["uv", "run", runner, "--model", model.name, "--dry-run"]
+            amd64 = calc_spec.project is not None
+            subprocess.run(on_linux(command, amd64=amd64), check=True, cwd=ROOT)
             if task == "discovery":
                 RelaxationSettings.from_model(model)
             elif task == "phonons":
@@ -393,7 +712,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
 
 def run_model_steps(
     title: str,
-    steps: Sequence[tuple[str, bool, bool, str]],
+    steps: Sequence[tuple[str, bool, str]],
     model: Model,
     checks: Checklist,
     *,
@@ -402,15 +721,73 @@ def run_model_steps(
     """Run model-specific commands, recording each result."""
     banner(title)
     model_args = ("--models", model.name)
-    for label, needs_forces, fatal, args in steps:
+    for label, needs_forces, args in steps:
         if needs_forces and energy_only:
             checks.skip(f"{label} skipped (targets=E, no forces)")
         elif run_cmd(*uv_run_args(args), *model_args):
             checks.ok(f"{label} completed")
-        elif fatal:
-            checks.fail(f"{label} failed")
         else:
-            checks.skip(f"{label} skipped (no data or failed)")
+            checks.fail(f"{label} failed")
+
+
+def score_discovery(model: Model) -> dict[str, float]:
+    """Unique-prototype leaderboard metrics and the full test set's count of missing
+    predictions, of the scores the eval script writes.
+    """
+    metrics = eval_discovery.score(model)
+    uniq_protos = metrics[TestSubset.uniq_protos]
+    return {key: uniq_protos[key] for key in ("F1", "DAF", "MAE", "R2")} | {
+        "missing": metrics[TestSubset.full_test_set][Key.missing_preds]
+    }
+
+
+def score_geo_opt(model: Model) -> dict[str, object]:
+    """Symmetry analysis of GEO_OPT_CHECK_SIZE relaxed structures, which the eval
+    script writes to the cache's debug dir instead of the YAML.
+    """
+    args = f"scripts/evals/geo_opt.py --debug {GEO_OPT_CHECK_SIZE} --overwrite"
+    if not run_cmd(*uv_run_args(args), "--models", model.name):
+        raise ChildProcessError("scripts/evals/geo_opt.py failed")
+    return {"max_structures": GEO_OPT_CHECK_SIZE}  # fewer if the file has fewer
+
+
+def score_diatomics(model: Model) -> dict[str, object]:
+    """Number of scored diatomic curves, their mean metrics and the count of valid
+    vibrational-frequency fits.
+    """
+    scores = eval_diatomics.score(model)
+    coverage = scores["vib_freq_coverage"]
+    return {
+        "curves": len(scores["metrics"]),
+        **diatomic_metric_means(scores["metrics"]),
+        "vib_freq_fits": f"{coverage['n_valid']}/{coverage['n_eligible']}",
+    }
+
+
+# --check scorers of every task, which write nothing to the repo. Discovery, phonons,
+# MD and diatomics call the function their eval script scores with, so the two
+# cannot drift.
+CHECK_SCORERS: dict[str, Callable[[Model], Mapping[str, object]]] = {
+    "discovery": score_discovery,
+    "geo_opt": score_geo_opt,
+    "phonons": eval_phonons.score,
+    "md": eval_md.score,
+    "diatomics": score_diatomics,
+}
+
+
+def score_in_memory(model: Model, checks: Checklist) -> None:
+    """Score every submitted task like the eval scripts but without writing metrics."""
+    banner("STEP 2: Scoring predictions in memory (writes nothing to the repo)")
+    for task, scorer in CHECK_SCORERS.items():
+        with checks.guard(f"{task} scoring failed"):
+            if not task_pred_file(model, task):
+                continue  # missing and required already failed the checklist
+            shown = (
+                f"{key}={value:.4g}" if isinstance(value, float) else f"{key}={value}"
+                for key, value in scorer(model).items()
+            )
+            checks.ok(f"{task} scored: {', '.join(shown)}")
 
 
 def run_archive(models: Sequence[Model], checks: Checklist) -> None:
@@ -559,6 +936,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     mode_group = parser.add_mutually_exclusive_group()
     for mode in (
+        "check",
         "archive",
         "archive-only",
         "payloads-only",
@@ -592,29 +970,36 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.publish_parity:
         publish_parity_assets(checks)
     elif model is None:
-        parser.error("model is required unless --payloads-only")
+        parser.error("model is required unless --payloads-only or --publish-parity")
     elif args.archive_only:
         run_archive(models, checks)
     else:
-        banner(f"Ingesting model submission: {model.name}")
-        energy_only = check_submission(model, checks)
-        if not checks.n_failed:  # evals and payloads only cover active models
-            activate_pending(model)
-        run_model_steps(
-            "STEP 2: Running evaluation scripts", EVAL_STEPS, model, checks,
-            energy_only=energy_only,
-        )  # fmt: skip
-        run_model_steps(
-            "STEP 3: Generating per-model figures", FIG_STEPS, model, checks,
-            energy_only=energy_only,
-        )  # fmt: skip
-        if args.archive and not checks.n_failed:
-            run_archive((model,), checks)
-            publish_parity_assets(checks)
-        elif args.archive:
-            checks.skip("Archival skipped because validation failed")
-        if not checks.n_failed:
-            run_payload_refresh(checks, (model,))
+        banner(f"{'Checking' if args.check else 'Ingesting'} submission {model.name}")
+        energy_only = False
+        # a YAML that violates the schema (e.g. `license: MIT`) can break any check
+        with checks.guard("PR checklist"):
+            energy_only = check_submission(model, checks)
+        if args.check and not checks.n_failed:
+            score_in_memory(model, checks)
+        elif not checks.n_failed:  # evals of an invalid submission only add noise
+            run_model_steps(
+                "STEP 2: Running evaluation scripts", EVAL_STEPS, model, checks,
+                energy_only=energy_only,
+            )  # fmt: skip
+            if not checks.n_failed:
+                run_model_steps(
+                    "STEP 3: Generating per-model figures", FIG_STEPS, model, checks,
+                    energy_only=energy_only,
+                )  # fmt: skip
+            if args.archive and not checks.n_failed:
+                run_archive((model,), checks)
+                if not checks.n_failed:
+                    publish_parity_assets(checks)
+            elif args.archive:
+                checks.skip("Archival skipped because an eval or figure step failed")
+            if not checks.n_failed:
+                activate_pending(model)  # roster payloads require an active model
+                run_payload_refresh(checks, (model,))
 
     banner("SUMMARY")
     print(checks.summary())
