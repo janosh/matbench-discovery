@@ -29,6 +29,7 @@ The run-info sidecar supplies the source, checkpoint, and package provenance.
 
 from __future__ import annotations
 
+import math
 import traceback
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
@@ -258,12 +259,17 @@ def validate_harmonic_records(records: list[dict[str, Any]]) -> None:
             n_atoms = _validate_cell(record["primitive"], mat_id, primitive=True)
         else:
             raise ValueError(f"{mat_id}: missing band_path")
+        mesh = record["mesh"]
+        numbers, weights = mesh["numbers"], mesh["weights"]
         n_modes, excluded = thermal["n_modes"], thermal["n_modes_excluded"]
         if (
-            type(n_modes) is not int
+            len(numbers) != 3
+            or len(weights) != len(mesh["q_points"])
+            or any(type(num) is not int or num <= 0 for num in (*numbers, *weights))
+            or (n_q := math.prod(numbers)) != sum(weights)
+            or type(n_modes) is not int
             or type(excluded) is not int
-            or n_modes <= 0
-            or n_modes % (3 * n_atoms)
+            or n_modes != 3 * n_atoms * n_q
             or not 0 <= excluded <= n_modes
         ):
             raise ValueError(f"{mat_id}: invalid thermal mode counts")

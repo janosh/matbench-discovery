@@ -46,6 +46,7 @@ Regenerate and commit payloads in any PR that changes their format or the roster
 
 import argparse
 import datetime as dt
+import glob
 import gzip
 import io
 import json
@@ -56,6 +57,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import traceback
 from collections import Counter, defaultdict
 from collections.abc import Callable, Generator, Mapping, Sequence
@@ -69,6 +71,7 @@ from packaging.utils import canonicalize_name
 from matbench_discovery import (
     DEFAULT_CACHE_DIR,
     ROOT,
+    SITE_FIG_DATA,
     artifact_path,
     atomic_output_path,
     file_digest,
@@ -507,8 +510,7 @@ def clear_dry_run_outputs(model_dir: str) -> list[str]:
     smoke-test the current code: resuming a complete dry-run shard tests nothing and a
     stale phonon manifest fails on its source hash. Returns the deleted paths.
     """
-    import glob
-
+    model_dir = glob.escape(model_dir)
     paths = [
         *glob.glob(f"{model_dir}/**/*-dry-run-shards", recursive=True),
         *glob.glob(f"{model_dir}/**/dry-run", recursive=True),
@@ -850,7 +852,7 @@ def run_payload_refresh(
     checks: Checklist,
     models: Sequence[Model] = (),
 ) -> None:
-    """Refresh site/src/figs/*.jsonl plus route-local JSONL payloads, then test.
+    """Refresh site/src/figs/*.jsonl, then test.
 
     With models given, payload scripts splice only those freshly computed entries into
     the committed payloads. Without models, they regenerate the full active roster.
@@ -886,7 +888,12 @@ def refresh_model_payloads(model: Model, checks: Checklist) -> None:
             shutil.copymode(path, tmp)
         vars(model).pop("metadata", None)
 
-    with file_lock(path), ExitStack() as rollback:
+    with (
+        file_lock(SITE_FIG_DATA),
+        file_lock(path),
+        tempfile.TemporaryDirectory(dir=SITE_FIG_DATA) as backup,
+        ExitStack() as rollback,
+    ):
         # Snapshot after evaluation and archival, which can both update the YAML.
         with open(path, "rb") as file:
             original = file.read()
@@ -903,6 +910,9 @@ def refresh_model_payloads(model: Model, checks: Checklist) -> None:
         round_trip_yaml.dump(metadata, active)
         replace_yaml(active.getvalue().encode())
         rollback.callback(replace_yaml, original)
+        # Targeted refreshes only update existing JSONL files.
+        for payload in glob.iglob(f"{glob.escape(SITE_FIG_DATA)}/*.jsonl"):
+            rollback.callback(os.replace, shutil.copy2(payload, backup), payload)
         run_payload_refresh(checks, (model,))
         if not checks.n_failed:
             rollback.pop_all()
@@ -951,7 +961,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.payloads_only:
         if not models and not args.full_roster:
             parser.error("full payload refresh requires --full-roster")
-        run_payload_refresh(checks, models)
+        with file_lock(SITE_FIG_DATA):
+            run_payload_refresh(checks, models)
     elif args.publish_parity:
         publish_parity_assets(checks)
     elif model is None:

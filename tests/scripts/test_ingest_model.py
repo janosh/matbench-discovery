@@ -139,6 +139,7 @@ def test_ingestion_evaluates_every_task_check_scores() -> None:
 
 def test_clear_dry_run_outputs(tmp_path: Path) -> None:
     """Dry-run shards and artifacts go (harmonic subdirs too), real outputs stay."""
+    tmp_path /= "model[1]"
     stale = [
         "2026-11-30-wbm-IS2RE-FIRE-dry-run-shards/shard-000-of-001.jsonl",
         "harmonic/2026-11-30-phonondb-kappa-103-dry-run-shards/manifest.json",
@@ -545,8 +546,14 @@ def test_activate_pending_only_flips_pending_lifecycle(
     patch_model_metadata(
         monkeypatch, model, {"lifecycle": "pending"}, yaml_path=str(yaml_path)
     )
-    monkeypatch.setattr(ingest, "run_payload_refresh", lambda *_args: None)
+    monkeypatch.setattr(ingest, "SITE_FIG_DATA", str(tmp_path))
+    payload = tmp_path / "figure.jsonl"
+    payload.write_bytes(b"old")
+    monkeypatch.setattr(
+        ingest, "run_payload_refresh", lambda *_args: payload.write_bytes(b"new")
+    )
     ingest.refresh_model_payloads(model, ingest.Checklist())
+    assert payload.read_bytes() == b"new"
     assert model.metadata["lifecycle"] == expected
     assert model.metadata["dates"].get("benchmark_added") == expected_added
     assert model.metadata["notes"] == {"lifecycle": "pending"}  # nested key untouched
@@ -557,8 +564,13 @@ def test_activate_pending_only_flips_pending_lifecycle(
 def test_failed_payloads_keep_pending(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, raises: bool
 ) -> None:
-    """Restore the post-evaluation YAML and cached lifecycle if payloads fail."""
+    """Restore the payloads, post-evaluation YAML and cached lifecycle on failure."""
     model = Model["mace_mpa_0"]
+    tmp_path /= "site[1]"
+    tmp_path.mkdir()
+    monkeypatch.setattr(ingest, "SITE_FIG_DATA", str(tmp_path))
+    payload = tmp_path / "figure.jsonl"
+    payload.write_bytes(b"old")
     path = tmp_path / "model.yml"
     original = b"lifecycle: pending # new\ndates: {}\nmetrics: {md: 42}\n"
     path.write_bytes(original)
@@ -569,6 +581,7 @@ def test_failed_payloads_keep_pending(
         assert models == (model,)
         assert model.metadata["lifecycle"] == "active"
         assert model.metadata["dates"]["benchmark_added"] == TODAY
+        payload.write_bytes(b"partial")
         if raises:
             raise OSError("payload failure")
         checks.fail("payload failure")
@@ -581,6 +594,7 @@ def test_failed_payloads_keep_pending(
         ingest.refresh_model_payloads(model, checks)
         assert checks.n_failed == 1
     assert path.read_bytes() == original
+    assert payload.read_bytes() == b"old"
     assert model.metadata["lifecycle"] == "pending"
 
 
@@ -1050,6 +1064,11 @@ def test_invalid_dependency_pins(
 def valid_sidecar_record() -> dict[str, Any]:
     """Build a compact FC2 and thermal curves for a two-cell supercell."""
     record = make_harmonic_record()
+    record["mesh"] = {
+        "numbers": [3, 1, 1],
+        "q_points": [[0, 0, 0], [1 / 3, 0, 0]],
+        "weights": [1, 2],
+    }
     record["fc2"] = {
         "unitcell": {
             "symbols": ["Na", "Cl"],
@@ -1065,6 +1084,7 @@ def valid_sidecar_record() -> dict[str, Any]:
         "force_constants": np.zeros((2, 4, 3, 3)),
     }
     thermal = record["thermal_properties"]
+    thermal["n_modes"] = 18  # 3 q-points, 2 atoms, 3 directions
     thermal["temperatures"] = np.arange(0, 1001, 10)
     for field in ("free_energy", "entropy", "heat_capacity"):
         thermal[field] = np.zeros(101)
@@ -1075,7 +1095,11 @@ def valid_sidecar_record() -> dict[str, Any]:
     ("section", "key", "value", "message"),
     [
         ("thermal_properties", "n_modes", 0.1, "mode counts"),
-        ("thermal_properties", "n_modes", 1, "mode counts"),
+        ("thermal_properties", "n_modes", 36, "mode counts"),
+        ("mesh", "numbers", [2, 1, 1], "mode counts"),
+        ("mesh", "weights", [1, 1], "mode counts"),
+        ("mesh", "weights", [0, 3], "mode counts"),
+        ("mesh", "weights", [3], "mode counts"),
         ("fc2", "primitive_matrix", np.zeros((3, 3)), "reconstruction settings"),
         ("fc2", "frequency_factor", 0, "reconstruction settings"),
         ("primitive", "symbols", "Na", "invalid primitive symbols"),
