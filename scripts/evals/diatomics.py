@@ -9,31 +9,15 @@ from typing import Any
 from matbench_discovery.cli import eval_models, parse_cli_args
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import diatomics
-from matbench_discovery.metrics.diatomics import DiatomicCurves
 from scripts.evals import evaluate_models
 
 
 def score(model: Model) -> dict[str, Any]:
-    """Score the model's declared diatomic predictions (writes nothing), returning
-    the metrics, run_metadata and vib_freq_coverage write_metrics_to_yaml takes.
-    """
-    # getter validates the artifact path and downloads/md5-verifies the file
-    if (prediction_path := model.diatomics_path) is None:
+    """Score the model's declared predictions without writing metrics."""
+    if (path := model.diatomics_path) is None:
         raise ValueError(f"{model.name} declares no diatomics pred_file")
-    with gzip.open(prediction_path, mode="rb") as file:
-        pred_data = json.load(file)
-
-    pbe_ref_curves = diatomics.load_dft_reference_curves("PBE")
-    pred_curves = DiatomicCurves.from_dict(pred_data)
-    metrics = diatomics.score_diatomic_curves(model, pbe_ref_curves, pred_curves)
-    return {
-        "metrics": metrics,
-        # YAML cost is re-derived from the file's own run_metadata
-        "run_metadata": pred_data.get("run_metadata", {}),
-        "vib_freq_coverage": diatomics.calc_vib_freq_coverage(
-            pbe_ref_curves, pred_curves, metrics
-        ),
-    }
+    with gzip.open(path) as file:
+        return diatomics.score_predictions(model, json.load(file))
 
 
 def evaluate_one(model: Model) -> str | None:

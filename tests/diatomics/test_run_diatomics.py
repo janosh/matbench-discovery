@@ -2,17 +2,17 @@
 
 import gzip
 import json
-import sys
 from pathlib import Path
-from types import ModuleType
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 from ase.data import atomic_numbers, covalent_radii
 
-from matbench_discovery.calculators import CalcModel
+from matbench_discovery.diatomics import CurveDict
 from matbench_discovery.enums import Model
-from tests.utils import import_repo_script, patch_model_metadata
+from scripts import run_diatomics
+from tests.utils import patch_model_metadata
 
 # synthetic curated exclusions, decoupled from any real model YAML's live pins
 CURATED_MODEL = Model["mace_mp_0"]
@@ -30,12 +30,6 @@ def curated_model(monkeypatch: pytest.MonkeyPatch) -> Model:
     metadata = {**CURATED_MODEL.metadata, "metrics": {"diatomics": diatomics_metrics}}
     patch_model_metadata(monkeypatch, CURATED_MODEL, metadata)
     return CURATED_MODEL
-
-
-@pytest.fixture(scope="module", name="run_diatomics")
-def run_diatomics_fixture() -> ModuleType:
-    """scripts/run_diatomics.py imported once for all tests in this module."""
-    return import_repo_script("run_diatomics", "scripts/run_diatomics.py")
 
 
 @pytest.mark.parametrize(
@@ -74,34 +68,29 @@ def test_run_diatomics_cli_validation(
     argv_tail: str,
     is_error: bool,
     expected_text: str,
-    run_diatomics: ModuleType,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """run_diatomics validates inputs and resolves shared-runner models."""
-    monkeypatch.setattr(
-        sys, "argv", ["run_diatomics", "--print-cmd", *argv_tail.split()]
-    )
-
+    args = ["--print-cmd", *argv_tail.split()]
     if is_error:
         with pytest.raises(SystemExit):
-            run_diatomics.main()
+            run_diatomics.main(args)
         assert expected_text in capsys.readouterr().err
         return
-    assert run_diatomics.main() == 0
+    assert run_diatomics.main(args) == 0
     assert expected_text in capsys.readouterr().out
 
 
-def test_trim_curve_to_finite(run_diatomics: ModuleType) -> None:
+def test_trim_curve_to_finite() -> None:
     """Non-finite samples outside the scored window are trimmed, inside it fatal."""
-    distances = np.geomspace(0.1, 6.0, 30).tolist()
-    finite_curve = {
-        "distances": distances,
+    finite_curve: CurveDict = {
+        "distances": np.geomspace(0.1, 6.0, 30).tolist(),
         "energies": [1.0] * 30,
         "forces": [[[0.0] * 3] * 2] * 30,
     }
     assert run_diatomics.trim_curve_to_finite("Cu-Cu", finite_curve) == finite_curve
 
+    distances = finite_curve["distances"]
     wall_r_min = 0.8 * covalent_radii[atomic_numbers["Cu"]]
     wall_idx = int(np.flatnonzero(np.asarray(distances) >= wall_r_min)[0])
     for formula, bad_idx, value, expected_distances in (
@@ -114,11 +103,9 @@ def test_trim_curve_to_finite(run_diatomics: ModuleType) -> None:
         ("Cu-Cu", -1, np.inf, None),
         ("H-H", -1, np.nan, None),
     ):
-        energies = [1.0] * 30
-        energies[bad_idx] = value
-        trimmed = run_diatomics.trim_curve_to_finite(
-            formula, {**finite_curve, "energies": energies}
-        )
+        curve = {**finite_curve, "energies": finite_curve["energies"].copy()}
+        curve["energies"][bad_idx] = value
+        trimmed = run_diatomics.trim_curve_to_finite(formula, curve)
         if expected_distances is None:
             assert trimmed is None, (formula, bad_idx)
         else:
@@ -131,9 +118,7 @@ def test_trim_curve_to_finite(run_diatomics: ModuleType) -> None:
     assert run_diatomics.trim_curve_to_finite("Cu-Cu", empty_curve) is None
 
 
-def test_run_diatomics_exclusion_reasons(
-    run_diatomics: ModuleType, curated_model: Model
-) -> None:
+def test_run_diatomics_exclusion_reasons(curated_model: Model) -> None:
     """Curated + run-discovered exclusion reasons and their use in metric drops."""
     assert run_diatomics.get_excluded_formula_reasons(curated_model) == CURATED_REASONS
     # curated reasons win over run-discovered invalid curves (He-He), unknown
@@ -196,9 +181,7 @@ def test_run_diatomics_merge_shards_exclusion_gate(
     should_raise: bool,
     shard_date: str | None,
     dry_run: bool,
-    run_diatomics: ModuleType,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """merge-shards accepts missing formulas only when YAML-curated."""
@@ -213,23 +196,23 @@ def test_run_diatomics_merge_shards_exclusion_gate(
     }
     write_diatomics_shard(shard_dir, 1, curves)
     write_diatomics_shard(shard_dir, 2, {}, run_metadata=second_shard_metadata)
-    cli = f"run_diatomics --model {model_name} --merge-shards --max-z 2"
+    cli = f"--model {model_name} --merge-shards --max-z 2"
     if dry_run:  # --dry-run forces max-z 3, so Li-Li must be present too
         write_diatomics_shard(shard_dir, 3, {"Li-Li": curves["H-H"]})
         # a real run's shards from the same day must be left alone
         write_diatomics_shard(tmp_path / f"{shard_date}-diatomics-shards", 1, curves)
         cli += " --dry-run"
-    monkeypatch.setattr(sys, "argv", [*cli.split(), "--out-dir", str(tmp_path)])
+    args = [*cli.split(), "--out-dir", str(tmp_path)]
 
     if should_raise:
         with pytest.raises(SystemExit) as exc_info:
-            run_diatomics.main()
+            run_diatomics.main(args)
         assert exc_info.value.code == 2
         stderr = capsys.readouterr().err
         assert "Missing curves in shards" in stderr
         assert "He-He" in stderr
     else:
-        assert run_diatomics.main() == 0
+        assert run_diatomics.main(args) == 0
         merged_name = f"{shard_date}-diatomics.json.gz"
         merged_path = tmp_path / ("dry-run" if dry_run else "") / merged_name
         if dry_run:
@@ -244,21 +227,86 @@ def test_run_diatomics_merge_shards_exclusion_gate(
 @pytest.mark.parametrize("shard_args", [(), ("--n-shards", "2", "--shard-index", "0")])
 def test_run_diatomics_fails_without_curves(
     shard_args: tuple[str, ...],
-    run_diatomics: ModuleType,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """All-failed runs exit non-zero naming the model and write no artifact."""
-
-    def all_pairs_fail(
-        _calculator: object, _model: CalcModel, z_group: list[int], _distances: object
-    ) -> tuple[dict[str, object], list[str]]:
-        """Stand-in for predict_curves where every pair raised."""
-        return {}, [f"Z{z_value}" for z_value in z_group]
-
-    monkeypatch.setattr(run_diatomics, "predict_curves", all_pairs_fail)
-    argv = ["run_diatomics", "--model", "emt", "--dry-run", "--out-dir", str(tmp_path)]
-    monkeypatch.setattr(sys, "argv", [*argv, *shard_args])
+    monkeypatch.setattr(run_diatomics, "predict_curves", Mock(return_value=({}, [])))
+    args = ["--model", "emt", "--dry-run", "--out-dir", str(tmp_path), *shard_args]
     with pytest.raises(RuntimeError, match="emt wrote 0"):
-        run_diatomics.main()
+        run_diatomics.main(args)
     assert not list((tmp_path / "dry-run").glob("*-diatomics.json.gz"))
+
+
+@pytest.mark.parametrize("has_prediction", [False, True])
+def test_retry_empty_shard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, has_prediction: bool
+) -> None:
+    """An empty retry may replace an empty shard but never a successful one."""
+    shard_dir = tmp_path / f"{run_diatomics.today}-diatomics-shards"
+    write_diatomics_shard(shard_dir, 1, {"H-H": {}} if has_prediction else {})
+    path = shard_dir / "Z001-diatomics.json.gz"
+    previous = path.read_bytes()
+    predictions = [({}, ["H-H"]), ({"Li-Li": {"energies": [0.0]}}, [])]
+    monkeypatch.setattr(run_diatomics, "predict_curves", Mock(side_effect=predictions))
+    args = ["--model", "emt", "--out-dir", str(tmp_path)]
+    args += ["--n-shards", "2", "--shard-index", "0", "--max-z", "3"]
+    if has_prediction:
+        with pytest.raises(FileExistsError, match="Refusing to empty"):
+            run_diatomics.main(args)
+        assert path.read_bytes() == previous
+    else:
+        assert run_diatomics.main(args) == 0
+        assert (shard_dir / "Z003-diatomics.json.gz").is_file()
+
+
+def test_partial_run_preserves_predictions(tmp_path: Path) -> None:
+    """An unregistered partial run cannot replace a final artifact."""
+    path = tmp_path / f"{run_diatomics.today}-diatomics.json.gz"
+    path.write_bytes(b"previous")
+    with pytest.raises(FileExistsError):
+        run_diatomics.main(
+            ["--model", "emt", "--out-dir", str(tmp_path), "--max-z", "1"]
+        )
+    assert path.read_bytes() == b"previous"
+
+
+@pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        ("serialization", "Out of range"),
+        ("scoring", "missing diatomic curves"),
+        ("yaml", "YAML rejected"),
+    ],
+)
+def test_failed_run_preserves_predictions(
+    failure: str,
+    message: str,
+    curated_model: Model,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed replacement leaves only the previous artifact."""
+    path = tmp_path / f"{run_diatomics.today}-diatomics.json.gz"
+    path.write_bytes(b"previous")
+    emt = run_diatomics.load_calculator("emt")
+    monkeypatch.setattr(run_diatomics, "load_calculator", Mock(return_value=emt))
+    energies = np.full(119, np.nan if failure == "serialization" else 0.0)
+    curves = {"H-H": {"energies": energies, "forces": np.zeros((119, 2, 3))}}
+    monkeypatch.setattr(
+        run_diatomics, "predict_curves", Mock(return_value=(curves, []))
+    )
+    if failure == "yaml":
+        monkeypatch.setattr(
+            run_diatomics.diatomics, "score_diatomic_curves", Mock(return_value={})
+        )
+        monkeypatch.setattr(
+            run_diatomics.diatomics,
+            "write_metrics_to_yaml",
+            Mock(side_effect=ValueError(message)),
+        )
+    args = ["--model", curated_model.name, "--write-yaml", "--out-dir", str(tmp_path)]
+    with pytest.raises(ValueError, match=message):
+        run_diatomics.main(args)
+    assert path.read_bytes() == b"previous"
+    assert list(tmp_path.iterdir()) == [path]

@@ -91,11 +91,66 @@ def test_diatomic_classes() -> None:
         DiatomicCurves.from_dict(
             {"distances": distances, "homo-nuclear": {"H": {"energies": energies}}}
         )
-    # off-grid, duplicated, and reordered per-curve distances are all rejected
-    for bad_dists in ([0.5, 1.5], [1.0, 1.0], [2.0, 1.0]):
-        data["homo-nuclear"]["H"]["distances"] = bad_dists
-        with pytest.raises(ValueError, match="must be an ordered subset"):
+    # Only an unscored prefix may be dropped, never a gap or the far endpoint.
+    grid = [0.1, *distances]
+    data = {"distances": grid, "homo-nuclear": {"H": bad_curve_args}}
+    trimmed = DiatomicCurves.from_dict(data)
+    np.testing.assert_array_equal(trimmed.homo_nuclear["H"].distances, distances)
+    for samples in ([0.5, 1.5], [1.0, 1.0], [2.0, 1.0], [0.1, 2.0], [0.1, 1.0]):
+        bad_curve_args["distances"] = samples
+        with pytest.raises(ValueError, match="must cover the distance grid"):
             DiatomicCurves.from_dict(data)
+    grid[0] = 0.3  # inside the scored window
+    bad_curve_args["distances"] = distances
+    with pytest.raises(ValueError, match="must cover the distance grid"):
+        DiatomicCurves.from_dict(data)
+
+
+@pytest.mark.parametrize("grid", [[1, 1], [1, np.nan], [2, 1, 3], []])
+def test_prediction_grid(grid: list[float]) -> None:
+    """Reject malformed grids even if every curve inherits them."""
+    with pytest.raises(ValueError, match="distance grid"):
+        DiatomicCurves.from_dict({"distances": grid})
+
+
+@pytest.mark.parametrize(("far_energy", "eligible"), [(0.08, True), (0.03, False)])
+def test_binding_eligibility(far_energy: float, *, eligible: bool) -> None:
+    """Binding eligibility is independent of the last prediction."""
+    distances = np.array([0.3, 0.6, 1.0, 1.4, 2.0, 3.0, 5.0, 6.0])
+    energies = np.array([1.0, 0.2, 0, 0.01, 0.02, 0.03, 0.11 - far_energy, far_energy])
+    reference = h_curves(distances, energies)
+    for count in (7, 8):
+        pred = h_curves(distances[:count], energies[:count])
+        metrics = diatomics.calc_diatomic_metrics(reference, pred, interpolate=200)["H"]
+        for key in (Key.pbe_bond_length_error, Key.pbe_well_depth_error):
+            assert metrics[key] == 0 if eligible else np.isnan(metrics[key])
+
+
+@pytest.mark.parametrize("end", [5, 6])
+def test_pbe_pair_counts(end: int) -> None:
+    """Truncating PBE self-predictions keeps all reference-eligible comparisons."""
+    reference = diatomics.load_dft_reference_curves()
+    curves = {}
+    for symbol, curve in reference.homo_nuclear.items():
+        keep = curve.distances <= end
+        curves[symbol] = DiatomicCurve(
+            curve.distances[keep], curve.energies[keep], curve.forces[keep]
+        )
+    metrics = diatomics.calc_diatomic_metrics(
+        reference, DiatomicCurves(np.array([]), curves), interpolate=200
+    )
+    keys = (Key.pbe_bond_length_error, Key.pbe_well_depth_error, Key.pbe_vib_freq_error)
+    for key in keys:
+        assert sum(np.isfinite(values[key]) for values in metrics.values()) == 81
+
+
+def test_missing_common_grid_points() -> None:
+    """Reject missing samples even when removed from the declared grid too."""
+    distances = np.linspace(0.1, 6, 119)
+    reference = h_curves(distances)
+    pred = h_curves(distances[(distances < 0.7) | (distances > 3.5)])
+    with pytest.raises(ValueError, match="grid has gaps"):
+        diatomics.score_diatomic_curves("emt", reference, pred)
 
 
 def test_load_dft_reference_curves(tmp_path: Path) -> None:

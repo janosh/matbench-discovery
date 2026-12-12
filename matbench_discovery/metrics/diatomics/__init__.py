@@ -63,6 +63,8 @@ DiatomicsYamlValue = str | float | dict[str, str] | FileRef | VibFreqCoverage | 
 # tolerates their missing curves without per-model exclusion bookkeeping).
 NON_MP_ELEMENTS = frozenset({"Po", "At", "Rn", "Fr", "Ra"})
 DIATOMIC_WALL_R_MIN_FACTOR = 0.8
+# The widest interval on the runner's 119-point geometric grid is 0.205 Å.
+MAX_GRID_STEP = 0.21
 DIATOMIC_METRIC_KEYS = frozenset(
     str(key)
     for key in (
@@ -113,16 +115,7 @@ class DiatomicCurve:
 
 @dataclass
 class DiatomicCurves:
-    """Container for diatomic potential energy curves and forces of multiple
-    element pairs.
-
-    Attributes:
-        distances (np.ndarray): Interatomic distances in Å.
-        homo_nuclear (dict[str, DiatomicCurve]): Map of element pairs
-            (e.g. "H-H") to their DiatomicCurve (energies and forces).
-        hetero_nuclear (dict[str, DiatomicCurve] | None): Optional map of element pairs
-            (e.g. "H-He") to their DiatomicCurve.
-    """
+    """Distance grid and curves by element (H) or pair (H-He)."""
 
     distances: np.ndarray  # shape (n_distances,)
     homo_nuclear: dict[str, DiatomicCurve]
@@ -132,44 +125,36 @@ class DiatomicCurves:
     def from_dict(cls, data: dict[str, Any]) -> Self:
         """Create DiatomicCurves from a dictionary loaded from JSON."""
         distances = np.asarray(data["distances"])
-        grid_pos_by_dist = {float(dist): idx for idx, dist in enumerate(distances)}
+        if (
+            distances.ndim != 1
+            or not distances.size
+            or not np.isfinite(distances).all()
+        ):
+            raise ValueError("Expected a nonempty finite distance grid")
+        direction = 1 if distances[0] < distances[-1] else -1
+        grid = distances[::direction]
+        if np.any(grid[1:] <= grid[:-1]):
+            raise ValueError("Expected a strictly monotonic distance grid")
 
         def make_curves(section: str) -> dict[str, DiatomicCurve]:
-            """Convert one JSON curve section to DiatomicCurve objects."""
-            curves = data.get(section, {})
-            key_fn = _homo_key if section.startswith("homo") else str
-
-            def curve_distances(formula: str, curve: dict[str, Any]) -> np.ndarray:
-                """Return curve distances, requiring consistency with top-level grid.
-
-                Curves may omit grid points (run_diatomics trims non-finite samples
-                outside the scored window) but must not introduce off-grid,
-                duplicated, or reordered distances. Curves without their own
-                distances use the top-level grid: published pre-2026-07 prediction
-                files (e.g. mace-mp-0, orb-v2) store distances only at the top level.
-                """
-                curve_dists = np.asarray(curve.get("distances", distances))
-                # off-grid points map to -1; valid subsets have strictly
-                # increasing grid positions
-                grid_positions = np.array(
-                    [grid_pos_by_dist.get(float(dist), -1) for dist in curve_dists]
-                )
-                if (grid_positions < 0).any() or (np.diff(grid_positions) <= 0).any():
+            curves = {}
+            for formula, curve in data.get(section, {}).items():
+                if not len(curve["energies"]):
+                    continue
+                # Only samples below the wall cutoff may be trimmed.
+                samples = np.asarray(curve.get("distances", distances))
+                omitted = len(grid) - len(samples)
+                if not np.array_equal(samples[::direction], grid[omitted:]) or (
+                    omitted and grid[omitted - 1] >= wall_cutoff(formula)
+                ):
                     raise ValueError(
-                        f"{formula} curve distances must be an ordered subset of "
-                        "top-level distances"
+                        f"{formula} must cover the distance grid from the wall cutoff"
                     )
-                return curve_dists
-
-            return {
-                key_fn(formula): DiatomicCurve(
-                    distances=curve_distances(formula, curve),
-                    energies=curve["energies"],
-                    forces=curve.get("forces", []),
+                key = _homo_key(formula) if section == "homo-nuclear" else formula
+                curves[key] = DiatomicCurve(
+                    samples, curve["energies"], curve.get("forces", [])
                 )
-                for formula, curve in curves.items()
-                if len(curve["energies"]) > 0
-            }
+            return curves
 
         return cls(
             distances=distances,
@@ -249,19 +234,8 @@ def find_low_quality_dft_refs(
 def eval_window(
     elem_symbol: str, seps_max: float, *, r_min_factor: float = 0.9
 ) -> tuple[float, float]:
-    """Return the element-specific metric-evaluation window.
-
-    The default lower bound matches MLIP Arena at ``0.9 * covalent_radius`` so the
-    steep repulsive wall does not dominate every magnitude metric. The runner passes
-    ``r_min_factor=0.8`` to require finite predictions over the full DFT range.
-
-    Args:
-        elem_symbol (str): Homonuclear pair label, e.g. "H-H".
-        seps_max (float): Largest available separation, used to cap r_max.
-        r_min_factor (float): Lower-bound multiplier on the covalent radius.
-
-    Returns:
-        tuple[float, float]: (r_min, r_max) in Å.
+    """MLIP Arena window in Å, from 0.9 covalent radii (0.8 for the wall)
+    to 3.1 van der Waals radii or the last separation, whichever is smaller.
     """
     atomic_num = atomic_numbers[elem_symbol.split("-", maxsplit=1)[0]]
     r_min = r_min_factor * covalent_radii[atomic_num]
@@ -269,6 +243,12 @@ def eval_window(
     r_vdw = vdw_radii[atomic_num] if atomic_num < len(vdw_radii) else np.nan
     r_max = min(3.1 * r_vdw, seps_max) if np.isfinite(r_vdw) else seps_max
     return r_min, r_max
+
+
+def wall_cutoff(formula: str) -> float:
+    """First required distance, including samples within 1e-12 Å of the wall."""
+    r_min, _ = eval_window(formula, np.inf, r_min_factor=DIATOMIC_WALL_R_MIN_FACTOR)
+    return float(r_min - 1e-12)
 
 
 def calc_diatomic_metrics(
@@ -323,12 +303,9 @@ def calc_diatomic_metrics(
     for elem_symbol, pred_data in pred_curves.homo_nuclear.items():
         if _homo_key(elem_symbol) in NON_MP_ELEMENTS:
             continue  # score all models on the same MP-supported element set
-        # Restrict general metrics to MLIP Arena's element-specific window so the steep
-        # repulsive wall does not dominate every magnitude metric. PBE errors below
-        # use a window set by the reference energy instead.
+        # Apply the same physical bounds independently to both grids.
         pred_dists = pred_data.distances
-        seps_max = float(pred_dists.max())
-        r_min, r_max = eval_window(elem_symbol, seps_max)
+        r_min, r_max = eval_window(elem_symbol, np.inf)
         pred_mask = (pred_dists >= r_min) & (pred_dists <= r_max)
         if pred_mask.sum() < 5:  # too few points in window for stable metrics
             print(f"Skipping {elem_symbol} diatomic metrics: <5 points in eval window")
@@ -356,9 +333,7 @@ def calc_diatomic_metrics(
             (Key.force_jump, calc_force_jump, force_args),
         ]
 
-        # prepend reference-requiring metrics when a matching reference curve exists
-        # and passes the smoothness quality gate (jumpy references would drown any
-        # model error signal, but self-consistency metrics above stay meaningful)
+        # Keep self-consistency metrics even when the reference fails the quality gate.
         if (
             ref_curves
             and _homo_key(elem_symbol) not in low_quality_refs
@@ -382,7 +357,7 @@ def calc_diatomic_metrics(
             # Only the wall metric follows the curves deeper into the repulsive wall.
             above_far = ref_energies - ref_energies[-1]
             r_start = float(ref_dists[above_far <= PBE_WINDOW_MAX_ENERGY_EV][0])
-            r_end = min(float(ref_dists[-1]), seps_max)
+            r_end = min(float(ref_dists[-1]), float(pred_dists.max()))
             in_window = pred_dists <= r_end
             in_window &= pred_dists >= pred_dists[pred_dists <= r_start].max(initial=0)
             distances = pred_dists[in_window]
@@ -402,6 +377,10 @@ def calc_diatomic_metrics(
                     distances,
                     energies,
                 )
+                # Binding eligibility depends on the full PBE well, even for
+                # predictions that end just short of 6 Å.
+                bound = ref_dists >= r_start
+                bond_args = (ref_dists[bound], ref_energies[bound], distances, energies)
                 force_pair_args = (
                     seps_ref,
                     _interp_curve(seps_ref, ref_dists, ref_data.forces[order]),
@@ -418,8 +397,8 @@ def calc_diatomic_metrics(
                 metric_calls[:0] = [
                     (Key.pbe_wall_dist_mae, calc_pbe_wall_dist_mae, wall_args),
                     (Key.pbe_energy_mae, calc_pbe_energy_mae, pair_args),
-                    (Key.pbe_bond_length_error, calc_pbe_bond_length_error, pair_args),
-                    (Key.pbe_well_depth_error, calc_pbe_well_depth_error, pair_args),
+                    (Key.pbe_bond_length_error, calc_pbe_bond_length_error, bond_args),
+                    (Key.pbe_well_depth_error, calc_pbe_well_depth_error, bond_args),
                 ]
                 metric_calls += [
                     (
@@ -463,6 +442,9 @@ def score_diatomic_curves(
         get_excluded_formula_reasons,
     )
 
+    # A gap shared by every curve also disappears from the top-level grid.
+    if (np.abs(np.diff(pred_curves.distances)) > MAX_GRID_STEP).any():
+        raise ValueError(f"{model}: grid has gaps larger than {MAX_GRID_STEP} Å")
     if excluded_formula_reasons is None:
         excluded_formula_reasons = get_excluded_formula_reasons(model)
     excluded = {_homo_key(formula) for formula in excluded_formula_reasons}
@@ -484,6 +466,25 @@ def score_diatomic_curves(
     if not allow_partial_rerun and (missing := eligible - scored.keys()):
         raise ValueError(f"{model}: missing diatomic curves for {sorted(missing)}")
     return scored
+
+
+def score_predictions(
+    model: Model,
+    data: dict[str, Any],
+    *,
+    excluded_formula_reasons: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Score a new run or registered file for write_metrics_to_yaml."""
+    reference = load_dft_reference_curves()
+    predictions = DiatomicCurves.from_dict(data)
+    metrics = score_diatomic_curves(
+        model, reference, predictions, excluded_formula_reasons=excluded_formula_reasons
+    )
+    return {
+        "metrics": metrics,
+        "run_metadata": data.get("run_metadata", {}),
+        "vib_freq_coverage": calc_vib_freq_coverage(reference, predictions, metrics),
+    }
 
 
 def calc_vib_freq_coverage(

@@ -232,11 +232,12 @@ def calc_pbe_well_depth_error(
     min_ref_binding_ev: float = 0.05,
 ) -> float:
     """Absolute well-depth error, D_e = E(r_max) - E_min, relative to PBE."""
-    _, energy_ref = _validate_diatomic_curve(seps_ref, energy_ref)
-    _, energy_pred = _validate_diatomic_curve(seps_pred, energy_pred)
-    ref_depth = _binding_energy(energy_ref)
-    if ref_depth < min_ref_binding_ev:
+    seps_ref, energy_ref = _validate_diatomic_curve(seps_ref, energy_ref)
+    seps_pred, energy_pred = _validate_diatomic_curve(seps_pred, energy_pred)
+    if _binding_energy(energy_ref) < min_ref_binding_ev:
         return np.nan
+    # Compare against the same far point when the prediction ends before PBE.
+    ref_depth = np.interp(seps_pred[-1], seps_ref, energy_ref) - energy_ref.min()
     return float(abs(_binding_energy(energy_pred) - ref_depth))
 
 
