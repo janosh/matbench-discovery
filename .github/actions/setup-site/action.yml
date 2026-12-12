@@ -30,4 +30,8 @@ runs:
         npm_config_legacy_peer_deps: true
         pnpm_config_dangerously_allow_all_builds: true
         pnpm_config_block_exotic_subdeps: false
-      run: pnpm install --lockfile=false --prefer-offline
+      run: |
+        pnpm install --lockfile=false --prefer-offline
+        # Use this install for subsequent scripts. A second implicit install would
+        # reject matterviz's svelte-widgets URL outside the install step's env.
+        echo "pnpm_config_verify_deps_before_run=false" >> "$GITHUB_ENV"

@@ -1,6 +1,5 @@
 <script lang="ts">
   import TestSet from '#lib/benchmark/TestSet.svelte'
-  import TaskNavigation from '#lib/benchmark/TaskNavigation.svelte'
   import MetricsTable from '#lib/table/MetricsTable.svelte'
   import type { ModelData } from '#lib/types.ts'
   import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
@@ -44,8 +43,6 @@
   measured or estimated rollout time on one GPU per model. Hover over a time to see the
   GPU and timing source. Scores do not adjust for hardware differences.
 </p>
-
-<TaskNavigation />
 
 <h2 id="leaderboard">Leaderboard</h2>
 <p>

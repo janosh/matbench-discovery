@@ -51,6 +51,7 @@ describe(`MD Task Page`, () => {
       [`Leaderboard`, `CMDS vs twall`, `Test set: DynaMat v1.0`, `Methodology`],
       Object.keys(DEFAULT_CMDS_CONFIG).length,
     )
+    expect(document.querySelector(`nav[aria-label="Task sections"]`)).toBeNull()
     const methodology = doc_query(`#methodology + p`)
     expect(table.compareDocumentPosition(methodology)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,

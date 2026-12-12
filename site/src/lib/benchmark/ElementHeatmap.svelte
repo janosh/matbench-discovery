@@ -8,7 +8,7 @@
   const counts = $derived([
     ...new Set(Object.values(dataset.element_counts).filter((count) => count !== null)),
   ])
-  const log_scale = $derived(dataset.id !== `diatomics` && counts.length > 1)
+  const log_scale = $derived(dataset.id === `wbm` || dataset.id === `phonondb`)
 </script>
 
 <PeriodicTable

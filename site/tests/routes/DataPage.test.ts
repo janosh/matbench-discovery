@@ -103,6 +103,8 @@ it.each([
       row?.click()
       await tick()
       expect(row?.getAttribute(`aria-expanded`)).toBe(`true`)
+      // The first click also imports the viewer, which can take longer than waitFor.
+      await vi.dynamicImportSettled()
       await vi.waitFor(() =>
         expect(section.textContent).toContain(`Unexpected file size`),
       )
@@ -143,12 +145,13 @@ it.each([
     expect(ticks[0]).toBe(`1`)
     // 3 requested ticks over 5 decades: every other power of ten, keeping 1
     if (dataset.id === `wbm`) expect(ticks).toEqual([`1`, `100`, `10k`])
+    else if (task === `md`) expect(ticks).toEqual([`1`, `2`, `3`])
     else
       expect(
         ticks.map(Number).every((value) => Number.isInteger(value) && value <= count),
       ).toBe(true)
     expect(new Set(ticks).size).toBe(ticks.length)
-    if (task === `diatomics`)
+    if (task === `diatomics` || task === `md`)
       expect(doc_query(`.colorbar`, table).textContent).not.toContain(`log`)
     // Count occurrences per structure/system/pair, not atoms or trajectory frames.
     for (const [element, expected_count] of [

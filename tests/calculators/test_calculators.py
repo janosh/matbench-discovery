@@ -580,9 +580,8 @@ def test_resolve_device_keeps_tf_workers_on_cpu(
     expected: str,
 ) -> None:
     """With a GPU visible, torch models get cuda, EMT and TF workers cpu."""
-    import torch
-
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    cuda = SimpleNamespace(is_available=lambda: True)
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=cuda))
     assert calculators.resolve_device(model, device) == expected
 
 

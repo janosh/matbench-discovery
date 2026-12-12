@@ -191,8 +191,8 @@
         <figure class="trajectory" aria-label="{selected_system} reference trajectory">
           <Trajectory {source} display_mode="structure" style="height: 500px" />
           <figcaption>
-            {selected_system} after equilibration (1 ps or 25% of the shared span, whichever
-            is shorter). The clip shows {clip.n_frames} frames every
+            {selected_system} after equilibration. Scoring skips the first 1 ps or 25% of each
+            trajectory, whichever is shorter. The clip shows {clip.n_frames} frames every
             {clip.frame_interval_fs} fs. Scoring ends at 20 ps or the end of the reference,
             whichever comes first.
             <a href={clip.url} download>Download extXYZ</a>
