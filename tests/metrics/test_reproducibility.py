@@ -148,7 +148,8 @@ def test_score_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "matbench_discovery.md.REFERENCE_THERMOSTATS", {"sys_a", "sys_b"}
     )
-    rows.update(adf_error=1.0, vdos_error=3.0)
+    monkeypatch.setattr(md_metrics, "REFERENCE_FRAMES", {"sys_a": 8, "sys_b": 8})
+    rows.update(adf_error=1.0, vdos_error=3.0, equilibration_fs=1, scored_span_fs=6)
     rows["scoring_protocol"] = md_metrics.MD_SCORING_PROTOCOL
     df_md = pd.DataFrame(rows, index=pd.Index(["sys_a", "sys_b"], name="system"))
     df_md.to_csv(md_path := f"{tmp_path}/md.csv.gz")

@@ -3,7 +3,6 @@
 import hashlib
 import os
 from pathlib import Path
-from types import ModuleType
 
 import pandas as pd
 import pytest
@@ -14,13 +13,17 @@ from matbench_discovery.md import REFERENCE_THERMOSTATS
 from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.model_yaml import make_file_ref
 from scripts.data.md_cost_estimates import estimate_times
-from tests.utils import (
-    DROPPED_SHORT_MD_SYSTEMS,
-    import_repo_script,
-    patch_model_metadata,
-)
+from scripts.evals import md as eval_md
+from tests.utils import DROPPED_SHORT_MD_SYSTEMS, patch_model_metadata
 
 OTHER_ERRORS = {"adf_error": 1.0, "vdos_error": 3.0}
+MD_ROW = {
+    **OTHER_ERRORS,
+    "scoring_protocol": md_metrics.MD_SCORING_PROTOCOL,
+    "equilibration_fs": 1000.0,
+    "scored_span_fs": 19_000.0,
+    "rollout_duration_fs": 20_000.0,
+}
 
 
 def test_md_cost_estimates() -> None:
@@ -43,11 +46,10 @@ def test_md_cost_estimates() -> None:
         assert round(total) == seconds
 
 
-def patch_eval_md(monkeypatch: pytest.MonkeyPatch, *, systems: list[str]) -> ModuleType:
-    """Import scripts/evals/md.py and patch it to use a tiny test reference set."""
-    eval_md = import_repo_script("eval_md", "scripts/evals/md.py")
+def patch_eval_md(monkeypatch: pytest.MonkeyPatch, *systems: str) -> None:
+    """Use a tiny reference set with 20 ps trajectories."""
     monkeypatch.setattr(eval_md, "REFERENCE_THERMOSTATS", dict.fromkeys(systems))
-    return eval_md
+    monkeypatch.setattr(md_metrics, "REFERENCE_FRAMES", dict.fromkeys(systems, 20_001))
 
 
 @pytest.mark.parametrize("use_run_dir", [False, True], ids=["declared", "run-dir"])
@@ -72,7 +74,7 @@ def test_md_evals_preserves_precision_and_rejects_incomplete_coverage(
 ) -> None:
     """Explicit source selection preserves precision and rejects incomplete coverage."""
     model, good_model = Model["mace_mp_0"], Model["chgnet_0_3_0"]
-    eval_md = patch_eval_md(monkeypatch, systems=["sysA", "sysB", "sysC"])
+    patch_eval_md(monkeypatch, "sysA", "sysB", "sysC")
 
     written_models = []
 
@@ -83,18 +85,12 @@ def test_md_evals_preserves_precision_and_rejects_incomplete_coverage(
     monkeypatch.setattr(eval_md.md_metrics, "write_metrics_to_yaml", record_write)
 
     rdf_error = 2.6901295363762974  # needs all 17 digits
-    protocol = {"scoring_protocol": md_metrics.MD_SCORING_PROTOCOL}
-    invalid_metrics = pd.DataFrame({"system": systems, column: rdf_error, **protocol})
+    invalid_metrics = pd.DataFrame({"system": systems, column: rdf_error, **MD_ROW})
     # Both sources exist: the unselected source is complete, so choosing it by mistake
     # would pass coverage and reach the YAML writer. Another model succeeds, so a
     # skipped invalid model would incorrectly let the batch report success.
     complete_metrics = pd.DataFrame(
-        {
-            "system": ["sysA", "sysB", "sysC"],
-            "rdf_error": [1.0, 2.0, 3.0],
-            **protocol,
-            **OTHER_ERRORS,
-        }
+        {"system": ["sysA", "sysB", "sysC"], "rdf_error": [1.0, 2.0, 3.0], **MD_ROW}
     )
     combined_csv = artifact_cache / "combined.csv.gz"
     (complete_metrics if use_run_dir else invalid_metrics).to_csv(
@@ -158,11 +154,11 @@ def test_score_systems_requires_current_scoring_protocol(
     problem: str | None,
 ) -> None:
     """Rows scored under another MD scoring protocol must be rescored, not published."""
-    eval_md = patch_eval_md(monkeypatch, systems=["sysA", "sysB"])
-    df_md = pd.DataFrame(
-        {"rdf_error": [1.0, 3.0], **OTHER_ERRORS}, index=["sysA", "sysB"]
-    )
-    if protocols is not None:
+    patch_eval_md(monkeypatch, "sysA", "sysB")
+    df_md = pd.DataFrame({"rdf_error": [1.0, 3.0], **MD_ROW}, index=["sysA", "sysB"])
+    if protocols is None:
+        del df_md["scoring_protocol"]
+    else:
         df_md["scoring_protocol"] = pd.array(protocols, dtype="Int64")
     if problem is None:
         assert eval_md.score_systems(df_md) == {
@@ -177,6 +173,35 @@ def test_score_systems_requires_current_scoring_protocol(
     assert ("--rescore" in str(exc.value)) != ("update it" in str(exc.value))
 
 
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ({"equilibration_fs": 1, "scored_span_fs": 3}, "window"),
+        ({"equilibration_fs": 544, "scored_span_fs": 1636}, "window"),
+        ({"scored_span_fs": None}, "missing MD window"),
+        ({"equilibration_fs": float("nan")}, "window"),
+        ({"rollout_duration_fs": 2180}, "20000 fs per rollout"),
+    ],
+)
+def test_publication_requires_exact_window(
+    change: dict[str, float | None], problem: str
+) -> None:
+    """A short reference still requires a full rollout. Local experiments may differ."""
+    rows = pd.DataFrame({"rdf_error": 1, **MD_ROW}, index=list(REFERENCE_THERMOSTATS))
+    rows["equilibration_fs"] = [1000, 1000, 1000, 1000, 1000, 753, 545, 1000]
+    rows["scored_span_fs"] = [13757, 13715, 19000, 19000, 19000, 2261, 1635, 18999]
+    assert eval_md.score_systems(rows)["n_systems"] == 8
+    # Test the 2.18 ps reference so the full-duration check is independent of overlap.
+    for key, value in change.items():
+        if value is None:
+            del rows[key]
+        else:
+            rows.loc["bulkLiMgAlZnSn_900K_J_Schmidt_VASP", key] = value
+    with pytest.raises(ValueError, match=problem):
+        eval_md.score_systems(rows)
+    assert md_metrics.calc_md_metrics(rows)["n_systems"] == 8
+
+
 def test_resolve_metrics_ignores_dropped_systems(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -185,10 +210,10 @@ def test_resolve_metrics_ignores_dropped_systems(
     checks, but a declared file must not hold them.
     """
     model = Model["mace_mp_0"]
-    eval_md = patch_eval_md(monkeypatch, systems=["sysA", "sysB"])
+    patch_eval_md(monkeypatch, "sysA", "sysB")
     protocol = md_metrics.MD_SCORING_PROTOCOL
     scored = pd.DataFrame(
-        {"rdf_error": [1.0, 3.0], "scoring_protocol": protocol, **OTHER_ERRORS},
+        {"rdf_error": [1.0, 3.0], **MD_ROW},
         index=pd.Index(["sysA", "sysB"], name="system"),
     )
     # stale or missing protocol and outlier scores: counted, they would fail the
@@ -231,10 +256,9 @@ def test_md_recompute_and_import_prediction_file_reference(
 ) -> None:
     """Recompute retains source metadata; importing shards writes a fresh artifact."""
     model = Model["mace_mp_0"]
-    eval_md = patch_eval_md(monkeypatch, systems=["sysA"])
+    patch_eval_md(monkeypatch, "sysA")
     csv_path = artifact_cache / "2026-09-12-md-metrics.csv.gz"
-    protocol = {"scoring_protocol": md_metrics.MD_SCORING_PROTOCOL, **OTHER_ERRORS}
-    pd.DataFrame({"system": ["sysA"], "rdf_error": [2.5], **protocol}).to_csv(
+    pd.DataFrame({"system": ["sysA"], "rdf_error": [2.5], **MD_ROW}).to_csv(
         csv_path, index=False
     )
     original_bytes = csv_path.read_bytes()
@@ -266,12 +290,14 @@ def test_md_recompute_and_import_prediction_file_reference(
 
     run_dir = artifact_cache / "new-run"
     run_dir.mkdir()
-    source = pd.DataFrame(
-        {"rdf_error": [2.6901295363762974], **protocol}, index=["sysA"]
-    )
+    source = pd.DataFrame({"rdf_error": [2.6901295363762974], **MD_ROW}, index=["sysA"])
     source.index.name = "system"
-    source.to_csv(run_dir / f"2026-12-01-{model.name}-md-metrics.csv.gz")  # full run
-    assert eval_md.main(["--models", str(model), "--md-run-dir", str(run_dir)]) == 0
+    run_csv = run_dir / f"2026-12-01-{model.name}-md-metrics.csv.gz"
+    run_args = ["--models", str(model), "--md-run-dir", str(run_dir)]
+    source.drop(columns="rollout_duration_fs").to_csv(run_csv)
+    assert eval_md.main(run_args) == 1
+    source.to_csv(run_csv)
+    assert eval_md.main(run_args) == 0
     result = yaml.safe_load(yaml_path.read_text())["metrics"]["md"]
     imported = pd.read_csv(
         artifact_cache / result["pred_file"]["name"],
@@ -292,7 +318,6 @@ def test_md_recompute_and_import_prediction_file_reference(
 
     # a section blanked on purpose is never filled in by a run directory's results,
     # and a failed YAML write leaves the combined file as its metrics describe it
-    run_csv = run_dir / f"2026-12-01-{model}-md-metrics.csv.gz"
     source.assign(rdf_error=9.0).to_csv(run_csv)
     blanked = {"status": "pending", "reason": "authors rerun MD"}
     yaml_path.write_text(yaml.safe_dump(metadata | {"metrics": {"md": blanked}}))

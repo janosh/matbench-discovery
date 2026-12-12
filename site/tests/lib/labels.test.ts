@@ -190,7 +190,7 @@ it.each([
 })
 
 // descriptions quote the live default weights (rounded) and the CDS element roster size
-const { vdos_error, adf_error, pressure_error, run_time_sec } = DEFAULT_CMDS_CONFIG
+const { vdos_error, adf_error, pressure_wasserstein, run_time_sec } = DEFAULT_CMDS_CONFIG
 const { accuracy, geometry, physicality, speed } = DEFAULT_CDS_CONFIG
 it.each([
   [
@@ -198,8 +198,8 @@ it.each([
     [
       [vdos_error, `ΔvDOS (%)`],
       [adf_error, `ΔADF (%)`],
-      [pressure_error, `ΔP (%)`],
-      [run_time_sec, `log-scaled, %;`],
+      [pressure_wasserstein, `pressure W1 (%)`],
+      [run_time_sec, `log-scaled, %)`],
     ],
   ],
   [

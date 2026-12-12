@@ -13,6 +13,7 @@
 
   let { task, children }: { task: BenchmarkTask; children?: Snippet } = $props()
   let selected_system = $state<string | null>(null)
+  let current_step_idx = $state(0)
   const clip_by_name = new Map(Object.entries(clips))
   // Load both the viewer and the full post-equilibration clip on demand.
   const load_clip = async (name: string) => {
@@ -32,6 +33,7 @@
     }
   }
   const toggle_system = (name: string) => {
+    current_step_idx = 0
     selected_system = selected_system === name ? null : name
   }
   const dataset = $derived(benchmarks[task].dataset)
@@ -188,13 +190,21 @@
       {#await load_clip(selected_system)}
         <p>Loading {selected_system}…</p>
       {:then { clip, source, Trajectory }}
+        {@const time_fs = clip.start_fs + current_step_idx * clip.frame_interval_fs}
         <figure class="trajectory" aria-label="{selected_system} reference trajectory">
-          <Trajectory {source} display_mode="structure" style="height: 500px" />
+          <Trajectory
+            {source}
+            bind:current_step_idx
+            display_mode="structure"
+            style="height: 500px"
+          />
           <figcaption>
-            {selected_system} after equilibration. Scoring skips the first 1 ps or 25% of each
-            trajectory, whichever is shorter. The clip shows {clip.n_frames} frames every
-            {clip.frame_interval_fs} fs. Scoring ends at 20 ps or the end of the reference,
-            whichever comes first.
+            <strong>{format_num(time_fs / 1000, `.3f`)} ps</strong>
+            {#if time_fs > clip.scoring_end_fs}
+              <mark>Beyond scoring window</mark>
+            {/if}
+            · Scored from {clip.start_fs / 1000} to {clip.scoring_end_fs / 1000} ps. The clip
+            shows {clip.n_frames} frames every {clip.frame_interval_fs} fs.
             <a href={clip.url} download>Download extXYZ</a>
             ({format_num(clip.size / 1e6, `.1f`)} MB)
           </figcaption>

@@ -42,7 +42,7 @@ from packaging.version import Version
 from tqdm import tqdm
 
 from matbench_discovery import atomic_output_path, atomic_write_json, today
-from matbench_discovery.calculators import CalcModel
+from matbench_discovery.calculators import CalcModel, model_key_of
 from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
 from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.runs import (
@@ -64,14 +64,10 @@ from matbench_discovery.trajectory import Trajectory
 # canonical ensemble.
 Thermostat = Literal["nose_hoover", "velocity_rescaling"]
 REFERENCE_THERMOSTATS: Final[dict[str, tuple[Thermostat, float]]] = {
-    "CsSnI3_500K_Ivor_VASP": ("nose_hoover", 40.0),
-    "TiSe2_400K_Ivor_VASP": ("nose_hoover", 40.0),
-    "bulkAg_600K_Kapil": ("nose_hoover", 40.0),
-    "bulkAu_1500K_Kapil": ("nose_hoover", 40.0),
-    "bulkCu_1000K_Kapil": ("nose_hoover", 40.0),
-    "bulkLiMgAlZnSn_600K_J_Schmidt_VASP": ("nose_hoover", 40.0),
-    "bulkLiMgAlZnSn_900K_J_Schmidt_VASP": ("nose_hoover", 40.0),
-    "bulkMoS2_300K_NO-VdW_J.Kioseoglou_VASP": ("velocity_rescaling", 1.0),
+    name: ("velocity_rescaling", 1.0)
+    if name == "bulkMoS2_300K_NO-VdW_J.Kioseoglou_VASP"
+    else ("nose_hoover", 40.0)
+    for name in md_metrics.REFERENCE_FRAMES
 }
 # ASE 3.29's NoseHooverChainNVT ignores FixCom: it thermostats 3N instead of 3N - 3
 # degrees of freedom, so a 108-atom cell runs 0.9% hot, and lets the COM drift. Checked
@@ -681,7 +677,13 @@ def run_nvt_md_resumable(
 
 
 def validate_pred_trajectory(
-    path: str, *, expected_frames: int, ref_atoms: Atoms, params: NvtParams
+    path: str,
+    *,
+    expected_frames: int,
+    ref_atoms: Atoms,
+    params: NvtParams,
+    model: CalcModel,
+    runtime: Mapping[str, Any] | None,
 ) -> list[Atoms] | None:
     """Read and validate a cached predicted rollout, returning its frames if sound or
     None (printing why) if it must not be scored: run_md_benchmark then recomputes
@@ -702,6 +704,14 @@ def validate_pred_trajectory(
     if recorded_params != (expected_params := dataclasses.asdict(params)):
         print(f"  rejecting {path}: run with {recorded_params} != {expected_params}")
         return None
+    # CPU-only rescoring has no calculator. A live run must also match the
+    # original weights and environment, just like checkpoint resumption.
+    if runtime is not None:
+        check_resume_labels(run_info, runtime, path)
+    elif "model_key" in run_info and run_info["model_key"] != model_key_of(model):
+        raise ValueError(
+            f"{path}: rollout belongs to {run_info['model_key']}, expected {model}"
+        )
     if Version(ase_version := run_info["versions"]["ase"]) < Version(MIN_ASE_VERSION):
         print(f"  rejecting {path}: run with ase {ase_version} < {MIN_ASE_VERSION}")
         return None
@@ -764,6 +774,7 @@ def _load_system_rollout(
     out_dir: str,
     seed: int,
     duration_fs: float | None,
+    runtime: Mapping[str, Any] | None,
 ) -> tuple[Trajectory, NvtParams, str, list[Atoms] | None]:
     """One system's reference trajectory, rollout protocol and rollout path, plus the
     frames of the rollout stored there if it is complete and ran with that protocol
@@ -775,10 +786,7 @@ def _load_system_rollout(
         ref_file, system_name, max_frames=64 if duration_fs is None else None
     )
     if system_name not in REFERENCE_THERMOSTATS:
-        raise ValueError(
-            f"No reference thermostat for {system_name!r}; add its DynaMat "
-            "thermostat type and time constant to md.REFERENCE_THERMOSTATS"
-        )
+        raise ValueError(f"No reference thermostat for {system_name!r}")
     thermostat, time_scale_fs = REFERENCE_THERMOSTATS[system_name]
     md_metrics.check_reference_dt(
         ref_trajectory[:256],
@@ -808,6 +816,8 @@ def _load_system_rollout(
             + 1,
             ref_atoms=ref_trajectory.frame_as_atoms(0),
             params=params,
+            model=model,
+            runtime=runtime,
         )
     return ref_trajectory, params, pred_traj_path, pred_frames
 
@@ -829,6 +839,9 @@ def _system_row(
         "temperature_kelvin": params.temperature_kelvin,
         "n_atoms": ref_trajectory.n_atoms,
         "scoring_protocol": md_metrics.MD_SCORING_PROTOCOL,
+        "rollout_duration_fs": (len(pred_frames) - 1)
+        * params.time_step_fs
+        * params.record_interval,
     }
     if pred_traj_path is not None:
         row |= run_info_row(read_run_info(pred_traj_path))
@@ -849,7 +862,7 @@ def run_md_benchmark(
     ref_file: str | None = None,
     private_ref_file: str | None = None,
     systems: list[str] | None = None,
-    duration_fs: float = 20_000.0,
+    duration_fs: float = md_metrics.ROLLOUT_DURATION_FS,
     seed: int = 0,
     dry_run: bool = False,
     runtime: Mapping[str, Any],
@@ -884,12 +897,14 @@ def run_md_benchmark(
         dry_run: Smoke test: one system, a handful of MD steps, and a capped reference
             slice, to verify the model + pipeline run error-free in seconds without
             writing outputs. Returned metrics are not meaningful.
-        runtime: calculators.load_calculator() provenance, recorded in
+        runtime: calculators.load_calculator(task="md") provenance, recorded in
             each new rollout's run info.
 
     Returns:
         pd.DataFrame: One row per system indexed by system name.
     """
+    if runtime.get("model_key") != model_key_of(model):
+        raise ValueError(f"Expected {model} runtime from load_calculator(task='md')")
     if ref_file is None:
         ref_file = default_md_reference_path()
 
@@ -946,6 +961,7 @@ def run_md_benchmark(
             out_dir=out_dir,
             seed=seed,
             duration_fs=None if dry_run else duration_fs,
+            runtime=runtime,
         )
         initial_atoms = ref_trajectory.frame_as_atoms(0)
         # dry run: 20 frames, plenty for time-matching to the reference grid
@@ -1036,6 +1052,7 @@ def _rescore_system(
         out_dir=out_dir,
         seed=seed,
         duration_fs=duration_fs,
+        runtime=None,
     )
     if pred_frames is None:
         raise ValueError(
@@ -1058,7 +1075,7 @@ def rescore_md_run(
     model: CalcModel,
     out_dir: str,
     ref_file: str | None = None,
-    duration_fs: float = 20_000.0,
+    duration_fs: float = md_metrics.ROLLOUT_DURATION_FS,
     seed: int = 0,
     workers: int = 1,
 ) -> list[str]:

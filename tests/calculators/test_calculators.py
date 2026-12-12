@@ -131,6 +131,29 @@ def test_resolve_calculator_rejects(
         )
 
 
+def test_md_checkpoint_digest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reuse follows checkpoint contents even when the filename stays the same."""
+
+    def factory(device: str, checkpoint: str) -> EMT:
+        assert device == "cpu"
+        assert checkpoint == str(path)
+        if replace:
+            path.write_bytes(b"modified during load")
+        return EMT()
+
+    path = tmp_path / "weights"
+    monkeypatch.setitem(calculators.CALCULATORS, "emt", calculators.CalcSpec(factory))
+    replace = False
+    for content in (b"first", b"second"):
+        path.write_bytes(content)
+        _, runtime = calculators.load_calculator("emt", task="md", checkpoint=str(path))
+        assert runtime["model_key"] == "emt"
+        assert runtime["checkpoint_sha256"] == hashlib.sha256(content).hexdigest()
+    replace = True
+    with pytest.raises(RuntimeError, match="Checkpoint changed during load"):
+        calculators.load_calculator("emt", task="md", checkpoint=str(path))
+
+
 def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
     """Runtime records weights' device/dtype and load time, rejecting ignored args."""
     calc, runtime = calculators.load_calculator("emt")

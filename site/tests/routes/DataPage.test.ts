@@ -17,6 +17,35 @@ import {
   query_param,
 } from '../index.ts'
 
+it(`marks only frames after the inclusive scoring cutoff and resets on selection`, async () => {
+  const trajectory = vi.fn<(anchor: Node, props: { current_step_idx: number }) => void>()
+  vi.doMock(`matterviz/trajectory`, () => ({ Trajectory: trajectory }))
+  const fetch_spy = vi
+    .spyOn(globalThis, `fetch`)
+    .mockResolvedValueOnce(new Response(new ArrayBuffer(clips.bulkCu_1000K_Kapil.size)))
+    .mockResolvedValueOnce(new Response(new ArrayBuffer(clips.bulkAg_600K_Kapil.size)))
+  try {
+    mount(TestSet, { target: document.body, props: { task: `md` } })
+    doc_query(`td[title="bulkCu_1000K_Kapil"]`).click()
+    await vi.waitFor(() => expect(trajectory).toHaveBeenCalledOnce())
+    const [, viewer] = trajectory.mock.calls[0]
+    viewer.current_step_idx = 950
+    await tick()
+    expect(doc_query(`figure.trajectory`).textContent).toContain(`Scored from 1 to 20 ps`)
+    expect(document.querySelector(`figure.trajectory mark`)).toBeNull()
+    viewer.current_step_idx = 951
+    await tick()
+    expect(doc_query(`figure.trajectory mark`).textContent).toBe(`Beyond scoring window`)
+    doc_query(`td[title="bulkAg_600K_Kapil"]`).click()
+    await vi.waitFor(() => expect(trajectory).toHaveBeenCalledTimes(2))
+    expect(trajectory.mock.calls[1][1].current_step_idx).toBe(0)
+    expect(document.querySelector(`figure.trajectory mark`)).toBeNull()
+  } finally {
+    vi.doUnmock(`matterviz/trajectory`)
+    fetch_spy.mockRestore()
+  }
+})
+
 it.each([
   [``, `/benchmarks`],
   [`#wbm`, `/benchmarks/discovery#test-set`],
@@ -114,7 +143,7 @@ it.each([
       await vi.waitFor(() =>
         doc_query(`[aria-label="CsSnI3_500K_Ivor_VASP reference trajectory"]`, section),
       )
-      expect(section.textContent).toContain(`Scoring ends at 20 ps`)
+      expect(section.textContent).toContain(`Scored from 1 to 14.757 ps`)
       row?.click()
       await tick()
       expect(row?.getAttribute(`aria-expanded`)).toBe(`false`)

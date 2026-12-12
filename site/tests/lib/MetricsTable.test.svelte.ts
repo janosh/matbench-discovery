@@ -432,7 +432,13 @@ describe(`MetricsTable`, () => {
   it(`names the GPU of MD wall time, t/t_min and CMDS in tooltips`, async () => {
     const model = ACTIVE_MODELS[0]
     const cost = { source: `runner`, hardware: `A100`, run_time_sec: 2e4 } as const
-    const md = { cost, vdos_error: 1, adf_error: 1, pressure_error: 1, combined_score: 1 }
+    const md = {
+      cost,
+      vdos_error: 1,
+      adf_error: 1,
+      pressure_wasserstein: 1,
+      combined_score: 1,
+    }
     patch_model(model, { metrics: { ...model.metrics, md } })
     const { md_run_time_sec, md_time_multiplier, md_combined_score } = MD_METRICS
     mount_table({

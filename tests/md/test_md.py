@@ -48,7 +48,7 @@ from matbench_discovery.trajectory import Trajectory
 from tests.utils import DROPPED_SHORT_MD_SYSTEMS
 
 # per-process run provenance of an EMT "model" that took 1.5 s to load
-EMT_RUNTIME = load_calculator("emt")[1] | {"load_time_sec": 1.5}
+EMT_RUNTIME = load_calculator("emt", task="md")[1] | {"load_time_sec": 1.5}
 # 300 K, 0.25 fs, Nose-Hoover (25 fs), every step recorded
 CU_PARAMS = NvtParams(
     temperature_kelvin=300,
@@ -245,6 +245,7 @@ def test_reference_thermostats(thermostat: Thermostat) -> None:
     }
     assert taus == {"nose_hoover": {40.0}, "velocity_rescaling": {1.0}}
     # dropped references are never run, so they need no protocol entry
+    assert len(REFERENCE_THERMOSTATS) == 8
     assert not REFERENCE_THERMOSTATS.keys() & md_metrics.DROPPED_REFERENCE_SYSTEMS
     assert REFERENCE_THERMOSTATS["bulkMoS2_300K_NO-VdW_J.Kioseoglou_VASP"][0] == (
         "velocity_rescaling"
@@ -492,7 +493,12 @@ def test_validate_pred_trajectory(tmp_path: Path, cu_emt_frames: list[Atoms]) ->
     ) -> list[Atoms] | None:
         """Validate a rollout against the expected frame and atom metadata."""
         return validate_pred_trajectory(
-            str(path), expected_frames=expected, ref_atoms=ref, params=params
+            str(path),
+            expected_frames=expected,
+            ref_atoms=ref,
+            params=params,
+            model="emt",
+            runtime=None,
         )
 
     # only a sidecar recording exactly these rollout parameters reuses: none (legacy
@@ -922,6 +928,24 @@ def test_run_md_benchmark(
     assert df_rerun.loc["bulkCu_300K_test", "run_time_sec"] == pytest.approx(
         df_md.loc["bulkCu_300K_test", "run_time_sec"]
     )
+    # Changing a live calculator or its weights must not reuse or overwrite
+    # an otherwise valid trajectory, even though its filename still matches.
+    assert run_info["model_key"] == "emt"
+    for key, value in (
+        ("dtype", "float32"),
+        ("model_key", "other"),
+        ("checkpoint_sha256", "old"),
+        ("versions", {"ase": "3.30.0", "torch": "2.13"}),
+    ):
+        run_info_file.write_text(json.dumps(run_info | {key: value}))
+        with pytest.raises(ValueError, match=f"cannot resume .*{key}"):
+            run()
+        assert rollout.stat().st_mtime == rollout_mtime
+    run_info_file.write_text(json.dumps(run_info | {"model_key": "other"}))
+    with pytest.raises(ValueError, match="rollout belongs to other"):
+        rescore_md_run(
+            model="emt", out_dir=str(out_dir), ref_file=ref_file, duration_fs=5
+        )
     # a dry run next to the finished rollout neither validates nor rewrites it
     assert "run_time_sec" not in run(dry=True)
     assert rollout.stat().st_mtime == rollout_mtime
@@ -968,6 +992,7 @@ def test_rescore_md_run(
     # 25% of the 5 fs rollout
     assert set(df_md["equilibration_fs"]) == {1.25}
     assert set(df_md["scored_span_fs"]) == {3.75}
+    assert set(df_md["rollout_duration_fs"]) == {5}
     csv_paths = sorted(
         str(out_dir / f"{today}-emt-md-metrics{suffix}.csv.gz")
         for suffix in ("", *(f"-{name}" for name in TEST_SYSTEMS))

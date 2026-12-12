@@ -1,5 +1,6 @@
 import {
   ALL_METRICS,
+  CMDS_PRESSURE_SCALE,
   DEFAULT_CDS_WEIGHTS,
   DEFAULT_CMDS_WEIGHTS,
   MD_METRICS,
@@ -7,7 +8,6 @@ import {
 } from '#lib/labels.ts'
 import type { DiatomicsMetrics, MdMetrics } from '#lib/schema/model.d.ts'
 import { untrack } from 'svelte'
-import { is_finite_number } from 'matterviz/utils'
 import type { Label, ModelData } from '#lib/types.ts'
 
 export const DEFAULT_CPS_CONFIG = {
@@ -66,22 +66,11 @@ export function calculate_cps(
   ])
 }
 
-// Combined MD score (CMDS): like CPS/CDS, computed on the fly from the stored
-// components instead of being persisted in model YAMLs, so it can never go stale when
-// the formula changes and users can reweight the components live through the weight controls.
-// RDF is excluded: 0.9+ cross-model correlation with vDOS/ADF would double-count
-// structural accuracy (see routes/benchmarks/md/md-metrics-design.md).
-//
-// Speed = summed NVT rollout wall time, log-clamped from floor (subscore 1) to
-// baseline (subscore 0) like the CDS speed pillar. Bounds are FROZEN just under the
-// fastest model (~8.2e2 s) and near the 90th percentile (~5.4e4 s) of the Dec 2026
-// field (one GPU per model, mostly NVIDIA A100) so scores stay stable as models are
-// added.
+// Fix the log speed scale near the fastest and 90th percentile runtimes of Dec 2026.
 export const CMDS_SPEED = { baseline: 55_000, floor: 800, log: true } as const
 
-// vDOS and pressure get the emphasis: vDOS is the headline dynamical observable
-// and pressure the least correlated with the other components
-// (see routes/benchmarks/md/md-metrics-design.md).
+// RDF would double-count structural accuracy (r > 0.9 with vDOS and ADF).
+// See routes/benchmarks/md/md-metrics-design.md for the scales and weights.
 export const DEFAULT_CMDS_CONFIG = {
   vdos_error: { ...MD_METRICS.md_vdos_error, weight: DEFAULT_CMDS_WEIGHTS.vdos_error },
   adf_error: { ...MD_METRICS.md_adf_error, weight: DEFAULT_CMDS_WEIGHTS.adf_error },
@@ -91,9 +80,9 @@ export const DEFAULT_CMDS_CONFIG = {
     description: `${MD_METRICS.md_run_time_sec.description}. Speed scores decrease on a log scale from 800 s (1) to 55,000 s (0). Models without timings get no CMDS unless the speed weight is zero`,
     weight: DEFAULT_CMDS_WEIGHTS.run_time_sec,
   },
-  pressure_error: {
-    ...MD_METRICS.md_pressure_error,
-    weight: DEFAULT_CMDS_WEIGHTS.pressure_error,
+  pressure_wasserstein: {
+    ...MD_METRICS.md_pressure_wasserstein,
+    weight: DEFAULT_CMDS_WEIGHTS.pressure_wasserstein,
   },
 } as const
 
@@ -113,9 +102,8 @@ const subscore = ({ baseline, floor, log }: ScoreScale, value: number): number =
   return Math.min(1, Math.max(0, 1 - (val - lo) / (hi - lo)))
 }
 
-// Error components are [0,100] % errors (lower=better) with subscore 1 - error/100;
-// run_time_sec is scored on the CMDS_SPEED log scale. CMDS is the weighted mean of
-// the subscores.
+// Pressure uses the mean W1 in GPa. Unlike histogram overlap, its scale cannot
+// be stretched by a single outlier. vDOS and ADF are percentage errors.
 export function calculate_cmds(
   values: Partial<Record<keyof CmdsConfig, number>>,
   cmds_config: CmdsConfig,
@@ -123,18 +111,14 @@ export function calculate_cmds(
   const terms: WeightedTerm[] = []
   for (const key of Object.keys(cmds_config) as (keyof CmdsConfig)[]) {
     const { weight } = cmds_config[key]
-    const value = values[key]
-    // any missing/invalid component with non-zero weight invalidates the score
-    if (!is_finite_number(value) || value < 0) {
-      terms.push({ weight, value: null })
-      continue
-    }
-    if (key === `run_time_sec`) {
-      terms.push({
-        weight,
-        value: value > 0 ? subscore(CMDS_SPEED, value) : null,
-      })
-    } else terms.push({ weight, value: Math.max(0, 1 - value / 100) })
+    const raw = values[key]
+    let value: number | null
+    if (!is_valid_score(raw)) value = null
+    else if (key === `run_time_sec`) value = raw > 0 ? subscore(CMDS_SPEED, raw) : null
+    else if (key === `pressure_wasserstein`) {
+      value = CMDS_PRESSURE_SCALE / (CMDS_PRESSURE_SCALE + raw)
+    } else value = Math.max(0, 1 - raw / 100)
+    terms.push({ weight, value })
   }
   return weighted_mean(terms)
 }
@@ -260,12 +244,7 @@ export function calculate_cds(values: CdsValues, cds_config: CdsConfig): number 
     let valid = true
     for (const component of CDS_COMPONENTS[pillar]) {
       const value = values[component.key]
-      if (
-        typeof value !== `number` ||
-        !Number.isFinite(value) ||
-        value < 0 ||
-        (component.log && value <= 0)
-      ) {
+      if (!is_valid_score(value) || (component.log && value === 0)) {
         valid = false
         break
       }

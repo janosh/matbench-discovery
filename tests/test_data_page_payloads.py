@@ -106,6 +106,7 @@ def test_export_benchmark_element_counts(
     positions = np.arange(10 * 3 * 3).reshape(10, 3, 3) / 7
     assert water["n_frames"] == len(frames) == 4
     assert water["frame_interval_fs"] == 4
+    assert (water["start_fs"], water["scoring_end_fs"]) == (4, 18)
     assert [frame.info["time_fs"] for frame in frames] == [4, 8, 12, 16]
     assert frames[0].get_chemical_symbols() == ["H", "H", "O"]
     np.testing.assert_allclose(frames[0].cell[:], 5 * np.eye(3), rtol=0, atol=0)

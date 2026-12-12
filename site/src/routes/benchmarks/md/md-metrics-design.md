@@ -16,7 +16,7 @@ Rationale for the molecular-dynamics (finite-temperature) task metrics, which sc
 | `pressure_error` (E_P)  | pressure distribution overlap | L1 histogram non-overlap, %                                     | lower  |
 | `combined_score` (CMDS) | aggregate                     | weighted mean of vdos/adf/pressure + speed subscores, [0,1]     | higher |
 
-`rdf_error` is still computed and shown on model detail pages but hidden from the leaderboard and excluded from CMDS: across the 54 active models of the December 2026 rerun it has Spearman r = 0.91 with `vdos_error`, 0.95 with `adf_error` and 0.94 with `force_rmse`, so it double-counts structural accuracy. Dropping it from CMDS moves models by at most 3 ranks (Spearman 0.998 between the 3- and 4-component scores).
+`rdf_error` is still computed and shown on model detail pages but hidden from the leaderboard and excluded from CMDS: across the 54 active models of the December 2026 rerun it has Spearman r = 0.91 with `vdos_error`, 0.95 with `adf_error` and 0.94 with `force_rmse`, so it double-counts structural accuracy.
 
 **Paper lineage.** `rdf_error`, the pressure metrics (`pressure_mae`, `pressure_error`) and `vdos_error` track the reference paper's MD observables, though `vdos_error` swaps the paper's L1 spectral overlap for a W1/σ_ref distance (see below). `adf_error` and `combined_score` (CMDS) are Matbench _additions_. Single-point energy/force RMSEs require private supervised AIMD labels and are intentionally excluded from CMDS.
 
@@ -108,7 +108,7 @@ RDF, ADF, vDOS and the pressure metrics score the reference and the rollout on t
 - **Why the 25% cap**: two scored references are shorter than 4 ps (bulkLiMgAlZnSn at 900 K and 600 K, 2.18 and 3.01 ps), so a flat 1 ps would discard up to 46% of them. The cap keeps ≥ 75% of every matched span: they lose 0.55 and 0.75 ps.
 - **Effect**: mainly on the pressure metrics of the two short references, where most of the uncropped pressure variance is the shared transient (reference pressure SD over the whole window vs after the crop: bulkLiMgAlZnSn 0.189 vs 0.102 GPa at 600 K and 0.308 vs 0.129 GPa at 900 K). For RDF, ADF and vDOS, cropping the first interval moved scores about as much as cropping the same number of frames from the end, i.e. within window-length noise.
 - **Not fixed by the crop**: a single Nose-Hoover thermostat rings at an amplitude set by the initial velocity draw, and that ringing persists for the whole trajectory, so it stays in the scored window, as does the seed-to-seed spread it causes.
-- **Provenance**: each per-system CSV row records `scoring_protocol` (`metrics.md.MD_SCORING_PROTOCOL`), the applied `equilibration_fs` and `scored_span_fs`. `scripts/evals/md.py` and the reproducibility scorer refuse rows from another protocol (`metrics.md.check_scoring_protocol`); `scripts/run_md.py --rescore --out-dir <run-dir>` recomputes them on CPU from the stored rollouts.
+- **Publication checks.** The evaluator and reproducibility scorer check each row's `scoring_protocol`, `equilibration_fs` and `scored_span_fs` against the DynaMat reference. A rollout that stops as soon as a short reference ends would cover the right frames but understate the runtime. New submissions therefore also record `rollout_duration_fs`, measured from the first and last saved frames, and must run the full 20 ps. The December 2026 files predate this column. To regenerate a run's CSVs on CPU, use `uv run scripts/run_md.py --model <model> --rescore --out-dir <run-dir>`.
 
 ## Per-metric notes
 
@@ -125,13 +125,28 @@ RDF, ADF, vDOS and the pressure metrics score the reference and the rollout on t
 - **pressure**: `P = −tr(σ)/3`, in three views:
   - `pressure_mae = |mean(P_ref) − mean(P_pred)|` (mean-stress bias). No frame-by-frame pairing: reference and MLIP trajectories are independently thermalized, so paired instantaneous pressures decorrelate and a paired MAE measures fluctuation noise, not model quality.
   - `pressure_wasserstein`: W1 of the pressure distributions (GPa); robust to frame decorrelation, captures both mean offset and width, and does **not** saturate.
-  - `pressure_error` (E_P): L1 histogram non-overlap. Flaw: it saturates, returning ≈100% for all distributions with little/no overlap, so it cannot discriminate among the worst models.
+  - `pressure_error` (E_P) reports the fraction of the two histograms that does not overlap. It remains available for comparison with the paper. It saturates when the distributions are disjoint, and the most extreme pressure in either trajectory determines the bin width.
 
   Pressure is the least correlated with the other observables and the hardest to predict (often attributed to noisy stress labels in large training sets).
 
 ## Combined score (CMDS)
 
-CMDS is a weighted mean of four subscores in [0,1], higher is better: the observables `vdos_error`, `adf_error` and `pressure_error` (each with subscore `1 − error/100`) plus **speed**, the total NVT rollout time `cost.run_time_sec` on the GPU in `cost.hardware`, log-clamped from 800 s (subscore 1) to 55,000 s (subscore 0) with bounds frozen at the Dec 2026 field (one GPU per model, mostly A100), mirroring the CDS speed pillar. Default weights are **vDOS 30%, ΔP 30%, ADF 20%, speed 20%**: vDOS is the headline dynamical observable and pressure the least correlated with the other components, while ADF errors are small (~2% field mean) and speed is a cost rather than fidelity signal. Defaults live in `DEFAULT_CMDS_WEIGHTS` (`site/src/lib/labels.ts`). Models without a recorded `cost.run_time_sec` get no CMDS unless the speed weight is zeroed. `rdf_error` was dropped from the aggregate (see [Metrics at a glance](#metrics-at-a-glance)) because it double-counted structural accuracy while adding a column.
+CMDS is a weighted mean from 0 to 1. Higher scores indicate better agreement or faster runs. The site calculates CMDS from the model YAMLs so readers can adjust the [default weights](../../../lib/labels.ts) without rerunning simulations.
+
+| Component                     | Weight | Score                                                          |
+| ----------------------------- | -----: | -------------------------------------------------------------- |
+| Vibrational density of states |    30% | `1 − vdos_error / 100`                                         |
+| Pressure                      |    30% | `s / (s + pressure_wasserstein)`                               |
+| Angular distribution          |    20% | `1 − adf_error / 100`                                          |
+| Speed                         |    20% | Linear in log runtime, clamped to 1 at 800 s and 0 at 55,000 s |
+
+**Why pressure uses Wasserstein distance.** In a synthetic test with 19,001 frames, adding a 1 GPa bias to the reference gave 100% histogram error. Replacing just the first predicted pressure with 200 GPa widened the bins enough to reduce that error to 0.0053%. The Wasserstein distance (W1) increased from 1 to 1.0105 GPa. To reproduce the test, use `np.random.default_rng(42).normal(0, 0.1, 19001)` for the reference and compare both predictions with `metrics.md.calc_pressure_metrics`.
+
+**Scale.** For each of the eight reference trajectories, take the population standard deviation of pressure in its scored window. The arithmetic mean of those eight values is `s = 0.292112 GPa` (rounded to six decimal places). Average the eight model W1 distances in GPa before applying the formula. A perfect match scores 1, a mean distance of `s` scores 0.5, and larger distances continue to reduce the score. The scale stays fixed as models enter the benchmark.
+
+**Effect on rankings.** Switching from histogram overlap to W1 at the same weights changes 50 of the 54 active ranks in the December 2026 rerun. The top three stay in order. Nequix MP moves the most, from 46th to 31st. The Spearman rank correlation is 0.950. The stored per-system metrics stay unchanged.
+
+**Speed.** Sum rollout wall times across systems. Models without a recorded runtime have no CMDS unless the speed weight is zero. The bounds reflect the December 2026 field and stay fixed as models enter the benchmark.
 
 The December 2026 rerun uses 46 measured times and 11 estimates (`cost.source: estimated`). The full-run timer includes initialization and lazy compilation during the rollout. It excludes model loading and metric evaluation. Two HyFF estimates adjust for a redundant stress evaluation. Nine estimates use short timing windows on the same NERSC A100-PCIE-40GB as the shared runs. These windows omit startup costs. The per-system result CSVs retain the full-run times. Hardware differences remain.
 
@@ -140,37 +155,13 @@ The December 2026 rerun uses 46 measured times and 11 estimates (`cost.source: e
 - **54 idle windows.** After 150 warm-up steps, time 500 steps while other jobs report 0% GPU utilization. This covers all eight systems for GRACE-1L-OAM, GRACE-2L-MPtrj, GRACE-2L-OAM, GRACE-2L-OAM-L, M3GNet and Mena-LAM-6, plus six for GRACE-3L-OAM-L. No full idle run checks the extrapolation.
 - **18 shared windows.** Divide the projected time by 1.75 for both TACE models (no idle window long enough) and GRACE-3L-OAM-L on both LiMgAlZnSn systems (insufficient free memory on the idle GPU). These windows are separate from the full shared runs.
 - **Calibration.** Divide the idle rate by each of three shared rates on CsSnI3, Au and LiMgAlZnSn at 600 K for each control. Exclude all three GRACE-2L-OAM-L CsSnI3 windows because the first window included XLA compilation. Two gave negative rates and the third a ratio of 0.444. Retain the raw entries for inspection. Mena-LAM-6 averages 1.592021 across nine ratios and GRACE-2L-OAM-L averages 1.897176 across six. Weight the controls equally. The applied factor follows from averaging their two-decimal means (1.59 and 1.90) and rounding 1.745 half-up to 1.75. Averaging at full precision gives 1.744598. Using that instead would change TACE-OAM-L from 7,793 to 7,817 s and leave all active ranks unchanged.
-- **Spread.** The 15 retained ratios span 1.4482–2.0541. Applying those endpoints to the shared windows moves TACE-OAM-L between 6,639 and 9,417 s (11th to 14th). Both TACE estimates depend entirely on the adjustment. This range describes sensitivity only. A separate GRACE-3L-OAM-L comparison on CsSnI3 gave 4.17, well outside the control range.
+- **Spread.** The 15 retained ratios span 1.4482–2.0541. Applying those endpoints to the shared windows moves TACE-OAM-L between 6,639 and 9,417 s (12th to 17th). Both TACE estimates depend entirely on the adjustment. This range describes sensitivity only. A separate GRACE-3L-OAM-L comparison on CsSnI3 gave 4.17, well outside the control range.
 
-**Sensitivity to timing estimates.** With the default weights and all 54 active models, substituting the raw times for all estimates changes the ranks of 44 models. TACE-OAM-L moves from 13th to 30th (7,793 s estimated vs 33,385 s measured, CMDS 0.7584 vs 0.6896). The raw timings include contention or extra work, so this comparison measures the impact of the adjustments.
+**Sensitivity to timing estimates.** Using raw times for every estimate changes 36 of the 54 active ranks at the default weights. TACE-OAM-L moves from 17th to 33rd (7,793 s estimated vs 33,385 s measured, CMDS 0.7130 vs 0.6442). The raw timings include contention or extra work.
 
-**Pressure accounts for 86% of the mean fidelity loss.** The table splits the weighted loss across the three trajectory observables and excludes the speed term.
+**What drives CMDS.** Pressure accounts for 88% of the average loss in the three fidelity components, vDOS for 10% and ADF for 2%. The pressure subscore explains 88% of the variance in the speed-free score. With default weights, the speed subscore explains 65% of the variance in CMDS and the pressure subscore explains 9% in separate linear fits. These figures cover the 54 active models in December 2026.
 
-| component        | mean error | fraction of fidelity loss |
-| ---------------- | ---------- | ------------------------- |
-| `adf_error`      | 1.8        | 2%                        |
-| `vdos_error`     | 7.1        | 12%                       |
-| `pressure_error` | 49.6       | **86%**                   |
-
-Empirically `pressure_error` alone explains **R² ≈ 0.93** of the observables-only (speed-free) aggregate over the 54 active models, so the fidelity part of CMDS is largely a pressure ranking. With the default 20% speed weight, speed dominates the full-CMDS spread (R² ≈ 0.45, vs ≈ 0.10 for `pressure_error`). Aggregation options considered:
-
-- **raw-error mean** (kept): simple; lets the largest-magnitude (hardest) error dominate.
-- **Lehmer mean** `Σx²/Σx`: amplifies the dominant error further (more pressure-weighted).
-- **per-component calibration**: map each error to a comparable subscore (noise floor + bad-baseline) before averaging, so components contribute equally.
-
-**Per-component calibration: measured, and rejected for live use.** Leave-one-out experiment on the N=34 model-level metrics: recompute each calibrated combined score with one model removed from the cohort and record the worst rank shift among the remaining models.
-
-| aggregate          | spread (std) | max rank shift on removing 1 model |
-| ------------------ | ------------ | ---------------------------------- |
-| raw mean (current) | 0.038        | **0**                              |
-| min-max calibrated | 0.201        | 4                                  |
-| z-score calibrated | 0.150        | 3                                  |
-
-Calibration buys 4–5× more spread but makes every published score a function of the model roster: adding or removing a single model reshuffles existing models by up to 4 ranks without any of them changing. The raw mean is perfectly stable under roster changes. If more spread is ever wanted, the stable option is **normalization scales frozen at the v1.0 cohort** (fixed min/max per component, documented and never recomputed), which keeps scores roster-independent by construction.
-
-Decision: keep the **simple weighted mean of raw-error subscores** as a `[0,1]` score with no roster-dependent calibration. It is a _score_ (higher = better), distinct from the component _errors_ (lower = better).
-
-CMDS is **not stored** in model YAMLs (only its components are): the site computes it on the fly like CPS, so a formula change can never leave stale scores behind, and users can reweight the components live via the weight inputs on the MD task page.
+**Why use fixed scales?** In an earlier experiment with 34 models, recomputing min-max or z-score normalization after removing one model moved other models by up to four or three places, respectively. Fixed scales keep each model's score independent of the roster.
 
 ## Decisions (implemented)
 

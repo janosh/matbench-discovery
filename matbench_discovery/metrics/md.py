@@ -115,6 +115,18 @@ DROPPED_REFERENCE_SYSTEMS = frozenset(
 # quarter of the matched span (scored_frame_windows) so the two references shorter
 # than 4 ps (bulkLiMgAlZnSn, 2.18 and 3.01 ps) keep >= 75% of their frames.
 EQUILIBRATION_FS = 1000
+ROLLOUT_DURATION_FS = 20_000
+# DynaMat v1.0, all at 1 fs. Validate submissions without fetching the HDF5.
+REFERENCE_FRAMES = {
+    "CsSnI3_500K_Ivor_VASP": 14_758,
+    "TiSe2_400K_Ivor_VASP": 14_716,
+    "bulkAg_600K_Kapil": 24_881,
+    "bulkAu_1500K_Kapil": 20_162,
+    "bulkCu_1000K_Kapil": 36_007,
+    "bulkLiMgAlZnSn_600K_J_Schmidt_VASP": 3_015,
+    "bulkLiMgAlZnSn_900K_J_Schmidt_VASP": 2_181,
+    "bulkMoS2_300K_NO-VdW_J.Kioseoglou_VASP": 20_000,
+}
 # Version of the per-system scoring protocol, written to each per-system CSV row as
 # scoring_protocol. Bump on any change that moves per-system scores, so
 # check_scoring_protocol rejects CSVs scored by other code until they are rescored
@@ -859,6 +871,17 @@ def scored_frame_windows(
     )
 
 
+def benchmark_window(n_frames: int, dt_fs: float) -> tuple[slice, float, float]:
+    """Reference slice, equilibration and scored duration for a standard rollout."""
+    window, _, crop, span = scored_frame_windows(
+        n_ref_frames=n_frames,
+        n_pred_frames=round(ROLLOUT_DURATION_FS / dt_fs) + 1,
+        ref_time_step_fs=dt_fs,
+        pred_time_step_fs=dt_fs,
+    )
+    return window, crop, span
+
+
 def evaluate_md_system(
     ref_trajectory: TrajectoryLike,
     pred_trajectory: TrajectoryLike,
@@ -990,6 +1013,22 @@ def calc_md_metrics(
         check_scoring_protocol(df_md, source=source)
         if missing := required_cols - set(df_md):
             raise ValueError(f"{source}: missing MD metric columns {sorted(missing)}")
+        # Older CSVs recorded only the overlap with the reference.
+        if (
+            "rollout_duration_fs" in df_md
+            and not df_md["rollout_duration_fs"].isin([ROLLOUT_DURATION_FS]).all()
+        ):
+            raise ValueError(f"{source}: expected {ROLLOUT_DURATION_FS} fs per rollout")
+        window_cols = ["equilibration_fs", "scored_span_fs"]
+        if missing := set(window_cols) - set(df_md):
+            raise ValueError(f"{source}: missing MD window columns {sorted(missing)}")
+        for system, crop, span in df_md[window_cols].itertuples(name=None):
+            expected = benchmark_window(REFERENCE_FRAMES[system], 1)[1:]
+            if pd.isna(crop) or pd.isna(span) or (crop, span) != expected:
+                raise ValueError(
+                    f"{source}: invalid scoring window for {system}: expected "
+                    f"{expected} fs (equilibration, span), got {(crop, span)}"
+                )
     metric_cols = [col for col in PER_SYSTEM_METRIC_COLS if col in df_md]
     if not metric_cols:
         raise ValueError(
@@ -1036,6 +1075,8 @@ def register_md_predictions(
     replace_author_reported: bool,
 ) -> None:
     """Keep the old CSV if the YAML rejects a new run, e.g. a protected cost."""
+    if "rollout_duration_fs" not in df_md:
+        raise ValueError(f"{pred_file}: missing rollout_duration_fs, rescore the run")
     out_csv = artifact_path(pred_file)
     # Omit timestamp and file name so recombining identical rows needs no upload.
     with atomic_output_path(out_csv) as tmp_csv:

@@ -32,7 +32,7 @@ from matbench_discovery.data_page_payloads import (
 )
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.md import list_reference_systems
-from matbench_discovery.metrics.md import EQUILIBRATION_FS
+from matbench_discovery.metrics.md import benchmark_window
 from matbench_discovery.site_payloads import write_json_gz
 from matbench_discovery.wbm import load_df_wbm
 
@@ -133,8 +133,8 @@ def export_md_reference_clips() -> None:
             dt_fs = float(system.attrs["dt_fs"])
             n_frames = system["positions"].shape[0]
             stride = round(MD_CLIP_STRIDE_FS / dt_fs)
-            # same crop as scoring: 1 ps, at most a quarter of the trajectory
-            start = min(round(EQUILIBRATION_FS / dt_fs), (n_frames - 1) // 4)
+            window, crop, span = benchmark_window(n_frames, dt_fs)
+            start = window.start
             positions = system["positions"][start::stride]
             cells = system["cell"]
             cell = cells[start] if cells.ndim == 3 else cells[()]
@@ -167,6 +167,8 @@ def export_md_reference_clips() -> None:
                 "size": len(content),
                 "n_frames": len(positions),
                 "frame_interval_fs": stride * dt_fs,
+                "start_fs": crop,
+                "scoring_end_fs": crop + span,
             }
             old = old_manifest.get(name, {})
             if old.get("md5") == entry["md5"] and "url" in old:

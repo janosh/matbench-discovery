@@ -4,6 +4,7 @@
   import type { ModelData } from '#lib/types.ts'
   import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import {
+    CMDS_PRESSURE_SCALE,
     MD_METRICS,
     METADATA_COLS,
     scatter_axis_label,
@@ -96,19 +97,17 @@
 <h2 id="methodology">Methodology</h2>
 <p>
   Each model runs 20 ps NVT simulations from the same initial structures and thermodynamic
-  conditions as the reference first-principles trajectories, with each reference's own
-  time step, thermostat and thermostat time constant. The resulting trajectories are
-  compared via radial distribution functions (RDF), angular distribution functions (ADF),
-  pressure distributions from the stress tensor trace, and the vibrational density of
-  states (vDOS) obtained from the velocity autocorrelation function, all over the time
-  window both trajectories cover after dropping the same leading equilibration interval (1
-  ps, at most a quarter of the window) from each. 8 of DynaMat's 17 references are scored:
-  the others join independent runs, are too short to tell models apart, never reach
-  equilibrium, or are molecular crystals being recomputed. By default, CMDS weights the
-  vDOS (30%), pressure (30%) and ADF (20%) errors and rollout speed (20%); RDF is shown
-  but left out of CMDS since it tracks the vDOS and ADF errors closely. Energy-fluctuation
-  and force RMSEs are shown as maintainer-computed private-label diagnostics when
-  available, but they are excluded from CMDS.
+  conditions as the reference simulations, using each reference's time step and
+  thermostat. Scoring covers 8 of DynaMat's 17 systems. To allow equilibration, drop the
+  first 1 ps or 25% of the time the two trajectories have in common, whichever is shorter.
+</p>
+<p>
+  CMDS weights the vibrational density of states (30%), pressure (30%), angular
+  distribution (20%) and speed (20%). Pressure uses the mean Wasserstein distance between
+  the predicted and reference pressure distributions. A perfect match earns full credit. A
+  distance of {CMDS_PRESSURE_SCALE} GPa earns half credit. A single extreme pressure can distort
+  the histogram overlap (ΔP), so it is shown only as a diagnostic. RDF and the private energy
+  and force errors also stay outside CMDS.
 </p>
 <MdNote />
 

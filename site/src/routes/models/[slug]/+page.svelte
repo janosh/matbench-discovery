@@ -81,7 +81,7 @@
     MD_METRICS.md_adf_error,
     MD_METRICS.md_vdos_error,
     MD_METRICS.md_pressure_mae,
-    MD_METRICS.md_pressure_error,
+    MD_METRICS.md_pressure_wasserstein,
     MD_METRICS.md_energy_rmse,
     MD_METRICS.md_force_rmse,
     MD_METRICS.md_run_time_sec,

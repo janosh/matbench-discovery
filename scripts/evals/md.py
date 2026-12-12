@@ -55,6 +55,11 @@ def resolve_metrics(
         if (md_path := model.md_path) is None:
             return None
         df_md = pd.read_csv(md_path, index_col="system")
+        if (
+            model.metadata["lifecycle"] == "pending"
+            and "rollout_duration_fs" not in df_md
+        ):
+            raise ValueError(f"{md_path}: missing rollout_duration_fs, rescore the run")
         # its YAML cost (cost.cost_provenance_problems) and the site table count every
         # row, so a registered file must not hold rows that scores leave out
         if dropped := sorted(set(df_md.index) & md_metrics.DROPPED_REFERENCE_SYSTEMS):

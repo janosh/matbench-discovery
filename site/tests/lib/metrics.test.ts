@@ -179,7 +179,7 @@ describe(`missing_metric_reason`, () => {
     ],
     [
       MD_METRICS.md_combined_score,
-      { md: { adf_error: 0, vdos_error: 0, pressure_error: 0 } },
+      { md: { adf_error: 0, vdos_error: 0, pressure_wasserstein: 0 } },
       `runtime not reported`,
       false,
     ],

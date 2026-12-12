@@ -5,6 +5,8 @@
     "size": 722539,
     "n_frames": 688,
     "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 14757.0,
     "url": "https://ndownloader.figshare.com/files/72516970"
   },
   "TiSe2_400K_Ivor_VASP": {
@@ -13,6 +15,8 @@
     "size": 579358,
     "n_frames": 686,
     "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 14715.0,
     "url": "https://ndownloader.figshare.com/files/72516973"
   },
   "bulkAg_600K_Kapil": {
@@ -21,6 +25,8 @@
     "size": 913377,
     "n_frames": 1195,
     "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 20000.0,
     "url": "https://ndownloader.figshare.com/files/72516976"
   },
   "bulkAu_1500K_Kapil": {
@@ -29,6 +35,8 @@
     "size": 1399156,
     "n_frames": 959,
     "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 20000.0,
     "url": "https://ndownloader.figshare.com/files/72516982"
   },
   "bulkCu_1000K_Kapil": {
@@ -37,6 +45,8 @@
     "size": 1364645,
     "n_frames": 1751,
     "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 20000.0,
     "url": "https://ndownloader.figshare.com/files/72516994"
   },
   "bulkLiMgAlZnSn_600K_J_Schmidt_VASP": {
@@ -45,6 +55,8 @@
     "size": 493488,
     "n_frames": 114,
     "frame_interval_fs": 20.0,
+    "start_fs": 753.0,
+    "scoring_end_fs": 3014.0,
     "url": "https://ndownloader.figshare.com/files/72517000"
   },
   "bulkLiMgAlZnSn_900K_J_Schmidt_VASP": {
@@ -53,6 +65,8 @@
     "size": 356129,
     "n_frames": 82,
     "frame_interval_fs": 20.0,
+    "start_fs": 545.0,
+    "scoring_end_fs": 2180.0,
     "url": "https://ndownloader.figshare.com/files/72517003"
   },
   "bulkMoS2_300K_NO-VdW_J.Kioseoglou_VASP": {
@@ -61,6 +75,8 @@
     "size": 638875,
     "n_frames": 950,
     "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 19999.0,
     "url": "https://ndownloader.figshare.com/files/72517006"
   }
 }

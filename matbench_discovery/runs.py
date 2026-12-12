@@ -201,7 +201,13 @@ def check_resume_labels(
     Raises:
         ValueError: Naming the differing labels (before, now).
     """
-    keys = (*RUN_LABEL_KEYS, "versions", "worker_versions")
+    keys = (
+        *RUN_LABEL_KEYS,
+        "model_key",
+        "checkpoint_sha256",
+        "versions",
+        "worker_versions",
+    )
     labels = [{key: meta.get(key) for key in keys} for meta in (previous, runtime)]
     # JSON-normalized: stored labels round-tripped through JSON (tuples -> lists)
     before, now = json.loads(json.dumps(labels, default=str))
@@ -210,8 +216,7 @@ def check_resume_labels(
     }:
         raise ValueError(
             f"{context}: cannot resume under different run labels (before, now): "
-            f"{diff}; resume on the original hardware/environment or delete the "
-            "partial outputs to restart"
+            f"{diff}; use the original model and environment or a new output directory"
         )
 
 

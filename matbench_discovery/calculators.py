@@ -1815,6 +1815,11 @@ def load_calculator(
         if not isinstance(dtype, str):
             raise TypeError(f"{model} factory needs a str dtype default, got {dtype!r}")
     load_start = time.perf_counter()
+    if task == "md":
+        checkpoint = resolve_checkpoint(model, checkpoint)
+    # Verify the same file was loaded that we hashed. Package-managed weights
+    # without a checkpoint path are identified by the model and package versions.
+    weights = _stable_file_sha256(checkpoint) if task == "md" and checkpoint else None
     calculator = make_calculator(
         model, device=device, dtype=dtype, checkpoint=checkpoint, task=task
     )
@@ -1823,6 +1828,13 @@ def load_calculator(
         "cost_source": "runner",
         **detect_runtime(calculator, requested_device=device),
     }
+    if task == "md":
+        runtime["model_key"] = model_key_of(model)
+    if weights and checkpoint:
+        digest, state = weights
+        if _file_state(checkpoint) != state:
+            raise RuntimeError(f"Checkpoint changed during load: {checkpoint}")
+        runtime["checkpoint_sha256"] = digest
     if runtime["backend"] == "torch" and runtime["device"] != device.split(":", 1)[0]:
         raise ValueError(
             f"{model} weights are on {runtime['device']!r} but {device=} was "
