@@ -1,36 +1,28 @@
 """Generate receiver-operating-characteristic curve payloads for each model."""
 
 # %%
-import sklearn.metrics as sk_metrics
-
 from matbench_discovery import STABILITY_THRESHOLD, payload_numerics, site_payloads
 from matbench_discovery.cli import (
-    is_full_roster_run,
     parse_cli_args,
+    payload_target_models,
     selected_discovery_models,
 )
 from matbench_discovery.enums import Key
+from matbench_discovery.metrics.discovery import stability_roc
 from matbench_discovery.metrics.element_errors import load_hull_dist_preds
 
 cli_args = parse_cli_args()
 # check --models/--full-roster before loading, not at the write
-target_models = None if is_full_roster_run(cli_args) else cli_args.models
+target_models = payload_target_models(cli_args)
 
 models = selected_discovery_models(cli_args)
 df_preds, df_each_pred = load_hull_dist_preds(models, cli_args.test_subset)
 
 
-# %% Convert E_(hull dist) continuous targets to binary classification labels
-binary_targets = (df_preds[Key.each_true] > STABILITY_THRESHOLD).astype(int)
-
-
 # %%
 roc_models: list[dict[str, object]] = []
 for model in models:
-    model_scores = df_each_pred[model.key].dropna()
-    targets = binary_targets.loc[model_scores.index]
-    fpr, tpr, _thresholds = sk_metrics.roc_curve(targets, model_scores)
-    auc = sk_metrics.roc_auc_score(targets, model_scores)
+    fpr, tpr, auc = stability_roc(df_preds[Key.each_true], df_each_pred[model.key])
     # ROC staircases at full resolution are ~4x over-resolved for a 480px panel
     fpr, tpr = payload_numerics.lttb(fpr, tpr, 200)
     model_data: dict[str, object] = {

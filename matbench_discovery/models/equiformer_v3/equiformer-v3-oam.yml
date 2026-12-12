@@ -38,12 +38,12 @@ doi: https://doi.org/10.48550/arXiv.2604.09130
 paper: https://arxiv.org/abs/2604.09130
 docs: https://github.com/atomicarchitects/equiformer_v3
 pr_url: https://github.com/janosh/matbench-discovery/pull/320
-checkpoint_url: https://github.com/atomicarchitects/equiformer_v3
+checkpoint_url: https://huggingface.co/mirror-physics/equiformer_v3/resolve/48620073bd84259c23d6803fcd37058fedf2f0fc/checkpoint/omat24-mptrj-salex_gradient.pt
 license:
   code: MIT
   code_url: https://github.com/atomicarchitects/equiformer_v3
   checkpoint: MIT
-  checkpoint_url: https://github.com/atomicarchitects/equiformer_v3
+  checkpoint_url: https://huggingface.co/mirror-physics/equiformer_v3
 
 
 environment:
@@ -113,28 +113,28 @@ metrics:
       md5: 3df9f3ce50957dfc349c678fa4926616
     full_test_set:
       F1: 0.918 # fraction
-      DAF: 5.335 # dimensionless
-      Precision: 0.913 # fraction
-      Recall: 0.924 # fraction
-      Accuracy: 0.972 # fraction
-      TP: 40595 # count
-      FP: 3886 # count
-      TN: 209120 # count
-      FN: 3362 # count
+      DAF: 5.476 # dimensionless
+      Precision: 0.91 # fraction
+      Recall: 0.927 # fraction
+      Accuracy: 0.973 # fraction
+      TP: 39584 # count
+      FP: 3930 # count
+      TN: 210345 # count
+      FN: 3104 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.867 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.937 # fraction
-      DAF: 6.119 # dimensionless
+      DAF: 6.114 # dimensionless
       Precision: 0.931 # fraction
       Recall: 0.942 # fraction
-      Accuracy: 0.98 # fraction
-      TP: 31302 # count
-      FP: 2302 # count
-      TN: 179944 # count
-      FN: 1940 # count
+      Accuracy: 0.981 # fraction
+      TP: 30915 # count
+      FP: 2298 # count
+      TN: 180385 # count
+      FN: 1890 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.874 # dimensionless
@@ -190,10 +190,10 @@ metrics:
       size: 539863
       md5: c2a6423bcdacdc9ff60d2b51abbb89db
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 612.65, load_time_sec: 22.53, max_rss_gb: 2.436, max_gpu_mem_gb: 0.328}
-    pbe_wall_dist_mae: 0.5572
-    pbe_energy_mae: 1.763
+    pbe_wall_dist_mae: 0.5147
+    pbe_energy_mae: 1.297
     pbe_bond_length_error: 0.7111
-    pbe_well_depth_error: 2.327
+    pbe_well_depth_error: 2.321
     pbe_vib_freq_error: 214.4
     tortuosity: 1.296
     energy_diff_flips: 7.103
@@ -201,7 +201,8 @@ metrics:
     force_flips: 7.115
     force_total_variation: 562.4
     force_jump: 641.9
-    pbe_force_mae: 3.865
+    force_energy_mismatch: 0.3362
+    pbe_force_mae: 6.956
     pbe_vib_freq_coverage:
       n_valid: 76
       n_eligible: 81
@@ -213,7 +214,7 @@ metrics:
       - V
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -223,20 +224,21 @@ metrics:
           url: https://figshare.com/files/68484277
           size: 540818
           md5: 97cdbeb8239dd444c6fc8fbc8e5663a6
-      rel_changes: {}
+      rel_changes:
+        pbe_force_mae: 0.000144
   md:
     pred_file:
-      name: models/equiformer_v3/equiformer-v3-oam/2026-09-12-md-metrics.csv.gz
-      size: 3698
-      md5: 6d79e3f527f56003517e39b9bf196fef
-      url: https://figshare.com/files/68487184
-    cost: {source: runner, hardware: NVIDIA H200, run_time_sec: 173945.84, max_rss_gb: 2.868, max_gpu_mem_gb: 39.208}
-    energy_rmse: 0.4413 # meV/atom
-    force_rmse: 42.976 # meV/Å
-    rdf_error: 3.2709 # %
-    adf_error: 1.3855 # %
-    vdos_error: 21.8482 # %
-    pressure_mae: 0.8054 # GPa
-    pressure_wasserstein: 0.8108 # GPa
-    pressure_error: 41.5239 # %
-    n_systems: 17 # count
+      name: models/equiformer_v3/equiformer-v3-oam/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514675
+      size: 1244
+      md5: b67421504bacd768c15c4d825b0c6e11
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-80GB, device: cuda, dtype: float32, acceleration: [], n_processes: 11, run_time_sec: 53392.81, load_time_sec: 277.21, max_rss_gb: 4.187, max_gpu_mem_gb: 39.159}
+    energy_rmse: 0.3694 # meV/atom
+    force_rmse: 34.585 # meV/Å
+    rdf_error: 2.0535 # %
+    adf_error: 0.8746 # %
+    vdos_error: 3.7189 # %
+    pressure_mae: 0.3667 # GPa
+    pressure_wasserstein: 0.3724 # GPa
+    pressure_error: 38.2502 # %
+    n_systems: 8 # count

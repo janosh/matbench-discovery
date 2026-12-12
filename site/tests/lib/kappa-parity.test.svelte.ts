@@ -337,8 +337,8 @@ describe(`kappa parity data helpers`, () => {
         entry.srme_censored.filter((value) => value === true).length / n_materials
       expect(payload_failure_rate).toBeCloseTo(metrics.κ_failure_rate, 4)
 
-      const payload_imaginary_rate =
-        entry.imag_modes.filter((value) => value === true).length / n_materials
+      const imag_flags = entry.imag_modes.filter((value) => value !== null)
+      const payload_imaginary_rate = imag_flags.filter(Boolean).length / imag_flags.length
       expect(payload_imaginary_rate).toBeCloseTo(metrics.imaginary_mode_rate, 4)
       if (metrics.spectrum_w1 === null) {
         expect(entry.freq_w1_mean).toBeNull()

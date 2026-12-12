@@ -14,6 +14,7 @@ from matbench_discovery import TEST_FILES
 from matbench_discovery import wbm as wbm_module
 from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
 from matbench_discovery.metrics import element_errors
+from matbench_discovery.metrics.discovery import ENERGY_DECIMALS
 from matbench_discovery.wbm import (
     align_to_index,
     is_unique_wbm_prototype,
@@ -38,6 +39,11 @@ def test_load_df_wbm() -> None:
         *(Key.formula, Key.mat_id, Key.bandgap_pbe, Key.e_form_dft, Key.each_true),
         *(Key.init_protostructure_spglib, Key.protostructure_spglib),
     }
+    # pred_hull_dist sums on this grid, so it must not round the reference labels
+    for col in (Key.each_true, Key.e_form_dft):
+        pd.testing.assert_series_equal(
+            df_wbm[col], df_wbm[col].round(ENERGY_DECIMALS), check_exact=True
+        )
 
 
 def test_wbm_reference_and_unique_prototypes() -> None:
@@ -344,11 +350,10 @@ def test_prediction_errors_and_element_enrichment(
     monkeypatch.setattr(element_errors, "load_wbm_preds", lambda **_kwargs: raw)
 
     predictions, errors = element_errors.load_prediction_errors(models)
-    expected_predictions = raw.round(3)
-    expected_errors = expected_predictions[[model.key for model in models]].sub(
-        expected_predictions[Key.e_form_dft], axis="index"
+    expected_errors = raw[[model.key for model in models]].sub(
+        raw[Key.e_form_dft], axis="index"
     )
-    pd.testing.assert_frame_equal(predictions, expected_predictions)
+    pd.testing.assert_frame_equal(predictions, raw)  # unrounded, like the metrics
     pd.testing.assert_frame_equal(errors, expected_errors)
 
     monkeypatch.setattr(
@@ -366,7 +371,7 @@ def test_prediction_errors_and_element_enrichment(
     }
     assert element_data[element_errors.TRAIN_COUNT_COL].to_dict() == {"Fe": 10, "O": 20}
     assert element_data[element_errors.TEST_SET_STD_COL].to_dict() == pytest.approx(
-        {"Fe": 0.2361736649163069, "O": 0.2361736649163069}
+        dict.fromkeys(("Fe", "O"), np.std([0.1234, 0.4567], ddof=1))
     )
     # reversed rows align by material ID; nullable errors match NumPy
     for dtype in ("float64", "Float64"):

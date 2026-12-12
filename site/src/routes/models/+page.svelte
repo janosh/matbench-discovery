@@ -65,7 +65,13 @@
 
   let lower_is_better = $derived(sort_by.better === `lower`)
 
-  let models = $derived(sort_models(MODELS, sort_by_path, order))
+  // superseded/aborted models follow every active one so they don't read as current
+  let models = $derived(
+    sort_models(MODELS, sort_by_path, order).toSorted(
+      (left, right) =>
+        Number(left.lifecycle !== `active`) - Number(right.lifecycle !== `active`),
+    ),
+  )
 
   // range of the sort metric across models (NaN when it has no direction, e.g. names)
   let [min_val, max_val] = $derived.by(() => {

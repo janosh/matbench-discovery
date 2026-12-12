@@ -88,11 +88,9 @@ export type ModelMetadata = {
    */
   fine_tune?: boolean
   /**
-   * Evidence that benchmark test sets (their results or their materials) informed training, tuning or checkpoint selection of this model or a checkpoint it builds on. Scores on the listed tasks are flagged on leaderboards.
-   *
-   * @minItems 1
+   * Evidence that benchmark test sets (their results or their materials) informed training, tuning or checkpoint selection of this model or a checkpoint it builds on. Scores on the listed tasks are flagged on leaderboards. Pending submissions must answer, with [] if none did.
    */
-  test_set_informed?: [TestSetEvidence, ...TestSetEvidence[]]
+  test_set_informed?: TestSetEvidence[]
   hyperparams?: Hyperparams
   notes?: Notes
   model_params: number
@@ -109,6 +107,10 @@ export type ModelMetadata = {
    */
   architecture_types: [ArchitectureType, ...ArchitectureType[]]
   targets: TargetType
+  /**
+   * Training energies include MP2020 anion and +U corrections (e.g. CHGNet), so the discovery runner uses predicted energies as-is instead of correcting them again. Omit when the model predicts raw DFT energies.
+   */
+  mp2020_corrected_targets?: true
   metrics?: {
     phonons?: PhononMetrics
     geo_opt?: GeoOptMetrics
@@ -191,7 +193,10 @@ export type TargetType =
  * via the `definition` "PhononMetrics".
  */
 export type PhononMetrics = {
-  status?: 'complete' | 'partial' | 'not_available' | 'not_applicable' | 'pending'
+  /**
+   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
+   */
+  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
   reason?: string | null
   kappa_103?: KappaMetrics
 }
@@ -223,7 +228,10 @@ export type NullableFileRef = FileRef | null
  * via the `definition` "GeoOptMetrics".
  */
 export type GeoOptMetrics = {
-  status?: 'complete' | 'partial' | 'not_available' | 'not_applicable' | 'pending'
+  /**
+   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
+   */
+  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
   reason?: string | null
   pred_file?: NullableFileRef
   rmsd_auc?: number
@@ -251,7 +259,10 @@ export type GeoOptMetrics = {
  * via the `definition` "DiscoveryMetrics".
  */
 export type DiscoveryMetrics = {
-  status?: 'complete' | 'partial' | 'not_available' | 'not_applicable' | 'pending'
+  /**
+   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
+   */
+  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
   reason?: string | null
   pred_file?: NullableFileRef
   run_info_file?: NullableFileRef
@@ -264,7 +275,10 @@ export type DiscoveryMetrics = {
  * via the `definition` "DiatomicsMetrics".
  */
 export type DiatomicsMetrics = {
-  status?: 'complete' | 'partial' | 'not_available' | 'not_applicable' | 'pending'
+  /**
+   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
+   */
+  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
   reason?: string | null
   pred_file?: NullableFileRef
   cost?: Cost
@@ -287,6 +301,7 @@ export type DiatomicsMetrics = {
   force_flips?: number
   force_total_variation?: number
   force_jump?: number
+  force_energy_mismatch?: number
   reproducibility?: Reproducibility
 }
 /**
@@ -320,7 +335,10 @@ export type Reproducibility = {
  * via the `definition` "MdMetrics".
  */
 export type MdMetrics = {
-  status?: 'complete' | 'partial' | 'not_available' | 'not_applicable' | 'pending'
+  /**
+   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
+   */
+  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
   reason?: string | null
   pred_file?: NullableFileRef
   cost?: Cost
@@ -437,7 +455,7 @@ export interface Hyperparams {
      */
     max_force?: number
     max_steps?: number
-    struct_optimizer?: string
+    struct_optimizer?: 'FIRE' | 'BFGS' | 'LBFGS' | 'GOQN'
     cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
     phonons?: PhononSettings
     [k: string]: unknown
@@ -479,7 +497,7 @@ export interface PhononSettings {
    * @maxItems 1
    */
   temperatures?: [300]
-  struct_optimizer?: string
+  struct_optimizer?: 'FIRE' | 'BFGS' | 'LBFGS' | 'GOQN'
   cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
   max_steps?: number
   max_force?: number
@@ -585,7 +603,7 @@ export interface HarmonicRun {
  * via the `definition` "Cost".
  */
 export interface Cost {
-  source: 'runner' | 'salvaged' | 'author_reported'
+  source: 'runner' | 'salvaged' | 'author_reported' | 'estimated'
   hardware: string
   device?: 'cuda' | 'cpu' | 'gpu' | 'mps'
   dtype?: 'float64' | 'float32' | 'bfloat16' | 'float16'

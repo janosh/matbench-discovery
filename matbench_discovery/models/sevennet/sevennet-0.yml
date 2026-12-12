@@ -90,37 +90,37 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/sevennet/sevennet-0/2024-07-11-discovery.csv.gz
-      url: https://figshare.com/files/66646307
-      size: 1658370
-      md5: 76a001eb17dbcfe952c2df74f0b18e8c
+      name: models/sevennet/sevennet-0/2026-12-08-discovery.csv.gz
+      size: 1660408
+      md5: ca806cbdba3f52147cda533901d534e5
+      url: https://figshare.com/files/72368794
     full_test_set:
-      F1: 0.719  # fraction
-      DAF: 3.804 # dimensionless
-      Precision: 0.653 # fraction
-      Recall: 0.8 # fraction
-      Accuracy: 0.893 # fraction
-      TP: 35259 # count
-      FP: 18765 # count
-      TN: 194106 # count
-      FN: 8833 # count
+      F1: 0.721 # fraction
+      DAF: 3.905 # dimensionless
+      Precision: 0.649 # fraction
+      Recall: 0.811 # fraction
+      Accuracy: 0.896 # fraction
+      TP: 34622 # count
+      FP: 18745 # count
+      TN: 195530 # count
+      FN: 8066 # count
       MAE: 0.046 # eV/atom
       RMSE: 0.09 # eV/atom
-      R2: 0.75 # dimensionless
+      R2: 0.751 # dimensionless
       missing_preds: 3 # count
     unique_prototypes:
-      F1: 0.724  # fraction
-      DAF: 4.252 # dimensionless
+      F1: 0.727 # fraction
+      DAF: 4.273 # dimensionless
       Precision: 0.65 # fraction
-      Recall: 0.818 # fraction
-      Accuracy: 0.904 # fraction
-      TP: 27304 # count
-      FP: 14703 # count
-      TN: 167411 # count
-      FN: 6070 # count
+      Recall: 0.824 # fraction
+      Accuracy: 0.906 # fraction
+      TP: 27022 # count
+      FP: 14521 # count
+      TN: 168162 # count
+      FN: 5783 # count
       MAE: 0.048 # eV/atom
       RMSE: 0.092 # eV/atom
-      R2: 0.75 # dimensionless
+      R2: 0.751 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -168,18 +168,18 @@ metrics:
       spectrum_w1: 0.7701
       harmonic:
         phonon_file:
-          name: models/sevennet/sevennet-0/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334661
-          size: 23633106
-          md5: 8ca1e3e30d3581ace6231e1734929e50
+          name: models/sevennet/sevennet-0/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/72369070
+          size: 10909214
+          md5: 601f3f5d04bdc33906fe5a16931cae07
         force_file:
-          name: models/sevennet/sevennet-0/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263288
-          size: 2136789
-          md5: e9c26f55029c7bac9c65658289e50fef
+          name: models/sevennet/sevennet-0/harmonic/2026-12-06-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/72369076
+          size: 2152384
+          md5: 91f5ccfa2e94d2992fcc470be542a755
         run_info_file:
-          name: models/sevennet/sevennet-0/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334658
-          size: 8013
-          md5: 19d1f4518ea13d6ae880a477903180d5
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 445.26, max_rss_gb: 2.351, max_gpu_mem_gb: 5.023}
+          name: models/sevennet/sevennet-0/harmonic/2026-12-06-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/72369079
+          size: 5172
+          md5: 1b676b6d1026ab14699df7cf9bbbd80e
+        cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1154.41, load_time_sec: 27.18, max_rss_gb: 5.805}

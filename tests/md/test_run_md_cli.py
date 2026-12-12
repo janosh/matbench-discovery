@@ -14,13 +14,12 @@ from matbench_discovery.metrics import md as md_metrics
 from tests.utils import import_repo_script
 
 RUN_MD = import_repo_script("run_md", "scripts/run_md.py")
-DEFAULT_MD_OPTIONS = shlex.split(
-    "--n-steps 80000 --time-step-fs 0.25 --record-interval 10 --seed 0 --dtype float64"
-)
+# no --dtype: the printed command must not forward one either (calculator default)
+DEFAULT_MD_OPTIONS = ["--seed", "0"]
 CUSTOM_MD_OPTIONS = shlex.split(
     "--out-dir /tmp/md-out --ref-file /tmp/ref.h5 "
-    "--private-ref-file /tmp/private-ref.h5 --n-steps 123 --time-step-fs 0.5 "
-    "--record-interval 4 --seed 7 --dtype float32 --dry-run --systems bulkAu bulkCu"
+    "--private-ref-file /tmp/private-ref.h5 --seed 7 --dtype float32 --dry-run "
+    "--systems bulkAu bulkCu"
 )
 WRITE_MD_OPTIONS = [*DEFAULT_MD_OPTIONS, "--write-yaml"]
 REF_SYSTEMS = ("bulkAu", "bulkCu", "bulkSi")
@@ -83,7 +82,7 @@ def test_run_md_cli_write_yaml_rejects_incomplete_coverage(
             {"rdf_error": 1.0, "vdos_error": 2.0}, index=list(systems)
         ),
     )
-    monkeypatch.setattr(RUN_MD, "list_reference_systems", lambda _path: REF_SYSTEMS)
+    monkeypatch.setattr(RUN_MD, "REFERENCE_THERMOSTATS", dict.fromkeys(REF_SYSTEMS))
     monkeypatch.setattr(
         md_metrics,
         "write_metrics_to_yaml",
@@ -139,3 +138,59 @@ def test_run_md_cli_validation(
     else:
         assert RUN_MD.main() == 0
         assert shlex.split(capsys.readouterr().out) == expected_cmd
+
+
+@pytest.mark.parametrize(
+    ("options", "error"),
+    [
+        (
+            [
+                *("--rescore", "--out-dir", "/tmp/md-out", "--ref-file"),
+                *("/tmp/ref.h5", "--seed", "7", "--workers", "3"),
+            ],
+            "",
+        ),
+        (["--rescore"], "--rescore needs --out-dir"),
+        (["--rescore", "--out-dir", "/tmp/md-out", "--write-yaml"], "--rescore needs"),
+        (["--rescore", "--out-dir", "/tmp/md-out", "--print-cmd"], "--rescore needs"),
+        (
+            ["--rescore", "--out-dir", "/tmp/md-out", "--systems"],
+            "expected at least one",
+        ),
+        (["--rescore", "--out-dir", "/tmp/md-out", "--systems", "bulkAu"], "needs"),
+        (["--workers", "2"], "--workers only applies to --rescore"),
+        (["--rescore", "--out-dir", "/tmp/md-out", "--workers", "0"], ">= 1, got 0"),
+    ],
+)
+def test_run_md_cli_rescore(
+    options: list[str],
+    error: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """`--rescore` rescoring loads no calculator and skips the isolated relaunch;
+    `--workers` is for it only.
+    """
+    rescored: list[dict[str, object]] = []
+    monkeypatch.setattr(RUN_MD, "rescore_md_run", lambda **kw: rescored.append(kw))
+    for name in ("load_calculator", "run_md_benchmark", "run_isolated"):
+        monkeypatch.setattr(RUN_MD, name, None)  # calling any of them would raise
+    argv = ["run_md", "--model", "mace-mp-0", *options]
+    monkeypatch.setattr(sys, "argv", argv)
+
+    if error:
+        with pytest.raises(SystemExit):
+            RUN_MD.main()
+        assert error in capsys.readouterr().err
+        assert rescored == []
+        return
+    assert RUN_MD.main() == 0
+    assert rescored == [
+        {
+            "model": Model["mace_mp_0"],
+            "out_dir": "/tmp/md-out",
+            "ref_file": "/tmp/ref.h5",
+            "seed": 7,
+            "workers": 3,
+        }
+    ]

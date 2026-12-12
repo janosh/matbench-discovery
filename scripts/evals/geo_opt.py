@@ -35,7 +35,7 @@ from matbench_discovery import (
     symmetry,
     today,
 )
-from matbench_discovery.cli import cli_parser, parse_cli_args
+from matbench_discovery.cli import eval_models, eval_parser, parse_cli_args
 from matbench_discovery.enums import DataFiles, Key, Model
 from matbench_discovery.metrics import geo_opt
 from matbench_discovery.model_yaml import (
@@ -49,7 +49,7 @@ from matbench_discovery.model_yaml import (
 from matbench_discovery.remote.download import resolve_verified_file
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
 DFT_REFERENCE_FILES: Final[dict[float, DataFiles]] = {
     1e-2: DataFiles.wbm_dft_geo_opt_symprec_1e_2,
@@ -88,6 +88,31 @@ def load_model_structs(model: Model, debug_mode: int) -> dict[str, Structure]:
     }
 
 
+def load_dft_structs(
+    material_ids: Collection[str] | None = None, chunk_size: int = 10_000
+) -> dict[str, Structure]:
+    """WBM DFT-relaxed structures by ID: all of them, or only material_ids. Read in
+    chunks, so memory holds the requested Structures instead of every WBM entry.
+    """
+    dft_structs: dict[str, Structure] = {}
+    wbm_cse_path = DataFiles.wbm_computed_structure_entries.path
+    with pd.read_json(
+        wbm_cse_path, lines=True, orient="records", chunksize=chunk_size
+    ) as reader:
+        for df_chunk in reader:
+            cses = df_chunk.set_index(Key.mat_id)[Key.computed_structure_entry]
+            # not Index.isin, which rebuilds a hash table of the whole set per chunk
+            if material_ids is not None:
+                cses = cses[[mat_id in material_ids for mat_id in cses.index]]
+            dft_structs |= {
+                mat_id: Structure.from_dict(cse[Key.structure])
+                for mat_id, cse in cses.items()
+            }
+            if material_ids is not None and len(dft_structs) == len(material_ids):
+                break  # the rest of the file holds nothing requested
+    return dft_structs
+
+
 def analysis_is_stale(
     geo_opt_md5: str | None, analysis_md5: str | None, geo_opt_path: str, csv_path: str
 ) -> bool:
@@ -109,7 +134,6 @@ def analyze_model_symprec(
     symprec: float,
     moyo_version: str,
     df_dft_analysis: pd.DataFrame,
-    dft_structs: dict[str, Structure],
     *,
     debug_mode: int = 0,
     pbar_pos: int = 0,  # tqdm progress bar position
@@ -200,7 +224,9 @@ def analyze_model_symprec(
                 df_model_analysis,
                 df_dft_analysis,
                 model_structs,
-                dft_structs,
+                # only the DFT counterparts of this model's structures, loaded here
+                # since a cached analysis needs none of them
+                load_dft_structs(set(model_structs)),
                 pbar=dict(desc=pbar_desc, position=pbar_pos, leave=True),
             )
 
@@ -261,7 +287,8 @@ def main(raw_args: list[str] | None = None) -> int:
     Returns:
         Exit code (0 for success).
     """
-    geo_opt_group = cli_parser.add_argument_group(
+    parser = eval_parser()
+    geo_opt_group = parser.add_argument_group(
         "geo_opt", "Arguments for geometry optimization analysis"
     )
     geo_opt_group.add_argument(
@@ -285,7 +312,8 @@ def main(raw_args: list[str] | None = None) -> int:
     geo_opt_group.add_argument(
         "--overwrite", action="store_true", help="Recompute cached analysis CSVs."
     )
-    args = parse_cli_args(raw_args)
+    args = parse_cli_args(raw_args, parser=parser)
+    models = eval_models(args)
 
     # > 0 activates debug mode, analyzing only that many structures
     debug_mode: Final[int] = args.debug
@@ -314,27 +342,22 @@ def main(raw_args: list[str] | None = None) -> int:
         reference_files[symprec] = data_file
 
     # %%
-    print("Loading WBM PBE structures...")
-    wbm_cse_path = DataFiles.wbm_computed_structure_entries.path
-    df_wbm_structs: pd.DataFrame = pd.read_json(
-        wbm_cse_path, lines=True, orient="records"
-    ).set_index(Key.mat_id)
+    dft_analysis_dict: dict[float, pd.DataFrame]
+    if args.write_dft_reference:
+        dft_structs = load_dft_structs()
+        dft_analysis_dict = {
+            symprec: write_dft_reference(
+                dft_structs, symprec, moyo_version, DEFAULT_CACHE_DIR
+            )
+            for symprec in reference_files
+        }
+    else:  # model analyses load the DFT structures they compare to themselves
+        dft_analysis_dict = {
+            symprec: pd.read_csv(data_file.path).set_index(Key.mat_id)
+            for symprec, data_file in reference_files.items()
+        }
 
-    dft_structs: dict[str, Structure] = {
-        mat_id: Structure.from_dict(cse[Key.structure])
-        for mat_id, cse in df_wbm_structs[Key.computed_structure_entry].items()
-    }
-
-    dft_analysis_dict: dict[float, pd.DataFrame] = {
-        symprec: write_dft_reference(
-            dft_structs, symprec, moyo_version, DEFAULT_CACHE_DIR
-        )
-        if args.write_dft_reference
-        else pd.read_csv(data_file.path).set_index(Key.mat_id)
-        for symprec, data_file in reference_files.items()
-    }
-
-    tasks = list(itertools.product(args.models, symprec_values))
+    tasks = list(itertools.product(models, symprec_values))
     n_workers = min(len(tasks), args.workers)
 
     # %% Process model-symprec combinations in parallel
@@ -350,7 +373,6 @@ def main(raw_args: list[str] | None = None) -> int:
                 symprec=symprec,
                 moyo_version=moyo_version,
                 df_dft_analysis=dft_analysis_dict[symprec],
-                dft_structs=dft_structs,
                 debug_mode=debug_mode,
                 pbar_pos=idx,  # assign unique position to each task's progress bar
                 overwrite=args.overwrite,

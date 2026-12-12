@@ -18,6 +18,8 @@ from matbench_discovery.enums import Key
         (np.array([[0.1, 0.2, -0.3, 0.4]]), True),  # one negative after acoustic
         (np.array([[0.1, 0.2, 0.3], [-0.1, 0.2, 0.3]]), True),  # negative in non-gamma
         (np.array([[-1e-2, -0.1, 0.2, 0.3]]), True),  # below threshold
+        (np.array([[-0.005, -1e-8, 0, 1e-8, 2, 3]]), True),  # soft optical mode
+        (np.array([[-0.005, 0, 1e-8, 1, 2, 3]]), False),  # acoustic mode
         (np.full((2, 4), np.nan), True),  # all NaN
     ],
 )

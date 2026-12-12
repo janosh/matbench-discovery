@@ -91,11 +91,66 @@ def test_diatomic_classes() -> None:
         DiatomicCurves.from_dict(
             {"distances": distances, "homo-nuclear": {"H": {"energies": energies}}}
         )
-    # off-grid, duplicated, and reordered per-curve distances are all rejected
-    for bad_dists in ([0.5, 1.5], [1.0, 1.0], [2.0, 1.0]):
-        data["homo-nuclear"]["H"]["distances"] = bad_dists
-        with pytest.raises(ValueError, match="must be an ordered subset"):
+    # Only an unscored prefix may be dropped, never a gap or the far endpoint.
+    grid = [0.1, *distances]
+    data = {"distances": grid, "homo-nuclear": {"H": bad_curve_args}}
+    trimmed = DiatomicCurves.from_dict(data)
+    np.testing.assert_array_equal(trimmed.homo_nuclear["H"].distances, distances)
+    for samples in ([0.5, 1.5], [1.0, 1.0], [2.0, 1.0], [0.1, 2.0], [0.1, 1.0]):
+        bad_curve_args["distances"] = samples
+        with pytest.raises(ValueError, match="must cover the distance grid"):
             DiatomicCurves.from_dict(data)
+    grid[0] = 0.3  # inside the scored window
+    bad_curve_args["distances"] = distances
+    with pytest.raises(ValueError, match="must cover the distance grid"):
+        DiatomicCurves.from_dict(data)
+
+
+@pytest.mark.parametrize("grid", [[1, 1], [1, np.nan], [2, 1, 3], []])
+def test_prediction_grid(grid: list[float]) -> None:
+    """Reject malformed grids even if every curve inherits them."""
+    with pytest.raises(ValueError, match="distance grid"):
+        DiatomicCurves.from_dict({"distances": grid})
+
+
+@pytest.mark.parametrize(("far_energy", "eligible"), [(0.08, True), (0.03, False)])
+def test_binding_eligibility(far_energy: float, *, eligible: bool) -> None:
+    """Binding eligibility is independent of the last prediction."""
+    distances = np.array([0.3, 0.6, 1.0, 1.4, 2.0, 3.0, 5.0, 6.0])
+    energies = np.array([1.0, 0.2, 0, 0.01, 0.02, 0.03, 0.11 - far_energy, far_energy])
+    reference = h_curves(distances, energies)
+    for count in (7, 8):
+        pred = h_curves(distances[:count], energies[:count])
+        metrics = diatomics.calc_diatomic_metrics(reference, pred, interpolate=200)["H"]
+        for key in (Key.pbe_bond_length_error, Key.pbe_well_depth_error):
+            assert metrics[key] == 0 if eligible else np.isnan(metrics[key])
+
+
+@pytest.mark.parametrize("end", [5, 6])
+def test_pbe_pair_counts(end: int) -> None:
+    """Truncating PBE self-predictions keeps all reference-eligible comparisons."""
+    reference = diatomics.load_dft_reference_curves()
+    curves = {}
+    for symbol, curve in reference.homo_nuclear.items():
+        keep = curve.distances <= end
+        curves[symbol] = DiatomicCurve(
+            curve.distances[keep], curve.energies[keep], curve.forces[keep]
+        )
+    metrics = diatomics.calc_diatomic_metrics(
+        reference, DiatomicCurves(np.array([]), curves), interpolate=200
+    )
+    keys = (Key.pbe_bond_length_error, Key.pbe_well_depth_error, Key.pbe_vib_freq_error)
+    for key in keys:
+        assert sum(np.isfinite(values[key]) for values in metrics.values()) == 81
+
+
+def test_missing_common_grid_points() -> None:
+    """Reject missing samples even when removed from the declared grid too."""
+    distances = np.linspace(0.1, 6, 119)
+    reference = h_curves(distances)
+    pred = h_curves(distances[(distances < 0.7) | (distances > 3.5)])
+    with pytest.raises(ValueError, match="grid has gaps"):
+        diatomics.score_diatomic_curves("emt", reference, pred)
 
 
 def test_load_dft_reference_curves(tmp_path: Path) -> None:
@@ -162,7 +217,7 @@ def h_curves(
     [
         (1.5, 0, 0, 1.22),
         (1.5, 1, 0, 1.22),
-        (2.0, 0, 868.04, 3.35),
+        (2.0, 0, 14.08, 3.35),
     ],
     ids=["no_mod", "vertical_shift", "morse"],
 )
@@ -273,7 +328,7 @@ def test_bundled_pbe_reference_is_smooth_and_bonded_along_x() -> None:
 
     assert diatomics.find_low_quality_dft_refs(ref_curves) == set()
     # model dimers are built along x (diatomics.generate_diatomics), and pbe_force_mae
-    # compares Cartesian components, so the reference must use the same bond axis
+    # scores the x component, so the reference must use the same bond axis
     for curve in ref_curves.homo_nuclear.values():
         forces = np.asarray(curve.forces)
         assert np.abs(forces[..., 1:]).max() < 0.15 * np.abs(forces[..., 0]).max()
@@ -454,6 +509,12 @@ def test_write_metrics_to_yaml(
         "versions": {"ase": "3.29.0"},
         "hostnames": ["node-a"],
     }
+    # Only a new registration imports the run's exclusions. A recompute uses
+    # precisely the roster scored using the YAML, even if it excludes nothing.
+    recomputed = diatomics.write_metrics_to_yaml(
+        model, metrics_by_element, run_metadata=file_run_metadata
+    )
+    assert "excluded_formula_reasons" not in recomputed
     result = diatomics.write_metrics_to_yaml(
         model,
         metrics_by_element,
@@ -526,23 +587,82 @@ def test_general_window_excludes_deeper_overlap() -> None:
     assert metrics["H"][Key.energy_jump] == pytest.approx(0)
 
 
-def test_wall_metric_uses_full_dft_range() -> None:
-    """Wall scoring reaches 0.8*r_cov without extending general energy MAE."""
-    radius_h = covalent_radii[atomic_numbers["H"]]
-    distances = np.array(
-        [0.8 * radius_h, 0.85 * radius_h, 0.9 * radius_h, 0.35, 0.5, 0.74, 1.2, 2, 3]
+def test_diatomic_metric_means() -> None:
+    """One exploding curve dominates means, but not the median force-energy mismatch."""
+    metrics = {
+        element: {"pbe_energy_mae": value, "force_energy_mismatch": value}
+        for element, value in {"H": 1, "He": 2, "Li": 1e6, "Be": np.nan}.items()
+    }
+    assert diatomics.diatomic_metric_means(metrics) == {
+        "pbe_energy_mae": 333300,
+        "force_energy_mismatch": 2,
+    }
+
+
+def test_pbe_metrics_window() -> None:
+    """PBE errors start 5 eV up the PBE wall and reach 6 A. Only walls go deeper."""
+    distances = np.linspace(0.3, 6, 58)
+    energies = base_curve(distances)
+    above_far = energies - energies[-1]
+    start_idx = int(np.flatnonzero(above_far <= 5)[0])
+    ref_curves = h_curves(distances, energies)
+
+    def score(
+        energies: np.ndarray, distances: np.ndarray = distances
+    ) -> dict[str, float]:
+        pred_curves = h_curves(distances, energies)
+        metrics = diatomics.calc_diatomic_metrics(
+            ref_curves, pred_curves, interpolate=200
+        )["H"]
+        return {key: val for key, val in metrics.items() if key.startswith("pbe_")}
+
+    wall_key = Key.pbe_wall_dist_mae
+    exact = score(energies)
+    assert exact == pytest.approx(dict.fromkeys(exact, 0), abs=1e-12)
+    # softer above the window: only the wall distance notices
+    softer = energies.copy()
+    softer[:start_idx] = energies[start_idx] + 0.5 * (
+        energies[:start_idx] - energies[start_idx]
     )
-    reference_energies = np.array([100, 50, 20, 5, 0, -1, -0.5, 0, 0])
-    predicted_energies = reference_energies.copy()
-    predicted_energies[:2] = 20
+    soft_errors = score(softer)
+    assert soft_errors.pop(wall_key) > 0.01
+    assert soft_errors == pytest.approx(dict.fromkeys(soft_errors, 0), abs=1e-12)
+    # wrong at 5 A, beyond H's ~3.7 A general window: energy and force errors notice
+    bump = energies + np.exp(-((distances - 5) ** 2) / 0.1)
+    assert score(bump)[Key.pbe_energy_mae] > 0.05
 
-    metrics = diatomics.calc_diatomic_metrics(
-        ref_curves=h_curves(distances, reference_energies),
-        pred_curves=h_curves(distances, predicted_energies),
-    )["H"]
+    # a prediction ending early is compared up to its end, where both are aligned
+    short = distances <= 5.5
+    assert score(energies[short], distances[short]) == pytest.approx(exact, abs=1e-3)
 
-    assert metrics[Key.pbe_energy_mae] == pytest.approx(0)
-    assert metrics[Key.pbe_wall_dist_mae] == pytest.approx(0.08538778)
+    # Deep minima just outside either endpoint must not set the well. Sampling
+    # the two linear segments at the cutoffs explicitly gives the same scores.
+    start = distances[start_idx]
+    grid = np.array([0.5, start - 0.125, start + 0.125, 1.5, 2, 3, 5.875, 6.125])
+    holes = np.array([100, -10, 10, -5, -2, -1, 10, -10])
+    clipped = np.sort(np.append(grid[:-1], [start, 6]))
+    expected = score(np.interp(clipped, grid, holes), clipped)
+    assert expected[Key.pbe_well_depth_error] < 0.01
+    actual = score(holes[::-1], grid[::-1])
+    for key in expected.keys() - {Key.pbe_vib_freq_error}:
+        assert actual[key] == expected[key]
+
+    # without a point at or below the window start, or failing at 5 A, there are no
+    # PBE errors but the vibrational frequency
+    failed = np.where(distances == distances[47], np.nan, energies)
+    late = distances > distances[start_idx]
+    for pred_energies, pred_distances in (
+        (failed, distances),
+        (energies[late], distances[late]),
+    ):
+        assert set(score(pred_energies, pred_distances)) == {Key.pbe_vib_freq_error}
+        with pytest.raises(ValueError, match="no scorable diatomic curves"):
+            diatomics.score_diatomic_curves(
+                Model["mace_mp_0"],
+                ref_curves,
+                h_curves(pred_distances, pred_energies),
+                excluded_formula_reasons={},
+            )
 
 
 def test_write_metrics_drops_deprecated_and_handles_nan(

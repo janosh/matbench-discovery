@@ -6,8 +6,8 @@ Each NAME is a canonical artifact name (models/<family>/<key>/..., resolved in t
 cache dir) in the model dir or a subfolder like repeat/ (for MD a combined per-system
 CSV), scored with the task's own metric code. `rel_changes` lists
 each nonzero max relative change, `repeat_rel_change` (--repeat A B) the noise floor
-between identical runs. `status` is `reproduced` when every diatomic metric, or for MD
-the frame-wise energy_rmse/force_rmse (chaotic trajectory metrics are only listed),
+between identical runs. `status` is `reproduced` when every diatomic metric (including
+the number of scored curves), or for MD the frame-wise energy_rmse/force_rmse,
 changed by at most 1e-3, else `drifted` (needs --cause and --note); a verdict metric
 missing from any file gives `inconclusive` (needs --note). Registering a new pred_file
 drops the block.
@@ -22,7 +22,7 @@ import os
 import posixpath
 
 from matbench_discovery import artifact_path, file_digest
-from matbench_discovery.cli import cli_parser, parse_cli_args
+from matbench_discovery.cli import eval_parser, parse_cli_args
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import reproducibility as repro
 from matbench_discovery.model_yaml import (
@@ -35,8 +35,8 @@ from matbench_discovery.remote.download import resolve_verified_file
 
 def main() -> int:
     """Score the registered file and every run, then write the verdict block."""
-    # flags added here, not at import, so --task never becomes required elsewhere
-    group = cli_parser.add_argument_group("reproducibility")
+    parser = eval_parser()
+    group = parser.add_argument_group("reproducibility")
     group.add_argument("--task", choices=("diatomics", "md"), required=True)
     group.add_argument(
         "--run",
@@ -56,13 +56,21 @@ def main() -> int:
     )
     group.add_argument("--cause", choices=repro.REPRO_CAUSES)
     group.add_argument("--note", help="One sentence, required unless reproduced")
-    args = parse_cli_args()
+    group.add_argument(
+        "-n",
+        "--dry-run",
+        action="store_true",
+        help="Print the verdict block without writing it to the model YAML",
+    )
+    args = parse_cli_args(parser=parser)
+    if args.full_roster:
+        parser.error("--full-roster selects site payloads, not eval models")
     if len(args.models) != 1:
-        cli_parser.error("run names belong to one model: pass exactly one --models")
+        parser.error("run names belong to one model: pass exactly one --models")
     if any(len(run_spec) not in {2, 3} for run_spec in args.run):
-        cli_parser.error(f"--run takes LABEL NAME [URL], got {args.run}")
+        parser.error(f"--run takes LABEL NAME [URL], got {args.run}")
     if len(args.repeat) == 1:
-        cli_parser.error("--repeat takes at least 2 names")
+        parser.error("--repeat takes at least 2 names")
     model: Model = args.models[0]
     task: repro.ReproTask = args.task
     if (registered_path := getattr(model, f"{task}_path")) is None:

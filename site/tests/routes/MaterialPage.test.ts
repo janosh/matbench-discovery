@@ -6,8 +6,9 @@ import type * as KappaParity from '#lib/parity/kappa-parity.ts'
 import { has_kappa_parity_model } from '#lib/parity/kappa-parity.ts'
 import MaterialPage from '#routes/materials/phonons/[material_id]/+page.svelte'
 import { spacegroup_symbol_html } from 'matterviz/symmetry'
+import { flushSync } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { heading_texts, header_name, mount, selected_chips } from '../index.ts'
+import { doc_query, heading_texts, header_name, mount, selected_chips } from '../index.ts'
 
 // asset loads never settle: the test checks what the page requests, not the plots
 const { loads, pending } = vi.hoisted(() => ({
@@ -79,6 +80,16 @@ describe(`material page`, () => {
       expect(document.body.textContent).not.toContain(`Materials Project`)
       const facts = document.querySelector(`.facts`)?.textContent ?? ``
       expect(facts).toContain(`#${material.median_srme_rank}/${material.n_ranked}`)
+      // the rank explains itself on an info icon, not on the rank text
+      flushSync() // run the tooltip attachments
+      const rank_icon = doc_query(`.facts dd [aria-label="About this rank"]`)
+      expect(rank_icon).toBeInstanceOf(HTMLButtonElement)
+      expect(rank_icon.previousElementSibling?.hasAttribute(`title`)).toBe(false)
+      rank_icon.focus()
+      const tooltip_id = rank_icon.getAttribute(`aria-describedby`)
+      expect(doc_query(`[role="tooltip"]#${tooltip_id}`).textContent).toContain(
+        `Rank among all materials`,
+      )
       expect(facts).toMatch(/Within 2× · 30% · 10% of DFT κ\s*\d+ · \d+ · \d+/)
     },
   )

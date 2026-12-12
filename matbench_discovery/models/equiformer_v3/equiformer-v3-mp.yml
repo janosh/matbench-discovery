@@ -38,12 +38,12 @@ doi: https://doi.org/10.48550/arXiv.2604.09130
 paper: https://arxiv.org/abs/2604.09130
 docs: https://github.com/atomicarchitects/equiformer_v3
 pr_url: https://github.com/janosh/matbench-discovery/pull/320
-checkpoint_url: https://github.com/atomicarchitects/equiformer_v3
+checkpoint_url: https://huggingface.co/mirror-physics/equiformer_v3/resolve/48620073bd84259c23d6803fcd37058fedf2f0fc/checkpoint/mptrj_gradient.pt
 license:
   code: MIT
   code_url: https://github.com/atomicarchitects/equiformer_v3
   checkpoint: MIT
-  checkpoint_url: https://github.com/atomicarchitects/equiformer_v3
+  checkpoint_url: https://huggingface.co/mirror-physics/equiformer_v3
 
 
 environment:
@@ -104,29 +104,29 @@ metrics:
       size: 1554589
       md5: d165d1a3ca4ece89e41785c152d937e5
     full_test_set:
-      F1: 0.853 # fraction
-      DAF: 4.809 # dimensionless
-      Precision: 0.823 # fraction
-      Recall: 0.885 # fraction
+      F1: 0.851 # fraction
+      DAF: 4.917 # dimensionless
+      Precision: 0.817 # fraction
+      Recall: 0.888 # fraction
       Accuracy: 0.948 # fraction
-      TP: 38909 # count
-      FP: 8387 # count
-      TN: 204619 # count
-      FN: 5048 # count
+      TP: 37914 # count
+      FP: 8499 # count
+      TN: 205776 # count
+      FN: 4774 # count
       MAE: 0.027 # eV/atom
       RMSE: 0.072 # eV/atom
       R2: 0.841 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.868 # fraction
-      DAF: 5.518 # dimensionless
-      Precision: 0.84 # fraction
+      F1: 0.867 # fraction
+      DAF: 5.509 # dimensionless
+      Precision: 0.839 # fraction
       Recall: 0.898 # fraction
       Accuracy: 0.958 # fraction
-      TP: 29852 # count
-      FP: 5686 # count
-      TN: 176560 # count
-      FN: 3390 # count
+      TP: 29461 # count
+      FP: 5668 # count
+      TN: 177015 # count
+      FN: 3344 # count
       MAE: 0.028 # eV/atom
       RMSE: 0.073 # eV/atom
       R2: 0.845 # dimensionless
@@ -182,10 +182,10 @@ metrics:
       size: 538088
       md5: 47e4bf9d7d94110b2fade4eb572305bd
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 715.81, load_time_sec: 22.84, max_rss_gb: 2.447, max_gpu_mem_gb: 0.328}
-    pbe_wall_dist_mae: 0.6937
-    pbe_energy_mae: 1.812
+    pbe_wall_dist_mae: 0.6934
+    pbe_energy_mae: 0.7039
     pbe_bond_length_error: 0.4896
-    pbe_well_depth_error: 0.7851
+    pbe_well_depth_error: 0.8031
     pbe_vib_freq_error: 78.87
     tortuosity: 1.179
     energy_diff_flips: 4.402
@@ -193,7 +193,8 @@ metrics:
     force_flips: 4.586
     force_total_variation: 78.64
     force_jump: 28.9
-    pbe_force_mae: 2.804
+    force_energy_mismatch: 0.01252
+    pbe_force_mae: 1.125
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -213,17 +214,17 @@ metrics:
       rel_changes: {}
   md:
     pred_file:
-      name: models/equiformer_v3/equiformer-v3-mp/2026-09-12-md-metrics.csv.gz
-      size: 3664
-      md5: f44cb625c4995727bbf41d42037ce267
-      url: https://figshare.com/files/68487187
-    cost: {source: runner, hardware: NVIDIA H200, run_time_sec: 178178.29, max_rss_gb: 2.886, max_gpu_mem_gb: 34.986}
-    energy_rmse: 0.7814 # meV/atom
-    force_rmse: 67.2251 # meV/Å
-    rdf_error: 3.9246 # %
-    adf_error: 1.9053 # %
-    vdos_error: 21.9953 # %
-    pressure_mae: 0.9378 # GPa
-    pressure_wasserstein: 0.9472 # GPa
-    pressure_error: 45.9182 # %
-    n_systems: 17 # count
+      name: models/equiformer_v3/equiformer-v3-mp/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514672
+      size: 1253
+      md5: f8daa13f9244db93028fc873b3a6de5c
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-80GB, device: cuda, dtype: float32, acceleration: [], n_processes: 11, run_time_sec: 54377.72, load_time_sec: 321.9, max_rss_gb: 4.44, max_gpu_mem_gb: 34.95}
+    energy_rmse: 0.6618 # meV/atom
+    force_rmse: 52.0643 # meV/Å
+    rdf_error: 2.6046 # %
+    adf_error: 1.569 # %
+    vdos_error: 4.5173 # %
+    pressure_mae: 0.3828 # GPa
+    pressure_wasserstein: 0.3858 # GPa
+    pressure_error: 37.8117 # %
+    n_systems: 8 # count

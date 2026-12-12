@@ -95,9 +95,7 @@ notes:
     supports tabulated compression and large-scale parallel molecular dynamics, with
     forces and stresses derived from the energy.
   evaluation: >-
-    Per-structure relaxation convergence and iteration counts were not recorded. MD
-    energy and force RMSEs are not reported because the labeled reference data are not
-    publicly available. The submitted κ-103 predictions for InN (mp-22205) did not
+    Per-structure relaxation convergence and iteration counts were not recorded. The submitted κ-103 predictions for InN (mp-22205) did not
     come from the submitted FC2/FC3 forces (κ 86.9 vs 215.1 W/mK when refit from
     them). The maintainers recomputed that row's frequencies and κ from the stored
     forces with the original phono3py pipeline. The other 102 rows are unchanged,
@@ -111,29 +109,29 @@ metrics:
       md5: c1f8f7ed35dde8e6812a2e8048a5cd05
       url: https://figshare.com/files/72017926
     full_test_set:
-      F1: 0.788 # fraction
-      DAF: 4.515 # dimensionless
-      Precision: 0.772 # fraction
-      Recall: 0.804 # fraction
-      Accuracy: 0.926 # fraction
-      TP: 35354 # count
-      FP: 10421 # count
-      TN: 202585 # count
-      FN: 8603 # count
+      F1: 0.787 # fraction
+      DAF: 4.607 # dimensionless
+      Precision: 0.765 # fraction
+      Recall: 0.811 # fraction
+      Accuracy: 0.927 # fraction
+      TP: 34603 # count
+      FP: 10609 # count
+      TN: 203666 # count
+      FN: 8085 # count
       MAE: 0.033 # eV/atom
       RMSE: 0.074 # eV/atom
       R2: 0.829 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.803 # fraction
-      DAF: 5.155 # dimensionless
-      Precision: 0.785 # fraction
+      DAF: 5.144 # dimensionless
+      Precision: 0.783 # fraction
       Recall: 0.823 # fraction
       Accuracy: 0.938 # fraction
-      TP: 27343 # count
-      FP: 7498 # count
-      TN: 174748 # count
-      FN: 5899 # count
+      TP: 26998 # count
+      FP: 7479 # count
+      TN: 175204 # count
+      FN: 5807 # count
       MAE: 0.034 # eV/atom
       RMSE: 0.075 # eV/atom
       R2: 0.834 # dimensionless
@@ -194,23 +192,25 @@ metrics:
         url: https://figshare.com/files/72030238
       phonon_file:
         name: models/deepmd/dpa-4.1c-air-oam/2026-10-06-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72017938
-        size: 29708307
-        md5: 14267f9ffd64f182d499bdaeb34945c8
+        url: https://figshare.com/files/72368872
+        size: 11560995
+        md5: dae79bf598327c65daaecb77b70767ae
   md:
     pred_file:
-      name: models/deepmd/dpa-4.1c-air-oam/2026-10-23-md-metrics.csv.gz
-      size: 1494
-      md5: 67dd91bf75793886dfd1baaadb99fde2
-      url: https://figshare.com/files/72017950
-    cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 3029.08, max_rss_gb: 2.203, max_gpu_mem_gb: 0.028}
-    rdf_error: 4.784529998218454
-    adf_error: 1.8119237873418275
-    vdos_error: 27.083786040487112
-    pressure_mae: 0.7320819603678083
-    pressure_wasserstein: 0.7365955804442023
-    pressure_error: 54.05820751943165
-    n_systems: 17
+      name: models/deepmd/dpa-4.1c-air-oam/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514660
+      size: 1208
+      md5: 185c671745fbb3418efe18f7acf4d8ac
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 5, run_time_sec: 1238.31, load_time_sec: 119.31, max_rss_gb: 2.593, max_gpu_mem_gb: 0.17}
+    energy_rmse: 0.9716 # meV/atom
+    force_rmse: 76.311 # meV/Å
+    rdf_error: 3.7919 # %
+    adf_error: 1.6565 # %
+    vdos_error: 10.0431 # %
+    pressure_mae: 0.3639 # GPa
+    pressure_wasserstein: 0.3672 # GPa
+    pressure_error: 51.5697 # %
+    n_systems: 8 # count
   diatomics:
     pred_file:
       name: models/deepmd/dpa-4.1c-air-oam/2026-10-23-diatomics.json.gz
@@ -218,10 +218,10 @@ metrics:
       size: 535384
       md5: 2bd61132cf078d7aece14dacdd06fc39
     cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 29.59, max_rss_gb: 1.796, max_gpu_mem_gb: 0.026}
-    pbe_wall_dist_mae: 0.1086
-    pbe_energy_mae: 1.2
+    pbe_wall_dist_mae: 0.07338
+    pbe_energy_mae: 0.3966
     pbe_bond_length_error: 0.2039
-    pbe_well_depth_error: 0.6094
+    pbe_well_depth_error: 0.6051
     pbe_vib_freq_error: 54.84
     tortuosity: 1.054
     energy_diff_flips: 1.632
@@ -229,7 +229,8 @@ metrics:
     force_flips: 1.77
     force_total_variation: 781.1
     force_jump: 688.7
-    pbe_force_mae: 2.171
+    force_energy_mismatch: 0.004612
+    pbe_force_mae: 0.7928
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81

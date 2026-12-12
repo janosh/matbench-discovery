@@ -57,9 +57,9 @@ license:
 
 environment:
   dependencies:
-  - bam-torch @ git+https://github.com/myung-group/BAM-torch@9329db2cec33715f89efa3f560d3e0f791b3f528
+  - bam-torch @ git+https://github.com/myung-group/BAM-torch@4ab70b0c7a954a827c9ac6ac4e8793411be5c45c
   - torch>=2.5.1
-  - e3nn==0.5.6
+  - e3nn==0.6.0
   - ase>=3.26.0
   - pymatgen>=2025.10.7
   python_version: '3.12'
@@ -105,33 +105,33 @@ metrics:
       md5: 667f4600dd149a8199e187ae391a092e
     cost: {source: author_reported, hardware: NVIDIA H100, run_time_sec: 484948}
     full_test_set:
-      F1: 0.618
-      DAF: 3.268
-      Precision: 0.561
-      Recall: 0.687
-      Accuracy: 0.854
-      TP: 30290
-      FP: 23721
-      TN: 189150
-      FN: 13802
-      MAE: 0.058
-      RMSE: 0.097
-      R2: 0.711
-      missing_preds: 2
+      F1: 0.618 # fraction
+      DAF: 3.337 # dimensionless
+      Precision: 0.554 # fraction
+      Recall: 0.697 # fraction
+      Accuracy: 0.857 # fraction
+      TP: 29761 # count
+      FP: 23926 # count
+      TN: 190349 # count
+      FN: 12927 # count
+      MAE: 0.058 # eV/atom
+      RMSE: 0.096 # eV/atom
+      R2: 0.715 # dimensionless
+      missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.623
-      DAF: 3.682
-      Precision: 0.563
-      Recall: 0.698
-      Accuracy: 0.869
-      TP: 23282
-      FP: 18081
-      TN: 164033
-      FN: 10092
-      MAE: 0.06
-      RMSE: 0.099
-      R2: 0.712
-      missing_preds: 0
+      F1: 0.625 # fraction
+      DAF: 3.687 # dimensionless
+      Precision: 0.561 # fraction
+      Recall: 0.704 # fraction
+      Accuracy: 0.871 # fraction
+      TP: 23090 # count
+      FP: 18046 # count
+      TN: 164637 # count
+      FN: 9715 # count
+      MAE: 0.06 # eV/atom
+      RMSE: 0.098 # eV/atom
+      R2: 0.717 # dimensionless
+      missing_preds: 0 # count
   geo_opt:
     pred_file:
       name: models/bam/bam-mp-core/2026-05-09-geo-opt.jsonl.gz
@@ -175,14 +175,14 @@ metrics:
       κ_SRE: 0.7192
       κ_SRD: -0.6633
       κ_failure_rate: 0.1262
-      imaginary_mode_rate: 0.068
+      imaginary_mode_rate: 0.0722
       spectrum_w1: 0.8002
       harmonic:
         phonon_file:
           name: models/bam/bam-mp-core/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334160
-          size: 23926506
-          md5: 612e1f6b449247a17d3a486901949cea
+          url: https://figshare.com/files/72368809
+          size: 10967887
+          md5: 2d24b71df5024ca700cf1ce6c0434a58
         force_file:
           name: models/bam/bam-mp-core/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263105
@@ -201,9 +201,9 @@ metrics:
       size: 222026
       md5: 7360e5eb4698bcdcb2f5947af9875ae6
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 490.34, load_time_sec: 6.48, max_rss_gb: 2.602, max_gpu_mem_gb: 0.483}
-    pbe_wall_dist_mae: 0.2365
-    pbe_energy_mae: 1.252
-    pbe_bond_length_error: 0.3677
+    pbe_wall_dist_mae: 0.1282
+    pbe_energy_mae: 0.5321
+    pbe_bond_length_error: 0.3858
     pbe_well_depth_error: 1.003
     pbe_vib_freq_error: 76.01
     tortuosity: 1.013
@@ -212,14 +212,15 @@ metrics:
     force_flips: 1.391
     force_total_variation: 107.1
     force_jump: 4.423
-    pbe_force_mae: 1.555
+    force_energy_mismatch: 0.003711
+    pbe_force_mae: 0.8867
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
       failed_elements: []
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -229,20 +230,21 @@ metrics:
           url: https://figshare.com/files/68484274
           size: 223016
           md5: f9ee5c59c856144326829a36ead5f0c5
-      rel_changes: {}
+      rel_changes:
+        force_energy_mismatch: 0.000269
   md:
     pred_file:
-      name: models/bam/bam-mp-core/2026-09-12-md-metrics.csv.gz
-      size: 3630
-      md5: aeba40f14eaa8e254ed18aff55374cee
-      url: https://figshare.com/files/68484313
-    cost: {source: runner, hardware: NVIDIA H200, run_time_sec: 80156.25, max_rss_gb: 3.212, max_gpu_mem_gb: 13.974}
-    energy_rmse: 1.302 # meV/atom
-    force_rmse: 124.0329 # meV/Å
-    rdf_error: 4.5838 # %
-    adf_error: 2.1025 # %
-    vdos_error: 26.8635 # %
-    pressure_mae: 0.8955 # GPa
-    pressure_wasserstein: 0.9023 # GPa
-    pressure_error: 61.2269 # %
-    n_systems: 17 # count
+      name: models/bam/bam-mp-core/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514636
+      size: 1213
+      md5: 937fad093ee7ce028d84b2a72831d4c7
+    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 19286.62, load_time_sec: 22.49, max_rss_gb: 8.16, max_gpu_mem_gb: 14.06}
+    energy_rmse: 1.2721 # meV/atom
+    force_rmse: 91.6888 # meV/Å
+    rdf_error: 4.2066 # %
+    adf_error: 2.5277 # %
+    vdos_error: 10.505 # %
+    pressure_mae: 0.8068 # GPa
+    pressure_wasserstein: 0.8098 # GPa
+    pressure_error: 69.4363 # %
+    n_systems: 8 # count

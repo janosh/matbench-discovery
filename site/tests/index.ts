@@ -456,7 +456,8 @@ export const stub_json_routes = (routes: Record<string, unknown>) => {
   return fetch_mock
 }
 
-export const has_md_metrics = (model: ModelData): boolean => model.metrics?.md != null
+export const has_md_metrics = (model: ModelData): boolean =>
+  Number.isFinite(model.metrics?.md?.vdos_error)
 
 export function doc_query<T extends Element = HTMLElement>(
   selector: string,
@@ -518,9 +519,15 @@ export function get_scatter_plot_props(scatter_plot_mock: {
   return props
 }
 
-// ResizeObserver mock
+// Matterviz measures the plot's content box. happy-dom has no layout, so report
+// the dimensions set by mock_element_size when Svelte binds contentRect.
 globalThis.ResizeObserver = class ResizeObserver {
-  observe() {}
+  constructor(private readonly callback: ResizeObserverCallback) {}
+  observe(target: Element): void {
+    const { clientWidth: width, clientHeight: height } = target
+    const contentRect = new DOMRectReadOnly(0, 0, width, height)
+    this.callback([{ target, contentRect } as ResizeObserverEntry], this)
+  }
   unobserve() {}
   disconnect() {}
 }

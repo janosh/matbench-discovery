@@ -7,7 +7,8 @@ Model dependency trees conflict, so the script relaunches itself in the model's 
     # smoke-test a model end-to-end in seconds before committing to the long run
     uv run scripts/run_md.py --model orb_v3 --dry-run
 
-    # full 20 ps NVT rollout + metrics over all DynaMat v1.0 systems (auto-downloaded)
+    # full 20 ps NVT rollouts + metrics over the 8 scored DynaMat systems,
+    # each with its reference's time step and thermostat
     uv run scripts/run_md.py --model orb_v3 --write-yaml
 
     # maintainer-only: add private-label energy/force diagnostics
@@ -15,11 +16,15 @@ Model dependency trees conflict, so the script relaunches itself in the model's 
         uv run scripts/run_md.py --model orb_v3
 
     # one slurm array task per system: --systems "${SYSTEMS[$SLURM_ARRAY_TASK_ID]}"
+
+    # CPU-only, no calculator: rescore a finished run directory's per-system CSVs
+    # from its stored rollouts after a scoring change (MD_SCORING_PROTOCOL bump)
+    uv run scripts/run_md.py --model orb_v3 --out-dir <run-dir> --rescore --workers 4
 """
 
 # /// script
 # requires-python = ">=3.14"
-# dependencies = ["ase>=3.29", "numpy", "pandas", "scipy", "tqdm", "matbench-discovery"]
+# dependencies = ["ase>=3.30", "numpy", "pandas", "scipy", "tqdm", "matbench-discovery"]
 #
 # [tool.uv.sources]
 # matbench-discovery = { path = "../", editable = true }
@@ -35,8 +40,8 @@ from matbench_discovery.calculators import (
     resolve_cli_calculator,
 )
 from matbench_discovery.md import (
-    default_md_reference_path,
-    list_reference_systems,
+    REFERENCE_THERMOSTATS,
+    rescore_md_run,
     run_md_benchmark,
 )
 from matbench_discovery.model_yaml import artifact_filename
@@ -66,16 +71,27 @@ def main() -> int:
             "diagnostics. Defaults to $MBD_MD_PRIVATE_REF_FILE when set."
         ),
     )
-    parser.add_argument("--systems", nargs="*", help="Subset of system names")
-    parser.add_argument("--n-steps", type=int, default=80_000)
-    parser.add_argument("--time-step-fs", type=float, default=0.25)
-    parser.add_argument("--record-interval", type=int, default=10)
+    parser.add_argument("--systems", nargs="+", help="Subset of system names")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
         "--device", choices=("cpu", "cuda"), help="Calculator device. default auto"
     )
     parser.add_argument(
         "--write-yaml", action="store_true", help="Write metrics to the model YAML"
+    )
+    parser.add_argument(
+        "--rescore",
+        action="store_true",
+        help="Recompute the metrics of --out-dir's per-system CSVs from its stored "
+        "rollouts and rewrite them in place. CPU-only: loads no calculator and runs "
+        "no MD, so it needs neither a GPU nor the model's dependencies.",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="With --rescore: systems scored at once, one process each (up to a few "
+        "GB of memory per process for the largest rollouts)",
     )
     args = parser.parse_args()
 
@@ -94,6 +110,32 @@ def main() -> int:
             "model metrics. Aggregate with scripts/evals/md.py --md-run-dir <dir>."
         )
 
+    if args.workers < 1:
+        parser.error(f"--workers must be >= 1, got {args.workers}")
+    if args.workers != 1 and not args.rescore:
+        parser.error("--workers only applies to --rescore")
+    if args.rescore:
+        if (
+            not args.out_dir
+            or args.dry_run
+            or args.print_cmd
+            or args.write_yaml
+            or args.systems
+        ):
+            parser.error(
+                "--rescore needs --out-dir and takes no --dry-run, --print-cmd, "
+                "--write-yaml or --systems; publish with scripts/evals/md.py "
+                "--md-run-dir <dir>"
+            )
+        rescore_md_run(
+            model=calc_model,
+            out_dir=args.out_dir,
+            ref_file=args.ref_file,
+            seed=args.seed,
+            workers=args.workers,
+        )
+        return 0
+
     run_args = isolated_run_args(
         args,
         calc_model,
@@ -101,9 +143,6 @@ def main() -> int:
             "out-dir": args.out_dir,
             "ref-file": args.ref_file,
             "private-ref-file": args.private_ref_file,
-            "n-steps": args.n_steps,
-            "time-step-fs": args.time_step_fs,
-            "record-interval": args.record_interval,
             "seed": args.seed,
             "dtype": args.dtype,
             "device": args.device,
@@ -132,9 +171,6 @@ def main() -> int:
         ref_file=args.ref_file,
         private_ref_file=args.private_ref_file,
         systems=args.systems,
-        n_steps=args.n_steps,
-        time_step_fs=args.time_step_fs,
-        record_interval=args.record_interval,
         seed=args.seed,
         dry_run=args.dry_run,
         runtime=runtime,
@@ -142,7 +178,13 @@ def main() -> int:
 
     from matbench_discovery.metrics import md as md_metrics
 
-    model_metrics = md_metrics.calc_md_metrics(df_md)
+    model_metrics = md_metrics.calc_md_metrics(
+        df_md,
+        expected_systems=set(REFERENCE_THERMOSTATS)
+        if args.write_yaml and model
+        else None,
+        source=f"Not writing metrics.md for {calc_model}",
+    )
     print(f"\n{calc_model} model-level MD metrics:")
     for key, val in model_metrics.items():
         print(f"  {key}: {val:.4f}" if isinstance(val, float) else f"  {key}: {val}")
@@ -151,22 +193,11 @@ def main() -> int:
         if model is None:  # debug models like emt have no YAML to write to
             print(f"Skipping metrics.md write: {calc_model!r} is not a Model")
             return 0
-        # same exact-coverage gate as scripts/evals/md.py before publishing metrics
-        ref_systems = list_reference_systems(
-            args.ref_file or default_md_reference_path()
-        )
-        if problems := md_metrics.coverage_problems(df_md.index, set(ref_systems)):
-            raise ValueError(
-                f"Not writing metrics.md for {calc_model}: {'; '.join(problems)}"
-            )
-        artifact_name = artifact_filename(today, "md_metrics")
-        csv_path = artifact_path(f"{model.artifact_dir}/{artifact_name}")
-        os.makedirs(os.path.dirname(csv_path), exist_ok=True)
-        df_md.to_csv(csv_path)
-        md_metrics.write_metrics_to_yaml(
+        md_metrics.register_md_predictions(
             model,
+            df_md,
             model_metrics,
-            pred_file_path=csv_path,
+            f"{model.artifact_dir}/{artifact_filename(today, 'md_metrics')}",
             replace_author_reported=args.replace_author_reported,
         )
         print(f"Wrote metrics.md to {model.yaml_path}")

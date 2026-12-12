@@ -111,25 +111,31 @@ def test_merge_audit_metadata(
 def test_merge_audit_metadata_mixed_labels_drop_cost(
     changed: dict[str, object],
 ) -> None:
-    """Mixed run labels drop the cost (warning); mixed versions raise if strict."""
+    """Mixed labels drop the cost (warning); mixed (worker) versions raise if strict."""
     labels = {"cost_source": "runner", "hardware": "H200", "acceleration": ["cueq"]}
-    unit = labels | {"n_shards": 1, "run_time_sec": 1.0, "versions": {"numpy": "1"}}
+    versions = {"versions": {"numpy": "1"}, "worker_versions": {"tensorflow": "2"}}
+    unit = labels | versions | {"n_shards": 1, "run_time_sec": 1.0}
     assert cost.merge_audit_metadata([unit] * 2, strict=True) == unit | {
         "run_time_sec": 2.0
     }
     with pytest.warns(UserWarning, match="Dropping the whole cost block"):
         merged = cost.merge_audit_metadata([unit, unit | changed], strict=True)
-    assert merged == {"versions": {"numpy": "1"}}
-    with pytest.raises(ValueError, match="mixed or missing package versions"):
-        cost.merge_audit_metadata(
-            [unit, unit | {"versions": {"numpy": "2"}}], strict=True
-        )
+    assert merged == versions
+    no_worker = {key: val for key, val in unit.items() if key != "worker_versions"}
+    for key, other in (
+        ("versions", unit | {"versions": {"numpy": "2"}}),
+        ("worker_versions", unit | {"worker_versions": {"tensorflow": "3"}}),
+        ("worker_versions", no_worker),  # a unit that didn't record its worker
+    ):
+        with pytest.raises(ValueError, match=f"mixed or missing package {key}"):
+            cost.merge_audit_metadata([unit, other], strict=True)
 
 
 # flat artifact run metadata and the YAML cost mapping it yields
 RUNNER_RUN = {"cost_source": "runner", "hardware": "NVIDIA H200", "run_time_sec": 5.0}
 RUNNER_COST = {"source": "runner", "hardware": "NVIDIA H200", "run_time_sec": 5.0}
 AUTHOR_COST = {"source": "author_reported", "hardware": "NVIDIA A100"}
+ESTIMATED_COST = {"source": "estimated", "hardware": "NVIDIA H200", "run_time_sec": 3.0}
 
 
 @pytest.mark.parametrize(
@@ -164,6 +170,10 @@ AUTHOR_COST = {"source": "author_reported", "hardware": "NVIDIA A100"}
         # ... and dropped (warning) for a new artifact without cost
         (AUTHOR_COST, {}, False, False, "refusing to replace author_reported"),
         (AUTHOR_COST, {}, False, True, "dropping author_reported cost"),
+        # an estimate replaces its artifact's measured time on recompute, but not a
+        # new artifact's
+        (ESTIMATED_COST, RUNNER_RUN, True, False, ESTIMATED_COST),
+        (ESTIMATED_COST, RUNNER_RUN, False, False, RUNNER_COST),
         # a runner-tagged artifact overrides a salvaged tag on recompute
         ({"source": "salvaged", "hardware": "x"}, RUNNER_RUN, True, False, RUNNER_COST),
         # merges that dropped hardware/run time leave nothing publishable
@@ -172,7 +182,7 @@ AUTHOR_COST = {"source": "author_reported", "hardware": "NVIDIA A100"}
         (RUNNER_COST, {}, True, False, "records no cost"),
         ({"hardware": "NVIDIA H200"}, RUNNER_RUN, True, False, "no valid source"),
         ({}, {"hardware": "x", "run_time_sec": 1.0}, False, False, "no cost_source"),
-        ({}, RUNNER_RUN | {"cost_source": "estimated"}, False, False, "must be one"),
+        ({}, RUNNER_RUN | {"cost_source": "guessed"}, False, False, "must be one"),
     ],
 )
 def test_with_cost_block(
@@ -223,6 +233,9 @@ def test_with_cost_block(
         # author-run artifacts must match too, but their curated tag is not compared
         (RUNNER_RUN, RUNNER_COST | {"source": "author_reported"}, 0),
         (RUNNER_RUN, AUTHOR_COST, 2),  # hardware + run_time_sec differ
+        # an estimate replaces only the measured time; other keys must still match
+        (RUNNER_RUN, ESTIMATED_COST, 0),
+        (RUNNER_RUN, ESTIMATED_COST | {"hardware": "NVIDIA A100"}, 1),
         # legacy artifacts are compared on their trustworthy keys only
         ({"hardware": "NVIDIA H200"}, RUNNER_COST | {"dtype": "float32"}, 1),
         (

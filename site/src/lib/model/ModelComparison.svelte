@@ -16,7 +16,7 @@
   import { tick, untrack } from 'svelte'
   import { Dialog, Icon, MultiSelect, Popover } from 'svelte-widgets'
   import { tooltip } from 'svelte-widgets/attachments'
-  import { Cross } from 'svelte-widgets/icons'
+  import { Close } from 'svelte-widgets/icons'
 
   let models = $derived(comparison.models)
   let n_models = $derived(models.length)
@@ -111,7 +111,7 @@
         </select>
       </label>
       <button aria-label="Close model comparison" onclick={close}>
-        <Icon icon={Cross} />
+        <Icon icon={Close} />
       </button>
     </div>
   {/snippet}
@@ -134,7 +134,7 @@
                 aria-label="Remove {model.model_name} from comparison"
                 onclick={() => comparison.toggle(model.model_key)}
               >
-                <Icon icon={Cross} />
+                <Icon icon={Close} />
               </button>
             </th>
           {/each}

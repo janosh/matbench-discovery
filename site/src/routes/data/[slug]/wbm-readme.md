@@ -35,7 +35,9 @@ The 2nd integer counts the materials within each iteration. It is not always con
 The full set of processing steps used to curate the WBM test set from the raw data files ([URLs listed below](#links-to-wbm-files)) is in [`scripts/data/compile_wbm_test_set.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/data/compile_wbm_test_set.py):
 
 - re-format material IDs: `step_1-0->wbm-1-1`, `step_1-1->wbm-1-2`, ...
+
 - remove 6 pathological structures inserted towards the end of step 3 (`step_3_70802`, `_70803`, `_70825`, `_70826`, `_70828`, `_70829`): present in the summary and initial-structure files but not in the DFT-relaxed [`ComputedStructureEntries`](https://github.com/materialsproject/pymatgen/blob/02a4ca8aa/pymatgen/entries/computed_entries.py#L536), with 0 volume, energy, etc. in the summary. Dropping them aligns initial structures to their `ComputedStructureEntries`
+
 - remove formation energy outliers below -5 and above 5 eV/atom (502 and 22 of 257,487 crystals respectively, including an anomaly of 500 structures at exactly -10 eV/atom)
 
   > WBM Formation energy distribution. 524 materials outside dashed lines were discarded.
@@ -43,6 +45,7 @@ The full set of processing steps used to curate the WBM test set from the raw da
   {@render hist_e_form_per_atom?.()}
 
 - apply the [`MaterialsProject2020Compatibility`](https://github.com/materialsproject/pymatgen/blob/02a4ca8aa/pymatgen/entries/compatibility.py#L823) energy correction scheme to the formation energies
+
 - compute energy to the Materials Project convex hull constructed from all MP `ComputedStructureEntries` queried on 2023-02-07 ([database release 2022.10.28](https://docs.materialsproject.org/changes/database-versions#v2022.10.28))
 
 > Correction note: the `e_form_per_atom_mp2020_corrected` and `e_above_hull_mp2020_corrected_ppd_mp` columns track the current `pymatgen` `MaterialsProject2020Compatibility` defaults, applied to both the WBM entries and the MP entries spanning the convex hull, matching the corrections applied to model predictions. Since the 2026-11-19 summary this includes [pymatgen#3803](https://github.com/materialsproject/pymatgen/pull/3803), which only assigns an anion correction to elements with oxidation state <= -1. Relative to the 2023-12-13 summary, that changed the corrections of 3,044 WBM entries (up to 0.49 eV/atom) and 329 MP hull entries and flipped the stability label of 605 WBM entries. See [#358](https://github.com/janosh/matbench-discovery/issues/358) for the history.
@@ -78,6 +81,12 @@ Number of materials per element-substitution iteration before and after prototyp
 
 [`get_protostructure_label`]: https://github.com/janosh/matbench-discovery/blob/26d3a19073d/matbench_discovery/structure/prototype.py#L104-L193
 [original-prototypes]: https://github.com/janosh/matbench-discovery/blob/a7f693d1/data/wbm/compile_wbm_test_set.py#L587-L616
+
+### Suspected DFT Errors
+
+Part of the shared WBM error tail is likely DFT error rather than model error. The appendix "Largest Errors vs. DFT Hull Distance" of the [Matbench Discovery paper](https://doi.org/10.1038/s42256-025-01055-1) already noted that large errors on which all models agree may be accurate ML predictions for DFT relaxations gone wrong. Two mechanisms are suspected: relaxations trapped in local minima of highly degenerate potential energy surfaces (common in magnetic systems), made worse by the conjugate-gradient ionic optimizer ([`IBRION=2`](https://vasp.at/wiki/index.php/IBRION)) in [`MPRelaxSet`](https://github.com/materialsproject/pymatgen/blob/bf2cd24b647a33/src/pymatgen/io/vasp/MPRelaxSet.yaml#L10), and quenched spin states.
+
+An independent audit in [#430](https://github.com/janosh/matbench-discovery/issues/430) flags 5,861 of the 215,488 unique-prototype structures (2.7%) on which all top-10 models miss the WBM formation energy by more than 0.1 eV/atom. It attributes about half to discrepancies already present at the DFT-relaxed geometry, concentrated in magnetic compounds whose WBM moments look quenched compared to Alexandria, and half to models and DFT diverging during relaxation. Removing these structures barely changes the F1 ranking (Kendall τ = 0.996) but lowers the best model's MAE by 43%. Its per-material flag table is in [LongHuynh-vn/matbench-mag-outliers](https://github.com/LongHuynh-vn/matbench-mag-outliers/blob/main/results/per_material_sp.csv.gz). No new DFT has confirmed these labels as wrong yet, so the test set keeps them unchanged.
 
 ## 🔗 &thinsp; Links to WBM Files
 

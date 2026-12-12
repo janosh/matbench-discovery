@@ -2,44 +2,48 @@
 
 from collections.abc import Sequence
 
-from matbench_discovery.cli import (
-    is_full_roster_run,
-    parse_cli_args,
-    selected_discovery_models,
-)
-from matbench_discovery.enums import Model
-from matbench_discovery.metrics.discovery import write_discovery_metrics
+import pandas as pd
+
+from matbench_discovery import wbm
+from matbench_discovery.cli import eval_models, parse_cli_args
+from matbench_discovery.enums import Model, TestSubset
+from matbench_discovery.metrics import discovery
 from scripts.evals import evaluate_models
 
 
+def score(
+    model: Model, df_wbm: pd.DataFrame | None = None
+) -> dict[TestSubset, dict[str, float]]:
+    """Discovery metrics of the model's WBM predictions (writes nothing).
+
+    df_wbm defaults to loading only this model's predictions; pass a frame loaded
+    for several models to share one load.
+    """
+    if df_wbm is None:
+        df_wbm = wbm.load_wbm_preds(models=[model])
+    if df_wbm[model.key].isna().all():
+        raise ValueError(f"{model.name} has no usable discovery predictions")
+    return discovery.calc_discovery_metrics(df_wbm, df_wbm[model.key])
+
+
 def main(raw_args: Sequence[str] | None = None) -> int:
-    """Evaluate complete discovery models and fail if any evaluation fails."""
-    cli_args = parse_cli_args(raw_args)
-    models = selected_discovery_models(cli_args)
-    inactive = []  # predictions but not active: a named model must not pass unscored
-    for model in cli_args.models:
-        if model not in models:
-            has_preds = (model.metrics.get("discovery") or {}).get("pred_file")
-            reason = f"lifecycle {model.metadata['lifecycle']}" if has_preds else ""
-            print(
-                f"\nSkipping {model.label}: {reason or 'incomplete discovery metrics'}"
-            )
-            inactive += [model] if has_preds else []
-    if inactive and not is_full_roster_run(cli_args):
-        return 1
+    """Score every selected model with discovery predictions, superseded ones
+    included, and fail if any evaluation fails.
+    """
+    models = []
+    for model in eval_models(parse_cli_args(raw_args)):
+        if (model.metrics.get("discovery") or {}).get("pred_file"):
+            models += [model]
+        else:
+            print(f"\nSkipping {model.label}: no discovery pred_file")
     if not models:  # nothing selected has predictions, which is not an error
         return 0
 
-    # deferred: loading every model's WBM predictions costs several GB
-    from matbench_discovery.wbm import load_wbm_preds
-
-    # unrounded, like scripts/run_discovery.py: write_discovery_metrics masks outliers
-    # before rounding, so both writers must hand it the same raw values
-    df_preds = load_wbm_preds(models=models)
+    df_preds = wbm.load_wbm_preds(models=models)
 
     def evaluate_one(model: Model) -> None:
         print(f"\nProcessing {model.label}...")
-        write_discovery_metrics(model, df_preds, df_preds[model.key])
+        discovery.write_metrics_to_yaml(model, score(model, df_preds))
         print(f"\tUpdated metrics.discovery in {model.yaml_path}")
 
     return evaluate_models("discovery", models, evaluate_one)

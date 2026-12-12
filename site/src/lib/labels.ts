@@ -16,11 +16,13 @@ import type {
 
 // Default CMDS/CDS weights and the CDS element roster size live here (not in
 // combined-scores, which imports this module) so score descriptions can quote them.
+// Mean pressure standard deviation (GPa) across the eight scored reference windows.
+export const CMDS_PRESSURE_SCALE = 0.292112
 export const DEFAULT_CMDS_WEIGHTS = {
   vdos_error: 0.3,
   adf_error: 0.2,
   run_time_sec: 0.2,
-  pressure_error: 0.3,
+  pressure_wasserstein: 0.3,
 } as const
 // Preserve the established default weights used by published rankings.
 export const DEFAULT_CDS_WEIGHTS = {
@@ -31,7 +33,7 @@ export const DEFAULT_CDS_WEIGHTS = {
 } as const
 export const N_SCORED_DIATOMIC_ELEMENTS = 87
 const pct = (weight: number): string => format_num(weight, `.0%`)
-const { vdos_error, adf_error, run_time_sec, pressure_error } = DEFAULT_CMDS_WEIGHTS
+const { vdos_error, adf_error, run_time_sec, pressure_wasserstein } = DEFAULT_CMDS_WEIGHTS
 const { accuracy, geometry, speed, physicality } = DEFAULT_CDS_WEIGHTS
 
 // Plain-text label for exports, keeping sub/superscripts readable: E<sub>MAE</sub> -> E_MAE,
@@ -359,21 +361,21 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
     md_pressure_wasserstein: {
       key: `pressure_wasserstein`,
       label: `P<sub>W1</sub>`,
-      description: `Wasserstein-1 distance between pressure distributions of MLIP and ab-initio MD trajectories (insensitive to frame pairing)`,
+      description: `Mean Wasserstein-1 distance between model and reference pressure distributions. Zero gives full credit in CMDS and ${CMDS_PRESSURE_SCALE} GPa gives half credit.`,
       unit: `GPa`,
       format: `.2f`,
     },
     md_pressure_error: {
       key: `pressure_error`,
       label: `ΔP`,
-      description: `Pressure-distribution error: the non-overlap of the area-normalized MLIP and ab-initio pressure histograms over shared bin edges. 0% = identical distributions, 100% = disjoint`,
+      description: `Pressure-distribution error: the non-overlap of the area-normalized MLIP and ab-initio pressure histograms over shared bin edges. 0% = identical distributions, 100% = disjoint. A single extreme value can widen every bin, so CMDS uses the Wasserstein distance instead.`,
       unit: `%`,
       range: [0, 100],
     },
     md_combined_score: {
       key: `combined_score`,
       label: `CMDS`,
-      description: `Combined MD score in [0,1] (higher is better): weighted mean of the ΔvDOS (${pct(vdos_error)}), ΔADF (${pct(adf_error)}), ΔP (${pct(pressure_error)}) subscores (1 − error/100) and Speed (summed rollout wall time, log-scaled, ${pct(run_time_sec)}; measured on each model's own GPU, shown on hover, and not normalized across hardware), reweightable on the MD task page. Computed on the fly like CPS/CDS, never stored with submissions. ΔRDF is excluded because it overlaps with ΔvDOS/ΔADF; models without recorded timings get no CMDS unless the Speed weight is zeroed. Higher = closer to ab-initio dynamics.`,
+      description: `Combined MD score in [0,1] (higher is better). Weighted mean of ΔvDOS (${pct(vdos_error)}), ΔADF (${pct(adf_error)}), pressure W1 (${pct(pressure_wasserstein)}) and Speed (summed rollout wall time, log-scaled, ${pct(run_time_sec)}). Pressure scores ${CMDS_PRESSURE_SCALE} / (${CMDS_PRESSURE_SCALE} + W1 in GPa). ΔvDOS and ΔADF score 1 − error/100. Speed uses measured or estimated times without hardware normalization. Set its weight to zero to include untimed models.`,
       range: [0, 1],
       better: `higher`,
       format: `.3f`,
@@ -382,24 +384,24 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
       path: `metrics.md.cost`,
       property: `run_time_sec`,
       label: `t<sub>wall</sub>`,
-      description: `MD wall time in seconds to roll out all 17 DynaMat v1.0 NVT trajectories (20 ps each), summed over systems: steady-state compute excluding model load/compile and metric evaluation. Measured on each model's own GPU, shown on hover, and not normalized across hardware; blank for submissions without recorded timings`,
+      description: `Measured or estimated wall time for all 8 scored DynaMat rollouts (20 ps NVT each). Full runs include lazy compilation. Estimates from short timing windows exclude warm-up. All times exclude model loading and scoring. Hover for the GPU and timing source. Times are not normalized across hardware`,
       unit: `s`,
       format: `.3~s`,
     },
     md_time_multiplier: {
       path: undefined,
       label: `t/t<sub>min</sub>`,
-      description: `Slowdown relative to the fastest model in this table: this model's MD wall time divided by the fastest MD wall time among the models shown under the current filters. Each time is measured on that model's own GPU (shown on hover), so ratios mix hardware`,
+      description: `Slowdown relative to the fastest model in this table: this model's MD wall time divided by the fastest MD wall time among the models shown under the current filters. Ratios mix hardware and can include estimated times`,
       unit: `×`,
       format: `.2~f`,
     },
     // memory columns are hidden by default until enough models have re-run with memory
-    // tracking (published all-or-nothing over the 17 systems); toggle via column controls
+    // tracking (published all-or-nothing over the 8 systems); toggle via column controls
     md_max_gpu_mem_gb: {
       path: `metrics.md.cost`,
       property: `max_gpu_mem_gb`,
       label: `VRAM`,
-      description: `Peak GPU memory (torch CUDA allocator high-water mark) over all 17 DynaMat v1.0 NVT rollouts, set by the largest system (~500 atoms). Answers "what GPU does this model need for MD?"`,
+      description: `Peak GPU memory (torch CUDA allocator high-water mark) over the NVT rollouts of all 8 scored DynaMat v1.0 systems, set by the largest (500 atoms). Answers "what GPU does this model need for MD?"`,
       unit: `GB`,
       format: `.3~g`,
       visible: false,
@@ -408,7 +410,7 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
       path: `metrics.md.cost`,
       property: `max_rss_gb`,
       label: `RAM`,
-      description: `Peak host memory (resident set size high-water mark) over all 17 DynaMat v1.0 NVT rollouts`,
+      description: `Peak host memory (resident set size high-water mark) over the NVT rollouts of all 8 scored DynaMat v1.0 systems`,
       unit: `GB`,
       format: `.3~g`,
       visible: false,
@@ -417,7 +419,7 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
 )
 
 const scored_diatomic_range = `scored range from 0.9× covalent radius to min(3.1× Alvarez vdW radius, max sampled distance)`
-const scored_diatomic_wall_range = `repulsive-wall range from 0.8× covalent radius to min(3.1× Alvarez vdW radius, max sampled distance)`
+const pbe_diatomic_window = `the range from the first PBE point at most 5 eV above the energy at 6 Å to the largest separation both curves reach`
 
 export const DIATOMICS_METRICS = metric_group(
   { path: `metrics.diatomics`, better: `lower`, format: `.3~g` },
@@ -438,27 +440,27 @@ export const DIATOMICS_METRICS = metric_group(
     },
     pbe_wall_dist_mae: {
       label: `Δr<sub>wall</sub>`,
-      description: `Mean repulsive-wall distance error relative to PBE over the ${scored_diatomic_wall_range}, at 1, 5, 10, 20, 50 and 100 eV above the well minimum where reached by the reference; predictions that miss a supported threshold receive the full reference-radius error`,
+      description: `Mean error relative to PBE of the separation at which the repulsive wall, followed inwards from the well, first reaches 1, 5, 10, 20, 50 and 100 eV above it, where PBE reaches them. Predictions that never reach an energy, or first fall that far below the well, count as having their wall at zero separation`,
       unit: `Å`,
     },
     pbe_energy_mae: {
       label: `E<sub>MAE</sub>`,
-      description: `Mean absolute energy error relative to PBE over ${scored_diatomic_range}, after aligning curves at the largest shared separation`,
+      description: `Mean absolute energy error relative to PBE over ${pbe_diatomic_window}, after aligning curves at the largest shared separation`,
       unit: `eV`,
     },
     pbe_bond_length_error: {
       label: `Δr<sub>e</sub>`,
-      description: `Equilibrium bond-length error relative to PBE from a local quadratic fit near the minimum over ${scored_diatomic_range}`,
+      description: `Equilibrium bond-length error relative to PBE from a local quadratic fit near the minimum over ${pbe_diatomic_window}, for pairs PBE binds by at least 0.05 eV`,
       unit: `Å`,
     },
     pbe_well_depth_error: {
       label: `ΔD<sub>e</sub>`,
-      description: `Well-depth error relative to PBE over ${scored_diatomic_range}, D_e = E(r_max) - E_min`,
+      description: `Well-depth error relative to PBE over ${pbe_diatomic_window}, D_e = E(r_max) - E_min, for pairs PBE binds by at least 0.05 eV`,
       unit: `eV`,
     },
     pbe_force_mae: {
       label: `F<sub>MAE</sub>`,
-      description: `Mean absolute force error relative to PBE forces over ${scored_diatomic_range}`,
+      description: `Mean absolute force error relative to PBE over ${pbe_diatomic_window}. Each atom contributes the error along the bond plus the absolute values of both predicted perpendicular components`,
       unit: `eV/Å`,
     },
     pbe_vib_freq_error: {
@@ -478,6 +480,11 @@ export const DIATOMICS_METRICS = metric_group(
     force_jump: {
       label: `F<sub>jump</sub>`,
       description: `Mean force jump at force-direction flip points over ${scored_diatomic_range}`,
+      unit: `eV/Å`,
+    },
+    force_energy_mismatch: {
+      label: `F≠−∇E`,
+      description: `How closely the force along the bond matches the negative slope of the model's energy curve. Median over elements. Near zero for conservative forces unless the energy jumps between samples. This diagnostic does not affect CDS`,
       unit: `eV/Å`,
     },
     diatomics_combined_score: {
@@ -553,7 +560,7 @@ export const PHONON_METRICS = metric_group(
     },
     imaginary_mode_rate: {
       label: `Im(ω)`,
-      description: `Fraction of the 103 PhononDB-PBE materials with imaginary phonon modes after ML relaxation; missing flags count as unflagged`,
+      description: `Fraction of PhononDB-PBE materials with computed harmonic phonons that have imaginary modes after ML relaxation; materials that failed before the harmonic step are excluded here and counted in κ<sub>failed</sub>`,
       range: [0, 1],
       format: `.1~%`,
     },
@@ -638,7 +645,7 @@ export const DISCOVERY_SET_LABELS: Record<
 const repro_col = (task: TimedTask): Label => ({
   key: `${task}_reproducible`,
   label: `Reproducible`,
-  description: `Whether a rerun reproduced this model's registered results within 0.1%${task === `md` ? ` (judged on frame-wise energy/force errors; chaotic trajectory metrics are excluded)` : ``}. Hover a cell for details`,
+  description: `Whether a rerun reproduced the registered scores within 0.1% under the scoring rules on the check date${task === `md` ? ` (judged on frame-wise energy/force errors; chaotic trajectory metrics are excluded)` : ``}. Hover a cell for details`,
   color_scale: null, // statuses, not magnitudes: the sort rank must not tint cells
 })
 export const REPRO_COLS = { diatomics: repro_col(`diatomics`), md: repro_col(`md`) }
@@ -767,11 +774,33 @@ const org_logos = {
   'Zhongguancun Institute of Artificial Intelligence': `/logos/zhongguancun-institute-of-artificial-intelligence.svg`,
 } as const
 
+// Single-color logos drawn in currentColor: black when opened as a file, so they
+// stay visible in Finder and browsers, and inverted per theme by Logo.svelte
+export const MONOCHROME_LOGOS: ReadonlySet<string> = new Set(
+  [
+    `argonne-national-laboratory`,
+    `beijing-ai-for-science-institute`,
+    `deepmd`,
+    `google-deepmind`,
+    `ilmenau-university-of-technology`,
+    `johns-hopkins-university`,
+    `kairos-materials`,
+    `national-institute-of-standards-and-technology`,
+    `orbital-materials`,
+    `seoul-national-university`,
+    `tencent-hunyuan`,
+    `tsinghua-university`,
+    `uc-berkeley`,
+    `university-of-florida`,
+  ].map((slug) => `/logos/${slug}.svg`),
+)
+
 export function get_org_logo(affiliation: string): OrgLogo | undefined {
   const affiliation_lower = affiliation.toLowerCase()
   for (const [name, logo] of Object.entries(org_logos)) {
     if (!affiliation_lower.includes(name.toLowerCase())) continue
-    return typeof logo === `string` ? { name, src: logo } : { name, icon: logo }
+    if (typeof logo !== `string`) return { name, icon: logo }
+    return { name, src: logo, monochrome: MONOCHROME_LOGOS.has(logo) }
   }
   return undefined
 }

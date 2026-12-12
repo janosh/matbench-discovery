@@ -1,9 +1,9 @@
 """Guards for the energy/kappa parity plot assets on model detail pages.
 
 Model pages fetch their energy/kappa parity plot data (too large for git) from the
-v1.0.0 GitHub release. Ingesting a model (`uv run --with-editable .
-scripts/ingest_model.py <model> --archive`) generates the assets, uploads them to the
-release, and commits their metadata to the parity manifests. These tests fail fast
+v1.0.0 GitHub release. Maintainers ingesting a model (`uv run --with-editable .
+scripts/ingest_model.py <model> --archive`) generate the assets, upload them to the
+release, and commit their metadata to the parity manifests. These tests fail fast
 when either step was skipped (404s model pages in production).
 
 model-pr-guard.yml runs this file as a required PR check (authed, so the release
@@ -30,7 +30,7 @@ import pytest
 import requests
 import yaml
 
-from matbench_discovery import ROOT, json_ready
+from matbench_discovery import ROOT, file_digest, json_ready
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import kappa_sidecar_section
 from matbench_discovery.phonons.pipeline import write_json_records
@@ -45,7 +45,11 @@ kappa_assets = import_repo_script(
     "generate_kappa_parity_assets", "site/scripts/generate-kappa-parity-assets.py"
 )
 
-INGEST_HINT = "run `uv run --with-editable . scripts/ingest_model.py <model> --archive`"
+# parity assets come from ingestion, which needs maintainer Figshare and release access
+INGEST_HINT = (
+    "a maintainer runs `scripts/ingest_model.py <model> --archive` (submissions keep "
+    "`lifecycle: pending` until then; contributors validate with `--check`)"
+)
 
 
 def parity_manifest(kind: str) -> dict[str, Any]:
@@ -124,6 +128,13 @@ def test_parity_manifest_matches_active_models(kind: str) -> None:
     )
     for model_key, kinds in manifest["model_assets"].items():
         assert "parity" in kinds, f"{model_key} has no parity asset"
+        if "modes" in kinds:
+            sidecar = kappa_sidecar_section(Model.from_ref(model_key).metrics)[
+                "phonon_file"
+            ]
+            assert kinds["modes"]["source_md5"] == sidecar["md5"], (
+                f"Stale phonon modes for {model_key}. To fix, {INGEST_HINT}"
+            )
         for asset_kind, asset in kinds.items():
             stem = asset_helpers.model_asset_stem(prefix, asset_kind, model_key)
             assert asset_helpers.is_content_addressed_name(stem, asset["asset"])
@@ -151,7 +162,8 @@ def test_release_has_all_parity_manifest_assets(
     missing = {entry["asset"] for entry in entries} - published_release_assets.keys()
     assert not missing, (
         f"{kind} parity manifest references unpublished release assets: "
-        f"{sorted(missing)}. To fix, {INGEST_HINT}"
+        f"{sorted(missing)}. To publish verified local assets, a maintainer runs "
+        "`uv run --no-project scripts/ingest_model.py --publish-parity`"
     )
     for entry in entries:
         released = published_release_assets[entry["asset"]]
@@ -476,8 +488,8 @@ def test_prune_unreferenced_assets_keeps_exactly_the_manifest(
     }
 
 
-def test_compact_phonon_modes_keeps_eigenvectors_at_labeled_points_only() -> None:
-    """The site modes asset drops eigenvectors between high-symmetry points."""
+def test_compact_phonon_modes_keys_endpoint_eigenvectors_by_q_index() -> None:
+    """The site modes asset keys stored endpoint eigenvectors by q-point index."""
     record = make_harmonic_record()
     compact = kappa_assets.compact_phonon_modes(record)
     assert set(compact) == {
@@ -491,21 +503,15 @@ def test_compact_phonon_modes_keeps_eigenvectors_at_labeled_points_only() -> Non
     assert compact["primitive"]["symbols"] == ["Na", "Cl"]
     assert compact["primitive"]["lattice"][0][0] == round(3.123456789, 4)
     assert compact["segments"] == record["band_path"]["segments"]
-    # every path point keeps frequencies but eigenvectors only survive at endpoints
-    assert set(compact["eigenvectors"]) == {"0", "1", "2", "3"}
+    # every path point keeps frequencies, eigenvectors exist only at endpoints and
+    # are keyed by q-point index, not by storage position
     np.testing.assert_allclose(
         compact["frequencies"], record["band_path"]["frequencies"], atol=5e-5, rtol=0
     )
-    for q_idx, vectors in compact["eigenvectors"].items():
-        np.testing.assert_allclose(
-            vectors, record["band_path"]["eigenvectors"][int(q_idx)], atol=5e-5, rtol=0
-        )
-    # extend the path so an interior point exists and check it is dropped
-    record["band_path"]["segments"][1]["end_index"] = 3
-    record["band_path"]["segments"][1]["start_index"] = 1
-    record["band_path"]["segments"][0]["end_index"] = 1
-    compact = kappa_assets.compact_phonon_modes(record)
-    assert set(compact["eigenvectors"]) == {"0", "1", "3"}
+    assert list(compact["eigenvectors"]) == ["0", "2", "4"]
+    stored = record["band_path"]["endpoint_eigenvectors"]
+    for position, vectors in enumerate(compact["eigenvectors"].values()):
+        np.testing.assert_allclose(vectors, stored[position], atol=5e-5, rtol=0)
     # JSON must round-trip (no numpy scalars/arrays left behind)
     json.dumps(compact)
 
@@ -514,22 +520,43 @@ def test_compact_phonon_modes_keeps_eigenvectors_at_labeled_points_only() -> Non
 @pytest.mark.parametrize(
     ("field_path", "value", "expected"),
     [
-        (("band_path", "q_points"), np.zeros((2, 3)), "band-path arrays disagree"),
-        (("band_path", "distances"), np.zeros(7), "band-path arrays disagree"),
-        (("primitive", "masses"), [1.0], "primitive arrays disagree"),
-        (("primitive", "frac_coords"), np.zeros((1, 3)), "primitive arrays disagree"),
+        (("band_path", "q_points"), np.zeros((2, 3)), "finite q_points"),
+        (("band_path", "q_points"), np.zeros((5, 2)), "finite q_points"),
+        (("band_path", "distances"), [0, 1, 0, 2, 3], "decreasing"),
+        (("band_path", "frequencies"), np.full((5, 6), np.nan), "finite frequencies"),
+        (
+            ("band_path", "endpoint_indices"),
+            [0, 2.0, 4],
+            "differ from segment endpoints",
+        ),
+        (("band_path", "distances"), np.zeros(7), "finite distances"),
+        (("primitive", "masses"), [1.0], "finite masses"),
+        (("primitive", "masses"), [0.0, 1.0], "masses must be positive"),
+        (
+            ("band_path", "endpoint_eigenvectors"),
+            np.zeros((3, 6, 2, 3, 2)),
+            "zero displacement",
+        ),
+        (("primitive", "frac_coords"), np.zeros((1, 3)), "finite frac_coords"),
         (
             ("band_path", "frequencies"),
-            np.zeros((4, 5)),
-            "expected 6 bands for 2 atoms",
+            np.zeros((5, 5)),
+            r"finite frequencies of shape \(5, 6\)",
         ),
-        (("band_path", "segments", 1, "end_index"), 99, "outside 0..3"),
-        (("band_path", "segments", 0, "start_index"), -1, "outside 0..3"),
-        (("band_path", "eigenvectors"), np.zeros((4, 6, 3, 3, 2)), "have shape"),
+        (("band_path", "segments", 1, "end_index"), 99, "outside 0..4"),
+        (("band_path", "segments", 0, "start_index"), -1, "outside 0..4"),
+        (("band_path", "segments", 0, "end_index"), 1, "differ from segment endpoints"),
+        (("band_path", "endpoint_indices"), [0, 1, 4], "differ from segment endpoints"),
+        (("band_path", "endpoint_indices"), [4, 2, 0], "differ from segment endpoints"),
         (
-            ("band_path", "eigenvectors"),
-            np.zeros((3, 6, 2, 3, 2)),
-            "band-path arrays disagree",
+            ("band_path", "endpoint_eigenvectors"),
+            np.zeros((3, 6, 3, 3, 2)),
+            r"endpoint_eigenvectors .*got \(3, 6, 3, 3, 2\)",
+        ),
+        (
+            ("band_path", "endpoint_eigenvectors"),
+            np.zeros((2, 6, 2, 3, 2)),
+            r"endpoint_eigenvectors .*got \(2, 6, 2, 3, 2\)",
         ),
         (("band_path", "segments"), [], "no band-path segments"),
     ],
@@ -581,7 +608,7 @@ def test_load_phonon_modes(tmp_path: Path) -> None:
     with pytest.raises(TypeError, match="must hold a JSON array"):
         load({"material-1": "a mapping, not the expected array"}, plain=True)
     del failed["errors"]
-    with pytest.raises(KeyError, match="band_path"):
+    with pytest.raises(KeyError, match="errors"):
         load([failed])
 
 
@@ -766,6 +793,9 @@ def test_targeted_kappa_handles_declared_artifacts(
         kappa_assets.main(args)
         manifest = json.loads(manifest_path.read_text())
         modes = manifest["model_assets"][BrokenModel.key]["modes"]
+        assert modes["source_md5"] == file_digest(
+            BrokenModel.kappa_103_phonon_path, "md5"
+        )
         with gzip.open(tmp_path / "assets" / modes["asset"], "rt") as file:
             assert json.load(file)["model"] == {
                 "model_key": BrokenModel.key,

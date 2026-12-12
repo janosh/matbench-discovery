@@ -46,11 +46,11 @@ license:
 
 environment:
   dependencies:
-  - mace-torch>=0.3.16
-  - cuequivariance
-  - cuequivariance-torch
-  - cuequivariance-ops-torch-cu12
-  - torch==2.10.0
+  - mace-torch==0.3.17
+  - cuequivariance==0.14.0
+  - cuequivariance-torch==0.14.0
+  - cuequivariance-ops-torch-cu13==0.14.0
+  - torch==2.15.0
   - ase==3.23.0
   - pymatgen==2024.11.13
   - numpy==1.26.4
@@ -86,10 +86,10 @@ metrics:
       size: 263450
       md5: 09a0251c73b2e4a2098970fd3d3ff6f7
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float64, acceleration: [cuequivariance], n_shards: 1, n_processes: 1, run_time_sec: 262.53, load_time_sec: 8.57, max_rss_gb: 4.277, max_gpu_mem_gb: 0.165}
-    pbe_wall_dist_mae: 0.2624
-    pbe_energy_mae: 1.177
+    pbe_wall_dist_mae: 0.1396
+    pbe_energy_mae: 0.3908
     pbe_bond_length_error: 0.2285
-    pbe_well_depth_error: 0.6446
+    pbe_well_depth_error: 0.6407
     pbe_vib_freq_error: 50.04
     tortuosity: 1.005
     energy_diff_flips: 1.345
@@ -97,7 +97,8 @@ metrics:
     force_flips: 1.322
     force_total_variation: 107.7
     force_jump: 2.423
-    pbe_force_mae: 1.53
+    force_energy_mismatch: 0.002811
+    pbe_force_mae: 0.6751
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -122,29 +123,29 @@ metrics:
       size: 1324924
       md5: 69c5b43ed1bc972ba623627438e7653b
     full_test_set:
-      F1: 0.84 # fraction
-      DAF: 4.901 # dimensionless
-      Precision: 0.838 # fraction
-      Recall: 0.843 # fraction
-      Accuracy: 0.945 # fraction
-      TP: 37034 # count
-      FP: 7138 # count
-      TN: 205868 # count
-      FN: 6923 # count
+      F1: 0.841 # fraction
+      DAF: 5.009 # dimensionless
+      Precision: 0.832 # fraction
+      Recall: 0.849 # fraction
+      Accuracy: 0.946 # fraction
+      TP: 36244 # count
+      FP: 7311 # count
+      TN: 206964 # count
+      FN: 6444 # count
       MAE: 0.027 # eV/atom
       RMSE: 0.072 # eV/atom
       R2: 0.842 # dimensionless
       missing_preds: 4 # count
     unique_prototypes:
       F1: 0.857 # fraction
-      DAF: 5.62 # dimensionless
-      Precision: 0.856 # fraction
-      Recall: 0.859 # fraction
+      DAF: 5.609 # dimensionless
+      Precision: 0.854 # fraction
+      Recall: 0.86 # fraction
       Accuracy: 0.956 # fraction
-      TP: 28551 # count
-      FP: 4821 # count
-      TN: 177425 # count
-      FN: 4691 # count
+      TP: 28214 # count
+      FP: 4825 # count
+      TN: 177858 # count
+      FN: 4591 # count
       MAE: 0.027 # eV/atom
       RMSE: 0.072 # eV/atom
       R2: 0.848 # dimensionless
@@ -182,20 +183,20 @@ metrics:
         md5: 767af2b534b3e06f74f0683f8d8f442d
   md:
     pred_file:
-      name: models/mace/mace-mpa-0/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66574928
-      size: 1733
-      md5: 830d8ee00a21c382b09ea67bd165deae
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 31786.34}
-    energy_rmse: 1.0977
-    force_rmse: 109.7301
-    rdf_error: 4.0917
-    adf_error: 1.5363
-    vdos_error: 22.7755
-    pressure_mae: 1.2087
-    pressure_wasserstein: 1.209
-    pressure_error: 65.8362
-    n_systems: 17
+      name: models/mace/mace-mpa-0/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514729
+      size: 1197
+      md5: b7c6a6db79d05ff3c8227bffa6c3e248
+    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float64, acceleration: [], n_processes: 1, run_time_sec: 4824.25, load_time_sec: 27.68, max_rss_gb: 5.335, max_gpu_mem_gb: 4.082}
+    energy_rmse: 0.7526 # meV/atom
+    force_rmse: 63.0767 # meV/Å
+    rdf_error: 2.7164 # %
+    adf_error: 1.3696 # %
+    vdos_error: 5.4814 # %
+    pressure_mae: 0.7706 # GPa
+    pressure_wasserstein: 0.7711 # GPa
+    pressure_error: 60.2241 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.4123
@@ -211,18 +212,18 @@ metrics:
       spectrum_w1: 0.3948
       harmonic:
         phonon_file:
-          name: models/mace/mace-mpa-0/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334523
-          size: 23820312
-          md5: 8bbcf9a612f2073db1941cde91252036
+          name: models/mace/mace-mpa-0/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/72368980
+          size: 10899444
+          md5: 36965491f3a7625735bafb27a522f632
         force_file:
-          name: models/mace/mace-mpa-0/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263198
-          size: 1899379
-          md5: bcce1afa50cd77ec6eb68f4990ba0c0f
+          name: models/mace/mace-mpa-0/harmonic/2026-12-06-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/72368983
+          size: 1894336
+          md5: cb3e684d31a5cd7ec82b868c6e58c3ca
         run_info_file:
-          name: models/mace/mace-mpa-0/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334520
-          size: 8302
-          md5: 0d5b03cdc8eae3d980059c1665cbb458
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 540.47, max_rss_gb: 4.632, max_gpu_mem_gb: 2.729}
+          name: models/mace/mace-mpa-0/harmonic/2026-12-06-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/72368986
+          size: 5304
+          md5: c7f718968e8b600043bd168b7a3ab13c
+        cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float64, acceleration: [cuequivariance], n_shards: 1, n_processes: 1, run_time_sec: 1599.34, load_time_sec: 42.95, max_rss_gb: 4.18, max_gpu_mem_gb: 2.679}

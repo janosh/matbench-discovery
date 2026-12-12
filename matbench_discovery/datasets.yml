@@ -260,7 +260,7 @@ Alex:
   method: DFT
   params:
     code: VASP
-    functional: PBE
+    functional: PBE+U # MP-compatible U on oxides/fluorides of Co, Cr, Fe, Mn, Mo, Ni, V, W (arXiv:2210.00579)
     pseudopotentials: PBE
   created_by:
     - name: Jonathan Schmidt
@@ -730,7 +730,7 @@ MDR Phonon PBE:
   method: DFT
   params:
     code: VASP
-    functional: PBE+U
+    functional: PBE
     pseudopotentials: PBE
   created_by:
     - name: Antoine Loew
@@ -766,6 +766,10 @@ MDR-MP PBE ω_q:
   compliant: true
   date_created: 2026-01-08
   license: CC-BY-4.0
+  method: DFT
+  params:
+    code: VASP
+    functional: PBE
   created_by:
     - name: Teddy Koker
   description: |

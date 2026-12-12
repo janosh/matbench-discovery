@@ -4,7 +4,7 @@ model_version:
 dates:
   benchmark_added: '2024-02-03'
   paper_published: '2023-11-29'
-lifecycle: active
+lifecycle: deprecated
 authors:
 - name: Amil Merchant
   affiliation: Google DeepMind
@@ -62,7 +62,7 @@ notes:
   description: |
     NequIP-GNoME is an equivariant NequIP-type graph neural network implemented in e3nn-jax.
   training: Using pre-trained model described in "Scaling deep learning for materials discovery" paper. The model weights and training set are unpublished. The model was trained 1.5 years prior to submission to Matbench Discovery according to private communication.
-  evaluation: According to the authors, the 1744 missing WBM predictions are mostly due out-of-memory (OOM) errors. The model was evaluated on A100s but without neighbor lists. The plan is to backfill the missing predictions once H100s are available or neighbor list implementation goes live.
+  evaluation: Only discovery predictions are available. The authors attributed most of the 1,744 missing WBM predictions to out-of-memory errors on A100 GPUs without neighbor lists. The unreleased weights prevent an independent rerun.
 
 metrics:
   discovery:
@@ -72,29 +72,29 @@ metrics:
       size: 2183969
       md5: 618e44a30ae88b27ef733a1081249008
     full_test_set:
-      F1: 0.81 # fraction
-      DAF: 4.824 # dimensionless
-      Precision: 0.825 # fraction
-      Recall: 0.796 # fraction
-      Accuracy: 0.936 # fraction
-      TP: 34975 # count
-      FP: 7408 # count
-      TN: 205598 # count
-      FN: 8982 # count
+      F1: 0.812 # fraction
+      DAF: 4.935 # dimensionless
+      Precision: 0.82 # fraction
+      Recall: 0.804 # fraction
+      Accuracy: 0.938 # fraction
+      TP: 34316 # count
+      FP: 7542 # count
+      TN: 206733 # count
+      FN: 8372 # count
       MAE: 0.034 # eV/atom
       RMSE: 0.083 # eV/atom
       R2: 0.787 # dimensionless
       missing_preds: 1744 # count
     unique_prototypes:
       F1: 0.829 # fraction
-      DAF: 5.542 # dimensionless
-      Precision: 0.844 # fraction
-      Recall: 0.814 # fraction
-      Accuracy: 0.948 # fraction
-      TP: 27061 # count
-      FP: 5016 # count
-      TN: 177230 # count
-      FN: 6181 # count
+      DAF: 5.536 # dimensionless
+      Precision: 0.843 # fraction
+      Recall: 0.816 # fraction
+      Accuracy: 0.949 # fraction
+      TP: 26773 # count
+      FP: 4994 # count
+      TN: 177689 # count
+      FN: 6032 # count
       MAE: 0.035 # eV/atom
       RMSE: 0.085 # eV/atom
       R2: 0.785 # dimensionless

@@ -40,18 +40,18 @@ license:
 
 environment:
   dependencies:
-  - eqnorm @ git+https://github.com/yzchen08/eqnorm
-  - torch==2.10.0
-  - torch-geometric==2.7.0
-  - torch-scatter
-  - vesin==0.3.2
+  - eqnorm @ git+https://github.com/yzchen08/eqnorm@57527db44fee9fab3fb5775dd860ca4bbe014f44
+  - torch==2.12.0
+  - torch-geometric==2.8.1
+  - torch-scatter==2.1.2
+  - vesin==0.6.3
   - numpy<2
   - ase==3.24.0
-  - e3nn==0.5.6
+  - e3nn==0.6.0
   - pymatgen==2025.3.10
   - wget==3.2
   python_version: '3.14'
-  find_links: ['https://data.pyg.org/whl/torch-2.10.0+cu128.html']
+  find_links: ['https://data.pyg.org/whl/torch-2.12.0+cu130.html']
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
@@ -117,10 +117,10 @@ metrics:
       size: 233572
       md5: 4b0ece9800c58e5e76ece9093c592b26
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 480.83, load_time_sec: 5.49, max_rss_gb: 2.053, max_gpu_mem_gb: 0.075}
-    pbe_wall_dist_mae: 0.2068
-    pbe_energy_mae: 0.963
+    pbe_wall_dist_mae: 0.1647
+    pbe_energy_mae: 0.3584
     pbe_bond_length_error: 0.302
-    pbe_well_depth_error: 0.5188
+    pbe_well_depth_error: 0.5228
     pbe_vib_freq_error: 59.82
     tortuosity: 1.016
     energy_diff_flips: 1.471
@@ -128,15 +128,18 @@ metrics:
     force_flips: 1.46
     force_total_variation: 138.1
     force_jump: 12.43
-    pbe_force_mae: 1.779
+    force_energy_mismatch: 0.001808
+    pbe_force_mae: 0.7517
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
       failed_elements: []
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
-      status: reproduced
+      checked: '2026-12-12'
+      status: drifted
+      cause: unknown
+      note: Only the median force-energy mismatch changed, from 0.001808 to 0.001805 eV/A. It does not enter CDS.
       tolerance: 0.001
       runs:
       - label: published run (2026-06-29, H200)
@@ -145,7 +148,8 @@ metrics:
           url: https://figshare.com/files/66104603
           size: 227913
           md5: 65da27a8244db36fb739836da8b2976c
-      rel_changes: {}
+      rel_changes:
+        force_energy_mismatch: 0.00166
   discovery:
     pred_file:
       name: models/eqnorm/eqnorm-mptrj/2025-06-16-discovery.csv.gz
@@ -153,29 +157,29 @@ metrics:
       size: 1510639
       md5: da1f1f8ef7f6dd63fd0af185395ace40
     full_test_set:
-      F1: 0.782 # fraction
-      DAF: 4.32 # dimensionless
-      Precision: 0.739 # fraction
-      Recall: 0.831 # fraction
-      Accuracy: 0.921 # fraction
-      TP: 36509 # count
-      FP: 12896 # count
-      TN: 200110 # count
-      FN: 7448 # count
+      F1: 0.78 # fraction
+      DAF: 4.408 # dimensionless
+      Precision: 0.732 # fraction
+      Recall: 0.835 # fraction
+      Accuracy: 0.922 # fraction
+      TP: 35657 # count
+      FP: 13032 # count
+      TN: 201243 # count
+      FN: 7031 # count
       MAE: 0.037 # eV/atom
       RMSE: 0.08 # eV/atom
       R2: 0.801 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.79 # fraction
-      DAF: 4.874 # dimensionless
-      Precision: 0.742 # fraction
-      Recall: 0.845 # fraction
+      F1: 0.789 # fraction
+      DAF: 4.863 # dimensionless
+      Precision: 0.74 # fraction
+      Recall: 0.846 # fraction
       Accuracy: 0.931 # fraction
-      TP: 28089 # count
-      FP: 9765 # count
-      TN: 172481 # count
-      FN: 5153 # count
+      TP: 27737 # count
+      FP: 9727 # count
+      TN: 172956 # count
+      FN: 5068 # count
       MAE: 0.039 # eV/atom
       RMSE: 0.082 # eV/atom
       R2: 0.803 # dimensionless
@@ -213,20 +217,20 @@ metrics:
         md5: ec01719a3dbf348a849b0d6462a92bbd
   md:
     pred_file:
-      name: models/eqnorm/eqnorm-mptrj/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66574796
-      size: 1717
-      md5: 0a7eb6a309f1d1ee644190e4b3b69cd7
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 61241.15}
-    energy_rmse: 1.2943
-    force_rmse: 124.9878
-    rdf_error: 5.819
-    adf_error: 2.624
-    vdos_error: 25.7002
-    pressure_mae: 0.8164
-    pressure_wasserstein: 0.8281
-    pressure_error: 56.5785
-    n_systems: 17
+      name: models/eqnorm/eqnorm-mptrj/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514663
+      size: 1209
+      md5: 1e81d8e2200b5e293fccb0391612b144
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 6, run_time_sec: 16270.3, load_time_sec: 66.61, max_rss_gb: 3.064, max_gpu_mem_gb: 3.036}
+    energy_rmse: 1.148 # meV/atom
+    force_rmse: 90.4996 # meV/Å
+    rdf_error: 4.8171 # %
+    adf_error: 2.6256 # %
+    vdos_error: 9.5634 # %
+    pressure_mae: 0.5068 # GPa
+    pressure_wasserstein: 0.5157 # GPa
+    pressure_error: 46.2322 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.4079
@@ -243,9 +247,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/eqnorm/eqnorm-mptrj/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334280
-          size: 23223104
-          md5: f32409f5867594cf8a4516c6c2111422
+          url: https://figshare.com/files/72368875
+          size: 10657641
+          md5: 1305336a67d7ec66b98c0ee676a097ac
         force_file:
           name: models/eqnorm/eqnorm-mptrj/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263147

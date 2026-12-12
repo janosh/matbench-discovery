@@ -26,7 +26,11 @@ from glob import glob
 import pandas as pd
 
 from matbench_discovery.md import write_reference_h5
-from matbench_discovery.metrics.md import check_reference_dt
+from matbench_discovery.metrics.md import (
+    DROPPED_REFERENCE_SYSTEMS,
+    check_reference_dt,
+    check_reference_splices,
+)
 from matbench_discovery.trajectory import Trajectory
 
 
@@ -93,7 +97,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     settings = load_settings(args.settings_csv)
-    available_dirs = {path.name for path in os.scandir(args.ref_dir) if path.is_dir()}
+    available_dirs = {  # dropped references count as unavailable
+        path.name for path in os.scandir(args.ref_dir) if path.is_dir()
+    } - DROPPED_REFERENCE_SYSTEMS
+    if dropped := sorted(set(args.systems or ()) & DROPPED_REFERENCE_SYSTEMS):
+        parser.error(f"--systems {dropped} are in DROPPED_REFERENCE_SYSTEMS")
     if unknown_systems := sorted(set(args.systems or ()) - available_dirs):
         parser.error(
             f"Unknown --systems {unknown_systems}, not found under {args.ref_dir!r}. "
@@ -127,6 +135,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 temperature_kelvin=temperature_kelvin,
                 label=f"{system_name} (dt_fs from {args.settings_csv})",
             )
+            check_reference_splices(trajectory, system_name=system_name)
             print(
                 f"{system_name}: {trajectory.n_frames} frames, dt={dt_fs} fs, "
                 f"T={temperature_kelvin} K (equipartition {t_equi:.0f} K), parsed "

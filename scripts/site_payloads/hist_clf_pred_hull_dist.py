@@ -7,8 +7,8 @@ data set and separate true/false positives/negatives.
 # %%
 from matbench_discovery import STABILITY_THRESHOLD, payload_numerics, site_payloads
 from matbench_discovery.cli import (
-    is_full_roster_run,
     parse_cli_args,
+    payload_target_models,
     selected_discovery_models,
 )
 from matbench_discovery.enums import Key
@@ -17,7 +17,7 @@ from matbench_discovery.wbm import load_wbm_preds
 
 cli_args = parse_cli_args()
 # check --models/--full-roster before loading, not at the write
-target_models = None if is_full_roster_run(cli_args) else cli_args.models
+target_models = payload_target_models(cli_args)
 
 models_to_plot = selected_discovery_models(cli_args)
 df_preds = load_wbm_preds(models=models_to_plot, subset=cli_args.test_subset)
@@ -30,13 +30,11 @@ n_bins = 64
 hist_range = (-0.45, 0.45)
 clf_models: list[dict[str, object]] = []
 for model in models_to_plot:
-    # leaderboard rounding, so F1 and TP/FN/FP/TN masks match the YAML's metrics
-    metric_reference, model_preds = discovery.prepare_model_predictions(
-        df_preds, df_preds[model.key]
-    )
-    each_true = metric_reference[Key.each_true]
+    # leaderboard cleaning, so F1 and TP/FN/FP/TN masks match the YAML's metrics
+    model_preds = discovery.prepare_model_predictions(df_preds, df_preds[model.key])
+    each_true = df_preds[Key.each_true]
     each_pred = discovery.pred_hull_dist(
-        model_preds, each_true, metric_reference[Key.e_form_dft]
+        model_preds, each_true, df_preds[Key.e_form_dft]
     )
     true_pos, false_neg, false_pos, true_neg = discovery.classify_stable(
         each_true, each_pred

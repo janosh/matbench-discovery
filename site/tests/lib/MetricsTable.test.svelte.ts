@@ -14,6 +14,7 @@ import {
   ACTIVE_MODELS,
   get_pred_file_urls,
   make_table_filters,
+  MODELS,
   score_weight_records,
 } from '#lib/models.svelte.ts'
 import MetricsTable from '#lib/table/MetricsTable.svelte'
@@ -227,7 +228,7 @@ describe(`MetricsTable`, () => {
     }
   })
 
-  it(`marks test-set-informed models once by name and their scores in italics`, async () => {
+  it(`marks test-set-informed models once by name and their scores in tooltips, all upright`, async () => {
     const informed_key = `dpa-4.1-max-oam-pft` // evidence entries for phonons and discovery
     mount_table({
       model_filter: ({ model_key }: ModelData) =>
@@ -239,15 +240,19 @@ describe(`MetricsTable`, () => {
       if (!row) throw new Error(`Missing ${model_key} row`)
       return row
     }
-    const italic_cols = (model_key: string) =>
-      [...model_row(model_key).querySelectorAll(`span.informed`)].map((span) =>
-        span.closest(`td`)?.getAttribute(`data-col`),
-      )
-    // RMSD stays upright: geometry optimization did not inform this model
-    expect(new Set(italic_cols(informed_key))).toEqual(
+    const informed_cols = (model_key: string) =>
+      [...model_row(model_key).querySelectorAll(`td span[data-title]`)]
+        .filter((span) =>
+          span.getAttribute(`data-title`)?.includes(`informed this model`),
+        )
+        .map((span) => span.closest(`td`)?.getAttribute(`data-col`))
+    // RMSD is unflagged: geometry optimization did not inform this model
+    expect(new Set(informed_cols(informed_key))).toEqual(
       new Set([`CPS`, `F1`, `κ<sub>SRME</sub>`]),
     )
-    expect(italic_cols(`equflash-29m-oam`)).toEqual([])
+    expect(informed_cols(`equflash-29m-oam`)).toEqual([])
+    // score cells carry no styling class, so every number renders upright
+    expect(model_row(informed_key).querySelector(`td span.informed`)).toBeNull()
     expect(model_row(`equflash-29m-oam`).querySelector(`a.informed`)).toBeNull()
     // one † per row, in the model cell, linking to the evidence
     const daggers = model_row(informed_key).querySelectorAll(`a.informed`)
@@ -259,7 +264,7 @@ describe(`MetricsTable`, () => {
       `Discovery and Phonons test sets informed this model's development (click for the evidence)`,
     )
     const kappa = model_row(informed_key).querySelector(
-      `td[data-col="κ<sub>SRME</sub>"] span.informed`,
+      `td[data-col="κ<sub>SRME</sub>"] span[data-title]`,
     )
     expect(kappa?.getAttribute(`data-title`)).toContain(
       `Phonons test set informed this model's development`,
@@ -297,7 +302,7 @@ describe(`MetricsTable`, () => {
     })
     mount_table({
       model_filter: (model: ModelData) =>
-        [`cgcnn`, `equflash-29m-oam`, `gnome`].includes(model.model_key),
+        [`cgcnn`, `equflash-29m-oam`, `gxtnet-s-oam`].includes(model.model_key),
       filters: all_targets_filters(),
       col_filter: () => true,
     })
@@ -317,10 +322,10 @@ describe(`MetricsTable`, () => {
     expect(
       doc_query(`td[data-col="RMSD AUC"] [data-title]`, unsupported).dataset.title,
     ).toContain(`requires forces`)
-    const gnome = doc_query(`a[href="/models/gnome"]`).closest(`tr`)
-    if (!gnome) throw new Error(`Missing GNoME row`)
-    expect(doc_query(`td[data-col="RMSD AUC"] [data-title]`, gnome).dataset.title).toBe(
-      `Geometry Optimization: no results reported. Model weights are not publicly available.`,
+    const gxtnet = doc_query(`a[href="/models/gxtnet-s-oam"]`).closest(`tr`)
+    if (!gxtnet) throw new Error(`Missing GXTNet row`)
+    expect(doc_query(`td[data-col="CMDS"] [data-title]`, gxtnet).dataset.title).toContain(
+      `Model weights are not publicly available.`,
     )
     const pending_cell = doc_query(`td[data-col="CMDS"]`, pending)
     expect(pending_cell.getAttribute(`data-sort-value`)).toBeNull()
@@ -396,10 +401,44 @@ describe(`MetricsTable`, () => {
     },
   )
 
+  it(`uses the fastest selected model for the selected-only slowdown`, async () => {
+    const models = ACTIVE_MODELS.slice(0, 2)
+    for (const [idx, model] of models.entries()) {
+      const cost = {
+        source: `runner`,
+        hardware: `A100`,
+        run_time_sec: (idx + 1) * 100,
+      } as const
+      patch_model(model, { metrics: { ...model.metrics, md: { cost } } })
+    }
+    const filters = all_targets_filters()
+    mount_table({
+      model_filter: (model: ModelData) => models.includes(model),
+      column_labels: [MD_METRICS.md_time_multiplier],
+      filters,
+    })
+    const ratios = () =>
+      [...document.querySelectorAll(`tbody [data-title]`)].map((cell) =>
+        Number(cell.textContent?.replace(`×`, ``)),
+      )
+    await tick()
+    expect(ratios()).toEqual(expect.arrayContaining([1, 2]))
+    comparison.set([models[1].model_key])
+    filters.show_selected_only = true
+    await tick()
+    expect(ratios()).toEqual([1])
+  })
+
   it(`names the GPU of MD wall time, t/t_min and CMDS in tooltips`, async () => {
     const model = ACTIVE_MODELS[0]
     const cost = { source: `runner`, hardware: `A100`, run_time_sec: 2e4 } as const
-    const md = { cost, vdos_error: 1, adf_error: 1, pressure_error: 1, combined_score: 1 }
+    const md = {
+      cost,
+      vdos_error: 1,
+      adf_error: 1,
+      pressure_wasserstein: 1,
+      combined_score: 1,
+    }
     patch_model(model, { metrics: { ...model.metrics, md } })
     const { md_run_time_sec, md_time_multiplier, md_combined_score } = MD_METRICS
     mount_table({
@@ -451,6 +490,16 @@ describe(`MetricsTable`, () => {
     await tick()
     const rows_without_energy = row_models().length
     expect(rows_without_energy).toBe(visible_row_count())
+    const n_energy_only = ACTIVE_MODELS.filter(({ targets }) => targets === `E`).length
+    expect(ranking_context()).toContain(
+      `· ${n_energy_only} energy-only hidden by "require forces"`,
+    )
+    expect(ranking_context()).not.toContain(`hidden by filters`)
+    const n_inactive = MODELS.length - ACTIVE_MODELS.length
+    expect(n_inactive).toBeGreaterThan(0)
+    expect(await table_notes()).toContain(
+      `${n_inactive} inactive (e.g. superseded) models are left out`,
+    )
 
     // clearing the targets filter shows them
     filters.targets = {}
@@ -458,7 +507,15 @@ describe(`MetricsTable`, () => {
     const rows_with_energy = row_models().length
 
     expect(rows_with_energy).toBe(visible_row_count(filters.matches))
-    expect(rows_with_energy).toBeGreaterThan(rows_without_energy)
+    expect(document.querySelector(`tbody a[href="/models/gnome"]`)).toBeNull()
+    expect(rows_with_energy - rows_without_energy).toBe(n_energy_only)
+    expect(ranking_context()).not.toContain(`energy-only`)
+    // other constraints are counted separately from the forces requirement
+    filters.openness = { W: `require` }
+    await tick()
+    const n_closed = ACTIVE_MODELS.length - row_models().length
+    expect(n_closed).toBeGreaterThan(0)
+    expect(ranking_context()).toContain(`· ${n_closed} hidden by filters`)
   })
 
   it(`reactively filters models and displays an empty state when none match`, async () => {
@@ -799,6 +856,7 @@ describe(`MetricsTable`, () => {
       `FTV`, // DIATOMICS_METRICS
       `Fflips`, // DIATOMICS_METRICS
       `Fjump`, // DIATOMICS_METRICS
+      `F≠−∇E`, // DIATOMICS_METRICS
       `ΔDe`, // DIATOMICS_METRICS
       `Δrwall`, // DIATOMICS_METRICS
       `Δre`, // DIATOMICS_METRICS

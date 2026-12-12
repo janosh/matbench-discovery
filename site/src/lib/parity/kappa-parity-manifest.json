@@ -15,7 +15,8 @@
     "allegro-mp-l-0.1": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-allegro-mp-l-0.1-6cfb65da90c08f8c.json.gz",
-        "sha256": "e5125e405b8109a7c6da6862f1982fd7b15f2157a0977ee2eb1212642e923495"
+        "sha256": "e5125e405b8109a7c6da6862f1982fd7b15f2157a0977ee2eb1212642e923495",
+        "source_md5": "2404053637bcc8e869acf76500b258ff"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-allegro-mp-l-0.1-f0a36f0c5bf8da0e.json.gz",
@@ -25,7 +26,8 @@
     "allegro-oam-l-0.1": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-allegro-oam-l-0.1-185c4dea6e8f80c7.json.gz",
-        "sha256": "abe723111d16f5aa424bdd0b9b6079b55951ab58b975e6d4ec96a4419a1f37f3"
+        "sha256": "abe723111d16f5aa424bdd0b9b6079b55951ab58b975e6d4ec96a4419a1f37f3",
+        "source_md5": "0f3ae3d72e484fadb5ef27b65a1921fc"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-allegro-oam-l-0.1-f7e8cc19e0971f2a.json.gz",
@@ -35,7 +37,8 @@
     "alphanet-v1-oam": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-alphanet-v1-oam-b4487c23537054cc.json.gz",
-        "sha256": "183a4a39c9bbbaad55107d372f7846527a3e7c0cd0777a980925f9d0a27b96e6"
+        "sha256": "183a4a39c9bbbaad55107d372f7846527a3e7c0cd0777a980925f9d0a27b96e6",
+        "source_md5": "80feab558f9007be751a5fe5f6056310"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-alphanet-v1-oam-2762a9d579c15cac.json.gz",
@@ -45,7 +48,8 @@
     "bam-mp-dens": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-bam-mp-dens-9d632863d5cd557a.json.gz",
-        "sha256": "0c27bf30a7b83552a4a9b4371939181cc6d47f81ccc14bc8e038eb21e4d83da7"
+        "sha256": "0c27bf30a7b83552a4a9b4371939181cc6d47f81ccc14bc8e038eb21e4d83da7",
+        "source_md5": "200d2c600b1e3dd59561f10128fbaef8"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-bam-mp-dens-6c6e0cb76621bc77.json.gz",
@@ -54,8 +58,9 @@
     },
     "chgnet-0.3.0": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-chgnet-0.3.0-964429db7e163539.json.gz",
-        "sha256": "f30d5d34aa7bad6394a0277ba13a4cd43458a20a94b7bb8c9952ffc76ddc54c2"
+        "asset": "kappa-parity-phonondb-v1-modes-chgnet-0.3.0-70ccc97ff190ae45.json.gz",
+        "sha256": "32f3a52e6444434bdb851b2e0ceeb88ce6a55211fc1a4c6461e2962a684ac049",
+        "source_md5": "0ca81037b529217b5d2b8a6e04d33c25"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-chgnet-0.3.0-8b4d358a2ca53827.json.gz",
@@ -65,7 +70,8 @@
     "dpa-4.0.1-pro-mptrj": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-dpa-4.0.1-pro-mptrj-321658b2049606ee.json.gz",
-        "sha256": "83f5a1b2e20097f2cff878177b3564ce469cd38753c0c81528e1405212ecb729"
+        "sha256": "83f5a1b2e20097f2cff878177b3564ce469cd38753c0c81528e1405212ecb729",
+        "source_md5": "c8e2b3bd0533ea51398ef2352fc438ae"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-dpa-4.0.1-pro-mptrj-1a85726130265412.json.gz",
@@ -75,7 +81,8 @@
     "dpa-4.1-air-oam": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-dpa-4.1-air-oam-21b313b5f1bd0eb8.json.gz",
-        "sha256": "fb416279801dc17578bd32ed4810cd6fc44f1e9179040e9043cc5e048bf021cd"
+        "sha256": "fb416279801dc17578bd32ed4810cd6fc44f1e9179040e9043cc5e048bf021cd",
+        "source_md5": "86cacb64a0c275cae76093c10c2d464e"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-dpa-4.1-air-oam-b213fa3f0b0e536c.json.gz",
@@ -85,7 +92,8 @@
     "dpa-4.1-max-oam": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-dpa-4.1-max-oam-c5f028ebf003695e.json.gz",
-        "sha256": "0a4401dd43d010267a9b8c96581b3d61be82e391c6668678de18f10417e7328f"
+        "sha256": "0a4401dd43d010267a9b8c96581b3d61be82e391c6668678de18f10417e7328f",
+        "source_md5": "a28739eb0fc53d58ade3a5844b233269"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-dpa-4.1-max-oam-58383ba2c4128b11.json.gz",
@@ -95,7 +103,8 @@
     "dpa-4.1-max-oam-pft": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-dpa-4.1-max-oam-pft-9787fb3f2d3d40ce.json.gz",
-        "sha256": "0f63eb08d1fa6f8e86e274189e9a3a6252fb1c77be26f959cfdb0df489fb64cf"
+        "sha256": "0f63eb08d1fa6f8e86e274189e9a3a6252fb1c77be26f959cfdb0df489fb64cf",
+        "source_md5": "f0767232848a1f3dd7a87c58d1224e1d"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-dpa-4.1-max-oam-pft-e0502d24029e1faf.json.gz",
@@ -105,7 +114,8 @@
     "dpa-4.1c-air-oam": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-dpa-4.1c-air-oam-8061bbbec295c2d1.json.gz",
-        "sha256": "5cec25ea540864d0dcc2256a0e8f4810e924cc3aac3c1e9eae133711031dc505"
+        "sha256": "5cec25ea540864d0dcc2256a0e8f4810e924cc3aac3c1e9eae133711031dc505",
+        "source_md5": "dae79bf598327c65daaecb77b70767ae"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-dpa-4.1c-air-oam-b020a3981526c88b.json.gz",
@@ -115,7 +125,8 @@
     "eqnorm-mptrj": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-eqnorm-mptrj-e39ab643e66c50e6.json.gz",
-        "sha256": "003a2f9ff1b9a347986555282d873cf19b17cb7ff5fcc4f5a5f4dea00b9f7eac"
+        "sha256": "003a2f9ff1b9a347986555282d873cf19b17cb7ff5fcc4f5a5f4dea00b9f7eac",
+        "source_md5": "1305336a67d7ec66b98c0ee676a097ac"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-eqnorm-mptrj-58b30f1c768e5e4f.json.gz",
@@ -125,7 +136,8 @@
     "equflash-29m-oam": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-equflash-29m-oam-f0b8119d540ab5e5.json.gz",
-        "sha256": "a2fff2461b34cd353ba094d7d8b372ba201fa3fb7914c80bc1ffbbbc885c3ce6"
+        "sha256": "a2fff2461b34cd353ba094d7d8b372ba201fa3fb7914c80bc1ffbbbc885c3ce6",
+        "source_md5": "3b7777f11cb1352c68bd671a7b9b6cac"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-equflash-29m-oam-51df8a01646d8198.json.gz",
@@ -135,7 +147,8 @@
     "equflashv2-45m-oam": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-equflashv2-45m-oam-3d0a321e626cf801.json.gz",
-        "sha256": "a9a028a080ece1cebb4e4a98db20d44de3b99a409b9e374097e13ff8ec61c76f"
+        "sha256": "a9a028a080ece1cebb4e4a98db20d44de3b99a409b9e374097e13ff8ec61c76f",
+        "source_md5": "e7efbb67af3135e1fe0542e3037e0779"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-equflashv2-45m-oam-c02171ef304c95a7.json.gz",
@@ -157,7 +170,8 @@
     "eqv2-m-omat-salex-mp": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-eqv2-m-omat-salex-mp-b363da2c65556c0a.json.gz",
-        "sha256": "e787e3e7ebce772d10d286046a97fdcca59b0d20e185984e2a66c92d13066a81"
+        "sha256": "e787e3e7ebce772d10d286046a97fdcca59b0d20e185984e2a66c92d13066a81",
+        "source_md5": "539ea338407dda73fcbabf99c5e69a7a"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-eqv2-m-omat-salex-mp-5e893a816441edfc.json.gz",
@@ -166,8 +180,9 @@
     },
     "eqv2-s-dens-mp": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-eqv2-s-dens-mp-b49ce18c022ef792.json.gz",
-        "sha256": "3c28018cbdefb04804cc5f38321469b8da3d705635ce58db0021ade1b9bdccb0"
+        "asset": "kappa-parity-phonondb-v1-modes-eqv2-s-dens-mp-99b2bd9de3b4f782.json.gz",
+        "sha256": "5a9fe284ce875090c2bce9fc9bf97d0ab556baf59475720abfd60ce0d1004dbe",
+        "source_md5": "a30a60297b99b8d6c9ef6d32c2a5ad10"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-eqv2-s-dens-mp-74a9f2b6ce4b97f6.json.gz",
@@ -177,7 +192,8 @@
     "esen-30m-mp": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-esen-30m-mp-f8618ebe19b48e10.json.gz",
-        "sha256": "5a5a0deaf5f7d2c4092659349e0ae51116b205e91c023815bd02a26157a0a174"
+        "sha256": "5a5a0deaf5f7d2c4092659349e0ae51116b205e91c023815bd02a26157a0a174",
+        "source_md5": "2243ff7e8f34766652f80c83cf41b459"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-esen-30m-mp-15caff3183e06914.json.gz",
@@ -187,7 +203,8 @@
     "esen-30m-oam": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-esen-30m-oam-22bad362d4e55a34.json.gz",
-        "sha256": "89568015f0631cbae042098e2035d99e7b862693b212a6b0dccd8b9b759fcdf7"
+        "sha256": "89568015f0631cbae042098e2035d99e7b862693b212a6b0dccd8b9b759fcdf7",
+        "source_md5": "b17d1871cfb0e6aaa472329b6003c244"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-esen-30m-oam-3b9a057245a00341.json.gz",
@@ -196,8 +213,9 @@
     },
     "grace-1l-oam": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-grace-1l-oam-d42a6bb65ae690b7.json.gz",
-        "sha256": "4b56c171f8c787caacb704f6f678e6fa106b01823880454fdfd0cbf2a42b0369"
+        "asset": "kappa-parity-phonondb-v1-modes-grace-1l-oam-69cfc1300a5232dd.json.gz",
+        "sha256": "5442e3a660b4ea09134e28c5d491ecefcda4a6c92ba3b7e55c7cef9b94a54e48",
+        "source_md5": "42c74b8febbd606e27f978663cf58b93"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-grace-1l-oam-4f45c974b5976e8a.json.gz",
@@ -206,8 +224,9 @@
     },
     "grace-2l-mptrj": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-grace-2l-mptrj-a1f78eacaf8308cb.json.gz",
-        "sha256": "dce9a92d0457bf4dfcd4ce9212de133587174846d5b6a13edc951dda81a0a06b"
+        "asset": "kappa-parity-phonondb-v1-modes-grace-2l-mptrj-7c784118135d4192.json.gz",
+        "sha256": "c1b526b77f5da6144d3a3d5ad8456ae2c6de5b62945d964847f0d0eb2f70e5ac",
+        "source_md5": "3ae2946ba29aec310cad8c757a9fcb7f"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-grace-2l-mptrj-f1375674bcd83e6d.json.gz",
@@ -216,8 +235,9 @@
     },
     "grace-2l-oam": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-grace-2l-oam-7532ccbc881b7196.json.gz",
-        "sha256": "74b89c5ae3ff8be0729103aa167a023ea7988171af31d783c7fe52a00037499b"
+        "asset": "kappa-parity-phonondb-v1-modes-grace-2l-oam-ab318dd75ac83e60.json.gz",
+        "sha256": "321f146822c0aaf9d5dbc5ca940ae6fd7d65eb6e0e89b68318c4709b7caa2a0e",
+        "source_md5": "69debd6f9a05503c00deeb3259c9b527"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-grace-2l-oam-8507bbb2f4e7ac9a.json.gz",
@@ -227,7 +247,8 @@
     "grace-2l-oam-l": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-grace-2l-oam-l-38eca645f989c3a6.json.gz",
-        "sha256": "efe8e373116a1a46c5846fb71811f249e3dcdbc40f60f0fb515c237fc77c186a"
+        "sha256": "efe8e373116a1a46c5846fb71811f249e3dcdbc40f60f0fb515c237fc77c186a",
+        "source_md5": "bc696a990468a343643b5383225187b8"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-grace-2l-oam-l-70d575a5b5dc3105.json.gz",
@@ -237,7 +258,8 @@
     "grace-3l-oam-l": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-grace-3l-oam-l-d0a92c60a48ce317.json.gz",
-        "sha256": "fa85cd4d231f6259e99c726609f558e941e746ddca266112dd26cd0bc391ec23"
+        "sha256": "fa85cd4d231f6259e99c726609f558e941e746ddca266112dd26cd0bc391ec23",
+        "source_md5": "1ff3de4f8acf88e54605b89fca9249fa"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-grace-3l-oam-l-6407d56aa9081070.json.gz",
@@ -247,7 +269,8 @@
     "gxtnet-s-oam": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-gxtnet-s-oam-d547b43bf006845b.json.gz",
-        "sha256": "bf1ad56411e1af87a846124414efc4cb177145af304a695defec278aba0fba72"
+        "sha256": "bf1ad56411e1af87a846124414efc4cb177145af304a695defec278aba0fba72",
+        "source_md5": "56eb7d0b7fe834afd88fbceac572c2ad"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-gxtnet-s-oam-48d147877c810ec5.json.gz",
@@ -257,7 +280,8 @@
     "hienet": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-hienet-577de4167caa4894.json.gz",
-        "sha256": "c7bb259f5efc111d9883b579ca2cccd6ea71b9407046e44674d13f71f6d38771"
+        "sha256": "c7bb259f5efc111d9883b579ca2cccd6ea71b9407046e44674d13f71f6d38771",
+        "source_md5": "56ce264b595a0cfd3ca5a58780e6dd6f"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-hienet-8f3c13b4726eb292.json.gz",
@@ -267,7 +291,8 @@
     "hyff-mat-flash-v1.5": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-hyff-mat-flash-v1.5-96a93f2331ca0d7f.json.gz",
-        "sha256": "c7693fa9bcda777fd489de36c2a4b9a92b442a8bf0916d5ced3007679e7a0a19"
+        "sha256": "c7693fa9bcda777fd489de36c2a4b9a92b442a8bf0916d5ced3007679e7a0a19",
+        "source_md5": "087587e64fdf95523a52c3074e593ac4"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-hyff-mat-flash-v1.5-8ff4d58b560de41f.json.gz",
@@ -277,7 +302,8 @@
     "hyff-mat-pro-v1.5": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-hyff-mat-pro-v1.5-54c6717e6cd3ffd4.json.gz",
-        "sha256": "3ca9347264ea6f2c116c01a15cc874571a079c38f9841d3540238235d94cbad9"
+        "sha256": "3ca9347264ea6f2c116c01a15cc874571a079c38f9841d3540238235d94cbad9",
+        "source_md5": "4306f77042b8f16bf81a0d3841ce64a8"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-hyff-mat-pro-v1.5-fcbad5c73e17b845.json.gz",
@@ -287,7 +313,8 @@
     "ilmlip-s-oam-mpa": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-ilmlip-s-oam-mpa-b8806443091fd8d8.json.gz",
-        "sha256": "fa764730093c2bcef9ba8141874e8f5d2a1010cb5093e78b78931a5d0e4566f4"
+        "sha256": "fa764730093c2bcef9ba8141874e8f5d2a1010cb5093e78b78931a5d0e4566f4",
+        "source_md5": "811cf5a670dd40cc9f0563964d02c331"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-ilmlip-s-oam-mpa-a44d28ec2360b77b.json.gz",
@@ -297,7 +324,8 @@
     "ilmlip-xl-oam-mpa": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-ilmlip-xl-oam-mpa-a7b08210c2b41a89.json.gz",
-        "sha256": "95ef5f7760e508ef32e71365b5ea30abd882f1a5a03c046460c625db786dc2c6"
+        "sha256": "95ef5f7760e508ef32e71365b5ea30abd882f1a5a03c046460c625db786dc2c6",
+        "source_md5": "05bb00086f29ee39c8706b9d52879a93"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-ilmlip-xl-oam-mpa-532bdc9e186fff68.json.gz",
@@ -307,7 +335,8 @@
     "ilmlip-xxl-oam-mpa": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-ilmlip-xxl-oam-mpa-abd17e49577c2b52.json.gz",
-        "sha256": "16d9701529b1ce1d7cb1ac60a710f7c2d75b9a3796f4862460028e829b97a848"
+        "sha256": "16d9701529b1ce1d7cb1ac60a710f7c2d75b9a3796f4862460028e829b97a848",
+        "source_md5": "fca364f1fa0609dce33b03d95c44cc89"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-ilmlip-xxl-oam-mpa-a8facd31c4dfc14f.json.gz",
@@ -317,7 +346,8 @@
     "m3gnet": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-m3gnet-e97c6c86e6975a33.json.gz",
-        "sha256": "152071dbf874ee1c59378ac2a530c24eba598cf1ce45c085582f6ade4f32d4b2"
+        "sha256": "152071dbf874ee1c59378ac2a530c24eba598cf1ce45c085582f6ade4f32d4b2",
+        "source_md5": "7899f75287575967a6f71b08a9a342fb"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-m3gnet-b30014a8dcff9f16.json.gz",
@@ -326,8 +356,9 @@
     },
     "mace-mp-0": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-mace-mp-0-b6c1ddb658489e06.json.gz",
-        "sha256": "7e1a72440eed1010195f804b9c1fa3eb5bae1971ff405bacb7613a23ba20d815"
+        "asset": "kappa-parity-phonondb-v1-modes-mace-mp-0-91d22e3d70e7cccc.json.gz",
+        "sha256": "4125e7db2972d0ff23a966cc8fae630a84c79b19b067303293c0d0163a158df9",
+        "source_md5": "fe226f0e8e43bd8562a71925569e1391"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-mace-mp-0-320d169b292b3a34.json.gz",
@@ -336,8 +367,9 @@
     },
     "mace-mpa-0": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-mace-mpa-0-fb3b8b9b25ef698b.json.gz",
-        "sha256": "3ec400d5b10b342765922689041a7abd72139e80ce3c267bf4e4b4f6b5c78c27"
+        "asset": "kappa-parity-phonondb-v1-modes-mace-mpa-0-e9085f01a794014d.json.gz",
+        "sha256": "f90cf15bce3a375375b6df66b02605bb11855d26c84fab6daaf121340eb3a0a5",
+        "source_md5": "36965491f3a7625735bafb27a522f632"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-mace-mpa-0-1ec5b5d406187b15.json.gz",
@@ -347,7 +379,8 @@
     "mace-soyo-mptrj": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-mace-soyo-mptrj-c49df9dee39bb44f.json.gz",
-        "sha256": "ce9e90faf1d82ab9c2d3795f72add6692d8702c19acb73d64c4dd50e5316d059"
+        "sha256": "ce9e90faf1d82ab9c2d3795f72add6692d8702c19acb73d64c4dd50e5316d059",
+        "source_md5": "2cc737834c345a48f43c8cf1bbba812e"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-mace-soyo-mptrj-7febcbfcfd209f37.json.gz",
@@ -357,7 +390,8 @@
     "mace-soyo-oam": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-mace-soyo-oam-debff922804586d3.json.gz",
-        "sha256": "bec6c832b96129fb7fb56eedd4de43d0aeaa9819eadb8a674c381af112c43e20"
+        "sha256": "bec6c832b96129fb7fb56eedd4de43d0aeaa9819eadb8a674c381af112c43e20",
+        "source_md5": "113d8424fefce3b9bb766ebb144635d2"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-mace-soyo-oam-41b4eac8bc86dbc7.json.gz",
@@ -367,7 +401,8 @@
     "matris-10m-mp": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-matris-10m-mp-59d65b2916bdd99d.json.gz",
-        "sha256": "51de1d3492dcb269c2d74b8d7e5d4178f51ee868bc13d23f3b7ec712b096956f"
+        "sha256": "51de1d3492dcb269c2d74b8d7e5d4178f51ee868bc13d23f3b7ec712b096956f",
+        "source_md5": "322e50fe8e576b0ab432b0a31c46edd2"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-matris-10m-mp-e20162bf84684d0b.json.gz",
@@ -377,7 +412,8 @@
     "matris-10m-oam": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-matris-10m-oam-3d8addb2014434d7.json.gz",
-        "sha256": "cc02c0fb491a0ece489f3dcd12556bd6486cbc8f6f702680bec5f90203cd94a9"
+        "sha256": "cc02c0fb491a0ece489f3dcd12556bd6486cbc8f6f702680bec5f90203cd94a9",
+        "source_md5": "38284ec9962636e25d2f8b84ede0e741"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-matris-10m-oam-c605cd780c0e0159.json.gz",
@@ -386,8 +422,9 @@
     },
     "mattersim-v1-5m": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-mattersim-v1-5m-1f30145e59fb7a6a.json.gz",
-        "sha256": "f31ba5b1a20a40173c07edb2797dfed7138b0e34706555d9583dfae3686f6211"
+        "asset": "kappa-parity-phonondb-v1-modes-mattersim-v1-5m-2a9824261b1f93d7.json.gz",
+        "sha256": "d440fbc85ef8598c854489777ef2895fe6ac3898b51789bb2b1642ec11842c28",
+        "source_md5": "0a1b048d6ab5f84128b62b9a32066eb0"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-mattersim-v1-5m-fd3d79cebcfaefd1.json.gz",
@@ -397,7 +434,8 @@
     "mena-lam-6": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-mena-lam-6-649be8af6eb9e23b.json.gz",
-        "sha256": "bce265686ff2c5cc3ae7457e26244402f52e498692aeb8a08b7d3142df577f4f"
+        "sha256": "bce265686ff2c5cc3ae7457e26244402f52e498692aeb8a08b7d3142df577f4f",
+        "source_md5": "58ab2be04d062d56d9b899e6e2a5255b"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-mena-lam-6-4c4f9c0c18b5e709.json.gz",
@@ -407,7 +445,8 @@
     "mobius-oam": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-mobius-oam-677be069951c1412.json.gz",
-        "sha256": "f4b1bf28a5b04cb4e6856955a8915ebb55a75276185014b3013edfaace405813"
+        "sha256": "f4b1bf28a5b04cb4e6856955a8915ebb55a75276185014b3013edfaace405813",
+        "source_md5": "20c6730518845d94e540081520921d2b"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-mobius-oam-39479fc4abaf38e5.json.gz",
@@ -417,7 +456,8 @@
     "nequip-mp-l-0.1": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-nequip-mp-l-0.1-0c9e5afc1373ab2a.json.gz",
-        "sha256": "5102360ae551484fd7e1297a328233ffabffdf92c75780fb7c24fb67949b515b"
+        "sha256": "5102360ae551484fd7e1297a328233ffabffdf92c75780fb7c24fb67949b515b",
+        "source_md5": "c6eefba328eba7bd2f02db481f8b4912"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-nequip-mp-l-0.1-51c68e3a0a481f04.json.gz",
@@ -427,7 +467,8 @@
     "nequip-oam-l-0.1": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-nequip-oam-l-0.1-bb67633183123992.json.gz",
-        "sha256": "0f3e634e563319950e6fc18e09d979f136e33ee99f233d2d353bf28a2721ef87"
+        "sha256": "0f3e634e563319950e6fc18e09d979f136e33ee99f233d2d353bf28a2721ef87",
+        "source_md5": "1a6dbf24857fb05a7d73cba8393536a4"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-nequip-oam-l-0.1-d163f263cffc2cd0.json.gz",
@@ -437,7 +478,8 @@
     "nequip-oam-xl-0.1": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-nequip-oam-xl-0.1-917cf9fc6abad632.json.gz",
-        "sha256": "ed1808ac68d8003b1919e5432e15a49e2d341236ca62296eb897d8cd6ab40b24"
+        "sha256": "ed1808ac68d8003b1919e5432e15a49e2d341236ca62296eb897d8cd6ab40b24",
+        "source_md5": "913135a580f6fb2a69b31933197c27b4"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-nequip-oam-xl-0.1-20a71b1e4fdcac2f.json.gz",
@@ -447,7 +489,8 @@
     "nequix-mp-1": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-nequix-mp-1-f11357ec4efa6c11.json.gz",
-        "sha256": "41cbc48192d412814ddd5e152d22615b1310611286595f7cb50adcb3d172b781"
+        "sha256": "41cbc48192d412814ddd5e152d22615b1310611286595f7cb50adcb3d172b781",
+        "source_md5": "ccbaebdfc658340ff71ad9f053249ad6"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-nequix-mp-1-4a55d22f8cf03f10.json.gz",
@@ -457,7 +500,8 @@
     "nequix-mp-1-pft": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-nequix-mp-1-pft-3882bf14f5c5c38d.json.gz",
-        "sha256": "435237fca4c4bf390c3d642928dc8b6dba1ff693baaf2dde7c296eea994dc73b"
+        "sha256": "435237fca4c4bf390c3d642928dc8b6dba1ff693baaf2dde7c296eea994dc73b",
+        "source_md5": "fad03086b6d8ff34cf6faae293502dc2"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-nequix-mp-1-pft-549972b8bd85dc9e.json.gz",
@@ -466,8 +510,9 @@
     },
     "orb-v2": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-orb-v2-8f3122bc98a7971a.json.gz",
-        "sha256": "859afce0ba15efaefcad0108080832f357bce55eaacf87c2f1cb38c34597ab69"
+        "asset": "kappa-parity-phonondb-v1-modes-orb-v2-9ceb48c35c611484.json.gz",
+        "sha256": "9fce8fde1060cf8d7c43ce888a45854468e6eb142a3d8703471703c0fe3808e5",
+        "source_md5": "49a4dbfd853e096957350879619060c9"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-orb-v2-8396e4aa60b23535.json.gz",
@@ -476,8 +521,9 @@
     },
     "orb-v2-mptrj": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-orb-v2-mptrj-eab2452df856502f.json.gz",
-        "sha256": "3d34f9fef73a7906029d9ab010988d18fe86459d429218d3ad8dbe6b6149cb82"
+        "asset": "kappa-parity-phonondb-v1-modes-orb-v2-mptrj-58e5862d2b650fb9.json.gz",
+        "sha256": "1d6e8aa1fd8928065f8855c223828b56a43ae4d2052b632a96d1321a6f489f6e",
+        "source_md5": "f5d3367f9d2faf8d21168b3c9ee5f69f"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-orb-v2-mptrj-6e7ecb67855a918c.json.gz",
@@ -486,8 +532,9 @@
     },
     "orb-v3": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-orb-v3-724462cb99d0e4b7.json.gz",
-        "sha256": "5642a8de5ca48b3781f46dca037595a7bd605cb7fa0e155ed055bf1b2a6a7b09"
+        "asset": "kappa-parity-phonondb-v1-modes-orb-v3-520e132e3ea7bb0d.json.gz",
+        "sha256": "710464b8401058ffe1f47a47d9f2b4f0f4daeb944705a7d880b9e8e85eaade12",
+        "source_md5": "fa399da27f7e92359a75534e028cb0b4"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-orb-v3-d03e786935eca934.json.gz",
@@ -497,7 +544,8 @@
     "pet-oam-xl-1.0.0": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-pet-oam-xl-1.0.0-65790499bc9c15c4.json.gz",
-        "sha256": "d9c0e08dc3bbdcd2919c968ab4df2e0803963a31aeafa460e4c4edcaceac4b93"
+        "sha256": "d9c0e08dc3bbdcd2919c968ab4df2e0803963a31aeafa460e4c4edcaceac4b93",
+        "source_md5": "30a7db2d3c7261cec1dfea5b42e6989b"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-pet-oam-xl-1.0.0-b74b51e37e7b3762.json.gz",
@@ -513,7 +561,8 @@
     "race-v2.1-9m-oam-replay": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-race-v2.1-9m-oam-replay-1d9dc3b22b308aa0.json.gz",
-        "sha256": "2f753f4eb81231805fda18e21f1b2d21cb31ec245ad7fa9b425f29581d18f27e"
+        "sha256": "2f753f4eb81231805fda18e21f1b2d21cb31ec245ad7fa9b425f29581d18f27e",
+        "source_md5": "390b4fd9eec4609770bf091af63e1bdf"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-race-v2.1-9m-oam-replay-a6b90cc56f3aa9c1.json.gz",
@@ -522,8 +571,9 @@
     },
     "sevennet-l3i5": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-sevennet-l3i5-5b64636cf87bbf74.json.gz",
-        "sha256": "6f555c6c38005f2ed519069256aa47e542c856e1bf2d0e0026b30a3abbbf0f15"
+        "asset": "kappa-parity-phonondb-v1-modes-sevennet-l3i5-c24593d27985a60c.json.gz",
+        "sha256": "7fd785cdbf0c3874d74a6c553208c9c67e3ad6278018fa35444f6e2a28d17938",
+        "source_md5": "b3b86362170e9060f05b48786b3d1248"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-sevennet-l3i5-ba5a86e183893c92.json.gz",
@@ -533,7 +583,8 @@
     "sevennet-omni-i12": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-sevennet-omni-i12-7f6f86fb5212224d.json.gz",
-        "sha256": "075df704567ed1c9a9c5b4aafa0e85129396f5616ac6f86db8fa7547c891dee0"
+        "sha256": "075df704567ed1c9a9c5b4aafa0e85129396f5616ac6f86db8fa7547c891dee0",
+        "source_md5": "52c349a0d5f3f9abe46d0691f92a27b1"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-sevennet-omni-i12-248200fd186df269.json.gz",
@@ -543,7 +594,8 @@
     "tace-oam-l": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-tace-oam-l-1816b1d0394332a8.json.gz",
-        "sha256": "6da304e3a7b5cc69b983e01528137f5e1106071b534d1323ade5c44a7a05371b"
+        "sha256": "6da304e3a7b5cc69b983e01528137f5e1106071b534d1323ade5c44a7a05371b",
+        "source_md5": "46951f92c1dfd5742d05fd4a67c4fb57"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-tace-oam-l-92e5050f5039327b.json.gz",
@@ -553,7 +605,8 @@
     "tece-oam-rra-1.0": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-tece-oam-rra-1.0-44fe49d92628549e.json.gz",
-        "sha256": "5a22e10b8b6f0e8e59907d41449e442f43c74f251f4287df129d3aa46919bcfa"
+        "sha256": "5a22e10b8b6f0e8e59907d41449e442f43c74f251f4287df129d3aa46919bcfa",
+        "source_md5": "b8e24db6f82b07c786b84e622ef12990"
       },
       "parity": {
         "asset": "kappa-parity-phonondb-v1-model-tece-oam-rra-1.0-36995a6c241d51fd.json.gz",

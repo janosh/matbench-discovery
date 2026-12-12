@@ -1,10 +1,10 @@
 <script lang="ts">
   import TestSet from '#lib/benchmark/TestSet.svelte'
-  import TaskNavigation from '#lib/benchmark/TaskNavigation.svelte'
   import MetricsTable from '#lib/table/MetricsTable.svelte'
   import type { ModelData } from '#lib/types.ts'
   import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import {
+    CMDS_PRESSURE_SCALE,
     MD_METRICS,
     METADATA_COLS,
     scatter_axis_label,
@@ -18,7 +18,8 @@
   // show only MD metrics and metadata columns
   const visible_cols = task_page_visible_cols(...Object.values(MD_METRICS))
 
-  const has_md_metrics = (model: ModelData) => model.metrics?.md != null
+  const has_md_metrics = (model: ModelData) =>
+    Number.isFinite(model.metrics?.md?.vdos_error)
 
   // Public cost-vs-fidelity view, sorted by CMDS (highest first).
   let plot = $state({
@@ -35,16 +36,14 @@
 
 <p>
   This task tests how well ML force fields reproduce structural, thermodynamic, and
-  vibrational observables of ab-initio molecular dynamics (AIMD) at finite temperature.
+  vibrational observables of ab-initio molecular dynamics (AIMD) between 300 and 1500 K.
 </p>
 <p>
   Reference data: <a href="#test-set">DynaMat</a>. The combined molecular dynamics score
   (CMDS, higher is better) combines trajectory fidelity with rollout speed. Speed is the
-  rollout wall time as reported on each model's own GPU (shown on hover), not normalized
-  across hardware.
+  measured or estimated rollout time on one GPU per model. Hover over a time to see the
+  GPU and timing source. Scores do not adjust for hardware differences.
 </p>
-
-<TaskNavigation />
 
 <h2 id="leaderboard">Leaderboard</h2>
 <p>
@@ -97,13 +96,18 @@
 
 <h2 id="methodology">Methodology</h2>
 <p>
-  Each model runs NVT simulations from the same initial structures and thermodynamic
-  conditions as the reference first-principles trajectories. The resulting trajectories
-  are compared via radial distribution functions (RDF), angular distribution functions
-  (ADF), pressure distributions from the stress tensor trace, and the vibrational density
-  of states (vDOS) obtained from the velocity autocorrelation function. Energy-fluctuation
-  and force RMSEs are shown as maintainer-computed private-label diagnostics when
-  available, but they are excluded from CMDS.
+  Each model runs 20 ps NVT simulations from the same initial structures and thermodynamic
+  conditions as the reference simulations, using each reference's time step and
+  thermostat. Scoring covers 8 of DynaMat's 17 systems. To allow equilibration, drop the
+  first 1 ps or 25% of the time the two trajectories have in common, whichever is shorter.
+</p>
+<p>
+  CMDS weights the vibrational density of states (30%), pressure (30%), angular
+  distribution (20%) and speed (20%). Pressure uses the mean Wasserstein distance between
+  the predicted and reference pressure distributions. A perfect match earns full credit. A
+  distance of {CMDS_PRESSURE_SCALE} GPa earns half credit. A single extreme pressure can distort
+  the histogram overlap (ΔP), so it is shown only as a diagnostic. RDF and the private energy
+  and force errors also stay outside CMDS.
 </p>
 <MdNote />
 

@@ -102,7 +102,7 @@ notes:
     attention and Wigner bilinear nonlinearities. Forces and stresses are derived from
     a single energy model.
   evaluation: |
-    Per-structure relaxation convergence and iteration counts were not recorded. MD energy and force RMSEs are not reported because the labeled reference data are not publicly available.
+    Per-structure relaxation convergence and iteration counts were not recorded.
 
     **Diatomics:** Some homonuclear pairs, especially Ne, exhibit large errors and numerical sensitivity at short separations. No elements were excluded from the metrics.
 metrics:
@@ -113,29 +113,29 @@ metrics:
       md5: c44c675c5d14ae3f9b11da3ea1359caa
       url: https://figshare.com/files/72017890
     full_test_set:
-      F1: 0.918 # fraction
-      DAF: 5.444 # dimensionless
-      Precision: 0.931 # fraction
-      Recall: 0.906 # fraction
-      Accuracy: 0.972 # fraction
-      TP: 39813 # count
-      FP: 2939 # count
-      TN: 210067 # count
-      FN: 4144 # count
+      F1: 0.923 # fraction
+      DAF: 5.601 # dimensionless
+      Precision: 0.93 # fraction
+      Recall: 0.916 # fraction
+      Accuracy: 0.975 # fraction
+      TP: 39084 # count
+      FP: 2923 # count
+      TN: 211352 # count
+      FN: 3604 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.871 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.939 # fraction
-      DAF: 6.205 # dimensionless
-      Precision: 0.945 # fraction
-      Recall: 0.933 # fraction
-      Accuracy: 0.981 # fraction
-      TP: 31023 # count
-      FP: 1819 # count
-      TN: 180427 # count
-      FN: 2219 # count
+      F1: 0.94 # fraction
+      DAF: 6.199 # dimensionless
+      Precision: 0.944 # fraction
+      Recall: 0.935 # fraction
+      Accuracy: 0.982 # fraction
+      TP: 30686 # count
+      FP: 1830 # count
+      TN: 180853 # count
+      FN: 2119 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.064 # eV/atom
       R2: 0.878 # dimensionless
@@ -196,23 +196,25 @@ metrics:
         url: https://figshare.com/files/72030199
       phonon_file:
         name: models/deepmd/dpa-4.1-max-oam/2026-10-12-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72017896
-        size: 28687388
-        md5: 38250fe885d73ae12f7d38e600c9c38f
+        url: https://figshare.com/files/72368863
+        size: 10628664
+        md5: a28739eb0fc53d58ade3a5844b233269
   md:
     pred_file:
-      name: models/deepmd/dpa-4.1-max-oam/2026-10-22-md-metrics.csv.gz
-      size: 1583
-      md5: 593b27e2b490c8db12fd32aa1ec010ee
-      url: https://figshare.com/files/72017899
-    cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 298490.32, max_rss_gb: 3.193, max_gpu_mem_gb: 22.588}
-    rdf_error: 3.0848200036026032
-    adf_error: 1.2417557174391243
-    vdos_error: 21.356008008288754
-    pressure_mae: 0.7549753357141125
-    pressure_wasserstein: 0.7612874197528776
-    pressure_error: 43.27979552945149
-    n_systems: 17
+      name: models/deepmd/dpa-4.1-max-oam/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514654
+      size: 1259
+      md5: 1ad49f972d5872bff45fec7b7a53c76e
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 16, run_time_sec: 77837.62, load_time_sec: 6102.17, max_rss_gb: 4.849, max_gpu_mem_gb: 22.25}
+    energy_rmse: 0.3536 # meV/atom
+    force_rmse: 32.6877 # meV/Å
+    rdf_error: 2.0877 # %
+    adf_error: 0.8889 # %
+    vdos_error: 3.3194 # %
+    pressure_mae: 0.2871 # GPa
+    pressure_wasserstein: 0.3101 # GPa
+    pressure_error: 35.9118 # %
+    n_systems: 8 # count
   diatomics:
     pred_file:
       name: models/deepmd/dpa-4.1-max-oam/2026-10-22-diatomics.json.gz
@@ -220,10 +222,10 @@ metrics:
       size: 503669
       md5: 0aa569e6373b1d272977524e4357caa0
     cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 262.76, max_rss_gb: 2.619, max_gpu_mem_gb: 0.765}
-    pbe_wall_dist_mae: 0.4888
-    pbe_energy_mae: 5.412
-    pbe_bond_length_error: 0.351
-    pbe_well_depth_error: 5.58
+    pbe_wall_dist_mae: 0.1774
+    pbe_energy_mae: 0.5397
+    pbe_bond_length_error: 0.2566
+    pbe_well_depth_error: 0.5509
     pbe_vib_freq_error: 416.8
     tortuosity: 1.525
     energy_diff_flips: 3.264
@@ -231,7 +233,8 @@ metrics:
     force_flips: 3.368
     force_total_variation: 74450.0
     force_jump: 109900.0
-    pbe_force_mae: 75.73
+    force_energy_mismatch: 0.1272
+    pbe_force_mae: 0.7502
     pbe_vib_freq_coverage:
       n_valid: 75
       n_eligible: 81

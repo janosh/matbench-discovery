@@ -26,6 +26,7 @@ BAM-V2-Athena-OAM (internal name RACE-V2.1-9M-OAM-Replay) is an equivariant inte
 
 | Task | How it was run |
 | --- | --- |
-| Molecular dynamics, diatomic curves | the benchmark's own code (`matbench_discovery.md.run_md_benchmark`, `predict_curves` / `write_results` of `models/run_diatomics.py`, commit `6d587c1`) called on 2026-11-22 from the authors' script `scripts/eval/mbd/md_diatomics.py` with an ASE calculator around the JAX model (float64, cost label `tight_padding`), NVIDIA GH200; not through the registered calculator |
+| Molecular dynamics | rerun by the maintainers in December 2026 with the shared runner `scripts/run_md.py` and the registered JAX calculator (float64, fused cuEquivariance kernel), NVIDIA A100-SXM4-40GB |
+| Diatomic curves | the benchmark's own code (`predict_curves` / `write_results` of `models/run_diatomics.py`, commit `6d587c1`) called on 2026-11-22 from the authors' script `scripts/eval/mbd/md_diatomics.py` with an ASE calculator around the JAX model (float64, cost label `tight_padding`), NVIDIA GH200; not through the registered calculator |
 | Discovery, geometry optimization | relaxed on 2026-11-22 with the JAX model and a batched FIRE + FrechetCellFilter of the authors (fmax 0.05 eV/Å, at most 500 steps, float64: the settings of the shared runner), converted to the canonical files with `matbench_discovery.discovery.write_discovery_artifacts` |
 | Thermal conductivity | shared runner `models/run_kappa.py` (matbench-discovery `6d587c1`, Python 3.14.10, jax 0.12.0.1, cuequivariance-jax 0.13.0) with the registered JAX calculator (float64, fused cuEquivariance kernel), NVIDIA A100-SXM4-80GB, 8 shards, 2026-11-26/27 |

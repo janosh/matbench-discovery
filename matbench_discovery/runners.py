@@ -52,9 +52,8 @@ def add_common_runner_args(
     parser.add_argument(
         "--dtype",
         choices=("float64", "float32"),
-        default="float64",
-        help="Calculator float precision; non-default values need a calculator "
-        "with a dtype option (MACE, AlphaNet, PET). default float64",
+        help="Calculator float precision, only for calculators with a dtype option "
+        "(MACE, AlphaNet, PET, ...); default: the calculator's own precision",
     )
     parser.add_argument(
         "--replace-author-reported",

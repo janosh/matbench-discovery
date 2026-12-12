@@ -154,6 +154,13 @@ describe(`energy parity data helpers`, () => {
     })
     expect(point?.y).toBeCloseTo(1.0)
     expect(point?.error).toBeCloseTo(0.2)
+    const tie = get_energy_parity_point(
+      { ...base, each_true: [-0.001355], e_form_true: [-0.527055] },
+      { ...model, e_form_pred: [-0.5257] },
+      0,
+      `each`,
+    )
+    expect(tie?.y).toBe(0)
   })
 
   describe(`manifest loaders`, () => {

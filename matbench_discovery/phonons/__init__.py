@@ -34,9 +34,12 @@ def check_imaginary_freqs(frequencies: np.ndarray) -> bool:
     """Whether (n_qpoints, n_bands) frequencies with Gamma first are all NaN or have
     imaginary modes (acoustic Gamma modes only below IMAGINARY_FREQ_THRESHOLD).
     """
+    # Unstable optical modes can sort below the three acoustic translations.
+    gamma = frequencies[0]
+    by_magnitude = gamma[np.argsort(np.abs(gamma))]
     return bool(
         np.all(pd.isna(frequencies))
-        or np.any(frequencies[0, 3:] < 0)  # optical modes at Gamma
-        or np.any(frequencies[0, :3] < IMAGINARY_FREQ_THRESHOLD)
+        or np.any(by_magnitude[3:] < 0)
+        or np.any(by_magnitude[:3] < IMAGINARY_FREQ_THRESHOLD)
         or np.any(frequencies[1:] < 0)
     )

@@ -1,13 +1,18 @@
 import { format_num } from 'svelte-widgets/format'
 import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
+import { ALL_METRICS } from '#lib/labels.ts'
+import { label_data_path, sort_models } from '#lib/metrics.ts'
 import ElementErrorsPtableHeatmap from '#routes/benchmarks/discovery/tmi/ElementErrorsPtableHeatmap.svelte'
 import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.ts'
 import { describe, expect, it } from 'vite-plus/test'
 import { tick } from 'svelte'
 import { doc_query, mount_with_url, query_param, selected_chips } from '../index.ts'
 
-const models_with_errors = ACTIVE_MODELS.filter(
-  ({ model_key }) => model_key in per_elem_each_errors,
+// best discovery F1 first, matching the model picker's order
+const models_with_errors = sort_models(
+  ACTIVE_MODELS.filter(({ model_key }) => model_key in per_elem_each_errors),
+  label_data_path(ALL_METRICS.F1),
+  `desc`,
 )
 
 describe(`ElementErrorsPtableHeatmap`, () => {
@@ -51,14 +56,22 @@ describe(`ElementErrorsPtableHeatmap`, () => {
   )
 
   it.each([``, `?element_models=unknown&element_max=Infinity`])(
-    `defaults to a model with per-element error data: %s`,
+    `defaults to the top-F1 model with per-element error data: %s`,
     async (query) => {
       await mount_with_url(
         ElementErrorsPtableHeatmap,
         `http://localhost/benchmarks/discovery/tmi${query}`,
       )
 
-      expect(selected_chips()).toEqual([models_with_errors[0].model_name])
+      const [top_model] = models_with_errors
+      // checked against raw F1 values, not the component's own sort_models call
+      const f1_of = ({ metrics }: (typeof models_with_errors)[number]) =>
+        metrics?.discovery?.unique_prototypes?.F1 ?? -Infinity
+      const top_f1 = f1_of(top_model)
+      expect(top_f1).toBeGreaterThan(0)
+      for (const model of models_with_errors)
+        expect(f1_of(model)).toBeLessThanOrEqual(top_f1)
+      expect(selected_chips()).toEqual([top_model.model_name])
       expect(location.search).toBe(``)
     },
   )

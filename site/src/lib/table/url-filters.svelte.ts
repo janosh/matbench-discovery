@@ -16,7 +16,8 @@ import {
 //   targets=F,-M,direct   same require/exclude scheme for predicted outputs (F/S/M/H)
 //                         plus an optional direct|gradient token restricting how F/S
 //                         are computed. Omitted at the default (F required, i.e.
-//                         energy-only models hidden); `targets=` (empty) = no filter.
+//                         energy-only models hidden, unless the page passes other
+//                         default_targets); `targets=` (empty) = no filter.
 //   heatmap=0             heatmap colors off (default on)
 export const TRAIN_FILTER_MODES = [`require`, `exclude`] as const
 type TrainFilterMode = (typeof TRAIN_FILTER_MODES)[number]
@@ -34,13 +35,12 @@ const target_output_keys = Object.keys(TARGET_OUTPUTS) as TargetOutput[]
 // how forces/stress are computed: direct model heads vs energy gradients
 export const FS_MODES = [`any`, `direct`, `gradient`] as const
 type FsMode = (typeof FS_MODES)[number]
-const DEFAULT_TARGETS = { F: `require` } as const
-export const DEFAULT_TARGETS_PARAM = `F`
+export type TargetFilter = ModeRecord<TargetOutput>
 // Filter configuration shared by filter presets and table exports.
 type FilterConfig = {
   training: ModeRecord<string>
   openness: ModeRecord<OpennessPart>
-  targets?: ModeRecord<TargetOutput> // absent = default (require F)
+  targets?: TargetFilter // absent = the filter's default_targets
   fs_mode?: FsMode
 }
 // minimal structural model shape keeps this module decoupled from #lib/types.js
@@ -108,10 +108,8 @@ export class UrlTableFilters {
   training = $state<ModeRecord<string>>({})
   // open (require) or closed (exclude) per part; absent parts are unfiltered
   openness = $state<ModeRecord<OpennessPart>>({})
-  // predicted-output constraints; forces required by default (hides energy-only models)
-  targets = $state<ModeRecord<TargetOutput>>({
-    ...DEFAULT_TARGETS,
-  })
+  // predicted-output constraints, initially default_targets (see constructor)
+  targets = $state<TargetFilter>({})
   fs_mode = $state<FsMode>(`any`)
   show_heatmap = $state(true)
   show_selected_only = $state(false)
@@ -121,14 +119,23 @@ export class UrlTableFilters {
     Object.entries(this.openness) as [OpennessPart, TrainFilterMode][],
   )
 
-  constructor(readonly training_sets: string[]) {}
+  constructor(
+    readonly training_sets: string[],
+    readonly default_targets: TargetFilter = { F: `require` },
+  ) {
+    this.targets = { ...default_targets }
+  }
+
+  get default_targets_param(): string {
+    return modes_to_tokens(target_output_keys, this.default_targets).join(`,`)
+  }
 
   // number of active non-default constraints (drives filter-button badges)
   get n_active(): number {
     return (
       this.training_entries.length +
       this.openness_entries.length +
-      (this.targets_param === DEFAULT_TARGETS_PARAM ? 0 : 1)
+      (this.targets_param === this.default_targets_param ? 0 : 1)
     )
   }
 
@@ -166,6 +173,17 @@ export class UrlTableFilters {
     )
   }
 
+  // models these filters hide, split into energy-only ones hidden solely by a required
+  // forces constraint and those hidden by any other constraint (explains table counts)
+  hidden_counts = (models: FilterableModel[]): { energy_only: number; other: number } => {
+    const hidden = models.filter((model) => !this.matches(model))
+    const energy_only =
+      this.targets.F === `require`
+        ? hidden.filter((model) => this.matches_except(model, { target: `F` })).length
+        : 0
+    return { energy_only, other: hidden.length - energy_only }
+  }
+
   set_training = (key: string, mode: TrainFilterMode): void =>
     toggle_mode(this.training, key, mode)
   set_target = (key: TargetOutput, mode: TrainFilterMode): void =>
@@ -176,7 +194,7 @@ export class UrlTableFilters {
   clear = (): void => {
     this.training = {}
     this.openness = {}
-    this.targets = { ...DEFAULT_TARGETS }
+    this.targets = { ...this.default_targets }
     this.fs_mode = `any`
   }
 
@@ -184,7 +202,7 @@ export class UrlTableFilters {
   apply = ({
     training,
     openness,
-    targets = DEFAULT_TARGETS,
+    targets = this.default_targets,
     fs_mode = `any`,
   }: FilterConfig): void => {
     this.training = { ...training }
@@ -208,11 +226,11 @@ export class UrlTableFilters {
     this.training = modes_from_tokens(tokens(`train`), this.training_sets)
     this.openness = modes_from_tokens(tokens(`openness`), openness_keys)
 
-    // absent param = default (require F); present-but-empty `targets=` = no filter
+    // absent param = default_targets; present-but-empty `targets=` = no filter
     const target_tokens = tokens(`targets`)
     // not `key in TARGET_OUTPUTS`, which accepts prototype keys like toString
     const targets = modes_from_tokens(target_tokens, target_output_keys)
-    this.targets = params.get(`targets`) === null ? { ...DEFAULT_TARGETS } : targets
+    this.targets = params.get(`targets`) === null ? { ...this.default_targets } : targets
     this.fs_mode = target_tokens.findLast((token) => is_one_of(FS_MODES, token)) ?? `any`
 
     this.show_heatmap = bool_from_param(params, `heatmap`, true)
@@ -231,7 +249,7 @@ export class UrlTableFilters {
     return [
       [`train`, modes_to_tokens(this.training_sets, this.training).join(`,`)],
       [`openness`, modes_to_tokens(openness_keys, this.openness).join(`,`)],
-      [`targets`, this.targets_param, DEFAULT_TARGETS_PARAM],
+      [`targets`, this.targets_param, this.default_targets_param],
       bool_url_entry(`heatmap`, this.show_heatmap, true),
       bool_url_entry(`selected_only`, this.show_selected_only),
     ]

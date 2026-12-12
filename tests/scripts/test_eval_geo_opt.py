@@ -4,6 +4,8 @@ import gzip
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import PropertyMock, patch
@@ -12,6 +14,7 @@ import pandas as pd
 import pytest
 from pymatgen.core import Lattice, Structure
 
+from matbench_discovery.cli import eval_models, parse_cli_args
 from matbench_discovery.enums import Key, Model
 from scripts.evals import geo_opt as eval_geo_opt
 
@@ -149,13 +152,15 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
             side_effect=fake_pred_vs_ref,
         ),
         patch.object(eval_geo_opt.geo_opt, "write_metrics_to_yaml") as mock_write,
+        patch.object(
+            eval_geo_opt, "load_dft_structs", return_value={}
+        ) as mock_dft_structs,
     ):
         df_metrics = eval_geo_opt.analyze_model_symprec(
             Model["alignn"],
             SYMPREC,
             MOYO_VERSION,
             df_dft_analysis=pd.DataFrame(index=pd.Index(material_ids)),
-            dft_structs={},
             debug_mode=debug_mode,
         )
 
@@ -168,6 +173,9 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
     assert mock_sym_info.call_count == recomputed
     # a cached analysis must not resolve (download) or parse the multi-GB file
     assert mock_geo_opt_path.call_count == recomputed
+    # nor load DFT structures, and a recompute only those of the analyzed IDs
+    dft_requests = [call.args for call in mock_dft_structs.call_args_list]
+    assert dft_requests == [(set(material_ids[:n_analyzed]),)] * recomputed
     assert os.path.isfile(expected_csv_path)
     if debug_mode:
         # debug subsets land in debug/ and are never written to the model YAML
@@ -181,6 +189,49 @@ def test_analyze_model_symprec_metrics_and_debug_paths(
         # script joins with "/", so normalize before comparing (Windows uses "\")
         written_csv_path = os.path.normpath(mock_write.call_args.args[2])
         assert written_csv_path == os.path.normpath(full_csv_path)
+
+
+@pytest.mark.parametrize(
+    ("requested", "expected"),
+    [
+        (None, ["wbm-1-1", "wbm-1-2", "wbm-2-1"]),
+        ({"wbm-2-1", "wbm-1-1", "wbm-9-9"}, ["wbm-1-1", "wbm-2-1"]),  # 9-9 not in WBM
+        ({"wbm-1-2"}, ["wbm-1-2"]),
+        (set(), []),
+    ],
+)
+def test_load_dft_structs(
+    tmp_path: Path, requested: set[str] | None, expected: list[str]
+) -> None:
+    """Requested DFT structures load in file order; reading stops once all are found."""
+    cse_path = tmp_path / "wbm-cses.jsonl.gz"
+    lattices = {"wbm-1-1": 3.0, "wbm-1-2": 3.1, "wbm-2-1": 3.2}
+    with gzip.open(cse_path, mode="wt") as file:
+        for mat_id, lattice in lattices.items():
+            struct = Structure(Lattice.cubic(lattice), ["Na"], [[0] * 3])
+            cse = {"structure": struct.as_dict(), "energy": -1.0}
+            row = {"material_id": mat_id, "computed_structure_entry": cse}
+            file.write(f"{json.dumps(row)}\n")
+    load = partial(eval_geo_opt.load_dft_structs, requested, chunk_size=2)
+    with patch.object(
+        eval_geo_opt.DataFiles,
+        "path",
+        new_callable=PropertyMock,
+        return_value=str(cse_path),
+    ):
+        dft_structs = load()
+        assert list(dft_structs) == expected
+        assert [struct.lattice.a for struct in dft_structs.values()] == [
+            lattices[mat_id] for mat_id in expected
+        ]
+        with gzip.open(cse_path, mode="at") as file:
+            file.write("{corrupt\n")  # lands in the second chunk
+        # only a request the first chunk completes never parses the second one
+        if requested is not None and requested <= {"wbm-1-1", "wbm-1-2"}:
+            assert list(load()) == expected
+        else:
+            with pytest.raises(ValueError, match="Expected object or value"):
+                load()
 
 
 def test_write_dft_reference_never_overwrites(tmp_path: Path) -> None:
@@ -218,22 +269,25 @@ def test_write_dft_reference_never_overwrites(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("symprec", "moyo_version", "write_reference", "error"),
     [
-        ("1e-2", "0.21.0", False, "WBM load reached"),
+        ("1e-2", "0.21.0", False, None),
         ("1e-2", "0.22.0", False, "moyopy 0.22.0 does not match the registered"),
         # substring matches must not pass (0.2 is not 0.21.0)
         ("1e-2", "0.2", False, "moyopy 0.2 does not match the registered"),
-        ("1e-2", "0.22.0", True, "WBM load reached"),
+        ("1e-2", "0.22.0", True, None),
         ("0.5", "0.21.0", True, "No registered DFT reference for symprec=0.5"),
     ],
 )
-def test_main_checks_dft_reference_against_moyopy(
+def test_main_checks_dft_reference_before_loading(
+    tmp_path: Path,
     symprec: str,
     moyo_version: str,
     write_reference: bool,
-    error: str,
+    error: str | None,
 ) -> None:
-    """main() checks the symprec has a DFT reference matching moyopy before WBM load."""
-    raw_args = ["--models", "alignn", "--symprec", symprec]
+    """main() checks the DFT reference first; only a rewrite loads DFT structures."""
+    ref_csv = tmp_path / "reference.csv"
+    ref_csv.write_text("material_id,spg_num\nwbm-1-1,225\n")
+    raw_args = ["--symprec", symprec]  # default models: every non-pending one
     raw_args += ["--write-dft-reference"] * write_reference
     with (
         patch.object(
@@ -243,14 +297,32 @@ def test_main_checks_dft_reference_against_moyopy(
             eval_geo_opt.DataFiles,
             "path",
             new_callable=PropertyMock,
-            side_effect=RuntimeError("WBM load reached"),
-        ),
+            return_value=str(ref_csv),
+        ) as mock_path,
         patch.object(
             eval_geo_opt.DataFiles,
             "rel_path",
             new_callable=PropertyMock,
             return_value="wbm/dft-geo-opt-symprec=1e-2-moyo=0.21.0.csv.gz",
         ),
-        pytest.raises((ValueError, RuntimeError), match=error),
+        patch.object(eval_geo_opt, "ProcessPoolExecutor", ThreadPoolExecutor),
+        patch.object(eval_geo_opt, "analyze_model_symprec") as mock_analyze,
+        patch.object(eval_geo_opt, "load_dft_structs") as mock_load,
+        patch.object(eval_geo_opt, "write_dft_reference") as mock_write,
+        pytest.raises(ValueError, match=error) if error else nullcontext(),
     ):
-        eval_geo_opt.main(raw_args)
+        with pytest.raises(SystemExit):
+            eval_geo_opt.main([*raw_args, "--full-roster"])
+        mock_load.assert_not_called()
+        mock_write.assert_not_called()
+        assert eval_geo_opt.main(raw_args) == 0
+    # failed checks read no WBM file; the reference CSV is read only when not rewritten
+    ran = error is None
+    assert mock_path.call_count == (ran and not write_reference)
+    assert mock_load.call_count == mock_write.call_count == (ran and write_reference)
+    # threads finish in any order
+    analyzed = sorted(call.kwargs["model"].name for call in mock_analyze.call_args_list)
+    expected = sorted(model.name for model in eval_models(parse_cli_args([])))
+    assert analyzed == (expected if ran else [])
+    if ran:  # model analyses load the DFT structures they need themselves
+        assert "dft_structs" not in mock_analyze.call_args.kwargs

@@ -30,6 +30,10 @@ describe(`MD Task Page`, () => {
     expect(table.querySelectorAll(`tbody tr`)).toHaveLength(
       ACTIVE_MODELS.filter(has_md_metrics).length,
     )
+    for (const { model_key, metrics } of ACTIVE_MODELS) {
+      if (metrics?.md?.status === `not_available`)
+        expect(table.querySelector(`a[href="/models/${model_key}"]`)).toBeNull()
+    }
     const headers = [...table.querySelectorAll(`th`)].map(header_name)
     const expected = [`ΔERMSE`, `FRMSE`, `ΔADF`, `ΔvDOS`, `PMAE`, `PW1`, `CMDS`]
     for (const header of [...expected, `twall`, `t/tmin`]) {
@@ -47,6 +51,7 @@ describe(`MD Task Page`, () => {
       [`Leaderboard`, `CMDS vs twall`, `Test set: DynaMat v1.0`, `Methodology`],
       Object.keys(DEFAULT_CMDS_CONFIG).length,
     )
+    expect(document.querySelector(`nav[aria-label="Task sections"]`)).toBeNull()
     const methodology = doc_query(`#methodology + p`)
     expect(table.compareDocumentPosition(methodology)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,

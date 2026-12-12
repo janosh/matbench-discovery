@@ -7,6 +7,7 @@ extXYZ source with scripts/data/build_mp_trj_summary.py.
 """
 
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -18,7 +19,7 @@ import pandas as pd
 from ase.data import chemical_symbols
 from pymatgen.core import Composition
 
-from matbench_discovery import MP_TRJ_SUMMARY_PATH, SITE_FIG_DATA
+from matbench_discovery import DEFAULT_CACHE_DIR, MP_TRJ_SUMMARY_PATH, SITE_FIG_DATA
 from matbench_discovery.data_page_payloads import (
     build_arity_hist,
     build_dataset_element_counts,
@@ -30,10 +31,19 @@ from matbench_discovery.data_page_payloads import (
     build_wbm_hull_dist_hist,
 )
 from matbench_discovery.enums import DataFiles, Key
+from matbench_discovery.md import list_reference_systems
+from matbench_discovery.metrics.md import benchmark_window
 from matbench_discovery.site_payloads import write_json_gz
 from matbench_discovery.wbm import load_df_wbm
 
 ELEMENT_COUNTS_DIR = f"{SITE_FIG_DATA}/element-counts"
+# Reference clips for the MD test-set trajectory viewer: every 20 fs after the
+# equilibration crop, including any tail beyond 20 ps, positions rounded to 0.001 Å. The
+# extXYZ files go to the Data Files Figshare article (too large to commit; the site
+# fetches them on click) and the committed manifest records their checksums and URLs.
+MD_CLIP_STRIDE_FS = 20
+MD_CLIPS_DIR = "md/dynamat-v1.0-clips"  # relative to the data cache dir
+MD_CLIPS_MANIFEST = f"{SITE_FIG_DATA}/md-reference-clips.json"
 
 
 def export_benchmark_element_counts() -> None:
@@ -45,11 +55,12 @@ def export_benchmark_element_counts() -> None:
             for symbol in set(atoms.get_chemical_symbols())
         )
     }
-    with h5py.File(DataFiles.dynamat_v1_0_md_trajectories.path) as reference:
+    md_ref_path = DataFiles.dynamat_v1_0_md_trajectories.path
+    with h5py.File(md_ref_path) as reference:
         counts["dynamat"] = Counter(
             chemical_symbols[int(number)]
-            for system in reference.values()
-            for number in set(system["atomic_numbers"][:])
+            for name in list_reference_systems(md_ref_path)
+            for number in set(reference[name]["atomic_numbers"][:])
         )
     with gzip.open(DataFiles.diatomics_dft_reference.path, "rt") as file:
         # Functionals and bond-length samples share a pair; count it only once.
@@ -76,9 +87,12 @@ def export_benchmark_summary() -> None:
             f"Expected positive finite 300 K reference conductivities: {kappas}"
         )
     systems = []
-    with h5py.File(DataFiles.dynamat_v1_0_md_trajectories.path) as reference:
-        for name, system in reference.items():
+    md_ref_path = DataFiles.dynamat_v1_0_md_trajectories.path
+    with h5py.File(md_ref_path) as reference:
+        for name in list_reference_systems(md_ref_path):
+            system = reference[name]
             numbers = system["atomic_numbers"][:]
+            n_frames = system["positions"].shape[0]
             formula = Composition(
                 Counter(chemical_symbols[int(number)] for number in numbers)
             )
@@ -88,9 +102,7 @@ def export_benchmark_summary() -> None:
                     "formula": formula.reduced_formula,
                     "n_atoms": len(numbers),
                     "temperature": float(system.attrs["temperature_kelvin"]),
-                    "duration_ps": (system["positions"].shape[0] - 1)
-                    * float(system.attrs["dt_fs"])
-                    / 1000,
+                    "duration_ps": (n_frames - 1) * float(system.attrs["dt_fs"]) / 1000,
                 }
             )
     summary = {
@@ -102,6 +114,68 @@ def export_benchmark_summary() -> None:
         f"{SITE_FIG_DATA}/benchmark-reference-summary.json", "w", encoding="utf-8"
     ) as file:
         json.dump(summary, file, indent=2, allow_nan=False)
+        file.write("\n")
+
+
+def export_md_reference_clips() -> None:
+    """Write each post-equilibration DynaMat reference as a subsampled extXYZ clip
+    and record it in the manifest, keeping a clip's Figshare URL while its md5 holds.
+    """
+    md_ref_path = DataFiles.dynamat_v1_0_md_trajectories.path
+    old_manifest: dict[str, dict[str, object]] = {}
+    if os.path.isfile(MD_CLIPS_MANIFEST):
+        with open(MD_CLIPS_MANIFEST, encoding="utf-8") as file:
+            old_manifest = json.load(file)
+    manifest: dict[str, dict[str, object]] = {}
+    with h5py.File(md_ref_path) as reference:
+        for name in list_reference_systems(md_ref_path):
+            system = reference[name]
+            dt_fs = float(system.attrs["dt_fs"])
+            n_frames = system["positions"].shape[0]
+            stride = round(MD_CLIP_STRIDE_FS / dt_fs)
+            window, crop, span = benchmark_window(n_frames, dt_fs)
+            start = window.start
+            positions = system["positions"][start::stride]
+            cells = system["cell"]
+            cell = cells[start] if cells.ndim == 3 else cells[()]
+            symbols = [chemical_symbols[int(num)] for num in system["atomic_numbers"]]
+            lattice = " ".join(f"{round(val, 4) + 0.0:.4f}" for val in cell.ravel())
+            lines: list[str] = []
+            for frame_idx, frame in enumerate(positions):
+                time_fs = (start + frame_idx * stride) * dt_fs
+                lines += [
+                    str(len(symbols)),
+                    (
+                        f'Lattice="{lattice}" Properties=species:S:1:pos:R:3 '
+                        f'time_fs={time_fs:g} pbc="T T T"'
+                    ),
+                ]
+                lines += [
+                    f"{sym} {x:.3f} {y:.3f} {z:.3f}"
+                    for sym, (x, y, z) in zip(symbols, frame, strict=True)
+                ]
+            content = gzip.compress(
+                ("\n".join(lines) + "\n").encode(), compresslevel=9, mtime=0
+            )
+            rel_path = f"{MD_CLIPS_DIR}/{name}.extxyz.gz"
+            os.makedirs(f"{DEFAULT_CACHE_DIR}/{MD_CLIPS_DIR}", exist_ok=True)
+            with open(f"{DEFAULT_CACHE_DIR}/{rel_path}", mode="wb") as file:
+                file.write(content)
+            entry: dict[str, object] = {
+                "path": rel_path,
+                "md5": hashlib.md5(content).hexdigest(),  # noqa: S324 (Figshare's)
+                "size": len(content),
+                "n_frames": len(positions),
+                "frame_interval_fs": stride * dt_fs,
+                "start_fs": crop,
+                "scoring_end_fs": crop + span,
+            }
+            old = old_manifest.get(name, {})
+            if old.get("md5") == entry["md5"] and "url" in old:
+                entry["url"] = old["url"]
+            manifest[name] = entry
+    with open(MD_CLIPS_MANIFEST, mode="w", encoding="utf-8") as file:
+        json.dump(manifest, file, indent=2)
         file.write("\n")
 
 
@@ -149,6 +223,7 @@ def main() -> None:
 
     export_benchmark_element_counts()
     export_benchmark_summary()
+    export_md_reference_clips()
 
     write_json_gz(
         f"{SITE_FIG_DATA}/element-counts-mp-vs-wbm.json.gz",

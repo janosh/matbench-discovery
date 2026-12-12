@@ -16,8 +16,6 @@ from collections.abc import Mapping, Sequence
 from itertools import permutations
 from typing import Any, Final, Literal
 
-import pandas as pd
-
 from matbench_discovery import today
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import diatomics
@@ -41,33 +39,39 @@ def score_files(
     """Model-level scores of prediction files, computed like the published ones.
 
     Diatomics: PBE reference, interpolate=200, the model's curated exclusions
-    dropped, finite means (scripts/evals/diatomics.py). MD: calc_md_metrics
-    minus cost and n_systems over combined per-system CSVs, each covering exactly the
-    systems of ``paths[0]`` (the registered file).
+    dropped, finite means and number of scored curves. Only independent reruns
+    may lack curves, never the first (registered) file. MD: calc_md_metrics
+    minus cost and n_systems over combined per-system CSVs (minus dropped reference
+    systems, metrics.md.read_md_metric_csv), each covering the full benchmark
+    roster and scored under the current
+    metrics.md.MD_SCORING_PROTOCOL, so a verdict never compares scoring protocols.
     """
     if task == "diatomics":
         ref_curves = diatomics.load_dft_reference_curves("PBE")
         scores = []
-        for path in paths:
+        for idx, path in enumerate(paths):
             with gzip.open(path, mode="rb") as file:
                 pred = DiatomicCurves.from_dict(json.load(file))
-            metrics = diatomics.score_diatomic_curves(model, ref_curves, pred)
-            scores.append(diatomics.diatomic_metric_means(metrics))
+            metrics = diatomics.score_diatomic_curves(
+                model, ref_curves, pred, allow_partial_rerun=idx > 0
+            )
+            scores.append(
+                diatomics.diatomic_metric_means(metrics) | {"n_curves": len(metrics)}
+            )
         return scores
-    frames = [
-        pd.read_csv(path, index_col="system", float_precision="round_trip")
-        for path in paths
-    ]
-    for path, df_md in zip(paths, frames, strict=True):
-        if sorted(df_md.index) != (systems := sorted(frames[0].index)):
-            raise ValueError(f"{path} covers {sorted(df_md.index)}, expected {systems}")
+    from matbench_discovery.md import REFERENCE_THERMOSTATS
+
     return [
         {
             key: value
-            for key, value in md_metrics.calc_md_metrics(df_md).items()
+            for key, value in md_metrics.calc_md_metrics(
+                md_metrics.read_md_metric_csv(path),
+                expected_systems=set(REFERENCE_THERMOSTATS),
+                source=path,
+            ).items()
             if key in md_metrics.PER_SYSTEM_METRIC_COLS and isinstance(value, float)
         }
-        for df_md in frames
+        for path in paths
     ]
 
 
@@ -97,12 +101,17 @@ def make_verdict_block(
     """
     rel_changes: dict[str, float] = {}
     for run in run_scores:
-        for metric in registered.keys() & run.keys():
+        # registered order, not a set: key order must not depend on the hash seed
+        for metric in (key for key in registered if key in run):
             change = rel_change(run[metric], registered[metric])
             rel_changes[metric] = max(rel_changes.get(metric, 0.0), change)
     all_scores = (registered, *run_scores)
     keys = MD_FRAMEWISE_KEYS if task == "md" else set().union(*all_scores)
-    if any(key not in scores for key in keys for scores in all_scores):
+    if (
+        not keys
+        or not run_scores
+        or any(key not in scores for key in keys for scores in all_scores)
+    ):
         status = "inconclusive"
     else:
         drifted = any(rel_changes[key] > TOLERANCE for key in keys)

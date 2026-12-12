@@ -139,32 +139,32 @@ metrics:
       size: 1316182
       md5: 537be5f47fb938c415af623ce22b6772
     full_test_set:
-      F1: 0.832  # fraction
-      DAF: 4.943 # dimensionless
-      Precision: 0.848 # fraction
-      Recall: 0.816 # fraction
-      Accuracy: 0.943 # fraction
-      TP: 35987 # count
-      FP: 6439 # count
-      TN: 206432 # count
-      FN: 8105 # count
-      MAE: 0.029 # eV/atom
-      RMSE: 0.076 # eV/atom
-      R2: 0.82 # dimensionless
+      F1: 0.838 # fraction
+      DAF: 5.097 # dimensionless
+      Precision: 0.847 # fraction
+      Recall: 0.83 # fraction
+      Accuracy: 0.947 # fraction
+      TP: 35429 # count
+      FP: 6415 # count
+      TN: 207860 # count
+      FN: 7259 # count
+      MAE: 0.028 # eV/atom
+      RMSE: 0.075 # eV/atom
+      R2: 0.824 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.85  # fraction
-      DAF: 5.628 # dimensionless
-      Precision: 0.86 # fraction
-      Recall: 0.841 # fraction
-      Accuracy: 0.954 # fraction
-      TP: 28052 # count
-      FP: 4554 # count
-      TN: 177560 # count
-      FN: 5322 # count
-      MAE: 0.03 # eV/atom
-      RMSE: 0.078 # eV/atom
-      R2: 0.823 # dimensionless
+      F1: 0.856 # fraction
+      DAF: 5.666 # dimensionless
+      Precision: 0.863 # fraction
+      Recall: 0.849 # fraction
+      Accuracy: 0.956 # fraction
+      TP: 27840 # count
+      FP: 4436 # count
+      TN: 178247 # count
+      FN: 4965 # count
+      MAE: 0.029 # eV/atom
+      RMSE: 0.077 # eV/atom
+      R2: 0.828 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -213,9 +213,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/deepmd/dpa-4.0-pro-mptrj/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334265
-          size: 23588390
-          md5: 6190ed0f405379f47e829f9d70b47de1
+          url: https://figshare.com/files/72368857
+          size: 10613308
+          md5: 83138a0c3cf55042f6b242f4a8136fb4
         force_file:
           name: models/deepmd/dpa-4.0-pro-mptrj/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263144

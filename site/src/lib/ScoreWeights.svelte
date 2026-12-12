@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { Icon } from 'svelte-widgets'
   import { format_num } from 'svelte-widgets/format'
+  import { Reset } from 'svelte-widgets/icons'
+  import InfoIcon from '#lib/InfoIcon.svelte'
   import { CPS_CONFIG, DEFAULT_CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
   import { ALL_METRICS } from '#lib/labels.ts'
   import type { Label } from '#lib/types.ts'
@@ -17,6 +20,8 @@
     title_label?: Label
   } = $props()
 
+  // a label can't wrap the info button (only its own control), so it targets its input by id
+  const uid = $props.id()
   const entries = $derived(Object.entries(config))
   const is_default = $derived(
     entries.every(([key, metric]) => metric.weight === default_config[key].weight),
@@ -49,17 +54,42 @@
   aria-label="{strip_html(title_label.label)} weights"
 >
   <div class="heading">
-    <strong title={title_label.description} {@attach tooltip()}>
-      {@html title_label.label} weights
+    <strong class="with-info">
+      <span>{@html title_label.label} weights</span>
+      {#if title_label.description}
+        <InfoIcon
+          text={title_label.description}
+          label="About {strip_html(title_label.label)}"
+        />
+      {/if}
     </strong>
-    <button type="button" disabled={is_default} onclick={reset_weights}>Reset</button>
+    {#if !is_default}
+      <button
+        type="button"
+        title="Reset {strip_html(title_label.label)} weights"
+        aria-label="Reset {strip_html(title_label.label)} weights"
+        onclick={reset_weights}
+        {@attach tooltip()}
+      >
+        <Icon icon={Reset} />
+      </button>
+    {/if}
   </div>
   <div class="inputs">
     {#each entries as [key, metric] (key)}
-      <label title={metric.description} {@attach tooltip()}>
-        <span>{@html metric.label}</span>
+      <div class="chip">
+        <span class="with-info">
+          <label for="{uid}-{key}">{@html metric.label}</label>
+          {#if metric.description}
+            <InfoIcon
+              text={metric.description}
+              label="About {strip_html(metric.label)}"
+            />
+          {/if}
+        </span>
         <span class="value">
           <input
+            id="{uid}-{key}"
             type="number"
             min="0"
             max="100"
@@ -70,10 +100,10 @@
           />
           <span aria-hidden="true">%</span>
         </span>
-      </label>
+      </div>
     {/each}
   </div>
-  <small>Other weights adjust proportionally. Total: 100%.</small>
+  <small>Other weights adjust proportionally.</small>
 </div>
 
 <style>
@@ -89,21 +119,24 @@
     justify-content: space-between;
     margin-bottom: 0.5em;
     button {
+      display: flex;
       background: none;
       color: var(--link-color);
-      padding: 0.1em 0.3em;
+      padding: 0 0.2em;
       font: inherit;
-      &:disabled {
-        opacity: 0.4;
-      }
     }
+  }
+  .with-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
   }
   .inputs {
     display: flex;
     flex-wrap: wrap;
     gap: 0.4em;
   }
-  label {
+  .chip {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -112,7 +145,7 @@
     border-radius: 5px;
     padding: 0.1em 0.45em;
     line-height: 1.3;
-    &:focus-within {
+    &:has(input:focus-visible) {
       outline: 2px solid var(--link-color);
       outline-offset: 1px;
     }

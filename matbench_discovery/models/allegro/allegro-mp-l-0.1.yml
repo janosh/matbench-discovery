@@ -47,7 +47,7 @@ license:
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
 environment:
-  dependencies: ['nequip>=0.18', 'allegro>=0.7.1', 'torch==2.11.0']
+  dependencies: ['nequip==0.19.2', 'nequip-allegro==0.8.3', 'torch==2.15.0']
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -108,10 +108,10 @@ metrics:
       size: 257707
       md5: 4c7e30137baf50de0a903f01bbc9bf2b
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, acceleration: [torch_aot_inductor], n_shards: 1, n_processes: 1, run_time_sec: 21.6, load_time_sec: 25.43, max_rss_gb: 1.529, max_gpu_mem_gb: 0.116}
-    pbe_wall_dist_mae: 0.2373
-    pbe_energy_mae: 1.198
+    pbe_wall_dist_mae: 0.168
+    pbe_energy_mae: 0.3204
     pbe_bond_length_error: 0.1954
-    pbe_well_depth_error: 0.5238
+    pbe_well_depth_error: 0.5205
     pbe_vib_freq_error: 59.23
     tortuosity: 1.036
     energy_diff_flips: 1.46
@@ -119,7 +119,8 @@ metrics:
     force_flips: 1.483
     force_total_variation: 100.8
     force_jump: 3.301
-    pbe_force_mae: 1.748
+    force_energy_mismatch: 0.01975
+    pbe_force_mae: 0.73
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -144,29 +145,29 @@ metrics:
       size: 1661321
       md5: fa28d2d661ff30f993a179466c90bdf1
     full_test_set:
-      F1: 0.745 # fraction
-      DAF: 4.017 # dimensionless
-      Precision: 0.687 # fraction
-      Recall: 0.814 # fraction
-      Accuracy: 0.905 # fraction
-      TP: 35788 # count
-      FP: 16298 # count
-      TN: 196708 # count
-      FN: 8169 # count
+      F1: 0.742 # fraction
+      DAF: 4.087 # dimensionless
+      Precision: 0.679 # fraction
+      Recall: 0.819 # fraction
+      Accuracy: 0.906 # fraction
+      TP: 34968 # count
+      FP: 16536 # count
+      TN: 197739 # count
+      FN: 7720 # count
       MAE: 0.042 # eV/atom
       RMSE: 0.085 # eV/atom
       R2: 0.779 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.754 # fraction
-      DAF: 4.541 # dimensionless
-      Precision: 0.691 # fraction
+      F1: 0.753 # fraction
+      DAF: 4.524 # dimensionless
+      Precision: 0.689 # fraction
       Recall: 0.83 # fraction
       Accuracy: 0.917 # fraction
-      TP: 27575 # count
-      FP: 12314 # count
-      TN: 169932 # count
-      FN: 5667 # count
+      TP: 27235 # count
+      FP: 12313 # count
+      TN: 170370 # count
+      FN: 5570 # count
       MAE: 0.044 # eV/atom
       RMSE: 0.086 # eV/atom
       R2: 0.782 # dimensionless
@@ -204,20 +205,20 @@ metrics:
         md5: 429051d7d61b35c03f3185711347f44d
   md:
     pred_file:
-      name: models/allegro/allegro-mp-l-0.1/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/70333545
-      size: 1746
-      md5: 5a27da1b68c6c312116673c8299b5472
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 288641.52}
-    energy_rmse: 1.0896
-    force_rmse: 114.7238
-    rdf_error: 4.2778
-    adf_error: 1.7265
-    vdos_error: 24.3299
-    pressure_mae: 0.8126
-    pressure_wasserstein: 0.8159
-    pressure_error: 56.5183
-    n_systems: 17
+      name: models/allegro/allegro-mp-l-0.1/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514627
+      size: 1210
+      md5: d58b97caec6ae16996002f8607a5eaa6
+    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, acceleration: [torch_aot_inductor], n_processes: 1, run_time_sec: 9486.75, load_time_sec: 41.62, max_rss_gb: 5.998, max_gpu_mem_gb: 5.066}
+    energy_rmse: 0.9151 # meV/atom
+    force_rmse: 72.9136 # meV/Å
+    rdf_error: 2.5433 # %
+    adf_error: 1.4758 # %
+    vdos_error: 6.7284 # %
+    pressure_mae: 0.4629 # GPa
+    pressure_wasserstein: 0.4745 # GPa
+    pressure_error: 55.5875 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       pred_file:
@@ -234,9 +235,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/allegro/allegro-mp-l-0.1/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334124
-          size: 24465329
-          md5: 54ba27e740036da9177d1132b0547082
+          url: https://figshare.com/files/72368797
+          size: 11590766
+          md5: 2404053637bcc8e869acf76500b258ff
         force_file:
           name: models/allegro/allegro-mp-l-0.1/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263096

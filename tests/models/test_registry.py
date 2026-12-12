@@ -34,12 +34,12 @@ from matbench_discovery.enums import (
     Targets,
     Task,
 )
+from matbench_discovery.md import REFERENCE_THERMOSTATS
 from matbench_discovery.model_yaml import (
-    FORCE_TASKS,
     iter_file_refs,
-    task_coverage,
     validate_artifact_path,
 )
+from scripts.ingest_model import TASK_BACKFILL, missing_task_preds
 from tests.utils import import_repo_script
 
 with open(f"{ROOT}/tests/model-schema.yml", encoding="utf-8") as file:
@@ -278,7 +278,7 @@ def test_model_registry_identity() -> None:
         for path in glob(f"{MODELS_DIR}/[!_]*/")
     }
     # Families intentionally without an active Model enum entry.
-    inactive_only_families = {"alignn"}
+    inactive_only_families = {"alignn", "gnome"}
     assert active_families | inactive_only_families == model_dir_families
     assert active_families.isdisjoint(inactive_only_families)
 
@@ -312,11 +312,11 @@ def test_shared_runners_reject_write_yaml_dry_run(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Shared runners have no per-model forks and reject --write-yaml with --dry-run."""
-    # the recursive glob reaches the family dirs' scripts (e.g. m3gnet/tf_worker.py)
+    # the recursive glob reaches the family dirs' scripts (e.g. cgcnn/train_cgcnn.py)
     family_scripts = map(
         os.path.normpath, glob(f"{MODELS_DIR}/**/*.py", recursive=True)
     )
-    assert os.path.normpath(f"{MODELS_DIR}/m3gnet/tf_worker.py") in family_scripts
+    assert os.path.normpath(f"{MODELS_DIR}/cgcnn/train_cgcnn.py") in family_scripts
     assert not glob(f"{MODELS_DIR}/**/test_*.py", recursive=True)
     runner = import_repo_script(f"run_{task}", f"scripts/run_{task}.py")
     argv = ["--model", "emt", "--write-yaml", "--dry-run"]
@@ -364,15 +364,6 @@ def test_runnable_models_have_complete_shared_settings() -> None:
     assert prediction_models - configured_models == {"matris_v050_mptrj"}
 
 
-# known gaps of active models; backfill with scripts/run_<task>.py
-TASK_BACKFILL = {
-    ("alignn_ff_mptrj", "diatomics"),
-    ("alignn_ff_mptrj", "md"),
-    ("mobius_oam", "diatomics"),
-    ("mobius_oam", "md"),
-}
-
-
 def test_overlapping_training_sets_are_flagged() -> None:
     """Models trained on a dataset with test_overlap flag those tasks."""
     unflagged = {}
@@ -389,20 +380,12 @@ def test_overlapping_training_sets_are_flagged() -> None:
 
 
 def test_active_models_complete_every_task() -> None:
-    """Active models with released weights submit predictions for every task."""
-    missing = set()
-    for model in Model.active():
-        if model.metadata["license"]["checkpoint"] == "unreleased":
-            continue  # nobody else can run the remaining tasks
-        for task in ("discovery", *sorted(FORCE_TASKS)):
-            status, _reason = task_coverage(model.metadata, task)
-            preds = model.metrics.get(task) or {}
-            if task == "phonons":
-                preds = preds.get("kappa_103") or {}
-            if status not in {"not_applicable", "not_available"} and not preds.get(
-                "pred_file"
-            ):
-                missing.add((model.name, task))
+    """Active models submit every task by ingestion's rule (missing_task_preds)."""
+    missing = {
+        (model.name, task)
+        for model in Model.active()
+        for task in missing_task_preds(model)
+    }
     assert missing == TASK_BACKFILL, (
         f"submit predictions for {sorted(missing - TASK_BACKFILL)}; "
         f"drop backfilled {sorted(TASK_BACKFILL - missing)} from TASK_BACKFILL"
@@ -470,6 +453,20 @@ def test_yaml_cost_matches_local_artifact(model: Model) -> None:
     """YAML cost blocks equal their local artifact's recorded cost (no downloads)."""
     problems = cost_provenance_problems(model.metrics)
     assert not problems, f"{model.name} YAML cost vs artifact:\n" + "\n".join(problems)
+    # an estimated cost models the protocol's run time from a run that deviated from
+    # it, whose measured time and deviation its YAML comment records (the artifact
+    # keeps the measured time)
+    with open(model.yaml_path, encoding="utf-8") as file:
+        for line in file:
+            if "source: estimated" in line:
+                match = re.search(
+                    r"run_time_sec: ([\d.]+).*# measured ([\d.]+) s "
+                    r"(?:on a shared GPU|with a second stress evaluation per step)$",
+                    line.rstrip(),
+                )
+                assert match, f"{model.name}: estimated cost lacks its measured time"
+                estimate, measured = map(float, match.groups())
+                assert estimate < measured, line
 
 
 def definition_errors(definition: str, instance: dict[str, Any]) -> list[str]:
@@ -493,7 +490,8 @@ RUNNER_COST = (
     [
         (RUNNER_COST, True),
         ({"source": "author_reported", "hardware": "NVIDIA A100"}, True),
-        ({"source": "estimated", "hardware": "NVIDIA H200"}, False),
+        ({"source": "estimated", "hardware": "NVIDIA A100", "run_time_sec": 1.0}, True),
+        ({"source": "guessed", "hardware": "NVIDIA H200"}, False),
         # measured cost needs its tag and hardware
         ({"hardware": "NVIDIA H200", "run_time_sec": 1.0}, False),
         ({"source": "runner", "run_time_sec": 1.0}, False),
@@ -515,19 +513,22 @@ def test_cost_block_schema(
     assert (not errors) is valid, errors
 
 
+KAPPA_METRICS = dict.fromkeys(
+    ("κ_SRME", "κ_SRE", "κ_SRD", "κ_failure_rate", "imaginary_mode_rate"), 0.1
+) | {"spectrum_w1": 0.2}
+
+
 def test_kappa_schema_rejects_duplicate_harmonic_refs() -> None:
     """Harmonic artifacts sit beside pred_file or in kappa_103.harmonic, never both."""
-    metrics = dict.fromkeys(
-        ("κ_SRME", "κ_SRE", "κ_SRD", "κ_failure_rate", "imaginary_mode_rate"), 0.1
-    ) | {"spectrum_w1": 0.2}
     harmonic = {
         "phonon_file": {"name": "a"},
         "run_info_file": {"name": "b"},
         "cost": {"source": "runner", "hardware": "NVIDIA H200"},
     }
-    assert not definition_errors("KappaMetrics", metrics | {"harmonic": harmonic})
+    assert not definition_errors("KappaMetrics", KAPPA_METRICS | {"harmonic": harmonic})
     assert definition_errors(
-        "KappaMetrics", metrics | {"harmonic": harmonic, "phonon_file": {"name": "c"}}
+        "KappaMetrics",
+        KAPPA_METRICS | {"harmonic": harmonic, "phonon_file": {"name": "c"}},
     )
 
 
@@ -547,6 +548,56 @@ def test_notes_schema_allows_only_fixed_keys(
     """Model notes accept only the fixed Markdown section keys."""
     errors = definition_errors("Notes", notes)
     assert (not errors) is valid, errors
+
+
+@pytest.mark.parametrize(
+    ("task_meta", "with_results", "valid"),
+    [
+        ({"status": "not_available", "reason": "weights unreleased"}, False, True),
+        ({"status": "pending", "reason": "running"}, False, True),
+        ({"status": "partial", "reason": "subset"}, True, True),
+        # explicit status overrides inference, so it can't hide results
+        ({"status": "pending", "reason": "running"}, True, False),
+        ({"status": "partial"}, False, False),
+        ({"status": "not_applicable", "reason": ""}, False, False),
+        ({"reason": "orphaned note"}, False, False),
+        # complete is derived from results, never declared
+        ({"status": "complete", "reason": "done"}, False, False),
+    ],
+)
+@pytest.mark.parametrize(
+    ("definition", "results"),
+    [
+        ("DiscoveryMetrics", {"pred_file": {"name": "a"}}),
+        ("GeoOptMetrics", {"pred_file": {"name": "a"}}),
+        ("DiatomicsMetrics", {"pred_file": {"name": "a"}}),
+        ("MdMetrics", {"pred_file": {"name": "a"}}),
+        ("PhononMetrics", {"kappa_103": KAPPA_METRICS}),
+    ],
+)
+def test_task_status_schema(
+    task_meta: dict[str, str],
+    with_results: bool,
+    valid: bool,
+    definition: str,
+    results: dict[str, object],
+) -> None:
+    """Task status is a reasoned exception note; only partial sits beside results."""
+    errors = definition_errors(
+        definition, task_meta | (results if with_results else {})
+    )
+    assert (not errors) is valid, errors
+
+
+def test_md_metrics_cover_the_scored_systems() -> None:
+    """No model keeps MD metrics averaged over another set of reference systems."""
+    stale = {
+        model.name: md.get("n_systems")
+        for model in Model
+        if "pred_file" in (md := model.metrics.get("md") or {})
+        and md.get("n_systems") != len(REFERENCE_THERMOSTATS)
+    }
+    assert not stale, f"re-evaluate MD of {len(stale)} models: {stale}"
 
 
 @pytest.mark.parametrize("model", Model, ids=str)

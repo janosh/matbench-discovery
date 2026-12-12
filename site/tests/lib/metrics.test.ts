@@ -179,7 +179,7 @@ describe(`missing_metric_reason`, () => {
     ],
     [
       MD_METRICS.md_combined_score,
-      { md: { adf_error: 0, vdos_error: 0, pressure_error: 0 } },
+      { md: { adf_error: 0, vdos_error: 0, pressure_wasserstein: 0 } },
       `runtime not reported`,
       false,
     ],
@@ -259,6 +259,11 @@ describe(`cost and reproducibility`, () => {
     [DIATOMICS_METRICS.diatomics_max_rss_gb, timed, `Timed on ${tag}`],
     [MD_METRICS.md_combined_score, timed, `Speed subscore timed on ${tag}`],
     [DIATOMICS_METRICS.diatomics_combined_score, timed, `Speed subscore timed on ${tag}`],
+    [
+      MD_METRICS.md_run_time_sec,
+      { metrics: { md: { cost: { ...cost, source: `estimated`, hardware: `A100` } } } },
+      `Timed on A100 (estimated protocol time), not normalized across hardware`,
+    ],
     [MD_METRICS.md_run_time_sec, { metrics: { md: {} } }, undefined],
     [ALL_METRICS.CPS, timed, undefined],
   ])(`cost_annotation(%s)`, (label, model, expected) => {

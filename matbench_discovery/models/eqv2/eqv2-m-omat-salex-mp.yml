@@ -104,10 +104,10 @@ metrics:
       size: 712629
       md5: 0c186fb4c2af6551935b530c7e0a1635
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 650.41, load_time_sec: 24.39, max_rss_gb: 2.263, max_gpu_mem_gb: 0.516}
-    pbe_wall_dist_mae: 0.7134
-    pbe_energy_mae: 2.088
+    pbe_wall_dist_mae: 0.6923
+    pbe_energy_mae: 0.7894
     pbe_bond_length_error: 0.4527
-    pbe_well_depth_error: 1.091
+    pbe_well_depth_error: 1.071
     pbe_vib_freq_error: 234.9
     tortuosity: 1.932
     energy_diff_flips: 8.575
@@ -115,7 +115,8 @@ metrics:
     force_flips: 2.115
     force_total_variation: 345.2
     force_jump: 7.942
-    pbe_force_mae: 4.732
+    force_energy_mismatch: 3.941
+    pbe_force_mae: 3.162
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -140,29 +141,29 @@ metrics:
       size: 1327151
       md5: 3658def6173e02579455ba480ff77ea4
     full_test_set:
-      F1: 0.902 # fraction
-      DAF: 5.279 # dimensionless
-      Precision: 0.903 # fraction
-      Recall: 0.901 # fraction
-      Accuracy: 0.966 # fraction
-      TP: 39584 # count
-      FP: 4249 # count
-      TN: 208757 # count
-      FN: 4373 # count
+      F1: 0.901 # fraction
+      DAF: 5.396 # dimensionless
+      Precision: 0.896 # fraction
+      Recall: 0.905 # fraction
+      Accuracy: 0.967 # fraction
+      TP: 38623 # count
+      FP: 4462 # count
+      TN: 209813 # count
+      FN: 4065 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.07 # eV/atom
       R2: 0.848 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.923 # fraction
-      DAF: 6.092 # dimensionless
+      DAF: 6.091 # dimensionless
       Precision: 0.927 # fraction
-      Recall: 0.918 # fraction
-      Accuracy: 0.976 # fraction
-      TP: 30520 # count
-      FP: 2388 # count
-      TN: 179858 # count
-      FN: 2722 # count
+      Recall: 0.919 # fraction
+      Accuracy: 0.977 # fraction
+      TP: 30150 # count
+      FP: 2365 # count
+      TN: 180318 # count
+      FN: 2655 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.07 # eV/atom
       R2: 0.854 # dimensionless
@@ -200,20 +201,20 @@ metrics:
         md5: de8fcea6fba712cb42b1c4d19cb3854b
   md:
     pred_file:
-      name: models/eqv2/eqv2-m-omat-salex-mp/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66574808
-      size: 1732
-      md5: c672647e77f1896510d5a1bdd7e060fd
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 151213.21}
-    energy_rmse: 0.6491
-    force_rmse: 44.5524
-    rdf_error: 3.474
-    adf_error: 1.3998
-    vdos_error: 22.2534
-    pressure_mae: 0.9027
-    pressure_wasserstein: 0.913
-    pressure_error: 58.1849
-    n_systems: 17
+      name: models/eqv2/eqv2-m-omat-salex-mp/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514678
+      size: 1233
+      md5: 981ee5ea8fe6d938066cecf4db1f8c63
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 6, run_time_sec: 38212.64, load_time_sec: 132.31, max_rss_gb: 3.606, max_gpu_mem_gb: 39.668}
+    energy_rmse: 0.41 # meV/atom
+    force_rmse: 35.0833 # meV/Å
+    rdf_error: 2.2372 # %
+    adf_error: 1.0651 # %
+    vdos_error: 4.4885 # %
+    pressure_mae: 0.5435 # GPa
+    pressure_wasserstein: 0.5538 # GPa
+    pressure_error: 55.1714 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 1.7707
@@ -230,9 +231,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/eqv2/eqv2-m-omat-salex-mp/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334397
-          size: 22353651
-          md5: 104ee58a77c25f5e918e0e6438868351
+          url: https://figshare.com/files/72368890
+          size: 10440740
+          md5: 539ea338407dda73fcbabf99c5e69a7a
         force_file:
           name: models/eqv2/eqv2-m-omat-salex-mp/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263156

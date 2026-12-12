@@ -17,7 +17,12 @@ import {
   DIATOMICS_METRICS,
   MD_METRICS,
 } from '#lib/labels.ts'
-import type { Cost, ModelMetadata, TargetType } from '#lib/schema/model.d.ts'
+import type {
+  ArchitectureType,
+  Cost,
+  ModelMetadata,
+  TargetType,
+} from '#lib/schema/model.d.ts'
 import {
   OPENNESS_PARTS,
   openness_keys,
@@ -41,6 +46,15 @@ export const targets_tooltips: Record<TargetType, string> = {
   EFS_GM: `Energy with gradient-based forces, stress, and magmoms`,
   EFS_DM: `Energy with direct forces, stress, and magmoms`,
 } as const
+
+export const architecture_labels: Record<ArchitectureType, string> = {
+  gnn: `GNN`,
+  transformer: `Transformer`,
+  random_forest: `Random forest`,
+  fingerprint: `Fingerprint`,
+  bayesian_optimization: `Bayesian optimization`,
+  unknown: `Unknown`,
+}
 
 export const model_role_from_targets = (targets: TargetType) =>
   targets === `E`
@@ -206,6 +220,7 @@ const COST_SOURCES: Record<Cost[`source`], string> = {
   runner: `benchmark runner`,
   salvaged: `earlier cluster run`,
   author_reported: `author-reported`,
+  estimated: `estimated protocol time`,
 }
 const TIMED_TASKS = [`md`, `diatomics`] as const
 const TIMED_SUFFIXES = [`run_time_sec`, `time_multiplier`, `max_gpu_mem_gb`, `max_rss_gb`]

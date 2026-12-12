@@ -165,7 +165,12 @@ export function get_energy_parity_point(
     return null
   }
 
-  const each_pred = each_true + e_form_pred - e_form_true
+  // Parity assets store six decimals. Add integer micro-eV to preserve threshold ties.
+  const each_pred =
+    (Math.round(each_true * 1e6) +
+      Math.round(e_form_pred * 1e6) -
+      Math.round(e_form_true * 1e6)) /
+    1e6
   const is_each = energy_kind === `each`
   const x = is_each ? each_true : e_form_true
   const y = is_each ? each_pred : e_form_pred

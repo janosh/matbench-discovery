@@ -10,11 +10,16 @@ import {
   format_property_path,
   format_relative_time,
   get_org_logo,
+  MONOCHROME_LOGOS,
   plain_label,
 } from '#lib/labels.ts'
 import { MODELS } from '#lib/models.svelte.ts'
 import { Meta, Microsoft } from 'svelte-widgets/icons'
 import { describe, expect, it } from 'vite-plus/test'
+import { parse_yaml } from 'svelte-widgets/yaml'
+import { readdirSync, readFileSync } from 'node:fs'
+import reference_summary from '#figs/benchmark-reference-summary.json'
+import path from 'node:path'
 
 it.each([
   [`E<sub>MAE</sub>`, `E_MAE`],
@@ -38,6 +43,35 @@ it.each(
   const norm = (text: string) =>
     text.toLowerCase().replace(/^(?:number|name) of (?:the )?/, ``)
   expect(norm(description)).not.toBe(norm(label))
+})
+
+// the optimizer and cell-filter tooltips list the allowed values, so they must track
+// every enum the model schema declares for those keys
+const model_schema = parse_yaml(
+  readFileSync(
+    path.resolve(import.meta.dirname, `../../../tests/model-schema.yml`),
+    `utf8`,
+  ),
+)
+const schema_enums = (node: unknown, key: string): unknown[][] => {
+  if (!node || typeof node !== `object`) return []
+  return Object.entries(node).flatMap(([child_key, child]) => {
+    const own = child_key === key ? [(child as { enum?: unknown[] }).enum ?? []] : []
+    return [...own, ...schema_enums(child, key)]
+  })
+}
+it.each([
+  [`struct_optimizer`, /\((?<values>.+)\)/],
+  [`cell_filter`, /\((?<values>.+) for a fixed cell\)/],
+] as const)(`%s description lists exactly the schema enum values`, (key, pattern) => {
+  const listed = HYPERPARAMS[key].description
+    ?.match(pattern)
+    ?.groups?.values.split(/, | or /)
+  const enums = schema_enums(model_schema, key)
+  expect(enums.length).toBeGreaterThan(0)
+  for (const values of enums) {
+    expect(listed).toEqual(values.filter((value) => value !== null))
+  }
 })
 
 describe(`format_property_path`, () => {
@@ -83,10 +117,14 @@ describe(`format_property_path`, () => {
 })
 
 describe(`get_org_logo`, () => {
-  const src_logo = (name: string, src: string) => ({ name, src })
+  const src_logo = (name: string, src: string, monochrome = false) => ({
+    name,
+    src,
+    monochrome,
+  })
 
   it.each([
-    [`Google DeepMind`, src_logo(`Google DeepMind`, `/logos/google-deepmind.svg`)],
+    [`Google DeepMind`, src_logo(`Google DeepMind`, `/logos/google-deepmind.svg`, true)],
     [`FAIR at Meta`, { name: `FAIR at Meta`, icon: Meta }],
     // substring match returns the canonical org name, not the full affiliation
     [
@@ -98,7 +136,7 @@ describe(`get_org_logo`, () => {
       src_logo(`Sungkyunkwan University`, `/logos/sungkyunkwan-university.svg`),
     ],
     // case-insensitive match
-    [`deepmd-kit team`, src_logo(`DeePMD`, `/logos/deepmd.svg`)],
+    [`deepmd-kit team`, src_logo(`DeePMD`, `/logos/deepmd.svg`, true)],
     [`Some unknown university`, undefined],
     [``, undefined],
   ])(`returns correct logo data for '%s'`, (input: string, expected: unknown) => {
@@ -110,6 +148,33 @@ describe(`get_org_logo`, () => {
       authors.map(({ affiliation }) => affiliation ?? ``),
     )
     expect(affiliations.filter((aff) => aff && !get_org_logo(aff))).toEqual([])
+  })
+
+  // currentColor logos must be flagged so Logo.svelte inverts them on dark, and no
+  // logo may be pure white, which is invisible when opened as a file
+  it(`flags exactly the currentColor logos as monochrome`, () => {
+    const logos = readdirSync(`static/logos`).map((file) => ({
+      src: `/logos/${file}`,
+      svg: readFileSync(`static/logos/${file}`, `utf8`),
+    }))
+    const uses_current_color = logos.filter(({ svg }) => svg.includes(`currentColor`))
+    expect(new Set(uses_current_color.map(({ src }) => src))).toEqual(MONOCHROME_LOGOS)
+    const white_only = logos.filter(({ svg }) => {
+      const colors = new Set(
+        [
+          ...svg.matchAll(
+            /(?:fill|stroke|stop-color)\s*[:=]\s*"?\s*(?<color>#[0-9a-f]{3,8}|[a-z]+)/gi,
+          ),
+        ]
+          .map(({ groups }) => groups?.color.toLowerCase())
+          .filter((color) => color !== `none`),
+      )
+      return (
+        colors.size > 0 &&
+        [...colors].every((color) => [`#fff`, `#ffffff`, `white`].includes(color ?? ``))
+      )
+    })
+    expect(white_only.map(({ src }) => src)).toEqual([])
   })
 })
 
@@ -125,7 +190,7 @@ it.each([
 })
 
 // descriptions quote the live default weights (rounded) and the CDS element roster size
-const { vdos_error, adf_error, pressure_error, run_time_sec } = DEFAULT_CMDS_CONFIG
+const { vdos_error, adf_error, pressure_wasserstein, run_time_sec } = DEFAULT_CMDS_CONFIG
 const { accuracy, geometry, physicality, speed } = DEFAULT_CDS_CONFIG
 it.each([
   [
@@ -133,8 +198,8 @@ it.each([
     [
       [vdos_error, `ΔvDOS (%)`],
       [adf_error, `ΔADF (%)`],
-      [pressure_error, `ΔP (%)`],
-      [run_time_sec, `log-scaled, %;`],
+      [pressure_wasserstein, `pressure W1 (%)`],
+      [run_time_sec, `log-scaled, %)`],
     ],
   ],
   [
@@ -182,4 +247,16 @@ it.each([
   for (const { format } of Object.values(GEO_OPT_SYMMETRY_METRICS)) {
     expect(format_num(value, format)).toBe(expected)
   }
+})
+
+it(`MD cost descriptions state how many DynaMat systems are scored`, () => {
+  const descriptions = [
+    ...Object.values(MD_METRICS),
+    DEFAULT_CMDS_CONFIG.run_time_sec,
+  ].map(({ description }) => description ?? ``)
+  const counts = descriptions.flatMap(
+    (text) => text.match(/\d+(?= scored DynaMat)/g) ?? [],
+  )
+  expect(counts).toHaveLength(4)
+  expect(new Set(counts)).toEqual(new Set([String(reference_summary.md_systems.length)]))
 })

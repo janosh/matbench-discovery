@@ -1,23 +1,26 @@
 import adapter from '@sveltejs/adapter-static'
 import type { Adapter } from '@sveltejs/kit'
 import { sveltekit } from '@sveltejs/kit/vite'
-import type { JSONSchema4 } from 'json-schema'
-import { compile as json_to_ts } from 'json-schema-to-typescript'
 import { create_markdown, markdown } from 'svelte-widgets/markdown'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { default_highlighter } from 'svelte-widgets/highlight'
 import { heading_anchor_html } from 'svelte-widgets/heading-anchors'
 import { make_config } from 'svelte-widgets/vite-config'
-import { parse_yaml, yaml_plugin } from 'svelte-widgets/yaml'
+import { yaml_plugin } from 'svelte-widgets/yaml'
 import ts from 'typescript'
 import type { Alias, Plugin } from 'vite'
 import pkg from './package.json' with { type: 'json' }
 import { render_data_markdown, slim_client_model_data } from './scripts/markdown-data.ts'
+import {
+  schema_types,
+  schema_yml_path,
+  sync_schema_types,
+  type SchemaName,
+} from './scripts/schema-types.ts'
 
 // adapter-static, then a Pagefind full-text index of every prerendered page (code blocks
 // included, e.g. install commands) in build/pagefind for PageSearch in +layout.svelte
@@ -173,84 +176,27 @@ const site_yaml_plugin = (): Plugin => {
   }
 }
 
-// Custom Vite plugin that watches *-schema.yml files and writes src/lib/schema/*.d.ts
+// Dev-server plugin regenerating src/lib/schema/*.d.ts when a tests/*-schema.yml changes.
+// Tests consume the committed declarations; tests/scripts/schema-types.test.ts fails
+// when they are stale.
 function yaml_schema_to_typescript_plugin(): Plugin {
-  const schema_map = {
-    'dataset-schema': { type_name: `DatasetRecord`, file_name: `dataset` },
-    'label-schema': { type_name: `Label`, file_name: `label` },
-    'model-schema': { type_name: `ModelMetadata`, file_name: `model` },
-  } as const
-
-  async function yaml_schema_to_ts(file: string): Promise<boolean> {
-    try {
-      const yaml_content = fs.readFileSync(file, `utf-8`)
-      const file_dir = path.dirname(file)
-
-      const parsed_yaml = parse_yaml(yaml_content) as JSONSchema4
-      const base_name = path.basename(file, `.yml`)
-
-      const output = schema_map[base_name as keyof typeof schema_map]
-      if (!output) throw new Error(`No schema output configured for ${base_name}.yml`)
-
-      const model_metadata_ts = await json_to_ts(parsed_yaml, output.type_name, {
-        // mirrors make_config()'s shared fmt options; vp fmt below has the final say
-        style: { semi: false, singleQuote: true, printWidth: 90 },
-        // no-redundant-type-constituents fires on `string | 'missing'` unions from
-        // literal-or-string schema fields and has no oxlint autofix, so suppress it
-        // file-wide (index signatures are instead rewritten to Record<> via lint --fix below)
-        bannerComment: `// This file is auto-generated from ${base_name}.yml. Do not edit directly.
-// oxlint-disable typescript/no-redundant-type-constituents`,
-        cwd: file_dir, // Important for $ref resolution between *-schema.yml files
-        unreachableDefinitions: true,
-      })
-
-      const dts_file = path.resolve(`./src/lib/schema/${output.file_name}.d.ts`)
-      // Rewrite json-schema-to-typescript index signatures (`{ [k: string]: T }`)
-      // into `Record<string, T>` via the consistent-indexed-object-style autofix,
-      // then format in a temp directory so unchanged output never touches watched files
-      const vp_cmd = path.resolve(`./node_modules/.bin/vp`)
-      const temp_dir = fs.mkdtempSync(path.join(os.tmpdir(), `mbd-schema-`))
-      const temp_file = path.join(temp_dir, `${output.file_name}.d.ts`)
-      try {
-        fs.writeFileSync(temp_file, model_metadata_ts)
-        execFileSync(vp_cmd, [`lint`, `--fix`, temp_file])
-        execFileSync(vp_cmd, [`fmt`, `--write`, temp_file])
-
-        const generated_ts = fs.readFileSync(temp_file, `utf8`)
-        const current_ts = fs.existsSync(dts_file)
-          ? fs.readFileSync(dts_file, `utf8`)
-          : null
-        if (generated_ts === current_ts) return false
-        fs.writeFileSync(dts_file, generated_ts)
-      } finally {
-        fs.rmSync(temp_dir, { recursive: true, force: true })
-      }
-      return true
-    } catch (error) {
-      console.error(`Error processing schema file ${file}:`, error)
-      return false
-    }
-  }
-
+  const sync = (name: SchemaName) =>
+    sync_schema_types(name).catch((error: unknown) =>
+      console.error(`Error processing schema file ${name}.yml:`, error),
+    )
   return {
     name: `yaml-schema-to-typescript`,
-    // Tests consume the committed declarations; only the dev server regenerates them.
     apply: (_config, { command }) => command === `serve` && !process.env.VITEST,
     configureServer(server) {
-      const schema_files = new Set(
-        fs
-          .readdirSync(`../tests`)
-          .filter((file_name) => path.basename(file_name, `.yml`) in schema_map)
-          .map((file_name) => {
-            const schema_file = path.resolve(`../tests/${file_name}`)
-            void yaml_schema_to_ts(schema_file)
-            server.watcher.add(schema_file) // Watch each schema file for changes
-            return schema_file
-          }),
-      )
-
+      const names = Object.keys(schema_types) as SchemaName[]
+      const by_path = new Map(names.map((name) => [schema_yml_path(name), name]))
+      for (const [schema_file, name] of by_path) {
+        void sync(name)
+        server.watcher.add(schema_file)
+      }
       server.watcher.on(`change`, (changed_file) => {
-        if (schema_files.has(changed_file)) void yaml_schema_to_ts(changed_file)
+        const name = by_path.get(changed_file)
+        if (name) void sync(name)
       })
     },
   }

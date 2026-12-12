@@ -53,8 +53,7 @@ n_estimators: 10
 notes:
   description: |
     Wrenformer is a standard PyTorch Transformer Encoder trained to learn material embeddings from composition, space group, Wyckoff positions in a structure.
-    ![Model workings](https://science.org/cms/10.1126/sciadv.abn4117/asset/a29e0899-77d1-47c8-82e3-00ab87c3b8d5/assets/images/large/sciadv.abn4117-f1.jpg)
-    A ML–powered materials discovery workflow using Wrenformer's Wyckoff string inputs to predict formation energies for candidate materials in an enumerated library of Wyckoff representations (shapes are used to denote different Wyckoff positions and colors to denote different element types). Predicted formation energies are then compared against the known convex hull of stability. Structures satisfying the required symmetries are relaxed for materials predicted to be stable.
+    A ML–powered materials discovery workflow using Wrenformer's Wyckoff string inputs to predict formation energies for candidate materials in an enumerated library of Wyckoff representations. Predicted formation energies are then compared against the known convex hull of stability. Structures satisfying the required symmetries are relaxed for materials predicted to be stable.
 
     It builds on [Roost](https://doi.org/10.1038/s41467-020-19964-7) and [Wren](https://doi.org/10.1126/sciadv.abn4117), by being a fast structure-free model that is still able to distinguish polymorphs through symmetry.
 
@@ -66,29 +65,29 @@ metrics:
       size: 1615510
       md5: 0055d8f991516fe4610f43d3ca25efeb
     full_test_set:
-      F1: 0.479 # fraction
-      DAF: 2.137 # dimensionless
-      Precision: 0.366 # fraction
-      Recall: 0.692 # fraction
-      Accuracy: 0.742 # fraction
-      TP: 30433 # count
-      FP: 52802 # count
-      TN: 160204 # count
-      FN: 13524 # count
+      F1: 0.476 # fraction
+      DAF: 2.171 # dimensionless
+      Precision: 0.361 # fraction
+      Recall: 0.698 # fraction
+      Accuracy: 0.744 # fraction
+      TP: 29812 # count
+      FP: 52866 # count
+      TN: 161409 # count
+      FN: 12876 # count
       MAE: 0.105 # eV/atom
       RMSE: 0.182 # eV/atom
       R2: -0.018 # dimensionless
       missing_preds: 7 # count
     unique_prototypes:
-      F1: 0.466 # fraction
-      DAF: 2.265 # dimensionless
-      Precision: 0.345 # fraction
-      Recall: 0.718 # fraction
-      Accuracy: 0.746 # fraction
-      TP: 23863 # count
-      FP: 45339 # count
-      TN: 136907 # count
-      FN: 9379 # count
+      F1: 0.464 # fraction
+      DAF: 2.251 # dimensionless
+      Precision: 0.343 # fraction
+      Recall: 0.719 # fraction
+      Accuracy: 0.747 # fraction
+      TP: 23586 # count
+      FP: 45248 # count
+      TN: 137435 # count
+      FN: 9219 # count
       MAE: 0.11 # eV/atom
       RMSE: 0.186 # eV/atom
       R2: -0.016 # dimensionless

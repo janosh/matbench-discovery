@@ -24,7 +24,7 @@ import {
   targets_tooltips,
   type TaskKey,
 } from '#lib/metrics.ts'
-import { ACTIVE_MODELS, get_pred_file_urls } from '#lib/models.svelte.ts'
+import { get_pred_file_urls } from '#lib/models.svelte.ts'
 import type { Reproducibility } from '#lib/schema/model.d.ts'
 import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
 
@@ -93,18 +93,12 @@ const metadata_labels = [...Object.values(HYPERPARAMS), ...Object.values(METADAT
 
 export function assemble_row_data(
   discovery_set: DiscoverySet,
-  model_filter: (model: ModelData) => boolean,
-  filter_matches: (model: ModelData) => boolean = () => true,
-  models: ModelData[] = ACTIVE_MODELS, // injectable for tests
+  filtered_models: ModelData[],
 ): MetricsRowData[] {
   const license_str = (license: string, url: string | null | undefined) =>
     url?.startsWith(`http`)
       ? `<a href="${url}" target="_blank" rel="noopener noreferrer" title="View license">${license}</a>`
       : `<span title="License file not available">${license}</span>`
-
-  const filtered_models = models.filter(
-    (model) => model_filter(model) && filter_matches(model),
-  )
 
   const metric_num = (model: ModelData, label: Label) =>
     get_nested_number(model, label_data_path(label))
@@ -163,7 +157,7 @@ export function assemble_row_data(
       // the table sanitizer keeps only class/title/href/target/rel, so no role or aria-label
       name_markers = `<span class="excluded" title="${exclusion_note}">*</span>`
     }
-    // one † per model, not per score: affected scores are set in italics instead
+    // one † per model, not per score: affected score cells name the task in their tooltip
     const informed = test_set_informed_note(model)
     if (informed) {
       const note = escape_html(`${informed} (click for the evidence)`)
@@ -246,8 +240,8 @@ export function repro_cell_html(model: ModelData, task: TimedTask): string {
   if (!repro) {
     return `<span title="No rerun check yet" data-sort-value="3" style="color: var(--text-secondary)">not checked</span>`
   }
-  const { status, cause, note } = repro
+  const { status, cause, note, checked } = repro
   const [text, rank, color] = REPRO_CELLS[status]
-  const title = `Rerun ${status}${status === `reproduced` ? ` within 0.1%` : ``}${cause ? ` (${cause.replaceAll(`_`, ` `)})` : ``}${note ? `: ${note}` : ``}`
+  const title = `Checked ${checked}. Rerun ${status}${status === `reproduced` ? ` within 0.1%` : ``}${cause ? ` (${cause.replaceAll(`_`, ` `)})` : ``}${note ? `: ${note}` : ``}`
   return `<span title="${escape_html(title)}" data-sort-value="${rank}" style="white-space: nowrap; color: ${color}">${text}</span>`
 }

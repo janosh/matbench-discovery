@@ -1,6 +1,7 @@
 """Tests for syncing the Data Files Figshare article without network access."""
 
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -141,8 +142,13 @@ def test_sync_rejects_missing_or_undescribed_files(
 @pytest.mark.parametrize(
     ("argv", "expected"),
     [
-        ([], {"files": None, "dry_run": False}),
-        (["-n", "--files", DATA_FILE.name], {"files": [DATA_FILE], "dry_run": True}),
+        ([], {"files": None, "dry_run": False, "md_clips": False}),
+        (
+            ["-n", "--files", DATA_FILE.name],
+            {"files": [DATA_FILE], "dry_run": True, "md_clips": False},
+        ),
+        (["--md-clips"], {"files": None, "dry_run": False, "md_clips": True}),
+        (["--files", DATA_FILE.name, "--md-clips"], "not allowed with argument"),
         (["--dry"], "unrecognized arguments: --dry"),  # no prefix abbreviations
         (["--files", "not_a_data_file"], "invalid DataFiles value"),
     ],
@@ -158,3 +164,63 @@ def test_cli_parses_or_rejects_args(
         assert expected in capsys.readouterr().err
     else:
         assert vars(parser.parse_args(argv)) == expected
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_upload_md_reference_clips(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, dry_run: bool
+) -> None:
+    """A clip whose md5 is on Figshare reuses that file; a changed one uploads, replaces
+    its stale copy and gets an ndownloader URL; dry runs change nothing.
+    """
+    manifest = {
+        "kept": {"path": "md/kept.extxyz.gz", "md5": "a" * 32},
+        "changed": {"path": "md/changed.extxyz.gz", "md5": "b" * 32, "size": 20},
+    }
+    manifest_path = tmp_path / "md-reference-clips.json"
+    manifest_path.write_text(json.dumps(manifest))
+    figshare = upload_data.figshare
+    remote = {
+        "md/kept.extxyz.gz": [{"id": 1, "computed_md5": "a" * 32}],
+        "md/changed.extxyz.gz": [{"id": 2, "computed_md5": "0" * 32}],
+    }
+    calls: list[tuple[str, object]] = []
+    monkeypatch.setattr(figshare, "article_files_by_name", lambda _id: remote)
+    monkeypatch.setattr(
+        figshare,
+        "upload_file",
+        lambda _id, _path, name: calls.append(("upload", name)) or 3,
+    )
+    monkeypatch.setattr(
+        figshare, "delete_file", lambda _id, file_id: calls.append(("delete", file_id))
+    )
+    monkeypatch.setattr(
+        figshare,
+        "publish_if_changed",
+        lambda _id, file_ids: calls.append(("publish", file_ids)),
+    )
+
+    monkeypatch.setattr(figshare, "require_article", lambda _id, **_kwargs: {})
+    monkeypatch.setattr(
+        figshare, "get_file_hash_and_size", lambda _path: ("c" * 32, 20)
+    )
+    with pytest.raises(ValueError, match="differs from"):
+        upload_data.upload_md_reference_clips(str(manifest_path), 9, dry_run=dry_run)
+    assert not calls
+    monkeypatch.setattr(
+        figshare, "get_file_hash_and_size", lambda _path: ("b" * 32, 20)
+    )
+    upload_data.upload_md_reference_clips(str(manifest_path), 9, dry_run=dry_run)
+
+    written = json.loads(manifest_path.read_text())
+    if dry_run:
+        assert calls == []
+        assert written == manifest
+        return
+    assert calls == [
+        ("upload", "md/changed.extxyz.gz"),
+        ("delete", 2),
+        ("publish", {1, 3}),
+    ]
+    prefix = "https://ndownloader.figshare.com/files"
+    assert [clip["url"] for clip in written.values()] == [f"{prefix}/1", f"{prefix}/3"]

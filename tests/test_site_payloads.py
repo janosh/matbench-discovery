@@ -13,8 +13,10 @@ import pandas as pd
 import pytest
 
 from matbench_discovery import payload_numerics, site_payloads
+from matbench_discovery.enums import Model
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -297,6 +299,156 @@ def test_writer_rejects_invalid_model_identity(
         write_test_payload(f"{tmp_path}/bad.jsonl", tmp_path, [model] * count)
 
 
+def _base(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Base record of a JSONL payload's parsed lines."""
+    return records[0]["_base"]
+
+
+def _identity(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Identity block of a JSONL payload's parsed lines."""
+    return _base(records)["identity"]
+
+
+def _recipe_source(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """First recipe source manifest entry of a JSONL payload's parsed lines."""
+    return _identity(records)["recipe"]["sources"][0]
+
+
+@pytest.mark.parametrize(
+    ("corrupt", "error_cls", "match"),
+    [
+        (lambda recs: recs.reverse(), ValueError, "_base must be the first"),
+        # control: the uncorrupted, non-canonically re-serialized payload reads fine
+        (lambda _recs: None, None, None),
+        (
+            lambda recs: recs.insert(1, recs.pop()),
+            ValueError,
+            "not sorted by model_key",
+        ),
+        (lambda recs: _base(recs).pop("derived"), ValueError, "must contain schema"),
+        (
+            lambda recs: _base(recs).update(schema_version=1),
+            ValueError,
+            "Expected payload schema_version=2",
+        ),
+        (
+            lambda recs: _base(recs).update(identity=[]),
+            TypeError,
+            "identity must be an object",
+        ),
+        (
+            lambda recs: _identity(recs).update(extra=1),
+            ValueError,
+            "identity must contain",
+        ),
+        (
+            lambda recs: _identity(recs)["benchmark_inputs"][0].update(sha256="ab"),
+            ValueError,
+            "Invalid manifest SHA-256 for role 'benchmark'",
+        ),
+        (
+            lambda recs: _identity(recs)["benchmark_inputs"][0].update(size=True),
+            ValueError,
+            "Invalid manifest byte size",
+        ),
+        (
+            lambda recs: _identity(recs)["benchmark_inputs"].append(
+                _identity(recs)["benchmark_inputs"][0]
+            ),
+            ValueError,
+            "roles must be unique and sorted",
+        ),
+        (
+            lambda recs: _identity(recs)["benchmark_inputs"][0].update(role="a/b"),
+            ValueError,
+            "Invalid manifest role",
+        ),
+        (
+            lambda recs: _recipe_source(recs).update(path="/abs/gen.py"),
+            ValueError,
+            "repo-relative POSIX",
+        ),
+        (
+            lambda recs: _recipe_source(recs).update(path="C:/abs/gen.py"),
+            ValueError,
+            "repo-relative POSIX",
+        ),
+        (
+            lambda recs: _recipe_source(recs).update(path="tests/../gen.py"),
+            ValueError,
+            "repo-relative POSIX",
+        ),
+        (
+            lambda recs: _recipe_source(recs).update(size=1),
+            ValueError,
+            "recipe SHA-256 does not match",
+        ),
+        (
+            lambda recs: _identity(recs).update(parameters=[]),
+            TypeError,
+            "parameters must be an object",
+        ),
+        (
+            lambda recs: _base(recs)["audit"].update(host="x"),
+            ValueError,
+            "audit must contain runtime",
+        ),
+        (
+            lambda recs: _base(recs)["audit"]["runtime"].update(python=""),
+            ValueError,
+            "Python version must be a non-empty string",
+        ),
+        (
+            lambda recs: _base(recs)["audit"]["runtime"].update(packages={"ase": 3}),
+            TypeError,
+            "package names and versions must be strings",
+        ),
+        (
+            lambda recs: _base(recs).update(derived=[]),
+            TypeError,
+            "derived must be an object",
+        ),
+        (
+            lambda recs: recs[1].update(model_key="Model_A"),
+            ValueError,
+            "Invalid canonical model_key: 'Model_A'",
+        ),
+        (lambda recs: recs[1].update(label=""), ValueError, "no display label"),
+        (
+            lambda recs: recs[1].pop("input_artifacts"),
+            TypeError,
+            "Artifact manifests must be lists",
+        ),
+        (
+            lambda recs: recs[2].update(model_key="model-a"),
+            ValueError,
+            "model_key values must be unique",
+        ),
+    ],
+)
+def test_read_jsonl_payload_rejects_schema_violations(
+    tmp_path: Path,
+    corrupt: Callable[[list[dict[str, Any]]], object],
+    error_cls: type[Exception] | None,
+    match: str | None,
+) -> None:
+    """Each corruption of a valid payload fails with its specific schema error."""
+    path = f"{tmp_path}/payload.jsonl"
+    models = [make_model(tmp_path, key, [1]) for key in ("model-a", "model-b")]
+    write_test_payload(path, tmp_path, models)
+    with open(path, encoding="utf-8") as file:
+        records = [json.loads(line) for line in file]
+    corrupt(records)
+    with open(path, "w", encoding="utf-8") as file:
+        file.writelines(f"{json.dumps(record)}\n" for record in records)
+    if error_cls is None:
+        models = site_payloads.read_jsonl_payload(path)["models"]
+        assert [model["model_key"] for model in models] == ["model-a", "model-b"]
+        return
+    with pytest.raises(error_cls, match=match):
+        site_payloads.read_jsonl_payload(path)
+
+
 def test_writer_replaces_targeted_records_or_full_payload(tmp_path: Path) -> None:
     """Targeted writes preserve peers while full writes replace the payload."""
     path = f"{tmp_path}/payload.jsonl"
@@ -380,3 +532,16 @@ def test_payload_writers_reject_nan(tmp_path: Path) -> None:
     model = make_model(tmp_path, "model-a", [float("nan")])
     with pytest.raises(ValueError, match="Out of range float"):
         write_test_payload(f"{tmp_path}/bad.jsonl", tmp_path, [model])
+
+
+@pytest.mark.parametrize("model_names", [None, ["chgnet_0_3_0", "mace_mp_0"]])
+def test_write_site_payload_targets(
+    monkeypatch: pytest.MonkeyPatch, model_names: list[str] | None
+) -> None:
+    """None rewrites the full roster; a model list updates only those model keys."""
+    monkeypatch.setattr("matbench_discovery.SITE_FIG_DATA", "/figs")
+    models = None if model_names is None else [Model[name] for name in model_names]
+    with patch.object(site_payloads, "write_jsonl_payload", return_value=3) as write:
+        assert site_payloads.write_site_payload("roc", {}, target_models=models) == 3
+    expected_keys = None if models is None else {model.key for model in models}
+    write.assert_called_once_with("/figs/roc.jsonl", {}, target_keys=expected_keys)

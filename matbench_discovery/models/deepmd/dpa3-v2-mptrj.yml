@@ -65,7 +65,7 @@ hyperparams:
     cell_filter: ExpCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
+      displacement_distance: 0.03 # a 0.03 Å rerun reproduces the stored Γ frequencies (median rel. err. 5e-6 to 8e-6); 0.01 Å is off by 1e-3 to 6e-3
   architecture:
     n_layers: 24
     graph_construction_radius: 6.0
@@ -115,32 +115,32 @@ metrics:
       size: 1321085
       md5: 69351fa5c91979b77a5df1905af4da3f
     full_test_set:
-      F1: 0.774  # fraction
-      DAF: 4.249 # dimensionless
-      Precision: 0.729 # fraction
-      Recall: 0.825 # fraction
-      Accuracy: 0.917 # fraction
-      TP: 36393 # count
-      FP: 13518 # count
-      TN: 199353 # count
-      FN: 7699 # count
-      MAE: 0.038 # eV/atom
+      F1: 0.776 # fraction
+      DAF: 4.36 # dimensionless
+      Precision: 0.724 # fraction
+      Recall: 0.836 # fraction
+      Accuracy: 0.92 # fraction
+      TP: 35678 # count
+      FP: 13581 # count
+      TN: 200694 # count
+      FN: 7010 # count
+      MAE: 0.037 # eV/atom
       RMSE: 0.08 # eV/atom
-      R2: 0.801 # dimensionless
+      R2: 0.805 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.786  # fraction
-      DAF: 4.822 # dimensionless
+      F1: 0.789 # fraction
+      DAF: 4.841 # dimensionless
       Precision: 0.737 # fraction
-      Recall: 0.841 # fraction
-      Accuracy: 0.929 # fraction
-      TP: 28073 # count
-      FP: 10008 # count
-      TN: 172106 # count
-      FN: 5301 # count
+      Recall: 0.848 # fraction
+      Accuracy: 0.931 # fraction
+      TP: 27816 # count
+      FP: 9925 # count
+      TN: 172758 # count
+      FN: 4989 # count
       MAE: 0.039 # eV/atom
       RMSE: 0.081 # eV/atom
-      R2: 0.804 # dimensionless
+      R2: 0.808 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -189,9 +189,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/deepmd/dpa3-v2-mptrj/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334211
-          size: 23646040
-          md5: a3eb67b29507033ec3198f0fbd567860
+          url: https://figshare.com/files/72368842
+          size: 10673620
+          md5: 7ed6ad193b3045646540e5f86c40ab43
         force_file:
           name: models/deepmd/dpa3-v2-mptrj/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263126

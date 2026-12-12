@@ -1,0 +1,82 @@
+{
+  "CsSnI3_500K_Ivor_VASP": {
+    "path": "md/dynamat-v1.0-clips/CsSnI3_500K_Ivor_VASP.extxyz.gz",
+    "md5": "effa600ea398c55f49697d468b0cd8a2",
+    "size": 722539,
+    "n_frames": 688,
+    "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 14757.0,
+    "url": "https://ndownloader.figshare.com/files/72516970"
+  },
+  "TiSe2_400K_Ivor_VASP": {
+    "path": "md/dynamat-v1.0-clips/TiSe2_400K_Ivor_VASP.extxyz.gz",
+    "md5": "da2263afeaeaf6d28de9dcd1c9c2e8d8",
+    "size": 579358,
+    "n_frames": 686,
+    "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 14715.0,
+    "url": "https://ndownloader.figshare.com/files/72516973"
+  },
+  "bulkAg_600K_Kapil": {
+    "path": "md/dynamat-v1.0-clips/bulkAg_600K_Kapil.extxyz.gz",
+    "md5": "523abc50efe5325f7af2c711b3b19f76",
+    "size": 913377,
+    "n_frames": 1195,
+    "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 20000.0,
+    "url": "https://ndownloader.figshare.com/files/72516976"
+  },
+  "bulkAu_1500K_Kapil": {
+    "path": "md/dynamat-v1.0-clips/bulkAu_1500K_Kapil.extxyz.gz",
+    "md5": "808b683e159c4eeb4d7f0c60d6848bf5",
+    "size": 1399156,
+    "n_frames": 959,
+    "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 20000.0,
+    "url": "https://ndownloader.figshare.com/files/72516982"
+  },
+  "bulkCu_1000K_Kapil": {
+    "path": "md/dynamat-v1.0-clips/bulkCu_1000K_Kapil.extxyz.gz",
+    "md5": "3a80c4c45702b19168cfda6bb7a6250c",
+    "size": 1364645,
+    "n_frames": 1751,
+    "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 20000.0,
+    "url": "https://ndownloader.figshare.com/files/72516994"
+  },
+  "bulkLiMgAlZnSn_600K_J_Schmidt_VASP": {
+    "path": "md/dynamat-v1.0-clips/bulkLiMgAlZnSn_600K_J_Schmidt_VASP.extxyz.gz",
+    "md5": "843f05c0b2519ad5713b52098d9c6396",
+    "size": 493488,
+    "n_frames": 114,
+    "frame_interval_fs": 20.0,
+    "start_fs": 753.0,
+    "scoring_end_fs": 3014.0,
+    "url": "https://ndownloader.figshare.com/files/72517000"
+  },
+  "bulkLiMgAlZnSn_900K_J_Schmidt_VASP": {
+    "path": "md/dynamat-v1.0-clips/bulkLiMgAlZnSn_900K_J_Schmidt_VASP.extxyz.gz",
+    "md5": "e452bf5ac94b7792450d3b9879f1a2b3",
+    "size": 356129,
+    "n_frames": 82,
+    "frame_interval_fs": 20.0,
+    "start_fs": 545.0,
+    "scoring_end_fs": 2180.0,
+    "url": "https://ndownloader.figshare.com/files/72517003"
+  },
+  "bulkMoS2_300K_NO-VdW_J.Kioseoglou_VASP": {
+    "path": "md/dynamat-v1.0-clips/bulkMoS2_300K_NO-VdW_J.Kioseoglou_VASP.extxyz.gz",
+    "md5": "1ca2fc2b35dfaab4aad2d836967a94cd",
+    "size": 638875,
+    "n_frames": 950,
+    "frame_interval_fs": 20.0,
+    "start_fs": 1000.0,
+    "scoring_end_fs": 19999.0,
+    "url": "https://ndownloader.figshare.com/files/72517006"
+  }
+}

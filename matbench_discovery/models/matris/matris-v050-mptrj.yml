@@ -96,37 +96,37 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/matris/matris-v050-mptrj/2025-03-12-discovery.csv.gz
-      url: https://figshare.com/files/66646235
-      size: 1322924
-      md5: 6c7fcb8a5574e71054a93a567c302d98
+      name: models/matris/matris-v050-mptrj/2026-12-08-discovery.csv.gz
+      size: 1324491
+      md5: 835d931d7c2a1cd9052c9146233e1246
+      url: https://figshare.com/files/72368791
     full_test_set:
-      F1: 0.798  # fraction
-      DAF: 4.456 # dimensionless
-      Precision: 0.765 # fraction
-      Recall: 0.834 # fraction
-      Accuracy: 0.927 # fraction
-      TP: 36755 # count
-      FP: 11312 # count
-      TN: 201559 # count
-      FN: 7337 # count
+      F1: 0.797 # fraction
+      DAF: 4.572 # dimensionless
+      Precision: 0.76 # fraction
+      Recall: 0.838 # fraction
+      Accuracy: 0.929 # fraction
+      TP: 35766 # count
+      FP: 11323 # count
+      TN: 202952 # count
+      FN: 6922 # count
       MAE: 0.035 # eV/atom
       RMSE: 0.08 # eV/atom
-      R2: 0.8 # dimensionless
+      R2: 0.801 # dimensionless
       missing_preds: 6 # count
     unique_prototypes:
-      F1: 0.809  # fraction
-      DAF: 5.049 # dimensionless
-      Precision: 0.772 # fraction
-      Recall: 0.85 # fraction
-      Accuracy: 0.938 # fraction
-      TP: 28379 # count
-      FP: 8391 # count
-      TN: 173723 # count
-      FN: 4995 # count
+      F1: 0.808 # fraction
+      DAF: 5.058 # dimensionless
+      Precision: 0.77 # fraction
+      Recall: 0.851 # fraction
+      Accuracy: 0.939 # fraction
+      TP: 27908 # count
+      FP: 8333 # count
+      TN: 174350 # count
+      FN: 4897 # count
       MAE: 0.037 # eV/atom
       RMSE: 0.082 # eV/atom
-      R2: 0.803 # dimensionless
+      R2: 0.804 # dimensionless
       missing_preds: 4 # count
   geo_opt:
     pred_file:

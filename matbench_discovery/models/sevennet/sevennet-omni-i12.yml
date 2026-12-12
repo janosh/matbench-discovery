@@ -52,9 +52,9 @@ license:
 
 environment:
   dependencies:
-  - sevenn
-  - torch==2.10.0
-  - torch-geometric==2.7.0
+  - sevenn==0.13.0
+  - torch==2.15.0
+  - torch-geometric==2.8.1
   - ase==3.23.0
   - pymatgen==2025.10.7
   - numpy==1.26.4
@@ -125,10 +125,10 @@ metrics:
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1201.45, load_time_sec: 7.47, max_rss_gb: 2.07, max_gpu_mem_gb: 0.481}
     excluded_formula_reasons:
       Bi-Bi: exploding errors
-    pbe_wall_dist_mae: 0.1271
-    pbe_energy_mae: 0.6041
+    pbe_wall_dist_mae: 0.056
+    pbe_energy_mae: 0.3312
     pbe_bond_length_error: 0.2539
-    pbe_well_depth_error: 0.4809
+    pbe_well_depth_error: 0.4947
     pbe_vib_freq_error: 57.65
     tortuosity: 1.034
     energy_diff_flips: 1.535
@@ -136,7 +136,8 @@ metrics:
     force_flips: 1.512
     force_total_variation: 630.7
     force_jump: 15.8
-    pbe_force_mae: 1.684
+    force_energy_mismatch: 0.004587
+    pbe_force_mae: 0.5934
     pbe_vib_freq_coverage:
       n_valid: 77
       n_eligible: 81
@@ -147,7 +148,7 @@ metrics:
       - Rb
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -159,6 +160,7 @@ metrics:
           md5: fd4a767e120863f0dfc9b65c76c5d2ba
       rel_changes:
         force_total_variation: 0.000159
+        force_energy_mismatch: 0.000218
   discovery:
     pred_file:
       name: models/sevennet/sevennet-omni-i12/2026-01-12-discovery.csv.gz
@@ -166,29 +168,29 @@ metrics:
       size: 1338289
       md5: 8de869237eeb3cff00e30339233170ec
     full_test_set:
-      F1: 0.892 # fraction
-      DAF: 5.237 # dimensionless
-      Precision: 0.896 # fraction
-      Recall: 0.889 # fraction
-      Accuracy: 0.963 # fraction
-      TP: 39081 # count
-      FP: 4539 # count
-      TN: 208467 # count
-      FN: 4876 # count
+      F1: 0.894 # fraction
+      DAF: 5.372 # dimensionless
+      Precision: 0.892 # fraction
+      Recall: 0.895 # fraction
+      Accuracy: 0.965 # fraction
+      TP: 38211 # count
+      FP: 4608 # count
+      TN: 209667 # count
+      FN: 4477 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.867 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.911 # fraction
-      DAF: 5.996 # dimensionless
-      Precision: 0.913 # fraction
+      DAF: 5.991 # dimensionless
+      Precision: 0.912 # fraction
       Recall: 0.91 # fraction
       Accuracy: 0.973 # fraction
-      TP: 30234 # count
-      FP: 2888 # count
-      TN: 179358 # count
-      FN: 3008 # count
+      TP: 29842 # count
+      FP: 2879 # count
+      TN: 179804 # count
+      FN: 2963 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.873 # dimensionless
@@ -226,20 +228,20 @@ metrics:
         md5: f427d7469da6ba043e469ea40c781b34
   md:
     pred_file:
-      name: models/sevennet/sevennet-omni-i12/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66575042
-      size: 1727
-      md5: 75e34fd2e94efeec7eb24d302c540e24
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 178251.17}
-    energy_rmse: 0.5312
-    force_rmse: 47.1648
-    rdf_error: 3.1386
-    adf_error: 1.4087
-    vdos_error: 21.7873
-    pressure_mae: 0.762
-    pressure_wasserstein: 0.7703
-    pressure_error: 45.1714
-    n_systems: 17
+      name: models/sevennet/sevennet-omni-i12/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514786
+      size: 1244
+      md5: 01f34217e435724aaaf2e8c72731eabe
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 10, run_time_sec: 48199.68, load_time_sec: 208.79, max_rss_gb: 4.237, max_gpu_mem_gb: 17.524}
+    energy_rmse: 0.4894 # meV/atom
+    force_rmse: 40.5425 # meV/Å
+    rdf_error: 2.2669 # %
+    adf_error: 1.0254 # %
+    vdos_error: 4.3866 # %
+    pressure_mae: 0.3508 # GPa
+    pressure_wasserstein: 0.3593 # GPa
+    pressure_error: 42.6952 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       pred_file:
@@ -256,9 +258,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/sevennet/sevennet-omni-i12/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334688
-          size: 23579439
-          md5: 94c759de3a5e3bb6e181b178534846d3
+          url: https://figshare.com/files/72369097
+          size: 10599822
+          md5: 52c349a0d5f3f9abe46d0691f92a27b1
         force_file:
           name: models/sevennet/sevennet-omni-i12/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263300

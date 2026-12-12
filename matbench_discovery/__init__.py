@@ -113,8 +113,6 @@ TEST_FILES = f"{ROOT}/tests/files"  # directory to store test data
 # directory for data-only figure payloads (gzipped JSON written by
 # matbench_discovery.site_payloads, imported by Svelte pages, rendered with matterviz)
 SITE_FIG_DATA = f"{ROOT}/site/src/figs"
-# directory to write model analysis for website
-SITE_DIR = f"{ROOT}/site/src"
 PDF_FIGS = f"{ROOT}/paper/figs"  # directory for light-themed PDF figures
 
 # directory to cache downloaded data files, the same for repo clones and pip installs

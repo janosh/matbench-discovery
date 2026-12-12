@@ -109,6 +109,8 @@ describe(`Datasets Page`, () => {
       ])
         expect(doc_query(`[data-col="${column}"]`, row).textContent?.trim()).toBe(value)
     }
+    // access levels are explained once in the column header, not per cell
+    expect(document.querySelector(`td[data-col="Access"] [title]`)).toBeNull()
     for (const [key, method, ending] of [
       [`MPtrj`, `DFT · PBE+U`, `PBE+U`],
       [`MatPES r2SCAN`, `DFT · r2SCAN`, `r2SCAN`],
@@ -119,10 +121,13 @@ describe(`Datasets Page`, () => {
       [`OpenLAM`, `DFT · Various`, `Various`.slice(1)],
     ]) {
       const cell = dataset_cell(key, `Method`)
-      expect(cell.textContent?.trim()).toBe(method)
+      // the split keeps its edge space as a no-break space, so it can't collapse
+      const plain_text = (elem: Element) =>
+        elem.textContent?.trim().replaceAll(`\u00A0`, ` `)
+      expect(plain_text(cell)).toBe(method)
       expect(cell.style.maxWidth).toBe(`12em`)
       expect(doc_query(`.method`, cell).getAttribute(`title`)).toContain(method)
-      expect(doc_query(`.method span:last-child`, cell).textContent).toBe(ending)
+      expect(plain_text(doc_query(`.method span:last-child`, cell))).toBe(ending.trim())
     }
     expect(dataset_cell(`MPtrj`, `Structures`).textContent).toMatch(/1\.58M/)
     expect(

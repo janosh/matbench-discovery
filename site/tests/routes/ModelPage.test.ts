@@ -1,5 +1,10 @@
 import { format_num } from 'svelte-widgets/format'
-import { ACTIVE_MODELS, MODELS, update_models_cps } from '#lib/models.svelte.ts'
+import {
+  ACTIVE_MODELS,
+  MODELS,
+  successor_chain,
+  update_models_cps,
+} from '#lib/models.svelte.ts'
 import {
   CDS_CONFIG,
   CMDS_CONFIG,
@@ -11,7 +16,12 @@ import { parse_dependency_spec } from '#lib/environment.ts'
 import { get_org_logo } from '#lib/labels.ts'
 import { comparison } from '#lib/model-comparison.svelte.ts'
 import { model_metric_ranks, RANKED_METRICS } from '#lib/rankings.ts'
-import { discovery_task_tooltips, openness_text, targets_tooltips } from '#lib/metrics.ts'
+import {
+  architecture_labels,
+  discovery_task_tooltips,
+  openness_text,
+  targets_tooltips,
+} from '#lib/metrics.ts'
 import { model_details } from '#lib/server/model-details.ts'
 import type { ModelData, ModelDetails } from '#lib/types.ts'
 import * as predictions from '#lib/server/predictions.ts'
@@ -266,7 +276,10 @@ describe(`Model Detail Page`, () => {
       row.querySelector(`dd`)?.textContent?.trim().replaceAll(/\s+/g, ` `),
     ])
     expect(info_rows).toEqual([
-      [`Architecture`, test_model.architecture_types.join(`, `)],
+      [
+        `Architecture`,
+        test_model.architecture_types.map((arch) => architecture_labels[arch]).join(`, `),
+      ],
       [
         `Outputs`,
         `${targets_tooltips[test_model.targets]} ${test_model.targets.replaceAll(`_`, ``)}`,
@@ -330,6 +343,58 @@ describe(`Model Detail Page`, () => {
     // null md_per_system page data -> no per-system MD section
     expect(document.querySelector(`section.md-per-system`)).toBeNull()
   }, 10_000)
+
+  const model_by_key = (key: string) => {
+    const model = MODELS.find(({ model_key }) => model_key === key)
+    if (!model) throw new Error(`missing ${key}`)
+    return model
+  }
+  it.each([
+    [`bowsr`, `GNN, Bayesian optimization`],
+    [`alchembert`, `Transformer`],
+    [`mace-mp-0`, `GNN`],
+  ])(`displays %s architecture as %s`, (key, expected) => {
+    mount_page(model_by_key(key))
+    const arch_row = doc_query(`dl[aria-label="Specifications"] > div`)
+    expect(arch_row.querySelector(`dd`)?.textContent?.trim()).toBe(expected)
+  })
+
+  const model_name = (key: string) => model_by_key(key).model_name
+  // multi-hop chain, whose newest end moves as models are added
+  const dpa_latest =
+    successor_chain(model_by_key(`dpa3-v2-mptrj`)).at(-1)?.model_key ?? ``
+  it.each([
+    [
+      `dpa3-v1-mptrj`,
+      `This model is superseded by ${model_name(`dpa3-v2-mptrj`)} (latest: ${model_name(dpa_latest)}) and is not ranked on the leaderboards.`,
+      [`dpa3-v2-mptrj`, dpa_latest],
+    ],
+    [
+      `tace-oam-rra-preview`,
+      `This model is superseded by ${model_name(`tece-oam-rra-1.0`)} and is not ranked on the leaderboards.`,
+      [`tece-oam-rra-1.0`],
+    ],
+    [`alignn-ff`, `This model is aborted and is not ranked on the leaderboards.`, []],
+    [`gnome`, `This model is deprecated and is not ranked on the leaderboards.`, []],
+    [`mace-mp-0`, null, []],
+  ])(`shows the lifecycle banner for %s`, (key, expected_text, linked_keys) => {
+    const model = model_by_key(key)
+    mount_page(model)
+    if (expected_text) expect(document.querySelector(`.diagnostic-context`)).toBeNull()
+    const f1 = model.metrics?.discovery?.unique_prototypes?.F1
+    if (expected_text && f1 !== undefined) {
+      const card = doc_query(`.rank-card a[href="?diagnostic=discovery#diagnostics"]`)
+      expect(doc_query(`strong`, card).textContent).toBe(format_num(f1, `.3`))
+      expect(card.querySelector(`small`)).toBeNull()
+    }
+    const banner = document.querySelector(`.lifecycle-banner`)
+    expect(banner?.textContent?.replaceAll(/\s+/g, ` `).trim() ?? null).toBe(
+      expected_text,
+    )
+    expect(
+      [...(banner?.querySelectorAll(`a`) ?? [])].map((link) => link.getAttribute(`href`)),
+    ).toStrictEqual(linked_keys.map((linked) => `/models/${linked}`))
+  })
 
   it.each([
     `https://pypi.org/project/test-model`,
@@ -555,10 +620,10 @@ describe(`Model Detail Page`, () => {
         run_time_sec: 1200,
       },
       {
-        system: `anthracene_293K`,
-        temperature_kelvin: 293,
+        system: `CsSnI3_500K`,
+        temperature_kelvin: 500,
         vdos_error: 45.6,
-        n_atoms: 72,
+        n_atoms: 135,
         run_time_sec: 800,
       },
     ]

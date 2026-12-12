@@ -44,9 +44,11 @@ license:
 
 environment:
   dependencies:
-  - 'deepmd-kit[torch]'
-  - torch==2.10.0
-  - torch-geometric==2.7.0
+  # deepmd-kit 3.2.0 passes charge_spin to TorchScript models frozen with 3.1.x, which
+  # reject it; fixed on master after 3.2.0 (deepmodeling/deepmd-kit#6052)
+  - deepmd-kit[torch] @ git+https://github.com/deepmodeling/deepmd-kit@617fcefa96eff491211fd8b52cbd1d10ced29f83
+  - torch==2.15.0
+  - torch-geometric==2.8.1
   - ase==3.23.0
   - pymatgen==2024.6.10
   - numpy==1.26.4
@@ -67,7 +69,7 @@ hyperparams:
     cell_filter: ExpCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
+      displacement_distance: 0.03 # a 0.03 Å rerun reproduces the stored Γ frequencies (median rel. err. 5e-6 to 8e-6); 0.01 Å is off by 1e-3 to 6e-3
   architecture:
     n_layers: 16
     graph_construction_radius: 6.0
@@ -116,10 +118,10 @@ metrics:
       size: 258540
       md5: a734c48d725aa8e43c54f4989bfc9ad1
     cost: {source: salvaged, hardware: NVIDIA H100 80GB HBM3, run_time_sec: 671.31}
-    pbe_wall_dist_mae: 0.2551
-    pbe_energy_mae: 1.119
+    pbe_wall_dist_mae: 0.2364
+    pbe_energy_mae: 0.3723
     pbe_bond_length_error: 0.2571
-    pbe_well_depth_error: 0.4967
+    pbe_well_depth_error: 0.5112
     pbe_vib_freq_error: 50.73
     tortuosity: 1.77
     energy_diff_flips: 2.471
@@ -127,14 +129,15 @@ metrics:
     force_flips: 2.839
     force_total_variation: 306.5
     force_jump: 269.7
-    pbe_force_mae: 2.23
+    force_energy_mismatch: 0.01946
+    pbe_force_mae: 0.6624
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
       failed_elements: []
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: drifted
       cause: environment_change
       note: Rerun with deepmd-kit 3.1.3 shifts force metrics by up to 0.4% and tortuosity by 0.06% (other energy metrics unchanged); identical reruns agree exactly.
@@ -156,7 +159,7 @@ metrics:
         tortuosity: 0.000565
         force_total_variation: 0.00424
         force_jump: 0.00185
-        pbe_force_mae: 0.000844
+        force_energy_mismatch: 0.000514
       repeat_rel_change: 0.0
   discovery:
     pred_file:
@@ -165,29 +168,29 @@ metrics:
       size: 1319461
       md5: 48dfb1deb89cda283cc2d7308565463c
     full_test_set:
-      F1: 0.87 # fraction
-      DAF: 4.944 # dimensionless
-      Precision: 0.846 # fraction
-      Recall: 0.895 # fraction
+      F1: 0.868 # fraction
+      DAF: 5.044 # dimensionless
+      Precision: 0.838 # fraction
+      Recall: 0.9 # fraction
       Accuracy: 0.954 # fraction
-      TP: 39336 # count
-      FP: 7173 # count
-      TN: 205833 # count
-      FN: 4621 # count
+      TP: 38407 # count
+      FP: 7426 # count
+      TN: 206849 # count
+      FN: 4281 # count
       MAE: 0.022 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.867 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.89 # fraction
-      DAF: 5.708 # dimensionless
-      Precision: 0.869 # fraction
-      Recall: 0.911 # fraction
-      Accuracy: 0.965 # fraction
-      TP: 30300 # count
-      FP: 4570 # count
-      TN: 177676 # count
-      FN: 2942 # count
+      DAF: 5.702 # dimensionless
+      Precision: 0.868 # fraction
+      Recall: 0.913 # fraction
+      Accuracy: 0.966 # fraction
+      TP: 29939 # count
+      FP: 4554 # count
+      TN: 178129 # count
+      FN: 2866 # count
       MAE: 0.022 # eV/atom
       RMSE: 0.065 # eV/atom
       R2: 0.874 # dimensionless
@@ -225,20 +228,20 @@ metrics:
         md5: e0bf4aacd7a1d7c459876bc96f0d5c05
   md:
     pred_file:
-      name: models/deepmd/dpa-3.1-3m-ft/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/70333557
-      size: 1710
-      md5: b55ec8eb901ac72040ce2816cdc73a3d
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 93116.27}
-    energy_rmse: 0.7376
-    force_rmse: 68.9079
-    rdf_error: 3.5632
-    adf_error: 1.2992
-    vdos_error: 22.3534
-    pressure_mae: 0.7544
-    pressure_wasserstein: 0.759
-    pressure_error: 50.0798
-    n_systems: 17
+      name: models/deepmd/dpa-3.1-3m-ft/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514645
+      size: 1226
+      md5: 2246a6b402ad61d798f8d88b677482aa
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 22319.91, load_time_sec: 74.86, max_rss_gb: 5.449, max_gpu_mem_gb: 5.669}
+    energy_rmse: 0.6702 # meV/atom
+    force_rmse: 53.2287 # meV/Å
+    rdf_error: 2.5398 # %
+    adf_error: 0.7276 # %
+    vdos_error: 4.4628 # %
+    pressure_mae: 0.3474 # GPa
+    pressure_wasserstein: 0.3518 # GPa
+    pressure_error: 45.2976 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.4695
@@ -255,9 +258,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/deepmd/dpa-3.1-3m-ft/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334232
-          size: 23444888
-          md5: 52c3d18a01d6983ffda6f8e43db50bfa
+          url: https://figshare.com/files/72368848
+          size: 10471115
+          md5: 6031bfe216fcdd36a18f2bef8e2f58be
         force_file:
           name: models/deepmd/dpa-3.1-3m-ft/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263132

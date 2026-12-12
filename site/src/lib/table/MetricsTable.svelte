@@ -121,7 +121,6 @@
     model_filter = () => true,
     col_filter = () => true,
     column_labels = default_columns,
-    show_row_numbers = true,
     filters = make_table_filters(),
     column_order = $bindable([]),
     default_sort = [{ column: `CPS`, dir: `desc` }], // omitted from shared URLs
@@ -135,7 +134,6 @@
     model_filter?: (model: ModelData) => boolean
     col_filter?: (col: Label) => boolean
     column_labels?: Label[]
-    show_row_numbers?: boolean
     filters?: UrlTableFilters
     column_order?: string[]
     default_sort?: TableSort[]
@@ -150,12 +148,29 @@
   // from HeatmapTable so export and comparison seeding follow what the table shows
   let visible_rows = $state<RowData[]>([])
   const cohort_models = $derived(ACTIVE_MODELS.filter(model_filter))
+  // explain the count line: why cohort models are hidden, and how many superseded or
+  // aborted models with results in this view are left out of the cohort
+  const hidden = $derived(filters.hidden_counts(cohort_models))
+  const n_inactive = $derived(
+    MODELS.filter((model) => model.lifecycle !== `active` && model_filter(model)).length,
+  )
 
-  let metrics_data = $derived(
-    mark_compared_rows(
-      assemble_row_data(discovery_set, model_filter, filters.matches),
+  // Compute slowdowns only after applying all model filters, including selection.
+  const filtered_models = $derived(
+    comparison.keep_selected(
+      cohort_models.filter(filters.matches),
       filters.show_selected_only,
     ),
+  )
+  const metrics_data = $derived(
+    mark_compared_rows(
+      assemble_row_data(discovery_set, filtered_models),
+      filters.show_selected_only,
+    ),
+  )
+  // cohort models that pass the filters but "show only selected" hides
+  const n_unselected = $derived(
+    cohort_models.length - hidden.energy_only - hidden.other - metrics_data.length,
   )
   const mobile = new MediaQuery(`(max-width: 600px)`)
   let mounted = $state(false)
@@ -446,7 +461,7 @@
 {/snippet}
 
 {#snippet metric_cell({ row, col, val }: CellSnippetArgs)}
-  <!-- italics mark scores whose test set informed the model (its name carries a †) -->
+  <!-- scores whose test set informed the model say so in their tooltip (its name carries a †) -->
   {@const informed = is_invalid(val)
     ? undefined
     : test_set_informed_note((row as MetricsRow).model, col as Label)}
@@ -457,7 +472,6 @@
   <!-- the fit count only earns its width when some elements lack a valid fit -->
   {#if coverage && coverage.n_valid < coverage.n_eligible}
     <span
-      class={{ informed }}
       data-title={[
         `Valid fits: ${coverage.n_valid}/${coverage.n_eligible} reference-eligible elements. No valid fit: ${format_element_count(coverage.failed_elements)}. Unavailable curves: ${format_element_count(coverage.missing_elements)}.`,
         informed,
@@ -479,7 +493,6 @@
   {:else if is_finite_number(val)}
     <!-- times, slowdowns and speed-weighted scores name their GPU in the tooltip -->
     <span
-      class={{ informed }}
       data-title={[cost_annotation((row as MetricsRow).model, col as Label), informed]
         .filter(Boolean)
         .join(`\n`) || undefined}
@@ -534,6 +547,11 @@
 
 <div class="ranking-context" role="group" aria-label="Ranking context">
   <strong>{metrics_data.length} of {cohort_models.length} eligible models</strong>
+  {#if hidden.energy_only}· {hidden.energy_only} energy-only hidden by "require forces"{/if}
+  {#if hidden.other}· {hidden.other} hidden by {hidden.energy_only
+      ? `other `
+      : ``}filters{/if}
+  {#if n_unselected}· {n_unselected} not selected{/if}
   · {#if sort.length}Sorted by {#each sort as criterion, idx}{@const label = columns.find(
         (col) => col.id === criterion.column,
       )?.label}{#if idx}{`, then `}{/if}{#if label}{@html label}{:else}{criterion.column}{/if}
@@ -541,19 +559,25 @@
     see column headers{/if}
   {#if show_discovery_context}· Discovery: {DISCOVERY_SET_LABELS[discovery_set]
       .label}{/if}
-  {#if show_row_numbers}· Row numbers follow this filtered order.{/if}
-  {#if show_informed_context || show_excluded_context || show_cps_context}
+  · Row numbers follow this filtered order.
+  {#if show_informed_context || show_excluded_context || show_cps_context || n_inactive}
     <Popover class="table-notes" aria-label="Table notes">
       {#snippet trigger(trigger_props)}
         <button class="notes-button" aria-label="Table notes" {...trigger_props}>ⓘ</button
         >
       {/snippet}
+      {#if n_inactive}
+        <p>
+          <strong>Eligible models</strong> are active models with results in this view.
+          {n_inactive} inactive (e.g. superseded) models are left out; their scores remain on
+          their model pages.
+        </p>
+      {/if}
       {#if show_informed_context}
         <p>
-          <strong>†</strong> A benchmark test set informed the model's development
-          (training data, tuning or checkpoint selection). Its affected scores are in
-          <em>italics</em>, as they are not blind tests. Hover the † for the tasks, click
-          it for the evidence.
+          <strong>†</strong> A benchmark test set informed the model's development (training
+          data, tuning or checkpoint selection), so its affected scores are not blind tests.
+          Hover the † for the tasks, click it for the evidence.
         </p>
       {/if}
       {#if show_excluded_context}
@@ -580,14 +604,16 @@
   {/if}
 </div>
 
+<!-- its own Export menu below adds provenance, so the built-in export pane stays off -->
 <HeatmapTable
+  export_formats={[]}
   data={metrics_data as RowData[]}
   row_key="model_key"
   {columns}
   bind:sort
   bind:visible_rows
   {pagination}
-  {show_row_numbers}
+  show_row_numbers
   default_num_format=".3f"
   bind:show_heatmap={filters.show_heatmap}
   bind:column_order
@@ -619,6 +645,7 @@
           class="table-guide"
           data-toolbar-optional
           type="button"
+          onclick={(event) => event.currentTarget.focus()}
           title={`Select a column heading to sort. Hover labels for definitions and n/a cells for missing-result explanations. Click plotted models or double-click table rows to highlight them across tables and plots. Use Compare to view them side by side.\n\nTraining Set counts distinct materials, with relaxation frames in parentheses. When only frame counts are available, those are shown instead.`}
           {@attach tooltip({
             touch_focus: true,
@@ -709,9 +736,6 @@
       min-width: 32px;
       min-height: 36px;
     }
-  }
-  span.informed {
-    font-style: italic;
   }
   /* the model-name markers built in assemble_row_data */
   :global(td :is(a.informed, span.excluded)) {

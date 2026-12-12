@@ -10,6 +10,14 @@ import { doc_query, mount, mount_with_url } from '../index.ts'
 
 // Outgoing cards become inert while their fade completes.
 const model_cards = () => document.querySelectorAll(`ol.models > li:not([inert])`)
+// superseded/aborted models follow all active ones, each group in sort order
+const sorted_cards = (...args: Parameters<typeof sort_models>) => {
+  const sorted = sort_models(...args)
+  return [
+    ...sorted.filter(({ lifecycle }) => lifecycle === `active`),
+    ...sorted.filter(({ lifecycle }) => lifecycle !== `active`),
+  ]
+}
 
 describe(`Models Page`, () => {
   it(`renders sorting controls and keyboard-accessible metric help`, async () => {
@@ -65,12 +73,17 @@ describe(`Models Page`, () => {
       mount(ModelsPage, { target: document.body })
       const cards = model_cards()
       expect(cards).toHaveLength(MODELS.length)
-      const expected_models = sort_models(MODELS, ALL_METRICS.CPS.key, `desc`)
+      const expected_models = sorted_cards(MODELS, ALL_METRICS.CPS.key, `desc`)
+      expect(expected_models.at(-1)?.lifecycle).not.toBe(`active`)
       for (const [idx, card] of cards.entries()) {
-        const { model_key, model_name } = expected_models[idx]
+        const { model_key, model_name, lifecycle } = expected_models[idx]
         const link = doc_query<HTMLAnchorElement>(`h2 a`, card)
         expect(link.getAttribute(`href`)).toBe(`/models/${model_key}`)
         expect(link.textContent?.trim()).toBe(model_name)
+        // lifecycle badge marks every non-active card
+        expect(
+          doc_query(`h2`, card).querySelector(`small`)?.textContent ?? `active`,
+        ).toBe(lifecycle)
         expect(doc_query(`.metrics`, card).textContent).toContain(`CPS`)
       }
       expect(doc_query(`nav`, cards[0]).querySelectorAll(`a`).length).toBeGreaterThan(0)
@@ -118,7 +131,7 @@ describe(`Models Page`, () => {
       doc_query<HTMLButtonElement>(`button#${key}`).click()
       await tick()
 
-      const expected_models = sort_models(MODELS, path, direction).slice(0, 5)
+      const expected_models = sorted_cards(MODELS, path, direction).slice(0, 5)
       const cards = model_cards()
       expect(
         [...cards].map((card) => doc_query(`h2 a`, card).getAttribute(`href`)),

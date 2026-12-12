@@ -25,7 +25,9 @@ import {
 const geo_opt_row_count = (
   matches: (model: ModelData) => boolean = make_table_filters().matches,
 ) =>
-  ACTIVE_MODELS.filter((model) => model.metrics?.geo_opt != null && matches(model)).length
+  ACTIVE_MODELS.filter(
+    (model) => Number.isFinite(model.metrics?.geo_opt?.rmsd_auc) && matches(model),
+  ).length
 
 const key_label_pairs = MODELS.flatMap((model) =>
   model.model_key ? [[model.model_key, model.model_name] as const] : [],
@@ -154,7 +156,7 @@ describe(`Geo Opt Task Page`, () => {
       dates: { benchmark_added: `2026-06-30` },
       metrics: {
         discovery: { full_test_set: { F1: 0.1 } },
-        diatomics: { energy_mae: 1 },
+        geo_opt: { status: `not_available`, reason: `no structures` },
       },
     } as unknown as ModelData)
     await mount_with_url(GeoOptPage, `http://localhost/benchmarks/geo-opt?models=`)
@@ -164,7 +166,7 @@ describe(`Geo Opt Task Page`, () => {
     const header_html = headers.map((header) => header.innerHTML)
 
     expect(header_texts).toContain(`Model`)
-    expect(header_texts).not.toContain(`#`)
+    expect(header_texts).toContain(`#`) // row numbers, like every other task table
 
     // RMSD header omits the unit for a concise default column header
     const rmsd_header = headers.find((header) => header.innerHTML.includes(`RMSD`))

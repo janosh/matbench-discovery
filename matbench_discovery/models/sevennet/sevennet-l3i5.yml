@@ -41,9 +41,9 @@ license:
 
 environment:
   dependencies:
-  - sevenn
-  - torch==2.10.0
-  - torch-geometric==2.7.0
+  - sevenn==0.13.0
+  - torch==2.15.0
+  - torch-geometric==2.8.1
   - ase==3.22.1
   - pymatgen==2024.6.10
   - numpy==1.26.4
@@ -96,10 +96,10 @@ metrics:
     cost: {source: salvaged, hardware: NVIDIA A100-SXM4-80GB, run_time_sec: 2733.1}
     excluded_formula_reasons:
       He-He: exploding errors
-    pbe_wall_dist_mae: 0.2239
-    pbe_energy_mae: 1.102
-    pbe_bond_length_error: 0.2979
-    pbe_well_depth_error: 6.607
+    pbe_wall_dist_mae: 0.1083
+    pbe_energy_mae: 0.3646
+    pbe_bond_length_error: 0.2735
+    pbe_well_depth_error: 0.5784
     pbe_vib_freq_error: 142.3
     tortuosity: 1.073
     energy_diff_flips: 1.953
@@ -107,7 +107,8 @@ metrics:
     force_flips: 2.058
     force_total_variation: 563.6
     force_jump: 192.5
-    pbe_force_mae: 2.465
+    force_energy_mismatch: 0.02495
+    pbe_force_mae: 0.9181
     pbe_vib_freq_coverage:
       n_valid: 80
       n_eligible: 81
@@ -115,10 +116,10 @@ metrics:
       - F
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: drifted
       cause: environment_change
-      note: Rerun with the current sevenn stack drifts up to 4.6% and drops the Ac/Pa/Th/U curves; the published run recorded no package versions, and identical reruns agree exactly.
+      note: Rerun with sevenn 0.13.0 drops the Ac/Pa/Th/U curves (4 of 86). The published run recorded no package versions. The two reruns give the same scores.
       tolerance: 0.001
       runs:
       - label: H200 rerun, current stack (sevenn 0.13.0, torch 2.10.0)
@@ -134,18 +135,20 @@ metrics:
           size: 218524
           md5: 492975123d9be253be806f2aa7d10f05
       rel_changes:
-        pbe_wall_dist_mae: 0.0114
-        pbe_energy_mae: 0.0218
-        pbe_bond_length_error: 0.00519
-        pbe_well_depth_error: 0.0456
-        pbe_vib_freq_error: 0.0249
+        pbe_wall_dist_mae: 0.00923
+        pbe_energy_mae: 0.0296
+        pbe_bond_length_error: 0.0121
+        pbe_well_depth_error: 0.0832
+        pbe_vib_freq_error: 0.0232
         tortuosity: 0.0028
         energy_diff_flips: 0.00512
         energy_jump: 0.0063
         force_flips: 0.00729
         force_total_variation: 0.0394
         force_jump: 0.039
-        pbe_force_mae: 0.0377
+        force_energy_mismatch: 0.0313
+        pbe_force_mae: 0.0345
+        n_curves: 0.0465
       repeat_rel_change: 0.0
   discovery:
     pred_file:
@@ -154,29 +157,29 @@ metrics:
       size: 1657501
       md5: 05b0b77a24264da18c899f5a24d18791
     full_test_set:
-      F1: 0.755 # fraction
-      DAF: 4.136 # dimensionless
-      Precision: 0.707 # fraction
-      Recall: 0.809 # fraction
-      Accuracy: 0.91 # fraction
-      TP: 35544 # count
-      FP: 14696 # count
-      TN: 198310 # count
-      FN: 8413 # count
+      F1: 0.754 # fraction
+      DAF: 4.225 # dimensionless
+      Precision: 0.702 # fraction
+      Recall: 0.814 # fraction
+      Accuracy: 0.912 # fraction
+      TP: 34767 # count
+      FP: 14771 # count
+      TN: 199504 # count
+      FN: 7921 # count
       MAE: 0.041 # eV/atom
       RMSE: 0.085 # eV/atom
       R2: 0.778 # dimensionless
       missing_preds: 3 # count
     unique_prototypes:
-      F1: 0.764 # fraction
-      DAF: 4.659 # dimensionless
-      Precision: 0.709 # fraction
-      Recall: 0.828 # fraction
-      Accuracy: 0.921 # fraction
-      TP: 27520 # count
-      FP: 11284 # count
-      TN: 170962 # count
-      FN: 5722 # count
+      F1: 0.763 # fraction
+      DAF: 4.646 # dimensionless
+      Precision: 0.707 # fraction
+      Recall: 0.829 # fraction
+      Accuracy: 0.922 # fraction
+      TP: 27183 # count
+      FP: 11251 # count
+      TN: 171432 # count
+      FN: 5622 # count
       MAE: 0.043 # eV/atom
       RMSE: 0.086 # eV/atom
       R2: 0.78 # dimensionless
@@ -214,20 +217,20 @@ metrics:
         md5: fda87a6b303878793f257c470cacc11f
   md:
     pred_file:
-      name: models/sevennet/sevennet-l3i5/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66575030
-      size: 1720
-      md5: 625d49a274038ada7a1ac65e50c45ae8
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 54360.01}
-    energy_rmse: 1.2403
-    force_rmse: 123.3479
-    rdf_error: 5.0235
-    adf_error: 2.0644
-    vdos_error: 24.8337
-    pressure_mae: 0.8113
-    pressure_wasserstein: 0.8154
-    pressure_error: 56.086
-    n_systems: 17
+      name: models/sevennet/sevennet-l3i5/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514783
+      size: 1210
+      md5: 9ca7d7eace180dac1bb1e94f10065e5d
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 5, run_time_sec: 13501.89, load_time_sec: 63.76, max_rss_gb: 2.934, max_gpu_mem_gb: 3.16}
+    energy_rmse: 1.158 # meV/atom
+    force_rmse: 96.107 # meV/Å
+    rdf_error: 4.3357 # %
+    adf_error: 2.1338 # %
+    vdos_error: 8.6859 # %
+    pressure_mae: 0.4503 # GPa
+    pressure_wasserstein: 0.4557 # GPa
+    pressure_error: 48.5633 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.5496
@@ -243,18 +246,18 @@ metrics:
       spectrum_w1: 0.5195
       harmonic:
         phonon_file:
-          name: models/sevennet/sevennet-l3i5/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334670
-          size: 23463724
-          md5: 759847bc8bd96870ddbbff39f6ca7ad2
+          name: models/sevennet/sevennet-l3i5/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
+          url: https://figshare.com/files/72369082
+          size: 10805805
+          md5: b3b86362170e9060f05b48786b3d1248
         force_file:
-          name: models/sevennet/sevennet-l3i5/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263291
-          size: 2126098
-          md5: 15f334a6916cda5fb6cb532905f0c9a6
+          name: models/sevennet/sevennet-l3i5/harmonic/2026-12-06-phonons-kappa-103-forces.h5
+          url: https://figshare.com/files/72369088
+          size: 2156606
+          md5: fb23dc61630dd86591243add25715fb4
         run_info_file:
-          name: models/sevennet/sevennet-l3i5/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334667
-          size: 8020
-          md5: a77f6cd15130759afcef06bab2e4f979
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 499.95, max_rss_gb: 2.346, max_gpu_mem_gb: 11.469}
+          name: models/sevennet/sevennet-l3i5/harmonic/2026-12-06-phonons-kappa-103-run-info.json
+          url: https://figshare.com/files/72369091
+          size: 5214
+          md5: f49e261e33ca5ba6d72207bec412d531
+        cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1129.18, load_time_sec: 21.05, max_rss_gb: 1.42, max_gpu_mem_gb: 11.413}

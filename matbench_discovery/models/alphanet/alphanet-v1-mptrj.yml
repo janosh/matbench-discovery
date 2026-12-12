@@ -99,6 +99,7 @@ hyperparams:
 notes:
   description: |
     AlphaNet is a local frame-based equivariant model designed to tackle the challenges of achieving both accurate and efficient simulations for atomistic systems. AlphaNet enhances computational efficiency and accuracy by leveraging the local geometric structures of atomic environments through the construction of equivariant local frames and learnable frame transitions.
+  limitations: The energy has a cusp at high-symmetry sites, where the frame transition module takes an L1 norm (`torch.norm(vec1, dim=-2, p=1)`) of equivariant vector features that vanish by symmetry. Finite-difference force constants therefore gain a non-reciprocal stiffness that grows as the displacement shrinks (NaCl force-constant norm 31.8, 38.4 and 210 eV/Å² at 0.03, 0.01 and 0.001 Å vs 30.1 with the norm smoothed), and the phonon metrics depend on the displacement distance. This run's 0.01 Å displacements make the effect larger than at the protocol's 0.03 Å. Reported in [zmyybc/AlphaNet#14](https://github.com/zmyybc/AlphaNet/issues/14) and [zmyybc/AlphaNet#18](https://github.com/zmyybc/AlphaNet/issues/18); the upstream `lammps` branch switches to a smooth squared norm, which needs a retrained checkpoint.
 
 metrics:
   diatomics:
@@ -108,18 +109,19 @@ metrics:
       size: 250321
       md5: 42d9c254b72e99802d3a34acdc66eb61
     cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 196.1}
-    pbe_wall_dist_mae: 0.4524
-    pbe_energy_mae: 8.115
-    pbe_bond_length_error: 0.5881
-    pbe_well_depth_error: 8.505
+    pbe_wall_dist_mae: 0.2893
+    pbe_energy_mae: 6.919
+    pbe_bond_length_error: 0.5416
+    pbe_well_depth_error: 7.065
     pbe_vib_freq_error: 415.0
-    tortuosity: 2.491
-    energy_diff_flips: 6.909
-    energy_jump: 64.18
-    force_flips: 6.318
-    force_total_variation: 16610.0
-    force_jump: 23140.0
-    pbe_force_mae: 40.8
+    tortuosity: 2.506
+    energy_diff_flips: 6.908
+    energy_jump: 64.87
+    force_flips: 6.345
+    force_total_variation: 16800.0
+    force_jump: 23410.0
+    force_energy_mismatch: 0.5533
+    pbe_force_mae: 6.205
     pbe_vib_freq_coverage:
       n_valid: 77
       n_eligible: 81
@@ -136,32 +138,32 @@ metrics:
       size: 1321073
       md5: 8bd5c7eb8a016ebb6091f2c86d7c5d71
     full_test_set:
-      F1: 0.789  # fraction
-      DAF: 4.312 # dimensionless
-      Precision: 0.74 # fraction
-      Recall: 0.846 # fraction
-      Accuracy: 0.923 # fraction
-      TP: 37311 # count
-      FP: 13119 # count
-      TN: 199752 # count
-      FN: 6781 # count
-      MAE: 0.04 # eV/atom
-      RMSE: 0.091 # eV/atom
-      R2: 0.747 # dimensionless
+      F1: 0.794 # fraction
+      DAF: 4.427 # dimensionless
+      Precision: 0.735 # fraction
+      Recall: 0.862 # fraction
+      Accuracy: 0.926 # fraction
+      TP: 36817 # count
+      FP: 13242 # count
+      TN: 201033 # count
+      FN: 5871 # count
+      MAE: 0.039 # eV/atom
+      RMSE: 0.09 # eV/atom
+      R2: 0.751 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.799  # fraction
-      DAF: 4.863 # dimensionless
+      F1: 0.803 # fraction
+      DAF: 4.884 # dimensionless
       Precision: 0.743 # fraction
-      Recall: 0.864 # fraction
-      Accuracy: 0.933 # fraction
-      TP: 28831 # count
-      FP: 9949 # count
-      TN: 172165 # count
-      FN: 4543 # count
+      Recall: 0.874 # fraction
+      Accuracy: 0.935 # fraction
+      TP: 28667 # count
+      FP: 9892 # count
+      TN: 172791 # count
+      FN: 4138 # count
       MAE: 0.041 # eV/atom
-      RMSE: 0.093 # eV/atom
-      R2: 0.745 # dimensionless
+      RMSE: 0.092 # eV/atom
+      R2: 0.749 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

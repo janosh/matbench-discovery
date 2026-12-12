@@ -127,7 +127,7 @@ def dataset_item_metadata(
         "title": title,
         "description": description,
         "keywords": list(keywords),
-        "categories": list(CATEGORIES),
+        "categories": [{"id": category_id} for category_id in CATEGORIES],
     }
     if references:
         fields["related_materials"] = [

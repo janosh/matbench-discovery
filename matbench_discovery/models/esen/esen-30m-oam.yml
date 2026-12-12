@@ -79,10 +79,10 @@ metrics:
       size: 374485
       md5: 3b2b843bc4ce486a8f777d92f25a0d56
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 794.72, load_time_sec: 22.73, max_rss_gb: 2.424, max_gpu_mem_gb: 0.216}
-    pbe_wall_dist_mae: 0.2272
-    pbe_energy_mae: 1.034
+    pbe_wall_dist_mae: 0.214
+    pbe_energy_mae: 0.4002
     pbe_bond_length_error: 0.2403
-    pbe_well_depth_error: 0.371
+    pbe_well_depth_error: 0.3856
     pbe_vib_freq_error: 40.82
     tortuosity: 1.091
     energy_diff_flips: 2.253
@@ -90,7 +90,8 @@ metrics:
     force_flips: 2.322
     force_total_variation: 142.8
     force_jump: 38.02
-    pbe_force_mae: 1.912
+    force_energy_mismatch: 0.006478
+    pbe_force_mae: 0.7183
     pbe_vib_freq_coverage:
       n_valid: 78
       n_eligible: 81
@@ -100,7 +101,7 @@ metrics:
       - Rb
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -110,7 +111,8 @@ metrics:
           url: https://figshare.com/files/66574829
           size: 372993
           md5: 66298a7d0d44568c6c234c3c51ec9608
-      rel_changes: {}
+      rel_changes:
+        force_energy_mismatch: 0.000154
   discovery:
     pred_file:
       name: models/esen/esen-30m-oam/2025-03-17-discovery.csv.gz
@@ -118,29 +120,29 @@ metrics:
       size: 1318830
       md5: 9b58f65f581aa6785e48e693d3ee842d
     full_test_set:
-      F1: 0.908 # fraction
-      DAF: 5.318 # dimensionless
-      Precision: 0.91 # fraction
-      Recall: 0.907 # fraction
-      Accuracy: 0.969 # fraction
-      TP: 39849 # count
-      FP: 3953 # count
-      TN: 209053 # count
-      FN: 4108 # count
+      F1: 0.91 # fraction
+      DAF: 5.465 # dimensionless
+      Precision: 0.908 # fraction
+      Recall: 0.912 # fraction
+      Accuracy: 0.97 # fraction
+      TP: 38940 # count
+      FP: 3948 # count
+      TN: 210327 # count
+      FN: 3748 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.866 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.931 # fraction
-      DAF: 6.114 # dimensionless
-      Precision: 0.931 # fraction
+      DAF: 6.109 # dimensionless
+      Precision: 0.93 # fraction
       Recall: 0.932 # fraction
       Accuracy: 0.979 # fraction
-      TP: 30967 # count
-      FP: 2304 # count
-      TN: 179942 # count
-      FN: 2275 # count
+      TP: 30565 # count
+      FP: 2300 # count
+      TN: 180383 # count
+      FN: 2240 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.872 # dimensionless
@@ -178,20 +180,20 @@ metrics:
         md5: 6795c1dd473bd4344c939791b6d6f797
   md:
     pred_file:
-      name: models/esen/esen-30m-oam/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66574847
-      size: 1748
-      md5: 83188370995a3c7a7e1502e1febffbe8
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 213187.12}
-    energy_rmse: 0.5077
-    force_rmse: 50.7907
-    rdf_error: 3.308
-    adf_error: 1.279
-    vdos_error: 21.7944
-    pressure_mae: 0.7871
-    pressure_wasserstein: 0.8113
-    pressure_error: 42.2339
-    n_systems: 17
+      name: models/esen/esen-30m-oam/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514687
+      size: 1239
+      md5: c9792219aedc7e8036fd2f1825197c26
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 55512.84, load_time_sec: 137.68, max_rss_gb: 3.643, max_gpu_mem_gb: 25.436}
+    energy_rmse: 0.4366 # meV/atom
+    force_rmse: 39.0031 # meV/Å
+    rdf_error: 2.1961 # %
+    adf_error: 0.8962 # %
+    vdos_error: 4.1538 # %
+    pressure_mae: 0.266 # GPa
+    pressure_wasserstein: 0.28 # GPa
+    pressure_error: 35.2295 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       κ_SRME: 0.1704
@@ -208,9 +210,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/esen/esen-30m-oam/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334436
-          size: 23044970
-          md5: dcd8a70e5175169639568ad90531b6a6
+          url: https://figshare.com/files/72368905
+          size: 10512558
+          md5: b17d1871cfb0e6aaa472329b6003c244
         force_file:
           name: models/esen/esen-30m-oam/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263168

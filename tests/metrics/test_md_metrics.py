@@ -1,6 +1,7 @@
 """Tests for molecular dynamics trajectory metrics."""
 
 import itertools
+from fractions import Fraction
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -11,7 +12,8 @@ import yaml
 from ase import Atoms, units
 from ase.calculators.calculator import Calculator, all_changes
 from ase.calculators.singlepoint import SinglePointCalculator
-from ase.data import atomic_masses
+from ase.data import atomic_masses, covalent_radii
+from ase.geometry import get_distances
 
 from matbench_discovery import artifact_path
 from matbench_discovery.enums import Model
@@ -294,6 +296,49 @@ def test_calc_adf_rigid_transform_invariant() -> None:
     np.testing.assert_allclose(transformed_adf, adf, rtol=1e-12, atol=1e-12)
 
 
+@pytest.mark.parametrize("bond_tolerance", [1.25, 1.6])
+def test_bond_angles_and_single_pass(
+    bond_tolerance: float, np_rng: np.random.Generator
+) -> None:
+    """_bond_angles yields every unordered bonded-neighbor pair of each center in
+    per-center itertools.combinations order, and calc_rdf_adf's shared single pass
+    equals calc_rdf plus calc_adf exactly.
+    """
+    frames = make_jiggled_frames(3, np_rng)
+    for frame in frames:  # mixed species -> per-pair cutoffs, varying coordination
+        frame.numbers[::3] = 6
+    r_cov = covalent_radii[frames[0].numbers]
+    cutoffs = np.minimum(bond_tolerance * (r_cov[:, None] + r_cov[None, :]), 3)
+    for frame in frames:
+        vectors, distances = get_distances(
+            frame.positions, cell=frame.cell, pbc=frame.pbc
+        )
+        bonded = (distances > 1e-12) & (distances <= cutoffs)
+        pairs = [
+            (center, left, right)
+            for center in range(len(frame))
+            for left, right in itertools.combinations(np.flatnonzero(bonded[center]), 2)
+        ]
+        centers, lefts, rights = np.array(pairs, dtype=int).reshape(-1, 3).T
+        unit_left = vectors[centers, lefts] / distances[centers, lefts][:, None]
+        unit_right = vectors[centers, rights] / distances[centers, rights][:, None]
+        cosines = np.einsum("pd,pd->p", unit_left, unit_right)
+        expected = np.degrees(np.arccos(np.clip(cosines, -1, 1)))
+        angles = md_metrics._bond_angles(vectors, distances, cutoffs)  # noqa: SLF001
+        np.testing.assert_array_equal(angles, expected)
+
+    combined = md_metrics.calc_rdf_adf(
+        frames, n_rdf_bins=50, bond_tolerance=bond_tolerance
+    )
+    separate = {
+        "rdf": md_metrics.calc_rdf(frames, n_bins=50),
+        "adf": md_metrics.calc_adf(frames, bond_tolerance=bond_tolerance),
+    }
+    for key, (grid, density) in separate.items():
+        np.testing.assert_array_equal(combined[key][0], grid)
+        np.testing.assert_array_equal(combined[key][1], density)
+
+
 @pytest.mark.parametrize(
     ("frames", "n_bins", "bond_tolerance", "err_msg"),
     [
@@ -388,6 +433,55 @@ def test_calc_velocities_constant_motion(
     np.testing.assert_allclose(
         velocities, np.tile(velocity, (n_frames, 1, 1)), rtol=1e-12, atol=1e-12
     )
+
+
+def make_random_walk(
+    n_frames: int, jumps: dict[int, float], *, box_len: float = 6.0
+) -> list[Atoms]:
+    """Wrapped 4-atom random walk (0.05 A RMS steps) whose step into frame idx is
+    replaced by a jump of the given size, mimicking concatenated runs.
+    """
+    rng = np.random.default_rng(0)
+    steps = rng.normal(scale=0.05 / np.sqrt(3), size=(n_frames - 1, 4, 3))
+    for frame_idx, size in jumps.items():
+        steps[frame_idx - 1] = rng.choice([-1, 1], size=(4, 3)) * size / np.sqrt(3)
+    positions = np.concatenate([np.zeros((1, 4, 3)), np.cumsum(steps, axis=0)])
+    return [
+        Atoms("Cu4", positions=pos % box_len, cell=[box_len] * 3, pbc=True)
+        for pos in positions
+    ]
+
+
+@pytest.mark.parametrize(
+    ("jumps", "expected"),
+    [
+        ({}, ()),  # thousands of PBC wraps alone are not splices
+        ({40: 2.0}, (40,)),
+        ({7: 2.0, 70: 1.5}, (7, 70)),
+        ({40: 0.2}, ()),  # 4x the RMS step stays below the 5x threshold
+    ],
+    ids=["clean", "one_splice", "two_splices", "below_threshold"],
+)
+def test_find_splices(jumps: dict[int, float], expected: tuple[int, ...]) -> None:
+    """Splices are frames reached by an outsized minimum-image step, wraps are not."""
+    frames = make_random_walk(100, jumps)
+    assert md_metrics.find_splices(frames) == expected
+
+
+def test_find_splices_invalid_input() -> None:
+    """Frozen trajectories raise, ones too short for a step median are clean."""
+    frames = make_random_walk(10, {})
+    with pytest.raises(ValueError, match="median frame-to-frame step is zero"):
+        md_metrics.find_splices([frames[0]] * 5)
+    assert md_metrics.find_splices(frames[:2]) == ()
+
+
+def test_check_reference_splices() -> None:
+    """Any splice in a reference raises, naming its frames."""
+    md_metrics.check_reference_splices(make_random_walk(100, {}), system_name="clean")
+    frames = make_random_walk(100, {40: 2.0})
+    with pytest.raises(ValueError, match=r"'spliced' joins .* at frames \(40,\)"):
+        md_metrics.check_reference_splices(frames, system_name="spliced")
 
 
 def test_equipartition_temperature() -> None:
@@ -515,6 +609,8 @@ def test_calc_vdos_error_invalid_input(
 
 def test_calc_vdos_error_edge_cases() -> None:
     """No in-band power caps at 100%; a delta reference is 0 only for the same line."""
+    grid, ends = np.arange(3), np.array([1.0, 0.0, 1.0])
+    assert md_metrics.calc_vdos_error(grid, ends, grid, ends) == 0
     freqs = np.linspace(0, 40, 401)
     ref = np.exp(-((freqs - 5) ** 2) / 2)  # low-frequency reference band
     pred_far = np.exp(-((freqs - 35) ** 2) / 2)  # all power above the clipped band
@@ -651,7 +747,12 @@ def test_calc_pressure_histogram_error(
     """E_P (Eq. 9): 0% for identical pressure samples, ~100% for disjoint supports."""
     pressures = np_rng.normal(0, 1, 5000)
     err = md_metrics.calc_pressure_histogram_error(pressures, pressures + shift)
-    assert err == pytest.approx(expected, abs=1)
+    assert err == pytest.approx(expected, rel=0, abs=1e-12)
+    # These disjoint densities sum to 2.0000000000000004 before bounding.
+    sample = np.arange(3)
+    assert (
+        md_metrics.calc_pressure_histogram_error(sample, sample + 9, n_bins=12) == 100
+    )
 
 
 def test_calc_pressure_histogram_error_partial_and_symmetry() -> None:
@@ -725,6 +826,72 @@ def test_matched_frame_counts_rejects_zero_time_step(
         )
 
 
+@pytest.mark.parametrize(
+    ("n_ref", "n_pred", "ref_dt", "pred_dt", "strides", "n_skip"),
+    [
+        # the 1 ps cap on long spans, for equal and unequal (ref, pred) strides
+        (20_001, 20_001, 1, 1, (1, 1), 1000),
+        (10_001, 4001, 2, 5, (5, 2), 100),  # 10 fs common grid
+        (10_001, 80_001, 2, 0.25, (1, 8), 500),
+        (80_001, 8001, 0.25, 2.5, (10, 1), 400),
+        (4002, 80_001, 2.5, 0.25, (1, 10), 400),  # ref 10002.5 fs, t_match 10 ps
+        # exact arithmetic: in floats 1000.0 // 0.2 is 4999.0
+        (100_001, 100_001, 0.2, 0.2, (1, 1), 5000),
+        (25_001, 25_001, 0.2, 0.2, (1, 1), 5000),  # 5 ps span: both caps coincide
+        (625, 10_001, 2, 2, (1, 1), 156),  # 25% cap at 2 fs: 1248 fs span
+        # the 25% cap on the short DynaMat references against their 20 ps rollouts
+        (2181, 20_001, 1, 1, (1, 1), 545),  # bulkLiMgAlZnSn 900 K
+        (3015, 20_001, 1, 1, (1, 1), 753),  # bulkLiMgAlZnSn 600 K
+        # the crop follows the matched span, so a short rollout is never emptied
+        (1418, 300, 1, 1, (1, 1), 74),
+        (1418, 31, 1, 10, (10, 1), 7),
+        (4, 4, 1, 1, (1, 1), 0),  # the minimum: 4 common-grid frames, no crop
+        (5, 5, 1, 1, (1, 1), 1),
+    ],
+)
+def test_scored_frame_windows(
+    n_ref: int,
+    n_pred: int,
+    ref_dt: float,
+    pred_dt: float,
+    strides: tuple[int, int],
+    n_skip: int,
+) -> None:
+    """Both windows cover the same [t_crop, t_match] with t_crop = min(1 ps, 25%)."""
+    counts = {"n_ref_frames": n_ref, "n_pred_frames": n_pred}
+    time_steps = {"ref_time_step_fs": ref_dt, "pred_time_step_fs": pred_dt}
+    assert md_metrics._time_strides(ref_dt, pred_dt) == strides  # noqa: SLF001
+    ref_window, pred_window, equilibration_fs, scored_span_fs = (
+        md_metrics.scored_frame_windows(**counts, **time_steps)
+    )
+    n_ref_use, n_pred_use = md_metrics.matched_frame_counts(**counts, **time_steps)
+    assert (ref_window.stop, pred_window.stop) == (n_ref_use, n_pred_use)
+    assert (ref_window.start, pred_window.start) == (
+        n_skip * strides[0],
+        n_skip * strides[1],
+    )
+    # exact timestamps of the first and last frame and the common-grid frame count
+    ref_dt_exact, pred_dt_exact = Fraction(str(ref_dt)), Fraction(str(pred_dt))
+    grids = [
+        range(n_frames)[window][::stride]
+        for n_frames, window, stride in zip(
+            (n_ref, n_pred), (ref_window, pred_window), strides, strict=True
+        )
+    ]
+    assert len(grids[0]) == len(grids[1]) >= 4
+    for frame_idx in (0, -1):
+        assert grids[0][frame_idx] * ref_dt_exact == grids[1][frame_idx] * pred_dt_exact
+    t_crop = ref_window.start * ref_dt_exact
+    t_match = (n_ref_use - 1) * ref_dt_exact
+    assert t_crop == min(1000, t_match / 4) // (strides[0] * ref_dt_exact) * (
+        strides[0] * ref_dt_exact
+    )
+    assert (equilibration_fs, scored_span_fs) == (
+        float(t_crop),
+        float(t_match - t_crop),
+    )
+
+
 def test_evaluate_md_system_reraises_unexpected_pressure_errors(
     np_rng: np.random.Generator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -746,16 +913,21 @@ def test_evaluate_md_system_reraises_unexpected_pressure_errors(
         )
 
 
+@pytest.mark.parametrize(
+    ("n_ref", "n_pred", "pred_dt"),
+    [(1, 10, 1), (10, 3, 1), (10, 4, 5)],
+    ids=["one-frame-ref", "short-rollout", "2-common-frames"],
+)
 def test_evaluate_md_system_rejects_short_trajectories(
-    np_rng: np.random.Generator,
+    np_rng: np.random.Generator, n_ref: int, n_pred: int, pred_dt: float
 ) -> None:
-    """Trajectories shorter than two matched frames should raise."""
+    """Fewer than 4 common-grid frames in the scored window should raise."""
     with pytest.raises(ValueError, match="too short after time matching"):
         md_metrics.evaluate_md_system(
-            make_jiggled_frames(1, np_rng),
-            make_jiggled_frames(10, np_rng),
+            make_jiggled_frames(n_ref, np_rng),
+            make_jiggled_frames(n_pred, np_rng),
             ref_time_step_fs=1,
-            pred_time_step_fs=1,
+            pred_time_step_fs=pred_dt,
         )
 
 
@@ -763,7 +935,7 @@ def test_evaluate_md_system_rejects_short_trajectories(
 
 
 def test_calc_md_metrics() -> None:
-    """Aggregation averages metrics (skip NaN), sums times, maxes memory peaks."""
+    """Aggregation averages metrics, sums times, maxes memory peaks."""
     df_md = pd.DataFrame(
         {
             "energy_rmse": [0.001, 0.003],
@@ -771,9 +943,9 @@ def test_calc_md_metrics() -> None:
             "rdf_error": [10.0, 20.0],
             "adf_error": [50.0, 10.0],
             "vdos_error": [30.0, 10.0],
-            "pressure_mae": [1.0, np.nan],  # one system without stress data
-            "pressure_wasserstein": [0.5, np.nan],
-            "pressure_error": [40.0, np.nan],
+            "pressure_mae": [1.0, 2.0],
+            "pressure_wasserstein": [0.5, 1.5],
+            "pressure_error": [40.0, 60.0],
             "run_time_sec": [100.5, 200.25],
             "load_time_sec": [3.0, 0.0],  # one process ran both systems
             "n_processes": [1, 0],
@@ -803,9 +975,9 @@ def test_calc_md_metrics() -> None:
             "rdf_error": 15,
             "adf_error": 30,
             "vdos_error": 20,
-            "pressure_mae": 1,
-            "pressure_wasserstein": 0.5,
-            "pressure_error": 40,
+            "pressure_mae": 1.5,
+            "pressure_wasserstein": 1,
+            "pressure_error": 50,
             "n_systems": 2,
         }
     )
@@ -813,6 +985,20 @@ def test_calc_md_metrics() -> None:
     # partial columns work, unrecognized columns raise
     partial = md_metrics.calc_md_metrics(pd.DataFrame({"rdf_error": [10.0, 20.0]}))
     assert partial == {"rdf_error": 15, "n_systems": 2}
+    with pytest.raises(ValueError, match="missing MD metric columns"):
+        md_metrics.calc_md_metrics(
+            df_md.drop(columns="vdos_error").assign(
+                scoring_protocol=md_metrics.MD_SCORING_PROTOCOL
+            ),
+            expected_systems=set(df_md.index),
+        )
+    for col in ("rdf_error", "adf_error", "vdos_error"):  # no mean over a subset
+        with pytest.raises(ValueError, match=rf"NaN \['{col}'\] for some systems"):
+            md_metrics.calc_md_metrics(df_md.assign(**{col: [10.0, np.nan]}))
+    for col in ("rdf_error", "adf_error", "vdos_error", "pressure_error"):
+        for invalid in (-1, 101, np.inf):
+            with pytest.raises(ValueError, match=f"invalid {col}"):
+                md_metrics.calc_md_metrics(df_md.assign(**{col: [10.0, invalid]}))
     with pytest.raises(ValueError, match="No recognized MD metric columns"):
         md_metrics.calc_md_metrics(pd.DataFrame({"unrelated": [1]}))
     # "none" decodes to no acceleration
@@ -840,9 +1026,8 @@ def test_calc_md_metrics() -> None:
         # model without stress support: no pressure mean to publish (NaN would land
         # in the YAML), while non-pressure metrics stay
         ({col: [np.nan, np.nan] for col in PRESSURE_COLS}, PRESSURE_COLS),
+        ({col: [1.0, np.nan] for col in PRESSURE_COLS}, PRESSURE_COLS),
         (
-            # pressure columns disagreeing on which systems are NaN -> inconsistent
-            # per-system coverage, drop all pressure metrics
             {
                 "pressure_mae": [1.0, 2.0],
                 "pressure_wasserstein": [0.5, np.nan],
@@ -855,6 +1040,7 @@ def test_calc_md_metrics() -> None:
         "partial_energy_force",
         "all_nan_energy_force",
         "all_nan_pressure",
+        "partial_pressure",
         "mismatched_pressure_nans",
     ],
 )

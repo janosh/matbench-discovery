@@ -53,11 +53,10 @@ trained_by:
 environment:
   python_version: '3.14'
   dependencies:
-  # mace-soyo declares the rest (cuequivariance, warp, torch-geometric, ...); the +cu126 pin picks the CUDA 12.6 torch build
+  # Display/provenance pins; install is owned by project (override-dependencies).
   - mace-soyo @ git+https://github.com/PrincessHakuryu/MACE-SOYO.git@387b5114c974fb04b8aceffac82d1d8f10ea4ac0
   - torch==2.12.0+cu126
-  find_links:
-  - https://download.pytorch.org/whl/cu126/torch/
+  project: matbench_discovery/models/mace_soyo/soyo-env
 
 hyperparams:
   evaluation:
@@ -133,9 +132,9 @@ metrics:
         md5: 252f2489fb88d21a4afa3637aa2890eb
       phonon_file:
         name: models/mace_soyo/mace-soyo-oam/phonon-oam/2026-10-22-phonons-kappa-103-phonons.json.gz
-        url: https://figshare.com/files/72017962
-        size: 28782771
-        md5: fcaa1f00b1cd21e8d87d4601243b7bc1
+        url: https://figshare.com/files/72368992
+        size: 10707712
+        md5: 113d8424fefce3b9bb766ebb144635d2
       run_info_file:
         name: models/mace_soyo/mace-soyo-oam/phonon-oam/2026-10-22-phonons-kappa-103-run-info.json
         url: https://figshare.com/files/72134287
@@ -144,18 +143,20 @@ metrics:
       cost: {source: runner, hardware: NVIDIA GeForce RTX 4090, n_shards: 1, run_time_sec: 2166.57, max_rss_gb: 4.607, max_gpu_mem_gb: 2.236}
   md:
     pred_file:
-      name: models/mace_soyo/mace-soyo-oam/2026-10-22-md-metrics.csv.gz
-      url: https://figshare.com/files/72017965
-      size: 1488
-      md5: df63d5dfa837514df3e621ded90a75d5
-    cost: {source: runner, hardware: NVIDIA H200 NVL, run_time_sec: 10720.95, max_rss_gb: 5.691, max_gpu_mem_gb: 0.763}
-    rdf_error: 3.5658 # %
-    adf_error: 1.541 # %
-    vdos_error: 22.5822 # %
-    pressure_mae: 0.7659 # GPa
-    pressure_wasserstein: 0.7692 # GPa
-    pressure_error: 44.7071 # %
-    n_systems: 17 # count
+      name: models/mace_soyo/mace-soyo-oam/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514735
+      size: 1242
+      md5: e1096a559dc2f3eaecee2332bb6e5a48
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [cuequivariance, torch_aot_inductor], n_processes: 9, run_time_sec: 3406.06, load_time_sec: 476.64, max_rss_gb: 4.992, max_gpu_mem_gb: 0.718}
+    energy_rmse: 0.4873 # meV/atom
+    force_rmse: 38.2601 # meV/Å
+    rdf_error: 2.2421 # %
+    adf_error: 1.199 # %
+    vdos_error: 4.6666 # %
+    pressure_mae: 0.4083 # GPa
+    pressure_wasserstein: 0.4106 # GPa
+    pressure_error: 41.8566 # %
+    n_systems: 8 # count
   diatomics:
     pred_file:
       name: models/mace_soyo/mace-soyo-oam/diatomic-oam/2026-10-22-diatomics.json.gz
@@ -163,10 +164,10 @@ metrics:
       size: 238066
       md5: d22aec572cc2977c6c78fc979e040234
     cost: {source: runner, hardware: NVIDIA H200 NVL, run_time_sec: 108.15, max_rss_gb: 3.699, max_gpu_mem_gb: 0.083}
-    pbe_wall_dist_mae: 0.07845
-    pbe_energy_mae: 0.6431
+    pbe_wall_dist_mae: 0.05807
+    pbe_energy_mae: 0.3522
     pbe_bond_length_error: 0.2417
-    pbe_well_depth_error: 0.4678
+    pbe_well_depth_error: 0.4727
     pbe_vib_freq_error: 48.0
     tortuosity: 1.009
     energy_diff_flips: 1.609
@@ -174,7 +175,8 @@ metrics:
     force_flips: 1.598
     force_total_variation: 186.7
     force_jump: 0.9499
-    pbe_force_mae: 0.5743
+    force_energy_mismatch: 0.002615
+    pbe_force_mae: 0.5526
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -188,29 +190,29 @@ metrics:
       md5: f59c1e871c168031c5c303b412b2280b
     cost: {source: author_reported, hardware: NVIDIA GeForce RTX 4090, run_time_sec: 132009.47, max_rss_gb: 5.398, max_gpu_mem_gb: 0.263}
     full_test_set:
-      F1: 0.889 # fraction
-      DAF: 5.21 # dimensionless
-      Precision: 0.891 # fraction
-      Recall: 0.886 # fraction
-      Accuracy: 0.962 # fraction
-      TP: 38944 # count
-      FP: 4754 # count
-      TN: 208252 # count
-      FN: 5013 # count
+      F1: 0.891 # fraction
+      DAF: 5.343 # dimensionless
+      Precision: 0.888 # fraction
+      Recall: 0.894 # fraction
+      Accuracy: 0.964 # fraction
+      TP: 38183 # count
+      FP: 4833 # count
+      TN: 209442 # count
+      FN: 4505 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.866 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.909 # fraction
-      DAF: 5.965 # dimensionless
+      DAF: 5.963 # dimensionless
       Precision: 0.908 # fraction
-      Recall: 0.909 # fraction
+      Recall: 0.91 # fraction
       Accuracy: 0.972 # fraction
-      TP: 30213 # count
-      FP: 3056 # count
-      TN: 179190 # count
-      FN: 3029 # count
+      TP: 29846 # count
+      FP: 3033 # count
+      TN: 179650 # count
+      FN: 2959 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.873 # dimensionless

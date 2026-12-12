@@ -6,6 +6,7 @@ from pathlib import Path
 
 import ase.io
 import h5py
+import numpy as np
 import pandas as pd
 import pymatviz as pmv
 import pytest
@@ -31,7 +32,9 @@ from matbench_discovery.wbm import load_df_wbm
 def test_export_benchmark_element_counts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Occurrence counts ignore atom multiplicity, frames, and duplicate functionals."""
+    """Occurrence counts ignore atom multiplicity, frames, and duplicate functionals;
+    MD reference clips start after the equilibration crop at the requested stride.
+    """
     from scripts.site_payloads import data_page as exporter
 
     monkeypatch.setattr(
@@ -48,7 +51,8 @@ def test_export_benchmark_element_counts(
         for name, numbers in {"water": [1, 1, 8], "hydrogen": [1, 1]}.items():
             group = file.create_group(name)
             group["atomic_numbers"] = numbers
-            group.create_dataset("positions", shape=(10, len(numbers), 3))
+            group["positions"] = np.arange(10 * len(numbers) * 3).reshape(10, -1, 3) / 7
+            group["cell"] = 5 * np.eye(3)
             group.attrs["temperature_kelvin"] = 300
             group.attrs["dt_fs"] = 2
     with gzip.open(DataFiles.diatomics_dft_reference.path, "wt") as file:
@@ -89,6 +93,33 @@ def test_export_benchmark_element_counts(
             "duration_ps": 0.018,
         },
     ]
+    # 10 frames at 2 fs: crop = a quarter of the run (frame 2), then every 4 fs; an
+    # unchanged clip keeps its uploaded URL, a changed one drops it
+    monkeypatch.setattr(exporter, "MD_CLIP_STRIDE_FS", 4)
+    monkeypatch.setattr(exporter, "DEFAULT_CACHE_DIR", str(tmp_path))
+    manifest_path = tmp_path / "md-reference-clips.json"
+    monkeypatch.setattr(exporter, "MD_CLIPS_MANIFEST", str(manifest_path))
+    exporter.export_md_reference_clips()
+    manifest = json.loads(manifest_path.read_text())
+    water = manifest["water"]
+    frames = list(ase.io.iread(tmp_path / water["path"], format="extxyz"))
+    positions = np.arange(10 * 3 * 3).reshape(10, 3, 3) / 7
+    assert water["n_frames"] == len(frames) == 4
+    assert water["frame_interval_fs"] == 4
+    assert (water["start_fs"], water["scoring_end_fs"]) == (4, 18)
+    assert [frame.info["time_fs"] for frame in frames] == [4, 8, 12, 16]
+    assert frames[0].get_chemical_symbols() == ["H", "H", "O"]
+    np.testing.assert_allclose(frames[0].cell[:], 5 * np.eye(3), rtol=0, atol=0)
+    np.testing.assert_allclose(  # positions written to 1 mA
+        [frame.positions for frame in frames], positions[2::2], rtol=0, atol=5e-4
+    )
+    manifest["water"]["url"] = manifest["hydrogen"]["url"] = "https://figshare/1"
+    manifest["hydrogen"]["md5"] = "stale"
+    manifest_path.write_text(json.dumps(manifest))
+    exporter.export_md_reference_clips()
+    manifest = json.loads(manifest_path.read_text())
+    assert manifest["water"]["url"] == "https://figshare/1"
+    assert "url" not in manifest["hydrogen"]
 
 
 def test_build_wbm_hull_dist_hist() -> None:

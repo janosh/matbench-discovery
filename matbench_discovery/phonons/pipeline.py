@@ -6,6 +6,7 @@ import copy
 import glob
 import gzip
 import hashlib
+import io
 import json
 import math
 import os
@@ -260,12 +261,12 @@ class PhononRunManifest:
         schema_version = int(data.get("schema_version", -1))
         if schema_version != PHONON_MANIFEST_SCHEMA_VERSION:
             raise ValueError(
-                f"Unsupported kappa manifest schema {schema_version}, "
+                f"Unsupported phonon manifest schema {schema_version}, "
                 f"expected {PHONON_MANIFEST_SCHEMA_VERSION}"
             )
         settings_data = data.get("settings")
         if not isinstance(settings_data, dict):
-            raise TypeError("Kappa manifest settings must be a mapping")
+            raise TypeError("Phonon manifest settings must be a mapping")
         manifest = cls(
             model_key=str(data["model_key"]),
             dataset_path=str(data["dataset_path"]),
@@ -299,18 +300,18 @@ class PhononRunManifest:
             material_id for assignment in self.assignments for material_id in assignment
         ]
         if len(assigned_ids) != len(set(assigned_ids)):
-            raise ValueError("Kappa manifest assignments contain duplicate IDs")
+            raise ValueError("Phonon manifest assignments contain duplicate IDs")
         if set(assigned_ids) != set(self.material_ids):
-            raise ValueError("Kappa manifest assignments do not cover its material IDs")
+            raise ValueError("Phonon manifest assignments don't match its material IDs")
         if self.material_id_hash != material_id_hash(self.material_ids):
-            raise ValueError("Kappa manifest material_id_hash is invalid")
+            raise ValueError("Phonon manifest material_id_hash is invalid")
         if self.settings_hash != self.settings.digest:
-            raise ValueError("Kappa manifest settings_hash is invalid")
+            raise ValueError("Phonon manifest settings_hash is invalid")
         self.settings.validate_for_adapter(self.adapter_name)
         if self.dtype not in {"float64", "float32", "bfloat16", "float16", None}:
-            raise ValueError(f"Kappa manifest has invalid dtype {self.dtype!r}")
-        if self.device not in {"cpu", "cuda", "gpu", "mps"}:  # gpu: JAX/TensorFlow
-            raise ValueError(f"Kappa manifest has invalid device {self.device!r}")
+            raise ValueError(f"Phonon manifest has invalid dtype {self.dtype!r}")
+        if self.device not in {"cpu", "cuda", "gpu", "mps"}:  # gpu: JAX
+            raise ValueError(f"Phonon manifest has invalid device {self.device!r}")
 
 
 @dataclass(frozen=True)
@@ -502,7 +503,7 @@ def load_phonondb_atoms(
     return dict([min(candidates, key=lambda item: (len(item[1]), item[0]))])
 
 
-def build_kappa_manifest(
+def build_phonon_manifest(
     *,
     model: CalcModel,
     atoms_by_id: Mapping[str, Atoms],
@@ -540,13 +541,15 @@ def build_kappa_manifest(
     return manifest
 
 
-def ensure_kappa_manifest(shard_dir: str, expected_manifest: PhononRunManifest) -> None:
+def ensure_phonon_manifest(
+    shard_dir: str, expected_manifest: PhononRunManifest
+) -> None:
     """Atomically create a run manifest or require an exact existing match."""
     os.makedirs(shard_dir, exist_ok=True)
     manifest_path = f"{shard_dir}/{PHONON_MANIFEST_FILE}"
     with FileLock(f"{manifest_path}.lock"):
         if os.path.isfile(manifest_path):
-            existing_manifest = read_kappa_manifest(manifest_path)
+            existing_manifest = read_phonon_manifest(manifest_path)
             if existing_manifest != expected_manifest:
                 differing_fields = [
                     field_name
@@ -555,19 +558,19 @@ def ensure_kappa_manifest(shard_dir: str, expected_manifest: PhononRunManifest) 
                     != getattr(expected_manifest, field_name)
                 ]
                 raise ValueError(
-                    "Existing kappa run manifest does not match this run; "
+                    "Existing phonon run manifest does not match this run; "
                     f"different fields: {differing_fields}"
                 )
         else:
             atomic_write_json(manifest_path, asdict(expected_manifest))
 
 
-def read_kappa_manifest(path: str) -> PhononRunManifest:
-    """Read and validate one immutable kappa run manifest."""
+def read_phonon_manifest(path: str) -> PhononRunManifest:
+    """Read and validate one immutable phonon run manifest."""
     with open(path, encoding="utf-8") as file:
         data = json.load(file)
     if not isinstance(data, dict):
-        raise TypeError(f"Kappa manifest {path} must contain a mapping")
+        raise TypeError(f"Phonon manifest {path} must contain a mapping")
     return PhononRunManifest.from_dict(data)
 
 
@@ -648,6 +651,9 @@ def calc_kappa_for_structure(
         phono3py, fc2_set, frequencies = adapter.calc_fc2(
             phono3py, calculator, settings
         )
+        grid = phono3py.grid
+        if grid is None:
+            raise ValueError("FC2 frequencies require an initialized phonon grid")
         has_imaginary_modes = check_imaginary_freqs(frequencies)
         result |= {
             str(Key.has_imag_ph_modes): has_imaginary_modes,
@@ -656,7 +662,7 @@ def calc_kappa_for_structure(
             # NaN there); grg2bzg selects each regular-grid point once (Gamma stays
             # first), the uniform-weight equivalent of the weighted irreducible grid
             # that conductivity rows overwrite this with
-            str(Key.ph_freqs): frequencies[phono3py.grid.grg2bzg],
+            str(Key.ph_freqs): frequencies[grid.grg2bzg],
         }
         if settings.save_forces:
             forces = force_sets.force_set_from_phono3py(phono3py, fc2_set)
@@ -746,7 +752,7 @@ def run_kappa_shard(
     material (cost.LOAD_ALREADY_CHARGED).
     """
     adapter = adapter or get_phonon_adapter(model)
-    manifest = build_kappa_manifest(
+    manifest = build_phonon_manifest(
         model=model,
         atoms_by_id=atoms_by_id,
         dataset_path=dataset_path,
@@ -759,7 +765,7 @@ def run_kappa_shard(
         dry_run=dry_run,
     )
     settings = manifest.settings
-    ensure_kappa_manifest(shard_dir, manifest)
+    ensure_phonon_manifest(shard_dir, manifest)
     if not 0 <= shard_index < n_shards:
         raise ValueError(
             f"shard_index must be in [0, {n_shards - 1}], got {shard_index}"
@@ -832,7 +838,8 @@ def run_kappa_shard(
             }
             # successes only: a failure may never have reached the GPU
             succeeded = computation.error is None
-            for key, value in memory_peaks(runtime, succeeded=succeeded).items():
+            peaks = memory_peaks(runtime, calculator, succeeded=succeeded)
+            for key, value in peaks.items():
                 metadata[key] = max(value, previous.get(key, value))
             if existing_record is not None:
                 metadata["retry_count"] = previous.get("retry_count", 0) + 1
@@ -922,7 +929,7 @@ def merge_kappa_shards(
     require_103: bool = False,
 ) -> MergedKappaRun:
     """Strictly merge complete records, rejecting missing, extra, or mixed runs."""
-    manifest = read_kappa_manifest(f"{shard_dir}/{PHONON_MANIFEST_FILE}")
+    manifest = read_phonon_manifest(f"{shard_dir}/{PHONON_MANIFEST_FILE}")
     if manifest.model_key != (model_key := model_key_of(model)):
         raise ValueError(
             f"Manifest model {manifest.model_key!r} does not match {model_key!r}"
@@ -1072,7 +1079,7 @@ def write_json_records(
     """Write a JSON array holding one record per line.
 
     Streaming keeps the writer from holding every record at once (merged harmonic
-    sidecars can exceed a GB compressed). The one-record-per-line layout is only
+    sidecars hold tens of MB of JSON per model). The one-record-per-line layout is only
     for readability: the output is ordinary JSON, not newline-delimited JSON.
     """
     output_file.write("[\n")
@@ -1112,11 +1119,15 @@ def stream_phonon_artifact(
                 )
             yield {**sidecar_data, str(Key.mat_id): record.material_id}
 
+    # no file name or mtime in the gzip header and fixed newlines: the same content
+    # and zlib build give the same md5
     with (
         atomic_output_path(path) as temporary_path,
-        gzip.open(
-            temporary_path, mode="wt", encoding="utf-8", compresslevel=1
-        ) as output_file,
+        open(temporary_path, mode="wb") as raw_file,
+        gzip.GzipFile(
+            filename="", mode="wb", fileobj=raw_file, compresslevel=9, mtime=0
+        ) as gz_file,
+        io.TextIOWrapper(gz_file, encoding="utf-8", newline="\n") as output_file,
     ):
         write_json_records(output_file, sidecar_payloads())
 

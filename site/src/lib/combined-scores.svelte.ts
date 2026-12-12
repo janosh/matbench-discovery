@@ -1,5 +1,6 @@
 import {
   ALL_METRICS,
+  CMDS_PRESSURE_SCALE,
   DEFAULT_CDS_WEIGHTS,
   DEFAULT_CMDS_WEIGHTS,
   MD_METRICS,
@@ -7,7 +8,6 @@ import {
 } from '#lib/labels.ts'
 import type { DiatomicsMetrics, MdMetrics } from '#lib/schema/model.d.ts'
 import { untrack } from 'svelte'
-import { is_finite_number } from 'matterviz/utils'
 import type { Label, ModelData } from '#lib/types.ts'
 
 export const DEFAULT_CPS_CONFIG = {
@@ -66,34 +66,23 @@ export function calculate_cps(
   ])
 }
 
-// Combined MD score (CMDS): like CPS/CDS, computed on the fly from the stored
-// components instead of being persisted in model YAMLs, so it can never go stale when
-// the formula changes and users can reweight the components live through the weight controls.
-// RDF is excluded: 0.9+ cross-model correlation with vDOS/ADF would double-count
-// structural accuracy (see routes/benchmarks/md/md-metrics-design.md).
-//
-// Speed = summed NVT rollout wall time, log-clamped from floor (subscore 1) to
-// baseline (subscore 0) like the CDS speed pillar. Bounds are FROZEN just under the
-// fastest model (~9.4e3 s) and near the 90th percentile (~2.6e5 s) of the mid-2026
-// field (33 models, one NVIDIA H200 per system) so scores stay stable as models are
-// added.
-export const CMDS_SPEED = { baseline: 300_000, floor: 9000, log: true } as const
+// Fix the log speed scale near the fastest and 90th percentile runtimes of Dec 2026.
+export const CMDS_SPEED = { baseline: 55_000, floor: 800, log: true } as const
 
-// vDOS and pressure get the emphasis: vDOS is the headline dynamical observable
-// and pressure the least correlated with the other components
-// (see routes/benchmarks/md/md-metrics-design.md).
+// RDF would double-count structural accuracy (r > 0.9 with vDOS and ADF).
+// See routes/benchmarks/md/md-metrics-design.md for the scales and weights.
 export const DEFAULT_CMDS_CONFIG = {
   vdos_error: { ...MD_METRICS.md_vdos_error, weight: DEFAULT_CMDS_WEIGHTS.vdos_error },
   adf_error: { ...MD_METRICS.md_adf_error, weight: DEFAULT_CMDS_WEIGHTS.adf_error },
   run_time_sec: {
     ...MD_METRICS.md_run_time_sec,
     label: `Speed`,
-    description: `Wall time to roll out all 17 DynaMat v1.0 NVT trajectories (steady-state compute, excluding model load/compile), scored on a log scale from 9,000 s (subscore 1) to 300,000 s (subscore 0). Speeds are compared as reported on each model's own GPU, shown on hover, and are not normalized across hardware. Models without recorded timings get no CMDS unless this weight is zeroed`,
+    description: `${MD_METRICS.md_run_time_sec.description}. Speed scores decrease on a log scale from 800 s (1) to 55,000 s (0). Models without timings get no CMDS unless the speed weight is zero`,
     weight: DEFAULT_CMDS_WEIGHTS.run_time_sec,
   },
-  pressure_error: {
-    ...MD_METRICS.md_pressure_error,
-    weight: DEFAULT_CMDS_WEIGHTS.pressure_error,
+  pressure_wasserstein: {
+    ...MD_METRICS.md_pressure_wasserstein,
+    weight: DEFAULT_CMDS_WEIGHTS.pressure_wasserstein,
   },
 } as const
 
@@ -113,9 +102,8 @@ const subscore = ({ baseline, floor, log }: ScoreScale, value: number): number =
   return Math.min(1, Math.max(0, 1 - (val - lo) / (hi - lo)))
 }
 
-// Error components are [0,100] % errors (lower=better) with subscore 1 - error/100;
-// run_time_sec is scored on the CMDS_SPEED log scale. CMDS is the weighted mean of
-// the subscores.
+// Pressure uses the mean W1 in GPa. Unlike histogram overlap, its scale cannot
+// be stretched by a single outlier. vDOS and ADF are percentage errors.
 export function calculate_cmds(
   values: Partial<Record<keyof CmdsConfig, number>>,
   cmds_config: CmdsConfig,
@@ -123,18 +111,14 @@ export function calculate_cmds(
   const terms: WeightedTerm[] = []
   for (const key of Object.keys(cmds_config) as (keyof CmdsConfig)[]) {
     const { weight } = cmds_config[key]
-    const value = values[key]
-    // any missing/invalid component with non-zero weight invalidates the score
-    if (!is_finite_number(value) || value < 0) {
-      terms.push({ weight, value: null })
-      continue
-    }
-    if (key === `run_time_sec`) {
-      terms.push({
-        weight,
-        value: value > 0 ? subscore(CMDS_SPEED, value) : null,
-      })
-    } else terms.push({ weight, value: Math.max(0, 1 - value / 100) })
+    const raw = values[key]
+    let value: number | null
+    if (!is_valid_score(raw)) value = null
+    else if (key === `run_time_sec`) value = raw > 0 ? subscore(CMDS_SPEED, raw) : null
+    else if (key === `pressure_wasserstein`) {
+      value = CMDS_PRESSURE_SCALE / (CMDS_PRESSURE_SCALE + raw)
+    } else value = Math.max(0, 1 - raw / 100)
+    terms.push({ weight, value })
   }
   return weighted_mean(terms)
 }
@@ -176,6 +160,11 @@ export const update_models_cmds = (models: ModelData[], config: CmdsConfig) =>
 // two orders of magnitude, 57s-4500s across models, so a linear clamp would compress
 // most of the field into the top decile; log treats 2x slower the same at any scale).
 // Baselines are frozen reference scales so scores stay stable as models are added.
+// Baselines of the PBE errors are those of a guess that ignores the elements, over the 87
+// scored pairs: no interaction at all for energy (0.82 eV) and force (2.07 eV/Å), the
+// median PBE value for every pair for bond length (0.67 Å), well depth (1.51 eV) and wall
+// distance (0.26 Å). ML-PEG's "bad" thresholds are the same. For scale, r2SCAN differs from
+// PBE by 0.19 eV, 0.26 eV/Å, 0.13 Å, 0.42 eV and 0.026 Å.
 // floor=1 for metrics with a physical minimum of 1: tortuosity (path length /
 // net displacement) and force_flips (a well-formed PEC has exactly one force
 // zero-crossing at the equilibrium bond length).
@@ -188,13 +177,13 @@ export const update_models_cmds = (models: ModelData[], config: CmdsConfig) =>
 // Component weights sum to 1 within each pillar.
 export const CDS_COMPONENTS = {
   accuracy: [
-    { key: `pbe_energy_mae`, weight: 5 / 9, baseline: 4, floor: 0, log: false }, // eV
-    { key: `pbe_force_mae`, weight: 4 / 9, baseline: 5, floor: 0, log: false }, // eV/Å
+    { key: `pbe_energy_mae`, weight: 5 / 9, baseline: 0.8, floor: 0, log: false }, // eV
+    { key: `pbe_force_mae`, weight: 4 / 9, baseline: 2, floor: 0, log: false }, // eV/Å
   ],
   geometry: [
-    { key: `pbe_wall_dist_mae`, weight: 1 / 2, baseline: 0.5, floor: 0, log: false }, // Å
-    { key: `pbe_bond_length_error`, weight: 1 / 3, baseline: 0.8, floor: 0, log: false }, // Å
-    { key: `pbe_well_depth_error`, weight: 1 / 6, baseline: 3.5, floor: 0, log: false }, // eV
+    { key: `pbe_wall_dist_mae`, weight: 1 / 2, baseline: 0.25, floor: 0, log: false }, // Å
+    { key: `pbe_bond_length_error`, weight: 1 / 3, baseline: 0.7, floor: 0, log: false }, // Å
+    { key: `pbe_well_depth_error`, weight: 1 / 6, baseline: 1.5, floor: 0, log: false }, // eV
   ],
   speed: [
     { key: `run_time_sec`, weight: 1, baseline: 5000, floor: 50, log: true }, // s
@@ -255,12 +244,7 @@ export function calculate_cds(values: CdsValues, cds_config: CdsConfig): number 
     let valid = true
     for (const component of CDS_COMPONENTS[pillar]) {
       const value = values[component.key]
-      if (
-        typeof value !== `number` ||
-        !Number.isFinite(value) ||
-        value < 0 ||
-        (component.log && value <= 0)
-      ) {
+      if (!is_valid_score(value) || (component.log && value === 0)) {
         valid = false
         break
       }

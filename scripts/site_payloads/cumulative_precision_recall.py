@@ -11,8 +11,8 @@ import numpy as np
 
 from matbench_discovery import STABILITY_THRESHOLD, payload_numerics, site_payloads
 from matbench_discovery.cli import (
-    is_full_roster_run,
     parse_cli_args,
+    payload_target_models,
     selected_discovery_models,
 )
 from matbench_discovery.enums import Key
@@ -21,7 +21,7 @@ from matbench_discovery.metrics.element_errors import load_hull_dist_preds
 
 cli_args = parse_cli_args()
 # check --models/--full-roster before loading, not at the write
-target_models = None if is_full_roster_run(cli_args) else cli_args.models
+target_models = payload_target_models(cli_args)
 
 models = selected_discovery_models(cli_args)
 df_preds, df_each_pred = load_hull_dist_preds(models, cli_args.test_subset)

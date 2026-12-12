@@ -47,7 +47,7 @@ license:
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
 environment:
-  dependencies: ['nequip>=0.18', 'allegro>=0.7.1', 'torch==2.11.0']
+  dependencies: ['nequip==0.19.2', 'nequip-allegro==0.8.3', 'torch==2.15.0']
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -109,10 +109,10 @@ metrics:
       size: 266315
       md5: 9ed7b3c5ba99a9a05fdfc2b0e126f708
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, acceleration: [torch_aot_inductor], n_shards: 1, n_processes: 1, run_time_sec: 16.86, load_time_sec: 26.7, max_rss_gb: 1.492, max_gpu_mem_gb: 0.076}
-    pbe_wall_dist_mae: 0.1509
-    pbe_energy_mae: 0.8988
+    pbe_wall_dist_mae: 0.1183
+    pbe_energy_mae: 0.2595
     pbe_bond_length_error: 0.2009
-    pbe_well_depth_error: 0.4439
+    pbe_well_depth_error: 0.4432
     pbe_vib_freq_error: 53.33
     tortuosity: 1.046
     energy_diff_flips: 1.448
@@ -120,14 +120,15 @@ metrics:
     force_flips: 1.368
     force_total_variation: 180.7
     force_jump: 17.83
-    pbe_force_mae: 1.055
+    force_energy_mismatch: 0.003482
+    pbe_force_mae: 0.6169
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
       failed_elements: []
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
+      checked: '2026-12-12'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -137,7 +138,8 @@ metrics:
           url: https://figshare.com/files/70349718
           size: 263223
           md5: 412e833e6f847e92e36f2f1b4345c182
-      rel_changes: {}
+      rel_changes:
+        force_energy_mismatch: 0.000287
   discovery:
     pred_file:
       name: models/allegro/allegro-oam-l-0.1/2025-09-08-discovery.csv.gz
@@ -145,29 +147,29 @@ metrics:
       size: 1579616
       md5: 664493f678e878e6e49d6b954dfc16ed
     full_test_set:
-      F1: 0.878 # fraction
-      DAF: 4.91 # dimensionless
-      Precision: 0.84 # fraction
-      Recall: 0.92 # fraction
+      F1: 0.875 # fraction
+      DAF: 5.006 # dimensionless
+      Precision: 0.832 # fraction
+      Recall: 0.923 # fraction
       Accuracy: 0.956 # fraction
-      TP: 40436 # count
-      FP: 7711 # count
-      TN: 205295 # count
-      FN: 3521 # count
+      TP: 39405 # count
+      FP: 7981 # count
+      TN: 206294 # count
+      FN: 3283 # count
       MAE: 0.021 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.866 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.9 # fraction
-      DAF: 5.717 # dimensionless
-      Precision: 0.87 # fraction
+      F1: 0.899 # fraction
+      DAF: 5.708 # dimensionless
+      Precision: 0.869 # fraction
       Recall: 0.932 # fraction
       Accuracy: 0.968 # fraction
-      TP: 30972 # count
-      FP: 4617 # count
-      TN: 177629 # count
-      FN: 2270 # count
+      TP: 30572 # count
+      FP: 4608 # count
+      TN: 178075 # count
+      FN: 2233 # count
       MAE: 0.021 # eV/atom
       RMSE: 0.066 # eV/atom
       R2: 0.873 # dimensionless
@@ -205,20 +207,20 @@ metrics:
         md5: a58c16541467f20a207fdac81da2e4dc
   md:
     pred_file:
-      name: models/allegro/allegro-oam-l-0.1/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/70333548
-      size: 1749
-      md5: 53b471fd42ac0c44aee2f93f94336a2b
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 228312.5}
-    energy_rmse: 0.7413
-    force_rmse: 84.8288
-    rdf_error: 3.7793
-    adf_error: 1.4411
-    vdos_error: 23.2217
-    pressure_mae: 0.7833
-    pressure_wasserstein: 0.8026
-    pressure_error: 47.0803
-    n_systems: 17
+      name: models/allegro/allegro-oam-l-0.1/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514630
+      size: 1223
+      md5: 4848025b15e44694bf17e59f1d11163e
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 4, run_time_sec: 13529.23, load_time_sec: 64.9, max_rss_gb: 3.807, max_gpu_mem_gb: 4.509}
+    energy_rmse: 0.5715 # meV/atom
+    force_rmse: 47.7658 # meV/Å
+    rdf_error: 2.4074 # %
+    adf_error: 1.0762 # %
+    vdos_error: 5.0902 # %
+    pressure_mae: 0.3367 # GPa
+    pressure_wasserstein: 0.3519 # GPa
+    pressure_error: 40.3794 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       pred_file:
@@ -235,9 +237,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/allegro/allegro-oam-l-0.1/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334139
-          size: 24011009
-          md5: 16f3486c3e998b587ea9b96299e51720
+          url: https://figshare.com/files/72368800
+          size: 11126897
+          md5: 0f3ae3d72e484fadb5ef27b65a1921fc
         force_file:
           name: models/allegro/allegro-oam-l-0.1/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263099

@@ -168,33 +168,54 @@ def test_data_files_enum_urls(
 
 
 @pytest.fixture(scope="session")
-def figshare_data_file_md5s(url_session: requests.Session) -> dict[str, str]:
-    """Map Figshare file id -> computed_md5 for the repo's data-files article."""
-    article_id = figshare.DATA_FILES_ARTICLE_ID
-    response = url_session.get(
-        f"https://api.figshare.com/v2/articles/{article_id}/files?page_size=500",
-        timeout=TIMEOUT,
-    )
-    response.raise_for_status()
-    return {str(file["id"]): file["computed_md5"] for file in response.json()}
+def figshare_data_files(url_session: requests.Session) -> dict[str, dict[str, Any]]:
+    """Map Figshare file id -> file details of the data-files article's versions."""
+    # registry files missing from the current version (e.g. mp_trj_original, only in
+    # version 8) are looked up in older versions
+    item_url = f"https://api.figshare.com/v3/items/{figshare.DATA_FILES_ARTICLE_ID}"
+
+    def get(url: str) -> Any:  # noqa: ANN401
+        response = url_session.get(url, timeout=TIMEOUT)
+        response.raise_for_status()
+        return response.json()
+
+    latest = get(f"{item_url}/files?page_size=1000")
+    files = {str(file["id"]): file for file in latest}
+    missing = {df.url.rsplit("/", maxsplit=1)[-1] for df in DataFiles} - files.keys()
+    for version in sorted(
+        (v["version"] for v in get(f"{item_url}/versions")), reverse=True
+    ):
+        if not missing:
+            break
+        for file in get(f"{item_url}/versions/{version}")["files"]:
+            if (file_id := str(file["id"])) in missing:
+                files[file_id] = file
+                missing.discard(file_id)
+    return files
 
 
 @pytest.mark.parametrize("data_file", DataFiles)
 @pytest.mark.network
-def test_data_files_md5_matches_figshare(
-    data_file: DataFiles, figshare_data_file_md5s: dict[str, str]
+def test_data_files_match_figshare(
+    data_file: DataFiles, figshare_data_files: dict[str, dict[str, Any]]
 ) -> None:
-    """Each declared md5 in data-files.yml matches Figshare's computed_md5."""
+    """Each data-files.yml entry matches its Figshare file's md5 and extension."""
+    # extension check: a .json.gz path once pointed to a .zip
     file_id = data_file.url.rsplit("/", maxsplit=1)[-1]
-    if (computed_md5 := figshare_data_file_md5s.get(file_id)) is None:
-        # file lives in an external Figshare article this repo doesn't control
-        # (e.g. mp_trj_original in the original MPtrj article), can't enforce md5
-        pytest.skip(f"{data_file.name} file id {file_id} not in data-files article")
-    declared_md5 = data_file.yaml[data_file.name].get("md5")
-    assert declared_md5 == computed_md5, (
-        f"data-files.yml md5 for {data_file.name} ({declared_md5}) does not match "
-        f"Figshare computed_md5 ({computed_md5}) for file id {file_id}. Update the "
-        "registry entry (or re-run scripts/upload_data_files_to_figshare.py)."
+    remote = figshare_data_files.get(file_id)
+    assert remote, f"{data_file.name} file {file_id} is in no data-files version"
+    entry = data_file.yaml[data_file.name]
+    assert entry.get("md5") == remote["computed_md5"], (
+        f"data-files.yml md5 for {data_file.name} ({entry.get('md5')}) != Figshare "
+        f"computed_md5 ({remote['computed_md5']}) of file {file_id}. Update the entry "
+        "(or re-run scripts/upload_data_files_to_figshare.py)."
+    )
+    local_ext, remote_ext = (
+        os.path.splitext(name)[1] for name in (entry["path"], remote["name"])
+    )
+    assert local_ext == remote_ext, (
+        f"{data_file.name} path {entry['path']} ends in {local_ext} but Figshare file "
+        f"{remote['name']} in {remote_ext}"
     )
 
 
@@ -292,12 +313,15 @@ URL_WORKERS = 16  # HTTP checks wait on the network, not the runner's CPU cores.
 VALID_URL_STATUSES = {200, 202, 403, 429, 500, 502, 503, 504}
 
 
-def check_url(session: requests.Session, url: str) -> None:
-    """Assert a URL resolves - the adapter retries transients, so only 404s fail."""
+def check_url(session: requests.Session, url: str, *, public: bool = False) -> None:
+    """Assert a URL resolves; public URLs (pending submissions) must not 403."""
+    # the adapter retries transients, so only 404s fail, plus 403s for public URLs,
+    # since a pending submission's files must download without authentication
     # 200: OK, 202: figshare async, 403: restricted, 429/5xx: rate limited or server
     # outage after retries, which says nothing about whether the URL is valid
     status = session.head(url, allow_redirects=True, timeout=TIMEOUT).status_code
-    assert status in VALID_URL_STATUSES, f"unexpected {status=} for {url}"
+    valid = VALID_URL_STATUSES - {403} if public else VALID_URL_STATUSES
+    assert status in valid, f"unexpected {status=} for {url}"
 
 
 def checked_models() -> list[Model]:
@@ -313,7 +337,7 @@ def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
     for article_id in filter(None, figshare.MODEL_PRED_ARTICLE_IDS.values()):
         for page in range(1, 100):
             response = url_session.get(
-                f"https://api.figshare.com/v2/articles/{article_id}/files",
+                f"https://api.figshare.com/v3/items/{article_id}/files",
                 params={"page_size": 1000, "page": page},
                 timeout=TIMEOUT,
             )
@@ -333,13 +357,13 @@ def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
                     outside.append(f"{model.key}: {name} -> {url or None}")
                 continue
             n_checked += 1
-            declared = (ref.get("size"), ref.get("md5"))
-            if declared != (file["size"], file["computed_md5"]):
+            declared = (name, ref.get("size"), ref.get("md5"))
+            uploaded = (file["name"], file["size"], file["computed_md5"])
+            if declared != uploaded:
                 dotted = ".".join(map(str, key_path))
                 problems.append(
-                    f"{model.name}.{dotted}: declared (size, md5) {declared}, "
-                    f"Figshare file {file_id} has "
-                    f"({file['size']}, {file['computed_md5']})"
+                    f"{model.name}.{dotted}: declared (name, size, md5) {declared}, "
+                    f"Figshare file {file_id} has {uploaded}"
                 )
     assert n_checked > 0, "no FileRef URL found in the model-prediction articles"
     assert not outside, (
@@ -357,8 +381,12 @@ def test_model_prediction_urls(url_session: requests.Session) -> None:
     import concurrent.futures
 
     tasks: dict[str, str] = {}
+    public: set[str] = set()  # pending submissions' files, not yet archived
     for model in checked_models():
-        tasks[model.metadata["pr_url"]] = model.name
+        if pr_url := model.metadata["pr_url"]:
+            tasks[pr_url] = model.name
+        else:  # a submission may predate its PR
+            assert not model.is_active, f"{model.name}: active models need a pr_url"
         metrics = model.metrics
         if not metrics:
             continue
@@ -370,23 +398,67 @@ def test_model_prediction_urls(url_session: requests.Session) -> None:
                 key_path = f"{parent_key}.{key}" if parent_key else key
                 if key == "url" and isinstance(val, str):
                     tasks[val] = f"{model.name}.{key_path}"
+                    if not model.is_active:
+                        public.add(val)
                 elif isinstance(val, dict):
                     stack.append((key_path, val))
 
     errors: list[Exception] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=URL_WORKERS) as executor:
         futures = {
-            executor.submit(check_url, url_session, url): (url, desc)
-            for url, desc in tasks.items()
+            executor.submit(check_url, url_session, url, public=url in public): url
+            for url in tasks
         }
         for future in concurrent.futures.as_completed(futures):
-            url, desc = futures[future]
+            url = futures[future]
             try:
                 future.result()
             except (AssertionError, requests.RequestException) as exc:
-                exc.add_note(f"Failed to validate\n{url}\n{desc}")
+                exc.add_note(f"Failed to validate\n{url}\n{tasks[url]}")
                 errors.append(exc)
 
     if errors:
         msg = f"{len(errors)}/{len(tasks)} URLs failed validation"
         raise ExceptionGroup(msg, errors)
+
+
+@pytest.mark.parametrize(
+    ("lifecycle", "pr_url", "file_status", "failed_urls"),
+    [
+        # pending submissions may predate their PR, but must host files publicly
+        ("pending", None, 403, {"https://example.com/preds.csv.gz"}),
+        ("pending", None, 200, set()),
+        ("active", "https://github.com/pr/1", 403, set()),  # archived: may throttle
+        ("active", None, 200, None),  # active models need a pr_url
+    ],
+)
+def test_model_prediction_urls_statuses(
+    monkeypatch: pytest.MonkeyPatch,
+    lifecycle: str,
+    pr_url: str | None,
+    file_status: int,
+    failed_urls: set[str] | None,
+) -> None:
+    """Null pr_urls only pass for pending models, 403s only for archived files."""
+    url = "https://example.com/preds.csv.gz"
+    model = Model["mace_mpa_0"]
+    metadata = model.metadata | {"lifecycle": lifecycle, "pr_url": pr_url}
+    metadata["metrics"] = {"discovery": {"pred_file": {"name": "x", "url": url}}}
+    patch_model_metadata(monkeypatch, model, metadata)
+
+    def fake_head(head_url: str, **_kwargs: object) -> requests.Response:
+        assert isinstance(head_url, str), head_url  # check_url never gets a null URL
+        return make_mock_response(b"", file_status if head_url == url else 200)
+
+    session = requests.Session()
+    monkeypatch.setattr(session, "head", fake_head)
+    if failed_urls is None:
+        with pytest.raises(AssertionError, match="active models need a pr_url"):
+            test_model_prediction_urls(session)
+    elif failed_urls:
+        with pytest.raises(ExceptionGroup) as exc_info:
+            test_model_prediction_urls(session)
+        failed = {exc.__notes__[0].split("\n")[1] for exc in exc_info.value.exceptions}
+        assert failed == failed_urls
+    else:
+        test_model_prediction_urls(session)

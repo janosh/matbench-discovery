@@ -9,7 +9,6 @@ import os
 import shlex
 import shutil
 from functools import partial
-from itertools import starmap
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
@@ -87,38 +86,60 @@ def run_single_point_shard(
     return run_discovery_shard(**kwargs)
 
 
+WBM_IDS = [f"wbm-{idx}" for idx in range(1, 6)]
+# EMT supports neither In nor Sn, MACE-MP-0 supports all five elements
+WBM_ELEMENTS = dict(zip(WBM_IDS, ["In", "Cu", "Sn", "Au", "Cu"], strict=True))
+
+
 @pytest.mark.parametrize(
-    ("model", "expected_ids"),
+    ("model", "dry_run", "atoms_ids", "summary_ids", "expected"),
     [
-        ("emt", ["wbm-2", "wbm-4", "wbm-5"]),
-        (Model["mace_mp_0"], ["wbm-1", "wbm-2", "wbm-3", "wbm-4"]),
+        # dry runs pick at most 4 structures whose elements the model supports
+        ("emt", True, WBM_IDS, WBM_IDS, ["wbm-2", "wbm-4", "wbm-5"]),
+        (Model["mace_mp_0"], True, WBM_IDS, WBM_IDS, WBM_IDS[:4]),
+        ("emt", True, ["wbm-1", "wbm-3"], WBM_IDS, "No dry-run-compatible WBM"),
+        # full runs return summary order: it fixes the dataset ID hash in shard headers
+        ("emt", False, ["wbm-3", "wbm-1", "wbm-2"], WBM_IDS[:3], WBM_IDS[:3]),
+        ("emt", False, ["wbm-3", "wbm-1"], WBM_IDS[:3], "1 missing, 0 extra"),
+        ("emt", False, ["wbm-1", "wbm-9"], WBM_IDS[:1], "0 missing, 1 extra"),
+        ("emt", False, ["wbm-1"] * 2, WBM_IDS[:1], "Duplicate WBM structure 'wbm-1'"),
     ],
 )
-def test_load_wbm_atoms_dry_run_skips_unsupported_elements(
-    monkeypatch: pytest.MonkeyPatch, model: CalcModel, expected_ids: list[str]
+def test_load_wbm_atoms(
+    monkeypatch: pytest.MonkeyPatch,
+    model: CalcModel,
+    dry_run: bool,
+    atoms_ids: list[str],
+    summary_ids: list[str],
+    expected: list[str] | str,
 ) -> None:
-    """Dry runs pick only WBM structures whose elements the model supports."""
-    elements = {
-        "wbm-1": "In",
-        "wbm-2": "Cu",
-        "wbm-3": "Sn",
-        "wbm-4": "Au",
-        "wbm-5": "Cu",
-    }
-    atoms_list = list(starmap(bulk_atoms, elements.items()))
-    monkeypatch.setattr(
-        discovery_core, "ase_atoms_from_zip", lambda *_args, **_kw: atoms_list
-    )
-    df_fake_wbm = pd.DataFrame(index=list(elements))
+    """Dry runs pick supported structures; full runs must match the WBM summary."""
+    zip_kwargs: list[dict[str, object]] = []
+
+    def fake_atoms_from_zip(*_args: object, **kwargs: object) -> list[Atoms]:
+        zip_kwargs.append(kwargs)
+        return [
+            bulk_atoms(mat_id, WBM_ELEMENTS.get(mat_id, "Cu")) for mat_id in atoms_ids
+        ]
+
+    monkeypatch.setattr(discovery_core, "ase_atoms_from_zip", fake_atoms_from_zip)
+    df_fake_wbm = pd.DataFrame(index=summary_ids)
     monkeypatch.setattr(discovery_core, "load_df_wbm", lambda: df_fake_wbm)
-    selected = discovery_core.load_wbm_atoms(model, dry_run=True)
-    assert list(selected) == expected_ids
+    load_atoms = partial(discovery_core.load_wbm_atoms, model, dry_run=dry_run)
+    if isinstance(expected, str):
+        with pytest.raises(ValueError, match=expected):
+            load_atoms()
+        return
+    atoms_by_id = load_atoms()
+    assert zip_kwargs == [{"limit": 2048 if dry_run else None}]
+    assert list(atoms_by_id) == expected
+    assert [atoms.info[str(Key.mat_id)] for atoms in atoms_by_id.values()] == expected
 
 
 def test_artifacts_match_legacy_mp2020_join_semantics(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """MP2020 artifacts retain valid entries and record individual rejections."""
+    """MP2020 artifacts keep valid entries and record rejections; raw ones skip it."""
     material_id = "wbm-1"
     failed_id = "wbm-2"
     rejected_id = "wbm-3"
@@ -195,15 +216,17 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
     monkeypatch.setattr(compatibility, "process_entry", reject_selected_entry)
     pred_file = tmp_path / "preds.csv.gz"
     geo_file = tmp_path / "geo.jsonl.gz"
-    artifacts = write_discovery_artifacts(
-        merged_run,
+    write_mp2020 = partial(
+        write_discovery_artifacts,
         pred_file_path=str(pred_file),
         geo_opt_file_path=str(geo_file),
+        apply_mp2020=True,
         df_wbm_summary=df_summary,
         df_wbm_cse=df_entries,
         compatibility=compatibility,
         elemental_ref_energies=ref_energies,
     )
+    artifacts = write_mp2020(merged_run)
     pred_col = Key.e_form_pred
     assert artifacts.predictions.loc[material_id, pred_col] == pytest.approx(
         expected_e_form
@@ -241,19 +264,54 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         merged_run, run_metadata={**merged_run.run_metadata, "bad": object()}
     )
     with pytest.raises(TypeError, match="object is not JSON serializable"):
-        write_discovery_artifacts(
-            unserializable,
-            pred_file_path=str(pred_file),
-            geo_opt_file_path=str(geo_file),
-            df_wbm_summary=df_summary,
-            df_wbm_cse=df_entries,
-            compatibility=compatibility,
-            elemental_ref_energies=ref_energies,
-        )
+        write_mp2020(unserializable)
     assert run_info_file.read_bytes() == prior_run_info
     assert sorted(os.listdir(tmp_path)) == sorted(
         path.name for path in (pred_file, geo_file, run_info_file)
     )
+
+    # models trained on MP2020-corrected targets (CHGNet) skip the correction: raw
+    # predicted energies give e_form, WBM entries aren't loaded and compatibility
+    # never runs (wbm-3 not rejected)
+    def no_entries(**_kwargs: object) -> None:
+        raise AssertionError("loaded WBM entries without MP2020 corrections")
+
+    monkeypatch.setattr(discovery_core, "_load_wbm_cse_frame", no_entries)
+    write_raw = partial(
+        write_discovery_artifacts,
+        merged_run,
+        pred_file_path=f"{tmp_path}/raw/preds.csv.gz",
+        geo_opt_file_path=f"{tmp_path}/raw/geo.jsonl.gz",
+        apply_mp2020=False,
+        df_wbm_summary=df_summary,
+        elemental_ref_energies=ref_energies,
+    )
+    # correction inputs passed without apply_mp2020 would be silently ignored
+    with pytest.raises(ValueError, match="need apply_mp2020=True"):
+        write_raw(compatibility=compatibility)
+    raw_artifacts = write_raw()
+    df_raw = raw_artifacts.predictions
+    for mat_id, energy in ((material_id, raw_energy), (rejected_id, -13.0)):
+        assert df_raw.loc[mat_id, "corrected_energy"] == energy
+        assert df_raw.loc[mat_id, pred_col] == pytest.approx(
+            calc_energy_from_e_refs("Cu4", ref_energies, total_energy=energy)
+        )
+    assert raw_artifacts.n_success == 2
+    # A perfect prediction of the DFT total for wbm-1-1133 must land on its
+    # published formation energy. Unrounded MP references shift it by 21 μeV/atom.
+    df_summary.loc[material_id, Key.formula] = "Al9 Dy3"
+    perfect = dataclasses.replace(
+        merged_run,
+        records=(dataclasses.replace(record, energy=-52.680515),),
+    )
+    write_discovery_artifacts(
+        perfect,
+        pred_file_path=str(pred_file),
+        geo_opt_file_path=str(geo_file),
+        apply_mp2020=False,
+        df_wbm_summary=df_summary,
+    )
+    assert pd.read_csv(pred_file).loc[0, pred_col] == -0.429143
 
 
 def test_write_yaml_results_masks_outliers_and_updates_yaml(
@@ -262,8 +320,6 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
     """--write-yaml masks unrealistic outliers and writes subset metrics + artifact
     names, refusing outputs outside the cache's models/ dir.
     """
-    import matbench_discovery.metrics.discovery as discovery_metrics
-
     material_ids = ["wbm-1", "wbm-2", "wbm-3", "wbm-4"]
     df_fake_wbm = pd.DataFrame(
         {
@@ -273,9 +329,7 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
         },
         index=pd.Index(material_ids, name=str(Key.mat_id)),
     )
-    # the runner scores against it and the DAF denominator comes from it
-    for module in (discovery_runner, discovery_metrics):
-        monkeypatch.setattr(module, "load_df_wbm", lambda: df_fake_wbm)
+    monkeypatch.setattr(discovery_runner, "load_df_wbm", lambda: df_fake_wbm)
     pred_col = Key.e_form_pred
     model_dir = "models/mace/mace-mp-0"
     pred_name, geo_name, run_info_name = (
@@ -379,34 +433,35 @@ FAILED_RECORD = RelaxationRecord(material_id="wbm-1-2", error="RuntimeError('boo
 
 
 @pytest.mark.parametrize(
-    ("shard_settings", "records", "error_match"),
+    ("model_name", "max_steps", "records", "error_match"),
     [
-        (
-            RelaxationSettings.from_model(Model["mace_mp_0"], max_steps=7),
-            (SUCCESS_RECORD,),
-            "CLI-overridden",
-        ),
-        (RelaxationSettings.from_model(Model["mace_mp_0"]), (SUCCESS_RECORD,), None),
+        ("mace_mp_0", 7, (SUCCESS_RECORD,), "CLI-overridden"),
+        ("mace_mp_0", None, (SUCCESS_RECORD,), None),
+        # CHGNet targets include MP2020 corrections, so they must not be applied twice
+        ("chgnet_0_3_0", None, (SUCCESS_RECORD,), None),
         # every relaxation failed: refuse the merge instead of reporting success
         (
-            RelaxationSettings.from_model(Model["mace_mp_0"]),
+            "mace_mp_0",
+            None,
             (FAILED_RECORD,),
             "mace_mp_0: merged shards hold 0 successful relaxations",
         ),
     ],
 )
 def test_merge_write_yaml_requires_verified_settings(
-    shard_settings: RelaxationSettings,
+    model_name: str,
+    max_steps: int | None,
     records: tuple[RelaxationRecord, ...],
     error_match: str | None,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """--merge-shards --write-yaml refuses overridden settings or 0 successes."""
+    """--merge-shards --write-yaml checks settings and successes, picks MP2020."""
+    model = Model[model_name]
     merged_run = MergedDiscoveryRun(
-        model_key="mace-mp-0",
-        settings=shard_settings,
+        model_key=model.metadata["model_key"],
+        settings=RelaxationSettings.from_model(model, max_steps=max_steps),
         records=records,
         run_metadata={},
         n_shards=1,
@@ -415,17 +470,20 @@ def test_merge_write_yaml_requires_verified_settings(
         discovery_runner, "merge_discovery_shards", lambda *_args, **_kwargs: merged_run
     )
 
-    def stop_before_writing(*_args: object, **_kwargs: object) -> None:
+    def stop_before_writing(
+        *_args: object, apply_mp2020: bool, **_kwargs: object
+    ) -> None:
         """Mark that validation passed without writing artifacts."""
-        raise RuntimeError("reached artifact writing")
+        raise RuntimeError(f"reached artifact writing ({apply_mp2020=})")
 
     monkeypatch.setattr(
         discovery_runner, "write_discovery_artifacts", stop_before_writing
     )
-    cli_args = ["--model", "mace_mp_0", "--merge-shards", "--write-yaml"]
+    cli_args = ["--model", model_name, "--merge-shards", "--write-yaml"]
     cli_args += ["--out-dir", str(tmp_path)]
     if error_match is None:
-        with pytest.raises(RuntimeError, match="reached artifact writing"):
+        apply_mp2020 = model_name != "chgnet_0_3_0"
+        with pytest.raises(RuntimeError, match=rf"\({apply_mp2020=}\)"):
             discovery_runner.main(cli_args)
         return
     with pytest.raises(SystemExit, match="2"):
@@ -504,7 +562,7 @@ def test_dependency_isolated_command(
     runner_deps = CALCULATORS[model_name].runner_deps(cpu=not cuda_host)
     assert all(f"--with {shlex.quote(dep)}" in command for dep in runner_deps)
     # MACE-MP-0's fused-kernel wheel dlopens libcuda, so CPU hosts must not get it
-    assert ("cuequivariance-ops-torch-cu12" in command) == (
+    assert ("cuequivariance-ops-torch-cu13" in command) == (
         cuda_host and model_name == "mace_mp_0"
     )
     assert f"scripts/run_discovery.py --model {model_name}" in command
@@ -816,19 +874,24 @@ def test_shard_self_heals_interrupted_header(
 
 
 def test_merge_rejects_incomplete_duplicate_and_wrong_coverage(tmp_path: Path) -> None:
-    """Strict merge rejects missing shards, duplicate shard IDs, and foreign IDs."""
+    """Strict merge rejects missing or duplicate shards, foreign IDs and ID gaps."""
     material_ids = ["wbm-1", "wbm-2"]
-    shard_0, shard_1 = (f"{tmp_path}/shard-{idx:03d}-of-002.jsonl" for idx in (0, 1))
-    for shard_index, (material_id, shard_path) in enumerate(
-        zip(material_ids, (shard_0, shard_1), strict=True)
-    ):
-        run_single_point_shard(
-            {material_id: bulk_atoms(material_id)},
-            shard_path,
-            shard_index=shard_index,
-            n_shards=2,
-            dataset_material_ids=material_ids,
-        )
+    # gap shards have consistent headers whose assignments leave wbm-3 uncovered
+    gap_ids = [*material_ids, "wbm-3"]
+    shard_paths: dict[str, list[str]] = {}
+    for label, dataset_ids in (("full", material_ids), ("gap", gap_ids)):
+        shard_paths[label] = [
+            f"{tmp_path}/{label}/shard-{idx:03d}-of-002.jsonl" for idx in (0, 1)
+        ]
+        for shard_index, material_id in enumerate(material_ids):
+            run_single_point_shard(
+                {material_id: bulk_atoms(material_id)},
+                shard_paths[label][shard_index],
+                shard_index=shard_index,
+                n_shards=2,
+                dataset_material_ids=dataset_ids,
+            )
+    shard_0, shard_1 = shard_paths["full"]
     merge = partial(
         merge_discovery_shards, model="emt", expected_material_ids=material_ids
     )
@@ -854,3 +917,7 @@ def test_merge_rejects_incomplete_duplicate_and_wrong_coverage(tmp_path: Path) -
         merge([shard_0, shard_0])
     with pytest.raises(ValueError, match="Inconsistent shard metadata"):
         merge([shard_0, shard_1], expected_material_ids=["wbm-1", "wbm-foreign"])
+    with pytest.raises(
+        ValueError, match=r"expected WBM coverage: missing=\['wbm-3'\], extra=\[\]"
+    ):
+        merge(shard_paths["gap"], expected_material_ids=gap_ids)

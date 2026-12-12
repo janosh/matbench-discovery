@@ -45,8 +45,6 @@ if TYPE_CHECKING:
 type CalcModel = Model | Literal["emt"]
 
 CHECKPOINT_DIR = f"{DEFAULT_CACHE_DIR}/model-checkpoints"
-# runner --dtype default; factories without a dtype parameter only accept this value
-DEFAULT_DTYPE = "float64"
 # generous: AOTInductor exports (TACE) compile every kernel ahead of time
 DERIVED_ARTIFACT_TIMEOUT_SEC = 30 * 60
 # attribute factories set on calculators to record the acceleration they enabled
@@ -301,10 +299,9 @@ class CalcSpec:
     extra_index_url: tuple[str, ...] = ()  # uv --extra-index-url entries
     project: str | None = None
     uv_config: str | None = None  # uv.toml next to the model YAML (uv --config-file)
-    requires_checkpoint: bool = False
     auto_checkpoint: bool = False
     checkpoint_ext: str | None = None
-    worker: bool = False  # deps install in the model's own interpreter (_worker_spec)
+    worker_python: str | None = None  # deps go in this worker Python (_tf_worker_spec)
 
     def runner_deps(self, *, cpu: bool = False) -> tuple[str, ...]:
         """YAML dependencies minus packages the shared runner env already provides.
@@ -317,7 +314,7 @@ class CalcSpec:
         from packaging.requirements import Requirement
         from packaging.utils import canonicalize_name
 
-        if self.worker:
+        if self.worker_python:
             return ()
         provided = runner_provided_packages()
         deps = (
@@ -354,7 +351,6 @@ class CalcSpec:
 def _runtime_calc_spec(
     make_calc: Callable[..., Calculator],
     *,
-    requires_checkpoint: bool = False,
     auto_checkpoint: bool = False,
     checkpoint_ext: str | None = None,
 ) -> Callable[[Model], CalcSpec]:
@@ -377,7 +373,6 @@ def _runtime_calc_spec(
             extra_index_url=tuple(environment.get("extra_index_urls", ())),
             project=environment.get("project"),
             uv_config=uv_config if os.path.isfile(uv_config) else None,
-            requires_checkpoint=requires_checkpoint,
             auto_checkpoint=auto_checkpoint,
             checkpoint_ext=checkpoint_ext,
         )
@@ -385,32 +380,45 @@ def _runtime_calc_spec(
     return build
 
 
-def _worker_spec(script: str) -> Callable[[Model], CalcSpec]:
-    """Lazy spec for a model whose stack can't install on the runners' Python (e.g.
-    TensorFlow has no cp314 wheels): its YAML python_version and dependencies build a
-    separate interpreter running script (relative to MODELS_DIR), which
-    WorkerCalculator talks to.
+def _tf_worker_spec(*worker_args: str) -> Callable[[Model], CalcSpec]:
+    """Lazy spec for a TensorFlow model (its TF, Keras 2 and ase pins clash with the
+    runner env): its YAML dependencies on its YAML python_version build a separate
+    interpreter running models/tf_worker.py with worker_args, which WorkerCalculator
+    talks to.
     """
 
     def build(model: Model) -> CalcSpec:
         """Build the worker command from the model YAML's environment block."""
+        from packaging.requirements import Requirement
+
         from matbench_discovery.enums import MODELS_DIR
 
         environment = model.metadata["environment"]
         deps = tuple(environment["dependencies"])
-        command = [
-            *("uv", "run", "--no-project", "--python", environment["python_version"]),
-            *(arg for dep in deps for arg in ("--with", dep)),
-            *("python", f"{MODELS_DIR}/{script}"),
-        ]
+        worker_python = environment["python_version"]
 
         def make_calc(device: str) -> Calculator:
-            """Start the model worker (CPU only)."""
-            if device != "cpu":
-                raise ValueError(f"{model} runs in a CPU-only worker, got {device=}")
-            return WorkerCalculator(command)
+            """Start the model worker on the CPU or the first visible GPU."""
+            if device not in {"cpu", "cuda"}:
+                raise ValueError(
+                    f"{model} worker runs on 'cpu' or 'cuda', got {device=}: pick a "
+                    "GPU with CUDA_VISIBLE_DEVICES"
+                )
+            # TensorFlow's and-cuda extra adds the CUDA libraries its wheel lacks
+            worker_deps = (
+                dep.replace("tensorflow==", "tensorflow[and-cuda]==")
+                if device == "cuda"
+                else dep
+                for dep in deps
+            )
+            command = [
+                *("uv", "run", "--no-project", "--python", worker_python),
+                *(arg for dep in worker_deps for arg in ("--with", dep)),
+                *("python", f"{MODELS_DIR}/tf_worker.py", device, *worker_args),
+            ]
+            return WorkerCalculator(command, [Requirement(dep).name for dep in deps])
 
-        return CalcSpec(make_calc, deps=deps, worker=True)
+        return CalcSpec(make_calc, deps=deps, worker_python=worker_python)
 
     return build
 
@@ -419,21 +427,15 @@ def _checkpoint_spec(
     make_calc: Callable[..., Calculator],
     *,
     ext: str | None = None,
-    requires_checkpoint: bool = False,
 ) -> Callable[[Model], CalcSpec]:
-    """Lazy YAML-backed spec with auto-download or required-checkpoint flags."""
-    return _runtime_calc_spec(
-        make_calc,
-        requires_checkpoint=requires_checkpoint,
-        auto_checkpoint=not requires_checkpoint,
-        checkpoint_ext=ext,
-    )
+    """Lazy YAML-backed spec whose checkpoint downloads from the YAML checkpoint_url."""
+    return _runtime_calc_spec(make_calc, auto_checkpoint=True, checkpoint_ext=ext)
 
 
 def _named_spec(
     factory: Callable[[Model], Callable[..., Calculator]],
     spec: Callable[..., Callable[[Model], CalcSpec]] = _runtime_calc_spec,
-    **spec_kwargs: str | bool | None,
+    **spec_kwargs: str | None,
 ) -> Callable[[Model], CalcSpec]:
     """Lazy spec (built by spec, e.g. _checkpoint_spec) whose calculator factory
     needs the Model itself.
@@ -495,21 +497,20 @@ def resolve_checkpoint(model: CalcModel, checkpoint: str | None = None) -> str |
         if not _is_non_empty_file(checkpoint):
             raise FileNotFoundError(f"Checkpoint file not found or empty: {checkpoint}")
         return checkpoint
-    if spec.requires_checkpoint:
-        raise ValueError(f"{model} requires an explicit checkpoint")
     if model == "emt" or not spec.auto_checkpoint:
         return None
     return download_checkpoint(model, ext=spec.checkpoint_ext)
 
 
 def resolve_device(model: CalcModel, device: str | None = None) -> str:
-    """Resolve an explicit device, else 'cuda' if a GPU is visible to torch. Non-torch
-    backends (TensorFlow GRACE, JAX nequix) have no torch installed and ignore the
-    device, so they get 'cpu' rather than failing on the import.
+    """Resolve an explicit device, else 'cuda' if a GPU is visible to torch. EMT,
+    TensorFlow workers (which need an explicit 'cuda') and non-torch backends without
+    torch installed (JAX nequix ignores the device) get 'cpu'.
     """
     if device is not None:
         return device
-    if model == "emt":
+    spec = CALCULATORS.get(model)
+    if model == "emt" or (spec is not None and spec.worker_python):
         return "cpu"
     try:
         import torch
@@ -519,14 +520,16 @@ def resolve_device(model: CalcModel, device: str | None = None) -> str:
 
 
 def _mace(checkpoint: str, head: str | None = None) -> Callable[[str, str], Calculator]:
-    """MACE-MP foundation model by name, with cuEquivariance on CUDA."""
+    """MACE-MP foundation model by name, with cuEquivariance on NVIDIA GPUs."""
 
     def make_calc(device: str, dtype: str = "float64") -> Calculator:
         """Load the MACE model on device in the requested dtype."""
+        import torch
         from mace.calculators import mace_mp
 
         kwargs: dict[str, Any] = {"head": head} if head else {}
-        enable_cueq = device == "cuda"
+        # cuequivariance-ops kernels are CUDA-only; ROCm torch also reports "cuda"
+        enable_cueq = device == "cuda" and torch.version.hip is None
         calc = mace_mp(
             model=checkpoint,
             device=device,
@@ -604,12 +607,24 @@ def _orb(variant: str) -> Callable[[str], Calculator]:
 
     def make_calc(device: str) -> Calculator:
         """Load the ORB model and move it to device."""
-        from orb_models.forcefield.calculator import ORBCalculator
+        import torch
+        from orb_models.forcefield.inference.calculator import ORBCalculator
         from orb_models.forcefield.pretrained import ORB_PRETRAINED_MODELS
 
-        model = ORB_PRETRAINED_MODELS[variant]()
-        model.to(device)
-        return ORBCalculator(model, device=device)
+        # orb-models defaults to float32-high, i.e. TF32 matmuls on Ampere+ GPUs, which
+        # round lattice vectors (and orb-models 0.4.3's float32 cdist; 0.5.4 casts to
+        # float64) to 11 significant bits:
+        # systematic force errors up to 0.1 eV/A and zero-force dimer gaps
+        model, atoms_adapter = ORB_PRETRAINED_MODELS[variant](
+            device=device, precision="float32-highest"
+        )
+        # the default knn_alchemi edge builder runs NVIDIA Warp kernels, which have
+        # no ROCm build (ROCm torch also reports "cuda"); brute force builds the same
+        # kNN graph
+        edge_method = "knn_brute_force" if torch.version.hip else None
+        return ORBCalculator(
+            model, atoms_adapter, edge_method=edge_method, device=device
+        )
 
     return make_calc
 
@@ -654,18 +669,6 @@ def _sevennet_from_url(modal: str | None = None) -> Callable[..., Calculator]:
 
         kwargs = {"modal": modal} if modal else {}
         return SevenNetCalculator(model=checkpoint, device=device, **kwargs)
-
-    return make_calc
-
-
-def _grace(model_name: str) -> Callable[[str], Calculator]:
-    """GRACE foundation model by name (TensorFlow picks the device)."""
-
-    def make_calc(device: str) -> Calculator:  # noqa: ARG001 - TF picks the device
-        """Load the GRACE calculator."""
-        from tensorpotential.calculator import grace_fm
-
-        return grace_fm(model_name)
 
     return make_calc
 
@@ -904,10 +907,20 @@ def _tace(model: Model, *, accelerate: bool = True) -> Callable[..., Calculator]
                 # the export script only reads acceleration flags from the env, while
                 # TACEAseCalc takes them as kwargs. Keep them out of our own process:
                 # TACE never unsets them, which would silently accelerate later calcs.
-                env_overrides={"TACE_USE_OEQ": "1", "TACE_USE_COMPILE": "1"},
+                # TACE >= 0.2.5 defaults to its bundled EQX kernels, which outrank OEQ
+                # and NVRTC-compile against the host CUDA toolkit: pin OEQ explicitly.
+                env_overrides={
+                    "TACE_USE_OEQ": "1",
+                    "TACE_USE_COMPILE": "1",
+                    "TACE_USE_EQX": "0",
+                },
             )
         calc = TACEAseCalc(
-            compiled, device=device, enable_oeq=True, enable_compile=True
+            compiled,
+            device=device,
+            enable_oeq=True,
+            enable_compile=True,
+            enable_eqx=False,
         )
         return _with_acceleration(calc, "openequivariance", "torch_aot_inductor")
 
@@ -1019,22 +1032,16 @@ def _nequix(model: Model) -> Callable[..., Calculator]:
     return make_calc
 
 
-def _matris(package_model: str, cache_name: str) -> Callable[..., Calculator]:
-    """MatRIS by registered name, loading our checkpoint staged in its cache."""
+def _matris(device: str, checkpoint: str) -> Calculator:
+    """Load a MatRIS checkpoint file as an ASE calculator on device."""
+    import torch
+    from matris.applications import MatRISCalculator
 
-    def make_calc(device: str, checkpoint: str) -> Calculator:
-        """Stage checkpoint in MatRIS's cache and load the calculator on device."""
-        from matris.applications import MatRISCalculator
-
-        # MatRIS.load() only takes a registered model name and resolves it to
-        # ~/.cache/matris/<cache_name> (its built-in figshare downloader serves 0 bytes
-        # behind a WAF), so stage our YAML checkpoint there before constructing the calc
-        _stage_checkpoint(
-            checkpoint, os.path.expanduser(f"~/.cache/matris/{cache_name}")
-        )
-        return MatRISCalculator(model=package_model, device=device)
-
-    return make_calc
+    # matris>=1.0 MatRIS.load() takes a checkpoint path (older versions only took
+    # registered names resolved in ~/.cache/matris). Its default "fast" mode JIT-builds
+    # CUDA operators with nvcc-only flags that hipcc rejects, so ROCm runs eager torch
+    mode = "torch" if torch.version.hip else "fast"
+    return MatRISCalculator(model=checkpoint, device=device, mode=mode)
 
 
 def _alphanet(model: Model, *, config_url: str) -> Callable[..., Calculator]:
@@ -1070,7 +1077,7 @@ def _pet(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
     """Export PET's metatrain checkpoint and load it as a metatomic calculator."""
     import torch
     from metatomic.torch import load_atomistic_model
-    from metatomic.torch.ase_calculator import MetatomicCalculator
+    from metatomic_ase import MetatomicCalculator
 
     # PET ships a metatrain .ckpt that must be exported to a TorchScript .pt before
     # metatomic can load it; cache the export and lock it against parallel tasks
@@ -1113,32 +1120,62 @@ def _kill_worker(worker: subprocess.Popen[str]) -> int:
 
 
 class WorkerCalculator(Calculator):
-    """Energy, forces and stress from a model served by a CPU-only worker process in
-    its own interpreter, one JSON line per structure each way (see _worker_spec).
+    """Energy, forces and stress from a model served by a worker process in its own
+    interpreter, one JSON line per structure each way (see _tf_worker_spec).
+    ``versions`` holds the worker's Python and ``packages`` versions (a respawned
+    worker must match them), ``worker_gpu`` its GPU's name (None on CPU),
+    ``max_rss`` and ``max_gpu_mem`` the peak raw ru_maxrss (KiB on Linux, bytes on
+    macOS) and VRAM (bytes) its worker processes reported (None where they report none).
     """
 
     implemented_properties = ["energy", "free_energy", "forces", "stress"]  # noqa: RUF012
 
-    def __init__(self, command: Sequence[str]) -> None:
+    def __init__(self, command: Sequence[str], packages: Sequence[str]) -> None:
         """Start the worker, raising here (not per structure) if it can't load."""
         super().__init__()
-        self.command = command
-        self.worker = self._start()
+        self.command, self.packages = command, packages
+        self.max_rss: int | None = None
+        self.max_gpu_mem: int | None = None
+        self.worker_gpu: str | None = None
+        self.restart_error: RuntimeError | None = None
+        self.worker, self.versions = self._start()
 
-    def _start(self) -> subprocess.Popen[str]:
+    def _track_memory(self, reply: Mapping[str, Any]) -> None:
+        """Fold a reply's memory peaks into the running ones."""
+        for key in ("max_rss", "max_gpu_mem"):
+            if key in reply:
+                setattr(self, key, max(getattr(self, key) or 0, reply[key]))
+
+    def _start(self) -> tuple[subprocess.Popen[str], dict[str, str]]:
         """Launch the worker and wait for the ready line it sends once loaded."""
+        import json
+
+        from packaging.utils import canonicalize_name
+
         worker = subprocess.Popen(
             self.command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
-            env={**os.environ, "CUDA_VISIBLE_DEVICES": ""},  # runner labels say CPU
             start_new_session=True,  # its own process group for _kill_worker
         )
-        if worker.stdout is None or worker.stdout.readline() != '{"ready": true}\n':
+        # EOF ("") and non-JSON raise JSONDecodeError (a ValueError), a missing
+        # package KeyError
+        try:
+            ready = json.loads(worker.stdout.readline() if worker.stdout else "")
+            installed = {canonicalize_name(k): v for k, v in ready["versions"].items()}
+            versions = {
+                name: installed[canonicalize_name(name)]
+                for name in ("python", *self.packages)
+            }
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
             exit_code = _kill_worker(worker)
-            raise RuntimeError(f"model worker failed to start (exit {exit_code})")
-        return worker
+            raise RuntimeError(
+                f"model worker failed to start (exit {exit_code}): {exc!r}"[:2000]
+            ) from None
+        self._track_memory(ready)
+        self.worker_gpu = ready.get("gpu")
+        return worker, versions
 
     def calculate(
         self,
@@ -1152,8 +1189,16 @@ class WorkerCalculator(Calculator):
         import numpy as np
 
         super().calculate(atoms, properties, system_changes)
+        if self.restart_error is not None:  # no respawn per structure after it
+            raise self.restart_error
         if self.worker.poll() is not None:  # a crash (e.g. OOM kill) fails only the
-            self.worker = self._start()  # structure it hit, not every later one
+            self.worker, versions = self._start()  # structure it hit, not later ones
+            if versions != self.versions:  # one run, one environment
+                _kill_worker(self.worker)
+                self.restart_error = RuntimeError(
+                    f"model worker restarted with {versions}, not {self.versions}"
+                )
+                raise self.restart_error
         worker, structure = self.worker, self.atoms
         if worker.stdin is None or worker.stdout is None or structure is None:
             raise RuntimeError("calculate() needs atoms and a worker with pipes")
@@ -1172,6 +1217,7 @@ class WorkerCalculator(Calculator):
         except BaseException:  # a half-read reply would shift every later result
             _kill_worker(worker)
             raise
+        self._track_memory(result)
         if "error" in result:  # raised like an in-process model error
             raise RuntimeError(f"model worker: {result['error']}")
         self.results = {
@@ -1320,27 +1366,18 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     if device.split(":", 1)[0] in {"cuda", "gpu"} and backend != "gpu":
         raise ValueError(
             f"RACE v2 got {device=} but JAX runs on {backend!r}: install a CUDA build "
-            "of jax (jax[cuda12]) or select the CPU with JAX_PLATFORMS=cpu"
+            "of jax (jax[cuda13]) or select the CPU with JAX_PLATFORMS=cpu"
         )
 
     import cuequivariance_jax as cuex
-    import cuequivariance_jax.segmented_polynomials.segmented_polynomial as seg_poly
     import numpy as np
     from ase.calculators.calculator import Calculator as AseCalculator
     from ase.calculators.calculator import all_changes
-    from jax._src.interpreters import partial_eval
     from race_v2.data.loaders import fixed_collate_fn
     from race_v2.data.stream_data import _cast, _to_graph
     from race_v2.inference import relax_batched
     from race_v2.inference.predict import DEFAULT_CORE_EXCLUSION
 
-    # jax 0.12 calls DCE rules with (used_outputs, live_inputs, eqn), but
-    # cuequivariance-jax 0.13 registers a (used_outputs, eqn) rule (0.14 ships both)
-    dce_rule = partial_eval.dce_rules[seg_poly.segmented_polynomial_p]
-    if len(inspect.signature(dce_rule).parameters) == 2:
-        partial_eval.dce_rules[seg_poly.segmented_polynomial_p] = (
-            lambda used_outputs, _live_inputs, eqn: dce_rule(used_outputs, eqn)
-        )
     if not method:
         try:  # the fused kernel needs CUDA compute capability >= 8 (not V100)
             fast = backend == "gpu" and float(jax_device.compute_capability) >= 8
@@ -1367,7 +1404,7 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     class RACEv2JaxCalculator(AseCalculator):
         """Energy, forces and stress of one structure from the jitted JAX model."""
 
-        implemented_properties = ("energy", "free_energy", "forces", "stress")
+        implemented_properties = ["energy", "free_energy", "forces", "stress"]  # noqa: RUF012
 
         def __init__(self, checkpoint_path: str) -> None:
             super().__init__()
@@ -1407,7 +1444,7 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
         ) -> None:
             """Evaluate the structure in one padded, compiled model call."""
             super().calculate(atoms, properties, system_changes)
-            if not self.atoms.pbc.all():
+            if self.atoms is None or not self.atoms.pbc.all():
                 # race_v2's payload needs the image shifts and stress of a 3D cell
                 raise ValueError(
                     "RACE v2 calculator takes fully periodic cells only: set "
@@ -1511,9 +1548,17 @@ def _emt(device: str) -> Calculator:  # noqa: ARG001 - CPU only, debug model
     return EMT()
 
 
-_ALPHANET_PRETRAINED = (
-    "https://raw.githubusercontent.com/zmyybc/AlphaNet/"
-    "65f8ea9330459e0106867d1c694aec4139c6cb19/pretrained"
+# each config must come from the commit that matches its checkpoint: MPtrj/mp.json
+# later changed to a smaller (176-channel, 4-layer) architecture than the MPtrj weights.
+# The matching 243fe71 config predates the current AlphaNet config schema (its model,
+# data and train sections carry keys like pos_require_grad, force, stress that
+# AlphaConfig now rejects), so alphanet_v1_mptrj needs that era's AlphaNet code to load
+_ALPHANET_RAW = "https://raw.githubusercontent.com/zmyybc/AlphaNet"
+_ALPHANET_MPTRJ_CONFIG = (
+    f"{_ALPHANET_RAW}/243fe71cb96b02e934aeab13ac2b7e1a44c5c55d/pretrained/MPtrj/mp.json"
+)
+_ALPHANET_OAM_CONFIG = (
+    f"{_ALPHANET_RAW}/65f8ea9330459e0106867d1c694aec4139c6cb19/pretrained/OMA/oma.json"
 )
 
 
@@ -1545,11 +1590,11 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "sevennet_omni_i12": _runtime_calc_spec(
             _sevennet("7net-omni-i12", modal="mpa")
         ),
-        "grace_2l_oam": _runtime_calc_spec(_grace("GRACE-2L-OAM")),
-        "grace_1l_oam": _runtime_calc_spec(_grace("GRACE-1L-OAM")),
-        "grace_2l_oam_l": _runtime_calc_spec(_grace("GRACE-2L-OMAT-large-ft-AM")),
-        "grace_3l_oam_l": _runtime_calc_spec(_grace("GRACE-3L-OMAT-large-ft-AM")),
-        "grace_2l_mptrj": _runtime_calc_spec(_grace("GRACE-2L-MP-r6")),
+        "grace_2l_oam": _tf_worker_spec("grace", "GRACE-2L-OAM"),
+        "grace_1l_oam": _tf_worker_spec("grace", "GRACE-1L-OAM"),
+        "grace_2l_oam_l": _tf_worker_spec("grace", "GRACE-2L-OMAT-large-ft-AM"),
+        "grace_3l_oam_l": _tf_worker_spec("grace", "GRACE-3L-OMAT-large-ft-AM"),
+        "grace_2l_mptrj": _tf_worker_spec("grace", "GRACE-2L-MP-r6"),
         "chgnet_0_3_0": _runtime_calc_spec(_chgnet),
         "hienet": _checkpoint_spec(_hienet),
         "prophet_oame_mbd": _checkpoint_spec(_prophet, ext=".pt"),
@@ -1561,38 +1606,30 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         ),
         "allegro_mp_l_0_1": _named_spec(_nequip),
         "allegro_oam_l_0_1": _named_spec(_nequip),
-        "matris_10m_oam": _checkpoint_spec(
-            _matris("matris_10m_oam", "MatRIS_10M_OAM.pth.tar")
-        ),
-        "matris_10m_mp": _checkpoint_spec(
-            _matris("matris_10m_mp", "MatRIS_10M_MP.pth.tar")
-        ),
+        "matris_10m_oam": _checkpoint_spec(_matris),
+        "matris_10m_mp": _checkpoint_spec(_matris),
         "eqnorm_mptrj": _checkpoint_spec(_eqnorm("eqnorm-mptrj"), ext=".pt"),
         "nequix_mp_1": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
         "nequix_mp_1_pft": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
         "pet_oam_xl_1_0_0": _checkpoint_spec(_pet),
         "alphanet_v1_mptrj": _named_spec(
-            functools.partial(
-                _alphanet, config_url=f"{_ALPHANET_PRETRAINED}/MPtrj/mp.json"
-            ),
+            functools.partial(_alphanet, config_url=_ALPHANET_MPTRJ_CONFIG),
             _checkpoint_spec,
         ),
         "alphanet_v1_oam": _named_spec(
-            functools.partial(
-                _alphanet, config_url=f"{_ALPHANET_PRETRAINED}/OMA/oma.json"
-            ),
+            functools.partial(_alphanet, config_url=_ALPHANET_OAM_CONFIG),
             _checkpoint_spec,
         ),
-        "m3gnet": _worker_spec("m3gnet/tf_worker.py"),
+        "m3gnet": _tf_worker_spec("m3gnet"),
         "alignn_ff_mptrj": _checkpoint_spec(_alignn, ext=".zip"),
         "eqv2_s_dens_mp": _checkpoint_spec(_fairchem),
         "eqv2_m_omat_salex_mp": _checkpoint_spec(_fairchem),
         "esen_30m_oam": _checkpoint_spec(_fairchem),
         "esen_30m_mp": _checkpoint_spec(_fairchem),
-        "equiformer_v3_mp": _checkpoint_spec(_fairchem, requires_checkpoint=True),
-        "equiformer_v3_oam": _checkpoint_spec(_fairchem, requires_checkpoint=True),
+        "equiformer_v3_mp": _checkpoint_spec(_fairchem),
+        "equiformer_v3_oam": _checkpoint_spec(_fairchem),
         # superseded TACE models keep the eager stack their metrics were published
-        # with: their torch 2.9.1 pins predate the torch>=2.11 AOTI export needs
+        # with (tace_v1_oam_m's torch 2.9.1 also predates the torch>=2.11 AOTI export)
         "tace_v1_oam_m": _named_spec(
             functools.partial(_tace, accelerate=False), _checkpoint_spec
         ),
@@ -1704,7 +1741,7 @@ def resolve_cli_calculator(
 def make_calculator(
     model: CalcModel,
     device: str | None = None,
-    dtype: str = DEFAULT_DTYPE,
+    dtype: str | None = None,
     checkpoint: str | None = None,
     task: str | None = None,
 ) -> Calculator:
@@ -1714,10 +1751,10 @@ def make_calculator(
         model: Registered calculator model (see resolve_calculator).
         device: 'cuda' or 'cpu'. Defaults to auto-detection (cuda if torch sees a GPU,
             except the CPU-only 'emt' debug model).
-        dtype: Floating-point precision ('float64' or 'float32'). Passed to
-            factories that declare a dtype parameter (MACE, AlphaNet, PET). Others
-            keep their package default and reject any non-default dtype, so a
-            recorded float32 run can't silently have run at package precision.
+        dtype: Floating-point precision ('float64' or 'float32'), None for the
+            factory's own default. Only factories that declare a dtype parameter
+            (MACE, AlphaNet, PET, ...) take one; the others run at their package's
+            precision and reject any explicit dtype, which they would ignore.
         checkpoint: Explicit local model artifact for factories that support one.
         task: Optional benchmark task name (e.g. 'md'), forwarded only to factories
             that declare a ``task`` parameter.
@@ -1730,13 +1767,13 @@ def make_calculator(
     checkpoint = resolve_checkpoint(model, checkpoint)
     factory_params = inspect.signature(calc_spec.make_calc).parameters
     kwargs: dict[str, str] = {}
-    if "dtype" in factory_params:
+    if dtype is not None:
+        if "dtype" not in factory_params:
+            raise ValueError(
+                f"{model} calculator has no dtype option, so {dtype=} would be "
+                "ignored: omit it to run at the package's own precision"
+            )
         kwargs["dtype"] = dtype
-    elif dtype != DEFAULT_DTYPE:
-        raise ValueError(
-            f"{model} calculator has no dtype option, so {dtype=} would be "
-            f"ignored; only the package default ({DEFAULT_DTYPE=}) is supported"
-        )
     # Pass optional runtime values only to factories that explicitly declare them.
     if checkpoint is not None:
         if "checkpoint" not in factory_params:
@@ -1752,7 +1789,7 @@ def make_calculator(
 def load_calculator(
     model: CalcModel,
     device: str | None = None,
-    dtype: str = DEFAULT_DTYPE,
+    dtype: str | None = None,
     checkpoint: str | None = None,
     task: str | None = None,
 ) -> tuple[Calculator, dict[str, Any]]:
@@ -1763,14 +1800,26 @@ def load_calculator(
 
     Raises:
         ValueError: If a torch model's weights are not on the requested device type
-            or not in the requested dtype (for factories that take a dtype).
+            or not in the requested dtype (for factories that take a dtype), or a model
+            enabled TF32 matmuls.
     """
     from packaging.requirements import Requirement
 
     from matbench_discovery.runs import detect_runtime, package_versions
 
     device = resolve_device(model, device)
+    calc_spec = CALCULATORS[model]
+    dtype_param = inspect.signature(calc_spec.make_calc).parameters.get("dtype")
+    if dtype_param is not None and dtype is None:  # the factory's own default
+        dtype = dtype_param.default
+        if not isinstance(dtype, str):
+            raise TypeError(f"{model} factory needs a str dtype default, got {dtype!r}")
     load_start = time.perf_counter()
+    if task == "md":
+        checkpoint = resolve_checkpoint(model, checkpoint)
+    # Verify the same file was loaded that we hashed. Package-managed weights
+    # without a checkpoint path are identified by the model and package versions.
+    weights = _stable_file_sha256(checkpoint) if task == "md" and checkpoint else None
     calculator = make_calculator(
         model, device=device, dtype=dtype, checkpoint=checkpoint, task=task
     )
@@ -1779,18 +1828,37 @@ def load_calculator(
         "cost_source": "runner",
         **detect_runtime(calculator, requested_device=device),
     }
+    if task == "md":
+        runtime["model_key"] = model_key_of(model)
+    if weights and checkpoint:
+        digest, state = weights
+        if _file_state(checkpoint) != state:
+            raise RuntimeError(f"Checkpoint changed during load: {checkpoint}")
+        runtime["checkpoint_sha256"] = digest
     if runtime["backend"] == "torch" and runtime["device"] != device.split(":", 1)[0]:
         raise ValueError(
             f"{model} weights are on {runtime['device']!r} but {device=} was "
             "requested: the calculator factory ignores the device"
         )
-    calc_spec = CALCULATORS[model]
-    if "dtype" in inspect.signature(calc_spec.make_calc).parameters:
+    if dtype_param is not None:
         if runtime.get("dtype", dtype) != dtype:
             raise ValueError(
                 f"{model} weights are {runtime['dtype']} but {dtype=} was requested"
             )
         runtime["dtype"] = dtype
+    if "torch" in sys.modules:  # TF32 (Ampere+) shifts forces, see _orb
+        import torch
+
+        matmul = torch.backends.cuda.matmul
+        # get_float32_matmul_precision() raises once the newer API set TF32
+        if (
+            matmul.fp32_precision == "tf32"
+            if hasattr(matmul, "fp32_precision")
+            else matmul.allow_tf32
+        ):
+            raise ValueError(
+                f"{model} enabled TF32 float32 matmuls: load it at full precision"
+            )
     runtime |= {
         "acceleration": list(getattr(calculator, ACCELERATION_ATTR, ())),
         "load_time_sec": load_time_sec,
@@ -1803,12 +1871,14 @@ def load_calculator(
     model_packages = (Requirement(dep).name for dep in calc_spec.deps)
     runtime["versions"] = package_versions(
         (
-            *("ase", "numpy", "pymatgen", "torch", "jax", "tensorflow", "scipy"),
+            *("ase", "numpy", "pymatgen", "torch", "jax", "scipy"),
             # kappa: seekpath alone fixes the band path, labels and q-point sampling
             *("matbench-discovery", "phonopy", "phono3py", "seekpath", "spglib"),
             *("moyopy", *model_packages),
         )
     )
+    if isinstance(calculator, WorkerCalculator):  # the model's own environment
+        runtime["worker_versions"] = calculator.versions
     print(
         f"Loaded {model} on {runtime['hardware']} ({runtime['device']}, "
         f"{runtime.get('dtype', 'dtype n/a')}) in {load_time_sec} s"

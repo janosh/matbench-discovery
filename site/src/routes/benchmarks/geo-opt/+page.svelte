@@ -104,7 +104,8 @@
     spg_sankeys.models.filter(({ model_key }) => selected_model_key_set.has(model_key)),
   )
 
-  const has_geo_opt_metrics = (model: ModelData) => model.metrics?.geo_opt != null
+  const has_geo_opt_metrics = (model: ModelData) =>
+    Number.isFinite(model.metrics?.geo_opt?.rmsd_auc)
   const { filters, in_view } = task_page_filters(
     has_geo_opt_metrics,
     model_selection.read,
@@ -128,7 +129,6 @@
         discovery_set="full_test_set"
         model_filter={has_geo_opt_metrics}
         column_labels={columns}
-        show_row_numbers={false}
         default_sort={[{ column: ALL_METRICS.RMSD.key, dir: `desc` }]}
       />
     </section>

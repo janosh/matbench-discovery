@@ -1,7 +1,7 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
   import { Icon, Spinner } from 'svelte-widgets'
-  import { Cross } from 'svelte-widgets/icons'
+  import { Close } from 'svelte-widgets/icons'
   import {
     build_phonon_mode_data,
     has_kappa_modes,
@@ -28,7 +28,7 @@
   import { get_nested_number } from '#lib/metrics.ts'
   import type { ModelData } from '#lib/types.ts'
   import { compact_formula, FormulaText } from 'matterviz/composition'
-  import { sanitize_html } from 'matterviz/sanitize'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { ScatterPlot } from 'matterviz/plot'
   import type { DataSeries, RefLine } from 'matterviz/plot'
   import { type CrystalSystem, spacegroup_to_crystal_sys } from 'matterviz/symmetry'
@@ -290,7 +290,7 @@
               title="Close"
               onclick={() => (selected_idx = null)}
             >
-              <Icon icon={Cross} />
+              <Icon icon={Close} />
             </button>
           </header>
           {#if dos_entries.length}

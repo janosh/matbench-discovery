@@ -63,10 +63,10 @@ const test_sets = {
     id: `dynamat`,
     name: `DynaMat v1.0`,
     credit: [`Gawkowski et al.`, `https://arxiv.org/abs/2607.03433`],
-    coverage: `17 systems · ${n_elements(benchmark_counts.dynamat)} elements · 293–1500 K`,
+    coverage: `8 systems · ${n_elements(benchmark_counts.dynamat)} elements · 300–1500 K`,
     element_counts: benchmark_counts.dynamat,
     count_unit: `Systems`,
-    description: `Ab-initio NVT trajectories span metals, alloys, perovskites, molecular crystals, and transition-metal dichalcogenides. They test structural, thermodynamic, and vibrational observables at finite temperature.`,
+    description: `Ab-initio NVT trajectories span pure metals, a high-entropy alloy, a halide perovskite and transition-metal dichalcogenides. They test structural, thermodynamic, and vibrational observables between 300 and 1500 K.`,
     availability: `Public trajectories omit energies and forces. These withheld labels are used only for maintainer-computed diagnostics, outside CMDS.`,
     links: [
       [`Trajectories (HDF5)`, file_url(`dynamat_v1_0_md_trajectories`), Download],

@@ -79,7 +79,7 @@ export const mark_compared_rows = <R extends { model_key: string; class?: string
   rows: R[],
   show_only: boolean,
 ): R[] =>
-  comparison.keep_selected(rows, show_only).map((row) => {
+  rows.map((row) => {
     row.class = !show_only && comparison.keys.has(row.model_key) ? `highlight` : undefined
     return row
   })
@@ -338,7 +338,7 @@ export const COMPARE_GROUPS: CompareGroup[] = [
         `md_combined_score`,
         `md_vdos_error`,
         `md_adf_error`,
-        `md_pressure_error`,
+        `md_pressure_wasserstein`,
       ),
       text_row(
         `md_hardware`,

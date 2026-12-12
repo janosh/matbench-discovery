@@ -11,7 +11,7 @@ import type {
 export type { Dataset } from './schema/dataset.d.ts'
 
 export type OrgLogo =
-  | { name: string; src: string; icon?: never }
+  | { name: string; src: string; monochrome?: boolean; icon?: never }
   | { name: string; icon: IconData; src?: never }
 
 type ScoredMetrics<Metrics> = Metrics & { combined_score?: number }

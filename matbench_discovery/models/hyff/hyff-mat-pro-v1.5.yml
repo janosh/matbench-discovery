@@ -25,7 +25,7 @@ environment:
   python_version: '3.14'
   dependencies:
   - hyff[ase] @ git+https://github.com/Tencent-Hunyuan/Hyra-results.git@0cbd49d2a1969b242c3ad647ab42394f1849c0f4#subdirectory=AI4Science/hyff
-  - torch==2.10.0
+  - torch==2.15.0
   - triton>=3.3
   - safetensors>=0.4
   - warp-lang==1.10.1
@@ -106,10 +106,9 @@ notes:
     All 256,963 WBM structures were relaxed in strict FP32 (TF32 disabled) with FIRE and FrechetCellFilter,
     a force threshold of 0.02 eV/Å and at most 500 steps. Thermal conductivity used a single relaxation
     stage, 0.03 Å displacements and 300 K; all 103 materials completed without failures or imaginary modes,
-    and both conductivity predictions and the schema-v3 harmonic phonon sidecar come from the same strict-FP32
-    phono3py run. Homonuclear diatomic curves (H–U, 92 pairs) and DynaMat v1.0 NVT molecular dynamics
-    (17 systems, 20 ps each) were evaluated with the shared runners on NVIDIA H20 GPUs, diatomics in eager
-    strict FP32 and MD with hyff's compiled fixed-cell engine in precision="fp32" (TF32 disabled). The Mat-Pro MD metrics come from the 2026-12-01 run on hyff 454f7ada, which ran each system's first 256 of 80,000 steps eagerly before switching to the compiled engine; Mat-Flash MD was rerun compiled from step 0.
+    and both conductivity predictions and the schema-v4 harmonic phonon sidecar come from the same strict-FP32
+    phono3py run. Homonuclear diatomic curves (H–U, 92 pairs) were evaluated with the shared runner on
+    NVIDIA H20 GPUs in eager strict FP32. MD was rerun by the maintainers in December 2026 with the shared runner.
 metrics:
   discovery:
     pred_file:
@@ -118,29 +117,29 @@ metrics:
       md5: 9264cf000e8f21fce8ec024f70e00aaf
       url: https://figshare.com/files/72134200
     full_test_set:
-      F1: 0.921 # fraction
-      DAF: 5.356 # dimensionless
-      Precision: 0.916 # fraction
-      Recall: 0.926 # fraction
-      Accuracy: 0.973 # fraction
-      TP: 40716 # count
-      FP: 3723 # count
-      TN: 209283 # count
-      FN: 3241 # count
+      F1: 0.922 # fraction
+      DAF: 5.496 # dimensionless
+      Precision: 0.913 # fraction
+      Recall: 0.931 # fraction
+      Accuracy: 0.974 # fraction
+      TP: 39746 # count
+      FP: 3790 # count
+      TN: 210485 # count
+      FN: 2942 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.064 # eV/atom
       R2: 0.872 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.941 # fraction
-      DAF: 6.154 # dimensionless
-      Precision: 0.937 # fraction
-      Recall: 0.944 # fraction
+      F1: 0.94 # fraction
+      DAF: 6.148 # dimensionless
+      Precision: 0.936 # fraction
+      Recall: 0.945 # fraction
       Accuracy: 0.982 # fraction
-      TP: 31395 # count
-      FP: 2115 # count
-      TN: 180131 # count
-      FN: 1847 # count
+      TP: 30999 # count
+      FP: 2124 # count
+      TN: 180559 # count
+      FN: 1806 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.064 # eV/atom
       R2: 0.879 # dimensionless
@@ -185,9 +184,9 @@ metrics:
         url: https://figshare.com/files/72134272
       phonon_file:
         name: models/hyff/hyff-mat-pro-v1.5/2026-11-29-phonons-kappa-103-phonons.json.gz
-        size: 28659124
-        md5: 91e4a76056a9ab8ca69fd750faa4c461
-        url: https://figshare.com/files/72134275
+        size: 10601208
+        md5: 4306f77042b8f16bf81a0d3841ce64a8
+        url: https://figshare.com/files/72368956
       κ_SRME: 0.08
       κ_SRE: 0.038
       κ_SRD: -0.0058
@@ -196,18 +195,20 @@ metrics:
       spectrum_w1: 0.0456
   md:
     pred_file:
-      name: models/hyff/hyff-mat-pro-v1.5/2026-12-01-md-metrics.csv.gz
-      url: https://figshare.com/files/72135688
-      size: 1593
-      md5: d1bc5d888ed2f640b52f3648d2b8ff1b
-    cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [hyff_compiled], n_processes: 17, run_time_sec: 16901.91, load_time_sec: 13.82, max_rss_gb: 3.577, max_gpu_mem_gb: 3.367}
-    rdf_error: 3.1267 # %
-    adf_error: 1.3157 # %
-    vdos_error: 21.7358 # %
-    pressure_mae: 0.7941 # GPa
-    pressure_wasserstein: 0.8072 # GPa
-    pressure_error: 49.6546 # %
-    n_systems: 17 # count
+      name: models/hyff/hyff-mat-pro-v1.5/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514711
+      size: 1242
+      md5: b95bd4be15932ce475fc54c04ce0448d
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [hyff_compiled], n_processes: 8, run_time_sec: 3838, load_time_sec: 35.0, max_rss_gb: 3.682, max_gpu_mem_gb: 3.225} # measured 7055 s with a second stress evaluation per step
+    energy_rmse: 0.347 # meV/atom
+    force_rmse: 32.6974 # meV/Å
+    rdf_error: 2.1005 # %
+    adf_error: 0.8325 # %
+    vdos_error: 4.1493 # %
+    pressure_mae: 0.3819 # GPa
+    pressure_wasserstein: 0.4049 # GPa
+    pressure_error: 48.3863 # %
+    n_systems: 8 # count
   diatomics:
     pred_file:
       name: models/hyff/hyff-mat-pro-v1.5/2026-12-01-diatomics.json.gz
@@ -215,10 +216,10 @@ metrics:
       size: 530418
       md5: 4a01e09c6ae92f178e85764533d99762
     cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 1090.87, load_time_sec: 51.16, max_rss_gb: 2.254, max_gpu_mem_gb: 0.18}
-    pbe_wall_dist_mae: 0.08182
-    pbe_energy_mae: 0.6493
+    pbe_wall_dist_mae: 0.05812
+    pbe_energy_mae: 0.3221
     pbe_bond_length_error: 0.194
-    pbe_well_depth_error: 0.4088
+    pbe_well_depth_error: 0.424
     pbe_vib_freq_error: 37.35
     tortuosity: 1.007
     energy_diff_flips: 2.023
@@ -226,7 +227,8 @@ metrics:
     force_flips: 1.977
     force_total_variation: 255.8
     force_jump: 45.51
-    pbe_force_mae: 0.8424
+    force_energy_mismatch: 0.0247
+    pbe_force_mae: 0.6028
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81

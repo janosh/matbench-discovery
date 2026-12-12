@@ -13,7 +13,6 @@
     type OpennessPart,
   } from '#lib/types.ts'
   import {
-    DEFAULT_TARGETS_PARAM,
     FS_MODES,
     TRAIN_FILTER_MODES,
     parse_targets,
@@ -22,7 +21,7 @@
     type UrlTableFilters,
   } from '#lib/table/url-filters.svelte.ts'
   import { Icon, Popover, Sheet } from 'svelte-widgets'
-  import { Cross, Filter, Scale } from 'svelte-widgets/icons'
+  import { Close, Filter, Scale } from 'svelte-widgets/icons'
   import { ColumnPicker } from 'svelte-widgets/table'
   import { strip_html } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
@@ -111,9 +110,9 @@
         (counts.training[dataset_right] ?? 0) - (counts.training[dataset_left] ?? 0),
     ),
   )
-  // badge shows the active constraints when they differ from the default (require F)
+  // badge shows the active constraints when they differ from the page default
   const targets_badge = $derived(
-    filters.targets_param === DEFAULT_TARGETS_PARAM
+    filters.targets_param === filters.default_targets_param
       ? ``
       : ` (${filters.targets_param || `all`})`,
   )
@@ -133,7 +132,7 @@
 
 {#snippet filter_chip(label: string, remove: () => void)}
   <button onclick={remove} aria-label="Remove {label} filter">
-    {label}<Icon icon={Cross} />
+    {label}<Icon icon={Close} />
   </button>
 {/snippet}
 
@@ -197,9 +196,10 @@
 {#snippet target_filters(mobile: boolean)}
   <div class="filter-content train-grid">
     <span class="hint">
-      Every model predicts energy (E). <em>require</em>/<em>exclude</em> filter by the other
-      predicted outputs; forces are required by default (hides energy-only models). Counts apply
-      all other filters in this view.
+      Every model predicts energy (E). <em>require</em>/<em>exclude</em> filter by the
+      other predicted outputs{#if filters.default_targets.F === `require`}; forces are
+        required by default (hides energy-only models){/if}. Counts apply all other
+      filters in this view.
     </span>
     {@render filter_mode_headers()}
     {#each target_outputs as [key, label] (key)}
@@ -366,7 +366,7 @@
         <div class="filter-sheet-header">
           <strong>Model filters</strong>
           <button aria-label="Close model filters" onclick={close} type="button">
-            <Icon icon={Cross} />
+            <Icon icon={Close} />
           </button>
         </div>
       {/snippet}
@@ -381,10 +381,10 @@
     <button
       class="clear-filters"
       onclick={() => filters.clear()}
-      title="Reset filters to defaults, including required forces"
+      title="Reset filters to this page's defaults"
       {@attach tooltip()}
     >
-      <Icon icon={Cross} /> Reset filters
+      <Icon icon={Close} /> Reset filters
     </button>
   {/if}
 

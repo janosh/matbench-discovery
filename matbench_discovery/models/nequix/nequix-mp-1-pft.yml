@@ -55,15 +55,15 @@ environment:
   - e3nn-jax
   - jraph==0.0.6.dev0
   - equinox
-  - optax==0.2.5
+  - optax==0.2.9
   - ase==3.24.0
   - tqdm==4.67.1
-  - wandb==0.19.11
+  - wandb==0.31.3
   - pyyaml==6.0.2
   - matscipy
   - h5py==3.14.0
   - wandb-osh==1.2.2
-  - cloudpickle==3.1.1
+  - cloudpickle==3.1.3
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -141,10 +141,10 @@ metrics:
       size: 246573
       md5: a6e8ed76ccce0a261ad4613bc3a30da6
     cost: {source: runner, hardware: NVIDIA H200, device: gpu, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 62.04, load_time_sec: 10.61, max_rss_gb: 5.784}
-    pbe_wall_dist_mae: 0.6444
-    pbe_energy_mae: 1.576
-    pbe_bond_length_error: 0.3544
-    pbe_well_depth_error: 0.5595
+    pbe_wall_dist_mae: 0.5497
+    pbe_energy_mae: 0.384
+    pbe_bond_length_error: 0.3902
+    pbe_well_depth_error: 0.534
     pbe_vib_freq_error: 102.9
     tortuosity: 1.292
     energy_diff_flips: 2.241
@@ -152,15 +152,18 @@ metrics:
     force_flips: 2.207
     force_total_variation: 81.45
     force_jump: 18.66
-    pbe_force_mae: 2.648
+    force_energy_mismatch: 0.001389
+    pbe_force_mae: 0.8335
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
       failed_elements: []
       missing_elements: []
     reproducibility:
-      checked: '2026-10-20'
-      status: reproduced
+      checked: '2026-12-12'
+      status: drifted
+      cause: unknown
+      note: Only the median force-energy mismatch changed, from 0.001389 to 0.001401 eV/A. It does not enter CDS.
       tolerance: 0.001
       runs:
       - label: published run (2026-06-28, H200)
@@ -169,7 +172,8 @@ metrics:
           url: https://figshare.com/files/66104672
           size: 242584
           md5: 37446dee095789d2271d384dae61adc4
-      rel_changes: {}
+      rel_changes:
+        force_energy_mismatch: 0.00864
   discovery:
     pred_file:
       name: models/nequix/nequix-mp-1-pft/2026-01-12-discovery.csv.gz
@@ -177,29 +181,29 @@ metrics:
       size: 1511054
       md5: dbcba569bcb0f28b0d69581d79c720b3
     full_test_set:
-      F1: 0.743 # fraction
-      DAF: 3.986 # dimensionless
-      Precision: 0.682 # fraction
-      Recall: 0.817 # fraction
+      F1: 0.741 # fraction
+      DAF: 4.056 # dimensionless
+      Precision: 0.674 # fraction
+      Recall: 0.823 # fraction
       Accuracy: 0.904 # fraction
-      TP: 35912 # count
-      FP: 16750 # count
-      TN: 196256 # count
-      FN: 8045 # count
+      TP: 35126 # count
+      FP: 17002 # count
+      TN: 197273 # count
+      FN: 7562 # count
       MAE: 0.042 # eV/atom
       RMSE: 0.083 # eV/atom
       R2: 0.787 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.752 # fraction
-      DAF: 4.509 # dimensionless
-      Precision: 0.686 # fraction
+      F1: 0.75 # fraction
+      DAF: 4.488 # dimensionless
+      Precision: 0.683 # fraction
       Recall: 0.832 # fraction
-      Accuracy: 0.915 # fraction
-      TP: 27648 # count
-      FP: 12633 # count
-      TN: 169613 # count
-      FN: 5594 # count
+      Accuracy: 0.916 # fraction
+      TP: 27307 # count
+      FP: 12663 # count
+      TN: 170020 # count
+      FN: 5498 # count
       MAE: 0.043 # eV/atom
       RMSE: 0.085 # eV/atom
       R2: 0.789 # dimensionless
@@ -237,20 +241,20 @@ metrics:
         md5: f3b755eed37bf19cc2990708a191b1b2
   md:
     pred_file:
-      name: models/nequix/nequix-mp-1-pft/2026-06-28-md-metrics.csv.gz
-      url: https://figshare.com/files/66575000
-      size: 1720
-      md5: 59e8fadb90ac20a2d2e1f0fbdae17b3d
-    cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 41426.12}
-    energy_rmse: 1.4143
-    force_rmse: 131.0959
-    rdf_error: 5.9298
-    adf_error: 2.825
-    vdos_error: 27.4531
-    pressure_mae: 0.7939
-    pressure_wasserstein: 0.8044
-    pressure_error: 69.5436
-    n_systems: 17
+      name: models/nequix/nequix-mp-1-pft/2026-12-12-md-metrics.csv.gz
+      url: https://figshare.com/files/72514762
+      size: 1126
+      md5: 2a2d05b10b61e1b62140ac6ee6f7d638
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [], n_processes: 1, run_time_sec: 4381.25, load_time_sec: 10.51, max_rss_gb: 6.386}
+    energy_rmse: 1.1831 # meV/atom
+    force_rmse: 99.1172 # meV/Å
+    rdf_error: 4.5783 # %
+    adf_error: 3.0676 # %
+    vdos_error: 10.2619 # %
+    pressure_mae: 0.679 # GPa
+    pressure_wasserstein: 0.6798 # GPa
+    pressure_error: 67.9617 # %
+    n_systems: 8 # count
   phonons:
     kappa_103:
       pred_file:
@@ -267,9 +271,9 @@ metrics:
       harmonic:
         phonon_file:
           name: models/nequix/nequix-mp-1-pft/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/70334607
-          size: 23626088
-          md5: c97eea9e136345418f7efda0f69e1292
+          url: https://figshare.com/files/72369034
+          size: 10677295
+          md5: fad03086b6d8ff34cf6faae293502dc2
         force_file:
           name: models/nequix/nequix-mp-1-pft/harmonic/2026-09-05-phonons-kappa-103-forces.h5
           url: https://figshare.com/files/71263270
