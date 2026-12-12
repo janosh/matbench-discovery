@@ -20,7 +20,8 @@ describe(`assemble_row_data`, () => {
   const test_model_keys = [`mace-mp-0`, `chgnet-0.3.0`]
   const model_filter = (model: ModelData): boolean =>
     test_model_keys.includes(model.model_key)
-  const get_test_rows = () => assemble_row_data(`unique_prototypes`, model_filter)
+  const get_test_rows = () =>
+    assemble_row_data(`unique_prototypes`, MODELS.filter(model_filter))
   const tece_model = MODELS.find((model) => model.model_key === `tece-oam-rra-1.0`)
   if (!tece_model) throw new Error(`missing TECE-OAM-RRA-1.0 test fixture`)
 
@@ -63,12 +64,7 @@ describe(`assemble_row_data`, () => {
       metrics: { diatomics: { pbe_energy_mae: 1 } },
     } as ModelData
 
-    const rows = assemble_row_data(
-      `unique_prototypes`,
-      (model) => model.model_key === model_key,
-      () => true,
-      [task_only_model],
-    )
+    const rows = assemble_row_data(`unique_prototypes`, [task_only_model])
     expect(rows).toHaveLength(1)
     expect(rows[0].F1).toBeUndefined()
     expect(rows[0][DIATOMICS_METRICS.pbe_energy_mae.key]).toBe(1)
@@ -82,8 +78,6 @@ describe(`assemble_row_data`, () => {
     ({ task, multiplier_key }) => {
       const rows = assemble_row_data(
         `unique_prototypes`,
-        (model) => model.model_key.startsWith(`${task}-time-`),
-        () => true,
         Object.entries({
           Fast: 10,
           Medium: 20,
@@ -159,9 +153,7 @@ describe(`assemble_row_data`, () => {
       ]
       const [row] = assemble_row_data(
         `unique_prototypes`,
-        (model) => model.model_key === model_key,
-        () => true,
-        test_models,
+        test_models.filter((model) => model.model_key === model_key),
       )
 
       expect(row?.Model).toContain(
@@ -240,6 +232,6 @@ it.each([
   expect([cell?.textContent, cell?.dataset.sortValue, cell?.title]).toEqual([
     text,
     rank,
-    title,
+    reproducibility ? `Checked ${reproducibility.checked}. ${title}` : title,
   ])
 })

@@ -163,12 +163,6 @@
         "sha256": "755fa03adb8e913199ff607fd6b74162c17bb8ca4fad002dbca3d400653a5e9f"
       }
     },
-    "gnome": {
-      "parity": {
-        "asset": "energy-parity-wbm-v1-model-gnome-70a0f47bc9a2b69c.json.gz",
-        "sha256": "f254fe4deb9a9a2fcf985717cfb2c4f8f2c81c195914128196eb5d12cdcc668e"
-      }
-    },
     "grace-1l-oam": {
       "parity": {
         "asset": "energy-parity-wbm-v1-model-grace-1l-oam-f9b9f869aedd1459.json.gz",

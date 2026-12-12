@@ -62,6 +62,11 @@ describe(`Discovery Task Page`, () => {
     }
     expect(sorted_header()?.textContent).toContain(`F1`)
     expect(sorted_header()?.getAttribute(`aria-sort`)).toBe(`descending`)
+    // energy-only models are fully scored here, so no default filter hides them
+    expect(doc_query(`.ranking-context strong`).textContent).toMatch(
+      /^(?<count>\d+) of \k<count> eligible models$/,
+    )
+    expect(doc_query(`.ranking-context`).textContent).not.toContain(`energy-only`)
 
     expect_task_page_layout([
       `Leaderboard`,
@@ -75,7 +80,7 @@ describe(`Discovery Task Page`, () => {
   })
 
   it(`filters rows and resolves scatter values from the active discovery set`, async () => {
-    const default_filters = make_table_filters()
+    const default_filters = make_table_filters({}) // as on the page
     const source_model = ACTIVE_MODELS.find((model) => {
       const discovery = model.metrics?.discovery
       return (

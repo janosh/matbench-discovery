@@ -30,6 +30,10 @@ describe(`MD Task Page`, () => {
     expect(table.querySelectorAll(`tbody tr`)).toHaveLength(
       ACTIVE_MODELS.filter(has_md_metrics).length,
     )
+    for (const { model_key, metrics } of ACTIVE_MODELS) {
+      if (metrics?.md?.status === `not_available`)
+        expect(table.querySelector(`a[href="/models/${model_key}"]`)).toBeNull()
+    }
     const headers = [...table.querySelectorAll(`th`)].map(header_name)
     const expected = [`ΔERMSE`, `FRMSE`, `ΔADF`, `ΔvDOS`, `PMAE`, `PW1`, `CMDS`]
     for (const header of [...expected, `twall`, `t/tmin`]) {

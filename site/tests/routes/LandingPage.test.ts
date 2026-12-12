@@ -374,14 +374,19 @@ describe(`Landing Page`, () => {
     await tick()
     expect(document.querySelectorAll(`tbody tr`)).toHaveLength(1)
     expect(model_count.textContent).toMatch(/^1 of \d+ eligible models$/)
+    // the count line accounts for filter-matching models the toggle hides
+    const context = doc_query(`.ranking-context`)
+    expect(context.textContent).toContain(`· ${filtered_model_count - 1} not selected`)
     comparison.set([])
     await tick()
     expect(model_count.textContent).toMatch(/^0 of \d+ eligible models$/)
+    expect(context.textContent).toContain(`· ${filtered_model_count} not selected`)
     selected_only.click()
     await tick()
     expect(model_count.textContent).toMatch(
       new RegExp(`^${filtered_model_count} of \\d+ eligible models$`),
     )
+    expect(context.textContent).not.toContain(`not selected`)
   })
 })
 

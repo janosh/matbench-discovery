@@ -46,7 +46,11 @@ def is_asset_metadata(value: object, stem: str) -> TypeGuard[dict[str, str]]:
     """Whether a manifest entry has a content-addressed name and SHA-256 digest."""
     return (
         isinstance(value, dict)
-        and set(value) == {"asset", "sha256"}
+        and value.keys() - {"source_md5"} == {"asset", "sha256"}
+        and (
+            "source_md5" not in value
+            or re.fullmatch(r"[0-9a-f]{32}", str(value["source_md5"])) is not None
+        )
         and is_content_addressed_name(stem, str(value.get("asset")))
         and isinstance(sha256 := value.get("sha256"), str)
         and re.fullmatch(r"[0-9a-f]{64}", sha256) is not None

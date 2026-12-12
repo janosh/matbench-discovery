@@ -2,6 +2,8 @@
   import { format_num } from 'svelte-widgets/format'
   import ModelSelect from '#lib/ModelSelect.svelte'
   import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
+  import { ALL_METRICS } from '#lib/labels.ts'
+  import { label_data_path, sort_models } from '#lib/metrics.ts'
   import { max } from 'd3-array'
   import { ColorBar } from 'matterviz/plot'
   import { PeriodicTable, TableInset } from 'matterviz/periodic-table'
@@ -9,8 +11,11 @@
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { bool_from_param, bool_url_entry } from 'svelte-widgets/browser'
 
-  const model_options = ACTIVE_MODELS.filter(
-    ({ model_key }) => model_key in each_errors,
+  // best discovery F1 first, so the default selection is the top-ranked model
+  const model_options = sort_models(
+    ACTIVE_MODELS.filter(({ model_key }) => model_key in each_errors),
+    label_data_path(ALL_METRICS.F1),
+    `desc`,
   ).map(({ model_key, model_name }) => ({ label: model_name, value: model_key }))
   let selected_models = $state(model_options.slice(0, 1))
   let manual_cbar_max = $state(false)

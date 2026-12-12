@@ -13,6 +13,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
   doc_query,
   filter_menu_trigger,
+  filter_summary_badge,
   mount,
   open_column_menu,
   open_filter_menu,
@@ -260,6 +261,30 @@ describe(`TableControls`, () => {
     expect(document.querySelector(`.active-filters`)).toBeNull()
     comparison.keys.clear()
   })
+
+  it.each([
+    // site-wide default requires forces; the discovery page passes no default targets
+    { default_targets: undefined, hint: true, badges: [`Targets (all)`, `Targets`] },
+    { default_targets: {}, hint: false, badges: [`Targets`, `Targets (F)`] },
+  ] as const)(
+    `Targets badge and hint follow default_targets=$default_targets`,
+    async ({ default_targets, hint, badges }) => {
+      const filters = make_table_filters(default_targets)
+      mount(TableControls, { target: document.body, props: { filters } })
+      await tick()
+      expect(filter_summary_badge(`Targets`)).toBe(`Targets`)
+      const panel_text = (await open_filter_menu(`Targets`)).textContent
+      expect(panel_text?.replaceAll(/\s+/g, ` `).includes(`required by default`)).toBe(
+        hint,
+      )
+      filters.targets = {}
+      await tick()
+      expect(filter_summary_badge(`Targets`)).toBe(badges[0])
+      filters.targets = { F: `require` }
+      await tick()
+      expect(filter_summary_badge(`Targets`)).toBe(badges[1])
+    },
+  )
 
   it.each([false, true])(
     `applies Compliant models from training filters (mobile=%s)`,

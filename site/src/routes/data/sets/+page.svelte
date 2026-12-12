@@ -19,7 +19,7 @@
   import { Icon, Popover } from 'svelte-widgets'
   import {
     API,
-    Cross,
+    Close,
     Database,
     DOI,
     Download,
@@ -39,11 +39,6 @@
       test: `#25836d`,
       repository: `#9771bb`,
     },
-  }
-  const access_descriptions = {
-    public: `The corpus counted here is publicly available; license conditions still apply.`,
-    partial: `Only a subset is public. Open the dataset details for release coverage.`,
-    unreleased: `The training corpus is not publicly released.`,
   }
   const api_links = [
     [`native_api`, `Native API`, API],
@@ -97,7 +92,8 @@
     Access: {
       key: `access`,
       cell: category_cell,
-      description: `Availability of the full corpus counted here. Public access does not imply unrestricted licensing.`,
+      // one header tooltip explains every level instead of repeating it in each cell
+      description: `Availability of the full corpus counted here. Public: freely available, though license conditions still apply. Partial: only a subset is public; the dataset details give release coverage. Unreleased: the corpus is not publicly released.`,
     },
     Role: {
       key: `role`,
@@ -261,10 +257,8 @@
   >
 {/snippet}
 
-{#snippet category_cell({ row, col, val }: CellSnippetArgs<DatasetRow>)}
-  <span title={col.id === `Access` ? access_descriptions[row.access] : undefined}>
-    {title_case(String(val))}
-  </span>
+{#snippet category_cell({ val }: CellSnippetArgs<DatasetRow>)}
+  {title_case(String(val))}
 {/snippet}
 
 {#snippet method_cell({ row }: CellSnippetArgs<DatasetRow>)}
@@ -350,7 +344,7 @@
         onclick={reset_filters}
         {@attach tooltip()}
       >
-        <Icon icon={Cross} />
+        <Icon icon={Close} />
       </button>
     {/if}
   </div>

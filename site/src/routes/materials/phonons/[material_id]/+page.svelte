@@ -14,6 +14,7 @@
     load_kappa_modes,
   } from '#lib/parity/kappa-modes.ts'
   import { labeled_vline } from '#lib/fig-helpers.ts'
+  import InfoIcon from '#lib/InfoIcon.svelte'
   import ModelSelect from '#lib/ModelSelect.svelte'
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { ScatterPlot, type DataSeries } from 'matterviz/plot'
@@ -199,9 +200,11 @@
     <dd>
       {material.median_srme === null ? `n/a` : format_num(material.median_srme, `.3f`)}
       {#if material.median_srme_rank !== null}
-        <small title="Rank among all materials, from lowest (1) to highest median error"
-          >#{material.median_srme_rank}/{material.n_ranked}</small
-        >
+        <small>#{material.median_srme_rank}/{material.n_ranked}</small>
+        <InfoIcon
+          text="Rank among all materials, from lowest (1) to highest median error"
+          label="About this rank"
+        />
       {/if}
     </dd>
   </div>

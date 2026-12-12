@@ -2,14 +2,38 @@
   import { format_num } from 'svelte-widgets/format'
   import { benchmarks, type BenchmarkTask } from './data.ts'
   import summary from '#figs/benchmark-reference-summary.json'
+  import clips from '#figs/md-reference-clips.json'
   import hull_dist from '#figs/hist-wbm-hull-dist.json.gz'
   import spacegroups from '#figs/spacegroup-sunbursts.json.gz'
   import ElementHeatmap from './ElementHeatmap.svelte'
   import { BarPlot, Histogram } from 'matterviz/plot'
+  import { format_formula_html } from 'matterviz/composition'
   import { Icon } from 'svelte-widgets'
   import type { Snippet } from 'svelte'
 
   let { task, children }: { task: BenchmarkTask; children?: Snippet } = $props()
+  let selected_system = $state<string | null>(null)
+  const clip_by_name = new Map(Object.entries(clips))
+  // Load both the viewer and the full post-equilibration clip on demand.
+  const load_clip = async (name: string) => {
+    const clip = clip_by_name.get(name)
+    if (!clip) throw new Error(`No reference clip for ${name}`)
+    const [{ Trajectory }, response] = await Promise.all([
+      import(`matterviz/trajectory`),
+      fetch(clip.url),
+    ])
+    if (!response.ok) throw new Error(`Fetching ${name} failed: HTTP ${response.status}`)
+    const data = await response.arrayBuffer()
+    if (data.byteLength !== clip.size) throw new Error(`Unexpected file size for ${name}`)
+    return {
+      clip,
+      Trajectory,
+      source: { data, filename: `${name}.extxyz.gz` },
+    }
+  }
+  const toggle_system = (name: string) => {
+    selected_system = selected_system === name ? null : name
+  }
   const dataset = $derived(benchmarks[task].dataset)
   const crystal_systems = spacegroups.wbm.labels.flatMap((label, idx) =>
     spacegroups.wbm.parents[idx] === ``
@@ -131,24 +155,54 @@
       <table>
         <thead
           ><tr
-            ><th>System</th><th>Composition</th><th>Atoms</th><th>Temperature (K)</th><th
+            ><th>Composition</th><th>Atoms</th><th>Temperature (K)</th><th
               >Reference duration (ps)</th
             ></tr
           ></thead
         >
         <tbody>
           {#each summary.md_systems as system (system.name)}
-            <tr>
-              <td title={system.name}>{system.name.split(`_`)[0].replace(/^bulk/, ``)}</td
+            <tr
+              class:selected={selected_system === system.name}
+              tabindex="0"
+              aria-expanded={selected_system === system.name}
+              onclick={() => toggle_system(system.name)}
+              onkeydown={(event) => {
+                if (event.key === `Enter` || event.key === ` `) {
+                  event.preventDefault()
+                  toggle_system(system.name)
+                }
+              }}
+            >
+              <td title={system.name}>{@html format_formula_html(system.formula)}</td><td
+                >{system.n_atoms}</td
+              ><td>{format_num(system.temperature)}</td><td
+                >{format_num(system.duration_ps, `.2f`)}</td
               >
-              <td>{system.formula}</td><td>{system.n_atoms}</td><td
-                >{format_num(system.temperature)}</td
-              ><td>{format_num(system.duration_ps, `.2f`)}</td>
             </tr>
           {/each}
         </tbody>
       </table>
     </div>
+    {#if selected_system}
+      {#await load_clip(selected_system)}
+        <p>Loading {selected_system}…</p>
+      {:then { clip, source, Trajectory }}
+        <figure class="trajectory" aria-label="{selected_system} reference trajectory">
+          <Trajectory {source} display_mode="structure" style="height: 500px" />
+          <figcaption>
+            {selected_system} after equilibration (1 ps or 25% of the shared span, whichever
+            is shorter). The clip shows {clip.n_frames} frames every
+            {clip.frame_interval_fs} fs. Scoring ends at 20 ps or the end of the reference,
+            whichever comes first.
+            <a href={clip.url} download>Download extXYZ</a>
+            ({format_num(clip.size / 1e6, `.1f`)} MB)
+          </figcaption>
+        </figure>
+      {:catch error}
+        <p class="error">{error.message}</p>
+      {/await}
+    {/if}
   {/if}
   {@render children?.()}
 </section>
@@ -195,6 +249,7 @@
     overflow-x: auto;
   }
   table {
+    display: table;
     width: 100%;
     border-collapse: collapse;
     font-size: 0.9em;
@@ -209,6 +264,13 @@
   }
   tbody tr:nth-child(odd) {
     background: var(--card-bg);
+  }
+  tbody tr {
+    cursor: pointer;
+    &:hover,
+    &.selected {
+      background: color-mix(in oklab, currentColor 12%, transparent);
+    }
   }
   @media (max-width: 700px) {
     .test-set-summary,

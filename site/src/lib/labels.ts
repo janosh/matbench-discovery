@@ -373,7 +373,7 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
     md_combined_score: {
       key: `combined_score`,
       label: `CMDS`,
-      description: `Combined MD score in [0,1] (higher is better): weighted mean of the ΔvDOS (${pct(vdos_error)}), ΔADF (${pct(adf_error)}), ΔP (${pct(pressure_error)}) subscores (1 − error/100) and Speed (summed rollout wall time, log-scaled, ${pct(run_time_sec)}; measured on each model's own GPU, shown on hover, and not normalized across hardware), reweightable on the MD task page. Computed on the fly like CPS/CDS, never stored with submissions. ΔRDF is excluded because it overlaps with ΔvDOS/ΔADF; models without recorded timings get no CMDS unless the Speed weight is zeroed. Higher = closer to ab-initio dynamics.`,
+      description: `Combined MD score in [0,1] (higher is better): weighted mean of the ΔvDOS (${pct(vdos_error)}), ΔADF (${pct(adf_error)}), ΔP (${pct(pressure_error)}) subscores (1 − error/100) and Speed (summed rollout wall time, log-scaled, ${pct(run_time_sec)}; measured or estimated on the listed GPU without hardware normalization), reweightable on the MD task page. Computed on the fly like CPS/CDS, never stored with submissions. ΔRDF is excluded because it overlaps with ΔvDOS/ΔADF; models without recorded timings get no CMDS unless the Speed weight is zeroed. Higher = closer to ab-initio dynamics.`,
       range: [0, 1],
       better: `higher`,
       format: `.3f`,
@@ -382,24 +382,24 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
       path: `metrics.md.cost`,
       property: `run_time_sec`,
       label: `t<sub>wall</sub>`,
-      description: `MD wall time in seconds to roll out all 17 DynaMat v1.0 NVT trajectories (20 ps each), summed over systems: steady-state compute excluding model load/compile and metric evaluation. Measured on each model's own GPU, shown on hover, and not normalized across hardware; blank for submissions without recorded timings`,
+      description: `Measured or estimated wall time for all 8 scored DynaMat rollouts (20 ps NVT each). Full runs include lazy compilation. Estimates from short timing windows exclude warm-up. All times exclude model loading and scoring. Hover for the GPU and timing source. Times are not normalized across hardware`,
       unit: `s`,
       format: `.3~s`,
     },
     md_time_multiplier: {
       path: undefined,
       label: `t/t<sub>min</sub>`,
-      description: `Slowdown relative to the fastest model in this table: this model's MD wall time divided by the fastest MD wall time among the models shown under the current filters. Each time is measured on that model's own GPU (shown on hover), so ratios mix hardware`,
+      description: `Slowdown relative to the fastest model in this table: this model's MD wall time divided by the fastest MD wall time among the models shown under the current filters. Ratios mix hardware and can include estimated times`,
       unit: `×`,
       format: `.2~f`,
     },
     // memory columns are hidden by default until enough models have re-run with memory
-    // tracking (published all-or-nothing over the 17 systems); toggle via column controls
+    // tracking (published all-or-nothing over the 8 systems); toggle via column controls
     md_max_gpu_mem_gb: {
       path: `metrics.md.cost`,
       property: `max_gpu_mem_gb`,
       label: `VRAM`,
-      description: `Peak GPU memory (torch CUDA allocator high-water mark) over all 17 DynaMat v1.0 NVT rollouts, set by the largest system (~500 atoms). Answers "what GPU does this model need for MD?"`,
+      description: `Peak GPU memory (torch CUDA allocator high-water mark) over the NVT rollouts of all 8 scored DynaMat v1.0 systems, set by the largest (500 atoms). Answers "what GPU does this model need for MD?"`,
       unit: `GB`,
       format: `.3~g`,
       visible: false,
@@ -408,7 +408,7 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
       path: `metrics.md.cost`,
       property: `max_rss_gb`,
       label: `RAM`,
-      description: `Peak host memory (resident set size high-water mark) over all 17 DynaMat v1.0 NVT rollouts`,
+      description: `Peak host memory (resident set size high-water mark) over the NVT rollouts of all 8 scored DynaMat v1.0 systems`,
       unit: `GB`,
       format: `.3~g`,
       visible: false,
@@ -458,7 +458,7 @@ export const DIATOMICS_METRICS = metric_group(
     },
     pbe_force_mae: {
       label: `F<sub>MAE</sub>`,
-      description: `Mean absolute force error relative to PBE forces over ${scored_diatomic_range}`,
+      description: `Mean absolute error of the along-bond force component relative to PBE over ${scored_diatomic_range}`,
       unit: `eV/Å`,
     },
     pbe_vib_freq_error: {
@@ -553,7 +553,7 @@ export const PHONON_METRICS = metric_group(
     },
     imaginary_mode_rate: {
       label: `Im(ω)`,
-      description: `Fraction of the 103 PhononDB-PBE materials with imaginary phonon modes after ML relaxation; missing flags count as unflagged`,
+      description: `Fraction of PhononDB-PBE materials with computed harmonic phonons that have imaginary modes after ML relaxation; materials that failed before the harmonic step are excluded here and counted in κ<sub>failed</sub>`,
       range: [0, 1],
       format: `.1~%`,
     },
@@ -638,7 +638,7 @@ export const DISCOVERY_SET_LABELS: Record<
 const repro_col = (task: TimedTask): Label => ({
   key: `${task}_reproducible`,
   label: `Reproducible`,
-  description: `Whether a rerun reproduced this model's registered results within 0.1%${task === `md` ? ` (judged on frame-wise energy/force errors; chaotic trajectory metrics are excluded)` : ``}. Hover a cell for details`,
+  description: `Whether a rerun reproduced the registered scores within 0.1% under the scoring rules on the check date${task === `md` ? ` (judged on frame-wise energy/force errors; chaotic trajectory metrics are excluded)` : ``}. Hover a cell for details`,
   color_scale: null, // statuses, not magnitudes: the sort rank must not tint cells
 })
 export const REPRO_COLS = { diatomics: repro_col(`diatomics`), md: repro_col(`md`) }
@@ -767,11 +767,33 @@ const org_logos = {
   'Zhongguancun Institute of Artificial Intelligence': `/logos/zhongguancun-institute-of-artificial-intelligence.svg`,
 } as const
 
+// Single-color logos drawn in currentColor: black when opened as a file, so they
+// stay visible in Finder and browsers, and inverted per theme by Logo.svelte
+export const MONOCHROME_LOGOS: ReadonlySet<string> = new Set(
+  [
+    `argonne-national-laboratory`,
+    `beijing-ai-for-science-institute`,
+    `deepmd`,
+    `google-deepmind`,
+    `ilmenau-university-of-technology`,
+    `johns-hopkins-university`,
+    `kairos-materials`,
+    `national-institute-of-standards-and-technology`,
+    `orbital-materials`,
+    `seoul-national-university`,
+    `tencent-hunyuan`,
+    `tsinghua-university`,
+    `uc-berkeley`,
+    `university-of-florida`,
+  ].map((slug) => `/logos/${slug}.svg`),
+)
+
 export function get_org_logo(affiliation: string): OrgLogo | undefined {
   const affiliation_lower = affiliation.toLowerCase()
   for (const [name, logo] of Object.entries(org_logos)) {
     if (!affiliation_lower.includes(name.toLowerCase())) continue
-    return typeof logo === `string` ? { name, src: logo } : { name, icon: logo }
+    if (typeof logo !== `string`) return { name, icon: logo }
+    return { name, src: logo, monochrome: MONOCHROME_LOGOS.has(logo) }
   }
   return undefined
 }

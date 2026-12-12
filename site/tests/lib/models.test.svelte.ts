@@ -3,12 +3,14 @@ import { CPS_CONFIG, DEFAULT_CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
 import { attach_style, order_models } from '#lib/fig-helpers.ts'
 import { ALL_METRICS } from '#lib/labels.ts'
 import {
+  ACTIVE_MODELS,
   ALL_TRAINING_SETS,
   calculate_training_sizes,
   get_pred_file_urls,
   make_table_filters,
   MODEL_METADATA_PATHS,
   MODELS,
+  successor_chain,
   update_models_cps,
 } from '#lib/models.svelte.ts'
 import type { ModelData, Openness } from '#lib/types.ts'
@@ -292,6 +294,55 @@ describe(`make_table_filters`, () => {
     )
   })
 
+  it.each([
+    // default require-F: energy-only models count separately from other filters
+    { targets: undefined, openness: {}, expected: { energy_only: 3, other: 0 } },
+    {
+      targets: undefined,
+      openness: { W: `require` },
+      expected: { energy_only: 2, other: 2 },
+    },
+    // no forces constraint, or excluding forces, never blames the forces filter
+    { targets: {}, openness: { W: `require` }, expected: { energy_only: 0, other: 2 } },
+    { targets: { F: `exclude` }, openness: {}, expected: { energy_only: 0, other: 2 } },
+  ] as const)(
+    `hidden_counts with targets=$targets, openness=$openness -> $expected`,
+    ({ targets, openness, expected }) => {
+      const filters = make_table_filters(targets)
+      filters.openness = { ...openness }
+      const model = (model_targets: string, W: boolean) => ({
+        training_sets: [],
+        openness: { ...OPEN, W },
+        targets: model_targets,
+      })
+      const models = [
+        model(`E`, true),
+        model(`E`, true),
+        model(`E`, false), // hidden by both F and W
+        model(`EFS_G`, true),
+        model(`EFS_G`, false),
+      ]
+      expect(filters.hidden_counts(models)).toStrictEqual(expected)
+    },
+  )
+
+  it(`per-page default targets drive URL defaults, n_active and clear()`, () => {
+    const filters = make_table_filters({})
+    expect(filters.targets).toStrictEqual({})
+    expect(filters.matches({ training_sets: [], openness: OPEN, targets: `E` })).toBe(
+      true,
+    )
+    filters.read(new URLSearchParams(``))
+    expect(filters.targets).toStrictEqual({})
+    expect(filters.n_active).toBe(0)
+    expect(filters.url_entries).toContainEqual([`targets`, ``, ``])
+    filters.read(new URLSearchParams(`targets=F`))
+    expect(filters.targets).toStrictEqual({ F: `require` })
+    expect(filters.n_active).toBe(1)
+    filters.clear()
+    expect(filters.targets).toStrictEqual({})
+  })
+
   it(`round-trips the openness URL param in canonical S, D, W order`, () => {
     const filters = make_table_filters()
     filters.read(new URLSearchParams(`openness=-W,S,toString,X`))
@@ -335,6 +386,54 @@ describe(`make_table_filters`, () => {
     filters.set_openness(`D`, `require`)
     filters.clear()
     expect(filters.n_active).toBe(0)
+  })
+})
+
+describe(`successor_chain`, () => {
+  it.each(MODELS.filter(({ lifecycle }) => lifecycle !== `active`))(
+    `follows superseded_by links from $model_key to an active model`,
+    (model) => {
+      const chain = successor_chain(model)
+      // each entry is the superseded_by target of the one before it
+      expect(chain.map(({ model_key }) => model_key)).toStrictEqual(
+        [model, ...chain].map(({ superseded_by }) => superseded_by).slice(0, -1),
+      )
+      // superseded chains end at an active model, aborted ones without successor are empty
+      if (model.superseded_by) expect(chain.at(-1)?.lifecycle).toBe(`active`)
+      else expect(chain).toStrictEqual([])
+    },
+  )
+
+  it(`walks a multi-hop chain to its newest model`, () => {
+    // the it.each above must not pass vacuously, and its invariants can't spot a
+    // chain cut short at an intermediate model that is (wrongly) active
+    expect(
+      MODELS.filter(({ lifecycle }) => lifecycle !== `active`).length,
+    ).toBeGreaterThan(0)
+    const dpa3_v1 = MODELS.find(({ model_key }) => model_key === `dpa3-v1-mptrj`)
+    expect(
+      successor_chain(dpa3_v1 ?? {}).map(({ model_key }) => model_key),
+    ).toStrictEqual([
+      `dpa3-v2-mptrj`,
+      `dpa-3.1-mptrj`,
+      `dpa-4.0-pro-mptrj`,
+      `dpa-4.0.1-pro-mptrj`,
+    ])
+  })
+
+  it(`rejects unknown and cyclic superseded_by links`, () => {
+    expect(() => successor_chain({ superseded_by: `no-such-model` })).toThrow(
+      `Unknown superseded_by model_key: no-such-model`,
+    )
+    const [model] = ACTIVE_MODELS
+    model.superseded_by = model.model_key
+    try {
+      expect(() => successor_chain(model)).toThrow(
+        `superseded_by cycle at ${model.model_key}`,
+      )
+    } finally {
+      Reflect.deleteProperty(model, `superseded_by`)
+    }
   })
 })
 

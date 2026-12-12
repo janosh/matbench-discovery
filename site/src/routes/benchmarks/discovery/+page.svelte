@@ -32,6 +32,7 @@
       )
     },
     () => [[`set`, discovery_set, default_discovery_set]],
+    {}, // energy-only models are fully scored on discovery, so show them by default
   )
 </script>
 

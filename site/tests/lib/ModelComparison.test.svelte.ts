@@ -303,7 +303,8 @@ describe(`comparison store`, () => {
       { model_key: key_a, class: `highlight` },
       { model_key: key_b, class: undefined },
     ])
-    expect(mark_compared_rows(rows(), true)).toEqual([
+    const selected = comparison.keep_selected(rows(), true)
+    expect(mark_compared_rows(selected, true)).toEqual([
       { model_key: key_a, class: undefined },
     ])
   })

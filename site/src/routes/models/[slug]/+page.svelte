@@ -9,6 +9,7 @@
   import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.ts'
   import PtableInset from '#lib/PtableInset.svelte'
   import {
+    architecture_labels,
     cost_annotation,
     discovery_task_tooltips,
     get_nested_value,
@@ -23,7 +24,12 @@
   import { has_kappa_parity_model } from '#lib/parity/kappa-parity.ts'
   import EnergyParityPlot from '#lib/plot/EnergyParityPlot.svelte'
   import KappaParityPlot from '#lib/plot/KappaParityPlot.svelte'
-  import { ACTIVE_MODELS, get_pred_file_urls, MODELS } from '#lib/models.svelte.ts'
+  import {
+    ACTIVE_MODELS,
+    get_pred_file_urls,
+    MODELS,
+    successor_chain,
+  } from '#lib/models.svelte.ts'
   import { error } from '@sveltejs/kit'
   import pkg from '#site/package.json'
   import type { ChemicalElement } from 'matterviz'
@@ -213,7 +219,10 @@
   let model_role = $derived(model_role_from_targets(model.targets))
   let model_info_groups: Record<string, ModelInfoItem[]> = $derived({
     Specifications: [
-      [`Architecture`, model.architecture_types.join(`, `)],
+      [
+        `Architecture`,
+        model.architecture_types.map((arch) => architecture_labels[arch]).join(`, `),
+      ],
       [`Outputs`, targets_tooltips[model.targets], model.targets],
       [`Openness`, openness_text(model.openness)],
     ],
@@ -254,6 +263,19 @@
 
 <div class="model-detail">
   <h1 style="font-size: 2.5em; margin: 0; overflow-wrap: anywhere">{model.model_name}</h1>
+
+  {#if model.lifecycle !== `active`}
+    {@const [successor, ...later] = successor_chain(model)}
+    {@const latest = later.at(-1)}
+    <p class="lifecycle-banner" role="note">
+      This model is <strong>{model.lifecycle}</strong>{#if successor}
+        {` by `}<a href="/models/{successor.model_key}">{successor.model_name}</a
+        >{#if latest}
+          {` (latest: `}<a href="/models/{latest.model_key}">{latest.model_name}</a
+          >){/if}{/if}
+      and is not ranked on the leaderboards.
+    </p>
+  {/if}
 
   <section class="meta-info">
     <span>
@@ -492,14 +514,16 @@
 
   <section id="diagnostics" aria-label="Task diagnostics">
     {#if shown_metric}
-      <p class="diagnostic-context">
-        <a
-          href="{shown_metric.rank_href}?{leaderboard_query(
-            diagnostic_task,
-            model.model_key,
-          )}">Open {@html shown_metric.label} leaderboard and task details</a
-        >
-      </p>
+      {#if model.lifecycle === `active`}
+        <p class="diagnostic-context">
+          <a
+            href="{shown_metric.rank_href}?{leaderboard_query(
+              diagnostic_task,
+              model.model_key,
+            )}">Open {@html shown_metric.label} leaderboard and task details</a
+          >
+        </p>
+      {/if}
       {#if diagnostic_task === `discovery`}
         <section class="discovery-detail">
           <h2
@@ -601,18 +625,12 @@
         </section>
       {:else if diagnostic_task === `geo-opt`}
         <h2>Geometry optimization</h2>
-        <p>
-          Relaxed-structure agreement with the WBM DFT references. Explore structure
-          errors and symmetry changes on the task page.
-        </p>
+        <p>Relaxed-structure agreement with the WBM DFT references.</p>
       {:else if diagnostic_task === `phonons`}
         {#if has_kappa_parity_model(model.model_key)}
           <KappaParityPlot {model} />
         {:else}
-          <p>
-            Phonon metrics are available on the task page; this model has no per-material
-            parity plot.
-          </p>
+          <p>This model has no per-material phonon parity plot.</p>
         {/if}
       {:else if diagnostic_task === `md`}
         {#if md_rows.length > 0}
@@ -634,17 +652,15 @@
             />
           </section>
         {:else}
-          <p>
-            MD metrics are available on the task page; this model has no per-system
-            breakdown.
-          </p>
+          <p>This model has no per-system MD breakdown.</p>
         {/if}
       {:else if diagnostic_task === `diatomics`}
         <h2>Diatomics</h2>
-        <p>
-          Compare energy and force curves with DFT references on the task page, with this
-          model selected.
-        </p>
+        {#if model.lifecycle === `active`}
+          <p>Compare this model's energy and force curves with DFT on the task page.</p>
+        {:else}
+          <p>This model has no curve viewer on the task page.</p>
+        {/if}
       {/if}
     {/if}
   </section>
@@ -682,12 +698,12 @@
     </section>
   {/if}
 
-  {#if model.test_set_informed}
+  {#if model.test_set_informed?.length}
     <section class="test-set-informed">
       <h2 id="test-set-informed">Test-set informed</h2>
       <p>
-        Leaderboards mark this model's name with † and set its scores on these tasks in
-        italics because their test sets informed its development.
+        Leaderboards mark this model's name with † because these tasks' test sets informed
+        its development.
       </p>
       <ul>
         {#each model.test_set_informed as { tasks, source, reason, url, location, quote }}
@@ -774,6 +790,14 @@
 </div>
 
 <style>
+  .lifecycle-banner {
+    margin: 1em auto 0;
+    padding: 4pt 10pt;
+    width: fit-content;
+    border: 1px solid var(--warning);
+    border-radius: 5pt;
+    background: color-mix(in srgb, var(--warning) 12%, transparent);
+  }
   .rank-card {
     display: flex;
     flex-wrap: wrap;

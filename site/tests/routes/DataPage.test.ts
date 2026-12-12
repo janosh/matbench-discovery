@@ -4,6 +4,7 @@ import WbmDetails from '#routes/data/[slug]/WbmDetails.svelte'
 import data_files from '$pkg/data-files.yml'
 import TestSet from '#lib/benchmark/TestSet.svelte'
 import { benchmarks } from '#lib/benchmark/data.ts'
+import clips from '#figs/md-reference-clips.json'
 import { goto } from '$app/navigation'
 import { element_data } from 'matterviz/element'
 import { tick } from 'svelte'
@@ -46,7 +47,7 @@ it.each([
   [`discovery`, `O`, 27946, 85, `WBM reference hull-distance distribution`],
   [`geo-opt`, `O`, 27946, 85, `WBM structure sizes`],
   [`phonons`, `Te`, 11, 34, `PhononDB reference conductivity distribution`],
-  [`md`, `H`, 6, 22, `DynaMat reference systems`],
+  [`md`, `Sn`, 3, 14, `DynaMat reference systems`],
   [`diatomics`, `H`, 1, 92, null],
 ] as const)(
   `shows %s test-set coverage, credits, downloads, and reference EDA`,
@@ -79,7 +80,48 @@ it.each([
       expect(doc_query(`.y-axis .tick text`, plots[1]).textContent).toBe(`0`)
     }
     if (task === `md`) {
-      expect(section.querySelectorAll(`tbody tr`)).toHaveLength(17)
+      // the table must list exactly the systems the coverage line counts
+      const n_systems = section.querySelectorAll(`tbody tr`).length
+      expect(dataset.coverage.startsWith(`${n_systems} systems`)).toBe(true)
+      expect(n_systems).toBe(8)
+      const headers = [...section.querySelectorAll(`thead th`)].map(
+        (th) => th.textContent,
+      )
+      expect(headers[0]).toBe(`Composition`)
+      expect(headers).not.toContain(`System`)
+      const cs_sn_i3 = doc_query(`td[title="CsSnI3_500K_Ivor_VASP"]`, section)
+      expect(cs_sn_i3.querySelector(`sub`)?.textContent).toBe(`3`)
+      // clicking a row fetches its reference clip from Figshare into the trajectory
+      // viewer (fetch stubbed: no network in tests), clicking again closes it
+      const fetch_spy = vi
+        .spyOn(globalThis, `fetch`)
+        .mockResolvedValueOnce(new Response(new ArrayBuffer(0)))
+        .mockResolvedValueOnce(
+          new Response(new ArrayBuffer(clips.CsSnI3_500K_Ivor_VASP.size)),
+        )
+      const row = cs_sn_i3.closest(`tr`)
+      row?.click()
+      await tick()
+      expect(row?.getAttribute(`aria-expanded`)).toBe(`true`)
+      await vi.waitFor(() =>
+        expect(section.textContent).toContain(`Unexpected file size`),
+      )
+      row?.click()
+      await tick()
+      row?.click()
+      await vi.waitFor(() =>
+        doc_query(`[aria-label="CsSnI3_500K_Ivor_VASP reference trajectory"]`, section),
+      )
+      expect(section.textContent).toContain(`Scoring ends at 20 ps`)
+      row?.click()
+      await tick()
+      expect(row?.getAttribute(`aria-expanded`)).toBe(`false`)
+      expect(section.querySelector(`figure.trajectory`)).toBeNull()
+      expect(fetch_spy).toHaveBeenCalledWith(clips.CsSnI3_500K_Ivor_VASP.url)
+      expect(clips.CsSnI3_500K_Ivor_VASP.url).toMatch(
+        /^https:\/\/ndownloader\.figshare\.com\/files\/\d+$/,
+      )
+      fetch_spy.mockRestore()
       expect(section.textContent).toContain(`omit energies and forces`)
     }
     if (task === `phonons`) {

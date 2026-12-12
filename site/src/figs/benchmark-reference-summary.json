@@ -173,25 +173,11 @@
       "duration_ps": 14.757
     },
     {
-      "name": "MAPbBr3_300K_Ivor_VASP",
-      "formula": "H6PbCBr3N",
-      "n_atoms": 96,
-      "temperature": 300.0,
-      "duration_ps": 29.9995
-    },
-    {
       "name": "TiSe2_400K_Ivor_VASP",
       "formula": "TiSe2",
       "n_atoms": 108,
       "temperature": 400.0,
       "duration_ps": 14.715
-    },
-    {
-      "name": "anthracene_293K_Sharma_S",
-      "formula": "H5C7",
-      "n_atoms": 48,
-      "temperature": 293.0,
-      "duration_ps": 7.9995
     },
     {
       "name": "bulkAg_600K_Kapil",
@@ -206,20 +192,6 @@
       "n_atoms": 192,
       "temperature": 1500.0,
       "duration_ps": 20.161
-    },
-    {
-      "name": "bulkCuAu_500K-Artrith_VASP",
-      "formula": "CuAu",
-      "n_atoms": 128,
-      "temperature": 500.0,
-      "duration_ps": 1.248
-    },
-    {
-      "name": "bulkCuZrAl_1500K_A.Wadowski-J.Schmidt_VASP",
-      "formula": "Zr23Al4Cu23",
-      "n_atoms": 150,
-      "temperature": 1500.0,
-      "duration_ps": 2.717
     },
     {
       "name": "bulkCu_1000K_Kapil",
@@ -248,41 +220,6 @@
       "n_atoms": 96,
       "temperature": 300.0,
       "duration_ps": 19.999
-    },
-    {
-      "name": "bulkPt3Co_300K_J.Kioseoglou_VASP",
-      "formula": "CoPt3",
-      "n_atoms": 108,
-      "temperature": 300.0,
-      "duration_ps": 20.926
-    },
-    {
-      "name": "naphthalene_295K_Sharma_S",
-      "formula": "H4C5",
-      "n_atoms": 144,
-      "temperature": 295.0,
-      "duration_ps": 3.778
-    },
-    {
-      "name": "pentacene_295K_Sharma_S",
-      "formula": "H7C11",
-      "n_atoms": 72,
-      "temperature": 295.0,
-      "duration_ps": 7.789
-    },
-    {
-      "name": "picene_295K_Sharma_S",
-      "formula": "H7C11",
-      "n_atoms": 72,
-      "temperature": 295.0,
-      "duration_ps": 7.075
-    },
-    {
-      "name": "tetracene_295K_Sharma_S",
-      "formula": "H2C3",
-      "n_atoms": 60,
-      "temperature": 295.0,
-      "duration_ps": 7.9995
     }
   ]
 }

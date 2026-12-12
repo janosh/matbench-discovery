@@ -456,7 +456,8 @@ export const stub_json_routes = (routes: Record<string, unknown>) => {
   return fetch_mock
 }
 
-export const has_md_metrics = (model: ModelData): boolean => model.metrics?.md != null
+export const has_md_metrics = (model: ModelData): boolean =>
+  Number.isFinite(model.metrics?.md?.vdos_error)
 
 export function doc_query<T extends Element = HTMLElement>(
   selector: string,

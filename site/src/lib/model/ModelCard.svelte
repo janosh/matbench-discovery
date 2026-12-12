@@ -10,7 +10,7 @@
     training_set_link,
   } from '#lib/metrics.ts'
   import { is_finite_number } from 'matterviz/utils'
-  import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
+  import { ACTIVE_MODELS, successor_chain } from '#lib/models.svelte.ts'
   import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.ts'
   import pkg from '#site/package.json'
   import { strip_html } from 'svelte-widgets/utils'
@@ -61,6 +61,13 @@
 
 <h2 id={model_key} style={title_style}>
   <a href="/models/{model_key}">{model_name}</a>
+  {#if model.lifecycle !== `active`}
+    {@const successor = successor_chain(model).at(-1)}
+    <small
+      title={successor ? `Replaced by ${successor.model_name}` : `Not ranked`}
+      {@attach tooltip()}>{model.lifecycle}</small
+    >
+  {/if}
 </h2>
 <nav>
   {#each links.filter( ([href]) => href?.startsWith(`http`) ) as [href, title, link_icon] (title)}
@@ -174,6 +181,14 @@
   h2 a {
     color: inherit;
     overflow-wrap: anywhere;
+  }
+  h2 small {
+    vertical-align: middle;
+    border: 1px solid;
+    border-radius: 3pt;
+    padding: 0 3pt;
+    font-size: 0.5em;
+    font-weight: normal;
   }
   nav {
     font-weight: 250;

@@ -20,7 +20,7 @@ import {
   numbers_url_entry,
   type UrlParamEntry,
 } from 'svelte-widgets/browser'
-import { UrlTableFilters } from '#lib/table/url-filters.svelte.ts'
+import { type TargetFilter, UrlTableFilters } from '#lib/table/url-filters.svelte.ts'
 import { bind_url_params } from '#lib/url-state.svelte.ts'
 
 // client bundles lack the ServerOnlyModelKey fields (see #lib/types.js)
@@ -125,6 +125,21 @@ export const MODELS = $state(
 // Leaderboards and other benchmark views.
 export const ACTIVE_MODELS = MODELS.slice(0, active_entries.length)
 
+// Models replacing a superseded one, following superseded_by links to the newest
+// (e.g. DPA3-v1 -> DPA3-v2 -> DPA-3.1 -> ...). Empty when nothing replaces it.
+export function successor_chain(model: Pick<ModelData, `superseded_by`>): ModelData[] {
+  const chain: ModelData[] = []
+  let key = model.superseded_by
+  while (key) {
+    const successor = MODELS.find(({ model_key }) => model_key === key)
+    if (!successor) throw new Error(`Unknown superseded_by model_key: ${key}`)
+    if (chain.includes(successor)) throw new Error(`superseded_by cycle at ${key}`)
+    chain.push(successor)
+    key = successor.superseded_by
+  }
+  return chain
+}
+
 export function update_models_cps(models: ModelData[], cps_config: CpsConfig) {
   models.forEach((model) => {
     const f1 = model.metrics?.discovery?.unique_prototypes?.F1
@@ -207,8 +222,8 @@ export const ALL_TRAINING_SETS: string[] = Object.keys(DATASETS).filter((key) =>
 )
 
 // table filter (training data + openness + targets + heatmap) with the dataset roster
-export const make_table_filters = (): UrlTableFilters =>
-  new UrlTableFilters(ALL_TRAINING_SETS)
+export const make_table_filters = (default_targets?: TargetFilter): UrlTableFilters =>
+  new UrlTableFilters(ALL_TRAINING_SETS, default_targets)
 
 // Task-page table filters synced to the URL after the page's own params. in_view also
 // applies them to the page's task predicate, so plots show the same models as the table.
@@ -217,8 +232,9 @@ export function task_page_filters(
   has_task_data: (model: ModelData) => boolean,
   read_params: (params: URLSearchParams) => void = () => {},
   entries: () => UrlParamEntry[] = () => [],
+  default_targets?: TargetFilter,
 ): { filters: UrlTableFilters; in_view: (model: ModelData) => boolean } {
-  const filters = make_table_filters()
+  const filters = make_table_filters(default_targets)
   bind_url_params(
     (params) => {
       read_params(params)

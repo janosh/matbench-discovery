@@ -99,15 +99,6 @@
     "contributors": 18
   },
   {
-    "name": "NequIP-GNoME",
-    "model_key": "gnome",
-    "repo": "google-deepmind/materials_discovery",
-    "stars": 1120,
-    "forks": 174,
-    "commits_last_year": 1,
-    "contributors": 2
-  },
-  {
     "name": "MatRIS",
     "model_key": "matris-10m-oam",
     "repo": "HPC-AI-Team/MatRIS",

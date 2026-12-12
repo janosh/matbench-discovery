@@ -18,7 +18,8 @@
   // show only MD metrics and metadata columns
   const visible_cols = task_page_visible_cols(...Object.values(MD_METRICS))
 
-  const has_md_metrics = (model: ModelData) => model.metrics?.md != null
+  const has_md_metrics = (model: ModelData) =>
+    Number.isFinite(model.metrics?.md?.vdos_error)
 
   // Public cost-vs-fidelity view, sorted by CMDS (highest first).
   let plot = $state({
@@ -35,13 +36,13 @@
 
 <p>
   This task tests how well ML force fields reproduce structural, thermodynamic, and
-  vibrational observables of ab-initio molecular dynamics (AIMD) at finite temperature.
+  vibrational observables of ab-initio molecular dynamics (AIMD) between 300 and 1500 K.
 </p>
 <p>
   Reference data: <a href="#test-set">DynaMat</a>. The combined molecular dynamics score
   (CMDS, higher is better) combines trajectory fidelity with rollout speed. Speed is the
-  rollout wall time as reported on each model's own GPU (shown on hover), not normalized
-  across hardware.
+  measured or estimated rollout time on one GPU per model. Hover over a time to see the
+  GPU and timing source. Scores do not adjust for hardware differences.
 </p>
 
 <TaskNavigation />
@@ -97,11 +98,18 @@
 
 <h2 id="methodology">Methodology</h2>
 <p>
-  Each model runs NVT simulations from the same initial structures and thermodynamic
-  conditions as the reference first-principles trajectories. The resulting trajectories
-  are compared via radial distribution functions (RDF), angular distribution functions
-  (ADF), pressure distributions from the stress tensor trace, and the vibrational density
-  of states (vDOS) obtained from the velocity autocorrelation function. Energy-fluctuation
+  Each model runs 20 ps NVT simulations from the same initial structures and thermodynamic
+  conditions as the reference first-principles trajectories, with each reference's own
+  time step, thermostat and thermostat time constant. The resulting trajectories are
+  compared via radial distribution functions (RDF), angular distribution functions (ADF),
+  pressure distributions from the stress tensor trace, and the vibrational density of
+  states (vDOS) obtained from the velocity autocorrelation function, all over the time
+  window both trajectories cover after dropping the same leading equilibration interval (1
+  ps, at most a quarter of the window) from each. 8 of DynaMat's 17 references are scored:
+  the others join independent runs, are too short to tell models apart, never reach
+  equilibrium, or are molecular crystals being recomputed. By default, CMDS weights the
+  vDOS (30%), pressure (30%) and ADF (20%) errors and rollout speed (20%); RDF is shown
+  but left out of CMDS since it tracks the vDOS and ADF errors closely. Energy-fluctuation
   and force RMSEs are shown as maintainer-computed private-label diagnostics when
   available, but they are excluded from CMDS.
 </p>

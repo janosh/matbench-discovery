@@ -39,7 +39,7 @@ from asset_helpers import (
 from moyopy.interface import MoyoAdapter
 from pymatgen.core import Structure
 
-from matbench_discovery import ROOT
+from matbench_discovery import ROOT, file_digest
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.metrics.phonons import (
     calc_kappa_avg,
@@ -154,9 +154,9 @@ def round_nested(values: npt.ArrayLike) -> list:
 def compact_phonon_modes(record: dict[str, Any]) -> dict[str, object]:
     """Reduce one harmonic sidecar record to what the mode explorer needs.
 
-    The pipeline stores eigenvectors as ``(n_q, n_bands, n_atoms, 3, [re, im])`` at
-    every band-path q-point; the site asset keeps them only at segment endpoints, so
-    only those are converted to arrays.
+    The sidecar stores eigenvectors as ``(n_endpoints, n_bands, n_atoms, 3, [re, im])``
+    at the segment endpoints listed in ``endpoint_indices``, which the asset keys by
+    q-point index.
     """
     mat_id = record[str(Key.mat_id)]
     primitive, band_path = record["primitive"], record["band_path"]
@@ -164,16 +164,16 @@ def compact_phonon_modes(record: dict[str, Any]) -> dict[str, object]:
     if not segments:
         raise ValueError(f"{mat_id}: harmonic record has no band-path segments")
     frequencies = np.asarray(band_path["frequencies"], dtype=float)
-    eigenvectors = band_path["eigenvectors"]
+    endpoint_indices = band_path["endpoint_indices"]
+    endpoint_eigenvectors = band_path["endpoint_eigenvectors"]
     n_atoms = len(primitive["symbols"])
     if frequencies.ndim != 2:
         raise ValueError(f"{mat_id}: frequencies must be 2D, got {frequencies.shape}")
     n_q, n_bands = frequencies.shape
-    # the client zips these four per-q-point arrays by index and reads masses and
+    # the client zips these three per-q-point arrays by index and reads masses and
     # frac_coords per atom, so a length mismatch there silently truncates the band
     # path or yields undefined displacements rather than failing
     lengths = {
-        "eigenvectors": len(eigenvectors),
         "q_points": len(band_path["q_points"]),
         "distances": len(band_path["distances"]),
     }
@@ -198,10 +198,21 @@ def compact_phonon_modes(record: dict[str, Any]) -> dict[str, object]:
         raise ValueError(
             f"{mat_id}: segment endpoints {out_of_range} outside 0..{n_q - 1}"
         )
+    if list(endpoint_indices) != sorted(labeled):
+        raise ValueError(
+            f"{mat_id}: endpoint_indices {list(endpoint_indices)} differ from segment "
+            f"endpoints {sorted(labeled)}"
+        )
+    if len(endpoint_eigenvectors) != len(endpoint_indices):
+        raise ValueError(
+            f"{mat_id}: {len(endpoint_eigenvectors)} endpoint eigenvector sets for "
+            f"{len(endpoint_indices)} endpoints"
+        )
     expected_shape = (n_bands, n_atoms, 3, 2)
     labeled_eigenvectors: dict[str, list] = {}
-    for q_idx in sorted(labeled):
-        q_eigenvectors = np.asarray(eigenvectors[q_idx], dtype=float)
+    # zip the int endpoints, not endpoint_indices, which may hold equal floats
+    for q_idx, stored in zip(sorted(labeled), endpoint_eigenvectors, strict=True):
+        q_eigenvectors = np.asarray(stored, dtype=float)
         if q_eigenvectors.shape != expected_shape:
             raise ValueError(
                 f"{mat_id}: eigenvectors at q-point {q_idx} have shape "
@@ -236,7 +247,7 @@ def load_phonon_modes(path: str) -> dict[str, dict[str, object]]:
 
     Parsed as ordinary JSON so any valid array works, not just the pipeline's
     one-record-per-line layout: contributors submit this artifact themselves
-    (see contributing.md). Records are popped as they are compacted, so the ~30 MB
+    (see contributing.md). Records are popped as they are compacted, so the large
     array is released while the much smaller compacted output accumulates. The merge
     writes exactly one record per material; a repeat ID means a bad merge, so fail
     rather than let the later record silently win.
@@ -262,7 +273,7 @@ def load_phonon_modes(path: str) -> dict[str, dict[str, object]]:
             raise ValueError(f"duplicate material {mat_id} in harmonic sidecar {path}")
         seen_ids.add(mat_id)
         # A failed band analysis still carries reusable FC2, DOS and thermal data.
-        if "band_path" not in record and "band_path" in record.get("errors", {}):
+        if "band_path" not in record and "band_path" in record["errors"]:
             continue
         materials[mat_id] = compact_phonon_modes(record)
     return dict(sorted(materials.items()))
@@ -382,7 +393,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         model_assets[model.key]["modes"] = write_json_gz(
             asset_dir / f"{args.asset_prefix}-modes-{model.key}.json.gz",
             {"model": {"model_key": model.key, "materials": materials}},
-        )
+        ) | {"source_md5": file_digest(phonon_path, "md5")}
 
     manifest = {
         "schema_version": PARITY_MANIFEST_SCHEMA_VERSION,

@@ -74,10 +74,10 @@ export function calculate_cps(
 //
 // Speed = summed NVT rollout wall time, log-clamped from floor (subscore 1) to
 // baseline (subscore 0) like the CDS speed pillar. Bounds are FROZEN just under the
-// fastest model (~9.4e3 s) and near the 90th percentile (~2.6e5 s) of the mid-2026
-// field (33 models, one NVIDIA H200 per system) so scores stay stable as models are
+// fastest model (~8.2e2 s) and near the 90th percentile (~5.4e4 s) of the Dec 2026
+// field (one GPU per model, mostly NVIDIA A100) so scores stay stable as models are
 // added.
-export const CMDS_SPEED = { baseline: 300_000, floor: 9000, log: true } as const
+export const CMDS_SPEED = { baseline: 55_000, floor: 800, log: true } as const
 
 // vDOS and pressure get the emphasis: vDOS is the headline dynamical observable
 // and pressure the least correlated with the other components
@@ -88,7 +88,7 @@ export const DEFAULT_CMDS_CONFIG = {
   run_time_sec: {
     ...MD_METRICS.md_run_time_sec,
     label: `Speed`,
-    description: `Wall time to roll out all 17 DynaMat v1.0 NVT trajectories (steady-state compute, excluding model load/compile), scored on a log scale from 9,000 s (subscore 1) to 300,000 s (subscore 0). Speeds are compared as reported on each model's own GPU, shown on hover, and are not normalized across hardware. Models without recorded timings get no CMDS unless this weight is zeroed`,
+    description: `${MD_METRICS.md_run_time_sec.description}. Speed scores decrease on a log scale from 800 s (1) to 55,000 s (0). Models without timings get no CMDS unless the speed weight is zero`,
     weight: DEFAULT_CMDS_WEIGHTS.run_time_sec,
   },
   pressure_error: {
@@ -189,7 +189,8 @@ export const update_models_cmds = (models: ModelData[], config: CmdsConfig) =>
 export const CDS_COMPONENTS = {
   accuracy: [
     { key: `pbe_energy_mae`, weight: 5 / 9, baseline: 4, floor: 0, log: false }, // eV
-    { key: `pbe_force_mae`, weight: 4 / 9, baseline: 5, floor: 0, log: false }, // eV/Å
+    // along-bond force MAE: 15 = 3x the baseline of the former 6-component mean
+    { key: `pbe_force_mae`, weight: 4 / 9, baseline: 15, floor: 0, log: false }, // eV/Å
   ],
   geometry: [
     { key: `pbe_wall_dist_mae`, weight: 1 / 2, baseline: 0.5, floor: 0, log: false }, // Å
