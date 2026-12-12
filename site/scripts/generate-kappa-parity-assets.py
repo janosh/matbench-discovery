@@ -47,6 +47,7 @@ from matbench_discovery.metrics.phonons import (
     phonon_spectrum_data,
 )
 from matbench_discovery.phonons import read_kappa_json
+from matbench_discovery.phonons.harmonic import validate_band_path
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -158,68 +159,16 @@ def compact_phonon_modes(record: dict[str, Any]) -> dict[str, object]:
     at the segment endpoints listed in ``endpoint_indices``, which the asset keys by
     q-point index.
     """
-    mat_id = record[str(Key.mat_id)]
+    validate_band_path(record)
     primitive, band_path = record["primitive"], record["band_path"]
-    segments: list[dict[str, int | str]] = band_path["segments"]
-    if not segments:
-        raise ValueError(f"{mat_id}: harmonic record has no band-path segments")
-    frequencies = np.asarray(band_path["frequencies"], dtype=float)
-    endpoint_indices = band_path["endpoint_indices"]
-    endpoint_eigenvectors = band_path["endpoint_eigenvectors"]
-    n_atoms = len(primitive["symbols"])
-    if frequencies.ndim != 2:
-        raise ValueError(f"{mat_id}: frequencies must be 2D, got {frequencies.shape}")
-    n_q, n_bands = frequencies.shape
-    # the client zips these three per-q-point arrays by index and reads masses and
-    # frac_coords per atom, so a length mismatch there silently truncates the band
-    # path or yields undefined displacements rather than failing
-    lengths = {
-        "q_points": len(band_path["q_points"]),
-        "distances": len(band_path["distances"]),
+    labeled_eigenvectors = {
+        str(q_idx): round_nested(vectors)
+        for q_idx, vectors in zip(
+            band_path["endpoint_indices"],
+            band_path["endpoint_eigenvectors"],
+            strict=True,
+        )
     }
-    if set(lengths.values()) != {n_q}:
-        raise ValueError(
-            f"{mat_id}: band-path arrays disagree with {n_q} frequency q-points: "
-            f"{lengths}"
-        )
-    if n_bands != 3 * n_atoms:
-        raise ValueError(
-            f"{mat_id}: expected {3 * n_atoms} bands for {n_atoms} atoms, got {n_bands}"
-        )
-    per_atom = {key: len(primitive[key]) for key in ("masses", "frac_coords")}
-    if set(per_atom.values()) != {n_atoms}:
-        raise ValueError(
-            f"{mat_id}: primitive arrays disagree with {n_atoms} symbols: {per_atom}"
-        )
-    labeled = {
-        int(seg[key]) for seg in segments for key in ("start_index", "end_index")
-    }
-    if out_of_range := sorted(q_idx for q_idx in labeled if not 0 <= q_idx < n_q):
-        raise ValueError(
-            f"{mat_id}: segment endpoints {out_of_range} outside 0..{n_q - 1}"
-        )
-    if list(endpoint_indices) != sorted(labeled):
-        raise ValueError(
-            f"{mat_id}: endpoint_indices {list(endpoint_indices)} differ from segment "
-            f"endpoints {sorted(labeled)}"
-        )
-    if len(endpoint_eigenvectors) != len(endpoint_indices):
-        raise ValueError(
-            f"{mat_id}: {len(endpoint_eigenvectors)} endpoint eigenvector sets for "
-            f"{len(endpoint_indices)} endpoints"
-        )
-    expected_shape = (n_bands, n_atoms, 3, 2)
-    labeled_eigenvectors: dict[str, list] = {}
-    # zip the int endpoints, not endpoint_indices, which may hold equal floats
-    for q_idx, stored in zip(sorted(labeled), endpoint_eigenvectors, strict=True):
-        q_eigenvectors = np.asarray(stored, dtype=float)
-        if q_eigenvectors.shape != expected_shape:
-            raise ValueError(
-                f"{mat_id}: eigenvectors at q-point {q_idx} have shape "
-                f"{q_eigenvectors.shape}, expected {expected_shape}"
-            )
-        # JSON object keys must be strings; the client indexes qpoints by number
-        labeled_eigenvectors[str(q_idx)] = round_nested(q_eigenvectors)
     return {
         "primitive": {
             "lattice": round_nested(primitive["lattice"]),
@@ -227,7 +176,7 @@ def compact_phonon_modes(record: dict[str, Any]) -> dict[str, object]:
             "masses": round_nested(primitive["masses"]),
             "frac_coords": round_nested(primitive["frac_coords"]),
         },
-        "segments": segments,
+        "segments": band_path["segments"],
         # 10 decimals, not MODES_DECIMALS: the explorer's supercell commensurability
         # test allows |q.s - round(q.s)| <= 1e-8 and the site uses supercells up to 4,
         # so the per-coordinate budget is 2.5e-9. The q-points already carry ~1e-15 of
@@ -237,7 +186,7 @@ def compact_phonon_modes(record: dict[str, Any]) -> dict[str, object]:
             np.asarray(band_path["q_points"], dtype=float), Q_POINT_DECIMALS
         ).tolist(),
         "distances": round_nested(band_path["distances"]),
-        "frequencies": round_nested(frequencies),
+        "frequencies": round_nested(band_path["frequencies"]),
         "eigenvectors": labeled_eigenvectors,
     }
 

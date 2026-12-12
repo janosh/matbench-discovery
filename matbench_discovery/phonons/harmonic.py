@@ -170,6 +170,126 @@ def phonopy_from_phono3py(ph3: Phono3py) -> Phonopy:
     return phonon
 
 
+def _checked_array(
+    data: Mapping[str, Any], key: str, shape: tuple[int, ...], mat_id: str
+) -> np.ndarray:
+    """Check dimensions before indexing the sidecar or reconstructing FC2."""
+    values = np.asarray(data.get(key))
+    if values.shape != shape or not np.isfinite(values).all():
+        raise ValueError(
+            f"{mat_id}: expected finite {key} of shape {shape}, got {values.shape}"
+        )
+    return values
+
+
+def _validate_cell(cell: Mapping[str, Any], mat_id: str, *, primitive: bool) -> int:
+    """Validate per-atom fields and return the atom count."""
+    symbols = cell["symbols"]
+    if (
+        not isinstance(symbols, list)
+        or not symbols
+        or not all(isinstance(symbol, str) and symbol for symbol in symbols)
+    ):
+        raise ValueError(
+            f"{mat_id}: invalid {'primitive' if primitive else 'unitcell'} symbols"
+        )
+    n_atoms = len(symbols)
+    _checked_array(cell, "lattice" if primitive else "cell", (3, 3), mat_id)
+    coords = "frac_coords" if primitive else "scaled_positions"
+    _checked_array(cell, coords, (n_atoms, 3), mat_id)
+    if np.any(_checked_array(cell, "masses", (n_atoms,), mat_id) <= 0):
+        raise ValueError(f"{mat_id}: masses must be positive")
+    return n_atoms
+
+
+def validate_band_path(record: Mapping[str, Any]) -> int:
+    """Check the mode explorer's grid and displacements. Return the atom count."""
+    mat_id, band = record["material_id"], record["band_path"]
+    if not isinstance(band, dict) or not (segments := band.get("segments")):
+        raise ValueError(f"{mat_id}: harmonic record has no band-path segments")
+    n_atoms = _validate_cell(record["primitive"], mat_id, primitive=True)
+    n_bands, n_q = 3 * n_atoms, len(band["frequencies"])
+    _checked_array(band, "frequencies", (n_q, n_bands), mat_id)
+    _checked_array(band, "q_points", (n_q, 3), mat_id)
+    distances = _checked_array(band, "distances", (n_q,), mat_id)
+    if np.any(distances[1:] < distances[:-1]):
+        raise ValueError(f"{mat_id}: decreasing band-path distances")
+    labeled: set[int] = set()
+    for segment in segments:
+        start, end = segment["start_index"], segment["end_index"]
+        if type(start) is not int or type(end) is not int or not 0 <= start < end < n_q:
+            raise ValueError(
+                f"{mat_id}: invalid segment {start}..{end} or outside 0..{n_q - 1}"
+            )
+        labeled.update((start, end))
+    endpoints = band["endpoint_indices"]
+    if list(endpoints) != sorted(labeled) or any(
+        type(idx) is not int for idx in endpoints
+    ):
+        raise ValueError(
+            f"{mat_id}: endpoint_indices {endpoints} differ from segment endpoints"
+        )
+    shape = (len(endpoints), n_bands, n_atoms, 3, 2)
+    vectors = _checked_array(band, "endpoint_eigenvectors", shape, mat_id)
+    if not vectors.any(axis=(2, 3, 4)).all():
+        raise ValueError(f"{mat_id}: zero displacement eigenvector")
+    return n_atoms
+
+
+def validate_harmonic_records(records: list[dict[str, Any]]) -> None:
+    """Check a pending sidecar for usable thermal curves, FC2 and band data."""
+    ids = [record.get("material_id") for record in records]
+    valid = all(isinstance(key, str) and key.strip() for key in ids)
+    if not valid or len(set(ids)) != len(ids):
+        raise ValueError("expected unique, nonempty material IDs")
+    temperatures = np.arange(
+        THERMAL_T_MIN, THERMAL_T_MAX + THERMAL_T_STEP, THERMAL_T_STEP
+    )
+    for record in records:
+        mat_id, thermal = record["material_id"], record["thermal_properties"]
+        if (
+            not np.array_equal(thermal["temperatures"], temperatures)
+            or thermal["cutoff_frequency"] != THERMAL_CUTOFF_FREQUENCY
+        ):
+            raise ValueError(f"{mat_id}: invalid thermal grid or cutoff")
+        if "band_path" in record:
+            n_atoms = validate_band_path(record)
+        elif "band_path" in record["errors"]:
+            n_atoms = _validate_cell(record["primitive"], mat_id, primitive=True)
+        else:
+            raise ValueError(f"{mat_id}: missing band_path")
+        n_modes, excluded = thermal["n_modes"], thermal["n_modes_excluded"]
+        if (
+            type(n_modes) is not int
+            or type(excluded) is not int
+            or n_modes <= 0
+            or n_modes % (3 * n_atoms)
+            or not 0 <= excluded <= n_modes
+        ):
+            raise ValueError(f"{mat_id}: invalid thermal mode counts")
+        for key in ("free_energy", "entropy", "heat_capacity"):
+            _checked_array(thermal, key, temperatures.shape, mat_id)
+
+        # Compact FC2 has one row per primitive atom and a column per supercell atom.
+        fc2 = record["fc2"]
+        matrix = _checked_array(fc2, "supercell_matrix", (3, 3), mat_id)
+        if matrix.dtype.kind not in "iu":
+            raise ValueError(f"{mat_id}: expected integer supercell_matrix")
+        n_unit = _validate_cell(fc2["unitcell"], mat_id, primitive=False)
+        n_super = n_unit * abs(round(np.linalg.det(matrix)))
+        if not n_super or n_super % n_atoms:
+            raise ValueError(f"{mat_id}: invalid supercell size {n_super}")
+        primitive = _checked_array(fc2, "primitive_matrix", (3, 3), mat_id)
+        if (
+            not np.linalg.det(primitive)
+            or "nac_params" not in fc2
+            or not 0 < fc2["symprec"] < np.inf
+            or not 0 < fc2["frequency_factor"] < np.inf
+        ):
+            raise ValueError(f"{mat_id}: invalid FC2 reconstruction settings")
+        _checked_array(fc2, "force_constants", (n_atoms, n_super, 3, 3), mat_id)
+
+
 def harmonic_band_data(phonon: Phonopy) -> dict[str, Any]:
     """Compute seekpath bands with mass-weighted eigenvectors at segment endpoints."""
     path = seekpath_band_path(phonon)

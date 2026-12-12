@@ -141,9 +141,11 @@ Each runner relaunches itself in the model's isolated `uv` environment built fro
 
 Sharded discovery, phonons and diatomics runs take explicit zero-based shard flags, e.g. `--n-shards 10 --shard-index $SLURM_ARRAY_TASK_ID` in an `sbatch --array=0-9` job; rerun failed shards with the same `--n-shards` and their original indices. Phonons shards are balanced deterministically by atom count and resume from atomic per-material records. Only a strict, complete `--merge-shards --write-yaml` step updates model metadata, and official YAML writes reject protocol overrides and noncanonical dataset content.
 
+For diatomics, keep the full distance grid except for any initial samples below 0.8 times the covalent radius. Adjacent grid points must be at most 0.21 Å apart. Use `--out-dir` for experiments. Only a successful `--write-yaml` run can replace an existing final artifact.
+
 The MD runner's `--write-yaml` records model-level metrics under `metrics.md` and writes the per-system predictions to `<yyyy-mm-dd>-md-metrics.csv.gz`. Public runs compute only observable metrics; energy/force RMSEs are maintainer-computed private-label diagnostics, not required from external submissions.
 
-For parallel MD runs, aggregate one selected run directory with `uv run scripts/evals/md.py --models <model_key> --md-run-dir <run_directory>`. Missing, duplicate, or unexpected systems abort the update. Without `--md-run-dir`, the evaluator only recomputes the YAML's declared prediction and preserves its download URL and checksums.
+For parallel MD runs, aggregate one selected run directory with `uv run scripts/evals/md.py --models <model_key> --md-run-dir <run_directory>`. Missing, duplicate, or unexpected systems abort the update. Each system must record a 20 ps rollout and the expected scoring interval. To update older CSVs from stored rollouts, run `uv run scripts/run_md.py --model <model_key> --out-dir <run_directory> --rescore` on CPU. Without `--md-run-dir`, the evaluator only recomputes the YAML's declared prediction and preserves its download URL and checksums.
 
 #### Inference cost provenance
 

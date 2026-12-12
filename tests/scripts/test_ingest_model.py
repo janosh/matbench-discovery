@@ -10,6 +10,7 @@ import zlib
 from collections.abc import Callable
 from importlib import import_module
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -19,7 +20,7 @@ from matbench_discovery import artifact_path, json_ready
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import kappa_sidecar_section
-from tests.utils import make_harmonic_record
+from tests.utils import make_harmonic_record, patch_model_metadata
 
 
 def msgs(checks: ingest.Checklist, status: str) -> list[str]:
@@ -540,21 +541,53 @@ def test_activate_pending_only_flips_pending_lifecycle(
         f"model_key: x\ndates:\n{dates or '  paper_published: 2026-01-01\n'}"
         f"lifecycle: {lifecycle}\nnotes:\n  lifecycle: pending\ntest_set_informed: []\n"
     )
-    monkeypatch.setattr(
-        type(model), "yaml_path", property(lambda _self: str(yaml_path))
+    # Evaluation may have cached a stale lifecycle.
+    patch_model_metadata(
+        monkeypatch, model, {"lifecycle": "pending"}, yaml_path=str(yaml_path)
     )
-    monkeypatch.delitem(vars(model), "metadata", raising=False)
-    ingest.activate_pending(model)
+    monkeypatch.setattr(ingest, "run_payload_refresh", lambda *_args: None)
+    ingest.refresh_model_payloads(model, ingest.Checklist())
     assert model.metadata["lifecycle"] == expected
     assert model.metadata["dates"].get("benchmark_added") == expected_added
     assert model.metadata["notes"] == {"lifecycle": "pending"}  # nested key untouched
     assert model.metadata["test_set_informed"] == []  # a reviewed "none" stays
 
 
+@pytest.mark.parametrize("raises", [True, False])
+def test_failed_payloads_keep_pending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, raises: bool
+) -> None:
+    """Restore the post-evaluation YAML and cached lifecycle if payloads fail."""
+    model = Model["mace_mpa_0"]
+    path = tmp_path / "model.yml"
+    original = b"lifecycle: pending # new\ndates: {}\nmetrics: {md: 42}\n"
+    path.write_bytes(original)
+    patch_model_metadata(monkeypatch, model, yaml_path=str(path))
+    checks = ingest.Checklist()
+
+    def fail_refresh(checks: ingest.Checklist, models: tuple[Model]) -> None:
+        assert models == (model,)
+        assert model.metadata["lifecycle"] == "active"
+        assert model.metadata["dates"]["benchmark_added"] == TODAY
+        if raises:
+            raise OSError("payload failure")
+        checks.fail("payload failure")
+
+    monkeypatch.setattr(ingest, "run_payload_refresh", fail_refresh)
+    if raises:
+        with pytest.raises(OSError, match="payload failure"):
+            ingest.refresh_model_payloads(model, checks)
+    else:
+        ingest.refresh_model_payloads(model, checks)
+        assert checks.n_failed == 1
+    assert path.read_bytes() == original
+    assert model.metadata["lifecycle"] == "pending"
+
+
 @pytest.mark.parametrize(
     ("argv", "valid", "expected_calls"),
     [
-        (["mace-mpa-0"], True, ["check", "steps", "steps", "activate", "payloads"]),
+        (["mace-mpa-0"], True, ["check", "steps", "steps", "payloads"]),
         (["mace-mpa-0", "--check"], True, ["check", "score"]),  # writes nothing
         # an invalid submission stops before evals that would only add noise
         (["mace-mpa-0"], False, ["check"]),
@@ -582,9 +615,8 @@ def test_main_runs_steps_only_after_validation(
 
     monkeypatch.setattr(ingest, "check_submission", check)
     monkeypatch.setattr(ingest, "score_in_memory", record("score"))
-    monkeypatch.setattr(ingest, "activate_pending", record("activate"))
     monkeypatch.setattr(ingest, "run_model_steps", record("steps"))
-    monkeypatch.setattr(ingest, "run_payload_refresh", record("payloads"))
+    monkeypatch.setattr(ingest, "refresh_model_payloads", record("payloads"))
     assert ingest.main(argv) == (0 if valid else 1)
     assert calls == expected_calls
     # the summary lists each failure, not just their count
@@ -616,7 +648,7 @@ def test_failed_ingest_keeps_pending(
         ingest, "run_archive", lambda _models, checks: step("archive", checks)
     )
     monkeypatch.setattr(
-        ingest, "activate_pending", lambda _model: pytest.fail("activated")
+        ingest, "refresh_model_payloads", lambda *_args: pytest.fail("activated")
     )
     monkeypatch.setattr(
         ingest, "publish_parity_assets", lambda _checks: pytest.fail("published")
@@ -848,6 +880,12 @@ def run_info(versions: object, worker_versions: object = None) -> str:
             RUN_VERSIONS | {"mace-torch": "0.3.17.dev3+g1a2b3c4.d20261201"},
             ["mace-torch 0.3.17.dev3+g1a2b3c4.d20261201 is a dirty build"] * 2,
         ),
+        (
+            "mace_mpa_0",
+            RUN_VERSIONS | {"Mace_Torch": "1.2"},
+            None,
+            ["duplicate versions for mace-torch"],
+        ),
         (  # versioneer marks them .dirty; runner-provided packages are checked too
             "mace_mpa_0",
             RUN_VERSIONS | {"ase": "3.29.0+2.g1a2b3c4.dirty"},
@@ -987,18 +1025,77 @@ def test_missing_run_info(monkeypatch: pytest.MonkeyPatch, task: str) -> None:
     )
 
 
-def test_check_run_provenance_rejects_unparsable_pins(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("pins", "message"),
+    [
+        (["Mace_Torch==1.0", "mace-torch>=0.9"], "duplicate dependency mace-torch"),
+        (["mace-torch>=0.9", "Mace.Torch==1.0"], "duplicate dependency mace-torch"),
+        (["torch>=2.5.1+cu126"], "unparsable environment.dependencies pin"),
+    ],
+)
+def test_invalid_dependency_pins(
+    monkeypatch: pytest.MonkeyPatch, pins: list[str], message: str
 ) -> None:
-    """An invalid YAML pin fails the provenance check instead of crashing --check."""
+    """Reject duplicate package aliases in either order and report invalid pins."""
     model = Model["mace_mpa_0"]
-    pins = ["torch>=2.5.1+cu126"]  # PEP 440 allows local labels only with == and !=
     monkeypatch.setitem(model.metadata["environment"], "dependencies", pins)
     checks = ingest.Checklist()
     ingest.check_run_provenance(model, checks)
     [failure] = msgs(checks, ingest.FAIL)
-    assert "Run provenance: unparsable environment.dependencies pin" in failure
-    assert pins[0] in failure
+    assert f"Run provenance: {message}" in failure
+    if len(pins) == 1:
+        assert pins[0] in failure
+
+
+def valid_sidecar_record() -> dict[str, Any]:
+    """Build a compact FC2 and thermal curves for a two-cell supercell."""
+    record = make_harmonic_record()
+    record["fc2"] = {
+        "unitcell": {
+            "symbols": ["Na", "Cl"],
+            "cell": np.eye(3),
+            "masses": [22.99, 35.45],
+            "scaled_positions": [[0, 0, 0], [0.5, 0.5, 0.5]],
+        },
+        "primitive_matrix": np.eye(3),
+        "nac_params": None,
+        "symprec": 1e-5,
+        "frequency_factor": 15.63,
+        "supercell_matrix": np.diag([2, 1, 1]),
+        "force_constants": np.zeros((2, 4, 3, 3)),
+    }
+    thermal = record["thermal_properties"]
+    thermal["temperatures"] = np.arange(0, 1001, 10)
+    for field in ("free_energy", "entropy", "heat_capacity"):
+        thermal[field] = np.zeros(101)
+    return record
+
+
+@pytest.mark.parametrize(
+    ("section", "key", "value", "message"),
+    [
+        ("thermal_properties", "n_modes", 0.1, "mode counts"),
+        ("thermal_properties", "n_modes", 1, "mode counts"),
+        ("fc2", "primitive_matrix", np.zeros((3, 3)), "reconstruction settings"),
+        ("fc2", "frequency_factor", 0, "reconstruction settings"),
+        ("primitive", "symbols", "Na", "invalid primitive symbols"),
+        ("thermal_properties", "n_modes_excluded", False, "mode counts"),
+        ("fc2", "force_constants", np.zeros((2, 1, 3, 3)), "finite force_constants"),
+        ("fc2", "force_constants", np.zeros((2, 2, 3, 3)), "finite force_constants"),
+        ("fc2", "supercell_matrix", np.diag([1, 0, 1]), "invalid supercell size"),
+    ],
+)
+def test_harmonic_dimensions(
+    section: str, key: str, value: object, message: str
+) -> None:
+    """Check compact FC2 against the actual supercell even when bands failed."""
+    record = valid_sidecar_record()
+    del record["band_path"]
+    record["errors"]["band_path"] = {"message": "failed"}
+    ingest.validate_harmonic_records([record])
+    record[section][key] = value
+    with pytest.raises(ValueError, match=message):
+        ingest.validate_harmonic_records([record])
 
 
 SIDECAR_NAME = (
@@ -1050,7 +1147,8 @@ def test_check_submission_survives_malformed_artifacts(
                 ({"material_id": "mp-0"}, "unique, nonempty material IDs"),
                 ({"thermal_properties": {}}, "lack thermal_properties"),
                 ({"thermal_properties": {"temperatures": [0]}}, "invalid thermal grid"),
-                ({"fc2": {"force_constants": []}}, "invalid compact force_constants"),
+                ({"fc2": {"force_constants": []}}, "finite supercell_matrix"),
+                ({"band_path": "invalid"}, "no band-path segments"),
                 ({"band_path": None}, "missing band_path"),
             )
         ),
@@ -1123,11 +1221,7 @@ def test_kappa_requires_v4_harmonic_sidecar(
     if isinstance(sidecar, bytes):  # written as is
         sidecar_path.write_bytes(sidecar)
     else:
-        valid = make_harmonic_record()
-        valid["fc2"] = {"force_constants": np.zeros((2, 2, 3, 3))}
-        valid["thermal_properties"]["temperatures"] = np.arange(0, 1001, 10)
-        for key in ("free_energy", "entropy", "heat_capacity"):
-            valid["thermal_properties"][key] = np.zeros(101)
+        valid = valid_sidecar_record()
         if isinstance(sidecar, list):  # a dict is written as is
             sidecar = [
                 {

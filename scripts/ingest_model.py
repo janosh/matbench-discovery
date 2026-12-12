@@ -47,6 +47,7 @@ Regenerate and commit payloads in any PR that changes their format or the roster
 import argparse
 import datetime as dt
 import gzip
+import io
 import json
 import os
 import platform
@@ -58,16 +59,20 @@ import sys
 import traceback
 from collections import Counter, defaultdict
 from collections.abc import Callable, Generator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from functools import partialmethod
-from typing import Any
 
-import numpy as np
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 
-from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, artifact_path, file_digest
+from matbench_discovery import (
+    DEFAULT_CACHE_DIR,
+    ROOT,
+    artifact_path,
+    atomic_output_path,
+    file_digest,
+)
 from matbench_discovery.calculators import (
     CALCULATORS,
     cpu_requirement,
@@ -79,6 +84,7 @@ from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.metrics.diatomics import diatomic_metric_means
 from matbench_discovery.model_yaml import (
     FORCE_TASKS,
+    file_lock,
     file_ref_name,
     file_ref_url,
     iter_file_refs,
@@ -90,10 +96,7 @@ from matbench_discovery.model_yaml import (
 from matbench_discovery.phonons.harmonic import (
     HARMONIC_SCHEMA_VERSION,
     HARMONIC_UNITS,
-    THERMAL_CUTOFF_FREQUENCY,
-    THERMAL_T_MAX,
-    THERMAL_T_MIN,
-    THERMAL_T_STEP,
+    validate_harmonic_records,
 )
 from matbench_discovery.phonons.pipeline import PhononSettings
 from matbench_discovery.remote import figshare
@@ -291,15 +294,21 @@ def check_run_provenance(model: Model, checks: Checklist) -> None:
     # local labels (+cu126) name builds of one release, not other code, so pins and
     # versions compare without them
     try:
-        pins = {
-            canonicalize_name(req.name): SpecifierSet(
+        pins: dict[str, SpecifierSet] = {}
+        for requirement in model.metadata["environment"]["dependencies"]:
+            req = Requirement(requirement)
+            name = canonicalize_name(req.name)
+            if name in pins:
+                checks.fail(
+                    f"{label}: duplicate dependency {name}, combine its constraints"
+                )
+                return
+            pins[name] = SpecifierSet(
                 ",".join(
                     f"{spec.operator}{spec.version.split('+')[0]}"
                     for spec in req.specifier
                 )
             )
-            for req in map(Requirement, model.metadata["environment"]["dependencies"])
-        }
     except InvalidRequirement as exc:
         checks.fail(f"{label}: unparsable environment.dependencies pin: {exc}")
         return
@@ -366,11 +375,13 @@ def check_run_provenance(model: Model, checks: Checklist) -> None:
             for package, version in versions.items()
             if DIRTY_BUILD.search(version)
         ]
-        compared = {
-            package: version
-            for name, version in recorded[version_key].items()
-            if (package := canonicalize_name(name)) not in exempt
-        }
+        compared: dict[str, str] = {}
+        for name, version in recorded[version_key].items():
+            package = canonicalize_name(name)
+            if package in compared:
+                problems.append(f"{source}: duplicate {version_key} for {package}")
+            elif package not in exempt:
+                compared[package] = version
         # CUDA-only wheels (*-cu12) are rightly absent from a CPU run's environment
         if absent := sorted(
             package
@@ -394,46 +405,6 @@ def check_run_provenance(model: Model, checks: Checklist) -> None:
         checks.skip(f"{label}: no run-info files to check")
     elif not problems:
         checks.ok(f"{label}: {n_files} run-info files match the YAML environment")
-
-
-def validate_harmonic_records(records: list[dict[str, Any]]) -> None:
-    """Check a pending sidecar for usable thermal curves, FC2 and band data."""
-    material_ids = [record.get(Key.mat_id) for record in records]
-    if not all(
-        isinstance(mat_id, str) and mat_id.strip() for mat_id in material_ids
-    ) or len(set(material_ids)) != len(records):
-        raise ValueError("expected unique, nonempty material IDs")
-    temperatures = np.arange(
-        THERMAL_T_MIN, THERMAL_T_MAX + THERMAL_T_STEP, THERMAL_T_STEP
-    )
-    for record in records:
-        mat_id = record[Key.mat_id]
-        thermal = record["thermal_properties"]
-        if (
-            not np.array_equal(thermal["temperatures"], temperatures)
-            or thermal["cutoff_frequency"] != THERMAL_CUTOFF_FREQUENCY
-        ):
-            raise ValueError(f"{mat_id}: invalid thermal grid or cutoff")
-        n_modes = thermal["n_modes"]
-        if not (n_modes > 0 and 0 <= thermal["n_modes_excluded"] <= n_modes):
-            raise ValueError(f"{mat_id}: invalid thermal mode counts")
-        for key in ("free_energy", "entropy", "heat_capacity"):
-            values = np.asarray(thermal[key])
-            if values.shape != temperatures.shape or not np.isfinite(values).all():
-                raise ValueError(f"{mat_id}: invalid {key} curve")
-        n_atoms = len(record["primitive"]["symbols"])
-        fc2 = np.asarray(record["fc2"]["force_constants"])
-        if (
-            not n_atoms
-            or fc2.ndim != 4
-            or fc2.shape[0] != n_atoms
-            or fc2.shape[2:] != (3, 3)
-            or not fc2.size
-            or not np.isfinite(fc2).all()
-        ):
-            raise ValueError(f"{mat_id}: invalid compact force_constants")
-        if not record.get("band_path") and "band_path" not in record["errors"]:
-            raise ValueError(f"{mat_id}: missing band_path")
 
 
 def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
@@ -904,23 +875,37 @@ def run_payload_refresh(
         checks.fail("Payload shape tests failed after regeneration")
 
 
-def activate_pending(model: Model) -> None:
-    """Set a pending submission's lifecycle to active, since ingestion is what adds
-    its site payloads, and date an unset dates.benchmark_added to today; other
-    lifecycles are left alone.
-    """
-    if model.metadata["lifecycle"] != "pending":
-        return
-    with open(model.yaml_path, encoding="utf-8") as file:
-        metadata = round_trip_yaml.load(file)
-    metadata["lifecycle"] = "active"
-    dates = metadata["dates"]
-    if not dates.get("benchmark_added"):
-        today = dt.datetime.now(dt.UTC).date()
-        dates["benchmark_added"] = today.isoformat()
-    with open(model.yaml_path, mode="w", encoding="utf-8") as file:
-        round_trip_yaml.dump(metadata, file)
-    vars(model).pop("metadata", None)  # drop the cached pending metadata
+def refresh_model_payloads(model: Model, checks: Checklist) -> None:
+    """Expose the active roster to payload subprocesses, rolling back on failure."""
+    path = model.yaml_path
+
+    def replace_yaml(content: bytes) -> None:
+        """Keep the original file mode and invalidate the in-process roster."""
+        with atomic_output_path(path) as tmp, open(tmp, "wb") as file:
+            file.write(content)
+            shutil.copymode(path, tmp)
+        vars(model).pop("metadata", None)
+
+    with file_lock(path), ExitStack() as rollback:
+        # Snapshot after evaluation and archival, which can both update the YAML.
+        with open(path, "rb") as file:
+            original = file.read()
+        metadata = round_trip_yaml.load(original)
+        vars(model).pop("metadata", None)
+        if metadata["lifecycle"] != "pending":
+            run_payload_refresh(checks, (model,))
+            return
+        metadata["lifecycle"] = "active"
+        dates = metadata["dates"]
+        if not dates.get("benchmark_added"):
+            dates["benchmark_added"] = dt.datetime.now(dt.UTC).date().isoformat()
+        active = io.StringIO()
+        round_trip_yaml.dump(metadata, active)
+        replace_yaml(active.getvalue().encode())
+        rollback.callback(replace_yaml, original)
+        run_payload_refresh(checks, (model,))
+        if not checks.n_failed:
+            rollback.pop_all()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -998,8 +983,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             elif args.archive:
                 checks.skip("Archival skipped because an eval or figure step failed")
             if not checks.n_failed:
-                activate_pending(model)  # roster payloads require an active model
-                run_payload_refresh(checks, (model,))
+                refresh_model_payloads(model, checks)
 
     banner("SUMMARY")
     print(checks.summary())

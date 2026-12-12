@@ -520,14 +520,28 @@ def test_compact_phonon_modes_keys_endpoint_eigenvectors_by_q_index() -> None:
 @pytest.mark.parametrize(
     ("field_path", "value", "expected"),
     [
-        (("band_path", "q_points"), np.zeros((2, 3)), "band-path arrays disagree"),
-        (("band_path", "distances"), np.zeros(7), "band-path arrays disagree"),
-        (("primitive", "masses"), [1.0], "primitive arrays disagree"),
-        (("primitive", "frac_coords"), np.zeros((1, 3)), "primitive arrays disagree"),
+        (("band_path", "q_points"), np.zeros((2, 3)), "finite q_points"),
+        (("band_path", "q_points"), np.zeros((5, 2)), "finite q_points"),
+        (("band_path", "distances"), [0, 1, 0, 2, 3], "decreasing"),
+        (("band_path", "frequencies"), np.full((5, 6), np.nan), "finite frequencies"),
+        (
+            ("band_path", "endpoint_indices"),
+            [0, 2.0, 4],
+            "differ from segment endpoints",
+        ),
+        (("band_path", "distances"), np.zeros(7), "finite distances"),
+        (("primitive", "masses"), [1.0], "finite masses"),
+        (("primitive", "masses"), [0.0, 1.0], "masses must be positive"),
+        (
+            ("band_path", "endpoint_eigenvectors"),
+            np.zeros((3, 6, 2, 3, 2)),
+            "zero displacement",
+        ),
+        (("primitive", "frac_coords"), np.zeros((1, 3)), "finite frac_coords"),
         (
             ("band_path", "frequencies"),
             np.zeros((5, 5)),
-            "expected 6 bands for 2 atoms",
+            r"finite frequencies of shape \(5, 6\)",
         ),
         (("band_path", "segments", 1, "end_index"), 99, "outside 0..4"),
         (("band_path", "segments", 0, "start_index"), -1, "outside 0..4"),
@@ -537,12 +551,12 @@ def test_compact_phonon_modes_keys_endpoint_eigenvectors_by_q_index() -> None:
         (
             ("band_path", "endpoint_eigenvectors"),
             np.zeros((3, 6, 3, 3, 2)),
-            "have shape",
+            r"endpoint_eigenvectors .*got \(3, 6, 3, 3, 2\)",
         ),
         (
             ("band_path", "endpoint_eigenvectors"),
             np.zeros((2, 6, 2, 3, 2)),
-            "2 endpoint eigenvector sets for 3 endpoints",
+            r"endpoint_eigenvectors .*got \(2, 6, 2, 3, 2\)",
         ),
         (("band_path", "segments"), [], "no band-path segments"),
     ],
