@@ -4,6 +4,9 @@ Rerun after changing this script or matbench_discovery/data_page_payloads.py.
 Needs the MPtrj summary cache mp/2022-09-16-mp-trj-summary.json.bz2 in the data
 cache dir (~/.cache/matbench-discovery or $MBD_CACHE_DIR); rebuild it from the
 extXYZ source with scripts/data/build_mp_trj_summary.py.
+
+Regenerate the external dataset-occurrences.json snapshot separately with
+scripts/data/count_dataset_elements.py.
 """
 
 import gzip

@@ -1,31 +1,61 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import type { BenchmarkDataset } from './data.ts'
   import type { ChemicalElement } from 'matterviz/element'
   import { PeriodicTable } from 'matterviz/periodic-table'
 
-  let { dataset }: { dataset: BenchmarkDataset } = $props()
+  let {
+    dataset,
+  }: {
+    dataset: {
+      id: string
+      count_unit: string
+      element_counts: Record<string, number | null>
+    }
+  } = $props()
   const counts = $derived([
     ...new Set(Object.values(dataset.element_counts).filter((count) => count !== null)),
   ])
-  const log_scale = $derived(dataset.id === `wbm` || dataset.id === `phonondb`)
+  const max = $derived(Math.max(...counts))
+  // log once counts span a decade, else nearly every tile sits at the colormap's bottom
+  const log_scale = $derived(max >= 10 * Math.min(...counts.filter((count) => count > 0)))
+  // round the log range up to 2 significant digits: a full extra decade washes out most tiles
+  const step = $derived(10 ** (Math.floor(Math.log10(max)) - 1))
+  const upper = $derived(Math.ceil(max / step) * step)
 </script>
 
 <PeriodicTable
+  class="element-counts"
   heatmap_values={dataset.element_counts}
-  color_scale={{ type: log_scale ? `log` : `linear` }}
+  color_scale={log_scale ? { type: `log`, value_range: [1, upper] } : { type: `linear` }}
   lanth_act_tiles={[]}
-  tile_props={{ show_name: false, show_number: false }}
+  tile_props={{
+    show_name: false,
+    show_number: false,
+    float_fmt: `.3~s`,
+    style: `flex-direction: column;`,
+  }}
   missing={{ color: `var(--text-color)`, style: `opacity: 0.15` }}
   color_bar={{
     title: `${dataset.count_unit}${log_scale ? ` (log)` : ``}`,
-    tick_labels: counts.length === 1 ? counts : 3,
-    snap_ticks: false,
+    tick_labels:
+      counts.length <= 3
+        ? counts.toSorted((left, right) => left - right)
+        : log_scale && max >= 100
+          ? [1, 10 ** Math.floor(Math.log10(upper) / 2), upper]
+          : 3,
+    extend_range: !log_scale,
   }}
-  style="--ptable-min-tile-size: 0; --elem-symbol-font-size: 60cqw; --plot-tooltip-max-width: 100vw"
+  style="--ptable-min-tile-size: 0; --elem-symbol-font-size: 43cqw; --elem-value-font-size: 25cqw; --plot-tooltip-max-width: 100vw"
   tooltip={dataset.id === `diatomics` ? false : count_tooltip}
 />
 
 {#snippet count_tooltip({ element, value }: { element: ChemicalElement; value: unknown })}
   {dataset.count_unit} containing {element.name}: {format_num(Number(value ?? 0), `,`)}
 {/snippet}
+
+<style>
+  :global(.element-counts .element-tile span.value:not(.multi-value)) {
+    display: block;
+    position: static;
+  }
+</style>

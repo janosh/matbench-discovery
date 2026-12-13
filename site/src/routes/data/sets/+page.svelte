@@ -7,6 +7,11 @@
     sort_from_param,
     sort_url_entry,
   } from 'svelte-widgets/table'
+  import occurrences from '#figs/element-counts/dataset-occurrences.json'
+  import mp from '#figs/element-counts/mp-element-counts-by-occurrence.json'
+  import mptrj from '#figs/element-counts/mp-trj-element-counts-by-occurrence.json'
+  import wbm from '#figs/element-counts/wbm-element-counts-by-occurrence.json'
+  import ElementHeatmap from '#lib/benchmark/ElementHeatmap.svelte'
   import DATASETS from '$pkg/datasets.yml'
   import { arr_to_str } from '#lib'
   import { title_case } from '#lib/labels.ts'
@@ -14,9 +19,10 @@
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import pkg from '#site/package.json'
+  import { ScatterPlot } from 'matterviz/plot'
   import type { Column } from 'matterviz/table'
   import { HeatmapTable } from 'matterviz/table'
-  import { Icon, Popover } from 'svelte-widgets'
+  import { Icon, MultiSelect, Popover } from 'svelte-widgets'
   import {
     API,
     Close,
@@ -25,11 +31,11 @@
     Download,
     Edit,
     Globe,
-    Info,
+    InfoOutline,
     Optimade,
   } from 'svelte-widgets/icons'
   import { string_from_param } from 'svelte-widgets/browser'
-  import { tooltip } from 'svelte-widgets/attachments'
+  import { pick_contrast_color, tooltip } from 'svelte-widgets/attachments'
 
   const colors = {
     access: { public: `#25836d`, partial: `#b16c00`, unreleased: `#9771bb` },
@@ -49,19 +55,49 @@
     [`download_url`, `Download`, Download],
     [`doi`, `DOI`, DOI],
   ] as const
-  const datasets = Object.entries(DATASETS).map(([key, dataset]) => ({
-    ...dataset,
-    key,
-    search_text: `${key} ${dataset.name} ${dataset.description}`,
-    n_models: ACTIVE_MODELS.filter((model) => model.training_sets.includes(key)).length,
-    release:
-      dataset.static == null ? `Unknown` : dataset.static ? `Fixed release` : `Updated`,
-    method_label:
-      [dataset.method, dataset.params?.functional]
-        .filter(Boolean)
-        .map(arr_to_str)
-        .join(` · `) || `Unknown`,
-  }))
+  const occurrences_by_key: Partial<Record<string, Record<string, number | null>>> = {
+    ...occurrences,
+    WBM: wbm,
+    'MP 2022': mp,
+    MPtrj: mptrj,
+  }
+  const datasets = Object.entries(DATASETS).map(([key, dataset], idx) => {
+    const element_counts = occurrences_by_key[key]
+    const models = ACTIVE_MODELS.filter((model) => model.training_sets.includes(key))
+    const model_names = models.map((model) => model.model_name).toSorted()
+    const color = models.length ? `hsl(${(idx * 137.5) % 360} 65% 47%)` : `gray`
+    return {
+      ...dataset,
+      key,
+      element_counts,
+      n_elements: element_counts
+        ? Object.values(element_counts).filter(Boolean).length
+        : (dataset.elements?.length ?? dataset.n_elements),
+      search_text: [
+        key,
+        dataset.name,
+        dataset.description,
+        dataset.sampling,
+        ...(dataset.targets ?? []),
+        ...model_names,
+      ].join(` `),
+      model_names,
+      label: `${key} (${model_names.length})`,
+      color,
+      style: {
+        selected: `background: ${color}; color: ${pick_contrast_color({ bg_color: color })}`,
+      },
+      dates: models.flatMap(({ dates }) => dates.benchmark_added ?? []).toSorted(),
+      n_models: model_names.length,
+      release:
+        dataset.static == null ? `Unknown` : dataset.static ? `Fixed release` : `Updated`,
+      method_label:
+        [dataset.method, dataset.params?.functional]
+          .filter(Boolean)
+          .map(arr_to_str)
+          .join(` · `) || `Unknown`,
+    }
+  })
   type DatasetRow = (typeof datasets)[number]
   const column_defs = {
     Name: {
@@ -84,6 +120,11 @@
       better: `higher`,
       color_scale: { type: `log` },
       format: `.3s`,
+    },
+    Elements: {
+      key: `n_elements`,
+      cell: elements_cell,
+      description: `Distinct elements. Open an underlined count to see how many structures contain each element.`,
     },
     Created: {
       key: `date_created`,
@@ -149,7 +190,15 @@
   const default_filters = { q: ``, access: ``, role: ``, method: `` }
   let filters = $state({ ...default_filters })
   const plot_options = (
-    [`Created`, `Structures`, `Materials`, `Models`, `Access`, `Role`] as const
+    [
+      `Created`,
+      `Structures`,
+      `Materials`,
+      `Elements`,
+      `Models`,
+      `Access`,
+      `Role`,
+    ] as const
   ).map((label) => ({
     key: column_defs[label].key,
     label,
@@ -188,6 +237,35 @@
         [dataset[key]].flat().some((value) => value === filters[key]),
     ) && matches_query(dataset.search_text)
   const filtered = $derived(datasets.filter((dataset) => matches(dataset)))
+  const first_entry = Math.min(...datasets.flatMap(({ dates }) => dates.map(Date.parse)))
+  let show_adoption = $state(false)
+  const choices = $derived(
+    filtered.toSorted((left, right) => right.n_models - left.n_models),
+  )
+  let selected = $derived(choices.slice(0, 4))
+  const adoption = $derived(
+    selected.map(({ key, dates, label, color }) => {
+      // every line starts at the first model entry and steps at midnight of each added day
+      const x = [first_entry - 1]
+      const y = [0]
+      let count = 0
+      for (const [date, entries] of Map.groupBy(dates, (day) => day)) {
+        const time = Date.parse(date)
+        x.push(time - 1, time)
+        y.push(count, (count += entries.length))
+      }
+      x.push(Date.now())
+      y.push(count)
+      return {
+        label,
+        x,
+        y,
+        markers: `line` as const,
+        // OMat24 and sAlex have nearly identical histories.
+        line_style: { color, width: 2.5, dash: key === `sAlex` ? `6 4` : undefined },
+      }
+    }),
+  )
   // per select, how many datasets each option would show given the other filters
   const option_counts = $derived(
     Object.fromEntries(
@@ -216,7 +294,7 @@
     trigger_mode="hover"
     trap_focus={false}
     aria-labelledby="about-{dataset.slug}"
-    style="max-width: min(34rem, 90vw); white-space: normal; font-weight: normal"
+    style="max-width: min(34rem, 90vw); color: var(--text-color); white-space: normal; font-weight: normal"
   >
     {#snippet trigger(trigger_props)}
       <button
@@ -225,13 +303,15 @@
         aria-labelledby="about-{dataset.slug}"
         {...trigger_props}
         onclick={trigger_props.onmouseenter}
-        ><Icon icon={Info} /><span id="about-{dataset.slug}" hidden
+        ><Icon icon={InfoOutline} /><span id="about-{dataset.slug}" hidden
           >About {dataset.key}</span
         ></button
       >
     {/snippet}
     <strong>{dataset.name}</strong>
     {@html dataset.description_html ?? ``}
+    {#if dataset.sampling}<p><strong>Sampling</strong> {dataset.sampling}</p>{/if}
+    {#if dataset.targets}<p><strong>Targets</strong> {dataset.targets.join(`, `)}</p>{/if}
     {#if dataset.contains?.length}
       <p>
         Derived from: {#each dataset.contains as source, idx (source)}{#if idx > 0},
@@ -244,6 +324,40 @@
     {/each}
     <a href="/data/{dataset.slug}">Dataset details →</a>
   </Popover>
+{/snippet}
+
+{#snippet elements_cell({ row }: CellSnippetArgs<DatasetRow>)}
+  {#if row.element_counts}
+    <Popover
+      trigger_mode="hover"
+      trap_focus={false}
+      aria-label="{row.key} element counts"
+      style="width: min(42rem, 90vw); max-width: 90vw; color: var(--text-color); font-weight: normal; white-space: normal"
+    >
+      {#snippet trigger(props)}
+        <button
+          type="button"
+          aria-labelledby="elements-{row.slug}"
+          {...props}
+          onclick={props.onmouseenter}
+          style="background: none; font: inherit; color: inherit; text-decoration: underline dotted"
+          >{row.n_elements}<span hidden id="elements-{row.slug}"
+            >Show {row.key} element counts</span
+          ></button
+        >
+      {/snippet}
+      <strong>{row.key} · structures containing each element</strong>
+      <ElementHeatmap
+        dataset={{
+          id: row.key,
+          element_counts: row.element_counts,
+          count_unit: `Structures`,
+        }}
+      />
+    </Popover>
+  {:else}
+    {row.n_elements ?? `n/a`}
+  {/if}
 {/snippet}
 
 {#snippet size_cell({ val, row, col }: CellSnippetArgs<DatasetRow>)}
@@ -275,9 +389,12 @@
 
 {#snippet models_cell({ row }: CellSnippetArgs<DatasetRow>)}
   {#if row.n_models}
+    {@const preview = row.model_names.slice(0, 5).join(`, `)}
     <a
       href="/?{new URLSearchParams({ train: row.key, targets: `` })}"
-      aria-label="View {row.n_models} models trained on {row.key}">{row.n_models}</a
+      aria-label="View models trained on {row.key}"
+      title="{preview}{row.n_models > 5 ? ` and ${row.n_models - 5} more` : ``}"
+      >{row.n_models}</a
     >
   {:else}
     <span title="No active models explicitly declare this training set.">0</span>
@@ -317,7 +434,7 @@
     <input
       type="search"
       aria-label="Search datasets"
-      placeholder="Search datasets…"
+      placeholder="Search datasets or models…"
       bind:value={filters.q}
     />
     {#each filter_options as [key, options] (key)}
@@ -363,6 +480,38 @@
     </p>{/if}
 </section>
 
+<details id="dataset-adoption" bind:open={show_adoption} style="margin-block: 1.5em">
+  <summary style="font-weight: 600">Training dataset use over time</summary>
+  <!-- the table above already reports when no datasets match the filters -->
+  {#if show_adoption && choices.length}
+    <p>
+      Each line counts active models (which may use several datasets) by the date they
+      joined Matbench. Options follow the filters above. Identical histories overlap.
+    </p>
+    <MultiSelect
+      options={choices}
+      mode="multiple"
+      bind:value={selected}
+      select_all_option
+      min_select={1}
+      aria-label="Training datasets"
+      style="width: 100%; max-width: 100%; margin-bottom: 1em"
+    />
+    <ScatterPlot
+      series={adoption}
+      x_axis={{
+        label: `Added to Matbench`,
+        scale_type: `time`,
+        format: `%b %y`,
+        ticks: 5,
+      }}
+      y_axis={{ label: `Active models`, integer: true, range: [0, null] }}
+      legend={null}
+      style="height: 360px"
+    />
+  {/if}
+</details>
+
 <section id="dataset-growth">
   <h2 style="text-align: center">
     {plot.x === default_plot.x && plot.y === default_plot.y
@@ -384,7 +533,6 @@
     bind:y_key={plot.y}
     bind:color_key={plot.color}
     bind:size_key={plot.size}
-    legend={null}
     style="height: 460px"
   />
 </section>

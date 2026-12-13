@@ -41,14 +41,59 @@ const plot_props = () =>
   plot_mock.mock.calls.at(-1)?.[1] as ComponentProps<typeof ScatterPlot>
 
 describe(`Datasets Page`, () => {
+  it(`plots cumulative model counts on demand for the filtered datasets`, async () => {
+    await mount_query(``)
+    const details = doc_query<HTMLDetailsElement>(`#dataset-adoption`)
+    expect(details.open).toBe(false)
+    plot_mock.mockClear()
+    doc_query(`summary`, details).click()
+    await tick()
+    const { series } = plot_props()
+    expect(series).toHaveLength(4)
+    expect(doc_query(`ul.selected > li`, details).getAttribute(`style`)).toContain(
+      `background: ${series?.[0].line_style?.color}`,
+    )
+    doc_query(`[role=combobox]`, details).click()
+    await tick()
+    doc_query(`.select-all`, details).click()
+    await tick()
+    expect(plot_props().series).toHaveLength(Object.keys(DATASETS).length)
+    expect(plot_props().series).toContainEqual(
+      expect.objectContaining({ label: `WBM (0)`, y: [0, 0] }),
+    )
+    await navigate(`/data/sets?q=Prophet-Spin`, `popstate`)
+    expect(plot_props().series).toMatchObject([
+      { label: `ELEMENTA (1)`, y: [0, 0, 1, 1] },
+    ])
+    expect(plot_props().series?.[0].x[2]).toBe(Date.parse(`2026-09-13`))
+  })
+
+  it(`opens the element map on demand`, async () => {
+    await mount_query(`q=WBM`)
+    const button = doc_query(`button`, dataset_cell(`WBM`, `Elements`))
+    expect(button.getAttribute(`aria-expanded`)).toBe(`false`)
+    button.click()
+    await vi.waitFor(() => expect(button.getAttribute(`aria-expanded`)).toBe(`true`))
+    expect(
+      doc_query(`[id="${button.getAttribute(`aria-controls`)}"]`).textContent,
+    ).toContain(`WBM · structures containing each element`)
+    expect(doc_query(`[data-element-symbol="O"] .value`).textContent).toBe(`27.9k`)
+    expect(
+      [...document.querySelectorAll(`.colorbar .tick-label`)].at(-1)?.textContent?.trim(),
+    ).toBe(`28k`) // log scale (counts span >10x), as on /benchmarks
+  })
+
   it(`renders all datasets with informative metadata and a permanent plot`, () => {
     plot_mock.mockClear()
     mount(Page, { target: document.body })
     flushSync() // render the viewport-gated scatter, on screen via the IntersectionObserver stub
     expect(rows()).toHaveLength(Object.keys(DATASETS).length)
-    expect(document.querySelectorAll(`.data-table th`)).toHaveLength(12)
+    expect(document.querySelectorAll(`.data-table th`)).toHaveLength(13)
     expect(sorted_header()?.textContent).toContain(`Models`)
     expect(sorted_header()?.getAttribute(`aria-sort`)).toBe(`descending`)
+    expect(
+      doc_query(`button`, dataset_cell(`QM9`, `Elements`)).firstChild?.textContent,
+    ).toBe(`5`)
     expect(names()[0]).toBe(`MPtrj`)
     const model_counts = rows().map((row) =>
       Number(doc_query(`[data-col="Models"]`, row).textContent),
@@ -65,6 +110,7 @@ describe(`Datasets Page`, () => {
         `Created`,
         `Structures`,
         `Materials`,
+        `Elements`,
         `Models`,
       ])
     }
@@ -161,6 +207,8 @@ describe(`Datasets Page`, () => {
 
   it.each([
     [`q=phonon`, [`MDR-MP PBE ω_q`, `MDR Phonon PBE`]],
+    [`q=Prophet-Spin`, [`ELEMENTA`]],
+    [`q=Prophet-OAME-MBD`, [`ELEMENTA`, `MPtrj`, `OMat24`, `sAlex`]],
     // non-ASCII query and text take the case-folding path
     [`q=%CF%89_Q`, [`MDR-MP PBE ω_q`]],
     [`access=partial`, [`GNoME`, `ELEMENTA`]],
@@ -292,6 +340,8 @@ describe(`Datasets Page`, () => {
         continue
       }
       const filters = make_table_filters()
+      if (key === `ELEMENTA`)
+        expect(link?.getAttribute(`title`)).toContain(`Prophet-OAME-MBD`)
       filters.read(new URL(link?.href ?? ``).searchParams)
       expect(ACTIVE_MODELS.filter(filters.matches)).toHaveLength(count)
     }
@@ -316,6 +366,8 @@ describe(`Datasets Page`, () => {
       expect(button.hasAttribute(`aria-label`)).toBe(false)
       expect(doc_query(`#about-salex`).textContent).toBe(`About sAlex`)
       const content = doc_query(`[id="${button.getAttribute(`aria-controls`)}"]`)
+      expect(content.textContent).toContain(DATASETS.sAlex.sampling)
+      expect(content.textContent).toContain(DATASETS.sAlex.targets?.join(`, `))
       expect(content.textContent).toContain(`Derived from:`)
       expect(content.querySelector(`a[href="/data/alex"]`)).not.toBeNull()
       button.blur()
