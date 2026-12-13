@@ -184,13 +184,15 @@ def test_download_file_keeps_completed_part_file_on_replace_error(
     assert repr(str(part_paths[0])) in " ".join(error.value.__notes__)
 
 
-def broken_stream(*chunks: bytes) -> requests.Response:
+def broken_stream(
+    *chunks: bytes, error: type[BaseException] = requests.ConnectionError
+) -> requests.Response:
     """Mock response whose stream yields chunks, then drops the connection."""
     response = make_mock_response(b"")
 
     def broken_iter_content(**_kwargs: object) -> Iterator[bytes]:
         yield from chunks
-        raise requests.ConnectionError("stream failed")
+        raise error("stream failed")
 
     vars(response)["iter_content"] = broken_iter_content
     return response
@@ -200,6 +202,7 @@ def broken_stream(*chunks: bytes) -> requests.Response:
     ("response", "md5", "remove_error", "error_cls", "error_match"),
     [
         (make_mock_response(b"Not found", 404), None, None, requests.HTTPError, "404"),
+        (make_mock_response(b"new"), "", None, ValueError, "MD5 mismatch.*expected ,"),
         (
             make_mock_response(b"new content"),
             "0" * 32,
@@ -208,6 +211,13 @@ def broken_stream(*chunks: bytes) -> requests.Response:
             "MD5 mismatch.*expected 0{32}",
         ),
         (broken_stream(), None, None, requests.ConnectionError, "stream failed"),
+        (
+            broken_stream(error=KeyboardInterrupt),
+            None,
+            None,
+            KeyboardInterrupt,
+            "stream",
+        ),
         (broken_stream(b"partial"), None, None, requests.ConnectionError, "stream"),
         (
             broken_stream(b"partial"),
@@ -217,13 +227,13 @@ def broken_stream(*chunks: bytes) -> requests.Response:
             "stream failed",
         ),
     ],
-    ids=["http-404", "md5-mismatch", "empty-stream", "partial-stream", "rm-fails"],
+    ids=["404", "blank-md5", "wrong-md5", "empty", "ctrl-c", "partial", "rm-fails"],
 )
 def test_failed_download_keeps_cache_without_part(
     response: MagicMock,
     md5: str | None,
     remove_error: OSError | None,
-    error_cls: type[Exception],
+    error_cls: type[BaseException],
     error_match: str,
     tmp_path: Path,
 ) -> None:
@@ -329,13 +339,14 @@ def test_resolve_verified_file_rechecks_stale_cache(
             )
 
     if repair_succeeds:
-        assert resolve() == abs_path
-        assert Path(abs_path).read_bytes() == b"fresh"
-        # the download verified the new version while streaming, so it is not
-        # hashed again in this process ...
-        with patch.object(download, "file_digest") as digest:
+        # hashes only the stale file: the download verified the new version while
+        # streaming, so it is not hashed again in this process ...
+        with patch.object(
+            download, "file_digest", wraps=download.file_digest
+        ) as digest:
             assert resolve() == abs_path
-        digest.assert_not_called()
+        digest.assert_called_once()
+        assert Path(abs_path).read_bytes() == b"fresh"
         # ... but a changed file (size/mtime) is verified again, so gets repaired
         Path(abs_path).write_bytes(b"stale!")
         assert resolve() == abs_path
@@ -350,10 +361,64 @@ def test_resolve_verified_file_rechecks_stale_cache(
     # on Windows/older Linux) would still hit the verified-version cache
     Path(f"{abs_path}.tmp").write_bytes(b"stale")
     os.replace(f"{abs_path}.tmp", abs_path)
-    with pytest.raises(
-        ValueError, match=f"expected MD5 {expected_md5}, got {actual_md5}"
+    with (
+        patch.object(download, "file_digest", wraps=download.file_digest) as digest,
+        pytest.raises(
+            ValueError, match=f"expected MD5 {expected_md5}, got {actual_md5}"
+        ),
     ):
         resolve(url=None)
+    digest.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("cached", "writer_bytes", "n_writes", "error_match"),
+    [
+        (True, b"fresh", 1, None),  # identical bytes replaced mid-hash: retry passes
+        (True, b"stale", 1, None),  # retry hashes the stale bytes, download heals
+        (True, b"fresh", 3, "keeps changing"),
+        (False, b"stale", 1, "changed during download"),
+    ],
+)
+def test_resolve_detects_concurrent_replacement(
+    tmp_path: Path,
+    cached: bool,
+    writer_bytes: bytes,
+    n_writes: int,
+    error_match: str | None,
+) -> None:
+    """A competing writer cannot inherit the checksum of the file it replaced."""
+    path = str(tmp_path / "model")
+    if cached:
+        Path(path).write_bytes(b"fresh")
+    replace, digest = os.replace, download.file_digest
+    writes = iter(range(n_writes))
+
+    def compete(dest: str) -> None:
+        if next(writes, None) is not None:
+            (tmp_path / "other").write_bytes(writer_bytes)
+            replace(tmp_path / "other", dest)
+
+    def publish(src: str, dest: str) -> None:
+        replace(src, dest)
+        compete(dest)
+
+    def verify(src: str, algorithm: str) -> str:
+        result = digest(src, algorithm)
+        compete(src)
+        return result
+
+    md5 = hashlib.md5(b"fresh", usedforsecurity=False).hexdigest()
+    with (
+        patch("requests.get", return_value=make_mock_response(b"fresh")) as mock_get,
+        patch.object(download, "file_digest", side_effect=verify)
+        if cached
+        else patch("os.replace", side_effect=publish),
+        pytest.raises(ValueError, match=error_match) if error_match else nullcontext(),
+    ):
+        resolve_verified_file(path, url="https://example.com", label="model", md5=md5)
+    assert mock_get.called is (writer_bytes == b"stale")
+    assert Path(path).read_bytes() == (b"fresh" if cached else writer_bytes)
 
 
 @pytest.mark.parametrize(

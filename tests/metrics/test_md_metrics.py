@@ -13,12 +13,13 @@ from ase import Atoms, units
 from ase.calculators.calculator import Calculator, all_changes
 from ase.calculators.singlepoint import SinglePointCalculator
 from ase.data import atomic_masses, covalent_radii
-from ase.geometry import get_distances
+from ase.geometry import find_mic, get_distances
 
 from matbench_discovery import artifact_path
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.model_yaml import update_yaml_file
+from matbench_discovery.trajectory import Trajectory
 from tests.utils import patch_model_metadata
 
 PRESSURE_COLS = ("pressure_mae", "pressure_wasserstein", "pressure_error")
@@ -122,11 +123,12 @@ def test_calc_rdf_peak_position(np_rng: np.random.Generator) -> None:
         ([np.eye(3) * 5], 2.5),
         # varying cells: the default grid follows the 4 A cell, not the 10 A one
         ([np.eye(3) * 10, np.eye(3) * 4], 2.0),
+        ([np.eye(3) * 10, np.eye(3) * 9.99992], 4.99996),  # within np.allclose
         # basis vectors all ~5 A, but the b-a lattice vector is 0.5 A: half the
         # shortest basis vector (2.5 A) would over-cut and corrupt g(r) at large r
         ([[[5.0, 0, 0], [5.0, 0.5, 0], [0, 0, 5.0]]] * 4, 0.25),
     ],
-    ids=["cubic", "shrunken_cell", "skewed"],
+    ids=["cubic", "shrunken_cell", "slight_contraction", "skewed"],
 )
 def test_min_image_radius_bounds_rdf_r_max(
     cells: list[np.ndarray], mic_radius: float
@@ -146,7 +148,9 @@ def test_min_image_radius_bounds_rdf_r_max(
     # last bin center sits half a bin below r_max
     assert radii[-1] == pytest.approx(mic_radius * (1 - 1 / (2 * n_bins)))
     with pytest.raises(ValueError, match="minimum-image validity limit"):
-        md_metrics.calc_rdf(frames, n_bins=n_bins, r_max=2 * mic_radius)
+        md_metrics.calc_rdf(frames, n_bins=n_bins, r_max=mic_radius + 1e-8)
+    with pytest.raises(ValueError, match="finite"):
+        md_metrics.calc_rdf(frames, r_max=np.nan)
 
 
 def test_calc_rdf_matches_direct_ase_histogram(
@@ -351,16 +355,26 @@ def test_bond_angles_and_single_pass(
         ),
         ([right_angle_h3_frame()], 1, 1.25, "Need >= 2 ADF bins"),
         ([right_angle_h3_frame()], 180, 0.0, "must be positive"),
+        ([right_angle_h3_frame()], 180, np.inf, "finite"),
         # tiny tolerance leaves no covalent bonds -> no angle triplets
         ([right_angle_h3_frame()], 180, 0.1, "no bonded neighbor angle pairs"),
+        ([right_angle_h3_frame()], None, 1.25, "Pass n_rdf_bins and/or n_adf_bins"),
+        (
+            [Atoms("H3", positions=[(0, 0, 0), (1, 0, 0), (np.nan, 0, 0)])],
+            180,
+            1.25,
+            "non-finite positions",
+        ),
     ],
 )
 def test_calc_adf_invalid_input(
-    frames: list[Atoms], n_bins: int, bond_tolerance: float, err_msg: str
+    frames: list[Atoms], n_bins: int | None, bond_tolerance: float, err_msg: str
 ) -> None:
     """ADF should reject invalid inputs and empty neighborhoods."""
     with pytest.raises(ValueError, match=err_msg):
-        md_metrics.calc_adf(frames, n_bins=n_bins, bond_tolerance=bond_tolerance)
+        md_metrics.calc_rdf_adf(
+            frames, n_rdf_bins=None, n_adf_bins=n_bins, bond_tolerance=bond_tolerance
+        )
 
 
 @pytest.mark.parametrize(
@@ -435,6 +449,39 @@ def test_calc_velocities_constant_motion(
     )
 
 
+@pytest.mark.parametrize("variable_cell", [False, True])
+def test_mic_steps_with_large_jump(variable_cell: bool) -> None:
+    """One large jump in a skew cell must not change neighboring displacements."""
+    frames = make_random_walk(100, {11: 4.0})
+    for idx, frame in enumerate(frames):
+        frame.cell = [[6, 0, 0], [3, 5 + variable_cell * idx / 100, 0], [0, 0, 6]]
+    expected = [
+        find_mic(end.positions - start.positions, start.cell, start.pbc)[0]
+        for start, end in itertools.pairwise(frames)
+    ]
+    np.testing.assert_array_equal(md_metrics.mic_steps(frames), expected)
+
+
+@pytest.mark.parametrize(
+    ("cell", "positions"),
+    [
+        # Half a lattice vector: rounding the safety limit up skips the skew-cell MIC.
+        (
+            np.array([[1, 2, 0], [2, 3, 0], [0, 0, 20]], dtype=np.float32),
+            np.array([[0, 0, 0], [0.5, 1, 0]]),
+        ),
+        (10 * np.eye(3), np.array([[8, 0, 0], [1, 0, 0]], dtype=np.uint8)),
+    ],
+)
+def test_mic_steps_dtype(cell: np.ndarray, positions: np.ndarray) -> None:
+    """Direct trajectory arrays must preserve the same image as ASE."""
+    traj = Trajectory(
+        np.array([1]), positions[:, None], np.stack([cell, cell]), np.ones(3, bool)
+    )
+    expected, _ = find_mic(np.diff(positions.astype(float), axis=0), cell, traj.pbc)
+    np.testing.assert_array_equal(md_metrics.mic_steps(traj)[0], expected)
+
+
 def make_random_walk(
     n_frames: int, jumps: dict[int, float], *, box_len: float = 6.0
 ) -> list[Atoms]:
@@ -474,6 +521,9 @@ def test_find_splices_invalid_input() -> None:
     with pytest.raises(ValueError, match="median frame-to-frame step is zero"):
         md_metrics.find_splices([frames[0]] * 5)
     assert md_metrics.find_splices(frames[:2]) == ()
+    frames[2].positions[0, 0] = np.nan
+    with pytest.raises(ValueError, match="non-finite positions or cell"):
+        md_metrics.find_splices(frames)
 
 
 def test_check_reference_splices() -> None:
@@ -506,8 +556,20 @@ def test_equipartition_temperature() -> None:
 
 
 @pytest.mark.parametrize(
+    ("moving", "target"), [(False, 300), (True, 0), (True, np.nan), (True, np.inf)]
+)
+def test_check_reference_dt_invalid_temperature(moving: bool, target: float) -> None:
+    """Reject frozen frames and non-positive or non-finite targets before dividing."""
+    frames = make_random_walk(5, {}) if moving else [Atoms("Cu")] * 3
+    with pytest.raises(ValueError, match="invalid kinetic_temp"):
+        md_metrics.check_reference_dt(
+            frames, time_step_fs=1, temperature_kelvin=target, label="Cu"
+        )
+
+
+@pytest.mark.parametrize(
     ("n_frames", "time_step_fs", "err_msg"),
-    [(1, 1.0, "Need >= 2 frames"), (5, 0, "must be positive")],
+    [(1, 1.0, "Need >= 2 frames"), (5, 0, "must be positive"), (5, np.nan, "finite")],
 )
 def test_calc_velocities_invalid_input(
     n_frames: int, time_step_fs: float, err_msg: str
@@ -550,21 +612,24 @@ def test_calc_vdos_spectrum() -> None:
 
 
 @pytest.mark.parametrize(
-    ("shape", "time_step_fs", "err_msg"),
+    ("velocities", "time_step_fs", "err_msg"),
     [
-        ((10, 3), 1.0, "Expected shape"),
+        (np.zeros((10, 3)), 1.0, "Expected shape"),
         # hanning(n < 4) windows are degenerate (all-zero for n=2), so 3 frames
         # must be rejected even though velocities only need 2
-        ((3, 2, 3), 1.0, "Need >= 4 frames"),
-        ((10, 2, 3), -1.0, "must be positive"),
+        (np.zeros((3, 2, 3)), 1.0, "Need >= 4 frames"),
+        (np.zeros((10, 2, 3)), -1.0, "must be positive"),
+        (np.zeros((10, 2, 3)), np.inf, "finite"),
+        # a corrupt component must not be silently scored as a frozen one
+        (np.full((10, 2, 3), np.nan), 1.0, "Non-finite velocity"),
     ],
 )
 def test_calc_vdos_invalid_input(
-    shape: tuple[int, ...], time_step_fs: float, err_msg: str
+    velocities: np.ndarray, time_step_fs: float, err_msg: str
 ) -> None:
-    """VDOS should validate velocity array shape and time step."""
+    """VDOS should validate velocity shape, finiteness and time step."""
     with pytest.raises(ValueError, match=err_msg):
-        md_metrics.calc_vdos(np.zeros(shape), time_step_fs=time_step_fs)
+        md_metrics.calc_vdos(velocities, time_step_fs=time_step_fs)
 
 
 def test_calc_vdos_error_w1_shift_monotonic() -> None:

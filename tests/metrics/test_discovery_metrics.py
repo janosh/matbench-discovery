@@ -77,11 +77,16 @@ def test_prepare_model_predictions_masks_and_aligns() -> None:
             score(df_dup_ref, pd.Series([0.1, 0.1, 0.2], index=df_dup_ref.index))
     with pytest.raises(ValueError, match="must be nonnegative"):
         prepare_model_predictions(df_reference, model_preds, max_e_form_error=np.nan)
-    # NaN would turn True under astype(bool) and enter the unique-prototype subset
-    with pytest.raises(ValueError, match="unique_prototype column has missing values"):
-        calc_discovery_metrics(
-            df_reference.assign(**{Key.uniq_proto: [True, None]}), model_preds
-        )
+
+
+@pytest.mark.parametrize("invalid", [None, "False", 2])
+def test_invalid_prototype_mask(invalid: object) -> None:
+    """Reject missing or malformed flags instead of counting them as unique."""
+    reference = pd.DataFrame(
+        {Key.e_form_dft: [0.0], Key.each_true: [0.1], Key.uniq_proto: [invalid]}
+    )
+    with pytest.raises(ValueError, match="unique_prototype column has missing or"):
+        calc_discovery_metrics(reference, pd.Series([0.0]))
 
 
 @pytest.mark.parametrize("dtype", ["float32", "float64"])
@@ -92,7 +97,7 @@ def test_threshold_ties_and_labels_are_exact(dtype: str) -> None:
         {
             Key.each_true: [-0.1, 0.0004, -0.2, 0.5],
             Key.e_form_dft: [-0.8, -1.0, -0.5, -1.0],
-            Key.uniq_proto: [True, True, True, False],
+            Key.uniq_proto: pd.Categorical([1, 1, 1, 0]),
         },
         index=material_ids,
     )

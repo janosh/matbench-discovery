@@ -120,6 +120,7 @@ def test_make_request(
     [
         (b'{"error": "Invalid token"}', 401),
         (b"", 500),
+        (b"\xff", 502),
     ],
 )
 def test_make_request_errors(error_content: bytes, status_code: int) -> None:
@@ -129,7 +130,7 @@ def test_make_request_errors(error_content: bytes, status_code: int) -> None:
         response=mock_response
     )
 
-    err_msg = f"body={error_content.decode()}"
+    err_msg = f"body={error_content.decode(errors='replace')}"
     with (
         patch("requests.request", return_value=mock_response),
         pytest.raises(requests.HTTPError, match=err_msg),
@@ -273,46 +274,52 @@ def test_get_file_hash_and_size_variants(
         ),
     ],
 )
+@pytest.mark.parametrize("content", [b"test data!", b"test data?", b"short"])
 def test_upload_file_to_figshare_variants(
+    content: bytes,
     file_parts: list[dict[str, int]],
     file_name: str,
     tmp_path: Path,
 ) -> None:
-    """Test file upload with different file parts configurations and file names."""
-    test_file = tmp_path / "upload_test_file"
-    test_file.write_bytes(b"test data")
+    """Verify the uploaded bytes against the original selection, even after edits."""
+    path = tmp_path / "upload_test_file"
+    path.write_bytes(b"test data!")
+    md5, size = figshare.get_file_hash_and_size(str(path))
+    path.write_bytes(content)
+    uploaded = bytearray()
 
-    # computed_md5 satisfies the post-upload verification in upload_file
-    file_md5 = hashlib.md5(test_file.read_bytes(), usedforsecurity=False).hexdigest()
-    mock_responses = {
-        "POST": {"location": "file_location"},
-        "GET": {
+    def request(method: str, url: str, **kwargs: object) -> dict:
+        if method == "PUT":
+            chunk = kwargs["data"]
+            assert isinstance(chunk, bytes)
+            uploaded.extend(chunk)
+        elif method == "GET" and url == "upload_url":
+            return {"parts": file_parts}
+        return {
+            "location": "file_location",
             "id": 67890,
             "upload_url": "upload_url",
-            "parts": file_parts,
-            "computed_md5": file_md5,
-        },
-        "PUT": None,  # PUT requests return None on success
-    }
+            "computed_md5": hashlib.md5(uploaded, usedforsecurity=False).hexdigest(),
+        }
 
-    posted_names: list[object] = []
-
-    def mock_make_request(
-        method: str, url: str, **kwargs: dict[str, str | int] | bytes | bool
-    ) -> dict[str, Any] | None:
-        """Mock request handler that returns appropriate response for each method."""
-        if method == "GET" and url == "upload_url":
-            return {"parts": file_parts}
-        if method == "POST" and isinstance(data := kwargs.get("data"), dict):
-            posted_names.append(data["name"])
-        return mock_responses[method]
-
-    with patch(
-        "matbench_discovery.remote.figshare.make_request",
-        side_effect=mock_make_request,
-    ):
-        assert figshare.upload_file(12345, str(test_file), file_name=file_name) == 67890
-    assert posted_names == [file_name]  # the explicit name, never one from the path
+    upload = partial(
+        figshare.upload_file, 12345, str(path), file_name, md5=md5, size=size
+    )
+    with patch.object(figshare, "make_request", side_effect=request) as api:
+        if len(content) != size:
+            with pytest.raises(ValueError, match="changed size"):
+                upload()
+            api.assert_not_called()
+            return
+        if content == b"test data!":
+            assert upload() == 67890
+        else:
+            with pytest.raises(ValueError, match="upload was corrupted"):
+                upload()
+    assert api.call_args_list[0].kwargs["data"] == dict(
+        name=file_name, md5=md5, size=size
+    )
+    assert uploaded == content
 
 
 @pytest.mark.parametrize(

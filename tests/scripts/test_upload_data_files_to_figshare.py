@@ -16,7 +16,7 @@ PYPROJECT = {"keywords": ["mlip"], "urls": {"Repo": "https://example.com"}}
 
 LOCAL = b"wbm summary"
 LOCAL_MD5 = hashlib.md5(LOCAL).hexdigest()  # noqa: S324
-UPLOAD = ("upload", (1, DATA_FILE.rel_path))
+UPLOAD = ("upload", (1, DATA_FILE.rel_path, LOCAL_MD5, len(LOCAL)))
 STALE_DRAFT = [(7, "0" * 32)]  # (id, md5) of the draft's copies; 7 is published
 
 
@@ -47,9 +47,7 @@ def test_sync_matches_remote_by_rel_path(
     expected_calls: list[tuple[str, object]] | type[LookupError],
     url_id: int | None,
 ) -> None:
-    """Remote copies match by upload name and md5; uploads, deletions, publishes and
-    YAML writes follow.
-    """
+    """Match each requested file once by upload name and MD5, even if repeated."""
     local_file = tmp_path / DATA_FILE.rel_path
     local_file.parent.mkdir(parents=True)
     local_file.write_bytes(LOCAL)
@@ -76,8 +74,8 @@ def test_sync_matches_remote_by_rel_path(
     monkeypatch.setattr(figshare, "list_article_files", list_files)
     for name, record in {
         "create_article": lambda meta: calls.append(("create", meta)),
-        "upload_file": lambda article_id, _path, file_name: (
-            calls.append(("upload", (article_id, file_name))) or 8
+        "upload_file": lambda article_id, _path, file_name, *, md5, size: (
+            calls.append(("upload", (article_id, file_name, md5, size))) or 8
         ),
         "delete_file": lambda _article_id, file_id: calls.append(("delete", file_id)),
         "publish_article": lambda _article_id: calls.append(("publish", 1)),
@@ -90,7 +88,7 @@ def test_sync_matches_remote_by_rel_path(
         assert calls == []
         return
     exit_code = upload_data.main(
-        str(yaml_path), 1, PYPROJECT, files=[DATA_FILE], dry_run=dry_run
+        str(yaml_path), 1, PYPROJECT, files=[DATA_FILE, DATA_FILE], dry_run=dry_run
     )
 
     assert exit_code == 0
@@ -189,7 +187,9 @@ def test_upload_md_reference_clips(
     monkeypatch.setattr(
         figshare,
         "upload_file",
-        lambda _id, _path, name: calls.append(("upload", name)) or 3,
+        lambda _id, _path, name, *, md5, size: (
+            calls.append(("upload", (name, md5, size))) or 3
+        ),
     )
     monkeypatch.setattr(
         figshare, "delete_file", lambda _id, file_id: calls.append(("delete", file_id))
@@ -218,7 +218,7 @@ def test_upload_md_reference_clips(
         assert written == manifest
         return
     assert calls == [
-        ("upload", "md/changed.extxyz.gz"),
+        ("upload", ("md/changed.extxyz.gz", "b" * 32, 20)),
         ("delete", 2),
         ("publish", {1, 3}),
     ]

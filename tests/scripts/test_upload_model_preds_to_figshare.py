@@ -73,8 +73,11 @@ def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleName
     env = SimpleNamespace(listings={}, fetched=[], uploads=[], deletes=[], published=[])
     env.reregister = {}  # changes another process makes to the uploaded pred_file ref
 
-    def upload_file(article_id: int, _path: str, name: str) -> int:
+    def upload_file(
+        article_id: int, path: str, name: str, *, md5: str, size: int
+    ) -> int:
         """Record the upload while another process edits the model YAML."""
+        assert (md5, size) == figshare.get_file_hash_and_size(path)
         if not env.uploads:
             with open(yaml_path, mode="a", encoding="utf-8") as file:
                 file.write("notes: edited during upload\n")
