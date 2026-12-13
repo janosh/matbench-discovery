@@ -96,7 +96,7 @@ describe(`MD Task Page`, () => {
     expect(header_name(headers.at(-1) ?? document.body)).toBe(`Reproducible`)
     const row = doc_query(`section.full-bleed a[href="/models/${model.model_key}"]`)
     expect(row.closest(`tr`)?.querySelector(`td:last-child`)?.textContent?.trim()).toBe(
-      `≠ Drifted`,
+      `Drifted`,
     )
   })
 })

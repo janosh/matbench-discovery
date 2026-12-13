@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { Icon } from 'svelte-widgets'
+  import { ChartBar, Flask, IDCard, LinkVariant, Target, Wrench } from 'svelte-widgets/icons'
 
   // snippets the page passes in, rendered below where each belongs
   let {
@@ -24,13 +26,13 @@ The authors performed 5 rounds of element substitution starting from structures 
 
 Since repeated substitutions should on average increase chemical dissimilarity, these 5 iterations are a unique and compelling feature: they allow testing on successively more out-of-distribution (OOD) data slices, i.e. checking how model performance degrades on structures increasingly dissimilar from the training set (restricted to the [MP v2022.10.28](https://docs.materialsproject.org/changes/database-versions#v2022.10.28) database release or earlier for all models in this benchmark).
 
-## 🆔 &thinsp; About the IDs
+## <Icon icon={IDCard} /> About the IDs
 
 The first integer in each material ID (1 to 5, right after the prefix `wbm-`) is the substitution count, i.e. how many times one element was replaced with a chemically similar one starting from an MP source structure. The higher this number, the more chance to diffuse away from the MP training set into uncharted regions of materials space. On average, we expect model performance to decrease with substitution step count as structures further from the training set require more extrapolation.
 
 The 2nd integer counts the materials within each iteration. It is not always consecutive since a small number of materials (~0.2%) were removed by the data-cleaning steps below, so don't be surprised to find an ID like `wbm-3-5674` followed by `wbm-3-5678`.
 
-## 🪓 &thinsp; Data Processing Steps
+## <Icon icon={Wrench} /> Data Processing Steps
 
 The full set of processing steps used to curate the WBM test set from the raw data files ([URLs listed below](#links-to-wbm-files)) is in [`scripts/data/compile_wbm_test_set.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/data/compile_wbm_test_set.py):
 
@@ -84,11 +86,13 @@ Number of materials per element-substitution iteration before and after prototyp
 
 ### Suspected DFT Errors
 
-Part of the shared WBM error tail is likely DFT error rather than model error. The appendix "Largest Errors vs. DFT Hull Distance" of the [Matbench Discovery paper](https://doi.org/10.1038/s42256-025-01055-1) already noted that large errors on which all models agree may be accurate ML predictions for DFT relaxations gone wrong. Two mechanisms are suspected: relaxations trapped in local minima of highly degenerate potential energy surfaces (common in magnetic systems), made worse by the conjugate-gradient ionic optimizer ([`IBRION=2`](https://vasp.at/wiki/index.php/IBRION)) in [`MPRelaxSet`](https://github.com/materialsproject/pymatgen/blob/bf2cd24b647a33/src/pymatgen/io/vasp/MPRelaxSet.yaml#L10), and quenched spin states.
+[An independent audit](https://github.com/janosh/matbench-discovery/issues/430) flagged 5,861 unique prototypes (2.7%) where all ten leading models disagreed with WBM by more than 0.1 eV/atom. For MACE and ORB, roughly half the discrepancies arose during relaxation. The rest were already present at the DFT geometry, mostly in magnetic compounds with unusually small moments. The [flagged structures](https://github.com/LongHuynh-vn/matbench-mag-outliers/blob/main/results/per_material_sp.csv.gz) remain in the benchmark pending fresh DFT checks.
 
-An independent audit in [#430](https://github.com/janosh/matbench-discovery/issues/430) flags 5,861 of the 215,488 unique-prototype structures (2.7%) on which all top-10 models miss the WBM formation energy by more than 0.1 eV/atom. It attributes about half to discrepancies already present at the DFT-relaxed geometry, concentrated in magnetic compounds whose WBM moments look quenched compared to Alexandria, and half to models and DFT diverging during relaxation. Removing these structures barely changes the F1 ranking (Kendall τ = 0.996) but lowers the best model's MAE by 43%. Its per-material flag table is in [LongHuynh-vn/matbench-mag-outliers](https://github.com/LongHuynh-vn/matbench-mag-outliers/blob/main/results/per_material_sp.csv.gz). No new DFT has confirmed these labels as wrong yet, so the test set keeps them unchanged.
+MACE and ORB both trained in part on MPtrj. The [Materials Project](https://docs.materialsproject.org/methodology/materials-methodology/calculation-details) typically starts magnetic ions in a high-spin ferromagnetic state ([pymatgen defaults](https://github.com/materialsproject/pymatgen/blob/bf2cd24b647a33/src/pymatgen/io/vasp/VASPIncarBase.yaml#L2-L24), e.g. 5 μB for Fe and Mn). Even with large initial moments, [PBE and PBEsol can sometimes predict quenched moments](https://par.nsf.gov/servlets/purl/10112804#page=7) where other functionals predict a magnetic state.
 
-## 🔗 &thinsp; Links to WBM Files
+Re-relaxing a sample of the 4,622 structures where all ten models predicted lower energies than WBM ([groups A and B in the rerun list](https://github.com/LongHuynh-vn/matbench-mag-outliers/blob/b0003ea189b859eb3a15fdc37de3b0abd0813015/results/rerun_starter_manifest.csv.gz)) with r²SCAN and L-BFGS, plus some of the 384 candidates outside the magnetic-element screen, would test whether their WBM energies are too high.
+
+## <Icon icon={LinkVariant} /> Links to WBM Files
 
 Links to raw WBM data files have proliferated. This section tracks them.
 
@@ -117,7 +121,7 @@ materialscloud:2021.68 includes a readme describing the dataset and the summary 
 
 [wbm paper]: https://nature.com/articles/s41524-020-00481-6
 
-## 🎯 &thinsp; Target Distribution
+## <Icon icon={Target} /> Target Distribution
 
 Below is a histogram of hull distances of all WBM test set structures with respect to the MP convex hull, the target distribution the models are asked to predict. The dummy MAE of always predicting the test set mean is **0.12 eV/atom**.
 
@@ -127,7 +131,7 @@ The number of stable materials (according to the MP convex hull spanned by the t
 
 {@render hist_wbm_hull_dist?.()}
 
-## 🧪 &thinsp; Chemical Diversity
+## <Icon icon={Flask} /> Chemical Diversity
 
 The WBM test set and even more so the MP training set are heavily oxide dominated. The WBM test set is about 66% larger than the MP training set and more chemically diverse, with a higher fraction of transition metals, post-transition metals and metalloids. We picked such a large, diverse test set for future-proofing: ideally, it will remain a challenging materials discovery test bed even for large foundational ML models.
 
@@ -147,7 +151,7 @@ The MP training set consists of 154,718 `ComputedStructureEntries`
 
 {@render mp_trj_elements_heatmap?.()}
 
-## 📊 &thinsp; Symmetry Statistics
+## <Icon icon={ChartBar} /> Symmetry Statistics
 
 These sunburst diagrams show the spacegroup distribution of MP (left) and WBM (right). Both cover all 7 crystal systems well, except triclinic crystals which are just 1% of WBM but well represented in MP (15%). The 3 largest systems are monoclinic, orthorhombic and triclinic in MP vs orthorhombic, tetragonal and cubic in WBM. WBM structures thus have overall higher symmetry, which can benefit some models more than others. Wrenformer in particular uses symmetries as a coarse-grained description of the underlying structure, so its representation essentially degrades to composition only on symmetry-less P1 structures. Given this spacegroup distribution, it should fare well on the WBM test set. That it is still outperformed by all interatomic potentials and some single-shot GNNs indicates the underlying methodology is unable to compete.
 

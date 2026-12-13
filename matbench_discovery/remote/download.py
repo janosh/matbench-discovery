@@ -71,7 +71,7 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
     try:
         for attempt, delay in enumerate((*HTTP_RETRY_DELAYS, None), start=1):
             # Stream large files to avoid loading entire file into memory
-            file_hash = hashlib.md5()  # noqa: S324
+            file_hash = hashlib.md5(usedforsecurity=False)
             try:
                 with (
                     requests.get(
@@ -92,17 +92,17 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
                 print(f"Retrying {url} in {delay}s after attempt {attempt}: {exc}")
                 time.sleep(delay)
 
-        if md5 and (actual_md5 := file_hash.hexdigest()) != md5:
-            raise ValueError(
-                f"MD5 mismatch for {url=}: expected {md5}, got {actual_md5}. "
-                f"{file_path=} left unchanged."
-            )
-
-        # set flag before replace: if only the rename fails, the fully-downloaded
-        # .part file is deliberately kept so it doesn't have to be re-fetched
-        download_finished = True
+        if md5 is not None:
+            if (actual_md5 := file_hash.hexdigest()) != md5:
+                raise ValueError(
+                    f"MD5 mismatch for {url=}: expected {md5}, got {actual_md5}. "
+                    f"{file_path=} left unchanged."
+                )
+            # cache the inode just verified, never a concurrent writer's replacement
+            _cached_md5[file_path] = _file_version(tmp_file_path), md5
+        download_finished = True  # retain the complete .part if rename fails
         os.replace(tmp_file_path, file_path)
-    except Exception as exc:
+    except BaseException as exc:
         exc.add_note(f"Downloading {url=} to {file_path=}")
         if (
             isinstance(exc, requests.HTTPError)
@@ -129,31 +129,26 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
         raise
 
 
-# (path, inode, size, mtime_ns, md5) of files whose MD5 already verified in this
-# process
-_verified_files: set[tuple[str, int, int, int, str]] = set()
+_cached_md5: dict[str, tuple[tuple[int, ...], str]] = {}  # path -> (version, md5)
 
 
-def _file_version(abs_path: str, md5: str) -> tuple[str, int, int, int, str]:
-    """Key a file version by inode, size and mtime. Replacing a file (download,
-    atomic write) gives a new inode; the one change this misses is a same-size
-    in-place rewrite within one mtime tick (coarse on Windows and older Linux).
-    """
-    file_stat = os.stat(abs_path)
-    return (abs_path, file_stat.st_ino, file_stat.st_size, file_stat.st_mtime_ns, md5)
+def _file_version(path: str) -> tuple[int, ...]:
+    """Detect replacements and edits, except same-size writes in one mtime tick."""
+    stat = os.stat(path)
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
-def _md5_matches(abs_path: str, md5: str) -> bool:
-    """Whether a file's MD5 matches, hashing each file version (see _file_version)
-    only once per process.
-    """
-    version = _file_version(abs_path, md5)
-    if version in _verified_files:
-        return True
-    if file_digest(abs_path, "md5") != md5:
-        return False
-    _verified_files.add(version)
-    return True
+def _file_md5(path: str) -> str:
+    """Hash each path's latest file version once, retrying mid-hash replacements."""
+    for _ in range(3):
+        version = _file_version(path)
+        if (cached := _cached_md5.get(path)) and cached[0] == version:
+            return cached[1]
+        digest = file_digest(path, "md5")
+        if _file_version(path) == version:
+            _cached_md5[path] = (version, digest)
+            return digest
+    raise ValueError(f"{path} keeps changing during checksum verification")
 
 
 def resolve_verified_file(
@@ -168,12 +163,12 @@ def resolve_verified_file(
             repair it, or a fresh download fails it (cached file left unchanged).
     """
     if os.path.isfile(abs_path):
-        if md5 is None or _md5_matches(abs_path, md5):
+        if md5 is None or (actual_md5 := _file_md5(abs_path)) == md5:
             return abs_path
         if url is None:
             raise ValueError(
                 f"Stale cached file for {label!r} at {abs_path}: "
-                f"expected MD5 {md5}, got {file_digest(abs_path, 'md5')}"
+                f"expected MD5 {md5}, got {actual_md5}"
             )
         print(f"Cached file {abs_path!r} fails its MD5 check, expected {md5}")
     elif url is None:
@@ -181,6 +176,6 @@ def resolve_verified_file(
 
     print(f"Downloading {label!r} from {url!r} to {abs_path!r}")
     download_file(abs_path, url, md5=md5)
-    if md5 is not None:  # verified while streaming, so the next call needs no re-hash
-        _verified_files.add(_file_version(abs_path, md5))
+    if md5 is not None and _file_md5(abs_path) != md5:
+        raise ValueError(f"{abs_path} changed during download of {label!r}")
     return abs_path

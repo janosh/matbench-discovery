@@ -28,7 +28,7 @@ export const RANKED_METRICS: (Label & { rank_href: string })[] = [
 // Mix theme-aware link blue (best) through muted purple to red (worst).
 export const rank_color = (rank: number, n_models: number): string => {
   const frac = n_models > 1 ? (rank - 1) / (n_models - 1) : 0
-  return `color-mix(in oklab, var(--link-color) ${Math.round(100 * (1 - frac))}%, hsl(0, 65%, 45%))`
+  return `color-mix(in oklab, var(--link-color) ${Math.round(100 * (1 - frac))}%, var(--rank-worst-color))`
 }
 
 // 1-based competition rank of `value` among `all_values` (ties share the better rank);

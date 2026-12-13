@@ -59,8 +59,7 @@
     const training: Record<string, number> = {}
     const targets: Record<string, number> = {}
     const fs_modes: Record<string, number> = { any: 0 }
-    for (const model of models) {
-      if (filters.show_selected_only && !comparison.keys.has(model.model_key)) continue
+    for (const model of comparison.keep_selected(models, filters.show_selected_only)) {
       for (const key of openness_keys) {
         if (filters.matches_except(model, { openness: key })) {
           openness[key][model.openness[key] ? `open` : `closed`] += 1
@@ -346,6 +345,17 @@
       <input type="checkbox" bind:checked={filters.show_selected_only} />
       {filters.show_selected_only ? `Show all` : `Show only ${selected_count} selected`}
     </label>
+    <button
+      class="clear-selection"
+      onclick={() => {
+        comparison.set([])
+        filters.show_selected_only = false
+      }}
+      title="Deselect all models (e.g. those picked in the plots)"
+      {@attach tooltip()}
+    >
+      <Icon icon={Close} /> Clear
+    </button>
   {/if}
 
   <!-- Both trees always mount; CSS media queries toggle visibility. A JS MediaQuery
@@ -522,7 +532,12 @@
       justify-content: end;
     }
   }
-  :is(button.clear-filters, button.filter-sheet-trigger, button.compare) {
+  :is(
+    button.clear-filters,
+    button.filter-sheet-trigger,
+    button.compare,
+    button.clear-selection
+  ) {
     display: inline-flex;
     gap: 3pt;
     align-items: baseline;

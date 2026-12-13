@@ -39,16 +39,120 @@ const dataset_cell = (key: string, column: string) =>
   doc_query(`[data-col="${column}"]`, dataset_row(key))
 const plot_props = () =>
   plot_mock.mock.calls.at(-1)?.[1] as ComponentProps<typeof ScatterPlot>
+const models_trained_on = (key: string) =>
+  ACTIVE_MODELS.filter(({ training_sets }) => training_sets.includes(key))
+// adoption step heights: 0 before each added day, the running total from it on
+const adoption_steps = (key: string) => {
+  const days = models_trained_on(key)
+    .flatMap(({ dates }) => dates.benchmark_added ?? [])
+    .toSorted()
+  let count = 0
+  const steps = [...Map.groupBy(days, (day) => day)].flatMap(([, entries]) => [
+    count,
+    (count += entries.length),
+  ])
+  return { first_day: days[0], y: [0, ...steps, count] }
+}
+const adoption_labels = () => plot_props().series?.map(({ label }) => label)
 
 describe(`Datasets Page`, () => {
+  it(`plots cumulative model counts on demand for the filtered datasets`, async () => {
+    await mount_query(``)
+    const details = doc_query<HTMLDetailsElement>(`#dataset-adoption`)
+    expect(details.open).toBe(false)
+    plot_mock.mockClear()
+    doc_query(`summary`, details).click()
+    await tick()
+    const { series } = plot_props()
+    expect(series).toHaveLength(4)
+    expect(doc_query(`ul.selected > li`, details).getAttribute(`style`)).toContain(
+      `background: ${series?.[0].line_style?.color}`,
+    )
+    doc_query(`[role=combobox]`, details).click()
+    await tick()
+    doc_query(`.select-all`, details).click()
+    await tick()
+    // datasets no active model trains on aren't options
+    const label = (key: string) => `${key} (${models_trained_on(key).length})`
+    const with_models = Object.keys(DATASETS).filter(
+      (key) => models_trained_on(key).length,
+    )
+    expect(new Set(adoption_labels())).toEqual(new Set(with_models.map(label)))
+    // filters narrow the picked datasets
+    await navigate(`/data/sets?access=partial`, `popstate`)
+    const partial = names().flatMap((key) =>
+      key && with_models.includes(key) ? key : [],
+    )
+    expect(partial.length).toBeGreaterThan(0)
+    expect(new Set(adoption_labels())).toEqual(new Set(partial.map(label)))
+    for (const key of partial) {
+      const { first_day, y } = adoption_steps(key)
+      const line = plot_props().series?.find((entry) => entry.label === label(key))
+      expect(line?.y).toEqual(y)
+      // steps at local midnight, as time-axis ticks are formatted in local time
+      expect(line?.x[2]).toBe(new Date(`${first_day}T00:00`).getTime())
+    }
+  })
+
+  it(`keeps picked adoption datasets while the search changes`, async () => {
+    await mount_query(``)
+    const details = doc_query<HTMLDetailsElement>(`#dataset-adoption`)
+    doc_query(`summary`, details).click()
+    await tick()
+    const initial = adoption_labels() ?? []
+    expect(initial).toHaveLength(4)
+    const removed = doc_query(`ul.selected > li`, details)
+    const removed_label = removed.textContent?.trim()
+    doc_query<HTMLButtonElement>(`button.remove`, removed).click()
+    await tick()
+    const kept = initial.filter((label) => label !== removed_label)
+    expect(adoption_labels()).toHaveLength(3)
+    const search = doc_query<HTMLInputElement>(`[aria-label="Search datasets"]`)
+    search.value = `e`
+    search.dispatchEvent(new Event(`input`, { bubbles: true }))
+    await tick()
+    // the search still matches every initial dataset, so only picks decide the lines
+    const shown = names().map((key) => `${key} (${key && models_trained_on(key).length})`)
+    expect(shown).toEqual(expect.arrayContaining(initial))
+    expect(new Set(adoption_labels())).toEqual(new Set(kept))
+  })
+
+  // log colorbars span the decade below the smallest count up to 2 significant digits
+  it.each([
+    [`WBM`, `27.9k`, [`1`, `100`, `28k`]],
+    [`QM9`, `114k`, [`1k`, `10k`, `140k`]],
+  ])(`opens the %s element map on demand`, async (key, o_count, ticks) => {
+    await mount_query(`q=${key}`)
+    const button = doc_query(`button`, dataset_cell(key, `Elements`))
+    expect(button.getAttribute(`aria-label`)).toBe(
+      `${button.textContent?.trim()} elements, show ${key} element counts`,
+    )
+    expect(button.getAttribute(`aria-expanded`)).toBe(`false`)
+    button.click()
+    await vi.waitFor(() => expect(button.getAttribute(`aria-expanded`)).toBe(`true`))
+    const popover = doc_query(`[id="${button.getAttribute(`aria-controls`)}"]`)
+    expect(popover.textContent).toContain(`${key} · structures containing each element`)
+    expect(doc_query(`[data-element-symbol="O"] .value`, popover).textContent).toBe(
+      o_count,
+    )
+    expect(
+      [...popover.querySelectorAll(`.colorbar .tick-label`)].map((label) =>
+        label.textContent?.trim(),
+      ),
+    ).toEqual(ticks)
+  })
+
   it(`renders all datasets with informative metadata and a permanent plot`, () => {
     plot_mock.mockClear()
     mount(Page, { target: document.body })
     flushSync() // render the viewport-gated scatter, on screen via the IntersectionObserver stub
     expect(rows()).toHaveLength(Object.keys(DATASETS).length)
-    expect(document.querySelectorAll(`.data-table th`)).toHaveLength(12)
+    expect(document.querySelectorAll(`.data-table th`)).toHaveLength(13)
     expect(sorted_header()?.textContent).toContain(`Models`)
     expect(sorted_header()?.getAttribute(`aria-sort`)).toBe(`descending`)
+    expect(
+      doc_query(`button`, dataset_cell(`QM9`, `Elements`)).firstChild?.textContent,
+    ).toBe(`5`)
     expect(names()[0]).toBe(`MPtrj`)
     const model_counts = rows().map((row) =>
       Number(doc_query(`[data-col="Models"]`, row).textContent),
@@ -65,6 +169,7 @@ describe(`Datasets Page`, () => {
         `Created`,
         `Structures`,
         `Materials`,
+        `Elements`,
         `Models`,
       ])
     }
@@ -161,6 +266,8 @@ describe(`Datasets Page`, () => {
 
   it.each([
     [`q=phonon`, [`MDR-MP PBE ω_q`, `MDR Phonon PBE`]],
+    // matches ELEMENTA's description, not a model name
+    [`q=Prophet-Spin`, [`ELEMENTA`]],
     // non-ASCII query and text take the case-folding path
     [`q=%CF%89_Q`, [`MDR-MP PBE ω_q`]],
     [`access=partial`, [`GNoME`, `ELEMENTA`]],
@@ -180,6 +287,18 @@ describe(`Datasets Page`, () => {
     expect(doc_query(`[role="status"]`).textContent).toContain(
       `${expected.length} of ${Object.keys(DATASETS).length}`,
     )
+  })
+
+  it(`finds datasets by the active models trained on them`, async () => {
+    await mount_query(``)
+    const search = doc_query<HTMLInputElement>(`[aria-label="Search datasets"]`)
+    for (const { model_name, training_sets } of ACTIVE_MODELS) {
+      search.value = model_name
+      search.dispatchEvent(new Event(`input`, { bubbles: true }))
+      await tick()
+      // other datasets may also mention the name in their own text
+      expect(names()).toEqual(expect.arrayContaining(training_sets))
+    }
   })
 
   it(`keeps unknown-size datasets searchable without plotting invented counts`, async () => {
@@ -281,9 +400,7 @@ describe(`Datasets Page`, () => {
   it(`links exact model counts to matching leaderboard filters without expanding composites`, () => {
     mount(Page, { target: document.body })
     for (const key of Object.keys(DATASETS)) {
-      const count = ACTIVE_MODELS.filter((model) =>
-        model.training_sets.includes(key),
-      ).length
+      const count = models_trained_on(key).length
       const cell = dataset_cell(key, `Models`)
       expect(Number(cell.textContent)).toBe(count)
       const link = cell.querySelector(`a`)
@@ -292,6 +409,13 @@ describe(`Datasets Page`, () => {
         continue
       }
       const filters = make_table_filters()
+      expect(link?.getAttribute(`aria-label`)).toBe(
+        `View ${count} models trained on ${key}`,
+      )
+      const model_names = models_trained_on(key).map(({ model_name }) => model_name)
+      expect(link?.getAttribute(`title`)).toContain(
+        model_names.toSorted().slice(0, 5).join(`, `),
+      )
       filters.read(new URL(link?.href ?? ``).searchParams)
       expect(ACTIVE_MODELS.filter(filters.matches)).toHaveLength(count)
     }
@@ -316,6 +440,8 @@ describe(`Datasets Page`, () => {
       expect(button.hasAttribute(`aria-label`)).toBe(false)
       expect(doc_query(`#about-salex`).textContent).toBe(`About sAlex`)
       const content = doc_query(`[id="${button.getAttribute(`aria-controls`)}"]`)
+      expect(content.textContent).toContain(DATASETS.sAlex.sampling)
+      expect(content.textContent).toContain(DATASETS.sAlex.targets?.join(`, `))
       expect(content.textContent).toContain(`Derived from:`)
       expect(content.querySelector(`a[href="/data/alex"]`)).not.toBeNull()
       button.blur()

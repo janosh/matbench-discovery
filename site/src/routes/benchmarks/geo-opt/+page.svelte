@@ -82,7 +82,7 @@
     .map(([key, label]) => ({
       label,
       value: key,
-      style: model_chip_style(model_by_key.get(key)?.color ?? `gray`),
+      style: model_chip_style(model_by_key.get(key)?.color ?? `#808080`),
     }))
 
   const default_selected_keys = selectable_options

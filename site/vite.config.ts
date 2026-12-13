@@ -12,7 +12,7 @@ import { heading_anchor_html } from 'svelte-widgets/heading-anchors'
 import { make_config } from 'svelte-widgets/vite-config'
 import { yaml_plugin } from 'svelte-widgets/yaml'
 import ts from 'typescript'
-import type { Alias, Plugin } from 'vite'
+import type { Alias, Plugin } from 'vite-plus'
 import pkg from './package.json' with { type: 'json' }
 import { render_data_markdown, slim_client_model_data } from './scripts/markdown-data.ts'
 import {

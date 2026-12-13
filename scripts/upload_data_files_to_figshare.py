@@ -44,18 +44,18 @@ def main(
             existing_yaml = round_trip_yaml.load(file)
 
     # validate every file before touching Figshare so a bad request changes nothing
-    local = {
-        item
-        for item in DataFiles
-        if os.path.isfile(f"{DEFAULT_CACHE_DIR}/{item.rel_path}")
+    local = {  # dict.fromkeys dedupes repeated --files
+        item: path
+        for item in dict.fromkeys(DataFiles if files is None else files)
+        if os.path.isfile(path := f"{DEFAULT_CACHE_DIR}/{item.rel_path}")
     }
-    if files is None:
-        files = [data_file for data_file in DataFiles if data_file in local]
-    elif missing := [data_file.name for data_file in files if data_file not in local]:
+    if files is not None and (
+        missing := [item.name for item in files if item not in local]
+    ):
         raise FileNotFoundError(f"Requested --files missing locally: {missing}")
     if undescribed := [
         data_file.name
-        for data_file in files
+        for data_file in local
         if not (existing_yaml.get(data_file.name) or {}).get("description")
     ]:
         raise ValueError(
@@ -114,9 +114,8 @@ def main(
         updated_files: dict[str, str] = {}  # re-uploaded
         new_files: dict[str, str] = {}  # first upload of a registry entry
 
-        for data_file in (pbar := tqdm(files)):
+        for data_file, file_path in (pbar := tqdm(local.items())):
             pbar.set_description(f"Processing {data_file.name}")
-            file_path = f"{DEFAULT_CACHE_DIR}/{data_file.rel_path}"
 
             # copy so we don't mutate existing_yaml
             file_data = existing_yaml[data_file.name].copy()
@@ -157,7 +156,7 @@ def main(
                     dest[data_file.name] = "(not uploaded: dry run)"
                     continue
                 file_id = figshare.upload_file(
-                    article_id, file_path, file_name=file_name
+                    article_id, file_path, file_name, md5=file_hash, size=file_size
                 )
                 dest[data_file.name] = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
             file_data["url"] = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
@@ -237,11 +236,14 @@ def upload_md_reference_clips(
                 print(f"[dry-run] Would upload {entry['path']} for {name}")
                 continue
             file_id = figshare.upload_file(
-                article_id, f"{DEFAULT_CACHE_DIR}/{entry['path']}", entry["path"]
+                article_id,
+                f"{DEFAULT_CACHE_DIR}/{entry['path']}",
+                entry["path"],
+                md5=entry["md5"],
+                size=entry["size"],
             )
-        # the site fetches clips in the browser: figshare.com/files answers cross-origin
-        # requests with a bot check page, the ndownloader host with the file
-        entry["url"] = f"https://ndownloader.figshare.com/files/{file_id}"
+        # the site fetches clips in the browser, so they need the ndownloader host
+        entry["url"] = f"{figshare.NDOWNLOADER_URL_PREFIX}/{file_id}"
         if not dry_run:  # a name holds one file: drop outdated copies
             for copy in copies:
                 if copy["id"] != file_id:

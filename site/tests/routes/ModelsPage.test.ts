@@ -38,7 +38,9 @@ describe(`Models Page`, () => {
       [`desc`, true],
     ])
     expect(
-      [...document.querySelectorAll(`ul button`)].map((btn) => btn.textContent?.trim()),
+      [...document.querySelectorAll(`ul button:not(.metric-info)`)].map((btn) =>
+        btn.textContent?.trim(),
+      ),
     ).toStrictEqual([`Model Name`, `CPS`, `F1`, `RMSD AUC`, `κSRME`, `CMDS`, `CDS`])
     // a <legend> outside a <fieldset> is invalid HTML
     expect(document.querySelector(`legend`)).toBeNull()
@@ -152,7 +154,7 @@ describe(`Models Page`, () => {
         else expect([``, `rgb(0, 0, 0)`]).not.toContain(backgroundColor)
       }
       // Inspecting another metric must not activate the matching page-level sort button.
-      doc_query(`.metrics .metric-label`).click()
+      doc_query(`.metrics button.metric-info`).click()
       await tick()
       expect(doc_query(`ul li.active button`).id).toBe(key)
       const params = new URL(location.href).searchParams

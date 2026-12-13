@@ -21,6 +21,9 @@ CLI_TIMEOUT: Final = 30
 
 ARTICLE_URL_PREFIX: Final = "https://figshare.com/articles/dataset"
 DOWNLOAD_URL_PREFIX: Final = "https://figshare.com/files"
+# serves the file itself to cross-origin and scripted requests, where figshare.com/files
+# can answer with a bot check page
+NDOWNLOADER_URL_PREFIX: Final = "https://ndownloader.figshare.com/files"
 # Figshare article of the benchmark data files. The upload script creates one when
 # the ID is None and prints its ID: paste it in here.
 DATA_FILES_ARTICLE_ID: Final[int | None] = 22715158
@@ -102,7 +105,7 @@ def make_request(
             break
         except requests.RequestException as exc:
             if isinstance(exc, requests.HTTPError) and exc.response is not None:
-                exc.add_note(f"body={exc.response.content.decode()}")
+                exc.add_note(f"body={exc.response.content.decode(errors='replace')}")
             if delay is None or not retry or not download.is_transient(exc):
                 exc.add_note(f"{method} {url}")
                 raise
@@ -151,7 +154,9 @@ def get_file_hash_and_size(file_name: str) -> tuple[str, int]:
     return file_digest(file_name, "md5"), os.path.getsize(file_name)
 
 
-def upload_file(article_id: int, file_path: str, file_name: str) -> int:
+def upload_file(
+    article_id: int, file_path: str, file_name: str, *, md5: str, size: int
+) -> int:
     """Upload a file to Figshare and return the file ID.
 
     Args:
@@ -159,11 +164,14 @@ def upload_file(article_id: int, file_path: str, file_name: str) -> int:
         file_path (str): Path to the file to upload.
         file_name (str): Name as it will appear in Figshare, e.g. a model artifact's
             ``models/...`` name (see matbench_discovery.artifact_name).
+        md5: Expected checksum of the file selected for publication.
+        size: Expected file size in bytes.
 
     Returns:
         int: The ID of the uploaded file.
     """
-    md5, size = get_file_hash_and_size(file_path)
+    if get_file_hash_and_size(file_path) != (md5, size):
+        raise ValueError(f"{file_path} changed since it was selected for upload")
     data = dict(name=file_name, md5=md5, size=size)
     endpoint = f"{BASE_URL}/account/items/{article_id}/files"
     result = make_request("POST", endpoint, data=data)

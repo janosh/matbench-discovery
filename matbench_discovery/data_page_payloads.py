@@ -185,12 +185,7 @@ def build_dataset_element_counts(
         ("mp", df_mp[Key.formula]),
         ("mp-trj", df_mp_trj[Key.formula]),
     ):
-        # Preserve the committed route convention: three literal "NaN" MP formulas
-        # were historically parsed as missing rather than sodium nitride.
-        filtered_formulas = formulas[formulas != "NaN"] if dataset == "mp" else formulas
-        frame = pd.DataFrame(
-            filtered_formulas.map(compositions).tolist(), index=filtered_formulas.index
-        )
+        frame = pd.DataFrame(formulas.map(compositions).tolist(), index=formulas.index)
         for count_mode, totals in (
             (ElemCountMode.occurrence, frame.count()),
             (ElemCountMode.composition, frame.sum(min_count=1)),

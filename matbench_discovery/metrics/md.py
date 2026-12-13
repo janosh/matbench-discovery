@@ -21,6 +21,7 @@ import pandas as pd
 from ase import Atoms, units
 from ase.data import atomic_masses, covalent_radii
 from ase.geometry import find_mic, get_distances, minkowski_reduce
+from ase.geometry.geometry import naive_find_mic
 from scipy.stats import wasserstein_distance
 
 from matbench_discovery import artifact_name, artifact_path, atomic_output_path
@@ -160,7 +161,7 @@ def min_image_radius(cells: np.ndarray, pbc: np.ndarray) -> float:
         return float(periodic.min() if periodic.size else lengths.min())
 
     # cells are usually constant (NVT) -> reduce once; else minimize over frames
-    unique_cells = cells[:1] if np.allclose(cells, cells[0]) else cells
+    unique_cells = cells[:1] if np.all(cells == cells[0]) else cells
     return min(shortest_lattice_vector(cell) for cell in unique_cells) / 2
 
 
@@ -241,7 +242,11 @@ def calc_rdf_adf(
     both histograms share each frame's minimum-image distance matrix, the dominant
     cost of both. ``n_rdf_bins=None`` or ``n_adf_bins=None`` skips that distribution.
     """
+    if n_rdf_bins is None and n_adf_bins is None:
+        raise ValueError("Pass n_rdf_bins and/or n_adf_bins")
     traj = _as_trajectory(trajectory)
+    if not (np.isfinite(traj.positions).all() and np.isfinite(traj.cell).all()):
+        raise ValueError("Trajectory has non-finite positions or cell")
     n_atoms = traj.n_atoms
     for label, n_bins, min_atoms in (("RDF", n_rdf_bins, 2), ("ADF", n_adf_bins, 3)):
         if n_bins is None:
@@ -250,13 +255,13 @@ def calc_rdf_adf(
             raise ValueError(f"Cannot compute {label} of empty trajectory")
         if n_bins < 2:
             raise ValueError(f"Need >= 2 {label} bins, got {n_bins=}")
-        if label == "ADF" and bond_tolerance <= 0:
-            raise ValueError(f"{bond_tolerance=} must be positive")
+        if label == "ADF" and not 0 < bond_tolerance < math.inf:
+            raise ValueError(f"{bond_tolerance=} must be positive and finite")
         if n_atoms < min_atoms:
             raise ValueError(f"Cannot compute {label} with {n_atoms=} < {min_atoms}")
 
+    mic_radius = min_image_radius(traj.cell, traj.pbc)
     if n_rdf_bins is not None:
-        mic_radius = min_image_radius(traj.cell, traj.pbc)
         if r_max is None:
             r_max = mic_radius
         elif r_max > mic_radius + 1e-12:
@@ -264,8 +269,8 @@ def calc_rdf_adf(
                 f"{r_max=} exceeds minimum-image validity limit {mic_radius:.6g} A "
                 "for at least one trajectory frame"
             )
-        if r_max <= 0:
-            raise ValueError(f"{r_max=} must be positive")
+        if not 0 < r_max < math.inf:
+            raise ValueError(f"{r_max=} must be positive and finite")
         rdf_edges = np.linspace(0, r_max, n_rdf_bins + 1)
         rdf_counts = np.zeros(n_rdf_bins)
         upper_tri_idx = np.triu_indices(n_atoms, k=1)
@@ -277,9 +282,7 @@ def calc_rdf_adf(
         r_cov = covalent_radii[traj.atomic_numbers]
         bond_cutoffs = bond_tolerance * (r_cov[:, None] + r_cov[None, :])
         if traj.pbc.any():
-            bond_cutoffs = np.minimum(
-                bond_cutoffs, min_image_radius(traj.cell, traj.pbc)
-            )
+            np.minimum(bond_cutoffs, mic_radius, out=bond_cutoffs)
         adf_edges = np.linspace(0, 180, n_adf_bins + 1)
         adf_counts = np.zeros(n_adf_bins)
 
@@ -403,12 +406,12 @@ def calc_velocities(trajectory: TrajectoryLike, *, time_step_fs: float) -> np.nd
         raise ValueError(
             f"Need >= 2 frames to estimate velocities, got {traj.n_frames}"
         )
-    if time_step_fs <= 0:
-        raise ValueError(f"{time_step_fs=} must be positive")
+    if not 0 < time_step_fs < math.inf:
+        raise ValueError(f"{time_step_fs=} must be positive and finite")
 
-    unwrapped = traj.positions[0] + np.cumsum(
-        [np.zeros_like(traj.positions[0]), *mic_steps(traj)], axis=0
-    )
+    unwrapped = np.concatenate((np.zeros_like(traj.positions[:1]), mic_steps(traj)))
+    np.cumsum(unwrapped, axis=0, out=unwrapped)
+    unwrapped += traj.positions[0]
     return np.gradient(unwrapped, time_step_fs, axis=0)
 
 
@@ -417,13 +420,30 @@ def mic_steps(trajectory: TrajectoryLike) -> np.ndarray:
     (n_frames - 1, n_atoms, 3) in Angstrom.
     """
     traj = _as_trajectory(trajectory)
-    positions = traj.positions
-    return np.array(
-        [
-            find_mic(positions[idx + 1] - positions[idx], traj.cell[idx], traj.pbc)[0]
-            for idx in range(traj.n_frames - 1)
-        ]
-    ).reshape(traj.n_frames - 1, traj.n_atoms, 3)
+    if not (np.isfinite(traj.positions).all() and np.isfinite(traj.cell).all()):
+        raise ValueError("Trajectory has non-finite positions or cell")
+    # float64 like ASE: no integer overflow, no float32 safety limit
+    steps = np.subtract(traj.positions[1:], traj.positions[:-1], dtype=float)
+    if not steps.size or not traj.pbc.any():
+        return steps
+    cell = traj.cell[0].astype(float, copy=False)
+    if not (traj.pbc & cell.any(axis=1)).all() or not np.all(traj.cell == cell):
+        for idx, step in enumerate(steps):
+            steps[idx] = find_mic(step, traj.cell[idx], traj.pbc)[0]
+        return steps
+
+    # Batch ASE's NVT fast path, keeping find_mic's per-frame safety test: one
+    # large jump must not switch the whole batch to general_find_mic.
+    limit = np.linalg.norm(cell, axis=1).min() / 2
+    batch = max(1, 8192 // traj.n_atoms)  # frames per block, bounds peak memory
+    for start in range(0, len(steps), batch):
+        block = steps[start : start + batch]
+        vectors, lengths = naive_find_mic(block.reshape(-1, 3), cell)
+        vectors = vectors.reshape(block.shape)
+        for idx in np.flatnonzero(~(lengths.reshape(block.shape[:2]) < limit).all(1)):
+            vectors[idx] = find_mic(block[idx], cell, traj.pbc)[0]
+        block[:] = vectors
+    return steps
 
 
 def find_splices(trajectory: TrajectoryLike) -> tuple[int, ...]:
@@ -509,6 +529,8 @@ def check_reference_dt(
         ValueError: If the equipartition temperature is >=3x off temperature_kelvin.
     """
     kinetic_temp = equipartition_temperature(trajectory, time_step_fs=time_step_fs)
+    if not 0 < temperature_kelvin < math.inf or not 0 < kinetic_temp < math.inf:
+        raise ValueError(f"{label}: invalid {kinetic_temp=} or {temperature_kelvin=}")
     ratio = kinetic_temp / temperature_kelvin
     if not 1 / 3 < ratio < 3:
         raise ValueError(
@@ -599,15 +621,15 @@ def calc_vdos(
     # spectrum identically zero or a featureless constant
     if (n_frames := len(velocities)) < 4:
         raise ValueError(f"Need >= 4 frames to compute vDOS, got {n_frames}")
-    if time_step_fs <= 0:
-        raise ValueError(f"{time_step_fs=} must be positive")
+    if not 0 < time_step_fs < math.inf:
+        raise ValueError(f"{time_step_fs=} must be positive and finite")
 
     window = np.hanning(n_frames)[:, None, None]
     spectra = np.abs(np.fft.rfft(velocities * window, axis=0)) ** 2
     total_power = spectra.sum(axis=0, keepdims=True)
-    spectra = np.divide(
-        spectra, total_power, out=np.zeros_like(spectra), where=total_power > 0
-    )
+    if not np.isfinite(total_power).all():
+        raise ValueError("Non-finite velocity power spectrum")
+    np.divide(spectra, total_power, out=spectra, where=total_power > 0)
     freqs_thz = np.fft.rfftfreq(n_frames, d=time_step_fs * 1e-3)  # fs -> ps = 1/THz
     return freqs_thz, spectra.sum(axis=(1, 2))
 

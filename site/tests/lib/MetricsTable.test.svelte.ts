@@ -68,7 +68,7 @@ const mock_mobile_media = (initial_mobile: boolean) => {
 }
 const ranking_context = () =>
   doc_query(`.ranking-context`).textContent?.replaceAll(/\s+/g, ` `)
-// open the ⓘ popover holding the †, * and CPS notes and return its text
+// open the info popover holding the †, * and CPS notes and return its text
 const table_notes = async (): Promise<string | undefined> => {
   doc_query<HTMLButtonElement>(`button[aria-label="Table notes"]`).click()
   await tick()
@@ -920,8 +920,9 @@ describe(`MetricsTable`, () => {
         ``,
       )
     const col_filter = col_keys_filter(`Model`, `CPS`)
+    // DataTable's .selected rings each cell, which stays visible on opaque heatmap cells
     const highlights = () =>
-      [...get_rows()].slice(0, 2).map((row) => row.classList.contains(`highlight`))
+      [...get_rows()].slice(0, 2).map((row) => row.classList.contains(`selected`))
 
     it(`toggles selection on double-click and seeds Compare from the sort order`, async () => {
       mount_table({ col_filter, model_filter: sampled_models })
@@ -1091,6 +1092,16 @@ describe(`MetricsTable`, () => {
       expect(get_rows()).toHaveLength(initial_count)
       expect(get_rows()[0].classList.contains(`highlight`)).toBe(true)
       expect(filters.url_entries).toContainEqual([`selected_only`, `0`, `0`])
+
+      // one click deselects every model and drops the selected-only filter
+      double_click_row(get_rows()[1])
+      toggle.click()
+      await tick()
+      doc_query<HTMLButtonElement>(`button.clear-selection`).click()
+      await tick()
+      expect([comparison.keys.size, filters.show_selected_only]).toEqual([0, false])
+      expect(get_rows()).toHaveLength(initial_count)
+      expect(document.querySelector(`button.clear-selection`)).toBeNull()
     })
   })
 
@@ -1301,7 +1312,8 @@ describe(`MetricsTable`, () => {
       ),
     })
 
-    // Every format also honors selected-only filtering, including an empty selection.
+    // Every format also honors selected-only filtering; with nothing selected (e.g. after
+    // clearing it from a plot) the filter keeps every row instead of exporting none.
     filters.show_selected_only = true
     comparison.keys.add(exported_models[0].model_key)
     await tick()
@@ -1312,14 +1324,15 @@ describe(`MetricsTable`, () => {
     comparison.keys.clear()
     await tick()
     await choose_export(`CSV`)
-    expect((await exported_blob?.text())?.split(`\n`)).toHaveLength(1)
+    expect((await exported_blob?.text())?.split(`\n`)).toHaveLength(
+      exported_models.length + 1,
+    )
     await choose_export(`JSON with provenance`)
-    expect(JSON.parse((await exported_blob?.text()) ?? `null`)).toMatchObject({
-      filters: { selected_only: true },
-      models: [],
-      rows: [],
-    })
-    expect(await copied_html_table()).toHaveLength(1)
+    const exported = JSON.parse((await exported_blob?.text()) ?? `null`)
+    expect([exported.filters.selected_only, exported.models.length]).toEqual([
+      true,
+      exported_models.length,
+    ])
   })
 
   describe(`Column Reordering`, () => {

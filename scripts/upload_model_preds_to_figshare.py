@@ -245,7 +245,9 @@ def update_one_modeling_task_article(
                         files[filename] = (f"upload {file_path}", model)
                     continue
                 # upload first: a failed upload must not cost the replaced copies
-                file_id = figshare.upload_file(article_id, file_path, filename)
+                file_id = figshare.upload_file(
+                    article_id, file_path, filename, md5=md5, size=file_size
+                )
                 delete_copies(filename)
                 article_files[filename] = [
                     {"id": file_id, "computed_md5": md5, "size": file_size}

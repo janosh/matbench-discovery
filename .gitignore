@@ -25,3 +25,4 @@ matbench_discovery/models/_*
 /site/**/node_modules
 /site/**/.env
 /site/**/coverage
+/site/**/.vitest

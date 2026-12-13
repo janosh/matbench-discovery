@@ -215,23 +215,24 @@ it(`test_set_informed_note skips CPS tasks weighted zero`, () => {
 })
 
 it.each([
-  [REPRO_CASES.reproduced, `✓ Reproduced`, `0`, `Rerun reproduced within 0.1%`],
-  [
-    REPRO_CASES.drifted,
-    `≠ Drifted`,
-    `2`,
-    `Rerun drifted (environment change): torch 2.9`,
-  ],
-  [REPRO_CASES.inconclusive, `? Inconclusive`, `1`, `Rerun inconclusive`],
+  [REPRO_CASES.reproduced, `Reproduced`, `0`, `Rerun reproduced within 0.1%`],
+  [REPRO_CASES.drifted, `Drifted`, `2`, `Rerun drifted (environment change): torch 2.9`],
+  [REPRO_CASES.inconclusive, `Inconclusive`, `1`, `Rerun inconclusive`],
   [undefined, `not checked`, `3`, `No rerun check yet`],
 ])(`repro_cell_html(%o)`, (reproducibility, text, rank, title) => {
   const model = { ...MODELS[0], metrics: { md: { reproducibility } } }
   const cell = new DOMParser()
     .parseFromString(repro_cell_html(model, `md`), `text/html`)
     .querySelector(`span`)
-  expect([cell?.textContent, cell?.dataset.sortValue, cell?.title]).toEqual([
+  expect([
+    cell?.textContent?.trim(),
+    cell?.dataset.sortValue,
+    cell?.title,
+    Boolean(cell?.querySelector(`svg path[d]`)),
+  ]).toEqual([
     text,
     rank,
     reproducibility ? `Checked ${reproducibility.checked}. ${title}` : title,
+    Boolean(reproducibility), // checked statuses lead with an icon
   ])
 })

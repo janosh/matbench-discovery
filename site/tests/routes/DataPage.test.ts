@@ -172,8 +172,8 @@ it.each([
       (label) => label.textContent,
     )
     expect(ticks[0]).toBe(`1`)
-    // 3 requested ticks over 5 decades: every other power of ten, keeping 1
-    if (dataset.id === `wbm`) expect(ticks).toEqual([`1`, `100`, `10k`])
+    // The upper label rounds outwards without adding a full decade.
+    if (dataset.id === `wbm`) expect(ticks).toEqual([`1`, `100`, `28k`])
     else if (task === `md`) expect(ticks).toEqual([`1`, `2`, `3`])
     else
       expect(

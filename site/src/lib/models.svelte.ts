@@ -85,7 +85,12 @@ function to_model_data(
     if (author.affiliation && !org_logo && !import.meta.env.PROD) {
       console.warn(`No logo found for affiliation: ${author.affiliation}`)
     }
-    if (org_logo && !org_logos.some((logo) => logo.name === org_logo.name)) {
+    if (
+      org_logo &&
+      !org_logos.some(
+        (logo) => (logo.src ?? logo.name) === (org_logo.src ?? org_logo.name),
+      )
+    ) {
       org_logos.push(org_logo)
     }
   }

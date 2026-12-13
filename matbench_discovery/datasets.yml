@@ -3,6 +3,8 @@ WBM:
   url: https://github.com/janosh/matbench-discovery/blob/main/site/src/routes/data/%5Bslug%5D/wbm-readme.md
   doi: https://doi.org/10.1038/s41524-020-00481-6
   n_structures: 256963 # 257_487 before filtering suspicious data, see scripts/data/compile_wbm_test_set.py
+  sampling: Element substitutions followed by DFT relaxation
+  targets: [Formation energy, Relaxed structure]
   n_materials: 215488 # based on number of unique Aflow-style structure prototypes
   n_stable_materials: 42688
   n_uniq_stable_materials: 32805
@@ -39,6 +41,8 @@ MP 2022:
   url: https://docs.materialsproject.org/changes/database-versions#v2022.10.28
   download_url: https://figshare.com/files/40344436
   n_structures: 154718
+  sampling: Relaxed crystals
+  targets: [Formation energy, Relaxed structure]
   n_materials: 154718
   access: public
   role: training
@@ -67,6 +71,8 @@ MPtrj:
   download_url: https://figshare.com/files/41619375
   doi: https://doi.org/10.1038/s42256-023-00716-3
   n_structures: 1580395
+  sampling: Subsampled relaxation trajectories
+  targets: [Energy, Forces, Stress, Magnetic moments]
   n_materials: 145923
   access: public
   role: training
@@ -99,6 +105,8 @@ MPF:
   download_url: https://figshare.com/ndownloader/articles/19470599/versions/3
   doi: https://doi.org/10.1038/s43588-022-00349-3
   n_structures: 188349
+  sampling: Initial, intermediate and final relaxation frames
+  targets: [Energy, Forces, Stress]
   n_materials: 62783
   access: public
   role: training
@@ -128,6 +136,8 @@ MP Graphs:
   download_url: https://figshare.com/ndownloader/articles/8097992/versions/2
   doi: https://doi.org/10.1021/acs.chemmater.9b01294
   n_structures: 133420
+  sampling: Crystal graphs from Materials Project structures
+  targets: [Formation energy]
   n_materials: 133420
   access: public
   role: training
@@ -160,6 +170,8 @@ GNoME:
   url: https://github.com/google-deepmind/materials_discovery
   doi: https://doi.org/10.1038/s41586-023-06735-9
   n_structures: 89000000
+  sampling: Symmetry-aware partial substitutions
+  targets: [Energy, Forces, Stress]
   n_materials: 6000000
   access: partial
   role: training
@@ -199,6 +211,8 @@ MatterSim:
   url: https://github.com/microsoft/mattersim # https://microsoft.github.io/mattersim
   doi: https://doi.org/10.48550/arXiv.2405.04967
   n_structures: 17000000
+  sampling: Molecular dynamics at high temperatures and pressures
+  targets: [Energy, Forces, Stress]
   temperature_range: 0-5000 K
   pressure_range: 0-1000 GPa
   access: unreleased
@@ -223,6 +237,7 @@ Orb-LINUS:
   url: https://arxiv.org/html/2410.22570 # sec. 2.3.3
   doi: https://doi.org/10.48550/arXiv.2410.22570
   n_structures: null
+  sampling: Minimum-energy structures, molecular dynamics and grand canonical Monte Carlo
   access: unreleased
   role: training
   static: true
@@ -242,6 +257,8 @@ Alex:
   download_url: https://alexandria.icams.rub.de/data/pbe # too large for single download, split into subfiles
   doi: https://doi.org/10.1002/adma.202210788
   n_structures: 30497628
+  sampling: DFT relaxation trajectories
+  targets: [Energy, Forces, Stress]
   n_materials: 3100000
   access: public
   role: training
@@ -289,6 +306,8 @@ OMat24:
   # if all were indeed picked so this is an upper bound on the number of materials
   n_materials: 3227606
   n_structures: 100824585
+  sampling: Perturbed crystals, short molecular dynamics runs and relaxations
+  targets: [Energy, Forces, Stress]
   access: public
   role: training
   static: true
@@ -339,6 +358,8 @@ sAlex:
   doi: https://doi.org/10.48550/arXiv.2410.12771
   n_materials: 3227606
   n_structures: 10447765
+  sampling: Subsampled Alexandria relaxation trajectories
+  targets: [Energy, Forces, Stress]
   access: public
   role: training
   static: true
@@ -367,6 +388,8 @@ sAlex Validation:
   doi: https://doi.org/10.48550/arXiv.2410.12771
   n_materials: 170550 # unique Alexandria IDs (sid prefix) over the 553,218 frames
   n_structures: 553218
+  sampling: Subsampled Alexandria relaxation trajectories
+  targets: [Energy, Forces, Stress]
   access: public
   role: validation
   static: true
@@ -395,6 +418,8 @@ OpenLAM:
   download_url: https://aissquare.com/datasets/detail?pageType=datasets&name=LAMBench-TrainingSet-v1&id=308 # will be combined for downloading soon
   doi: https://doi.org/10.48550/arXiv.2501.16358
   n_structures: 162507178
+  sampling: Pooled DFT calculations
+  targets: [Energy, Forces]
   access: public
   role: training
   static: true
@@ -433,6 +458,8 @@ COSMOSDataset:
   download_url: https://figshare.com/articles/software/SevenNet-Omni_checkpoint/30399814
   doi: https://doi.org/10.48550/arXiv.2510.11241
   n_structures: 242788218
+  sampling: Pooled configurations from 15 ab initio datasets
+  targets: [Energy, Forces, Stress]
   access: public
   role: training
   static: true
@@ -465,6 +492,9 @@ OC20:
   download_url: https://github.com/facebookresearch/fairchem/blob/main/docs/catalysts/datasets/oc20.md#download-and-preprocess-the-dataset
   doi: https://doi.org/10.1021/acscatal.0c04525
   n_structures: 133934018
+  sampling: Adsorbate–surface relaxations
+  targets: [Adsorption energy, Forces]
+  n_elements: 55
   n_materials: 11500
   access: public
   role: training
@@ -492,6 +522,7 @@ NOMAD:
   url: https://nomad-lab.eu/prod/v1/gui/search/calculations
   doi: https://joss.theoj.org/papers/10.21105/joss.05388
   n_structures: 19111098 # as of 2025-04-04
+  sampling: Community submissions including DFT and molecular dynamics
   n_materials: 4335728
   access: public
   role: repository
@@ -574,6 +605,8 @@ AFLOW:
   url: https://aflow.org
   doi: https://doi.org/10.1016/j.commatsci.2012.02.005
   n_structures: 3530330 # as of 2025-04-04
+  sampling: High-throughput DFT calculations
+  targets: [Thermodynamic properties, Electronic properties, Structural properties]
   n_materials: 3530330 # unsure how number of materials and structures differ for AFLOW
   access: public
   role: repository
@@ -613,6 +646,8 @@ OQMD:
   download_url: https://static.oqmd.org/static/downloads/qmdb__v1_6__112023.sql.gz
   n_materials: 1226781 # as of 2025-04-04
   n_structures: 1226781
+  sampling: Four-stage DFT relaxation
+  targets: [Thermodynamic properties, Structural properties]
   access: public
   role: repository
   static: true # since download link points to the specific version v1.6
@@ -645,6 +680,8 @@ MatPES PBE:
   url: https://matpes.ai
   download_url: https://s3.us-east-1.amazonaws.com/materialsproject-contribs/MatPES_2025_1/MatPES-PBE-2025.1.json.gz
   n_structures: 434712 # as of 2025-04-04
+  sampling: Two-stage DIRECT sampling of molecular dynamics trajectories
+  targets: [Energy, Forces, Stress]
   n_materials: 110317
   access: public
   role: training
@@ -681,6 +718,8 @@ MatPES r2SCAN:
   url: https://matpes.ai
   download_url: https://s3.us-east-1.amazonaws.com/materialsproject-contribs/MatPES_2025_1/MatPES-R2SCAN-2025.1.json.gz
   n_structures: 387897 # as of 2025-04-04
+  sampling: Two-stage DIRECT sampling of molecular dynamics trajectories
+  targets: [Energy, Forces, Stress]
   n_materials: 89719
   access: public
   role: training
@@ -718,6 +757,8 @@ MDR Phonon PBE:
   download_url: https://alexandria.icams.rub.de/data/phonon_benchmark/
   doi: https://doi.org/10.48550/arXiv.2412.16551
   n_structures: 9958
+  sampling: Finite displacements of crystals
+  targets: [Phonon frequencies]
   n_materials: 9958
   access: public
   role: test
@@ -758,6 +799,8 @@ MDR-MP PBE ω_q:
   download_url: https://figshare.com/files/60964675
   doi: https://doi.org/10.48550/arXiv.2601.07742
   n_structures: 8510
+  sampling: Subset of MDR Phonon PBE for fine-tuning
+  targets: [Hessians]
   n_materials: 8510
   access: public
   role: training
@@ -791,6 +834,8 @@ ELEMENTA:
   download_url: https://huggingface.co/datasets/kairosmaterial/ELEMENTA
   doi: https://doi.org/10.5281/zenodo.22638068
   n_structures: 210656285
+  sampling: Random structure search followed by DFT relaxation
+  targets: [Energy, Forces, Stress]
   n_materials: 9781175
   access: partial
   role: training
@@ -802,6 +847,7 @@ ELEMENTA:
   description: |
     First-principles dataset by Kairos Materials, generated through random structure search over a compact enumerated space of ~1.9M reduced unary, binary and ternary formulas with up to twelve atoms per cell. Beyond this compact space, the corpus includes representative ternary and quaternary systems with larger reduced formulas and cells of up to 40 atoms. DFT relaxation trajectories contain ~210M frames with energies, forces and stresses across >9.7M distinct relaxed polymorphs. For Matbench Discovery model training, Kairos Materials reports removing structures overlapping the WBM test set during post-processing. Expansion sets include ELEMENTA Spin (4.7M frames from magnetic-moment scans) and ELEMENTA Vib (~8M perturbed structures probing local vibrational environments).
     The full 210M-frame corpus is not public. The first public release on [Hugging Face](https://huggingface.co/datasets/kairosmaterial/ELEMENTA) contains ~39M core frames covering the unary and binary chemical spaces and ternary compositions whose reduced-formula coefficients sum to at most four, plus the complete 4.7M-frame ELEMENTA Spin set. These subsets are available as extended XYZ under CC-BY-NC-4.0.
+    Kairos Materials used ELEMENTA to pretrain [Prophet](https://github.com/kairosmaterial/prophet). Matbench Discovery evaluates Prophet-OAME-MBD. Prophet-Spin (Prophet-V1-Mag) is a separate checkpoint that takes local magnetic moments as inputs.
   method: DFT
   params:
     code: VASP
@@ -817,6 +863,8 @@ SMAX:
   url: https://arxiv.org/abs/2602.23489
   doi: https://doi.org/10.48550/arXiv.2602.23489
   n_structures: 1693386
+  sampling: Maximum-entropy configurations and relaxed structures
+  targets: [Energy, Forces, Stress]
   access: unreleased
   role: training
   static: true
@@ -846,6 +894,8 @@ OC22:
   download_url: https://dl.fbaipublicfiles.com/opencatalystproject/data/oc22/s2ef_total_train_val_test_lmdbs.tar.gz
   doi: https://doi.org/10.1021/acscatal.2c05426
   n_structures: 9854504
+  sampling: Oxide surface and adsorbate relaxations
+  targets: [Energy, Forces]
   n_materials: 4286
   access: public
   role: training
@@ -867,6 +917,9 @@ OC25:
   download_url: https://huggingface.co/facebook/OC25
   doi: https://doi.org/10.48550/arXiv.2509.17862
   n_structures: 7801261
+  sampling: Off-equilibrium solid–liquid interfaces
+  targets: [Energy, Forces]
+  n_elements: 88
   access: public
   role: training
   static: true
@@ -889,6 +942,8 @@ ODAC23:
   download_url: https://dl.fbaipublicfiles.com/large_objects/dac/datasets/odac23_s2ef.tar.gz
   doi: https://doi.org/10.48550/arXiv.2311.00341
   n_structures: 38983748
+  sampling: Host–guest relaxation trajectories
+  targets: [Energy, Forces]
   n_materials: 8412
   access: public
   role: training
@@ -913,6 +968,8 @@ ODAC25:
   download_url: https://huggingface.co/facebook/ODAC25
   doi: https://doi.org/10.48550/arXiv.2508.03162
   n_structures: 70000000
+  sampling: Grand canonical Monte Carlo in metal-organic frameworks
+  targets: [Energy, Adsorption energy, Forces]
   n_materials: 15000
   access: public
   role: training
@@ -936,6 +993,9 @@ OMol25:
   download_url: https://huggingface.co/facebook/OMol25
   doi: https://doi.org/10.48550/arXiv.2505.08762
   n_structures: 101666280
+  sampling: Molecular conformers with varying charge and spin
+  targets: [Energy, Forces]
+  n_elements: 83
   access: public
   role: training
   static: true
@@ -962,6 +1022,8 @@ OMol25 Electronic:
   download_url: https://github.com/facebookresearch/fairchem/blob/main/docs/molecules/datasets/omol25_elec.md
   doi: https://doi.org/10.48550/arXiv.2505.08762
   n_structures: 4000000
+  sampling: Subset of OMol25 molecular configurations
+  targets: [Wavefunctions, Density matrices]
   access: public
   role: training
   static: true
@@ -984,6 +1046,9 @@ OMC25:
   download_url: https://huggingface.co/datasets/facebook/OMC25
   doi: https://doi.org/10.48550/arXiv.2508.02651
   n_structures: 26257042
+  sampling: Random molecular crystal packings followed by relaxation
+  targets: [Energy, Forces, Stress]
+  n_elements: 12
   n_materials: 218841
   access: public
   role: training
@@ -1006,6 +1071,8 @@ OPoly26:
   download_url: https://huggingface.co/facebook/OMol25
   doi: https://doi.org/10.48550/arXiv.2512.23117
   n_structures: 6570542
+  sampling: Solvated polymer clusters with varying chain lengths and architectures
+  targets: [Energy, Forces]
   access: public
   role: training
   static: true
@@ -1029,6 +1096,8 @@ OC20-mAds:
   download_url: https://dl.fbaipublicfiles.com/opencatalystproject/data/oc20mAds/oc20_multiads_train.tar.gz
   doi: https://doi.org/10.48550/arXiv.2506.23971
   n_structures: 21804758
+  sampling: Relaxations and molecular dynamics with multiple adsorbates
+  targets: [Energy, Forces]
   access: public
   role: training
   static: true
@@ -1045,6 +1114,8 @@ OC20-Slabs:
   download_url: https://dl.fbaipublicfiles.com/opencatalystproject/data/oc20/oc20_slabs.tar.gz
   doi: https://doi.org/10.48550/arXiv.2506.23971
   n_structures: 18323074
+  sampling: Clean surface relaxations
+  targets: [Energy, Forces]
   access: public
   role: training
   static: true
@@ -1061,6 +1132,8 @@ OC20-Dense:
   download_url: https://dl.fbaipublicfiles.com/opencatalystproject/data/adsorbml/oc20_dense_data.tar.gz
   doi: https://doi.org/10.48550/arXiv.2211.16486
   n_structures: 85658
+  sampling: Dense sampling of adsorbate placements
+  targets: [Adsorption energy]
   n_materials: 833
   access: public
   role: validation
@@ -1080,6 +1153,8 @@ OC20NEB:
   download_url: https://dl.fbaipublicfiles.com/opencatalystproject/data/oc20neb/oc20neb_dft_trajectories_04_23_24.tar.gz
   doi: https://doi.org/10.48550/arXiv.2405.02078
   n_structures: 1375930
+  sampling: Nudged elastic band reaction paths
+  targets: [Transition state energy]
   n_materials: 821
   access: public
   role: validation
@@ -1101,6 +1176,8 @@ OCx24:
   download_url: https://github.com/facebookresearch/fairchem/tree/main/src/fairchem/applications/ocx/data/experimental_data
   doi: https://doi.org/10.48550/arXiv.2411.11783
   n_structures: null
+  sampling: Electrochemical measurements and adsorption screening
+  targets: [Hydrogen evolution, CO₂ reduction, Adsorption energy]
   n_materials: 19406
   access: public
   role: test
@@ -1120,6 +1197,9 @@ MAD:
   download_url: https://doi.org/10.24435/materialscloud:fe-1p
   doi: https://doi.org/10.24435/materialscloud:fe-1p
   n_structures: 95595
+  sampling: Bulk and 2D crystals, surfaces and clusters
+  targets: [Energy, Forces, Stress]
+  n_elements: 85
   access: public
   role: training
   static: true
@@ -1141,6 +1221,9 @@ MAD-1.5:
   download_url: https://archive.materialscloud.org/records/18tke-tt476
   doi: https://doi.org/10.24435/materialscloud:jc-9f
   n_structures: 216803
+  sampling: Isolated atoms, dimers, trimers and binary crystals added to MAD
+  targets: [Energy, Forces, Stress]
+  n_elements: 102
   access: public
   role: training
   test_overlap: [diatomics]
@@ -1166,6 +1249,9 @@ MAD-1.6:
   download_url: https://archive.materialscloud.org/records/wtpqr-2cj66
   doi: https://doi.org/10.24435/materialscloud:vm-51
   n_structures: 362646
+  sampling: Molecular clusters and adsorbates added to MAD-1.5
+  targets: [Energy, Forces, Stress]
+  n_elements: 102
   access: public
   role: training
   test_overlap: [diatomics]
@@ -1189,6 +1275,8 @@ MP-ALOE:
   download_url: https://doi.org/10.6084/m9.figshare.29452190.v2
   doi: https://doi.org/10.48550/arXiv.2507.05559
   n_structures: 909792
+  sampling: Active learning at high energies, forces and pressures
+  targets: [Energy, Forces, Stress, Magnetic moments]
   access: public
   role: training
   static: true
@@ -1209,6 +1297,9 @@ SPICE 2:
   download_url: https://zenodo.org/records/10975225
   doi: https://doi.org/10.5281/zenodo.10975225
   n_structures: 2000000
+  sampling: Molecular conformers and noncovalent complexes
+  targets: [Energy, Forces, Charges, Multipoles]
+  n_elements: 17
   access: public
   role: training
   static: true
@@ -1232,6 +1323,8 @@ QMOF:
   download_url: https://doi.org/10.6084/m9.figshare.13147324
   doi: https://doi.org/10.1038/s41524-022-00796-6
   n_structures: 20372
+  sampling: Geometry optimization of metal-organic frameworks
+  targets: [Relaxed structure, Electronic properties]
   n_materials: 20372
   access: public
   role: repository
@@ -1253,6 +1346,8 @@ rMD17:
   download_url: https://doi.org/10.6084/m9.figshare.12672038.v4
   doi: https://doi.org/10.48550/arXiv.2007.09593
   n_structures: 999988
+  sampling: Molecular dynamics of ten molecules
+  targets: [Energy, Forces]
   n_materials: 10
   access: public
   role: test
@@ -1275,6 +1370,8 @@ JARVIS-DFT:
   download_url: https://ndownloader.figshare.com/files/38521619
   doi: https://doi.org/10.1038/s41524-020-00440-1
   n_structures: 75993
+  sampling: DFT calculations on bulk crystals
+  targets: [Formation energy, Electronic properties, Elastic properties, Vibrational properties, Response functions]
   n_materials: 75993
   access: public
   role: repository
@@ -1298,6 +1395,8 @@ ANI-1x:
   download_url: https://springernature.figshare.com/articles/dataset/ANI-1x_Dataset_Release/10047041
   doi: https://doi.org/10.1038/s41597-020-0473-z
   n_structures: 5000000
+  sampling: Active learning with molecular dynamics, normal modes, torsions and dimers
+  targets: [Energy, Forces, Charges, Multipoles]
   n_materials: 64000
   access: public
   role: training
@@ -1321,6 +1420,8 @@ QM9:
   download_url: https://springernature.figshare.com/articles/dataset/Data_for_133885_GDB-9_molecules/1057646
   doi: https://doi.org/10.1038/sdata.2014.22
   n_structures: 133885
+  sampling: Equilibrium geometries of small organic molecules
+  targets: [Energy, Harmonic frequencies, Dipole moments, Polarizability, Thermochemical properties]
   n_materials: 133885
   access: public
   role: training

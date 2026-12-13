@@ -87,6 +87,7 @@
       <MultiSelect
         options={model_options}
         placeholder="Add models…"
+        style="flex: 1 1 20rem; min-width: 0; margin: 0; --sms-max-width: none"
         bind:input={picker_input}
         bind:value={
           () => selected_options,
@@ -130,12 +131,6 @@
             <th>
               <span style:color={model.color} aria-hidden="true">●</span>
               <a href="/models/{model.model_key}">{model.model_name}</a>
-              <button
-                aria-label="Remove {model.model_name} from comparison"
-                onclick={() => comparison.toggle(model.model_key)}
-              >
-                <Icon icon={Close} />
-              </button>
             </th>
           {/each}
         </tr>
@@ -224,7 +219,6 @@
       options={scatter_axis_options}
       show_pareto_frontier
       bleed={false}
-      legend={null}
       style="height: 420px"
       bind:x_key
       bind:y_key
@@ -246,16 +240,20 @@
     margin: 0;
     font-size: 1.2rem;
   }
-  /* icon-only buttons (close, clear, remove model) sit flat on the page background */
+  /* the icon-only close button sits flat on the page background */
   button {
     background: transparent;
-  }
-  :is(.head, thead) button {
     padding: 3pt;
     vertical-align: middle;
   }
-  thead button {
-    opacity: 0.6;
+  /* the open list fits its options, centered under the wide field by both insets + auto
+     margins (the open animation owns transform) */
+  .head :global(ul.options) {
+    right: 0;
+    margin-inline: auto;
+    width: max-content;
+    min-width: 16rem;
+    max-width: min(100%, 32rem);
   }
   .empty {
     margin: 3rem auto;

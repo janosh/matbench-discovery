@@ -154,6 +154,20 @@ export interface Dataset {
    */
   n_uniq_stable_materials?: number
   /**
+   * How structures were generated or selected
+   */
+  sampling?: string
+  /**
+   * Documented prediction targets, which may vary across subsets
+   *
+   * @minItems 1
+   */
+  targets?: [string, ...string[]]
+  /**
+   * Reported element count when no explicit element list is available
+   */
+  n_elements?: number
+  /**
    * Chemical elements included in the dataset (either symbols or atomic numbers)
    */
   elements?: (string | number)[]

@@ -10,7 +10,6 @@ import {
   format_property_path,
   format_relative_time,
   get_org_logo,
-  MONOCHROME_LOGOS,
   plain_label,
 } from '#lib/labels.ts'
 import { MODELS } from '#lib/models.svelte.ts'
@@ -117,14 +116,10 @@ describe(`format_property_path`, () => {
 })
 
 describe(`get_org_logo`, () => {
-  const src_logo = (name: string, src: string, monochrome = false) => ({
-    name,
-    src,
-    monochrome,
-  })
+  const src_logo = (name: string, src: string) => ({ name, src })
 
   it.each([
-    [`Google DeepMind`, src_logo(`Google DeepMind`, `/logos/google-deepmind.svg`, true)],
+    [`Google DeepMind`, src_logo(`Google DeepMind`, `/logos/google-deepmind.svg`)],
     [`FAIR at Meta`, { name: `FAIR at Meta`, icon: Meta }],
     // substring match returns the canonical org name, not the full affiliation
     [
@@ -136,7 +131,7 @@ describe(`get_org_logo`, () => {
       src_logo(`Sungkyunkwan University`, `/logos/sungkyunkwan-university.svg`),
     ],
     // case-insensitive match
-    [`deepmd-kit team`, src_logo(`DeePMD`, `/logos/deepmd.svg`, true)],
+    [`deepmd-kit team`, src_logo(`DeePMD`, `/logos/deepmd.svg`)],
     [`Some unknown university`, undefined],
     [``, undefined],
   ])(`returns correct logo data for '%s'`, (input: string, expected: unknown) => {
@@ -150,15 +145,13 @@ describe(`get_org_logo`, () => {
     expect(affiliations.filter((aff) => aff && !get_org_logo(aff))).toEqual([])
   })
 
-  // currentColor logos must be flagged so Logo.svelte inverts them on dark, and no
-  // logo may be pure white, which is invisible when opened as a file
-  it(`flags exactly the currentColor logos as monochrome`, () => {
+  // Logo.svelte inverts dark logos on dark backgrounds, but no logo may be pure white,
+  // which is invisible when opened as a file
+  it(`has no pure-white logos`, () => {
     const logos = readdirSync(`static/logos`).map((file) => ({
       src: `/logos/${file}`,
       svg: readFileSync(`static/logos/${file}`, `utf8`),
     }))
-    const uses_current_color = logos.filter(({ svg }) => svg.includes(`currentColor`))
-    expect(new Set(uses_current_color.map(({ src }) => src))).toEqual(MONOCHROME_LOGOS)
     const white_only = logos.filter(({ svg }) => {
       const colors = new Set(
         [

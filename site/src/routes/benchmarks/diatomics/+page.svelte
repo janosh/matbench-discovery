@@ -81,7 +81,7 @@
     ),
   )
   const color_for = (key: string): string =>
-    DFT_REF_COLORS[key] ?? color_by_key[key] ?? `gray`
+    DFT_REF_COLORS[key] ?? color_by_key[key] ?? `#808080`
 
   const element_group = new ElementGroupParam()
 

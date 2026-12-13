@@ -772,35 +772,31 @@ const org_logos = {
   'Nanjing University': `/logos/nanjing-university.svg`,
   'Zhongguancun Academy': `/logos/zhongguancun-academy.svg`,
   'Zhongguancun Institute of Artificial Intelligence': `/logos/zhongguancun-institute-of-artificial-intelligence.svg`,
+  'German Federal Institute of Materials Research and Testing': `/logos/bundesanstalt-fuer-materialforschung-und-pruefung.svg`,
+  'Bundesanstalt für Materialforschung und -prüfung': `/logos/bundesanstalt-fuer-materialforschung-und-pruefung.svg`,
+  'Lawrence Berkeley National Laboratory': `/logos/lawrence-berkeley-national-laboratory.svg`,
+  'University of Oxford': `/logos/university-of-oxford.svg`,
 } as const
 
-// Single-color logos drawn in currentColor: black when opened as a file, so they
-// stay visible in Finder and browsers, and inverted per theme by Logo.svelte
-export const MONOCHROME_LOGOS: ReadonlySet<string> = new Set(
-  [
-    `argonne-national-laboratory`,
-    `beijing-ai-for-science-institute`,
-    `deepmd`,
-    `google-deepmind`,
-    `ilmenau-university-of-technology`,
-    `johns-hopkins-university`,
-    `kairos-materials`,
-    `national-institute-of-standards-and-technology`,
-    `orbital-materials`,
-    `seoul-national-university`,
-    `tencent-hunyuan`,
-    `tsinghua-university`,
-    `uc-berkeley`,
-    `university-of-florida`,
-  ].map((slug) => `/logos/${slug}.svg`),
-)
+// Whether RGBA pixels are dark: mean luminance of the opaque ones below 0.5, where
+// `invert(0.9)` (c -> 0.9 - 0.8c) starts brightening them
+export const is_dark = (pixels: ArrayLike<number>): boolean => {
+  let [luminance, n_opaque] = [0, 0]
+  for (let idx = 0; idx < pixels.length; idx += 4) {
+    if (pixels[idx + 3] < 128) continue
+    luminance +=
+      0.2126 * pixels[idx] + 0.7152 * pixels[idx + 1] + 0.0722 * pixels[idx + 2]
+    n_opaque++
+  }
+  return n_opaque > 0 && luminance / n_opaque / 255 < 0.5
+}
 
 export function get_org_logo(affiliation: string): OrgLogo | undefined {
   const affiliation_lower = affiliation.toLowerCase()
   for (const [name, logo] of Object.entries(org_logos)) {
     if (!affiliation_lower.includes(name.toLowerCase())) continue
     if (typeof logo !== `string`) return { name, icon: logo }
-    return { name, src: logo, monochrome: MONOCHROME_LOGOS.has(logo) }
+    return { name, src: logo }
   }
   return undefined
 }

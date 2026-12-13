@@ -216,7 +216,7 @@ def test_build_dataset_element_counts(wbm_formulas: list[str]) -> None:
     counts = build_dataset_element_counts(df_mp, df_wbm, df_mp_trj)
 
     for dataset, formulas in (
-        ("mp", df_mp[Key.formula].iloc[:2]),
+        ("mp", df_mp[Key.formula]),
         ("wbm", df_wbm[Key.formula]),
         ("mp-trj", df_mp_trj[Key.formula]),
     ):

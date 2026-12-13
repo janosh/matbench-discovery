@@ -40,7 +40,7 @@
   } from 'matterviz/plot'
   import type { D3InterpolateName } from 'matterviz/colors'
   import { Icon, MultiSelect, Popover } from 'svelte-widgets'
-  import { Info } from 'svelte-widgets/icons'
+  import { InfoOutline } from 'svelte-widgets/icons'
   import { bind_url_params, url_color_scale } from '#lib/url-state.svelte.ts'
   import {
     bool_from_param,
@@ -130,7 +130,7 @@
         >
           {#snippet trigger(trigger_props)}
             <span role="button" tabindex="0" {...trigger_props}
-              ><Icon icon={Info} style="color: var(--link-color)" /></span
+              ><Icon icon={InfoOutline} style="color: var(--link-color)" /></span
             >
           {/snippet}
           The difference between count modes is best explained by example.
@@ -169,6 +169,7 @@
       x_axis={{ label: `WBM energy above MP convex hull (eV/atom)` }}
       y_axis={{ label: `Number of Structures`, format: `~s` }}
       ref_lines={hull_dist_refs}
+      legend={null}
       show_controls={false}
       style="height: 320px"
     />

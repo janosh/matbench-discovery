@@ -300,13 +300,15 @@ describe(`comparison store`, () => {
 
     const rows = () => [{ model_key: key_a }, { model_key: key_b }]
     expect(mark_compared_rows(rows(), false)).toEqual([
-      { model_key: key_a, class: `highlight` },
+      { model_key: key_a, class: `highlight selected` },
       { model_key: key_b, class: undefined },
     ])
     const selected = comparison.keep_selected(rows(), true)
     expect(mark_compared_rows(selected, true)).toEqual([
       { model_key: key_a, class: undefined },
     ])
+    comparison.set([]) // e.g. cleared from a plot: show every row, not none
+    expect(comparison.keep_selected(rows(), true)).toEqual(rows())
   })
 })
 
@@ -529,12 +531,14 @@ describe(`ModelComparison dialog`, () => {
     expect(button.classList.contains(`selected`)).toBe(true)
   })
 
-  it(`removes models via the header buttons and adds via the picker`, async () => {
+  it(`removes and adds models via the picker`, async () => {
     comparison.set([key_a, key_b, key_c])
     comparison.open = true
     mount(ModelComparison, { target: document.body })
     await tick()
     expect(document.querySelectorAll(`thead th a`)).toHaveLength(3)
+    // the picker's chips are the one place to remove models, not the column headers
+    expect(document.querySelectorAll(`thead button`)).toHaveLength(0)
     // dataset links stay in-app, paper/repo open new tabs
     const data_links =
       document.querySelectorAll<HTMLAnchorElement>(`td a[href^="/data/"]`)
@@ -543,15 +547,14 @@ describe(`ModelComparison dialog`, () => {
     const ext_link = document.querySelector<HTMLAnchorElement>(`td a[href^="http"]`)
     expect(ext_link?.target).toBe(`_blank`)
 
-    const remove_first = () =>
-      doc_query<HTMLButtonElement>(`thead th button[aria-label^="Remove"]`).click()
-    remove_first()
+    doc_query<HTMLButtonElement>(`dialog ul.selected > li button.remove`).click()
     await tick()
     expect([...comparison.keys]).toEqual([key_b, key_c])
     expect(document.querySelectorAll(`thead th a`)).toHaveLength(2)
-    // dropping to a single model mid-session must not yank focus to the picker (that
-    // only happens when the dialog is opened with <=1 models)
-    remove_first()
+    // dropping to one model from outside the dialog (e.g. a table row) must not yank
+    // focus to the picker: that only happens when the dialog opens with <=1 models
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    comparison.toggle(key_b)
     for (let idx = 0; idx < 3; idx++) await tick()
     expect([...comparison.keys]).toEqual([key_c])
     expect(document.activeElement).not.toBe(
@@ -611,8 +614,7 @@ describe(`ModelComparison dialog`, () => {
     expect(plot().y_axis).toMatchObject({
       label: `κ<sub>SRME</sub>`,
     })
-    // one series per model with the dimmed field first, highlighted (ringed, labeled)
-    // compared models last, then the dashed Pareto frontier
+    // Keep all labels, drawing the ringed comparison models and frontier last.
     const series = plot().series
     const frontier = series.at(-1)
     expect(frontier?.markers).toBe(`line`)
@@ -624,10 +626,9 @@ describe(`ModelComparison dialog`, () => {
     const highlighted = model_series.filter((trace) => trace.point_style?.stroke)
     expect(highlighted.map((trace) => trace.id)).toEqual(compared)
     expect(model_series.slice(-2)).toEqual(highlighted)
-    expect(highlighted.every((trace) => trace.point_label?.text)).toBe(true)
+    expect(model_series.every((trace) => trace.point_label?.text)).toBe(true)
     const dimmed = model_series.slice(0, -2)
     expect(dimmed.every((trace) => trace.point_style?.fill_opacity === 0.3)).toBe(true)
-    expect(dimmed.every((trace) => trace.point_label === undefined)).toBe(true)
 
     // Axis selections update the derived series; clicking a point toggles the model.
     plot().on_axis_change(`x`, `n_training_materials`)

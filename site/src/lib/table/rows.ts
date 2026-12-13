@@ -1,8 +1,9 @@
 import type { CellVal } from 'svelte-widgets/table'
 import { format_num } from 'svelte-widgets/format'
 import { is_finite_number } from 'matterviz/utils'
-import { is_invalid } from 'svelte-widgets/table'
+import { is_missing } from 'svelte-widgets/table'
 import { escape_html } from 'svelte-widgets/utils'
+import { Check, Help, type IconData, NotEqual } from 'svelte-widgets/icons'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { format_date } from '#lib'
 import { CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
@@ -13,6 +14,7 @@ import {
   MD_METRICS,
   METADATA_COLS,
   REPRO_COLS,
+  title_case,
 } from '#lib/labels.ts'
 import {
   format_train_set,
@@ -209,7 +211,7 @@ export function assemble_row_data(
       authors: model.authors,
     }
     for (const label of metadata_labels) {
-      if (is_invalid(row[label.key]) || row[label.key] === `n/a`) {
+      if (is_missing(row[label.key])) {
         row[label.key] =
           `<span data-title="${escape_html(missing_metric_reason(model, label))}">n/a</span>`
       }
@@ -229,11 +231,12 @@ export function assemble_row_data(
 
 // === Reproducibility ===
 // Leaderboard Reproducible cell for rerun checks of registered task results
-// (metrics.<task>.reproducibility): status text, sort rank (unchecked last) and color
-const REPRO_CELLS: Record<Reproducibility[`status`], [string, number, string]> = {
-  reproduced: [`✓ Reproduced`, 0, `inherit`],
-  inconclusive: [`? Inconclusive`, 1, `var(--text-secondary)`],
-  drifted: [`≠ Drifted`, 2, `var(--warning)`],
+// (metrics.<task>.reproducibility): status icon (inline SVG, cells are HTML strings),
+// sort rank (unchecked last) and color
+const REPRO_CELLS: Record<Reproducibility[`status`], [IconData, number, string]> = {
+  reproduced: [Check, 0, `inherit`],
+  inconclusive: [Help, 1, `var(--text-secondary)`],
+  drifted: [NotEqual, 2, `var(--warning)`],
 }
 export function repro_cell_html(model: ModelData, task: TimedTask): string {
   const repro = model.metrics?.[task]?.reproducibility
@@ -241,7 +244,7 @@ export function repro_cell_html(model: ModelData, task: TimedTask): string {
     return `<span title="No rerun check yet" data-sort-value="3" style="color: var(--text-secondary)">not checked</span>`
   }
   const { status, cause, note, checked } = repro
-  const [text, rank, color] = REPRO_CELLS[status]
+  const [{ viewBox, d }, rank, color] = REPRO_CELLS[status]
   const title = `Checked ${checked}. Rerun ${status}${status === `reproduced` ? ` within 0.1%` : ``}${cause ? ` (${cause.replaceAll(`_`, ` `)})` : ``}${note ? `: ${note}` : ``}`
-  return `<span title="${escape_html(title)}" data-sort-value="${rank}" style="white-space: nowrap; color: ${color}">${text}</span>`
+  return `<span title="${escape_html(title)}" data-sort-value="${rank}" style="white-space: nowrap; color: ${color}"><svg viewBox="${viewBox}" width="1em" height="1em" fill="currentColor" aria-hidden="true" style="vertical-align: -0.15em"><path d="${d}" /></svg> ${title_case(status)}</span>`
 }

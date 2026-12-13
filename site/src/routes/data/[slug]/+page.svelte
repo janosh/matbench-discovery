@@ -95,6 +95,8 @@
 <section class="description">
   <h2 id="description">Description</h2>
   {@html dataset.description_html}
+  {#if dataset.sampling}<p><strong>Sampling</strong> {dataset.sampling}</p>{/if}
+  {#if dataset.targets}<p><strong>Targets</strong> {dataset.targets.join(`, `)}</p>{/if}
 </section>
 
 {#each Object.entries(dataset.notes_html ?? {}) as [title, note] (title)}
