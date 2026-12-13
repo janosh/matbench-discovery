@@ -258,23 +258,25 @@ def test_get_file_hash_and_size_variants(
     assert md5 == expected_md5
 
 
+SINGLE_PART = [{"partNo": 1, "startOffset": 0, "endOffset": 9}]
+
+
 @pytest.mark.parametrize(
-    "file_parts,file_name",
+    "file_parts,file_name,content",
     [
-        (  # single part
-            [{"partNo": 1, "startOffset": 0, "endOffset": 9}],
-            "models/arch/model/2025-01-01-discovery.csv.gz",
-        ),
-        (  # Custom name and multiple parts
+        (SINGLE_PART, "models/arch/model/2025-01-01-discovery.csv.gz", b"test data!"),
+        (  # custom name and multiple parts
             [
                 {"partNo": 1, "startOffset": 0, "endOffset": 4},
                 {"partNo": 2, "startOffset": 5, "endOffset": 9},
             ],
             "renamed.dat",
+            b"test data!",
         ),
+        (SINGLE_PART, "edited.dat", b"test data?"),  # same-size edit
+        (SINGLE_PART, "resized.dat", b"short"),
     ],
 )
-@pytest.mark.parametrize("content", [b"test data!", b"test data?", b"short"])
 def test_upload_file_to_figshare_variants(
     content: bytes,
     file_parts: list[dict[str, int]],

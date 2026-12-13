@@ -242,9 +242,8 @@ def upload_md_reference_clips(
                 md5=entry["md5"],
                 size=entry["size"],
             )
-        # the site fetches clips in the browser: figshare.com/files answers cross-origin
-        # requests with a bot check page, the ndownloader host with the file
-        entry["url"] = f"https://ndownloader.figshare.com/files/{file_id}"
+        # the site fetches clips in the browser, so they need the ndownloader host
+        entry["url"] = f"{figshare.NDOWNLOADER_URL_PREFIX}/{file_id}"
         if not dry_run:  # a name holds one file: drop outdated copies
             for copy in copies:
                 if copy["id"] != file_id:

@@ -34,6 +34,10 @@
   let toc_desktop = $state(true)
   let search_open = $state(false)
   let nav_open = $state(false) // the mobile menu
+  // search (button or ⌘K) closes the mobile menu, else it stays open behind the dialog
+  $effect(() => {
+    if (search_open) nav_open = false
+  })
   bind_comparison_url()
   bind_score_weights()
   // Reveal the leaderboard hidden by app.html on loads with query params, once the pages'
@@ -275,10 +279,7 @@
     <button
       aria-label="Search models, datasets, and pages"
       class="search"
-      onclick={() => {
-        nav_open = false // else the mobile menu stays open behind the search dialog
-        search_open = true
-      }}
+      onclick={() => (search_open = true)}
       title="Search (⌘K / Ctrl+K)"
       type="button"
     >

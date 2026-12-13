@@ -329,8 +329,15 @@ it(`keeps duplicate labels distinct and shows or hides models from a checkbox pi
   document.body.append(outside)
   outside.dispatchEvent(escape())
   outside.remove()
+  // Esc at <body> keeps it after a click elsewhere (e.g. selecting table cells), but
+  // clears it right after a click on the plot (e.g. on a marker)
+  const press_at = (target: Element) => {
+    target.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
+    document.body.dispatchEvent(escape())
+  }
+  press_at(document.body)
   expect(comparison.keys.size).toBe(1)
-  document.body.dispatchEvent(escape()) // nothing focused, e.g. right after a marker click
+  press_at(doc_query(`.scatter`))
   await tick()
   expect(comparison.keys.size).toBe(0)
   expect(document.querySelector(`button.clear-highlight`)).toBeNull()

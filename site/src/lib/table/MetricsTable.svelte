@@ -295,12 +295,11 @@
     Object.values(CPS_CONFIG).reduce((total, { weight }) => total + weight, 0),
   )
   // the Export menu's entries, also offered in the ⌘K menu
-  // [format, Export menu label, ⌘K label]
   const export_formats = [
-    [`csv`, `CSV`, `Export table as CSV`],
-    [`json`, `JSON with provenance`, `Export table as JSON with provenance`],
-    [`copy`, `Copy table`, `Copy table`],
-    [`copy_html`, `Copy table as HTML`, `Copy table as HTML`],
+    [`csv`, `CSV`],
+    [`json`, `JSON with provenance`],
+    [`copy`, `Copy table`],
+    [`copy_html`, `Copy table as HTML`],
   ] as const
   const export_actions: CmdAction[] = export_formats.map(([id, label]) => ({
     id,
@@ -308,9 +307,9 @@
     action: () => export_table(id),
   }))
   register_commands(() =>
-    export_formats.map(([id, , label]) => ({
+    export_formats.map(([id, label]) => ({
       id: `export-${id}`,
-      label,
+      label: id.startsWith(`copy`) ? label : `Export table as ${label}`,
       group: `Table`,
       keywords: [`download`, `save`, `export`],
       action: () => export_table(id),

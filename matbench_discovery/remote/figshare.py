@@ -21,6 +21,9 @@ CLI_TIMEOUT: Final = 30
 
 ARTICLE_URL_PREFIX: Final = "https://figshare.com/articles/dataset"
 DOWNLOAD_URL_PREFIX: Final = "https://figshare.com/files"
+# serves the file itself to cross-origin and scripted requests, where figshare.com/files
+# can answer with a bot check page
+NDOWNLOADER_URL_PREFIX: Final = "https://ndownloader.figshare.com/files"
 # Figshare article of the benchmark data files. The upload script creates one when
 # the ID is None and prints its ID: paste it in here.
 DATA_FILES_ARTICLE_ID: Final[int | None] = 22715158

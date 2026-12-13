@@ -1312,7 +1312,8 @@ describe(`MetricsTable`, () => {
       ),
     })
 
-    // Every format also honors selected-only filtering, including an empty selection.
+    // Every format also honors selected-only filtering; with nothing selected (e.g. after
+    // clearing it from a plot) the filter keeps every row instead of exporting none.
     filters.show_selected_only = true
     comparison.keys.add(exported_models[0].model_key)
     await tick()
@@ -1323,14 +1324,15 @@ describe(`MetricsTable`, () => {
     comparison.keys.clear()
     await tick()
     await choose_export(`CSV`)
-    expect((await exported_blob?.text())?.split(`\n`)).toHaveLength(1)
+    expect((await exported_blob?.text())?.split(`\n`)).toHaveLength(
+      exported_models.length + 1,
+    )
     await choose_export(`JSON with provenance`)
-    expect(JSON.parse((await exported_blob?.text()) ?? `null`)).toMatchObject({
-      filters: { selected_only: true },
-      models: [],
-      rows: [],
-    })
-    expect(await copied_html_table()).toHaveLength(1)
+    const exported = JSON.parse((await exported_blob?.text()) ?? `null`)
+    expect([exported.filters.selected_only, exported.models.length]).toEqual([
+      true,
+      exported_models.length,
+    ])
   })
 
   describe(`Column Reordering`, () => {

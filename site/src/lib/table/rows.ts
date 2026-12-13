@@ -14,6 +14,7 @@ import {
   MD_METRICS,
   METADATA_COLS,
   REPRO_COLS,
+  title_case,
 } from '#lib/labels.ts'
 import {
   format_train_set,
@@ -245,5 +246,5 @@ export function repro_cell_html(model: ModelData, task: TimedTask): string {
   const { status, cause, note, checked } = repro
   const [{ viewBox, d }, rank, color] = REPRO_CELLS[status]
   const title = `Checked ${checked}. Rerun ${status}${status === `reproduced` ? ` within 0.1%` : ``}${cause ? ` (${cause.replaceAll(`_`, ` `)})` : ``}${note ? `: ${note}` : ``}`
-  return `<span title="${escape_html(title)}" data-sort-value="${rank}" style="white-space: nowrap; color: ${color}"><svg viewBox="${viewBox}" width="1em" height="1em" fill="currentColor" aria-hidden="true" style="vertical-align: -0.15em"><path d="${d}" /></svg> ${status[0].toUpperCase()}${status.slice(1)}</span>`
+  return `<span title="${escape_html(title)}" data-sort-value="${rank}" style="white-space: nowrap; color: ${color}"><svg viewBox="${viewBox}" width="1em" height="1em" fill="currentColor" aria-hidden="true" style="vertical-align: -0.15em"><path d="${d}" /></svg> ${title_case(status)}</span>`
 }

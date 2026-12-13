@@ -38,11 +38,15 @@ class Comparison {
   get models(): ModelData[] {
     return [...this.keys].flatMap((key) => model_by_key.get(key) ?? [])
   }
+  // "selected only" with nothing selected shows every model, not an empty table (the
+  // selection can be cleared from the plots, Esc or ⌘K, which don't reset the filter)
   keep_selected = <Model extends { model_key: string }>(
     models: Model[],
     selected_only: boolean,
   ): Model[] =>
-    models.filter(({ model_key }) => !selected_only || this.keys.has(model_key))
+    selected_only && this.keys.size
+      ? models.filter(({ model_key }) => this.keys.has(model_key))
+      : models
   toggle = (key: string): void => {
     if (!this.keys.delete(key)) this.keys.add(key)
   }

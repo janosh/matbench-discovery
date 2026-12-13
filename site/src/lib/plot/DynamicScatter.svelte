@@ -356,6 +356,7 @@
   let near_view = $state(false)
   let width = $state(0)
   let wrapper = $state<HTMLDivElement>()
+  let pointer_on_plot = false // last click landed in this plot (Esc scoping)
   const mount_when_near = (node: HTMLElement) => {
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -371,12 +372,14 @@
 </script>
 
 <svelte:window
+  onpointerdowncapture={({ target }) =>
+    (pointer_on_plot = target instanceof Node && Boolean(wrapper?.contains(target)))}
   onkeydown={(event) => {
-    // only Esc aimed at this plot (or nothing, right after a marker click) clears the
+    // only Esc aimed at this plot (or at nothing right after clicking it) clears the
     // selection: Esc also closes nav menus and table cell selections, which must keep it
     const { key, defaultPrevented, target } = event
     const on_plot =
-      target === document.body ||
+      (target === document.body && pointer_on_plot) ||
       (target instanceof Element &&
         wrapper?.contains(target) &&
         !target.closest(`dialog, input, textarea, select, [role="listbox"], [popover]`))

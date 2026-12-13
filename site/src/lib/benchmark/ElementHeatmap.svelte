@@ -16,9 +16,12 @@
     ...new Set(Object.values(dataset.element_counts).filter((count) => count !== null)),
   ])
   const max = $derived(Math.max(...counts))
+  const min_positive = $derived(Math.min(...counts.filter((count) => count > 0)))
   // log once counts span a decade, else nearly every tile sits at the colormap's bottom
-  const log_scale = $derived(max >= 10 * Math.min(...counts.filter((count) => count > 0)))
-  // round the log range up to 2 significant digits: a full extra decade washes out most tiles
+  const log_scale = $derived(max >= 10 * min_positive)
+  // round the log range out to the decade below the smallest count and up to 2 significant
+  // digits above the largest: a full extra decade washes out most tiles
+  const lower = $derived(10 ** Math.floor(Math.log10(min_positive)))
   const step = $derived(10 ** (Math.floor(Math.log10(max)) - 1))
   const upper = $derived(Math.ceil(max / step) * step)
 </script>
@@ -26,7 +29,9 @@
 <PeriodicTable
   class="element-counts"
   heatmap_values={dataset.element_counts}
-  color_scale={log_scale ? { type: `log`, value_range: [1, upper] } : { type: `linear` }}
+  color_scale={log_scale
+    ? { type: `log`, value_range: [lower, upper] }
+    : { type: `linear` }}
   lanth_act_tiles={[]}
   tile_props={{
     show_name: false,
@@ -40,8 +45,8 @@
     tick_labels:
       counts.length <= 3
         ? counts.toSorted((left, right) => left - right)
-        : log_scale && max >= 100
-          ? [1, 10 ** Math.floor(Math.log10(upper) / 2), upper]
+        : log_scale && upper >= 100 * lower
+          ? [lower, 10 ** Math.round(Math.log10(lower * upper) / 2), upper]
           : 3,
     extend_range: !log_scale,
   }}

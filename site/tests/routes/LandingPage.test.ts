@@ -420,16 +420,15 @@ describe(`Landing Page`, () => {
     // the count line accounts for filter-matching models the toggle hides
     const context = doc_query(`.ranking-context`)
     expect(context.textContent).toContain(`· ${filtered_model_count - 1} not selected`)
+    // clearing the selection elsewhere (plot chip, Esc, ⌘K) shows every row again
+    // instead of an empty table, while the still-set toggle stays visible to uncheck
     comparison.set([])
-    await tick()
-    expect(model_count.textContent).toMatch(/^0 of \d+ eligible models$/)
-    expect(context.textContent).toContain(`· ${filtered_model_count} not selected`)
-    selected_only.click()
     await tick()
     expect(model_count.textContent).toMatch(
       new RegExp(`^${filtered_model_count} of \\d+ eligible models$`),
     )
     expect(context.textContent).not.toContain(`not selected`)
+    expect(selected_only_toggle()?.checked).toBe(true)
   })
 })
 

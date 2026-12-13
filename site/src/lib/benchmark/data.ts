@@ -14,7 +14,7 @@ import {
 import benchmark_counts from '#figs/element-counts/benchmark-element-counts.json'
 import wbm_counts from '#figs/element-counts/wbm-element-counts-by-occurrence.json'
 
-const n_elements = (counts: Record<string, number | null>) =>
+export const n_elements = (counts: Record<string, number | null>) =>
   Object.values(counts).filter((count) => count !== null && count > 0).length
 
 const { n_structures } = DATASETS.WBM

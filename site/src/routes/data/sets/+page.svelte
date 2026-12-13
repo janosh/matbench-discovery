@@ -11,10 +11,12 @@
   import mp from '#figs/element-counts/mp-element-counts-by-occurrence.json'
   import mptrj from '#figs/element-counts/mp-trj-element-counts-by-occurrence.json'
   import wbm from '#figs/element-counts/wbm-element-counts-by-occurrence.json'
+  import { n_elements } from '#lib/benchmark/data.ts'
   import ElementHeatmap from '#lib/benchmark/ElementHeatmap.svelte'
   import DATASETS from '$pkg/datasets.yml'
   import { arr_to_str } from '#lib'
   import { title_case } from '#lib/labels.ts'
+  import { model_chip_style } from '#lib/ModelSelect.svelte'
   import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
@@ -35,7 +37,7 @@
     Optimade,
   } from 'svelte-widgets/icons'
   import { string_from_param } from 'svelte-widgets/browser'
-  import { pick_contrast_color, tooltip } from 'svelte-widgets/attachments'
+  import { tooltip } from 'svelte-widgets/attachments'
 
   const colors = {
     access: { public: `#25836d`, partial: `#b16c00`, unreleased: `#9771bb` },
@@ -65,13 +67,13 @@
     const element_counts = occurrences_by_key[key]
     const models = ACTIVE_MODELS.filter((model) => model.training_sets.includes(key))
     const model_names = models.map((model) => model.model_name).toSorted()
-    const color = models.length ? `hsl(${(idx * 137.5) % 360} 65% 47%)` : `gray`
+    const color = `hsl(${(idx * 137.5) % 360} 65% 47%)`
     return {
       ...dataset,
       key,
       element_counts,
       n_elements: element_counts
-        ? Object.values(element_counts).filter(Boolean).length
+        ? n_elements(element_counts)
         : (dataset.elements?.length ?? dataset.n_elements),
       search_text: [
         key,
@@ -82,13 +84,11 @@
         ...model_names,
       ].join(` `),
       model_names,
-      label: `${key} (${model_names.length})`,
+      label: `${key} (${models.length})`,
       color,
-      style: {
-        selected: `background: ${color}; color: ${pick_contrast_color({ bg_color: color })}`,
-      },
+      style: model_chip_style(color),
       dates: models.flatMap(({ dates }) => dates.benchmark_added ?? []).toSorted(),
-      n_models: model_names.length,
+      n_models: models.length,
       release:
         dataset.static == null ? `Unknown` : dataset.static ? `Fixed release` : `Updated`,
       method_label:
@@ -237,12 +237,20 @@
         [dataset[key]].flat().some((value) => value === filters[key]),
     ) && matches_query(dataset.search_text)
   const filtered = $derived(datasets.filter((dataset) => matches(dataset)))
-  const first_entry = Math.min(...datasets.flatMap(({ dates }) => dates.map(Date.parse)))
+  // local midnight, as time axes format ticks in local time (bare dates parse as UTC)
+  const local_time = (date: string) => Date.parse(`${date}T00:00`)
+  const first_entry = Math.min(...datasets.flatMap(({ dates }) => dates.map(local_time)))
   let show_adoption = $state(false)
   const choices = $derived(
-    filtered.toSorted((left, right) => right.n_models - left.n_models),
+    filtered
+      .filter(({ n_models }) => n_models)
+      .toSorted((left, right) => right.n_models - left.n_models),
   )
-  let selected = $derived(choices.slice(0, 4))
+  // keys the user picked survive filter changes, so search keystrokes don't reset them
+  let picked = $state<string[] | null>(null)
+  const selected = $derived(
+    picked ? choices.filter(({ key }) => picked?.includes(key)) : choices.slice(0, 4),
+  )
   // dashed lines paint last, else a solid one with the same history hides them
   const adoption = $derived(
     selected
@@ -252,7 +260,7 @@
         const y = [0]
         let count = 0
         for (const [date, entries] of Map.groupBy(dates, (day) => day)) {
-          const time = Date.parse(date)
+          const time = local_time(date)
           x.push(time - 1, time)
           y.push(count, (count += entries.length))
         }
@@ -263,8 +271,8 @@
           x,
           y,
           markers: `line` as const,
-          // alternate solid and dashed by model count: datasets with overlapping histories
-          // (e.g. OMat24 and sAlex) have similar counts, so adjacent ranks
+          // alternate solid and dashed by model-count rank among the plotted lines: adjacent
+          // ranks have the closest counts, so the most overlap (e.g. OMat24 and sAlex)
           line_style: { color, width: 2.5, dash: idx % 2 ? `6 4` : undefined },
         }
       })
@@ -345,13 +353,11 @@
       {#snippet trigger(props)}
         <button
           type="button"
-          aria-labelledby="elements-{row.slug}"
+          aria-label="{row.n_elements} elements, show {row.key} element counts"
           {...props}
           onclick={props.onmouseenter}
           style="background: none; font: inherit; color: inherit; text-decoration: underline dotted"
-          >{row.n_elements}<span hidden id="elements-{row.slug}"
-            >Show {row.key} element counts</span
-          ></button
+          >{row.n_elements}</button
         >
       {/snippet}
       <strong>{row.key} · structures containing each element</strong>
@@ -400,7 +406,7 @@
     {@const preview = row.model_names.slice(0, 5).join(`, `)}
     <a
       href="/?{new URLSearchParams({ train: row.key, targets: `` })}"
-      aria-label="View models trained on {row.key}"
+      aria-label="View {row.n_models} models trained on {row.key}"
       title="{preview}{row.n_models > 5 ? ` and ${row.n_models - 5} more` : ``}"
       >{row.n_models}</a
     >
@@ -499,7 +505,7 @@
     <MultiSelect
       options={choices}
       mode="multiple"
-      bind:value={selected}
+      bind:value={() => selected, (rows) => (picked = rows.map(({ key }) => key))}
       select_all_option
       min_select={1}
       aria-label="Training datasets"

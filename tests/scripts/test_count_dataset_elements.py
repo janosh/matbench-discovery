@@ -21,6 +21,13 @@ def test_element_arrays(field: bytes, values: list[str | int]) -> None:
     assert list(counter.element_arrays(stream, field)) == [{"H", "O"}] * 2
 
 
+@pytest.mark.parametrize("atomic_number", [-1, 0, 119])
+def test_element_symbol_rejects_invalid(atomic_number: int) -> None:
+    """Out-of-range Z raises instead of wrapping to a real element."""
+    with pytest.raises(ValueError, match=f"Invalid atomic number {atomic_number}"):
+        counter.element_symbol(atomic_number)
+
+
 def test_update_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Partial updates preserve other counts and reject incomplete releases."""
     output = tmp_path / "counts.json"

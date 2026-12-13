@@ -307,6 +307,8 @@ describe(`comparison store`, () => {
     expect(mark_compared_rows(selected, true)).toEqual([
       { model_key: key_a, class: undefined },
     ])
+    comparison.set([]) // e.g. cleared from a plot: show every row, not none
+    expect(comparison.keep_selected(rows(), true)).toEqual(rows())
   })
 })
 

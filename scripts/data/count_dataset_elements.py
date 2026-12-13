@@ -23,6 +23,7 @@ from ase.data import chemical_symbols
 from matbench_discovery import DEFAULT_CACHE_DIR, SITE_FIG_DATA, atomic_output_path
 from matbench_discovery.datasets import load_datasets
 from matbench_discovery.remote.download import download_file
+from matbench_discovery.remote.figshare import NDOWNLOADER_URL_PREFIX
 from matbench_discovery.site_payloads import canonical_json
 
 OUTPUT = f"{SITE_FIG_DATA}/element-counts/dataset-occurrences.json"
@@ -37,10 +38,17 @@ FILES = {
 DATASETS = [*FILES, "JARVIS-DFT", "MatPES PBE", "MatPES r2SCAN"]
 
 
+def element_symbol(atomic_number: int) -> str:
+    """Map Z to its symbol: plain indexing would wrap negative Z to the heaviest."""
+    if not 1 <= atomic_number < len(chemical_symbols):
+        raise ValueError(f"Invalid atomic number {atomic_number}")
+    return chemical_symbols[atomic_number]
+
+
 def element_arrays(stream: io.Reader[bytes], field: bytes) -> Iterator[set[str]]:
     """Read the one flat atom/element array per record without loading entire graphs."""
     pattern = re.compile(rb'"' + field + rb'":\s*(\[[^]]*\])')
-    symbol = chemical_symbols.__getitem__ if field == b"atom" else str  # Z -> symbol
+    symbol = element_symbol if field == b"atom" else str
     tail = b""
     while chunk := stream.read(1024**2):
         data = tail + chunk
@@ -74,7 +82,7 @@ def structures(key: str, path: str) -> Iterator[tuple[set[str], int]]:
                     with np.load(io.BytesIO(stream.read())) as molecule:
                         charges = molecule["nuclear_charges"]
                         yield (
-                            {chemical_symbols[num] for num in charges},
+                            {element_symbol(num) for num in charges},
                             len(molecule["coords"]),
                         )
     elif key == "QMOF":
@@ -128,7 +136,7 @@ def main() -> None:
     for key in args.datasets or DATASETS:
         entry = registry[key]
         url = (
-            f"https://ndownloader.figshare.com/files/{FILES[key]}"
+            f"{NDOWNLOADER_URL_PREFIX}/{FILES[key]}"
             if key in FILES
             else entry["download_url"]
         )
