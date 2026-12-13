@@ -295,10 +295,10 @@ def calc_discovery_metrics(
     model_preds = prepare_model_predictions(df_wbm, model_preds)
     each_true = df_wbm[Key.each_true]
     each_pred = pred_hull_dist(model_preds, each_true, df_wbm[Key.e_form_dft])
-    unique = df_wbm[Key.uniq_proto]
-    if not unique.isin([0, 1]).all():  # both NaN and "False" cast to True
-        raise ValueError(f"{Key.uniq_proto} column has missing or non-boolean values")
-    uniq_mask = unique.to_numpy(dtype=bool)
+    if df_wbm[Key.uniq_proto].isna().any():  # astype(bool) would make NaN True
+        raise ValueError(f"{Key.uniq_proto} column has missing values")
+    # boolean mask, not labels: .loc would repeat rows sharing a label
+    uniq_mask = df_wbm[Key.uniq_proto].astype(bool).to_numpy()
     missing = model_preds.isna().to_numpy()
     return {
         TestSubset.full_test_set: stable_metrics(each_true, each_pred)
