@@ -33,6 +33,7 @@
   let { children }: { children?: Snippet } = $props()
   let toc_desktop = $state(true)
   let search_open = $state(false)
+  let nav_open = $state(false) // the mobile menu
   bind_comparison_url()
   bind_score_weights()
   // Reveal the leaderboard hidden by app.html on loads with query params, once the pages'
@@ -259,6 +260,7 @@
 <GitHubCorner href={pkg.repository} id="github-corner" />
 
 <Nav
+  bind:open={nav_open}
   pathname={url}
   routes={nav_links}
   style="margin-block: 1em 0"
@@ -273,7 +275,10 @@
     <button
       aria-label="Search models, datasets, and pages"
       class="search"
-      onclick={() => (search_open = true)}
+      onclick={() => {
+        nav_open = false // else the mobile menu stays open behind the search dialog
+        search_open = true
+      }}
       title="Search (⌘K / Ctrl+K)"
       type="button"
     >

@@ -167,8 +167,8 @@ def upload_file(
     Returns:
         int: The ID of the uploaded file.
     """
-    if os.path.getsize(file_path) != size:
-        raise ValueError(f"{file_path} changed size before upload")
+    if get_file_hash_and_size(file_path) != (md5, size):
+        raise ValueError(f"{file_path} changed since it was selected for upload")
     data = dict(name=file_name, md5=md5, size=size)
     endpoint = f"{BASE_URL}/account/items/{article_id}/files"
     result = make_request("POST", endpoint, data=data)

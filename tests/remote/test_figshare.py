@@ -281,7 +281,7 @@ def test_upload_file_to_figshare_variants(
     file_name: str,
     tmp_path: Path,
 ) -> None:
-    """Verify the uploaded bytes against the original selection, even after edits."""
+    """Upload only the bytes selected for publication, rejecting any later edit."""
     path = tmp_path / "upload_test_file"
     path.write_bytes(b"test data!")
     md5, size = figshare.get_file_hash_and_size(str(path))
@@ -306,16 +306,12 @@ def test_upload_file_to_figshare_variants(
         figshare.upload_file, 12345, str(path), file_name, md5=md5, size=size
     )
     with patch.object(figshare, "make_request", side_effect=request) as api:
-        if len(content) != size:
-            with pytest.raises(ValueError, match="changed size"):
+        if content != b"test data!":  # same-size edits too, not just resizes
+            with pytest.raises(ValueError, match="changed since it was selected"):
                 upload()
             api.assert_not_called()
             return
-        if content == b"test data!":
-            assert upload() == 67890
-        else:
-            with pytest.raises(ValueError, match="upload was corrupted"):
-                upload()
+        assert upload() == 67890
     assert api.call_args_list[0].kwargs["data"] == dict(
         name=file_name, md5=md5, size=size
     )

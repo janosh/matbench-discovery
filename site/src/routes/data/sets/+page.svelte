@@ -243,28 +243,36 @@
     filtered.toSorted((left, right) => right.n_models - left.n_models),
   )
   let selected = $derived(choices.slice(0, 4))
+  // dashed lines paint last, else a solid one with the same history hides them
   const adoption = $derived(
-    selected.map(({ key, dates, label, color }) => {
-      // every line starts at the first model entry and steps at midnight of each added day
-      const x = [first_entry - 1]
-      const y = [0]
-      let count = 0
-      for (const [date, entries] of Map.groupBy(dates, (day) => day)) {
-        const time = Date.parse(date)
-        x.push(time - 1, time)
-        y.push(count, (count += entries.length))
-      }
-      x.push(Date.now())
-      y.push(count)
-      return {
-        label,
-        x,
-        y,
-        markers: `line` as const,
-        // OMat24 and sAlex have nearly identical histories.
-        line_style: { color, width: 2.5, dash: key === `sAlex` ? `6 4` : undefined },
-      }
-    }),
+    selected
+      .map(({ dates, label, color }, idx) => {
+        // every line starts at the first model entry and steps at midnight of each added day
+        const x = [first_entry - 1]
+        const y = [0]
+        let count = 0
+        for (const [date, entries] of Map.groupBy(dates, (day) => day)) {
+          const time = Date.parse(date)
+          x.push(time - 1, time)
+          y.push(count, (count += entries.length))
+        }
+        x.push(Date.now())
+        y.push(count)
+        return {
+          label,
+          x,
+          y,
+          markers: `line` as const,
+          // alternate solid and dashed by model count: datasets with overlapping histories
+          // (e.g. OMat24 and sAlex) have similar counts, so adjacent ranks
+          line_style: { color, width: 2.5, dash: idx % 2 ? `6 4` : undefined },
+        }
+      })
+      .toSorted(
+        (line_1, line_2) =>
+          Number(Boolean(line_1.line_style.dash)) -
+          Number(Boolean(line_2.line_style.dash)),
+      ),
   )
   // per select, how many datasets each option would show given the other filters
   const option_counts = $derived(

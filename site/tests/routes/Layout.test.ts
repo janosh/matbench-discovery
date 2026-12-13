@@ -282,6 +282,18 @@ it.each([
   },
 )
 
+it(`closes the mobile nav menu when search opens from it`, async () => {
+  await mount_with_url(Layout, `http://localhost/`)
+  const burger = doc_query(`button.burger`)
+  burger.click()
+  await tick()
+  expect(burger.getAttribute(`aria-expanded`)).toBe(`true`)
+  doc_query(`button[aria-label="Search models, datasets, and pages"]`).click()
+  await tick()
+  const search = doc_query<HTMLDialogElement>(`dialog[aria-label="Site search"]`)
+  expect([burger.getAttribute(`aria-expanded`), search.open]).toEqual([`false`, true])
+})
+
 it(`offers selection commands in the command menu, disabled with nothing selected`, async () => {
   await mount_with_url(Layout, `http://localhost/`)
   const [compare, clear] = [`Compare selected models`, `Clear model selection`]
