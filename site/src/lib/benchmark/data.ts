@@ -5,7 +5,7 @@ import pkg from '#site/package.json'
 import {
   Search,
   Download,
-  Info,
+  InfoOutline,
   Molecule,
   Phonons,
   RulerSquareCompass,
@@ -37,7 +37,7 @@ const test_sets = {
     description: `Chemically substituted crystals with DFT relaxations test stability predictions and how closely relaxed geometries reproduce DFT. Discovery uses a unique-prototype subset; geometry optimization evaluates the relaxed structures.`,
     availability: `Public initial and relaxed structures, energies, and symmetry references.`,
     links: [
-      [`Dataset details`, `/data/wbm`, Info],
+      [`Dataset details`, `/data/wbm`, InfoOutline],
       [`Initial structures`, file_url(`wbm_initial_atoms`), Download],
       [`DFT-relaxed structures`, file_url(`wbm_relaxed_atoms`), Download],
     ],
@@ -70,7 +70,7 @@ const test_sets = {
     availability: `Public trajectories omit energies and forces. These withheld labels are used only for maintainer-computed diagnostics, outside CMDS.`,
     links: [
       [`Trajectories (HDF5)`, file_url(`dynamat_v1_0_md_trajectories`), Download],
-      [`Reference paper`, `https://arxiv.org/abs/2607.03433`, Info],
+      [`Reference paper`, `https://arxiv.org/abs/2607.03433`, InfoOutline],
     ],
   },
   diatomics: {
@@ -87,7 +87,7 @@ const test_sets = {
       [
         `Reference provenance`,
         `${pkg.repository}/blob/main/site/src/lib/diatomics-dft.readme.md`,
-        Info,
+        InfoOutline,
       ],
     ],
   },

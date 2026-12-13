@@ -346,6 +346,17 @@
       <input type="checkbox" bind:checked={filters.show_selected_only} />
       {filters.show_selected_only ? `Show all` : `Show only ${selected_count} selected`}
     </label>
+    <button
+      class="clear-selection"
+      onclick={() => {
+        comparison.set([])
+        filters.show_selected_only = false
+      }}
+      title="Deselect all models (e.g. those picked in the plots)"
+      {@attach tooltip()}
+    >
+      <Icon icon={Close} /> Clear
+    </button>
   {/if}
 
   <!-- Both trees always mount; CSS media queries toggle visibility. A JS MediaQuery
@@ -522,7 +533,12 @@
       justify-content: end;
     }
   }
-  :is(button.clear-filters, button.filter-sheet-trigger, button.compare) {
+  :is(
+    button.clear-filters,
+    button.filter-sheet-trigger,
+    button.compare,
+    button.clear-selection
+  ) {
     display: inline-flex;
     gap: 3pt;
     align-items: baseline;

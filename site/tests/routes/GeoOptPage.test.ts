@@ -232,7 +232,7 @@ describe(`Geo Opt Task Page`, () => {
     expect(column_menu.className).toContain(`grouped`)
     expect(
       [...column_menu.querySelectorAll(`.section-header`)].map((button) =>
-        button.textContent?.trim().replace(/^[▶▼]\s*/, ``),
+        button.textContent?.trim(),
       ),
     ).toStrictEqual([`Symmetry`, `Hyperparams`])
     expect(column_menu.querySelectorAll(`input[type="checkbox"]`).length).toBeGreaterThan(

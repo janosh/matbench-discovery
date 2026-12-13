@@ -144,7 +144,7 @@ describe(`ModelCard`, () => {
         const metrics_li_strong = document.querySelectorAll(`.metrics li strong`)[0]
         expect(metrics_li_strong.textContent?.trim()).toBe(`n/a`)
         expect(document.querySelectorAll(`.metric-rank`)).toHaveLength(0)
-        doc_query(`.metrics [role="button"]`).focus()
+        doc_query(`.metrics button.metric-info`).focus()
         await vi.waitFor(() => {
           const text = doc_query(`.popover`).textContent
           expect(text).toContain(`Model weights are not publicly available.`)
@@ -161,7 +161,12 @@ describe(`ModelCard`, () => {
         metrics: [MD_METRICS.md_combined_score],
       })
       expect(doc_query(`.metrics li strong`).textContent?.trim()).toBe(`0.600`)
-      doc_query(`.metrics [role="button"]`).focus()
+      // only the info icon opens the explanation, not the metric's text
+      expect(document.querySelectorAll(`.metrics [role="button"]`)).toHaveLength(0)
+      expect(doc_query(`.metrics button.metric-info`).getAttribute(`aria-label`)).toBe(
+        `About CMDS`,
+      )
+      doc_query(`.metrics button.metric-info`).focus()
       await vi.waitFor(() =>
         expect(doc_query(`.popover`).textContent).toContain(
           `Speed subscore timed on H200 (benchmark runner)`,

@@ -280,39 +280,60 @@ it.each([
   },
 )
 
-it(`keeps duplicate-label series distinct and collapses their legend`, async () => {
-  const models = make_models(10, 20).map((model) => ({
+it(`keeps duplicate labels distinct and shows or hides models from a checkbox picker`, async () => {
+  const models = make_models(10, 20, 30).map((model) => ({
     ...model,
     model_name: `Duplicate label`,
   }))
+  // a hidden model with no point on these axes must stay hidden when others toggle
+  await navigate(`http://localhost/?hidden=off-axis-model`)
   await mount_scatter({ models, x_key: METADATA_COLS.benchmark_added.key })
+  const picker = doc_query(`.models-picker div.multiselect`)
+  const plotted = () => document.querySelectorAll(`g[data-series-id]`).length
+  const option = (label: string) =>
+    [
+      ...picker.querySelectorAll<HTMLLIElement>(`li[role="option"]:not(.select-all)`),
+    ].find((li) => li.textContent?.trim() === label)
+  const labels = models.map(({ model_name, model_key }) => `${model_name} (${model_key})`)
+  // no legend: a checkbox list of every model, all shown to start, summarized as a count
+  expect(document.querySelector(`.legend`)).toBeNull()
+  expect(labels.every(option)).toBe(true)
+  expect(doc_query(`button.more-chips`, picker).textContent).toBe(`3 of 3 models`)
+  expect(plotted()).toBe(3)
 
-  doc_query(`button.models-toggle`).click()
+  option(labels[0])?.click()
   await tick()
-  const legend = doc_query(`.legend:has(.legend-item)`)
-  expect(
-    [...legend.querySelectorAll(`.legend-item`)].map((item) => item.textContent?.trim()),
-  ).toEqual(models.map(({ model_name, model_key }) => `${model_name} (${model_key})`))
-  expect(document.querySelector(`button.models-toggle`)).toBeNull()
+  expect([plotted(), doc_query(`button.more-chips`, picker).textContent]).toEqual([
+    2,
+    `2 of 3 models`,
+  ])
+  expect(query_param(`hidden`)).toBe(`off-axis-model,${models[0].model_key}`) // shareable
+  doc_query(`button.remove-all`, picker).click()
+  await tick()
+  expect(plotted()).toBe(0)
+  const empty_note = doc_query(`.dynamic-scatter > p`)
+  expect(empty_note.textContent).toContain(`No models shown.`)
+  doc_query(`button`, empty_note).click()
+  await tick()
+  expect([plotted(), query_param(`hidden`)]).toEqual([3, null])
 
-  // the group header only collapses the legend, it must not also hide the group's series
-  doc_query(`.legend-group-header`, legend).click()
+  // highlighted models get a clear chip, and Esc clears them unless typing in a field
+  comparison.toggle(models[1].model_key)
   await tick()
-  doc_query(`button.models-toggle`).click()
+  expect(doc_query(`button.clear-highlight`).textContent?.trim()).toBe(`1 highlighted`)
+  const escape = () => new KeyboardEvent(`keydown`, { key: `Escape`, bubbles: true })
+  // Esc in the (closed) picker field, or aimed outside the plot (nav menu, table), keeps it
+  expect(picker.classList.contains(`open`)).toBe(false)
+  doc_query(`input[role="combobox"]`, picker).dispatchEvent(escape())
+  const outside = document.createElement(`button`)
+  document.body.append(outside)
+  outside.dispatchEvent(escape())
+  outside.remove()
+  expect(comparison.keys.size).toBe(1)
+  document.body.dispatchEvent(escape()) // nothing focused, e.g. right after a marker click
   await tick()
-  expect(legend.querySelectorAll(`.legend-item`)).toHaveLength(models.length)
-  expect(legend.querySelectorAll(`.legend-item.hidden`)).toHaveLength(0)
-
-  const click = () => new MouseEvent(`click`, { bubbles: true })
-  doc_query(`.legend-item`, legend).dispatchEvent(click())
-  await tick()
-  expect(document.querySelector(`button.models-toggle`)).toBeNull()
-
-  // the controls row sits inside the same wrapper the attachment is on, so only the
-  // legend itself may count as inside — everything else collapses it
-  doc_query(`.controls-row`).dispatchEvent(click())
-  await tick()
-  expect(document.querySelector(`button.models-toggle`)).not.toBeNull()
+  expect(comparison.keys.size).toBe(0)
+  expect(document.querySelector(`button.clear-highlight`)).toBeNull()
 })
 
 it(`isolates comparison selections and linear scales from the surrounding page URL`, async () => {
@@ -450,7 +471,6 @@ it(`renders category colors and dataset links without model metadata`, async () 
     y_key: `count`,
     color_key: `access`,
     size_key: `count`,
-    legend: null,
     hovered: true,
     ...no_tween,
   }
@@ -503,14 +523,13 @@ it(`shares model picks across plots and table rows while preserving point callba
       point_events: { onclick },
       show_model_labels: true,
       bleed: false,
-      legend: null,
     })
   doc_query(`path.marker`).dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
   await tick()
   expect(onclick).toHaveBeenCalledOnce()
   expect([...comparison.keys]).toEqual([models[0].model_key])
   expect(mark_compared_rows(models, false).map((row) => row.class)).toEqual([
-    `highlight`,
+    `highlight selected`,
     undefined,
   ])
   expect(goto).not.toHaveBeenCalled()
@@ -531,9 +550,8 @@ it(`shares model picks across plots and table rows while preserving point callba
     .map((text) => text.textContent?.trim())
     .filter((text) => text?.startsWith(`Model `))
   expect(labels).toEqual([models[0].model_name, models[0].model_name])
-  // no full-bleed wrapper and no collapsed-legend toggle inside dialogs
+  // no full-bleed wrapper inside dialogs
   expect(document.querySelector(`.bleed-1400`)).toBeNull()
-  expect(document.querySelector(`button.models-toggle`)).toBeNull()
   // Deselect in the second plot; both plots and table rows return to normal.
   plot_markers.at(-1)?.dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
   await tick()
@@ -553,7 +571,7 @@ it(`point tooltips on a wall-time axis name the GPU`, async () => {
     metrics: { md: { cost } },
   }))
   const x_key = MD_METRICS.md_run_time_sec.key
-  await mount_scatter({ models, x_key, hovered: true, legend: null })
+  await mount_scatter({ models, x_key, hovered: true })
   doc_query(`path.marker`).dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
   await tick()
   expect(doc_query(`.plot-tooltip`).textContent).toContain(
@@ -561,33 +579,113 @@ it(`point tooltips on a wall-time axis name the GPU`, async () => {
   )
 })
 
-it(`traces the running best to today on a date x-axis`, async () => {
+it(`highlights CPS records over time unless models are selected`, async () => {
   const models = (
     [
       [`2024-01-01`, 0.5],
       [`2024-06-01`, 0.4],
+      [`2025-01-01`, 0.5], // staircase corner, not a record
       [`2025-01-01`, 0.7],
     ] as const
-  ).map(([benchmark_added, F1], idx) => ({
+  ).map(([benchmark_added, CPS], idx) => ({
     ...make_models(idx + 1)[0],
     dates: { benchmark_added },
-    metrics: { discovery: { unique_prototypes: { F1 } } },
+    CPS,
   }))
   await mount_scatter({
     models,
     x_key: METADATA_COLS.benchmark_added.key,
-    y_key: ALL_METRICS.F1.key,
+    y_key: ALL_METRICS.CPS.key,
     show_pareto_frontier: true,
+    show_model_labels: true,
   })
+  // CPS is bounded by an ideal 1, so the y axis ends there though the best model has 0.7
+  expect([...document.querySelectorAll(`g.y-axis > g.tick`)].at(-1)?.textContent).toBe(
+    `1`,
+  )
+  const highlighted = () =>
+    markers().filter((point) => point.getAttribute(`fill-opacity`) === `1`)
+  const labels = () => document.querySelector(`.scatter`)?.textContent
+  for (const { model_name } of models) expect(labels()).toContain(model_name)
+  // dimmed models' labels fade, but less than their 0.3-opacity markers
+  const label_opacity = (name: string) =>
+    [...document.querySelectorAll(`text.label-text`)]
+      .filter((text) => text.textContent === name)
+      .map((text) => getComputedStyle(text).opacity)
+  // models[3] sets a record, its label's opacity stays unset
+  expect([1, 3].map((idx) => label_opacity(models[idx].model_name))).toEqual([
+    [`0.6`],
+    [``],
+  ])
+  expect(highlighted()).toHaveLength(2)
+  expect(markers()[0].getAttribute(`stroke-opacity`)).toBe(`0.3`)
+  // a click restyles and reorders points but must move neither markers (axis padding reads
+  // marker stroke widths) nor labels, keyed by model as clicked ones paint last
+  const layout = () =>
+    Object.fromEntries(
+      [...document.querySelectorAll<SVGGElement>(`g[data-series-id]`)].map((group) => {
+        const marker = group.querySelector(`g:has(> path.marker)`)
+        const label = group.querySelector(`text.label-text`)
+        const attrs = [marker?.getAttribute(`transform`), label?.getAttribute(`x`)]
+        return [group.dataset.seriesId, [...attrs, label?.getAttribute(`y`)].join(`,`)]
+      }),
+    )
+  const layout_before = layout()
+  comparison.toggle(models[1].model_key)
+  await tick()
+  expect(highlighted()).toHaveLength(1)
+  expect(labels()).toContain(models[0].model_name)
+  expect(highlighted()[0].getAttribute(`stroke`)).toBe(`currentColor`)
+  expect(getComputedStyle(highlighted()[0]).strokeWidth).toBe(`1.5`)
+  expect(layout()).toEqual(layout_before)
+  comparison.toggle(models[1].model_key)
+  await tick()
+  expect([highlighted().length, layout()]).toEqual([2, layout_before])
   // steps 0.5 -> 0.7 (the 0.4 dip sets no record), then runs on past the last record
-  const path_d = doc_query(`path[stroke-dasharray="5 3"]`).getAttribute(`d`) ?? ``
+  const path_d =
+    doc_query(`.scatter path[stroke-dasharray="5 3"]`).getAttribute(`d`) ?? ``
   const coords = [...path_d.matchAll(/(?<x>-?[\d.]+),(?<y>-?[\d.]+)/g)].map(
     ({ groups }) => [Number(groups?.x), Number(groups?.y)],
   )
   const y_pxs = coords.map(([, y_px]) => y_px)
   expect(new Set(y_pxs).size).toBe(2)
   const [end_x, end_y] = coords.at(-1) ?? []
-  expect(end_y).toBe(Math.min(...y_pxs)) // ends on the best F1 (SVG y points down)
+  expect(end_y).toBe(Math.min(...y_pxs)) // ends on the best CPS (SVG y points down)
   const step_x = coords.find(([, y_px]) => y_px === end_y)?.[0]
   expect(end_x).toBeGreaterThan(step_x ?? Infinity)
+})
+
+it(`dims dominated models including staircase corners and keeps tied frontier labels`, async () => {
+  const models = [
+    [0.9, 0.2],
+    [0.9, 0.6],
+    [0.5, 0.6],
+    [0.5, 0.8],
+    [0.5, 0.8],
+    [0.3, 0.8],
+  ].map(([CPS, F1], idx) => ({
+    ...make_models(idx + 1)[0],
+    CPS,
+    metrics: { discovery: { unique_prototypes: { F1 } } },
+  }))
+  await mount_scatter({
+    models,
+    x_key: ALL_METRICS.CPS.key,
+    y_key: ALL_METRICS.F1.key,
+    show_pareto_frontier: true,
+    show_model_labels: true,
+  })
+  const opacities = () =>
+    markers()
+      .map((marker) => marker.getAttribute(`fill-opacity`))
+      .join(` `)
+  expect(opacities()).toBe(`0.3 0.3 0.3 1 1 1`)
+  for (const { model_name } of models)
+    expect(doc_query(`.scatter`).textContent).toContain(model_name)
+  // hiding the (0.9, 0.6) frontier model makes (0.9, 0.2) non-dominated
+  ;[...document.querySelectorAll<HTMLLIElement>(`.models-picker li[role="option"]`)]
+    .find((li) => li.textContent?.trim() === models[1].model_name)
+    ?.click()
+  await tick()
+  expect(opacities()).toBe(`0.3 0.3 1 1 1`)
 })

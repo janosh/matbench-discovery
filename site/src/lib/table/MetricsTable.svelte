@@ -40,6 +40,7 @@
     row_model_key,
     toggle_row_model,
   } from '#lib/model-comparison.svelte.ts'
+  import { register_commands } from '#lib/commands.svelte.ts'
   import {
     ACTIVE_MODELS,
     make_table_filters,
@@ -57,6 +58,7 @@
     Article,
     Code,
     Download,
+    InfoOutline,
     LinkVariant,
     PullRequest,
     RSS,
@@ -128,6 +130,7 @@
     column_preset = `default`,
     repro_task,
     pagination,
+    visible_rows = $bindable([]),
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     discovery_set?: DiscoverySet
@@ -143,10 +146,10 @@
     // task page whose rerun checks get a Reproducible column
     repro_task?: TimedTask
     pagination?: Pagination
+    // rows left after search/filters in the table's displayed order (all pages), bound
+    // from HeatmapTable so export and comparison seeding follow what the table shows
+    visible_rows?: RowData[]
   } = $props()
-  // rows left after search/filters in the table's displayed order (all pages), bound
-  // from HeatmapTable so export and comparison seeding follow what the table shows
-  let visible_rows = $state<RowData[]>([])
   const cohort_models = $derived(ACTIVE_MODELS.filter(model_filter))
   // explain the count line: why cohort models are hidden, and how many superseded or
   // aborted models with results in this view are left out of the cohort
@@ -290,6 +293,28 @@
   )
   const cps_total_weight = $derived(
     Object.values(CPS_CONFIG).reduce((total, { weight }) => total + weight, 0),
+  )
+  // the Export menu's entries, also offered in the ⌘K menu
+  // [format, Export menu label, ⌘K label]
+  const export_formats = [
+    [`csv`, `CSV`, `Export table as CSV`],
+    [`json`, `JSON with provenance`, `Export table as JSON with provenance`],
+    [`copy`, `Copy table`, `Copy table`],
+    [`copy_html`, `Copy table as HTML`, `Copy table as HTML`],
+  ] as const
+  const export_actions: CmdAction[] = export_formats.map(([id, label]) => ({
+    id,
+    label,
+    action: () => export_table(id),
+  }))
+  register_commands(() =>
+    export_formats.map(([id, , label]) => ({
+      id: `export-${id}`,
+      label,
+      group: `Table`,
+      keywords: [`download`, `save`, `export`],
+      action: () => export_table(id),
+    })),
   )
   async function export_table(
     export_format: `csv` | `json` | `copy` | `copy_html`,
@@ -563,7 +588,8 @@
   {#if show_informed_context || show_excluded_context || show_cps_context || n_inactive}
     <Popover class="table-notes" aria-label="Table notes">
       {#snippet trigger(trigger_props)}
-        <button class="notes-button" aria-label="Table notes" {...trigger_props}>ⓘ</button
+        <button class="notes-button" aria-label="Table notes" {...trigger_props}
+          ><Icon icon={InfoOutline} /></button
         >
       {/snippet}
       {#if n_inactive}
@@ -659,20 +685,7 @@
         <ActionMenu
           aria-labelledby={export_id}
           style="font-size: 0.9em"
-          actions={[
-            { id: `csv`, label: `CSV`, action: () => export_table(`csv`) },
-            {
-              id: `json`,
-              label: `JSON with provenance`,
-              action: () => export_table(`json`),
-            },
-            { id: `copy`, label: `Copy table`, action: () => export_table(`copy`) },
-            {
-              id: `copy_html`,
-              label: `Copy table as HTML`,
-              action: () => export_table(`copy_html`),
-            },
-          ]}
+          actions={export_actions}
         >
           {#snippet trigger(props)}
             <button
@@ -721,7 +734,7 @@
     background: none;
     color: var(--link-color);
     padding: 0;
-    cursor: help;
+    cursor: pointer;
   }
   .ranking-context {
     margin-block: 0.6rem;
@@ -743,13 +756,15 @@
     text-decoration: none;
   }
   :global(td span.excluded) {
-    cursor: help;
+    cursor: pointer;
   }
   .notes-button {
     background: none;
     padding: 0 0.2em;
-    font-size: 1.1em;
+    font: inherit;
     color: inherit;
+    display: inline-flex;
+    vertical-align: -0.15em; /* centers the icon on the text, middle sits ~1.5px low */
   }
   :global(.table-notes) {
     max-width: min(32em, 90vw);

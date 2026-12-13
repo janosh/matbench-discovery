@@ -3,7 +3,7 @@
   import GitHubActivityScatter from '#lib/plot/GitHubActivityScatter.svelte'
   import type { Label } from '#lib/types.ts'
   import { Icon, Popover } from 'svelte-widgets'
-  import { Info } from 'svelte-widgets/icons'
+  import { InfoOutline } from 'svelte-widgets/icons'
   import { ALL_METRICS, MD_METRICS, METADATA_COLS } from '#lib/labels.ts'
   import { get_nested_number, label_data_path, sort_models } from '#lib/metrics.ts'
   import { MODELS } from '#lib/models.svelte.ts'
@@ -134,12 +134,12 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
           >
             {@html label}
             {#if description}
-              <!-- round page-bg backing so the glyph's transparent cutouts don't show
-              the button's corner behind the badge (no opacity for the same reason) -->
+              <!-- page-bg disc hides the button corner behind the glyph's cutouts. It stops
+              inside the glyph's outer edge (radius 10 of 12 viewBox units), so no ring shows -->
               <span
                 aria-hidden="true"
-                style="width: 10.4pt; height: 10.4pt; position: absolute; top: -5.2pt; right: -5.2pt; background: var(--page-bg); border-radius: 50%"
-                ><Icon icon={Info} /></span
+                style="width: 10.4pt; height: 10.4pt; position: absolute; top: -5.2pt; right: -5.2pt; background: radial-gradient(circle closest-side, var(--page-bg) 80%, transparent 81%)"
+                ><Icon icon={InfoOutline} /></span
               >
             {/if}
           </button>

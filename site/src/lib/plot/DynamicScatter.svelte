@@ -4,20 +4,11 @@
   import type { Label, DiscoverySet } from '#lib/types.ts'
   import { extent } from 'd3-array'
   import { format_value_or_num } from 'matterviz/labels'
-  import {
-    create_collapsible_legend,
-    pareto_staircase,
-    running_best_line,
-    ScatterPlot,
-  } from 'matterviz/plot'
-  import type {
-    AxisConfig,
-    DataSeries,
-    InternalPoint,
-    LegendConfig,
-  } from 'matterviz/plot'
+  import { pareto_staircase, running_best_line, ScatterPlot } from 'matterviz/plot'
+  import type { AxisConfig, DataSeries, InternalPoint } from 'matterviz/plot'
   import type { ComponentProps } from 'svelte'
-  import { MultiSelect } from 'svelte-widgets'
+  import { Icon, MultiSelect } from 'svelte-widgets'
+  import { Close } from 'svelte-widgets/icons'
   import {
     ALL_METRICS,
     DISCOVERY_SET_LABELS,
@@ -34,7 +25,6 @@
     metric_data_path,
   } from '#lib/metrics.ts'
   import { is_finite_number } from 'matterviz/utils'
-  import { wide_legend } from '#lib/fig-helpers.ts'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
   import { untrack } from 'svelte'
@@ -69,18 +59,6 @@
     }
   }
 
-  // Collapsible per-model legend: the group header only collapses the legend while items
-  // still toggle individual model visibility
-  const legend_group = `Toggle Models`
-  const collapsible = create_collapsible_legend([legend_group])
-  const { collapsed_groups, collapse_on_outside_click } = collapsible
-  const models_legend: LegendConfig = {
-    ...wide_legend,
-    ...collapsible.legend,
-    // keep expanded legend readable over plot points
-    style: `${wide_legend.style} --plot-legend-bg-color: light-dark(rgb(255, 255, 255), rgb(40, 40, 40))`,
-  }
-
   let {
     models,
     model_filter = () => true,
@@ -101,7 +79,6 @@
     point_events,
     discovery_set = `unique_prototypes`,
     size_key = $bindable(HYPERPARAMS.model_params.key),
-    legend = models_legend,
     bleed = true,
     url_prefix = ``,
     url_defaults,
@@ -222,6 +199,8 @@
   const initial_keys = untrack(() => axis_keys)
   const default_keys = $derived({ ...initial_keys, ...url_defaults })
   const param_key = (key: string): string => (url_prefix ? `${url_prefix}_${key}` : key)
+  // Models hidden with the "Show" picker (all start visible), kept in the URL to share
+  let hidden_keys = $state(new Set<string>())
   bind_url_params(
     (params) => {
       x_key = string_from_param(params, param_key(`x`), default_keys.x, numeric_keys)
@@ -243,12 +222,19 @@
           .filter((dim) => params.get(param_key(`${dim}_scale`)) === `linear`)
           .map((dim) => [dim, axis_keys[dim]]),
       )
+      hidden_keys = new Set(params.get(param_key(`hidden`))?.split(`,`).filter(Boolean))
     },
-    () =>
-      scale_dims.flatMap((dim) => [
+    () => [
+      ...scale_dims.flatMap((dim) => [
         [param_key(dim), axis_keys[dim], default_keys[dim]] as const,
         [param_key(`${dim}_scale`), scales[dim], default_scales[dim]] as const,
       ]),
+      [param_key(`hidden`), [...hidden_keys].join(`,`), ``] as const,
+    ],
+  )
+  // hidden models drop out of the frontier and selection too, not just the markers
+  const visible_data = $derived(
+    plot_data.filter(({ metadata }) => !hidden_keys.has(metadata.model_key)),
   )
 
   // Staircase through the non-dominated models, tracing the boundary of the dominated
@@ -262,19 +248,18 @@
       x: xs,
       y: ys,
       label,
-      legend_group,
       markers: `line` as const,
       line_style: { color: `gray`, width: 1.5, dash: `5 3` },
     })
 
     if (label_data_path(axes.x).includes(`date`)) {
       // field-progress view: which releases moved the frontier, and where it stands
-      const line = running_best_line(plot_data, y_better, Date.now())
+      const line = running_best_line(visible_data, y_better, Date.now())
       return line && line_series(`Running best`, line.x, line.y)
     }
 
     if (!x_better) return null
-    const staircase = pareto_staircase(plot_data, x_better, y_better)
+    const staircase = pareto_staircase(visible_data, x_better, y_better)
     return staircase && line_series(`Pareto frontier`, staircase.x, staircase.y)
   })
 
@@ -294,29 +279,44 @@
   // Keep the plot readable when selected models have no data on its current axes.
   const has_selection = $derived(
     model_selection &&
-      plot_data.some(({ metadata }) => comparison.keys.has(metadata.model_key)),
+      visible_data.some(({ metadata }) => comparison.keys.has(metadata.model_key)),
   )
-  const is_dimmed = ({ model_key }: PointMetadata) =>
-    has_selection && !comparison.keys.has(model_key)
-  // One series per model enables per-model legend toggles. Highlighted models come last
-  // so they paint over the dimmed field.
+  // frontier models (x -> y): each vertical step ends at one, horizontal corners and tails don't
+  const frontier = $derived.by(() => {
+    if (!pareto_series) return null
+    const { x, y } = pareto_series
+    const records = new Map<number, number>()
+    for (let idx = 0; idx < x.length; idx++)
+      if (idx === 0 || y[idx] !== y[idx - 1]) records.set(x[idx], y[idx])
+    return records
+  })
+  const is_dimmed = ({ x, y, metadata }: (typeof plot_data)[number]) =>
+    has_selection
+      ? !comparison.keys.has(metadata.model_key)
+      : frontier !== null && frontier.get(x) !== y
+  const series_label = ({ model_name, model_key }: PointMetadata) =>
+    (models_by_name[model_name]?.length ?? 0) > 1
+      ? `${model_name} (${model_key})`
+      : model_name
+  const model_options = $derived(
+    plot_data
+      .map(({ metadata }) => ({ key: metadata.model_key, label: series_label(metadata) }))
+      .toSorted((opt1, opt2) => opt1.label.localeCompare(opt2.label)),
+  )
+  // Highlighted models come last so they paint over the dimmed field (matterviz places
+  // labels independent of series order).
   let series: DataSeries<PointMetadata>[] = $derived([
-    ...plot_data
-      .toSorted(
-        (pt1, pt2) => Number(is_dimmed(pt2.metadata)) - Number(is_dimmed(pt1.metadata)),
-      )
-      .map(({ x, y, color_value, size_value, metadata }) => {
+    ...visible_data
+      .toSorted((pt1, pt2) => Number(is_dimmed(pt2)) - Number(is_dimmed(pt1)))
+      .map((point) => {
+        const { x, y, color_value, size_value, metadata } = point
         const { model_key, model_name } = metadata
-        const dimmed = is_dimmed(metadata)
+        const dimmed = is_dimmed(point)
         return {
           id: model_key,
           x: [x],
           y: [y],
-          label:
-            (models_by_name[model_name]?.length ?? 0) > 1
-              ? `${model_name} (${model_key})`
-              : model_name,
-          legend_group,
+          label: series_label(metadata),
           markers: `points` as const,
           metadata,
           // uniform circles: color and size already encode data, and cycling 7 shapes
@@ -325,13 +325,13 @@
             fill: color_entries?.[color_value]?.[1],
             symbol_type: `Circle` as const,
             ...(dimmed
-              ? { fill_opacity: 0.3 }
-              : has_selection && { stroke: `currentColor`, stroke_width: 1.5 }),
+              ? { fill_opacity: 0.3, stroke_opacity: frontier ? 0.3 : 1 }
+              : has_selection && { stroke: `currentColor` }),
           },
           color_values: color_entries ? undefined : [color_value],
           size_values: [size_value],
           point_label:
-            show_model_labels && !dimmed
+            show_model_labels && (frontier || !dimmed)
               ? { text: model_name, font_size: `12px`, auto_placement: true }
               : undefined,
         }
@@ -346,11 +346,16 @@
     format: axes[dim]?.format,
     scale_type: label_data_path(axes[dim]).includes(`date`) ? `time` : scales[dim],
     ticks: 5,
+    // Scores whose upper bound is ideal (CPS, combined score) show how far models are from it
+    range:
+      axes[dim]?.better === `higher` ? [null, axes[dim]?.range?.[1] ?? null] : undefined,
   })
   const picker_id = $props.id()
   // Mount the plot once it nears the viewport: its markers and label placement were
   // ~45% of the landing page's startup task, though it sits below the leaderboard.
   let near_view = $state(false)
+  let width = $state(0)
+  let wrapper = $state<HTMLDivElement>()
   const mount_when_near = (node: HTMLElement) => {
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -365,10 +370,26 @@
   }
 </script>
 
+<svelte:window
+  onkeydown={(event) => {
+    // only Esc aimed at this plot (or nothing, right after a marker click) clears the
+    // selection: Esc also closes nav menus and table cell selections, which must keep it
+    const { key, defaultPrevented, target } = event
+    const on_plot =
+      target === document.body ||
+      (target instanceof Element &&
+        wrapper?.contains(target) &&
+        !target.closest(`dialog, input, textarea, select, [role="listbox"], [popover]`))
+    if (key === `Escape` && !defaultPrevented && model_selection && on_plot)
+      comparison.set([])
+  }}
+/>
+
 <div
   class={[`dynamic-scatter`, bleed && `bleed-1400`]}
   style="margin-block: 2em"
-  {@attach collapse_on_outside_click}
+  bind:this={wrapper}
+  bind:clientWidth={width}
   {@attach mount_when_near}
 >
   <div class="controls-row">
@@ -429,20 +450,66 @@
         </div>
       {/if}
     {/each}
-    {#if legend && collapsed_groups.has(legend_group)}
+    <div class="models-picker">
+      <label for="{picker_id}-shown">Show</label>
+      <!-- checkbox list instead of a legend: 50+ legend items buried the plot -->
+      <MultiSelect
+        id="{picker_id}-shown"
+        options={model_options}
+        bind:value={
+          () => model_options.filter(({ key }) => !hidden_keys.has(key)),
+          (shown) => {
+            // start from the old set so models not plotted on these axes stay hidden
+            const shown_keys = new Set(shown.map(({ key }) => key))
+            const next = new Set(hidden_keys)
+            for (const { key } of model_options) {
+              if (shown_keys.has(key)) next.delete(key)
+              else next.add(key)
+            }
+            hidden_keys = next
+          }
+        }
+        key={(opt: { key: string }) => opt.key}
+        keep_selected_in_dropdown="checkboxes"
+        select_all_option
+        max_visible_chips={0}
+        labels={{
+          more_chips: (count: number) =>
+            `${count} of ${model_options.length} ${item_name}`,
+        }}
+        placeholder="No {item_name}"
+        style="flex: none; width: 200px; margin: 0; --sms-min-height: 28px; font-size: 14px; --sms-selected-bg: transparent; --sms-selected-li-padding: 0; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent"
+      />
+    </div>
+    {#if model_selection && comparison.keys.size}
       <button
         type="button"
-        class="models-toggle"
-        aria-expanded="false"
-        onclick={() => collapsed_groups.delete(legend_group)}
+        class="clear-highlight"
+        onclick={() => comparison.set([])}
+        title="Clear the highlighted models (Esc)"
+        aria-label="Clear {comparison.keys.size} highlighted models"
       >
-        ▶ {legend_group}
+        {comparison.keys.size} highlighted <Icon icon={Close} />
       </button>
+    {/if}
+    {#if pareto_series}
+      <!-- key for the one line that isn't a model -->
+      <span style="display: flex; align-items: center; gap: 0.4em; font-size: 14px">
+        <svg width="24" height="8" aria-hidden="true">
+          <path d="M0 4h24" stroke="gray" stroke-width="1.5" stroke-dasharray="5 3" />
+        </svg>
+        {pareto_series.label}
+      </span>
     {/if}
   </div>
 
   {#if !plot_data.length}
     <p style="text-align: center">No {item_name} have values for all selected columns.</p>
+  {:else if model_options.every(({ key }) => hidden_keys.has(key))}
+    <p style="text-align: center">
+      No {item_name} shown.
+      <button type="button" onclick={() => (hidden_keys = new Set())}>Show all</button>
+    </p>
   {/if}
 
   {#if !near_view}
@@ -454,7 +521,7 @@
       style="height: 600px; --scatter-point-label-halo: var(--page-bg)"
       {series}
       bind:tooltip_point
-      {legend}
+      legend={null}
       padding={{ b: 70 }}
       x_axis={axis_config(`x`)}
       y_axis={axis_config(`y`)}
@@ -472,7 +539,8 @@
             : scales.color,
       }}
       size_scale={{
-        radius_range: [4, 13],
+        // phone-width plots get smaller markers so clusters overlap less
+        radius_range: width && width < 600 ? [3, 10] : [4, 13],
         type: scales.size,
       }}
       color_bar={{
@@ -544,19 +612,27 @@
 </div>
 
 <style>
-  /* collapsed model legend: no panel background; expanded: pad its items */
-  div.dynamic-scatter :global(.legend:not(:has(.legend-item))) {
-    background-color: transparent;
+  /* phones: the plot takes nearly the full screen width (page margin is 1rem otherwise) */
+  @media (max-width: 600px) {
+    .dynamic-scatter.bleed-1400 {
+      --margin: 4px;
+    }
   }
-  div.dynamic-scatter :global(.legend:has(.legend-item)) {
-    padding: 7px;
+  /* Width set here, not in point_style: matterviz pads axis ranges by the widest marker
+     stroke, so a selection's thicker ring would shift every point and re-place all labels */
+  div.dynamic-scatter :global(path.marker[stroke='currentColor']:not(.is-hovered)) {
+    stroke-width: 1.5;
+  }
+  /* labels of dimmed points (fill_opacity 0.3 in point_style) fade less than their markers */
+  div.dynamic-scatter :global(path.marker[fill-opacity='0.3'] ~ text.label-text) {
+    opacity: 0.6;
   }
   div.controls-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 1ex 0.6em;
+    gap: 1ex 1.6em;
     margin: 0 0 1em;
     /* paint above the (later-DOM) plot so the open dropdown stays interactive */
     position: relative;
@@ -564,7 +640,8 @@
   }
   div.log-controls,
   div.log-controls label,
-  .property-picker {
+  .property-picker,
+  .models-picker {
     display: flex;
     align-items: center;
   }
@@ -580,31 +657,61 @@
     font-weight: 500;
     font-size: 14px;
   }
-  button.models-toggle {
-    padding: 2px 4px;
-    background: none;
-    color: inherit;
-    font: inherit;
+  :is(.property-picker, .models-picker) :global {
+    /* property options carry a data path and model count, so lists outgrow the 200px field */
+    ul.options {
+      width: max-content;
+      min-width: 100%;
+      max-width: min(34em, 90vw);
+      /* on phones the field sits right of its label, so grow leftwards to stay on screen */
+      @media (max-width: 600px) {
+        left: auto;
+        right: 0;
+        max-width: calc(100vw - 4rem);
+      }
+    }
+    /* zebra stripes like table rows (app.css) to tell adjacent options apart */
+    ul.options > li:nth-child(odd):not(.active) {
+      background: var(--table-odd);
+    }
+  }
+  .models-picker :global {
+    /* checkboxes a bit smaller than MultiSelect's 16px, centered on their label */
+    ul.options > li:has(> input.option-checkbox) {
+      display: flex;
+      align-items: center;
+    }
+    input.option-checkbox {
+      width: 13px;
+      height: 13px;
+      margin: 0 8px 0 0;
+      flex-shrink: 0;
+    }
+    /* the "N of M" count summarizes the selection, it isn't a chip to click */
+    button.more-chips {
+      pointer-events: none;
+    }
+    /* keep the "remove all" × inside the field: the count list must shrink instead */
+    ul.selected {
+      min-width: 0;
+    }
+    button.remove-all {
+      flex-shrink: 0;
+    }
+  }
+  button.clear-highlight {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    padding: 1pt 8pt;
+    border-radius: 1em;
     font-size: 14px;
-    white-space: nowrap;
   }
-  /* align ScatterPlot's expanded legend with the controls row */
-  div.dynamic-scatter :global(.scatter > .legend) {
-    top: -42px !important;
-    bottom: auto !important;
-    font-size: 14px;
-  }
-  /* the controls-row button replaces the collapsed legend shell */
-  div.dynamic-scatter:has(button.models-toggle) :global(.scatter > .legend) {
-    display: none !important;
-  }
-  /* expanded: wrap model items across the plot width */
-  div.dynamic-scatter :global(.scatter > .legend:has(.legend-item)) {
-    left: 10px !important;
-    width: calc(100% - 20px) !important;
-  }
+  /* vertical padding keeps subscripts (N_structures) inside the clipped box,
+     symmetric so the label stays centered */
   span.selected-label {
     display: block;
+    padding-block: 0.25em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -612,7 +719,8 @@
       display: none;
     }
   }
-  .property-picker {
+  .property-picker,
+  .models-picker {
     gap: 0.5em;
     min-width: 0;
     label {

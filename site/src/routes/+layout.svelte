@@ -17,6 +17,8 @@
   import ThemeToggle from 'svelte-widgets/ThemeToggle.svelte'
   import Toc from 'svelte-widgets/Toc.svelte'
   import type { CmdAction, FooterLink } from 'svelte-widgets'
+  import { apply_theme_mode } from 'svelte-widgets'
+  import { command_groups } from '#lib/commands.svelte.ts'
   import { Email, GitHub, History, RSS, Search } from 'svelte-widgets/icons'
   import MODELING_TASKS from '$pkg/modeling-tasks.yml'
   import pkg from '#site/package.json'
@@ -153,7 +155,41 @@
     ...Object.entries(DATASETS).map(([key, { name, slug }]) =>
       link_action(`/data/${slug}`, name, `Datasets`, key),
     ),
+    // color mode commands, same as ThemeToggle
+    ...(
+      [
+        [`light`, `Light mode`, [`day`, `bright`]],
+        [`dark`, `Dark mode`, [`night`]],
+        [`system`, `Auto mode (follow system)`, [`os`, `default`]],
+      ] as const
+    ).map(([mode, label, keywords]) => ({
+      id: `theme-${mode}`,
+      label,
+      group: `Color mode`,
+      keywords: [...keywords, `theme`, `color scheme`, `appearance`],
+      action: () => apply_theme_mode(mode),
+    })),
   ]
+  const n_selected = $derived(comparison.keys.size)
+  const selection_actions: CmdAction[] = $derived([
+    {
+      id: `compare-selected`,
+      label: `Compare selected models`,
+      group: `Selection`,
+      badge: n_selected ? `${n_selected}` : undefined,
+      disabled: !n_selected,
+      keywords: [`side by side`, `comparison`],
+      action: () => (comparison.open = true),
+    },
+    {
+      id: `clear-selection`,
+      label: `Clear model selection`,
+      group: `Selection`,
+      disabled: !n_selected,
+      keywords: [`deselect`, `reset`, `unselect`, `highlight`],
+      action: () => comparison.set([]),
+    },
+  ])
   // command-menu actions are keyed by URL, so they double as readable page titles
   const page_titles = new Map(actions.map(({ id, label }) => [id, label]))
   let title = $derived(
@@ -166,7 +202,11 @@
      vite.config.ts builds after prerendering. Dev has no index, so it searches an empty one
      instead of showing a load error under the local matches -->
 <PageSearch
-  fallback_actions={actions}
+  fallback_actions={[
+    ...actions,
+    ...selection_actions,
+    ...[...command_groups.values()].flat(),
+  ]}
   load_pagefind={dev ? no_pagefind_index : undefined}
   bind:open={search_open}
   navigate={(url) => goto(url)}
@@ -228,16 +268,20 @@
   --nav-mobile-z-index="50"
   --nav-toggle-btn-z-index="50"
 >
-  <button
-    aria-label="Search models, datasets, and pages"
-    class="search"
-    onclick={() => (search_open = true)}
-    title="Search (⌘K / Ctrl+K)"
-    type="button"
-  >
-    <Icon icon={Search} />
-  </button>
-  <ThemeToggle />
+  <!-- one menu item, so the 1.5em gap between nav links doesn't separate the two icons -->
+  <span style="display: flex; align-items: center; gap: 0.3em">
+    <button
+      aria-label="Search models, datasets, and pages"
+      class="search"
+      onclick={() => (search_open = true)}
+      title="Search (⌘K / Ctrl+K)"
+      type="button"
+    >
+      <Icon icon={Search} />
+    </button>
+    <!-- scaled 1.5x to 1em, its 22/24-unit artwork matches the 1.25em search icon's 17.5/24 -->
+    <ThemeToggle style="font: inherit; --icon-size: calc(2em / 3)" />
+  </span>
 </Nav>
 
 <main

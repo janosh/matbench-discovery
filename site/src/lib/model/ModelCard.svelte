@@ -25,7 +25,7 @@
     Download,
     Forest,
     GitHub,
-    Info,
+    InfoOutline,
     NeuralNetwork,
   } from 'svelte-widgets/icons'
   import { tooltip } from 'svelte-widgets/attachments'
@@ -112,7 +112,7 @@
         title="This result used a model ensemble with {model.n_estimators} members with {n_model_params} parameters each."
         {@attach tooltip()}
       >
-        &nbsp;<Icon icon={Info} />
+        &nbsp;<Icon icon={InfoOutline} />
       </span>
     </span>
   {/if}
@@ -130,23 +130,23 @@
       {@const rank_entry = ranks.find((entry) => entry.metric.key === key)}
       {@const cost = has_value ? cost_annotation(model, metric) : undefined}
       <li class:active={sort_by == key}>
-        <Popover trigger_mode="hover" trap_focus={false} aria-label="Metric description">
+        <span class="metric-label">{@html label}</span>
+        <!-- only this icon opens the explanation, so hovering the row text stays quiet -->
+        <Popover
+          trigger_mode="hover"
+          trap_focus={false}
+          aria-label="Metric description"
+          style="font-size: 0.7em"
+        >
           {#snippet trigger(trigger_props)}
-            <span
-              style="display: flex; width: 100%; justify-content: space-between"
-              role="button"
-              tabindex="0"
+            <button
+              type="button"
+              class="metric-info"
+              aria-label="About {strip_html(label)}"
               {...trigger_props}
-              ><span class="metric-label">{@html label}</span>
-              <strong>
-                {#if !has_value}
-                  n/a
-                {:else}
-                  {format_metric(value, metric)}
-                  {#if unit !== `s`}<small>{unit ?? ``}</small>{/if}
-                {/if}
-              </strong></span
             >
+              <Icon icon={InfoOutline} />
+            </button>
           {/snippet}
           {#if has_value}
             {@html description}
@@ -155,6 +155,14 @@
             {missing_metric_reason(model, metric)}
           {/if}
         </Popover>
+        <strong style="margin-left: auto">
+          {#if !has_value}
+            n/a
+          {:else}
+            {format_metric(value, metric)}
+            {#if unit !== `s`}<small>{unit ?? ``}</small>{/if}
+          {/if}
+        </strong>
         {#if has_value && rank_entry}
           <a
             class="metric-rank"
@@ -223,13 +231,28 @@
   section.metrics > ul > li {
     font-weight: lighter;
     display: flex;
-    justify-content: space-between;
     align-items: baseline;
     gap: 3pt;
   }
   section.metrics > ul > li :is(.metric-label, strong) {
     padding: 0 4pt;
     border-radius: 3pt;
+  }
+  button.metric-info {
+    display: inline-flex;
+    align-self: center;
+    translate: 0 0.12em; /* center on the x-height, not cap height: optically level */
+    margin-left: -2pt; /* label padding 4pt + li gap 3pt is too far from the label */
+    padding: 0;
+    font-size: 0.8em;
+    color: inherit;
+    background: none;
+    cursor: pointer;
+    opacity: 0.6;
+    &:is(:hover, :focus-visible) {
+      opacity: 1;
+      background: none;
+    }
   }
   section.metrics > ul > li.active .metric-label {
     font-weight: bold;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Icon } from 'svelte-widgets'
-  import { Info } from 'svelte-widgets/icons'
+  import { InfoOutline } from 'svelte-widgets/icons'
   import { tooltip } from 'svelte-widgets/attachments'
 
   // the tooltip lives on this icon only, so hovering the text next to it stays quiet.
@@ -17,7 +17,7 @@
   onclick={(event) => event.currentTarget.focus()}
   {@attach tooltip({ touch_focus: true })}
 >
-  <Icon icon={Info} />
+  <Icon icon={InfoOutline} />
 </button>
 
 <style>
@@ -28,7 +28,7 @@
     font: inherit;
     color: inherit;
     background: none;
-    cursor: help;
+    cursor: pointer;
     &:hover {
       background: none;
     }

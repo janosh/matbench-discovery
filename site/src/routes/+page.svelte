@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { TableSort } from 'svelte-widgets/table'
+  import type { RowData, TableSort } from 'svelte-widgets/table'
+  import { comparison } from '#lib/model-comparison.svelte.ts'
   import DiscoverySetToggle from '#lib/DiscoverySetToggle.svelte'
   import MetricsTable from '#lib/table/MetricsTable.svelte'
   import { DISCOVERY_SETS } from '#lib/types.ts'
@@ -23,7 +24,8 @@
   import { ButtonGroup, Icon } from 'svelte-widgets'
   import { ChevronCollapse, ChevronExpand } from 'svelte-widgets/icons'
   import { slide } from 'svelte/transition'
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
+  import { register_commands } from '#lib/commands.svelte.ts'
 
   // landing hid TPR; keep its Recall replacement supplementary too
   const supplementary_hidden = new Set(
@@ -123,6 +125,35 @@
     animation.cancel()
     table_animating = false
   }
+  register_commands(() => [
+    ...col_preset_names.map((preset) => ({
+      id: `preset-${preset}`,
+      label: `${preset} columns`,
+      group: `Leaderboard`,
+      keywords: [`preset`, preset_expansions[preset] ?? preset],
+      action: () => (col_preset = preset),
+    })),
+    {
+      id: `toggle-table`,
+      label: table_expanded ? `Show top ${n_collapsed_rows} models` : `Show all models`,
+      group: `Leaderboard`,
+      keywords: [`expand`, `collapse`, `table`, `rows`],
+      action: toggle_table,
+    },
+  ])
+  // a plot pick (or ?compare= link) ranked below the collapsed rows would highlight no
+  // visible row, so new picks expand the table (old ones don't, so it can still collapse)
+  let table_rows = $state<RowData[]>([])
+  let seen_picks = new Set<string>()
+  $effect(() => {
+    if (!table_rows.length) return
+    const hidden = table_rows.slice(n_collapsed_rows).some(({ model_key }) => {
+      const key = `${model_key}`
+      return comparison.keys.has(key) && !seen_picks.has(key)
+    })
+    seen_picks = new Set(comparison.keys)
+    if (hidden) untrack(() => !table_expanded && toggle_table())
+  })
   // MetricsTable reads and writes the sort's URL param; a preset change re-sorts only while the
   // table still shows the previous preset's default, so a column the user picked sticks
   let sort = $state<TableSort[]>([default_sort_for(default_col_preset)])
@@ -216,6 +247,7 @@
       model_filter={has_preset_data}
       pagination={!table_expanded && { page_size: n_collapsed_rows }}
       bind:sort
+      bind:visible_rows={table_rows}
       {filters}
     />
   </section>
@@ -238,7 +270,10 @@
 
 <section class="plot-section" aria-labelledby="cps-progress-over-time">
   <h2 id="cps-progress-over-time">CPS Progress Over Time</h2>
-  <p>Each dot is a model; the dashed line tracks the best score so far.</p>
+  <p>
+    Each dot is a model. The dashed line tracks the best score so far. Click a dot to
+    highlight it.
+  </p>
   <DynamicScatter
     models={ACTIVE_MODELS}
     model_filter={filters.matches}

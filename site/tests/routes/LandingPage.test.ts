@@ -1,7 +1,8 @@
-import { comparison } from '#lib/model-comparison.svelte.ts'
+import { comparison, row_model_key } from '#lib/model-comparison.svelte.ts'
 import Page from '#routes/+page.svelte'
-import { flushSync, tick } from 'svelte'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { command_groups } from '#lib/commands.svelte.ts'
+import { flushSync, tick, unmount } from 'svelte'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
   button_for,
   doc_query,
@@ -15,6 +16,7 @@ import {
   open_filter_menu,
   POPOVER_OPEN_ATTR,
   query_param,
+  reset_comparison,
   sorted_header,
   selected_only_toggle,
 } from '../index.ts'
@@ -85,6 +87,47 @@ describe(`Landing Page`, () => {
       `Show top 25`,
       `true`,
     ])
+    const keys = [...section.querySelectorAll(`tbody > tr`)].map(
+      (row) => `${row_model_key(row)}`,
+    )
+    // the ⌘K menu gets the page's preset, expand and export commands while it's mounted
+    const commands = () => [...command_groups.values()].flat()
+    expect(commands().map(({ label }) => label)).toEqual(
+      expect.arrayContaining([
+        `Phonons columns`,
+        `Show top 25 models`,
+        `Export table as CSV`,
+      ]),
+    )
+    commands()
+      .find(({ label }) => label === `Phonons columns`)
+      ?.action(``)
+    await tick()
+    expect(pressed_toggle(`Discovery`)).toBe(`Phonons`)
+    await unmount(page_component)
+    expect(commands()).toEqual([]) // unmounting removes them
+    // fresh and collapsed, the table expands for a pick ranked below the top 25 (e.g. a
+    // plot click), not for one within them
+    onTestFinished(reset_comparison)
+    mount_page()
+    const rows = () =>
+      document.querySelectorAll(`#metrics-table section.full-bleed tbody > tr`)
+    comparison.toggle(keys[0])
+    await tick()
+    expect(rows()).toHaveLength(25)
+    comparison.toggle(keys[30])
+    await vi.waitFor(() => expect(rows().length).toBeGreaterThan(25))
+    expect(document.querySelectorAll(`#metrics-table tr.selected`)).toHaveLength(2)
+    // seen picks don't re-expand it: the table still collapses with keys[30] selected
+    // (reduced motion skips the height animation, whose promise happy-dom never settles)
+    vi.spyOn(window, `matchMedia`).mockReturnValue({ matches: true } as MediaQueryList)
+    commands()
+      .find(({ label }) => label === `Show top 25 models`)
+      ?.action(``)
+    await vi.waitFor(() => expect(rows()).toHaveLength(25))
+    comparison.toggle(keys[1]) // a new pick within the top 25 re-runs the check
+    await tick()
+    expect([rows().length, comparison.keys.has(keys[30])]).toEqual([25, true])
   })
 
   it(`keeps the table, plots, score weights and About visible with hover help beside RSS`, async () => {

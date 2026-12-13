@@ -249,3 +249,50 @@ it.each([
     expect(goto).toHaveBeenLastCalledWith(route)
   },
 )
+
+// open the ⌘K menu, type a query and return the option with this label
+const menu_option = async (query: string, label: string) => {
+  doc_query(`button[aria-label="Search models, datasets, and pages"]`).click()
+  await tick()
+  const menu = doc_query(`dialog[aria-label="Site search"]`)
+  const input = doc_query<HTMLInputElement>(`input`, menu)
+  input.value = query
+  input.dispatchEvent(new Event(`input`, { bubbles: true }))
+  await tick()
+  const option = [...menu.querySelectorAll<HTMLElement>(`li[role="option"]`)].find(
+    (element) => element.querySelector(`.cmd-label`)?.textContent?.trim() === label,
+  )
+  if (!option) throw new Error(`No command menu option ${label} for ${query}`)
+  return option
+}
+
+it.each([
+  [`dark`, `Dark mode`, `dark`],
+  [`light`, `Light mode`, `light`],
+  [`auto`, `Auto mode (follow system)`, `system`],
+  [`night`, `Dark mode`, `dark`],
+])(
+  `switches the color mode when the command menu query is %s`,
+  async (query, label, mode) => {
+    await mount_with_url(Layout, `http://localhost/`)
+    ;(await menu_option(query, label)).click()
+    await tick()
+    expect(document.documentElement.dataset.themeMode).toBe(mode)
+    expect(localStorage.getItem(`theme`)).toBe(mode)
+  },
+)
+
+it(`offers selection commands in the command menu, disabled with nothing selected`, async () => {
+  await mount_with_url(Layout, `http://localhost/`)
+  const [compare, clear] = [`Compare selected models`, `Clear model selection`]
+  expect((await menu_option(`compare`, compare)).className).toContain(`disabled`)
+  expect((await menu_option(`deselect`, clear)).className).toContain(`disabled`)
+  comparison.set([MODELS[0].model_key, MODELS[1].model_key])
+  await tick()
+  const compare_option = await menu_option(`compare`, compare)
+  expect(compare_option.className).not.toContain(`disabled`)
+  expect(compare_option.querySelector(`.cmd-badge`)?.textContent).toBe(`2`)
+  ;(await menu_option(`deselect`, clear)).click()
+  await tick()
+  expect(comparison.keys.size).toBe(0)
+})

@@ -86,7 +86,7 @@ async function select_model_option(model_name: string): Promise<void> {
   model_select().querySelector<HTMLInputElement>(`input`)?.click()
   await tick()
   const option = [
-    ...document.querySelectorAll<HTMLElement>(`ul[role="listbox"] > li`),
+    ...model_select().querySelectorAll<HTMLElement>(`ul[role="listbox"] > li`),
   ].find((candidate) => candidate.textContent?.includes(model_name))
   if (!option) throw new Error(`No model option found for ${model_name}`)
   expect(option.style.color, `${model_name} option row color`).toBe(``)
