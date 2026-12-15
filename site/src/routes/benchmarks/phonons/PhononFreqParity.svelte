@@ -30,11 +30,6 @@
   } = $props()
 
   let pairs = $derived(entry.freq_pairs)
-  let color_title = $derived(
-    entry.freq_w1_mean === null
-      ? `W₁(ω) (THz)`
-      : `W₁(ω) (THz), mean ${format_num(entry.freq_w1_mean, `.3~`)}`,
-  )
   let series = $derived.by((): DataSeries<FreqParityPoint>[] => {
     const series_bins = quantile_bin_labels.map((label, quantile_bin_idx) => ({
       x: Array<number>(),
@@ -93,7 +88,10 @@
     x_axis={{ label: `PBE phonon freq. (THz)`, format: `.3~` }}
     y_axis={{ label: `${entry.label} phonon freq. (THz)`, format: `.3~` }}
     shared_xy_range
-    color_bar={{ title: color_title, tick_format: `.3~` }}
+    color_bar={{
+      title: `W₁(ω) (THz)${entry.freq_w1_mean === null ? `` : `, mean ${format_num(entry.freq_w1_mean, `.3~`)}`}`,
+      tick_format: `.3~`,
+    }}
     legend={{ layout: `horizontal`, layout_tracks: 2 }}
     {...rest}
   >

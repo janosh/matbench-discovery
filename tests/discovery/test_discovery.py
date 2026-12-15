@@ -453,7 +453,6 @@ def test_merge_write_yaml_requires_verified_settings(
     merged_run = MergedDiscoveryRun(
         records=records,
         run_metadata={
-            "n_shards": 1,
             "settings": dataclasses.asdict(
                 RelaxationSettings.from_model(model, max_steps=max_steps)
             ),
@@ -653,7 +652,8 @@ def test_relaxation_settings_load_yaml_and_overrides(
     with pytest.raises(ValueError, match=r"relaxation is custom, got .*max_steps"):
         RelaxationSettings.from_model(model, max_steps=5)
     # only the EMT debug calculator may lack a model YAML
-    assert RelaxationSettings.from_model("emt") == RelaxationSettings()
+    emt_settings = RelaxationSettings.from_model("emt", max_steps=7)
+    assert emt_settings == RelaxationSettings(max_steps=7)
 
 
 @pytest.mark.parametrize(

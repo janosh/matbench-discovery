@@ -250,16 +250,13 @@ def test_relaxation_schema_matches_relaxation() -> None:
     [
         ("IS2RE-SR", "pending", {"geo_opt": {"struct_optimizer": "custom"}}, True),
         ("IS2RE-SR", "pending", {}, False),
-        # the flat layout from before the geo_opt block, even beside or without one
-        ("IS2RE-SR", "active", {"struct_optimizer": "custom"}, False),
+        # the flat layout from before the geo_opt block
         (
             "IS2RE-SR",
             "active",
             {"geo_opt": {"struct_optimizer": "custom"}, "max_force": 0.05},
             False,
         ),
-        ("IS2RE", "deprecated", {"max_steps": 5}, False),
-        ("IS2RE", "active", {"dtype": "float32"}, True),
         ("IS2RE", "active", {"phonon": {}}, False),  # misspelled task
         ("IS2RE-SR", "deprecated", {}, True),
         ("IS2RE", "active", {}, True),

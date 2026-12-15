@@ -35,9 +35,6 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
         md5: Optional expected MD5 checksum. On mismatch, the download is discarded
             and any previously cached file_path is left unchanged.
     """
-    file_dir = os.path.dirname(file_path)
-    if file_dir:
-        os.makedirs(file_dir, exist_ok=True)
     # Convert any Figshare URL variant to the API download endpoint to avoid WAF
     # Handles: figshare.com/files/ID, figshare.com/ndownloader/files/ID,
     # and ndownloader.figshare.com/files/ID

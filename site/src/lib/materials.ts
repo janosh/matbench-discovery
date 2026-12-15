@@ -44,21 +44,19 @@ const by_srme = (row_a: KappaMaterialModelRow, row_b: KappaMaterialModelRow): nu
   (row_a.srme ?? Infinity) - (row_b.srme ?? Infinity) ||
   row_a.label.localeCompare(row_b.label)
 
-// Why a model's κ_SRME for one material was censored or is uncertain, empty if neither
+// Why a model's κ_SRME for one material was censored or is uncertain, empty if neither.
+// Scored predictions always know their symmetry (kappa_103_analysis.py).
 export function kappa_issues(
   model: KappaAnalysis[`models`][number],
   idx: number,
 ): string {
-  const censored = model.srme_censored[idx] === true
-  const scored = model.srme[idx] !== null && !censored
   const issues = [
     model.imag_modes[idx] && `imaginary modes`,
     model.broken_sym[idx] && `broken symmetry`,
     model.max_steps[idx] && `relaxation hit max steps`,
     model.below_floor[idx] && `κ below half the diffuson minimum`,
-    scored && model.broken_sym[idx] === null && `symmetry not checked`,
   ].filter(Boolean)
-  return issues.join(`, `) || (censored ? `κ calculation failed` : ``)
+  return issues.join(`, `) || (model.srme_censored[idx] ? `κ calculation failed` : ``)
 }
 
 function model_rows(analysis: KappaAnalysis, idx: number): KappaMaterialModelRow[] {

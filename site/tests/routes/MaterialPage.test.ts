@@ -63,8 +63,9 @@ describe(`material page`, () => {
     (material_id, has_failures) => {
       const material = kappa_material(kappa_analysis, material_id)
       mount(MaterialPage, { target: document.body, props: { data: { material } } })
-      // models without a symmetry check are named on every material
-      expect(doc_query(`tbody`).textContent).toContain(`symmetry not checked`)
+      expect(doc_query(`tbody`).textContent?.includes(`imaginary modes`)).toBe(
+        has_failures,
+      )
       // the censored-marker note only when such markers exist
       expect(document.body.textContent?.includes(`Hollow red markers`)).toBe(has_failures)
       // prev/next navigation sits below the content, not above the title

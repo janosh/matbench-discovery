@@ -137,18 +137,12 @@ def _single_kappa(value: object) -> float | None:
     return float(values.ravel()[0])
 
 
-def _reference_kappa(value: object) -> float:
-    """Return one non-negative reference conductivity, failing hard if malformed."""
-    if (kappa := _single_kappa(value)) is None:
-        raise ValueError(
-            f"Reference kappa must be one finite non-negative value, got {value!r}"
-        )
-    return kappa
-
-
 def _symmetric_relative_difference(predicted: object, reference: object) -> float:
     """Return bounded SRD, assigning maximum error to invalid predictions."""
-    true_value = _reference_kappa(reference)
+    if (true_value := _single_kappa(reference)) is None:
+        raise ValueError(
+            f"Reference kappa must be one finite non-negative value, got {reference!r}"
+        )
     pred_value = _single_kappa(predicted)
     if pred_value is None:
         return -KAPPA_ERROR_MAX
@@ -178,8 +172,7 @@ def calc_kappa_metrics_per_material(
         df_pred with added benchmark columns:
         - SRD: Symmetric Relative Difference between ML and DFT conductivities
         - SRE: Absolute value of SRD
-        - SRME: Mode-resolved error
-        - broken_symmetry: Whether relaxation changed the space group, None if unknown
+        - SRME, srme_censored, broken_symmetry: See calc_kappa_srme_per_material
         - DFT_kappa_tot_avg: Reference DFT conductivity values
     """
     df_pred = df_pred.copy()
@@ -195,13 +188,8 @@ def calc_kappa_metrics_per_material(
         )
     )
     df_pred[Key.sre] = df_pred[Key.srd].abs()
-    srme, srme_censored = calc_kappa_srme_per_material(df_pred, df_true)
-    df_pred[Key.srme] = srme
-    df_pred[SRME_CENSORED] = srme_censored
-    df_pred[BROKEN_SYMMETRY] = pd.Series(
-        {idx: broke_symmetry(row, df_true.loc[idx]) for idx, row in df_pred.iterrows()},
-        dtype=object,
-    )
+    df_srme = calc_kappa_srme_per_material(df_pred, df_true)
+    df_pred[df_srme.columns] = df_srme
     df_pred[Key.true_kappa_tot_avg] = true_kappa
 
     return df_pred
@@ -440,7 +428,7 @@ def broke_symmetry(row_pred: pd.Series, row_true: pd.Series) -> bool | None:
 
 def calc_kappa_srme_per_material(
     df_pred: pd.DataFrame, df_true: pd.DataFrame
-) -> tuple[list[float], list[bool]]:
+) -> pd.DataFrame:
     """Calculate Symmetric Relative Mean Error (SRME) for each material.
 
     SRME measures total thermal-conductivity accuracy and individual phonon-mode
@@ -457,36 +445,38 @@ def calc_kappa_srme_per_material(
         df_true: DFT references with mode-resolved properties.
 
     Returns:
-        Per-material SRME values between 0 (perfect agreement in total and
-        mode-resolved kappa) and 2 (complete disagreement or censored), and per-material
-        flags whether each value was censored.
+        Per-material columns:
+        - SRME: Between 0 (perfect agreement in total and mode-resolved kappa) and 2
+          (complete disagreement or censored)
+        - srme_censored: Whether the SRME was censored
+        - broken_symmetry: Whether relaxation changed the space group, None if unknown
 
     Raises:
-        ValueError: If the reference or a symmetry flag is invalid, or a material has a
-            conductivity but no mode-resolved data to score it.
+        ValueError: If the reference modes or a symmetry flag are invalid, or a material
+            has a conductivity but no mode-resolved data to score it.
     """
-    srme_list: list[float] = []
-    censored_list: list[bool] = []
+    rows: list[tuple[float, bool, bool | None]] = []
     for row_idx, row_pred in df_pred.iterrows():
         row_true = df_true.loc[row_idx]
 
-        # validate the reference even for predictions that don't get scored against it
-        _reference_kappa(row_true[Key.kappa_tot_avg])
+        # validate the reference modes even for predictions not scored against them
         _reference_modes(row_true)
+        broken_symmetry = broke_symmetry(row_pred, row_true)
         # bool(...) not `is True`: a column with missing values deserializes as
         # float (1.0/NaN), which an identity check would silently score leniently
         has_imag_modes = row_pred.get(Key.has_imag_ph_modes)
         censored = (
             (not pd.isna(has_imag_modes) and bool(has_imag_modes))
-            or bool(broke_symmetry(row_pred, row_true))
+            or bool(broken_symmetry)
             or _finite_array(row_pred.get(Key.kappa_tot_avg), nonnegative=True) is None
         )
-        srme_list.append(
+        srme = (
             KAPPA_ERROR_MAX if censored else calc_kappa_srme(row_pred, row_true).item()
         )
-        censored_list.append(censored)
+        rows.append((srme, censored, broken_symmetry))
 
-    return srme_list, censored_list
+    columns = [Key.srme, SRME_CENSORED, BROKEN_SYMMETRY]
+    return pd.DataFrame(rows, index=df_pred.index, columns=columns)
 
 
 def calc_kappa_srme(

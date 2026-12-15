@@ -164,13 +164,14 @@ describe(`assemble_row_data`, () => {
 })
 
 it.each([
-  [undefined, `?`],
+  [undefined, `unanswered ?`],
   [[], undefined], // answered "none": the plain model name
-  [[{ tasks: [`phonons`] }], `†`],
+  [[{ tasks: [`phonons`] }], `informed †`],
 ])(`name marker for test_set_informed=%o`, (test_set_informed, marker) => {
   const model = { ...MODELS[0], metrics: {}, test_set_informed } as ModelData
   const [{ Model }] = assemble_row_data(`unique_prototypes`, [model])
-  expect(/(?<mark>[†?])<\/(?:a|span)>$/.exec(Model)?.groups?.mark).toBe(marker)
+  const link = /class="(?<css_class>\w+)"[^>]*>(?<mark>.)<\/a>$/.exec(Model)?.groups
+  expect(link && `${link.css_class} ${link.mark}`).toBe(marker)
 })
 
 const note = (tasks: string, plural = false) =>

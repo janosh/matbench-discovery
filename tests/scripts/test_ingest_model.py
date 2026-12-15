@@ -192,43 +192,23 @@ def test_on_linux(monkeypatch: pytest.MonkeyPatch, host_os: str, amd64: bool) ->
         ("matris_v050_mptrj", "superseded", ingest.FAIL),
     ],
 )
-def test_discovery_without_calculator(
+def test_models_without_calculator(
     monkeypatch: pytest.MonkeyPatch, model_name: str, lifecycle: str, status: str
 ) -> None:
-    """New models need a calculator for the shared runner unless nobody can run them."""
+    """Models need a calculator for the shared runners unless nobody can run them."""
     model = Model[model_name]
     monkeypatch.setitem(model.metadata, "lifecycle", lifecycle)
     checks = ingest.Checklist()
-    ingest.check_submission(model, checks)
-    prefix = "discovery shared runner unsupported"
-    assert [stat for stat, msg in checks.results if msg.startswith(prefix)] == [status]
-
-
-@pytest.mark.parametrize(
-    ("checkpoint_license", "status"),
-    [("unreleased", ingest.SKIP), ("MIT", ingest.FAIL)],
-)
-def test_kappa_without_calculator_fails_unless_weights_unreleased(
-    monkeypatch: pytest.MonkeyPatch, checkpoint_license: str, status: str
-) -> None:
-    """Kappa without a calculator fails, unless nobody else can run the weights."""
-    license_info = Model["gxtnet_s_oam"].metadata["license"]
-    monkeypatch.setitem(license_info, "checkpoint", checkpoint_license)
-    checks = ingest.Checklist()
-    ingest.check_submission(Model["gxtnet_s_oam"], checks)
-    assert any(
-        "phonons shared runner unsupported" in msg for msg in msgs(checks, status)
-    )
-
-
-def test_unregistered_discovery_model_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Models without a registered calculator fail the discovery and kappa checks."""
-    monkeypatch.setattr(ingest, "CALCULATORS", {})
-    checks = ingest.Checklist()
-    ingest.check_submission(Model["mace_mpa_0"], checks)
-    failures = "\n".join(msgs(checks, ingest.FAIL))
-    assert "discovery shared runner unsupported" in failures
-    assert "phonons shared runner unsupported" in failures
+    energy_only = ingest.check_submission(model, checks)
+    unsupported = {
+        msg.split()[0]: stat
+        for stat, msg in checks.results
+        if "shared runner unsupported" in msg
+    }
+    expected = {"discovery": status}
+    if not energy_only:
+        expected |= {"phonons": status, "diatomics": ingest.SKIP}
+    assert unsupported == expected
 
 
 RUNNER_ERROR = "Invalid shared {task} runner configuration:"

@@ -11,6 +11,8 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 import pytest
+from ase import Atoms
+from ase.build import bulk
 from numpy.testing import assert_allclose
 
 from matbench_discovery import artifact_path, model_yaml
@@ -209,8 +211,9 @@ def test_mode_weights_for_freqs(
         ({Key.has_imag_ph_modes: True}, 0, True),
         # flag columns with missing values deserialize as float: 1.0 must still count
         ({Key.has_imag_ph_modes: 1.0}, 0, True),
-        ({Key.final_spg_num: 2}, 0, True),
-        ({"broken_symmetry": True}, 0, True),  # despite matching space groups
+        # the flag and the space groups can each report a change the other misses
+        ({Key.final_spg_num: 2, "broken_symmetry": False}, 0, True),
+        ({"broken_symmetry": True}, 0, True),
         # invalid totals: NaN per material, censored to 2 at the DataFrame level
         ({Key.kappa_tot_avg: np.nan}, np.nan, True),
         ({Key.kappa_tot_avg: np.inf}, np.nan, True),
@@ -238,10 +241,8 @@ def test_calc_kappa_srme_invalid_predictions_score_two(
         modified.at[0, column] = value  # noqa: PD008 (.loc broadcasts arrays)
     reference = df_true.copy()
     reference[Key.kappa_tot_avg] = 2 - 1e-10  # as far off its mode sum as PhononDB's
-    srme_values, censored_flags = phonon_metrics.calc_kappa_srme_per_material(
-        modified, reference
-    )
-    assert (srme_values[0], censored_flags[0]) == (2, censored)
+    scores = phonon_metrics.calc_kappa_srme_per_material(modified, reference).loc[0]
+    assert (scores[Key.srme], scores[phonon_metrics.SRME_CENSORED]) == (2, censored)
     series_srmes = phonon_metrics.calc_kappa_srme(modified.loc[0], reference.loc[0])
     np.testing.assert_equal(series_srmes, [series_srme])
 
@@ -295,20 +296,6 @@ def test_calc_kappa_metrics_with_different_values(
     assert df_out[phonon_metrics.SRME_CENSORED].tolist() == [False, False]
     assert df_out[phonon_metrics.BROKEN_SYMMETRY].tolist() == [False, False]
 
-    # the flag and the space groups can each report a change the other misses
-    for flag, final_spg in ((True, 1), (False, 2)):
-        df_broken = phonon_metrics.calc_kappa_metrics_per_material(
-            df_pred_copy.assign(broken_symmetry=flag, final_spg_num=final_spg), df_true
-        )
-        assert df_broken[phonon_metrics.BROKEN_SYMMETRY].tolist() == [True, True]
-        assert df_broken[Key.srme].tolist() == [2, 2]
-
-    # without space groups the check can't run, which must not read as passed
-    df_unknown = phonon_metrics.calc_kappa_metrics_per_material(
-        df_pred_copy.drop(columns=Key.final_spg_num), df_true
-    )
-    assert df_unknown[phonon_metrics.BROKEN_SYMMETRY].tolist() == [None, None]
-
 
 @pytest.mark.parametrize(
     ("overrides", "match"),
@@ -338,7 +325,8 @@ def test_calc_kappa_srme_rejects_unscorable_conductivity(
         scores = phonon_metrics.calc_kappa_srme_per_material(
             df_bad.assign(**failed), df_true
         )
-        assert scores == ([2, 2], [True, True])
+        assert scores[Key.srme].tolist() == [2, 2]
+        assert scores[phonon_metrics.SRME_CENSORED].all()
 
 
 @pytest.mark.parametrize(
@@ -380,7 +368,7 @@ def test_calc_kappa_srme_temperature_dependence(series_multi_temp: pd.Series) ->
     ml_data[Key.init_spg_num] = 1
 
     with pytest.raises(ValueError, match="Reference kappa"):
-        phonon_metrics.calc_kappa_srme_per_material(
+        phonon_metrics.calc_kappa_metrics_per_material(
             pd.DataFrame([ml_data]), pd.DataFrame([dft_data])
         )
 
@@ -413,28 +401,21 @@ def test_calc_kappa_srme_rejects_invalid_reference(invalid_value: float) -> None
 
 
 @pytest.mark.parametrize(
-    ("reference_spg_col", "expected_failures"),
-    [
-        (Key.init_spg_num, [False, True]),
-        (None, [False, False]),
-    ],
+    ("reference_spg", "broken"),
+    [(225, [False, True, None]), (None, [None, None, None])],
 )
-def test_calc_kappa_srme_per_material_missing_init_spg_uses_reference(
-    df_minimal: pd.DataFrame,
-    reference_spg_col: str | None,
-    expected_failures: list[bool],
+def test_calc_kappa_srme_per_material_missing_spacegroups(
+    df_minimal: pd.DataFrame, reference_spg: int | None, broken: list[bool | None]
 ) -> None:
-    """Missing prediction symmetry uses canonical or absent references."""
-    df_pred = pd.concat([df_minimal] * 2, ignore_index=True).copy()
-    df_pred[Key.final_spg_num] = [225, 186]
-    df_true = pd.concat([df_minimal] * 2, ignore_index=True).copy()
-    if reference_spg_col is not None:
-        df_true[reference_spg_col] = [225, 225]
-
-    srme_values, _censored = phonon_metrics.calc_kappa_srme_per_material(
-        df_pred, df_true
-    )
-    assert [value == 2 for value in srme_values] == expected_failures
+    """Missing initial space groups come from the reference. Without both numbers the
+    symmetry check can't run, which must not read as passed.
+    """
+    df_true = pd.concat([df_minimal] * 3, ignore_index=True)
+    df_pred = df_true.assign(**{Key.final_spg_num: [225, 186, None]})
+    df_true[Key.init_spg_num] = reference_spg
+    scores = phonon_metrics.calc_kappa_srme_per_material(df_pred, df_true)
+    assert scores[phonon_metrics.BROKEN_SYMMETRY].tolist() == broken
+    assert scores[Key.srme].tolist() == [2 if changed else 0 for changed in broken]
 
 
 @pytest.mark.parametrize("imag_modes_dtype", ["object", "float64", "boolean"])
@@ -641,6 +622,34 @@ def test_kappa_analysis_canonical_spacegroups(spacegroup_num: object) -> None:
         canonical_spacegroup_numbers(df_reference, ["mp-1"])
 
 
+def test_kappa_analysis_symmetry_from_q_point_weights(
+    df_pred: pd.DataFrame, df_true: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unrecorded symmetry comes from q-point weights, which a shifted atom changes."""
+    from scripts.site_payloads import kappa_103_analysis
+
+    rocksalt = bulk("NaCl", "rocksalt", a=5.6, cubic=True)
+    rocksalt.info["q_point_mesh"] = [5, 5, 5]
+    shifted = rocksalt.copy()
+    shifted.positions[0, 0] += 1e-3
+    weights = kappa_103_analysis.q_point_weights(rocksalt)
+    assert weights.sum() == 5**3
+    assert len(kappa_103_analysis.q_point_weights(shifted)) > len(weights)
+
+    df_pred = df_pred.drop(columns=Key.final_spg_num).set_axis(["mp-1", "mp-2"])
+    df_true = df_true.set_axis(df_pred.index)
+    df_pred[Key.ph_freqs] = df_true[Key.ph_freqs] = [np.array([[0.0, 1.0, 2.0]])] * 2
+    args = (Model["mace_mp_0"], __file__, df_pred, df_true, [*df_pred.index])
+    structures = dict.fromkeys(df_pred.index, rocksalt)
+    recorded = df_pred.loc["mp-1", Key.mode_weights]
+    monkeypatch.setattr(kappa_103_analysis, "q_point_weights", lambda _: recorded)
+    payload = kappa_103_analysis.model_payload(*args, structures)
+    assert payload["broken_sym"] == [False, False]
+    monkeypatch.setattr(kappa_103_analysis, "q_point_weights", lambda _: recorded[:-1])
+    with pytest.raises(ValueError, match="mp-1: relaxation changed the symmetry"):
+        kappa_103_analysis.model_payload(*args, structures)
+
+
 def test_kappa_analysis_uses_shared_spectrum_helpers(
     df_pred: pd.DataFrame, df_true: pd.DataFrame
 ) -> None:
@@ -656,8 +665,12 @@ def test_kappa_analysis_uses_shared_spectrum_helpers(
     ]
     df_true[Key.ph_freqs] = [np.array([[0.0, 1.0, 2.0]])] * len(material_ids)
     atom_densities = {"mp-1": 0.05, "mp-2": 0.08}
+    structures = {
+        mat_id: Atoms("H", cell=[1, 1, 1 / density], pbc=True)
+        for mat_id, density in atom_densities.items()
+    }
     payload = model_payload(
-        Model["mace_mp_0"], __file__, df_pred, df_true, material_ids, atom_densities
+        Model["mace_mp_0"], __file__, df_pred, df_true, material_ids, structures
     )
     # floor uses each model's own spectrum and the material's atom density
     expected_floor = [

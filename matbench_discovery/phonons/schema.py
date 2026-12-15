@@ -46,8 +46,7 @@ def _is_set(value: object) -> bool:
     Records may omit optional flags such as ``conductivity_skipped``; pandas fills the
     gap with NaN, which is truthy, so a bare ``bool()`` would flag every record.
     """
-    missing = pd.isna(value)
-    return not (isinstance(missing, bool) and missing) and bool(value)
+    return pd.isna(value) is not True and bool(value)  # isna(array) is an array
 
 
 def voigt_6_to_full_3x3(tensor: object) -> object:

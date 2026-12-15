@@ -30,12 +30,7 @@ describe(`kappa_material`, () => {
           imag_modes: true,
           kappa_ml: kappa_dft / 4,
         }),
-        with_values(second_model, {
-          srme: null,
-          kappa_ml: null,
-          srme_censored: null,
-          broken_sym: null,
-        }),
+        with_values(second_model, { srme: null, kappa_ml: null, srme_censored: null }),
         ...rest,
       ],
     }
@@ -53,7 +48,6 @@ describe(`kappa_material`, () => {
       srme_censored: true,
       issues: `imaginary modes`,
     })
-    expect(material.rows.at(-1)?.issues).toBe(``)
     expect(failed?.kappa_ratio).toBeCloseTo(0.25, 12)
     expect(material.n_models).toBe(kappa_analysis.models.length - 1)
     expect(material.worst?.srme).toBe(2)
@@ -73,7 +67,6 @@ describe(`kappa_issues`, () => {
   const [model] = kappa_analysis.models
   if (!model) throw new Error(`need a model`)
   const clean = {
-    srme: [0.1],
     srme_censored: [false],
     imag_modes: [false],
     broken_sym: [false],
@@ -82,7 +75,7 @@ describe(`kappa_issues`, () => {
   }
   it.each([
     [{}, ``],
-    [{ broken_sym: [null] }, `symmetry not checked`],
+    [{ srme_censored: [null] }, ``], // no prediction
     [{ broken_sym: [true], srme_censored: [true] }, `broken symmetry`],
     [{ broken_sym: [null], srme_censored: [true] }, `κ calculation failed`],
     [

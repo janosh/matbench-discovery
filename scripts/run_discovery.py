@@ -248,9 +248,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
             )
         except (OSError, TypeError, ValueError) as exc:
             parser.error(str(exc))
-        n_shards = merged_run.run_metadata["n_shards"]
-        if args.n_shards not in {None, n_shards}:
-            parser.error(f"Merged {n_shards} shards, expected {args.n_shards}")
         # a merge where every relaxation failed must not register as a run
         if all(record.error is not None for record in merged_run.records):
             parser.error(

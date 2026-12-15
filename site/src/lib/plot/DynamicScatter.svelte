@@ -246,42 +246,32 @@
   // Staircase through the non-dominated models, tracing the boundary of the dominated
   // region, plus the models on it. With a date on the x-axis it becomes the running best
   // over time (records extended to today); otherwise it needs a better-direction on both axes.
-  const pareto = $derived.by(() => {
+  const frontier = $derived.by(() => {
     const [x_better, y_better] = [axes.x?.better, axes.y?.better]
     if (!show_pareto_frontier || !y_better) return null
 
-    const with_members = (
-      label: string,
-      line: { x: number[]; y: number[] } | null,
-      indices: number[],
-    ) =>
-      line && {
-        series: {
-          ...line,
-          label,
-          markers: `line` as const,
-          line_style: { color: `gray`, width: 1.5, dash: `5 3` },
-        } satisfies DataSeries<PointMetadata>,
-        members: new Set(indices.map((idx) => visible_data[idx])),
-      }
-
-    if (label_data_path(axes.x).includes(`date`)) {
-      // field-progress view: which releases moved the frontier, and where it stands
-      return with_members(
-        `Running best`,
-        running_best_line(visible_data, y_better, Date.now()),
-        running_best_indices(visible_data, y_better),
-      )
+    const overlay = label_data_path(axes.x).includes(`date`)
+      ? {
+          label: `Running best`,
+          line: running_best_line(visible_data, y_better, Date.now()),
+          indices: running_best_indices(visible_data, y_better),
+        }
+      : x_better && {
+          label: `Pareto frontier`,
+          line: pareto_staircase(visible_data, x_better, y_better),
+          indices: pareto_indices(visible_data, x_better, y_better),
+        }
+    if (!overlay?.line) return null
+    return {
+      series: {
+        ...overlay.line,
+        label: overlay.label,
+        markers: `line` as const,
+        line_style: { color: `gray`, width: 1.5, dash: `5 3` },
+      },
+      members: new Set(overlay.indices.map((idx) => visible_data[idx])),
     }
-
-    if (!x_better) return null
-    return with_members(
-      `Pareto frontier`,
-      pareto_staircase(visible_data, x_better, y_better),
-      pareto_indices(visible_data, x_better, y_better),
-    )
   })
-  const pareto_series = $derived(pareto?.series ?? null)
 
   // Suppress hover on the frontier line: its staircase corners are not models (no
   // metadata), so snapping to them showed a useless tooltip. Frontier vertices that ARE
@@ -301,11 +291,10 @@
     model_selection &&
       visible_data.some(({ metadata }) => comparison.keys.has(metadata.model_key)),
   )
-  const frontier = $derived(pareto?.members ?? null)
   const is_dimmed = (point: (typeof plot_data)[number]) =>
     has_selection
       ? !comparison.keys.has(point.metadata.model_key)
-      : frontier !== null && !frontier.has(point)
+      : frontier !== null && !frontier.members.has(point)
   const series_label = ({ model_name, model_key }: PointMetadata) =>
     (models_by_name[model_name]?.length ?? 0) > 1
       ? `${model_name} (${model_key})`
@@ -348,7 +337,7 @@
               : undefined,
         }
       }),
-    ...(pareto_series ? [pareto_series] : []),
+    ...(frontier ? [frontier.series] : []),
   ])
 
   const axis_config = (dim: 'x' | 'y'): AxisConfig => ({
@@ -489,8 +478,7 @@
         select_all_option
         selected_display="summary"
         labels={{
-          selected_summary: (count: number, total: number) =>
-            `${count} of ${total} ${item_name}`,
+          selected_summary: (count, total) => `${count} of ${total} ${item_name}`,
         }}
         placeholder="No {item_name}"
         style="flex: none; width: 200px; margin: 0; --sms-min-height: 28px; font-size: 14px; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent"
@@ -507,13 +495,13 @@
         {comparison.keys.size} highlighted <Icon icon={Close} />
       </button>
     {/if}
-    {#if pareto_series}
+    {#if frontier}
       <!-- key for the one line that isn't a model -->
       <span style="display: flex; align-items: center; gap: 0.4em; font-size: 14px">
         <svg width="24" height="8" aria-hidden="true">
           <path d="M0 4h24" stroke="gray" stroke-width="1.5" stroke-dasharray="5 3" />
         </svg>
-        {pareto_series.label}
+        {frontier.series.label}
       </span>
     {/if}
   </div>

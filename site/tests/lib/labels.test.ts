@@ -16,6 +16,7 @@ import { MODELS } from '#lib/models.svelte.ts'
 import { Meta, Microsoft } from 'svelte-widgets/icons'
 import { describe, expect, it } from 'vite-plus/test'
 import { parse_yaml } from 'svelte-widgets/yaml'
+import type { JSONSchema4 } from 'json-schema'
 import { readdirSync, readFileSync } from 'node:fs'
 import reference_summary from '#figs/benchmark-reference-summary.json'
 import path from 'node:path'
@@ -45,17 +46,14 @@ it.each(
 })
 
 // the optimizer and cell-filter tooltips must track the values the model schema allows
-type GeoOptSchema = { properties: Record<string, { enum: unknown[] }> }
-const { definitions } = parse_yaml(
+const schema = parse_yaml(
   readFileSync(
     path.resolve(import.meta.dirname, `../../../tests/model-schema.yml`),
     `utf8`,
   ),
-) as {
-  definitions: {
-    Hyperparams: { properties: { evaluation: { properties: { geo_opt: GeoOptSchema } } } }
-  }
-}
+) as JSONSchema4
+const geo_opt =
+  schema.definitions?.Hyperparams.properties?.evaluation.properties?.geo_opt.properties
 it.each([
   [`struct_optimizer`, /\((?<values>.+)\)/],
   [`cell_filter`, /\((?<values>.+) for a fixed cell\)/],
@@ -63,8 +61,7 @@ it.each([
   const listed = HYPERPARAMS[key].description
     ?.match(pattern)
     ?.groups?.values.split(/, | or /)
-  const { properties } = definitions.Hyperparams.properties.evaluation.properties.geo_opt
-  expect(listed).toEqual(properties[key].enum.filter((value) => value !== null))
+  expect(listed).toEqual(geo_opt?.[key].enum?.filter((value) => value !== null))
 })
 
 describe(`format_property_path`, () => {

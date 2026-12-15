@@ -41,29 +41,17 @@ describe(`Benchmarks Page`, () => {
     )
     expect(document.querySelectorAll(`.benchmark-grid .periodic-table`)).toHaveLength(5)
     // the dataset's paper, or its provenance page if it has none
+    const wbm_link = `WBM: Paper by Wang, Botti, and Marques https://doi.org/10.1038/s41524-020-00481-6`
     expect(
-      [...document.querySelectorAll(`.benchmark-grid strong + a`)].map((link) => [
-        link.getAttribute(`aria-label`),
-        link.getAttribute(`href`),
-      ]),
+      [...document.querySelectorAll(`.benchmark-grid strong + a`)].map(
+        (link) => `${link.getAttribute(`aria-label`)} ${link.getAttribute(`href`)}`,
+      ),
     ).toEqual([
-      [
-        `WBM: Paper by Wang, Botti, and Marques`,
-        `https://doi.org/10.1038/s41524-020-00481-6`,
-      ],
-      [
-        `WBM: Paper by Wang, Botti, and Marques`,
-        `https://doi.org/10.1038/s41524-020-00481-6`,
-      ],
-      [
-        `PhononDB PBE: Paper by Togo, Chaput, and Tanaka`,
-        `https://doi.org/10.1103/PhysRevB.91.094306`,
-      ],
-      [`DynaMat v1.0: Paper by Gawkowski et al.`, `https://arxiv.org/abs/2607.03433`],
-      [
-        `Diatomic curves: Reference provenance`,
-        `https://github.com/janosh/matbench-discovery/blob/main/site/src/lib/diatomics-dft.readme.md`,
-      ],
+      wbm_link,
+      wbm_link,
+      `PhononDB PBE: Paper by Togo, Chaput, and Tanaka https://doi.org/10.1103/PhysRevB.91.094306`,
+      `DynaMat v1.0: Paper by Gawkowski et al. https://arxiv.org/abs/2607.03433`,
+      `Diatomic curves: Reference provenance https://github.com/janosh/matbench-discovery/blob/main/site/src/lib/diatomics-dft.readme.md`,
     ])
     expect(document.querySelector(`.data-files-list`)).not.toBeNull()
     expect(document.querySelector(`a[href="/data/sets"]`)).not.toBeNull()

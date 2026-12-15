@@ -54,11 +54,12 @@ os.umask(UMASK)
 
 
 def mkstemp_for(path: str, suffix: str) -> str:
-    """Create a closed temp sibling of ``path`` with the mode a plain open() would give
-    the published file: the destination's current mode, else 0o666 minus the umask.
-    mkstemp's own 0600 would otherwise lock other users out of shared caches and data.
+    """Create a closed temp sibling of ``path`` (and its folder) with the mode open()
+    would give ``path``: its current one, else 0o666 minus the umask. mkstemp's own 0600
+    would lock other users out of shared caches and data.
     """
     parent = os.path.dirname(path) or "."
+    os.makedirs(parent, exist_ok=True)
     file_descriptor, temporary_path = tempfile.mkstemp(
         prefix=f".{os.path.basename(path)}.", suffix=suffix, dir=parent
     )
@@ -71,7 +72,6 @@ def mkstemp_for(path: str, suffix: str) -> str:
 @contextmanager
 def atomic_output_path(path: str, *, overwrite: bool = True) -> Generator[str]:
     """Publish a temp sibling atomically, optionally requiring a new destination."""
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     temporary_path = mkstemp_for(path, ".tmp")
     try:
         yield temporary_path

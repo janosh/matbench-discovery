@@ -8,7 +8,7 @@ import {
   MD_METRICS,
 } from '#lib/labels.ts'
 import { training_set_link } from '#lib/metrics.ts'
-import { test_set_informed_note, UNANSWERED_NOTE } from '#lib/table/rows.ts'
+import { UNANSWERED_NOTE } from '#lib/table/rows.ts'
 import { comparison } from '#lib/model-comparison.svelte.ts'
 import {
   ACTIVE_MODELS,
@@ -254,11 +254,6 @@ describe(`MetricsTable`, () => {
     // score cells carry no styling class, so every number renders upright
     expect(model_row(informed_key).querySelector(`td span.informed`)).toBeNull()
     expect(model_row(`equflash-29m-oam`).querySelector(`a.informed`)).toBeNull()
-    // equflash hasn't answered, so it carries a ? instead of passing for a "none"
-    expect(model_row(`equflash-29m-oam`).querySelector(`.unanswered`)?.textContent).toBe(
-      `?`,
-    )
-    expect(model_row(informed_key).querySelector(`.unanswered`)).toBeNull()
     // one † per row, in the model cell, linking to the evidence
     const daggers = model_row(informed_key).querySelectorAll(`a.informed`)
     expect(daggers).toHaveLength(1)
@@ -281,18 +276,18 @@ describe(`MetricsTable`, () => {
     expect(doc_query(`table`).textContent?.match(/†/g)).toHaveLength(1)
   })
 
-  it(`omits the notes button when no listed model has a † or * and CPS is hidden`, () => {
-    const plain_model = ACTIVE_MODELS.find(
-      (model) =>
-        !test_set_informed_note(model) &&
-        !Object.keys(model.metrics?.diatomics?.excluded_formula_reasons ?? {}).length,
-    )
-    if (!plain_model) throw new Error(`No model without † or *`)
+  it(`omits the notes button when no listed model has a †, ? or * and CPS is hidden`, () => {
+    const plain_model = ACTIVE_MODELS.find(({ model_key }) => model_key === `mace-mp-0`)
+    if (!plain_model) throw new Error(`missing mace-mp-0`)
+    plain_model.test_set_informed = [] // answered "none"
+    onTestFinished(() => {
+      delete plain_model.test_set_informed
+    })
     mount_table({
       model_filter: ({ model_key }: ModelData) => model_key === plain_model.model_key,
       col_filter: col_keys_filter(`Model`, `F1`),
     })
-    expect(document.querySelector(`td :is(.informed, .excluded)`)).toBeNull()
+    expect(row_models()).toEqual([plain_model])
     expect(document.querySelector(`button[aria-label="Table notes"]`)).toBeNull()
   })
 

@@ -15,7 +15,9 @@ predictions:
 """
 
 # %%
-from typing import Any, Final
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 import pandas as pd
@@ -23,6 +25,9 @@ import pandas as pd
 from matbench_discovery import ROOT, payload_numerics, site_payloads
 from matbench_discovery.cli import parse_cli_args, payload_target_models
 from matbench_discovery.enums import DataFiles, Key, Model
+
+if TYPE_CHECKING:
+    from ase import Atoms
 
 KAPPA_DECIMALS: Final = 4
 FREQ_DECIMALS: Final = 2  # THz
@@ -80,21 +85,49 @@ def row_flag(row: pd.Series, col: str) -> bool | None:
     return bool(value)
 
 
+def q_point_weights(atoms: Atoms) -> np.ndarray:
+    """Weights of a PhononDB cell's irreducible q-points. Their number grows when the
+    cell loses symmetry.
+    """
+    from phono3py import Phono3py
+    from phono3py.phonon.grid import get_ir_grid_points
+    from phonopy.structure.atoms import PhonopyAtoms
+
+    ph3 = Phono3py(
+        PhonopyAtoms(atoms.symbols, cell=atoms.cell, positions=atoms.positions),
+        supercell_matrix=np.eye(3, dtype=int),
+        primitive_matrix="auto",
+    )
+    ph3.mesh_numbers = atoms.info["q_point_mesh"]
+    if ph3.grid is None:
+        raise ValueError("phono3py has no q-point grid")
+    return get_ir_grid_points(ph3.grid)[1]
+
+
 def model_payload(
     model: Model,
     input_path: str,
     df_ml: pd.DataFrame,
     df_dft: pd.DataFrame,
     material_ids: list[str],
-    atom_densities: dict[str, float],
+    structures: dict[str, Atoms],
 ) -> dict[str, Any]:
     """Per-material diagnostics for one model, aligned to the DFT material order.
 
-    atom_densities maps material IDs to atoms per Å³ for the diffuson floor.
+    structures maps material IDs to the unrelaxed PhononDB cells.
     """
     from matbench_discovery.metrics import phonons as phonon_metrics
 
     df_metrics = phonon_metrics.calc_kappa_metrics_per_material(df_ml.copy(), df_dft)
+    # Allegro and NequIP predictions record no symmetry, but their q-point weights show
+    # whether the relaxed cell kept it
+    broken_symmetry = df_metrics[phonon_metrics.BROKEN_SYMMETRY]
+    unknown = broken_symmetry.isna() & df_metrics[Key.mode_weights].notna()
+    for mat_id in df_metrics.index[unknown]:
+        weights = df_metrics.loc[mat_id, Key.mode_weights]
+        if not np.array_equal(weights, q_point_weights(structures[mat_id])):
+            raise ValueError(f"{model.label} {mat_id}: relaxation changed the symmetry")
+        df_metrics.loc[mat_id, phonon_metrics.BROKEN_SYMMETRY] = False
 
     # per-material columns, all aligned to material_ids (None = missing/unusable).
     # dict order defines the payload key order
@@ -129,11 +162,12 @@ def model_payload(
         dft_freqs = phonon_metrics.phonon_spectrum_data(row_dft)
         # diffuson floor from the model's own spectrum: a model that softens its
         # phonons also lowers its floor, so the flag isolates kappa errors beyond that
+        atom_density = len(structures[mat_id]) / structures[mat_id].get_volume()
         kappa_min = (
             None
             if ml_freqs is None
             else first_scalar(
-                phonon_metrics.diffuson_kappa_min(*ml_freqs, atom_densities[mat_id])
+                phonon_metrics.diffuson_kappa_min(*ml_freqs, atom_density)
             )
         )
         cols["kappa_min"].append(kappa_min)
@@ -187,8 +221,8 @@ def main() -> int:
     df_dft = read_kappa_json(DataFiles.phonondb_pbe_103_kappa_no_nac.path)
     material_ids = [str(mat_id) for mat_id in df_dft.index]
     spg_nums = canonical_spacegroup_numbers(df_dft, material_ids)
-    atom_densities = {
-        atoms.info["material_id"]: len(atoms) / atoms.get_volume()
+    structures = {
+        atoms.info["material_id"]: atoms
         for atoms in ase.io.iread(DataFiles.phonondb_pbe_103_structures.path)
     }
 
@@ -200,9 +234,7 @@ def main() -> int:
             continue
         df_ml = read_kappa_json(kappa_path)
         models.append(
-            model_payload(
-                model, kappa_path, df_ml, df_dft, material_ids, atom_densities
-            )
+            model_payload(model, kappa_path, df_ml, df_dft, material_ids, structures)
         )
         print(f"Processed {model.label}")
 
@@ -243,7 +275,7 @@ def main() -> int:
             "kappa_decimals": KAPPA_DECIMALS,
             "qq_levels": payload_numerics.round_list(QQ_LEVELS),
         },
-        packages=("ase", "numpy", "pandas", "pymatviz", "scipy"),
+        packages=("ase", "numpy", "pandas", "phono3py", "pymatviz", "scipy"),
     )
     payload = {
         **provenance,

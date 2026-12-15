@@ -91,23 +91,20 @@ class RelaxationSettings:
             ValueError: If the YAML lacks a setting (a missing cell_filter must not pass
                 for null, a fixed cell) or overrides are given for a custom relaxation.
         """
-        settings: dict[str, Any] = asdict(cls())
         changes: dict[str, Any] = {
             key: val for key, val in overrides.items() if val is not None
         }
-        if model != "emt":
-            hyperparams = model.metadata.get("hyperparams", {})
-            geo_opt = hyperparams.get("evaluation", {}).get("geo_opt", {})
-            if geo_opt.get("struct_optimizer") == CUSTOM_OPTIMIZER:
-                if changes:
-                    raise ValueError(f"{model} relaxation is custom, got {changes}")
-                return cls(None, None, CUSTOM_OPTIMIZER, None)
-            if missing := settings.keys() - geo_opt.keys():
-                raise ValueError(
-                    f"{model} YAML lacks evaluation.geo_opt {sorted(missing)}"
-                )
-            settings = {name: geo_opt[name] for name in settings}
-        return cls(**(settings | changes))
+        if model == "emt":
+            return cls(**changes)
+        hyperparams = model.metadata.get("hyperparams", {})
+        geo_opt = hyperparams.get("evaluation", {}).get("geo_opt", {})
+        if geo_opt.get("struct_optimizer") == CUSTOM_OPTIMIZER:
+            if changes:
+                raise ValueError(f"{model} relaxation is custom, got {changes}")
+            return cls(None, None, CUSTOM_OPTIMIZER, None)
+        if missing := asdict(cls()).keys() - geo_opt.keys():
+            raise ValueError(f"{model} YAML lacks evaluation.geo_opt {sorted(missing)}")
+        return cls(**(geo_opt | changes))
 
 
 @dataclass(frozen=True)
