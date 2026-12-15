@@ -26,7 +26,6 @@ from matbench_discovery import (
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.cost import cost_provenance_problems
 from matbench_discovery.datasets import load_datasets
-from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS
 from matbench_discovery.enums import (
     MODELS_DIR,
     ArchitectureType,
@@ -47,6 +46,7 @@ with open(f"{ROOT}/tests/model-schema.yml", encoding="utf-8") as file:
 
 DATASETS = load_datasets()
 MODEL_YAML_PATHS = sorted(glob(f"{MODELS_DIR}/[!_]*/[!_]*.yml"))
+HYPERPARAMS_SCHEMA = MODEL_SCHEMA["definitions"]["Hyperparams"]["properties"]
 TEST_TASK_NAMES = {"IP2E", "IS2E", "IS2RE", "IS2RE_SR"}
 with open(f"{PKG_DIR}/data-files.yml", encoding="utf-8") as file:
     DATA_FILE_URLS = {
@@ -227,14 +227,154 @@ def test_relaxation_schema_matches_relaxation() -> None:
     """Both schemas' struct_optimizer and cell_filter enums accept exactly what
     relaxation resolves.
     """
-    from matbench_discovery.relaxation import CELL_FILTERS, NO_CELL_FILTER, OPTIMIZERS
+    from matbench_discovery.relaxation import (
+        CELL_FILTERS,
+        CUSTOM_OPTIMIZER,
+        NO_CELL_FILTER,
+        OPTIMIZERS,
+    )
 
-    evaluation = MODEL_SCHEMA["definitions"]["Hyperparams"]["properties"]["evaluation"]
+    geo_opt = HYPERPARAMS_SCHEMA["evaluation"]["properties"]["geo_opt"]
     phonons = MODEL_SCHEMA["definitions"]["PhononSettings"]
-    for properties in (evaluation["properties"], phonons["properties"]):
-        assert set(properties["struct_optimizer"]["enum"]) == set(OPTIMIZERS)
-        schema_values = properties["cell_filter"]["enum"]
+    for schema, optimizers in (
+        (geo_opt, {*OPTIMIZERS, CUSTOM_OPTIMIZER}),
+        (phonons, set(OPTIMIZERS)),
+    ):
+        assert set(schema["properties"]["struct_optimizer"]["enum"]) == optimizers
+        schema_values = schema["properties"]["cell_filter"]["enum"]
         assert set(schema_values) == {*CELL_FILTERS, NO_CELL_FILTER, None}
+
+
+@pytest.mark.parametrize(
+    ("test_task", "lifecycle", "evaluation", "valid"),
+    [
+        ("IS2RE-SR", "pending", {"geo_opt": {"struct_optimizer": "custom"}}, True),
+        ("IS2RE-SR", "pending", {}, False),
+        # the flat layout from before the geo_opt block
+        (
+            "IS2RE-SR",
+            "active",
+            {"geo_opt": {"struct_optimizer": "custom"}, "max_force": 0.05},
+            False,
+        ),
+        ("IS2RE", "active", {"phonon": {}}, False),  # misspelled task
+        ("IS2RE-SR", "deprecated", {}, True),
+        ("IS2RE", "active", {}, True),
+        # ASE optimizers need all their settings, custom relaxations have none
+        (
+            "IS2RE-SR",
+            "active",
+            {"geo_opt": {"struct_optimizer": "FIRE", "max_steps": 5}},
+            False,
+        ),
+        (
+            "IS2RE-SR",
+            "active",
+            {"geo_opt": {"struct_optimizer": "custom", "max_steps": 5}},
+            False,
+        ),
+    ],
+)
+def test_relaxing_models_state_their_settings(
+    test_task: str, lifecycle: str, evaluation: dict[str, Any], valid: bool
+) -> None:
+    """The schema requires complete relaxation settings of models that relax."""
+    metadata = Model["mace_mp_0"].metadata | {
+        "test_task": test_task,
+        "lifecycle": lifecycle,
+        "hyperparams": {"evaluation": evaluation},
+        "notes": {"evaluation": "Relaxed with its own procedure."},
+    }
+    validator = Draft7Validator(MODEL_SCHEMA)
+    assert validator.is_valid(metadata) is valid
+    # a custom relaxation must be described, ASE settings speak for themselves
+    described = "custom" not in str(evaluation)
+    assert validator.is_valid(metadata | {"notes": {}}) is (valid and described)
+
+
+@pytest.mark.parametrize(
+    ("section", "key", "valid", "invalid"),
+    [
+        (
+            "architecture",
+            "radial_basis",
+            ["16 Bessel", "64 Gaussian(r_min=0, r_max=5)"],
+            ["Bessel", "16", 16, "0 Bessel", "16 bessel", "Bessel 16", "8 Bessel()"],
+        ),
+        (
+            "architecture",
+            "envelope",
+            ["Bump", "Polynomial(p=6)"],
+            ["Polynomial(6)", "Polynomial - p=6", "poly_cut"],
+        ),
+        (
+            "architecture",
+            "channels",
+            [128, "128x0e+64x1o", "128x0+64x1", ["128x0e", "128x0e+64x1o"]],
+            [0, "128", "128x0e + 64x1o", "128x0e+", ["128x0e"], [128, 64]],
+        ),
+        ("architecture", "lmax", [], [3]),
+        (
+            "training",
+            "optimizer",
+            ["AdamW", "AdamW(weight_decay=1e-5) + Muon(weight_decay=0.001)"],
+            ["adamw", "AdamW+Muon", "AdamW + ", "AdamW(wd)", "AdamW(a=1,b=2)"],
+        ),
+        (
+            "training",
+            "learning_rate_schedule",
+            ["WSD", "ReduceLROnPlateau(factor=0.5, min_lr=1e-6)"],
+            ["onecycle", "LinearLR - start_factor=1.0", "WSD(warmup, stable)"],
+        ),
+        (
+            "training",
+            "loss",
+            ["MAE", "MAE, L2MAE", "MAE energy, Huber(delta=0.01/0.004) force"],
+            ["l1", "MAE/L2MAE", "MAE forces", "MAE energy,", "MAE, L2MAE force"],
+        ),
+        (
+            "training",
+            "loss_weights",
+            [{"energy": 1, "force": 0.0, "stress": 0.1}],
+            [{}, {"forces": 1}, {"energy": "20"}, {"energy": -1}],
+        ),
+        (
+            "training",
+            "gradient_clip",
+            ["100 norm", "0.5 value", "1e-4 norm"],
+            [100, "100", "norm", "100 l2"],
+        ),
+        # PyYAML reads 1e-3 without a decimal point as a string
+        ("training", "learning_rate", [0.001], ["1e-3", 0]),
+        ("training", "weight_decay", [], [0.001]),
+        ("upstream_config", "parity", [False], []),
+        ("upstream_config", "weight_decay", [], [0.001]),
+    ],
+)
+def test_shared_hyperparams_have_one_spelling(
+    section: str, key: str, valid: list[Any], invalid: list[Any]
+) -> None:
+    """The schema takes only shared hyperparameter keys in their compact format."""
+    schema = {"$ref": "#/definitions/Hyperparams"} | {
+        "definitions": MODEL_SCHEMA["definitions"]
+    }
+    validator = Draft7Validator(schema)
+    accepted = [
+        value
+        for value in valid + invalid
+        if validator.is_valid({section: {key: value}})
+    ]
+    assert accepted == valid
+
+
+def test_upstream_config_rejects_shared_hyperparams() -> None:
+    """Every architecture and training key is banned from the free-form section."""
+    banned = HYPERPARAMS_SCHEMA["upstream_config"]["propertyNames"]["not"]["enum"]
+    shared = {
+        *HYPERPARAMS_SCHEMA["architecture"]["properties"],
+        *HYPERPARAMS_SCHEMA["training"]["properties"],
+    }
+    assert shared <= set(banned)
 
 
 def test_model_registry_identity() -> None:
@@ -264,7 +404,7 @@ def test_model_registry_identity() -> None:
         if metadata["lifecycle"] == "superseded":
             assert metadata["superseded_by"] in {member.key for member in Model}
 
-    registry_keys = set(CALCULATORS) | set(ARCHIVED_DISCOVERY_MODELS)
+    registry_keys = set(CALCULATORS)
     assert registry_keys - {"emt"} <= Model.__members__.keys()
     # pending submissions own their family directory before ingestion activates them
     active_families = {
@@ -413,10 +553,15 @@ def test_active_model_metadata_policy(model: Model) -> None:
 
 @pytest.mark.parametrize("model", Model.active())
 def test_active_discovery_models_have_runners(model: Model) -> None:
-    """Active discovery results come from the shared runner or an archived run."""
-    if model.metrics.get("discovery", {}).get("pred_file"):
-        assert model.name in CALCULATORS or model.name in ARCHIVED_DISCOVERY_MODELS, (
-            f"{model.name} has discovery results but no shared or archived runner state"
+    """Active models with forces and released weights run in the shared runner."""
+    metadata = model.metadata
+    if (
+        model.metrics.get("discovery", {}).get("pred_file")
+        and metadata["targets"] != "E"
+        and metadata["license"]["checkpoint"] != "unreleased"
+    ):
+        assert model.name in CALCULATORS, (
+            f"{model.name} has discovery results but no shared runner"
         )
 
 

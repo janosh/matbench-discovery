@@ -45,25 +45,37 @@ training_cost:
     hours_per_device: 40.0
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       is_plusminus: true
+  architecture:
+    graph_construction_radius: 10.0
+    n_layers: 5
+    channels: 2560
+    envelope: Bump(width=0.5)
+  training:
+    learning_rate: 0.0002
+    epochs: 10
+    loss: Huber(delta=0.015) energy, Huber(delta=0.01) force, Huber(delta=0.005) stress
+    loss_weights:
+      energy: 0.01
+      force: 1
+      stress: 0.01
   upstream_config:
     d_pet: 640
-    d_node: 2560
     d_feedforward: 1280
     d_head: 640
-    num_gnn_layers: 5
     num_attention_layers: 3
-    cutoff: 10.0
     num_neighbors_adaptive: 40
-    cutoff_width: 0.5
-    cutoff_function: Bump
+notes:
+  training: The listed hyperparameters are those of the first stage, direct-force pre-training on OMat24. It was followed by 5 epochs of conservative training on OMat24 (learning rate 1e-4) and 1 epoch on sAlex + MPtrj (5e-5).
+
 metrics:
   diatomics:
     pred_file:

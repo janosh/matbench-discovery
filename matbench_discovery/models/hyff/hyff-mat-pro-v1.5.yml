@@ -50,20 +50,12 @@ test_set_informed:
   quote: WBM discovery and geometry results and PhononDB conductivity results informed the selection of the released checkpoint.
 model_params: 24368199
 hyperparams:
-  architecture:
-    n_layers: 6
-    graph_construction_radius: 6.0
-    max_neighbors:
-    scalar_channels: 384
-    equivariant_channels: 160
-    edge_channels: 32
-    lmax: 5
-    mmax: 2
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     dtype: float32
     tf32: false
     phonons:
@@ -80,6 +72,18 @@ hyperparams:
       symprec: 1.0e-05
       conductivity_broken_symm: false
       save_forces: true
+  architecture:
+    graph_construction_radius: 6.0
+    max_neighbors:
+    n_layers: 6
+    l_max: 5
+    m_max: 2
+    radial_basis: 24 Gaussian
+    zbl: true
+  upstream_config:
+    scalar_channels: 384
+    equivariant_channels: 160
+    edge_channels: 32
 notes:
   description: >-
     HyFF Mat-Pro-V1.5 is a 24.4M-parameter equivariant force field for inorganic

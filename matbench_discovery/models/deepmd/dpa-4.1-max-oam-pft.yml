@@ -89,17 +89,38 @@ training_cost:
     hours_per_device: 7.86
 hyperparams:
   evaluation:
-    struct_optimizer: FIRE
-    max_force: 0.02
-    max_steps: 500
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      struct_optimizer: FIRE
+      max_force: 0.02
+      max_steps: 500
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
   architecture:
-    preset: dpa4-max-v20260911
+    graph_construction_radius: 6.0
+    n_layers: 8
+    channels: 96
+    l_max: 6
+    m_max: 1
+    attention_heads: 1
+    radial_basis: 16 Gaussian
   training:
-    optimizer: AdamW
+    optimizer: AdamW(weight_decay=0.001)
+    learning_rate: 5.0e-6
+    batch_size: 16
+    epochs: 3
+    steps: 7485
+    loss: MAE hessian, L2MAE force, MAE stress
+    loss_weights:
+      energy: 0
+      force: 20
+      stress: 5
+      hessian: 2000
+    gradient_clip: 1000 norm
+    ema_decay: 0.999
+  upstream_config:
+    preset: dpa4-max-v20260911
 notes:
   description: >-
     DPA-4.1-Max-OAM-PFT is a phonon-fine-tuned DPA4 potential based on

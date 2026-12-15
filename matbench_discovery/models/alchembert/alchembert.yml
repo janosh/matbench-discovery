@@ -36,7 +36,7 @@ train_task: RS2RE
 test_task: IS2RE
 targets: E
 training_sets: [MP 2022]
-model_params: 110000000
+model_params: 108311041
 notes:
   description: We tested BERT on the IS2RE task of Matbench Discovery.
 

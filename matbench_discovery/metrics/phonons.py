@@ -14,8 +14,6 @@ Adapted from https://github.com/MPA2suite/k_SRME/blob/6ff4c867/k_srme/benchmark.
 published in https://arxiv.org/abs/2408.00755.
 """
 
-import traceback
-import warnings
 from collections.abc import Mapping
 from typing import Any
 
@@ -37,6 +35,7 @@ from matbench_discovery.model_yaml import (
 
 KAPPA_ERROR_MAX = 2.0
 SRME_CENSORED = "srme_censored"
+BROKEN_SYMMETRY = "broken_symmetry"
 # A predicted kappa below DIFFUSON_FLOOR_FRACTION x the material's diffuson minimum
 # (diffuson_kappa_min) is flagged as physically implausible. Such values most likely
 # come from broken force-constant fits (e.g. overestimated third-order constants or
@@ -117,10 +116,6 @@ def diffuson_kappa_min(
     return float(per_cell / cell_volume)
 
 
-class InvalidKappaReferenceError(ValueError):
-    """Raised when reference conductivity data cannot be scored safely."""
-
-
 def _finite_array(value: object, *, nonnegative: bool = False) -> np.ndarray | None:
     """Return finite numeric data, or None for malformed values."""
     try:
@@ -142,18 +137,12 @@ def _single_kappa(value: object) -> float | None:
     return float(values.ravel()[0])
 
 
-def _reference_kappa(value: object) -> float:
-    """Return one non-negative reference conductivity, failing hard if malformed."""
-    if (kappa := _single_kappa(value)) is None:
-        raise InvalidKappaReferenceError(
-            f"Reference kappa must be one finite non-negative value, got {value!r}"
-        )
-    return kappa
-
-
 def _symmetric_relative_difference(predicted: object, reference: object) -> float:
     """Return bounded SRD, assigning maximum error to invalid predictions."""
-    true_value = _reference_kappa(reference)
+    if (true_value := _single_kappa(reference)) is None:
+        raise ValueError(
+            f"Reference kappa must be one finite non-negative value, got {reference!r}"
+        )
     pred_value = _single_kappa(predicted)
     if pred_value is None:
         return -KAPPA_ERROR_MAX
@@ -183,7 +172,7 @@ def calc_kappa_metrics_per_material(
         df_pred with added benchmark columns:
         - SRD: Symmetric Relative Difference between ML and DFT conductivities
         - SRE: Absolute value of SRD
-        - SRME: Mode-resolved error
+        - SRME, srme_censored, broken_symmetry: See calc_kappa_srme_per_material
         - DFT_kappa_tot_avg: Reference DFT conductivity values
     """
     df_pred = df_pred.copy()
@@ -199,9 +188,8 @@ def calc_kappa_metrics_per_material(
         )
     )
     df_pred[Key.sre] = df_pred[Key.srd].abs()
-    srme, srme_censored = calc_kappa_srme_per_material(df_pred, df_true)
-    df_pred[Key.srme] = srme
-    df_pred[SRME_CENSORED] = srme_censored
+    df_srme = calc_kappa_srme_per_material(df_pred, df_true)
+    df_pred[df_srme.columns] = df_srme
     df_pred[Key.true_kappa_tot_avg] = true_kappa
 
     return df_pred
@@ -229,8 +217,7 @@ def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
         )
     unflagged = df_metrics[df_metrics[Key.has_imag_ph_modes].isna()]
     for material_id, row in unflagged.iterrows():
-        # A conductivity still proves the harmonic step ran when missing mode
-        # weights or a symmetry change prevent computing SRME.
+        # a conductivity proves the harmonic step ran
         if (
             _single_kappa(row[Key.kappa_tot_avg]) is not None
             or _finite_array(row.get(Key.ph_freqs)) is not None
@@ -382,28 +369,20 @@ def calc_kappa_avg(kappa: np.ndarray) -> np.ndarray | float:
 
     Returns:
         Average conductivity: scalar for a single 3x3 tensor, array for multiple
-        temperatures, or np.array([np.nan]) if calculation fails.
+        temperatures, or np.array([np.nan]) if kappa is missing.
     """
-    try:
-        kappa_arr = np.asarray(kappa, dtype=float)
-        if kappa_arr.ndim == 0 and np.isnan(kappa_arr):
-            return np.array([np.nan])  # missing after a failed calculation
-        if kappa_arr.ndim == 0:
-            raise ValueError(f"expected array-like kappa, got {kappa_arr=}")
-        if kappa_arr.shape[-2:] == (3, 3):
-            return np.trace(kappa_arr, axis1=-2, axis2=-1) / 3
-        if kappa_arr.shape[-1] == 6:  # Voigt: diagonal components come first
-            return kappa_arr[..., :3].mean(axis=-1)
-        if kappa_arr.shape[-1:] == (3,):
-            return kappa_arr.mean(axis=-1)
-        raise ValueError(
-            f"expected shape (..., 3, 3), (..., 6) or (..., 3), got {kappa_arr.shape}"
-        )
-    except ValueError, TypeError:
-        warnings.warn(
-            f"Failed to calculate kappa_avg: {traceback.format_exc()}", stacklevel=2
-        )
-        return np.array([np.nan])
+    kappa_arr = np.asarray(kappa, dtype=float)
+    if kappa_arr.ndim == 0 and np.isnan(kappa_arr):
+        return np.array([np.nan])  # missing after a failed calculation
+    if kappa_arr.shape[-2:] == (3, 3):
+        return np.trace(kappa_arr, axis1=-2, axis2=-1) / 3
+    if kappa_arr.shape[-1:] == (6,):  # Voigt: diagonal components come first
+        return kappa_arr[..., :3].mean(axis=-1)
+    if kappa_arr.shape[-1:] == (3,):
+        return kappa_arr.mean(axis=-1)
+    raise ValueError(
+        f"Expected kappa of shape (..., 3, 3), (..., 6) or (..., 3), got {kappa_arr!r}"
+    )
 
 
 def _mode_kappa_values(kappas: pd.Series) -> np.ndarray | None:
@@ -419,9 +398,37 @@ def _mode_kappa_values(kappas: pd.Series) -> np.ndarray | None:
     return None
 
 
+def _reference_modes(kappas_true: pd.Series) -> np.ndarray:
+    """Return the reference's mode conductivities, failing hard if malformed."""
+    if (mode_kappa := _mode_kappa_values(kappas_true)) is None:
+        raise ValueError("Reference mode conductivities are missing or invalid")
+    return mode_kappa
+
+
+def broke_symmetry(row_pred: pd.Series, row_true: pd.Series) -> bool | None:
+    """Whether relaxation changed a material's space group, by the prediction's own
+    broken_symmetry flag or its space-group numbers (the reference's initial one if it
+    has none). None if the prediction has neither.
+    """
+    flag, final_spg, initial_spg = map(
+        row_pred.get, (BROKEN_SYMMETRY, Key.final_spg_num, Key.init_spg_num)
+    )
+    if pd.isna(initial_spg):
+        initial_spg = row_true.get(Key.init_spg_num)
+    if not pd.isna(flag) and flag not in (True, False):  # noqa: PLR6201 (unhashable flags)
+        raise ValueError(f"{row_pred.name}: non-boolean {BROKEN_SYMMETRY} {flag!r}")
+    for spg in (initial_spg, final_spg):
+        if not pd.isna(spg) and spg not in range(1, 231):
+            raise ValueError(f"{row_pred.name}: invalid space group {spg!r}")
+    known = [] if pd.isna(flag) else [bool(flag)]
+    if not (pd.isna(final_spg) or pd.isna(initial_spg)):
+        known.append(bool(final_spg != initial_spg))
+    return any(known) if known else None
+
+
 def calc_kappa_srme_per_material(
     df_pred: pd.DataFrame, df_true: pd.DataFrame
-) -> tuple[list[float], list[bool]]:
+) -> pd.DataFrame:
     """Calculate Symmetric Relative Mean Error (SRME) for each material.
 
     SRME measures total thermal-conductivity accuracy and individual phonon-mode
@@ -431,47 +438,45 @@ def calc_kappa_srme_per_material(
     Edge cases (censored to 2.0):
     - materials with imaginary frequencies (unphysical predictions)
     - materials where symmetry is broken during relaxation
-    - failed calculations or missing data
+    - failed calculations, i.e. no finite non-negative conductivity
 
     Args:
         df_pred: ML predictions with mode-resolved properties.
         df_true: DFT references with mode-resolved properties.
 
     Returns:
-        Per-material SRME values between 0 (perfect agreement in total and
-        mode-resolved kappa) and 2 (complete disagreement or censored), and per-material
-        flags whether each value was censored.
+        Per-material columns:
+        - SRME: Between 0 (perfect agreement in total and mode-resolved kappa) and 2
+          (complete disagreement or censored)
+        - srme_censored: Whether the SRME was censored
+        - broken_symmetry: Whether relaxation changed the space group, None if unknown
+
+    Raises:
+        ValueError: If the reference modes or a symmetry flag are invalid, or a material
+            has a conductivity but no mode-resolved data to score it.
     """
-    srme_list: list[float] = []
-    censored_list: list[bool] = []
+    rows: list[tuple[float, bool, bool | None]] = []
     for row_idx, row_pred in df_pred.iterrows():
         row_true = df_true.loc[row_idx]
 
-        # Validate the reference before any prediction-failure short-circuit. Keep
-        # this outside the try so InvalidKappaReferenceError is not swallowed by the
-        # broader ValueError handler.
-        _reference_kappa(row_true[Key.kappa_tot_avg])
-        try:
-            result = np.ravel(calc_kappa_srme(row_pred, row_true))
-        except InvalidKappaReferenceError:
-            raise
-        except KeyError, TypeError, ValueError, ZeroDivisionError:
-            result = np.array([np.nan])
+        # validate the reference modes even for predictions not scored against them
+        _reference_modes(row_true)
+        broken_symmetry = broke_symmetry(row_pred, row_true)
         # bool(...) not `is True`: a column with missing values deserializes as
         # float (1.0/NaN), which an identity check would silently score leniently
         has_imag_modes = row_pred.get(Key.has_imag_ph_modes)
-        censored = not pd.isna(has_imag_modes) and bool(has_imag_modes)
-        relaxed_spg = row_pred.get(Key.final_spg_num)
-        if not censored and not pd.isna(relaxed_spg) and relaxed_spg:
-            initial_spg = row_pred.get(Key.init_spg_num)
-            reference_spg = row_true.get(Key.init_spg_num)
-            expected_spg = reference_spg if pd.isna(initial_spg) else initial_spg
-            censored = not pd.isna(expected_spg) and relaxed_spg != expected_spg
-        valid = not censored and result.size == 1 and np.isfinite(result[0])
-        srme_list.append(float(result[0]) if valid else KAPPA_ERROR_MAX)
-        censored_list.append(not valid)
+        censored = (
+            (not pd.isna(has_imag_modes) and bool(has_imag_modes))
+            or bool(broken_symmetry)
+            or _finite_array(row_pred.get(Key.kappa_tot_avg), nonnegative=True) is None
+        )
+        srme = (
+            KAPPA_ERROR_MAX if censored else calc_kappa_srme(row_pred, row_true).item()
+        )
+        rows.append((srme, censored, broken_symmetry))
 
-    return srme_list, censored_list
+    columns = [Key.srme, SRME_CENSORED, BROKEN_SYMMETRY]
+    return pd.DataFrame(rows, index=df_pred.index, columns=columns)
 
 
 def calc_kappa_srme(
@@ -503,56 +508,60 @@ def calc_kappa_srme(
         SRME values per temperature, each between 0 and 2:
         - 0 indicates perfect agreement in both total κ and mode-resolved properties
         - 2 indicates complete disagreement
-        Invalid predictions give NaN.
+        NaN if the calculation failed, i.e. gave no finite non-negative total.
+
+    Raises:
+        ValueError: If the reference is invalid or the prediction has a total but no
+            mode-resolved data that add up to it.
     """
     true_totals = _finite_array(kappas_true[Key.kappa_tot_avg], nonnegative=True)
     if true_totals is None:
-        raise InvalidKappaReferenceError(
-            "Reference kappa totals must be finite and non-negative"
-        )
+        raise ValueError("Reference kappa totals must be finite and non-negative")
     true_totals = np.atleast_1d(true_totals)
-    failure = np.full(true_totals.shape, np.nan)
-    true_mode_kappa = _mode_kappa_values(kappas_true)
-    if true_mode_kappa is None:
-        raise InvalidKappaReferenceError(
-            "Reference mode conductivities are missing or invalid"
-        )
-    predicted_mode_kappa = _mode_kappa_values(kappas_pred)
-    if predicted_mode_kappa is None:
-        return failure
+    true_modes = _reference_modes(kappas_true)
+    pred_totals = _finite_array(kappas_pred.get(Key.kappa_tot_avg), nonnegative=True)
+    if pred_totals is None:
+        return np.full(true_totals.shape, np.nan)
+    pred_totals = np.atleast_1d(pred_totals)
 
-    predicted_totals = _finite_array(
-        kappas_pred.get(Key.kappa_tot_avg), nonnegative=True
-    )
-    mode_weights = _finite_array(kappas_pred.get(Key.mode_weights), nonnegative=True)
-    if (
-        predicted_totals is None
-        or np.atleast_1d(predicted_totals).shape != true_totals.shape
-        or mode_weights is None
-        or mode_weights.sum() <= 0
-        or predicted_mode_kappa.shape != true_mode_kappa.shape
+    material_id = kappas_pred.name
+    pred_modes = _mode_kappa_values(kappas_pred)
+    if pred_modes is None:
+        raise ValueError(
+            f"{material_id}: has a conductivity but no finite {Key.mode_kappa_tot_avg} "
+            f"or {Key.mode_kappa_tot_rta}"
+        )
+    for name, pred_shape, true_shape in (
+        ("temperatures", pred_totals.shape, true_totals.shape),
+        ("(temperatures, q-points, bands)", pred_modes.shape, true_modes.shape),
     ):
-        return failure
-    predicted_totals = np.atleast_1d(predicted_totals)
+        if pred_shape != true_shape:
+            raise ValueError(
+                f"{material_id}: {name} {pred_shape} differ from the reference's "
+                f"{true_shape}"
+            )
+    mode_weights = _finite_array(kappas_pred.get(Key.mode_weights), nonnegative=True)
+    if mode_weights is None or (weight_sum := mode_weights.sum()) == 0:
+        raise ValueError(f"{material_id}: {Key.mode_weights} are missing or invalid")
+    mode_axes = tuple(range(1, pred_modes.ndim))
+    # wrong weights would shrink the error. Largest mismatch in published files: 2e-8
+    for modes, totals in ((pred_modes, pred_totals), (true_modes, true_totals)):
+        mode_sum = modes.sum(axis=mode_axes) / weight_sum
+        if not np.allclose(mode_sum, totals, rtol=1e-3):
+            raise ValueError(
+                f"{material_id}: mode conductivities divided by the sum of "
+                f"{Key.mode_weights} give {mode_sum}, not the total {totals}"
+            )
 
     # calculating microscopic error for all temperatures
-    microscopic_error = np.atleast_1d(
-        np.abs(predicted_mode_kappa - true_mode_kappa).sum(
-            axis=tuple(range(1, predicted_mode_kappa.ndim))
-        )
-        / mode_weights.sum()
-    )
-    if microscopic_error.shape != true_totals.shape:
-        return failure
-    denominator = predicted_totals + true_totals
+    microscopic_error = np.abs(pred_modes - true_modes).sum(axis=mode_axes) / weight_sum
+    denominator = pred_totals + true_totals
     with np.errstate(divide="ignore", invalid="ignore"):
         scores = np.where(
-            denominator == 0,
-            np.where(microscopic_error == 0, 0, KAPPA_ERROR_MAX),
-            KAPPA_ERROR_MAX * microscopic_error / denominator,
+            denominator == 0, 0, KAPPA_ERROR_MAX * microscopic_error / denominator
         )
-    valid = np.isfinite(scores) & (scores >= 0) & (scores <= KAPPA_ERROR_MAX)
-    return np.where(valid, scores, np.nan)
+    # round-off puts a zero prediction up to 1e-10 above the maximum
+    return np.minimum(scores, KAPPA_ERROR_MAX)
 
 
 def write_metrics_to_yaml(

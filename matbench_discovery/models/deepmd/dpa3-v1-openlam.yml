@@ -55,27 +55,28 @@ architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
-training_sets: [OpenLAM]
+training_sets: [MPtrj, sAlex, OpenLAM] # pretrained on OpenLAM, fine-tuned on MPtrj + sAlex
+fine_tune: true
 model_params: 8184608
 hyperparams:
   evaluation:
-    max_force: 0.05
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: ExpCellFilter
+    geo_opt:
+      max_force: 0.05
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: ExpCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # a 0.03 Å rerun reproduces the stored Γ frequencies to 8e-5 THz, 0.01 Å is off by up to 7e-2
   architecture:
-    n_layers: 6
     graph_construction_radius: 6.0
     max_neighbors: 120
+    n_layers: 6
+    channels: 384
+    three_body_cutoff: 4.0
   training:
     optimizer: Adam
   upstream_config:
-    e_rcut: 6.0
-    a_rcut: 4.0
-    n_dim: 384
     e_dim: 96
     a_dim: 32
     pretrain:

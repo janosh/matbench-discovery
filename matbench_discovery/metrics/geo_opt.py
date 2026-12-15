@@ -34,22 +34,22 @@ def rmsd_auc(
 
     Raises:
         ValueError: On an empty or duplicated test set, duplicate prediction IDs, no
-            overlap between prediction and test-set IDs (e.g. a CSV read without
-            index_col), non-float RMSDs, or negative RMSDs.
+            test-set ID with an RMSD (e.g. a CSV read without index_col), non-float
+            RMSDs, or negative RMSDs.
     """
     if len(ref_ids) == 0:
         raise ValueError("rmsd_auc needs at least one reference structure")
     for label, ids in (("ref_ids", ref_ids), ("rmsds.index", rmsds.index)):
         if dupes := ids[ids.duplicated()].unique().tolist():
             raise ValueError(f"duplicate {label} {dupes[:5]}")
-    if not rmsds.index.isin(ref_ids).any():
-        raise ValueError(
-            f"no RMSD index entries are reference IDs: {rmsds.index[:3].tolist()} vs "
-            f"{ref_ids[:3].tolist()}"
-        )
     if not pd.api.types.is_float_dtype(rmsds.dtype):
         raise ValueError(f"RMSDs must be floats (NaN = unmatched), got {rmsds.dtype}")
     rmsd = rmsds.reindex(ref_ids).to_numpy(float)
+    if np.isnan(rmsd).all():
+        raise ValueError(
+            f"no reference ID has an RMSD: {rmsds.index[:3].tolist()} vs "
+            f"{ref_ids[:3].tolist()}"
+        )
     if (rmsd < 0).any():  # NaN compares False
         raise ValueError(f"negative RMSDs: {rmsd[rmsd < 0][:5].tolist()}")
     scores = np.clip(1 - rmsd / cutoff, 0, None)
@@ -153,6 +153,8 @@ def calc_geo_opt_metrics(
             - n_structures: Number of structures with valid symmetry data, the
               only ones the symmetry metrics are calculated on
     """
+    # Validate the original material IDs before reindexing can hide a disjoint index.
+    auc = rmsd_auc(df_model_analysis[Key.structure_rmsd_vs_dft], ref_ids)
     df_model_analysis = df_model_analysis.reindex(ref_ids)
     # float64 views: nullable ints propagate pd.NA through comparisons and
     # give a pd.NA mean (which float() rejects) when no row has valid symmetry
@@ -174,9 +176,7 @@ def calc_geo_opt_metrics(
     }
 
     return {
-        str(Key.rmsd_auc): rmsd_auc(
-            df_model_analysis[Key.structure_rmsd_vs_dft], ref_ids
-        ),
+        str(Key.rmsd_auc): auc,
         str(Key.n_sym_ops_mae): float(n_sym_ops_diff[valid_sym_mask].abs().mean()),
         **{
             str(key): float(mask.sum() / n_valid_sym) if n_valid_sym else float("nan")

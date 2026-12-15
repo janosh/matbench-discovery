@@ -63,39 +63,40 @@ training_cost:
     hours_per_device: 50.0
 hyperparams:
   evaluation:
-    max_force: 0.05
-    max_steps: 500
-    struct_optimizer: GOQN
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.05
+      max_steps: 500
+      struct_optimizer: GOQN
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
     n_layers: 5
+    l_max: 3
+    radial_basis: 12 Bessel
+    envelope: Polynomial(p=8)
+    zbl: false
   training:
+    optimizer: AdamW(weight_decay=0.001)
+    learning_rate: 0.01
+    learning_rate_schedule: ReduceLROnPlateau(factor=0.5, patience=250, min_lr=1e-6)
     batch_size: 520
-    initial_learning_rate: 0.01
     epochs: 250
-    optimizer: AdamW
-  upstream_config:
-    weight_decay: 1e-3
-    sph_harmonics_l_max: 3
-    n_features: 96
-    parity: false
-    zbl_potential: false
-    allegro_mlp_depth: 3
-    allegro_mlp_width: 1024
-    tensor_path_channel_coupling: true
-    polynomial_cutoff: 8
-    n_radial_bessel_basis: 12
-    loss: Huber - delta=0.01 for energy, delta=0.1 for stress, stratified delta (0.01, 0.007, 0.004, 0.001) for force
+    loss: Huber(delta=0.01) energy, Huber(delta=0.01/0.007/0.004/0.001) force, Huber(delta=0.1) stress
     loss_weights:
       energy: 1.0
       force: 5.0
-      stress: 0.01
-    gradient_clip_val: 0.015
-    learning_rate_schedule: ReduceLROnPlateau - factor=0.5, patience=250, min_lr=1e-6
+      stress: 0.1
+    gradient_clip: 0.015 norm
+    ema_decay: 0.995
+  upstream_config:
+    num_tensor_features: 96
+    parity: false
+    allegro_mlp_hidden_layers_depth: 3
+    allegro_mlp_hidden_layers_width: 1024
+    tp_path_channel_coupling: true
 notes:
   description: Large  'compliant' Allegro foundation potential; see <https://www.nequip.net/models/mir-group/Allegro-MP-L:0.1> for details and <https://arxiv.org/abs/2504.16068> for model/training infrastructure.
   training: Single training run on MPtrj with specified parameters.

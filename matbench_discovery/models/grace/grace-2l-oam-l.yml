@@ -44,17 +44,18 @@ environment:
   - numpy==2.5.5
   python_version: '3.13'
 architecture_types: [gnn]
-train_task: S2EF
+train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 model_params: 26394284
 hyperparams:
   evaluation:
-    max_force: 0.03
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.03
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
@@ -62,6 +63,24 @@ hyperparams:
       relaxation_mode: two-stage
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors:
+    n_layers: 2
+    l_max: 4
+    correlation_order: 4
+    radial_basis: 10 Chebyshev
+  training:
+    optimizer: Adam
+    learning_rate: 0.008
+    learning_rate_schedule: CosineAnnealingLR(min_lr=5e-4)
+    epochs: 8
+    loss: Huber(delta=0.01)
+    loss_weights:
+      energy: 16
+      force: 128
+      stress: 128
+
+notes:
+  training: Pre-training on OMat24 (the listed hyperparameters), then 4 epochs on MPtrj + sAlex with a constant learning rate of 1e-4 and energy/force/stress loss weights 128/128/256.
 
 metrics:
   diatomics:

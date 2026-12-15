@@ -1,5 +1,5 @@
 import kappa_analysis from '#figs/kappa-103-analysis.jsonl'
-import { kappa_material, kappa_material_summaries } from '#lib/materials.ts'
+import { kappa_issues, kappa_material, kappa_material_summaries } from '#lib/materials.ts'
 import { describe, expect, it } from 'vite-plus/test'
 
 describe(`kappa_material`, () => {
@@ -43,7 +43,11 @@ describe(`kappa_material`, () => {
     expect(scored).toEqual(scored.toSorted((srme_a, srme_b) => srme_a - srme_b))
 
     const failed = material.rows.find((row) => row.model_key === first_model.model_key)
-    expect(failed).toMatchObject({ srme: 2, srme_censored: true, imag_modes: true })
+    expect(failed).toMatchObject({
+      srme: 2,
+      srme_censored: true,
+      issues: `imaginary modes`,
+    })
     expect(failed?.kappa_ratio).toBeCloseTo(0.25, 12)
     expect(material.n_models).toBe(kappa_analysis.models.length - 1)
     expect(material.worst?.srme).toBe(2)
@@ -56,6 +60,30 @@ describe(`kappa_material`, () => {
 
   it(`throws for materials outside the κ-103 set`, () => {
     expect(() => kappa_material(kappa_analysis, `mp-0`)).toThrow(`mp-0 not in the κ-103`)
+  })
+})
+
+describe(`kappa_issues`, () => {
+  const [model] = kappa_analysis.models
+  if (!model) throw new Error(`need a model`)
+  const clean = {
+    srme_censored: [false],
+    imag_modes: [false],
+    broken_sym: [false],
+    max_steps: [false],
+    below_floor: [false],
+  }
+  it.each([
+    [{}, ``],
+    [{ srme_censored: [null] }, ``], // no prediction
+    [{ broken_sym: [true], srme_censored: [true] }, `broken symmetry`],
+    [{ broken_sym: [null], srme_censored: [true] }, `κ calculation failed`],
+    [
+      { imag_modes: [true], max_steps: [true] },
+      `imaginary modes, relaxation hit max steps`,
+    ],
+  ])(`%j gives '%s'`, (flags, expected) => {
+    expect(kappa_issues({ ...model, ...clean, ...flags }, 0)).toBe(expected)
   })
 })
 

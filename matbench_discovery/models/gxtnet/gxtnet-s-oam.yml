@@ -70,10 +70,11 @@ training_cost: # TensorBoard wall-clock spans of the training runs behind this c
 
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
@@ -85,13 +86,13 @@ hyperparams:
     graph_construction_radius: 6.0
     max_neighbors: 120
     n_layers: 4
-    embedding_dim: 256
-    attention_heads: 16
+    channels: 256
     l_max: 3
+    attention_heads: 16
     radial_basis: 16 Bessel
+    zbl: true
   training:
     optimizer: Muon
-
 notes:
   description: |
     GXTNet is a graph-transformer interatomic potential (message passing + sparse attention with a virtual node) with

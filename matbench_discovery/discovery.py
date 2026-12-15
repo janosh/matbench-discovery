@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import copy
 import json
 import os
 import time
 from dataclasses import asdict, dataclass, field, replace
+from numbers import Integral
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -18,14 +18,13 @@ from pymatgen.entries.computed_entries import ComputedStructureEntry
 from pymatgen.io.ase import AseAtomsAdaptor
 from tqdm import tqdm
 
-from matbench_discovery import atomic_output_path, atomic_write_json, json_ready
+from matbench_discovery import atomic_write_json, json_ready
 from matbench_discovery.calculators import CalcModel, model_key_of
 from matbench_discovery.cost import merge_audit_metadata
 from matbench_discovery.datasets import ase_atoms_from_zip
-from matbench_discovery.enums import DataFiles, Key, Model
+from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.relaxation import (
-    canonical_cell_filter_name,
-    canonical_optimizer_name,
+    CUSTOM_OPTIMIZER,
     resolve_cell_filter,
     resolve_optimizer,
 )
@@ -40,7 +39,7 @@ from matbench_discovery.runs import (
 from matbench_discovery.wbm import load_df_wbm, wbm_elemental_ref_energies
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
     from ase import Atoms
     from ase.calculators.calculator import Calculator
@@ -50,103 +49,65 @@ if TYPE_CHECKING:
 # settings.struct_optimizer was ase_optimizer
 DISCOVERY_SHARD_SCHEMA_VERSION = 3
 DEFAULT_DRY_RUN_STRUCTURES = 4
-ARCHIVED_DISCOVERY_MODELS: dict[str, str] = {
-    **dict.fromkeys(
-        (
-            "alchembert",
-            "alignn",
-            "bowsr",
-            "cgcnn",
-            "cgcnn_p",
-            "ema_gnn",
-            "esnet",
-            "megnet",
-            "voronoi_rf",
-            "wrenformer",
-        ),
-        "archived direct predictor without an ASE calculator",
-    ),
-    **dict.fromkeys(
-        ("equflash_29m_oam", "equflashv2_45m_oam"),
-        "batched runtime requires an unsupported --no-deps install",
-    ),
-    # nobody but the authors can run a model whose weights are unreleased
-    **{
-        model.name: "model weights were not released"
-        for model in Model
-        if model.metadata["license"]["checkpoint"] == "unreleased"
-    },
-}
+ARCHIVED_DISCOVERY_MODELS: dict[str, str] = dict.fromkeys(
+    ("equflash_29m_oam", "equflashv2_45m_oam"),
+    "batched runtime requires an unsupported --no-deps install",
+)
 
 
 @dataclass(frozen=True)
 class RelaxationSettings:
-    """ASE geometry-relaxation settings shared by all calculator-backed models."""
+    """ASE geometry-relaxation settings, all None but the optimizer if it's custom."""
 
-    max_force: float = 0.05
-    max_steps: int = 500
+    max_force: float | None = 0.05
+    max_steps: int | None = 500
     struct_optimizer: str = "FIRE"
     cell_filter: str | None = "FrechetCellFilter"
 
     def __post_init__(self) -> None:
-        """Validate and canonicalize optimizer and cell-filter names."""
-        if self.max_force <= 0 or not np.isfinite(self.max_force):
+        """Validate settings and canonicalize the cell-filter name."""
+        if self.struct_optimizer == CUSTOM_OPTIMIZER:
+            if (self.max_force, self.max_steps, self.cell_filter) != (None, None, None):
+                raise ValueError(f"custom relaxations take no ASE settings, got {self}")
+            return
+        if self.max_force is None or not 0 < self.max_force < np.inf:
             raise ValueError(
                 f"max_force must be positive and finite, got {self.max_force}"
             )
-        if self.max_steps < 0:
+        if self.max_steps is None or self.max_steps < 0:
             raise ValueError(f"max_steps must be non-negative, got {self.max_steps}")
-        object.__setattr__(
-            self, "struct_optimizer", canonical_optimizer_name(self.struct_optimizer)
-        )
-        object.__setattr__(
-            self, "cell_filter", canonical_cell_filter_name(self.cell_filter)
-        )
+        resolve_optimizer(self.struct_optimizer)  # raises if unknown
+        if resolve_cell_filter(self.cell_filter) is None:
+            object.__setattr__(self, "cell_filter", None)
 
     @classmethod
     def from_model(
-        cls,
-        model: CalcModel,
-        *,
-        max_force: float | None = None,
-        max_steps: int | None = None,
-        struct_optimizer: str | None = None,
-        cell_filter: str | None = None,
+        cls, model: CalcModel, **overrides: float | str | None
     ) -> RelaxationSettings:
-        """Load settings from a model YAML and apply explicit overrides.
+        """Load a model YAML's settings, replaced by any overrides that aren't None.
+
+        The "emt" debug calculator has no YAML, so it gets the field defaults.
 
         Raises:
-            TypeError: If the model YAML's hyperparams or hyperparams.evaluation is not
-                a mapping. The "emt" debug calculator has no YAML, so it gets the field
-                defaults.
+            ValueError: If neither YAML nor overrides give a setting (a missing
+                cell_filter must not pass for null, a fixed cell) or overrides are given
+                for a custom relaxation.
         """
-        hyperparams = {} if model == "emt" else model.metadata.get("hyperparams", {})
-        if not isinstance(hyperparams, dict):
-            raise TypeError(f"{model} hyperparams must be a mapping")
-        evaluation = hyperparams.get("evaluation", {})
-        if not isinstance(evaluation, dict):
-            raise TypeError(f"{model} hyperparams.evaluation must be a mapping")
-
-        overrides = {
-            "max_force": max_force,
-            "max_steps": max_steps,
-            "struct_optimizer": struct_optimizer,
-            "cell_filter": cell_filter,
+        changes: dict[str, Any] = {
+            key: val for key, val in overrides.items() if val is not None
         }
-        casts: dict[str, Callable[[Any], Any]] = {
-            "max_force": float,
-            "max_steps": int,
-            "struct_optimizer": str,
-        }
-        # explicit flag > YAML value (incl. a YAML null cell_filter) > field default
-        kwargs = {
-            name: casts.get(name, lambda value: value)(
-                override if override is not None else evaluation[name]
-            )
-            for name, override in overrides.items()
-            if override is not None or name in evaluation
-        }
-        return cls(**kwargs)
+        if model == "emt":
+            return cls(**changes)
+        hyperparams = model.metadata.get("hyperparams", {})
+        geo_opt = hyperparams.get("evaluation", {}).get("geo_opt", {})
+        if geo_opt.get("struct_optimizer") == CUSTOM_OPTIMIZER:
+            if changes:
+                raise ValueError(f"{model} relaxation is custom, got {changes}")
+            return cls(None, None, CUSTOM_OPTIMIZER, None)
+        settings = geo_opt | changes
+        if missing := asdict(cls()).keys() - settings.keys():
+            raise ValueError(f"{model} YAML lacks evaluation.geo_opt {sorted(missing)}")
+        return cls(**settings)
 
 
 @dataclass(frozen=True)
@@ -156,37 +117,19 @@ class RelaxationRecord:
     The defaults describe a failed attempt; successful relaxations set them all.
     ``run_time_sec`` is the attempt's wall time and ``max_rss_gb``/``max_gpu_mem_gb``
     the segment's running memory peaks after it (RSS includes loading WBM), so a
-    later-killed segment's cost still counts after resuming.
+    later-killed segment's cost still counts after resuming. ``converged`` is None for
+    custom relaxations, which have no force threshold.
     """
 
     material_id: str
     structure: dict[str, Any] | None = None
     energy: float | None = None
-    converged: bool = False
+    converged: bool | None = False
     n_steps: int = 0
     error: str | None = None
     run_time_sec: float = 0.0
     max_rss_gb: float | None = None
     max_gpu_mem_gb: float | None = None
-
-    @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> RelaxationRecord:
-        """Hydrate a relaxation record from its JSON representation."""
-        return cls(
-            material_id=str(data["material_id"]),
-            structure=data.get("structure"),
-            energy=(
-                float(energy)
-                if isinstance(energy := data.get("energy"), int | float)
-                else None
-            ),
-            converged=bool(data.get("converged", False)),
-            n_steps=int(data.get("n_steps", 0)),
-            error=str(error) if (error := data.get("error")) is not None else None,
-            run_time_sec=float(data["run_time_sec"]),
-            max_rss_gb=data.get("max_rss_gb"),
-            max_gpu_mem_gb=data.get("max_gpu_mem_gb"),
-        )
 
 
 @dataclass(frozen=True)
@@ -201,23 +144,6 @@ class ShardHeader:
     dataset_id_hash: str
     settings: RelaxationSettings
     schema_version: int = DISCOVERY_SHARD_SCHEMA_VERSION
-
-    @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> ShardHeader:
-        """Hydrate and validate a shard header from a JSON event."""
-        settings_data = data.get("settings")
-        if not isinstance(settings_data, dict):
-            raise TypeError("Shard header settings must be a mapping")
-        return cls(
-            model_key=str(data["model_key"]),
-            shard_index=int(data["shard_index"]),
-            n_shards=int(data["n_shards"]),
-            assigned_material_ids=tuple(map(str, data["assigned_material_ids"])),
-            dataset_size=int(data["dataset_size"]),
-            dataset_id_hash=str(data["dataset_id_hash"]),
-            settings=RelaxationSettings(**settings_data),
-            schema_version=int(data["schema_version"]),
-        )
 
 
 @dataclass
@@ -249,18 +175,14 @@ class LoadedShard:
     header: ShardHeader
     records: tuple[RelaxationRecord, ...]
     segments: tuple[ShardSegment, ...]
-    ignored_trailing_line: bool = False
 
 
 @dataclass(frozen=True)
 class MergedDiscoveryRun:
     """Strictly validated records and provenance from a complete shard set."""
 
-    model_key: str
-    settings: RelaxationSettings
     records: tuple[RelaxationRecord, ...]
     run_metadata: dict[str, Any]
-    n_shards: int
 
 
 @dataclass(frozen=True)
@@ -324,9 +246,12 @@ def relax_atoms(
     material_id = material_id_from_atoms(atoms)
     atoms = atoms.copy()
     atoms.calc = calculator
-    optimizer_steps = 0
-    converged = False
-    if settings.max_steps > 0:
+    n_steps, converged = 0, False
+    if settings.struct_optimizer == CUSTOM_OPTIMIZER:
+        relaxer: Any = calculator  # ASE's Calculator type has no relax method
+        n_steps = relaxer.relax(atoms)
+        converged = None
+    elif settings.max_steps:
         filter_cls = resolve_cell_filter(settings.cell_filter)
         relax_target = filter_cls(atoms) if filter_cls is not None else atoms
         optimizer_cls = resolve_optimizer(settings.struct_optimizer)
@@ -335,7 +260,7 @@ def relax_atoms(
         converged = bool(
             optimizer.run(fmax=settings.max_force, steps=settings.max_steps)
         )
-        optimizer_steps = optimizer.get_number_of_steps()
+        n_steps = optimizer.get_number_of_steps()
 
     energy = float(atoms.get_potential_energy())
     if not np.isfinite(energy):
@@ -346,126 +271,54 @@ def relax_atoms(
         structure=structure,
         energy=energy,
         converged=converged,
-        n_steps=optimizer_steps,
+        n_steps=n_steps,
     )
 
 
-def _event_payload(event: Mapping[str, Any]) -> str:
-    """One JSONL event line (raises on non-serializable or non-finite values)."""
-    return json.dumps(json_ready(event, nan_to_none=False), allow_nan=False)
-
-
 def _append_shard_event(shard_path: str, event: Mapping[str, Any]) -> None:
-    """Append and fsync one JSONL event."""
-    _append_shard_line(shard_path, _event_payload(event))
-
-
-def _append_shard_line(shard_path: str, payload: str) -> None:
-    """Append and fsync one serialized JSONL event."""
-    with open(shard_path, mode="ab+") as file:
-        file.seek(0, os.SEEK_END)
-        if file.tell():
-            file.seek(-1, os.SEEK_END)
-            if file.read(1) != b"\n":
-                file.write(b"\n")
-        file.write(payload.encode() + b"\n")
+    """Append and fsync one JSONL event. Non-serializable or non-finite values raise
+    TypeError or ValueError before anything is written.
+    """
+    line = json.dumps(json_ready(event, nan_to_none=False), allow_nan=False)
+    with open(shard_path, mode="a", encoding="utf-8") as file:
+        file.write(f"{line}\n")
         file.flush()
-        os.fsync(file.fileno())
-
-
-def _drop_truncated_line(shard_path: str) -> None:
-    """Atomically drop a shard's truncated final line (an interrupted append)."""
-    with open(shard_path, encoding="utf-8") as file:
-        lines = file.readlines()
-    with (
-        atomic_output_path(shard_path) as tmp_path,
-        open(tmp_path, mode="w", encoding="utf-8") as file,
-    ):
-        file.writelines(lines[:-1])
-        file.flush()
-        # fsync before the rename so a power loss cannot replace hours of durably
-        # appended records with a partially written file
         os.fsync(file.fileno())
 
 
 def read_discovery_shard(shard_path: str) -> LoadedShard:
-    """Read one discovery JSONL shard and tolerate a truncated trailing event."""
+    """Read one discovery JSONL shard."""
     with open(shard_path, encoding="utf-8") as file:
-        lines = file.readlines()
-    if not lines:
-        raise ValueError(f"Empty discovery shard {shard_path}")
-
-    events: list[dict[str, Any]] = []
-    ignored_trailing_line = False
-    for line_index, line in enumerate(lines):
-        if not line.strip():
-            continue
         try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            if line_index != len(lines) - 1 or line.endswith("\n"):
-                raise ValueError(
-                    f"Malformed JSON event at line {line_index + 1} in {shard_path}"
-                ) from None
-            ignored_trailing_line = True
-            break
-        if not isinstance(event, dict):
-            raise TypeError(f"Shard event at line {line_index + 1} must be a mapping")
-        events.append(event)
-
-    if not events or events[0].get("type") != "header":
+            # parsed as one array so errors name the file's line
+            header_event, *events = json.loads(f"[{','.join(file)}]")
+        except ValueError as exc:
+            raise ValueError(
+                f"Empty, malformed or interrupted shard {shard_path}: {exc}"
+            ) from None
+    if header_event.pop("type", None) != "header":
         raise ValueError(f"First event in {shard_path} must be a header")
-    header = ShardHeader.from_dict(events[0])
-    if header.schema_version != DISCOVERY_SHARD_SCHEMA_VERSION:
+    if (version := header_event["schema_version"]) != DISCOVERY_SHARD_SCHEMA_VERSION:
         raise ValueError(
-            f"Unsupported discovery shard schema {header.schema_version}, "
+            f"Unsupported discovery shard schema {version}, "
             f"expected {DISCOVERY_SHARD_SCHEMA_VERSION}"
         )
+    header_event["settings"] = RelaxationSettings(**header_event["settings"])
+    header_event["assigned_material_ids"] = tuple(header_event["assigned_material_ids"])
 
     records: list[RelaxationRecord] = []
     segments: list[ShardSegment] = []
-    for line_number, event in enumerate(events[1:], start=2):
-        event_type = event.get("type")
-        where = f"{event_type} event {line_number} in {shard_path}"
-        if event_type == "segment_start":
-            if not isinstance(runtime := event.get("runtime"), dict):
-                raise TypeError(f"{where} needs a runtime mapping")
-            segments.append(ShardSegment(runtime=runtime))
-        elif event_type != "record":
-            raise ValueError(f"Unknown shard event type {event_type!r} in {shard_path}")
-        elif not segments:
-            raise ValueError(f"{where} precedes any segment_start")
+    for event in events:
+        if (event_type := event.pop("type", None)) == "segment_start":
+            segments.append(ShardSegment(runtime=event["runtime"]))
+        elif event_type == "record" and segments:
+            records.append(RelaxationRecord(**event))
+            segments[-1].material_ids.append(records[-1].material_id)
         else:
-            record = RelaxationRecord.from_dict(event)
-            records.append(record)
-            segments[-1].material_ids.append(record.material_id)
-
+            raise ValueError(f"Unexpected shard event {event_type!r} in {shard_path}")
     if len(records) != len({record.material_id for record in records}):
         raise ValueError(f"Duplicate material records in {shard_path}")
-    return LoadedShard(
-        header=header,
-        records=tuple(records),
-        segments=tuple(segments),
-        ignored_trailing_line=ignored_trailing_line,
-    )
-
-
-def _discard_interrupted_header(shard_path: str) -> None:
-    """Delete an empty shard or one with an interrupted initial header append."""
-    if not os.path.isfile(shard_path):
-        return
-    with open(shard_path, encoding="utf-8") as file:
-        content_lines = [line for line in file if line.strip()]
-    if not content_lines:
-        os.remove(shard_path)
-        return
-    if len(content_lines) != 1:
-        return
-    try:
-        json.loads(content_lines[0])
-    except json.JSONDecodeError:
-        if not content_lines[0].endswith("\n"):
-            os.remove(shard_path)
+    return LoadedShard(ShardHeader(**header_event), tuple(records), tuple(segments))
 
 
 def run_discovery_shard(
@@ -504,18 +357,17 @@ def run_discovery_shard(
     if shard_parent := os.path.dirname(shard_path):
         os.makedirs(shard_parent, exist_ok=True)
     with FileLock(f"{shard_path}.lock"):
-        _discard_interrupted_header(shard_path)
-        if os.path.isfile(shard_path):
-            existing_shard = read_discovery_shard(shard_path)
-            if existing_shard.header != header:
-                raise ValueError(
-                    f"Existing shard header in {shard_path} does not match this run"
-                )
-            if existing_shard.ignored_trailing_line:
-                _drop_truncated_line(shard_path)
-        else:
+        # every append ends in a newline, so cut off an interrupted one
+        with open(shard_path, mode="ab+") as file:
+            file.seek(0)
+            file.truncate(file.read().rfind(b"\n") + 1)
+        if os.path.getsize(shard_path) == 0:
             _append_shard_event(shard_path, {"type": "header", **asdict(header)})
-            existing_shard = read_discovery_shard(shard_path)
+        existing_shard = read_discovery_shard(shard_path)
+        if existing_shard.header != header:
+            raise ValueError(
+                f"Existing shard header in {shard_path} does not match this run"
+            )
 
         completed_ids = {record.material_id for record in existing_shard.records}
         if unexpected_ids := completed_ids - set(assigned_material_ids):
@@ -536,6 +388,10 @@ def run_discovery_shard(
             if segment.material_ids:
                 check_resume_labels(segment.runtime, runtime, f"{shard_path} {idx=}")
 
+        if settings.struct_optimizer == CUSTOM_OPTIMIZER and not callable(
+            getattr(calculator, "relax", None)
+        ):
+            raise TypeError(f"{model} needs a calculator with a relax method")
         reset_gpu_peak_memory(runtime)
         _append_shard_event(
             shard_path, {"type": "segment_start", "runtime": dict(runtime)}
@@ -549,6 +405,11 @@ def run_discovery_shard(
                     material_id=material_id, error=f"{type(exc).__name__}: {exc}"
                 )
                 print(f"Failed to relax {material_id}: {record.error}")
+            # a broken relax method must stop the run, not fail every structure
+            if not isinstance(record.n_steps, Integral):
+                raise TypeError(
+                    f"{model} relax returned {record.n_steps!r}, not an int"
+                )
             cost = {
                 "run_time_sec": round(time.perf_counter() - start_time, 3),
                 # failures may legitimately never reach the GPU
@@ -556,17 +417,14 @@ def run_discovery_shard(
             }
             record = replace(record, **cost)
             try:
-                payload = _event_payload({"type": "record", **asdict(record)})
+                _append_shard_event(shard_path, {"type": "record", **asdict(record)})
             except (TypeError, ValueError) as exc:
                 # a non-JSON-serializable relaxed structure must not become a poison
                 # pill that crashes this run and every resume at the same material
                 error = f"unserializable relaxation record: {type(exc).__name__}: {exc}"
                 record = replace(RelaxationRecord(material_id, error=error), **cost)
                 print(f"Failed to serialize {material_id}: {record.error}")
-                payload = _event_payload({"type": "record", **asdict(record)})
-            # outside the try: a failed write (e.g. fsync OSError) must propagate,
-            # not append a second record for the same material
-            _append_shard_line(shard_path, payload)
+                _append_shard_event(shard_path, {"type": "record", **asdict(record)})
         return read_discovery_shard(shard_path)
 
 
@@ -577,43 +435,40 @@ def merge_discovery_shards(
     expected_material_ids: Sequence[str],
 ) -> MergedDiscoveryRun:
     """Strictly merge shards, rejecting duplicate, missing, or foreign materials."""
-    model_key = model_key_of(model)
     if not shard_paths:
         raise ValueError("No discovery shard files supplied")
     shards = [read_discovery_shard(path) for path in sorted(shard_paths)]
-    first_header = shards[0].header
     expected_ids = tuple(map(str, expected_material_ids))
-    expected_id_set = set(expected_ids)
-    expected_hash = material_id_hash(expected_ids)
-
-    if len(expected_ids) != len(expected_id_set):
-        raise ValueError("Expected material IDs contain duplicates")
-    if first_header.model_key != model_key:
+    # shards of one run differ only in their index and materials
+    run_header = replace(
+        shards[0].header,
+        model_key=model_key_of(model),
+        dataset_size=len(expected_ids),
+        dataset_id_hash=material_id_hash(expected_ids),
+    )
+    expected_indices = list(range(run_header.n_shards))
+    shard_indices = sorted(shard.header.shard_index for shard in shards)
+    if shard_indices != expected_indices:
         raise ValueError(
-            f"Shard model {first_header.model_key!r} does not match {model_key!r}"
-        )
-
-    shard_indices = [shard.header.shard_index for shard in shards]
-    if len(shard_indices) != len(set(shard_indices)):
-        raise ValueError(f"Duplicate shard indices: {shard_indices}")
-    expected_indices = list(range(first_header.n_shards))
-    if sorted(shard_indices) != expected_indices:
-        raise ValueError(
-            f"Expected shard indices {expected_indices}, got {sorted(shard_indices)}"
+            f"Expected shard indices {expected_indices}, got {shard_indices}"
         )
 
     records_by_id: dict[str, RelaxationRecord] = {}
     for shard in shards:
         header = shard.header
-        if (
-            header.model_key != model_key
-            or header.n_shards != first_header.n_shards
-            or header.settings != first_header.settings
-            or header.dataset_size != len(expected_ids)
-            or header.dataset_id_hash != expected_hash
-        ):
+        expected = replace(
+            run_header,
+            shard_index=header.shard_index,
+            assigned_material_ids=header.assigned_material_ids,
+        )
+        if diff := {
+            key: (val, vars(header)[key])
+            for key, val in vars(expected).items()
+            if vars(header)[key] != val
+        }:
             raise ValueError(
-                f"Inconsistent shard metadata for shard {header.shard_index}"
+                f"Inconsistent shard metadata for shard {header.shard_index} "
+                f"(expected, got): {diff}"
             )
         assigned_set = set(header.assigned_material_ids)
         record_ids = {record.material_id for record in shard.records}
@@ -628,12 +483,9 @@ def merge_discovery_shards(
                 raise ValueError(f"Duplicate material record {record.material_id!r}")
             records_by_id[record.material_id] = record
 
-    merged_ids = set(records_by_id)
-    if merged_ids != expected_id_set:
+    if diff := set(expected_ids) ^ set(records_by_id):
         raise ValueError(
-            "Shard assignment does not match expected WBM coverage: "
-            f"missing={sorted(expected_id_set - merged_ids)}, "
-            f"extra={sorted(merged_ids - expected_id_set)}"
+            f"Shards don't match expected WBM coverage, differing in {sorted(diff)}"
         )
 
     # one merge unit per execution segment that wrote records
@@ -645,34 +497,25 @@ def merge_discovery_shards(
     ]
     run_metadata = merge_audit_metadata(cost_units, strict=True)
     run_metadata |= {
-        "model_key": model_key,
-        "n_shards": first_header.n_shards,
+        "model_key": run_header.model_key,
+        "n_shards": run_header.n_shards,
         "n_structures": len(expected_ids),
-        "settings": asdict(first_header.settings),
+        "settings": asdict(run_header.settings),
     }
-    return MergedDiscoveryRun(
-        model_key=model_key,
-        settings=first_header.settings,
-        records=tuple(records_by_id[material_id] for material_id in expected_ids),
-        run_metadata=run_metadata,
-        n_shards=first_header.n_shards,
-    )
+    records = tuple(records_by_id[material_id] for material_id in expected_ids)
+    return MergedDiscoveryRun(records, run_metadata)
 
 
-def _load_wbm_cse_frame(material_ids: Sequence[str] | None = None) -> pd.DataFrame:
-    """Load canonical WBM entries, subsetting before expensive CSE hydration."""
+def _load_wbm_entries(material_ids: Sequence[str]) -> dict[str, ComputedStructureEntry]:
+    """Load WBM entries by material ID, subsetting before expensive CSE hydration."""
     df_wbm_cse = pd.read_json(
         DataFiles.wbm_computed_structure_entries.path, lines=True
     ).set_index(Key.mat_id)
-    if material_ids is not None:
-        df_wbm_cse = df_wbm_cse.loc[df_wbm_cse.index.isin(list(material_ids))]
-    df_wbm_cse[Key.computed_structure_entry] = [
-        ComputedStructureEntry.from_dict(entry)
-        for entry in tqdm(
-            df_wbm_cse[Key.computed_structure_entry], desc="Hydrating WBM entries"
-        )
-    ]
-    return df_wbm_cse
+    entries = df_wbm_cse.loc[list(material_ids), Key.computed_structure_entry]
+    return {
+        material_id: ComputedStructureEntry.from_dict(entry)
+        for material_id, entry in tqdm(entries.items(), desc="Hydrating WBM entries")
+    }
 
 
 def write_discovery_artifacts(
@@ -681,10 +524,6 @@ def write_discovery_artifacts(
     pred_file_path: str,
     geo_opt_file_path: str,
     apply_mp2020: bool,
-    df_wbm_summary: pd.DataFrame | None = None,
-    df_wbm_cse: pd.DataFrame | None = None,
-    compatibility: MaterialsProject2020Compatibility | None = None,
-    elemental_ref_energies: Mapping[str, float] | None = None,
 ) -> DiscoveryArtifacts:
     """Write canonical prediction CSV and JSONL, MP2020-correcting energies if asked.
 
@@ -692,32 +531,21 @@ def write_discovery_artifacts(
     mp2020_corrected_targets): their predicted energies already include corrections,
     so WBM entries are neither loaded nor corrected and corrected_energy = energy.
     """
-    if not apply_mp2020 and (df_wbm_cse is not None or compatibility is not None):
-        raise ValueError("df_wbm_cse and compatibility need apply_mp2020=True")
     from matbench_discovery.formation_energy import calc_energy_from_e_refs
     from matbench_discovery.metrics.discovery import ENERGY_DECIMALS
 
-    df_summary = load_df_wbm() if df_wbm_summary is None else df_wbm_summary
-    df_entries = None  # WBM entries carry the inputs of the MP2020 correction
+    df_summary = load_df_wbm()
+    entries = {}  # WBM entries carry the inputs of the MP2020 correction
     if apply_mp2020:
-        successful_ids = [
-            record.material_id
-            for record in merged_run.records
-            if record.structure is not None and record.energy is not None
-        ]
-        df_entries = (
-            _load_wbm_cse_frame(material_ids=successful_ids)
-            if df_wbm_cse is None
-            else df_wbm_cse.copy()
+        entries = _load_wbm_entries(
+            [
+                record.material_id
+                for record in merged_run.records
+                if record.error is None
+            ]
         )
-        if Key.mat_id in df_entries:
-            df_entries = df_entries.set_index(Key.mat_id)
-    ref_energies = (
-        wbm_elemental_ref_energies()
-        if elemental_ref_energies is None
-        else dict(elemental_ref_energies)
-    )
-    compatibility = compatibility or MaterialsProject2020Compatibility()
+    ref_energies = wbm_elemental_ref_energies()
+    compatibility = MaterialsProject2020Compatibility()
     output_rows: dict[str, dict[str, Any]] = {}
     geo_opt_rows: list[dict[str, Any]] = []
     for record in merged_run.records:
@@ -732,16 +560,8 @@ def write_discovery_artifacts(
         if record.structure is None or record.energy is None:
             continue
         corrected_energy = record.energy
-        if df_entries is not None:  # apply_mp2020
-            if record.material_id not in df_entries.index:
-                raise ValueError(
-                    f"No WBM computed structure entry for {record.material_id}"
-                )
-            entry = df_entries.loc[record.material_id, Key.computed_structure_entry]
-            if df_wbm_cse is not None:
-                entry = copy.deepcopy(entry)
-            if isinstance(entry, dict):
-                entry = ComputedStructureEntry.from_dict(entry)
+        if apply_mp2020:
+            entry = entries[record.material_id]
             entry._energy = record.energy  # noqa: SLF001 - legacy join semantics
             entry._structure = Structure.from_dict(record.structure)  # noqa: SLF001
             processed_entry = compatibility.process_entry(entry, clean=True)
@@ -750,8 +570,6 @@ def write_discovery_artifacts(
                 continue
             corrected_energy = float(processed_entry.energy)
 
-        if record.material_id not in df_summary.index:
-            raise ValueError(f"No WBM summary row for {record.material_id}")
         formula = str(df_summary.loc[record.material_id, Key.formula])
         row["corrected_energy"] = corrected_energy
         row[Key.e_form_pred] = calc_energy_from_e_refs(
@@ -796,8 +614,3 @@ def write_discovery_artifacts(
         n_success=len(geo_opt_rows),
         n_failed=len(merged_run.records) - len(geo_opt_rows),
     )
-
-
-def dry_run_settings(settings: RelaxationSettings) -> RelaxationSettings:
-    """Cap relaxation steps for a seconds-long end-to-end smoke test."""
-    return replace(settings, max_steps=min(settings.max_steps, 2))

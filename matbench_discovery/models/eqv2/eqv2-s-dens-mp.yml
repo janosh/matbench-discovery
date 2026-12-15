@@ -60,37 +60,40 @@ training_sets: [MPtrj]
 model_params: 31207434
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # a 0.03 Å rerun matches the stored Γ frequencies to a median 8.5e-5; 0.01 Å is off by 41%
   architecture:
     graph_construction_radius: 12.0
     max_neighbors: 20
+    n_layers: 8
+    channels: 128
+    l_max: 4
+    m_max: 2
+    attention_heads: 8
+    radial_basis: 600 Gaussian
   training:
+    optimizer: AdamW(weight_decay=0.001)
+    learning_rate: 0.0002
+    learning_rate_schedule: CosineWarmupLR(warmup_epochs=0.1, warmup_factor=0.2, min_lr_factor=0.01)
     batch_size: 512
     epochs: 150
-    optimizer: AdamW
-  upstream_config:
-    loss: MAE
+    loss: MAE energy, L2MAE force, MAE stress
     loss_weights:
       energy: 20
+      force: 20
       stress: 5
       dens: 10
-      force: 20
+    gradient_clip: 100 norm
+    ema_decay: 0.999
+  upstream_config:
     dens_probability: 0.5
     noise_std: 0.1
-    learning_rate_schedule: Cosine
-    warmup_epochs: 0.1
-    warmup_factor: 0.2
-    max_learning_rate: 0.0002
-    min_learning_rate_factor: 0.01
-    grad_clip_threshold: 100
-    ema_decay: 0.999
-    weight_decay: 0.001
     dropout_rate: 0.1
     stochastic_depth: 0.1
 notes:

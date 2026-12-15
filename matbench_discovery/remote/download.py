@@ -2,13 +2,12 @@
 
 import hashlib
 import os
-import tempfile
 import time
 from urllib.parse import urlsplit
 
 import requests
 
-from matbench_discovery import file_digest
+from matbench_discovery import file_digest, mkstemp_for
 
 # Figshare intermittently serves 5xx and drops connections; downloads and API calls
 # retry those after these delays (s). 4xx errors (missing file, no access) fail at once.
@@ -36,9 +35,6 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
         md5: Optional expected MD5 checksum. On mismatch, the download is discarded
             and any previously cached file_path is left unchanged.
     """
-    file_dir = os.path.dirname(file_path)
-    if file_dir:
-        os.makedirs(file_dir, exist_ok=True)
     # Convert any Figshare URL variant to the API download endpoint to avoid WAF
     # Handles: figshare.com/files/ID, figshare.com/ndownloader/files/ID,
     # and ndownloader.figshare.com/files/ID
@@ -63,10 +59,7 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
                 token = file.read().strip()
         if token:
             request_headers["Authorization"] = f"Bearer {token}"
-    file_descriptor, tmp_file_path = tempfile.mkstemp(
-        dir=file_dir or ".", prefix=f".{os.path.basename(file_path)}.", suffix=".part"
-    )
-    os.close(file_descriptor)
+    tmp_file_path = mkstemp_for(file_path, ".part")
     download_finished = False
     try:
         for attempt, delay in enumerate((*HTTP_RETRY_DELAYS, None), start=1):

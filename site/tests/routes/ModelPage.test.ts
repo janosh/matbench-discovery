@@ -16,6 +16,7 @@ import { parse_dependency_spec } from '#lib/environment.ts'
 import { get_org_logo } from '#lib/labels.ts'
 import { comparison } from '#lib/model-comparison.svelte.ts'
 import { model_metric_ranks, RANKED_METRICS } from '#lib/rankings.ts'
+import { UNANSWERED_NOTE } from '#lib/table/rows.ts'
 import {
   architecture_labels,
   discovery_task_tooltips,
@@ -451,13 +452,10 @@ describe(`Model Detail Page`, () => {
       [`Discovery:`, `Phonons:`, `Diatomics:`],
       [authors, authors, `Source: paper`],
     ],
-    [`mace-mp-0`, [], []],
   ])(`lists test-set evidence for %s`, (model_key, task_labels, sources) => {
     const model = MODELS.find((entry) => entry.model_key === model_key)
     if (!model) throw new Error(`missing ${model_key}`)
     mount_page(model)
-    const section = document.querySelector(`section.test-set-informed`)
-    expect(section === null).toBe(task_labels.length === 0)
     const items = [...document.querySelectorAll(`section.test-set-informed li`)]
     expect(items.map((item) => item.querySelector(`strong`)?.textContent)).toEqual(
       task_labels,
@@ -476,6 +474,16 @@ describe(`Model Detail Page`, () => {
       expect(link?.textContent).toBe(location ?? url)
       expect(item?.querySelector(`blockquote`)?.textContent).toBe(quote)
     }
+  })
+
+  it.each([
+    [undefined, UNANSWERED_NOTE],
+    [[], `The authors state that no benchmark test set informed this model.`],
+  ])(`tells test_set_informed=%o apart`, (test_set_informed, text) => {
+    mount_page({ ...MODELS[0], test_set_informed })
+    const section = doc_query(`section.test-set-informed`)
+    expect(section.textContent).toContain(text)
+    expect(section.querySelector(`li`)).toBeNull()
   })
 
   it(`preserves both ends of overflowing dependency details`, () => {

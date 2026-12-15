@@ -76,10 +76,11 @@ training_cost:
     hours_per_device: 62.9
 hyperparams:
   evaluation:
-    max_force: 0.05
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.05
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
@@ -90,6 +91,13 @@ hyperparams:
   architecture:
     graph_construction_radius: 6.0
     max_neighbors:
+    n_layers: 5
+    channels: 128x0e+64x1o+32x2e+32x3o
+    radial_basis: 8 Bessel
+  training:
+    epochs: 48
+    loss: Huber(delta=0.01)
+    ema_decay: 0.999
 notes:
   description: |
     BAM-MP-core is a universal interatomic potential implemented in the

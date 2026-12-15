@@ -67,31 +67,40 @@ training_cost:
     hours_per_device: 288.0
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
     max_neighbors: 384
+    n_layers: 8
+    channels: 96
+    l_max: 5
+    m_max: 1
+    attention_heads: 1
+    radial_basis: 16 Bessel
   training:
-    optimizer: Muon
+    optimizer: Muon(weight_decay=0.001)
+    learning_rate_schedule: WSD
+    steps: 3000000
+    loss: MAE energy, L2MAE force, MAE virial
+    loss_weights:
+      energy: 20
+      force: 20
+      virial: 5
+    gradient_clip: 5 norm
   upstream_config:
     architecture:
       type: DPA4/SeZM
-      n_blocks: 8
-      lmax: 5
-      mmax: 1
-      channels: 96
-      n_radial: 16
       so2_layers: 4
       radial_so2_mode: none
       radial_so2_rank: 0
       n_focus: 1
-      n_atten_head: 1
       ffn_blocks: 1
       sandwich_norm: [true, false, true, false]
       s2_activation: [false, true]
@@ -99,24 +108,8 @@ hyperparams:
       activation_function: silu
       glu_activation: true
       precision: float32
-
-    learning_rate_schedule:
-      type: WSD
-
-    loss:
-      loss_func: mae
-      f_use_norm: true
-      loss_prefactor:
-        energy: 20
-        force: 20
-        virial: 5
-
-    weight_decay: 0.001
     training:
-      numb_steps: 3000000
       batch_size: 500
-      gradient_max_norm: 5
-
 notes:
   description: |
     DPA-4.0-Pro-MPtrj is a DeePMD-kit universal interatomic potential in the

@@ -40,8 +40,8 @@ from matbench_discovery.phonons.adapters import (
 )
 from matbench_discovery.phonons.schema import normalize_kappa_result
 from matbench_discovery.relaxation import (
-    canonical_cell_filter_name,
-    canonical_optimizer_name,
+    resolve_cell_filter,
+    resolve_optimizer,
 )
 from matbench_discovery.runs import (
     check_resume_labels,
@@ -136,10 +136,6 @@ class PhononSettings:
                 "max_atoms_per_batch must be a positive integer or null, got "
                 f"{self.max_atoms_per_batch}"
             )
-        if not isinstance(self.struct_optimizer, str):
-            raise TypeError("struct_optimizer must be a string")
-        if self.cell_filter is not None and not isinstance(self.cell_filter, str):
-            raise TypeError("cell_filter must be a string or null")
         if any(isinstance(temperature, bool) for temperature in self.temperatures):
             raise TypeError("temperatures must contain numbers, not booleans")
         temperatures = tuple(float(temperature) for temperature in self.temperatures)
@@ -170,12 +166,10 @@ class PhononSettings:
         if not (isinstance(self.is_plusminus, bool) or self.is_plusminus == "auto"):
             raise TypeError("is_plusminus must be a boolean or 'auto'")
 
-        filter_name = canonical_cell_filter_name(self.cell_filter)
+        resolve_optimizer(self.struct_optimizer)  # raises if unknown
+        if resolve_cell_filter(self.cell_filter) is None:
+            object.__setattr__(self, "cell_filter", None)
         object.__setattr__(self, "temperatures", temperatures)
-        object.__setattr__(
-            self, "struct_optimizer", canonical_optimizer_name(self.struct_optimizer)
-        )
-        object.__setattr__(self, "cell_filter", filter_name)
 
     def validate_for_adapter(self, adapter_name: str) -> None:
         """Reject execution options ignored by the selected adapter."""

@@ -82,7 +82,6 @@ it(`renders parity statistics through the plot's automatic annotation placement`
   expect(document.querySelector(`[role="alert"]`)).toBeNull()
   expect(badge.textContent).toContain(`MAE = 150`)
   expect(badge.textContent).toContain(`R2`)
-  expect(badge.style.position).toBe(`static`)
   expect(badge.parentElement?.dataset.decorationLocation).toBeDefined()
   // Loaded arrays are immutable snapshots, not hundreds of thousands of reactive proxies.
   expect(build_series.mock.calls.at(-1)?.[0]).toBe(base)

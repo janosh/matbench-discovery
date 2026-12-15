@@ -3,6 +3,7 @@
   import { benchmarks } from '#lib/benchmark/data.ts'
   import ElementHeatmap from '#lib/benchmark/ElementHeatmap.svelte'
   import { Icon } from 'svelte-widgets'
+  import { Link } from 'svelte-widgets/icons'
   import DataFilesDirectDownload from '../data/data-files-direct-download.md'
 </script>
 
@@ -12,6 +13,10 @@
 </p>
 <div class="benchmark-grid bleed-1400">
   {#each Object.entries(benchmarks) as [task, { key, icon, dataset }] (task)}
+    <!-- diatomics have no paper, their second link explains the reference data -->
+    {@const [source, source_url] = dataset.credit
+      ? [`Paper by ${dataset.credit[0]}`, dataset.credit[1]]
+      : dataset.links[1]}
     {@const [first_word, ...remaining_words] = MODELING_TASKS[key].label.split(` `)}
     <article>
       <h2>
@@ -29,7 +34,10 @@
       </figure>
       <p>{MODELING_TASKS[key].description}</p>
       <p style="color: var(--text-secondary); font-size: 0.9em">
-        <strong>{dataset.name}</strong><br />{dataset.coverage}
+        <strong>{dataset.name}</strong>
+        <a href={source_url} title={source} aria-label="{dataset.name}: {source}"
+          ><Icon icon={Link} style="vertical-align: -0.15em" /></a
+        ><br />{dataset.coverage}
       </p>
       <a href="/benchmarks/{task}#test-set">Test set and downloads →</a>
     </article>

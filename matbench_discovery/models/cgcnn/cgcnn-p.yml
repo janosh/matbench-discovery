@@ -53,6 +53,14 @@ n_estimators: 10
 hyperparams:
   architecture:
     graph_construction_radius: 5.0
+    max_neighbors: 12
+    n_layers: 4
+    channels: 64
+    radial_basis: 26 Gaussian(r_min=0, r_max=5, width=0.2)
+  training:
+    optimizer: AdamW
+    batch_size: 128
+    epochs: 300
   upstream_config:
     Perturbations: 5
 notes:

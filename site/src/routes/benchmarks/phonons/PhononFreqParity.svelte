@@ -88,7 +88,10 @@
     x_axis={{ label: `PBE phonon freq. (THz)`, format: `.3~` }}
     y_axis={{ label: `${entry.label} phonon freq. (THz)`, format: `.3~` }}
     shared_xy_range
-    color_bar={{ title: `W₁(ω) (THz)`, tick_format: `.3~` }}
+    color_bar={{
+      title: `W₁(ω) (THz)${entry.freq_w1_mean === null ? `` : `, mean ${format_num(entry.freq_w1_mean, `.3~`)}`}`,
+      tick_format: `.3~`,
+    }}
     legend={{ layout: `horizontal`, layout_tracks: 2 }}
     {...rest}
   >
@@ -103,22 +106,6 @@
       {/if}
       PBE: {x_formatted} THz<br />
       {entry.label}: {y_formatted} THz
-    {/snippet}
-
-    {#snippet user_content({ width, height, pad })}
-      {#if entry.freq_w1_mean !== null}
-        <foreignObject
-          x={pad.l}
-          y={pad.t}
-          width={Math.max(1, width - pad.l - pad.r)}
-          height={Math.max(1, height - pad.t - pad.b)}
-          style="pointer-events: none; overflow: visible"
-        >
-          <div class="metric-annotation" style="inset: auto 0.5em 0.5em auto">
-            W₁(ω) = {format_num(entry.freq_w1_mean, `.3~`)} <small>THz</small>
-          </div>
-        </foreignObject>
-      {/if}
     {/snippet}
   </ScatterPlot>
 {:else}

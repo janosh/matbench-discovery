@@ -62,20 +62,23 @@ training_cost:
   - {hardware: NVIDIA A800 SXM4 80GB, count: 120, hours_per_device: 7.25}
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
   architecture:
     graph_construction_radius: 7.0
+    max_neighbors:
+    n_layers: 10
+    channels: 256x0e+96x1o+64x2e+32x3o+32x4e
+    l_max: 4
+    radial_basis: 64 Gaussian
+    envelope: Polynomial(p=6)
   upstream_config:
-    num_layers: 10
-    lmax: 4
-    irreps: 256x0e+96x1o+64x2e+32x3o+32x4e
-    radial_basis_size: 64
     radial_mlp_size: 64
     radial_mlp_layers: 2
     cutoffs: [3.0, 7.0]

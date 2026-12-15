@@ -723,28 +723,71 @@ definitions:
     properties:
       evaluation:
         type: object
-        additionalProperties: true
+        additionalProperties: false
         properties:
-          max_force:
-            type: number
-            exclusiveMinimum: 0
-            description: Geometry-optimization force convergence threshold in eV/Å.
-          max_steps:
-            type: integer
-            minimum: 0
-          struct_optimizer:
-            # relaxation.OPTIMIZERS names
-            type: string
-            enum: [FIRE, BFGS, LBFGS, GOQN]
-          cell_filter:
-            # relaxation.CELL_FILTERS names, or none/null for a fixed cell
-            type: [string, 'null']
-            enum: [FrechetCellFilter, ExpCellFilter, none, null]
+          geo_opt:
+            type: object
+            additionalProperties: false
+            description: How the WBM structures scored by the geo_opt and discovery tasks were relaxed.
+            required: [struct_optimizer]
+            properties:
+              max_force:
+                type: number
+                exclusiveMinimum: 0
+                description: Geometry-optimization force convergence threshold in eV/Å.
+              max_steps:
+                type: integer
+                minimum: 0
+              struct_optimizer:
+                # relaxation.OPTIMIZERS names, or custom if the calculator's relax method
+                # updates structures without an ASE optimizer (explained in notes.evaluation)
+                type: string
+                enum: [FIRE, BFGS, LBFGS, GOQN, custom]
+              cell_filter:
+                # relaxation.CELL_FILTERS names, or none/null for a fixed cell
+                type: [string, 'null']
+                enum: [FrechetCellFilter, ExpCellFilter, none, null]
+            # ASE optimizers need all settings, custom ones have none
+            if: { properties: { struct_optimizer: { const: custom } } }
+            then:
+              properties: { max_force: false, max_steps: false, cell_filter: false }
+            else: { required: [max_force, max_steps, cell_filter] }
           phonons:
             $ref: '#/definitions/PhononSettings'
+          md:
+            type: object
+            additionalProperties: false
+            required: [calc_mode]
+            properties:
+              calc_mode:
+                type: string
+                minLength: 1
+                description: Calculator mode of the MD runs if it differs from the other tasks.
+          dtype:
+            type: string
+            enum: [float32, float64]
+            description: Floating-point precision of the calculator.
+          tf32:
+            type: boolean
+            description: Whether CUDA matrix products may use TF32 precision.
+          test_time_augmentation_points:
+            type: integer
+            minimum: 1
+          tta_aggregation:
+            type: string
+            enum: [min, mean, median]
+            description: How predictions are combined over test-time augmentation points.
+          ensemble_aggregation:
+            type: string
+            enum: [min, mean, median]
+            description: How predictions are combined over ensemble members.
+      # architecture and training take only these keys, so each setting has one name across
+      # models. Compact values follow a pattern: `16 Bessel`, `AdamW(weight_decay=0.001)`.
+      # Extend a pattern's names for a new optimizer, schedule, loss, basis or envelope.
+      # Settings without a shared key go in upstream_config.
       architecture:
         type: object
-        additionalProperties: true
+        additionalProperties: false
         properties:
           graph_construction_radius:
             type: number
@@ -757,28 +800,128 @@ definitions:
           n_layers:
             type: integer
             minimum: 1
+            description: Number of message-passing (interaction) layers.
+          channels:
+            description: Width of the node features, as a channel count or irreps (128x0e+64x1o, without e/o if the model ignores parity). A list starts with the embedding, followed by one entry per layer.
+            oneOf:
+              - type: integer
+                minimum: 1
+              - $ref: '#/definitions/irreps'
+              - type: array
+                minItems: 2
+                items:
+                  $ref: '#/definitions/irreps'
+          l_max:
+            type: integer
+            minimum: 0
+            description: Highest spherical-harmonic degree of the edge directions. If the node features stop at a lower degree (Lmax in TACE, max_L in MACE), channels or upstream_config says so.
+          m_max:
+            type: integer
+            minimum: 0
+            description: Highest order m kept in SO(2) convolutions.
+          correlation_order:
+            type: integer
+            minimum: 1
+            description: Number of neighbor features multiplied per layer (body order minus one).
+          attention_heads:
+            type: integer
+            minimum: 1
+          radial_basis:
+            type: string
+            pattern: '^[1-9]\d* (Bessel|Chebyshev|Gaussian)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?$'
+            description: Number and type of radial basis functions, e.g. 8 Bessel.
+          envelope:
+            type: string
+            pattern: '^(Bump|Polynomial|XPLOR)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?$'
+            description: Smooth cutoff function, e.g. Polynomial(p=6).
+          three_body_cutoff:
+            type: number
+            exclusiveMinimum: 0
+            description: Cutoff radius of three-body (angle) terms in Å.
+          zbl:
+            type: boolean
+            description: Whether the model adds a ZBL short-range repulsion.
       training:
         type: object
-        additionalProperties: true
+        additionalProperties: false
+        description: If the model was trained in several stages, notes.training says which one this describes.
         properties:
+          optimizer:
+            type: string
+            pattern: '^((Adam|AdamW|HybridMuon|Muon)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?( \+ (?!$)|$))+$'
+            description: Optimizer with its settings, e.g. AdamW(weight_decay=0.001). Join several with ` + `.
           learning_rate:
             type: number
             exclusiveMinimum: 0
-          initial_learning_rate:
-            type: number
-            exclusiveMinimum: 0
+            description: Peak learning rate, i.e. after any warmup and before any decay.
+          learning_rate_schedule:
+            type: string
+            pattern: '^(CosineAnnealingLR|CosineWarmupLR|LinearLR|OneCycleLR|ReduceLROnPlateau|StepLR|WSD)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?$'
+            description: Schedule with its settings, including warmup and final learning rate, e.g. CosineWarmupLR(warmup_epochs=0.1, min_lr=1e-6). WSD is warmup-stable-decay.
           batch_size:
             type: integer
             minimum: 1
+            description: Global batch size, i.e. structures per batch summed over devices.
           epochs:
             type: number
             exclusiveMinimum: 0
-          optimizer:
+          steps:
+            type: integer
+            minimum: 1
+            description: Number of optimizer steps.
+          loss:
             type: string
-            description: Canonical optimizer label (Adam, AdamW, Muon, ...).
+            pattern: '^(((Huber|L2MAE|MAE|MSE)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?(, (?!$)|$))+|((Huber|L2MAE|MAE|MSE)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))? (energy|force|stress|virial|magmom|hessian)(, (?!$)|$))+)$'
+            description: One loss for all targets or one per target, e.g. MAE energy, L2MAE force, Huber(delta=0.01) stress. Several losses without targets mean the source doesn't say which applies to which. L2MAE is the mean L2 norm of the error vectors. Slash-separated deltas apply to bins of increasing force magnitude.
+          loss_weights:
+            type: object
+            additionalProperties: false
+            minProperties: 1
+            properties:
+              energy: { type: number, minimum: 0 }
+              force: { type: number, minimum: 0 }
+              stress: { type: number, minimum: 0 }
+              virial: { type: number, minimum: 0 }
+              magmom: { type: number, minimum: 0 }
+              hessian: { type: number, minimum: 0 }
+              dens: { type: number, minimum: 0, description: Denoising of non-equilibrium structures. }
+          gradient_clip:
+            type: string
+            pattern: '^\d+(\.\d+)?(e-?\d+)? (norm|value)$'
+            description: Gradient clipping threshold and whether it caps the total gradient norm or each component's value, e.g. 10 norm.
+          ema_decay:
+            type: number
+            exclusiveMinimum: 0
+            exclusiveMaximum: 1
+            description: Decay of the exponential moving average of the weights.
       upstream_config:
         type: object
         additionalProperties: true
+        description: Settings without a shared architecture or training key, under the names the model's own code uses.
+        propertyNames:
+          not:
+            enum:
+              [
+                # shared keys, which go in architecture or training
+                graph_construction_radius, max_neighbors, n_layers, channels, l_max,
+                m_max, correlation_order, attention_heads, radial_basis, envelope,
+                three_body_cutoff, zbl, optimizer, learning_rate, learning_rate_schedule,
+                batch_size, epochs, steps, loss, loss_weights, gradient_clip, ema_decay,
+                # other names for them
+                cutoff, n_blocks, num_blocks, num_layers, hidden_irreps, irreps_hidden,
+                lmax, max_ell, sph_harmonics_l_max, mmax, max_correlations,
+                num_attention_heads, num_bessel_basis, n_radial_bessel_basis, num_rbfs,
+                radial_basis_size, polynomial_cutoff, cutoff_function, a_rcut, use_zbl,
+                zbl_potential, weight_decay, initial_learning_rate, max_learning_rate,
+                min_learning_rate, max_lr, min_lr, lr_scheduler, lr_schedule,
+                warmup_epochs, warmup_factor, warmup_steps, training_steps, huber_delta,
+                clip_grad_norm, grad_clip_norm, gradient_clip_val, gradient_clip_norm,
+              ]
+
+  irreps:
+    type: string
+    pattern: '^[1-9]\d*x\d+[eo]?(\+[1-9]\d*x\d+[eo]?)*$'
+    description: Channels per spherical-harmonic degree, e.g. 128x0e+64x1o+32x2e.
 
 type: object
 properties:
@@ -930,6 +1073,31 @@ allOf:
       required: [lifecycle]
     then:
       required: [superseded_by]
+  - if: # deprecated and aborted models may lack a recorded relaxation protocol
+      properties:
+        test_task: { const: IS2RE-SR }
+        lifecycle: { enum: [pending, active, superseded] }
+    then:
+      required: [hyperparams]
+      properties:
+        hyperparams:
+          required: [evaluation]
+          properties: { evaluation: { required: [geo_opt] } }
+  - if: # custom relaxations must be described
+      required: [hyperparams]
+      properties:
+        hyperparams:
+          required: [evaluation]
+          properties:
+            evaluation:
+              required: [geo_opt]
+              properties:
+                geo_opt:
+                  required: [struct_optimizer]
+                  properties: { struct_optimizer: { const: custom } }
+    then:
+      required: [notes]
+      properties: { notes: { required: [evaluation] } }
 
 required:
   - authors

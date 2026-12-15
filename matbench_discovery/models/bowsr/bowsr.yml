@@ -45,6 +45,14 @@ targets: E
 training_sets: [MP Graphs]
 model_params: 167761
 hyperparams:
+  evaluation:
+    geo_opt:
+      struct_optimizer: custom
+  architecture:
+    graph_construction_radius: 5.0
+    n_layers: 3
+    channels: 32
+    radial_basis: 100 Gaussian(r_min=0, r_max=6, width=0.5)
   upstream_config:
     Optimizer Params:
       alpha: 0.000676
@@ -57,6 +65,7 @@ notes:
 
     The authors show that this iterative approach improves the accuracy of ML-predicted formation energies over single-shot predictions.
   training: Uses same version of MEGNet as standalone MEGNet.
+  evaluation: Structures were relaxed by Bayesian optimization of symmetry-constrained lattice parameters and atomic coordinates with MEGNet energies (100 initial samples, 100 iterations).
 
 metrics:
   discovery:

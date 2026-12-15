@@ -113,7 +113,7 @@ def test_resolve_calculator(
     [
         ("does-not-exist", None, "Unknown model 'does-not-exist'"),
         # a Model without a registered calculator
-        ("matris-v050-mptrj", None, "Unknown model 'matris-v050-mptrj'"),
+        ("matris-v050-mptrj", None, "matris_v050_mptrj has no ASE calculator"),
         (
             "mace-mp-0",
             {"mace_mp_0": "retired"},
