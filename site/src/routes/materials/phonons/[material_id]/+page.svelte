@@ -312,7 +312,7 @@
         mode="single"
         min_select={1}
         bind:value={modes_selected}
-        style="width: 24em; max-width: 100%; border: 1px solid var(--border)"
+        style="width: 24em; max-width: 100%"
       />
     </div>
     {#if modes_promise}

@@ -186,7 +186,7 @@
       options={model_options}
       min_select={1}
       mode="single"
-      style="width: 32em; max-width: 100%; border: 1px solid var(--border)"
+      style="width: 22em; max-width: 100%; margin: 0"
       bind:value={
         () => model_options.find((option) => option.value === selected_key) ?? null,
         (selected_option) => {

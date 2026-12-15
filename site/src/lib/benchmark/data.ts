@@ -45,16 +45,18 @@ const test_sets = {
   phonondb: {
     id: `phonondb`,
     name: `PhononDB PBE`,
-    credit: [
-      `Togo`,
-      `https://github.com/atztogo/phonondb#url-links-to-phono3py-finite-displacement-method-inputs-of-103-compounds-on-mdr-at-nims-pbe`,
-    ],
+    credit: [`Togo, Chaput, and Tanaka`, `https://doi.org/10.1103/PhysRevB.91.094306`],
     coverage: `103 crystal structures · ${n_elements(benchmark_counts.phonondb)} elements`,
     element_counts: benchmark_counts.phonondb,
     count_unit: `Structures`,
     description: `Materials Project crystals with PBE reference calculations test harmonic phonons and anharmonic lattice thermal conductivity at 300 K.`,
     availability: `Public structures and thermal-conductivity references without non-analytical corrections.`,
     links: [
+      [
+        `Dataset details`,
+        `https://github.com/atztogo/phonondb#url-links-to-phono3py-finite-displacement-method-inputs-of-103-compounds-on-mdr-at-nims-pbe`,
+        InfoOutline,
+      ],
       [`Structures`, file_url(`phonondb_pbe_103_structures`), Download],
       [`DFT references`, file_url(`phonondb_pbe_103_kappa_no_nac`), Download],
     ],

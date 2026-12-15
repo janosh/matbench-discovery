@@ -243,22 +243,14 @@
         {/if}
       {/snippet}
 
-      {#snippet user_content({ width, height })}
+      {#snippet annotation()}
         {#if kappa_srme != null || kappa_sre != null}
-          <foreignObject
-            x="0"
-            y="0"
-            {width}
-            {height}
-            style="pointer-events: none; overflow: visible"
-          >
-            <div class="metric-annotation">
-              {#if kappa_srme != null}
-                κ<sub>SRME</sub> = {format_num(kappa_srme, `.3~`)}<br />
-              {/if}
-              {#if kappa_sre != null}κ<sub>SRE</sub> = {format_num(kappa_sre, `.3~`)}{/if}
-            </div>
-          </foreignObject>
+          <div class="metric-annotation">
+            {#if kappa_srme != null}
+              κ<sub>SRME</sub> = {format_num(kappa_srme, `.3~`)}<br />
+            {/if}
+            {#if kappa_sre != null}κ<sub>SRE</sub> = {format_num(kappa_sre, `.3~`)}{/if}
+          </div>
         {/if}
       {/snippet}
     </KappaScatter>
