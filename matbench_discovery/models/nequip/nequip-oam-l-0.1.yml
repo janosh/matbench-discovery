@@ -74,7 +74,7 @@ hyperparams:
   architecture:
     graph_construction_radius: 6.0
     n_layers: 6
-    channels: 128x0+64x1+32x2+32x3
+    channels: 128x0e+64x1o+32x2e+32x3o
     l_max: 3
     radial_basis: 8 Bessel
     envelope: Polynomial(p=5)
@@ -82,22 +82,23 @@ hyperparams:
   training:
     optimizer: AdamW(weight_decay=1e-8)
     learning_rate: 0.005
-    learning_rate_schedule: ReduceLROnPlateau(factor=0.1, patience=10, min_lr=1e-6)
+    learning_rate_schedule: ReduceLROnPlateau(factor=0.1, patience=100, min_lr=1e-6)
     batch_size: 640
     epochs: 30
     loss: Huber(delta=0.01) energy, Huber(delta=0.01/0.007/0.004/0.001) force, Huber(delta=0.1) stress
     loss_weights:
       energy: 1.0
       force: 5.0
-      stress: 0.01
+      stress: 0.1
     gradient_clip: 1 norm
+    ema_decay: 0.995
   upstream_config:
     parity: false
     type_embed_num_features: 48
 notes:
   description: Large NequIP foundation potential; see <https://www.nequip.net/models/mir-group/NequIP-OAM-L:0.1> for details and <https://arxiv.org/abs/2504.16068> for model/training infrastructure.
   training: |
-    Training performed by: (1) pre-training on OMat24; (2) fine-tuning on MPtrj+sAlex, with a reduced learning rate (1e-4), energy-loss-upweighting (1:1:0.01 instead of 1:5:0.01) and `StochasticWeightAveraging` (SWA).
+    Training performed by: (1) pre-training on OMat24; (2) fine-tuning on MPtrj+sAlex, with a reduced learning rate (1e-4), energy-loss-upweighting (1:1:0.1 instead of 1:5:0.1) and `StochasticWeightAveraging` (SWA). The listed hyperparameters are those of stage 1, whose scheduler patience counts tenths of an OMat24 epoch.
 
 metrics:
   diatomics:

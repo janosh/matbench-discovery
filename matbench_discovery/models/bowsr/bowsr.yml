@@ -48,6 +48,11 @@ hyperparams:
   evaluation:
     geo_opt:
       struct_optimizer: custom
+  architecture:
+    graph_construction_radius: 5.0
+    n_layers: 3
+    channels: 32
+    radial_basis: 100 Gaussian(r_min=0, r_max=6, width=0.5)
   upstream_config:
     Optimizer Params:
       alpha: 0.000676

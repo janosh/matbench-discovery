@@ -50,6 +50,12 @@ targets: E
 training_sets: [MP 2022]
 model_params: 5166658
 n_estimators: 10
+hyperparams:
+  training:
+    optimizer: AdamW
+    batch_size: 128
+    epochs: 300
+
 notes:
   description: |
     Wrenformer is a standard PyTorch Transformer Encoder trained to learn material embeddings from composition, space group, Wyckoff positions in a structure.

@@ -90,6 +90,7 @@ hyperparams:
     l_max: 3
     attention_heads: 16
     radial_basis: 16 Bessel
+    zbl: true
   training:
     optimizer: Muon
 notes:

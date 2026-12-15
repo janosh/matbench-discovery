@@ -74,7 +74,7 @@ hyperparams:
   architecture:
     graph_construction_radius: 6.0
     n_layers: 6
-    channels: 128x0+64x1+32x2+32x3
+    channels: 128x0e+64x1o+32x2e+32x3o
     l_max: 3
     radial_basis: 8 Bessel
     envelope: Polynomial(p=5)
@@ -89,8 +89,9 @@ hyperparams:
     loss_weights:
       energy: 1.0
       force: 5.0
-      stress: 0.01
+      stress: 0.1
     gradient_clip: 0.01 norm
+    ema_decay: 0.995
   upstream_config:
     parity: false
     type_embed_num_features: 48

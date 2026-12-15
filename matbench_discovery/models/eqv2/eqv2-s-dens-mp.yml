@@ -71,6 +71,12 @@ hyperparams:
   architecture:
     graph_construction_radius: 12.0
     max_neighbors: 20
+    n_layers: 8
+    channels: 128
+    l_max: 4
+    m_max: 2
+    attention_heads: 8
+    radial_basis: 600 Gaussian
   training:
     optimizer: AdamW(weight_decay=0.001)
     learning_rate: 0.0002

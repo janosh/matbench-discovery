@@ -99,12 +99,14 @@ hyperparams:
     - 128x0e
     l_max: 3
     radial_basis: 8 Bessel
+    envelope: XPLOR(cutoff_on=5.5)
   training:
     optimizer: Adam
     learning_rate: 0.0001
     learning_rate_schedule: OneCycleLR(max_lr=0.0001, pct_start=0.05, anneal_strategy=cos, div_factor=25, final_div_factor=10000)
     batch_size: 256
-    epochs: 2
+    epochs: 1 # 1.85 passes over the 243M structures, as some datasets are oversampled
+    steps: 1755026
     loss: MAE energy, L2MAE force, L2MAE stress
     loss_weights:
       energy: 1.0

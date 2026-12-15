@@ -98,15 +98,15 @@ hyperparams:
   upstream_config:
     architecture:
       type: DPA4/SeZM
-      n_focuses: 2
+      n_focus: 2
       so2_layers: 4
-      ffn_layers: 2
+      ffn_blocks: 2
       edge_node_product: "degree mixing"
       per_channel_modulation: true
-      rank: 2
+      radial_so2_rank: 2
       s2_activation: "FFN only"
-      quadrature: Lebedev
-      norm_placement: "Post & Pre"
+      lebedev_quadrature: true
+      sandwich_norm: [false, true, true, false]
       activation_function: SiLU
       ffn_hidden_dim: auto
       output_fitting_dim: auto

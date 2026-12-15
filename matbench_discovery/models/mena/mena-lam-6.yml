@@ -92,9 +92,14 @@ hyperparams:
   architecture:
     graph_construction_radius: 6.0
     n_layers: 3
+    channels: 384x0e+32x1o+16x2e
+    l_max: 3
+    attention_heads: 4
+    radial_basis: 32 Gaussian
   training:
-    optimizer: Muon + AdamW
-    learning_rate_schedule: WSD
+    optimizer: Muon(weight_decay=0.005) + AdamW(weight_decay=1e-5)
+    learning_rate: 0.0005
+    learning_rate_schedule: WSD(warmup_steps=1000, min_lr=5e-6)
     steps: 747692
     ema_decay: 0.999
 notes:

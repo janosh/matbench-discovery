@@ -48,6 +48,13 @@ n_estimators: 10
 hyperparams:
   architecture:
     graph_construction_radius: 5.0
+    max_neighbors: 12
+    n_layers: 4
+    channels: 64
+    radial_basis: 26 Gaussian(r_min=0, r_max=5, width=0.2)
+  training:
+    optimizer: AdamW
+    epochs: 300
 notes:
   description: |
     Introduced in 2017, CGCNN was the first crystal graph convolutional neural network to directly learn 8 different DFT-computed material properties from a graph representing the atoms and bonds in a crystal.

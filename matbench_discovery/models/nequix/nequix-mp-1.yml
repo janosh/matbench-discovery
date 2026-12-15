@@ -78,13 +78,15 @@ hyperparams:
       max_force: 0.02
   architecture:
     graph_construction_radius: 6.0
+    n_layers: 4
     channels: 128x0e+64x1o+32x2e+32x3o
     l_max: 3
     radial_basis: 8 Bessel
     envelope: Polynomial(p=6)
   training:
     optimizer: Muon(weight_decay=0.001)
-    learning_rate_schedule: CosineWarmupLR(warmup_epochs=0.1, warmup_factor=0.2)
+    learning_rate: 0.01
+    learning_rate_schedule: CosineWarmupLR(warmup_epochs=0.1, warmup_factor=0.2, min_lr=1e-6)
     batch_size: 256
     epochs: 100
     loss: MAE energy, L2MAE force, MAE stress

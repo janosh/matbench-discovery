@@ -97,6 +97,7 @@ hyperparams:
       max_force: 0.02
   architecture:
     graph_construction_radius: 6.0
+    n_layers: 4
     channels: 128x0e+64x1o+32x2e+32x3o
     l_max: 3
     radial_basis: 8 Bessel
@@ -105,7 +106,7 @@ hyperparams:
     optimizer: AdamW(weight_decay=0.001)
     learning_rate: 0.0001
     batch_size: 16
-    epochs: 100
+    epochs: 200
     loss: MAE energy, L2MAE force, MAE stress, MAE hessian
     loss_weights:
       energy: 0.0

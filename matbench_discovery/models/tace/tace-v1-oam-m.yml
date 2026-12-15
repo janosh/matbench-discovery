@@ -72,13 +72,15 @@ hyperparams:
       displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors:
     n_layers: 5
     channels: 48
     l_max: 3
     correlation_order: 2
   training:
-    optimizer: AdamW
+    optimizer: AdamW(weight_decay=1e-8)
     learning_rate: 0.004
+    learning_rate_schedule: CosineWarmupLR(warmup_epochs=0.2, min_lr=5e-4)
     batch_size: 512
     epochs: 4
     loss: Huber(delta=0.01)
@@ -86,6 +88,8 @@ hyperparams:
       energy: 1
       force: 8
       stress: 8
+    gradient_clip: 0.25 norm
+    ema_decay: 0.995
   upstream_config:
     Lmax: 2
     l1l2: l1 <= l2
@@ -93,7 +97,7 @@ notes:
   description: |
     Based on irreducible Cartesian tensors, described in https://arxiv.org/abs/2509.14961 and https://arxiv.org/abs/2512.16882.
   training: |
-    Training performed by: (1) pre-training on OMat24 (lr-4e-3, loss-1:8:8); (2) fine-tuning on MPtrj+sAlex (lr-1e-4, loss-1:1:2).
+    Training performed by: (1) pre-training on OMat24 (lr-4e-3, loss-1:8:8); (2) fine-tuning on MPtrj+sAlex (lr-1e-4, loss-1:1:2). The listed hyperparameters are those of stage 1.
 
 metrics:
   discovery:

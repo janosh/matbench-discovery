@@ -55,7 +55,8 @@ architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
-training_sets: [OpenLAM]
+training_sets: [MPtrj, sAlex, OpenLAM] # pretrained on OpenLAM, fine-tuned on MPtrj + sAlex
+fine_tune: true
 model_params: 7021990
 hyperparams:
   evaluation:
@@ -76,7 +77,6 @@ hyperparams:
   training:
     optimizer: Adam
   upstream_config:
-    e_rcut: 6.0
     e_dim: 128
     a_dim: 32
     pretrain:

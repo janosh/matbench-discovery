@@ -60,6 +60,8 @@ hyperparams:
     md: {calc_mode: uniform}
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors:
+    n_layers: 3
 
 metrics:
   diatomics:

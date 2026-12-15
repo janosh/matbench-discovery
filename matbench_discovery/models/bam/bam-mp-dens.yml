@@ -92,6 +92,17 @@ hyperparams:
   architecture:
     graph_construction_radius: 7.0
     max_neighbors:
+    n_layers: 5
+    channels: 128x0e+128x1o+128x2e+128x3o
+    radial_basis: 12 Bessel
+    envelope: Polynomial(p=6)
+  training:
+    optimizer: Adam
+    learning_rate: 0.001
+    learning_rate_schedule: ReduceLROnPlateau(factor=0.5, patience=2, threshold=0.001, cooldown=1, min_lr=1e-6)
+    epochs: 118
+    loss: Huber(delta=0.05) energy, Huber(delta=0.25) force, Huber(delta=0.05) stress
+    ema_decay: 0.999
 notes:
   description: |
     BAM-MP-DeNS is a universal interatomic potential from the BAM-torch BAM_DeNS

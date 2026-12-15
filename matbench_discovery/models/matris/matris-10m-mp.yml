@@ -82,18 +82,22 @@ hyperparams:
   architecture:
     graph_construction_radius: 6.0
     n_layers: 10
+    channels: 128
+    radial_basis: 7 Bessel
     three_body_cutoff: 4.5
   training:
     optimizer: AdamW(weight_decay=0.01)
     learning_rate: 0.0003
-    learning_rate_schedule: CosineAnnealingLR(T_max=100)
+    learning_rate_schedule: CosineAnnealingLR(T_max=100, min_lr=3e-6)
     batch_size: 512
+    epochs: 100
     loss: MAE, L2MAE
     loss_weights:
       energy: 5.0
       force: 5.0
       stress: 0.1
       magmom: 0.1
+    gradient_clip: 0.5 norm
 notes:
   description: |
     MatRIS is a foundation model for materials representation and interaction simulation.

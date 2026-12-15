@@ -828,11 +828,11 @@ definitions:
             minimum: 1
           radial_basis:
             type: string
-            pattern: '^[1-9]\d* (Bessel|Gaussian)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?$'
+            pattern: '^[1-9]\d* (Bessel|Chebyshev|Gaussian)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?$'
             description: Number and type of radial basis functions, e.g. 8 Bessel.
           envelope:
             type: string
-            pattern: '^(Bump|Polynomial)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?$'
+            pattern: '^(Bump|Polynomial|XPLOR)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?$'
             description: Smooth cutoff function, e.g. Polynomial(p=6).
           three_body_cutoff:
             type: number
@@ -844,10 +844,11 @@ definitions:
       training:
         type: object
         additionalProperties: false
+        description: If the model was trained in several stages, notes.training says which one this describes.
         properties:
           optimizer:
             type: string
-            pattern: '^(Adam|AdamW|HybridMuon|Muon)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?( \+ (Adam|AdamW|HybridMuon|Muon)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?)*$'
+            pattern: '^((Adam|AdamW|HybridMuon|Muon)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?( \+ (?!$)|$))+$'
             description: Optimizer with its settings, e.g. AdamW(weight_decay=0.001). Join several with ` + `.
           learning_rate:
             type: number
@@ -870,7 +871,7 @@ definitions:
             description: Number of optimizer steps.
           loss:
             type: string
-            pattern: '^((Huber|L2MAE|MAE|MSE)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?(, (Huber|L2MAE|MAE|MSE)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?)*|(Huber|L2MAE|MAE|MSE)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))? (energy|force|stress|virial|magmom|hessian)(, (Huber|L2MAE|MAE|MSE)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))? (energy|force|stress|virial|magmom|hessian))*)$'
+            pattern: '^(((Huber|L2MAE|MAE|MSE)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))?(, (?!$)|$))+|((Huber|L2MAE|MAE|MSE)(\(\w+=[^\s,()=]+(, \w+=[^\s,()=]+)*\))? (energy|force|stress|virial|magmom|hessian)(, (?!$)|$))+)$'
             description: One loss for all targets or one per target, e.g. MAE energy, L2MAE force, Huber(delta=0.01) stress. Several losses without targets mean the source doesn't say which applies to which. L2MAE is the mean L2 norm of the error vectors. Slash-separated deltas apply to bins of increasing force magnitude.
           loss_weights:
             type: object

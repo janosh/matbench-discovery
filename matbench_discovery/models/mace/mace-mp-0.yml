@@ -73,6 +73,17 @@ hyperparams:
       displacement_distance: 0.03 # k_SRME run (init_phono3py default); a 0.03 Å rerun reproduces its Γ frequencies, 0.01 Å does not
   architecture:
     graph_construction_radius: 6.0
+    n_layers: 2
+    channels: 128x0e+128x1o
+    l_max: 3
+    correlation_order: 3
+    radial_basis: 10 Bessel
+  training:
+    optimizer: Adam(amsgrad=true, weight_decay=1e-8)
+    epochs: 200
+    loss: Huber(delta=0.01) energy, Huber(delta=0.01/0.007/0.004/0.001) force, Huber(delta=0.01) stress
+    gradient_clip: 100 norm
+    ema_decay: 0.995
 
 notes:
   description: |

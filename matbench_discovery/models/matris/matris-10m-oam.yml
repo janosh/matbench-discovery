@@ -82,6 +82,8 @@ hyperparams:
   architecture:
     graph_construction_radius: 6.0
     n_layers: 10
+    channels: 128
+    radial_basis: 7 Bessel
     three_body_cutoff: 4.5
   training:
     optimizer: AdamW(weight_decay=0.001)
@@ -94,6 +96,7 @@ hyperparams:
       force: 5.0
       stress: 0.1
       magmom: 0.1
+    gradient_clip: 0.5 norm
 notes:
   description: |
     MatRIS is a foundation model for materials representation and interaction simulation.

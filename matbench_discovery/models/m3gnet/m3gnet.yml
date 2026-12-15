@@ -58,11 +58,16 @@ hyperparams:
       displacement_distance: 0.03 # shared-runner default (scripts/run_phonons.py), matching PhononDB-PBE
   architecture:
     graph_construction_radius: 5.0
+    n_layers: 3
+    channels: 64
+    radial_basis: 3 Bessel
     three_body_cutoff: 4.0
   training:
     optimizer: Adam
     learning_rate: 0.001
+    learning_rate_schedule: CosineAnnealingLR(T_max=100, min_lr=1e-5)
     batch_size: 32
+    loss: Huber(delta=0.01)
     loss_weights:
       energy: 1
       force: 1
@@ -72,7 +77,7 @@ notes:
     M3GNet is a GNN-based universal (as in full periodic table) interatomic potential for materials trained on up to 3-body interactions in the initial, middle and final frame of MP DFT relaxations.
 
     It thereby learns to emulate structure relaxation, MD simulations and property prediction of materials across diverse chemical spaces.
-  training: Using pre-trained model released with paper. Was only trained on initial, middle and final frames of a subset of 62,783 MP relaxation trajectories in the 2018 database release (see [related issue](https://github.com/materialsvirtuallab/m3gnet/issues/20#issuecomment-1207087219)).
+  training: Using pre-trained model released with paper. Was only trained on initial, middle and final frames of a subset of 62,783 MP relaxation trajectories in the February 2021 database (MPF.2021.2.8) (see [related issue](https://github.com/materialsvirtuallab/m3gnet/issues/20#issuecomment-1207087219)).
   evaluation: |
     We also tried combining M3GNet with MEGNet where M3GNet is used to relax initial structures which are then passed to MEGNet to predict the formation energy.
 

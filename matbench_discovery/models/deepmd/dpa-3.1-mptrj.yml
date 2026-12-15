@@ -71,6 +71,7 @@ hyperparams:
       displacement_distance: 0.03 # a 0.03 Å rerun reproduces the stored Γ frequencies (median rel. err. 5e-6 to 8e-6); 0.01 Å is off by 1e-3 to 6e-3
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors:
     n_layers: 24
     channels: 128
     three_body_cutoff: 4.5
@@ -79,7 +80,6 @@ hyperparams:
     batch_size: 64
     epochs: 120
   upstream_config:
-    e_rcut: 6.0
     e_dim: 64
     a_dim: 32
     round1:

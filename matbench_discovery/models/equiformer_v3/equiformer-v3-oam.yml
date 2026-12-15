@@ -84,11 +84,13 @@ hyperparams:
       displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors: 300
     n_layers: 7
     channels: 128
     l_max: 4
     m_max: 2
     attention_heads: 8
+    radial_basis: 64 Gaussian
   upstream_config:
     attention_value_hidden_size: 32
     attention_alpha_hidden_size: 64

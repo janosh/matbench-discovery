@@ -74,7 +74,9 @@ hyperparams:
       displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors:
     n_layers: 8
+    channels: 64
     l_max: 4
     m_max: 4
     correlation_order: 2
@@ -86,7 +88,6 @@ hyperparams:
       force: 1
       stress: 1
   upstream_config:
-    num_interaction_channel: 64
     num_product_channel: 256
     Lmax: 4
     l1l2: l1 <= l2

@@ -82,9 +82,22 @@ hyperparams:
     graph_construction_radius: 6.0
     max_neighbors:
     n_layers: 2
+    l_max: 3
+    correlation_order: 3
+    radial_basis: 16 Chebyshev
+    envelope: Polynomial(p=5)
+    zbl: true
   training:
-    optimizer: Muon
+    optimizer: Muon(weight_decay=0.001) + AdamW(weight_decay=0.001)
+    learning_rate: 0.0025
+    learning_rate_schedule: CosineWarmupLR(warmup_steps=2000, min_lr_factor=0.02)
     epochs: 18
+    loss: MAE energy, L2MAE force, MAE stress
+    loss_weights:
+      energy: 1
+      force: 1 # 0.2 in the fine-tuning
+      stress: 3
+    gradient_clip: 5 norm
 
 notes:
   description: >-

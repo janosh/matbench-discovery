@@ -82,6 +82,7 @@ hyperparams:
     graph_construction_radius: 5.0
     max_neighbors: 52
     channels: 256
+    radial_basis: 80 Gaussian(r_min=0, r_max=8)
     three_body_cutoff: 3.5
   training:
     optimizer: AdamW(weight_decay=1e-5)

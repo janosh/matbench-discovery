@@ -70,6 +70,7 @@ hyperparams:
     channels: 128x0+64x1+32x2+32x3
     l_max: 3
     radial_basis: 8 Bessel
+    envelope: Polynomial(p=6)
   training:
     optimizer: Adam
     learning_rate: 0.010

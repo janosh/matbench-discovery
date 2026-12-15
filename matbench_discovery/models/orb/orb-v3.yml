@@ -87,13 +87,16 @@ hyperparams:
     max_neighbors: 120
     n_layers: 5
     channels: 256
+    l_max: 3
     radial_basis: 8 Bessel
+    envelope: Polynomial(p=4)
+    zbl: true
   training:
     optimizer: Adam
     learning_rate: 0.0003
     learning_rate_schedule: CosineAnnealingLR(T_max=100)
     batch_size: 300
-    loss: MAE
+    loss: Huber(delta=0.01)
     loss_weights:
       energy: 10.0
       force: 1.0

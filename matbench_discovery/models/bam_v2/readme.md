@@ -12,7 +12,7 @@ BAM-V2-Athena-OAM (internal name RACE-V2.1-9M-OAM-Replay) is an equivariant inte
 
 - OMat24 pretraining from scratch (2 data epochs)
 - Fine-tuning on MPtrj ×8 + sAlex ×1 (6.2 data epochs)
-- Replay stage: about 1 data epoch on the fine-tuning stream plus 20 % of the OMat24 training rows (forces and stress only)
+- Replay stage: about 1 data epoch on the fine-tuning stream plus 5.6M OMat24 structures (20 % of the mix, forces and stress only)
 - The submitted checkpoint is the last epoch of this schedule (no epoch was selected on a benchmark score). RACE-V2.1-Replay was submitted instead of RACE-V2.1 because it scored better, after both had been evaluated on the full benchmark, so every task is flagged as test-set informed. Configs: `configs/race_v2.1_oam/` in the repository.
 
 ## Inference

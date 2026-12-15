@@ -91,8 +91,16 @@ hyperparams:
       max_force: 0.02
       max_steps: 500
       cell_filter: FrechetCellFilter
+  architecture:
+    graph_construction_radius: 6.0
+    n_layers: 8
+    channels: 96
+    l_max: 6
+    m_max: 1
+    attention_heads: 1
+    radial_basis: 16 Gaussian
   training:
-    optimizer: HybridMuon
+    optimizer: HybridMuon(weight_decay=0.001, muon_mode=slice)
   upstream_config:
     preset: dpa4-max-v20260911
 notes:

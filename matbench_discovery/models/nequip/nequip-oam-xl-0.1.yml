@@ -75,7 +75,7 @@ hyperparams:
   architecture:
     graph_construction_radius: 6.0
     n_layers: 6
-    channels: 320x0+96x1+64x2+32x3+32x4
+    channels: 320x0e+96x1o+64x2e+32x3o+32x4e
     l_max: 4
     radial_basis: 8 Bessel
     envelope: Polynomial(p=5)
@@ -92,13 +92,14 @@ hyperparams:
       force: 5.0
       stress: 0.1
     gradient_clip: 0.25 norm
+    ema_decay: 0.995
   upstream_config:
     parity: false
     type_embed_num_features: 32
 notes:
   description: Extra-large NequIP foundation potential; see <https://www.nequip.net/models/mir-group/NequIP-OAM-XL:0.1> for details and <https://arxiv.org/abs/2504.16068> for model/training infrastructure.
   training: |
-    Training performed by: (1) pre-training on OMat24; (2) fine-tuning on MPtrj+sAlex, with a reduced learning rate (1e-4), energy-loss-upweighting (1:1:0.01 instead of 1:5:0.01) and `StochasticWeightAveraging` (SWA).
+    Training performed by: (1) pre-training on OMat24; (2) fine-tuning on MPtrj+sAlex, with a reduced learning rate (1e-4), energy-loss-upweighting (1:1:0.1 instead of 1:5:0.1) and `StochasticWeightAveraging` (SWA). The listed hyperparameters are those of stage 1.
 
 metrics:
   diatomics:

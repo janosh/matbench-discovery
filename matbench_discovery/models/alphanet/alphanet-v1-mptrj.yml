@@ -81,6 +81,7 @@ hyperparams:
       displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors: 50
     n_layers: 6
     channels: 256
     radial_basis: 256 Gaussian
@@ -96,7 +97,7 @@ hyperparams:
       force: 100.0
       stress: 10
   upstream_config:
-    n_heads: 24
+    head: 24
 notes:
   description: |
     AlphaNet is a local frame-based equivariant model designed to tackle the challenges of achieving both accurate and efficient simulations for atomistic systems. AlphaNet enhances computational efficiency and accuracy by leveraging the local geometric structures of atomic environments through the construction of equivariant local frames and learnable frame transitions.

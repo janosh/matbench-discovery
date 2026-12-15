@@ -78,6 +78,8 @@ hyperparams:
     n_layers: 6
     l_max: 5
     m_max: 2
+    radial_basis: 24 Gaussian
+    zbl: true
   upstream_config:
     scalar_channels: 384
     equivariant_channels: 160

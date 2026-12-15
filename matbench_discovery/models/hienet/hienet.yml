@@ -73,7 +73,9 @@ hyperparams:
       displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
   architecture:
     graph_construction_radius: 5.0
+    n_layers: 5
     channels:
+    - 384x0
     - 384x0
     - 512x0+128x1+64x2
     - 512x0+128x1+64x2+32x3
@@ -100,9 +102,9 @@ hyperparams:
     activation_gate: silu/tanh
     activation_scalar: silu/tanh
     dropout: 0.04
-    dropout_attention: 0.08
+    dropout_attn: 0.08
     conv_denominator: 35.989574
-    forces_rms_scale: 0.799
+    scale: 0.799
 notes:
   description: |
     HIENet is a hybrid invariant-equivariant graph neural network interatomic potential that combines E(3) invariant and O(3) equivariant message passing layers for materials discovery.

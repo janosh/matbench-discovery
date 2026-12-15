@@ -47,7 +47,7 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_D
 training_sets: [MPtrj]
-model_params: 25161727
+model_params: 25213601
 hyperparams:
   evaluation:
     geo_opt:

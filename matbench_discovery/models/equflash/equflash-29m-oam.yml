@@ -68,6 +68,11 @@ hyperparams:
       max_atoms_per_batch: 128
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors:
+    n_layers: 10
+    l_max: 3
+    radial_basis: 8 Bessel
+    envelope: XPLOR(cutoff_on=5.5)
 notes:
   description: |
     EquFlash is an E(3)-equivariant model based on the SevenNet-0 architecture, with tensor products accelerated by FlashTP.

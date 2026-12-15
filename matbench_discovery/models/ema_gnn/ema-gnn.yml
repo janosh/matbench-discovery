@@ -57,9 +57,9 @@ hyperparams:
     radial_basis: 64 Gaussian(r_min=0, r_max=5)
   training:
     optimizer: Adam
-    learning_rate: 5.5e-4
+    learning_rate: 5.55e-4
     learning_rate_schedule: LinearLR(start_factor=1, end_factor=0.1)
-    batch_size: 128
+    batch_size: 64
     epochs: 500
     loss: MAE(targets=standardized)
     gradient_clip: 1 norm
@@ -70,7 +70,7 @@ hyperparams:
     node_features: one-hot element encoding over 100 elements
     global_feature: learned initial vector, updated per message-passing block
     readout: linear projection of final global feature to scalar energy
-    gradient_accumulation_steps: 2
+    gradient_accumulation_steps: 4
     effective_batch_size: 256
     early_stopping: disabled
     weights_evaluated: ema

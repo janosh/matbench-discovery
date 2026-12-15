@@ -541,6 +541,9 @@ export interface Hyperparams {
      */
     zbl?: boolean
   }
+  /**
+   * If the model was trained in several stages, notes.training says which one this describes.
+   */
   training?: {
     /**
      * Optimizer with its settings, e.g. AdamW(weight_decay=0.001). Join several with ` + `.

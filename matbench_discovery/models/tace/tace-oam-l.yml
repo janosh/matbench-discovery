@@ -71,6 +71,7 @@ hyperparams:
       displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors:
     n_layers: 5
     channels: 64
     l_max: 5

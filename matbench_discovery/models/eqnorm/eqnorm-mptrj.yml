@@ -76,8 +76,10 @@ hyperparams:
       max_steps: 500
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors:
     n_layers: 4
     channels: 128x0e+64x1o+32x2e+32x3o
+    l_max: 3
     radial_basis: 8 Bessel
     envelope: Polynomial(p=6)
   training:

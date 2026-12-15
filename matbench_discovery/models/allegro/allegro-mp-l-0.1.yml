@@ -88,14 +88,15 @@ hyperparams:
     loss_weights:
       energy: 1.0
       force: 5.0
-      stress: 0.01
+      stress: 0.1
     gradient_clip: 0.015 norm
+    ema_decay: 0.995
   upstream_config:
-    n_features: 96
+    num_tensor_features: 96
     parity: false
-    allegro_mlp_depth: 3
-    allegro_mlp_width: 1024
-    tensor_path_channel_coupling: true
+    allegro_mlp_hidden_layers_depth: 3
+    allegro_mlp_hidden_layers_width: 1024
+    tp_path_channel_coupling: true
 notes:
   description: Large  'compliant' Allegro foundation potential; see <https://www.nequip.net/models/mir-group/Allegro-MP-L:0.1> for details and <https://arxiv.org/abs/2504.16068> for model/training infrastructure.
   training: Single training run on MPtrj with specified parameters.

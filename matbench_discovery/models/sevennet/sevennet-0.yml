@@ -71,6 +71,7 @@ hyperparams:
     channels: 128x0+64x1+32x2
     l_max: 2
     radial_basis: 8 Bessel
+    envelope: XPLOR(cutoff_on=4.5)
   training:
     optimizer: Adam
     learning_rate: 0.010

@@ -81,25 +81,26 @@ hyperparams:
   training:
     optimizer: AdamW(weight_decay=1e-8)
     learning_rate: 0.005
-    learning_rate_schedule: ReduceLROnPlateau(factor=0.1, patience=10, min_lr=1e-6)
+    learning_rate_schedule: ReduceLROnPlateau(factor=0.5, patience=250, min_lr=1e-6)
     batch_size: 480
     epochs: 15
     loss: Huber(delta=0.01) energy, Huber(delta=0.01/0.007/0.004/0.001) force, Huber(delta=0.1) stress
     loss_weights:
       energy: 1.0
       force: 5.0
-      stress: 0.01
+      stress: 0.1
     gradient_clip: 0.0001 norm
+    ema_decay: 0.995
   upstream_config:
-    n_features: 64
+    num_tensor_features: 64
     parity: false
-    allegro_mlp_depth: 2
-    allegro_mlp_width: 1024
-    tensor_path_channel_coupling: true
+    allegro_mlp_hidden_layers_depth: 2
+    allegro_mlp_hidden_layers_width: 1024
+    tp_path_channel_coupling: true
 notes:
   description: Large Allegro foundation potential; see <https://www.nequip.net/models/mir-group/Allegro-OAM-L:0.1> for details and <https://arxiv.org/abs/2504.16068> for model/training infrastructure.
   training: |
-    Training performed by: (1) pre-training on OMat24; (2) fine-tuning on MPtrj+sAlex, with a reduced learning rate (1e-4), energy-loss-upweighting (1:1:0.01 instead of 1:5:0.01) and `StochasticWeightAveraging` (SWA).
+    Training performed by: (1) pre-training on OMat24; (2) fine-tuning on MPtrj+sAlex, with a reduced learning rate (5e-4), energy-loss-upweighting (1:1:0.1 instead of 1:5:0.1) and `StochasticWeightAveraging` (SWA). The listed hyperparameters are those of stage 1, whose scheduler patience counts tenths of an OMat24 epoch.
 
 metrics:
   diatomics:
