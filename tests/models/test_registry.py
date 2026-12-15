@@ -259,6 +259,8 @@ def test_relaxation_schema_matches_relaxation() -> None:
             False,
         ),
         ("IS2RE", "deprecated", {"max_steps": 5}, False),
+        ("IS2RE", "active", {"dtype": "float32"}, True),
+        ("IS2RE", "active", {"phonon": {}}, False),  # misspelled task
         ("IS2RE-SR", "deprecated", {}, True),
         ("IS2RE", "active", {}, True),
         # ASE optimizers need all their settings, custom relaxations have none

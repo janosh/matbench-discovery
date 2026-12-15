@@ -723,7 +723,7 @@ definitions:
     properties:
       evaluation:
         type: object
-        additionalProperties: true
+        additionalProperties: false
         properties:
           geo_opt:
             type: object
@@ -754,11 +754,33 @@ definitions:
             else: { required: [max_force, max_steps, cell_filter] }
           phonons:
             $ref: '#/definitions/PhononSettings'
-          # reject relaxation settings outside geo_opt
-          max_force: false
-          max_steps: false
-          struct_optimizer: false
-          cell_filter: false
+          md:
+            type: object
+            additionalProperties: false
+            required: [calc_mode]
+            properties:
+              calc_mode:
+                type: string
+                minLength: 1
+                description: Calculator mode of the MD runs if it differs from the other tasks.
+          dtype:
+            type: string
+            enum: [float32, float64]
+            description: Floating-point precision of the calculator.
+          tf32:
+            type: boolean
+            description: Whether CUDA matrix products may use TF32 precision.
+          test_time_augmentation_points:
+            type: integer
+            minimum: 1
+          tta_aggregation:
+            type: string
+            enum: [min, mean, median]
+            description: How predictions are combined over test-time augmentation points.
+          ensemble_aggregation:
+            type: string
+            enum: [min, mean, median]
+            description: How predictions are combined over ensemble members.
       architecture:
         type: object
         additionalProperties: true

@@ -463,11 +463,29 @@ export interface Hyperparams {
       cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
     }
     phonons?: PhononSettings
-    max_force?: never
-    max_steps?: never
-    struct_optimizer?: never
-    cell_filter?: never
-    [k: string]: unknown
+    md?: {
+      /**
+       * Calculator mode of the MD runs if it differs from the other tasks.
+       */
+      calc_mode: string
+    }
+    /**
+     * Floating-point precision of the calculator.
+     */
+    dtype?: 'float32' | 'float64'
+    /**
+     * Whether CUDA matrix products may use TF32 precision.
+     */
+    tf32?: boolean
+    test_time_augmentation_points?: number
+    /**
+     * How predictions are combined over test-time augmentation points.
+     */
+    tta_aggregation?: 'min' | 'mean' | 'median'
+    /**
+     * How predictions are combined over ensemble members.
+     */
+    ensemble_aggregation?: 'min' | 'mean' | 'median'
   }
   architecture?: {
     /**

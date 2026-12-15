@@ -77,6 +77,10 @@ def test_prepare_model_predictions_masks_and_aligns() -> None:
             score(df_dup_ref, pd.Series([0.1, 0.1, 0.2], index=df_dup_ref.index))
     with pytest.raises(ValueError, match="must be nonnegative"):
         prepare_model_predictions(df_reference, model_preds, max_e_form_error=np.nan)
+    # text that isn't a number used to count as a missing prediction
+    for score in (prepare_model_predictions, calc_discovery_metrics):
+        with pytest.raises(ValueError, match="Unable to parse string '-1,0'"):
+            score(df_reference, pd.Series(["-1,0", None], index=material_ids))
     # NaN would turn True under astype(bool) and enter the unique-prototype subset
     with pytest.raises(ValueError, match="unique_prototype column has missing values"):
         calc_discovery_metrics(
