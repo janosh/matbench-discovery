@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from pymatgen.core import Element
 
+import matbench_discovery
 from matbench_discovery import (
     ROOT,
     __version__,
@@ -94,6 +95,25 @@ def test_atomic_output_path_keeps_old_file_on_error(tmp_path: Path) -> None:
     with open(target, encoding="utf-8") as file:
         assert file.read() == "old"
     assert os.listdir(tmp_path) == ["out.txt"]
+
+
+@pytest.mark.parametrize("old_mode", [None, 0o640, 0o755])
+def test_atomic_output_path_file_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old_mode: int | None
+) -> None:
+    """Published files get open()'s mode (kept on overwrite), never mkstemp's 0600."""
+    monkeypatch.setattr(matbench_discovery, "UMASK", 0o022)
+    target = f"{tmp_path}/out.txt"
+    if old_mode is not None:
+        with open(target, mode="w", encoding="utf-8") as file:
+            file.write("old")
+        os.chmod(target, old_mode)
+    with (
+        atomic_output_path(target) as temporary_path,
+        open(temporary_path, mode="w", encoding="utf-8") as file,
+    ):
+        file.write("new")
+    assert os.stat(target).st_mode & 0o777 == (old_mode or 0o644)
 
 
 @pytest.mark.parametrize("nan_to_none", [True, False])

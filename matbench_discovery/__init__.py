@@ -48,15 +48,31 @@ def file_digest(path: str, algorithm: str = "sha256") -> str:
     return digest.hexdigest()
 
 
+# read once at import: os.umask is only queryable by setting it, not thread-safe
+UMASK = os.umask(0o022)
+os.umask(UMASK)
+
+
+def mkstemp_for(path: str, suffix: str) -> str:
+    """Create a closed temp sibling of ``path`` with the mode a plain open() would give
+    the published file: the destination's current mode, else 0o666 minus the umask.
+    mkstemp's own 0600 would otherwise lock other users out of shared caches and data.
+    """
+    parent = os.path.dirname(path) or "."
+    file_descriptor, temporary_path = tempfile.mkstemp(
+        prefix=f".{os.path.basename(path)}.", suffix=suffix, dir=parent
+    )
+    os.close(file_descriptor)
+    mode = os.stat(path).st_mode if os.path.isfile(path) else 0o666 & ~UMASK
+    os.chmod(temporary_path, mode & 0o7777)
+    return temporary_path
+
+
 @contextmanager
 def atomic_output_path(path: str, *, overwrite: bool = True) -> Generator[str]:
     """Publish a temp sibling atomically, optionally requiring a new destination."""
-    parent = os.path.dirname(path) or "."
-    os.makedirs(parent, exist_ok=True)
-    file_descriptor, temporary_path = tempfile.mkstemp(
-        prefix=f".{os.path.basename(path)}.", suffix=".tmp", dir=parent
-    )
-    os.close(file_descriptor)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    temporary_path = mkstemp_for(path, ".tmp")
     try:
         yield temporary_path
         if overwrite:

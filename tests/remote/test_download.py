@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
+import matbench_discovery
 from matbench_discovery.remote import download
 from matbench_discovery.remote.download import download_file, resolve_verified_file
 from tests.utils import make_mock_response
@@ -83,6 +84,21 @@ def test_download_file(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Invalid IPv6 URL"):
         download_file(str(dest_path), "https://[invalid")
     assert not list(tmp_path.glob(".*.part"))
+
+
+@pytest.mark.parametrize("old_mode", [None, 0o664])
+def test_download_file_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old_mode: int | None
+) -> None:
+    """Shared caches stay readable: downloads get open()'s mode, not mkstemp's 0600."""
+    monkeypatch.setattr(matbench_discovery, "UMASK", 0o022)
+    dest_path = tmp_path / "test.txt"
+    if old_mode is not None:
+        dest_path.write_bytes(b"stale")
+        dest_path.chmod(old_mode)
+    with patch("requests.get", return_value=make_mock_response(b"test content")):
+        download_file(str(dest_path), "https://example.com/test.txt")
+    assert dest_path.stat().st_mode & 0o777 == (old_mode or 0o644)
 
 
 def test_download_file_current_directory(

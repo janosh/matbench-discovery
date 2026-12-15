@@ -4,7 +4,6 @@ import hashlib
 import os
 import posixpath
 import re
-import stat
 from collections.abc import Callable, Iterator, Mapping
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -377,6 +376,5 @@ def update_yaml_file(
             round_trip_yaml.dump(yaml_data, file)
             file.flush()
             os.fsync(file.fileno())
-            os.chmod(temporary_path, stat.S_IMODE(os.stat(file_path).st_mode))
 
         return yaml_data
