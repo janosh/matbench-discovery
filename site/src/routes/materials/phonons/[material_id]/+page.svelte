@@ -32,16 +32,6 @@
     `${spacegroup_symbol_html(spg_num)} (${spg_num}), ${spacegroup_to_crystal_sys(spg_num) ?? `unknown system`}`,
   )
 
-  const failure_labels = [
-    [`imag_modes`, `imaginary modes`],
-    [`broken_sym`, `broken symmetry`],
-    [`max_steps`, `relaxation hit max steps`],
-    [`below_floor`, `κ below half the diffuson minimum`],
-  ] as const
-  const failures = (row: KappaMaterialModelRow): string =>
-    failure_labels.flatMap(([key, label]) => (row[key] ? [label] : [])).join(`, `) ||
-    (row.srme_censored ? `κ calculation failed` : ``)
-
   let scored_rows = $derived(
     material.rows.filter(
       (row): row is KappaMaterialModelRow & { kappa_ml: number; srme: number } =>
@@ -92,10 +82,10 @@
       kappa_ratio: row.kappa_ratio,
       srme: row.srme,
       freq_w1: row.freq_w1,
-      Issues: failures(row),
+      Issues: row.issues,
     })),
   )
-  const all_columns: Column<(typeof table_rows)[number]>[] = [
+  const columns: Column<(typeof table_rows)[number]>[] = [
     { id: `Model`, label: `Model`, pin: `left` },
     {
       id: `srme`,
@@ -125,12 +115,6 @@
     },
     { id: `Issues`, label: `Issues` },
   ]
-  // the Issues column only when some model failed on this material
-  let columns = $derived(
-    table_rows.some(({ Issues }) => Issues)
-      ? all_columns
-      : all_columns.filter(({ id }) => id !== `Issues`),
-  )
 
   // === phonon DOS overlay (assets load on demand: ~60 kB per model) ===
   const model_option = ({ label, model_key }: KappaMaterialModelRow) => ({
@@ -256,7 +240,7 @@
         {#if row.kappa_ratio !== null}(×{format_num(row.kappa_ratio, `.2~`)} DFT){/if}<br
         />
         κ<sub>SRME</sub>: {format_num(row.srme ?? NaN, `.3~`)}
-        {#if failures(row)}<br /><em>{failures(row)}</em>{/if}
+        {#if row.issues}<br /><em>{row.issues}</em>{/if}
       {/if}
     {/snippet}
   </ScatterPlot>

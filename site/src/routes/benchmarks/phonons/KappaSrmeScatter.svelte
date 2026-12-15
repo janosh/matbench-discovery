@@ -4,6 +4,7 @@
   import { format_num } from 'svelte-widgets/format'
   import { goto } from '$app/navigation'
   import type kappa_data from '#figs/kappa-103-analysis.jsonl'
+  import { kappa_issues } from '#lib/materials.ts'
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { ScatterPlot, type DataSeries } from 'matterviz/plot'
   import { CRYSTAL_SYSTEM_COLORS, spacegroup_to_crystal_sys } from 'matterviz/symmetry'
@@ -21,7 +22,7 @@
     kappa_min: number | null
     srme: number
     censored: boolean
-    failures: string
+    issues: string
   }
 
   let {
@@ -33,12 +34,6 @@
     base: Pick<typeof kappa_data, `material_ids` | `formulas` | `spg_nums` | `kappa_dft`>
   } = $props()
 
-  const failure_labels = [
-    [`imag_modes`, `imaginary modes`],
-    [`broken_sym`, `broken symmetry`],
-    [`max_steps`, `hit max steps`],
-    [`below_floor`, `κ below half the diffuson minimum`],
-  ] as const
   const series_colors: Record<CrystalSystem, string> = {
     ...CRYSTAL_SYSTEM_COLORS,
     hexagonal: `#ab63fa`,
@@ -52,11 +47,6 @@
       const [kappa_dft, srme] = [base.kappa_dft[idx], entry.srme[idx]]
       const system = spacegroup_to_crystal_sys(base.spg_nums[idx])
       if (kappa_dft === null || srme === null || !system) continue
-      const flagged_failures = failure_labels
-        .flatMap(([key, label]) => (entry[key][idx] === true ? [label] : []))
-        .join(`, `)
-      const censored = entry.srme_censored[idx] === true
-      const failures = flagged_failures || (censored ? `κ calculation failed` : ``)
       const points = by_system.get(system) ?? []
       points.push({
         material_id: mat_id,
@@ -66,8 +56,8 @@
         kappa_ml: entry.kappa_ml[idx],
         kappa_min: entry.kappa_min[idx],
         srme,
-        censored,
-        failures,
+        censored: entry.srme_censored[idx] === true,
+        issues: kappa_issues(entry, idx),
       })
       by_system.set(system, points)
     }
@@ -115,7 +105,7 @@
         {/if}
       {/if}
       κ<sub>SRME</sub>: {format_num(point.srme, `.3~`)}
-      {#if point.failures}<br /><em>{point.failures}</em>{/if}
+      {#if point.issues}<br /><em>{point.issues}</em>{/if}
     {/if}
   {/snippet}
 </ScatterPlot>
