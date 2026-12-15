@@ -97,6 +97,7 @@ def test_atomic_output_path_keeps_old_file_on_error(tmp_path: Path) -> None:
     assert os.listdir(tmp_path) == ["out.txt"]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no POSIX file modes")
 @pytest.mark.parametrize("old_mode", [None, 0o640, 0o755])
 def test_atomic_output_path_file_mode(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old_mode: int | None

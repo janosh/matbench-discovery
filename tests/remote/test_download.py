@@ -86,6 +86,7 @@ def test_download_file(tmp_path: Path) -> None:
     assert not list(tmp_path.glob(".*.part"))
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no POSIX file modes")
 @pytest.mark.parametrize("old_mode", [None, 0o664])
 def test_download_file_mode(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old_mode: int | None
