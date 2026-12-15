@@ -1,0 +1,192 @@
+model_name: AtomicFlow
+model_key: atomicflow
+model_version: 1.0.0
+dates:
+  benchmark_added: '2026-12-14'
+  paper_published: null
+lifecycle: pending
+
+authors:
+- name: Tianhao Su
+  affiliation: Materials Genome Institute, Shanghai University
+  email: thsu0407@gmail.com
+  github: https://github.com/SuthPhy2Ai
+  corresponding: false
+- name: Musen Li
+  affiliation: Materials Genome Institute, Shanghai University
+- name: Zeyun Gao
+  affiliation: Materials Genome Institute, Shanghai University
+- name: Shunbo Hu
+  affiliation: Materials Genome Institute, Shanghai University
+- name: Tong-Yi Zhang
+  affiliation: Materials Genome Institute, Shanghai University
+
+trained_by:
+- name: Tianhao Su
+  affiliation: Materials Genome Institute, Shanghai University
+  email: thsu0407@gmail.com
+  github: https://github.com/SuthPhy2Ai
+
+repo: https://github.com/SuthPhy2Ai/AtomicFlow
+doi: null
+paper: null
+pr_url: null
+checkpoint_url: null  # The checkpoint is in a private deposit pending release.
+
+license:
+  code: MIT
+  code_url: https://github.com/SuthPhy2Ai/AtomicFlow/blob/main/LICENSE
+  checkpoint: unreleased  # Planned license on release is CC-BY-4.0.
+
+environment:
+  dependencies:
+  - torch==2.15.0
+  - e3nn==0.6.0
+  - numpy==2.5.4
+  - scipy==1.18.1
+  - ase==3.29.0
+  - pandas==3.1.1
+  - kemio==0.1.0
+  python_version: '3.12'
+
+architecture_types: [gnn]
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: E
+training_sets: [MPtrj, OMat24, sAlex, ELEMENTA]
+model_params: 62248732
+size: 62M
+# Prophet initialization is described below. The fine-tuning classification is pending.
+# The current AtomicFlow checkpoint is undertrained. We will upload an updated
+# report after further training and reassess test-set influence for that checkpoint.
+test_set_informed: []
+
+training_cost:
+  entries:
+  - hardware: NVIDIA RTX PRO 6000 Blackwell
+    count: 2
+    hours_per_device: 29.5
+  reason: >
+    4-stage progressive decoupled training (10L Seq-ASVD energy trunk + 2-step macro flow +
+    3-step Riemannian micro flow) on 2x NVIDIA RTX PRO 6000 Blackwell GPUs.
+
+hyperparams:
+  evaluation:
+    max_steps: 5
+    cell_filter:
+  architecture:
+    graph_construction_radius: 7.0
+    n_layers: 10
+  training:
+    optimizer: AdamW
+    batch_size: 48
+  upstream_config:
+    paradigm: force_free_quotient_manifold_riemannian_flow
+    zero_teacher_at_inference: true
+    force_evaluations_at_inference: 0
+    macro_flow_steps: 2
+    micro_flow_steps: 3
+    energy_readout_passes: 1
+    total_forward_passes: 6
+    autograd_passes_at_inference: 0
+    checkpoint_sha256: d93fe76dc29f0dd73d280ca65dff1b0cbbdd469cde6a4f449400abaf93daf902
+
+notes:
+  description: |
+    AtomicFlow predicts a relaxed structure with two macro and three micro
+    updates followed by an energy readout. The model shares a ten-layer
+    equivariant trunk across these steps.
+  training: |
+    The current AtomicFlow checkpoint is undertrained, so these results are
+    preliminary. We will upload an updated report after further training.
+    Test materials and benchmark results did not influence training, validation,
+    model design, tuning or selection of the December 14 checkpoint.
+    The authors report initialization from Prophet-OAME-MBD and training on
+    relaxation trajectories, transmuted structures and filtered MPtrj frames.
+  evaluation: |
+    Fixed-step direct WBM geometry prediction without FIRE or an autograd
+    optimizer. Each geometry record reports five steps and a completion flag.
+    Discovery scores use Matbench Discovery 1.4.0 on the supplied four-decimal
+    formation energies. The scorer masks two full-set outliers.
+  reproducibility: |
+    A CPU check on ten WBM structures used AtomicFlow commit
+    13acdce8abcf6f7d5dd1457d83090c54cfae52ff and autonomous_champion.pt.
+    The checkpoint and WBM files are in a private deposit pending release.
+    The optional conservative force and stress mode is separate from the
+    direct WBM relaxation protocol.
+
+metrics:
+  discovery:
+    pred_file:
+      name: models/atomicflow/atomicflow/2026-12-14-discovery.csv.gz
+      size: 1324404
+      md5: 7626d4cb99740090089cdd10b9cbb0f3
+    run_info_file:
+      name: models/atomicflow/atomicflow/2026-12-14-discovery-run-info.json
+      size: 1179
+      md5: dc5541555615ee0c9cc5d15f9cdb3585
+    cost:
+      source: author_reported
+      hardware: NVIDIA RTX PRO 6000 Blackwell
+      device: cuda
+      dtype: float32
+      n_shards: 2
+      n_processes: 2
+      run_time_sec: 1670.26
+    full_test_set:
+      F1: 0.901 # fraction
+      DAF: 5.553 # dimensionless
+      Precision: 0.922 # fraction
+      Recall: 0.88 # fraction
+      Accuracy: 0.968 # fraction
+      TP: 37567 # count
+      FP: 3157 # count
+      TN: 211118 # count
+      FN: 5121 # count
+      MAE: 0.02 # eV/atom
+      RMSE: 0.071 # eV/atom
+      R2: 0.845 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.92 # fraction
+      DAF: 6.188 # dimensionless
+      Precision: 0.942 # fraction
+      Recall: 0.9 # fraction
+      Accuracy: 0.976 # fraction
+      TP: 29517 # count
+      FP: 1817 # count
+      TN: 180866 # count
+      FN: 3288 # count
+      MAE: 0.02 # eV/atom
+      RMSE: 0.071 # eV/atom
+      R2: 0.852 # dimensionless
+      missing_preds: 0 # count
+  geo_opt:
+    pred_file:
+      name: models/atomicflow/atomicflow/2026-12-14-geo-opt.jsonl.gz
+      size: 155231766
+      md5: 858222fa0b6d7d7464f76f64c8dcb504
+    rmsd_auc: 0.7397
+    symprec=1e-2:
+      n_sym_ops_mae: 1.8737
+      symmetry_decrease: 0.0421
+      symmetry_match: 0.8135
+      symmetry_increase: 0.1371
+      symmetry_lateral: 0.0073
+      n_structures: 256963
+    symprec=1e-5:
+      n_sym_ops_mae: 5.3934
+      symmetry_decrease: 0.3674
+      symmetry_match: 0.4698
+      symmetry_increase: 0.151
+      symmetry_lateral: 0.0118
+      n_structures: 256963
+  phonons:
+    status: not_applicable
+    reason: Direct structure and energy protocol only. No phonons run supplied.
+  diatomics:
+    status: not_applicable
+    reason: Direct structure and energy protocol only. No diatomics run supplied.
+  md:
+    status: not_applicable
+    reason: Direct structure and energy protocol only. No md run supplied.
