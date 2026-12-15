@@ -101,8 +101,8 @@ hyperparams:
     graph_construction_radius: 7.0
     max_neighbors:
     n_layers: 5
-    max_ell: 3
     channels: 128
+    l_max: 3
 notes:
   description: |
     RACE v2.1 is a layer-wise equivariant cluster expansion (5 layers, lmax 3, 128 channels, cutoff 7 Å, 9.0M

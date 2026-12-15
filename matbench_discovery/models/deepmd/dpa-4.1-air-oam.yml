@@ -91,10 +91,10 @@ hyperparams:
       max_force: 0.02
       max_steps: 500
       cell_filter: FrechetCellFilter
-  architecture:
-    preset: dpa4-air-v20260911
   training:
     optimizer: HybridMuon
+  upstream_config:
+    preset: dpa4-air-v20260911
 notes:
   description: >-
     DPA-4.1-Air-OAM is a 5.1-million-parameter DPA4 interatomic potential trained on

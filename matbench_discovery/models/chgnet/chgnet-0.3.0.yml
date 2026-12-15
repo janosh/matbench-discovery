@@ -72,7 +72,6 @@ hyperparams:
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
   architecture:
     graph_construction_radius: 6.0
-  upstream_config:
     three_body_cutoff: 3.0
 notes:
   description: |

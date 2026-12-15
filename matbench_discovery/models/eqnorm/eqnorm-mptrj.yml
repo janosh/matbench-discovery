@@ -75,31 +75,28 @@ hyperparams:
       displacement_distance: 0.03
       max_steps: 500
   architecture:
-    n_layers: 4
     graph_construction_radius: 6.0
+    n_layers: 4
+    channels: 128x0e+64x1o+32x2e+32x3o
+    radial_basis: 8 Bessel
+    envelope: Polynomial(p=6)
   training:
+    optimizer: AdamW(weight_decay=0.001)
+    learning_rate: 0.01
+    learning_rate_schedule: CosineWarmupLR(warmup_factor=0.2, min_lr=1e-6)
+    batch_size: 128
     epochs: 100
-    optimizer: AdamW
-  upstream_config:
     loss: Huber
     loss_weights:
       energy: 20.0
       force: 20.0
       stress: 320.0
-    weight_decay: 0.001
-    clip_grad_norm: 100
+    gradient_clip: 100 norm
     ema_decay: 0.999
-    max_learning_rate: 0.01
-    min_learning_rate: 0.000001
-    learning_rate_schedule: warmcosine
-    warmup_factor: 0.2
-    batch_train: 128
+  upstream_config:
     num_embedding_features: 128
-    num_bessel_basis: 8
     invariant_layers: 2
     invariant_neurons: 64
-    poly_p: 6
-    irreps_hidden: 128x0e+64x1o+32x2e+32x3o
     irreps_sh: 1x0e+1x1o+1x2e+1x3o
     energy_shift: per_species
     energy_scale: force_rms

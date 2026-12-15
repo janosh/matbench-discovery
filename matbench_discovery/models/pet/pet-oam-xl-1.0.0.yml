@@ -54,17 +54,17 @@ hyperparams:
       protocol: phonondb-v1
       displacement_distance: 0.03
       is_plusminus: true
+  architecture:
+    graph_construction_radius: 10.0
+    n_layers: 5
+    channels: 2560
+    envelope: Bump(width=0.5)
   upstream_config:
     d_pet: 640
-    d_node: 2560
     d_feedforward: 1280
     d_head: 640
-    num_gnn_layers: 5
     num_attention_layers: 3
-    cutoff: 10.0
     num_neighbors_adaptive: 40
-    cutoff_width: 0.5
-    cutoff_function: Bump
 metrics:
   diatomics:
     pred_file:

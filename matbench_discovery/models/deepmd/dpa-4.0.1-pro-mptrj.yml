@@ -78,22 +78,32 @@ hyperparams:
   architecture:
     graph_construction_radius: 6.0
     max_neighbors: 384
+    n_layers: 6
+    channels: 64
+    l_max: 5
+    m_max: 1
+    attention_heads: 1
+    radial_basis: 16 Bessel
+  training:
+    optimizer: HybridMuon(weight_decay=0.001, muon_mode=slice, magma_lite=true)
+    learning_rate: 5.0e-4
+    learning_rate_schedule: WSD(warmup_steps=5000, decay_ratio=0.65, decay=cosine, min_lr=1e-6)
+    steps: 2000000
+    loss: MAE energy, L2MAE force, MAE virial
+    loss_weights:
+      energy: 20
+      force: 20
+      virial: 5
+    gradient_clip: 5 norm
   upstream_config:
     architecture:
       type: DPA4/SeZM
-      feature_dim: 64
       n_focuses: 2
-      n_layers: 6
       so2_layers: 4
       ffn_layers: 2
-      radial_basis: Bessel
-      n_radial_basis: 16
-      lmax: 5
-      mmax: 1
       edge_node_product: "degree mixing"
       per_channel_modulation: true
       rank: 2
-      attention_heads: 1
       s2_activation: "FFN only"
       quadrature: Lebedev
       norm_placement: "Post & Pre"
@@ -102,32 +112,11 @@ hyperparams:
       output_fitting_dim: auto
       output_fitting_layers: 1
       precision: float32
-
-  # Training parameters
-  training:
-    optimizer: HybridMuon
-    muon_mode: slice
-    magma_lite: true
-    weight_decay: 1.0e-3
-    lr_scheduler: WSD
-    max_lr: 5.0e-4
-    min_lr: 1.0e-6
-    warmup_steps: 5000
-    decay_ratio: 0.65
-    decay_type: cosine
-    loss: MAE
-    loss_weights:
-      energy: 20
-      force: 20
-      virial: 5
     batch_size_per_gpu: "filter:300"
-    training_steps: 2000000
-    gradient_max_norm: 5
     n_gpus: 16
     compile: true
     bf16_amp: true
     tf32_matmul: true
-
 notes:
   description: |
     DPA-4.0.1-Pro-MPtrj is the DPA4-Pro universal interatomic potential trained

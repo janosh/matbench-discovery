@@ -75,27 +75,26 @@ hyperparams:
   architecture:
     graph_construction_radius: 6.0
     n_layers: 6
+    channels: 320x0+96x1+64x2+32x3+32x4
+    l_max: 4
+    radial_basis: 8 Bessel
+    envelope: Polynomial(p=5)
+    zbl: true
   training:
+    optimizer: AdamW(weight_decay=1e-8)
+    learning_rate: 0.005
+    learning_rate_schedule: ReduceLROnPlateau(factor=0.1, patience=100, min_lr=1e-6)
     batch_size: 640
-    initial_learning_rate: 0.005
     epochs: 30
-    optimizer: AdamW
-  upstream_config:
-    weight_decay: 1e-8
-    sph_harmonics_l_max: 4
-    n_features: 320 (l=0 scalars), 96 (l=1 vectors), 64 (l=2 tensors), 32 (l=3,4 tensors)
-    parity: false
-    zbl_potential: true
-    type_embed_num_features: 32
-    polynomial_cutoff: 5
-    n_radial_bessel_basis: 8
-    loss: Huber - delta=0.01 for energy, delta=0.1 for stress, stratified delta (0.01, 0.007, 0.004, 0.001) for force
+    loss: Huber(delta=0.01) energy, Huber(delta=0.01/0.007/0.004/0.001) force, Huber(delta=0.1) stress
     loss_weights:
       energy: 1.0
       force: 5.0
       stress: 0.1
-    gradient_clip_val: 0.25
-    learning_rate_schedule: ReduceLROnPlateau - factor=0.1, patience=100, min_lr=1e-6
+    gradient_clip: 0.25 norm
+  upstream_config:
+    parity: false
+    type_embed_num_features: 32
 notes:
   description: Extra-large NequIP foundation potential; see <https://www.nequip.net/models/mir-group/NequIP-OAM-XL:0.1> for details and <https://arxiv.org/abs/2504.16068> for model/training infrastructure.
   training: |

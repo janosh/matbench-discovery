@@ -165,6 +165,13 @@ export type TestSetEvidence = {
   quote?: string
 }
 /**
+ * Channels per spherical-harmonic degree, e.g. 128x0e+64x1o+32x2e.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "irreps".
+ */
+export type Irreps = string
+/**
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "ArchitectureType".
  */
@@ -496,20 +503,94 @@ export interface Hyperparams {
      * Maximum graph neighbors; null means unlimited.
      */
     max_neighbors?: number | null
+    /**
+     * Number of message-passing (interaction) layers.
+     */
     n_layers?: number
-    [k: string]: unknown
+    /**
+     * Width of the node features, as a channel count or irreps (128x0e+64x1o, without e/o if the model ignores parity). A list starts with the embedding, followed by one entry per layer.
+     */
+    channels?: number | Irreps | [Irreps, Irreps, ...Irreps[]]
+    /**
+     * Highest spherical-harmonic degree of the edge directions. If the node features stop at a lower degree (Lmax in TACE, max_L in MACE), channels or upstream_config says so.
+     */
+    l_max?: number
+    /**
+     * Highest order m kept in SO(2) convolutions.
+     */
+    m_max?: number
+    /**
+     * Number of neighbor features multiplied per layer (body order minus one).
+     */
+    correlation_order?: number
+    attention_heads?: number
+    /**
+     * Number and type of radial basis functions, e.g. 8 Bessel.
+     */
+    radial_basis?: string
+    /**
+     * Smooth cutoff function, e.g. Polynomial(p=6).
+     */
+    envelope?: string
+    /**
+     * Cutoff radius of three-body (angle) terms in Å.
+     */
+    three_body_cutoff?: number
+    /**
+     * Whether the model adds a ZBL short-range repulsion.
+     */
+    zbl?: boolean
   }
   training?: {
+    /**
+     * Optimizer with its settings, e.g. AdamW(weight_decay=0.001). Join several with ` + `.
+     */
+    optimizer?: string
+    /**
+     * Peak learning rate, i.e. after any warmup and before any decay.
+     */
     learning_rate?: number
-    initial_learning_rate?: number
+    /**
+     * Schedule with its settings, including warmup and final learning rate, e.g. CosineWarmupLR(warmup_epochs=0.1, min_lr=1e-6). WSD is warmup-stable-decay.
+     */
+    learning_rate_schedule?: string
+    /**
+     * Global batch size, i.e. structures per batch summed over devices.
+     */
     batch_size?: number
     epochs?: number
     /**
-     * Canonical optimizer label (Adam, AdamW, Muon, ...).
+     * Number of optimizer steps.
      */
-    optimizer?: string
-    [k: string]: unknown
+    steps?: number
+    /**
+     * One loss for all targets or one per target, e.g. MAE energy, L2MAE force, Huber(delta=0.01) stress. Several losses without targets mean the source doesn't say which applies to which. L2MAE is the mean L2 norm of the error vectors. Slash-separated deltas apply to bins of increasing force magnitude.
+     */
+    loss?: string
+    loss_weights?: {
+      energy?: number
+      force?: number
+      stress?: number
+      virial?: number
+      magmom?: number
+      hessian?: number
+      /**
+       * Denoising of non-equilibrium structures.
+       */
+      dens?: number
+    }
+    /**
+     * Gradient clipping threshold and whether it caps the total gradient norm or each component's value, e.g. 10 norm.
+     */
+    gradient_clip?: string
+    /**
+     * Decay of the exponential moving average of the weights.
+     */
+    ema_decay?: number
   }
+  /**
+   * Settings without a shared architecture or training key, under the names the model's own code uses.
+   */
   upstream_config?: Record<string, unknown>
 }
 /**

@@ -72,11 +72,11 @@ hyperparams:
       displacement_distance: 0.03
   architecture:
     graph_construction_radius: 7.0
+    n_layers: 10
+    channels: 256x0e+96x1o+64x2e+32x3o+32x4e
+    l_max: 4
+    radial_basis: 64 Gaussian
   upstream_config:
-    num_layers: 10
-    lmax: 4
-    irreps: 256x0e+96x1o+64x2e+32x3o+32x4e
-    radial_basis_size: 64
     radial_mlp_size: 64
     radial_mlp_layers: 2
     cutoffs: [3.0, 7.0]

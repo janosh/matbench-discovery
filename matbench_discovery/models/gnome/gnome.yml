@@ -50,14 +50,13 @@ training_sets: [GNoME]
 model_params: 16240000
 hyperparams:
   architecture:
-    n_layers: 5
     graph_construction_radius: 5.0
+    n_layers: 5
+    channels: 128x0+64x1+32x2
   training:
+    optimizer: Adam
     learning_rate: 0.002
     batch_size: 32
-    optimizer: Adam
-  upstream_config:
-    n_features: 128 l=0 scalars, 64 l=1 vectors, 32 l=2 tensors
 notes:
   description: |
     NequIP-GNoME is an equivariant NequIP-type graph neural network implemented in e3nn-jax.

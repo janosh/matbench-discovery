@@ -86,13 +86,12 @@ hyperparams:
     graph_construction_radius: 6.0
     max_neighbors: 120
     n_layers: 4
-    embedding_dim: 256
-    attention_heads: 16
+    channels: 256
     l_max: 3
+    attention_heads: 16
     radial_basis: 16 Bessel
   training:
     optimizer: Muon
-
 notes:
   description: |
     GXTNet is a graph-transformer interatomic potential (message passing + sparse attention with a virtual node) with

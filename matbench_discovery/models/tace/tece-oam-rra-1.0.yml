@@ -72,21 +72,21 @@ hyperparams:
   architecture:
     graph_construction_radius: 6.0
     n_layers: 8
+    l_max: 4
+    m_max: 4
+    correlation_order: 2
   training:
-    epochs: 3
     batch_size: 512
-  upstream_config:
+    epochs: 3
     loss_weights:
       energy: 1
       force: 1
       stress: 1
+  upstream_config:
     num_interaction_channel: 64
     num_product_channel: 256
-    mmax: 4
     Lmax: 4
-    lmax: 4
     l1l2: l1 <= l2
-    correlation: 2
 notes:
   description: |
     This model is based on Atomic Cluster Expansion, Edge Cluster Expansion

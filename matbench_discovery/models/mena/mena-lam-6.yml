@@ -90,12 +90,12 @@ hyperparams:
       protocol: phonondb-v1
       displacement_distance: 0.03
   architecture:
-    n_layers: 3
     graph_construction_radius: 6.0
+    n_layers: 3
   training:
-    steps: 747692
     optimizer: Muon + AdamW
-    schedule: WSD
+    learning_rate_schedule: WSD
+    steps: 747692
     ema_decay: 0.999
 notes:
   description: >
