@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import gzip
 import json
 import os
 import shlex
@@ -312,6 +313,34 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         df_wbm_summary=df_summary,
     )
     assert pd.read_csv(pred_file).loc[0, pred_col] == -0.429143
+
+
+def test_direct_prediction_has_no_force_convergence(tmp_path: Path) -> None:
+    """Fixed-step predictions retain an unknown force status through serialization."""
+    record = RelaxationRecord(
+        material_id="wbm-1-1", energy=-3.5, structure={}, converged=None, n_steps=5
+    )
+    assert RelaxationRecord.from_dict(dataclasses.asdict(record)) == record
+    run = MergedDiscoveryRun(
+        model_key="atomicflow",
+        settings={"macro_steps": 2, "micro_steps": 3},
+        records=(record,),
+        run_metadata={},
+        n_shards=1,
+    )
+    geo_path = tmp_path / "geo.jsonl.gz"
+    write_discovery_artifacts(
+        run,
+        pred_file_path=str(tmp_path / "discovery.csv.gz"),
+        geo_opt_file_path=str(geo_path),
+        apply_mp2020=False,
+        df_wbm_summary=pd.DataFrame({Key.formula: ["Cu"]}, index=[record.material_id]),
+        elemental_ref_energies={"Cu": -3.0},
+    )
+    with gzip.open(geo_path, "rt") as file:
+        row = json.load(file)
+    assert row["converged"] is None
+    assert row["n_steps"] == 5
 
 
 def test_write_yaml_results_masks_outliers_and_updates_yaml(

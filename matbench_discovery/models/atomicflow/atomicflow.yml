@@ -31,12 +31,14 @@ repo: https://github.com/SuthPhy2Ai/AtomicFlow
 doi: null
 paper: null
 pr_url: null
-checkpoint_url: null  # The checkpoint is in a private deposit pending release.
+checkpoint_url: https://ndownloader.figshare.com/files/72590194
+docs: https://doi.org/10.6084/m9.figshare.35321887.v2
 
 license:
   code: MIT
   code_url: https://github.com/SuthPhy2Ai/AtomicFlow/blob/main/LICENSE
-  checkpoint: unreleased  # Planned license on release is CC-BY-4.0.
+  checkpoint: CC-BY-4.0
+  checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
 environment:
   dependencies:
@@ -46,7 +48,6 @@ environment:
   - scipy==1.18.1
   - ase==3.29.0
   - pandas==3.1.1
-  - kemio==0.1.0
   python_version: '3.12'
 
 architecture_types: [gnn]
@@ -56,10 +57,18 @@ targets: E
 training_sets: [MPtrj, OMat24, sAlex, ELEMENTA]
 model_params: 62248732
 size: 62M
-# Prophet initialization is described below. The fine-tuning classification is pending.
+fine_tune: true
 # The current AtomicFlow checkpoint is undertrained. We will upload an updated
 # report after further training and reassess test-set influence for that checkpoint.
-test_set_informed: []
+test_set_informed:
+- tasks: [discovery]
+  source: code
+  reason: The V3.6 macro adapter targeted a subset of WBM false negatives identified in earlier development.
+  url: https://github.com/SuthPhy2Ai/AtomicFlow/blob/e47a28e992349503a4cd8e9583901b2560be0662/prophet_flow/models/v36_duallora_cascade.py#L10
+- tasks: [phonons]
+  source: code
+  reason: The V5.3 loss design addresses V5.2 anharmonic errors on salts including NaF and AgBr in the phonon benchmark.
+  url: https://github.com/SuthPhy2Ai/AtomicFlow/blob/3aeaf76e86a7559a3b2e17f7f254e41602607a07/prophet_flow/losses/v53_anharmonic_5pt_loss.py#L3-L17
 
 training_cost:
   entries:
@@ -71,9 +80,6 @@ training_cost:
     3-step Riemannian micro flow) on 2x NVIDIA RTX PRO 6000 Blackwell GPUs.
 
 hyperparams:
-  evaluation:
-    max_steps: 5
-    cell_filter:
   architecture:
     graph_construction_radius: 7.0
     n_layers: 10
@@ -99,30 +105,41 @@ notes:
   training: |
     The current AtomicFlow checkpoint is undertrained, so these results are
     preliminary. We will upload an updated report after further training.
-    Test materials and benchmark results did not influence training, validation,
-    model design, tuning or selection of the December 14 checkpoint.
-    The authors report initialization from Prophet-OAME-MBD and training on
-    relaxation trajectories, transmuted structures and filtered MPtrj frames.
+    The authors report fine-tuning the Prophet-OAME-MBD energy trunk and
+    training the flow on relaxation trajectories, transmuted structures and
+    filtered MPtrj frames. The disclosures cover earlier design decisions
+    described in the code. The authors report no use of benchmark scores
+    to select the December 14 checkpoint.
   evaluation: |
-    Fixed-step direct WBM geometry prediction without FIRE or an autograd
-    optimizer. Each geometry record reports five steps and a completion flag.
-    Discovery scores use Matbench Discovery 1.4.0 on the supplied four-decimal
-    formation energies. The scorer masks two full-set outliers.
+    This force-free release predicts WBM structures in two macro updates and
+    three refinement steps, then evaluates the energy once. Discovery and
+    geometry optimization use the same final structure. No forces, stress,
+    FIRE or autograd are used for relaxation. Phonons, molecular dynamics
+    and diatomics are outside this release.
+    Each geometry reports n_steps=5 and converged=null because the model
+    uses a fixed step count without a force threshold. This corrects the v1
+    completion flag and preserves all energies and structures.
+    Matbench Discovery 1.4.0 scores the archived
+    four-decimal formation energies and masks two full-set outliers.
   reproducibility: |
-    A CPU check on ten WBM structures used AtomicFlow commit
-    13acdce8abcf6f7d5dd1457d83090c54cfae52ff and autonomous_champion.pt.
-    The checkpoint and WBM files are in a private deposit pending release.
-    The optional conservative force and stress mode is separate from the
-    direct WBM relaxation protocol.
+    The checkpoint, predictions, run record and report are archived at
+    https://doi.org/10.6084/m9.figshare.35321887.v2. The reproduction script
+    uses AtomicFlow commit b933cf55faea806a4fe592e3de23026d4dbe99e6 with
+    its bundled Prophet code and the Matbench Discovery MP2020 writer.
+    Run uv run scripts/test_atomicflow_discovery.py --dry-run for a sample.
+    The environment above describes the original GPU run. The script
+    declares its own dependencies for Python 3.14.
 
 metrics:
   discovery:
     pred_file:
       name: models/atomicflow/atomicflow/2026-12-14-discovery.csv.gz
+      url: https://ndownloader.figshare.com/files/72590185
       size: 1324404
       md5: 7626d4cb99740090089cdd10b9cbb0f3
     run_info_file:
       name: models/atomicflow/atomicflow/2026-12-14-discovery-run-info.json
+      url: https://ndownloader.figshare.com/files/72590188
       size: 1179
       md5: dc5541555615ee0c9cc5d15f9cdb3585
     cost:
@@ -164,8 +181,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/atomicflow/atomicflow/2026-12-14-geo-opt.jsonl.gz
-      size: 155231766
-      md5: 858222fa0b6d7d7464f76f64c8dcb504
+      url: https://ndownloader.figshare.com/files/72597775
+      size: 155231592
+      md5: 3c8260909fbaa5bbc3b498dd8750ef3f
     rmsd_auc: 0.7397
     symprec=1e-2:
       n_sym_ops_mae: 1.8737
@@ -183,10 +201,10 @@ metrics:
       n_structures: 256963
   phonons:
     status: not_applicable
-    reason: Direct structure and energy protocol only. No phonons run supplied.
+    reason: This version predicts structures and energies without forces or stresses.
   diatomics:
     status: not_applicable
-    reason: Direct structure and energy protocol only. No diatomics run supplied.
+    reason: This version predicts structures and energies without forces or stresses.
   md:
     status: not_applicable
-    reason: Direct structure and energy protocol only. No md run supplied.
+    reason: This version predicts structures and energies without forces or stresses.

@@ -51,6 +51,7 @@ if TYPE_CHECKING:
 DISCOVERY_SHARD_SCHEMA_VERSION = 3
 DEFAULT_DRY_RUN_STRUCTURES = 4
 ARCHIVED_DISCOVERY_MODELS: dict[str, str] = {
+    "atomicflow": "direct five-step flow via scripts/test_atomicflow_discovery.py",
     **dict.fromkeys(
         (
             "alchembert",
@@ -162,7 +163,7 @@ class RelaxationRecord:
     material_id: str
     structure: dict[str, Any] | None = None
     energy: float | None = None
-    converged: bool = False
+    converged: bool | None = False  # None for direct predictions without a force test
     n_steps: int = 0
     error: str | None = None
     run_time_sec: float = 0.0
@@ -180,7 +181,9 @@ class RelaxationRecord:
                 if isinstance(energy := data.get("energy"), int | float)
                 else None
             ),
-            converged=bool(data.get("converged", False)),
+            converged=None
+            if data.get("converged", False) is None
+            else bool(data.get("converged")),
             n_steps=int(data.get("n_steps", 0)),
             error=str(error) if (error := data.get("error")) is not None else None,
             run_time_sec=float(data["run_time_sec"]),
@@ -253,11 +256,11 @@ class LoadedShard:
 
 
 @dataclass(frozen=True)
-class MergedDiscoveryRun:
+class MergedDiscoveryRun[Settings = RelaxationSettings]:
     """Strictly validated records and provenance from a complete shard set."""
 
     model_key: str
-    settings: RelaxationSettings
+    settings: Settings
     records: tuple[RelaxationRecord, ...]
     run_metadata: dict[str, Any]
     n_shards: int
@@ -676,7 +679,7 @@ def _load_wbm_cse_frame(material_ids: Sequence[str] | None = None) -> pd.DataFra
 
 
 def write_discovery_artifacts(
-    merged_run: MergedDiscoveryRun,
+    merged_run: MergedDiscoveryRun[Any],
     *,
     pred_file_path: str,
     geo_opt_file_path: str,

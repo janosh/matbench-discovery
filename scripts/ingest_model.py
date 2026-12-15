@@ -695,7 +695,11 @@ def run_model_steps(
     banner(title)
     model_args = ("--models", model.name)
     for label, needs_forces, args in steps:
-        if needs_forces and energy_only:
+        # Direct models can predict relaxed structures without evaluating forces.
+        direct_geometry = args == "scripts/evals/geo_opt.py" and task_pred_file(
+            model, "geo_opt"
+        )
+        if needs_forces and energy_only and not direct_geometry:
             checks.skip(f"{label} skipped (targets=E, no forces)")
         elif run_cmd(*uv_run_args(args), *model_args):
             checks.ok(f"{label} completed")
