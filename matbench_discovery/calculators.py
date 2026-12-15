@@ -1701,7 +1701,9 @@ def resolve_calculator(
     if archived_reasons and (reason := archived_reasons.get(model)):
         raise ValueError(f"{model} is archived for {task}: {reason}")
     if model not in CALCULATORS:
-        raise unknown
+        raise ValueError(
+            f"{model} has no ASE calculator in matbench_discovery/calculators.py"
+        )
     return model
 
 

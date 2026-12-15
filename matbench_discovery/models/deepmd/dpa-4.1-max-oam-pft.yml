@@ -89,10 +89,11 @@ training_cost:
     hours_per_device: 7.86
 hyperparams:
   evaluation:
-    struct_optimizer: FIRE
-    max_force: 0.02
-    max_steps: 500
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      struct_optimizer: FIRE
+      max_force: 0.02
+      max_steps: 500
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03

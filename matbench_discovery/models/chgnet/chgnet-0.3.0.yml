@@ -62,10 +62,11 @@ training_sets: [MPtrj]
 model_params: 412525
 hyperparams:
   evaluation:
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
-    max_steps: 500
-    max_force: 0.05
+    geo_opt:
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
+      max_steps: 500
+      max_force: 0.05
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script

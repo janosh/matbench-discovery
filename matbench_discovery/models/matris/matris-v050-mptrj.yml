@@ -66,10 +66,11 @@ training_cost:
     hours_per_device: 120.0
 hyperparams:
   evaluation:
-    max_force: 0.05
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.05
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
   architecture:
     n_layers: 6
     graph_construction_radius: 6.0

@@ -725,23 +725,40 @@ definitions:
         type: object
         additionalProperties: true
         properties:
-          max_force:
-            type: number
-            exclusiveMinimum: 0
-            description: Geometry-optimization force convergence threshold in eV/Å.
-          max_steps:
-            type: integer
-            minimum: 0
-          struct_optimizer:
-            # relaxation.OPTIMIZERS names
-            type: string
-            enum: [FIRE, BFGS, LBFGS, GOQN]
-          cell_filter:
-            # relaxation.CELL_FILTERS names, or none/null for a fixed cell
-            type: [string, 'null']
-            enum: [FrechetCellFilter, ExpCellFilter, none, null]
+          geo_opt:
+            type: object
+            additionalProperties: false
+            description: How the WBM structures scored by the geo_opt and discovery tasks were relaxed.
+            required: [struct_optimizer]
+            properties:
+              max_force:
+                type: number
+                exclusiveMinimum: 0
+                description: Geometry-optimization force convergence threshold in eV/Å.
+              max_steps:
+                type: integer
+                minimum: 0
+              struct_optimizer:
+                # relaxation.OPTIMIZERS names, or custom if the calculator's relax method
+                # updates structures without an ASE optimizer (explained in notes.evaluation)
+                type: string
+                enum: [FIRE, BFGS, LBFGS, GOQN, custom]
+              cell_filter:
+                # relaxation.CELL_FILTERS names, or none/null for a fixed cell
+                type: [string, 'null']
+                enum: [FrechetCellFilter, ExpCellFilter, none, null]
+            # ASE optimizers need all settings, custom ones have none
+            if: { properties: { struct_optimizer: { const: custom } } }
+            then:
+              properties: { max_force: false, max_steps: false, cell_filter: false }
+            else: { required: [max_force, max_steps, cell_filter] }
           phonons:
             $ref: '#/definitions/PhononSettings'
+          # reject relaxation settings outside geo_opt
+          max_force: false
+          max_steps: false
+          struct_optimizer: false
+          cell_filter: false
       architecture:
         type: object
         additionalProperties: true
@@ -930,6 +947,31 @@ allOf:
       required: [lifecycle]
     then:
       required: [superseded_by]
+  - if: # deprecated and aborted models may lack a recorded relaxation protocol
+      properties:
+        test_task: { const: IS2RE-SR }
+        lifecycle: { enum: [pending, active, superseded] }
+    then:
+      required: [hyperparams]
+      properties:
+        hyperparams:
+          required: [evaluation]
+          properties: { evaluation: { required: [geo_opt] } }
+  - if: # custom relaxations must be described
+      required: [hyperparams]
+      properties:
+        hyperparams:
+          required: [evaluation]
+          properties:
+            evaluation:
+              required: [geo_opt]
+              properties:
+                geo_opt:
+                  required: [struct_optimizer]
+                  properties: { struct_optimizer: { const: custom } }
+    then:
+      required: [notes]
+      properties: { notes: { required: [evaluation] } }
 
 required:
   - authors

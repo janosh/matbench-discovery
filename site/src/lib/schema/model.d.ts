@@ -451,13 +451,22 @@ export interface Environment {
 export interface Hyperparams {
   evaluation?: {
     /**
-     * Geometry-optimization force convergence threshold in eV/Å.
+     * How the WBM structures scored by the geo_opt and discovery tasks were relaxed.
      */
-    max_force?: number
-    max_steps?: number
-    struct_optimizer?: 'FIRE' | 'BFGS' | 'LBFGS' | 'GOQN'
-    cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
+    geo_opt?: {
+      /**
+       * Geometry-optimization force convergence threshold in eV/Å.
+       */
+      max_force?: number
+      max_steps?: number
+      struct_optimizer: 'FIRE' | 'BFGS' | 'LBFGS' | 'GOQN' | 'custom'
+      cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
+    }
     phonons?: PhononSettings
+    max_force?: never
+    max_steps?: never
+    struct_optimizer?: never
+    cell_filter?: never
     [k: string]: unknown
   }
   architecture?: {

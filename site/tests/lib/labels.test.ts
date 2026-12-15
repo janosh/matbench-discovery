@@ -44,20 +44,17 @@ it.each(
   expect(norm(description)).not.toBe(norm(label))
 })
 
-// the optimizer and cell-filter tooltips list the allowed values, so they must track
-// every enum the model schema declares for those keys
-const model_schema = parse_yaml(
+// the optimizer and cell-filter tooltips must track the values the model schema allows
+type GeoOptSchema = { properties: Record<string, { enum: unknown[] }> }
+const { definitions } = parse_yaml(
   readFileSync(
     path.resolve(import.meta.dirname, `../../../tests/model-schema.yml`),
     `utf8`,
   ),
-)
-const schema_enums = (node: unknown, key: string): unknown[][] => {
-  if (!node || typeof node !== `object`) return []
-  return Object.entries(node).flatMap(([child_key, child]) => {
-    const own = child_key === key ? [(child as { enum?: unknown[] }).enum ?? []] : []
-    return [...own, ...schema_enums(child, key)]
-  })
+) as {
+  definitions: {
+    Hyperparams: { properties: { evaluation: { properties: { geo_opt: GeoOptSchema } } } }
+  }
 }
 it.each([
   [`struct_optimizer`, /\((?<values>.+)\)/],
@@ -66,11 +63,8 @@ it.each([
   const listed = HYPERPARAMS[key].description
     ?.match(pattern)
     ?.groups?.values.split(/, | or /)
-  const enums = schema_enums(model_schema, key)
-  expect(enums.length).toBeGreaterThan(0)
-  for (const values of enums) {
-    expect(listed).toEqual(values.filter((value) => value !== null))
-  }
+  const { properties } = definitions.Hyperparams.properties.evaluation.properties.geo_opt
+  expect(listed).toEqual(properties[key].enum.filter((value) => value !== null))
 })
 
 describe(`format_property_path`, () => {

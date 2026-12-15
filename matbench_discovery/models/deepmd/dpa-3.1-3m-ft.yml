@@ -63,10 +63,11 @@ fine_tune: true
 model_params: 3268838
 hyperparams:
   evaluation:
-    max_force: 0.05
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: ExpCellFilter
+    geo_opt:
+      max_force: 0.05
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: ExpCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # a 0.03 Å rerun reproduces the stored Γ frequencies (median rel. err. 5e-6 to 8e-6); 0.01 Å is off by 1e-3 to 6e-3

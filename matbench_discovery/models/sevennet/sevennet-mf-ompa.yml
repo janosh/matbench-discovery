@@ -68,10 +68,11 @@ training_sets: [MPtrj, OMat24, sAlex]
 model_params: 25734966
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 800
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 800
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03

@@ -184,24 +184,24 @@ def test_on_linux(monkeypatch: pytest.MonkeyPatch, host_os: str, amd64: bool) ->
 
 
 @pytest.mark.parametrize(
-    ("model_name", "reason"),
+    ("model_name", "lifecycle", "status"),
     [
-        ("alignn", "archived direct predictor without an ASE calculator"),
-        ("gxtnet_s_oam", "model weights were not released"),  # derived from license
+        ("alignn", "superseded", ingest.SKIP),  # energy-only, predates the runner
+        ("alignn", "pending", ingest.FAIL),
+        ("gxtnet_s_oam", "pending", ingest.SKIP),  # unreleased weights
+        ("matris_v050_mptrj", "superseded", ingest.FAIL),
     ],
 )
-def test_archived_discovery_models_skip_shared_runner(
-    model_name: str, reason: str
+def test_discovery_without_calculator(
+    monkeypatch: pytest.MonkeyPatch, model_name: str, lifecycle: str, status: str
 ) -> None:
-    """Archived models report why shared discovery execution is unavailable."""
+    """New models need a calculator for the shared runner unless nobody can run them."""
+    model = Model[model_name]
+    monkeypatch.setitem(model.metadata, "lifecycle", lifecycle)
     checks = ingest.Checklist()
-    ingest.check_submission(Model[model_name], checks)
-    assert f"discovery is archived: {reason}" in msgs(checks, ingest.SKIP)
-    assert not any("discovery model" in msg for msg in msgs(checks, ingest.FAIL))
-    assert not any(
-        msg.startswith("discovery uses shared runner")
-        for msg in msgs(checks, ingest.PASS)
-    )
+    ingest.check_submission(model, checks)
+    prefix = "discovery shared runner unsupported"
+    assert [stat for stat, msg in checks.results if msg.startswith(prefix)] == [status]
 
 
 @pytest.mark.parametrize(
@@ -227,7 +227,7 @@ def test_unregistered_discovery_model_fails(monkeypatch: pytest.MonkeyPatch) -> 
     checks = ingest.Checklist()
     ingest.check_submission(Model["mace_mpa_0"], checks)
     failures = "\n".join(msgs(checks, ingest.FAIL))
-    assert "discovery model is not registered" in failures
+    assert "discovery shared runner unsupported" in failures
     assert "phonons shared runner unsupported" in failures
 
 

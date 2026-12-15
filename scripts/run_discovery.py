@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -45,7 +46,6 @@ from matbench_discovery.discovery import (
     ARCHIVED_DISCOVERY_MODELS,
     DiscoveryArtifacts,
     RelaxationSettings,
-    dry_run_settings,
     load_wbm_atoms,
     merge_discovery_shards,
     run_discovery_shard,
@@ -184,17 +184,6 @@ def _write_yaml_results(
     )
 
 
-def validate_yaml_write_settings(model: Model, settings: RelaxationSettings) -> None:
-    """Require official YAML metrics to come from the model's verified protocol."""
-    verified_settings = RelaxationSettings.from_model(model)
-    if settings != verified_settings:
-        raise ValueError(
-            "Cannot write discovery YAML metrics from CLI-overridden relaxation "
-            f"settings: shards used {settings}, {model} YAML specifies "
-            f"{verified_settings}"
-        )
-
-
 def main(raw_args: Sequence[str] | None = None) -> int:
     """Run, resume, or merge the unified WBM discovery benchmark."""
     parser = build_parser()
@@ -225,8 +214,8 @@ def main(raw_args: Sequence[str] | None = None) -> int:
             struct_optimizer=args.struct_optimizer,
             cell_filter=args.cell_filter,
         )
-        if args.dry_run:
-            settings = dry_run_settings(settings)
+        if args.dry_run and settings.max_steps:
+            settings = replace(settings, max_steps=min(settings.max_steps, 2))
     except (TypeError, ValueError) as exc:
         parser.error(str(exc))
 
@@ -259,24 +248,25 @@ def main(raw_args: Sequence[str] | None = None) -> int:
             )
         except (OSError, TypeError, ValueError) as exc:
             parser.error(str(exc))
-        if args.n_shards is not None and merged_run.n_shards != args.n_shards:
-            parser.error(
-                f"Merged {merged_run.n_shards} shards, expected {args.n_shards}"
-            )
+        n_shards = merged_run.run_metadata["n_shards"]
+        if args.n_shards not in {None, n_shards}:
+            parser.error(f"Merged {n_shards} shards, expected {args.n_shards}")
         # a merge where every relaxation failed must not register as a run
-        if not any(
-            record.structure is not None and record.energy is not None
-            for record in merged_run.records
-        ):
+        if all(record.error is not None for record in merged_run.records):
             parser.error(
                 f"{calc_model}: merged shards hold 0 successful relaxations out of "
                 f"{len(merged_run.records):,} attempts"
             )
         if args.write_yaml and model is not None:
-            try:
-                validate_yaml_write_settings(model, merged_run.settings)
-            except ValueError as exc:
-                parser.error(str(exc))
+            # official metrics must come from the model's verified protocol
+            settings = merged_run.run_metadata["settings"]
+            verified_settings = asdict(RelaxationSettings.from_model(model))
+            if settings != verified_settings:
+                parser.error(
+                    "Cannot write discovery YAML metrics from CLI-overridden "
+                    f"relaxation settings: shards used {settings}, {model} YAML "
+                    f"specifies {verified_settings}"
+                )
         artifacts = write_discovery_artifacts(
             merged_run,
             pred_file_path=pred_file_path,

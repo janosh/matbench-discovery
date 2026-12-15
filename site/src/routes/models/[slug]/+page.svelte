@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { UNANSWERED_NOTE } from '#lib/table/rows.ts'
   import { JsonTree } from 'svelte-widgets/json-tree'
   import { format_num } from 'svelte-widgets/format'
   import Logo from '#lib/Logo.svelte'
@@ -698,9 +699,9 @@
     </section>
   {/if}
 
-  {#if model.test_set_informed?.length}
-    <section class="test-set-informed">
-      <h2 id="test-set-informed">Test-set informed</h2>
+  <section class="test-set-informed">
+    <h2 id="test-set-informed">Test-set informed</h2>
+    {#if model.test_set_informed?.length}
       <p>
         Leaderboards mark this model's name with † because these tasks' test sets informed
         its development.
@@ -718,8 +719,14 @@
           </li>
         {/each}
       </ul>
-    </section>
-  {/if}
+    {:else}
+      <p>
+        {model.test_set_informed
+          ? `The authors state that no benchmark test set informed this model`
+          : UNANSWERED_NOTE}.
+      </p>
+    {/if}
+  </section>
 
   {#if model.hyperparams}
     <section class="hyperparams">

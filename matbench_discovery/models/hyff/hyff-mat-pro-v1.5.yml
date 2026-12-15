@@ -60,10 +60,11 @@ hyperparams:
     lmax: 5
     mmax: 2
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     dtype: float32
     tf32: false
     phonons:

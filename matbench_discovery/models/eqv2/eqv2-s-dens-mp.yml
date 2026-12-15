@@ -60,10 +60,11 @@ training_sets: [MPtrj]
 model_params: 31207434
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # a 0.03 Å rerun matches the stored Γ frequencies to a median 8.5e-5; 0.01 Å is off by 41%

@@ -84,10 +84,11 @@ test_set_informed:
 model_params: 9017332
 hyperparams:
   evaluation:
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
-    max_force: 0.05
-    max_steps: 500
+    geo_opt:
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
+      max_force: 0.05
+      max_steps: 500
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03

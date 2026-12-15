@@ -77,10 +77,11 @@ training_cost:
     hours_per_device: 858.0 # 620.2 h measured for epochs ~33-118, scaled to all 118 epochs
 hyperparams:
   evaluation:
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
-    max_force: 0.05
-    max_steps: 500
+    geo_opt:
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
+      max_force: 0.05
+      max_steps: 500
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03

@@ -86,10 +86,11 @@ hyperparams:
       max_steps: 300
       symprec: 1.0e-05
       conductivity_broken_symm: false
-    struct_optimizer: FIRE
-    max_force: 0.02
-    max_steps: 500
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      struct_optimizer: FIRE
+      max_force: 0.02
+      max_steps: 500
+      cell_filter: FrechetCellFilter
   architecture:
     preset: dpa4-max-v20260911
   training:

@@ -219,7 +219,7 @@ export const HYPERPARAMS: HyperparamLabels = {
   max_force: {
     key: `max_force`,
     label: `f<sub>max</sub>`,
-    path: `hyperparams.evaluation`,
+    path: `hyperparams.evaluation.geo_opt`,
     description: `Max remaining force allowed on any atom in the structure for geometry optimization convergence`,
     unit: `eV/Å`,
 
@@ -228,7 +228,7 @@ export const HYPERPARAMS: HyperparamLabels = {
   max_steps: {
     key: `max_steps`,
     label: `Steps`,
-    path: `hyperparams.evaluation`,
+    path: `hyperparams.evaluation.geo_opt`,
     description: `Maximum number of optimization steps allowed`,
 
     cell_style: HALF_HEATMAP,
@@ -236,13 +236,13 @@ export const HYPERPARAMS: HyperparamLabels = {
   struct_optimizer: {
     key: `Optimizer`,
     label: `Optimizer`,
-    path: `hyperparams.evaluation`,
-    description: `Structure optimizer used for relaxation (FIRE, BFGS, LBFGS or GOQN)`,
+    path: `hyperparams.evaluation.geo_opt`,
+    description: `Structure optimizer used for relaxation (FIRE, BFGS, LBFGS, GOQN or custom), custom being the model's own procedure`,
   },
   cell_filter: {
     key: `Cell filter`,
     label: `Cell filter`,
-    path: `hyperparams.evaluation`,
+    path: `hyperparams.evaluation.geo_opt`,
     description: `Cell filter used during relaxation (FrechetCellFilter, ExpCellFilter or none for a fixed cell)`,
   },
   displacement_distance: {
