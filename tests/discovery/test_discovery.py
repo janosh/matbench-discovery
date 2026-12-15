@@ -648,6 +648,7 @@ def test_relaxation_settings_load_yaml_and_overrides(
     del geo_opt["cell_filter"]
     with pytest.raises(ValueError, match=r"lacks evaluation.geo_opt \['cell_filter'\]"):
         RelaxationSettings.from_model(model)
+    assert RelaxationSettings.from_model(model, cell_filter="none").cell_filter is None
     geo_opt["struct_optimizer"] = "custom"
     with pytest.raises(ValueError, match=r"relaxation is custom, got .*max_steps"):
         RelaxationSettings.from_model(model, max_steps=5)
@@ -741,9 +742,22 @@ def test_custom_relaxation_shard(
     assert record.energy == pytest.approx(
         relaxed_atoms.get_potential_energy(), abs=1e-12
     )
+    # a broken relax method stops the run before any structure is recorded as failed
     monkeypatch.setattr(CustomRelaxEMT, "relax", lambda *_args: None)
-    with pytest.raises(TypeError, match="int"):  # relax must return its step count
-        relax_atoms(atoms, CustomRelaxEMT(), RelaxationSettings.from_model(model))
+    for calculator, match in (
+        (CustomRelaxEMT(), "not an int"),
+        (EMT(), "relax method"),
+    ):
+        broken_path = f"{tmp_path}/broken.jsonl"
+        with pytest.raises(TypeError, match=match):
+            run_single_point_shard(
+                {"wbm-cu": atoms},
+                broken_path,
+                calculator=calculator,
+                model=model,
+                settings=RelaxationSettings.from_model(model),
+            )
+        assert read_discovery_shard(broken_path).records == ()
     assert merged_run.run_metadata["settings"] == {
         "max_force": None,
         "max_steps": None,

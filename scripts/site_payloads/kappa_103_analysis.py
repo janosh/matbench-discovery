@@ -125,9 +125,11 @@ def model_payload(
     unknown = broken_symmetry.isna() & df_metrics[Key.mode_weights].notna()
     for mat_id in df_metrics.index[unknown]:
         weights = df_metrics.loc[mat_id, Key.mode_weights]
-        if not np.array_equal(weights, q_point_weights(structures[mat_id])):
+        kept = np.array_equal(weights, q_point_weights(structures[mat_id]))
+        # the score missed a break unless the material already got the worst one
+        if not (kept or df_metrics.loc[mat_id, phonon_metrics.SRME_CENSORED]):
             raise ValueError(f"{model.label} {mat_id}: relaxation changed the symmetry")
-        df_metrics.loc[mat_id, phonon_metrics.BROKEN_SYMMETRY] = False
+        df_metrics.loc[mat_id, phonon_metrics.BROKEN_SYMMETRY] = not kept
 
     # per-material columns, all aligned to material_ids (None = missing/unusable).
     # dict order defines the payload key order

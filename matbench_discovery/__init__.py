@@ -56,7 +56,8 @@ os.umask(UMASK)
 def mkstemp_for(path: str, suffix: str) -> str:
     """Create a closed temp sibling of ``path`` (and its folder) with the mode open()
     would give ``path``: its current one, else 0o666 minus the umask. mkstemp's own 0600
-    would lock other users out of shared caches and data.
+    would lock other users out of shared caches and data. Always owner-writable, so
+    callers can fill the replacement of a read-only file.
     """
     parent = os.path.dirname(path) or "."
     os.makedirs(parent, exist_ok=True)
@@ -65,7 +66,7 @@ def mkstemp_for(path: str, suffix: str) -> str:
     )
     os.close(file_descriptor)
     mode = os.stat(path).st_mode if os.path.isfile(path) else 0o666 & ~UMASK
-    os.chmod(temporary_path, mode & 0o7777)
+    os.chmod(temporary_path, mode & 0o7777 | 0o200)
     return temporary_path
 
 

@@ -648,6 +648,9 @@ def test_kappa_analysis_symmetry_from_q_point_weights(
     monkeypatch.setattr(kappa_103_analysis, "q_point_weights", lambda _: recorded[:-1])
     with pytest.raises(ValueError, match="mp-1: relaxation changed the symmetry"):
         kappa_103_analysis.model_payload(*args, structures)
+    df_pred[Key.has_imag_ph_modes] = True  # already scored worst, so only recorded
+    payload = kappa_103_analysis.model_payload(*args, structures)
+    assert payload["broken_sym"] == [True, True]
 
 
 def test_kappa_analysis_uses_shared_spectrum_helpers(

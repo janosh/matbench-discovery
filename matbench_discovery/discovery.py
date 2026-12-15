@@ -6,6 +6,7 @@ import json
 import os
 import time
 from dataclasses import asdict, dataclass, field, replace
+from numbers import Integral
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -88,8 +89,9 @@ class RelaxationSettings:
         The "emt" debug calculator has no YAML, so it gets the field defaults.
 
         Raises:
-            ValueError: If the YAML lacks a setting (a missing cell_filter must not pass
-                for null, a fixed cell) or overrides are given for a custom relaxation.
+            ValueError: If neither YAML nor overrides give a setting (a missing
+                cell_filter must not pass for null, a fixed cell) or overrides are given
+                for a custom relaxation.
         """
         changes: dict[str, Any] = {
             key: val for key, val in overrides.items() if val is not None
@@ -102,9 +104,10 @@ class RelaxationSettings:
             if changes:
                 raise ValueError(f"{model} relaxation is custom, got {changes}")
             return cls(None, None, CUSTOM_OPTIMIZER, None)
-        if missing := asdict(cls()).keys() - geo_opt.keys():
+        settings = geo_opt | changes
+        if missing := asdict(cls()).keys() - settings.keys():
             raise ValueError(f"{model} YAML lacks evaluation.geo_opt {sorted(missing)}")
-        return cls(**(geo_opt | changes))
+        return cls(**settings)
 
 
 @dataclass(frozen=True)
@@ -246,7 +249,7 @@ def relax_atoms(
     n_steps, converged = 0, False
     if settings.struct_optimizer == CUSTOM_OPTIMIZER:
         relaxer: Any = calculator  # ASE's Calculator type has no relax method
-        n_steps = int(relaxer.relax(atoms))
+        n_steps = relaxer.relax(atoms)
         converged = None
     elif settings.max_steps:
         filter_cls = resolve_cell_filter(settings.cell_filter)
@@ -306,13 +309,13 @@ def read_discovery_shard(shard_path: str) -> LoadedShard:
     records: list[RelaxationRecord] = []
     segments: list[ShardSegment] = []
     for event in events:
-        if (event_type := event.pop("type")) == "segment_start":
+        if (event_type := event.pop("type", None)) == "segment_start":
             segments.append(ShardSegment(runtime=event["runtime"]))
-        elif event_type == "record":
+        elif event_type == "record" and segments:
             records.append(RelaxationRecord(**event))
             segments[-1].material_ids.append(records[-1].material_id)
         else:
-            raise ValueError(f"Unknown shard event type {event_type!r} in {shard_path}")
+            raise ValueError(f"Unexpected shard event {event_type!r} in {shard_path}")
     if len(records) != len({record.material_id for record in records}):
         raise ValueError(f"Duplicate material records in {shard_path}")
     return LoadedShard(ShardHeader(**header_event), tuple(records), tuple(segments))
@@ -385,6 +388,10 @@ def run_discovery_shard(
             if segment.material_ids:
                 check_resume_labels(segment.runtime, runtime, f"{shard_path} {idx=}")
 
+        if settings.struct_optimizer == CUSTOM_OPTIMIZER and not callable(
+            getattr(calculator, "relax", None)
+        ):
+            raise TypeError(f"{model} needs a calculator with a relax method")
         reset_gpu_peak_memory(runtime)
         _append_shard_event(
             shard_path, {"type": "segment_start", "runtime": dict(runtime)}
@@ -398,6 +405,11 @@ def run_discovery_shard(
                     material_id=material_id, error=f"{type(exc).__name__}: {exc}"
                 )
                 print(f"Failed to relax {material_id}: {record.error}")
+            # a broken relax method must stop the run, not fail every structure
+            if not isinstance(record.n_steps, Integral):
+                raise TypeError(
+                    f"{model} relax returned {record.n_steps!r}, not an int"
+                )
             cost = {
                 "run_time_sec": round(time.perf_counter() - start_time, 3),
                 # failures may legitimately never reach the GPU

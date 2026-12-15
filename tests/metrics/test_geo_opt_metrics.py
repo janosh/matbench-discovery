@@ -101,7 +101,7 @@ def test_calc_geo_opt_metrics_parametrized(
     expected_auc = (len(spg_diffs) - 1) * (1 - 0.01 / 0.05) / len(ref_ids)
     assert results[str(Key.rmsd_auc)] == pytest.approx(expected_auc, rel=1e-12)
     # a missing material index must not turn into an all-zero model score
-    with pytest.raises(ValueError, match="no RMSD index entries"):
+    with pytest.raises(ValueError, match="no reference ID has an RMSD"):
         geo_opt.calc_geo_opt_metrics(df_geo_opt.reset_index(drop=True), ref_ids)
 
 
@@ -142,7 +142,12 @@ def test_rmsd_auc_equals_cdf_integral() -> None:
     [
         (pd.Series([0.0]), [], "at least one reference"),
         # a CSV read without index_col: integer index never overlaps material IDs
-        (pd.Series([0.0, 0.0]), ["wbm-1", "wbm-2"], "no RMSD index entries"),
+        (pd.Series([0.0, 0.0]), ["wbm-1", "wbm-2"], "no reference ID has an RMSD"),
+        (
+            pd.Series([np.nan], index=["wbm-1"]),
+            ["wbm-1"],
+            "no reference ID has an RMSD",
+        ),
         (pd.Series([0.0], index=["wbm-1"]), ["wbm-1", "wbm-1"], "duplicate ref_ids"),
         (pd.Series([0.0, 0.1], index=["wbm-1"] * 2), ["wbm-1"], "duplicate rmsds"),
         (pd.Series([True], index=["wbm-1"]), ["wbm-1"], "must be floats"),

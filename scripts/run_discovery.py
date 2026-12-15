@@ -78,7 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the discovery runner command-line parser."""
     parser = add_common_runner_args(
         argparse.ArgumentParser(description=__doc__),
-        dry_run_help="Relax four WBM structures for at most two optimizer steps",
+        dry_run_help="Relax four WBM structures for at most two optimizer steps "
+        "(custom relaxations run in full)",
     )
     add_shard_args(
         parser,

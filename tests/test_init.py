@@ -98,7 +98,7 @@ def test_atomic_output_path_keeps_old_file_on_error(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows has no POSIX file modes")
-@pytest.mark.parametrize("old_mode", [None, 0o640, 0o755])
+@pytest.mark.parametrize("old_mode", [None, 0o640, 0o755, 0o444])
 def test_atomic_output_path_file_mode(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old_mode: int | None
 ) -> None:
@@ -114,7 +114,7 @@ def test_atomic_output_path_file_mode(
         open(temporary_path, mode="w", encoding="utf-8") as file,
     ):
         file.write("new")
-    assert os.stat(target).st_mode & 0o777 == (old_mode or 0o644)
+    assert os.stat(target).st_mode & 0o777 == (old_mode or 0o644) | 0o200
 
 
 @pytest.mark.parametrize("nan_to_none", [True, False])
