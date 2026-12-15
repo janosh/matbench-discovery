@@ -40,19 +40,14 @@ NON_CANONICAL_FIELDS = frozenset(
 )
 
 
-def _is_missing_scalar(value: object) -> bool:
-    """Return whether a scalar is a missing DataFrame value."""
-    missing = pd.isna(value)
-    return isinstance(missing, bool | np.bool_) and bool(missing)
-
-
 def _is_set(value: object) -> bool:
     """Treat missing DataFrame cells as unset and other values by truthiness.
 
     Records may omit optional flags such as ``conductivity_skipped``; pandas fills the
     gap with NaN, which is truthy, so a bare ``bool()`` would flag every record.
     """
-    return not _is_missing_scalar(value) and bool(value)
+    missing = pd.isna(value)
+    return not (isinstance(missing, bool) and missing) and bool(value)
 
 
 def voigt_6_to_full_3x3(tensor: object) -> object:
@@ -86,15 +81,6 @@ def normalize_kappa_result(result: Mapping[str, Any]) -> dict[str, Any]:
         if tensor_key in normalized:
             normalized[tensor_key] = voigt_6_to_full_3x3(normalized[tensor_key])
 
-    initial_spg = normalized.get(str(Key.init_spg_num))
-    final_spg = normalized.get(str(Key.final_spg_num))
-    # NaN cells count as absent: DataFrame rows get NaN where other records set it
-    if _is_missing_scalar(normalized.get("broken_symmetry")):
-        normalized["broken_symmetry"] = bool(
-            not pd.isna(initial_spg)
-            and not pd.isna(final_spg)
-            and initial_spg != final_spg
-        )
     normalized.setdefault("errors", [])
     normalized.setdefault("error_traceback", [])
     if _is_set(normalized["errors"]) or _is_set(normalized.get("conductivity_skipped")):

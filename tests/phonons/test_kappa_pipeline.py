@@ -771,30 +771,18 @@ def test_load_phonondb_atoms_dry_run_filters_supported_elements(
 
 
 def test_normalize_kappa_schema_and_voigt() -> None:
-    """Canonical records normalize tensors and retain failure/symmetry semantics."""
+    """Canonical records normalize tensors and retain failure semantics."""
     result = normalize_kappa_result(
         {
             str(Key.mat_id): "mp-1",
-            str(Key.init_spg_num): 225,
-            str(Key.final_spg_num): 221,
             str(Key.kappa_tot_rta): [1, 2, 3, 4, 5, 6],
         }
     )
-    assert result["broken_symmetry"] is True
     assert np.asarray(result[str(Key.kappa_tot_rta)]).tolist() == [
         [1, 6, 5],
         [6, 2, 4],
         [5, 4, 3],
     ]
-    for missing_spg in (np.nan, pd.NA):
-        missing_result = normalize_kappa_result(
-            {
-                str(Key.mat_id): "mp-1",
-                str(Key.init_spg_num): missing_spg,
-                str(Key.final_spg_num): 225,
-            }
-        )
-        assert missing_result["broken_symmetry"] is False
     failed_result = normalize_kappa_result(
         {
             str(Key.mat_id): "mp-1",

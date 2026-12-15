@@ -42,7 +42,7 @@ def df_pred() -> pd.DataFrame:
         {
             Key.kappa_tot_rta: [np.diag([1, 2, 3]), 2 * np.eye(3)],
             Key.kappa_tot_avg: [2, 2],  # average of diagonal elements
-            Key.mode_kappa_tot_rta: [np.diag([0.5, 1, 1.5]), np.eye(3)],
+            Key.mode_kappa_tot_rta: [np.diag([1, 2, 3]), 2 * np.eye(3)],
             Key.mode_weights: [np.array([1]), np.array([1])],
             Key.has_imag_ph_modes: [False, False],
             Key.final_spg_num: [1, 1],
@@ -58,7 +58,7 @@ def df_true() -> pd.DataFrame:
         {
             Key.kappa_tot_rta: [np.diag([1, 2, 3]), np.diag([2, 2, 2])],
             Key.kappa_tot_avg: [2, 2],
-            Key.mode_kappa_tot_rta: [np.diag([0.5, 1, 1.5]), np.eye(3)],
+            Key.mode_kappa_tot_rta: [np.diag([1, 2, 3]), 2 * np.eye(3)],
             Key.mode_weights: [np.array([1]), np.array([1])],
         }
     )
@@ -210,11 +210,13 @@ def test_mode_weights_for_freqs(
         # flag columns with missing values deserialize as float: 1.0 must still count
         ({Key.has_imag_ph_modes: 1.0}, 0, True),
         ({Key.final_spg_num: 2}, 0, True),
+        ({"broken_symmetry": True}, 0, True),  # despite matching space groups
         # invalid totals: NaN per material, censored to 2 at the DataFrame level
         ({Key.kappa_tot_avg: np.nan}, np.nan, True),
         ({Key.kappa_tot_avg: np.inf}, np.nan, True),
         ({Key.kappa_tot_avg: -1}, np.nan, True),
-        # zero predicted kappa is a valid exact-2 score, not a censored failure
+        # zero predicted kappa is a valid exact-2 score, not a censored failure, even
+        # if round-off in the reference total puts it above 2
         (
             {Key.kappa_tot_avg: 0, Key.mode_kappa_tot_rta: np.zeros((3, 3))},
             2,
@@ -232,12 +234,10 @@ def test_calc_kappa_srme_invalid_predictions_score_two(
     """Imaginary modes, broken symmetry, invalid and zero kappa get maximum SRME."""
     modified = df_pred.copy()
     for column, value in overrides.items():
-        modified[column] = modified[column].astype(object)
+        modified[column] = modified.get(column, pd.Series(dtype=object)).astype(object)
         modified.at[0, column] = value  # noqa: PD008 (.loc broadcasts arrays)
-    # match the reference total to its mode-kappa average (diag 0.5, 1, 1.5) so an
-    # all-zero prediction scores exactly 2; SRME numerators only use mode kappas
     reference = df_true.copy()
-    reference.loc[0, Key.kappa_tot_avg] = 1
+    reference[Key.kappa_tot_avg] = 2 - 1e-10  # as far off its mode sum as PhononDB's
     srme_values, censored_flags = phonon_metrics.calc_kappa_srme_per_material(
         modified, reference
     )
@@ -252,7 +252,7 @@ def test_calc_kappa_srme_single_material() -> None:
         {
             Key.kappa_tot_avg: np.array([2.0]),
             Key.kappa_tot_rta: 2 * np.eye(3),
-            Key.mode_kappa_tot_rta: np.eye(3),
+            Key.mode_kappa_tot_rta: 2 * np.eye(3),
             Key.mode_weights: np.array([1.0]),
         }
     )
@@ -285,13 +285,80 @@ def test_calc_kappa_metrics_with_different_values(
         Key.mode_weights,
         Key.srd,
         phonon_metrics.SRME_CENSORED,
+        phonon_metrics.BROKEN_SYMMETRY,
         Key.true_kappa_tot_avg,
     }
     # kappa_tot_avg is recomputed from the tensors: 4 vs reference 2 for both rows
     assert_allclose(df_out[Key.srd], [2 / 3, 2 / 3], rtol=1e-12)
     assert_allclose(df_out[Key.sre], [2 / 3, 2 / 3], rtol=1e-12)
-    assert df_out[Key.srme].mean() == pytest.approx(1)
+    assert_allclose(df_out[Key.srme], [2 / 3, 2 / 3], rtol=1e-12)
     assert df_out[phonon_metrics.SRME_CENSORED].tolist() == [False, False]
+    assert df_out[phonon_metrics.BROKEN_SYMMETRY].tolist() == [False, False]
+
+    # the flag and the space groups can each report a change the other misses
+    for flag, final_spg in ((True, 1), (False, 2)):
+        df_broken = phonon_metrics.calc_kappa_metrics_per_material(
+            df_pred_copy.assign(broken_symmetry=flag, final_spg_num=final_spg), df_true
+        )
+        assert df_broken[phonon_metrics.BROKEN_SYMMETRY].tolist() == [True, True]
+        assert df_broken[Key.srme].tolist() == [2, 2]
+
+    # without space groups the check can't run, which must not read as passed
+    df_unknown = phonon_metrics.calc_kappa_metrics_per_material(
+        df_pred_copy.drop(columns=Key.final_spg_num), df_true
+    )
+    assert df_unknown[phonon_metrics.BROKEN_SYMMETRY].tolist() == [None, None]
+
+
+@pytest.mark.parametrize(
+    ("overrides", "match"),
+    [
+        ({Key.mode_weights: None}, "mode_weights are missing"),
+        ({Key.mode_weights: np.zeros(1)}, "mode_weights are missing"),
+        # weights repeated per band would shrink the error threefold
+        ({Key.mode_weights: np.ones(3)}, "not the total"),
+        ({Key.mode_kappa_tot_rta: None}, "no finite mode_kappa_tot_avg"),
+        ({Key.mode_kappa_tot_rta: np.ones((2, 3, 3))}, r"q-points, bands\) \(2,\)"),
+        ({Key.kappa_tot_avg: np.ones(2)}, r"temperatures \(2,\)"),
+    ],
+)
+def test_calc_kappa_srme_rejects_unscorable_conductivity(
+    df_pred: pd.DataFrame,
+    df_true: pd.DataFrame,
+    overrides: dict[str, object],
+    match: str,
+) -> None:
+    """A file with unusable mode data must fail, not score the maximum error, unless
+    the material is censored anyway or its calculation failed.
+    """
+    df_bad = df_pred.assign(**{key: [val] * 2 for key, val in overrides.items()})
+    with pytest.raises(ValueError, match=f"0: .*{match}"):
+        phonon_metrics.calc_kappa_srme_per_material(df_bad, df_true)
+    for failed in ({Key.has_imag_ph_modes: True}, {Key.kappa_tot_avg: np.nan}):
+        scores = phonon_metrics.calc_kappa_srme_per_material(
+            df_bad.assign(**failed), df_true
+        )
+        assert scores == ([2, 2], [True, True])
+
+
+@pytest.mark.parametrize(
+    ("column", "value", "match"),
+    [
+        ("broken_symmetry", "False", "0: non-boolean broken_symmetry"),
+        ("broken_symmetry", [False], "0: non-boolean broken_symmetry"),
+        (Key.final_spg_num, 0, "0: invalid space group 0"),
+        (Key.init_spg_num, "225", "0: invalid space group '225'"),
+        (Key.kappa_tot_rta, 5.0, "Expected kappa of shape"),
+    ],
+)
+def test_calc_kappa_metrics_rejects_malformed_inputs(
+    df_pred: pd.DataFrame, df_true: pd.DataFrame, column: str, value: object, match: str
+) -> None:
+    """Malformed symmetry data and conductivities raise, not score as failures."""
+    with pytest.raises(ValueError, match=match):
+        phonon_metrics.calc_kappa_metrics_per_material(
+            df_pred.assign(**{column: [value] * 2}), df_true
+        )
 
 
 def test_calc_kappa_srme_temperature_dependence(series_multi_temp: pd.Series) -> None:
@@ -444,13 +511,13 @@ def test_calc_kappa_metrics_returns_all_aggregate_metrics(
         [False, True, None], dtype=imag_modes_dtype
     )
     assert phonon_metrics.calc_kappa_metrics(incomplete)["imaginary_mode_rate"] == 0.5
-    for column, valid_data in (
-        (Key.ph_freqs, np.ones((1, 3))),
-        (Key.kappa_tot_rta, np.eye(3)),
+    for columns, valid_data in (
+        ([Key.ph_freqs], np.ones((1, 3))),
+        ([Key.kappa_tot_rta, Key.mode_kappa_tot_rta], np.eye(3)),
     ):
         with pytest.raises(ValueError, match="missing has_imag_ph_modes"):
             phonon_metrics.calc_kappa_metrics(
-                incomplete.assign(**{column: [valid_data] * 3})
+                incomplete.assign(**dict.fromkeys(columns, [valid_data] * 3))
             )
     # an absent imaginary-mode column or all-missing flags must fail loud, not
     # score a 0% rate
