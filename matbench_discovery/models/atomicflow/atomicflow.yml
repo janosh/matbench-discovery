@@ -31,6 +31,7 @@ repo: https://github.com/SuthPhy2Ai/AtomicFlow
 doi: null
 paper: null
 pr_url: null
+# Direct download (checkpoint): https://api.figshare.com/v3/file/download/72590194
 checkpoint_url: https://ndownloader.figshare.com/files/72590194
 docs: https://doi.org/10.6084/m9.figshare.35321887.v2
 
@@ -136,11 +137,13 @@ metrics:
   discovery:
     pred_file:
       name: models/atomicflow/atomicflow/2026-12-14-discovery.csv.gz
+      # Direct download (discovery predictions): https://api.figshare.com/v3/file/download/72590185
       url: https://figshare.com/files/72590185
       size: 1324404
       md5: 7626d4cb99740090089cdd10b9cbb0f3
     run_info_file:
       name: models/atomicflow/atomicflow/2026-12-14-discovery-run-info.json
+      # Direct download (run metadata): https://api.figshare.com/v3/file/download/72590188
       url: https://figshare.com/files/72590188
       size: 1179
       md5: dc5541555615ee0c9cc5d15f9cdb3585
@@ -183,6 +186,7 @@ metrics:
   geo_opt:
     pred_file:
       name: models/atomicflow/atomicflow/2026-12-14-geo-opt.jsonl.gz
+      # Direct download (corrected v2 geometries): https://api.figshare.com/v3/file/download/72597775
       url: https://figshare.com/files/72597775
       size: 155231592
       md5: 3c8260909fbaa5bbc3b498dd8750ef3f
