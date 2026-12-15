@@ -1,6 +1,8 @@
 # AtomicFlow on WBM
 
-[AtomicFlow](https://github.com/SuthPhy2Ai/AtomicFlow/tree/b933cf55faea806a4fe592e3de23026d4dbe99e6) predicts the relaxed structure in two macro updates and three refinement steps. One energy evaluation at the final structure supplies the total energy for the MP2020 correction. This release uses no forces or stresses for relaxation. Both WBM tasks use the same final structure. The [direct protocol](https://github.com/janosh/matbench-discovery/discussions/433#discussioncomment-20413241) bypasses the shared FIRE runner.
+[AtomicFlow](https://github.com/SuthPhy2Ai/AtomicFlow/tree/b933cf55faea806a4fe592e3de23026d4dbe99e6) predicts the relaxed structure directly through two macro and three micro flow updates. **All five updates are force-free.** The learned flow updates atomic positions and the cell without force or stress feedback, autograd or a geometry optimizer. The [direct protocol](https://github.com/janosh/matbench-discovery/discussions/433#discussioncomment-20413241) bypasses the shared FIRE runner.
+
+After the fifth update, the [final forward pass](https://github.com/SuthPhy2Ai/AtomicFlow/blob/b933cf55faea806a4fe592e3de23026d4dbe99e6/prophet_flow/models/v51_energy_trunk_asvd.py#L1624-L1652) supplies the total energy for the MP2020 correction. It also produces auxiliary force and stress predictions, which the WBM script discards. Both WBM tasks use the same final structure.
 
 ## Reproduce the calculation
 

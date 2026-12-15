@@ -89,7 +89,7 @@ hyperparams:
   upstream_config:
     paradigm: force_free_quotient_manifold_riemannian_flow
     zero_teacher_at_inference: true
-    force_evaluations_at_inference: 0
+    force_driven_relaxation_steps: 0
     macro_flow_steps: 2
     micro_flow_steps: 3
     energy_readout_passes: 1
@@ -111,11 +111,13 @@ notes:
     described in the code. The authors report no use of benchmark scores
     to select the December 14 checkpoint.
   evaluation: |
-    This force-free release predicts WBM structures in two macro updates and
-    three refinement steps, then evaluates the energy once. Discovery and
-    geometry optimization use the same final structure. No forces, stress,
-    FIRE or autograd are used for relaxation. Phonons, molecular dynamics
-    and diatomics are outside this release.
+    AtomicFlow predicts the final WBM structure directly through two macro
+    and three micro flow updates. All five updates are force-free. They use
+    no force or stress feedback, autograd or geometry optimizer such as FIRE.
+    After the fifth update, a single forward pass evaluates the energy and
+    also produces auxiliary force and stress predictions. The WBM script
+    discards these auxiliary outputs. Discovery and geometry optimization
+    use the same final structure.
     Each geometry reports n_steps=5 and converged=null because the model
     uses a fixed step count without a force threshold. This corrects the v1
     completion flag and preserves all energies and structures.
@@ -134,12 +136,12 @@ metrics:
   discovery:
     pred_file:
       name: models/atomicflow/atomicflow/2026-12-14-discovery.csv.gz
-      url: https://ndownloader.figshare.com/files/72590185
+      url: https://figshare.com/files/72590185
       size: 1324404
       md5: 7626d4cb99740090089cdd10b9cbb0f3
     run_info_file:
       name: models/atomicflow/atomicflow/2026-12-14-discovery-run-info.json
-      url: https://ndownloader.figshare.com/files/72590188
+      url: https://figshare.com/files/72590188
       size: 1179
       md5: dc5541555615ee0c9cc5d15f9cdb3585
     cost:
@@ -181,7 +183,7 @@ metrics:
   geo_opt:
     pred_file:
       name: models/atomicflow/atomicflow/2026-12-14-geo-opt.jsonl.gz
-      url: https://ndownloader.figshare.com/files/72597775
+      url: https://figshare.com/files/72597775
       size: 155231592
       md5: 3c8260909fbaa5bbc3b498dd8750ef3f
     rmsd_auc: 0.7397
@@ -201,10 +203,10 @@ metrics:
       n_structures: 256963
   phonons:
     status: not_applicable
-    reason: This version predicts structures and energies without forces or stresses.
+    reason: This submission covers only direct WBM structure and energy predictions.
   diatomics:
     status: not_applicable
-    reason: This version predicts structures and energies without forces or stresses.
+    reason: This submission covers only direct WBM structure and energy predictions.
   md:
     status: not_applicable
-    reason: This version predicts structures and energies without forces or stresses.
+    reason: This submission covers only direct WBM structure and energy predictions.
