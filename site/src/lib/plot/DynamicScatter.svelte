@@ -4,7 +4,13 @@
   import type { Label, DiscoverySet } from '#lib/types.ts'
   import { extent } from 'd3-array'
   import { format_value_or_num } from 'matterviz/labels'
-  import { pareto_staircase, running_best_line, ScatterPlot } from 'matterviz/plot'
+  import {
+    pareto_indices,
+    pareto_staircase,
+    running_best_indices,
+    running_best_line,
+    ScatterPlot,
+  } from 'matterviz/plot'
   import type { AxisConfig, DataSeries, InternalPoint } from 'matterviz/plot'
   import type { ComponentProps } from 'svelte'
   import { Icon, MultiSelect } from 'svelte-widgets'
@@ -238,29 +244,33 @@
   )
 
   // Staircase through the non-dominated models, tracing the boundary of the dominated
-  // region. With a date on the x-axis it becomes the running best over time (records
-  // extended to today); otherwise it needs a better-direction on both axes.
-  let pareto_series = $derived.by((): DataSeries<PointMetadata> | null => {
+  // region, plus the models on it. With a date on the x-axis it becomes the running best
+  // over time (records extended to today); otherwise it needs a better-direction on both axes.
+  const frontier = $derived.by(() => {
     const [x_better, y_better] = [axes.x?.better, axes.y?.better]
     if (!show_pareto_frontier || !y_better) return null
 
-    const line_series = (label: string, xs: number[], ys: number[]) => ({
-      x: xs,
-      y: ys,
-      label,
-      markers: `line` as const,
-      line_style: { color: `gray`, width: 1.5, dash: `5 3` },
-    })
-
-    if (label_data_path(axes.x).includes(`date`)) {
-      // field-progress view: which releases moved the frontier, and where it stands
-      const line = running_best_line(visible_data, y_better, Date.now())
-      return line && line_series(`Running best`, line.x, line.y)
+    const overlay = label_data_path(axes.x).includes(`date`)
+      ? {
+          label: `Running best`,
+          line: running_best_line(visible_data, y_better, Date.now()),
+          indices: running_best_indices(visible_data, y_better),
+        }
+      : x_better && {
+          label: `Pareto frontier`,
+          line: pareto_staircase(visible_data, x_better, y_better),
+          indices: pareto_indices(visible_data, x_better, y_better),
+        }
+    if (!overlay?.line) return null
+    return {
+      series: {
+        ...overlay.line,
+        label: overlay.label,
+        markers: `line` as const,
+        line_style: { color: `gray`, width: 1.5, dash: `5 3` },
+      },
+      members: new Set(overlay.indices.map((idx) => visible_data[idx])),
     }
-
-    if (!x_better) return null
-    const staircase = pareto_staircase(visible_data, x_better, y_better)
-    return staircase && line_series(`Pareto frontier`, staircase.x, staircase.y)
   })
 
   // Suppress hover on the frontier line: its staircase corners are not models (no
@@ -281,19 +291,10 @@
     model_selection &&
       visible_data.some(({ metadata }) => comparison.keys.has(metadata.model_key)),
   )
-  // frontier models (x -> y): each vertical step ends at one, horizontal corners and tails don't
-  const frontier = $derived.by(() => {
-    if (!pareto_series) return null
-    const { x, y } = pareto_series
-    const records = new Map<number, number>()
-    for (let idx = 0; idx < x.length; idx++)
-      if (idx === 0 || y[idx] !== y[idx - 1]) records.set(x[idx], y[idx])
-    return records
-  })
-  const is_dimmed = ({ x, y, metadata }: (typeof plot_data)[number]) =>
+  const is_dimmed = (point: (typeof plot_data)[number]) =>
     has_selection
-      ? !comparison.keys.has(metadata.model_key)
-      : frontier !== null && frontier.get(x) !== y
+      ? !comparison.keys.has(point.metadata.model_key)
+      : frontier !== null && !frontier.members.has(point)
   const series_label = ({ model_name, model_key }: PointMetadata) =>
     (models_by_name[model_name]?.length ?? 0) > 1
       ? `${model_name} (${model_key})`
@@ -336,7 +337,7 @@
               : undefined,
         }
       }),
-    ...(pareto_series ? [pareto_series] : []),
+    ...(frontier ? [frontier.series] : []),
   ])
 
   const axis_config = (dim: 'x' | 'y'): AxisConfig => ({
@@ -475,13 +476,12 @@
         key={(opt: { key: string }) => opt.key}
         keep_selected_in_dropdown="checkboxes"
         select_all_option
-        max_visible_chips={0}
+        selected_display="summary"
         labels={{
-          more_chips: (count: number) =>
-            `${count} of ${model_options.length} ${item_name}`,
+          selected_summary: (count, total) => `${count} of ${total} ${item_name}`,
         }}
         placeholder="No {item_name}"
-        style="flex: none; width: 200px; margin: 0; --sms-min-height: 28px; font-size: 14px; --sms-selected-bg: transparent; --sms-selected-li-padding: 0; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent"
+        style="flex: none; width: 200px; margin: 0; --sms-min-height: 28px; font-size: 14px; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent"
       />
     </div>
     {#if model_selection && comparison.keys.size}
@@ -495,13 +495,13 @@
         {comparison.keys.size} highlighted <Icon icon={Close} />
       </button>
     {/if}
-    {#if pareto_series}
+    {#if frontier}
       <!-- key for the one line that isn't a model -->
       <span style="display: flex; align-items: center; gap: 0.4em; font-size: 14px">
         <svg width="24" height="8" aria-hidden="true">
           <path d="M0 4h24" stroke="gray" stroke-width="1.5" stroke-dasharray="5 3" />
         </svg>
-        {pareto_series.label}
+        {frontier.series.label}
       </span>
     {/if}
   </div>
@@ -689,10 +689,6 @@
       height: 13px;
       margin: 0 8px 0 0;
       flex-shrink: 0;
-    }
-    /* the "N of M" count summarizes the selection, it isn't a chip to click */
-    button.more-chips {
-      pointer-events: none;
     }
     /* keep the "remove all" × inside the field: the count list must shrink instead */
     ul.selected {

@@ -85,10 +85,11 @@ training_cost:
     hours_per_device: 140.0
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
@@ -96,36 +97,32 @@ hyperparams:
       max_force: 0.02
   architecture:
     graph_construction_radius: 6.0
+    n_layers: 4
+    channels: 128x0e+64x1o+32x2e+32x3o
+    l_max: 3
+    radial_basis: 8 Bessel
+    envelope: Polynomial(p=6)
   training:
+    optimizer: AdamW(weight_decay=0.001)
     learning_rate: 0.0001
     batch_size: 16
-    epochs: 100
-    optimizer: AdamW
-  upstream_config:
-    hidden_irreps: 128x0e+64x1o+32x2e+32x3o
-    lmax: 3
-    radial_basis_size: 8
-    radial_mlp_size: 64
-    radial_mlp_layers: 2
-    radial_polynomial_p: 6.0
-    layer_norm: true
-    weight_decay: 0.001
-    grad_clip_norm: 100
-    loss:
-      energy: mae
-      force: l2
-      stress: mae
-      hessian: mae
+    epochs: 200
+    loss: MAE energy, L2MAE force, MAE stress, MAE hessian
     loss_weights:
       energy: 0.0
       force: 20.0
       stress: 5.0
       hessian: 100.0
+    gradient_clip: 100 norm
+    ema_decay: 0.999
+  upstream_config:
+    radial_mlp_size: 64
+    radial_mlp_layers: 2
+    layer_norm: true
     cotrain_loss_weights:
       energy: 500.0
       force: 200.0
       stress: 50.0
-    ema_decay: 0.999
 notes:
   description: Nequix MP PFT is a fine-tuned version of Nequix MP 1, which was fine-tuned using phonon fine-tuning (PFT) on a subset of the MDR Phonon PBE dataset that is contained within MPtrj.
   reproducibility: |

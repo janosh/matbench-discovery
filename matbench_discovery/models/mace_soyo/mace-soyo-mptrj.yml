@@ -61,48 +61,45 @@ environment:
 
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
       max_force: 0.0001
       max_steps: 300
   architecture:
-    n_layers: 2
     graph_construction_radius: 6.0
+    n_layers: 2
+    channels: 512
+    l_max: 3
+    correlation_order: 3
+    radial_basis: 16 Bessel
+    envelope: Polynomial(p=6)
+    zbl: true
   training:
+    optimizer: AdamW(weight_decay=0.001) + Muon(weight_decay=0.001)
+    learning_rate: 0.001
+    learning_rate_schedule: WSD(warmup_epochs=0.2, warmup_factor=0.1, decay_ratio=0.65, min_lr=1e-5)
+    batch_size: 192 # 48 per GPU on 4 GPUs
     epochs: 100
-    optimizer: AdamW+Muon
-  upstream_config:
-    loss: Huber
+    loss: Huber(delta=0.01)
     loss_weights:
       energy: 1.0
       force: 1.0
       stress: 1.0
-    weight_decay: 0.001
+    gradient_clip: 10 norm
+    ema_decay: 0.999
+  upstream_config:
     compile_training: true
     model_dtype: float32
-    clip_grad_norm: 10
-    ema_decay: 0.999
-    max_learning_rate: 0.001
-    min_learning_rate: 0.00001
-    learning_rate_schedule: WSD(Warm-up,Stable,Decay)
-    warmup_factor: 0.1
-    warmup_epochs: 0.2
-    wsd_decay_ratio: 0.65
-    batch_size: 48
-    num_bessel_basis: 16
     num_heads: 1
     use_spin_charge: false
     readout_hidden: 64
-    node_dim: 512
     max_l: 1
-    max_ell: 3
-    max_correlations: 3
-    use_zbl: true
     pair_dim: 128
     edge_weight_dim: 96
 notes:

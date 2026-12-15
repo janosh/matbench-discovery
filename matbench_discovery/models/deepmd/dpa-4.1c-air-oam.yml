@@ -79,14 +79,20 @@ hyperparams:
       max_steps: 300
       symprec: 1.0e-05
       conductivity_broken_symm: false
-    struct_optimizer: FIRE
-    max_force: 0.02
-    max_steps: 500
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      struct_optimizer: FIRE
+      max_force: 0.02
+      max_steps: 500
+      cell_filter: FrechetCellFilter
   architecture:
-    preset: dpa4c-air-v20260911
+    graph_construction_radius: 6.0
+    channels: 64
+    l_max: 3
+    radial_basis: 16 Gaussian
   training:
-    optimizer: HybridMuon
+    optimizer: HybridMuon(weight_decay=0.001, muon_mode=slice)
+  upstream_config:
+    preset: dpa4c-air-v20260911
 notes:
   description: >-
     DPA-4.1C-Air-OAM is a compact, 0.43-million-parameter DPA4C interatomic potential

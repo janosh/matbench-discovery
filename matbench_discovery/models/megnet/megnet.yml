@@ -51,11 +51,14 @@ training_sets: [MP Graphs]
 model_params: 167761
 hyperparams:
   architecture:
-    graph_construction_radius: 4.0
+    graph_construction_radius: 5.0
+    n_layers: 3
+    channels: 32
+    radial_basis: 100 Gaussian(r_min=0, r_max=6, width=0.5)
 
 notes:
   description: MatErials Graph Network is another GNN for material properties of relaxed structure which showed that learned element embeddings encode periodic chemical trends and can be transfer-learned from large data sets (formation energies) to predictions on small data properties (band gaps, elastic moduli).
-  training: Using pre-trained model released with paper. Was only trained on `MP-crystals-2018.6.1` dataset [available on Figshare](https://figshare.com/articles/Graphs_of_materials_project/7451351).
+  training: Using the `Eform_MP_2019` model released after the paper, trained on 80% of the 133,420 structures in the 2019.4.1 Materials Project dataset [available on Figshare](https://figshare.com/articles/Graphs_of_Materials_Project_20190401/8097992).
 
 metrics:
   discovery:

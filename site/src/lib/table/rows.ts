@@ -42,6 +42,9 @@ const sortable_span = (value: number | undefined, unit = ``): string =>
 export const append_better_hint = ({ description, better }: Label): string | undefined =>
   description && better ? `${description} (${better}=better)` : description
 
+// Tooltip of the ? after names of models that never answered test_set_informed
+export const UNANSWERED_NOTE = `Submitted before authors had to state whether test sets informed their model`
+
 // Why a model's score in this column (or, without a label, any of its scores) is not a
 // blind test: its task's test set (results or materials) informed training, tuning or
 // checkpoint selection. CPS is flagged when any of its weighted tasks is; runtimes and
@@ -134,7 +137,7 @@ export function assemble_row_data(
     const r_cut = model.hyperparams?.architecture?.graph_construction_radius
 
     const { struct_optimizer, max_steps, max_force, cell_filter } =
-      model.hyperparams?.evaluation ?? {}
+      model.hyperparams?.evaluation?.geo_opt ?? {}
     const { n_layers } = model.hyperparams?.architecture ?? {}
     const kappa_dx = model.hyperparams?.evaluation?.phonons?.displacement_distance
     const cell_filter_display = cell_filter?.replace(/CellFilter$/, ``)
@@ -161,9 +164,11 @@ export function assemble_row_data(
     }
     // one † per model, not per score: affected score cells name the task in their tooltip
     const informed = test_set_informed_note(model)
-    if (informed) {
-      const note = escape_html(`${informed} (click for the evidence)`)
-      name_markers += `<a class="informed" href="/models/${model.model_key}#test-set-informed" title="${note}">†</a>`
+    if (informed || !model.test_set_informed) {
+      const [css_class, mark, note] = informed
+        ? [`informed`, `†`, escape_html(`${informed} (click for the evidence)`)]
+        : [`unanswered`, `?`, UNANSWERED_NOTE]
+      name_markers += `<a class="${css_class}" href="/models/${model.model_key}#test-set-informed" title="${note}">${mark}</a>`
     }
 
     const row: MetricsRowData = {

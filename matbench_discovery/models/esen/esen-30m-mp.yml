@@ -56,15 +56,34 @@ size: 30M
 model_params: 30085121
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors:
+    n_layers: 10
+    channels: 128
+    l_max: 3
+    m_max: 2
+    radial_basis: 10 Gaussian
+  training:
+    optimizer: AdamW(weight_decay=0.001)
+    learning_rate: 0.0004
+    learning_rate_schedule: CosineWarmupLR(warmup_epochs=0.1, warmup_factor=0.2)
+    batch_size: 512
+    loss: MAE energy, L2MAE force, MAE stress
+    loss_weights:
+      energy: 20
+      force: 20
+      stress: 5
+    gradient_clip: 100 norm
+    ema_decay: 0.999
 notes:
   description: |
     equivariant Smooth Energy Network (eSEN), described in https://arxiv.org/abs/2502.12147.

@@ -44,24 +44,40 @@ environment:
   - numpy==2.5.5
   python_version: '3.13'
 architecture_types: [gnn]
-train_task: S2EF
+train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 model_params: 3447148
 hyperparams:
   evaluation:
-    max_force: 0.03
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.03
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
   architecture:
     graph_construction_radius: 6.0
+    n_layers: 1
+    l_max: 4
+    correlation_order: 4
+    radial_basis: 8 Chebyshev
+  training:
+    optimizer: Adam
+    learning_rate: 0.008
+    learning_rate_schedule: CosineAnnealingLR(min_lr=5e-4)
+    epochs: 12
+    loss: Huber(delta=0.01)
+    loss_weights:
+      energy: 16
+      force: 128
+      stress: 128
 
 notes:
+  training: Pre-training on OMat24 (the listed hyperparameters), then 8 epochs on MPtrj + sAlex with a constant learning rate of 1e-4 and energy/force/stress loss weights 128/128/256.
   evaluation: The 2026-12-06 harmonic phonon sidecar comes from a CPU-only TensorFlow worker (models/tf_worker.py) on Python 3.11 with the pins of that date (tensorpotential git 3115a9314, tensorflow 2.16.2), before the 2026-12-08 bump to the pins above. Its run-info versions, backend and max_rss_gb describe the Python 3.14 runner, not the worker.
 metrics:
   diatomics:

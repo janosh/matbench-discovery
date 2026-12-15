@@ -60,41 +60,44 @@ training_sets: [MPtrj, OMat24, sAlex]
 model_params: 86589068
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
   architecture:
     graph_construction_radius: 12.0
     max_neighbors: 20
+    n_layers: 10
+    channels: 128
+    l_max: 6
+    m_max: 4
+    attention_heads: 8
+    radial_basis: 600 Gaussian
   training:
+    optimizer: AdamW(weight_decay=0.001)
+    learning_rate: 0.0002
+    learning_rate_schedule: CosineWarmupLR(warmup_epochs=0.1, warmup_factor=0.2, min_lr_factor=0.01)
     batch_size: 256
     epochs: 16
-    optimizer: AdamW
-  upstream_config:
-    loss: MAE
+    loss: MAE energy, L2MAE force, MAE stress
     loss_weights:
       energy: 20
-      stress: 1
       force: 10
-    learning_rate_schedule: Cosine
-    warmup_epochs: 0.1
-    warmup_factor: 0.2
-    max_learning_rate: 0.0002
-    min_learning_rate_factor: 0.01
-    grad_clip_threshold: 100
+      stress: 1
+    gradient_clip: 100 norm
     ema_decay: 0.999
-    weight_decay: 0.001
+  upstream_config:
     dropout_rate: 0.1
     stochastic_depth: 0.1
 notes:
   description: |
     EquiformerV2 is an equivariant transformer that uses graph attention, attention re-normalization, and separable S^2 activations and layer normalization.
   training: |
-    Training was done by fine-tuning a model pretrained for 2 epochs on the OMat24 dataset.
+    Training was done by fine-tuning a model pretrained for 2 epochs on the OMat24 dataset. The listed hyperparameters are those of the fine-tuning.
 
 metrics:
   diatomics:

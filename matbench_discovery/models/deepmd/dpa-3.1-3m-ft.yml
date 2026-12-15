@@ -63,32 +63,34 @@ fine_tune: true
 model_params: 3268838
 hyperparams:
   evaluation:
-    max_force: 0.05
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: ExpCellFilter
+    geo_opt:
+      max_force: 0.05
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: ExpCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # a 0.03 Å rerun reproduces the stored Γ frequencies (median rel. err. 5e-6 to 8e-6); 0.01 Å is off by 1e-3 to 6e-3
   architecture:
-    n_layers: 16
     graph_construction_radius: 6.0
+    max_neighbors:
+    n_layers: 16
+    channels: 128
+    three_body_cutoff: 4.0
   training:
     optimizer: Adam
   upstream_config:
-    e_rcut: 6.0
-    a_rcut: 4.0
-    n_dim: 128
     e_dim: 64
     a_dim: 32
     pretrain:
       loss: MSE
       loss_weights:
-        energy: 0.02 -> 1
-        force: 1000 -> 100
+        energy: 0.2 -> 20
+        force: 100 -> 60
         virial: 0.02 -> 1
       initial_learning_rate: 0.001
-      learning_rate_schedule: ExpLR - start_lr=0.001, decay_steps=5000, stop_lr=0.00001
+      learning_rate_schedule: ExpLR - start_lr=0.001, decay_steps=5000, stop_lr=0.000001 after 8M steps
+      gradient_max_norm: 5.0
       training_steps: 4000000
       batch_size: 960 # 120 (gpus) * 8 (batch per gpu) = 960 (total batch size)
       epochs: 23.5

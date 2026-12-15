@@ -8,7 +8,7 @@ import MaterialPage from '#routes/materials/phonons/[material_id]/+page.svelte'
 import { spacegroup_symbol_html } from 'matterviz/symmetry'
 import { flushSync } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { doc_query, heading_texts, header_name, mount, selected_chips } from '../index.ts'
+import { doc_query, heading_texts, mount, selected_chips } from '../index.ts'
 
 // asset loads never settle: the test checks what the page requests, not the plots
 const { loads, pending } = vi.hoisted(() => ({
@@ -59,14 +59,15 @@ describe(`material page`, () => {
     [`mp-1184046`, false],
     [`mp-24093`, true],
   ])(
-    `%s: Issues column shown only when a model failed (%s)`,
-    (material_id, has_issues) => {
+    `%s: hollow-marker note shown only when a model failed (%s)`,
+    (material_id, has_failures) => {
       const material = kappa_material(kappa_analysis, material_id)
       mount(MaterialPage, { target: document.body, props: { data: { material } } })
-      const headers = [...document.querySelectorAll(`thead th`)].map(header_name)
-      expect(headers.includes(`Issues`)).toBe(has_issues)
+      expect(doc_query(`tbody`).textContent?.includes(`imaginary modes`)).toBe(
+        has_failures,
+      )
       // the censored-marker note only when such markers exist
-      expect(document.body.textContent?.includes(`Hollow red markers`)).toBe(has_issues)
+      expect(document.body.textContent?.includes(`Hollow red markers`)).toBe(has_failures)
       // prev/next navigation sits below the content, not above the title
       expect(document.querySelector(`section ~ .material-nav`)).not.toBeNull()
       const nav_hrefs = [...document.querySelectorAll(`.material-nav a`)].map((link) =>

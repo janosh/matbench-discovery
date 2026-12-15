@@ -298,12 +298,12 @@ it(`keeps duplicate labels distinct and shows or hides models from a checkbox pi
   // no legend: a checkbox list of every model, all shown to start, summarized as a count
   expect(document.querySelector(`.legend`)).toBeNull()
   expect(labels.every(option)).toBe(true)
-  expect(doc_query(`button.more-chips`, picker).textContent).toBe(`3 of 3 models`)
+  expect(doc_query(`li.summary`, picker).textContent).toBe(`3 of 3 models`)
   expect(plotted()).toBe(3)
 
   option(labels[0])?.click()
   await tick()
-  expect([plotted(), doc_query(`button.more-chips`, picker).textContent]).toEqual([
+  expect([plotted(), doc_query(`li.summary`, picker).textContent]).toEqual([
     2,
     `2 of 3 models`,
   ])

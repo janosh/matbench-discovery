@@ -17,15 +17,12 @@ two macro steps and three refinement steps before the terminal energy readout.
 # ///
 
 import argparse
-import gzip
-import json
 import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-import pandas as pd
 import torch
 from ase import Atoms
 from pymatgen.core import Structure
@@ -39,7 +36,7 @@ from matbench_discovery.discovery import (
     RelaxationRecord,
     write_discovery_artifacts,
 )
-from matbench_discovery.enums import DataFiles, Key, Model
+from matbench_discovery.enums import DataFiles, Model
 from matbench_discovery.model_yaml import artifact_filename
 from matbench_discovery.models.atomicflow.runtime import (
     REVISION,
@@ -130,19 +127,6 @@ def predict_batch(
         )
 
 
-def sample_entries(ids: set[str]) -> pd.DataFrame:
-    """Keep only sampled MP2020 inputs in memory for a smoke test."""
-    entries = []
-    with gzip.open(DataFiles.wbm_computed_structure_entries.path, "rb") as stream:
-        for line in stream:
-            entry = json.loads(line)
-            if entry[Key.mat_id] in ids:
-                entries.append(entry)
-                if len(entries) == len(ids):
-                    break
-    return pd.DataFrame(entries)
-
-
 def main() -> None:
     """Write dated discovery, geo-opt and run-info artifacts without editing YAML."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -173,8 +157,7 @@ def main() -> None:
 
     structures = ase_atoms_from_zip(DataFiles.wbm_initial_atoms.path, limit=args.limit)
     ids = [material_id_from_atoms(atoms) for atoms in structures]
-    summary = load_df_wbm()
-    expected = set(summary.index)
+    expected = set(load_df_wbm().index)
     if not ids or len(set(ids)) != len(ids) or not set(ids) <= expected:
         raise ValueError("Empty WBM input, duplicate or unrecognized material IDs")
     if not args.limit and len(ids) != len(expected):
@@ -256,21 +239,12 @@ def main() -> None:
         n_shards=1,
         dry_run=bool(args.limit),
     )
-    # Direct inference has no ASE optimizer. Only run_metadata is serialized.
-    run = MergedDiscoveryRun(
-        model_key=model.key,
-        settings=settings,
-        records=tuple(records),
-        run_metadata=runtime,
-        n_shards=1,
-    )
+    run = MergedDiscoveryRun(records=tuple(records), run_metadata=runtime)
     artifacts = write_discovery_artifacts(
         run,
         pred_file_path=str(paths["discovery"]),
         geo_opt_file_path=str(paths["geo_opt"]),
         apply_mp2020=True,
-        df_wbm_summary=summary,
-        df_wbm_cse=sample_entries(set(ids)) if args.limit else None,
     )
     print(
         f"{artifacts.n_success:,} structures in {out_dir} on {runtime['hardware']} "

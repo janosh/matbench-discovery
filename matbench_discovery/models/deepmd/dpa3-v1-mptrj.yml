@@ -58,25 +58,25 @@ training_sets: [MPtrj]
 model_params: 3374647
 hyperparams:
   evaluation:
-    max_force: 0.05
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: ExpCellFilter
+    geo_opt:
+      max_force: 0.05
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: ExpCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # a 0.03 Å rerun reproduces the stored Γ frequencies to 8e-5 THz, 0.01 Å is off by up to 7e-2
   architecture:
-    n_layers: 16
     graph_construction_radius: 6.0
     max_neighbors: 120
+    n_layers: 16
+    channels: 128
+    three_body_cutoff: 4.0
   training:
+    optimizer: Adam
     batch_size: 64
     epochs: 160
-    optimizer: Adam
   upstream_config:
-    e_rcut: 6.0
-    a_rcut: 4.0
-    n_dim: 128
     e_dim: 64
     a_dim: 32
     round1:

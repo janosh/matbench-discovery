@@ -64,31 +64,33 @@ training_cost:
     hours_per_device: 82
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors:
     n_layers: 8
+    channels: 64
+    l_max: 4
+    m_max: 4
+    correlation_order: 2
   training:
-    epochs: 3
     batch_size: 512
-  upstream_config:
+    epochs: 3
     loss_weights:
       energy: 1
       force: 1
       stress: 1
-    num_interaction_channel: 64
+  upstream_config:
     num_product_channel: 256
-    mmax: 4
     Lmax: 4
-    lmax: 4
     l1l2: l1 <= l2
-    correlation: 2
 notes:
   description: |
     This model is a preview implementation based on Radial Rotary Attention

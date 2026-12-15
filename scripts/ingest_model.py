@@ -82,7 +82,7 @@ from matbench_discovery.calculators import (
     runner_provided_packages,
 )
 from matbench_discovery.cost import COST_SECTIONS, cost_provenance_problems
-from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS, RelaxationSettings
+from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.metrics.diatomics import diatomic_metric_means
 from matbench_discovery.model_yaml import (
@@ -635,27 +635,22 @@ def check_submission(model: Model, checks: Checklist) -> bool:
         ):
             checks.skip(f"discovery is archived: {reason}")
             continue
-        if task == "discovery" and calc_spec is None:
-            checks.fail(
-                "discovery model is not registered with the shared runner: add an "
-                "ASE calculator to matbench_discovery/calculators.py, or discuss "
-                "non-ASE inference with the maintainers first (see contributing.md)"
-            )
-            continue
-
         if task == "phonons" and not phonons_available:
             checks.skip("phonons shared runner check skipped (task unavailable)")
             continue
 
         if calc_spec is None:
-            # nobody but the authors can run a model whose weights are unreleased
-            unreleased = model.metadata["license"]["checkpoint"] == "unreleased"
-            record = (
-                checks.fail if task == "phonons" and not unreleased else checks.skip
+            # nobody but the authors can run unreleased weights, and the leaderboard's
+            # energy-only models predate the shared runner
+            exempt = (
+                task == "diatomics"
+                or metadata["license"]["checkpoint"] == "unreleased"
+                or (energy_only and metadata["lifecycle"] != "pending")
             )
-            record(
-                f"{task} shared runner unsupported: no registered calculator for "
-                f"{model.name}"
+            (checks.skip if exempt else checks.fail)(
+                f"{task} shared runner unsupported: {model.name} has no ASE calculator "
+                "in matbench_discovery/calculators.py. Discuss non-ASE inference with "
+                "the maintainers first (see contributing.md)"
             )
             continue
         runner = f"{ROOT}/scripts/run_{task}.py"
@@ -666,16 +661,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
             command = ["uv", "run", runner, "--model", model.name, "--dry-run"]
             amd64 = calc_spec.project is not None
             subprocess.run(on_linux(command, amd64=amd64), check=True, cwd=ROOT)
-            if task == "discovery":
-                RelaxationSettings.from_model(model)
-            elif task == "phonons":
-                PhononSettings.from_model(model)
-        except (
-            subprocess.CalledProcessError,
-            OSError,
-            TypeError,
-            ValueError,
-        ) as exc:
+        except (subprocess.CalledProcessError, OSError, ValueError) as exc:
             checks.fail(f"Invalid shared {task} runner configuration: {exc}")
         else:
             checks.ok(f"{task} uses shared runner: scripts/run_{task}.py")

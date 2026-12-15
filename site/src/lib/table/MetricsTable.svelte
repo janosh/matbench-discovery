@@ -33,6 +33,7 @@
     append_better_hint,
     assemble_row_data,
     test_set_informed_note,
+    UNANSWERED_NOTE,
   } from '#lib/table/rows.ts'
   import {
     comparison,
@@ -279,9 +280,9 @@
   const show_cps_context = $derived(
     columns.some((column) => column.visible && column.key === `CPS`),
   )
-  // explain the name markers (†, *) and CPS in the notes popover only when they apply
+  // explain the name markers (†, ?, *) and CPS in the notes popover only when they apply
   const show_informed_context = $derived(
-    metrics_data.some((row) => test_set_informed_note((row as MetricsRow).model)),
+    metrics_data.some((row) => (row as MetricsRow).model.test_set_informed?.length !== 0),
   )
   const show_excluded_context = $derived(
     metrics_data.some(
@@ -328,7 +329,7 @@
       const matrix = {
         headers: ordered_columns.map(({ label }) => plain_label(label)),
         rows: rows.map((row) =>
-          // plain model names, without the * and † markers (as in JSON exports)
+          // plain model names, without the *, ? and † markers (as in JSON exports)
           ordered_columns.map(({ id, key = id }) =>
             key === `Model` ? row.model.model_name : cell_text(row[key]),
           ),
@@ -600,9 +601,11 @@
       {/if}
       {#if show_informed_context}
         <p>
-          <strong>†</strong> A benchmark test set informed the model's development (training
-          data, tuning or checkpoint selection), so its affected scores are not blind tests.
-          Hover the † for the tasks, click it for the evidence.
+          <strong>†</strong> A benchmark test set informed the model's development
+          (training data, tuning or checkpoint selection), so its affected scores are not
+          blind tests. Hover the † for the tasks, click it for the evidence.
+          <strong>?</strong>
+          {UNANSWERED_NOTE}. No mark: the authors state that none did.
         </p>
       {/if}
       {#if show_excluded_context}
@@ -750,12 +753,16 @@
     }
   }
   /* the model-name markers built in assemble_row_data */
-  :global(td :is(a.informed, span.excluded)) {
+  :global(td :is(a.informed, a.unanswered, span.excluded)) {
     margin-inline-start: 0.2em;
     text-decoration: none;
   }
   :global(td span.excluded) {
     cursor: pointer;
+  }
+  :global(td a.unanswered) {
+    font-size: 0.8em;
+    opacity: 0.6;
   }
   .notes-button {
     background: none;

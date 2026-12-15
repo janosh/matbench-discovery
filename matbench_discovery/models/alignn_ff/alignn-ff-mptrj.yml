@@ -70,37 +70,38 @@ training_cost:
 
 hyperparams:
   evaluation:
-    max_force: 0.05
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.05
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
   architecture:
     graph_construction_radius: 5.0
-    three_body_cutoff: 3.5
     max_neighbors: 52
+    channels: 256
+    radial_basis: 80 Gaussian(r_min=0, r_max=8)
+    three_body_cutoff: 3.5
+  training:
+    optimizer: AdamW(weight_decay=1e-5)
+    learning_rate: 0.0003 # OneCycle peak
+    learning_rate_schedule: OneCycleLR
+    batch_size: 16 # 2 per GPU on 8 GPUs
+    epochs: 30
+    loss: MAE
+    loss_weights:
+      energy: 1.0
+      force: 1.0
+      stress: 0.1
+  upstream_config:
     alignn_layers: 4
     gcn_layers: 4
-    hidden_features: 256
     element_embedding: true
     # bond features are scaled by a polynomial envelope that reaches zero
     # at this distance (inner_cutoff in the alignn config)
     envelope_cutoff: 4.0
-  training:
-    batch_size: 16 # 2 per GPU on 8 GPUs
-    epochs: 30
-    learning_rate: 0.0003 # OneCycle peak
-    weight_decay: 1.0e-5
-    optimizer: AdamW
-    lr_scheduler: onecycle
-    loss: l1
-    loss_weights:
-      energy: 1.0
-      forces: 1.0
-      stress: 0.1
-
 notes:
   description: ALIGNN 2.0 universal force field, a pure-PyTorch reimplementation of the atomistic line graph neural network without DGL. Messages pass alternately over an atom graph and a line graph whose nodes are bonds and whose edges carry bond angles. Energy is the only predicted quantity; forces and stress come from one backward pass through the bond vectors. Each atom starts from its CGCNN features plus a learned per-element vector, since the CGCNN features alone are identical for Gd/Sm, Th/Np, La/Ce and Ho/Er.
   training: Trained from scratch on uncorrected MPtrj energies per atom, forces and stress (L1 loss, weights 1, 1 and 0.1) with a random frame-level split of 1,422,355 training and 79,019 each validation and test frames. 30 epochs, OneCycle with peak learning rate 3e-4, AdamW. The submitted checkpoint has the lowest validation loss (the final epoch).

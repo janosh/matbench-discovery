@@ -77,8 +77,8 @@ def _aligned_numeric(
     unlabeled input (list, array) pairs by position and takes the other's index.
 
     Raises:
-        ValueError: If inputs differ in length, or two Series with different indexes
-            don't hold the same unique labels.
+        ValueError: If inputs differ in length or aren't numeric, or two Series with
+            different indexes don't hold the same unique labels.
     """
     if len(each_true) != len(each_pred):
         raise ValueError(f"{len(each_true)=} != {len(each_pred)=}")
@@ -91,8 +91,8 @@ def _aligned_numeric(
         pred_series = align_to_index(pred_series, true_series.index, label="each_pred")
     # float64: pd.NA and raw NaN in nullable columns all become NaN
     return (
-        pd.to_numeric(true_series, errors="coerce").astype(float),
-        pd.to_numeric(pred_series, errors="coerce").astype(float),
+        pd.to_numeric(true_series).astype(float),
+        pd.to_numeric(pred_series).astype(float),
     )
 
 
@@ -258,14 +258,14 @@ def prepare_model_predictions(
     predictions to the reference resolution.
 
     Raises:
-        ValueError: If max_e_form_error is negative or NaN, or predictions have
-            duplicate IDs or IDs not in df_reference.
+        ValueError: If max_e_form_error is negative or NaN, or predictions aren't
+            numeric or have duplicate IDs or IDs not in df_reference.
     """
     aligned = align_to_index(
         model_preds, df_reference.index, label="Predictions", allow_missing=True
     )
     return mask_e_form_outliers(
-        pd.to_numeric(aligned, errors="coerce"),
+        pd.to_numeric(aligned),
         df_reference[Key.e_form_dft],
         max_e_form_error,
     )

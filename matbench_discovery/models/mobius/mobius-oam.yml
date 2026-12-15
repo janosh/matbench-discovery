@@ -48,10 +48,11 @@ model_params: 5001403
 
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
@@ -63,6 +64,22 @@ hyperparams:
       save_forces: true
   architecture:
     graph_construction_radius: 6.0
+    n_layers: 2
+    channels: 256x0e+32x1o+32x2e+32x3o+32x4e
+    l_max: 4
+    zbl: true
+  training:
+    optimizer: AdamW(weight_decay=1e-4)
+    learning_rate: 0.001
+    learning_rate_schedule: CosineAnnealingLR(min_lr=1e-5)
+    batch_size: 256
+    epochs: 6
+    loss: MAE
+    loss_weights:
+      energy: 1
+      force: 1
+      virial: 0.1
+    gradient_clip: 5 norm
 
 notes:
   description: |
@@ -71,6 +88,7 @@ notes:
     inference checkpoint and the discovery, geometry-optimization, and phonon
     thermal-conductivity artifacts generated from it. The public model key is
     intentionally kept as mobius-oam.
+  training: Pre-training on OMat24 (the listed hyperparameters), then 1 epoch on sAlex + 8x MPtrj with a constant learning rate of 1e-4.
   evaluation: |
     Discovery and geometry optimization artifacts remain from Matbench Discovery
     commit 7a7a941, float32 inference, FIRE/FrechetCellFilter, max_force 0.02 eV/Å,

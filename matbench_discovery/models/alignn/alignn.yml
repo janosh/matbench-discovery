@@ -52,6 +52,15 @@ hyperparams:
   architecture:
     graph_construction_radius: 8.0
     max_neighbors: 12
+    channels: 256
+    radial_basis: 80 Gaussian(r_min=0, r_max=8)
+  training:
+    optimizer: AdamW(weight_decay=1e-5)
+    learning_rate: 0.001
+    learning_rate_schedule: OneCycleLR
+    batch_size: 128
+    epochs: 1000
+    loss: MAE
 metrics:
   discovery:
     pred_file:

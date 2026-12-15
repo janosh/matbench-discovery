@@ -102,22 +102,26 @@ size: 5M
 model_params: 4549142
 hyperparams:
   evaluation:
-    struct_optimizer: FIRE
-    cell_filter: ExpCellFilter
-    max_steps: 500
-    max_force: 0.02
+    geo_opt:
+      struct_optimizer: FIRE
+      cell_filter: ExpCellFilter
+      max_steps: 500
+      max_force: 0.02
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
   architecture:
     graph_construction_radius: 5.0
+    n_layers: 4
+    channels: 256
+    three_body_cutoff: 4.0
   training:
+    optimizer: Adam
     learning_rate: 0.0005
+    learning_rate_schedule: StepLR(decay_steps=10, decay_ratio=0.95)
     batch_size: 128
-    optimizer: AdamW
   upstream_config:
     seed: 42
-    units: 256
 notes:
   description: |
     This is an open source version of MatterSim V1 based on M3GNet architecture.

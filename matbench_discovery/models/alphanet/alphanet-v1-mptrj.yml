@@ -71,31 +71,33 @@ training_sets: [MPtrj]
 model_params: 16234332
 hyperparams:
   evaluation:
-    max_force: 0.05
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.05
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
   architecture:
-    n_layers: 6
     graph_construction_radius: 6.0
+    max_neighbors: 50
+    n_layers: 6
+    channels: 256
+    radial_basis: 256 Gaussian
   training:
-    batch_size: 128
-    initial_learning_rate: 0.0002
-    epochs: 200
     optimizer: Adam
-  upstream_config:
+    learning_rate: 0.0002
+    learning_rate_schedule: CosineAnnealingLR(T_max=200, min_lr=1e-6)
+    batch_size: 128
+    epochs: 200
     loss: MAE
     loss_weights:
       energy: 4.0
       force: 100.0
       stress: 10
-    learning_rate_schedule: CosineAnnealingLR(Tmax=200, lr_min = 1e-6)
-    n_hidden_channels: 256
-    n_radial_gaussian_basis: 256
-    n_heads: 24
+  upstream_config:
+    head: 24
 notes:
   description: |
     AlphaNet is a local frame-based equivariant model designed to tackle the challenges of achieving both accurate and efficient simulations for atomistic systems. AlphaNet enhances computational efficiency and accuracy by leveraging the local geometric structures of atomic environments through the construction of equivariant local frames and learnable frame transitions.

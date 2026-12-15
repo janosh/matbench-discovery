@@ -12,7 +12,6 @@ import glob
 import hashlib
 import json
 import os
-import shutil
 import time
 import zipfile
 from collections.abc import Iterable, Mapping, Sequence
@@ -1151,6 +1150,5 @@ def rescore_md_run(
     for csv_path, df_md in rescored.items():
         with atomic_output_path(csv_path) as temporary_path:
             df_md.to_csv(temporary_path, compression="gzip")
-            shutil.copymode(csv_path, temporary_path)  # mkstemp's is 0600
         print(f"Rescored {csv_path!r} ({len(df_md)} rows)")
     return list(rescored)

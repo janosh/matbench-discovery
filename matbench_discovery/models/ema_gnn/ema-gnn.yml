@@ -46,36 +46,34 @@ model_params: 2209793
 n_estimators: 6
 
 hyperparams:
-  architecture:
-    graph_construction_radius: 4.0 # Å
-    hidden_dim: 256
-    n_layers: 3
-    activation: silu
-    adjacency_normalization: true
-    node_features: one-hot element encoding over 100 elements
-    edge_features: 64 Gaussian radial basis functions, r_min 0.0 Å, r_max 5.0 Å
-    global_feature: learned initial vector, updated per message-passing block
-    readout: linear projection of final global feature to scalar energy
-  training:
-    optimizer: Adam
-    lr_schedule: LinearLR
-    lr_start_factor: 1.0
-    lr_end_factor: 0.1 # final lr 5.5e-5
-    learning_rate: 5.5e-4
-    epochs: 500
-    batch_size: 128
-    gradient_accumulation_steps: 2
-    effective_batch_size: 256
-    gradient_clip_norm: 1.0
-    early_stopping: disabled
-    ema_decay: 0.999
-    weights_evaluated: ema
-    loss: L1 on standardized targets
   evaluation:
     test_time_augmentation_points: 20
     tta_aggregation: min
     ensemble_aggregation: median
-
+  architecture:
+    graph_construction_radius: 4.0 # Å
+    n_layers: 3
+    channels: 256
+    radial_basis: 64 Gaussian(r_min=0, r_max=5)
+  training:
+    optimizer: Adam
+    learning_rate: 5.55e-4
+    learning_rate_schedule: LinearLR(start_factor=1, end_factor=0.1)
+    batch_size: 64
+    epochs: 500
+    loss: MAE(targets=standardized)
+    gradient_clip: 1 norm
+    ema_decay: 0.999
+  upstream_config:
+    activation: silu
+    adjacency_normalization: true
+    node_features: one-hot element encoding over 100 elements
+    global_feature: learned initial vector, updated per message-passing block
+    readout: linear projection of final global feature to scalar energy
+    gradient_accumulation_steps: 4
+    effective_batch_size: 256
+    early_stopping: disabled
+    weights_evaluated: ema
 notes:
   description: |
     A structural graph neural network that predicts the formation energy of a

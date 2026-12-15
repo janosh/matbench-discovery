@@ -63,15 +63,30 @@ training_sets: [MPtrj, sAlex]
 model_params: 9063204
 hyperparams:
   evaluation:
-    max_force: 0.05
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.05
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
   architecture:
     graph_construction_radius: 6.0
+    n_layers: 2
+    channels: 128x0e+128x1o
+    l_max: 3
+    correlation_order: 3
+    radial_basis: 10 Bessel
+    zbl: true
+  training:
+    loss: Huber(delta=0.01) energy, Huber(delta=0.01/0.007/0.004/0.001) force, Huber(delta=0.01) stress
+    loss_weights:
+      energy: 1
+      force: 10
+      stress: 10
+    gradient_clip: 100 norm
+    ema_decay: 0.99999
 
 notes:
   description: |

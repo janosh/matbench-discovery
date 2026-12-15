@@ -1690,18 +1690,19 @@ def resolve_calculator(
 
     if model_ref == "emt":
         return "emt"
-    unknown = ValueError(
-        f"Unknown model {model_ref!r}, pick from {sorted(CALCULATORS)} or "
-        "register it in matbench_discovery/calculators.py"
-    )
     try:
         model = Model.from_ref(model_ref)
     except ValueError:
-        raise unknown from None
+        raise ValueError(
+            f"Unknown model {model_ref!r}, pick from {sorted(CALCULATORS)} or "
+            "register it in matbench_discovery/calculators.py"
+        ) from None
     if archived_reasons and (reason := archived_reasons.get(model)):
         raise ValueError(f"{model} is archived for {task}: {reason}")
     if model not in CALCULATORS:
-        raise unknown
+        raise ValueError(
+            f"{model} has no ASE calculator in matbench_discovery/calculators.py"
+        )
     return model
 
 

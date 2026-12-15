@@ -61,35 +61,42 @@ training_cost:
     hours_per_device: 240.0
 hyperparams:
   evaluation:
-    max_force: 0.02
-    max_steps: 500
-    struct_optimizer: FIRE
-    cell_filter: FrechetCellFilter
+    geo_opt:
+      max_force: 0.02
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
+    max_neighbors:
     n_layers: 8
+    channels: 64
+    l_max: 4
+    m_max: 4
+    correlation_order: 2
   training:
-    epochs: 3
+    optimizer: Muon(weight_decay=0.001)
     batch_size: 512
-  upstream_config:
+    epochs: 3
+    loss: MAE energy, L2MAE force, MAE stress
     loss_weights:
       energy: 1
       force: 1
       stress: 1
-    num_interaction_channel: 64
+    gradient_clip: 100 norm
+    ema_decay: 0.999
+  upstream_config:
     num_product_channel: 256
-    mmax: 4
     Lmax: 4
-    lmax: 4
     l1l2: l1 <= l2
-    correlation: 2
 notes:
   description: |
     This model is based on Atomic Cluster Expansion, Edge Cluster Expansion
     and Radial Rotary Attention.
+  training: Pre-training on OMat24 (the listed hyperparameters, 1 direct and 2 conservative epochs at peak learning rates of 5e-3 and 3e-3), then 2 epochs on sAlex + 8x MPtrj (1e-4, batch size 256).
 
 metrics:
   diatomics:

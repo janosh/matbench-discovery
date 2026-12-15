@@ -94,21 +94,20 @@ describe(`Phonons Task Page`, () => {
     expect(doc_query(`.diagnostics-grid`).querySelectorAll(`div.scatter`)).toHaveLength(2)
   })
 
-  it(`keeps the frequency-parity metric annotation inside the plot area`, async () => {
+  it.each([
+    [0.01912, `W₁(ω) (THz), mean 0.0191`],
+    [null, `W₁(ω) (THz)`],
+  ])(`color bar title states the mean spectrum error %s`, async (freq_w1_mean, title) => {
     mock_element_size(800, 600)
-    const [entry] = kappa_103_analysis.models
+    const entry = { ...kappa_103_analysis.models[0], freq_w1_mean }
     mount(PhononFreqParity, {
       target: document.body,
       props: { entry, base: kappa_103_analysis },
     })
-    const annotation = await vi.waitFor(() => doc_query(`.metric-annotation`))
-    const annotation_frame = annotation.closest(`foreignObject`)
-    const plot_area = doc_query(`clipPath rect`, annotation.closest(`svg`))
-    // Keep the metric inside the data area when the legend reserves bottom padding.
-    for (const attr of [`x`, `y`, `width`, `height`]) {
-      expect(annotation_frame?.getAttribute(attr)).toBe(plot_area.getAttribute(attr))
-    }
-    expect(annotation.style.inset).toBe(`auto 0.5em 0.5em auto`)
+    const title_row = await vi.waitFor(() => doc_query(`.colorbar .title-row`))
+    expect(title_row.textContent.trim()).toBe(title)
+    // a hand-placed label here used to overlap the color bar
+    expect(document.querySelector(`.metric-annotation`)).toBeNull()
   })
 
   // a leaderboard model absent from kappa-103-analysis.jsonl used to leave the spinner up forever

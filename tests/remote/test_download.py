@@ -70,14 +70,20 @@ def test_figshare_url_conversion(
 
 
 def test_download_file(tmp_path: Path) -> None:
-    """Downloads verify checksums and reject malformed URLs without a .part file."""
+    """Downloads verify checksums, keep the cached file's mode (not mkstemp's 0600) and
+    reject malformed URLs without a .part file.
+    """
     url = "https://example.com/test.txt"
     test_content = b"test content"
     dest_path = tmp_path / "test.txt"
+    dest_path.write_bytes(b"stale")
+    dest_path.chmod(0o664)
+    old_mode = dest_path.stat().st_mode  # Windows only has a read-only bit
 
     with patch("requests.get", return_value=make_mock_response(test_content)):
         download_file(str(dest_path), url, md5=hashlib.md5(test_content).hexdigest())  # noqa: S324
         assert dest_path.read_bytes() == test_content
+        assert dest_path.stat().st_mode == old_mode
         assert not list(tmp_path.glob(".*.part"))
 
     with pytest.raises(ValueError, match="Invalid IPv6 URL"):
@@ -88,19 +94,11 @@ def test_download_file(tmp_path: Path) -> None:
 def test_download_file_current_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Relative filenames in the current directory should not call makedirs('')."""
-    url = "https://example.com/test.txt"
-    dest_path = tmp_path / "test.txt"
-
-    with (
-        patch("requests.get", return_value=make_mock_response(b"test content")),
-        patch("os.makedirs") as mock_makedirs,
-    ):
-        monkeypatch.chdir(tmp_path)
-        download_file(dest_path.name, url)
-
-    mock_makedirs.assert_not_called()
-    assert dest_path.read_bytes() == b"test content"
+    """Filenames without a folder download to the current directory."""
+    monkeypatch.chdir(tmp_path)
+    with patch("requests.get", return_value=make_mock_response(b"test content")):
+        download_file("test.txt", "https://example.com/test.txt")
+    assert (tmp_path / "test.txt").read_bytes() == b"test content"
 
 
 HF_URL = "https://huggingface.co/org/repo/resolve/main/file.csv.gz"
