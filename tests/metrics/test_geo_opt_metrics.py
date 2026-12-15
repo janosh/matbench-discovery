@@ -154,6 +154,26 @@ def test_rmsd_auc_rejects_bad_input(
         geo_opt.rmsd_auc(rmsds, pd.Index(ref_ids, dtype=object))
 
 
+def test_calc_geo_opt_metrics_validates_original_index() -> None:
+    """A missing material index must not turn into an all-zero model score."""
+    analysis = pd.DataFrame(
+        {
+            Key.structure_rmsd_vs_dft: [0.0, 0.025],
+            Key.spg_num_diff: [0, 0],
+            Key.n_sym_ops_diff: [0, 0],
+        }
+    )
+    ref_ids = pd.Index(["wbm-1", "wbm-2"])
+    with pytest.raises(ValueError, match="no RMSD index entries"):
+        geo_opt.calc_geo_opt_metrics(analysis, ref_ids)
+
+    # A real but incomplete submission still counts missing predictions as zero.
+    analysis.index = pd.Index(["extra", "wbm-2"])
+    metrics = geo_opt.calc_geo_opt_metrics(analysis, ref_ids)
+    assert metrics[str(Key.rmsd_auc)] == pytest.approx(0.25)
+    assert metrics[str(Key.n_structures)] == 1
+
+
 _GEO_REF_WITH_META = make_file_ref(
     _GEO, url="https://figshare.com/files/1", size=7, md5="a" * 32
 )

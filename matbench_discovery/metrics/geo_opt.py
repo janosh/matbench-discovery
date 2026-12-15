@@ -153,6 +153,8 @@ def calc_geo_opt_metrics(
             - n_structures: Number of structures with valid symmetry data, the
               only ones the symmetry metrics are calculated on
     """
+    # Validate the original material IDs before reindexing can hide a disjoint index.
+    auc = rmsd_auc(df_model_analysis[Key.structure_rmsd_vs_dft], ref_ids)
     df_model_analysis = df_model_analysis.reindex(ref_ids)
     # float64 views: nullable ints propagate pd.NA through comparisons and
     # give a pd.NA mean (which float() rejects) when no row has valid symmetry
@@ -174,9 +176,7 @@ def calc_geo_opt_metrics(
     }
 
     return {
-        str(Key.rmsd_auc): rmsd_auc(
-            df_model_analysis[Key.structure_rmsd_vs_dft], ref_ids
-        ),
+        str(Key.rmsd_auc): auc,
         str(Key.n_sym_ops_mae): float(n_sym_ops_diff[valid_sym_mask].abs().mean()),
         **{
             str(key): float(mask.sum() / n_valid_sym) if n_valid_sym else float("nan")
