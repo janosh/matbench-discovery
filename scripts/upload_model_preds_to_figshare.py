@@ -187,11 +187,11 @@ class GeometryArchive:
     prepared: dict[str, Any] = field(default_factory=dict)
     hashes: dict[str, str] = field(default_factory=dict)  # keyed by POSIX artifact name
 
-    def _local(self, ref: dict[str, Any]) -> str:
-        """Pin the exact local bytes to recheck before publication."""
-        path, _, _ = _local_file(self.model, ref, dry_run=self.dry_run)
+    def _local(self, ref: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Pin verified bytes without changing the prior YAML reference."""
+        path, md5, size = _local_file(self.model, ref, dry_run=self.dry_run)
         self.hashes[ref["name"]] = file_digest(path)
-        return path
+        return path, dict(ref, md5=md5, size=size)
 
     def _stage(
         self, path: str, dest_name: str, spec: dict[str, Any] | None = None
@@ -284,26 +284,22 @@ class GeometryArchive:
         self.prepared["format_version"] = GEO_OPT_SCHEMA
         self.prepared["analysis_input_md5"] = self.prepared["pred_file"]["md5"]
 
-    def predictions(self, copies: list[dict[str, Any]]) -> None:
+    def predictions(
+        self, source: str, pred: dict[str, Any], copies: list[dict[str, Any]]
+    ) -> None:
         """Verify indexed files or compact a new verbose submission once."""
-        pred = self.prior["pred_file"]
         name = pred["name"]
-        archived = bool(pred.get("md5")) and any(
-            copy["computed_md5"] == pred["md5"] for copy in copies
-        )
+        archived = any(copy["computed_md5"] == pred["md5"] for copy in copies)
         if "index_file" in self.prior:
-            self._local(self.prior["index_file"])
-            path = self._local(pred)
+            _, index = self._local(self.prior["index_file"])
             historical = archived and is_historical_geometry(
-                self.prior, path, lifecycle=self.lifecycle
+                self.prior, source, lifecycle=self.lifecycle
             )
-            verify_geo_opt_file(path, historical=historical)
-            for key in ("pred_file", "index_file"):
-                self.prepared[key] = dict(self.prior[key])
+            verify_geo_opt_file(source, historical=historical)
+            self.prepared.update(pred_file=pred, index_file=index)
             return
         if archived:
             raise ValueError(f"{name}: published original requires --geometry-manifest")
-        source = self._local(pred)
         target = _indexed_name(name, self.hashes[name])
         with tempfile.TemporaryDirectory() as tmp_dir:
             compact = f"{tmp_dir}/{posixpath.basename(name)}"
@@ -319,14 +315,8 @@ class GeometryArchive:
                 geo_index_path(compact), geo_index_path(target)
             )
 
-    def analyses(self) -> None:
+    def analyses(self, input_md5: str) -> None:
         """Only archive the shared Parquet generated from this prediction."""
-        pred = self.prior["pred_file"]
-        if "pred_file" not in self.prepared and os.path.isfile(
-            artifact_path(pred["name"])
-        ):
-            self._local(pred)
-        input_md5 = pred.get("md5") or file_digest(self._local(pred), "md5")
         if self.prior.get("analysis_input_md5") != input_md5:
             raise ValueError(
                 "Recompute symmetry for the current geometry before archiving"
@@ -336,7 +326,7 @@ class GeometryArchive:
             raise ValueError("Expected one shared symmetry Parquet reference")
         if not first.get("md5") or not first.get("size"):
             raise ValueError("Missing scored symmetry checksum or size")
-        path = self._local(first)
+        path, _ = self._local(first)
         for prec in SYMPRECS:
             read_symmetry_file(path, prec)
         self.prepared.update({key: dict(first) for key in ANALYSES})
@@ -364,13 +354,18 @@ class GeometryArchive:
             self.migrate(manifest)
             return
         if file_type in {"all", "pred"}:
-            self.predictions(copies)
+            path, pred = self._local(pred)
+            self.predictions(path, pred, copies)
+        elif analyze and (
+            not pred.get("md5") or os.path.isfile(artifact_path(pred["name"]))
+        ):
+            _, pred = self._local(pred)
         if analyze:
-            self.analyses()
+            self.analyses(pred["md5"])
         # A conversion changes the prediction bytes. Keep any valid score binding.
-        if "pred_file" in self.prepared and (
-            analyze
-            or (pred.get("md5") and self.prior.get("analysis_input_md5") == pred["md5"])
+        if (
+            "pred_file" in self.prepared
+            and self.prior.get("analysis_input_md5") == pred["md5"]
         ):
             self.prepared["analysis_input_md5"] = self.prepared["pred_file"]["md5"]
 

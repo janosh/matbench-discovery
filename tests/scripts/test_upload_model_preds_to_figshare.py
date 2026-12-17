@@ -822,7 +822,15 @@ def test_geo_reject_unreviewed_draft(geo_archive: SimpleNamespace, change: str) 
 
 @pytest.mark.parametrize(
     "change",
-    ["overwrite", "prediction", "binding", "missing_hash", "none", "pred_first"],
+    [
+        "overwrite",
+        "prediction",
+        "binding",
+        "missing_hash",
+        "none",
+        "pred_first",
+        "indexed",
+    ],
 )
 def test_scored_symmetry_binding(
     geo_archive: SimpleNamespace,
@@ -838,6 +846,20 @@ def test_scored_symmetry_binding(
     env = geo_archive
     model = env.models[0]
     env.models = [model]
+    if change == "indexed":
+        # run_discovery registers the stream and companion by name only.
+        name = model.ref["name"]
+        write_geo_opt_file(str(model.source), [model.record])
+        update_yaml_file(
+            model.yaml_path,
+            "metrics.geo_opt",
+            dict(
+                pred_file={"name": name},
+                index_file={"name": geo_index_path(name)},
+                format_version=2,
+            ),
+            preserve_existing=False,
+        )
     model.metrics = {"geo_opt": read_geo(model)}
     model.label = model.name
     model.geo_opt_path = str(model.source)
@@ -854,7 +876,10 @@ def test_scored_symmetry_binding(
     paired = stored["symprec=1e-2"]["analysis_file"]
     path = artifact_cache / paired["name"]
     assert (paired["md5"], paired["size"]) == figshare.get_file_hash_and_size(str(path))
-    assert stored["analysis_input_md5"] == model.ref["md5"]
+    assert (
+        stored["analysis_input_md5"]
+        == figshare.get_file_hash_and_size(str(model.source))[0]
+    )
 
     if change == "overwrite":
         path.write_bytes(path.read_bytes() + b"different analysis")
@@ -869,16 +894,20 @@ def test_scored_symmetry_binding(
             )
         with pytest.raises(ValueError, match="Missing scored symmetry"):
             env.run(file_type="all")
-    elif change in {"none", "pred_first"}:
+    elif change in {"none", "pred_first", "indexed"}:
         if change == "pred_first":
             env.run(file_type="pred")
         env.run(file_type="all")
         current = read_geo(model)
-        assert (
-            current["analysis_input_md5"]
-            == current["pred_file"]["md5"]
-            != model.ref["md5"]
+        assert current["analysis_input_md5"] == current["pred_file"]["md5"]
+        assert (current["analysis_input_md5"] == stored["analysis_input_md5"]) == (
+            change == "indexed"
         )
+        for key in ("pred_file", "index_file"):
+            ref = current[key]
+            assert (ref["md5"], ref["size"]) == figshare.get_file_hash_and_size(
+                str(artifact_cache / ref["name"])
+            )
         model.metrics = {"geo_opt": current}
         model.geo_opt_path = str(artifact_cache / current["pred_file"]["name"])
         monkeypatch.delattr(scoring, "load_model_structs")
