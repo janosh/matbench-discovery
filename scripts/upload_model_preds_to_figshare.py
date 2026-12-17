@@ -2,31 +2,59 @@
 Figshare articles via API.
 
 Creates/updates one Figshare article per task holding energy predictions, ML-relaxed
-structures and symmetry analysis files for all Matbench Discovery models.
+structures and symmetry analysis files for all Matbench Discovery models. New relaxed
+structure files are archived in the compact format of
+matbench_discovery.relaxed_structures, whatever format they were submitted in.
 """
 
+import json
 import operator
 import os
 import posixpath
+import shutil
+import tempfile
 import tomllib
 from argparse import ArgumentParser
 from collections.abc import Sequence
+from copy import deepcopy
+from dataclasses import dataclass
 from functools import partial, reduce
 from typing import Any, Literal
 
 import yaml
 from tqdm import tqdm
 
-from matbench_discovery import PKG_DIR, ROOT, artifact_path
+from matbench_discovery import (
+    PKG_DIR,
+    ROOT,
+    artifact_path,
+    atomic_output_path,
+    file_digest,
+)
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import (
+    file_lock,
     iter_file_refs,
+    paired_symmetry_name,
     round_trip_yaml,
+    symprec_key,
     update_yaml_file,
     validate_artifact_path,
 )
+from matbench_discovery.relaxed_structures import (
+    GEO_OPT_SCHEMA,
+    compact_geo_opt_file,
+    geo_index_path,
+    read_geo_opt_index,
+    verify_geo_opt_file,
+)
 from matbench_discovery.remote import figshare
 from matbench_discovery.remote.download import resolve_verified_file
+from matbench_discovery.symmetry_files import (
+    SYMPRECS,
+    read_symmetry_file,
+    repack_symmetry_files,
+)
 
 with open(f"{ROOT}/pyproject.toml", mode="rb") as toml_file:
     pyproject = tomllib.load(toml_file)["project"]
@@ -90,6 +118,311 @@ def resolve_artifact_path(model_dir: str, relative_file_path: str) -> str:
     return file_path
 
 
+def _geo_refs(section: dict[str, Any], file_type: str) -> dict[str, Any]:
+    """Collect just the selected artifact refs so concurrent metric edits survive."""
+    refs = {}
+    if file_type in {"all", "pred"} and section.get("pred_file"):
+        for key in ("pred_file", "index_file", "format_version"):
+            if key in section:
+                refs[key] = section[key]
+    if file_type in {"all", "analysis"}:
+        for prec in SYMPRECS:
+            key = symprec_key(prec)
+            if ref := (section.get(key) or {}).get("analysis_file"):
+                refs[key] = ref
+    return refs
+
+
+@dataclass
+class GeometryArchive:
+    """Immutable files and the old/new refs of a single model."""
+
+    prior: dict[str, Any]
+    prepared: dict[str, Any]
+    hashes: dict[str, str]
+    file_type: str
+    input_md5: str | None
+    original_pred: dict[str, Any] | None
+    original_binding: str | None
+
+    @property
+    def analysis_digest(self) -> str | None:
+        """Bind the same scoring inputs to the compact file hash."""
+        return self.prepared.get("pred_file", {}).get("md5") or self.input_md5
+
+    def apply(self, section: dict[str, Any]) -> None:
+        """Insert all companion refs together without replacing analysis scores."""
+        for key, ref in self.prepared.items():
+            if key.startswith("symprec="):
+                section[key]["analysis_file"] = ref
+            else:
+                section[key] = ref
+        if self.input_md5:
+            section["analysis_input_md5"] = self.analysis_digest
+
+    def check_refs(self, section: dict[str, Any], *, published: bool = False) -> None:
+        """Recheck the file generation even when every remote hash matched."""
+        expected = self.prepared if published else self.prior
+        if _geo_refs(section, self.file_type) != expected:
+            raise RuntimeError("Geometry file refs changed during the upload, rerun it")
+        if self.input_md5:
+            pred = expected.get("pred_file", self.original_pred)
+            binding = self.analysis_digest if published else self.original_binding
+            if (
+                section.get("pred_file") != pred
+                or section.get("analysis_input_md5") != binding
+            ):
+                raise RuntimeError("Symmetry input changed during the upload")
+        if published:
+            for key, ref in self.prepared.items():
+                if key != "format_version" and figshare.get_file_hash_and_size(
+                    artifact_path(ref["name"])
+                ) != (ref["md5"], ref["size"]):
+                    raise RuntimeError(
+                        f"Published geometry disagrees with {ref['name']}"
+                    )
+        for path, digest in self.hashes.items():
+            if file_digest(path) != digest:
+                raise RuntimeError(f"Geometry file changed during the upload: {path}")
+
+
+@dataclass(frozen=True)
+class ReviewedFiles:
+    """A local manifest and the directory it authenticates."""
+
+    folder: str
+    files: dict[str, Any]
+
+    def path(self, name: str, expected: dict[str, Any]) -> str:
+        """Read only the exact, reviewed file below the manifest directory."""
+        path = os.path.realpath(f"{self.folder}/{name}")
+        if (
+            os.path.commonpath((os.path.realpath(self.folder), path))
+            != os.path.realpath(self.folder)
+            or expected["name"] != name
+            or file_digest(path) != expected["sha256"]
+        ):
+            raise ValueError(f"{name}: migration output mismatch")
+        return path
+
+
+def _prepare_geometry(
+    model: Model,
+    section: dict[str, Any],
+    *,
+    file_type: str,
+    dry_run: bool,
+    article_files: dict[str, list[dict[str, Any]]],
+    manifest: ReviewedFiles | None,
+) -> GeometryArchive | None:
+    """Stage exact, immutable conversions before the first upload for this model."""
+    prior = _geo_refs(section, file_type)
+    if not prior:
+        return None
+    prepared = deepcopy(prior)
+    hashes: dict[str, str] = {}
+
+    def local(ref: dict[str, Any]) -> str:
+        name = ref["name"]
+        try:
+            path = resolve_artifact_path(model.artifact_dir, name)
+        except FileNotFoundError:
+            if dry_run:
+                raise FileNotFoundError(
+                    f"Geometry dry run requires a local copy of {name}"
+                ) from None
+            resolve_verified_file(
+                artifact_path(name),
+                url=ref.get("url"),
+                label=model.name,
+                md5=ref.get("md5"),
+            )
+            path = resolve_artifact_path(model.artifact_dir, name)
+        if "md5" in ref and figshare.get_file_hash_and_size(path) != (
+            ref["md5"],
+            ref["size"],
+        ):
+            raise ValueError(
+                f"{name}: local md5 or size differs from the declared file"
+            )
+        hashes[path] = file_digest(path)
+        return path
+
+    def stage(tmp: str, name: str) -> dict[str, Any]:
+        digest = file_digest(tmp)
+        md5, size = figshare.get_file_hash_and_size(tmp)
+        if dry_run:
+            print(f"Verified {name} ({size:,} bytes)")
+        else:
+            try:
+                path = resolve_artifact_path(model.artifact_dir, name)
+            except FileNotFoundError:  # confinement checked before creating anything
+                path = artifact_path(name)
+                with atomic_output_path(path, overwrite=False) as staged:
+                    shutil.copyfile(tmp, staged)
+            if file_digest(path) != digest:
+                raise ValueError(f"Existing geometry artifact conflicts with {name}")
+            hashes[path] = digest
+        return dict(name=name, md5=md5, size=size, sha256=digest)
+
+    def archived(ref: dict[str, Any]) -> bool:
+        return bool(ref.get("md5")) and any(
+            copy["computed_md5"] == ref["md5"]
+            for copy in article_files.get(ref["name"], [])
+        )
+
+    if source_ref := prior.get("pred_file"):
+        name = source_ref["name"]
+        migration = manifest.files["geometry"][model.artifact_dir] if manifest else None
+        indexed = any(key in prior for key in ("index_file", "format_version"))
+        if archived(source_ref) and not indexed and not migration:
+            raise ValueError(f"{name}: published original requires --geometry-manifest")
+        source = local(source_ref)
+        if indexed:
+            if (
+                prior.get("format_version") != GEO_OPT_SCHEMA
+                or "index_file" not in prior
+            ):
+                raise ValueError("Missing or unsupported geo-opt index")
+            if prior["index_file"]["name"] != geo_index_path(name):
+                raise ValueError(f"Unexpected index for {name}")
+            local(prior["index_file"])
+            index = verify_geo_opt_file(
+                source, historical=bool(migration) or archived(source_ref)
+            )
+        else:
+            directory, basename = posixpath.split(name)
+            # A retry after interruption uses the same durable, content-addressed paths.
+            target = f"{directory}/indexed/{hashes[source]}/{basename}"
+            prepared["format_version"] = GEO_OPT_SCHEMA
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                if manifest and migration:
+                    outputs = migration["outputs"]
+                    compact = manifest.path(name, outputs["pred_file"])
+                    manifest.path(geo_index_path(name), outputs["index_file"])
+                    index = read_geo_opt_index(compact)
+                else:
+                    compact = f"{tmp_dir}/{basename}"
+                    index = compact_geo_opt_file(source, compact)
+                if (
+                    index["source_sha256"] != hashes[source]
+                    or file_digest(source) != hashes[source]
+                ):
+                    raise RuntimeError(f"{source} changed during conversion")
+                prepared["pred_file"] = stage(compact, target)
+                prepared["index_file"] = stage(
+                    geo_index_path(compact), geo_index_path(target)
+                )
+
+        if migration:
+            # Historical rows may lack fields that are mandatory for new submissions.
+            if (
+                index["source_sha256"] != migration["source"]["sha256"]
+                or index["source_url"] != migration["source"]["url"]
+            ):
+                raise ValueError(f"{name}: migration source digest mismatch")
+            if {key for key in prepared if key.endswith("_file")} != set(
+                migration["outputs"]
+            ):
+                raise ValueError(f"{name}: migration file set mismatch")
+            for key, expected in migration["outputs"].items():
+                _check_migration_output(prepared[key], hashes, expected)
+
+    input_md5 = None
+    analyses = {
+        prec: prior[symprec_key(prec)]
+        for prec in SYMPRECS
+        if symprec_key(prec) in prior
+    }
+    if analyses:
+        if len(analyses) != 2:
+            raise ValueError("Recompute both symmetry precisions before archiving")
+        plan = manifest.files["symmetry"][model.artifact_dir] if manifest else None
+        pred_ref = section.get("pred_file")
+        if not pred_ref:
+            raise ValueError("Missing geometry for symmetry analysis")
+        input_md5 = pred_ref.get("md5") or file_digest(local(pred_ref), "md5")
+        if file_type == "analysis" and os.path.isfile(artifact_path(pred_ref["name"])):
+            local(pred_ref)  # pin the unselected prediction to the checked analysis
+        if plan:
+            geometry = (
+                manifest.files["geometry"][model.artifact_dir] if manifest else None
+            )
+            if (
+                not geometry
+                or plan["ids_sha256"] != geometry["ids_sha256"]
+                or input_md5
+                not in {
+                    geometry["source"]["md5"],
+                    geometry["outputs"]["pred_file"]["md5"],
+                }
+            ):
+                raise ValueError("Geometry and symmetry migration inputs disagree")
+        elif section.get("analysis_input_md5") != input_md5:
+            raise ValueError(
+                "Recompute symmetry for the current geometry before archiving"
+            )
+        if not all(ref.get("md5") and ref.get("size") for ref in analyses.values()):
+            raise ValueError("Missing scored symmetry checksum or size")
+        first, second = analyses.values()
+        if first["name"].endswith(".parquet"):
+            if first != second:
+                raise ValueError("Expected one shared symmetry Parquet reference")
+            path = local(first)
+            for prec in SYMPRECS:
+                read_symmetry_file(path, prec)
+            paired_ref = first
+        else:
+            if not plan and any(map(archived, analyses.values())):
+                raise ValueError("Published symmetry CSVs require --geometry-manifest")
+            paired = paired_symmetry_name(
+                {prec: ref["name"] for prec, ref in analyses.items()}
+            )
+            paths = {prec: local(ref) for prec, ref in analyses.items()}
+            if plan:
+                for prec, path in paths.items():
+                    source = plan["sources"][symprec_key(prec)]
+                    if hashes[path] != source["sha256"] or any(
+                        analyses[prec].get(key) != source[key]
+                        for key in ("name", "url", "md5", "size")
+                    ):
+                        raise ValueError("Symmetry migration source mismatch")
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                if manifest and plan:
+                    dest = manifest.path(paired, plan["output"])
+                else:
+                    dest = f"{tmp_dir}/paired.parquet"
+                    repack_symmetry_files(paths, dest)
+                paired_ref = stage(dest, paired)
+            for prec in SYMPRECS:
+                prepared[symprec_key(prec)] = dict(paired_ref)
+        if plan:
+            _check_migration_output(paired_ref, hashes, plan["output"])
+
+    for key, ref in prepared.items():
+        if key != "format_version":
+            ref.pop("sha256", None)  # only the manifest carries SHA-256
+    return GeometryArchive(
+        prior,
+        prepared,
+        hashes,
+        file_type,
+        input_md5,
+        deepcopy(section.get("pred_file")),
+        section.get("analysis_input_md5"),
+    )
+
+
+def _check_migration_output(
+    ref: dict[str, Any], hashes: dict[str, str], expected: dict[str, Any]
+) -> None:
+    digest = ref.get("sha256") or hashes[artifact_path(ref["name"])]
+    if digest != expected["sha256"] or any(
+        ref[key] != expected[key] for key in ("size", "md5")
+    ):
+        raise ValueError(f"{ref['name']}: migration output mismatch")
+
+
 def update_one_modeling_task_article(
     task: str,
     models: list[Model],
@@ -99,6 +432,7 @@ def update_one_modeling_task_article(
     file_type: Literal["all", "analysis", "force", "phonon", "pred"] = "all",
     force_reupload: bool = False,
     interactive: bool = True,
+    geometry_manifest: ReviewedFiles | None = None,
 ) -> None:
     """Update or create a Figshare article for a modeling task."""
     if (task_info := modeling_tasks.get(task)) is None:
@@ -146,11 +480,14 @@ def update_one_modeling_task_article(
     ] = {}
     referenced: set[str] = set()  # names of the models' refs, also ones filtered out
     ref_md5s: dict[str, str] = {}  # filename -> content its refs in this run declare
+    geometries: dict[str, GeometryArchive] = {}
     # all keyed by filename; values are (url, model) except deleted_files -> file ids
     skipped_files: dict[str, tuple[str, Model]] = {}  # already uploaded, same hash
     updated_files: dict[str, tuple[str, Model]] = {}  # re-uploaded
     new_files: dict[str, tuple[str, Model]] = {}  # didn't exist before
     deleted_files: dict[str, list[int]] = {}
+    selected: dict[int, figshare.FileIdentity] = {}
+    superseded: dict[int, tuple[figshare.FileIdentity, figshare.FileIdentity]] = {}
 
     def delete_copies(filename: str, keep: dict[str, Any] | None = None) -> None:
         """Delete the draft's copies of filename except keep: a name identifies one
@@ -160,7 +497,7 @@ def update_one_modeling_task_article(
             if copy is keep:
                 article_files[filename] = [keep]
             else:  # dry runs only report what they would delete
-                if not dry_run:
+                if not dry_run and task != "geo_opt":
                     figshare.delete_file(article_id, copy["id"])
                 deleted_files.setdefault(filename, []).append(copy["id"])
 
@@ -171,12 +508,50 @@ def update_one_modeling_task_article(
         metrics = model_data.get("metrics") or {}
         metric_data = metrics.get(task) or {}
 
+        geometry = None
+        if task == "geo_opt":
+            geometry = _prepare_geometry(
+                model,
+                metric_data,
+                dry_run=dry_run,
+                file_type=file_type,
+                manifest=geometry_manifest,
+                article_files=article_files,
+            )
+            if geometry:
+                geometries[model.yaml_path] = geometry
+                if geometry_manifest:
+                    for prec in SYMPRECS:
+                        key = symprec_key(prec)
+                        prior = geometry.prior.get(key)
+                        if not prior or not prior["name"].endswith(".csv.gz"):
+                            continue
+                        paired = geometry.prepared[key]
+                        prefix = f"{figshare.DOWNLOAD_URL_PREFIX}/"
+                        file_id = prior["url"].removeprefix(prefix)
+                        if file_id.isdecimal() and prior["url"].startswith(prefix):
+                            superseded[int(file_id)] = (
+                                (prior["name"], prior["md5"], prior["size"]),
+                                (paired["name"], paired["md5"], paired["size"]),
+                            )
+                geometry.apply(metric_data)
+                ref_updates[model.yaml_path] = []
+
         # Ingestion schema-validates model YAMLs before archival, so malformed FileRefs
         # intentionally fail fast here rather than being silently skipped.
         for key_parts, rel_file_path in iter_file_refs(metric_data):
             filename = posixpath.normpath(rel_file_path)  # its Figshare name
             referenced.add(filename)
-            if file_type != "all" and key_parts[-1] != f"{file_type}_file":
+            is_geometry = (
+                geometry is not None
+                and (len(key_parts) == 1 or key_parts[-1] == "analysis_file")
+                and key_parts[0] in geometry.prepared
+            )
+            if (
+                not is_geometry
+                and file_type != "all"
+                and key_parts[-1] != f"{file_type}_file"
+            ):
                 continue
             # archive exactly the declared content: a ref (with md5) already in a
             # project article is recorded as is, else fetched from its current URL
@@ -201,11 +576,18 @@ def update_one_modeling_task_article(
                 try:  # validates the path before anything is written to it
                     file_path = resolve_artifact_path(model.artifact_dir, rel_file_path)
                 except FileNotFoundError:
-                    if dry_run:  # would fetch the declared content, then upload it
+                    if (
+                        dry_run
+                    ):  # generated companions live only in the dry run's temp directory
                         file_existed = filename in article_files
                         delete_copies(filename)
                         files = updated_files if file_existed else new_files
-                        files[filename] = (f"fetch {ref.get('url')}", model)
+                        action = (
+                            "upload verified conversion"
+                            if is_geometry
+                            else f"fetch {ref.get('url')}"
+                        )
+                        files[filename] = (action, model)
                         continue
                     resolve_verified_file(
                         artifact_path(rel_file_path),
@@ -256,6 +638,14 @@ def update_one_modeling_task_article(
                 files = updated_files if file_existed else new_files
                 files[filename] = (file_url, model)
                 ref.update(url=file_url, size=file_size, md5=md5)
+            if task == "geo_opt" and not dry_run:
+                selected[int(file_url.rsplit("/", 1)[-1])] = (
+                    filename,
+                    ref["md5"],
+                    ref["size"],
+                )
+            if is_geometry:
+                continue  # all geometry references are written together below
             if dict(ref) != prior_ref:
                 changes = {key: ref[key] for key in ("url", "size", "md5")}
                 ref_updates.setdefault(model.yaml_path, []).append(
@@ -307,12 +697,25 @@ def update_one_modeling_task_article(
             "then rerun to write its file URLs to the model YAMLs."
         )
         return
-    figshare.publish_if_changed(
-        article_id, {copy["id"] for copies in article_files.values() for copy in copies}
-    )
+    for yaml_path, archive in geometries.items():
+        with file_lock(yaml_path), open(yaml_path, encoding="utf-8") as file:
+            archive.check_refs(round_trip_yaml.load(file)["metrics"][task])
+    if task == "geo_opt":
+        replaced = {file_id for ids in deleted_files.values() for file_id in ids}
+        figshare.publish_reviewed_files(
+            article_id, selected, replaced, superseded=superseded
+        )
+    else:
+        figshare.publish_if_changed(
+            article_id,
+            {copy["id"] for copies in article_files.values() for copy in copies},
+        )
 
     def apply_updates(section: dict[str, Any], yaml_path: str) -> dict[str, Any]:
         """Set each changed ref's url/size/md5 in the task section as on disk now."""
+        if archive := geometries.get(yaml_path):
+            archive.check_refs(section)
+            archive.apply(section)
         for key_parts, prior_ref, changes in ref_updates[yaml_path]:
             ref = reduce(operator.getitem, key_parts, section)
             if dict(ref) == prior_ref:
@@ -333,6 +736,11 @@ def update_one_modeling_task_article(
         raise RuntimeError(
             f"These file refs changed during the upload, rerun it: {changed_refs}"
         )
+    for yaml_path, archive in geometries.items():
+        with file_lock(yaml_path), open(yaml_path, encoding="utf-8") as file:
+            archive.check_refs(
+                round_trip_yaml.load(file)["metrics"][task], published=True
+            )
 
 
 def main(raw_args: Sequence[str] | None = None) -> int:
@@ -381,7 +789,17 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         action="store_true",
         help="Disable interactive prompts for file deletion (files will be skipped)",
     )
+    parser.add_argument(
+        "--geometry-manifest",
+        help="Check published inputs and new outputs against a reviewed manifest.",
+    )
     args = parser.parse_args(raw_args)
+    geometry_manifest = None
+    if args.geometry_manifest:
+        with open(args.geometry_manifest, encoding="utf-8") as file:
+            geometry_manifest = ReviewedFiles(
+                os.path.dirname(os.path.abspath(file.name)), json.load(file)
+            )
 
     args.tasks = process_exclusion_prefixes(args.tasks, list(modeling_tasks))
     processed_models = process_exclusion_prefixes(
@@ -412,6 +830,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
                 file_type=args.file_type,
                 force_reupload=args.force_reupload,
                 interactive=not args.no_interactive,
+                geometry_manifest=geometry_manifest,
             )
         except Exception as exc:  # name the failing task, then re-raise
             exc.add_note(f"Upload failed for {task=}")

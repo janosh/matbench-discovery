@@ -28,6 +28,7 @@ from matbench_discovery.relaxation import (
     resolve_cell_filter,
     resolve_optimizer,
 )
+from matbench_discovery.relaxed_structures import write_geo_opt_file
 from matbench_discovery.runs import (
     check_resume_labels,
     material_id_from_atoms,
@@ -265,7 +266,14 @@ def relax_atoms(
     energy = float(atoms.get_potential_energy())
     if not np.isfinite(energy):
         raise ValueError(f"{material_id} produced non-finite energy {energy}")
-    structure = AseAtomsAdaptor.get_structure(atoms).as_dict()
+    # verbosity=0 halves the file by skipping Cartesian coordinates and lattice
+    # parameters, which follow from the matrix and fractional coordinates
+    relaxed = AseAtomsAdaptor.get_structure(atoms)
+    structure = relaxed.as_dict(verbosity=0)
+    # verbosity=0 also omits explicit labels, even on disordered sites.
+    for site, data in zip(relaxed, structure["sites"], strict=True):
+        if site.label != site.species_string:
+            data["label"] = site.label
     return RelaxationRecord(
         material_id=material_id,
         structure=structure,
@@ -575,15 +583,14 @@ def write_discovery_artifacts(
         row[Key.e_form_pred] = calc_energy_from_e_refs(
             formula, ref_energies=ref_energies, total_energy=corrected_energy
         )
-        geo_opt_rows.append(
-            {
-                Key.mat_id: record.material_id,
-                Key.structure: record.structure,
-                "energy": record.energy,
-                "converged": record.converged,
-                "n_steps": record.n_steps,
-            }
-        )
+        geo_opt_row = {
+            "material_id": record.material_id,
+            "structure": record.structure,
+            "energy": record.energy,
+            "converged": record.converged,
+            "n_steps": record.n_steps,
+        }
+        geo_opt_rows.append(geo_opt_row)
 
     df_predictions = pd.DataFrame.from_dict(output_rows, orient="index")
     df_predictions.index.name = Key.mat_id
@@ -599,7 +606,7 @@ def write_discovery_artifacts(
             os.makedirs(output_parent, exist_ok=True)
     # pandas infers gzip from the .gz suffix; index.name is already Key.mat_id
     df_predictions[[Key.e_form_pred]].to_csv(pred_file_path)
-    pd.DataFrame(geo_opt_rows).to_json(geo_opt_file_path, orient="records", lines=True)
+    write_geo_opt_file(geo_opt_file_path, geo_opt_rows)
 
     # merged cost + audit provenance, so the YAML cost block is artifact-backed
     atomic_write_json(

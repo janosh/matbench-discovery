@@ -274,12 +274,27 @@ definitions:
 
   GeoOptMetrics:
     type: object
+    dependencies:
+      format_version: [index_file, pred_file]
+      index_file:
+        required: [format_version, pred_file]
+        properties:
+          pred_file: { $ref: '#/definitions/FileRef' }
     additionalProperties: false
     properties:
       status: *task_status
       reason: *task_reason
       pred_file:
         $ref: '#/definitions/nullable_file_ref'
+      analysis_input_md5:
+        type: string
+        pattern: '^[0-9a-f]{32}$'
+        description: MD5 of the relaxed structures used for both symmetry analyses.
+      format_version:
+        type: integer
+        const: 2
+      index_file:
+        $ref: '#/definitions/FileRef'
       rmsd_auc:
         type: number
         minimum: 0
@@ -566,11 +581,11 @@ definitions:
     additionalProperties: false
     required: [tasks, source, reason, url]
     allOf:
-      # author statements and code must be checkable in a fixed state: a comment or a commit, not a PR body or branch
+      # author statements and code must be checkable in a fixed state: a comment, commit or Figshare file, not a PR body or branch
       - if: { properties: { source: { enum: [authors, code] } } }
         then:
           properties:
-            url: { pattern: '#issuecomment-\d+|#discussion_r\d+|/(blob|tree|commit|commits)/[0-9a-f]{7,40}(/|$|#)' }
+            url: { pattern: '#issuecomment-\d+|#discussion_r\d+|/(blob|tree|commit|commits)/[0-9a-f]{7,40}(/|$|#)|^https://figshare\.com/files/\d+$' }
       - if: { properties: { source: { const: paper } } }
         then: { required: [location] }
     properties:
@@ -589,7 +604,7 @@ definitions:
         description: One sentence on how the test set informed the model.
       url:
         $ref: '#/definitions/http_url'
-        description: Where the evidence can be checked, e.g. an arXiv abstract, or for authors and code a PR comment or a link pinned to a commit.
+        description: Where the evidence can be checked, e.g. an arXiv abstract, or for authors and code a PR comment, a link pinned to a commit or a Figshare file.
       location:
         type: string
         description: Section, page, table, figure or equation in the paper (required for papers), or the file and lines in the code.

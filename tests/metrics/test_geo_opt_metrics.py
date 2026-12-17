@@ -6,14 +6,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from matbench_discovery import artifact_path
+from matbench_discovery import artifact_path, file_digest
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics import geo_opt
 from matbench_discovery.model_yaml import make_file_ref, round_trip_yaml
+from matbench_discovery.symmetry_files import SYMPRECS
 from tests.utils import patch_model_metadata
 
-_GEO = "models/alignn/alignn/2026-07-01-geo-opt-symprec=1e-2-moyo=0.4.2.csv.gz"
-_GEO_RENAMED = "models/alignn/alignn/2026-07-02-geo-opt-symprec=1e-2-moyo=0.4.2.csv.gz"
+_GEO = "models/alignn/alignn/2026-07-01-geo-opt-moyo=0.4.2.parquet"
+_GEO_RENAMED = "models/alignn/alignn/2026-07-02-geo-opt-moyo=0.4.2.parquet"
 
 
 # order of the expected tuples in test_calc_geo_opt_metrics_parametrized
@@ -188,7 +189,7 @@ _BLOCK = {
             False,
             make_file_ref(_GEO_RENAMED),
         ),
-        # same file name (metrics re-derived from a cached CSV) keeps its Figshare ref
+        # same file name (metrics re-derived from cached Parquet) keeps its Figshare ref
         (0.8, _BLOCK, _GEO, _GEO_REF_WITH_META, False, _GEO_REF_WITH_META),
         (0.8, _BLOCK, _GEO, _GEO_REF_WITH_META, True, make_file_ref(_GEO)),
     ],
@@ -211,39 +212,59 @@ def test_write_geo_opt_metrics_to_yaml(
     original = real_yaml_path.read_bytes()
     yaml_path = artifact_cache / "model.yml"
     prior_block = {"analysis_file": existing_ref} if existing_ref else {}
+    prior = {
+        "pred_file": {"name": "models/alignn/alignn/2026-07-01-geo-opt.jsonl.gz"},
+        symprec_key: prior_block,
+        "symprec=1e-5": {**prior_block, "extra": 7},
+    }
     with yaml_path.open("w", encoding="utf-8") as file:
-        round_trip_yaml.dump({"metrics": {"geo_opt": {symprec_key: prior_block}}}, file)
+        round_trip_yaml.dump({"metrics": {"geo_opt": prior}}, file)
     patch_model_metadata(monkeypatch, Model["alignn"], yaml_path=str(yaml_path))
     model = Model["alignn"]
     assert model.metrics["geo_opt"][symprec_key] == prior_block
 
-    df_metrics = pd.DataFrame([{Key.rmsd_auc: auc, **block}])
+    scores: dict[float, dict[str, float]] = {
+        prec: {Key.rmsd_auc: auc, **block} for prec in SYMPRECS
+    }
     # paths outside the cache's models/ dir are rejected before any YAML write
     prior_yaml = yaml_path.read_bytes()
     with pytest.raises(ValueError, match="must be inside"):
         geo_opt.write_metrics_to_yaml(
             model,
-            df_metrics,
-            analysis_file_path,
-            symprec=1e-2,
+            scores,
+            dict.fromkeys(SYMPRECS, analysis_file_path),
             regenerated=regenerated,
+            analysis_input_md5="d" * 32,
         )
     assert yaml_path.read_bytes() == prior_yaml
+
+    if regenerated:
+        path = Path(artifact_path(analysis_file_path))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fresh paired analysis")
+        want_ref = {
+            **want_ref,
+            "md5": file_digest(str(path), "md5"),
+            "size": path.stat().st_size,
+        }
 
     # the local cache path is recorded as its models/... artifact name
     written = geo_opt.write_metrics_to_yaml(
         model,
-        df_metrics,
-        artifact_path(analysis_file_path),
-        symprec=1e-2,
+        scores,
+        dict.fromkeys(SYMPRECS, artifact_path(analysis_file_path)),
         regenerated=regenerated,
+        analysis_input_md5="d" * 32,
     )
     geo_opt_block = round_trip_yaml.load(yaml_path.read_text())["metrics"]["geo_opt"]
+    assert written["analysis_input_md5"] == "d" * 32
     assert written == geo_opt_block, "returns the written section"
     actual_block = geo_opt_block[symprec_key]
     # the cached model metadata is refreshed to the written file reference
     analysis_ref = model.metrics["geo_opt"][symprec_key]["analysis_file"]
     assert analysis_ref == actual_block["analysis_file"] == want_ref
+    assert geo_opt_block["symprec=1e-5"] == {**actual_block, "extra": 7}
+    assert geo_opt_block["pred_file"] == prior["pred_file"]
     assert set(actual_block) == {*block, "analysis_file"}
     for key, expected_val in block.items():
         assert actual_block[key] == pytest.approx(expected_val, nan_ok=True), key
@@ -255,21 +276,24 @@ def test_write_geo_opt_metrics_to_yaml(
 @pytest.mark.parametrize("missing", [float("nan"), pd.NA])
 @pytest.mark.parametrize("key", [Key.rmsd_auc, *_BLOCK])
 def test_write_geo_opt_metrics_rejects_missing_values(
-    key: Key, missing: object, artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
+    key: Key, missing: float, artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Missing metrics raise before the YAML is touched."""
     yaml_path = artifact_cache / "model.yml"
     yaml_path.write_text("metrics: {}\n", encoding="utf-8")
     patch_model_metadata(monkeypatch, Model["alignn"], yaml_path=str(yaml_path))
-    row = {Key.rmsd_auc: 0.8, **_BLOCK, key: missing}
-    df_metrics = pd.DataFrame([row]).astype({key: "object"})
+    row: dict[str, float] = {Key.rmsd_auc: 0.8, **_BLOCK, key: missing}
+    scores: dict[float, dict[str, float]] = {
+        1e-2: {Key.rmsd_auc: 0.8, **_BLOCK},
+        1e-5: row,
+    }
 
     with pytest.raises(ValueError, match=rf"\['{key}'\] are missing"):
         geo_opt.write_metrics_to_yaml(
             Model["alignn"],
-            df_metrics,
-            artifact_path(_GEO),
-            symprec=1e-2,
+            scores,
+            dict.fromkeys(SYMPRECS, artifact_path(_GEO)),
             regenerated=True,
+            analysis_input_md5="d" * 32,
         )
     assert yaml_path.read_text(encoding="utf-8") == "metrics: {}\n"

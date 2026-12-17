@@ -337,9 +337,14 @@ ERROR_ROLES = PREDICTION_ROLES | {"prediction_error_loader"}
 # predicted hull distances come from metrics.discovery.pred_hull_dist
 HULL_DIST_ROLES = PREDICTION_ROLES | {"stability_metrics"}
 RECIPE_ROLES = dict.fromkeys(DISCOVERY_PAYLOADS, HULL_DIST_ROLES) | {
-    "spg-sankeys": {"generator", "payload_numerics"},
-    "struct-rmsd-cdf": {"generator", "payload_numerics", "geo_opt_metrics"},
-    "sym-ops-diff-bar": {"generator"},
+    "spg-sankeys": {"generator", "payload_numerics", "symmetry_reader"},
+    "struct-rmsd-cdf": {
+        "generator",
+        "payload_numerics",
+        "geo_opt_metrics",
+        "symmetry_reader",
+    },
+    "sym-ops-diff-bar": {"generator", "symmetry_reader"},
     "element-prevalence-vs-error": ERROR_ROLES,
     "per-element-each-errors": {"generator", "prediction_error_loader"},
     "kappa-103-analysis": {

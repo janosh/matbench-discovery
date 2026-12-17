@@ -5,9 +5,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import math
+from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, TypeGuard
-from zipfile import ZipFile
 
 from asset_helpers import (
     PARITY_MANIFEST_SCHEMA_VERSION,
@@ -25,6 +25,7 @@ from asset_helpers import (
 )
 
 from matbench_discovery import ROOT
+from matbench_discovery.datasets import iter_wbm_extxyz
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.wbm import load_wbm_preds
 
@@ -103,9 +104,20 @@ def write_structure_shards(
     bundle_size: int,
 ) -> list[dict[str, str]]:
     """Write compressed structure bundles grouped by shard ranges."""
-    zip_path = Path(DataFiles.wbm_initial_atoms.path)
     structure_bundles: list[dict[str, str]] = []
-    with ZipFile(zip_path) as zip_file:
+    with closing(iter_wbm_extxyz(DataFiles.wbm_initial_atoms.path)) as frames:
+        # WBM summary and ZIP normally have the same order. Buffer only frames
+        # encountered ahead of their requested row, keeping --limit-rows cheap.
+        pending: dict[str, bytes] = {}
+
+        def frame_for(material_id: str) -> bytes:
+            if material_id not in pending:
+                for frame_id, frame in frames:
+                    if frame_id == material_id:
+                        return frame
+                    pending[frame_id] = frame
+            return pending.pop(material_id)
+
         shard_idxs = list(range(math.ceil(len(material_ids) / shard_size)))
         for bundle_idx, bundle_start in enumerate(
             range(0, len(shard_idxs), bundle_size)
@@ -116,8 +128,7 @@ def write_structure_shards(
                 start = shard_idx * shard_size
                 shards[str(shard_idx)] = {
                     material_id: compact_extxyz(
-                        zip_file.read(f"{material_id}.extxyz").decode(),
-                        STRUCTURE_DECIMALS,
+                        frame_for(material_id).decode(), STRUCTURE_DECIMALS
                     )
                     for material_id in material_ids[start : start + shard_size]
                 }

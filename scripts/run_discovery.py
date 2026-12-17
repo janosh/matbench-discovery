@@ -62,6 +62,11 @@ from matbench_discovery.model_yaml import (
     make_file_ref,
     update_yaml_file,
 )
+from matbench_discovery.relaxed_structures import (
+    GEO_OPT_SCHEMA,
+    geo_index_path,
+    read_geo_opt_index,
+)
 from matbench_discovery.runners import (
     add_common_runner_args,
     add_shard_args,
@@ -172,10 +177,23 @@ def _write_yaml_results(
             replace_author_reported=replace_author_reported,
         )
 
-    geo_opt_ref = make_file_ref(artifact_name(artifacts.geo_opt_file_path))
+    geo_name = artifact_name(artifacts.geo_opt_file_path)
+    read_geo_opt_index(artifacts.geo_opt_file_path)
+    geo_refs = {
+        "pred_file": make_file_ref(geo_name),
+        "format_version": GEO_OPT_SCHEMA,
+        "index_file": make_file_ref(geo_index_path(geo_name)),
+    }
+
+    def update_geometry(section: dict[str, Any]) -> dict[str, Any]:
+        # A new relaxation invalidates the previous analysis even on a same-day rerun.
+        for key in ("analysis_input_md5", "rmsd_auc", "symprec=1e-2", "symprec=1e-5"):
+            section.pop(key, None)
+        return section | geo_refs
+
     for task, update in (
         ("discovery", update_discovery),
-        ("geo_opt", {"pred_file": geo_opt_ref}),
+        ("geo_opt", update_geometry),
     ):
         update_yaml_file(model.yaml_path, f"metrics.{task}", update)
         print(f"Updated {task} file refs; re-upload if a prior Figshare URL existed")

@@ -31,7 +31,7 @@ STALE_DRAFT = [(7, "0" * 32)]  # (id, md5) of the draft's copies; 7 is published
         # a run that failed before publishing left its upload in the draft
         ([*STALE_DRAFT, (8, LOCAL_MD5)], 1, False, [("delete", 7), ("publish", 1)], 8),
         # a never-published article waits for manual review, URLs unwritten
-        (STALE_DRAFT, 0, False, [UPLOAD, ("delete", 7)], None),
+        (STALE_DRAFT, 0, False, [UPLOAD], None),
         # a configured article that's missing raises instead of creating a duplicate
         (STALE_DRAFT, None, False, LookupError, None),
     ],
@@ -64,9 +64,20 @@ def test_sync_matches_remote_by_rel_path(
 
     def list_files(_id: int, *, published: bool = False) -> list[dict[str, object]]:
         """Draft copies (uploads keep their cache-dir-relative name) or published."""
-        copies = [(7, draft[0][1])] if published else draft
+        copies = list(draft)
+        if published and ("publish", 1) not in calls:
+            copies = [(7, draft[0][1])]
+        else:
+            if UPLOAD in calls:
+                copies.append((8, LOCAL_MD5))
+            copies = [pair for pair in copies if ("delete", pair[0]) not in calls]
         return [
-            {"name": DATA_FILE.rel_path, "id": file_id, "computed_md5": md5}
+            {
+                "name": DATA_FILE.rel_path,
+                "id": file_id,
+                "computed_md5": md5,
+                "size": len(LOCAL),
+            }
             for file_id, md5 in copies
             if version or not published  # nothing published yet at version 0
         ]
@@ -146,6 +157,15 @@ def test_sync_rejects_missing_or_undescribed_files(
             {"files": [DATA_FILE], "dry_run": True, "md_clips": False},
         ),
         (["--md-clips"], {"files": None, "dry_run": False, "md_clips": True}),
+        (
+            ["--reference-manifest", "plan.json"],
+            {
+                "files": None,
+                "dry_run": False,
+                "md_clips": False,
+                "reference_manifest": "plan.json",
+            },
+        ),
         (["--files", DATA_FILE.name, "--md-clips"], "not allowed with argument"),
         (["--dry"], "unrecognized arguments: --dry"),  # no prefix abbreviations
         (["--files", "not_a_data_file"], "invalid DataFiles value"),
@@ -161,7 +181,7 @@ def test_cli_parses_or_rejects_args(
             parser.parse_args(argv)
         assert expected in capsys.readouterr().err
     else:
-        assert vars(parser.parse_args(argv)) == expected
+        assert vars(parser.parse_args(argv)) == {"reference_manifest": None, **expected}
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
@@ -172,7 +192,7 @@ def test_upload_md_reference_clips(
     its stale copy and gets an ndownloader URL; dry runs change nothing.
     """
     manifest = {
-        "kept": {"path": "md/kept.extxyz.gz", "md5": "a" * 32},
+        "kept": {"path": "md/kept.extxyz.gz", "md5": "a" * 32, "size": 10},
         "changed": {"path": "md/changed.extxyz.gz", "md5": "b" * 32, "size": 20},
     }
     manifest_path = tmp_path / "md-reference-clips.json"
@@ -191,14 +211,18 @@ def test_upload_md_reference_clips(
             calls.append(("upload", (name, md5, size))) or 3
         ),
     )
-    monkeypatch.setattr(
-        figshare, "delete_file", lambda _id, file_id: calls.append(("delete", file_id))
-    )
-    monkeypatch.setattr(
-        figshare,
-        "publish_if_changed",
-        lambda _id, file_ids: calls.append(("publish", file_ids)),
-    )
+
+    def publish(
+        _id: int, selected: dict[int, tuple[str, str, int]], replaced: set[int]
+    ) -> None:
+        assert selected == {
+            1: ("md/kept.extxyz.gz", "a" * 32, 10),
+            3: ("md/changed.extxyz.gz", "b" * 32, 20),
+        }
+        calls.append(("replace", replaced))
+        calls.append(("publish", set(selected)))
+
+    monkeypatch.setattr(figshare, "publish_reviewed_files", publish)
 
     monkeypatch.setattr(figshare, "require_article", lambda _id, **_kwargs: {})
     monkeypatch.setattr(
@@ -219,8 +243,76 @@ def test_upload_md_reference_clips(
         return
     assert calls == [
         ("upload", ("md/changed.extxyz.gz", "b" * 32, 20)),
-        ("delete", 2),
+        ("replace", {2}),
         ("publish", {1, 3}),
     ]
     prefix = "https://ndownloader.figshare.com/files"
     assert [clip["url"] for clip in written.values()] == [f"{prefix}/1", f"{prefix}/3"]
+
+
+@pytest.mark.parametrize(
+    "failure", ["old_public", "wrong_checksum", "wrong_size", "concurrent", "unrelated"]
+)
+def test_verify_public_reference_before_registry_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    """Stale publication, unrelated files and registry edits block URL updates."""
+    yaml_path = tmp_path / "data-files.yml"
+    original = f"{DATA_FILE.name}:\n  description: Test\n"
+    yaml_path.write_text(original)
+    path = tmp_path / DATA_FILE.rel_path
+    path.parent.mkdir(parents=True)
+    path.write_bytes(LOCAL)
+    figshare = upload_data.figshare
+    monkeypatch.setattr(upload_data, "DEFAULT_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(figshare, "get_article", lambda _id: {"version": 1})
+
+    def listing(
+        _id: int, *, published: bool = False
+    ) -> dict[str, list[dict[str, object]]]:
+        item: dict[str, object] = dict(id=321, computed_md5=LOCAL_MD5, size=len(LOCAL))
+        if not published:
+            if failure == "unrelated":
+                return {DATA_FILE.rel_path: [item], "foreign": [item | {"id": 999}]}
+            return {DATA_FILE.rel_path: [item]}
+        if not sent or failure == "old_public":
+            return {}
+        if failure == "wrong_checksum":
+            item["computed_md5"] = "0" * 32
+        if failure == "wrong_size":
+            item["size"] = 1
+        return {DATA_FILE.rel_path: [item]}
+
+    sent: list[int] = []
+
+    def publish(article_id: int) -> None:
+        sent.append(article_id)
+        if failure == "concurrent":
+            yaml_path.write_text(original + "# edited\n")
+
+    monkeypatch.setattr(figshare, "article_files_by_name", listing)
+    monkeypatch.setattr(figshare, "publish_article", publish)
+    with pytest.raises(
+        RuntimeError, match=r"not verified|Registry changed|Unexpected draft"
+    ):
+        upload_data.main(str(yaml_path), 1, PYPROJECT, files=[DATA_FILE])
+    assert yaml_path.read_text() == original + (
+        "# edited\n" if failure == "concurrent" else ""
+    )
+    assert sent == ([] if failure == "unrelated" else [1])
+
+
+@pytest.mark.parametrize("item", upload_data.FORMAT_REFERENCES)
+def test_unreviewed_reference_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, item: DataFiles
+) -> None:
+    """Require a reviewed conversion before a public reference can be replaced."""
+    path = tmp_path / item.rel_path
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"not a dataset")
+    registry = tmp_path / "data-files.yml"
+    registry.write_text(f"{item.name}:\n  description: Test\n  md5: abc\n")
+    monkeypatch.setattr(upload_data, "DEFAULT_CACHE_DIR", str(tmp_path))
+    monkeypatch.delattr(upload_data.figshare, "get_article")
+    with pytest.raises(ValueError, match="requires --reference-manifest"):
+        upload_data.main(str(registry), 1, PYPROJECT, files=[item])

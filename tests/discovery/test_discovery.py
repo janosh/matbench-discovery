@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import gzip
 import json
 import os
 import shlex
@@ -41,6 +42,7 @@ from matbench_discovery.discovery import (
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.formation_energy import calc_energy_from_e_refs
 from matbench_discovery.model_yaml import make_file_ref
+from matbench_discovery.relaxed_structures import geo_index_path, write_geo_opt_file
 from matbench_discovery.runners import ISOLATED_ENV_VAR
 from matbench_discovery.runs import (
     material_id_hash,
@@ -145,7 +147,7 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
     failed_id = "wbm-2"
     rejected_id = "wbm-3"
     structure = Structure(
-        Lattice.cubic(3.6),
+        Lattice.cubic(3.6 + 4e-12),  # below the old ten-decimal cutoff
         ["Cu"] * 4,
         [[0, 0, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [0.5, 0.5, 0]],
     )
@@ -244,6 +246,14 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
     assert {*df_geo} == {"material_id", "structure", "energy", "converged", "n_steps"}
     assert geo["material_id"] == material_id
     assert geo["structure"]["@class"] == "Structure"
+    # compact even if the record holds Cartesian coordinates
+    with gzip.open(geo_file) as stream:
+        assert json.loads(next(stream))["structure"]["lattice"] == {
+            "matrix": structure.lattice.matrix.tolist(),
+            "pbc": [True] * 3,
+        }
+    assert "xyz" in (record.structure or {})["sites"][0]
+    assert "xyz" not in geo["structure"]["sites"][0]
     assert geo["energy"] == pytest.approx(raw_energy)
     assert bool(geo["converged"])
     assert int(geo["n_steps"]) == 4
@@ -263,7 +273,12 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         write_mp2020(unserializable)
     assert run_info_file.read_bytes() == prior_run_info
     assert sorted(os.listdir(tmp_path)) == sorted(
-        path.name for path in (pred_file, geo_file, run_info_file)
+        [
+            pred_file.name,
+            geo_file.name,
+            run_info_file.name,
+            "geo-index.json.gz",
+        ]
     )
 
     # models trained on MP2020-corrected targets (CHGNet) skip the correction: raw
@@ -346,7 +361,24 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
         ),
         "cost": {"source": "runner", "hardware": "NVIDIA A100", "max_gpu_mem_gb": 4},
     }
-    yaml_metrics = {"discovery": old_discovery, "geo_opt": {}}
+    write_geo_opt_file(
+        artifacts.geo_opt_file_path,
+        [
+            {
+                "material_id": "wbm-1",
+                "energy": 0.1,
+                "converged": True,
+                "n_steps": 1,
+                "structure": Structure(Lattice.cubic(3), ["Cu"], [[0, 0, 0]]).as_dict(
+                    verbosity=0
+                ),
+            }
+        ],
+    )
+    yaml_metrics = {
+        "discovery": old_discovery,
+        "geo_opt": {"symprec=1e-2": {}},
+    }
     yaml_path.write_text(yaml.safe_dump({"metrics": yaml_metrics}), encoding="utf-8")
     mock_model = cast(
         "Model", SimpleNamespace(yaml_path=str(yaml_path), name="mock_model")
@@ -384,7 +416,11 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
         "stale URL must be invalidated"
     )
     assert discovery_yaml["run_info_file"] == make_file_ref(run_info_name)
-    assert written["metrics"]["geo_opt"]["pred_file"] == make_file_ref(geo_name)
+    assert written["metrics"]["geo_opt"] == {
+        "pred_file": make_file_ref(geo_name),
+        "format_version": 2,
+        "index_file": make_file_ref(geo_index_path(geo_name)),
+    }
     # the cost is the run's own (no stale or audit-only keys), after its artifacts
     assert list(discovery_yaml)[:3] == ["pred_file", "run_info_file", "cost"]
     assert discovery_yaml["cost"] == cost_block(run_metadata)
@@ -677,7 +713,7 @@ def test_relaxation_settings_reject_invalid_values(
         RelaxationSettings(**kwargs)
 
 
-def test_emt_relaxation_smoke() -> None:
+def test_emt_relaxation_smoke(monkeypatch: pytest.MonkeyPatch) -> None:
     """EMT produces a finite energy, structure, and step-capped convergence state."""
     # fixed-cell EMT Cu converges at step 0, so relax the cell to a tight fmax to
     # make the step cap bind
@@ -693,11 +729,17 @@ def test_emt_relaxation_smoke() -> None:
     assert record.structure is not None
     assert np.isfinite(record.energy or np.nan)
     assert (record.converged, record.n_steps) == (False, 2)
+    labeled = Structure(Lattice.cubic(3), ["Cu"], [[0, 0, 0]], labels=["custom Cu"])
+    monkeypatch.setattr(
+        discovery_core.AseAtomsAdaptor, "get_structure", lambda _atoms: labeled
+    )
     single_point_record = relax_atoms(
         bulk_atoms("wbm-cu-single-point"),
         EMT(),
         RelaxationSettings(max_steps=0, cell_filter=None),
     )
+    assert single_point_record.structure is not None
+    assert Structure.from_dict(single_point_record.structure).labels == ["custom Cu"]
     assert single_point_record.converged is False
 
 
@@ -735,7 +777,11 @@ def test_custom_relaxation_shard(
     )
     (record,) = merged_run.records
     assert (record.error, record.converged, record.n_steps) == (None, None, 2)
-    relaxed = Structure.from_dict(record.structure or {})
+    assert record.structure is not None
+    # compact form: nothing that follows from the matrix and fractional coordinates
+    assert {*record.structure["lattice"]} == {"matrix", "pbc"}
+    assert {*record.structure["sites"][0]} == {"species", "abc", "properties"}
+    relaxed = Structure.from_dict(record.structure)
     assert relaxed.volume == pytest.approx(volume * 0.99**6, rel=1e-12)
     relaxed_atoms = relaxed.to_ase_atoms()
     relaxed_atoms.calc = EMT()

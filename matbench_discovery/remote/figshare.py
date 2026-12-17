@@ -268,6 +268,70 @@ def require_article(article_id: int, *, dry_run: bool = False) -> dict[str, Any]
     return article
 
 
+type FileIdentity = tuple[str, str, int]  # name, server MD5, size in bytes
+
+
+def publish_reviewed_files(
+    article_id: int,
+    selected: dict[int, FileIdentity],
+    replaced: set[int],
+    *,
+    superseded: Mapping[int, tuple[FileIdentity, FileIdentity]] | None = None,
+) -> None:
+    """Publish exactly the selected artifacts and verify the resulting version.
+
+    The draft is shared between runs. Refuse changes outside this selection before
+    deleting even one stale copy. An exact retry is safe, including after publication.
+    """
+
+    def inventory(*, published: bool = False) -> dict[int, FileIdentity]:
+        listing = article_files_by_name(article_id, published=published)
+        return {
+            item["id"]: (name, item["computed_md5"], item["size"])
+            for name, copies in listing.items()
+            for item in copies
+        }
+
+    public = inventory(published=True)
+    if replaced - public.keys() or replaced & selected.keys():
+        raise RuntimeError("Refusing to delete unreviewed draft files")
+    if any(public[key] != selected[key] for key in public.keys() & selected.keys()):
+        raise RuntimeError("Published file not verified against selected content")
+    draft = inventory()
+    # A failed publish may already have removed a same-name predecessor.
+    verified = {
+        spec
+        for key, spec in selected.items()
+        if key not in public and draft.get(key) == spec
+    }
+    new_names = {spec[0] for spec in verified}
+    # A reviewed format migration can consolidate multiple sources under a
+    # different name. Only recognize an existing absence, never delete a source.
+    migrated = {
+        key
+        for key, (source, output) in (superseded or {}).items()
+        if public.get(key) == source and output in verified
+    }
+    expected = {
+        key: spec
+        for key, spec in public.items()
+        if key in draft or (spec[0] not in new_names and key not in migrated)
+    } | selected
+    if draft != expected:
+        raise RuntimeError(
+            "Unexpected draft changes. Review pending files before publishing"
+        )
+    for file_id in sorted(replaced):
+        delete_file(article_id, file_id)
+        del expected[file_id]
+    if expected != public:
+        if inventory() != expected or inventory(published=True) != public:
+            raise RuntimeError("Draft or public files changed before publication")
+        publish_article(article_id)
+    if inventory(published=True) != expected:
+        raise RuntimeError("Published file set not verified against selected content")
+
+
 def publish_if_changed(article_id: int, draft_file_ids: set[int]) -> bool:
     """Publish the article if its draft holds other file IDs than the published
     version. IDs, not names: a re-upload keeps its name but gets a new ID. This also

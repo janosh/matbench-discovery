@@ -20,6 +20,7 @@ from matbench_discovery import artifact_path, json_ready
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import kappa_sidecar_section
+from matbench_discovery.relaxed_structures import write_geo_opt_file
 from tests.utils import make_harmonic_record, patch_model_metadata
 
 
@@ -680,7 +681,9 @@ def test_check_fails_schema_invalid_yaml(
 
 
 def test_score_in_memory(
-    monkeypatch: pytest.MonkeyPatch, run_cmd_calls: list[tuple[str, ...]]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_cmd_calls: list[tuple[str, ...]],
 ) -> None:
     """--check scores each submitted task (geo-opt on a subset), recording errors."""
     model = Model["mace_mpa_0"]
@@ -707,21 +710,44 @@ def test_score_in_memory(
         "geo_opt": ingest.score_geo_opt,
     }
     monkeypatch.setattr(ingest, "CHECK_SCORERS", scorers)
+    geo_opt_path = f"{tmp_path}/geo-opt.jsonl.gz"
+    write_geo_opt_file(
+        geo_opt_path,
+        [
+            {
+                "material_id": "wbm-1-1",
+                "energy": 0.1,
+                "converged": True,
+                "n_steps": 1,
+                "structure": {
+                    "lattice": {"matrix": np.eye(3).tolist()},
+                    "sites": [
+                        {"species": [{"element": "Cu", "occu": 1}], "abc": [0, 0, 0]}
+                    ],
+                },
+            }
+        ],
+    )
+    monkeypatch.setattr(Model, "geo_opt_path", geo_opt_path)
     checks = ingest.Checklist()
     ingest.score_in_memory(model, checks)
     assert msgs(checks, ingest.FAIL) == [
         "phonons scoring failed: TypeError: string indices must be integers"
     ]
+    check_size = ingest.GEO_OPT_CHECK_SIZE
     assert msgs(checks, ingest.PASS) == [
         "discovery scored: F1=0.1235, missing=0",
         "diatomics scored: curves=2, force_mae=1.5, vib_freq_fits=1/2",
-        f"geo_opt scored: max_structures={ingest.GEO_OPT_CHECK_SIZE}",
+        f"geo_opt scored: max_structures={check_size}, archived_size_mb=0",
     ]
     (geo_opt_call,) = run_cmd_calls
-    assert geo_opt_call[4:] == (
+    assert geo_opt_call[4:-2] == (
         *("scripts/evals/geo_opt.py", "--debug", str(ingest.GEO_OPT_CHECK_SIZE)),
         *("--overwrite", "--models", model.name),
     )
+    assert geo_opt_call[-2] == "--geo-opt-path"
+    assert geo_opt_call[-1] != geo_opt_path
+    assert geo_opt_call[-1].endswith(".jsonl.gz")
     monkeypatch.setattr(ingest, "run_cmd", lambda *_cmd: False)
     checks = ingest.Checklist()
     ingest.score_in_memory(model, checks)

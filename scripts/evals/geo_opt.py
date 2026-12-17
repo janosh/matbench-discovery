@@ -1,24 +1,24 @@
-"""Run this script to add/update geometry optimization analysis for new models to
-individual CSV files (one per symprec value) in a model's directory.
+"""Score model geometry optimizations and write one paired Parquet file per model.
 
-Output files will have the same name as the input file containing the model's relaxed
-structures, but with the symprec value and moyopy version appended to the filename.
+Both symmetry precisions share the material IDs and StructureMatcher distances.
+Registered single-precision CSVs can be rescored until the paired files are published.
 
 Note: StructureMatcher is configured with stol=1.0 and scale=False for exact matching.
 RMSD values are normalized (unitless) and NaN where no match was found. They are
 scored by metrics.geo_opt.rmsd_auc, where unmatched and missing structures score 0.
 
 Example usage:
-    uv run --with-editable . scripts/evals/geo_opt.py \
+    uv run scripts/evals/geo_opt.py \
         --models mace_mp_0 m3gnet --symprec 1e-2 1e-5
-    # only analyze first 10 structures (CSV goes to a debug/ subdir, no YAML write)
-    uv run --with-editable . scripts/evals/geo_opt.py --debug 10
-    uv run --with-editable . scripts/evals/geo_opt.py --workers 4
+    # only analyze first 10 structures (Parquet goes to a debug/ subdir, no YAML write)
+    uv run scripts/evals/geo_opt.py --debug 10
+    uv run scripts/evals/geo_opt.py --workers 4
 """
 
 # %%
+import gzip
 import importlib.metadata
-import itertools
+import json
 import multiprocessing as mp
 import os
 from concurrent.futures import ProcessPoolExecutor
@@ -47,9 +47,15 @@ from matbench_discovery.model_yaml import (
     symprec_key,
 )
 from matbench_discovery.remote.download import resolve_verified_file
+from matbench_discovery.symmetry_files import (
+    SYMPRECS,
+    read_symmetry_file,
+    repack_symmetry_files,
+    write_symmetry_file,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection
 
 DFT_REFERENCE_FILES: Final[dict[float, DataFiles]] = {
     1e-2: DataFiles.wbm_dft_geo_opt_symprec_1e_2,
@@ -57,35 +63,35 @@ DFT_REFERENCE_FILES: Final[dict[float, DataFiles]] = {
 }
 
 
-def load_model_structs(model: Model, debug_mode: int) -> dict[str, Structure]:
-    """Parse a model's geo-opt JSON Lines into Structures by ID (slow, GBs of RAM)."""
-    if (geo_opt_path := model.geo_opt_path) is None:
+def load_model_structs(
+    model: Model, debug_mode: int, geo_opt_path: str | None = None
+) -> dict[str, Structure]:
+    """Decode JSON Lines directly, preserving every float in the original structure."""
+    if geo_opt_path is None:
+        geo_opt_path = model.geo_opt_path
+    if geo_opt_path is None:
         raise ValueError(f"{model.label} has no metrics.geo_opt.pred_file")
+    structs: dict[str, Structure] = {}
     try:
-        df_ml_structs = pd.read_json(geo_opt_path, lines=True)
+        with gzip.open(geo_opt_path, "rb") as file:
+            for line in file:
+                record = json.loads(line)
+                if missing := {"material_id", "structure"} - record.keys():
+                    raise ValueError(
+                        f"Missing canonical geo-opt columns {sorted(missing)}"
+                    )
+                mat_id = record["material_id"]
+                if not isinstance(mat_id, str) or not mat_id:
+                    raise ValueError(f"Invalid material_id {mat_id!r}")
+                if mat_id in structs:
+                    raise ValueError(f"Duplicate material_id {mat_id!r}")
+                structs[mat_id] = Structure.from_dict(record["structure"])
+                if debug_mode and len(structs) == debug_mode:
+                    break
     except Exception as exc:
         exc.add_note(f"{model.label=} {geo_opt_path=}")
         raise
-
-    if missing_columns := {"material_id", "structure"} - set(df_ml_structs):
-        raise ValueError(
-            f"Missing canonical geo-opt columns {sorted(missing_columns)} in "
-            f"{geo_opt_path}"
-        )
-    material_ids = df_ml_structs["material_id"]
-    if material_ids.isna().any():
-        raise ValueError(f"Null material_id values in {geo_opt_path}")
-    if dupes := sorted(material_ids[material_ids.duplicated()].astype(str).unique()):
-        raise ValueError(f"Duplicate material_id values in {geo_opt_path}: {dupes}")
-    df_ml_structs = df_ml_structs.set_index("material_id")
-
-    if debug_mode:
-        df_ml_structs = df_ml_structs.head(debug_mode)
-
-    return {
-        mat_id: Structure.from_dict(struct_dict)
-        for mat_id, struct_dict in df_ml_structs["structure"].items()
-    }
+    return structs
 
 
 def load_dft_structs(
@@ -113,145 +119,187 @@ def load_dft_structs(
     return dft_structs
 
 
-def analysis_is_stale(
-    geo_opt_md5: str | None, analysis_md5: str | None, geo_opt_path: str, csv_path: str
-) -> bool:
-    """Whether an analysis CSV predates its geo-opt file (e.g. a discovery merge
-    rewrote it): a published analysis (``analysis_md5``) once the geo-opt ref lost its
-    md5, an unpublished one when older than the geo-opt file on disk.
-    """
-    if analysis_md5:
-        return not geo_opt_md5
-    return (
-        os.path.isfile(geo_opt_path)
-        and os.path.isfile(csv_path)
-        and os.path.getmtime(geo_opt_path) > os.path.getmtime(csv_path)
-    )
-
-
-def analyze_model_symprec(
-    model: Model,
-    symprec: float,
+def _cached_paths(
+    refs: dict[float, dict[str, Any]],
+    geo_path: str,
+    geo_md5: str | None,
+    analysis_input_md5: str | None,
+    paired_path: str,
     moyo_version: str,
-    df_dft_analysis: pd.DataFrame,
-    *,
-    debug_mode: int = 0,
-    pbar_pos: int = 0,  # tqdm progress bar position
-    overwrite: bool = False,
-) -> pd.DataFrame | None:
-    """Analyze a single model for a single symprec value."""
-    # Serialize verification, CSV publication and metadata updates for this model.
-    with file_lock(f"{model.yaml_path}.geo-opt"):
-        model.__dict__.pop("metadata", None)
-        geo_opt_metrics: dict[str, Any] = model.metrics.get("geo_opt") or {}
-
-        # only the registered name: a cached analysis never needs the multi-GB file
-        geo_opt_ref = geo_opt_metrics.get("pred_file") or {}
-        geo_opt_name = file_ref_name(geo_opt_ref)
-        if not geo_opt_name:
-            print(f"⚠️ {model.label} has no relaxed structures file")
-            return None
-        geo_opt_path = artifact_path(geo_opt_name)
-
-        symprec_str = symprec_key(symprec)
-        geo_opt_basename = os.path.basename(geo_opt_path)
-        if parse_artifact_filename(geo_opt_basename) != "geo_opt":
-            raise ValueError(f"Expected geo-opt artifact, got {geo_opt_path!r}")
-        analysis_name = artifact_filename(
-            geo_opt_basename[:10],
+) -> dict[float, str]:
+    """Reuse a complete, verified pair only when both inputs still match the run."""
+    if not geo_md5 or geo_md5 != analysis_input_md5:
+        return {}
+    if not all(refs.get(prec, {}).get("md5") for prec in SYMPRECS):
+        return {}
+    csv_paths = {}
+    for prec in SYMPRECS:
+        expected = artifact_filename(
+            os.path.basename(geo_path)[:10],
             "geo_opt_analysis",
-            symprec=symprec,
+            symprec=prec,
             moyo_version=moyo_version,
         )
-        geo_opt_dir = os.path.dirname(geo_opt_path)
-        analysis_ref: dict[str, Any] = {}  # a published analysis at exactly this path
-        if debug_mode:
-            # Separate each subset size from other debug runs and the full CSV.
-            geo_opt_csv_path = f"{geo_opt_dir}/debug/{debug_mode}/{analysis_name}"
-        else:
-            geo_opt_csv_path = f"{geo_opt_dir}/{analysis_name}"
-            # `or {}`: a null YAML value (symprec=1e-2: ~) must read as no metrics
-            symprec_metrics = geo_opt_metrics.get(symprec_str) or {}
-            published_ref = symprec_metrics.get("analysis_file") or {}
-            published_name = file_ref_name(published_ref)
-            if published_name and artifact_path(published_name) == geo_opt_csv_path:
-                analysis_ref = published_ref
-        stale = analysis_is_stale(
-            geo_opt_ref.get("md5"),
-            analysis_ref.get("md5"),
-            geo_opt_path,
-            geo_opt_csv_path,
-        )
-        analysis_url = file_ref_url(analysis_ref)
-        if (
-            analysis_ref
-            and not overwrite
-            and not stale
-            and (os.path.isfile(geo_opt_csv_path) or analysis_url)
-        ):
+        csv_paths[prec] = f"{os.path.dirname(paired_path)}/{expected}"
+    paired_paths = dict.fromkeys(SYMPRECS, paired_path)
+    paths = {
+        prec: artifact_path(name)
+        for prec, ref in refs.items()
+        if (name := file_ref_name(ref))
+    }
+    if paths not in (paired_paths, csv_paths):
+        return {}
+    if paths == paired_paths and refs[1e-2] != refs[1e-5]:
+        raise ValueError(f"Inconsistent references to {paired_path}")
+    unique_refs = {path: refs[prec] for prec, path in paths.items()}
+    for path, ref in unique_refs.items():
+        if not os.path.isfile(path) and not file_ref_url(ref):
+            return {}
+    for path, ref in unique_refs.items():
+        if ref:
             resolve_verified_file(
-                geo_opt_csv_path,
-                url=analysis_url,
-                label=f"{model.label} {symprec_str}",
-                md5=analysis_ref.get("md5"),
+                path,
+                url=file_ref_url(ref),
+                label=os.path.basename(path),
+                md5=ref.get("md5"),
             )
+    return paths
 
-        reuse_csv = os.path.isfile(geo_opt_csv_path) and not overwrite and not stale
-        if stale:
-            print(f"{geo_opt_csv_path} predates {geo_opt_path}: recomputing")
-        if reuse_csv:
-            # Rederive summary metrics from the cached CSV below.
-            print(f"{model.label} already analyzed at {geo_opt_csv_path}")
-            df_ml_geo_analysis = pd.read_csv(geo_opt_csv_path, index_col=0)
-        else:
-            # only reached without a cached CSV or with overwrite=True, so an existing
-            # file here is always being overwritten
-            action = "Overwriting" if os.path.isfile(geo_opt_csv_path) else "Analyzing"
-            print(f"{action} {model.label} for {symprec=}")
-            model_structs = load_model_structs(model, debug_mode)
 
-            pbar_desc = f"Process {pbar_pos}: Analyzing {model.label} for {symprec=}"
-            df_model_analysis = symmetry.analyze_symmetry(
-                model_structs,
-                pbar=dict(desc=pbar_desc, position=pbar_pos, leave=True),
-                symprec=symprec,
-            )
-
-            pbar_desc = (
-                f"Process {pbar_pos}: Comparing DFT vs {model.label} for {symprec=}"
-            )
-            df_ml_geo_analysis = symmetry.pred_vs_ref_struct_symmetry(
-                df_model_analysis,
-                df_dft_analysis,
-                model_structs,
-                # only the DFT counterparts of this model's structures, loaded here
-                # since a cached analysis needs none of them
-                load_dft_structs(set(model_structs)),
-                pbar=dict(desc=pbar_desc, position=pbar_pos, leave=True),
-            )
-
-            with atomic_output_path(geo_opt_csv_path) as tmp_path:
-                df_ml_geo_analysis.to_csv(tmp_path, compression="gzip")
-            print(f"Completed {model.label} {symprec=}, saved to {geo_opt_csv_path}")
-
-        # a debug subset is scored on its own structures, not the full test set
-        ref_ids = df_ml_geo_analysis.index if debug_mode else df_dft_analysis.index
-        metrics_dict = geo_opt.calc_geo_opt_metrics(df_ml_geo_analysis, ref_ids)
-        df_metrics = pd.DataFrame([metrics_dict])
+def analyze_model(
+    model: Model,
+    moyo_version: str,
+    dft_analyses: dict[float, pd.DataFrame],
+    *,
+    debug_mode: int = 0,
+    pbar_pos: int = 0,
+    overwrite: bool = False,
+    geo_opt_path: str | None = None,
+) -> dict[float, dict[str, float]] | None:
+    """Load structures and compute distances once, then score both precisions."""
+    if geo_opt_path is not None and debug_mode <= 0:
+        raise ValueError("A geometry path override requires --debug > 0")
+    with file_lock(f"{model.yaml_path}.geo-opt"):
+        model.__dict__.pop("metadata", None)
+        metrics = model.metrics.get("geo_opt") or {}
+        # A cached score refresh never needs to download the structures.
+        name = file_ref_name(metrics.get("pred_file"))
+        if not name:
+            print(f"⚠️ {model.label} has no relaxed structures file")
+            return None
+        basename = os.path.basename(name)
+        if parse_artifact_filename(basename) != "geo_opt":
+            raise ValueError(f"Expected geo-opt artifact, got {name!r}")
+        registered_path = artifact_path(name)
+        # A converted geometry may live under indexed/<digest>/, but its analysis
+        # stays at the model root. Local overrides get an isolated debug directory.
+        folder = artifact_path(model.artifact_dir)
+        if geo_opt_path is not None:
+            folder = os.path.dirname(os.path.abspath(geo_opt_path))
         if debug_mode:
-            print(
-                f"Debug results for {model.label} ({debug_mode} structures, {symprec=})"
-                f"\n{df_metrics.T}"
+            folder = f"{folder}/debug/{debug_mode}"
+        paired_name = artifact_filename(
+            basename[:10], "geo_opt_paired", moyo_version=moyo_version
+        )
+        paired_path = f"{folder}/{paired_name}"
+        paths = {}
+        regenerated = True
+        geo_md5 = metrics["pred_file"].get("md5")
+        if not debug_mode and os.path.isfile(registered_path):
+            actual = file_digest(registered_path, "md5")
+            if geo_md5 and geo_md5 != actual:
+                raise ValueError(f"Geometry checksum mismatch: {registered_path}")
+            geo_md5 = actual
+        if not overwrite and not debug_mode:
+            refs = {
+                prec: (metrics.get(symprec_key(prec)) or {}).get("analysis_file") or {}
+                for prec in SYMPRECS
+            }
+            paths = _cached_paths(
+                refs,
+                registered_path,
+                geo_md5,
+                metrics.get("analysis_input_md5"),
+                paired_path,
+                moyo_version,
             )
+            # Upgrade a submitter's local CSV pair. Published references continue
+            # to identify their original bytes until an explicit archive migration.
+            if (
+                paths
+                and paths[1e-2].endswith(".csv.gz")
+                and not any(file_ref_url(ref) for ref in refs.values())
+            ):
+                repack_symmetry_files(paths, paired_path)
+                paths = dict.fromkeys(SYMPRECS, paired_path)
+            else:
+                regenerated = not paths
+
+        if paths:
+            print(f"Scoring cached analyses for {model.label}")
+            analyses = {
+                prec: read_symmetry_file(
+                    paths[prec],
+                    prec,
+                    columns=(
+                        Key.spg_num_diff,
+                        Key.n_sym_ops_diff,
+                        Key.structure_rmsd_vs_dft,
+                    ),
+                )
+                for prec in dft_analyses
+            }
         else:
+            if not debug_mode and not geo_md5:
+                # The first download of an unregistered submission has no checksum.
+                local = model.geo_opt_path
+                if local != registered_path:
+                    raise ValueError(f"Unexpected geometry path: {local}")
+                geo_md5 = file_digest(registered_path, "md5")
+            structs = load_model_structs(model, debug_mode, geo_opt_path)
+            progress = dict(position=pbar_pos, leave=True)
+            distances = symmetry.structure_distances(
+                structs,
+                load_dft_structs(set(structs)),
+                pbar=dict(desc=f"Matching {model.label} to DFT", **progress),
+            )
+            analyses = {}
+            for prec, reference in dft_analyses.items():
+                predicted = symmetry.analyze_symmetry(
+                    structs,
+                    pbar=dict(
+                        desc=f"Analyzing {model.label} {symprec_key(prec)}", **progress
+                    ),
+                    symprec=prec,
+                )
+                analyses[prec] = symmetry.pred_vs_ref_struct_symmetry(
+                    predicted, reference, distances
+                )
+
+        scores = {
+            prec: geo_opt.calc_geo_opt_metrics(
+                frame, frame.index if debug_mode else dft_analyses[prec].index
+            )
+            for prec, frame in analyses.items()
+        }
+        if not paths and set(analyses) == set(SYMPRECS):
+            write_symmetry_file(analyses, paired_path)
+            print(f"Saved {model.label} analyses to {paired_path}")
+        if debug_mode:
+            print(f"Debug results for {model.label}\n{pd.DataFrame(scores)}")
+        else:
+            if not geo_md5 or (
+                not paths and file_digest(registered_path, "md5") != geo_md5
+            ):
+                raise RuntimeError(f"Geometry changed while scoring {model.label}")
             geo_opt.write_metrics_to_yaml(
                 model,
-                df_metrics,
-                geo_opt_csv_path,
-                symprec=symprec,
-                regenerated=not reuse_csv,
+                scores,
+                paths or dict.fromkeys(SYMPRECS, paired_path),
+                regenerated=regenerated,
+                analysis_input_md5=geo_md5,
             )
-        return df_metrics
+        return scores
 
 
 def write_dft_reference(
@@ -295,8 +343,8 @@ def main(raw_args: list[str] | None = None) -> int:
         "--symprec",
         nargs="+",
         type=float,
-        default=[1e-2, 1e-5],
-        help="Symmetry precision values to analyze.",
+        default=list(SYMPRECS),
+        help="Precisions for debug or DFT runs. Production scores both.",
     )
     geo_opt_group.add_argument(
         "--write-dft-reference",
@@ -307,17 +355,24 @@ def main(raw_args: list[str] | None = None) -> int:
         "--debug", type=int, default=0, help="If > 0, analyze only this many."
     )
     geo_opt_group.add_argument(
+        "--geo-opt-path", help="Use this local geometry file for one debug model."
+    )
+    geo_opt_group.add_argument(
         "--workers", type=int, default=max(1, mp.cpu_count() - 1)
     )
     geo_opt_group.add_argument(
-        "--overwrite", action="store_true", help="Recompute cached analysis CSVs."
+        "--overwrite", action="store_true", help="Recompute cached symmetry analyses."
     )
     args = parse_cli_args(raw_args, parser=parser)
     models = eval_models(args)
 
     # > 0 activates debug mode, analyzing only that many structures
     debug_mode: Final[int] = args.debug
-    symprec_values: Final[Sequence[float]] = args.symprec
+    if args.geo_opt_path and (debug_mode <= 0 or len(models) != 1):
+        parser.error("--geo-opt-path requires --debug > 0 and exactly one model")
+    symprec_values = dict.fromkeys(args.symprec)
+    if not debug_mode and not args.write_dft_reference:
+        symprec_values.update(dict.fromkeys(SYMPRECS))
     moyo_version = importlib.metadata.version("moyopy")
 
     # %% Check the registered DFT reference for each symprec value before the slow WBM
@@ -351,38 +406,34 @@ def main(raw_args: list[str] | None = None) -> int:
             )
             for symprec in reference_files
         }
+        if not debug_mode and set(reference_files) != set(SYMPRECS):
+            return 0  # one new reference cannot produce a complete model analysis
     else:  # model analyses load the DFT structures they compare to themselves
         dft_analysis_dict = {
             symprec: pd.read_csv(data_file.path).set_index(Key.mat_id)
             for symprec, data_file in reference_files.items()
         }
 
-    tasks = list(itertools.product(models, symprec_values))
-    n_workers = min(len(tasks), args.workers)
-
-    # %% Process model-symprec combinations in parallel
-    print(
-        f"\nAnalyzing {len(tasks)} model-symprec combos using {n_workers} processes..."
-    )
-
+    n_workers = min(len(models), args.workers)
+    print(f"Analyzing {len(models)} models using {n_workers} processes...")
     with ProcessPoolExecutor(max_workers=n_workers) as executor:
         futures = [
             executor.submit(
-                analyze_model_symprec,
+                analyze_model,
                 model=model,
-                symprec=symprec,
                 moyo_version=moyo_version,
-                df_dft_analysis=dft_analysis_dict[symprec],
+                dft_analyses=dft_analysis_dict,
                 debug_mode=debug_mode,
-                pbar_pos=idx,  # assign unique position to each task's progress bar
+                pbar_pos=idx,
                 overwrite=args.overwrite,
+                geo_opt_path=args.geo_opt_path,
             )
-            for idx, (model, symprec) in enumerate(tasks)
+            for idx, model in enumerate(models)
         ]
         for future in futures:
-            future.result()  # re-raises any worker exception
+            future.result()
 
-    print(f"\nAll {len(tasks)} model-symprec combinations processed!")
+    print(f"All {len(models)} models processed!")
     return 0
 
 

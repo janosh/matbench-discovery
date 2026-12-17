@@ -102,6 +102,12 @@ from matbench_discovery.phonons.harmonic import (
     validate_harmonic_records,
 )
 from matbench_discovery.phonons.pipeline import PhononSettings
+from matbench_discovery.relaxed_structures import (
+    GEO_OPT_SCHEMA,
+    compact_geo_opt_file,
+    geo_index_path,
+    verify_geo_opt_file,
+)
 from matbench_discovery.remote import figshare
 from matbench_discovery.remote.download import resolve_verified_file
 from scripts.evals import diatomics as eval_diatomics
@@ -702,12 +708,43 @@ def score_discovery(model: Model) -> dict[str, float]:
 
 def score_geo_opt(model: Model) -> dict[str, object]:
     """Symmetry analysis of GEO_OPT_CHECK_SIZE relaxed structures, which the eval
-    script writes to the cache's debug dir instead of the YAML.
+    script writes to the cache's debug dir instead of the YAML, and the size of the
+    full archive including any companion files.
     """
-    args = f"scripts/evals/geo_opt.py --debug {GEO_OPT_CHECK_SIZE} --overwrite"
-    if not run_cmd(*uv_run_args(args), "--models", model.name):
-        raise ChildProcessError("scripts/evals/geo_opt.py failed")
-    return {"max_structures": GEO_OPT_CHECK_SIZE}  # fewer if the file has fewer
+    if (geo_opt_path := model.geo_opt_path) is None:
+        raise ValueError(f"{model.label} has no metrics.geo_opt.pred_file")
+    geo = model.metrics["geo_opt"]
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        if "index_file" in geo or "format_version" in geo:
+            if geo.get("format_version") != GEO_OPT_SCHEMA or not geo.get("index_file"):
+                raise ValueError("Missing or unsupported geo-opt index")
+            ref = geo["index_file"]
+            expected = geo_index_path(geo["pred_file"]["name"])
+            if ref["name"] != expected:
+                raise ValueError(f"Expected {expected}")
+            resolve_verified_file(
+                geo_index_path(geo_opt_path),
+                url=ref.get("url"),
+                label="geo-opt index",
+                md5=ref.get("md5"),
+            )
+            verify_geo_opt_file(geo_opt_path)
+            compact_path = geo_opt_path
+        else:
+            compact_path = f"{tmp_dir}/geo-opt.jsonl.gz"
+            compact_geo_opt_file(geo_opt_path, compact_path)
+        archived_size = os.path.getsize(compact_path) + os.path.getsize(
+            geo_index_path(compact_path)
+        )
+        args = f"scripts/evals/geo_opt.py --debug {GEO_OPT_CHECK_SIZE} --overwrite"
+        if not run_cmd(
+            *uv_run_args(args), "--models", model.name, "--geo-opt-path", compact_path
+        ):
+            raise ChildProcessError("scripts/evals/geo_opt.py failed")
+    return {
+        "max_structures": GEO_OPT_CHECK_SIZE,  # fewer if the file has fewer
+        "archived_size_mb": round(archived_size / 1e6, 1),
+    }
 
 
 def score_diatomics(model: Model) -> dict[str, object]:
