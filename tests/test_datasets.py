@@ -31,21 +31,16 @@ atoms2.info["magmoms"] = np.array([0.1, -0.1, 0.1])
 dummy_atoms = [atoms1, atoms2]
 
 
-def write_atoms_zip(atoms_list: list[Atoms], zip_path: Path) -> None:
-    """Write each Atoms object to its own extXYZ member named after its material ID."""
-    with zipfile.ZipFile(zip_path, mode="w") as zip_file:
-        for atoms in atoms_list:
-            buffer = io.StringIO()
-            ase.io.write(buffer, atoms, format="extxyz", write_info=True)
-            zip_file.writestr(f"{atoms.info[Key.mat_id]}.extxyz", buffer.getvalue())
-
-
 @pytest.fixture
 def dummy_atoms_zip(tmp_path: Path) -> Path:
-    """ZIP containing the module-level dummy_atoms structures."""
-    zip_path = tmp_path / "test_structures.zip"
-    write_atoms_zip(dummy_atoms, zip_path)
-    return zip_path
+    """One extXYZ per material, as in the original WBM archives."""
+    path = tmp_path / "test_structures.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        for atoms in dummy_atoms:
+            buffer = io.StringIO()
+            ase.io.write(buffer, atoms, format="extxyz")
+            archive.writestr(f"{atoms.info[Key.mat_id]}.extxyz", buffer.getvalue())
+    return path
 
 
 def test_atoms_zip_round_trip(dummy_atoms_zip: Path) -> None:
@@ -59,16 +54,8 @@ def test_atoms_zip_round_trip(dummy_atoms_zip: Path) -> None:
         assert original.get_chemical_formula() == read.get_chemical_formula()
         np.testing.assert_array_equal(original.get_positions(), read.get_positions())
         np.testing.assert_array_equal(original.get_cell(), read.get_cell())
-        assert np.all(original.pbc == read.pbc)
-        assert set(original.info) == set(read.info)
-        for key, value in original.info.items():
-            read_val = read.info[key]
-            if isinstance(value, np.ndarray) or isinstance(read_val, np.ndarray):
-                np.testing.assert_array_equal(
-                    value, read_val, err_msg=f"Mismatch in {key}"
-                )
-            else:
-                assert value == read_val, f"Mismatch in {key}"
+        np.testing.assert_array_equal(original.pbc, read.pbc)
+        np.testing.assert_equal(original.info, read.info)
 
 
 def test_ase_atoms_from_zip_bad_inputs(tmp_path: Path) -> None:
@@ -107,20 +94,13 @@ def test_ase_atoms_from_zip_bad_inputs(tmp_path: Path) -> None:
 def test_ase_atoms_from_zip_with_limit(
     tmp_path: Path, limit: int | slice | None, expected_formulas: list[str]
 ) -> None:
-    """Limits select frames across members, ignoring non-structure files."""
-    bond_lengths = {"H2": 1.0, "N2": 1.1, "O2": 1.2, "F2": 1.4, "Cl2": 2.0}
-    more_atoms = []
-    for idx, (formula, bond_length) in enumerate(bond_lengths.items()):
-        atoms = Atoms(formula, positions=[[0, 0, 0], [0, 0, bond_length]], cell=[5] * 3)
-        atoms.info[Key.mat_id] = f"limit_test_{idx}"
-        more_atoms.append(atoms)
-
+    """Limits slice frames across members, ignoring non-structure files."""
     zip_path = tmp_path / "limit_test_structures.zip"
-    with zipfile.ZipFile(zip_path, mode="w") as archive:
+    with zipfile.ZipFile(zip_path, "w") as archive:
         archive.writestr("readme.txt", "not a structure")
-        for idx, group in enumerate([more_atoms[:2], more_atoms[2:]]):
+        for idx, group in enumerate([["H2", "N2"], ["O2", "F2", "Cl2"]]):
             buffer = io.StringIO()
-            ase.io.write(buffer, group, format="extxyz")
+            ase.io.write(buffer, [Atoms(formula) for formula in group], format="extxyz")
             archive.writestr(f"group-{idx}.extxyz", buffer.getvalue())
     read_atoms = ase_atoms_from_zip(str(zip_path), limit=limit)
     assert [atoms.get_chemical_formula() for atoms in read_atoms] == expected_formulas
@@ -153,7 +133,7 @@ def test_repack_wbm_atoms(tmp_path: Path) -> None:
     with zipfile.ZipFile(dest) as archive:
         assert archive.namelist() == ["wbm-1-1--wbm-1-512.extxyz", "wbm-1-513.extxyz"]
         assert archive.read(archive.namelist()[0]) == b"".join(
-            list(frames.values())[:512]
+            list(frames.values())[:-1]
         )
     assert list(iter_wbm_extxyz(str(dest))) == list(frames.items())
     last_two = ase_atoms_from_zip(str(dest), limit=slice(511, 513))

@@ -207,35 +207,40 @@ def test_reference_h5_roundtrip(tmp_path: Path, cu_emt_frames: list[Atoms]) -> N
         write_reference_h5(ref_file, [])
 
 
-def test_repack_reference_h5(tmp_path: Path, cu_emt_frames: list[Atoms]) -> None:
-    """Public migration preserves even excluded groups, signed zeros and attributes."""
-    source, dest = str(tmp_path / "source.h5"), str(tmp_path / "packed.h5")
+@pytest.fixture
+def public_trajectory(cu_emt_frames: list[Atoms]) -> Trajectory:
+    """A label-free, exactly encodable trajectory with a negative zero."""
     raw = Trajectory.from_ase(cu_emt_frames[:7])
-    public = dataclasses.replace(raw, energy=None, forces=None)
-    public.positions[:] = public.positions.round(5)
-    public.positions[0, 0, 0] = -0.0
+    raw.positions[:] = raw.positions.round(5)
+    raw.positions[0, 0, 0] = -0.0
+    return dataclasses.replace(raw, energy=None, forces=None)
+
+
+def test_repack_reference_h5(tmp_path: Path, public_trajectory: Trajectory) -> None:
+    """Migration preserves every system, even those excluded from scoring."""
+    source, dest = str(tmp_path / "source.h5"), str(tmp_path / "packed.h5")
+    names = {"active", *DROPPED_SHORT_MD_SYSTEMS}
     with h5py.File(source, "w") as file:
-        for name in ("active", *DROPPED_SHORT_MD_SYSTEMS):
+        for name in names:
             group = file.create_group(name)
-            public.to_h5_group(group)
+            public_trajectory.to_h5_group(group)
             group.attrs.update(dt_fs=0.25, temperature_kelvin=300.0)
 
     repack_reference_h5(source, dest)
     with h5py.File(source) as original, h5py.File(dest) as packed:
-        assert set(packed) == set(original)
-        for name in original:
-            assert "positions" in original[name]
-            assert "positions_scaled" in packed[name]
-            assert set(packed[name]) - {"positions_scaled"} == set(original[name]) - {
+        assert set(packed) == names
+        for name, group in packed.items():
+            assert "positions_scaled" in group
+            assert set(group) - {"positions_scaled"} == set(original[name]) - {
                 "positions"
             }
-            trajectory, dt_fs, temperature = read_reference_trajectory(dest, name)
+            traj, dt_fs, temperature = read_reference_trajectory(dest, name)
             assert (dt_fs, temperature) == (0.25, 300.0)
             for key, dataset in original[name].items():
-                array = getattr(trajectory, key)
-                assert array.shape == dataset.shape
-                assert array.dtype == dataset.dtype
-                assert array.tobytes() == dataset[:].tobytes()
+                expected = dataset[:]
+                actual = getattr(traj, key)
+                np.testing.assert_array_equal(actual, expected, strict=True)
+                assert actual.tobytes() == expected.tobytes()
     with pytest.raises(FileExistsError):
         repack_reference_h5(source, source)
 
@@ -245,9 +250,8 @@ def test_repack_rejects_unknown_data(
     tmp_path: Path, cu_emt_frames: list[Atoms], extra: str
 ) -> None:
     """Migration must fail before dropping any unexpected data or attributes."""
-    source, dest = str(tmp_path / "source.h5"), tmp_path / "packed.h5"
-    raw = Trajectory.from_ase(cu_emt_frames[:7])
-    write_reference_h5(source, [("system", raw, 0.25, 300.0)])
+    source = _make_reference_h5(tmp_path, cu_emt_frames[:7], system="system")
+    dest = tmp_path / "packed.h5"
     with h5py.File(source, "r+") as file:
         if extra == "units":
             file["system/positions"].attrs["units"] = "angstrom"
@@ -259,14 +263,11 @@ def test_repack_rejects_unknown_data(
 
 
 def test_reference_verifies_before_replace(
-    tmp_path: Path, cu_emt_frames: list[Atoms], monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, public_trajectory: Trajectory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A silent sign change on disk must abort publication and preserve old bytes."""
     destination = tmp_path / "ref.h5"
     destination.write_bytes(b"old")
-    raw = Trajectory.from_ase(cu_emt_frames[:7])
-    raw.positions[:] = raw.positions.round(5)
-    raw.positions[0, 0, 0] = -0.0
     writer = Trajectory.to_h5_group
 
     def corrupt(
@@ -277,7 +278,7 @@ def test_reference_verifies_before_replace(
 
     monkeypatch.setattr(Trajectory, "to_h5_group", corrupt)
     with pytest.raises(ValueError, match="failed lossless round trip"):
-        write_reference_h5(str(destination), [("sys", raw, 0.25, 300.0)])
+        write_reference_h5(str(destination), [("sys", public_trajectory, 0.25, 300.0)])
     assert destination.read_bytes() == b"old"
 
 

@@ -25,7 +25,12 @@ if TYPE_CHECKING:
 # Schema 2 stores exact integral multiples of 1e-5 Å, including negative zero.
 RAW_TRAJECTORY_SCHEMA = 1
 TRAJECTORY_SCHEMA_VERSION = 2
+_POSITION_KEYS = {
+    RAW_TRAJECTORY_SCHEMA: "positions",
+    TRAJECTORY_SCHEMA_VERSION: "positions_scaled",
+}
 _POSITION_DIVISOR = 100_000
+_POSITION_ATTRS = {"divisor": _POSITION_DIVISOR, "units": "angstrom"}
 _MAX_SCALED = 2**24  # consecutive integers exactly representable in float32
 # per-frame array fields (None when absent); atomic_numbers/pbc are frame-independent
 _FRAME_FIELDS = ("positions", "cell", "energy", "forces", "stress", "md_step")
@@ -51,31 +56,25 @@ def _scaled_positions(positions: np.ndarray) -> np.ndarray | None:
         return None
     scaled = np.rint(positions * _POSITION_DIVISOR).astype(np.float32)
     restored = scaled.astype(np.float64) / _POSITION_DIVISOR
-    if np.array_equal(positions.view(np.uint64), restored.view(np.uint64)):
-        return scaled
-    return None
+    exact = np.array_equal(positions.view(np.uint64), restored.view(np.uint64))
+    return scaled if exact else None
 
 
 def position_dataset(group: h5py.Group) -> h5py.Dataset:
     """Validate the encoding and expose the frame count without reading data."""
     schema = group.attrs.get("schema")
-    keys = {"positions", "positions_scaled"}.intersection(group)
-    if schema == RAW_TRAJECTORY_SCHEMA and keys == {"positions"}:
-        dataset = group["positions"]
-    elif schema == TRAJECTORY_SCHEMA_VERSION and keys == {"positions_scaled"}:
-        dataset = group["positions_scaled"]
-        if (
-            dataset.dtype != np.float32
-            or dataset.attrs.get("divisor") != _POSITION_DIVISOR
-            or dataset.attrs.get("units") != "angstrom"
-        ):
-            raise ValueError(f"Invalid positions_scaled metadata in {group.name}")
-    else:
+    key = _POSITION_KEYS.get(schema) if isinstance(schema, np.integer) else None
+    if not key or set(group).intersection(_POSITION_KEYS.values()) != {key}:
         raise ValueError(
             f"Invalid trajectory schema {schema} or positions in {group.name}"
         )
-    if dataset.scaleoffset is not None:
-        raise ValueError(f"Lossy scale-offset filter on {dataset.name}")
+    dataset = group[key]
+    if not isinstance(dataset, h5py.Dataset) or dataset.scaleoffset is not None:
+        raise ValueError(f"Invalid or lossy position dataset in {group.name}")
+    if schema == TRAJECTORY_SCHEMA_VERSION and (
+        dataset.dtype != np.float32 or dict(dataset.attrs) != _POSITION_ATTRS
+    ):
+        raise ValueError(f"Invalid positions_scaled metadata in {group.name}")
     return dataset
 
 
@@ -406,33 +405,28 @@ class Trajectory:
     def to_h5_group(self, group: h5py.Group, *, pack_positions: bool = False) -> None:
         """Write this trajectory's arrays + metadata into an open HDF5 group.
 
-        An ``h5py.File`` is also a ``Group``, so this backs both single-trajectory
-        files and per-system groups in a multi-trajectory reference file. Frame-major
-        chunking keeps strided/partial reads cheap. Public references opt in to exact
-        five-decimal packing. Any array outside that grid retains its original dtype
-        and values. HDF5 scale-offset is lossy even for five-decimal coordinates.
+        Frame-major chunks support partial reads. Pack public coordinates only when
+        exact. HDF5 scale-offset loses data even for five-decimal coordinates.
         """
         chunk_frames = min(self.n_frames, 512) or 1
         chunks_for = _frame_field_shapes(chunk_frames, self.n_atoms)
         scaled = _scaled_positions(self.positions) if pack_positions else None
-        group.attrs["schema"] = (
-            RAW_TRAJECTORY_SCHEMA if scaled is None else TRAJECTORY_SCHEMA_VERSION
-        )
+        schema = RAW_TRAJECTORY_SCHEMA if scaled is None else TRAJECTORY_SCHEMA_VERSION
+        group.attrs["schema"] = schema
         group.create_dataset("atomic_numbers", data=self.atomic_numbers)
         group.create_dataset("pbc", data=self.pbc)
         for name in _FRAME_FIELDS:
             if (arr := getattr(self, name)) is not None:
                 packed = name == "positions" and scaled is not None
                 dataset = group.create_dataset(
-                    "positions_scaled" if packed else name,
+                    _POSITION_KEYS[schema] if packed else name,
                     data=scaled if packed else arr,
                     chunks=chunks_for[name],
                     shuffle=True,
                     compression="gzip",
                 )
                 if packed:
-                    dataset.attrs["divisor"] = _POSITION_DIVISOR
-                    dataset.attrs["units"] = "angstrom"
+                    dataset.attrs.update(_POSITION_ATTRS)
 
     @classmethod
     def from_h5_group(

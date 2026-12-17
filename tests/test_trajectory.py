@@ -147,44 +147,34 @@ def test_trajectory_hdf5_roundtrip(
     positions = (traj.positions * 200 - 100).round(5).astype(dtype)
     positions[0, 0] = [special, 0, -89]
     traj = dataclasses.replace(traj, positions=positions)
-    path = str(tmp_path / "traj.h5")
+    path = tmp_path / "traj.h5"
     with h5py.File(path, "w") as file:
         traj.to_h5_group(file, pack_positions=pack)
 
-    with h5py.File(path, "r") as file:
+    with h5py.File(path, "r+") as file:
         dataset = file["positions_scaled" if scaled else "positions"]
         assert dataset.scaleoffset is None
+        assert file.attrs["schema"] == (
+            TRAJECTORY_SCHEMA_VERSION if scaled else RAW_TRAJECTORY_SCHEMA
+        )
+        assert dataset.dtype == (np.float32 if scaled else positions.dtype)
         if scaled:
-            assert file.attrs["schema"] == TRAJECTORY_SCHEMA_VERSION
-            assert dataset.dtype == np.float32
             assert dict(dataset.attrs) == {"divisor": 100_000, "units": "angstrom"}
             decoded = dataset[:].astype(np.float64) / dataset.attrs["divisor"]
             assert decoded.tobytes() == positions.tobytes()
-        else:
-            assert file.attrs["schema"] == RAW_TRAJECTORY_SCHEMA
-            assert dataset.dtype == positions.dtype
-        full = Trajectory.from_h5_group(file)
-    assert full.positions.dtype == positions.dtype
-    assert full.positions.tobytes() == positions.tobytes()
-    np.testing.assert_array_equal(full.cell, traj.cell)
-    assert (full.atomic_numbers == traj.atomic_numbers).all()
-    assert (full.pbc == traj.pbc).all()
-    for field in ("energy", "forces", "stress", "md_step"):
-        if results:
-            np.testing.assert_array_equal(getattr(full, field), getattr(traj, field))
-        else:
-            assert getattr(full, field) is None
-
-    with h5py.File(path, "r+") as file:
-        strided = Trajectory.from_h5_group(file, frames=slice(0, 20, 4))
+        for frames in (slice(None), slice(0, 20, 4)):
+            actual = Trajectory.from_h5_group(file, frames=frames)
+            np.testing.assert_equal(vars(actual), vars(traj[frames]))
+            assert actual.positions.dtype == positions.dtype
+            assert actual.positions.tobytes() == positions[frames].tobytes()
         file.attrs["schema"] = TRAJECTORY_SCHEMA_VERSION + 1
         with pytest.raises(ValueError, match="trajectory schema"):
             Trajectory.from_h5_group(file)
-    assert strided.n_frames == 5
-    assert strided.positions.tobytes() == positions[0:20:4].tobytes()
 
 
-@pytest.mark.parametrize("damage", ["schema", "units", "divisor", "fraction", "both"])
+@pytest.mark.parametrize(
+    "damage", ["schema", "array", "units", "divisor", "fraction", "both"]
+)
 def test_reject_invalid_packing(tmp_path: Path, damage: str) -> None:
     """Corrupt or ambiguous encodings must never be treated as coordinates."""
     traj = make_traj()
@@ -194,6 +184,8 @@ def test_reject_invalid_packing(tmp_path: Path, damage: str) -> None:
         dataset = file["positions_scaled"]
         if damage == "schema":
             file.attrs["schema"] = RAW_TRAJECTORY_SCHEMA
+        elif damage == "array":
+            file.attrs["schema"] = [TRAJECTORY_SCHEMA_VERSION]
         elif damage == "fraction":
             dataset[0, 0, 0] = 1.5
         elif damage == "both":

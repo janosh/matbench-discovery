@@ -35,7 +35,7 @@ the other series x, y, z of every atom), then read_chunk and the steps it calls.
 Usage (<run-dir>/<model>/ holds what scripts/run_md.py wrote for that model):
     # one tar per model: packed rollouts, run-info JSONs and metric CSVs
     uv run scripts/md_pack_rollouts.py pack <run-dir> <out-dir> [--models <model> ...]
-    # restore the files of one tar
+    # restore one tar into a new model directory
     uv run scripts/md_pack_rollouts.py unpack <model>.tar <out-dir>
 """
 
@@ -47,6 +47,7 @@ import os
 import re
 import sys
 import tarfile
+import tempfile
 import time
 import zlib
 from collections.abc import Iterator
@@ -449,7 +450,7 @@ def _pack_file(path: str) -> tuple[bytes, int]:
         with open(path, "rb") as file:
             return pack(file, time_step_fs)
     except Exception as exc:
-        exc.add_note(f"can't pack {path}")
+        exc.add_note(f"can't pack {os.path.normpath(path)}")
         raise
 
 
@@ -517,29 +518,36 @@ def pack_model(model_dir: str, out_dir: str, pool: Executor) -> str:
 
 
 def unpack_tar(tar_path: str, out_dir: str) -> None:
-    """Extract a tar to <out_dir>/<model>/ and restore its rollouts to extxyz files."""
-    with tarfile.open(tar_path) as tar:
+    """Restore a single model in a new directory without replacing any originals."""
+    os.makedirs(out_dir, exist_ok=True)
+    with tarfile.open(tar_path) as tar, tempfile.TemporaryDirectory(dir=out_dir) as tmp:
         members = [info for info in tar if os.path.basename(info.name) != INDEX]
-        packed_paths = [
-            f"{out_dir}/{info.name}" for info in members if info.name.endswith(SUFFIX)
-        ]
-        if not packed_paths:
+        if not any(info.name.endswith(SUFFIX) for info in members):
             raise ValueError(f"no *{SUFFIX} in {tar_path}: unpack it with its script")
-        for path in packed_paths:
-            if os.path.exists(out_path := path.removesuffix(SUFFIX)):
-                raise FileExistsError(f"{out_path} might be the unrounded original")
-        tar.extractall(out_dir, members, filter="data")
-    for path in packed_paths:
-        out_path = path.removesuffix(SUFFIX)
-        try:
-            with open(path, "rb") as file, open(f"{out_path}.tmp", "wb") as out:
-                out.writelines(unpack(file.read()))
-        except Exception as exc:
-            exc.add_note(f"can't unpack {path}")
-            raise
-        os.replace(f"{out_path}.tmp", out_path)
-        os.remove(path)
-        print(out_path, flush=True)
+        model = members[0].name.partition("/")[0]
+        dest = f"{out_dir}/{model}"
+        for info in members:
+            tarfile.data_filter(info, tmp)
+            if (
+                not info.isfile()
+                or not model
+                or model in {".", ".."}
+                or info.name != f"{model}/{os.path.basename(info.name)}"
+            ):
+                raise ValueError(f"Unexpected member {info.name}")
+        if os.path.lexists(dest):
+            raise FileExistsError(f"{dest} might be the unrounded original")
+        for info in members:
+            name = os.path.basename(info.name)
+            if (file := tar.extractfile(info)) is None:
+                raise ValueError(f"Unreadable tar member {info.name}")
+            with file, open(f"{tmp}/{name.removesuffix(SUFFIX)}", "xb") as out:
+                if name.endswith(SUFFIX):
+                    out.writelines(unpack(file.read()))
+                else:
+                    out.write(file.read())
+        os.rename(tmp, dest)
+        print(dest, flush=True)
 
 
 def main(raw_args: list[str] | None = None) -> int:

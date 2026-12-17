@@ -28,19 +28,21 @@ def test_repack_symmetry_files(tmp_path: Path) -> None:
             )
     dest = f"{tmp_path}/analysis.parquet"
     symmetry_files.repack_symmetry_files(paths, dest)
+    pairs = [
+        f"{key}@symprec={prec}"
+        for key in ("symprec", "spg_num", "extra")
+        for prec in ("1e-2", "1e-5")
+    ]
     assert pq.read_schema(dest).names == [
         "material_id",
-        "symprec@symprec=1e-2",
-        "symprec@symprec=1e-5",
-        "spg_num@symprec=1e-2",
-        "spg_num@symprec=1e-5",
-        "extra@symprec=1e-2",
-        "extra@symprec=1e-5",
+        *pairs,
         "structure_rmsd_vs_dft",
         "max_pair_dist",
     ]
     for prec, space_group in [(1e-2, 225), (1e-5, 2)]:
         frame = symmetry_files.read_symmetry_file(dest, prec)
+        source = symmetry_files.read_symmetry_file(paths[prec], prec)
+        pd.testing.assert_frame_equal(source, frame, check_exact=True)
         assert frame.index.tolist() == ["wbm-1-2", "wbm-1-1"]
         assert frame["symprec"].tolist() == [prec, prec]
         assert frame["spg_num"].tolist() == [space_group, 1]
@@ -55,6 +57,7 @@ def test_repack_symmetry_files(tmp_path: Path) -> None:
     [
         ("symprec", [1e-5, 1e-2], "symprec=1e-5"),
         ("material_id", ["a", "a"], "unique non-null"),
+        ("material_id", ["a", ""], "unique non-null"),
         ("material_id", ["b", "a"], "differing 'material_id'"),
         ("structure_rmsd_vs_dft", [-0.0, 0.1], "differing 'structure_rmsd_vs_dft'"),
         ("structure_rmsd_vs_dft", [0.0, 0.10000000000000002], "differing"),
@@ -64,18 +67,13 @@ def test_invalid_symmetry_pair(
     field: str, replacement: list[str] | list[float], error: str, tmp_path: Path
 ) -> None:
     """Inconsistent pairs must fail before replacing an existing artifact."""
-    frames = {}
-    for prec in symmetry_files.SYMPRECS:
-        frame = pd.DataFrame(
-            {
-                "material_id": ["a", "b"],
-                "symprec": prec,
-                "structure_rmsd_vs_dft": [0.0, 0.1],
-            }
-        )
-        if prec == 1e-5:
-            frame[field] = replacement
-        frames[prec] = frame.set_index("material_id")
+    data = {"material_id": ["a", "b"], "structure_rmsd_vs_dft": [0.0, 0.1]}
+    frames = {
+        1e-2: pd.DataFrame(data | {"symprec": 1e-2}).set_index("material_id"),
+        1e-5: pd.DataFrame(data | {"symprec": 1e-5, field: replacement}).set_index(
+            "material_id"
+        ),
+    }
     dest = tmp_path / "analysis.parquet"
     dest.write_bytes(b"untouched")
     with pytest.raises(ValueError, match=error):

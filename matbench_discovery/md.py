@@ -90,24 +90,30 @@ def default_md_reference_path() -> str:
     return DataFiles.dynamat_v1_0_md_trajectories.path
 
 
+def _read_reference_group(
+    group: h5py.Group, frames: slice = slice(None)
+) -> tuple[Trajectory, float, float]:
+    """Use the same decoder for scoring, repacking and verifying written files."""
+    return (
+        Trajectory.from_h5_group(group, frames=frames),
+        float(group.attrs["dt_fs"]),
+        float(group.attrs["temperature_kelvin"]),
+    )
+
+
 def _reference_signatures(
-    trajectory: Trajectory, dt_fs: float, temperature_kelvin: float
+    trajectory: Trajectory, dt_fs: float, temperature: float
 ) -> dict[str, tuple[str, tuple[int, ...], bytes]]:
-    """Fingerprint every public array and setting without retaining all systems."""
-    arrays = {
-        field.name: array
-        for field in dataclasses.fields(trajectory)
-        if (array := getattr(trajectory, field.name)) is not None
-    }
-    arrays["dt_fs"] = np.asarray(dt_fs, dtype=np.float64)
-    arrays["temperature_kelvin"] = np.asarray(temperature_kelvin, dtype=np.float64)
+    """Fingerprint every field including signed zeros, one system at a time."""
+    settings = np.array([dt_fs, temperature], dtype=np.float64)
     return {
         name: (
-            array.dtype.str,
-            array.shape,
-            hashlib.sha256(np.ascontiguousarray(array)).digest(),
+            arr.dtype.str,
+            arr.shape,
+            hashlib.sha256(np.ascontiguousarray(arr)).digest(),
         )
-        for name, array in arrays.items()
+        for name, arr in (vars(trajectory) | {"settings": settings}).items()
+        if arr is not None
     }
 
 
@@ -117,18 +123,14 @@ def write_reference_h5(
     *,
     overwrite: bool = True,
 ) -> None:
-    """Atomically write a multi-system reference HDF5: one group per system holding the
-    label-free trajectory arrays plus ``dt_fs`` (saved-frame interval) and
-    ``temperature_kelvin`` attrs. ``entries`` yields (system_name, trajectory, dt_fs,
-    temperature_kelvin); it may be a lazy generator so the converter parses one
-    trajectory at a time. Verify every decoded field after reopening the file before
-    publishing it locally.
+    """Write (system name, trajectory, dt_fs, temperature_kelvin) one system at a time.
+
+    Withhold supervised labels and check the decoded file before replacing the output.
     """
     expected = {}
     with atomic_output_path(path, overwrite=overwrite) as tmp_path:
         with h5py.File(tmp_path, "w") as file:
             for name, trajectory, dt_fs, temperature in entries:
-                # Withhold supervised labels from the public benchmark.
                 public = dataclasses.replace(trajectory, energy=None, forces=None)
                 expected[name] = _reference_signatures(public, dt_fs, temperature)
                 group = file.create_group(name)
@@ -141,21 +143,13 @@ def write_reference_h5(
             if set(file) != set(expected):
                 raise ValueError("Reference system names changed on disk")
             for name, group in file.items():
-                actual = _reference_signatures(
-                    Trajectory.from_h5_group(group),
-                    group.attrs["dt_fs"],
-                    group.attrs["temperature_kelvin"],
-                )
+                actual = _reference_signatures(*_read_reference_group(group))
                 if actual != expected[name]:
                     raise ValueError(f"{name}: reference failed lossless round trip")
 
 
 def repack_reference_h5(source: str, dest: str) -> None:
-    """Convert every public schema 1 system, including those omitted from scoring.
-
-    Refuse unrecognized data or labels instead of silently discarding them. Require
-    a new output path so a migration cannot replace its own input.
-    """
+    """Migrate all schema 1 systems to a new file, refusing unknown data or labels."""
     allowed = {"atomic_numbers", "positions", "cell", "pbc", "stress", "md_step"}
 
     def entries() -> Iterable[tuple[str, Trajectory, float, float]]:
@@ -180,12 +174,7 @@ def repack_reference_h5(source: str, dest: str) -> None:
                     )
                 ):
                     raise ValueError(f"{name}: unexpected public reference data")
-                yield (
-                    name,
-                    Trajectory.from_h5_group(group),
-                    group.attrs["dt_fs"],
-                    group.attrs["temperature_kelvin"],
-                )
+                yield name, *_read_reference_group(group)
 
     write_reference_h5(dest, entries(), overwrite=False)
 
@@ -210,17 +199,12 @@ def read_reference_trajectory(
     temperature_kelvin). Only the requested frames are read/decompressed, so dry-run
     head reads (``max_frames``) of huge references stay fast.
     """
-    frames = slice(0, max_frames)
     with h5py.File(path, "r") as file:
         if system_name not in file:
             raise KeyError(
                 f"{system_name!r} not in reference {path!r}; e.g. {sorted(file)[:5]}"
             )
-        group = file[system_name]
-        trajectory = Trajectory.from_h5_group(group, frames=frames)
-        dt_fs = float(group.attrs["dt_fs"])
-        temperature_kelvin = float(group.attrs["temperature_kelvin"])
-    return trajectory, dt_fs, temperature_kelvin
+        return _read_reference_group(file[system_name], slice(max_frames))
 
 
 def read_trajectory(file_path: str, *, index: str = ":") -> list[Atoms]:

@@ -62,7 +62,7 @@ def rmsd_auc(
 def write_metrics_to_yaml(
     model: Model,
     metrics_by_symprec: dict[float, dict[str, float]],
-    analysis_paths: dict[float, str],
+    analysis_path: str,
     *,
     analysis_input_md5: str,
     regenerated: bool = False,
@@ -72,15 +72,11 @@ def write_metrics_to_yaml(
     Retain the registered references for unchanged cached analyses. Newly generated
     results share a file and register its new checksum without any old URL.
     """
-    if set(metrics_by_symprec) != set(SYMPRECS) or set(analysis_paths) != set(SYMPRECS):
+    if set(metrics_by_symprec) != set(SYMPRECS):
         raise ValueError(f"Expected both symmetry precisions {SYMPRECS}")
-    names = {prec: artifact_name(path) for prec, path in analysis_paths.items()}
-    if regenerated and (
-        len(set(names.values())) != 1 or not names[1e-2].endswith(".parquet")
-    ):
-        raise ValueError(
-            "Both symmetry precisions must reference the same Parquet file"
-        )
+    name = artifact_name(analysis_path)
+    if not name.endswith(".parquet"):
+        raise ValueError("Both symmetry precisions require a single Parquet file")
     metric_units: dict[str, str] = {
         Key.n_sym_ops_mae: "dimensionless",
         Key.symmetry_decrease: "fraction",
@@ -100,17 +96,20 @@ def write_metrics_to_yaml(
     score_key = str(Key.rmsd_auc)
     generated = None
     if regenerated:
-        path = analysis_paths[1e-2]
         generated = make_file_ref(
-            names[1e-2], size=os.path.getsize(path), md5=file_digest(path, "md5")
+            name,
+            size=os.path.getsize(analysis_path),
+            md5=file_digest(analysis_path, "md5"),
         )
 
     def merge_block(previous: dict[str, Any]) -> dict[str, Any]:
         """Keep unrelated task metadata and any extra per-precision fields."""
-        if (previous.get("pred_file") or {}).get(
-            "md5", analysis_input_md5
-        ) != analysis_input_md5:
-            raise RuntimeError(f"Geometry changed while scoring {model.label}")
+        pred = previous.get("pred_file") or {}
+        if (
+            pred != model.metrics["geo_opt"]["pred_file"]
+            or pred.get("md5", analysis_input_md5) != analysis_input_md5
+        ):
+            raise RuntimeError(f"Geometry changed while scoring {model.name}")
         result = commented_map_with_units(
             {
                 **previous,
@@ -120,24 +119,22 @@ def write_metrics_to_yaml(
             {score_key: "fraction"},
         )
         for prec, row in metrics_by_symprec.items():
-            prior = previous.get(symprec_key(prec)) or {}
-            block = commented_map_with_units(
-                {
-                    str(key): int(row[key])
-                    if unit == "count"
-                    else round(float(row[key]), 4)
-                    for key, unit in metric_units.items()
-                },
-                metric_units,
-            )
-            block["analysis_file"] = (
+            key = symprec_key(prec)
+            prior = previous.get(key) or {}
+            values = {
+                str(metric): int(row[metric])
+                if unit == "count"
+                else round(float(row[metric]), 4)
+                for metric, unit in metric_units.items()
+            }
+            analysis = (
                 dict(generated)
                 if generated
-                else merge_file_ref(prior.get("analysis_file"), names[prec])
+                else merge_file_ref(prior.get("analysis_file"), name)
             )
-            for key, val in prior.items():
-                block.setdefault(key, val)
-            result[symprec_key(prec)] = block
+            result[key] = commented_map_with_units(
+                {**prior, **values, "analysis_file": analysis}, metric_units
+            )
         return result
 
     written = update_yaml_file(model.yaml_path, "metrics.geo_opt", merge_block)

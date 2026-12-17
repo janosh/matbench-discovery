@@ -14,13 +14,14 @@ from typing import Any
 
 import numpy as np
 import pytest
+from pymatgen.core import Lattice, Structure
 
 import scripts.ingest_model as ingest
-from matbench_discovery import artifact_path, json_ready
+from matbench_discovery import artifact_path, file_digest, json_ready
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import kappa_sidecar_section
-from matbench_discovery.relaxed_structures import write_geo_opt_file
+from matbench_discovery.relaxed_structures import geo_index_path, write_geo_opt_file
 from tests.utils import make_harmonic_record, patch_model_metadata
 
 
@@ -582,8 +583,12 @@ def test_failed_payloads_keep_pending(
 @pytest.mark.parametrize(
     ("argv", "valid", "expected_calls"),
     [
-        (["mace-mpa-0"], True, ["check", "steps", "steps", "payloads"]),
-        (["mace-mpa-0", "--check"], True, ["check", "score"]),  # writes nothing
+        (["mace-mpa-0"], True, ["check", "validate", "steps", "steps", "payloads"]),
+        (
+            ["mace-mpa-0", "--check"],
+            True,
+            ["check", "validate", "score"],
+        ),  # writes nothing
         # an invalid submission stops before evals that would only add noise
         (["mace-mpa-0"], False, ["check"]),
         (["mace-mpa-0", "--check"], False, ["check"]),
@@ -608,6 +613,9 @@ def test_main_runs_steps_only_after_validation(
             checks.fail("bad metadata")
         return False
 
+    monkeypatch.setattr(
+        ingest, "validate_geometry", lambda _: calls.append("validate") or 42
+    )
     monkeypatch.setattr(ingest, "check_submission", check)
     monkeypatch.setattr(ingest, "score_in_memory", record("score"))
     monkeypatch.setattr(ingest, "run_model_steps", record("steps"))
@@ -632,6 +640,7 @@ def test_failed_ingest_keeps_pending(
 
     monkeypatch.setattr(ingest.figshare, "load_figshare_token", lambda: "token")
     monkeypatch.setattr(ingest, "check_submission", lambda *_args: False)
+    monkeypatch.setattr(ingest, "validate_geometry", lambda _: 42)
     monkeypatch.setattr(
         ingest,
         "run_model_steps",
@@ -680,12 +689,18 @@ def test_check_fails_schema_invalid_yaml(
     assert failure in capsys.readouterr().out.split("SUMMARY")[1]
 
 
+@pytest.mark.parametrize("indexed", [False, True])
+@pytest.mark.parametrize("historical", [False, True])
 def test_score_in_memory(
-    tmp_path: Path,
+    indexed: bool,
+    historical: bool,
+    artifact_cache: Path,
     monkeypatch: pytest.MonkeyPatch,
     run_cmd_calls: list[tuple[str, ...]],
 ) -> None:
     """--check scores each submitted task (geo-opt on a subset), recording errors."""
+    from scripts.evals import geo_opt
+
     model = Model["mace_mpa_0"]
     monkeypatch.delitem(model.metadata["metrics"], "md")  # no predictions: skipped
 
@@ -710,25 +725,54 @@ def test_score_in_memory(
         "geo_opt": ingest.score_geo_opt,
     }
     monkeypatch.setattr(ingest, "CHECK_SCORERS", scorers)
-    geo_opt_path = f"{tmp_path}/geo-opt.jsonl.gz"
-    write_geo_opt_file(
-        geo_opt_path,
-        [
-            {
-                "material_id": "wbm-1-1",
-                "energy": 0.1,
-                "converged": True,
-                "n_steps": 1,
-                "structure": {
-                    "lattice": {"matrix": np.eye(3).tolist()},
-                    "sites": [
-                        {"species": [{"element": "Cu", "occu": 1}], "abc": [0, 0, 0]}
-                    ],
-                },
+    digest = "d" * 64
+    name = f"{model.artifact_dir}/indexed/{digest}/2026-07-01-geo-opt.jsonl.gz"
+    geo_opt_path = str(artifact_cache / name)
+    structure = Structure(Lattice.cubic(3), ["Cu"], [[0, 0, 0]])
+    row = dict(material_id="wbm-1-1", energy=0.1, structure=structure.as_dict())
+    url = "https://figshare.com/files/1"
+    if not historical:
+        row.update(converged=True, n_steps=1)
+    if indexed:
+        write_geo_opt_file(
+            geo_opt_path,
+            [row],
+            historical=historical,
+            source_url=url,
+            source_sha256=digest,
+        )
+    else:
+        Path(geo_opt_path).parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(geo_opt_path, "wt") as stream:
+            json.dump(row, stream)
+
+    def ref(filename: str) -> dict[str, str]:
+        return dict(
+            name=filename, url=url, md5=file_digest(artifact_path(filename), "md5")
+        )
+
+    geo: dict[str, object] = {"pred_file": ref(name)}
+    if indexed:
+        geo.update(format_version=2, index_file=ref(geo_index_path(name)))
+    else:
+        for key in ("symprec=1e-2", "symprec=1e-5"):
+            geo[key] = {
+                "analysis_file": dict(name=f"{key}.csv.gz", url=url, md5="a" * 32)
             }
-        ],
-    )
-    monkeypatch.setattr(Model, "geo_opt_path", geo_opt_path)
+    monkeypatch.setitem(model.metrics, "geo_opt", geo)
+    monkeypatch.setitem(model.metadata, "lifecycle", "pending")
+    if historical:
+        with pytest.raises(ValueError, match="converged"):
+            ingest.validate_geometry(model)
+        monkeypatch.setitem(model.metadata, "lifecycle", "active")
+    assert ingest.validate_geometry(model) > 0
+    structs = {"wbm-1-1": structure}
+    refs = {
+        prec: geo_opt.symmetry.analyze_symmetry(structs, symprec=prec, pbar=False)
+        for prec in geo_opt.SYMPRECS
+    }
+    monkeypatch.setattr(geo_opt, "load_dft_analyses", lambda: ("0.22.0", refs))
+    monkeypatch.setattr(geo_opt, "load_dft_structs", lambda _ids: structs)
     checks = ingest.Checklist()
     ingest.score_in_memory(model, checks)
     assert msgs(checks, ingest.FAIL) == [
@@ -738,21 +782,17 @@ def test_score_in_memory(
     assert msgs(checks, ingest.PASS) == [
         "discovery scored: F1=0.1235, missing=0",
         "diatomics scored: curves=2, force_mae=1.5, vib_freq_fits=1/2",
-        f"geo_opt scored: max_structures={check_size}, archived_size_mb=0",
+        f"geo_opt scored: max_structures={check_size}",
     ]
-    (geo_opt_call,) = run_cmd_calls
-    assert geo_opt_call[4:-2] == (
-        *("scripts/evals/geo_opt.py", "--debug", str(ingest.GEO_OPT_CHECK_SIZE)),
-        *("--overwrite", "--models", model.name),
-    )
-    assert geo_opt_call[-2] == "--geo-opt-path"
-    assert geo_opt_call[-1] != geo_opt_path
-    assert geo_opt_call[-1].endswith(".jsonl.gz")
-    monkeypatch.setattr(ingest, "run_cmd", lambda *_cmd: False)
+    assert not run_cmd_calls
+    assert not list(artifact_cache.rglob("*.parquet"))
+    monkeypatch.setattr(geo_opt, "load_dft_structs", lambda _ids: {})
     checks = ingest.Checklist()
     ingest.score_in_memory(model, checks)
-    geo_opt_failure = "geo_opt scoring failed: ChildProcessError: scripts/evals/"
-    assert f"{geo_opt_failure}geo_opt.py failed" in msgs(checks, ingest.FAIL)
+    assert any(
+        msg.startswith("geo_opt scoring failed: ValueError: No shared IDs")
+        for msg in msgs(checks, ingest.FAIL)
+    )
 
 
 @pytest.mark.parametrize(

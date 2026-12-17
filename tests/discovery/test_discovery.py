@@ -240,23 +240,21 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         == "MP2020 compatibility rejected entry"
     )
     assert artifacts.n_failed == 2
-    df_geo = pd.read_json(geo_file, lines=True)
-    assert len(df_geo) == 1
-    geo = df_geo.iloc[0]
-    assert {*df_geo} == {"material_id", "structure", "energy", "converged", "n_steps"}
+    with gzip.open(geo_file) as stream:
+        (geo,) = map(json.loads, stream)
+    assert set(geo) == {"material_id", "structure", "energy", "converged", "n_steps"}
     assert geo["material_id"] == material_id
     assert geo["structure"]["@class"] == "Structure"
     # compact even if the record holds Cartesian coordinates
-    with gzip.open(geo_file) as stream:
-        assert json.loads(next(stream))["structure"]["lattice"] == {
-            "matrix": structure.lattice.matrix.tolist(),
-            "pbc": [True] * 3,
-        }
+    assert geo["structure"]["lattice"] == {
+        "matrix": structure.lattice.matrix.tolist(),
+        "pbc": [True] * 3,
+    }
     assert "xyz" in (record.structure or {})["sites"][0]
     assert "xyz" not in geo["structure"]["sites"][0]
     assert geo["energy"] == pytest.approx(raw_energy)
-    assert bool(geo["converged"])
-    assert int(geo["n_steps"]) == 4
+    assert geo["converged"] is True
+    assert geo["n_steps"] == 4
     # merged cost provenance persists next to the predictions (YAML cost source)
     assert os.path.samefile(artifacts.run_info_path, f"{tmp_path}/preds-run-info.json")
     with open(artifacts.run_info_path, encoding="utf-8") as file:
@@ -272,14 +270,12 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
     with pytest.raises(TypeError, match="object is not JSON serializable"):
         write_mp2020(unserializable)
     assert run_info_file.read_bytes() == prior_run_info
-    assert sorted(os.listdir(tmp_path)) == sorted(
-        [
-            pred_file.name,
-            geo_file.name,
-            run_info_file.name,
-            "geo-index.json.gz",
-        ]
-    )
+    assert set(os.listdir(tmp_path)) == {
+        pred_file.name,
+        geo_file.name,
+        run_info_file.name,
+        "geo-index.json.gz",
+    }
 
     # models trained on MP2020-corrected targets (CHGNet) skip the correction: raw
     # predicted energies give e_form, WBM entries aren't loaded and compatibility

@@ -1,5 +1,6 @@
 """Tests for geometry optimization metrics (RMSD AUC and symmetry changes vs DFT)."""
 
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -177,27 +178,17 @@ _BLOCK = {
 
 
 @pytest.mark.parametrize(
-    ("auc", "block", "analysis_file_path", "existing_ref", "regenerated", "want_ref"),
+    ("auc", "analysis_file_path", "existing_ref", "regenerated", "want_ref"),
     [
-        (0.8, _BLOCK, _GEO, None, True, make_file_ref(_GEO)),
-        # renamed analysis file drops the stale url/size/md5
-        (
-            0.0,
-            _BLOCK,
-            _GEO_RENAMED,
-            _GEO_REF_WITH_META,
-            False,
-            make_file_ref(_GEO_RENAMED),
-        ),
-        # same file name (metrics re-derived from cached Parquet) keeps its Figshare ref
-        (0.8, _BLOCK, _GEO, _GEO_REF_WITH_META, False, _GEO_REF_WITH_META),
-        (0.8, _BLOCK, _GEO, _GEO_REF_WITH_META, True, make_file_ref(_GEO)),
+        (0.8, _GEO, None, True, make_file_ref(_GEO)),
+        (0.0, _GEO_RENAMED, _GEO_REF_WITH_META, False, make_file_ref(_GEO_RENAMED)),
+        (0.8, _GEO, _GEO_REF_WITH_META, False, _GEO_REF_WITH_META),
+        (0.8, _GEO, _GEO_REF_WITH_META, True, make_file_ref(_GEO)),
     ],
     ids=["fresh", "renamed-file", "cached-keeps-ref", "overwritten-clears-ref"],
 )
 def test_write_geo_opt_metrics_to_yaml(
     auc: float,
-    block: dict[Key, float],
     analysis_file_path: str,
     existing_ref: dict[str, object] | None,
     regenerated: bool,
@@ -224,18 +215,19 @@ def test_write_geo_opt_metrics_to_yaml(
     assert model.metrics["geo_opt"][symprec_key] == prior_block
 
     scores: dict[float, dict[str, float]] = {
-        prec: {Key.rmsd_auc: auc, **block} for prec in SYMPRECS
+        prec: {Key.rmsd_auc: auc, **_BLOCK} for prec in SYMPRECS
     }
+    write = partial(
+        geo_opt.write_metrics_to_yaml,
+        model,
+        scores,
+        regenerated=regenerated,
+        analysis_input_md5="d" * 32,
+    )
     # paths outside the cache's models/ dir are rejected before any YAML write
     prior_yaml = yaml_path.read_bytes()
     with pytest.raises(ValueError, match="must be inside"):
-        geo_opt.write_metrics_to_yaml(
-            model,
-            scores,
-            dict.fromkeys(SYMPRECS, analysis_file_path),
-            regenerated=regenerated,
-            analysis_input_md5="d" * 32,
-        )
+        write(analysis_file_path)
     assert yaml_path.read_bytes() == prior_yaml
 
     if regenerated:
@@ -249,13 +241,7 @@ def test_write_geo_opt_metrics_to_yaml(
         }
 
     # the local cache path is recorded as its models/... artifact name
-    written = geo_opt.write_metrics_to_yaml(
-        model,
-        scores,
-        dict.fromkeys(SYMPRECS, artifact_path(analysis_file_path)),
-        regenerated=regenerated,
-        analysis_input_md5="d" * 32,
-    )
+    written = write(artifact_path(analysis_file_path))
     geo_opt_block = round_trip_yaml.load(yaml_path.read_text())["metrics"]["geo_opt"]
     assert written["analysis_input_md5"] == "d" * 32
     assert written == geo_opt_block, "returns the written section"
@@ -265,12 +251,21 @@ def test_write_geo_opt_metrics_to_yaml(
     assert analysis_ref == actual_block["analysis_file"] == want_ref
     assert geo_opt_block["symprec=1e-5"] == {**actual_block, "extra": 7}
     assert geo_opt_block["pred_file"] == prior["pred_file"]
-    assert set(actual_block) == {*block, "analysis_file"}
-    for key, expected_val in block.items():
+    assert set(actual_block) == {*_BLOCK, "analysis_file"}
+    for key, expected_val in _BLOCK.items():
         assert actual_block[key] == pytest.approx(expected_val, nan_ok=True), key
     # RMSD is symprec-invariant: its score sits once at task level
     assert geo_opt_block[str(Key.rmsd_auc)] == auc
     assert real_yaml_path.read_bytes() == original
+
+    # A discovery rerun can replace a prediction without registering an MD5.
+    replaced = yaml_path.read_text().replace(
+        "2026-07-01-geo-opt.jsonl.gz", "2026-07-02-geo-opt.jsonl.gz"
+    )
+    yaml_path.write_text(replaced)
+    with pytest.raises(RuntimeError, match="Geometry changed"):
+        write(artifact_path(analysis_file_path))
+    assert yaml_path.read_text() == replaced
 
 
 @pytest.mark.parametrize("missing", [float("nan"), pd.NA])
@@ -292,7 +287,7 @@ def test_write_geo_opt_metrics_rejects_missing_values(
         geo_opt.write_metrics_to_yaml(
             Model["alignn"],
             scores,
-            dict.fromkeys(SYMPRECS, artifact_path(_GEO)),
+            artifact_path(_GEO),
             regenerated=True,
             analysis_input_md5="d" * 32,
         )

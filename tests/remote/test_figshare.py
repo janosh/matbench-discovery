@@ -538,6 +538,24 @@ def test_reviewed_retry_after_delete(
         MagicMock(side_effect=RuntimeError("remote failure")),
     )
     selected = {321: (name, "2" * 32, 234)}
+    # A same-name copy outside the manifest must survive both a first run and a retry.
+    source = dict(
+        name=name, md5="1" * 32, size=128, url="https://figshare.com/files/123"
+    )
+    output = dict(name=name, md5="2" * 32, size=234)
+    extra = dict(old, id=999)
+    public[name].append(extra)
+    draft[name].append(extra)
+    with pytest.raises(RuntimeError, match="unreviewed"):
+        figshare.publish_reviewed_files(
+            9, selected, {123, 999}, superseded=[(source, output)]
+        )
+    assert draft[name].pop() == extra
+    with pytest.raises(RuntimeError, match="Unexpected draft"):
+        figshare.publish_reviewed_files(
+            9, selected, {123}, superseded=[(source, output)]
+        )
+    public[name].pop()
     with pytest.raises(RuntimeError, match="remote failure"):
         figshare.publish_reviewed_files(9, selected, {123})
     assert draft == {name: [new]}

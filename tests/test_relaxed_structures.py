@@ -3,25 +3,17 @@
 import copy
 import gzip
 import json
+from io import BytesIO
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from pymatgen.core import Lattice, Structure
 from pymatgen.entries.computed_entries import ComputedStructureEntry
 
 from matbench_discovery import file_digest
-from matbench_discovery.relaxed_structures import (
-    compact_geo_opt_file,
-    compact_record,
-    expand_geo_opt_record,
-    geo_index_path,
-    read_geo_opt_index,
-    read_geo_opt_record,
-    read_geo_opt_records,
-    verify_geo_opt_file,
-    write_geo_opt_file,
-)
+from matbench_discovery import relaxed_structures as geo
 
 STRUCTURE = Structure(
     Lattice.from_parameters(3.1, 4.2, 5.3, 81, 97, 112),
@@ -63,32 +55,31 @@ def without_derived(record: dict[str, Any]) -> dict[str, Any]:
     return expected
 
 
-@pytest.mark.parametrize("divergent", [True, False])
-def test_compact_record_drops_only_copies(*, divergent: bool) -> None:
+@pytest.mark.parametrize("difference", ["properties", "zero", None])
+def test_compact_record_drops_only_copies(difference: str | None) -> None:
     """Retain every adjustment, unknown field and nested structure difference."""
     verbose = verbose_record()
     entry = verbose["computed_structure_entry"]
     entry["data"]["oxidation_states"] = {"Fe": 2, "O": -1}
-    entry["energy_adjustments"][0].update(
-        name="MP2020 iodine", uncertainty_per_atom=0.0055
-    )
+    adjustment = entry["energy_adjustments"][0]
+    adjustment.update(name="MP2020 iodine", uncertainty_per_atom=0.0055)
     entry.update(entry_id="different", unknown={"tiny": 1e-16})
-    if divergent:
+    if difference == "properties":
         entry["structure"]["lattice"]["pbc"] = [True, True, False]
         entry["structure"]["sites"][0]["properties"]["magmom"] = 1.1
+    elif difference == "zero":
+        verbose["structure"]["charge"] = 0.0
+        entry["structure"]["charge"] = -0.0
     entry["structure"]["sites"][0]["xyz"][0] += 1e-10
     original = copy.deepcopy(verbose)
-    compact = compact_record(verbose)
+    compact = geo.compact_record(verbose)
     assert verbose == original
-    assert json.dumps(expand_geo_opt_record(compact), sort_keys=True) == json.dumps(
+    assert json.dumps(geo.expand_geo_opt_record(compact), sort_keys=True) == json.dumps(
         without_derived(original), sort_keys=True
     )
     nested = compact["computed_structure_entry"]["structure"]
-    assert (nested == {"$ref": "#/structure"}) is not divergent
-    structure = compact["structure"]
-    assert set(structure["lattice"]) == {"matrix", "pbc"}
-    assert all("xyz" not in site for site in structure["sites"])
-    restored = Structure.from_dict(structure)
+    assert (nested == {"$ref": "#/structure"}) == (difference is None)
+    restored = Structure.from_dict(compact["structure"])
     assert (restored.lattice.matrix == STRUCTURE.lattice.matrix).all()
     assert (restored.frac_coords == STRUCTURE.frac_coords).all()
     assert restored.labels == STRUCTURE.labels
@@ -102,19 +93,12 @@ def test_site_labels(species: str | dict[str, float]) -> None:
     record = verbose_record()
     del record["computed_structure_entry"]
     record["structure"] = structure.as_dict()
-    compact = compact_record(record)
+    compact = geo.compact_record(record)
     assert Structure.from_dict(compact["structure"]).labels == ["Fe"]
-    assert expand_geo_opt_record(compact) == without_derived(record)
+    assert geo.expand_geo_opt_record(compact) == without_derived(record)
 
 
-def set_value(
-    record: dict[str, Any], path: tuple[str | int, ...], value: object
-) -> None:
-    """Set a nested value."""
-    target: Any = record
-    for key in path[:-1]:
-        target = target[key]
-    target[path[-1]] = value
+NESTED = ("computed_structure_entry", "structure")
 
 
 @pytest.mark.parametrize(
@@ -125,18 +109,10 @@ def set_value(
         (("structure", "lattice", "b"), 4.20001, "'b'"),
         (("structure", "lattice", "gamma"), 68, "'gamma'"),
         (("structure", "lattice", "volume"), 60, "'volume'"),
-        (("computed_structure_entry", "structure", "sites", 0, "xyz", 0), 100.0, "xyz"),
+        ((*NESTED, "sites", 0, "xyz", 0), 100.0, "xyz"),
         (("energy",), -7.6, "another energy or structure"),
-        (
-            ("computed_structure_entry", "structure", "sites", 0, "abc", 0),
-            0.1000000001,
-            "another energy or structure",
-        ),
-        (
-            ("computed_structure_entry", "structure", "lattice", "matrix", 0, 0),
-            3,
-            "inconsistent",
-        ),
+        ((*NESTED, "sites", 0, "abc", 0), 0.1000000001, "another energy or structure"),
+        ((*NESTED, "lattice", "matrix", 0, 0), 3, "inconsistent"),
         (("correction",), 0.0, "two different energy corrections"),
         (("structure", "sites", 1, "abc"), [0, 0], "abc"),
         (("structure", "sites", 1, "properties"), 1, "properties"),
@@ -152,67 +128,89 @@ def test_compact_record_rejects_contradictions(
 ) -> None:
     """A copy that says something else than the kept values is never dropped."""
     record = verbose_record()
-    set_value(record, path, value)
+    target: Any = record
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
     with pytest.raises(ValueError, match=f"wbm-1-1.*{match}"):
-        compact_record(record)
+        geo.compact_record(record)
 
 
 def test_compact_geo_opt_file(tmp_path: Path) -> None:
     """Files convert record by record, to the same bytes each time."""
-    verbose_path, compact_path, again_path = (
-        str(tmp_path / f"{name}.jsonl.gz") for name in ("verbose", "compact", "again")
-    )
+    raw, path, again = (f"{tmp_path}/{idx}.jsonl.gz" for idx in range(3))
     records = [verbose_record(), verbose_record() | {"material_id": "wbm-1-2"}]
-    with gzip.open(verbose_path, mode="wt", encoding="utf-8") as file:
+    with gzip.open(raw, "wt") as file:
         file.writelines(f"{json.dumps(record)}\n" for record in records)
-
-    compact_geo_opt_file(verbose_path, compact_path)
-    with gzip.open(compact_path, mode="rt", encoding="utf-8") as file:
-        assert [json.loads(line) for line in file] == [
-            compact_record(record) for record in records
-        ]
-
-    assert list(read_geo_opt_records(compact_path)) == [
-        without_derived(record) for record in records
-    ]
-    assert verify_geo_opt_file(compact_path)["source_sha256"] == file_digest(
-        verbose_path
-    )
-    compact_geo_opt_file(verbose_path, again_path)
-    assert file_digest(again_path) == file_digest(compact_path)
-
+    index = geo.compact_geo_opt_file(raw, path)
+    assert index == geo.compact_geo_opt_file(raw, again)
+    assert index == geo.verify_geo_opt_file(path)
+    assert index["source_sha256"] == file_digest(raw)
+    with gzip.open(path) as file:
+        assert list(map(json.loads, file)) == list(map(geo.compact_record, records))
+    assert list(geo.read_geo_opt_records(path)) == list(map(without_derived, records))
     with pytest.raises(ValueError, match="JSON compliant"):
-        write_geo_opt_file(again_path, [records[0] | {"formula": float("nan")}])
-    assert file_digest(again_path) == file_digest(compact_path)  # left untouched
+        geo.write_geo_opt_file(again, [records[0] | {"formula": float("nan")}])
+    with pytest.raises(ValueError, match="Duplicate JSON key"):
+        geo.write_geo_opt_file(again, [records[0] | {"data": {1: "a", "1": "b"}}])
+    assert file_digest(again) == file_digest(path) == index["sha256"]
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_index_install_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, existing: bool
+) -> None:
+    """A failed index replacement must leave both files untouched."""
+    path = f"{tmp_path}/geo.jsonl.gz"
+    if existing:
+        geo.write_geo_opt_file(path, sample_records(1))
+    before = {item: item.read_bytes() for item in tmp_path.iterdir()}
+    replace = geo.os.replace
+
+    def fail_index(src: str, dest: str) -> None:
+        if dest == geo.geo_index_path(path):
+            raise OSError("index failure")
+        replace(src, dest)
+
+    monkeypatch.setattr(geo.os, "replace", fail_index)
+    with pytest.raises(OSError, match="index failure"):
+        geo.write_geo_opt_file(path, sample_records(2))
+    assert {item: item.read_bytes() for item in tmp_path.iterdir()} == before
+
+
+def sample_records(count: int) -> list[dict[str, Any]]:
+    """One indexed batch or more of distinct material IDs."""
+    base = verbose_record()
+    del base["computed_structure_entry"]
+    base["structure"] = STRUCTURE.as_dict(verbosity=0)
+    return [base | {"material_id": f"wbm-1-{idx}"} for idx in range(count)]
 
 
 def test_geo_opt_index(tmp_path: Path) -> None:
     """Out-of-order IDs and raw members all resolve in order."""
-    path = str(tmp_path / "geometry.jsonl.gz")
-    base = verbose_record()
-    del base["computed_structure_entry"]
-    ids = ["custom", *[f"wbm-2-{idx}" for idx in range(250, 510)], "wbm-2-2"]
-    records = [
-        base
-        | {"material_id": mat_id, "values": [-0.0, 1e-16, 0.25000000005, 2**55 + 1]}
-        for mat_id in ids
-    ]
-    records[0]["structure"] = STRUCTURE.as_dict(verbosity=0)
-    index = write_geo_opt_file(path, records)
+    path = f"{tmp_path}/geo.jsonl.gz"
+    ids = ["custom", "wbm-2-", *[f"wbm-2-{idx}" for idx in range(260)], "wbm-2-300"]
+    records = sample_records(len(ids))
+    for row, mat_id in zip(records, ids, strict=True):
+        row.update(material_id=mat_id, values=[-0.0, 1e-16, 0.25000000005, 2**55 + 1])
+    records[0]["structure"] = STRUCTURE.as_dict()
+    index = geo.write_geo_opt_file(path, records)
     assert len(index["offsets"]) == 3
-    assert read_geo_opt_index(path) == index
-    for mat_id in (ids[0], ids[255], ids[256], ids[-1]):
-        assert read_geo_opt_record(path, mat_id, index)["material_id"] == mat_id
+    assert geo.read_geo_opt_index(path) == index
+    for mat_id in (ids[0], ids[1], ids[2], ids[255], ids[256], ids[-1]):
+        assert geo.read_geo_opt_record(path, mat_id, index)["material_id"] == mat_id
     with pytest.raises(KeyError):
-        read_geo_opt_record(path, "wbm-2-4", index)
-    assert json.dumps(list(read_geo_opt_records(path)), sort_keys=True) == json.dumps(
-        [without_derived(record) for record in records], sort_keys=True
-    )
+        geo.read_geo_opt_record(path, "wbm-2-291", index)
+    assert json.dumps(
+        list(geo.read_geo_opt_records(path)), sort_keys=True
+    ) == json.dumps([without_derived(record) for record in records], sort_keys=True)
     index["ranges"].append(index["ranges"][-1])
-    with gzip.open(geo_index_path(path), "wt") as stream:
-        json.dump(index, stream)
     with pytest.raises(ValueError, match="overlapping"):
-        read_geo_opt_index(path)
+        geo.read_geo_opt_record(path, ids[0], index)
+    with gzip.open(geo.geo_index_path(path), "wt") as stream:
+        stream.write('{"rows":1,"rows":2}')
+    with pytest.raises(ValueError, match="Duplicate JSON key"):
+        geo.read_geo_opt_index(path)
 
 
 @pytest.mark.parametrize(
@@ -220,14 +218,9 @@ def test_geo_opt_index(tmp_path: Path) -> None:
 )
 def test_validate_entire_file(tmp_path: Path, field: str) -> None:
     """Reject malformed rows beyond the scoring subset without replacing output."""
-    path = str(tmp_path / "geo.jsonl.gz")
-    base = verbose_record()
-    del base["computed_structure_entry"]
-    base["structure"] = STRUCTURE.as_dict(verbosity=0)
-    write_geo_opt_file(path, [base])
-    records: list[dict[str, Any]] = [
-        base | {"material_id": f"wbm-1-{idx}"} for idx in range(1001)
-    ]
+    path = f"{tmp_path}/geo.jsonl.gz"
+    records = sample_records(1001)
+    initial = geo.write_geo_opt_file(path, records[:1])
     records[-1] = copy.deepcopy(records[-1])
     if field == "abc":
         del records[-1]["structure"]["sites"][0][field]
@@ -237,24 +230,24 @@ def test_validate_entire_file(tmp_path: Path, field: str) -> None:
         records.clear()
     else:
         del records[-1][field]
-        assert compact_record(records[-1], historical=True) == records[-1]
+        assert geo.compact_record(records[-1], historical=True) == records[-1]
     with pytest.raises(ValueError, match=r"wbm-1-1000|Empty file or duplicate"):
-        write_geo_opt_file(path, records)
-    assert list(read_geo_opt_records(path)) == json.loads(json.dumps([base]))
+        geo.write_geo_opt_file(path, records)
+    assert geo.verify_geo_opt_file(path) == initial
 
 
 def test_geo_reject_corruption(tmp_path: Path) -> None:
     """Reject same-size substitutions even when the replacement gzip is valid."""
-    path = str(tmp_path / "geo.jsonl.gz")
-    index = write_geo_opt_file(path, [verbose_record()])
+    path = f"{tmp_path}/geo.jsonl.gz"
+    index = geo.write_geo_opt_file(path, [verbose_record()])
     payload = bytearray(Path(path).read_bytes())
     payload[4] ^= 1  # gzip MTIME, outside the gzip payload CRC
     Path(path).write_bytes(payload)
     assert json.loads(gzip.decompress(payload))["material_id"] == "wbm-1-1"
     with pytest.raises(ValueError, match="member checksum"):
-        read_geo_opt_record(path, "wbm-1-1", index)
+        geo.read_geo_opt_record(path, "wbm-1-1", index)
     with pytest.raises(ValueError, match="checksum"):
-        verify_geo_opt_file(path)
+        geo.verify_geo_opt_file(path)
 
 
 @pytest.mark.parametrize(
@@ -264,16 +257,8 @@ def test_http_member_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str | None
 ) -> None:
     """Reject servers that ignore, re-encode, shift or truncate a requested range."""
-    from io import BytesIO
-    from unittest.mock import MagicMock
-
-    path = str(tmp_path / "geometry.jsonl.gz")
-    row = verbose_record()
-    del row["computed_structure_entry"]
-    row["structure"] = STRUCTURE.as_dict(verbosity=0)
-    index = write_geo_opt_file(
-        path, (row | {"material_id": f"wbm-1-{idx}"} for idx in range(257))
-    )
+    path = f"{tmp_path}/geo.jsonl.gz"
+    index = geo.write_geo_opt_file(path, sample_records(257))
     _, start, stop = index["offsets"]
     response = MagicMock(status_code=200 if failure == "whole" else 206)
     response.headers = {"Content-Range": f"bytes {start}-{stop - 1}/{stop}"}
@@ -288,16 +273,17 @@ def test_http_member_read(
     request = MagicMock()
     request.return_value.__enter__.return_value = response
     monkeypatch.setattr("requests.get", request)
-    url = "https://example.com/geometry"
+    url, material_id = "https://example.com/geometry", "wbm-1-256"
     if failure:
         with pytest.raises(
             ValueError, match=r"raw gzip range|member length|member checksum"
         ):
-            read_geo_opt_record(url, "wbm-1-256", index)
+            geo.read_geo_opt_record(url, material_id, index)
     else:
-        assert (
-            read_geo_opt_record(url, "wbm-1-256", index)["material_id"] == "wbm-1-256"
-        )
+        row = geo.read_geo_opt_record(url, material_id, index)
+        assert row["material_id"] == material_id
+    if failure in {"whole", "wrong", "encoded"}:
+        assert response.raw.tell() == 0
     assert request.call_args.kwargs["headers"] == {
         "Range": f"bytes={start}-{stop - 1}",
         "Accept-Encoding": "identity",

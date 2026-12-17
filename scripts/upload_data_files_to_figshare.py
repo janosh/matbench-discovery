@@ -5,7 +5,7 @@ import json
 import os
 import tomllib
 from collections.abc import Sequence
-from typing import Any, Final
+from typing import Any
 
 from tqdm import tqdm
 
@@ -20,12 +20,7 @@ from matbench_discovery import (
 from matbench_discovery.enums import DataFiles
 from matbench_discovery.model_yaml import file_lock, round_trip_yaml
 from matbench_discovery.remote import figshare
-
-FORMAT_REFERENCES: Final = (
-    DataFiles.wbm_initial_atoms,
-    DataFiles.wbm_relaxed_atoms,
-    DataFiles.dynamat_v1_0_md_trajectories,
-)
+from scripts.data.repack_public_data import FORMAT_REFERENCES, reference_record
 
 
 def main(
@@ -64,8 +59,6 @@ def main(
     if reference_manifest:
         if files is not None:
             raise ValueError("Select either a reference manifest or individual files")
-        from scripts.data.repack_public_data import reference_record
-
         folder = os.path.dirname(os.path.abspath(reference_manifest))
         files = FORMAT_REFERENCES
         with open(reference_manifest, encoding="utf-8") as file:
@@ -103,19 +96,20 @@ def main(
         """Fail closed if a selected conversion or its source changed."""
         if registry_digest is not None and file_digest(yaml_path) != registry_digest:
             raise RuntimeError(f"Registry changed during upload: {yaml_path}")
-        for item in FORMAT_REFERENCES:
-            if item not in local:
-                continue
-            if reviewed:
-                record = reviewed[item.name]
-                if (
-                    file_digest(local[item]) != record["output"]["sha256"]
-                    or file_digest(f"{DEFAULT_CACHE_DIR}/{item.rel_path}")
-                    != record["source"]["sha256"]
+        for item in local.keys() & set(FORMAT_REFERENCES):
+            if not reviewed:
+                if file_digest(local[item], "md5") != existing_yaml[item.name].get(
+                    "md5"
                 ):
-                    raise RuntimeError(f"{item.name} changed during upload")
-            elif file_digest(local[item], "md5") != existing_yaml[item.name].get("md5"):
-                raise ValueError(f"Changing {item.name} requires --reference-manifest")
+                    raise ValueError(
+                        f"Changing {item.name} requires --reference-manifest"
+                    )
+            elif any(
+                file_digest(f"{root}/{item.rel_path}")
+                != reviewed[item.name][key]["sha256"]
+                for key, root in (("source", DEFAULT_CACHE_DIR), ("output", folder))
+            ):
+                raise RuntimeError(f"{item.name} changed during upload")
 
     check_inputs()
     # a never-published article needs manual review before its first publish
@@ -170,7 +164,7 @@ def main(
         updated_files: dict[str, str] = {}  # re-uploaded
         new_files: dict[str, str] = {}  # first upload of a registry entry
 
-        selected: dict[int, tuple[str, str, int]] = {}
+        selected: dict[int, figshare.FileIdentity] = {}
         replaced: set[int] = set()
         for data_file, file_path in (pbar := tqdm(local.items())):
             pbar.set_description(f"Processing {data_file.name}")
@@ -197,6 +191,8 @@ def main(
             ):
                 file_id = match["id"]  # local file matches remote, skip upload
             elif file_size > max_file_size:
+                if reviewed:
+                    raise ValueError(f"{file_name} exceeds the reviewed upload limit")
                 # can't upload -> remote artifact unchanged -> keep the previous
                 # consistent (md5, url) pair (fresh md5 + old/no url would fail every
                 # checksummed download). The run after the manual upload hits the
@@ -247,7 +243,16 @@ def main(
         else:
             with file_lock(yaml_path):
                 check_inputs()
-                figshare.publish_reviewed_files(article_id, selected, replaced)
+                figshare.publish_reviewed_files(
+                    article_id,
+                    selected,
+                    replaced,
+                    superseded=[
+                        (rec["source"], rec["output"]) for rec in reviewed.values()
+                    ]
+                    if reviewed
+                    else None,
+                )
                 check_inputs()
                 with (
                     atomic_output_path(yaml_path) as temp,
@@ -288,7 +293,7 @@ def upload_md_reference_clips(
         path = f"{DEFAULT_CACHE_DIR}/{entry['path']}"
         if figshare.get_file_hash_and_size(path) != (entry["md5"], entry["size"]):
             raise ValueError(f"{path} differs from {manifest_path}")
-    selected: dict[int, tuple[str, str, int]] = {}
+    selected: dict[int, figshare.FileIdentity] = {}
     replaced: set[int] = set()
     for name, entry in manifest.items():
         copies = copies_by_name.get(entry["path"], [])

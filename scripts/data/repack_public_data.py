@@ -14,7 +14,7 @@ import json
 import os
 import platform
 from argparse import ArgumentParser
-from typing import Any
+from typing import Any, Final
 
 import h5py
 import pyarrow as pa
@@ -37,6 +37,12 @@ from matbench_discovery.relaxed_structures import (
 )
 from matbench_discovery.symmetry_files import SYMPRECS, repack_symmetry_files
 from matbench_discovery.trajectory import position_dataset
+
+FORMAT_REFERENCES: Final = (
+    DataFiles.wbm_initial_atoms,
+    DataFiles.wbm_relaxed_atoms,
+    DataFiles.dynamat_v1_0_md_trajectories,
+)
 
 
 def _describe(root: str, name: str) -> dict[str, Any]:
@@ -94,19 +100,15 @@ def symmetry_record(
     folder: str, model_dir: str, section: dict[str, Any], *, build: bool
 ) -> dict[str, Any]:
     """Check both registered inputs and record the paired output identity."""
-    sources = {}
-    paths = {}
-    names = {}
-    for prec in SYMPRECS:
-        ref = section[symprec_key(prec)]["analysis_file"]
-        name = ref["name"]
+    refs = {prec: section[symprec_key(prec)]["analysis_file"] for prec in SYMPRECS}
+    names = {prec: ref["name"] for prec, ref in refs.items()}
+    for name in names.values():
         validate_artifact_path(name, model_dir)
-        sources[symprec_key(prec)] = _source(ref)
-        paths[prec] = f"{DEFAULT_CACHE_DIR}/{name}"
-        names[prec] = name
+    sources = {symprec_key(prec): _source(ref) for prec, ref in refs.items()}
     paired = paired_symmetry_name(names)
     dest = f"{folder}/{paired}"
     if build:
+        paths = {prec: f"{DEFAULT_CACHE_DIR}/{name}" for prec, name in names.items()}
         repack_symmetry_files(paths, dest)
     ids = pq.read_table(dest, columns=["material_id"])["material_id"].to_pylist()
     return dict(
@@ -146,11 +148,7 @@ def inventory(folder: str, *, build: bool) -> dict[str, Any]:
     """Collect file identities and counts for exactly the public inputs in scope."""
     references = {
         data_file.name: reference_record(folder, data_file, build=build)
-        for data_file in (
-            DataFiles.wbm_initial_atoms,
-            DataFiles.wbm_relaxed_atoms,
-            DataFiles.dynamat_v1_0_md_trajectories,
-        )
+        for data_file in FORMAT_REFERENCES
     }
     geometry, symmetry = {}, {}
     for model in Model:

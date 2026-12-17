@@ -8,7 +8,7 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 from unittest.mock import MagicMock, PropertyMock
 
 import pytest
@@ -16,7 +16,11 @@ import pytest
 import scripts.upload_model_preds_to_figshare as upload
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import round_trip_yaml, update_yaml_file
-from matbench_discovery.relaxed_structures import geo_index_path, read_geo_opt_records
+from matbench_discovery.relaxed_structures import (
+    geo_index_path,
+    read_geo_opt_records,
+    write_geo_opt_file,
+)
 from tests.test_relaxed_structures import verbose_record, without_derived
 
 MODEL = Model["mace_mp_0"]
@@ -178,7 +182,9 @@ def test_process_exclusion_prefixes(
         assert processed == expected
 
 
-def test_main_parses_exclusions(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_parses_exclusions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     """Main takes !-prefixed --models and rejects flags it doesn't define."""
     calls: list[tuple[str, list[Model]]] = []
     monkeypatch.setattr(
@@ -194,6 +200,13 @@ def test_main_parses_exclusions(monkeypatch: pytest.MonkeyPatch) -> None:
     assert models == [model for model in Model.active() if model.name != "chgnet_0_3_0"]
     with pytest.raises(SystemExit, match="2"):  # shared payload flags don't apply
         upload.main(["--full-roster"])
+    plan = tmp_path / "manifest.json"
+    plan.write_text(json.dumps({"geometry": {MODEL.artifact_dir: {}}}))
+    args = ["--geometry-manifest", str(plan), "--dry-run"]
+    assert upload.main(args) == 0
+    assert calls[1:] == [("geo_opt", [MODEL])]
+    with pytest.raises(SystemExit, match="2"):
+        upload.main([*args, "--tasks", "phonons"])
 
 
 @pytest.mark.parametrize(
@@ -491,6 +504,10 @@ def geo_archive(
     artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> SimpleNamespace:
     """Two genuine verbose submissions and an in-memory Figshare draft."""
+
+    class ArchivedModel(SimpleNamespace):
+        metadata: ClassVar = {"lifecycle": "active"}
+
     models = []
     for model_key in ("first", "second"):
         model_dir = f"models/arch/{model_key}"
@@ -504,9 +521,12 @@ def geo_archive(
         md5, size = figshare.get_file_hash_and_size(str(source))
         ref = dict(name=name, md5=md5, size=size, url=SUBMITTER_URL)
         with open(yaml_path, "w", encoding="utf-8") as stream:
-            round_trip_yaml.dump({"metrics": {"geo_opt": {"pred_file": ref}}}, stream)
+            round_trip_yaml.dump(
+                {**ArchivedModel.metadata, "metrics": {"geo_opt": {"pred_file": ref}}},
+                stream,
+            )
         models.append(
-            SimpleNamespace(
+            ArchivedModel(
                 artifact_dir=model_dir,
                 name=model_key,
                 yaml_path=yaml_path,
@@ -533,9 +553,7 @@ def geo_archive(
         return file_id
 
     monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "geo_opt", 2)
-    monkeypatch.setattr(
-        figshare, "make_request", MagicMock(side_effect=AssertionError("no network"))
-    )
+    monkeypatch.delattr(figshare, "make_request")
     monkeypatch.setattr(figshare, "get_article", lambda _id: {"version": 1})
     monkeypatch.setattr(
         figshare,
@@ -618,6 +636,30 @@ def test_geo_failure_retry(
         env.run()
 
 
+def test_pending_geometry_in_draft(geo_archive: SimpleNamespace) -> None:
+    """Matching draft bytes cannot exempt a new submission from optimizer checks."""
+    env = geo_archive
+    model = env.models[0]
+    model.record.pop("converged")
+    write_geo_opt_file(str(model.source), [model.record], historical=True)
+    name = model.ref["name"]
+    md5, size = figshare.get_file_hash_and_size(str(model.source))
+    section = dict(
+        pred_file=model.ref | dict(md5=md5, size=size),
+        format_version=2,
+        index_file={"name": geo_index_path(name)},
+    )
+    Path(model.yaml_path).write_text(
+        json.dumps(dict(lifecycle="pending", metrics={"geo_opt": section})),
+        encoding="utf-8",
+    )
+    env.draft[name] = [dict(id=11, computed_md5=md5, size=size)]
+    with pytest.raises(ValueError, match="converged"):
+        env.run()
+    assert not env.public
+    assert not env.uploads
+
+
 @pytest.mark.parametrize(
     "failure", ["publish", "concurrent", "reregister", "missing_publication"]
 )
@@ -696,12 +738,11 @@ def test_reviewed_geometry_and_symmetry(
     manifest = upload.ReviewedFiles(
         review, {"geometry": {model_dir: geom}, "symmetry": {model_dir: sym}}
     )
-    for writer in ("compact_geo_opt_file", "repack_symmetry_files"):
-        monkeypatch.setattr(
-            upload,
-            writer,
-            MagicMock(side_effect=AssertionError("unexpected recompression")),
-        )
+    for module, writer in [
+        (upload, "compact_geo_opt_file"),
+        (repack, "repack_symmetry_files"),
+    ]:
+        monkeypatch.delattr(module, writer)
     env.draft[model.ref["name"]] = [
         dict(id=10, computed_md5=model.ref["md5"], size=model.ref["size"])
     ]
@@ -730,7 +771,20 @@ def test_reviewed_geometry_and_symmetry(
     assert first["n_structures"] == 1
     assert first["analysis_file"]["name"] == sym["output"]["name"]
     assert first["analysis_file"]["md5"] == sym["output"]["md5"]
+    index = current["index_file"]
+    path = artifact_cache / index["name"]
+    data = path.read_bytes()
+    path.unlink()
+
+    fetch = MagicMock(side_effect=lambda dest, **_kwargs: Path(dest).write_bytes(data))
+    monkeypatch.setattr(upload, "resolve_verified_file", fetch)
     env.run(file_type="all", manifest=manifest)
+    fetch.assert_called_once_with(
+        upload.artifact_path(index["name"]),
+        url=index["url"],
+        md5=index["md5"],
+        label=model.name,
+    )
     assert len(env.uploads) == 3
     assert read_geo(model) == current
 
@@ -767,7 +821,8 @@ def test_geo_reject_unreviewed_draft(geo_archive: SimpleNamespace, change: str) 
 
 
 @pytest.mark.parametrize(
-    "change", ["overwrite", "prediction", "binding", "missing_hash", "none"]
+    "change",
+    ["overwrite", "prediction", "binding", "missing_hash", "none", "pred_first"],
 )
 def test_scored_symmetry_binding(
     geo_archive: SimpleNamespace,
@@ -806,16 +861,17 @@ def test_scored_symmetry_binding(
         with pytest.raises(ValueError, match="local md5"):
             env.run(file_type="all")
     elif change == "missing_hash":
-
-        def remove_hash(section: dict[str, Any]) -> dict[str, Any]:
-            for key in ("symprec=1e-2", "symprec=1e-5"):
-                section[key]["analysis_file"] = {"name": paired["name"]}
-            return section
-
-        update_yaml_file(model.yaml_path, "metrics.geo_opt", remove_hash)
+        for key in upload.ANALYSES:
+            update_yaml_file(
+                model.yaml_path,
+                f"metrics.geo_opt.{key}",
+                {"analysis_file": {"name": paired["name"]}},
+            )
         with pytest.raises(ValueError, match="Missing scored symmetry"):
             env.run(file_type="all")
-    elif change == "none":
+    elif change in {"none", "pred_first"}:
+        if change == "pred_first":
+            env.run(file_type="pred")
         env.run(file_type="all")
         current = read_geo(model)
         assert (
@@ -825,27 +881,19 @@ def test_scored_symmetry_binding(
         )
         model.metrics = {"geo_opt": current}
         model.geo_opt_path = str(artifact_cache / current["pred_file"]["name"])
-        monkeypatch.setattr(
-            scoring,
-            "load_model_structs",
-            MagicMock(side_effect=AssertionError("unexpected recompute")),
-        )
+        monkeypatch.delattr(scoring, "load_model_structs")
         assert scoring.analyze_model(model, "0.22.0", references) == scores
         assert len(env.public) == 3
         return
     else:
-
-        def reregister() -> None:
-            if change == "prediction":
-                update_yaml_file(
-                    model.yaml_path, "metrics.geo_opt.pred_file", {"md5": "1" * 32}
-                )
-            else:
-                update_yaml_file(
-                    model.yaml_path, "metrics.geo_opt", {"analysis_input_md5": "1" * 32}
-                )
-
-        env.after_upload = reregister
+        key, value = (
+            ("pred_file", {"md5": "1" * 32})
+            if change == "prediction"
+            else ("analysis_input_md5", "1" * 32)
+        )
+        env.after_upload = lambda: update_yaml_file(
+            model.yaml_path, "metrics.geo_opt", {key: value}
+        )
         with pytest.raises(RuntimeError, match="changed during the upload"):
             env.run(file_type="analysis")
     assert not env.public

@@ -377,6 +377,13 @@ def test_pack_unpack_cli(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> N
         md_pack_rollouts.main(["unpack", str(tar_path), str(run_dir)])
     assert (model_dir / "Cu-nvt-toy_model.extxyz").read_bytes() == _noise_rollout()
 
+    metadata = tmp_path / "existing/toy_model/Cu-nvt-toy_model-run-info.json"
+    metadata.parent.mkdir(parents=True)
+    metadata.write_bytes(b"original")
+    with pytest.raises(FileExistsError):
+        md_pack_rollouts.unpack_tar(str(tar_path), str(tmp_path / "existing"))
+    assert metadata.read_bytes() == b"original"
+
     # a rollout that can't be packed or scored fails by name and leaves no tar
     tar_path.unlink()
     broken = model_dir / "Au-nvt-toy_model.extxyz"

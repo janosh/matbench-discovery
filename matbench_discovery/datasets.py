@@ -1,6 +1,7 @@
 """Benchmark dataset metadata and zipped extXYZ structures."""
 
 import functools
+import hashlib
 import io
 import os
 import re
@@ -68,21 +69,24 @@ def repack_wbm_atoms(source: str, dest: str) -> None:
     """Group 512 WBM structures per ZIP member and verify every frame before publish."""
     if os.path.realpath(source) == os.path.realpath(dest):
         raise ValueError("WBM source and destination must differ")
+    expected = []
     with atomic_output_path(dest) as temporary_path:
         with zipfile.ZipFile(temporary_path, mode="w") as archive:
             for group in batched(iter_wbm_extxyz(source), 512, strict=False):
                 name = _wbm_member_name(group[0][0], group[-1][0])
+                data = b"".join(frame for _, frame in group)
+                expected.append((name, hashlib.sha256(data).digest()))
                 # ZipInfo's fixed timestamp keeps repeated builds deterministic.
                 archive.writestr(
-                    zipfile.ZipInfo(name),
-                    b"".join(frame for _, frame in group),
-                    compress_type=zipfile.ZIP_DEFLATED,
+                    zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED
                 )
-        for original, repacked in zip(
-            iter_wbm_extxyz(source), iter_wbm_extxyz(temporary_path), strict=True
-        ):
-            if original != repacked:
-                raise ValueError(f"Repacked WBM frame differs for {original[0]}")
+        with zipfile.ZipFile(temporary_path) as archive:
+            for member, (name, digest) in zip(
+                archive.infolist(), expected, strict=True
+            ):
+                actual = hashlib.sha256(archive.read(member)).digest()
+                if member.filename != name or actual != digest:
+                    raise ValueError(f"Repacked WBM frame differs for {name}")
 
 
 def _iter_zip_atoms(
@@ -103,22 +107,10 @@ def _iter_zip_atoms(
 def ase_atoms_from_zip(
     zip_filename: str, *, limit: int | slice | None = None
 ) -> list[Atoms]:
-    """Read ASE Atoms objects from the .extxyz members of a ZIP file.
-
-    Args:
-        zip_filename (str): Path to the ZIP file.
-        limit (int | slice, optional): Read the first N frames or slice all frames
-            in archive order. Defaults to None (all frames). Negative indices and
-            reverse slices follow Python list slicing.
-
-    Returns:
-        list[Atoms]: ASE Atoms objects.
-    """
+    """Read all extXYZ frames, the first N or a Python slice in archive order."""
+    selection = limit if isinstance(limit, slice) else slice(limit)
+    start, stop, step = selection.start, selection.stop, selection.step
     with zipfile.ZipFile(zip_filename) as zip_file:
-        if limit is None:
-            return list(_iter_zip_atoms(zip_file))
-        selection = slice(limit) if isinstance(limit, int) else limit
-        start, stop, step = selection.start, selection.stop, selection.step
         if all(value is None or value >= 0 for value in (start, stop, step)):
             return list(islice(_iter_zip_atoms(zip_file), start, stop, step))
         # A short tail sample such as [-5:] only needs the final members.

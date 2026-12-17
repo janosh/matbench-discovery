@@ -583,14 +583,15 @@ def write_discovery_artifacts(
         row[Key.e_form_pred] = calc_energy_from_e_refs(
             formula, ref_energies=ref_energies, total_energy=corrected_energy
         )
-        geo_opt_row = {
-            "material_id": record.material_id,
-            "structure": record.structure,
-            "energy": record.energy,
-            "converged": record.converged,
-            "n_steps": record.n_steps,
-        }
-        geo_opt_rows.append(geo_opt_row)
+        geo_opt_rows.append(
+            {
+                Key.mat_id: record.material_id,
+                Key.structure: record.structure,
+                "energy": record.energy,
+                "converged": record.converged,
+                "n_steps": record.n_steps,
+            }
+        )
 
     df_predictions = pd.DataFrame.from_dict(output_rows, orient="index")
     df_predictions.index.name = Key.mat_id

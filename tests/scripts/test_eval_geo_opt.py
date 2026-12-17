@@ -2,7 +2,6 @@
 
 import gzip
 import json
-import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from functools import partial
@@ -24,13 +23,13 @@ from matbench_discovery.symmetry_files import (
     write_symmetry_file,
 )
 from scripts.evals import geo_opt as eval_geo_opt
+from tests.utils import patch_model_metadata
 
 MOYO_VERSION = "0.4.2"
 ANALYSIS_FILE = f"2026-07-01-geo-opt-moyo={MOYO_VERSION}.parquet"
 # registered analysis from an older moyopy: must be recomputed, never overwritten
 STALE_CSV = "2026-07-01-geo-opt-symprec=1e-2-moyo=0.4.1.csv.gz"
 ARTIFACT_DIR = Model["alignn"].artifact_dir  # models/<family>/<key> in the cache dir
-STALE_REF = {"analysis_file": {"name": f"{ARTIFACT_DIR}/{STALE_CSV}"}}
 
 
 def write_geo_opt_file(model_dir: Path, material_ids: list[str]) -> Path:
@@ -58,266 +57,170 @@ def fake_analysis(material_ids: list[str], symprec: float = 1e-2) -> pd.DataFram
     )
 
 
-PUBLISHED_ANALYSIS = {
-    "name": f"{ARTIFACT_DIR}/{ANALYSIS_FILE}",
-    "url": "https://figshare.com/files/1",
-    "size": 1,
-    "md5": "0" * 32,  # a download or verification would fail on this
-}
+def register_geometry(
+    model_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    section: dict[str, object],
+    *,
+    lifecycle: str = "active",
+) -> Model:
+    """Use a real on-disk registry and file resolution inside the test cache."""
+    model = Model["alignn"]
+    path = model_dir / "model.yml"
+    data = {
+        "model_name": model.label,
+        "lifecycle": lifecycle,
+        "metrics": {"geo_opt": section},
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    patch_model_metadata(monkeypatch, model, yaml_path=str(path))
+    return model
 
 
 @pytest.mark.parametrize(
-    ("debug_mode", "cached", "geo_opt_metrics", "geo_opt_rewritten"),
+    ("debug_mode", "cache"),
     [
-        (0, True, {}, False),
-        # a null symprec entry in the model YAML reads as no published analysis
-        (0, True, {"symprec=1e-2": None}, False),
-        (
-            0,
-            False,
-            {"symprec=1e-2": STALE_REF},
-            False,
-        ),
-        (3, False, {}, False),
-        (3, True, {}, False),
-        # geometry rewritten after the pair by a discovery merge
-        (0, True, {}, True),
-        (3, True, {}, True),
-        (
-            0,
-            True,
-            {
-                symprec_key(prec): {"analysis_file": PUBLISHED_ANALYSIS}
-                for prec in SYMPRECS
-            }
-            | {"analysis_input_md5": "2" * 32},
-            False,
-        ),
-        # published analysis but the geo-opt ref lost its md5 (rewritten): recompute
-        # without downloading or verifying the old analysis
-        (
-            0,
-            True,
-            {
-                symprec_key(prec): {"analysis_file": PUBLISHED_ANALYSIS}
-                for prec in SYMPRECS
-            },
-            False,
-        ),
-    ],
-    ids=[
-        "cached-full",
-        "cached-full-null-yaml",
-        "stale-moyo-version",
-        "debug-fresh",
-        "debug-cached",
-        "cached-full-geo-opt-rewritten",
-        "debug-cached-geo-opt-rewritten",
-        "mismatched-analysis-digest",
-        "published-analysis-geo-opt-rewritten",
+        (0, "unregistered"),
+        (0, "null-yaml"),
+        (0, "old-moyo"),
+        (0, "pending"),
+        (0, "wrong-digest"),
+        (0, "unbound"),
+        (3, "fresh"),
+        (3, "unregistered"),
     ],
 )
 def test_analyze_model_metrics_and_debug_paths(
-    debug_mode: int,
-    cached: bool,
-    geo_opt_metrics: dict[str, object],
-    geo_opt_rewritten: bool,
-    artifact_cache: Path,
+    debug_mode: int, cache: str, artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Unbound caches always recompute, even with newer timestamps."""
-    material_ids = [f"wbm-1-{idx}" for idx in range(5)]
+    """Pending submissions, debug runs and unbound caches always recompute."""
+    ids = [f"wbm-1-{idx}" for idx in range(5)]
     model_dir = artifact_cache / ARTIFACT_DIR
-    geo_opt_path = write_geo_opt_file(model_dir, material_ids)
-    old_path = model_dir / STALE_CSV
-    fake_analysis(material_ids[:1]).to_csv(old_path)
-    historical_bytes = old_path.read_bytes()
-    full_path = model_dir / ANALYSIS_FILE
-    debug_path = model_dir / "debug" / str(debug_mode) / ANALYSIS_FILE
-    expected_path = debug_path if debug_mode else full_path
-    n_analyzed = debug_mode or len(material_ids)
-    if cached:
-        expected_path.parent.mkdir(parents=True, exist_ok=True)
+    source = write_geo_opt_file(model_dir, ids)
+    old = model_dir / STALE_CSV
+    fake_analysis(ids[:1]).to_csv(old)
+    historical_bytes = old.read_bytes()
+    full = model_dir / ANALYSIS_FILE
+    path = model_dir / "debug" / str(debug_mode) / ANALYSIS_FILE if debug_mode else full
+    selected = ids[: debug_mode or None]
+    if cache not in {"fresh", "old-moyo"}:
         write_symmetry_file(
-            {prec: fake_analysis(material_ids[:n_analyzed], prec) for prec in SYMPRECS},
-            str(expected_path),
-        )
-        analysis_mtime = os.path.getmtime(expected_path)
-        geo_opt_mtime = analysis_mtime + (10 if geo_opt_rewritten else -10)
-        os.utime(geo_opt_path, (geo_opt_mtime, geo_opt_mtime))
-    if debug_mode:
-        # A cached pair from a different subset size must not be picked up.
-        other_debug = model_dir / "debug" / "10" / ANALYSIS_FILE
-        write_symmetry_file(
-            {prec: fake_analysis(material_ids[:4], prec) for prec in SYMPRECS},
-            str(other_debug),
+            {prec: fake_analysis(selected, prec) for prec in SYMPRECS}, str(path)
         )
 
-    structures = eval_geo_opt.load_model_structs(Model["alignn"], 0, str(geo_opt_path))
+    pred = {"name": f"{ARTIFACT_DIR}/{source.name}"}
+    section: dict[str, object] = {"pred_file": pred}
+    if cache == "null-yaml":
+        section["symprec=1e-2"] = None
+    if cache == "old-moyo":
+        section["symprec=1e-2"] = {
+            "analysis_file": {"name": f"{ARTIFACT_DIR}/{old.name}"}
+        }
+    if cache in {"wrong-digest", "unbound", "pending"}:
+        ref = dict(
+            name=f"{ARTIFACT_DIR}/{full.name}",
+            md5=file_digest(str(full), "md5"),
+            size=full.stat().st_size,
+        )
+        section.update({symprec_key(prec): {"analysis_file": ref} for prec in SYMPRECS})
+        if cache != "unbound":
+            pred["md5"] = file_digest(str(source), "md5")
+            section["analysis_input_md5"] = (
+                "2" * 32 if cache == "wrong-digest" else pred["md5"]
+            )
+    model = register_geometry(
+        model_dir,
+        monkeypatch,
+        section,
+        lifecycle="pending" if cache == "pending" else "active",
+    )
+    before = Path(model.yaml_path).read_bytes()
+    structures = eval_geo_opt.load_model_structs(model, 0)
     references = {
         prec: eval_geo_opt.symmetry.analyze_symmetry(
             structures, symprec=prec, pbar=False
         )
         for prec in SYMPRECS
     }
-    pred_file = {"name": f"{ARTIFACT_DIR}/{geo_opt_path.name}"}
-    if "analysis_input_md5" in geo_opt_metrics:
-        pred_file["md5"] = file_digest(str(geo_opt_path), "md5")
-    metrics = {"geo_opt": {"pred_file": pred_file, **geo_opt_metrics}}
     with (
-        patch.object(
-            Model,
-            "geo_opt_path",
-            new_callable=PropertyMock,
-            return_value=str(geo_opt_path),
-        ) as mock_geo_opt_path,
-        patch.object(Model, "metrics", new_callable=PropertyMock, return_value=metrics),
-        patch.object(
-            eval_geo_opt.symmetry,
-            "analyze_symmetry",
-            wraps=eval_geo_opt.symmetry.analyze_symmetry,
-        ) as mock_sym_info,
         patch.object(
             eval_geo_opt.symmetry,
             "structure_distances",
             wraps=eval_geo_opt.symmetry.structure_distances,
-        ) as mock_distances,
-        patch.object(eval_geo_opt.geo_opt, "write_metrics_to_yaml") as mock_write,
+        ) as distances,
         patch.object(
             eval_geo_opt, "load_dft_structs", return_value=structures
-        ) as mock_dft_structs,
-    ):
-        scores = eval_geo_opt.analyze_model(
-            Model["alignn"], MOYO_VERSION, references, debug_mode=debug_mode
-        )
-
-    assert scores is not None
-    assert old_path.read_bytes() == historical_bytes
-    for prec in SYMPRECS:
-        assert scores[prec]["n_structures"] == n_analyzed
-        assert scores[prec]["rmsd_auc"] == pytest.approx(1.0, rel=1e-12)
-        cached_frame = read_symmetry_file(str(expected_path), prec)
-        assert list(cached_frame.index) == material_ids[:n_analyzed]
-    assert mock_sym_info.call_count == len(SYMPRECS)
-    assert mock_distances.call_count == 1
-    assert mock_geo_opt_path.call_count == 1
-    # Load only the requested DFT structures on a cache miss.
-    dft_requests = [call.args for call in mock_dft_structs.call_args_list]
-    assert dft_requests == [(set(material_ids[:n_analyzed]),)]
-    assert os.path.isfile(expected_path)
-    if debug_mode:
-        # debug subsets land in debug/ and are never written to the model YAML
-        assert not os.path.isfile(full_path)
-        mock_write.assert_not_called()
-    else:
-        mock_write.assert_called_once()
-        assert mock_write.call_args.args[0] is Model["alignn"]
-        assert mock_write.call_args.kwargs["regenerated"] is True
-        assert mock_write.call_args.args[1] == scores
-        assert mock_write.call_args.args[2] == dict.fromkeys(SYMPRECS, str(full_path))
-
-
-@pytest.mark.parametrize("paired", [True, False])
-@pytest.mark.parametrize("published", [True, False])
-def test_score_registered_files(
-    artifact_cache: Path, paired: bool, published: bool
-) -> None:
-    """Verify published analyses and migrate local pairs without reading structures."""
-    ids = ["wbm-1-0", "wbm-1-1"]
-    model_dir = artifact_cache / ARTIFACT_DIR
-    model_dir.mkdir(parents=True)
-    paired_path = model_dir / ANALYSIS_FILE
-    if paired:
-        write_symmetry_file(
-            {prec: fake_analysis(ids, prec) for prec in SYMPRECS}, str(paired_path)
-        )
-    paths = {}
-    metrics = {
-        "analysis_input_md5": "1" * 32,
-        "pred_file": {
-            "name": f"{ARTIFACT_DIR}/indexed/abc/2026-07-01-geo-opt.jsonl.gz",
-            "md5": "1" * 32,
-        },
-    }
-    for prec in SYMPRECS:
-        path = paired_path
-        if not paired:
-            path = (
-                model_dir
-                / f"2026-07-01-geo-opt-{symprec_key(prec)}-moyo={MOYO_VERSION}.csv.gz"
-            )
-            fake_analysis(ids, prec).to_csv(path)
-        paths[prec] = str(path)
-        metrics[symprec_key(prec)] = {
-            "analysis_file": {
-                "name": f"{ARTIFACT_DIR}/{path.name}",
-                "md5": file_digest(str(path), "md5"),
-                **({"url": "https://figshare.com/files/1"} if published else {}),
-            }
-        }
-    with (
-        patch.object(
-            Model,
-            "metrics",
-            new_callable=PropertyMock,
-            return_value={"geo_opt": metrics},
-        ),
-        patch.object(eval_geo_opt, "load_model_structs") as mock_load,
-        patch.object(eval_geo_opt.geo_opt, "write_metrics_to_yaml") as mock_write,
+        ) as load_dft,
         patch.object(
             eval_geo_opt,
             "resolve_verified_file",
-            wraps=eval_geo_opt.resolve_verified_file,
-        ) as verify,
+            side_effect=AssertionError("stale cache"),
+        ),
     ):
         scores = eval_geo_opt.analyze_model(
-            Model["alignn"],
-            MOYO_VERSION,
-            dict.fromkeys(SYMPRECS, pd.DataFrame(index=ids)),
+            model, MOYO_VERSION, references, debug_mode=debug_mode
         )
-    mock_load.assert_not_called()
-    assert verify.call_count == (1 if paired else 2)
-    converted = not paired and not published
-    if converted:
-        paths = dict.fromkeys(SYMPRECS, str(paired_path))
-    mock_write.assert_called_once_with(
-        Model["alignn"],
-        scores,
-        paths,
-        regenerated=converted,
-        analysis_input_md5="1" * 32,
-    )
-    assert paired_path.is_file() == (paired or converted)
+    distances.assert_called_once()
+    load_dft.assert_called_once_with(set(selected))
+    assert old.read_bytes() == historical_bytes
+    assert scores is not None
+    for prec in SYMPRECS:
+        assert scores[prec]["n_structures"] == len(selected)
+        assert scores[prec]["rmsd_auc"] == pytest.approx(1.0, rel=1e-12)
+        assert list(read_symmetry_file(str(path), prec).index) == selected
+    if debug_mode:
+        assert not full.is_file()
+        assert Path(model.yaml_path).read_bytes() == before
+    else:
+        stored = model.metrics["geo_opt"]
+        assert stored["analysis_input_md5"] == file_digest(str(source), "md5")
+        for prec in SYMPRECS:
+            assert stored[symprec_key(prec)]["analysis_file"] == {
+                "name": f"{ARTIFACT_DIR}/{full.name}",
+                "md5": file_digest(str(full), "md5"),
+                "size": full.stat().st_size,
+            }
 
 
-@pytest.mark.parametrize("debug_mode", [0, 1])
-def test_geometry_override(artifact_cache: Path, debug_mode: int) -> None:
-    """Only debug runs may read a local override and they skip unrelated caches."""
+@pytest.mark.parametrize("published", [True, False])
+def test_score_registered_files(
+    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, published: bool
+) -> None:
+    """A verified pair needs no geometry download and preserves published links."""
     ids = ["wbm-1-0", "wbm-1-1"]
-    model = Model["alignn"]
-    path = write_geo_opt_file(artifact_cache / "check", ids)
-    structs = eval_geo_opt.load_model_structs(model, debug_mode, str(path))
-    refs = {
-        prec: eval_geo_opt.symmetry.analyze_symmetry(structs, symprec=prec, pbar=False)
-        for prec in SYMPRECS
+    model_dir = artifact_cache / ARTIFACT_DIR
+    path = model_dir / ANALYSIS_FILE
+    write_symmetry_file(
+        {prec: fake_analysis(ids, prec) for prec in SYMPRECS}, str(path)
+    )
+    ref = {
+        "name": f"{ARTIFACT_DIR}/{path.name}",
+        "md5": file_digest(str(path), "md5"),
+        "size": path.stat().st_size,
+        **({"url": "https://figshare.com/files/1"} if published else {}),
     }
-    pred_file = {"name": f"{ARTIFACT_DIR}/{path.name}"}
-    metrics = {"geo_opt": {"pred_file": pred_file}}
-    with (
-        patch.object(Model, "metrics", new_callable=PropertyMock, return_value=metrics),
-        patch.object(eval_geo_opt, "load_dft_structs", return_value=structs),
-        patch.object(eval_geo_opt.geo_opt, "write_metrics_to_yaml") as mock_write,
-        pytest.raises(ValueError, match="requires --debug")
-        if not debug_mode
-        else nullcontext(),
-    ):
-        scores = eval_geo_opt.analyze_model(
-            model, MOYO_VERSION, refs, debug_mode=debug_mode, geo_opt_path=str(path)
-        )
-        assert scores is not None
-        assert scores[1e-2]["n_structures"] == 1
-        assert (path.parent / "debug" / "1" / ANALYSIS_FILE).is_file()
-    mock_write.assert_not_called()
-    assert not (artifact_cache / ARTIFACT_DIR).is_dir()
+    model = register_geometry(
+        model_dir,
+        monkeypatch,
+        {
+            "pred_file": dict(
+                name=f"{ARTIFACT_DIR}/indexed/abc/2026-07-01-geo-opt.jsonl.gz",
+                md5="1" * 32,
+            ),
+            "analysis_input_md5": "1" * 32,
+            **{symprec_key(prec): {"analysis_file": ref} for prec in SYMPRECS},
+        },
+    )
+    refs = dict.fromkeys(SYMPRECS, pd.DataFrame(index=ids))
+    with patch.object(
+        eval_geo_opt, "resolve_verified_file", wraps=eval_geo_opt.resolve_verified_file
+    ) as check:
+        scores = eval_geo_opt.analyze_model(model, MOYO_VERSION, refs)
+    check.assert_called_once()
+    assert scores is not None
+    for prec in SYMPRECS:
+        assert scores[prec]["rmsd_auc"] == pytest.approx(0.8, rel=1e-12)
+        assert model.metrics["geo_opt"][symprec_key(prec)]["analysis_file"] == ref
 
 
 def test_load_model_structs_preserves_coordinates(tmp_path: Path) -> None:
@@ -333,14 +236,6 @@ def test_load_model_structs_preserves_coordinates(tmp_path: Path) -> None:
     assert subset["wbm-1-1"].frac_coords.tolist() == [[coord, coord, coord]]
     with pytest.raises(ValueError, match="Duplicate material_id"):
         eval_geo_opt.load_model_structs(model, 0, str(path))
-
-
-@pytest.mark.parametrize("args", [["--models", "alignn"], ["--debug", "1"]])
-def test_override_requires_single_debug_model(args: list[str]) -> None:
-    """Reject a geometry override on production runs or a multi-model debug run."""
-    with pytest.raises(SystemExit) as exc_info:
-        eval_geo_opt.main([*args, "--geo-opt-path", "geometry.jsonl.gz"])
-    assert exc_info.value.code == 2
 
 
 @pytest.mark.parametrize(

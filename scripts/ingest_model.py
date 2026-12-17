@@ -103,9 +103,10 @@ from matbench_discovery.phonons.harmonic import (
 )
 from matbench_discovery.phonons.pipeline import PhononSettings
 from matbench_discovery.relaxed_structures import (
-    GEO_OPT_SCHEMA,
     compact_geo_opt_file,
     geo_index_path,
+    geo_index_ref,
+    is_historical_geometry,
     verify_geo_opt_file,
 )
 from matbench_discovery.remote import figshare
@@ -706,45 +707,40 @@ def score_discovery(model: Model) -> dict[str, float]:
     }
 
 
-def score_geo_opt(model: Model) -> dict[str, object]:
-    """Symmetry analysis of GEO_OPT_CHECK_SIZE relaxed structures, which the eval
-    script writes to the cache's debug dir instead of the YAML, and the size of the
-    full archive including any companion files.
-    """
-    if (geo_opt_path := model.geo_opt_path) is None:
+def validate_geometry(model: Model) -> int:
+    """Validate every row and report the size of the stream and its index."""
+    if (path := model.geo_opt_path) is None:
         raise ValueError(f"{model.label} has no metrics.geo_opt.pred_file")
     geo = model.metrics["geo_opt"]
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        if "index_file" in geo or "format_version" in geo:
-            if geo.get("format_version") != GEO_OPT_SCHEMA or not geo.get("index_file"):
-                raise ValueError("Missing or unsupported geo-opt index")
-            ref = geo["index_file"]
-            expected = geo_index_path(geo["pred_file"]["name"])
-            if ref["name"] != expected:
-                raise ValueError(f"Expected {expected}")
-            resolve_verified_file(
-                geo_index_path(geo_opt_path),
-                url=ref.get("url"),
-                label="geo-opt index",
-                md5=ref.get("md5"),
-            )
-            verify_geo_opt_file(geo_opt_path)
-            compact_path = geo_opt_path
-        else:
-            compact_path = f"{tmp_dir}/geo-opt.jsonl.gz"
-            compact_geo_opt_file(geo_opt_path, compact_path)
-        archived_size = os.path.getsize(compact_path) + os.path.getsize(
-            geo_index_path(compact_path)
+    ref = geo_index_ref(geo)
+    if ref:
+        resolve_verified_file(
+            geo_index_path(path),
+            url=ref.get("url"),
+            label="geo-opt index",
+            md5=ref.get("md5"),
         )
-        args = f"scripts/evals/geo_opt.py --debug {GEO_OPT_CHECK_SIZE} --overwrite"
-        if not run_cmd(
-            *uv_run_args(args), "--models", model.name, "--geo-opt-path", compact_path
-        ):
-            raise ChildProcessError("scripts/evals/geo_opt.py failed")
-    return {
-        "max_structures": GEO_OPT_CHECK_SIZE,  # fewer if the file has fewer
-        "archived_size_mb": round(archived_size / 1e6, 1),
-    }
+    historical = is_historical_geometry(
+        geo, path, lifecycle=model.metadata["lifecycle"]
+    )
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        if ref:
+            verify_geo_opt_file(path, historical=historical)
+        else:
+            source, path = path, f"{tmp_dir}/geo-opt.jsonl.gz"
+            compact_geo_opt_file(source, path, historical=historical)
+        return os.path.getsize(path) + os.path.getsize(geo_index_path(path))
+
+
+def score_geo_opt(model: Model) -> dict[str, object]:
+    """Score a subset of the checked file without updating the cache or YAML."""
+    from scripts.evals import geo_opt
+
+    version, references = geo_opt.load_dft_analyses()
+    geo_opt.analyze_model(
+        model, version, references, debug_mode=GEO_OPT_CHECK_SIZE, write_debug=False
+    )
+    return {"max_structures": GEO_OPT_CHECK_SIZE}
 
 
 def score_diatomics(model: Model) -> dict[str, object]:
@@ -998,6 +994,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         # a YAML that violates the schema (e.g. `license: MIT`) can break any check
         with checks.guard("PR checklist"):
             energy_only = check_submission(model, checks)
+            if not checks.n_failed and task_pred_file(model, "geo_opt"):
+                size = validate_geometry(model)
+                checks.ok(f"Verified geometry and index ({size / 1e6:.1f} MB)")
         if args.check and not checks.n_failed:
             score_in_memory(model, checks)
         elif not checks.n_failed:  # evals of an invalid submission only add noise
