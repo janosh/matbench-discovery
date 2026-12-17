@@ -263,7 +263,7 @@ def test_http_member_read(
     if failure == "stale":
         payload[4] ^= 1
     response.raw = BytesIO(payload[:-1] if failure == "truncated" else payload)
-    url, material_id = "https://example.com/geometry", "wbm-1-256"
+    url, material_id = "https://figshare.com/files/12345", "wbm-1-256"
     if failure:
         body_errors = {"stale": "member checksum", "truncated": "member length"}
         error = body_errors.get(failure, "raw gzip range")
@@ -274,6 +274,9 @@ def test_http_member_read(
     else:
         row = geo.read_geo_opt_record(url, material_id, index)
         assert row["material_id"] == material_id
+    assert (
+        request.call_args.args[0] == "https://api.figshare.com/v3/file/download/12345"
+    )
     assert request.call_args.kwargs["headers"] == {
         "Range": f"bytes={start}-{stop - 1}",
         "Accept-Encoding": "identity",

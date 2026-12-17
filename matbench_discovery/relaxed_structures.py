@@ -21,6 +21,7 @@ from pymatgen.core import Structure
 
 from matbench_discovery import atomic_output_path, file_digest
 from matbench_discovery.model_yaml import file_lock, file_ref_url
+from matbench_discovery.remote.download import direct_download_url
 
 GEO_OPT_SCHEMA: Final = 2
 MEMBER_ROWS: Final = 256
@@ -297,7 +298,8 @@ def read_geo_opt_record(
         size = index["offsets"][-1]
         headers = {"Range": f"bytes={start}-{stop - 1}", "Accept-Encoding": "identity"}
         # stream=True prevents an accidental whole-file download on a 200 response.
-        with requests.get(path, headers=headers, stream=True, timeout=30) as response:
+        url = direct_download_url(path)
+        with requests.get(url, headers=headers, stream=True, timeout=30) as response:
             if (
                 response.status_code != 206
                 or response.headers.get("Content-Range")
