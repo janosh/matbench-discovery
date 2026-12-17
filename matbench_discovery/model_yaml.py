@@ -37,6 +37,7 @@ ARTIFACT_SUFFIXES: Final[dict[str, str]] = {
     "discovery": "discovery.csv.gz",
     "discovery_run_info": "discovery-run-info.json",
     "geo_opt": "geo-opt.jsonl.gz",
+    "geo_opt_index": "geo-opt-index.json.gz",
     "phonons_kappa_103": "phonons-kappa-103.json.gz",
     "phonons_kappa_103_forces": "phonons-kappa-103-forces.h5",
     "phonons_kappa_103_phonons": "phonons-kappa-103-phonons.json.gz",
@@ -47,7 +48,15 @@ ARTIFACT_SUFFIXES: Final[dict[str, str]] = {
 
 # ``file`` is a reproducibility run's artifact (metrics.<task>.reproducibility.runs)
 _FILE_REF_KEYS: Final = frozenset(
-    {"pred_file", "analysis_file", "force_file", "phonon_file", "run_info_file", "file"}
+    {
+        "pred_file",
+        "index_file",
+        "analysis_file",
+        "force_file",
+        "phonon_file",
+        "run_info_file",
+        "file",
+    }
 )
 # Tasks that require forces (not applicable when targets == "E")
 FORCE_TASKS: Final = frozenset({"geo_opt", "phonons", "md", "diatomics"})
@@ -228,7 +237,17 @@ def artifact_filename(
 ) -> str:
     """Return a canonical dated artifact basename for ``role``."""
     iso_date = _iso_date(artifact_date)
-    if role == "geo_opt_analysis":
+    if role == "geo_opt_paired":
+        if (
+            symprec is not None
+            or not moyo_version
+            or not MOYO_VERSION_PATTERN.fullmatch(moyo_version)
+        ):
+            raise ValueError(
+                "geo_opt_paired requires a valid moyo_version and no symprec"
+            )
+        suffix = f"geo-opt-moyo={moyo_version}.parquet"
+    elif role == "geo_opt_analysis":
         if symprec is None or moyo_version is None:
             raise ValueError(
                 "symprec and moyo_version are required for geo_opt_analysis"
@@ -263,6 +282,10 @@ def parse_artifact_filename(filename: str) -> str:
     for role, expected_suffix in ARTIFACT_SUFFIXES.items():
         if suffix == expected_suffix:
             return role
+    if (
+        match := re.fullmatch(r"geo-opt-moyo=(.+)\.parquet", suffix)
+    ) and MOYO_VERSION_PATTERN.fullmatch(match[1]):
+        return "geo_opt_paired"
     if match := _GEO_OPT_ANALYSIS_SUFFIX.fullmatch(suffix):
         symprec, moyo_version = match.groups()
         if (

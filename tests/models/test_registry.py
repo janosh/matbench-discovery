@@ -663,6 +663,20 @@ KAPPA_METRICS = dict.fromkeys(
 ) | {"spectrum_w1": 0.2}
 
 
+@pytest.mark.parametrize("missing", ["format_version", "index_file", "pred_file", None])
+def test_geo_opt_schema_companions(missing: str | None) -> None:
+    """An indexed geometry needs its version, index and prediction reference."""
+    section = {
+        "format_version": 2,
+        "pred_file": {"name": "structures.jsonl.gz"},
+        "index_file": {"name": "structures-index.json.gz"},
+    }
+    if missing:
+        del section[missing]
+    assert bool(definition_errors("GeoOptMetrics", section)) == bool(missing)
+    assert definition_errors("GeoOptMetrics", section | {"pred_file": None})
+
+
 def test_kappa_schema_rejects_duplicate_harmonic_refs() -> None:
     """Harmonic artifacts sit beside pred_file or in kappa_103.harmonic, never both."""
     harmonic = {

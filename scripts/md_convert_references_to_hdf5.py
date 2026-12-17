@@ -1,9 +1,12 @@
 """Pack the DynaMat v1.0 reference trajectories into a public label-free HDF5.
 
-Each output group holds positions, cells, optional stresses, ``dt_fs`` (saved-frame
-interval) and ``temperature_kelvin`` as group attributes. Energies and forces are
-intentionally stripped before publishing so the benchmark reference set cannot be used
-as a supervised validation set.
+Each group holds positions, cells, optional stresses, and the attributes ``dt_fs``
+(saved-frame interval) and ``temperature_kelvin``. Energies and forces are withheld.
+Read either schema with ``matbench_discovery.md.read_reference_trajectory``. Schema 1
+stores raw ``positions`` in Å. Schema 2 encodes five-decimal coordinates exactly,
+including signed zero. With h5py, recover Å as
+``group["positions_scaled"][:].astype("float64") / 100_000``. The writer checks
+every decoded array against its input before replacing the output.
 
     uv run --with-editable . scripts/md_convert_references_to_hdf5.py \
         --ref-dir ~/data/dynamat-v1.0/reference_AIMD_trajectories \

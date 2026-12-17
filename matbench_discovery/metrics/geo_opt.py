@@ -1,18 +1,21 @@
 """Functions to calculate and save geometry optimization metrics."""
 
+import os
 from typing import Any, Final
 
 import numpy as np
 import pandas as pd
 
-from matbench_discovery import artifact_name
+from matbench_discovery import artifact_name, file_digest
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.model_yaml import (
     commented_map_with_units,
+    make_file_ref,
     merge_file_ref,
     symprec_key,
     update_yaml_file,
 )
+from matbench_discovery.symmetry_files import SYMPRECS
 
 # normalized RMSD at and beyond which a structure scores 0 in rmsd_auc
 RMSD_AUC_CUTOFF: Final = 0.05
@@ -58,30 +61,22 @@ def rmsd_auc(
 
 def write_metrics_to_yaml(
     model: Model,
-    df_geo_opt: pd.DataFrame,
-    analysis_file_path: str,
+    metrics_by_symprec: dict[float, dict[str, float]],
+    analysis_path: str,
     *,
-    symprec: float,
+    analysis_input_md5: str,
     regenerated: bool = False,
 ) -> dict[str, Any]:
-    """Write geometric optimization metrics to model's YAML file.
+    """Update both precisions and the task-level RMSD score in one locked write.
 
-    A cached file retains its registered URL and checksum. A renamed or regenerated
-    CSV gets a fresh file reference until its bytes are published.
-
-    Args:
-        model (Model): Model to write metrics for
-        df_geo_opt (pd.DataFrame): Geometric optimization metrics
-        analysis_file_path (str): Path to analysis file
-        symprec (float): Symmetry precision used for analysis
-        regenerated (bool): Whether this run wrote new analysis bytes.
-
-    Returns:
-        dict[str, Any]: The written metrics.geo_opt section.
+    Retain the registered references for unchanged cached analyses. Newly generated
+    results share a file and register its new checksum without any old URL.
     """
-    analysis_file_path = artifact_name(analysis_file_path)
-
-    row = df_geo_opt.iloc[0]
+    if set(metrics_by_symprec) != set(SYMPRECS):
+        raise ValueError(f"Expected both symmetry precisions {SYMPRECS}")
+    name = artifact_name(analysis_path)
+    if not name.endswith(".parquet"):
+        raise ValueError("Both symmetry precisions require a single Parquet file")
     metric_units: dict[str, str] = {
         Key.n_sym_ops_mae: "dimensionless",
         Key.symmetry_decrease: "fraction",
@@ -90,39 +85,59 @@ def write_metrics_to_yaml(
         Key.symmetry_lateral: "fraction",
         Key.n_structures: "count",
     }
-    # NaN (no valid symmetry rows) or pd.NA must not reach a published YAML
-    if missing := [
-        str(key) for key in (Key.rmsd_auc, *metric_units) if pd.isna(row[key])
-    ]:
-        raise ValueError(f"{model.name} geo_opt metrics {missing} are missing")
-    # RMSD is symprec-invariant, so its score lives at task level, not per symprec
+    for row in metrics_by_symprec.values():
+        if missing := [
+            str(key) for key in (Key.rmsd_auc, *metric_units) if pd.isna(row[key])
+        ]:
+            raise ValueError(f"{model.name} geo_opt metrics {missing} are missing")
+    scores = {round(float(row[Key.rmsd_auc]), 4) for row in metrics_by_symprec.values()}
+    if len(scores) != 1:
+        raise ValueError(f"RMSD score varies between precisions for {model.name}")
     score_key = str(Key.rmsd_auc)
-    task_scores = {score_key: round(float(row[score_key]), 4)}
-    update_yaml_file(
-        model.yaml_path,
-        "metrics.geo_opt",
-        commented_map_with_units(task_scores, {score_key: "fraction"}),
-    )
-
-    metrics_for_symprec = commented_map_with_units(
-        {
-            str(key): int(row[key]) if unit == "count" else round(float(row[key]), 4)
-            for key, unit in metric_units.items()
-        },
-        metric_units,
-    )
+    generated = None
+    if regenerated:
+        generated = make_file_ref(
+            name,
+            size=os.path.getsize(analysis_path),
+            md5=file_digest(analysis_path, "md5"),
+        )
 
     def merge_block(previous: dict[str, Any]) -> dict[str, Any]:
-        """Merge new metrics over the prior block under update_yaml_file's lock."""
-        metrics_for_symprec["analysis_file"] = merge_file_ref(
-            previous.get("analysis_file"), analysis_file_path, replace=regenerated
+        """Keep unrelated task metadata and any extra per-precision fields."""
+        pred = previous.get("pred_file") or {}
+        if (
+            pred != model.metrics["geo_opt"]["pred_file"]
+            or pred.get("md5", analysis_input_md5) != analysis_input_md5
+        ):
+            raise RuntimeError(f"Geometry changed while scoring {model.name}")
+        result = commented_map_with_units(
+            {
+                **previous,
+                "analysis_input_md5": analysis_input_md5,
+                score_key: next(iter(scores)),
+            },
+            {score_key: "fraction"},
         )
-        for key, val in previous.items():  # keep prior keys not emitted here
-            metrics_for_symprec.setdefault(key, val)
-        return metrics_for_symprec
+        for prec, row in metrics_by_symprec.items():
+            key = symprec_key(prec)
+            prior = previous.get(key) or {}
+            values = {
+                str(metric): int(row[metric])
+                if unit == "count"
+                else round(float(row[metric]), 4)
+                for metric, unit in metric_units.items()
+            }
+            analysis = (
+                dict(generated)
+                if generated
+                else merge_file_ref(prior.get("analysis_file"), name)
+            )
+            result[key] = commented_map_with_units(
+                {**prior, **values, "analysis_file": analysis}, metric_units
+            )
+        return result
 
-    yaml_key = f"metrics.geo_opt.{symprec_key(symprec)}"
-    written = update_yaml_file(model.yaml_path, yaml_key, merge_block)
+    written = update_yaml_file(model.yaml_path, "metrics.geo_opt", merge_block)
     model.__dict__.pop("metadata", None)
     return dict(written["metrics"]["geo_opt"])
 

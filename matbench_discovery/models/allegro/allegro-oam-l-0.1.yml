@@ -177,10 +177,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/allegro/allegro-oam-l-0.1/2025-09-08-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70324824
-      size: 107007627
-      md5: d725bf21722d32a024ea6e72512b3610
+      name: models/allegro/allegro-oam-l-0.1/indexed/908c878adac89107c4a8bee8a5af9ba4fece4d7d8f594623244f71bc23c219d6/2025-09-08-geo-opt.jsonl.gz
+      md5: 549e3981359fa511cb6864e6d4cbb5e7
+      size: 56218422
+      url: https://figshare.com/files/72655129
     rmsd_auc: 0.7822 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7418 # dimensionless
@@ -190,10 +190,10 @@ metrics:
       symmetry_lateral: 0.0072 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/allegro/allegro-oam-l-0.1/2025-09-08-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71649832
-        size: 8232597
-        md5: ba2941e5bd169eaf74a9db0f9d6c4b45
+        name: models/allegro/allegro-oam-l-0.1/2025-09-08-geo-opt-moyo=0.22.0.parquet
+        md5: 0d9bae501bc54bb9a374b7dae729c862
+        size: 7005495
+        url: https://figshare.com/files/72663442
     symprec=1e-5:
       n_sym_ops_mae: 1.924 # dimensionless
       symmetry_decrease: 0.0753 # fraction
@@ -202,10 +202,17 @@ metrics:
       symmetry_lateral: 0.0062 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/allegro/allegro-oam-l-0.1/2025-09-08-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71649841
-        size: 8163370
-        md5: a58c16541467f20a207fdac81da2e4dc
+        name: models/allegro/allegro-oam-l-0.1/2025-09-08-geo-opt-moyo=0.22.0.parquet
+        md5: 0d9bae501bc54bb9a374b7dae729c862
+        size: 7005495
+        url: https://figshare.com/files/72663442
+    index_file:
+      name: models/allegro/allegro-oam-l-0.1/indexed/908c878adac89107c4a8bee8a5af9ba4fece4d7d8f594623244f71bc23c219d6/2025-09-08-geo-opt-index.json.gz
+      md5: e63fc1f3ecb943bb6ce5994062c964f4
+      size: 1447376
+      url: https://figshare.com/files/72655369
+    format_version: 2
+    analysis_input_md5: 549e3981359fa511cb6864e6d4cbb5e7
   md:
     pred_file:
       name: models/allegro/allegro-oam-l-0.1/2026-12-12-md-metrics.csv.gz

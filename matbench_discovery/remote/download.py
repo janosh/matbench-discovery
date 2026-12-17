@@ -25,8 +25,8 @@ def is_transient(exc: requests.RequestException) -> bool:
     )
 
 
-def figshare_download_url(url: str) -> str | None:
-    """Resolve Figshare /files/ links to the public API used for downloads."""
+def direct_download_url(url: str) -> str:
+    """Use Figshare's file API for full and range requests to avoid HTML challenges."""
     parsed = urlsplit(url)
     hostname = parsed.hostname or ""
     if (
@@ -34,7 +34,7 @@ def figshare_download_url(url: str) -> str | None:
     ) and "/files/" in parsed.path:
         file_id = parsed.path.rsplit("/files/", maxsplit=1)[-1]
         return f"https://api.figshare.com/v3/file/download/{file_id}"
-    return None
+    return url
 
 
 def download_file(file_path: str, url: str, md5: str | None = None) -> None:
@@ -47,10 +47,9 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
         md5: Optional expected MD5 checksum. On mismatch, the download is discarded
             and any previously cached file_path is left unchanged.
     """
-    url = figshare_download_url(url) or url
+    url = direct_download_url(url)
     parsed = urlsplit(url)
     hostname = parsed.hostname or ""
-
     is_huggingface = parsed.scheme == "https" and (
         hostname == "huggingface.co" or hostname.endswith(".huggingface.co")
     )

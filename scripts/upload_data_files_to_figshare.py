@@ -9,10 +9,24 @@ from typing import Any
 
 from tqdm import tqdm
 
-from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, ROOT, SITE_FIG_DATA
+from matbench_discovery import (
+    DEFAULT_CACHE_DIR,
+    PKG_DIR,
+    ROOT,
+    SITE_FIG_DATA,
+    atomic_output_path,
+    file_digest,
+)
 from matbench_discovery.enums import DataFiles
-from matbench_discovery.model_yaml import round_trip_yaml
+from matbench_discovery.model_yaml import file_lock, round_trip_yaml
 from matbench_discovery.remote import figshare
+
+# A routine cache sync must never replace a benchmark input with different bytes.
+PINNED_REFERENCES = (
+    DataFiles.wbm_initial_atoms,
+    DataFiles.wbm_relaxed_atoms,
+    DataFiles.dynamat_v1_0_md_trajectories,
+)
 
 
 def main(
@@ -38,12 +52,13 @@ def main(
         dry_run (bool): Only print planned creates, uploads, publishes and YAML
             writes. Reads the remote file listing but changes nothing.
     """
+    registry_digest = file_digest(yaml_path) if os.path.isfile(yaml_path) else None
     existing_yaml: dict[str, dict[str, str]] = {}
     if os.path.isfile(yaml_path):
         with open(yaml_path, encoding="utf-8") as file:
             existing_yaml = round_trip_yaml.load(file)
 
-    # validate every file before touching Figshare so a bad request changes nothing
+    # Validate every file before touching Figshare so a bad request changes nothing.
     local = {  # dict.fromkeys dedupes repeated --files
         item: path
         for item in dict.fromkeys(DataFiles if files is None else files)
@@ -62,6 +77,15 @@ def main(
             f"Add a description for {undescribed} in {yaml_path} before uploading"
         )
 
+    def check_inputs() -> None:
+        """Guard the registry and pinned inputs through publication."""
+        if registry_digest is not None and file_digest(yaml_path) != registry_digest:
+            raise RuntimeError(f"Registry changed during upload: {yaml_path}")
+        for item in local.keys() & set(PINNED_REFERENCES):
+            if file_digest(local[item], "md5") != existing_yaml[item.name].get("md5"):
+                raise ValueError(f"{item.name} differs from its registered checksum")
+
+    check_inputs()
     # a never-published article needs manual review before its first publish
     needs_first_publish = article_id is None
     if article_id is not None:
@@ -114,6 +138,8 @@ def main(
         updated_files: dict[str, str] = {}  # re-uploaded
         new_files: dict[str, str] = {}  # first upload of a registry entry
 
+        selected: dict[int, figshare.FileIdentity] = {}
+        replaced: set[int] = set()
         for data_file, file_path in (pbar := tqdm(local.items())):
             pbar.set_description(f"Processing {data_file.name}")
 
@@ -160,12 +186,8 @@ def main(
                 )
                 dest[data_file.name] = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
             file_data["url"] = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
-            # a name holds one file: drop other copies once the kept one is in place
-            if not dry_run and article_id is not None:
-                for copy in copies:
-                    if copy["id"] != file_id:
-                        figshare.delete_file(article_id, copy["id"])
-                copies_by_name[file_name] = [{"id": file_id}]
+            selected[file_id] = (file_name, file_hash, file_size)
+            replaced.update(copy["id"] for copy in copies if copy["id"] != file_id)
 
         for heading, changed in (
             ("Newly added", new_files),
@@ -187,13 +209,15 @@ def main(
                 f"then rerun to write its file URLs to {yaml_path}."
             )
         else:
-            # also publishes uploads a failed earlier run left in the draft
-            figshare.publish_if_changed(
-                article_id,
-                {copy["id"] for copies in copies_by_name.values() for copy in copies},
-            )
-            with open(yaml_path, mode="w", encoding="utf-8") as file:
-                round_trip_yaml.dump(files_in_article, file)
+            with file_lock(yaml_path):
+                check_inputs()
+                figshare.publish_reviewed_files(article_id, selected, replaced)
+                check_inputs()
+                with (
+                    atomic_output_path(yaml_path) as temp,
+                    open(temp, "w", encoding="utf-8") as file,
+                ):
+                    round_trip_yaml.dump(files_in_article, file)
 
     except Exception as exc:  # add context to exception for better debugging
         state = {
@@ -228,6 +252,8 @@ def upload_md_reference_clips(
         path = f"{DEFAULT_CACHE_DIR}/{entry['path']}"
         if figshare.get_file_hash_and_size(path) != (entry["md5"], entry["size"]):
             raise ValueError(f"{path} differs from {manifest_path}")
+    selected: dict[int, figshare.FileIdentity] = {}
+    replaced: set[int] = set()
     for name, entry in manifest.items():
         copies = copies_by_name.get(entry["path"], [])
         file_id = existing.get((entry["path"], entry["md5"]))
@@ -244,19 +270,16 @@ def upload_md_reference_clips(
             )
         # the site fetches clips in the browser, so they need the ndownloader host
         entry["url"] = f"{figshare.NDOWNLOADER_URL_PREFIX}/{file_id}"
-        if not dry_run:  # a name holds one file: drop outdated copies
-            for copy in copies:
-                if copy["id"] != file_id:
-                    figshare.delete_file(article_id, copy["id"])
-            copies_by_name[entry["path"]] = [{"id": file_id}]
+        selected[file_id] = (entry["path"], entry["md5"], entry["size"])
+        replaced.update(copy["id"] for copy in copies if copy["id"] != file_id)
     if dry_run:
         print(f"[dry-run] Would publish {article_id=} and update {manifest_path}")
         return 0
-    figshare.publish_if_changed(
-        article_id,
-        {copy["id"] for copies in copies_by_name.values() for copy in copies},
-    )
-    with open(manifest_path, mode="w", encoding="utf-8") as file:
+    figshare.publish_reviewed_files(article_id, selected, replaced)
+    with (
+        atomic_output_path(manifest_path) as temp,
+        open(temp, mode="w", encoding="utf-8") as file,
+    ):
         json.dump(manifest, file, indent=2)
         file.write("\n")
     return 0

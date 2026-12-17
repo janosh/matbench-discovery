@@ -136,10 +136,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/tace/tace-v1-oam-m/2026-01-06-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71653486
-      size: 100450247
-      md5: c811af63218e77e5c4203bfd1b69d019
+      name: models/tace/tace-v1-oam-m/indexed/ac41aafe08ccf61e8ef10ea24a20bae7edd20b157b4b18237aa07476f8ce1709/2026-01-06-geo-opt.jsonl.gz
+      md5: 7fc12f150c1d1cfe765f06d2542fef37
+      size: 53566227
+      url: https://figshare.com/files/72663595
     rmsd_auc: 0.7784 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7372 # dimensionless
@@ -149,10 +149,10 @@ metrics:
       symmetry_lateral: 0.007 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/tace/tace-v1-oam-m/2026-01-06-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653657
-        size: 7532165
-        md5: c8578efd30b399f6d11483e8dd165100
+        name: models/tace/tace-v1-oam-m/2026-01-06-geo-opt-moyo=0.22.0.parquet
+        md5: f1301673c649c53b9f9d28d2520a8477
+        size: 7180689
+        url: https://figshare.com/files/72663505
     symprec=1e-5:
       n_sym_ops_mae: 1.828 # dimensionless
       symmetry_decrease: 0.0559 # fraction
@@ -161,10 +161,17 @@ metrics:
       symmetry_lateral: 0.0053 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/tace/tace-v1-oam-m/2026-01-06-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653663
-        size: 7502446
-        md5: 5043920084e67d053761909215c29cb9
+        name: models/tace/tace-v1-oam-m/2026-01-06-geo-opt-moyo=0.22.0.parquet
+        md5: f1301673c649c53b9f9d28d2520a8477
+        size: 7180689
+        url: https://figshare.com/files/72663505
+    index_file:
+      name: models/tace/tace-v1-oam-m/indexed/ac41aafe08ccf61e8ef10ea24a20bae7edd20b157b4b18237aa07476f8ce1709/2026-01-06-geo-opt-index.json.gz
+      md5: e5a9a6c02d48b583708a92e0a54313d2
+      size: 1430656
+      url: https://figshare.com/files/72663919
+    format_version: 2
+    analysis_input_md5: 7fc12f150c1d1cfe765f06d2542fef37
   phonons:
     kappa_103:
       pred_file:

@@ -187,10 +187,10 @@ metrics:
       missing_preds: 1 # count
   geo_opt:
     pred_file:
-      name: models/sevennet/sevennet-l3i5/2024-12-10-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70324761
-      size: 143322218
-      md5: e0595138dada18001796768384a366c2
+      name: models/sevennet/sevennet-l3i5/indexed/879a896af14e429b855dd1038f4ef88c322af2c6323409f305483231bfd91104/2024-12-10-geo-opt.jsonl.gz
+      md5: b5216caf3884f5deba2a4a15857ca493
+      size: 79950684
+      url: https://figshare.com/files/72663784
     rmsd_auc: 0.6686 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 2.7175 # dimensionless
@@ -200,10 +200,10 @@ metrics:
       symmetry_lateral: 0.047 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/sevennet/sevennet-l3i5/2024-12-10-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653315
-        size: 7885677
-        md5: d6c2480edaef195d925c915a4d09d05b
+        name: models/sevennet/sevennet-l3i5/2024-12-10-geo-opt-moyo=0.22.0.parquet
+        md5: bb7166f91176cdd5c1aff47dfa7ed0d3
+        size: 7827269
+        url: https://figshare.com/files/72663577
     symprec=1e-2:
       n_sym_ops_mae: 1.938 # dimensionless
       symmetry_decrease: 0.0895 # fraction
@@ -212,10 +212,17 @@ metrics:
       symmetry_lateral: 0.0091 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/sevennet/sevennet-l3i5/2024-12-10-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653318
-        size: 8122100
-        md5: fda87a6b303878793f257c470cacc11f
+        name: models/sevennet/sevennet-l3i5/2024-12-10-geo-opt-moyo=0.22.0.parquet
+        md5: bb7166f91176cdd5c1aff47dfa7ed0d3
+        size: 7827269
+        url: https://figshare.com/files/72663577
+    index_file:
+      name: models/sevennet/sevennet-l3i5/indexed/879a896af14e429b855dd1038f4ef88c322af2c6323409f305483231bfd91104/2024-12-10-geo-opt-index.json.gz
+      md5: 8473ea84fc0b643b384659a2b0345eb8
+      size: 1437203
+      url: https://figshare.com/files/72663931
+    format_version: 2
+    analysis_input_md5: b5216caf3884f5deba2a4a15857ca493
   md:
     pred_file:
       name: models/sevennet/sevennet-l3i5/2026-12-12-md-metrics.csv.gz

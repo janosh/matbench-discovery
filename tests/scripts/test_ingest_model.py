@@ -14,12 +14,14 @@ from typing import Any
 
 import numpy as np
 import pytest
+from pymatgen.core import Lattice, Structure
 
 import scripts.ingest_model as ingest
-from matbench_discovery import artifact_path, json_ready
+from matbench_discovery import artifact_path, file_digest, json_ready
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import kappa_sidecar_section
+from matbench_discovery.relaxed_structures import geo_index_path, write_geo_opt_file
 from tests.utils import make_harmonic_record, patch_model_metadata
 
 
@@ -594,27 +596,27 @@ def test_failed_payloads_keep_pending(
 
 
 @pytest.mark.parametrize(
-    ("argv", "valid", "expected_calls"),
+    ("flags", "valid", "expected_calls"),
     [
-        (["mace-mpa-0"], True, ["check", "steps", "steps", "payloads"]),
-        (["mace-mpa-0", "--check"], True, ["check", "score"]),  # writes nothing
+        ([], True, ["check", "validate", "steps", "steps", "payloads"]),
+        (["--check"], True, ["check", "validate", "score"]),
         # an invalid submission stops before evals that would only add noise
-        (["mace-mpa-0"], False, ["check"]),
-        (["mace-mpa-0", "--check"], False, ["check"]),
+        ([], False, ["check"]),
+        (["--check"], False, ["check"]),
     ],
 )
 def test_main_runs_steps_only_after_validation(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    argv: list[str],
+    flags: list[str],
     valid: bool,
     expected_calls: list[str],
 ) -> None:
     """Ingestion activates and evaluates, --check only scores, both after validation."""
     calls: list[str] = []
 
-    def record(name: str) -> Callable[..., object]:
-        return lambda *_args, **_kwargs: calls.append(name)
+    def record(name: str, result: int | None = None) -> Callable[..., object]:
+        return lambda *_args, **_kwargs: calls.append(name) or result
 
     def check(_model: Model, checks: ingest.Checklist) -> bool:
         calls.append("check")
@@ -622,11 +624,12 @@ def test_main_runs_steps_only_after_validation(
             checks.fail("bad metadata")
         return False
 
+    monkeypatch.setattr(ingest, "validate_geometry", record("validate", 42))
     monkeypatch.setattr(ingest, "check_submission", check)
     monkeypatch.setattr(ingest, "score_in_memory", record("score"))
     monkeypatch.setattr(ingest, "run_model_steps", record("steps"))
     monkeypatch.setattr(ingest, "refresh_model_payloads", record("payloads"))
-    assert ingest.main(argv) == (0 if valid else 1)
+    assert ingest.main(["mace-mpa-0", *flags]) == (0 if valid else 1)
     assert calls == expected_calls
     # the summary lists each failure, not just their count
     assert ("Failed:  1\n    bad metadata\n" in capsys.readouterr().out) is not valid
@@ -646,6 +649,7 @@ def test_failed_ingest_keeps_pending(
 
     monkeypatch.setattr(ingest.figshare, "load_figshare_token", lambda: "token")
     monkeypatch.setattr(ingest, "check_submission", lambda *_args: False)
+    monkeypatch.setattr(ingest, "validate_geometry", lambda _: 42)
     monkeypatch.setattr(
         ingest,
         "run_model_steps",
@@ -694,10 +698,18 @@ def test_check_fails_schema_invalid_yaml(
     assert failure in capsys.readouterr().out.split("SUMMARY")[1]
 
 
+@pytest.mark.parametrize("indexed", [False, True], ids=["plain", "indexed"])
+@pytest.mark.parametrize("historical", [False, True], ids=["submitted", "historical"])
 def test_score_in_memory(
-    monkeypatch: pytest.MonkeyPatch, run_cmd_calls: list[tuple[str, ...]]
+    indexed: bool,
+    historical: bool,
+    artifact_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_cmd_calls: list[tuple[str, ...]],
 ) -> None:
     """--check scores each submitted task (geo-opt on a subset), recording errors."""
+    from scripts.evals import geo_opt
+
     model = Model["mace_mpa_0"]
     monkeypatch.delitem(model.metadata["metrics"], "md")  # no predictions: skipped
 
@@ -722,6 +734,48 @@ def test_score_in_memory(
         "geo_opt": ingest.score_geo_opt,
     }
     monkeypatch.setattr(ingest, "CHECK_SCORERS", scorers)
+    digest, url = "d" * 64, "https://figshare.com/files/1"
+    name = f"{model.artifact_dir}/indexed/{digest}/2026-07-01-geo-opt.jsonl.gz"
+    path = artifact_cache / name
+    structure = Structure(Lattice.cubic(3), ["Cu"], [[0, 0, 0]])
+    row = dict(material_id="wbm-1-1", energy=0.1, structure=structure.as_dict())
+
+    def ref(name: str) -> dict[str, str]:
+        return dict(name=name, url=url, md5=file_digest(artifact_path(name), "md5"))
+
+    geo: dict[str, object] = {}
+    if not historical:
+        row.update(converged=True, n_steps=1)
+    if indexed:
+        write_geo_opt_file(
+            str(path),
+            [row],
+            historical=historical,
+            source_url=url,
+            source_sha256=digest,
+        )
+        geo.update(format_version=2, index_file=ref(geo_index_path(name)))
+    else:
+        path.parent.mkdir(parents=True)
+        path.write_bytes(gzip.compress(json.dumps(row).encode()))
+        for key in ("symprec=1e-2", "symprec=1e-5"):
+            csv = dict(name=f"{key}.csv.gz", url=url, md5="a" * 32)
+            geo[key] = {"analysis_file": csv}
+    geo["pred_file"] = ref(name)
+    monkeypatch.setitem(model.metrics, "geo_opt", geo)
+    monkeypatch.setitem(model.metadata, "lifecycle", "pending")
+    if historical:
+        with pytest.raises(ValueError, match="converged"):
+            ingest.validate_geometry(model)
+        monkeypatch.setitem(model.metadata, "lifecycle", "active")
+    assert ingest.validate_geometry(model) > 0
+    structs = {"wbm-1-1": structure}
+    refs = {
+        prec: geo_opt.symmetry.analyze_symmetry(structs, symprec=prec, pbar=False)
+        for prec in geo_opt.SYMPRECS
+    }
+    monkeypatch.setattr(geo_opt, "load_dft_analyses", lambda: ("0.22.0", refs))
+    monkeypatch.setattr(geo_opt, "load_dft_structs", lambda _ids: structs)
     checks = ingest.Checklist()
     ingest.score_in_memory(model, checks)
     assert msgs(checks, ingest.FAIL) == [
@@ -732,16 +786,13 @@ def test_score_in_memory(
         "diatomics scored: curves=2, force_mae=1.5, vib_freq_fits=1/2",
         f"geo_opt scored: max_structures={ingest.GEO_OPT_CHECK_SIZE}",
     ]
-    (geo_opt_call,) = run_cmd_calls
-    assert geo_opt_call[4:] == (
-        *("scripts/evals/geo_opt.py", "--debug", str(ingest.GEO_OPT_CHECK_SIZE)),
-        *("--overwrite", "--models", model.name),
-    )
-    monkeypatch.setattr(ingest, "run_cmd", lambda *_cmd: False)
+    assert not run_cmd_calls
+    assert not list(artifact_cache.rglob("*.parquet"))
+    monkeypatch.setattr(geo_opt, "load_dft_structs", lambda _ids: {})
     checks = ingest.Checklist()
     ingest.score_in_memory(model, checks)
-    geo_opt_failure = "geo_opt scoring failed: ChildProcessError: scripts/evals/"
-    assert f"{geo_opt_failure}geo_opt.py failed" in msgs(checks, ingest.FAIL)
+    failure = "geo_opt scoring failed: ValueError: No shared IDs"
+    assert any(msg.startswith(failure) for msg in msgs(checks, ingest.FAIL))
 
 
 @pytest.mark.parametrize(

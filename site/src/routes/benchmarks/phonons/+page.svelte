@@ -127,9 +127,9 @@
 <h2 id="leaderboard">Leaderboard</h2>
 <p>
   κ<sub>failed</sub> is the fraction of predictions whose κ<sub>SRME</sub> was censored to
-  2 because of imaginary modes, broken symmetry, or invalid conductivity data. A valid κ<sub
-    >SRME</sub
-  >
+  2 because of imaginary modes, broken symmetry, or invalid conductivity data. A valid κ<sub>
+    SRME
+  </sub>
   of 2 is not a failure. Im(ω) separately reports the fraction of materials with computed harmonic
   phonons that have imaginary modes; materials that failed before the harmonic step are left
   out of Im(ω) and counted in κ<sub>failed</sub>.
@@ -264,9 +264,9 @@
   κ<sub>SRME</sub> follows the method of
   <a href="https://arxiv.org/abs/2408.00755v4">Póta et al.</a>. See the implementations
   for
-  <a href="{github_src_url}/phonons/thermal_conductivity.py"
-    >phonon and conductivity prediction</a
-  >
+  <a href="{github_src_url}/phonons/thermal_conductivity.py">
+    phonon and conductivity prediction
+  </a>
   and <a href="{github_src_url}/metrics/phonons.py">metric evaluation</a>.
 </p>
 

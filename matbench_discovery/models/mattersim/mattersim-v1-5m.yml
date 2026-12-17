@@ -221,10 +221,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/mattersim/mattersim-v1-5m/2024-12-19-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70325286
-      size: 152125160
-      md5: e0210a52ce5a55147abe9003355fd08c
+      name: models/mattersim/mattersim-v1-5m/indexed/d5bac5c2dae73fd44e2b4d187de1c390668c566006ab36fb6286a9a96f4f7716/2024-12-19-geo-opt.jsonl.gz
+      md5: e9e1a95403187c78a5b4f7e786a1a7ed
+      size: 101645824
+      url: https://figshare.com/files/72656110
     rmsd_auc: 0.7411 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.745 # dimensionless
@@ -234,10 +234,10 @@ metrics:
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/mattersim/mattersim-v1-5m/2024-12-19-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653177
-        size: 6852366
-        md5: b4ce1b0c0633296169c9ee2e1f4a9c42
+        name: models/mattersim/mattersim-v1-5m/2024-12-19-geo-opt-moyo=0.22.0.parquet
+        md5: 02060a3616ab2ea107f46aa47809056e
+        size: 6424221
+        url: https://figshare.com/files/72662287
     symprec=1e-5:
       n_sym_ops_mae: 2.1407 # dimensionless
       symmetry_decrease: 0.0754 # fraction
@@ -246,10 +246,17 @@ metrics:
       symmetry_lateral: 0.0066 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/mattersim/mattersim-v1-5m/2024-12-19-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653180
-        size: 6885747
-        md5: baa8e2652c0dc7e3e6c069fd6590daa8
+        name: models/mattersim/mattersim-v1-5m/2024-12-19-geo-opt-moyo=0.22.0.parquet
+        md5: 02060a3616ab2ea107f46aa47809056e
+        size: 6424221
+        url: https://figshare.com/files/72662287
+    index_file:
+      name: models/mattersim/mattersim-v1-5m/indexed/d5bac5c2dae73fd44e2b4d187de1c390668c566006ab36fb6286a9a96f4f7716/2024-12-19-geo-opt-index.json.gz
+      md5: 8f623afedc0b70dcd7db597f8f82d689
+      size: 53808
+      url: https://figshare.com/files/72663865
+    format_version: 2
+    analysis_input_md5: e9e1a95403187c78a5b4f7e786a1a7ed
   md:
     pred_file:
       name: models/mattersim/mattersim-v1-5m/2026-12-12-md-metrics.csv.gz

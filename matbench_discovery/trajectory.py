@@ -21,8 +21,17 @@ if TYPE_CHECKING:
 
     from ase import Atoms
 
-# bump when the on-disk layout changes incompatibly; readers fail closed on mismatch
-TRAJECTORY_SCHEMA_VERSION = 1
+# Schema 1 stores raw arrays (including the original public DynaMat release).
+# Schema 2 stores exact integral multiples of 1e-5 Å, including negative zero.
+RAW_TRAJECTORY_SCHEMA = 1
+TRAJECTORY_SCHEMA_VERSION = 2
+_POSITION_KEYS = {
+    RAW_TRAJECTORY_SCHEMA: "positions",
+    TRAJECTORY_SCHEMA_VERSION: "positions_scaled",
+}
+_POSITION_DIVISOR = 100_000
+_POSITION_ATTRS = {"divisor": _POSITION_DIVISOR, "units": "angstrom"}
+_MAX_SCALED = 2**24  # consecutive integers exactly representable in float32
 # per-frame array fields (None when absent); atomic_numbers/pbc are frame-independent
 _FRAME_FIELDS = ("positions", "cell", "energy", "forces", "stress", "md_step")
 
@@ -37,6 +46,48 @@ _frame_field_shapes = lambda n_lead, n_atoms: {  # noqa: E731
     "stress": (n_lead, 6),
     "md_step": (n_lead,),
 }
+
+
+def _scaled_positions(positions: np.ndarray) -> np.ndarray | None:
+    """Pack only float64 positions that decode bit for bit, including signed zeros."""
+    if positions.dtype != np.float64 or not np.all(
+        np.abs(positions) <= _MAX_SCALED / _POSITION_DIVISOR
+    ):
+        return None
+    scaled = np.rint(positions * _POSITION_DIVISOR).astype(np.float32)
+    restored = scaled.astype(np.float64) / _POSITION_DIVISOR
+    exact = np.array_equal(positions.view(np.uint64), restored.view(np.uint64))
+    return scaled if exact else None
+
+
+def position_dataset(group: h5py.Group) -> h5py.Dataset:
+    """Validate the encoding and expose the frame count without reading data."""
+    schema = group.attrs.get("schema")
+    key = _POSITION_KEYS.get(schema) if isinstance(schema, np.integer) else None
+    if not key or set(group).intersection(_POSITION_KEYS.values()) != {key}:
+        raise ValueError(
+            f"Invalid trajectory schema {schema} or positions in {group.name}"
+        )
+    dataset = group[key]
+    if not isinstance(dataset, h5py.Dataset) or dataset.scaleoffset is not None:
+        raise ValueError(f"Invalid or lossy position dataset in {group.name}")
+    if schema == TRAJECTORY_SCHEMA_VERSION and (
+        dataset.dtype != np.float32 or dict(dataset.attrs) != _POSITION_ATTRS
+    ):
+        raise ValueError(f"Invalid positions_scaled metadata in {group.name}")
+    return dataset
+
+
+def read_positions(group: h5py.Group, *, frames: slice = slice(None)) -> np.ndarray:
+    """Read Cartesian positions in Å, decoding only the selected HDF5 chunks."""
+    positions = position_dataset(group)[frames]
+    if group.attrs["schema"] == RAW_TRAJECTORY_SCHEMA:
+        return positions
+    if not np.all(np.abs(positions) <= _MAX_SCALED) or not np.array_equal(
+        positions, np.rint(positions)
+    ):
+        raise ValueError(f"Invalid scaled positions in {group.name}")
+    return positions.astype(np.float64) / _POSITION_DIVISOR
 
 
 @dataclass(frozen=True)
@@ -351,23 +402,31 @@ class Trajectory:
             md_step=md_step,
         )
 
-    def to_h5_group(self, group: h5py.Group) -> None:
+    def to_h5_group(self, group: h5py.Group, *, pack_positions: bool = False) -> None:
         """Write this trajectory's arrays + metadata into an open HDF5 group.
 
-        An ``h5py.File`` is also a ``Group``, so this backs both single-trajectory
-        files and per-system groups in a multi-trajectory reference file. Frame-major
-        chunking keeps strided/partial reads cheap.
+        Frame-major chunks support partial reads. Pack public coordinates only when
+        exact. HDF5 scale-offset loses data even for five-decimal coordinates.
         """
         chunk_frames = min(self.n_frames, 512) or 1
         chunks_for = _frame_field_shapes(chunk_frames, self.n_atoms)
-        group.attrs["schema"] = TRAJECTORY_SCHEMA_VERSION
+        scaled = _scaled_positions(self.positions) if pack_positions else None
+        schema = RAW_TRAJECTORY_SCHEMA if scaled is None else TRAJECTORY_SCHEMA_VERSION
+        group.attrs["schema"] = schema
         group.create_dataset("atomic_numbers", data=self.atomic_numbers)
         group.create_dataset("pbc", data=self.pbc)
         for name in _FRAME_FIELDS:
             if (arr := getattr(self, name)) is not None:
-                group.create_dataset(
-                    name, data=arr, chunks=chunks_for[name], compression="gzip"
+                packed = name == "positions" and scaled is not None
+                dataset = group.create_dataset(
+                    _POSITION_KEYS[schema] if packed else name,
+                    data=scaled if packed else arr,
+                    chunks=chunks_for[name],
+                    shuffle=True,
+                    compression="gzip",
                 )
+                if packed:
+                    dataset.attrs.update(_POSITION_ATTRS)
 
     @classmethod
     def from_h5_group(
@@ -378,15 +437,13 @@ class Trajectory:
         Only the requested frames are read/decompressed, so strided or head reads of
         huge trajectories are cheap. Fails closed on a schema mismatch.
         """
-        schema = int(group.attrs.get("schema", -1))
-        if schema != TRAJECTORY_SCHEMA_VERSION:
-            raise ValueError(
-                f"{group.name} has trajectory schema {schema}, expected "
-                f"{TRAJECTORY_SCHEMA_VERSION}; regenerate it from the source trajectory"
-            )
-        kwargs = {name: group[name][frames] for name in _FRAME_FIELDS if name in group}
         return cls(
+            positions=read_positions(group, frames=frames),
             atomic_numbers=group["atomic_numbers"][:],
-            pbc=group["pbc"][:].astype(bool),
-            **kwargs,
+            pbc=group["pbc"][:],
+            **{
+                name: group[name][frames]
+                for name in _FRAME_FIELDS
+                if name != "positions" and name in group
+            },
         )

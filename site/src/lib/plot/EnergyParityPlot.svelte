@@ -263,9 +263,9 @@ title, so label the section for screen readers instead -->
       {#if point_data}
         <span style="font-weight: 650">{point_data.material_id}</span>
         {#if point_data.formula}
-          <br /><span style="font-weight: 400"
-            ><FormulaText text={compact_formula(point_data.formula)} /></span
-          >
+          <br /><span style="font-weight: 400">
+            <FormulaText text={compact_formula(point_data.formula)} />
+          </span>
         {/if}
       {/if}
     {/snippet}
@@ -362,8 +362,10 @@ title, so label the section for screen readers instead -->
                 onclick={() => {
                   if (structure_module_failed) location.reload()
                   else void show_structure(point.row_idx)
-                }}>{structure_module_failed ? `Reload page` : `Retry structure`}</button
+                }}
               >
+                {structure_module_failed ? `Reload page` : `Retry structure`}
+              </button>
               <details><summary>Asset details</summary>{structure_error}</details>
             {/if}
           </div>

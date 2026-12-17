@@ -26,6 +26,7 @@ from matbench_discovery.data_page_payloads import (
 )
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.formation_energy import mp_elemental_ref_entries
+from matbench_discovery.trajectory import Trajectory
 from matbench_discovery.wbm import load_df_wbm
 
 
@@ -50,9 +51,14 @@ def test_export_benchmark_element_counts(
     with h5py.File(DataFiles.dynamat_v1_0_md_trajectories.path, "w") as file:
         for name, numbers in {"water": [1, 1, 8], "hydrogen": [1, 1]}.items():
             group = file.create_group(name)
-            group["atomic_numbers"] = numbers
-            group["positions"] = np.arange(10 * len(numbers) * 3).reshape(10, -1, 3) / 7
-            group["cell"] = 5 * np.eye(3)
+            positions = np.arange(30 * len(numbers)).reshape(10, -1, 3) / 7
+            trajectory = Trajectory(
+                atomic_numbers=np.array(numbers),
+                positions=positions.round(5),
+                cell=np.broadcast_to(5 * np.eye(3), (10, 3, 3)),
+                pbc=np.ones(3, dtype=bool),
+            )
+            trajectory.to_h5_group(group, pack_positions=name == "water")
             group.attrs["temperature_kelvin"] = 300
             group.attrs["dt_fs"] = 2
     with gzip.open(DataFiles.diatomics_dft_reference.path, "wt") as file:
@@ -103,7 +109,7 @@ def test_export_benchmark_element_counts(
     manifest = json.loads(manifest_path.read_text())
     water = manifest["water"]
     frames = list(ase.io.iread(tmp_path / water["path"], format="extxyz"))
-    positions = np.arange(10 * 3 * 3).reshape(10, 3, 3) / 7
+    positions = (np.arange(10 * 3 * 3).reshape(10, 3, 3) / 7).round(5)
     assert water["n_frames"] == len(frames) == 4
     assert water["frame_interval_fs"] == 4
     assert (water["start_fs"], water["scoring_end_fs"]) == (4, 18)

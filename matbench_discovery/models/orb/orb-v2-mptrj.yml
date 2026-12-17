@@ -160,10 +160,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/orb/orb-v2-mptrj/2024-10-14-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70325424
-      size: 136527936
-      md5: 5547198f16832896d271166d716d10fe
+      name: models/orb/orb-v2-mptrj/indexed/70420ba34c107e99eb95723a9ad5225918a8a34c4e6269d2f959e817e7c43e29/2024-10-14-geo-opt.jsonl.gz
+      md5: 8bf1ede137b88d3d0a64cb7f4f7ab960
+      size: 72444621
+      url: https://figshare.com/files/72663712
     rmsd_auc: 0.6571 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 10.0888 # dimensionless
@@ -173,10 +173,10 @@ metrics:
       symmetry_lateral: 0.0001 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/orb/orb-v2-mptrj/2024-10-14-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653270
-        size: 6157285
-        md5: aaf0e4625450cd00056401bcc21d11d9
+        name: models/orb/orb-v2-mptrj/2024-10-14-geo-opt-moyo=0.22.0.parquet
+        md5: f7a8070b5ace9d0af22eb73d6424d525
+        size: 5608031
+        url: https://figshare.com/files/72660868
     symprec=1e-2:
       n_sym_ops_mae: 5.634 # dimensionless
       symmetry_decrease: 0.5212 # fraction
@@ -185,10 +185,17 @@ metrics:
       symmetry_lateral: 0.0068 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/orb/orb-v2-mptrj/2024-10-14-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653276
-        size: 6858179
-        md5: 5114936e23157b36142a718d43e27acc
+        name: models/orb/orb-v2-mptrj/2024-10-14-geo-opt-moyo=0.22.0.parquet
+        md5: f7a8070b5ace9d0af22eb73d6424d525
+        size: 5608031
+        url: https://figshare.com/files/72660868
+    index_file:
+      name: models/orb/orb-v2-mptrj/indexed/70420ba34c107e99eb95723a9ad5225918a8a34c4e6269d2f959e817e7c43e29/2024-10-14-geo-opt-index.json.gz
+      md5: f465320fc9b07fb0e192920a540fbff3
+      size: 53715
+      url: https://figshare.com/files/72663859
+    format_version: 2
+    analysis_input_md5: 8bf1ede137b88d3d0a64cb7f4f7ab960
   md:
     pred_file:
       name: models/orb/orb-v2-mptrj/2026-12-12-md-metrics.csv.gz

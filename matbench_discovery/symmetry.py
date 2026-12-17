@@ -84,27 +84,9 @@ def analyze_symmetry(
 def pred_vs_ref_struct_symmetry(
     df_sym_pred: pd.DataFrame,
     df_sym_ref: pd.DataFrame,
-    pred_structs: dict[str, Structure],
-    ref_structs: dict[str, Structure],
-    *,
-    pbar: bool | dict[str, Any] = True,
+    df_rms: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Get RMSD and compare symmetry between ML and DFT reference structures.
-
-    Args:
-        df_sym_pred (pd.DataFrame): symmetry information for ML model as returned by
-            analyze_symmetry.
-        df_sym_ref (pd.DataFrame): symmetry information for DFT reference as returned by
-            analyze_symmetry.
-        pred_structs (dict[str, Structure]): Map material IDs to ML-relaxed structures
-        ref_structs (dict[str, Structure]): Map material IDs to reference structures
-        pbar (bool | dict[str, Any], optional): Whether to show progress bar. Defaults
-            to True.
-
-    Returns:
-        pd.DataFrame: copy of df_sym_pred (input left unchanged) with added columns for
-            symmetry differences and RMSDs.
-    """
+    """Compare predicted and reference symmetry, joining precomputed distances by ID."""
     if df_sym_ref.index.name != Key.mat_id:
         raise ValueError(f"{df_sym_ref.index.name=} must be {Key.mat_id!s}")
     if df_sym_pred.index.name != Key.mat_id:
@@ -117,6 +99,17 @@ def pred_vs_ref_struct_symmetry(
         df_sym_pred[Key.n_sym_ops] - df_sym_ref[Key.n_sym_ops]
     )
 
+    df_result[df_rms.columns] = df_rms.reindex(df_result.index)
+    return df_result
+
+
+def structure_distances(
+    pred_structs: dict[str, Structure],
+    ref_structs: dict[str, Structure],
+    *,
+    pbar: bool | dict[str, Any] = True,
+) -> pd.DataFrame:
+    """Compute normalized RMSD and max distance once for all symmetry precisions."""
     # scale=False and stol=1 are important for getting accurate distance of atomic
     # positions from DFT-relaxed positions. details in https://github.com/janosh/matbench-discovery/issues/230
     structure_matcher = StructureMatcher(stol=1.0, scale=False)
@@ -131,7 +124,7 @@ def pred_vs_ref_struct_symmetry(
     )
     # normalized RMS and max displacement, NaN for unmatched pairs and for IDs
     # without a reference structure (float columns, never None/object dtype)
-    df_rms = pd.DataFrame(
+    return pd.DataFrame(
         [
             structure_matcher.get_rms_dist(pred_structs[mat_id], ref_structs[mat_id])
             or (float("nan"),) * 2
@@ -141,6 +134,3 @@ def pred_vs_ref_struct_symmetry(
         columns=[Key.structure_rmsd_vs_dft, Key.max_pair_dist],
         dtype=float,
     )
-    df_result[df_rms.columns] = df_rms.reindex(df_result.index)
-
-    return df_result

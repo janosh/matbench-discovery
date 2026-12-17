@@ -149,7 +149,7 @@ def main() -> None:
         out_dir /= "dry-run"
     paths = {
         role: out_dir / artifact_filename(today, role)
-        for role in ("discovery", "geo_opt", "discovery_run_info")
+        for role in ("discovery", "geo_opt", "geo_opt_index", "discovery_run_info")
     }
     for path in paths.values():
         if path.exists():

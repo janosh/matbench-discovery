@@ -93,9 +93,9 @@ already the y-axis here, so it wastes the color channel) -->
 
 <h2 id="diagnostics">Diagnostics</h2>
 <p>
-  Explore <a href="/benchmarks/discovery/tmi"
-    >calibration, element-level errors, and error distributions</a
-  > to see where stability predictions succeed or fail.
+  Explore <a href="/benchmarks/discovery/tmi">
+    calibration, element-level errors, and error distributions
+  </a> to see where stability predictions succeed or fail.
 </p>
 
 <TestSet task="discovery" />

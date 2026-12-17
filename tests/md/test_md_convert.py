@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import ase.io
+import h5py
 import numpy as np
 import pytest
 from ase.build import bulk
@@ -57,24 +58,21 @@ def test_md_convert_load_settings(tmp_path: Path) -> None:
 SYSTEM = "bulkCu_300K-Artrith_VASP"
 
 
-def write_raw_reference(tmp_path: Path, dt_fs: float = 0.25) -> list[ase.Atoms]:
+def write_raw_reference(tmp_path: Path, dt_fs: float = 0.25, decimals: int = 8) -> Path:
     """Write one short EMT Cu NVT trajectory + settings CSV under tmp_path."""
-    params = NvtParams(
-        temperature_kelvin=300,
-        time_step_fs=0.25,
-        thermostat="nose_hoover",
-        thermostat_time_scale_fs=25,
-        record_interval=1,
-    )
+    params = NvtParams(300, 0.25, "nose_hoover", 25, record_interval=1)
     frames = run_nvt_md(
         bulk("Cu", cubic=True) * (2, 2, 2), EMT(), params=params, n_steps=8
     )
-    sys_dir = tmp_path / "raw" / SYSTEM
-    sys_dir.mkdir(parents=True)
-    ase.io.write(sys_dir / "traj.extxyz", frames)
+    if decimals < 8:  # ASE writes eight decimal places
+        for frame in frames:
+            frame.positions[:] = frame.positions.round(decimals)
+    path = tmp_path / "raw" / SYSTEM / "traj.extxyz"
+    path.parent.mkdir(parents=True)
+    ase.io.write(path, frames)
     settings_csv = tmp_path / "settings.csv"
     settings_csv.write_text(f"System,temperature,stride,dt\nbulkCu,300,4,{dt_fs}\n")
-    return frames
+    return path
 
 
 def packer_argv(tmp_path: Path, *extra: str) -> list[str]:
@@ -87,9 +85,10 @@ def packer_argv(tmp_path: Path, *extra: str) -> list[str]:
     ]
 
 
-def test_md_convert_packs_reference(tmp_path: Path) -> None:
-    """The packer turns raw per-system extxyz + settings CSV into reference HDF5."""
-    frames = write_raw_reference(tmp_path)
+@pytest.mark.parametrize("decimals", [5, 8])
+def test_md_convert_packs_reference(tmp_path: Path, decimals: int) -> None:
+    """The CLI packs five-decimal inputs automatically and retains finer precision."""
+    path = write_raw_reference(tmp_path, decimals=decimals)
     out_h5 = str(tmp_path / "ref.h5")
     assert PACKER.main(packer_argv(tmp_path)) == 0
 
@@ -97,11 +96,11 @@ def test_md_convert_packs_reference(tmp_path: Path) -> None:
     traj, dt_fs, temperature = read_reference_trajectory(out_h5, SYSTEM)
     assert dt_fs == 0.25  # dt = 0.25 fs (stride 4 not folded into saved-frame interval)
     assert temperature == 300.0
-    assert traj.n_frames == len(frames)
-    # extxyz round-trips positions to print precision
-    np.testing.assert_allclose(
-        traj.positions[0], frames[0].positions, rtol=0, atol=1e-6
-    )
+    with h5py.File(out_h5) as file:
+        assert ("positions_scaled" in file[SYSTEM]) == (decimals == 5)
+    expected = np.array([frame.positions for frame in ase.io.iread(path)])
+    assert traj.n_frames == len(expected)
+    assert traj.positions.tobytes() == expected.tobytes()
 
 
 @pytest.mark.parametrize(

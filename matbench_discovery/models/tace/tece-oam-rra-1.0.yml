@@ -177,10 +177,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/tace/tece-oam-rra-1.0/2026-07-05-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71653342
-      size: 108417889
-      md5: c22e71838056b43b88ddf4c1afd76f73
+      name: models/tace/tece-oam-rra-1.0/indexed/577126a7aac5010655b576c45d73bd8056f992bfc0ef7f0fc04e8f77dcb56a31/2026-07-05-geo-opt.jsonl.gz
+      md5: 380c3386b095d0aa02a6c43ec66b21eb
+      size: 57630371
+      url: https://figshare.com/files/72663613
     rmsd_auc: 0.8292 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.6989 # dimensionless
@@ -190,10 +190,10 @@ metrics:
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/tace/tece-oam-rra-1.0/2026-07-05-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653351
-        size: 7569822
-        md5: 47083ae2167c9dce0282fb3d9d161bde
+        name: models/tace/tece-oam-rra-1.0/2026-07-05-geo-opt-moyo=0.22.0.parquet
+        md5: 760dbd0819f1bb35bf27dfaee5916236
+        size: 7369452
+        url: https://figshare.com/files/72663547
     symprec=1e-5:
       n_sym_ops_mae: 2.7941 # dimensionless
       symmetry_decrease: 0.1845 # fraction
@@ -202,10 +202,17 @@ metrics:
       symmetry_lateral: 0.0145 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/tace/tece-oam-rra-1.0/2026-07-05-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653354
-        size: 7622035
-        md5: ad2154b9c8f667880b8e3d17b8a56339
+        name: models/tace/tece-oam-rra-1.0/2026-07-05-geo-opt-moyo=0.22.0.parquet
+        md5: 760dbd0819f1bb35bf27dfaee5916236
+        size: 7369452
+        url: https://figshare.com/files/72663547
+    index_file:
+      name: models/tace/tece-oam-rra-1.0/indexed/577126a7aac5010655b576c45d73bd8056f992bfc0ef7f0fc04e8f77dcb56a31/2026-07-05-geo-opt-index.json.gz
+      md5: 958c80b0678e5af5e43d96f13bbf42c6
+      size: 1430654
+      url: https://figshare.com/files/72663916
+    format_version: 2
+    analysis_input_md5: 380c3386b095d0aa02a6c43ec66b21eb
   md:
     pred_file:
       name: models/tace/tece-oam-rra-1.0/2026-12-12-md-metrics.csv.gz

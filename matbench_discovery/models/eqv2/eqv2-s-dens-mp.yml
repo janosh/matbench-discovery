@@ -180,10 +180,10 @@ metrics:
       missing_preds: 309 # count
   geo_opt:
     pred_file:
-      name: models/eqv2/eqv2-s-dens-mp/2024-10-18-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70327953
-      size: 217166844
-      md5: a5fdfd11e44a0617bcc4beb9cd09d137
+      name: models/eqv2/eqv2-s-dens-mp/indexed/df04d71359e5d4478f2064b269c417f1c4012bebad1b79b38b9b7d3f8e4762e1/2024-10-18-geo-opt.jsonl.gz
+      md5: 0060c688443f7baf6291bf7d1e09480d
+      size: 130860660
+      url: https://figshare.com/files/72655276
     rmsd_auc: 0.7357 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 10.1045 # dimensionless
@@ -193,10 +193,10 @@ metrics:
       symmetry_lateral: 0.0002 # fraction
       n_structures: 256614 # count
       analysis_file:
-        name: models/eqv2/eqv2-s-dens-mp/2024-10-18-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71652682
-        size: 6245412
-        md5: ed44b5e7da57d582bb0cf72761cbdeb4
+        name: models/eqv2/eqv2-s-dens-mp/2024-10-18-geo-opt-moyo=0.22.0.parquet
+        md5: 0c158d18ccbed02001061071abaa5116
+        size: 5667587
+        url: https://figshare.com/files/72660874
     symprec=1e-2:
       n_sym_ops_mae: 3.7393 # dimensionless
       symmetry_decrease: 0.3722 # fraction
@@ -205,10 +205,17 @@ metrics:
       symmetry_lateral: 0.0228 # fraction
       n_structures: 256614 # count
       analysis_file:
-        name: models/eqv2/eqv2-s-dens-mp/2024-10-18-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71652751
-        size: 6995582
-        md5: cc5d5de9a0c9c23b3e0b77955db9c370
+        name: models/eqv2/eqv2-s-dens-mp/2024-10-18-geo-opt-moyo=0.22.0.parquet
+        md5: 0c158d18ccbed02001061071abaa5116
+        size: 5667587
+        url: https://figshare.com/files/72660874
+    index_file:
+      name: models/eqv2/eqv2-s-dens-mp/indexed/df04d71359e5d4478f2064b269c417f1c4012bebad1b79b38b9b7d3f8e4762e1/2024-10-18-geo-opt-index.json.gz
+      md5: 219ad09e7874acede9e3f01d90d7ad75
+      size: 55610
+      url: https://figshare.com/files/72663877
+    format_version: 2
+    analysis_input_md5: 0060c688443f7baf6291bf7d1e09480d
   md:
     pred_file:
       name: models/eqv2/eqv2-s-dens-mp/2026-12-12-md-metrics.csv.gz

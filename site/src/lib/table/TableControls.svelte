@@ -154,8 +154,10 @@
               .map((key) => [key, `exclude`]),
           ),
           openness: { S: `require`, D: `require`, W: `require` },
-        })}>Compliant models</button
+        })}
     >
+      Compliant models
+    </button>
     {@render filter_mode_headers()}
     {#each training_sets_by_model_count as dataset_key (dataset_key)}
       <span><strong>{dataset_key}</strong> ({counts.training[dataset_key] ?? 0})</span>
@@ -177,9 +179,9 @@
     {@render filter_mode_headers(Object.values(openness_mode_labels))}
     {#each openness_keys as key (key)}
       {@const { open, closed } = counts.openness[key]}
-      <span
-        ><strong>{OPENNESS_PARTS[key]}</strong> ({key}) ({open} open, {closed} closed)</span
-      >
+      <span>
+        <strong>{OPENNESS_PARTS[key]}</strong> ({key}) ({open} open, {closed} closed)
+      </span>
       {#each TRAIN_FILTER_MODES as mode (mode)}
         <input
           type="checkbox"

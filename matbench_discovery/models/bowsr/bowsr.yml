@@ -104,10 +104,10 @@ metrics:
       missing_preds: 4484 # count
   geo_opt:
     pred_file:
-      name: models/bowsr/bowsr/2023-01-23-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70324902
-      size: 79130464
-      md5: f346a6232770ddcb0de0ef1ea0a96443
+      name: models/bowsr/bowsr/indexed/2fb4f89d3e59fb9b1c95ee1b17e0bf48205ef2d02149d12d6a3eec941a0b3f5a/2023-01-23-geo-opt.jsonl.gz
+      md5: 62aed9bbff3cc82f44f78a51fe207a69
+      size: 31943935
+      url: https://figshare.com/files/72655150
     rmsd_auc: 0.3714 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 29.4219 # dimensionless
@@ -117,10 +117,10 @@ metrics:
       symmetry_lateral: 0.0021 # fraction
       n_structures: 250779 # count
       analysis_file:
-        name: models/bowsr/bowsr/2023-01-23-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71650579
-        size: 6482579
-        md5: 5e661634e41354ec15272a48fc4c75c0
+        name: models/bowsr/bowsr/2023-01-23-geo-opt-moyo=0.22.0.parquet
+        md5: 87353c4abde4f9eaab8c9f9859e2d56e
+        size: 6453483
+        url: https://figshare.com/files/72662527
     symprec=1e-2:
       n_sym_ops_mae: 25.4697 # dimensionless
       symmetry_decrease: 0.0694 # fraction
@@ -129,7 +129,14 @@ metrics:
       symmetry_lateral: 0.013 # fraction
       n_structures: 250779 # count
       analysis_file:
-        name: models/bowsr/bowsr/2023-01-23-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71650789
-        size: 6446541
-        md5: 6068917d55c6b6a1891c834c2924fd4b
+        name: models/bowsr/bowsr/2023-01-23-geo-opt-moyo=0.22.0.parquet
+        md5: 87353c4abde4f9eaab8c9f9859e2d56e
+        size: 6453483
+        url: https://figshare.com/files/72662527
+    index_file:
+      name: models/bowsr/bowsr/indexed/2fb4f89d3e59fb9b1c95ee1b17e0bf48205ef2d02149d12d6a3eec941a0b3f5a/2023-01-23-geo-opt-index.json.gz
+      md5: 3a4be565ad4a2eaa52a0595468cb9905
+      size: 52249
+      url: https://figshare.com/files/72655534
+    format_version: 2
+    analysis_input_md5: 62aed9bbff3cc82f44f78a51fe207a69

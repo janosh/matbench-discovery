@@ -178,10 +178,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/nequip/nequip-mp-l-0.1/2025-08-27-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70325307
-      size: 105912445
-      md5: 177d4fd5c6093641220dab930196e446
+      name: models/nequip/nequip-mp-l-0.1/indexed/e1f635a00dfc70c1a3ea020c447fdd6066720cea4d40b6f2b887b652bf1df216/2025-08-27-geo-opt.jsonl.gz
+      md5: d62f29db55144ff8756e2a41c2086249
+      size: 55469924
+      url: https://figshare.com/files/72656263
     rmsd_auc: 0.6856 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.8172 # dimensionless
@@ -191,10 +191,10 @@ metrics:
       symmetry_lateral: 0.0071 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/nequip/nequip-mp-l-0.1/2025-08-27-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653186
-        size: 7658726
-        md5: 95e02f7fee1f6dd4fac0ace3d3a2182c
+        name: models/nequip/nequip-mp-l-0.1/2025-08-27-geo-opt-moyo=0.22.0.parquet
+        md5: 6ee0530aa704646f42ee428b130d4b63
+        size: 7045359
+        url: https://figshare.com/files/72663460
     symprec=1e-5:
       n_sym_ops_mae: 1.9003 # dimensionless
       symmetry_decrease: 0.0788 # fraction
@@ -203,10 +203,17 @@ metrics:
       symmetry_lateral: 0.0067 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/nequip/nequip-mp-l-0.1/2025-08-27-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653189
-        size: 7624833
-        md5: 1a61b3844f7a6ce24c73703508767b2b
+        name: models/nequip/nequip-mp-l-0.1/2025-08-27-geo-opt-moyo=0.22.0.parquet
+        md5: 6ee0530aa704646f42ee428b130d4b63
+        size: 7045359
+        url: https://figshare.com/files/72663460
+    index_file:
+      name: models/nequip/nequip-mp-l-0.1/indexed/e1f635a00dfc70c1a3ea020c447fdd6066720cea4d40b6f2b887b652bf1df216/2025-08-27-geo-opt-index.json.gz
+      md5: a449e1c3b4c67903769bba7f17707f22
+      size: 1441273
+      url: https://figshare.com/files/72663943
+    format_version: 2
+    analysis_input_md5: d62f29db55144ff8756e2a41c2086249
   md:
     pred_file:
       name: models/nequip/nequip-mp-l-0.1/2026-12-12-md-metrics.csv.gz

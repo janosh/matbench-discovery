@@ -43,10 +43,10 @@ wbm_computed_structure_entries:
   md5: 655b7a9c368e136dd8747f1ef8002e7a
 
 wbm_relaxed_atoms:
-  url: https://figshare.com/files/48169600
+  url: https://figshare.com/files/72655117
   path: wbm/2024-08-04-wbm-relaxed-atoms.extxyz.zip
   description: WBM relaxed structures as `ase` Atoms in extended XYZ format
-  md5: 4726643ac0dfbab69a4284454c891e68
+  md5: 249efde596f6f1d9f3295c4a106d68ea
 
 wbm_initial_structures:
   url: https://figshare.com/files/53161835
@@ -55,10 +55,10 @@ wbm_initial_structures:
   md5: b809f101dd42a745ec2baabe7eb16f11
 
 wbm_initial_atoms:
-  url: https://figshare.com/files/48169597
+  url: https://figshare.com/files/72655114
   path: wbm/2024-08-04-wbm-initial-atoms.extxyz.zip
   description: Unrelaxed WBM structures as `ase` Atoms in extended XYZ format
-  md5: 2a292211ca6acb30ed8416178d644098
+  md5: e9834fcd0bc8136cdf575c38d2e202f2
 
 wbm_summary_2023:
   url: https://figshare.com/files/64706751
@@ -99,8 +99,8 @@ phonondb_pbe_103_kappa_no_nac:
 dynamat_v1_0_md_trajectories:
   path: md/2026-06-29-dynamat-v1.0-reference-trajectories.h5
   description: DynaMat v1.0, a 17-system ab-initio NVT molecular dynamics reference set courtesy of working groups 2+4 of the COST Action "Data-driven Applications towards the Engineering of Functional Materials". It spans pure metals, alloys, high-entropy alloys, transition-metal dichalcogenides, perovskites and molecular crystals at 293-1500 K, used as references for the MD benchmark task, which scores 8 of them (metrics.md.DROPPED_REFERENCE_SYSTEMS lists the rest). Single HDF5 file with one group per system holding label-free trajectory arrays (positions, cells and for most systems stresses, but no energies or forces) plus dt_fs (saved-frame interval) and temperature_kelvin as group attributes.
-  md5: 09d32104888b9639599a15d3ecb124cb
-  url: https://figshare.com/files/66309926
+  md5: 9a2c5bb1147ae909ba2ad953a3d5bc6d
+  url: https://figshare.com/files/72655123
 
 diatomics_dft_reference:
   path: diatomics/diatomics-dft.json.gz

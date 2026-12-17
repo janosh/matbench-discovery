@@ -129,9 +129,9 @@
           aria-label="Count modes"
         >
           {#snippet trigger(trigger_props)}
-            <span role="button" tabindex="0" {...trigger_props}
-              ><Icon icon={InfoOutline} style="color: var(--link-color)" /></span
-            >
+            <span role="button" tabindex="0" {...trigger_props}>
+              <Icon icon={InfoOutline} style="color: var(--link-color)" />
+            </span>
           {/snippet}
           The difference between count modes is best explained by example.
           <code>occurrence</code> mode maps Fe<sub>2</sub>O<sub>3</sub> to
@@ -190,9 +190,9 @@
 </DataReadme>
 
 <p>
-  <a href="/data/tmi"
-    >Explore WBM element coverage by composition arity and substitution batch.</a
-  >
+  <a href="/data/tmi">
+    Explore WBM element coverage by composition arity and substitution batch.
+  </a>
 </p>
 
 <MpElementalReferenceEnergies />

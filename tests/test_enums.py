@@ -317,7 +317,7 @@ def check_url(session: requests.Session, url: str, *, public: bool = False) -> N
     """Assert a URL resolves; public URLs (pending submissions) must not 403."""
     # Figshare redirects can reject HEAD even for public downloads. Verify that
     # ingestion can read a byte, streaming in case the server ignores Range.
-    if public and (api_url := download.figshare_download_url(url)):
+    if public and (api_url := download.direct_download_url(url)) != url:
         with session.get(
             api_url, headers={"Range": "bytes=0-0"}, stream=True, timeout=TIMEOUT
         ) as response:

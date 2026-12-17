@@ -1,5 +1,6 @@
 """Tests for the dense-array Trajectory container and its HDF5 / ASE interop."""
 
+import dataclasses
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,11 @@ from ase import Atoms
 from ase.calculators.singlepoint import SinglePointCalculator
 
 from matbench_discovery.md import read_trajectory
-from matbench_discovery.trajectory import TRAJECTORY_SCHEMA_VERSION, Trajectory
+from matbench_discovery.trajectory import (
+    RAW_TRAJECTORY_SCHEMA,
+    TRAJECTORY_SCHEMA_VERSION,
+    Trajectory,
+)
 
 rng = np.random.default_rng(seed=0)
 
@@ -116,32 +121,79 @@ def test_trajectory_len_props_and_slicing() -> None:
 
 
 @pytest.mark.parametrize("results", [True, False])
-def test_trajectory_hdf5_roundtrip(tmp_path: Path, *, results: bool) -> None:
-    """Full and strided HDF5 reads reproduce the written arrays exactly."""
+@pytest.mark.parametrize(
+    ("dtype", "special", "pack", "scaled"),
+    [
+        ("float64", -0.0, False, False),
+        ("float64", -0.0, True, True),
+        ("float64", 5e-13, True, False),  # near the grid, but not on it
+        ("float64", 167.77217, True, False),  # 2**24 + 1 in 1e-5 Å units
+        ("float32", 1e-5, True, False),
+        ("int32", 234, False, False),  # scale-offset=5 truncates to 5 bits
+        ("int64", -125, True, False),
+    ],
+)
+def test_trajectory_hdf5_roundtrip(
+    tmp_path: Path,
+    *,
+    results: bool,
+    dtype: str,
+    special: float,
+    pack: bool,
+    scaled: bool,
+) -> None:
+    """Full and strided reads preserve dtypes and every bit, including negative zero."""
     traj = make_traj(n_frames=20, n_atoms=5, results=results)
-    path = str(tmp_path / "traj.h5")
+    positions = (traj.positions * 200 - 100).round(5).astype(dtype)
+    positions[0, 0] = [special, 0, -89]
+    traj = dataclasses.replace(traj, positions=positions)
+    path = tmp_path / "traj.h5"
     with h5py.File(path, "w") as file:
-        traj.to_h5_group(file)
-
-    with h5py.File(path, "r") as file:
-        full = Trajectory.from_h5_group(file)
-    np.testing.assert_array_equal(full.positions, traj.positions)
-    np.testing.assert_array_equal(full.cell, traj.cell)
-    assert (full.atomic_numbers == traj.atomic_numbers).all()
-    assert (full.pbc == traj.pbc).all()
-    for field in ("energy", "forces", "stress", "md_step"):
-        if results:
-            np.testing.assert_array_equal(getattr(full, field), getattr(traj, field))
-        else:
-            assert getattr(full, field) is None
+        traj.to_h5_group(file, pack_positions=pack)
 
     with h5py.File(path, "r+") as file:
-        strided = Trajectory.from_h5_group(file, frames=slice(0, 20, 4))
+        dataset = file["positions_scaled" if scaled else "positions"]
+        assert dataset.scaleoffset is None
+        assert file.attrs["schema"] == (
+            TRAJECTORY_SCHEMA_VERSION if scaled else RAW_TRAJECTORY_SCHEMA
+        )
+        assert dataset.dtype == (np.float32 if scaled else positions.dtype)
+        if scaled:
+            assert dict(dataset.attrs) == {"divisor": 100_000, "units": "angstrom"}
+            decoded = dataset[:].astype(np.float64) / dataset.attrs["divisor"]
+            assert decoded.tobytes() == positions.tobytes()
+        for frames in (slice(None), slice(0, 20, 4)):
+            actual = Trajectory.from_h5_group(file, frames=frames)
+            np.testing.assert_equal(vars(actual), vars(traj[frames]))
+            assert actual.positions.dtype == positions.dtype
+            assert actual.positions.tobytes() == positions[frames].tobytes()
         file.attrs["schema"] = TRAJECTORY_SCHEMA_VERSION + 1
         with pytest.raises(ValueError, match="trajectory schema"):
             Trajectory.from_h5_group(file)
-    assert strided.n_frames == 5
-    np.testing.assert_array_equal(strided.positions, traj.positions[0:20:4])
+
+
+@pytest.mark.parametrize(
+    "damage", ["schema", "array", "units", "divisor", "fraction", "both"]
+)
+def test_reject_invalid_packing(tmp_path: Path, damage: str) -> None:
+    """Corrupt or ambiguous encodings must never be treated as coordinates."""
+    traj = make_traj()
+    traj.positions[:] = traj.positions.round(5)
+    with h5py.File(tmp_path / "traj.h5", "w") as file:
+        traj.to_h5_group(file, pack_positions=True)
+        dataset = file["positions_scaled"]
+        if damage == "schema":
+            file.attrs["schema"] = RAW_TRAJECTORY_SCHEMA
+        elif damage == "array":
+            file.attrs["schema"] = [TRAJECTORY_SCHEMA_VERSION]
+        elif damage == "fraction":
+            dataset[0, 0, 0] = 1.5
+        elif damage == "both":
+            file["positions"] = traj.positions
+        else:
+            del dataset.attrs[damage]
+        with pytest.raises(ValueError, match="Invalid"):
+            Trajectory.from_h5_group(file)
 
 
 def test_trajectory_ase_roundtrip() -> None:

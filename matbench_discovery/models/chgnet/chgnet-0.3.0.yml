@@ -169,10 +169,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/chgnet/chgnet-0.3.0/2023-12-21-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70324917
-      size: 118451301
-      md5: 22896c9b7d99999ca80cd906626f6587
+      name: models/chgnet/chgnet-0.3.0/indexed/08d77355f94884c119475558f784eb10b7a5d45d6475636cde78e7d21bf0c874/2023-12-21-geo-opt.jsonl.gz
+      md5: f65f5297179d04420ca1d260160e6de8
+      size: 67873317
+      url: https://figshare.com/files/72655153
     rmsd_auc: 0.616 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 3.0856 # dimensionless
@@ -182,10 +182,10 @@ metrics:
       symmetry_lateral: 0.0097 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/chgnet/chgnet-0.3.0/2023-12-21-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71650852
-        size: 6846356
-        md5: 2815e0833d5af38d07428f9d7b654b1b
+        name: models/chgnet/chgnet-0.3.0/2023-12-21-geo-opt-moyo=0.22.0.parquet
+        md5: c07aaaf86cd0201c5b53502d2b59e850
+        size: 6506492
+        url: https://figshare.com/files/72663319
     symprec=1e-2:
       n_sym_ops_mae: 2.0184 # dimensionless
       symmetry_decrease: 0.0922 # fraction
@@ -194,10 +194,17 @@ metrics:
       symmetry_lateral: 0.0081 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/chgnet/chgnet-0.3.0/2023-12-21-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71650870
-        size: 6812667
-        md5: 6beee8be31f7abd529b692438d03f4b0
+        name: models/chgnet/chgnet-0.3.0/2023-12-21-geo-opt-moyo=0.22.0.parquet
+        md5: c07aaaf86cd0201c5b53502d2b59e850
+        size: 6506492
+        url: https://figshare.com/files/72663319
+    index_file:
+      name: models/chgnet/chgnet-0.3.0/indexed/08d77355f94884c119475558f784eb10b7a5d45d6475636cde78e7d21bf0c874/2023-12-21-geo-opt-index.json.gz
+      md5: 21b068fd82970deed6ab9ce189f309ee
+      size: 53723
+      url: https://figshare.com/files/72655537
+    format_version: 2
+    analysis_input_md5: f65f5297179d04420ca1d260160e6de8
   md:
     pred_file:
       name: models/chgnet/chgnet-0.3.0/2026-12-12-md-metrics.csv.gz
