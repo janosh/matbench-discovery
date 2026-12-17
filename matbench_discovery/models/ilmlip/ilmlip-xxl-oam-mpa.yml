@@ -159,10 +159,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/ilmlip/ilmlip-xxl-oam-mpa/2026-11-27-geo-opt.jsonl.gz
-      url: https://figshare.com/files/72030295
-      size: 102402509
-      md5: 5b9325955112e394f10e54d8540ddf98
+      name: models/ilmlip/ilmlip-xxl-oam-mpa/indexed/4a1a5ef4b975677acc43def7b53212d21c2dd36a6213468188cb44c93148b81b/2026-11-27-geo-opt.jsonl.gz
+      md5: 97bcdf157885264b3e7fa52ef77dfe5a
+      size: 53243615
+      url: https://figshare.com/files/72655591
     rmsd_auc: 0.7953 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7056 # dimensionless
@@ -172,10 +172,10 @@ metrics:
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/ilmlip/ilmlip-xxl-oam-mpa/2026-11-27-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72015760
-        size: 6868450
-        md5: 6b6208efbf3a99a48601aa3be6d5019a
+        name: models/ilmlip/ilmlip-xxl-oam-mpa/2026-11-27-geo-opt-moyo=0.22.0.parquet
+        md5: 44183526df61e7a6de0a1a61bcbcc9ef
+        size: 6386589
+        url: https://figshare.com/files/72661750
     symprec=1e-5:
       n_sym_ops_mae: 2.0383 # dimensionless
       symmetry_decrease: 0.0485 # fraction
@@ -184,10 +184,17 @@ metrics:
       symmetry_lateral: 0.0053 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/ilmlip/ilmlip-xxl-oam-mpa/2026-11-27-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72015763
-        size: 6884494
-        md5: 955b166b76a465140fc778688b4e7a5b
+        name: models/ilmlip/ilmlip-xxl-oam-mpa/2026-11-27-geo-opt-moyo=0.22.0.parquet
+        md5: 44183526df61e7a6de0a1a61bcbcc9ef
+        size: 6386589
+        url: https://figshare.com/files/72661750
+    index_file:
+      name: models/ilmlip/ilmlip-xxl-oam-mpa/indexed/4a1a5ef4b975677acc43def7b53212d21c2dd36a6213468188cb44c93148b81b/2026-11-27-geo-opt-index.json.gz
+      md5: 0500762f3ebe91cc990e8a5ad3c70464
+      size: 53560
+      url: https://figshare.com/files/72663811
+    format_version: 2
+    analysis_input_md5: 97bcdf157885264b3e7fa52ef77dfe5a
   diatomics:
     pred_file:
       name: models/ilmlip/ilmlip-xxl-oam-mpa/2026-11-27-diatomics.json.gz

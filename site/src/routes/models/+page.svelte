@@ -139,8 +139,9 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
               <span
                 aria-hidden="true"
                 style="width: 10.4pt; height: 10.4pt; position: absolute; top: -5.2pt; right: -5.2pt; background: radial-gradient(circle closest-side, var(--page-bg) 80%, transparent 81%)"
-                ><Icon icon={InfoOutline} /></span
               >
+                <Icon icon={InfoOutline} />
+              </span>
             {/if}
           </button>
         {/snippet}

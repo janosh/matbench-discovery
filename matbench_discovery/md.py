@@ -90,29 +90,60 @@ def default_md_reference_path() -> str:
     return DataFiles.dynamat_v1_0_md_trajectories.path
 
 
+def _read_reference_group(
+    group: h5py.Group, frames: slice = slice(None)
+) -> tuple[Trajectory, float, float]:
+    """Use the same decoder for scoring and verifying written files."""
+    return (
+        Trajectory.from_h5_group(group, frames=frames),
+        float(group.attrs["dt_fs"]),
+        float(group.attrs["temperature_kelvin"]),
+    )
+
+
+def _reference_signatures(
+    trajectory: Trajectory, dt_fs: float, temperature: float
+) -> dict[str, tuple[str, tuple[int, ...], bytes]]:
+    """Fingerprint every field including signed zeros, one system at a time."""
+    settings = np.array([dt_fs, temperature], dtype=np.float64)
+    return {
+        name: (
+            arr.dtype.str,
+            arr.shape,
+            hashlib.sha256(np.ascontiguousarray(arr)).digest(),
+        )
+        for name, arr in (vars(trajectory) | {"settings": settings}).items()
+        if arr is not None
+    }
+
+
 def write_reference_h5(
-    path: str, entries: Iterable[tuple[str, Trajectory, float, float]]
+    path: str,
+    entries: Iterable[tuple[str, Trajectory, float, float]],
 ) -> None:
-    """Atomically write a multi-system reference HDF5: one group per system holding the
-    label-free trajectory arrays plus ``dt_fs`` (saved-frame interval) and
-    ``temperature_kelvin`` attrs. ``entries`` yields (system_name, trajectory, dt_fs,
-    temperature_kelvin); it may be a lazy generator so the converter parses one
-    trajectory at a time and writes it straight to disk, bounding peak memory to the
-    single largest system.
+    """Write (system name, trajectory, dt_fs, temperature_kelvin) one system at a time.
+
+    Withhold supervised labels and check the decoded file before replacing the output.
     """
-    n_written = 0
-    with atomic_output_path(path) as tmp_path, h5py.File(tmp_path, "w") as file:
-        for system_name, trajectory, dt_fs, temperature_kelvin in entries:
-            group = file.create_group(system_name)
-            # strip supervised labels so the public artifact can't double as a
-            # validation set; dataclasses.replace keeps any future fields intact
-            public = dataclasses.replace(trajectory, energy=None, forces=None)
-            public.to_h5_group(group)
-            group.attrs["dt_fs"] = float(dt_fs)
-            group.attrs["temperature_kelvin"] = float(temperature_kelvin)
-            n_written += 1
-        if n_written == 0:  # nothing yielded: the empty temp file is dropped
+    expected = {}
+    with atomic_output_path(path) as tmp_path:
+        with h5py.File(tmp_path, "w") as file:
+            for name, trajectory, dt_fs, temperature in entries:
+                public = dataclasses.replace(trajectory, energy=None, forces=None)
+                expected[name] = _reference_signatures(public, dt_fs, temperature)
+                group = file.create_group(name)
+                public.to_h5_group(group, pack_positions=True)
+                group.attrs["dt_fs"] = float(dt_fs)
+                group.attrs["temperature_kelvin"] = float(temperature)
+        if not expected:
             raise ValueError("Cannot write a reference file with no systems")
+        with h5py.File(tmp_path, "r") as file:
+            if set(file) != set(expected):
+                raise ValueError("Reference system names changed on disk")
+            for name, group in file.items():
+                actual = _reference_signatures(*_read_reference_group(group))
+                if actual != expected[name]:
+                    raise ValueError(f"{name}: reference failed lossless round trip")
 
 
 def list_reference_systems(path: str) -> list[str]:
@@ -135,17 +166,12 @@ def read_reference_trajectory(
     temperature_kelvin). Only the requested frames are read/decompressed, so dry-run
     head reads (``max_frames``) of huge references stay fast.
     """
-    frames = slice(0, max_frames)
     with h5py.File(path, "r") as file:
         if system_name not in file:
             raise KeyError(
                 f"{system_name!r} not in reference {path!r}; e.g. {sorted(file)[:5]}"
             )
-        group = file[system_name]
-        trajectory = Trajectory.from_h5_group(group, frames=frames)
-        dt_fs = float(group.attrs["dt_fs"])
-        temperature_kelvin = float(group.attrs["temperature_kelvin"])
-    return trajectory, dt_fs, temperature_kelvin
+        return _read_reference_group(file[system_name], slice(max_frames))
 
 
 def read_trajectory(file_path: str, *, index: str = ":") -> list[Atoms]:
@@ -738,8 +764,8 @@ def validate_pred_trajectory(
         ):
             reason = "cell or pbc differ from reference"
         elif idx == 0 and not np.allclose(
-            frame.positions, ref_atoms.positions, rtol=0, atol=5.01e-9
-        ):  # extXYZ writes positions to 8 decimals, half a last digit plus parsing
+            frame.positions, ref_atoms.positions, rtol=0, atol=1e-5
+        ):  # 3x what scripts/md_pack_rollouts.py may round by
             reason = "initial positions differ from reference"
         elif not frame.has("momenta"):
             reason = "missing momenta"

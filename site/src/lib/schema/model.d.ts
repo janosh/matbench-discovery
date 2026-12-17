@@ -152,7 +152,7 @@ export type TestSetEvidence = {
    */
   reason: string
   /**
-   * Where the evidence can be checked, e.g. an arXiv abstract, or for authors and code a PR comment or a link pinned to a commit.
+   * Where the evidence can be checked, e.g. an arXiv abstract, or for authors and code a PR comment, a link pinned to a commit or a Figshare file.
    */
   url: string
   /**
@@ -241,6 +241,12 @@ export type GeoOptMetrics = {
   status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
   reason?: string | null
   pred_file?: NullableFileRef
+  /**
+   * MD5 of the relaxed structures used for both symmetry analyses.
+   */
+  analysis_input_md5?: string
+  format_version?: 2
+  index_file?: FileRef
   rmsd_auc?: number
   'symprec=1e-5'?: {
     n_sym_ops_mae: number

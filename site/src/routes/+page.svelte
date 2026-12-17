@@ -200,8 +200,9 @@
 </h1>
 
 <p class="intro">
-  Compare machine-learning models across <a href="/benchmarks">atomistic modeling tasks</a
-  >.
+  Compare machine-learning models across <a href="/benchmarks">
+    atomistic modeling tasks
+  </a>.
 </p>
 
 <figure id="metrics-table">
@@ -297,21 +298,22 @@
   </p>
   <p>
     Crystal stability is evaluated against a
-    <a href="/benchmarks/discovery#convex-hull-construction-in-matbench-discovery"
-      >convex hull</a
-    >
+    <a href="/benchmarks/discovery#convex-hull-construction-in-matbench-discovery">
+      convex hull
+    </a>
     built from
     <a
       href="https://docs.materialsproject.org/methodology/materials-methodology/calculation-details"
-      >DFT</a
     >
+      DFT
+    </a>
     reference energies.
   </p>
   <p>
     Riebesell, J., Goodall, R.E.A., Benner, P. et al.
     <a href="https://doi.org/10.1038/s42256-025-01055-1">
-      A framework to evaluate machine learning crystal stability predictions.</a
-    >
+      A framework to evaluate machine learning crystal stability predictions.
+    </a>
     <i>Nature Machine Intelligence</i> 7, 836–847 (2025).
   </p>
 </section>

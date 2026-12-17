@@ -100,8 +100,10 @@
           κ / κ<sub>min</sub>: {format_num(point.kappa_ml / point.kappa_min, `.2~`)}
           <small
             title="Agne et al. 2018 diffuson minimum from {entry.label}'s phonon spectrum"
-            >(κ<sub>min</sub> {format_num(point.kappa_min, `.2~`)} W/mK)</small
-          ><br />
+          >
+            (κ<sub>min</sub>
+            {format_num(point.kappa_min, `.2~`)} W/mK)
+          </small><br />
         {/if}
       {/if}
       κ<sub>SRME</sub>: {format_num(point.srme, `.3~`)}

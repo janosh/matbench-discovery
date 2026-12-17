@@ -319,10 +319,11 @@
         aria-labelledby="about-{dataset.slug}"
         {...trigger_props}
         onclick={trigger_props.onmouseenter}
-        ><Icon icon={InfoOutline} /><span id="about-{dataset.slug}" hidden
-          >About {dataset.key}</span
-        ></button
       >
+        <Icon icon={InfoOutline} /><span id="about-{dataset.slug}" hidden>
+          About {dataset.key}
+        </span>
+      </button>
     {/snippet}
     <strong>{dataset.name}</strong>
     {@html dataset.description_html ?? ``}
@@ -357,8 +358,9 @@
           {...props}
           onclick={props.onmouseenter}
           style="background: none; font: inherit; color: inherit; text-decoration: underline dotted"
-          >{row.n_elements}</button
         >
+          {row.n_elements}
+        </button>
       {/snippet}
       <strong>{row.key} · structures containing each element</strong>
       <ElementHeatmap
@@ -381,8 +383,9 @@
         ? `Structure count not reported; see ${row.key} details for coverage.`
         : `Unique material count not reported; structures may include multiple frames of the same material.`
       : format_num(Number(val), `,`)}
-    >{val == null ? `n/a` : format_num(Number(val), `.3~s`)}</span
   >
+    {val == null ? `n/a` : format_num(Number(val), `.3~s`)}
+  </span>
 {/snippet}
 
 {#snippet category_cell({ val }: CellSnippetArgs<DatasetRow>)}
@@ -397,8 +400,10 @@
       Object.entries(row.params ?? {})
         .map(([key, value]) => `${title_case(key)}: ${arr_to_str(value)}`)
         .join(`\n`) || `Calculation settings not reported.`
-    }`}><span>{start}</span><span>{end}</span></span
+    }`}
   >
+    <span>{start}</span><span>{end}</span>
+  </span>
 {/snippet}
 
 {#snippet models_cell({ row }: CellSnippetArgs<DatasetRow>)}
@@ -408,8 +413,9 @@
       href="/?{new URLSearchParams({ train: row.key, targets: `` })}"
       aria-label="View {row.n_models} models trained on {row.key}"
       title="{preview}{row.n_models > 5 ? ` and ${row.n_models - 5} more` : ``}"
-      >{row.n_models}</a
     >
+      {row.n_models}
+    </a>
   {:else}
     <span title="No active models explicitly declare this training set.">0</span>
   {/if}
@@ -425,8 +431,10 @@
           target="_blank"
           rel="noopener noreferrer"
           {title}
-          aria-label="{title} for {row.key}"><Icon {icon} /></a
+          aria-label="{title} for {row.key}"
         >
+          <Icon {icon} />
+        </a>
       {/if}
     {/each}
   </span>
@@ -458,9 +466,9 @@
           <option value="">All ({option_counts[key].get(``)})</option>
           {#each options as value (value)}
             {@const count = option_counts[key].get(value) ?? 0}
-            <option {value} disabled={!count && filters[key] !== value}
-              >{key === `method` ? value : title_case(value)} ({count})</option
-            >
+            <option {value} disabled={!count && filters[key] !== value}>
+              {key === `method` ? value : title_case(value)} ({count})
+            </option>
           {/each}
         </select>
       </label>
@@ -488,9 +496,9 @@
     sort_hint=""
   />
   {#if filtered.length === 0}<p class="empty">
-      No datasets match these filters. <button type="button" onclick={reset_filters}
-        >Show all datasets</button
-      >
+      No datasets match these filters. <button type="button" onclick={reset_filters}>
+        Show all datasets
+      </button>
     </p>{/if}
 </section>
 
@@ -556,15 +564,19 @@
   <a
     href="{pkg.repository}/blob/main/matbench_discovery/datasets.yml"
     target="_blank"
-    rel="noopener noreferrer">datasets.yml</a
-  >.
+    rel="noopener noreferrer"
+  >
+    datasets.yml
+  </a>.
 </p>
 
 <style>
   input {
     font: inherit;
     line-height: 1.3;
-    padding: 0.15em 0.5em;
+    box-sizing: border-box;
+    height: var(--sms-min-height);
+    padding: 0 0.5em;
     border: 1px solid var(--border);
     border-radius: 4px;
     background: var(--page-bg);

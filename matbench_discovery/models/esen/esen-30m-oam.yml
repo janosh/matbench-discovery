@@ -168,10 +168,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/esen/esen-30m-oam/2025-03-17-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70328247
-      size: 209503717
-      md5: 4c21e6efdc64b5a7000f1d1fff0de3d5
+      name: models/esen/esen-30m-oam/indexed/4bae417c69d307eaab9e941f60e2986366b3a50c16cf65378fae043900e1bd6a/2025-03-17-geo-opt.jsonl.gz
+      md5: dc9c65bad81b3a436906d899f2112f55
+      size: 126200176
+      url: https://figshare.com/files/72655291
     rmsd_auc: 0.8159 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 2.1015 # dimensionless
@@ -181,10 +181,10 @@ metrics:
       symmetry_lateral: 0.0196 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/esen/esen-30m-oam/2025-03-17-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71652922
-        size: 7011569
-        md5: ad465f5fef7025592ea06274d05b2ca3
+        name: models/esen/esen-30m-oam/2025-03-17-geo-opt-moyo=0.22.0.parquet
+        md5: cbb134c334324a6915b75428d526c211
+        size: 6714119
+        url: https://figshare.com/files/72663397
     symprec=1e-5:
       n_sym_ops_mae: 4.1623 # dimensionless
       symmetry_decrease: 0.4739 # fraction
@@ -193,10 +193,17 @@ metrics:
       symmetry_lateral: 0.0436 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/esen/esen-30m-oam/2025-03-17-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71652952
-        size: 6947149
-        md5: 6795c1dd473bd4344c939791b6d6f797
+        name: models/esen/esen-30m-oam/2025-03-17-geo-opt-moyo=0.22.0.parquet
+        md5: cbb134c334324a6915b75428d526c211
+        size: 6714119
+        url: https://figshare.com/files/72663397
+    index_file:
+      name: models/esen/esen-30m-oam/indexed/4bae417c69d307eaab9e941f60e2986366b3a50c16cf65378fae043900e1bd6a/2025-03-17-geo-opt-index.json.gz
+      md5: f128a8a38a759475d992949460c5c0ba
+      size: 57120
+      url: https://figshare.com/files/72663883
+    format_version: 2
+    analysis_input_md5: dc9c65bad81b3a436906d899f2112f55
   md:
     pred_file:
       name: models/esen/esen-30m-oam/2026-12-12-md-metrics.csv.gz

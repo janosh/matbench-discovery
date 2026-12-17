@@ -142,10 +142,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/bam/bam-mp-core/2026-05-09-geo-opt.jsonl.gz
-      url: https://figshare.com/files/67080092
-      size: 104612192
-      md5: 1cae3b39310d1a7835cee16961db9a5a
+      name: models/bam/bam-mp-core/indexed/a9cb46dddb10bb18e270303c9a32ca422fdac1e28ee696aff551f4a23216b356/2026-05-09-geo-opt.jsonl.gz
+      md5: 96eac1fba4e099aaa2dd6bbe6c6cf1ba
+      size: 52140233
+      url: https://figshare.com/files/72655141
     rmsd_auc: 0.6659 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 1.8905 # dimensionless
@@ -155,10 +155,10 @@ metrics:
       symmetry_lateral: 0.0052 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/bam/bam-mp-core/2026-05-09-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653381
-        size: 6792549
-        md5: 4e75ab3798b712a4e87354207d93216b
+        name: models/bam/bam-mp-core/2026-05-09-geo-opt-moyo=0.22.0.parquet
+        md5: 463644a62f4286b2edcb9277d3c019ee
+        size: 6251091
+        url: https://figshare.com/files/72661009
     symprec=1e-2:
       n_sym_ops_mae: 1.8468 # dimensionless
       symmetry_decrease: 0.061 # fraction
@@ -167,10 +167,17 @@ metrics:
       symmetry_lateral: 0.0068 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/bam/bam-mp-core/2026-05-09-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653384
-        size: 6794623
-        md5: 58e223a48570c57fe0a8d34358419d60
+        name: models/bam/bam-mp-core/2026-05-09-geo-opt-moyo=0.22.0.parquet
+        md5: 463644a62f4286b2edcb9277d3c019ee
+        size: 6251091
+        url: https://figshare.com/files/72661009
+    index_file:
+      name: models/bam/bam-mp-core/indexed/a9cb46dddb10bb18e270303c9a32ca422fdac1e28ee696aff551f4a23216b356/2026-05-09-geo-opt-index.json.gz
+      md5: 77830303f4c54cb068b9a3cbce2a376c
+      size: 53627
+      url: https://figshare.com/files/72655402
+    format_version: 2
+    analysis_input_md5: 96eac1fba4e099aaa2dd6bbe6c6cf1ba
   phonons:
     kappa_103:
       pred_file:

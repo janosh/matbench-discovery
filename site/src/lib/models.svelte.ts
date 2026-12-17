@@ -261,16 +261,21 @@ export function get_pred_file_urls(
   const { discovery, geo_opt, diatomics, md, phonons } = model.metrics ?? {}
   const kappa = phonons?.kappa_103
   const { phonons: ph } = MODELING_TASKS
+  const loose = geo_opt?.[`symprec=1e-2`]?.analysis_file
+  const strict = geo_opt?.[`symprec=1e-5`]?.analysis_file
+  const paired = loose?.url && loose.url === strict?.url
   const files = [
     [`${MODELING_TASKS.discovery.label}: WBM formation energies`, discovery?.pred_file],
     [`${MODELING_TASKS.geo_opt.label}: relaxed WBM structures`, geo_opt?.pred_file],
-    ...([`1e-5`, `1e-2`] as const).map(
-      (symprec) =>
-        [
-          `${MODELING_TASKS.geo_opt.label}: symmetry analysis at symprec=${symprec}`,
-          geo_opt?.[`symprec=${symprec}`]?.analysis_file,
-        ] as const,
-    ),
+    [`${MODELING_TASKS.geo_opt.label}: material ID index`, geo_opt?.index_file],
+    [
+      `${MODELING_TASKS.geo_opt.label}: symmetry analysis at symprec=1e-5`,
+      paired ? null : strict,
+    ],
+    [
+      `${MODELING_TASKS.geo_opt.label}: symmetry analysis at symprec=${paired ? `1e-2 and 1e-5` : `1e-2`}`,
+      loose,
+    ],
     [`${MODELING_TASKS.diatomics.label}: energy and force curves`, diatomics?.pred_file],
     [`${MODELING_TASKS.md.label}: per-system metrics`, md?.pred_file],
     [`${ph.label}: κ-103 thermal conductivities and frequencies`, kappa?.pred_file],

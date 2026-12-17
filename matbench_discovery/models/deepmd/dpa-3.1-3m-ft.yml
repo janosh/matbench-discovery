@@ -199,10 +199,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70325010
-      size: 119699831
-      md5: f1faf08c388652d8a006e48ef9262f50
+      name: models/deepmd/dpa-3.1-3m-ft/indexed/9094762f0309ccea94fa5e57e9e3423d57a8bcdb1b42eacf922d0cf5f5120d6c/2025-06-05-geo-opt.jsonl.gz
+      md5: 4816fe315b7acd6b4021f45ee6d71c98
+      size: 61125182
+      url: https://figshare.com/files/72655156
     rmsd_auc: 0.7471 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 2.0174 # dimensionless
@@ -212,10 +212,10 @@ metrics:
       symmetry_lateral: 0.0048 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653387
-        size: 6833129
-        md5: 5199703530e79fea9efd2be290a168ee
+        name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-geo-opt-moyo=0.22.0.parquet
+        md5: aeffd884755385159267a060599ae0cb
+        size: 6318365
+        url: https://figshare.com/files/72661165
     symprec=1e-2:
       n_sym_ops_mae: 1.8811 # dimensionless
       symmetry_decrease: 0.0502 # fraction
@@ -224,10 +224,17 @@ metrics:
       symmetry_lateral: 0.0072 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653390
-        size: 6836790
-        md5: e0bf4aacd7a1d7c459876bc96f0d5c05
+        name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-geo-opt-moyo=0.22.0.parquet
+        md5: aeffd884755385159267a060599ae0cb
+        size: 6318365
+        url: https://figshare.com/files/72661165
+    index_file:
+      name: models/deepmd/dpa-3.1-3m-ft/indexed/9094762f0309ccea94fa5e57e9e3423d57a8bcdb1b42eacf922d0cf5f5120d6c/2025-06-05-geo-opt-index.json.gz
+      md5: a1b2416e4408c2712a395371306a0d9f
+      size: 53737
+      url: https://figshare.com/files/72655540
+    format_version: 2
+    analysis_input_md5: 4816fe315b7acd6b4021f45ee6d71c98
   md:
     pred_file:
       name: models/deepmd/dpa-3.1-3m-ft/2026-12-12-md-metrics.csv.gz

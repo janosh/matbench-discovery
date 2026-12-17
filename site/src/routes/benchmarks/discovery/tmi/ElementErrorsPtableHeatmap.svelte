@@ -158,8 +158,9 @@
             {@const elem_error = heatmap_values[active_element.symbol]?.[idx] ?? `n/a`}
             <span>
               {#if selected_models.length > 1}{model.label}{/if}
-              <b>{typeof elem_error === `number` ? format_num(elem_error) : elem_error}</b
-              >
+              <b>
+                {typeof elem_error === `number` ? format_num(elem_error) : elem_error}
+              </b>
             </span>
           {/each}
           <small>{error_unit}</small>

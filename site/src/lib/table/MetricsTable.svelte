@@ -507,25 +507,26 @@
       {typeof val === `number` && !is_missing(val)
         ? format_num(val, col.format ?? `.3f`)
         : `n/a`}
-      <small style="font-weight: 400; opacity: 0.75;"
-        >· {coverage.n_valid}/{coverage.n_eligible}</small
-      >
+      <small style="font-weight: 400; opacity: 0.75;">
+        · {coverage.n_valid}/{coverage.n_eligible}
+      </small>
     </span>
   {:else if is_missing(val)}
-    <span data-title={missing_metric_reason((row as MetricsRow).model, col as Label)}
-      >n/a</span
-    >
+    <span data-title={missing_metric_reason((row as MetricsRow).model, col as Label)}>
+      n/a
+    </span>
   {:else if is_finite_number(val)}
     <!-- times, slowdowns and speed-weighted scores name their GPU in the tooltip -->
     <span
       data-title={[cost_annotation((row as MetricsRow).model, col as Label), informed]
         .filter(Boolean)
         .join(`\n`) || undefined}
-      >{format_metric(val, {
+    >
+      {format_metric(val, {
         unit: (col as Label).unit,
         format: col.format ?? `.3f`,
-      })}</span
-    >
+      })}
+    </span>
   {:else}
     {val}
   {/if}
@@ -552,8 +553,10 @@
         {@const href = links[key]}
         {#if href}
           <li>
-            <a {href} target="_blank" rel="noopener noreferrer"><Icon {icon} /> {label}</a
-            >
+            <a {href} target="_blank" rel="noopener noreferrer">
+              <Icon {icon} />
+              {label}
+            </a>
           </li>
         {/if}
       {/each}
@@ -588,9 +591,9 @@
   {#if show_informed_context || show_excluded_context || show_cps_context || n_inactive}
     <Popover class="table-notes" aria-label="Table notes">
       {#snippet trigger(trigger_props)}
-        <button class="notes-button" aria-label="Table notes" {...trigger_props}
-          ><Icon icon={InfoOutline} /></button
-        >
+        <button class="notes-button" aria-label="Table notes" {...trigger_props}>
+          <Icon icon={InfoOutline} />
+        </button>
       {/snippet}
       {#if n_inactive}
         <p>
@@ -680,8 +683,10 @@
             placement: `bottom`,
             wrap: `normal`,
             style: `white-space: pre-line; --tooltip-max-width: 32rem; --tooltip-padding: 0.75em 1em`,
-          })}>How to read the table</button
+          })}
         >
+          How to read the table
+        </button>
       {/snippet}
       {#snippet trailing()}
         <ActionMenu

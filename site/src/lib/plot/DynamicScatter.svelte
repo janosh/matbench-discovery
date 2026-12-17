@@ -409,7 +409,7 @@
         on_change={(event) => {
           if (event.type === `add` && event.option) size_key = event.option.key
         }}
-        style="flex: none; width: 200px; min-width: 0; margin: 0; --sms-min-height: 28px"
+        style="flex: none; width: 200px; min-width: 0; margin: 0"
         ul_selected_props={{
           style: `flex-wrap: nowrap; overflow: hidden; min-width: 0;`,
         }}
@@ -420,12 +420,10 @@
         {#snippet children({ option: prop, type })}
           <span class:selected-label={type === `selected`}>
             {@html prop.label}
-            <small
-              >{@html format_size_option_path(label_data_path(prop))} · {model_count(
-                prop,
-              )}
-              {item_name}</small
-            >
+            <small>
+              {@html format_size_option_path(label_data_path(prop))} · {model_count(prop)}
+              {item_name}
+            </small>
           </span>
         {/snippet}
       </MultiSelect>
@@ -481,7 +479,7 @@
           selected_summary: (count, total) => `${count} of ${total} ${item_name}`,
         }}
         placeholder="No {item_name}"
-        style="flex: none; width: 200px; margin: 0; --sms-min-height: 28px; font-size: 14px; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent"
+        style="flex: none; width: 200px; margin: 0; font-size: 14px; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent"
       />
     </div>
     {#if model_selection && comparison.keys.size}

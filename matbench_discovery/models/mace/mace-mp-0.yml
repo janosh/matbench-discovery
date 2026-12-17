@@ -173,10 +173,10 @@ metrics:
       missing_preds: 34 # count
   geo_opt:
     pred_file:
-      name: models/mace/mace-mp-0/2023-12-11-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71690662
-      size: 95452273
-      md5: f6c7587f51da193b073c8b033523a25d
+      name: models/mace/mace-mp-0/indexed/fb1c92b95c3a839b7bdbb54f6167bd347ed3f270e0e1cf6baa55ec7a4f64ac7f/2023-12-11-geo-opt.jsonl.gz
+      md5: 1c84e658bf1b880e4b5e61cb3dbd4a9f
+      size: 49514533
+      url: https://figshare.com/files/72655801
     rmsd_auc: 0.6422 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 1.8427 # dimensionless
@@ -186,10 +186,10 @@ metrics:
       symmetry_lateral: 0.0041 # fraction
       n_structures: 256957 # count
       analysis_file:
-        name: models/mace/mace-mp-0/2023-12-11-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71690665
-        size: 6707888
-        md5: d06791018a1c9ae43ddd339e22b9f791
+        name: models/mace/mace-mp-0/2023-12-11-geo-opt-moyo=0.22.0.parquet
+        md5: 1bef71000ce7d72183bd9cc7d1ea970b
+        size: 6198116
+        url: https://figshare.com/files/72660985
     symprec=1e-2:
       n_sym_ops_mae: 1.8498 # dimensionless
       symmetry_decrease: 0.0608 # fraction
@@ -198,10 +198,17 @@ metrics:
       symmetry_lateral: 0.0071 # fraction
       n_structures: 256957 # count
       analysis_file:
-        name: models/mace/mace-mp-0/2023-12-11-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71690668
-        size: 6734012
-        md5: 4086a2674c480fd932e651e574222aa0
+        name: models/mace/mace-mp-0/2023-12-11-geo-opt-moyo=0.22.0.parquet
+        md5: 1bef71000ce7d72183bd9cc7d1ea970b
+        size: 6198116
+        url: https://figshare.com/files/72660985
+    index_file:
+      name: models/mace/mace-mp-0/indexed/fb1c92b95c3a839b7bdbb54f6167bd347ed3f270e0e1cf6baa55ec7a4f64ac7f/2023-12-11-geo-opt-index.json.gz
+      md5: 5d8a1c42b0dfdfe52f2c19484ffc5034
+      size: 53677
+      url: https://figshare.com/files/72663847
+    format_version: 2
+    analysis_input_md5: 1c84e658bf1b880e4b5e61cb3dbd4a9f
   md:
     pred_file:
       name: models/mace/mace-mp-0/2026-12-12-md-metrics.csv.gz

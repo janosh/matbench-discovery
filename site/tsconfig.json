@@ -1,11 +1,15 @@
 {
   "extends": "$app/tsconfig",
+  // lets tsrs read .svelte files. It requires `extensions`, though the mapper declares them
+  "contentMappers": [
+    { "package": "@sveltejs/ts-content-mapper", "extensions": [".svelte"] }
+  ],
   "compilerOptions": {
     "strict": true,
     // svelte-check is the only Svelte-aware linter for script-only names; oxlint skips .svelte
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    // single source for these aliases: vite.config.ts derives resolve.alias from them
+    // repeated as resolve.alias in vite.config.ts
     "paths": {
       "$root/*": ["../*"],
       "$pkg/*": ["../matbench_discovery/*"]

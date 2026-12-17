@@ -139,8 +139,9 @@
         <tbody>
           <tr class="group">
             <th colspan={n_models + 1}>
-              {#if group.href}<a href={group.href}>{group.title}</a
-                >{:else}{group.title}{/if}
+              {#if group.href}<a href={group.href}>
+                  {group.title}
+                </a>{:else}{group.title}{/if}
             </th>
           </tr>
           {#each group.rows as { row, cells } (row.key)}
@@ -155,8 +156,10 @@
                   {#snippet trigger(trigger_props)}<span
                       role="button"
                       tabindex="0"
-                      {...trigger_props}>{@html row.label}</span
-                    >{/snippet}
+                      {...trigger_props}
+                    >
+                      {@html row.label}
+                    </span>{/snippet}
                   {@html row.description ?? ``}
                 </Popover>
               </th>
@@ -171,8 +174,10 @@
                         {...part.href.startsWith(`http`)
                           ? { target: `_blank`, rel: `noopener` }
                           : {}}
-                        {@attach tooltip()}>{part.text}</a
+                        {@attach tooltip()}
                       >
+                        {part.text}
+                      </a>
                     {:else if part.title}
                       <Popover
                         trigger_mode="hover"
@@ -185,8 +190,10 @@
                             tabindex="0"
                             class:muted={part.muted}
                             aria-label={part.muted === undefined ? undefined : part.title}
-                            {...trigger_props}>{part.text}</span
-                          >{/snippet}
+                            {...trigger_props}
+                          >
+                            {part.text}
+                          </span>{/snippet}
                         {#if cell.parts}{part.title}{:else}{@html part.title}{/if}
                       </Popover>
                     {:else}{part.text}{/if}

@@ -120,10 +120,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/equflash/equflashv2-45m-oam/2026-06-11-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71651425
-      size: 104328818
-      md5: e3b213413bf8003f6d7abc276d55d025
+      name: models/equflash/equflashv2-45m-oam/indexed/a07634475da7ec753baa0008b8af72a5ee0ac227fbcb0bd797487bb7c7e90133/2026-06-11-geo-opt.jsonl.gz
+      md5: dbf77392a17465b9b00539a255627d28
+      size: 53925736
+      url: https://figshare.com/files/72655237
     rmsd_auc: 0.8249 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.6878 # dimensionless
@@ -133,10 +133,10 @@ metrics:
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/equflash/equflashv2-45m-oam/2026-06-11-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71651434
-        size: 8143878
-        md5: fd1997a58e02cd3bad6adbf651efdbbd
+        name: models/equflash/equflashv2-45m-oam/2026-06-11-geo-opt-moyo=0.22.0.parquet
+        md5: 4b37a80bd8a1d5499d9f75760ccca0fb
+        size: 7746373
+        url: https://figshare.com/files/72663571
     symprec=1e-5:
       n_sym_ops_mae: 2.0782 # dimensionless
       symmetry_decrease: 0.0507 # fraction
@@ -145,10 +145,17 @@ metrics:
       symmetry_lateral: 0.0055 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/equflash/equflashv2-45m-oam/2026-06-11-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71651437
-        size: 8128580
-        md5: f31848671ba8537e3b7a9768487c2ea1
+        name: models/equflash/equflashv2-45m-oam/2026-06-11-geo-opt-moyo=0.22.0.parquet
+        md5: 4b37a80bd8a1d5499d9f75760ccca0fb
+        size: 7746373
+        url: https://figshare.com/files/72663571
+    index_file:
+      name: models/equflash/equflashv2-45m-oam/indexed/a07634475da7ec753baa0008b8af72a5ee0ac227fbcb0bd797487bb7c7e90133/2026-06-11-geo-opt-index.json.gz
+      md5: 5be38eda851157a0df73db558d0d111a
+      size: 1437113
+      url: https://figshare.com/files/72656386
+    format_version: 2
+    analysis_input_md5: dbf77392a17465b9b00539a255627d28
   phonons:
     kappa_103:
       pred_file:

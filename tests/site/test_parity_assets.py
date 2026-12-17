@@ -22,7 +22,9 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from zipfile import ZipFile
 
 import numpy as np
 import pandas as pd
@@ -801,6 +803,32 @@ def test_targeted_kappa_handles_declared_artifacts(
                 "model_key": BrokenModel.key,
                 "materials": {},
             }
+
+
+@pytest.mark.parametrize("grouped", [False, True])
+def test_write_structure_shards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, grouped: bool
+) -> None:
+    """Resolve WBM frames by ID even with grouped ZIP members and reordered rows."""
+    source = tmp_path / "source.zip"
+    requested = ["wbm-1-2", "wbm-1-1"]
+    header = "1\nProperties=species:S:1:pos:R:3 material_id="
+    frames = {mid: f"{header}{mid}\nH 0 0 1.23456\n" for mid in reversed(requested)}
+    with ZipFile(source, mode="w") as archive:
+        if grouped:
+            archive.writestr("wbm-1-1--wbm-1-2.extxyz", "".join(frames.values()))
+        else:
+            for mid, frame in frames.items():
+                archive.writestr(f"{mid}.extxyz", frame)
+    files = SimpleNamespace(wbm_initial_atoms=SimpleNamespace(path=str(source)))
+    monkeypatch.setattr(energy_assets, "DataFiles", files)
+    [bundle] = energy_assets.write_structure_shards(requested, tmp_path, "test", 1, 2)
+    with gzip.open(tmp_path / bundle["asset"]) as stream:
+        shards = json.load(stream)["shards"]
+    for idx, material_id in enumerate(requested):
+        assert shards[str(idx)] == {
+            material_id: f"{header}{material_id}\nH 0.0 0.0 1.235\n"
+        }
 
 
 def test_compact_extxyz_rounds_positions_and_drops_negative_zero() -> None:

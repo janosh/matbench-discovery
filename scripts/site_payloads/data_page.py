@@ -37,6 +37,7 @@ from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.md import list_reference_systems
 from matbench_discovery.metrics.md import benchmark_window
 from matbench_discovery.site_payloads import write_json_gz
+from matbench_discovery.trajectory import position_dataset, read_positions
 from matbench_discovery.wbm import load_df_wbm
 
 ELEMENT_COUNTS_DIR = f"{SITE_FIG_DATA}/element-counts"
@@ -95,7 +96,7 @@ def export_benchmark_summary() -> None:
         for name in list_reference_systems(md_ref_path):
             system = reference[name]
             numbers = system["atomic_numbers"][:]
-            n_frames = system["positions"].shape[0]
+            n_frames = position_dataset(system).shape[0]
             formula = Composition(
                 Counter(chemical_symbols[int(number)] for number in numbers)
             )
@@ -134,11 +135,11 @@ def export_md_reference_clips() -> None:
         for name in list_reference_systems(md_ref_path):
             system = reference[name]
             dt_fs = float(system.attrs["dt_fs"])
-            n_frames = system["positions"].shape[0]
+            n_frames = position_dataset(system).shape[0]
             stride = round(MD_CLIP_STRIDE_FS / dt_fs)
             window, crop, span = benchmark_window(n_frames, dt_fs)
             start = window.start
-            positions = system["positions"][start::stride]
+            positions = read_positions(system, frames=slice(start, None, stride))
             cells = system["cell"]
             cell = cells[start] if cells.ndim == 3 else cells[()]
             symbols = [chemical_symbols[int(num)] for num in system["atomic_numbers"]]

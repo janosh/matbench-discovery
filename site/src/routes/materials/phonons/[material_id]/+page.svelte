@@ -326,13 +326,13 @@
 {/if}
 
 <nav class="material-nav" aria-label="Material navigation">
-  {#if material.prev_id}<a href="/materials/phonons/{material.prev_id}"
-      >&larr; {material.prev_id}</a
-    >{:else}<span></span>{/if}
+  {#if material.prev_id}<a href="/materials/phonons/{material.prev_id}">
+      &larr; {material.prev_id}
+    </a>{:else}<span></span>{/if}
   <a href="/materials/phonons">All materials</a>
-  {#if material.next_id}<a href="/materials/phonons/{material.next_id}"
-      >{material.next_id} &rarr;</a
-    >{:else}<span></span>{/if}
+  {#if material.next_id}<a href="/materials/phonons/{material.next_id}">
+      {material.next_id} &rarr;
+    </a>{:else}<span></span>{/if}
 </nav>
 
 <style>

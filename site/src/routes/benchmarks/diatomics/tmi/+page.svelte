@@ -86,8 +86,9 @@
   provenance in the
   <a
     href="https://github.com/janosh/matbench-discovery/blob/main/site/src/lib/diatomics-dft.readme.md"
-    >DFT reference readme</a
-  >.
+  >
+    DFT reference readme
+  </a>.
 </p>
 
 <div class="legend">

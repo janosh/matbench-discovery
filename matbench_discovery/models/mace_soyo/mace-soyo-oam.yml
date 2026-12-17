@@ -215,10 +215,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/mace_soyo/mace-soyo-oam/2026-10-22-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71653144
-      size: 104347504
-      md5: 8711762af4b8aa69e4b4d2e58e92bdf8
+      name: models/mace_soyo/mace-soyo-oam/indexed/c21fe90c85ba1f9b90a0bc43a39266efcd5631ba2bb719bad2900b2ea20bc01d/2026-10-22-geo-opt.jsonl.gz
+      md5: d416e9e9751faa3bdd249474f483fe87
+      size: 54616211
+      url: https://figshare.com/files/72656014
     rmsd_auc: 0.7967 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 2.1816 # dimensionless
@@ -228,10 +228,10 @@ metrics:
       symmetry_lateral: 0.0063 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/mace_soyo/mace-soyo-oam/2026-10-22-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653147
-        size: 6922679
-        md5: c3108b2bd0d1f2ef37a195cdee24208a
+        name: models/mace_soyo/mace-soyo-oam/2026-10-22-geo-opt-moyo=0.22.0.parquet
+        md5: 89daaa743aba49026be52ede87a0aaf1
+        size: 6436547
+        url: https://figshare.com/files/72662356
     symprec=1e-2:
       n_sym_ops_mae: 1.7109 # dimensionless
       symmetry_decrease: 0.0475 # fraction
@@ -240,7 +240,14 @@ metrics:
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/mace_soyo/mace-soyo-oam/2026-10-22-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653162
-        size: 6885330
-        md5: 3c14a26abcc513b64a585361efd9796c
+        name: models/mace_soyo/mace-soyo-oam/2026-10-22-geo-opt-moyo=0.22.0.parquet
+        md5: 89daaa743aba49026be52ede87a0aaf1
+        size: 6436547
+        url: https://figshare.com/files/72662356
+    index_file:
+      name: models/mace_soyo/mace-soyo-oam/indexed/c21fe90c85ba1f9b90a0bc43a39266efcd5631ba2bb719bad2900b2ea20bc01d/2026-10-22-geo-opt-index.json.gz
+      md5: 1efedf909f027a88721ff7ee3ee9e099
+      size: 53582
+      url: https://figshare.com/files/72663820
+    format_version: 2
+    analysis_input_md5: d416e9e9751faa3bdd249474f483fe87

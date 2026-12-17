@@ -242,6 +242,7 @@ def test_canonical_scientific_notation(value: float | str, expected: str) -> Non
     [
         ("discovery", "discovery.csv.gz"),
         ("geo_opt", "geo-opt.jsonl.gz"),
+        ("geo_opt_index", "geo-opt-index.json.gz"),
         ("md_metrics", "md-metrics.csv.gz"),
         ("diatomics", "diatomics.json.gz"),
     ],
@@ -262,6 +263,11 @@ def test_artifact_filename_geo_opt_analysis_round_trip() -> None:
     )
     assert filename == "2026-07-01-geo-opt-symprec=1e-5-moyo=0.4.2.csv.gz"
     assert parse_artifact_filename(filename) == "geo_opt_analysis"
+    paired = artifact_filename("2026-07-01", "geo_opt_paired", moyo_version="0.22.0")
+    assert paired == "2026-07-01-geo-opt-moyo=0.22.0.parquet"
+    assert parse_artifact_filename(paired) == "geo_opt_paired"
+    with pytest.raises(ValueError, match="moyo_version"):
+        artifact_filename("2026-07-01", "geo_opt_paired", symprec=1e-5)
     with pytest.raises(ValueError, match="Invalid ISO date"):
         parse_artifact_filename("2026-02-30-discovery.csv.gz")
 

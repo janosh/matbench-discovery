@@ -206,6 +206,25 @@ def test_reference_h5_roundtrip(tmp_path: Path, cu_emt_frames: list[Atoms]) -> N
         write_reference_h5(ref_file, [])
 
 
+def test_reference_verifies_before_replace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A silent sign change on disk must abort publication and preserve old bytes."""
+    trajectory = Trajectory.from_ase([Atoms("Cu", positions=[[-0.0, 0, 0]])])
+    destination = tmp_path / "ref.h5"
+    destination.write_bytes(b"old")
+    writer = Trajectory.to_h5_group
+
+    def corrupt(traj: Trajectory, group: h5py.Group, **options: bool) -> None:
+        writer(traj, group, **options)
+        group["positions_scaled"][0, 0, 0] = 0.0
+
+    monkeypatch.setattr(Trajectory, "to_h5_group", corrupt)
+    with pytest.raises(ValueError, match="failed lossless round trip"):
+        write_reference_h5(str(destination), [("sys", trajectory, 0.25, 300.0)])
+    assert destination.read_bytes() == b"old"
+
+
 def test_run_nvt_md() -> None:
     """NVT rollout records evenly spaced frames with full results attached."""
     atoms = bulk("Cu", cubic=True) * (2, 2, 2)
@@ -525,9 +544,11 @@ def test_validate_pred_trajectory(tmp_path: Path, cu_emt_frames: list[Atoms]) ->
     valid = validate(good)
     assert valid is not None
     assert len(valid) == 5
-    shifted = atoms.copy()
-    shifted.positions[0, 0] += 1e-5
-    assert validate(good, ref=shifted) is None
+    # rounding by md_pack_rollouts.py passes, another structure doesn't
+    for shift, expected_valid in ((3e-6, True), (1e-4, False)):
+        shifted = atoms.copy()
+        shifted.positions[0, 0] += shift
+        assert (validate(good, ref=shifted) is not None) is expected_valid, shift
     write_sidecar(good, dataclasses.asdict(params), ase_version="3.29.0")
     assert validate(good) is None  # 3N - 3 degrees of freedom only since 3.30
     sidecar.write_text("{truncated", encoding="utf-8")

@@ -2,31 +2,56 @@
 Figshare articles via API.
 
 Creates/updates one Figshare article per task holding energy predictions, ML-relaxed
-structures and symmetry analysis files for all Matbench Discovery models.
+structures and symmetry analysis files for all Matbench Discovery models. New relaxed
+structure files are archived in the compact format of
+matbench_discovery.relaxed_structures, whatever format they were submitted in.
 """
 
 import operator
 import os
 import posixpath
+import shutil
+import tempfile
 import tomllib
 from argparse import ArgumentParser
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from functools import partial, reduce
 from typing import Any, Literal
 
 import yaml
 from tqdm import tqdm
 
-from matbench_discovery import PKG_DIR, ROOT, artifact_path
+from matbench_discovery import (
+    PKG_DIR,
+    ROOT,
+    artifact_path,
+    atomic_output_path,
+    file_digest,
+)
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import (
+    file_lock,
     iter_file_refs,
     round_trip_yaml,
+    symprec_key,
     update_yaml_file,
     validate_artifact_path,
 )
+from matbench_discovery.relaxed_structures import (
+    GEO_OPT_SCHEMA,
+    compact_geo_opt_file,
+    geo_index_path,
+    geo_index_ref,
+    is_historical_geometry,
+    verify_geo_opt_file,
+)
 from matbench_discovery.remote import figshare
 from matbench_discovery.remote.download import resolve_verified_file
+from matbench_discovery.symmetry_files import (
+    SYMPRECS,
+    read_symmetry_file,
+)
 
 with open(f"{ROOT}/pyproject.toml", mode="rb") as toml_file:
     pyproject = tomllib.load(toml_file)["project"]
@@ -90,6 +115,170 @@ def resolve_artifact_path(model_dir: str, relative_file_path: str) -> str:
     return file_path
 
 
+def _local_file(
+    model: Model, ref: dict[str, Any], *, dry_run: bool
+) -> tuple[str, str, int]:
+    """Resolve and verify the declared file, fetching only if missing."""
+    name = ref["name"]
+    try:
+        path = resolve_artifact_path(model.artifact_dir, name)
+    except FileNotFoundError:
+        if dry_run:
+            raise
+        resolve_verified_file(
+            artifact_path(name),
+            url=ref.get("url"),
+            label=model.name,
+            md5=ref.get("md5"),
+        )
+        path = resolve_artifact_path(model.artifact_dir, name)
+    md5, size = figshare.get_file_hash_and_size(path)
+    if ref.get("md5", md5) != md5 or ref.get("size", size) != size:
+        raise ValueError(f"{name}: local md5 or size differs from the declared file")
+    return path, md5, size
+
+
+ANALYSES = tuple(map(symprec_key, SYMPRECS))
+
+
+def _geo_refs(section: dict[str, Any]) -> dict[str, Any]:
+    """Take a snapshot of the files and their binding, excluding unrelated metrics."""
+    keys = ("pred_file", "index_file", "format_version", "analysis_input_md5")
+    refs = {key: section[key] for key in keys if key in section}
+    for key in ANALYSES:
+        if ref := (section.get(key) or {}).get("analysis_file"):
+            refs[key] = ref
+    return refs
+
+
+@dataclass
+class GeometryArchive:
+    """One atomic YAML change, guarded by both the original refs and local bytes."""
+
+    model: Model
+    dry_run: bool
+    prior: dict[str, Any]
+    lifecycle: str | None
+    prepared: dict[str, Any] = field(default_factory=dict)
+    hashes: dict[str, str] = field(default_factory=dict)  # keyed by POSIX artifact name
+
+    def _local(self, ref: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Pin verified bytes without changing the prior YAML reference."""
+        path, md5, size = _local_file(self.model, ref, dry_run=self.dry_run)
+        self.hashes[ref["name"]] = file_digest(path)
+        return path, dict(ref, md5=md5, size=size)
+
+    def _stage(self, path: str, dest_name: str) -> dict[str, Any]:
+        """Install a verified conversion without replacing an earlier generation."""
+        md5, size = figshare.get_file_hash_and_size(path)
+        digest = file_digest(path)
+        if not self.dry_run:
+            try:
+                dest = resolve_artifact_path(self.model.artifact_dir, dest_name)
+            except FileNotFoundError:  # confinement checked before creating anything
+                dest = artifact_path(dest_name)
+                with atomic_output_path(dest, overwrite=False) as tmp:
+                    shutil.copyfile(path, tmp)
+            if file_digest(dest) != digest:
+                raise ValueError(
+                    f"Existing geometry artifact conflicts with {dest_name}"
+                )
+            self.hashes[dest_name] = digest
+        return dict(name=dest_name, md5=md5, size=size)
+
+    def predictions(
+        self, source: str, pred: dict[str, Any], copies: list[dict[str, Any]]
+    ) -> None:
+        """Verify indexed files or compact a new verbose submission once."""
+        name = pred["name"]
+        archived = any(copy["computed_md5"] == pred["md5"] for copy in copies)
+        if "index_file" in self.prior:
+            _, index = self._local(self.prior["index_file"])
+            historical = archived and is_historical_geometry(
+                self.prior, source, lifecycle=self.lifecycle
+            )
+            verify_geo_opt_file(source, historical=historical)
+            self.prepared.update(pred_file=pred, index_file=index)
+            return
+        if archived:
+            raise ValueError(
+                f"Refusing to overwrite published unindexed geometry {name}"
+            )
+        # Retain the original and reuse the immutable output on retries.
+        directory, basename = posixpath.split(name)
+        target = f"{directory}/indexed/{self.hashes[name]}/{basename}"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            compact = f"{tmp_dir}/{basename}"
+            index = compact_geo_opt_file(source, compact)
+            if (
+                index["source_sha256"] != self.hashes[name]
+                or file_digest(source) != self.hashes[name]
+            ):
+                raise RuntimeError(f"{source} changed during conversion")
+            self.prepared["format_version"] = GEO_OPT_SCHEMA
+            self.prepared["pred_file"] = self._stage(compact, target)
+            self.prepared["index_file"] = self._stage(
+                geo_index_path(compact), geo_index_path(target)
+            )
+
+    def analyses(self, input_md5: str) -> None:
+        """Only archive the shared Parquet generated from this prediction."""
+        if self.prior.get("analysis_input_md5") != input_md5:
+            raise ValueError(
+                "Recompute symmetry for the current geometry before archiving"
+            )
+        first, second = (self.prior[key] for key in ANALYSES)
+        if first != second or not first["name"].endswith(".parquet"):
+            raise ValueError("Expected one shared symmetry Parquet reference")
+        if not first.get("md5") or not first.get("size"):
+            raise ValueError("Missing scored symmetry checksum or size")
+        path, _ = self._local(first)
+        for prec in SYMPRECS:
+            read_symmetry_file(path, prec)
+        self.prepared.update({key: dict(first) for key in ANALYSES})
+
+    def prepare(self, file_type: str, copies: list[dict[str, Any]]) -> None:
+        """Check predictions and bind scored analyses to the bytes being archived."""
+        pred = self.prior["pred_file"]
+        geo_index_ref(self.prior)
+        analyses = self.prior.keys() & set(ANALYSES)
+        analyze = file_type in {"all", "analysis"} and bool(analyses)
+        if analyze and len(analyses) != len(ANALYSES):
+            raise ValueError("Recompute both symmetry precisions before archiving")
+        if file_type in {"all", "pred"}:
+            path, pred = self._local(pred)
+            self.predictions(path, pred, copies)
+        elif analyze and (
+            not pred.get("md5") or os.path.isfile(artifact_path(pred["name"]))
+        ):
+            _, pred = self._local(pred)
+        if analyze:
+            self.analyses(pred["md5"])
+        # A conversion changes the prediction bytes. Keep any valid score binding.
+        if (
+            "pred_file" in self.prepared
+            and self.prior.get("analysis_input_md5") == pred["md5"]
+        ):
+            self.prepared["analysis_input_md5"] = self.prepared["pred_file"]["md5"]
+
+    def apply(self, section: dict[str, Any]) -> None:
+        """Insert companion refs together without replacing analysis scores."""
+        for key, ref in self.prepared.items():
+            if key in ANALYSES:
+                section[key]["analysis_file"] = ref
+            else:
+                section[key] = ref
+
+    def check_refs(self, section: dict[str, Any], *, published: bool = False) -> None:
+        """Reject a new file generation even if the remote hashes still match."""
+        expected = self.prior | self.prepared if published else self.prior
+        if _geo_refs(section) != expected:
+            raise RuntimeError("Geometry file refs changed during the upload, rerun it")
+        for name, digest in self.hashes.items():
+            if file_digest(artifact_path(name)) != digest:
+                raise RuntimeError(f"Geometry file changed during the upload: {name}")
+
+
 def update_one_modeling_task_article(
     task: str,
     models: list[Model],
@@ -130,8 +319,6 @@ def update_one_modeling_task_article(
     # dry runs without an article use placeholder ID 0, which has no files to list
     article_files = figshare.article_files_by_name(article_id) if article_id else {}
     print(f"Found {len(article_files)} existing file names:")
-    for idx, (file_name, copies) in enumerate(article_files.items(), start=1):
-        print(f"{idx}. {file_name}: {[copy['id'] for copy in copies]}")
     # a forced re-upload replaces the copies archived before this run, not its own
     replaced_ids = (
         {copy["id"] for copies in article_files.values() for copy in copies}
@@ -146,11 +333,13 @@ def update_one_modeling_task_article(
     ] = {}
     referenced: set[str] = set()  # names of the models' refs, also ones filtered out
     ref_md5s: dict[str, str] = {}  # filename -> content its refs in this run declare
+    geometries: dict[str, GeometryArchive] = {}
     # all keyed by filename; values are (url, model) except deleted_files -> file ids
     skipped_files: dict[str, tuple[str, Model]] = {}  # already uploaded, same hash
     updated_files: dict[str, tuple[str, Model]] = {}  # re-uploaded
     new_files: dict[str, tuple[str, Model]] = {}  # didn't exist before
     deleted_files: dict[str, list[int]] = {}
+    selected: dict[int, figshare.FileIdentity] = {}
 
     def delete_copies(filename: str, keep: dict[str, Any] | None = None) -> None:
         """Delete the draft's copies of filename except keep: a name identifies one
@@ -160,7 +349,7 @@ def update_one_modeling_task_article(
             if copy is keep:
                 article_files[filename] = [keep]
             else:  # dry runs only report what they would delete
-                if not dry_run:
+                if not dry_run and task != "geo_opt":
                     figshare.delete_file(article_id, copy["id"])
                 deleted_files.setdefault(filename, []).append(copy["id"])
 
@@ -171,20 +360,38 @@ def update_one_modeling_task_article(
         metrics = model_data.get("metrics") or {}
         metric_data = metrics.get(task) or {}
 
+        geometry = None
+        if task == "geo_opt" and (prior := _geo_refs(metric_data)):
+            if not (pred := prior.get("pred_file")):
+                raise ValueError("Missing geometry for symmetry analysis")
+            geometry = GeometryArchive(
+                model, dry_run, prior, model_data.get("lifecycle")
+            )
+            geometry.prepare(file_type, article_files.get(pred["name"], []))
+            if geometry.prepared:
+                geometries[model.yaml_path] = geometry
+                geometry.apply(metric_data)
+                ref_updates[model.yaml_path] = []
+
         # Ingestion schema-validates model YAMLs before archival, so malformed FileRefs
         # intentionally fail fast here rather than being silently skipped.
         for key_parts, rel_file_path in iter_file_refs(metric_data):
             filename = posixpath.normpath(rel_file_path)  # its Figshare name
             referenced.add(filename)
-            if file_type != "all" and key_parts[-1] != f"{file_type}_file":
+            is_geometry = (
+                geometry is not None
+                and (len(key_parts) == 1 or key_parts[-1] == "analysis_file")
+                and key_parts[0] in geometry.prepared
+            )
+            if (
+                not is_geometry
+                and file_type != "all"
+                and key_parts[-1] != f"{file_type}_file"
+            ):
                 continue
-            # archive exactly the declared content: a ref (with md5) already in a
-            # project article is recorded as is, else fetched from its current URL
-            # when missing locally (never skipped, which left it on the submitter's
-            # account). A ref without md5 is new content
             ref = reduce(operator.getitem, key_parts, metric_data)
             prior_ref = dict(ref)
-            declared_md5 = ref.get("md5")
+            md5 = ref.get("md5", "")
             ref_id = str(ref.get("url", "")).rsplit("/", 1)[-1]
             # archived copies by content: the one the ref points to wins over other
             # same-content copies, then the newest (later entries overwrite earlier)
@@ -197,73 +404,64 @@ def update_one_modeling_task_article(
                 )
                 if copy["id"] not in replaced_ids and copy["computed_md5"]
             }
-            if not (archived := declared_md5 and by_md5.get(declared_md5)):
-                try:  # validates the path before anything is written to it
-                    file_path = resolve_artifact_path(model.artifact_dir, rel_file_path)
+            files = updated_files if filename in article_files else new_files
+            archived = by_md5.get(md5)
+            if not archived:
+                try:
+                    file_path, md5, size = _local_file(model, ref, dry_run=dry_run)
                 except FileNotFoundError:
-                    if dry_run:  # would fetch the declared content, then upload it
-                        file_existed = filename in article_files
-                        delete_copies(filename)
-                        files = updated_files if file_existed else new_files
-                        files[filename] = (f"fetch {ref.get('url')}", model)
-                        continue
-                    resolve_verified_file(
-                        artifact_path(rel_file_path),
-                        url=ref.get("url"),
-                        label=f"{model.name} {task}",
-                        md5=declared_md5,
+                    if not dry_run:
+                        raise
+                    action = (
+                        "upload verified conversion"
+                        if is_geometry
+                        else f"fetch {ref.get('url')}"
                     )
-                    file_path = resolve_artifact_path(model.artifact_dir, rel_file_path)
-                file_hash, file_size = figshare.get_file_hash_and_size(file_path)
-                if declared_md5 not in {None, file_hash}:
-                    raise ValueError(
-                        f"{model.name} {rel_file_path}: local md5 {file_hash} != "
-                        f"declared {declared_md5}; delete it to archive the declared "
-                        "file, or drop md5 from the ref to publish the local one"
-                    )
-                archived = by_md5.get(file_hash)
-            md5 = archived["computed_md5"] if archived else file_hash
-            # a name holds one file, so a second ref to it can't archive other content
+                    files[filename] = (action, model)
+                    delete_copies(filename)
+                    continue
+                archived = by_md5.get(md5)
             if (prior_md5 := ref_md5s.setdefault(filename, md5)) != md5:
                 raise ValueError(
-                    f"{model.name} {rel_file_path}: md5 {md5} != {prior_md5} declared "
-                    "by another ref to the same file"
+                    f"{model.name} {filename}: md5 {md5} != {prior_md5} "
+                    "declared by another ref to the same file"
                 )
             if archived:
-                file_url = f"{figshare.DOWNLOAD_URL_PREFIX}/{archived['id']}"
-                # a second ref to a file this run uploaded reports it once
-                if filename not in new_files.keys() | updated_files.keys():
-                    skipped_files[filename] = (file_url, model)
-                ref.update(url=file_url, size=archived["size"], md5=md5)
+                file_id, size = archived["id"], archived["size"]
+                if is_geometry and ref.get("size", size) != size:
+                    raise ValueError(
+                        f"{filename}: archived size differs from local file"
+                    )
                 delete_copies(filename, keep=archived)
+                if filename not in new_files and filename not in updated_files:
+                    files = skipped_files
+            elif dry_run:
+                delete_copies(filename)
+                if filename not in updated_files:
+                    files[filename] = (f"upload {file_path}", model)
+                continue
             else:
-                file_existed = filename in article_files
-                if dry_run:
-                    delete_copies(filename)
-                    if filename not in updated_files:  # see second-ref note above
-                        files = updated_files if file_existed else new_files
-                        files[filename] = (f"upload {file_path}", model)
-                    continue
-                # upload first: a failed upload must not cost the replaced copies
                 file_id = figshare.upload_file(
-                    article_id, file_path, filename, md5=md5, size=file_size
+                    article_id, file_path, filename, md5=md5, size=size
                 )
                 delete_copies(filename)
                 article_files[filename] = [
-                    {"id": file_id, "computed_md5": md5, "size": file_size}
+                    dict(id=file_id, computed_md5=md5, size=size)
                 ]
-                file_url = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
-                files = updated_files if file_existed else new_files
+            file_url = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
+            if filename not in new_files and filename not in updated_files:
                 files[filename] = (file_url, model)
-                ref.update(url=file_url, size=file_size, md5=md5)
-            if dict(ref) != prior_ref:
-                changes = {key: ref[key] for key in ("url", "size", "md5")}
+            ref.update(url=file_url, size=size, md5=md5)
+            if task == "geo_opt":
+                selected[file_id] = (filename, md5, size)
+            if not is_geometry and ref != prior_ref:
+                changes = dict(url=file_url, size=size, md5=md5)
                 ref_updates.setdefault(model.yaml_path, []).append(
                     (key_parts, prior_ref, changes)
                 )
 
     # offered once all refs are known, so a file a ref points to is never deleted
-    if (
+    if task != "geo_opt" and (
         similar_files := {
             similar_name
             for filename in new_files.keys() | updated_files.keys()
@@ -280,24 +478,17 @@ def update_one_modeling_task_article(
             for similar_name in similar_files:
                 delete_copies(similar_name)
 
-    new_models = {model.name for _, model in new_files.values()}
-    updated_models = {model.name for _, model in updated_files.values()}
-
-    print(f"Newly added: {len(new_files)} [{', '.join(new_models)}]")
-    print(f"Updated: {len(updated_files)} [{', '.join(updated_models)}]")
-    print(f"Skipped (already exists with same hash): {len(skipped_files)}")
-    print(f"Deleted: {sum(map(len, deleted_files.values()))} copies")
-    for idx, (filename, file_ids) in enumerate(deleted_files.items(), start=1):
-        print(f"{idx}. {filename}: {file_ids}")
     for heading, files in (
-        ("Newly added files", new_files),
-        ("Updated files", updated_files),
-        ("Skipped files (already exist with same hash)", skipped_files),
+        ("Newly added", new_files),
+        ("Updated", updated_files),
+        ("Skipped (already exists with same hash)", skipped_files),
     ):
-        if files:
-            print(f"\n{heading}:")
-            for idx, (filename, (url, model)) in enumerate(files.items(), start=1):
-                print(f"{idx}. {model.name} {filename}: {url}")
+        print(f"{heading}: {len(files)}")
+        for filename, (url, model) in files.items():
+            print(f"  {model.name} {filename}: {url}")
+    print(f"Deleted: {sum(map(len, deleted_files.values()))} copies")
+    for filename, file_ids in deleted_files.items():
+        print(f"  {filename}: {file_ids}")
 
     if dry_run:
         return
@@ -307,12 +498,23 @@ def update_one_modeling_task_article(
             "then rerun to write its file URLs to the model YAMLs."
         )
         return
-    figshare.publish_if_changed(
-        article_id, {copy["id"] for copies in article_files.values() for copy in copies}
-    )
+    for yaml_path, archive in geometries.items():
+        with file_lock(yaml_path), open(yaml_path, encoding="utf-8") as file:
+            archive.check_refs(round_trip_yaml.load(file)["metrics"][task])
+    if task == "geo_opt":
+        replaced = {file_id for ids in deleted_files.values() for file_id in ids}
+        figshare.publish_reviewed_files(article_id, selected, replaced)
+    else:
+        figshare.publish_if_changed(
+            article_id,
+            {copy["id"] for copies in article_files.values() for copy in copies},
+        )
 
     def apply_updates(section: dict[str, Any], yaml_path: str) -> dict[str, Any]:
         """Set each changed ref's url/size/md5 in the task section as on disk now."""
+        if archive := geometries.get(yaml_path):
+            archive.check_refs(section)
+            archive.apply(section)
         for key_parts, prior_ref, changes in ref_updates[yaml_path]:
             ref = reduce(operator.getitem, key_parts, section)
             if dict(ref) == prior_ref:
@@ -333,6 +535,11 @@ def update_one_modeling_task_article(
         raise RuntimeError(
             f"These file refs changed during the upload, rerun it: {changed_refs}"
         )
+    for yaml_path, archive in geometries.items():
+        with file_lock(yaml_path), open(yaml_path, encoding="utf-8") as file:
+            archive.check_refs(
+                round_trip_yaml.load(file)["metrics"][task], published=True
+            )
 
 
 def main(raw_args: Sequence[str] | None = None) -> int:
@@ -360,7 +567,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--tasks",
         nargs="+",
-        default=list(modeling_tasks),
         help="Space-separated list of modeling tasks to update. Defaults to all tasks. "
         "Prefix with '!' to exclude. Note: exclamation mark needs to be "
         "backslash-escaped in shell.",
@@ -382,14 +588,13 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         help="Disable interactive prompts for file deletion (files will be skipped)",
     )
     args = parser.parse_args(raw_args)
-
-    args.tasks = process_exclusion_prefixes(args.tasks, list(modeling_tasks))
-    processed_models = process_exclusion_prefixes(
+    args.tasks = process_exclusion_prefixes(args.tasks or [], list(modeling_tasks))
+    names = process_exclusion_prefixes(
         args.models,
         [model.name for model in Model],
         [model.name for model in Model.active()],
     )
-    args.models = [Model[model_name] for model_name in processed_models]
+    args.models = [Model[name] for name in names]
 
     if dry_run := args.dry_run:
         print("\nDry run mode - no files will be uploaded")

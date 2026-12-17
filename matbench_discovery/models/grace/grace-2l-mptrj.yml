@@ -133,10 +133,10 @@ metrics:
       missing_preds: 110 # count
   geo_opt:
     pred_file:
-      name: models/grace/grace-2l-mptrj/2024-11-11-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70325088
-      size: 95462499
-      md5: e32e1b8aa461c82cbdf38b6a70834769
+      name: models/grace/grace-2l-mptrj/indexed/15bbf2818033635749f8c88285f8b428fb05923261f9b4d437fb6924e2e42aeb/2024-11-11-geo-opt.jsonl.gz
+      md5: 6a0a3c75513fbc63aa6b4d4e9e355ccc
+      size: 49559330
+      url: https://figshare.com/files/72655345
     rmsd_auc: 0.66 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 1.8839 # dimensionless
@@ -146,10 +146,10 @@ metrics:
       symmetry_lateral: 0.0044 # fraction
       n_structures: 256862 # count
       analysis_file:
-        name: models/grace/grace-2l-mptrj/2024-11-11-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71652964
-        size: 6745239
-        md5: aa023824fe929485ebaaa82f102a9d29
+        name: models/grace/grace-2l-mptrj/2024-11-11-geo-opt-moyo=0.22.0.parquet
+        md5: 24adb7fd1ade5209a2bb7894eb8fd547
+        size: 6203401
+        url: https://figshare.com/files/72660994
     symprec=1e-2:
       n_sym_ops_mae: 1.8496 # dimensionless
       symmetry_decrease: 0.0596 # fraction
@@ -158,10 +158,17 @@ metrics:
       symmetry_lateral: 0.0069 # fraction
       n_structures: 256862 # count
       analysis_file:
-        name: models/grace/grace-2l-mptrj/2024-11-11-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71652976
-        size: 6762767
-        md5: 091bc40534b15d81d7a9c07cee43c338
+        name: models/grace/grace-2l-mptrj/2024-11-11-geo-opt-moyo=0.22.0.parquet
+        md5: 24adb7fd1ade5209a2bb7894eb8fd547
+        size: 6203401
+        url: https://figshare.com/files/72660994
+    index_file:
+      name: models/grace/grace-2l-mptrj/indexed/15bbf2818033635749f8c88285f8b428fb05923261f9b4d437fb6924e2e42aeb/2024-11-11-geo-opt-index.json.gz
+      md5: 575cbaf5a07b485ceb3127c9acf920b4
+      size: 54280
+      url: https://figshare.com/files/72663868
+    format_version: 2
+    analysis_input_md5: 6a0a3c75513fbc63aa6b4d4e9e355ccc
   md:
     pred_file:
       name: models/grace/grace-2l-mptrj/2026-12-12-md-metrics.csv.gz

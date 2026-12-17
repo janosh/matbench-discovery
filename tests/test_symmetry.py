@@ -1,13 +1,86 @@
 """Tests for crystal symmetry analysis helpers."""
 
+import gzip
+from pathlib import Path
+from typing import Any
+
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 import pytest
 from pymatgen.core import Lattice, Structure
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
-from matbench_discovery import symmetry
+from matbench_discovery import symmetry, symmetry_files
 from matbench_discovery.enums import Key
+
+
+def test_read_write_symmetry_files(tmp_path: Path) -> None:
+    """Keep ordered IDs, extra fields, blanks, signed zero and hard-to-parse floats."""
+    space_groups = {1e-2: 225, 1e-5: 2}
+    analyses = {}
+    for prec, space_group in space_groups.items():
+        path = f"{tmp_path}/{prec}.csv.gz"
+        with gzip.open(path, mode="wt") as stream:
+            stream.write(
+                "material_id,symprec,spg_num,extra,structure_rmsd_vs_dft,max_pair_dist\n"
+                f"wbm-1-2,{prec},{space_group},000023,0.010000000000000002,-0.0\n"
+                f"wbm-1-1,{prec},1,NULL,,\n"
+            )
+        analyses[prec] = symmetry_files.read_symmetry_file(path, prec)
+
+    dest = f"{tmp_path}/analysis.parquet"
+    symmetry_files.write_symmetry_file(analyses, dest)
+    pairs = [
+        f"{key}@symprec={prec}"
+        for key in ("symprec", "spg_num", "extra")
+        for prec in ("1e-2", "1e-5")
+    ]
+    assert pq.read_schema(dest).names == [
+        "material_id",
+        *pairs,
+        "structure_rmsd_vs_dft",
+        "max_pair_dist",
+    ]
+    for prec, space_group in space_groups.items():
+        frame = symmetry_files.read_symmetry_file(dest, prec)
+        pd.testing.assert_frame_equal(analyses[prec], frame, check_exact=True)
+        assert frame.index.tolist() == ["wbm-1-2", "wbm-1-1"]
+        assert frame["symprec"].tolist() == [prec, prec]
+        assert frame["spg_num"].tolist() == [space_group, 1]
+        assert frame["extra"].tolist() == ["000023", "NULL"]
+        assert frame["structure_rmsd_vs_dft"].iloc[0] == 0.010000000000000002
+        assert np.signbit(frame["max_pair_dist"].iloc[0])
+        assert frame.iloc[1, -2:].isna().all()
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement", "error"),
+    [
+        ("symprec", [1e-5, 1e-2], "symprec=1e-5"),
+        ("material_id", ["a", "a"], "unique non-null"),
+        ("material_id", ["a", ""], "unique non-null"),
+        ("material_id", ["b", "a"], "differing 'material_id'"),
+        ("structure_rmsd_vs_dft", [-0.0, 0.1], "differing 'structure_rmsd_vs_dft'"),
+        ("structure_rmsd_vs_dft", [0.0, 0.10000000000000002], "differing"),
+    ],
+)
+def test_invalid_symmetry_pair(
+    field: str, replacement: list[str] | list[float], error: str, tmp_path: Path
+) -> None:
+    """Inconsistent pairs must fail before replacing an existing artifact."""
+    data = pd.DataFrame(dict(material_id=["a", "b"], structure_rmsd_vs_dft=[0.0, 0.1]))
+    strict = data.assign(symprec=1e-5)
+    strict[field] = replacement
+    frames = {
+        1e-2: data.assign(symprec=1e-2).set_index("material_id"),
+        1e-5: strict.set_index("material_id"),
+    }
+    dest = tmp_path / "analysis.parquet"
+    dest.write_bytes(b"untouched")
+    with pytest.raises(ValueError, match=error):
+        symmetry_files.write_symmetry_file(frames, str(dest))
+    assert dest.read_bytes() == b"untouched"
 
 
 def test_analyze_symmetry_multiple_structures(
@@ -25,7 +98,7 @@ def test_analyze_symmetry_multiple_structures(
 
     assert len(df_sym) == 3
     assert list(df_sym[Key.spg_num]) == [229, 47, 3]
-    # output schema of the geo-opt symmetry CSVs
+    # columns of each geo-opt symmetry analysis
     assert list(df_sym) == [
         Key.spg_num,
         Key.hall_num,
@@ -57,7 +130,9 @@ def test_pred_vs_ref_struct_symmetry(tetragonal_struct: Structure) -> None:
     # must use same keys for both structures to match them in RMSD calculation
     cols_in = list(df_ml_in)
     df_compared = symmetry.pred_vs_ref_struct_symmetry(
-        df_ml_in, df_dft_in, {key: pred_struct}, {key: tetragonal_struct}
+        df_ml_in,
+        df_dft_in,
+        symmetry.structure_distances({key: pred_struct}, {key: tetragonal_struct}),
     )
     assert list(df_ml_in) == cols_in  # returns a copy, input left unchanged
 
@@ -78,8 +153,7 @@ def test_pred_vs_ref_struct_symmetry(tetragonal_struct: Structure) -> None:
     df_partial = symmetry.pred_vs_ref_struct_symmetry(
         symmetry.analyze_symmetry(preds),
         df_dft,
-        preds,
-        {key: tetragonal_struct},
+        symmetry.structure_distances(preds, {key: tetragonal_struct}),
     )
     rms_cols = [Key.structure_rmsd_vs_dft, Key.max_pair_dist]
     assert (df_partial[rms_cols].dtypes == "float64").all()
@@ -105,7 +179,7 @@ def test_geo_opt_relaxed_boundary_cell() -> None:
     }
     summary = symmetry.analyze_symmetry(structures)
     result = symmetry.pred_vs_ref_struct_symmetry(
-        summary, summary, structures, structures
+        summary, summary, symmetry.structure_distances(structures, structures)
     )
     # exactly 0 on macOS, 4.2e-17 on Linux CI (BLAS round-off, below f64 eps 2.2e-16);
     # a boundary mismatch gives None or a large RMSD
@@ -131,7 +205,7 @@ def test_analyze_symmetry_failure_names_structure(
     match: str | None,
 ) -> None:
     """Search failures and non-structure inputs raise with a note naming the ID."""
-    structures = {"ok": cubic_struct, "bad": bad_input}
+    structures: dict[str, Any] = {"ok": cubic_struct, "bad": bad_input}
     with pytest.raises(exc_type, match=match) as exc_info:
         symmetry.analyze_symmetry(structures, pbar=False)
     assert exc_info.value.__notes__ == [f"{Key.mat_id}='bad'"]

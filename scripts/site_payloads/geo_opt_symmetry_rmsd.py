@@ -1,6 +1,6 @@
 """Generate geometry-optimization payloads from ML-vs-DFT structure analyses.
 
-To compute analysis CSVs and write metrics for a new model, first run
+To compute paired Parquet analyses and write metrics for a new model, first run
 scripts/evals/geo_opt.py.
 
 RMSD values (structure_rmsd_vs_dft) are normalized by (volume per atom)^1/3 and
@@ -16,7 +16,12 @@ import operator
 import numpy as np
 import pandas as pd
 
-from matbench_discovery import artifact_path, payload_numerics, site_payloads
+from matbench_discovery import (
+    artifact_path,
+    payload_numerics,
+    site_payloads,
+    symmetry_files,
+)
 from matbench_discovery.cli import parse_cli_args, payload_target_models
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.metrics import geo_opt
@@ -49,7 +54,7 @@ for model in cli_args.models:
         continue
 
     analysis_path = artifact_path(analysis_name)
-    # fetch the (small) symmetry-analysis CSV from figshare if missing so payloads can
+    # fetch the (small) symmetry analysis from figshare if missing so payloads can
     # be regenerated on machines/CI that never ran the model locally
     resolve_verified_file(
         analysis_path,
@@ -59,7 +64,11 @@ for model in cli_args.models:
     )
 
     print(f"Found {model.label} analysis file:\n  {analysis_name}")
-    model_data[model.key] = pd.read_csv(analysis_path, index_col=0)
+    model_data[model.key] = symmetry_files.read_symmetry_file(
+        analysis_path,
+        symprec,
+        columns=(Key.spg_num, Key.n_sym_ops_diff, Key.structure_rmsd_vs_dft),
+    )
     model_identities[model.key] = site_payloads.model_payload_identity(
         model, "geo_opt_analysis", analysis_path
     )
@@ -111,9 +120,12 @@ def payload_provenance(
                 DataFiles.wbm_dft_geo_opt_symprec_1e_5.path
             )
         },
-        source_files=source_files or {},
+        source_files={
+            "symmetry_reader": symmetry_files.__file__,
+            **(source_files or {}),
+        },
         parameters={"symprec": symprec} | parameters,
-        packages=("numpy", "pandas", "pymatviz"),
+        packages=("numpy", "pandas", "pyarrow", "pymatviz"),
     )
 
 

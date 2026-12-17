@@ -28,39 +28,40 @@ classifiers = [
 requires-python = ">=3.14"
 dependencies = [
   "ase>=3.30",
-  "filelock>=4.2",
+  "filelock>=4.6.1",
   "h5py>=3.16",
   # geo-opt analysis and DFT reference filenames carry the moyo version (moyo=0.22.0
   # files are registered), so moyopy stays pinned
   "moyopy==0.22.0",
-  "numpy>=2.5,<3",
-  "pandas>=3.1,<4",
-  # phono3py >=3.31 removed the MS-SMM19 RTA method used for Wigner transport
-  "phono3py==3.30.0",
+  "numpy>=2.5.5,<3",
+  "pandas>=3.1.2,<4",
+  # phono3py 4.0 removed the MS-SMM19 RTA method used for Wigner transport
+  "phono3py==3.31.1",
   "phonopy>=3.5.1",
-  "pymatgen>=2026.9.24",
+  "pyarrow",
+  "pymatgen>=2026.10.24",
   # strict pin on pymatviz due to https://github.com/janosh/matbench-discovery/issues/209
   "pymatviz==0.18.0",
   # enums and data load YAML with the libyaml CSafeLoader
-  "pyyaml>=6.0.3",
+  "pyyaml>=6.0.5",
   "ruamel.yaml>=0.19.1",
-  "scikit-learn>=1.9.1",
+  "scikit-learn>=1.10",
   "scipy>=1.18.1",
   # high-symmetry q-path for the harmonic phonon sidecar
   "seekpath>=2.2.2",
-  "tqdm>=4.70.1",
+  "tqdm>=4.70.2",
 ]
 
 [project.urls]
-Homepage = "https://janosh.github.io/matbench-discovery"
+Homepage = "https://matbench-discovery.materialsproject.org"
 Repo = "https://github.com/janosh/matbench-discovery"
 Package = "https://pypi.org/project/matbench-discovery"
 
 [project.optional-dependencies]
-test = ["pytest-cov>=7.1", "pytest>=9.1.1", "jsonschema>=4.26"]
+test = ["pytest-cov>=7.1", "pytest>=9.2", "jsonschema>=4.26"]
 
 [build-system]
-requires = ["uv_build>=0.13.1"]
+requires = ["uv_build>=0.13.16"]
 build-backend = "uv_build"
 
 [tool.uv]
@@ -177,7 +178,7 @@ default_install_hook_types = ["pre-commit", "commit-msg"]
 
 [[tool.prek.repos]]
 repo = "https://github.com/astral-sh/ruff-pre-commit"
-rev = "v0.17.6"
+rev = "v0.17.7"
 hooks = [
   { id = "ruff-check", args = ["--fix"] },
   { id = "ruff-format" },
@@ -185,7 +186,7 @@ hooks = [
 
 [[tool.prek.repos]]
 repo = "https://github.com/astral-sh/ty-pre-commit"
-rev = "v1.0.0"
+rev = "v1.4.0"
 hooks = [
   { id = "ty" },
 ]
@@ -218,7 +219,8 @@ repo = "local"
 [[tool.prek.repos.hooks]]
 id = "vp-check"
 name = "Format + lint (oxfmt + oxlint)"
-entry = "bash -c 'cd site && node_modules/.bin/vp check --fix'"
+# oxlint resolves tsconfig's `$app/tsconfig`, which only exists after a sync
+entry = "bash -c 'cd site && node_modules/.bin/svelte-kit sync && node_modules/.bin/vp check --fix'"
 types_or = ["ts", "javascript", "json", "css", "html", "svelte"]
 language = "system"
 pass_filenames = false
@@ -233,7 +235,7 @@ pass_filenames = false
 
 [[tool.prek.repos]]
 repo = "https://github.com/rvben/rumdl-pre-commit"
-rev = "v0.4.1"
+rev = "v0.4.2"
 hooks = [
   # MD013: line too long
   # MD033: no inline HTML

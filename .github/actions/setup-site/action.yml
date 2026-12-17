@@ -11,12 +11,12 @@ runs:
       shell: bash
       run: corepack enable
 
-    - name: Cache pnpm store
-      uses: actions/cache@v6
+    - name: Restore pnpm store
+      id: pnpm-store
+      uses: actions/cache/restore@v6
       with:
         path: ~/.local/share/pnpm/store
-        key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('site/package.json') }}-${{ github.sha }}
-        restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('site/package.json') }}-
+        key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('site/package.json') }}-
 
     # Always resolve dependencies: the GitHub dependencies follow moving branches.
     - name: Install site dependencies
@@ -35,3 +35,17 @@ runs:
         # Use this install for subsequent scripts. A second implicit install would
         # reject matterviz's svelte-widgets URL outside the install step's env.
         echo "pnpm_config_verify_deps_before_run=false" >> "$GITHUB_ENV"
+
+    # The resolved graph is only known after installing. Keying on it saves a new ~200 MB
+    # store when dependencies change, not on every commit.
+    - name: Compute pnpm store cache key
+      id: pnpm-key
+      shell: bash
+      run: echo "key=pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('site/package.json') }}-${{ hashFiles('site/node_modules/.pnpm/lock.yaml') }}" >> "$GITHUB_OUTPUT"
+
+    - name: Save pnpm store
+      if: steps.pnpm-key.outputs.key != steps.pnpm-store.outputs.cache-matched-key
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.local/share/pnpm/store
+        key: ${{ steps.pnpm-key.outputs.key }}
