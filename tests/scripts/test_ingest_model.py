@@ -403,6 +403,21 @@ def test_run_payload_refresh_scopes(run_cmd_calls: list[tuple[str, ...]]) -> Non
     assert all(command[-1] == "--full-roster" for command in payload_calls)
 
 
+def test_direct_energy_model_scores_structures(
+    run_cmd_calls: list[tuple[str, ...]],
+) -> None:
+    """Keep the geometry analysis for a direct predictor without running force tasks."""
+    model = Model["atomicflow"]
+    assert model.metadata["targets"] == "E"
+    ingest.run_model_steps(
+        "evals", ingest.EVAL_STEPS, model, ingest.Checklist(), energy_only=True
+    )
+    assert [cmd[-3] for cmd in run_cmd_calls] == [
+        "scripts/evals/discovery.py",
+        "scripts/evals/geo_opt.py",
+    ]
+
+
 def test_run_model_steps_appends_model_args(
     run_cmd_calls: list[tuple[str, ...]], monkeypatch: pytest.MonkeyPatch
 ) -> None:

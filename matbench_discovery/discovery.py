@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import time
@@ -53,6 +54,9 @@ DEFAULT_DRY_RUN_STRUCTURES = 4
 ARCHIVED_DISCOVERY_MODELS: dict[str, str] = dict.fromkeys(
     ("equflash_29m_oam", "equflashv2_45m_oam"),
     "batched runtime requires an unsupported --no-deps install",
+)
+ARCHIVED_DISCOVERY_MODELS["atomicflow"] = (
+    "direct five-step flow via scripts/test_atomicflow_discovery.py"
 )
 
 
@@ -516,9 +520,25 @@ def merge_discovery_shards(
 
 def _load_wbm_entries(material_ids: Sequence[str]) -> dict[str, ComputedStructureEntry]:
     """Load WBM entries by material ID, subsetting before expensive CSE hydration."""
-    df_wbm_cse = pd.read_json(
-        DataFiles.wbm_computed_structure_entries.path, lines=True
-    ).set_index(Key.mat_id)
+    path = DataFiles.wbm_computed_structure_entries.path
+    # Dry runs and small samples need only a few rows of the 256k-entry archive.
+    if len(material_ids) <= 1000:
+        remaining = set(material_ids)
+        sample = {}
+        with gzip.open(path, "rb") as stream:
+            for line in stream:
+                row = json.loads(line)
+                if (mat_id := row[Key.mat_id]) in remaining:
+                    sample[mat_id] = ComputedStructureEntry.from_dict(
+                        row[Key.computed_structure_entry]
+                    )
+                    remaining.remove(mat_id)
+                if not remaining:
+                    break
+        if remaining:
+            raise KeyError(f"Missing WBM entries: {sorted(remaining)}")
+        return sample
+    df_wbm_cse = pd.read_json(path, lines=True).set_index(Key.mat_id)
     entries = df_wbm_cse.loc[list(material_ids), Key.computed_structure_entry]
     return {
         material_id: ComputedStructureEntry.from_dict(entry)

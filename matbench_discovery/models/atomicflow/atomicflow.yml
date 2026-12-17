@@ -1,0 +1,219 @@
+model_name: AtomicFlow
+model_key: atomicflow
+model_version: 1.0.0
+dates:
+  benchmark_added: '2026-12-14'
+  paper_published: null
+lifecycle: pending
+
+authors:
+- name: Tianhao Su
+  affiliation: Materials Genome Institute, Shanghai University
+  email: thsu0407@gmail.com
+  github: https://github.com/SuthPhy2Ai
+  corresponding: false
+- name: Musen Li
+  affiliation: Materials Genome Institute, Shanghai University
+- name: Zeyun Gao
+  affiliation: Materials Genome Institute, Shanghai University
+- name: Shunbo Hu
+  affiliation: Materials Genome Institute, Shanghai University
+- name: Tong-Yi Zhang
+  affiliation: Materials Genome Institute, Shanghai University
+
+trained_by:
+- name: Tianhao Su
+  affiliation: Materials Genome Institute, Shanghai University
+  email: thsu0407@gmail.com
+  github: https://github.com/SuthPhy2Ai
+
+repo: https://github.com/SuthPhy2Ai/AtomicFlow
+doi: null
+paper: null
+pr_url: null
+# Direct download (checkpoint): https://api.figshare.com/v3/file/download/72590194
+checkpoint_url: https://ndownloader.figshare.com/files/72590194
+docs: https://doi.org/10.6084/m9.figshare.35321887.v2
+
+license:
+  code: MIT
+  code_url: https://github.com/SuthPhy2Ai/AtomicFlow/blob/main/LICENSE
+  checkpoint: CC-BY-4.0
+  checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
+
+environment:
+  dependencies:
+  - torch==2.15.0
+  - e3nn==0.6.0
+  - numpy==2.5.4
+  - scipy==1.18.1
+  - ase==3.29.0
+  - pandas==3.1.1
+  python_version: '3.12'
+
+architecture_types: [gnn]
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: E
+training_sets: [MPtrj, OMat24, sAlex, ELEMENTA]
+model_params: 62248732
+size: 62M
+fine_tune: true
+# The current AtomicFlow checkpoint is undertrained. We will upload an updated
+# report after further training and reassess test-set influence for that checkpoint.
+test_set_informed:
+- tasks: [discovery]
+  source: code
+  reason: The V3.6 macro adapter targeted a subset of WBM false negatives identified in earlier development.
+  url: https://github.com/SuthPhy2Ai/AtomicFlow/blob/e47a28e992349503a4cd8e9583901b2560be0662/prophet_flow/models/v36_duallora_cascade.py#L10
+- tasks: [phonons]
+  source: code
+  reason: The V5.3 loss design addresses V5.2 anharmonic errors on salts including NaF and AgBr in the phonon benchmark.
+  url: https://github.com/SuthPhy2Ai/AtomicFlow/blob/3aeaf76e86a7559a3b2e17f7f254e41602607a07/prophet_flow/losses/v53_anharmonic_5pt_loss.py#L3-L17
+
+training_cost:
+  entries:
+  - hardware: NVIDIA RTX PRO 6000 Blackwell
+    count: 2
+    hours_per_device: 29.5
+  reason: >
+    4-stage progressive decoupled training (10L Seq-ASVD energy trunk + 2-step macro flow +
+    3-step Riemannian micro flow) on 2x NVIDIA RTX PRO 6000 Blackwell GPUs.
+
+hyperparams:
+  evaluation:
+    geo_opt:
+      struct_optimizer: custom
+  architecture:
+    graph_construction_radius: 7.0
+    n_layers: 10
+  training:
+    optimizer: AdamW
+    batch_size: 48
+  upstream_config:
+    paradigm: force_free_quotient_manifold_riemannian_flow
+    zero_teacher_at_inference: true
+    force_driven_relaxation_steps: 0
+    macro_flow_steps: 2
+    micro_flow_steps: 3
+    energy_readout_passes: 1
+    total_forward_passes: 6
+    autograd_passes_at_inference: 0
+    checkpoint_sha256: d93fe76dc29f0dd73d280ca65dff1b0cbbdd469cde6a4f449400abaf93daf902
+
+notes:
+  description: |
+    AtomicFlow predicts a relaxed structure with two macro and three micro
+    updates followed by an energy readout. The model shares a ten-layer
+    equivariant trunk across these steps.
+  training: |
+    The current AtomicFlow checkpoint is undertrained, so these results are
+    preliminary. We will upload an updated report after further training.
+    The authors report fine-tuning the Prophet-OAME-MBD energy trunk and
+    training the flow on relaxation trajectories, transmuted structures and
+    filtered MPtrj frames. The disclosures cover earlier design decisions
+    described in the code. The authors report no use of benchmark scores
+    to select the December 14 checkpoint.
+  evaluation: |
+    AtomicFlow predicts the final WBM structure directly through two macro
+    and three micro flow updates. All five updates are force-free. They use
+    no force or stress feedback, autograd or geometry optimizer such as FIRE.
+    After the fifth update, a single forward pass evaluates the energy and
+    also produces auxiliary force and stress predictions. The WBM script
+    discards these auxiliary outputs. Discovery and geometry optimization
+    use the same final structure.
+    Each geometry reports n_steps=5 and converged=null because the model
+    uses a fixed step count without a force threshold. This corrects the v1
+    completion flag and preserves all energies and structures.
+    Matbench Discovery 1.4.0 scores the archived
+    four-decimal formation energies and masks two full-set outliers.
+  reproducibility: |
+    The checkpoint, predictions, run record and report are archived at
+    https://doi.org/10.6084/m9.figshare.35321887.v2. The reproduction script
+    uses AtomicFlow commit b933cf55faea806a4fe592e3de23026d4dbe99e6 with
+    its bundled Prophet code and the Matbench Discovery MP2020 writer.
+    Run uv run scripts/test_atomicflow_discovery.py --dry-run for a sample.
+    The environment above describes the original GPU run. The script
+    declares its own dependencies for Python 3.14.
+
+metrics:
+  discovery:
+    pred_file:
+      name: models/atomicflow/atomicflow/2026-12-14-discovery.csv.gz
+      # Direct download (discovery predictions): https://api.figshare.com/v3/file/download/72590185
+      url: https://figshare.com/files/72590185
+      size: 1324404
+      md5: 7626d4cb99740090089cdd10b9cbb0f3
+    run_info_file:
+      name: models/atomicflow/atomicflow/2026-12-14-discovery-run-info.json
+      # Direct download (run metadata): https://api.figshare.com/v3/file/download/72590188
+      url: https://figshare.com/files/72590188
+      size: 1179
+      md5: dc5541555615ee0c9cc5d15f9cdb3585
+    cost:
+      source: author_reported
+      hardware: NVIDIA RTX PRO 6000 Blackwell
+      device: cuda
+      dtype: float32
+      n_shards: 2
+      n_processes: 2
+      run_time_sec: 1670.26
+    full_test_set:
+      F1: 0.901 # fraction
+      DAF: 5.553 # dimensionless
+      Precision: 0.922 # fraction
+      Recall: 0.88 # fraction
+      Accuracy: 0.968 # fraction
+      TP: 37567 # count
+      FP: 3157 # count
+      TN: 211118 # count
+      FN: 5121 # count
+      MAE: 0.02 # eV/atom
+      RMSE: 0.071 # eV/atom
+      R2: 0.845 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.92 # fraction
+      DAF: 6.188 # dimensionless
+      Precision: 0.942 # fraction
+      Recall: 0.9 # fraction
+      Accuracy: 0.976 # fraction
+      TP: 29517 # count
+      FP: 1817 # count
+      TN: 180866 # count
+      FN: 3288 # count
+      MAE: 0.02 # eV/atom
+      RMSE: 0.071 # eV/atom
+      R2: 0.852 # dimensionless
+      missing_preds: 0 # count
+  geo_opt:
+    pred_file:
+      name: models/atomicflow/atomicflow/2026-12-14-geo-opt.jsonl.gz
+      # Direct download (corrected v2 geometries): https://api.figshare.com/v3/file/download/72597775
+      url: https://figshare.com/files/72597775
+      size: 155231592
+      md5: 3c8260909fbaa5bbc3b498dd8750ef3f
+    rmsd_auc: 0.7397
+    symprec=1e-2:
+      n_sym_ops_mae: 1.8737
+      symmetry_decrease: 0.0421
+      symmetry_match: 0.8135
+      symmetry_increase: 0.1371
+      symmetry_lateral: 0.0073
+      n_structures: 256963
+    symprec=1e-5:
+      n_sym_ops_mae: 5.3934
+      symmetry_decrease: 0.3674
+      symmetry_match: 0.4698
+      symmetry_increase: 0.151
+      symmetry_lateral: 0.0118
+      n_structures: 256963
+  phonons:
+    status: not_applicable
+    reason: This submission covers only direct WBM structure and energy predictions.
+  diatomics:
+    status: not_applicable
+    reason: This submission covers only direct WBM structure and energy predictions.
+  md:
+    status: not_applicable
+    reason: This submission covers only direct WBM structure and energy predictions.

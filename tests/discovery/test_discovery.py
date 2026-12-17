@@ -33,6 +33,7 @@ from matbench_discovery.discovery import (
     MergedDiscoveryRun,
     RelaxationRecord,
     RelaxationSettings,
+    _load_wbm_entries,
     merge_discovery_shards,
     read_discovery_shard,
     relax_atoms,
@@ -42,7 +43,11 @@ from matbench_discovery.discovery import (
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.formation_energy import calc_energy_from_e_refs
 from matbench_discovery.model_yaml import make_file_ref
-from matbench_discovery.relaxed_structures import geo_index_path, write_geo_opt_file
+from matbench_discovery.relaxed_structures import (
+    geo_index_path,
+    read_geo_opt_record,
+    write_geo_opt_file,
+)
 from matbench_discovery.runners import ISOLATED_ENV_VAR
 from matbench_discovery.runs import (
     material_id_hash,
@@ -305,6 +310,58 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         apply_mp2020=False,
     )
     assert pd.read_csv(pred_file).loc[0, pred_col] == -0.429143
+
+
+def test_sample_wbm_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip unrelated entries, stop after the sample, and reject missing IDs."""
+    path = tmp_path / "entries.jsonl.gz"
+    files = SimpleNamespace(wbm_computed_structure_entries=SimpleNamespace(path=path))
+    monkeypatch.setattr(discovery_core, "DataFiles", files)
+    structure = Structure(Lattice.cubic(3.6), ["Cu"], [[0, 0, 0]])
+    entry = ComputedStructureEntry(structure, -3.5)
+    with gzip.open(path, "wt") as stream:
+        for mat_id, data in (("skip", {}), ("sample", entry.as_dict())):
+            row = {Key.mat_id: mat_id, Key.computed_structure_entry: data}
+            print(json.dumps(row), file=stream)
+    with pytest.raises(KeyError, match="missing"):
+        _load_wbm_entries(["missing"])
+    with gzip.open(path, "at") as stream:
+        print("unread trailing data", file=stream)
+    sample = _load_wbm_entries(["sample"])
+    assert list(sample) == ["sample"]
+    assert sample["sample"].energy == entry.energy
+
+
+def test_direct_prediction_has_no_force_convergence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fixed-step predictions retain an unknown force status through serialization."""
+    structure = Structure(Lattice.cubic(3.6), ["Cu"], [[0, 0, 0]])
+    record = RelaxationRecord(
+        material_id="wbm-1-1",
+        energy=-3.5,
+        structure=structure.as_dict(),
+        converged=None,
+        n_steps=5,
+    )
+    summary = pd.DataFrame({Key.formula: ["Cu"]}, index=[record.material_id])
+    monkeypatch.setattr(discovery_core, "load_df_wbm", lambda: summary)
+    monkeypatch.setattr(
+        discovery_core, "wbm_elemental_ref_energies", lambda: {"Cu": -3.0}
+    )
+    run = MergedDiscoveryRun(records=(record,), run_metadata={})
+    geo_path = tmp_path / "geo.jsonl.gz"
+    write_discovery_artifacts(
+        run,
+        pred_file_path=str(tmp_path / "discovery.csv.gz"),
+        geo_opt_file_path=str(geo_path),
+        apply_mp2020=False,
+    )
+    with gzip.open(geo_path, "rt") as file:
+        row = json.load(file)
+    assert read_geo_opt_record(str(geo_path), record.material_id) == row
+    assert row["converged"] is None
+    assert row["n_steps"] == 5
 
 
 def test_write_yaml_results_masks_outliers_and_updates_yaml(

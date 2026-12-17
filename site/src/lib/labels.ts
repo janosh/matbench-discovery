@@ -742,6 +742,7 @@ const org_logos = {
   'Kairos Materials': `/logos/kairos-materials.svg`,
   'LG AI Research': `/logos/lg-ai-research.svg`,
   'Massachusetts Institute of Technology': `/logos/massachusetts-institute-of-technology.svg`,
+  'Materials Genome Institute, Shanghai University': `/logos/mgi.svg`,
   'Microsoft Research': Microsoft,
   'MIR Group, Harvard University': `/logos/materials-intelligence-research-group-harvard-university.svg`,
   'Mirror Physics': `/logos/mirror-physics.svg`,

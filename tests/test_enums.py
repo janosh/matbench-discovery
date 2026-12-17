@@ -315,6 +315,17 @@ VALID_URL_STATUSES = {200, 202, 403, 429, 500, 502, 503, 504}
 
 def check_url(session: requests.Session, url: str, *, public: bool = False) -> None:
     """Assert a URL resolves; public URLs (pending submissions) must not 403."""
+    # Figshare redirects can reject HEAD even for public downloads. Verify that
+    # ingestion can read a byte, streaming in case the server ignores Range.
+    if public and (api_url := download.direct_download_url(url)) != url:
+        with session.get(
+            api_url, headers={"Range": "bytes=0-0"}, stream=True, timeout=TIMEOUT
+        ) as response:
+            status = response.status_code
+            assert status in {200, 206}, f"unexpected {status=} for {url}"
+            assert next(response.iter_content(1), b""), f"empty download for {url}"
+        return
+
     # the adapter retries transients, so only 404s fail, plus 403s for public URLs,
     # since a pending submission's files must download without authentication
     # 200: OK, 202: figshare async, 403: restricted, 429/5xx: rate limited or server
@@ -322,6 +333,39 @@ def check_url(session: requests.Session, url: str, *, public: bool = False) -> N
     status = session.head(url, allow_redirects=True, timeout=TIMEOUT).status_code
     valid = VALID_URL_STATUSES - {403} if public else VALID_URL_STATUSES
     assert status in valid, f"unexpected {status=} for {url}"
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "error"),
+    [
+        (206, b"x", None),
+        (200, b"full response", None),
+        (200, b"", "empty download"),
+        (202, b"", "unexpected status=202"),
+        (403, b"forbidden", "unexpected status=403"),
+        (404, b"missing", "unexpected status=404"),
+    ],
+)
+def test_public_figshare_download(status: int, body: bytes, error: str | None) -> None:
+    """Only a readable public Figshare file satisfies the pending model check."""
+    url = "https://figshare.com/files/12345"
+    with (
+        requests.Session() as session,
+        patch.object(
+            session, "get", return_value=make_mock_response(body, status)
+        ) as get,
+    ):
+        if error:
+            with pytest.raises(AssertionError, match=error):
+                check_url(session, url, public=True)
+        else:
+            check_url(session, url, public=True)
+        get.assert_called_once_with(
+            "https://api.figshare.com/v3/file/download/12345",
+            headers={"Range": "bytes=0-0"},
+            stream=True,
+            timeout=TIMEOUT,
+        )
 
 
 def checked_models() -> list[Model]:
