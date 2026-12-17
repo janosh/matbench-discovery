@@ -20,14 +20,14 @@
     {@const [first_word, ...remaining_words] = MODELING_TASKS[key].label.split(` `)}
     <article>
       <h2>
-        <a href="/benchmarks/{task}"
-          ><span style="white-space: nowrap"
-            ><Icon
+        <a href="/benchmarks/{task}">
+          <span style="white-space: nowrap">
+            <Icon
               {icon}
               style="vertical-align: -0.125em; margin-right: 0.4em"
-            />{first_word}</span
-          >{remaining_words.length ? ` ${remaining_words.join(` `)}` : ``}</a
-        >
+            />{first_word}
+          </span>{remaining_words.length ? ` ${remaining_words.join(` `)}` : ``}
+        </a>
       </h2>
       <figure aria-label="{dataset.name} element occurrences">
         <ElementHeatmap {dataset} />
@@ -35,9 +35,9 @@
       <p>{MODELING_TASKS[key].description}</p>
       <p style="color: var(--text-secondary); font-size: 0.9em">
         <strong>{dataset.name}</strong>
-        <a href={source_url} title={source} aria-label="{dataset.name}: {source}"
-          ><Icon icon={Link} style="vertical-align: -0.15em" /></a
-        ><br />{dataset.coverage}
+        <a href={source_url} title={source} aria-label="{dataset.name}: {source}">
+          <Icon icon={Link} style="vertical-align: -0.15em" />
+        </a><br />{dataset.coverage}
       </p>
       <a href="/benchmarks/{task}#test-set">Test set and downloads →</a>
     </article>

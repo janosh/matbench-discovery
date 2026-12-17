@@ -65,6 +65,10 @@
   // SRE comes from the parity points themselves, SRME from the kappa-103 analysis
   // payload, so only SRE is guaranteed present for every material
   const color_metric_labels = { srme: `κ<sub>SRME</sub>`, sre: `κ<sub>SRE</sub>` }
+  const color_options = Object.entries(color_metric_labels).map(([key, label]) => ({
+    key,
+    label,
+  }))
   let color_values = $derived(
     (parity?.points ?? []).map((point) =>
       shown_metric === `srme` ? (srme_by_id?.get(point.material_id) ?? null) : point.sre,
@@ -164,9 +168,9 @@
   {#if load_controller.status === `error`}
     <div class="plot-state" style="min-height: 0">
       <p role="alert">Could not load {model.model_name}'s thermal conductivity plot.</p>
-      <button onclick={() => load_data(model.model_key)}
-        >Retry thermal conductivity plot</button
-      >
+      <button onclick={() => load_data(model.model_key)}>
+        Retry thermal conductivity plot
+      </button>
       <details><summary>Asset details</summary>{load_controller.error_message}</details>
     </div>
   {:else if load_controller.status !== `ready` || !parity}
@@ -180,17 +184,6 @@
         <button onclick={() => location.reload()}>Reload page</button>
         <details><summary>Asset details</summary>{srme_error}</details>
       </div>
-    {/if}
-    {#if srme_by_id}
-      <label
-        style="display: flex; align-items: center; justify-content: center; gap: 0.5em"
-      >
-        Color by
-        <select aria-label="Color metric" bind:value={color_metric}>
-          <option value="srme">κ_SRME</option>
-          <option value="sre">κ_SRE</option>
-        </select>
-      </label>
     {/if}
     <KappaScatter
       {series}
@@ -211,11 +204,12 @@
       shared_xy_range
       range_padding={0.03}
       size_scale={{ type: `linear`, radius_range: [4, 7] }}
+      size_legend={{ title: `Atom count` }}
       color_bar={{
-        title: `${color_metric_labels[shown_metric]} (${format_num(
-          parity?.points.length ?? 0,
-          `,`,
-        )} points)`,
+        title: color_metric_labels[shown_metric],
+        property_options: srme_by_id ? color_options : undefined,
+        selected_property_key: shown_metric,
+        on_property_change: (key) => (color_metric = key === `srme` ? `srme` : `sre`),
       }}
       selected_point={selected_point_ref}
       on_point_click={({ point }) => {
@@ -244,30 +238,31 @@
       {/snippet}
 
       {#snippet annotation()}
-        {#if kappa_srme != null || kappa_sre != null}
-          <div class="metric-annotation">
-            {#if kappa_srme != null}
-              κ<sub>SRME</sub> = {format_num(kappa_srme, `.3~`)}<br />
-            {/if}
-            {#if kappa_sre != null}κ<sub>SRE</sub> = {format_num(kappa_sre, `.3~`)}{/if}
-          </div>
-        {/if}
+        <div class="metric-annotation">
+          {#if kappa_srme != null}
+            κ<sub>SRME</sub> = {format_num(kappa_srme, `.3~`)}<br />
+          {/if}
+          {#if kappa_sre != null}
+            κ<sub>SRE</sub> = {format_num(kappa_sre, `.3~`)}<br />
+          {/if}
+          {parity?.points.length} materials
+        </div>
       {/snippet}
     </KappaScatter>
-
-    <p class="plot-note"><small>marker size &propto; atom count</small></p>
 
     {#if selected}
       <div class="bleed-1400">
         <div class="detail-panel">
           <header>
             <span>
-              <strong
-                ><a
+              <strong>
+                <a
                   href="/materials/phonons/{selected.material_id}"
-                  title="Compare all models on this material">{selected.material_id}</a
-                ></strong
-              >
+                  title="Compare all models on this material"
+                >
+                  {selected.material_id}
+                </a>
+              </strong>
               {#if selected.formula}(<FormulaText
                   text={compact_formula(selected.formula)}
                 />){/if}
@@ -388,8 +383,10 @@
                       if (spectral_failed) location.reload()
                       else if (parity_model)
                         modes_promise = load_modes(parity_model.model_key)
-                    }}>{spectral_failed ? `Reload page` : `Retry phonon modes`}</button
+                    }}
                   >
+                    {spectral_failed ? `Reload page` : `Retry phonon modes`}
+                  </button>
                   <details>
                     <summary>Asset details</summary>{to_error(error).message}
                   </details>
@@ -410,11 +407,6 @@
   h2 {
     margin: 1em auto 0.5em;
     text-align: center;
-  }
-  .plot-note {
-    margin: 0.4em 0 0;
-    text-align: center;
-    color: var(--text-color-muted);
   }
   .detail-panel {
     display: grid;

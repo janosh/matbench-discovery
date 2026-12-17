@@ -56,6 +56,8 @@
   --pane-border: 1px solid var(--border);
 
   --sms-margin: 1em auto;
+  /* native selects share this height; a multi-select still grows when its chips wrap */
+  --sms-min-height: 29px;
   /* same colors as the native select below */
   --sms-bg: var(--page-bg);
   --sms-border: 1px solid var(--border);
@@ -296,7 +298,9 @@ select {
   line-height: 1.3;
   color: var(--text-color);
   appearance: none;
-  padding: 0.15em 1.4em 0.15em 0.5em;
+  box-sizing: border-box;
+  height: var(--sms-min-height);
+  padding: 0 1.4em 0 0.5em;
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--page-bg)

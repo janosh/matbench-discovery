@@ -56,7 +56,7 @@ const expect_sort = (label: string, direction: `ascending` | `descending`) => {
 const mount_page = () => mount(Page, { target: document.body })
 
 describe(`Landing Page`, () => {
-  let page_component: ReturnType<typeof mount_page>
+  let page_component: Record<string, unknown>
   beforeEach(() => {
     page_component = mount_page()
   })

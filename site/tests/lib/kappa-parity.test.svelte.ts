@@ -81,15 +81,21 @@ it(`loads spectral plots only after selecting a material and renders both DOS so
     get_scatter_plot_props(plot_mocks.ScatterPlot),
   )) as {
     series: { color_values: (number | null)[] }[]
+    color_bar: {
+      property_options?: { key: string }[]
+      selected_property_key: string
+      on_property_change: (key: string) => void
+    }
+    size_legend: { title: string }
     on_point_click: (event: { point: { series_idx: number; point_idx: number } }) => void
   }
   const color_values = () =>
     (get_scatter_plot_props(plot_mocks.ScatterPlot) as typeof props).series[0]
       .color_values
   expect(color_values()).toEqual([0.4])
-  const color_select = doc_query<HTMLSelectElement>(`select[aria-label="Color metric"]`)
-  color_select.value = `sre`
-  color_select.dispatchEvent(new Event(`change`, { bubbles: true }))
+  expect(props.size_legend.title).toBe(`Atom count`)
+  expect(props.color_bar.property_options?.map(({ key }) => key)).toEqual([`srme`, `sre`])
+  props.color_bar.on_property_change(`sre`)
   await tick()
   expect(color_values()).toEqual([(2 * Math.abs(8 - 10)) / (8 + 10)])
   expect(plot_mocks.spectral_loaded).not.toHaveBeenCalled()
@@ -137,17 +143,20 @@ it(`shows SRE for models without per-material SRME, then restores the SRME pick`
   const scatter = () =>
     get_scatter_plot_props(plot_mocks.ScatterPlot) as {
       series: { color_values: (number | null)[] }[]
-      color_bar: { title: string }
+      color_bar: {
+        title: string
+        property_options?: unknown[]
+        selected_property_key: string
+      }
     }
   await vi.waitFor(() => expect(scatter().color_bar.title).toContain(`κ<sub>SRE</sub>`))
-  expect(document.querySelector(`select[aria-label="Color metric"]`)).toBeNull()
+  expect(scatter().color_bar.property_options).toBeUndefined()
 
   props.model = { ...MODELS[0], model_key: second_key }
   await vi.waitFor(() => expect(scatter().series[0].color_values).toEqual([0.4]))
   expect(scatter().color_bar.title).toContain(`κ<sub>SRME</sub>`)
-  expect(doc_query<HTMLSelectElement>(`select[aria-label="Color metric"]`).value).toBe(
-    `srme`,
-  )
+  expect(scatter().color_bar.property_options).toHaveLength(2)
+  expect(scatter().color_bar.selected_property_key).toBe(`srme`)
 })
 
 it.each([`analysis`, `spectral`])(

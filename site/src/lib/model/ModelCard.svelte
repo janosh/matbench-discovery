@@ -65,8 +65,10 @@
     {@const successor = successor_chain(model).at(-1)}
     <small
       title={successor ? `Replaced by ${successor.model_name}` : `Not ranked`}
-      {@attach tooltip()}>{model.lifecycle}</small
+      {@attach tooltip()}
     >
+      {model.lifecycle}
+    </small>
   {/if}
 </h2>
 <nav>
@@ -170,10 +172,11 @@
             aria-label="{strip_html(
               label,
             )}: rank {rank_entry.rank} of {rank_entry.n_models}"
-            ><b style:color={rank_color(rank_entry.rank, rank_entry.n_models)}
-              >#{rank_entry.rank}</b
-            ><span>/{rank_entry.n_models}</span></a
           >
+            <b style:color={rank_color(rank_entry.rank, rank_entry.n_models)}>
+              #{rank_entry.rank}
+            </b><span>/{rank_entry.n_models}</span>
+          </a>
         {/if}
       </li>
     {/each}

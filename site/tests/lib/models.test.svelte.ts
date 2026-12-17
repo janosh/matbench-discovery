@@ -96,7 +96,9 @@ describe(`get_pred_file_urls`, () => {
       metrics: {
         discovery: { pred_file: file(1, 1315780) },
         geo_opt: {
-          pred_file: null,
+          pred_file: file(8),
+          index_file: file(9),
+          format_version: 2,
           rmsd_auc: 0.8,
           // only symprec=1e-2 has an analysis file, so 1e-5 must be skipped
           'symprec=1e-2': {
@@ -126,6 +128,16 @@ describe(`get_pred_file_urls`, () => {
     expect(get_pred_file_urls(model)).toEqual([
       { name: `Discovery: WBM formation energies`, url: file(1).url, size: 1315780 },
       {
+        name: `Geometry Optimization: relaxed WBM structures`,
+        url: file(8).url,
+        size: undefined,
+      },
+      {
+        name: `Geometry Optimization: material ID index`,
+        url: file(9).url,
+        size: undefined,
+      },
+      {
         name: `Geometry Optimization: symmetry analysis at symprec=1e-2`,
         url: file(7).url,
         size: 1349063,
@@ -149,6 +161,16 @@ describe(`get_pred_file_urls`, () => {
         name: `Phonons: harmonic FC2 HDF5 force sets`,
         url: file(5).url,
         size: undefined,
+      },
+    ])
+    const geo = model.metrics?.geo_opt
+    if (!geo) throw new Error(`missing geometry metrics`)
+    geo[`symprec=1e-5`] = geo[`symprec=1e-2`]
+    expect(get_pred_file_urls(model).filter(({ url }) => url === file(7).url)).toEqual([
+      {
+        name: `Geometry Optimization: symmetry analysis at symprec=1e-2 and 1e-5`,
+        url: file(7).url,
+        size: 1349063,
       },
     ])
   })

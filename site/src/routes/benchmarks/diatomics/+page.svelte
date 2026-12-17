@@ -225,8 +225,10 @@
           reference_names.includes(option.value),
         )
         element_group.key = `all`
-      }}>Explore DFT reference curves</a
-    > using the curve viewer below. Select models there to compare predictions.
+      }}
+    >
+      Explore DFT reference curves
+    </a> using the curve viewer below. Select models there to compare predictions.
   </p>
 </TestSet>
 

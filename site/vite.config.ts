@@ -11,8 +11,7 @@ import { default_highlighter } from 'svelte-widgets/highlight'
 import { heading_anchor_html } from 'svelte-widgets/heading-anchors'
 import { make_config } from 'svelte-widgets/vite-config'
 import { yaml_plugin } from 'svelte-widgets/yaml'
-import ts from 'typescript'
-import type { Alias, Plugin } from 'vite-plus'
+import type { Plugin } from 'vite-plus'
 import pkg from './package.json' with { type: 'json' }
 import { render_data_markdown, slim_client_model_data } from './scripts/markdown-data.ts'
 import {
@@ -21,6 +20,10 @@ import {
   sync_schema_types,
   type SchemaName,
 } from './scripts/schema-types.ts'
+
+// vp check runs tsconfig.json's contentMappers only with this set, else it rejects the key.
+// Remove once https://github.com/oxc-project/oxc/pull/31011 ships in vite-plus.
+process.env.TSRS_LINT_RUN_EXTERNAL_CODE = `1`
 
 // adapter-static, then a Pagefind full-text index of every prerendered page (code blocks
 // included, e.g. install commands) in build/pagefind for PageSearch in +layout.svelte
@@ -202,20 +205,6 @@ function yaml_schema_to_typescript_plugin(): Plugin {
   }
 }
 
-// Out-of-package dirs ($root, $pkg) can't be # subpath imports (Node and TS reject ../
-// targets), so tsconfig.json paths declares them and Vite aliases are derived from it here.
-// Only this repo's compilerOptions are parsed: an own `paths` replaces (not merges with) the
-// one from kit's extended $app/tsconfig, which may not exist yet before the first kit sync.
-const tsconfig_path_aliases = (): Alias[] => {
-  const { config } = ts.readConfigFile(`tsconfig.json`, (file) => ts.sys.readFile(file))
-  const paths: Record<string, string[]> = config?.compilerOptions?.paths ?? {}
-  return Object.entries(paths).map(([key, [target = ``]]) => {
-    if (!key.endsWith(`/*`))
-      throw new Error(`Expected only "X/*" tsconfig paths, got ${key}`)
-    return { find: key.slice(0, -2), replacement: path.resolve(target.slice(0, -2)) }
-  })
-}
-
 const config = make_config()
 // Vite's bundle loader does not provide import.meta.resolve for the inline Svelte config.
 const matterviz_dist = path.dirname(createRequire(import.meta.url).resolve(`matterviz`))
@@ -305,7 +294,10 @@ export default {
     alias: [
       // Keep bare Three imports on Matterviz's WebGPU-compatible build to avoid duplicates.
       { find: /^three$/, replacement: three_compat },
-      ...tsconfig_path_aliases(),
+      // Both leave the package, so they can't be # subpath imports (Node and TS reject ../
+      // targets). Repeated as `paths` in tsconfig.json.
+      { find: `$root`, replacement: path.resolve(`..`) },
+      { find: `$pkg`, replacement: path.resolve(`../matbench_discovery`) },
     ],
   },
 }

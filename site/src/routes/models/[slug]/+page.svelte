@@ -255,8 +255,9 @@
           {href}
           aria-label={label}
           style={label === `Email` ? `font-size: 1.1em; padding-right: 0.2em` : undefined}
-          ><Icon {icon} /></a
         >
+          <Icon {icon} />
+        </a>
       {/if}
     {/each}
   </span>
@@ -270,10 +271,12 @@
     {@const latest = later.at(-1)}
     <p class="lifecycle-banner" role="note">
       This model is <strong>{model.lifecycle}</strong>{#if successor}
-        {` by `}<a href="/models/{successor.model_key}">{successor.model_name}</a
-        >{#if latest}
-          {` (latest: `}<a href="/models/{latest.model_key}">{latest.model_name}</a
-          >){/if}{/if}
+        {` by `}<a href="/models/{successor.model_key}">
+          {successor.model_name}
+        </a>{#if latest}
+          {` (latest: `}<a href="/models/{latest.model_key}">
+            {latest.model_name}
+          </a>){/if}{/if}
       and is not ranked on the leaderboards.
     </p>
   {/if}
@@ -294,8 +297,8 @@
       {/if}
     </span>
 
-    <span title={added_ago} {@attach tooltip()}
-      ><Icon icon={Calendar} />
+    <span title={added_ago} {@attach tooltip()}>
+      <Icon icon={Calendar} />
       Added: {model.dates.benchmark_added ?? `Unknown`}
     </span>
 
@@ -350,9 +353,9 @@
       {#if pred_files.length > 0}
         <Popover aria-label="Prediction files">
           {#snippet trigger(trigger_props)}
-            <button type="button" {...trigger_props}
-              ><Icon icon={Graph} /> Predictions</button
-            >
+            <button type="button" {...trigger_props}>
+              <Icon icon={Graph} /> Predictions
+            </button>
           {/snippet}
           {#each pred_files as { name, url, size } (url)}
             <a
@@ -431,9 +434,9 @@
             {#if is_finite_number(value)}
               <strong>{format_num(value, metric.format ?? `.3`)}</strong>
               {#if rank_entry}
-                <small style:color={rank_color(rank_entry.rank, rank_entry.n_models)}
-                  >#{rank_entry.rank}/{rank_entry.n_models}</small
-                >
+                <small style:color={rank_color(rank_entry.rank, rank_entry.n_models)}>
+                  #{rank_entry.rank}/{rank_entry.n_models}
+                </small>
               {/if}
             {:else}
               <small>{available ? `Score unavailable` : `No results`}</small>
@@ -471,9 +474,9 @@
                 <dd>
                   {value}
                   {#if notation}
-                    <span class="notation"
-                      >{@html notation.replace(/_(.)/g, `<sub>$1</sub>`)}</span
-                    >
+                    <span class="notation">
+                      {@html notation.replace(/_(.)/g, `<sub>$1</sub>`)}
+                    </span>
                   {/if}
                 </dd>
               </div>
@@ -496,11 +499,9 @@
             : format_num(n_structures, `,`)}
           {@attach tooltip()}
         >
-          <strong
-            >{n_structures === null
-              ? `Unknown number of`
-              : format_num(n_structures)}</strong
-          >
+          <strong>
+            {n_structures === null ? `Unknown number of` : format_num(n_structures)}
+          </strong>
         </span>
         structures
         {#if typeof n_materials == `number`}
@@ -521,8 +522,10 @@
             href="{shown_metric.rank_href}?{leaderboard_query(
               diagnostic_task,
               model.model_key,
-            )}">Open {@html shown_metric.label} leaderboard and task details</a
+            )}"
           >
+            Open {@html shown_metric.label} leaderboard and task details
+          </a>
         </p>
       {/if}
       {#if diagnostic_task === `discovery`}
@@ -774,16 +777,16 @@
         {#if model.docs || model.repo}
           <a href={model.docs || model.repo || ``}>upstream instructions</a>.
         {:else}
-          <a href="{pkg.repository}/tree/HEAD/matbench_discovery/models/{model.dirname}"
-            >submission files</a
-          >.
+          <a href="{pkg.repository}/tree/HEAD/matbench_discovery/models/{model.dirname}">
+            submission files
+          </a>.
         {/if}
       </p>
       {#if runner_command}
         <p>
-          From a repository checkout, run <code
-            >uv run scripts/run_phonons.py --list-models</code
-          >
+          From a repository checkout, run <code>
+            uv run scripts/run_phonons.py --list-models
+          </code>
           to check checkpoint requirements. If this model requires one, add
           <code>--checkpoint /path/to/checkpoint</code> below. Then execute the printed command
           for a phonon smoke test in the model's isolated environment.

@@ -155,13 +155,13 @@
       aria-label="DynaMat reference systems"
     >
       <table>
-        <thead
-          ><tr
-            ><th>Composition</th><th>Atoms</th><th>Temperature (K)</th><th
-              >Reference duration (ps)</th
-            ></tr
-          ></thead
-        >
+        <thead>
+          <tr>
+            <th>Composition</th><th>Atoms</th><th>Temperature (K)</th><th>
+              Reference duration (ps)
+            </th>
+          </tr>
+        </thead>
         <tbody>
           {#each summary.md_systems as system (system.name)}
             <tr
@@ -176,11 +176,11 @@
                 }
               }}
             >
-              <td title={system.name}>{@html format_formula_html(system.formula)}</td><td
-                >{system.n_atoms}</td
-              ><td>{format_num(system.temperature)}</td><td
-                >{format_num(system.duration_ps, `.2f`)}</td
-              >
+              <td title={system.name}>{@html format_formula_html(system.formula)}</td><td>
+                {system.n_atoms}
+              </td><td>{format_num(system.temperature)}</td><td>
+                {format_num(system.duration_ps, `.2f`)}
+              </td>
             </tr>
           {/each}
         </tbody>
