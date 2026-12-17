@@ -35,6 +35,7 @@ from matbench_discovery.md import (
     list_reference_systems,
     read_reference_trajectory,
     read_trajectory,
+    repack_reference_h5,
     rescore_md_run,
     run_info_path,
     run_md_benchmark,
@@ -204,6 +205,80 @@ def test_reference_h5_roundtrip(tmp_path: Path, cu_emt_frames: list[Atoms]) -> N
 
     with pytest.raises(ValueError, match="no systems"):
         write_reference_h5(ref_file, [])
+
+
+def test_repack_reference_h5(tmp_path: Path, cu_emt_frames: list[Atoms]) -> None:
+    """Public migration preserves even excluded groups, signed zeros and attributes."""
+    source, dest = str(tmp_path / "source.h5"), str(tmp_path / "packed.h5")
+    raw = Trajectory.from_ase(cu_emt_frames[:7])
+    public = dataclasses.replace(raw, energy=None, forces=None)
+    public.positions[:] = public.positions.round(5)
+    public.positions[0, 0, 0] = -0.0
+    with h5py.File(source, "w") as file:
+        for name in ("active", *DROPPED_SHORT_MD_SYSTEMS):
+            group = file.create_group(name)
+            public.to_h5_group(group)
+            group.attrs.update(dt_fs=0.25, temperature_kelvin=300.0)
+
+    repack_reference_h5(source, dest)
+    with h5py.File(source) as original, h5py.File(dest) as packed:
+        assert set(packed) == set(original)
+        for name in original:
+            assert "positions" in original[name]
+            assert "positions_scaled" in packed[name]
+            assert set(packed[name]) - {"positions_scaled"} == set(original[name]) - {
+                "positions"
+            }
+            trajectory, dt_fs, temperature = read_reference_trajectory(dest, name)
+            assert (dt_fs, temperature) == (0.25, 300.0)
+            for key, dataset in original[name].items():
+                array = getattr(trajectory, key)
+                assert array.shape == dataset.shape
+                assert array.dtype == dataset.dtype
+                assert array.tobytes() == dataset[:].tobytes()
+    with pytest.raises(FileExistsError):
+        repack_reference_h5(source, source)
+
+
+@pytest.mark.parametrize("extra", ["forces", "metadata", "units"])
+def test_repack_rejects_unknown_data(
+    tmp_path: Path, cu_emt_frames: list[Atoms], extra: str
+) -> None:
+    """Migration must fail before dropping any unexpected data or attributes."""
+    source, dest = str(tmp_path / "source.h5"), tmp_path / "packed.h5"
+    raw = Trajectory.from_ase(cu_emt_frames[:7])
+    write_reference_h5(source, [("system", raw, 0.25, 300.0)])
+    with h5py.File(source, "r+") as file:
+        if extra == "units":
+            file["system/positions"].attrs["units"] = "angstrom"
+        else:
+            file["system"][extra] = np.zeros(7)
+    with pytest.raises(ValueError, match="unexpected public reference data"):
+        repack_reference_h5(source, str(dest))
+    assert not dest.is_file()
+
+
+def test_reference_verifies_before_replace(
+    tmp_path: Path, cu_emt_frames: list[Atoms], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A silent sign change on disk must abort publication and preserve old bytes."""
+    destination = tmp_path / "ref.h5"
+    destination.write_bytes(b"old")
+    raw = Trajectory.from_ase(cu_emt_frames[:7])
+    raw.positions[:] = raw.positions.round(5)
+    raw.positions[0, 0, 0] = -0.0
+    writer = Trajectory.to_h5_group
+
+    def corrupt(
+        trajectory: Trajectory, group: h5py.Group, *, pack_positions: bool
+    ) -> None:
+        writer(trajectory, group, pack_positions=pack_positions)
+        group["positions_scaled"][0, 0, 0] = 0.0
+
+    monkeypatch.setattr(Trajectory, "to_h5_group", corrupt)
+    with pytest.raises(ValueError, match="failed lossless round trip"):
+        write_reference_h5(str(destination), [("sys", raw, 0.25, 300.0)])
+    assert destination.read_bytes() == b"old"
 
 
 def test_run_nvt_md() -> None:
@@ -525,9 +600,11 @@ def test_validate_pred_trajectory(tmp_path: Path, cu_emt_frames: list[Atoms]) ->
     valid = validate(good)
     assert valid is not None
     assert len(valid) == 5
-    shifted = atoms.copy()
-    shifted.positions[0, 0] += 1e-5
-    assert validate(good, ref=shifted) is None
+    # rounding by md_pack_rollouts.py passes, another structure doesn't
+    for shift, expected_valid in ((3e-6, True), (1e-4, False)):
+        shifted = atoms.copy()
+        shifted.positions[0, 0] += shift
+        assert (validate(good, ref=shifted) is not None) is expected_valid, shift
     write_sidecar(good, dataclasses.asdict(params), ase_version="3.29.0")
     assert validate(good) is None  # 3N - 3 degrees of freedom only since 3.30
     sidecar.write_text("{truncated", encoding="utf-8")

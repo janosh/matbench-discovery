@@ -23,8 +23,10 @@ changelog:
     - title: 🧪 Tests
       labels: [tests]
     - title: 🏥 Package Health
-      labels: [pkg]
+      labels: [pkg, deps]
     - title: 🏷️ Type Hints
       labels: [types]
+    - title: 📊 Benchmark Tasks & Metrics
+      labels: [discovery, geo opt, phonons, md, diatomics, metrics, submission]
     - title: 🤷‍♂️ Other Changes
       labels: ['*']

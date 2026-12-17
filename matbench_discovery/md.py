@@ -50,7 +50,7 @@ from matbench_discovery.runs import (
     model_supports_elements,
     reset_gpu_peak_memory,
 )
-from matbench_discovery.trajectory import Trajectory
+from matbench_discovery.trajectory import RAW_TRAJECTORY_SCHEMA, Trajectory
 
 # === rollout protocol: each system's reference settings ===
 # A rollout integrates at its reference's time step (the HDF5 dt_fs attr: DynaMat saved
@@ -90,29 +90,104 @@ def default_md_reference_path() -> str:
     return DataFiles.dynamat_v1_0_md_trajectories.path
 
 
+def _reference_signatures(
+    trajectory: Trajectory, dt_fs: float, temperature_kelvin: float
+) -> dict[str, tuple[str, tuple[int, ...], bytes]]:
+    """Fingerprint every public array and setting without retaining all systems."""
+    arrays = {
+        field.name: array
+        for field in dataclasses.fields(trajectory)
+        if (array := getattr(trajectory, field.name)) is not None
+    }
+    arrays["dt_fs"] = np.asarray(dt_fs, dtype=np.float64)
+    arrays["temperature_kelvin"] = np.asarray(temperature_kelvin, dtype=np.float64)
+    return {
+        name: (
+            array.dtype.str,
+            array.shape,
+            hashlib.sha256(np.ascontiguousarray(array)).digest(),
+        )
+        for name, array in arrays.items()
+    }
+
+
 def write_reference_h5(
-    path: str, entries: Iterable[tuple[str, Trajectory, float, float]]
+    path: str,
+    entries: Iterable[tuple[str, Trajectory, float, float]],
+    *,
+    overwrite: bool = True,
 ) -> None:
     """Atomically write a multi-system reference HDF5: one group per system holding the
     label-free trajectory arrays plus ``dt_fs`` (saved-frame interval) and
     ``temperature_kelvin`` attrs. ``entries`` yields (system_name, trajectory, dt_fs,
     temperature_kelvin); it may be a lazy generator so the converter parses one
-    trajectory at a time and writes it straight to disk, bounding peak memory to the
-    single largest system.
+    trajectory at a time. Verify every decoded field after reopening the file before
+    publishing it locally.
     """
-    n_written = 0
-    with atomic_output_path(path) as tmp_path, h5py.File(tmp_path, "w") as file:
-        for system_name, trajectory, dt_fs, temperature_kelvin in entries:
-            group = file.create_group(system_name)
-            # strip supervised labels so the public artifact can't double as a
-            # validation set; dataclasses.replace keeps any future fields intact
-            public = dataclasses.replace(trajectory, energy=None, forces=None)
-            public.to_h5_group(group)
-            group.attrs["dt_fs"] = float(dt_fs)
-            group.attrs["temperature_kelvin"] = float(temperature_kelvin)
-            n_written += 1
-        if n_written == 0:  # nothing yielded: the empty temp file is dropped
+    expected = {}
+    with atomic_output_path(path, overwrite=overwrite) as tmp_path:
+        with h5py.File(tmp_path, "w") as file:
+            for name, trajectory, dt_fs, temperature in entries:
+                # Withhold supervised labels from the public benchmark.
+                public = dataclasses.replace(trajectory, energy=None, forces=None)
+                expected[name] = _reference_signatures(public, dt_fs, temperature)
+                group = file.create_group(name)
+                public.to_h5_group(group, pack_positions=True)
+                group.attrs["dt_fs"] = float(dt_fs)
+                group.attrs["temperature_kelvin"] = float(temperature)
+        if not expected:
             raise ValueError("Cannot write a reference file with no systems")
+        with h5py.File(tmp_path, "r") as file:
+            if set(file) != set(expected):
+                raise ValueError("Reference system names changed on disk")
+            for name, group in file.items():
+                actual = _reference_signatures(
+                    Trajectory.from_h5_group(group),
+                    group.attrs["dt_fs"],
+                    group.attrs["temperature_kelvin"],
+                )
+                if actual != expected[name]:
+                    raise ValueError(f"{name}: reference failed lossless round trip")
+
+
+def repack_reference_h5(source: str, dest: str) -> None:
+    """Convert every public schema 1 system, including those omitted from scoring.
+
+    Refuse unrecognized data or labels instead of silently discarding them. Require
+    a new output path so a migration cannot replace its own input.
+    """
+    allowed = {"atomic_numbers", "positions", "cell", "pbc", "stress", "md_step"}
+
+    def entries() -> Iterable[tuple[str, Trajectory, float, float]]:
+        with h5py.File(source, "r") as file:
+            if file.attrs:
+                raise ValueError("Unexpected root attributes in public reference")
+            for name, group in file.items():
+                if (
+                    not isinstance(group, h5py.Group)
+                    or set(group.attrs) != {"schema", "dt_fs", "temperature_kelvin"}
+                    or group.attrs["schema"] != RAW_TRAJECTORY_SCHEMA
+                    or set(group) - allowed
+                    or any(
+                        not isinstance(dataset, h5py.Dataset)
+                        or dataset.attrs
+                        or dataset.scaleoffset is not None
+                        for dataset in group.values()
+                    )
+                    or any(
+                        not isinstance(group.attrs[key], np.float64)
+                        for key in ("dt_fs", "temperature_kelvin")
+                    )
+                ):
+                    raise ValueError(f"{name}: unexpected public reference data")
+                yield (
+                    name,
+                    Trajectory.from_h5_group(group),
+                    group.attrs["dt_fs"],
+                    group.attrs["temperature_kelvin"],
+                )
+
+    write_reference_h5(dest, entries(), overwrite=False)
 
 
 def list_reference_systems(path: str) -> list[str]:
@@ -738,8 +813,8 @@ def validate_pred_trajectory(
         ):
             reason = "cell or pbc differ from reference"
         elif idx == 0 and not np.allclose(
-            frame.positions, ref_atoms.positions, rtol=0, atol=5.01e-9
-        ):  # extXYZ writes positions to 8 decimals, half a last digit plus parsing
+            frame.positions, ref_atoms.positions, rtol=0, atol=1e-5
+        ):  # 3x what scripts/md_pack_rollouts.py may round by
             reason = "initial positions differ from reference"
         elif not frame.has("momenta"):
             reason = "missing momenta"

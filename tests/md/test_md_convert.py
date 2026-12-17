@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import ase.io
+import h5py
 import numpy as np
 import pytest
 from ase.build import bulk
@@ -87,9 +88,15 @@ def packer_argv(tmp_path: Path, *extra: str) -> list[str]:
     ]
 
 
-def test_md_convert_packs_reference(tmp_path: Path) -> None:
-    """The packer turns raw per-system extxyz + settings CSV into reference HDF5."""
+@pytest.mark.parametrize("decimals", [5, 8])
+def test_md_convert_packs_reference(tmp_path: Path, decimals: int) -> None:
+    """The CLI packs five-decimal inputs automatically and retains finer precision."""
     frames = write_raw_reference(tmp_path)
+    path = tmp_path / "raw" / SYSTEM / "traj.extxyz"
+    if decimals == 5:
+        for frame in frames:
+            frame.positions[:] = frame.positions.round(5)
+        ase.io.write(path, frames)
     out_h5 = str(tmp_path / "ref.h5")
     assert PACKER.main(packer_argv(tmp_path)) == 0
 
@@ -98,10 +105,10 @@ def test_md_convert_packs_reference(tmp_path: Path) -> None:
     assert dt_fs == 0.25  # dt = 0.25 fs (stride 4 not folded into saved-frame interval)
     assert temperature == 300.0
     assert traj.n_frames == len(frames)
-    # extxyz round-trips positions to print precision
-    np.testing.assert_allclose(
-        traj.positions[0], frames[0].positions, rtol=0, atol=1e-6
-    )
+    with h5py.File(out_h5) as file:
+        assert ("positions_scaled" in file[SYSTEM]) == (decimals == 5)
+    expected = np.array([frame.positions for frame in ase.io.iread(path)])
+    assert traj.positions.tobytes() == expected.tobytes()
 
 
 @pytest.mark.parametrize(
