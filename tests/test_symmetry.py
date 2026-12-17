@@ -17,20 +17,19 @@ from matbench_discovery.enums import Key
 
 def test_read_write_symmetry_files(tmp_path: Path) -> None:
     """Keep ordered IDs, extra fields, blanks, signed zero and hard-to-parse floats."""
-    paths = {}
-    for prec, space_group in [(1e-2, 225), (1e-5, 2)]:
-        paths[prec] = f"{tmp_path}/{prec}.csv.gz"
-        with gzip.open(paths[prec], mode="wt") as stream:
+    space_groups = {1e-2: 225, 1e-5: 2}
+    analyses = {}
+    for prec, space_group in space_groups.items():
+        path = f"{tmp_path}/{prec}.csv.gz"
+        with gzip.open(path, mode="wt") as stream:
             stream.write(
                 "material_id,symprec,spg_num,extra,structure_rmsd_vs_dft,max_pair_dist\n"
                 f"wbm-1-2,{prec},{space_group},000023,0.010000000000000002,-0.0\n"
                 f"wbm-1-1,{prec},1,NULL,,\n"
             )
+        analyses[prec] = symmetry_files.read_symmetry_file(path, prec)
+
     dest = f"{tmp_path}/analysis.parquet"
-    analyses = {
-        prec: symmetry_files.read_symmetry_file(path, prec)
-        for prec, path in paths.items()
-    }
     symmetry_files.write_symmetry_file(analyses, dest)
     pairs = [
         f"{key}@symprec={prec}"
@@ -43,7 +42,7 @@ def test_read_write_symmetry_files(tmp_path: Path) -> None:
         "structure_rmsd_vs_dft",
         "max_pair_dist",
     ]
-    for prec, space_group in [(1e-2, 225), (1e-5, 2)]:
+    for prec, space_group in space_groups.items():
         frame = symmetry_files.read_symmetry_file(dest, prec)
         pd.testing.assert_frame_equal(analyses[prec], frame, check_exact=True)
         assert frame.index.tolist() == ["wbm-1-2", "wbm-1-1"]
@@ -70,12 +69,12 @@ def test_invalid_symmetry_pair(
     field: str, replacement: list[str] | list[float], error: str, tmp_path: Path
 ) -> None:
     """Inconsistent pairs must fail before replacing an existing artifact."""
-    data = {"material_id": ["a", "b"], "structure_rmsd_vs_dft": [0.0, 0.1]}
+    data = pd.DataFrame(dict(material_id=["a", "b"], structure_rmsd_vs_dft=[0.0, 0.1]))
+    strict = data.assign(symprec=1e-5)
+    strict[field] = replacement
     frames = {
-        1e-2: pd.DataFrame(data | {"symprec": 1e-2}).set_index("material_id"),
-        1e-5: pd.DataFrame(data | {"symprec": 1e-5, field: replacement}).set_index(
-            "material_id"
-        ),
+        1e-2: data.assign(symprec=1e-2).set_index("material_id"),
+        1e-5: strict.set_index("material_id"),
     }
     dest = tmp_path / "analysis.parquet"
     dest.write_bytes(b"untouched")

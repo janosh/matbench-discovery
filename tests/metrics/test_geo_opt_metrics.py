@@ -11,7 +11,6 @@ from matbench_discovery import artifact_path, file_digest
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics import geo_opt
 from matbench_discovery.model_yaml import make_file_ref, round_trip_yaml
-from matbench_discovery.symmetry_files import SYMPRECS
 from tests.utils import patch_model_metadata
 
 _GEO = "models/alignn/alignn/2026-07-01-geo-opt-moyo=0.4.2.parquet"
@@ -197,26 +196,23 @@ def test_write_geo_opt_metrics_to_yaml(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Test saving geometry optimization metrics to YAML files with edge cases."""
-    symprec_key = "symprec=1e-2"
-
-    real_yaml_path = Path(Model["alignn"].yaml_path)
+    model = Model["alignn"]
+    real_yaml_path = Path(model.yaml_path)
     original = real_yaml_path.read_bytes()
     yaml_path = artifact_cache / "model.yml"
     prior_block = {"analysis_file": existing_ref} if existing_ref else {}
     prior = {
         "pred_file": {"name": "models/alignn/alignn/2026-07-01-geo-opt.jsonl.gz"},
-        symprec_key: prior_block,
+        "symprec=1e-2": prior_block,
         "symprec=1e-5": {**prior_block, "extra": 7},
     }
     with yaml_path.open("w", encoding="utf-8") as file:
         round_trip_yaml.dump({"metrics": {"geo_opt": prior}}, file)
-    patch_model_metadata(monkeypatch, Model["alignn"], yaml_path=str(yaml_path))
-    model = Model["alignn"]
-    assert model.metrics["geo_opt"][symprec_key] == prior_block
+    patch_model_metadata(monkeypatch, model, yaml_path=str(yaml_path))
+    assert model.metrics["geo_opt"] == prior
 
-    scores: dict[float, dict[str, float]] = {
-        prec: {Key.rmsd_auc: auc, **_BLOCK} for prec in SYMPRECS
-    }
+    row: dict[str, float] = {Key.rmsd_auc: auc, **_BLOCK}
+    scores = {1e-2: row, 1e-5: row | {Key.n_sym_ops_mae: 1.5}}
     write = partial(
         geo_opt.write_metrics_to_yaml,
         model,
@@ -242,20 +238,16 @@ def test_write_geo_opt_metrics_to_yaml(
 
     # the local cache path is recorded as its models/... artifact name
     written = write(artifact_path(analysis_file_path))
-    geo_opt_block = round_trip_yaml.load(yaml_path.read_text())["metrics"]["geo_opt"]
-    assert written["analysis_input_md5"] == "d" * 32
-    assert written == geo_opt_block, "returns the written section"
-    actual_block = geo_opt_block[symprec_key]
-    # the cached model metadata is refreshed to the written file reference
-    analysis_ref = model.metrics["geo_opt"][symprec_key]["analysis_file"]
-    assert analysis_ref == actual_block["analysis_file"] == want_ref
-    assert geo_opt_block["symprec=1e-5"] == {**actual_block, "extra": 7}
-    assert geo_opt_block["pred_file"] == prior["pred_file"]
-    assert set(actual_block) == {*_BLOCK, "analysis_file"}
-    for key, expected_val in _BLOCK.items():
-        assert actual_block[key] == pytest.approx(expected_val, nan_ok=True), key
-    # RMSD is symprec-invariant: its score sits once at task level
-    assert geo_opt_block[str(Key.rmsd_auc)] == auc
+    block = {**_BLOCK, "analysis_file": want_ref}
+    assert written == {
+        "pred_file": prior["pred_file"],
+        "analysis_input_md5": "d" * 32,
+        "rmsd_auc": auc,
+        "symprec=1e-2": block,
+        "symprec=1e-5": {**block, "extra": 7, "n_sym_ops_mae": 1.5},
+    }
+    assert model.metrics["geo_opt"] == written
+    assert round_trip_yaml.load(yaml_path.read_text())["metrics"]["geo_opt"] == written
     assert real_yaml_path.read_bytes() == original
 
     # A discovery rerun can replace a prediction without registering an MD5.
@@ -277,16 +269,12 @@ def test_write_geo_opt_metrics_rejects_missing_values(
     yaml_path = artifact_cache / "model.yml"
     yaml_path.write_text("metrics: {}\n", encoding="utf-8")
     patch_model_metadata(monkeypatch, Model["alignn"], yaml_path=str(yaml_path))
-    row: dict[str, float] = {Key.rmsd_auc: 0.8, **_BLOCK, key: missing}
-    scores: dict[float, dict[str, float]] = {
-        1e-2: {Key.rmsd_auc: 0.8, **_BLOCK},
-        1e-5: row,
-    }
+    row: dict[str, float] = {Key.rmsd_auc: 0.8, **_BLOCK}
 
     with pytest.raises(ValueError, match=rf"\['{key}'\] are missing"):
         geo_opt.write_metrics_to_yaml(
             Model["alignn"],
-            scores,
+            {1e-2: row, 1e-5: row | {key: missing}},
             artifact_path(_GEO),
             regenerated=True,
             analysis_input_md5="d" * 32,

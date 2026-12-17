@@ -206,32 +206,22 @@ def test_reference_h5_roundtrip(tmp_path: Path, cu_emt_frames: list[Atoms]) -> N
         write_reference_h5(ref_file, [])
 
 
-@pytest.fixture
-def public_trajectory(cu_emt_frames: list[Atoms]) -> Trajectory:
-    """A label-free, exactly encodable trajectory with a negative zero."""
-    raw = Trajectory.from_ase(cu_emt_frames[:7])
-    raw.positions[:] = raw.positions.round(5)
-    raw.positions[0, 0, 0] = -0.0
-    return dataclasses.replace(raw, energy=None, forces=None)
-
-
 def test_reference_verifies_before_replace(
-    tmp_path: Path, public_trajectory: Trajectory, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A silent sign change on disk must abort publication and preserve old bytes."""
+    trajectory = Trajectory.from_ase([Atoms("Cu", positions=[[-0.0, 0, 0]])])
     destination = tmp_path / "ref.h5"
     destination.write_bytes(b"old")
     writer = Trajectory.to_h5_group
 
-    def corrupt(
-        trajectory: Trajectory, group: h5py.Group, *, pack_positions: bool
-    ) -> None:
-        writer(trajectory, group, pack_positions=pack_positions)
+    def corrupt(traj: Trajectory, group: h5py.Group, **options: bool) -> None:
+        writer(traj, group, **options)
         group["positions_scaled"][0, 0, 0] = 0.0
 
     monkeypatch.setattr(Trajectory, "to_h5_group", corrupt)
     with pytest.raises(ValueError, match="failed lossless round trip"):
-        write_reference_h5(str(destination), [("sys", public_trajectory, 0.25, 300.0)])
+        write_reference_h5(str(destination), [("sys", trajectory, 0.25, 300.0)])
     assert destination.read_bytes() == b"old"
 
 

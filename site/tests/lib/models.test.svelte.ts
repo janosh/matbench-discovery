@@ -75,7 +75,10 @@ describe(`MODELS array`, () => {
 })
 
 describe(`get_pred_file_urls`, () => {
-  it(`lists every task file with its size, incl. force sets, skipping missing urls`, () => {
+  it.each([
+    [false, `1e-2`],
+    [true, `1e-2 and 1e-5`],
+  ])(`lists each download and size once (paired=%s)`, (paired, precisions) => {
     const [base_model] = MODELS
     if (!base_model) throw new Error(`no models`)
     const file = (id: number, size?: number) => ({
@@ -83,6 +86,19 @@ describe(`get_pred_file_urls`, () => {
       url: `https://figshare.com/files/${id}`,
       size,
     })
+    const download = (id: number, name: string, size?: number) => ({
+      ...file(id, size),
+      name,
+    })
+    const analysis = {
+      n_sym_ops_mae: 2,
+      symmetry_decrease: 0.1,
+      symmetry_match: 0.8,
+      symmetry_increase: 0.1,
+      symmetry_lateral: 0,
+      n_structures: 256963,
+      analysis_file: file(7, 1349063),
+    }
     const kappa_scores = {
       κ_SRME: 0.1,
       κ_SRE: 0.1,
@@ -100,16 +116,8 @@ describe(`get_pred_file_urls`, () => {
           index_file: file(9),
           format_version: 2,
           rmsd_auc: 0.8,
-          // only symprec=1e-2 has an analysis file, so 1e-5 must be skipped
-          'symprec=1e-2': {
-            n_sym_ops_mae: 2,
-            symmetry_decrease: 0.1,
-            symmetry_match: 0.8,
-            symmetry_increase: 0.1,
-            symmetry_lateral: 0,
-            n_structures: 256963,
-            analysis_file: file(7, 1349063),
-          },
+          'symprec=1e-2': analysis,
+          ...(paired && { 'symprec=1e-5': analysis }),
         },
         phonons: {
           kappa_103: {
@@ -126,52 +134,18 @@ describe(`get_pred_file_urls`, () => {
       },
     }
     expect(get_pred_file_urls(model)).toEqual([
-      { name: `Discovery: WBM formation energies`, url: file(1).url, size: 1315780 },
-      {
-        name: `Geometry Optimization: relaxed WBM structures`,
-        url: file(8).url,
-        size: undefined,
-      },
-      {
-        name: `Geometry Optimization: material ID index`,
-        url: file(9).url,
-        size: undefined,
-      },
-      {
-        name: `Geometry Optimization: symmetry analysis at symprec=1e-2`,
-        url: file(7).url,
-        size: 1349063,
-      },
-      {
-        name: `Phonons: κ-103 thermal conductivities and frequencies`,
-        url: file(2).url,
-        size: undefined,
-      },
-      {
-        name: `Phonons: κ-103 FC2/FC3 HDF5 force sets`,
-        url: file(3).url,
-        size: 49427958,
-      },
-      {
-        name: `Phonons: harmonic band structures and DOS`,
-        url: file(4).url,
-        size: undefined,
-      },
-      {
-        name: `Phonons: harmonic FC2 HDF5 force sets`,
-        url: file(5).url,
-        size: undefined,
-      },
-    ])
-    const geo = model.metrics?.geo_opt
-    if (!geo) throw new Error(`missing geometry metrics`)
-    geo[`symprec=1e-5`] = geo[`symprec=1e-2`]
-    expect(get_pred_file_urls(model).filter(({ url }) => url === file(7).url)).toEqual([
-      {
-        name: `Geometry Optimization: symmetry analysis at symprec=1e-2 and 1e-5`,
-        url: file(7).url,
-        size: 1349063,
-      },
+      download(1, `Discovery: WBM formation energies`, 1315780),
+      download(8, `Geometry Optimization: relaxed WBM structures`),
+      download(9, `Geometry Optimization: material ID index`),
+      download(
+        7,
+        `Geometry Optimization: symmetry analysis at symprec=${precisions}`,
+        1349063,
+      ),
+      download(2, `Phonons: κ-103 thermal conductivities and frequencies`),
+      download(3, `Phonons: κ-103 FC2/FC3 HDF5 force sets`, 49427958),
+      download(4, `Phonons: harmonic band structures and DOS`),
+      download(5, `Phonons: harmonic FC2 HDF5 force sets`),
     ])
   })
 })

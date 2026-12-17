@@ -508,38 +508,28 @@ def test_similar_files_keep_artifact_roles_and_directories(suffix_idx: int) -> N
     ) == [f"{directory}/2026-09-05-{suffix}"]
 
 
-@pytest.mark.parametrize("renamed", [True, False])
-def test_reviewed_retry_after_delete(
-    monkeypatch: pytest.MonkeyPatch, *, renamed: bool
-) -> None:
+def test_reviewed_retry_after_delete(monkeypatch: pytest.MonkeyPatch) -> None:
     """An interrupted replacement explains only its own missing former draft ID."""
     old = {"id": 123, "size": 128, "computed_md5": "1" * 32}
     new = {"id": 321, "size": 234, "computed_md5": "2" * 32}
     name = "reference.h5"
+    selected = {321: (name, "2" * 32, 234)}
     public = {name: [old]}
-    draft = {name: [old, new]}
-    monkeypatch.setattr(
-        figshare,
-        "article_files_by_name",
-        lambda _id, published=False: public if published else draft,
-    )
+    draft = {name: [old, new, dict(old, id=999)]}
 
     def delete(_id: int, file_id: int) -> None:
         assert file_id == 123
         draft[name] = [new]
 
-    def publish(_id: int) -> None:
-        public.update(draft)
-
-    monkeypatch.setattr(figshare, "delete_file", delete)
+    publish = MagicMock(side_effect=RuntimeError("remote failure"))
     monkeypatch.setattr(
         figshare,
-        "publish_article",
-        MagicMock(side_effect=RuntimeError("remote failure")),
+        "article_files_by_name",
+        lambda _id, published=False: public if published else draft,
     )
-    selected = {321: (name, "2" * 32, 234)}
-    # An unselected draft copy may share the name and even the digest.
-    draft[name].append(dict(old, id=999))
+    monkeypatch.setattr(figshare, "delete_file", delete)
+    monkeypatch.setattr(figshare, "publish_article", publish)
+    # A same-name, same-digest copy can neither be deleted nor published.
     with pytest.raises(RuntimeError, match="unreviewed"):
         figshare.publish_reviewed_files(9, selected, {123, 999})
     with pytest.raises(RuntimeError, match="Unexpected draft"):
@@ -549,14 +539,15 @@ def test_reviewed_retry_after_delete(
         figshare.publish_reviewed_files(9, selected, {123})
     assert draft == {name: [new]}
     assert public == {name: [old]}
-    monkeypatch.setattr(figshare, "publish_article", publish)
-    if renamed:
-        draft["unrelated.h5"] = draft.pop(name)
-        with pytest.raises(RuntimeError, match="Unexpected draft"):
-            figshare.publish_reviewed_files(
-                9, {321: ("unrelated.h5", "2" * 32, 234)}, set()
-            )
-        assert public == {name: [old]}
-    else:
-        figshare.publish_reviewed_files(9, selected, set())
-        assert public == {name: [new]}
+
+    draft["unrelated.h5"] = draft.pop(name)
+    with pytest.raises(RuntimeError, match="Unexpected draft"):
+        figshare.publish_reviewed_files(
+            9, {321: ("unrelated.h5", "2" * 32, 234)}, set()
+        )
+    publish.assert_called_once_with(9)
+    assert public == {name: [old]}
+    draft[name] = draft.pop("unrelated.h5")
+    publish.side_effect = lambda _id: public.update(draft)
+    figshare.publish_reviewed_files(9, selected, set())
+    assert public == {name: [new]}

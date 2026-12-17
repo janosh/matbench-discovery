@@ -32,9 +32,10 @@ STALE_CSV = "2026-07-01-geo-opt-symprec=1e-2-moyo=0.4.1.csv.gz"
 ARTIFACT_DIR = Model["alignn"].artifact_dir  # models/<family>/<key> in the cache dir
 
 
-def write_geo_opt_file(model_dir: Path, material_ids: list[str]) -> Path:
+def write_geo_opt_file(
+    model_dir: Path, material_ids: list[str], struct: Structure
+) -> Path:
     """Write a canonical geo-opt JSONL artifact with one cubic structure per ID."""
-    struct = Structure(Lattice.cubic(3.0), ["Na", "Cl"], [[0] * 3, [0.5] * 3])
     geo_opt_path = model_dir / "2026-07-01-geo-opt.jsonl.gz"
     model_dir.mkdir(parents=True, exist_ok=True)
     with gzip.open(geo_opt_path, mode="wt") as file:
@@ -49,12 +50,21 @@ def fake_analysis(material_ids: list[str], symprec: float = 1e-2) -> pd.DataFram
     return pd.DataFrame(
         {
             Key.symprec: symprec,
-            Key.structure_rmsd_vs_dft: [0.01] * len(material_ids),
-            Key.spg_num_diff: [0] * len(material_ids),
-            Key.n_sym_ops_diff: [0] * len(material_ids),
+            Key.structure_rmsd_vs_dft: 0.01,
+            Key.spg_num_diff: 0,
+            Key.n_sym_ops_diff: 0,
         },
         index=pd.Index(material_ids, name="material_id"),
     )
+
+
+def analysis_ref(path: Path) -> dict[str, str | int]:
+    """Expected registry entry for the current bytes of a paired analysis."""
+    return {
+        "name": f"{ARTIFACT_DIR}/{path.name}",
+        "md5": file_digest(str(path), "md5"),
+        "size": path.stat().st_size,
+    }
 
 
 def register_geometry(
@@ -96,7 +106,8 @@ def test_analyze_model_metrics_and_debug_paths(
     """Pending submissions, debug runs and unbound caches always recompute."""
     ids = [f"wbm-1-{idx}" for idx in range(5)]
     model_dir = artifact_cache / ARTIFACT_DIR
-    source = write_geo_opt_file(model_dir, ids)
+    struct = Structure(Lattice.cubic(3.0), ["Na", "Cl"], [[0] * 3, [0.5] * 3])
+    source = write_geo_opt_file(model_dir, ids, struct)
     old = model_dir / STALE_CSV
     fake_analysis(ids[:1]).to_csv(old)
     historical_bytes = old.read_bytes()
@@ -112,28 +123,20 @@ def test_analyze_model_metrics_and_debug_paths(
     section: dict[str, object] = {"pred_file": pred}
     if cache == "null-yaml":
         section["symprec=1e-2"] = None
-    if cache == "old-moyo":
+    elif cache == "old-moyo":
         section["symprec=1e-2"] = {
             "analysis_file": {"name": f"{ARTIFACT_DIR}/{old.name}"}
         }
-    if cache in {"wrong-digest", "unbound", "pending"}:
-        ref = dict(
-            name=f"{ARTIFACT_DIR}/{full.name}",
-            md5=file_digest(str(full), "md5"),
-            size=full.stat().st_size,
-        )
+    elif cache in {"wrong-digest", "unbound", "pending"}:
+        ref = analysis_ref(full)
         section.update({symprec_key(prec): {"analysis_file": ref} for prec in SYMPRECS})
         if cache != "unbound":
             pred["md5"] = file_digest(str(source), "md5")
             section["analysis_input_md5"] = (
                 "2" * 32 if cache == "wrong-digest" else pred["md5"]
             )
-    model = register_geometry(
-        model_dir,
-        monkeypatch,
-        section,
-        lifecycle="pending" if cache == "pending" else "active",
-    )
+    lifecycle = "pending" if cache == "pending" else "active"
+    model = register_geometry(model_dir, monkeypatch, section, lifecycle=lifecycle)
     before = Path(model.yaml_path).read_bytes()
     structures = eval_geo_opt.load_model_structs(model, 0)
     references = {
@@ -175,11 +178,7 @@ def test_analyze_model_metrics_and_debug_paths(
         stored = model.metrics["geo_opt"]
         assert stored["analysis_input_md5"] == file_digest(str(source), "md5")
         for prec in SYMPRECS:
-            assert stored[symprec_key(prec)]["analysis_file"] == {
-                "name": f"{ARTIFACT_DIR}/{full.name}",
-                "md5": file_digest(str(full), "md5"),
-                "size": full.stat().st_size,
-            }
+            assert stored[symprec_key(prec)]["analysis_file"] == analysis_ref(full)
 
 
 @pytest.mark.parametrize("published", [True, False])
@@ -193,12 +192,9 @@ def test_score_registered_files(
     write_symmetry_file(
         {prec: fake_analysis(ids, prec) for prec in SYMPRECS}, str(path)
     )
-    ref = {
-        "name": f"{ARTIFACT_DIR}/{path.name}",
-        "md5": file_digest(str(path), "md5"),
-        "size": path.stat().st_size,
-        **({"url": "https://figshare.com/files/1"} if published else {}),
-    }
+    ref = analysis_ref(path)
+    if published:
+        ref["url"] = "https://figshare.com/files/1"
     model = register_geometry(
         model_dir,
         monkeypatch,
@@ -227,10 +223,7 @@ def test_load_model_structs_preserves_coordinates(tmp_path: Path) -> None:
     """Keep JSON float precision and reject duplicate material IDs."""
     coord = 0.12345678901234566
     struct = Structure(Lattice.cubic(3.0), ["Na"], [[coord, coord, coord]])
-    record = {"material_id": "wbm-1-1", "structure": struct.as_dict()}
-    path = tmp_path / "geometry.jsonl.gz"
-    with gzip.open(path, "wt") as file:
-        file.write(f"{json.dumps(record)}\n" * 2)
+    path = write_geo_opt_file(tmp_path, ["wbm-1-1"] * 2, struct)
     model = Model["alignn"]
     subset = eval_geo_opt.load_model_structs(model, 1, str(path))
     assert subset["wbm-1-1"].frac_coords.tolist() == [[coord, coord, coord]]

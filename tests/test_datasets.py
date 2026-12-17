@@ -9,10 +9,7 @@ import numpy as np
 import pytest
 from ase import Atoms
 
-from matbench_discovery.datasets import (
-    ase_atoms_from_zip,
-    iter_wbm_extxyz,
-)
+from matbench_discovery.datasets import ase_atoms_from_zip, iter_wbm_extxyz
 from matbench_discovery.enums import Key
 
 atoms1 = Atoms("H2O", positions=[[0, 0, 0], [0, 0, 1], [0, 1, 0]], cell=[5, 5, 5])
@@ -30,23 +27,16 @@ atoms2.info["magmoms"] = np.array([0.1, -0.1, 0.1])
 dummy_atoms = [atoms1, atoms2]
 
 
-@pytest.fixture
-def dummy_atoms_zip(tmp_path: Path) -> Path:
-    """One extXYZ per material, as in the original WBM archives."""
-    path = tmp_path / "test_structures.zip"
+def test_atoms_zip_round_trip(tmp_path: Path) -> None:
+    """Round-trip original WBM members and stop reading at either end of a slice."""
+    path = f"{tmp_path}/structures.zip"
     with zipfile.ZipFile(path, "w") as archive:
         for atoms in dummy_atoms:
             buffer = io.StringIO()
             ase.io.write(buffer, atoms, format="extxyz")
             archive.writestr(f"{atoms.info[Key.mat_id]}.extxyz", buffer.getvalue())
-    return path
-
-
-def test_atoms_zip_round_trip(dummy_atoms_zip: Path) -> None:
-    """Zipped extXYZ structures round-trip Atoms.info; non-extxyz members skipped."""
-    with zipfile.ZipFile(dummy_atoms_zip, mode="a") as zip_file:
-        zip_file.writestr("readme.txt", "not a structure")
-    read_atoms = ase_atoms_from_zip(str(dummy_atoms_zip))
+        archive.writestr("readme.txt", "not a structure")
+    read_atoms = ase_atoms_from_zip(path)
     assert len(read_atoms) == len(dummy_atoms)
 
     for original, read in zip(dummy_atoms, read_atoms, strict=True):
@@ -55,6 +45,14 @@ def test_atoms_zip_round_trip(dummy_atoms_zip: Path) -> None:
         np.testing.assert_array_equal(original.get_cell(), read.get_cell())
         np.testing.assert_array_equal(original.pbc, read.pbc)
         np.testing.assert_equal(original.info, read.info)
+
+    # Neither a short prefix nor a short tail should open the broken member.
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr("unread.extxyz", "malformed")
+        archive.writestr("tail.extxyz", archive.read("structure2.extxyz"))
+    assert len(ase_atoms_from_zip(path, limit=2)) == 2
+    [last] = ase_atoms_from_zip(path, limit=slice(-1, None))
+    assert last.info[Key.mat_id] == "structure2"
 
 
 def test_ase_atoms_from_zip_bad_inputs(tmp_path: Path) -> None:
@@ -71,48 +69,41 @@ def test_ase_atoms_from_zip_bad_inputs(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("limit", "expected_formulas"),
+    "limit",
     [
-        (0, []),
-        (1, ["H2"]),
-        (2, ["H2", "N2"]),
-        (-2, ["H2", "N2", "O2"]),
-        (None, ["H2", "N2", "O2", "F2", "Cl2"]),
-        (10, ["H2", "N2", "O2", "F2", "Cl2"]),
-        (slice(1, 3), ["N2", "O2"]),
-        (slice(3, None), ["F2", "Cl2"]),
-        (slice(-4, -1), ["N2", "O2", "F2"]),
-        (slice(-8, -1, 2), ["H2", "O2"]),
-        (slice(-1, None, -2), ["Cl2", "O2", "H2"]),
-        (slice(0, None, 2), ["H2", "O2", "Cl2"]),
-        (slice(None, None, -1), ["Cl2", "F2", "O2", "N2", "H2"]),
-        (slice(5, 5), []),
-        (slice(10, 20), []),
+        0,
+        1,
+        2,
+        -2,
+        None,
+        10,
+        slice(1, 3),
+        slice(3, None),
+        slice(-4, -1),
+        slice(-8, -1, 2),
+        slice(-1, None, -2),
+        slice(0, None, 2),
+        slice(None, None, -1),
+        slice(5, 5),
+        slice(10, 20),
     ],
+    ids=str,
 )
 def test_ase_atoms_from_zip_with_limit(
-    tmp_path: Path, limit: int | slice | None, expected_formulas: list[str]
+    tmp_path: Path, limit: int | slice | None
 ) -> None:
     """Limits slice frames across members, ignoring non-structure files."""
-    zip_path = tmp_path / "limit_test_structures.zip"
-    with zipfile.ZipFile(zip_path, "w") as archive:
+    formulas = ["H2", "N2", "O2", "F2", "Cl2"]
+    path = f"{tmp_path}/grouped.zip"
+    with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("readme.txt", "not a structure")
-        for idx, group in enumerate([["H2", "N2"], ["O2", "F2", "Cl2"]]):
+        for idx, group in enumerate((formulas[:2], formulas[2:])):
             buffer = io.StringIO()
             ase.io.write(buffer, [Atoms(formula) for formula in group], format="extxyz")
             archive.writestr(f"group-{idx}.extxyz", buffer.getvalue())
-    read_atoms = ase_atoms_from_zip(str(zip_path), limit=limit)
-    assert [atoms.get_chemical_formula() for atoms in read_atoms] == expected_formulas
-
-
-def test_ase_atoms_from_zip_stops_at_limit(dummy_atoms_zip: Path) -> None:
-    """A short debug run does not read later ZIP members."""
-    with zipfile.ZipFile(dummy_atoms_zip, mode="a") as archive:
-        archive.writestr("unread.extxyz", "malformed")
-        archive.writestr("tail.extxyz", archive.read("structure2.extxyz"))
-    assert len(ase_atoms_from_zip(str(dummy_atoms_zip), limit=2)) == 2
-    [last] = ase_atoms_from_zip(str(dummy_atoms_zip), limit=slice(-1, None))
-    assert last.info[Key.mat_id] == "structure2"
+    expected = formulas[limit] if isinstance(limit, slice) else formulas[:limit]
+    read_atoms = ase_atoms_from_zip(path, limit=limit)
+    assert [atoms.get_chemical_formula() for atoms in read_atoms] == expected
 
 
 def test_grouped_wbm_frames(tmp_path: Path) -> None:

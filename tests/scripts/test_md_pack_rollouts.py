@@ -4,6 +4,8 @@ import io
 import json
 import tarfile
 import zlib
+from collections.abc import Callable
+from itertools import count
 from pathlib import Path
 
 import ase.io
@@ -42,6 +44,9 @@ def _noise_rollout(n_frames: int = 5, *, scale: float = 1) -> bytes:
     return buffer.getvalue().encode()
 
 
+NOISE = _noise_rollout()
+
+
 def _pack(raw: bytes, time_step_fs: float = 1) -> bytes:
     """Packed bytes of a rollout."""
     return md_pack_rollouts.pack(io.BytesIO(raw), time_step_fs)[0]
@@ -53,27 +58,22 @@ def _unpack(blob: bytes) -> bytes:
 
 
 def _md_rollout(
-    thermostat: Thermostat,
-    n_frames: int,
-    *,
-    wrapped: bool = False,
-    time_step_fs: float = 1,
+    thermostat: Thermostat, n_frames: int, *, wrapped: bool = False, dt_fs: float = 1
 ) -> bytes:
-    """Text of a real EMT rollout of a cell with unequal masses. If
-    wrapped, two atoms jump across the periodic boundary.
-    """
+    """EMT rollout with unequal masses and optional periodic boundary crossings."""
     atoms = bulk("Cu", cubic=True) * (2, 1, 1)
     atoms.symbols[:3] = "Au"
     time_scale = 40 if thermostat == "nose_hoover" else 1
-    params = NvtParams(800, time_step_fs, thermostat, time_scale)
+    params = NvtParams(800, dt_fs, thermostat, time_scale)
     frames = run_nvt_md(atoms, EMT(), params=params, n_steps=n_frames - 1)
-    for frame in frames:  # net force, as some models predict: the integrator removes it
+    for step, frame in enumerate(frames):
         assert frame.calc is not None
+        # Some models predict a net force which the integrator removes.
         frame.calc.results["forces"] += 0.01 * frame.get_masses()[:, None]
-    for frame in frames[700:] if wrapped else ():
-        frame.positions[0] += frame.cell[1]
-    for frame in frames[1025:] if wrapped else ():  # right after a chunk starts
-        frame.positions[1] -= frame.cell[1]
+        if wrapped and step >= 700:
+            frame.positions[0] += frame.cell[1]
+        if wrapped and step >= 1025:  # right after a chunk starts
+            frame.positions[1] -= frame.cell[1]
     buffer = io.StringIO()
     ase.io.write(buffer, frames, format="extxyz")
     return buffer.getvalue().encode()
@@ -95,28 +95,28 @@ def test_pack_derives_motion_from_forces(thermostat: Thermostat) -> None:
 
 
 @pytest.mark.parametrize(
-    "raw",
+    "make_rollout",
     [
-        _md_rollout("nose_hoover", 1100, wrapped=True),
-        _md_rollout("velocity_rescaling", 1025),  # last chunk has a single frame
-        _noise_rollout(400),  # noise: nothing to derive
-        _noise_rollout(2),
-        _noise_rollout(3, scale=3000),
+        lambda: _md_rollout("nose_hoover", 1100, wrapped=True),
+        lambda: _md_rollout("velocity_rescaling", 1025),  # one-frame last chunk
+        lambda: _noise_rollout(400),
+        lambda: _noise_rollout(2),
+        lambda: _noise_rollout(3, scale=3000),
     ],
     ids=["wrapped", "rescaling", "noise", "two-frames", "exploded"],
 )
-def test_error_is_bounded(raw: bytes) -> None:
+def test_error_is_bounded(make_rollout: Callable[[], bytes]) -> None:
     """Every number stays within the documented error and other text stays the same."""
-    unpacked = _unpack(_pack(raw))
-    old, new = _read(raw), _read(unpacked)
+    raw = make_rollout()
+    old, new = _read(raw), _read(_unpack(_pack(raw)))
     for getter, max_error in (
-        ("get_positions", 3e-6),
-        ("get_momenta", 3e-4),
-        ("get_forces", 3e-4),
-        ("get_potential_energy", 5e-6),
-        ("get_stress", 5e-11),
+        (Atoms.get_positions, 3e-6),
+        (Atoms.get_momenta, 3e-4),
+        (Atoms.get_forces, 3e-4),
+        (Atoms.get_potential_energy, 5e-6),
+        (Atoms.get_stress, 5e-11),
     ):
-        before, after = ([getattr(atoms, getter)() for atoms in x] for x in (old, new))
+        before, after = ([getter(atoms) for atoms in seq] for seq in (old, new))
         np.testing.assert_allclose(after, before, rtol=1e-12, atol=max_error * 1.0001)
     for before, after in zip(old, new, strict=True):
         assert before.info == after.info
@@ -202,7 +202,7 @@ def test_int_limits() -> None:
 
 
 @pytest.mark.parametrize(
-    ("function", "call_idx", "shift", "match"),
+    ("name", "call_idx", "shift", "match"),
     [
         ("decode_diffs", 0, 1, "energy or stress is off by 2.[89]"),
         ("decode_diffs", 1, 1, "preview is off by 0.00[67]"),
@@ -212,23 +212,17 @@ def test_int_limits() -> None:
     ],
 )
 def test_pack_rejects_excess_error(
-    monkeypatch: pytest.MonkeyPatch,
-    function: str,
-    call_idx: int,
-    shift: float,
-    match: str,
+    monkeypatch: pytest.MonkeyPatch, name: str, call_idx: int, shift: float, match: str
 ) -> None:
     """Packing raises if what it decodes is off by more than the documented error."""
-    decode, calls = getattr(md_pack_rollouts, function), []
+    decode, calls = getattr(md_pack_rollouts, name), count()
 
     def decode_wrongly(*args: object) -> np.ndarray:
-        """Shift the result of one call by as little as must be noticed."""
-        calls.append(args)
-        return decode(*args) + shift * (len(calls) == call_idx + 1)
+        return decode(*args) + shift * (next(calls) == call_idx)
 
-    monkeypatch.setattr(md_pack_rollouts, function, decode_wrongly)
+    monkeypatch.setattr(md_pack_rollouts, name, decode_wrongly)
     with pytest.raises(ValueError, match=match):
-        _pack(_noise_rollout())
+        _pack(NOISE)
 
 
 def test_check_error_limit() -> None:
@@ -239,39 +233,36 @@ def test_check_error_limit() -> None:
             md_pack_rollouts.check_error("x", np.array([wrong]), np.ones(1), 1)
 
 
-def _change_once(old: bytes, new: bytes) -> bytes:
-    """_noise_rollout text with old replaced by new once in its second frame."""
-    raw = _noise_rollout()
-    start = raw.index(b"\n5\n")
-    assert old in raw[start:]
-    return raw[:start] + raw[start:].replace(old, new, 1)
+def _change(old: bytes, new: bytes) -> bytes:
+    """Replace one occurrence in the second frame."""
+    first, separator, rest = NOISE.partition(b"\n5\n")
+    assert old in rest
+    return first + separator + rest.replace(old, new, 1)
 
 
 @pytest.mark.parametrize(
     ("raw", "match"),
     [
         (b"", "no frames"),
-        (_noise_rollout()[:-1], "frame 4 is cut off"),
-        (_noise_rollout()[:-156], "frame 4 is cut off"),
-        (_noise_rollout() + b"5\n", "expected Properties"),
-        (_change_once(b":momenta:R:3", b""), "expected Properties="),
-        (_change_once(b"md_step=1 ", b"md_step=2 "), "md_step=1"),
-        (_change_once(b"energy=-12.3 ", b""), "md_step=1, energy and stress"),
-        (_change_once(b"energy=-12.3 ", b"energy=nan "), "1 has numbers that are not"),
+        (NOISE[:-1], "frame 4 is cut off"),
+        (NOISE[:-156], "frame 4 is cut off"),
+        (NOISE + b"5\n", "expected Properties"),
+        (_change(b":momenta:R:3", b""), "expected Properties="),
+        (_change(b"md_step=1 ", b"md_step=2 "), "md_step=1"),
+        (_change(b"energy=-12.3 ", b""), "md_step=1, energy and stress"),
+        (_change(b"energy=-12.3 ", b"energy=nan "), "frame 1 .*not finite"),
+        (_change(b"-0.00000000", b"        nan"), "frame 1 .*not finite"),
+        (_change(b"energy=-12.3 ", b"energy=1e7 "), "too large"),
         (
-            _change_once(b"-0.00000000", b"        nan"),
-            "1 has numbers that are not finite",
-        ),
-        (_change_once(b"energy=-12.3 ", b"energy=1e7 "), "too large"),
-        (
-            _noise_rollout().replace(b'stress="', b'stress="0 1 2 3 4 5 6 7 8" old="'),
+            NOISE.replace(b'stress="', b'stress="0 1 2 3 4 5 6 7 8" old="'),
             "asymmetric stress",
         ),
-        (_change_once(b'Lattice="6.1', b'Lattice="6.2'), "cell or other header"),
-        (_change_once(b"\nSn ", b"\nPb "), "species, cell or other"),
-        (_change_once(b"\nSn  ", b"\nSn "), "cut off or not 5 lines of 156 bytes"),
-        (_change_once(b'pbc="T T T"', b'pbc="T T F"'), "cell or other header"),
+        (_change(b'Lattice="6.1', b'Lattice="6.2'), "cell or other header"),
+        (_change(b"\nSn ", b"\nPb "), "species, cell or other"),
+        (_change(b"\nSn  ", b"\nSn "), "cut off or not 5 lines of 156 bytes"),
+        (_change(b'pbc="T T T"', b'pbc="T T F"'), "cell or other header"),
     ],
+    ids=lambda value: "input" if isinstance(value, bytes) else value,
 )
 def test_pack_rejects_unexpected_text(raw: bytes, match: str) -> None:
     """Rollouts that can't be restored raise instead of losing something."""
@@ -288,7 +279,7 @@ def test_pack_rejects_unexpected_text(raw: bytes, match: str) -> None:
 )
 def test_unpack_rejects_changed_file(old: bytes, new: bytes, error: str) -> None:
     """Files that don't match their own description raise instead of unpacking."""
-    blob = _pack(_noise_rollout())
+    blob = _pack(NOISE)
     with pytest.raises(ValueError, match=error):
         _unpack(blob.replace(old, new, 1))
     with pytest.raises(ValueError, match=r"expected \d+ bytes"):
@@ -297,20 +288,19 @@ def test_unpack_rejects_changed_file(old: bytes, new: bytes, error: str) -> None
 
 def test_tar_is_streamable(tmp_path: Path) -> None:
     """The index and byte ranges of a tar suffice to show the head or one chunk."""
-    raw = _md_rollout("nose_hoover", 1100, time_step_fs=0.5)
+    raw = _md_rollout("nose_hoover", 1100, dt_fs=0.5)
     model_dir = tmp_path / "runs" / "toy"
     model_dir.mkdir(parents=True)
     (model_dir / "Cu.extxyz").write_bytes(raw)
-    run_info = json.dumps({"nvt_params": {"time_step_fs": 0.5}})
-    (model_dir / "Cu-run-info.json").write_text(run_info)
-    pack_args = ["pack", str(tmp_path / "runs"), str(tmp_path)]
-    assert md_pack_rollouts.main(pack_args) == 0
+    run_info = b'{"nvt_params": {"time_step_fs": 0.5}}'
+    (model_dir / "Cu-run-info.json").write_bytes(run_info)
+    assert md_pack_rollouts.main(["pack", str(model_dir.parent), str(tmp_path)]) == 0
 
     tar = (tmp_path / "toy.tar").read_bytes()
     index = json.loads(tar[512:].split(b"}", 1)[0] + b"}")
     offset, size, head_size = index["Cu.extxyz.mdz"]
-    start, end = index["Cu-run-info.json"][0], sum(index["Cu-run-info.json"])
-    assert tar[start:end].decode() == run_info
+    start, length = index["Cu-run-info.json"]
+    assert tar[start : start + length] == run_info
 
     frames = _read(raw)
     positions = np.array([atoms.positions.ravel() for atoms in frames])
@@ -340,7 +330,7 @@ def test_pack_unpack_cli(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> N
     model_dir = run_dir / "toy_model"
     model_dir.mkdir(parents=True)
     files = {
-        "Cu-nvt-toy_model.extxyz": _noise_rollout(),
+        "Cu-nvt-toy_model.extxyz": NOISE,
         "Cu-nvt-toy_model-run-info.json": b'{"nvt_params": {"time_step_fs": 1.0}}',
         "Pt-nvt-toy_model.extxyz": _noise_rollout(3),
         "Pt-nvt-toy_model-run-info.json": b'{"nvt_params": {"time_step_fs": 2.5}}',
@@ -375,7 +365,7 @@ def test_pack_unpack_cli(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> N
     # rounded rollouts don't replace the originals
     with pytest.raises(FileExistsError, match="might be the unrounded original"):
         md_pack_rollouts.main(["unpack", str(tar_path), str(run_dir)])
-    assert (model_dir / "Cu-nvt-toy_model.extxyz").read_bytes() == _noise_rollout()
+    assert (model_dir / "Cu-nvt-toy_model.extxyz").read_bytes() == NOISE
 
     metadata = tmp_path / "existing/toy_model/Cu-nvt-toy_model-run-info.json"
     metadata.parent.mkdir(parents=True)
