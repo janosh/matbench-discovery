@@ -64,6 +64,13 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [COSMOSDataset]
+test_set_informed:
+- tasks: [discovery, geo_opt]
+  source: code
+  reason: The training config in the released checkpoint lists a WBM validation set, though nothing found shows that it was used to select the checkpoint or any settings.
+  url: https://figshare.com/files/60977863
+  location: checkpoint config, load_wbm_validset_sequence
+  quote: 'total_sequence_path: /home/work/.local/Seq/wbm_valid_sequence.npy'
 model_params: 54921363
 training_cost:
   entries:
