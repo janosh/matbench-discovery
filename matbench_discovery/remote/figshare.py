@@ -2,7 +2,6 @@
 
 import difflib
 import json
-import operator
 import os
 import re
 import time
@@ -269,7 +268,6 @@ def require_article(article_id: int, *, dry_run: bool = False) -> dict[str, Any]
     return article
 
 
-file_identity = operator.itemgetter("name", "md5", "size")
 type FileIdentity = tuple[str, str, int]  # name, server MD5, size in bytes
 
 
@@ -277,8 +275,6 @@ def publish_reviewed_files(
     article_id: int,
     selected: dict[int, FileIdentity],
     replaced: set[int],
-    *,
-    superseded: Iterable[tuple[dict[str, Any], dict[str, Any]]] | None = None,
 ) -> None:
     """Publish exactly the selected artifacts and verify the resulting version.
 
@@ -301,30 +297,15 @@ def publish_reviewed_files(
         raise RuntimeError("Published file not verified against selected content")
     draft = inventory()
     # A failed publish may already have removed a same-name predecessor.
-    verified = {
-        spec
+    new_names = {
+        spec[0]
         for key, spec in selected.items()
         if key not in public and draft.get(key) == spec
     }
-    if superseded is None:
-        new_names = {spec[0] for spec in verified}
-        allowed = {key for key, spec in public.items() if spec[0] in new_names}
-    else:
-        # A reviewed migration may replace only the exact published sources, even
-        # on retry after an interrupted deletion. Names alone are ambiguous.
-        allowed = set()
-        for source, output in superseded:
-            match = re.fullmatch(r"https://figshare\.com/files/(\d+)", source["url"])
-            if (
-                match
-                and public.get(key := int(match[1])) == file_identity(source)
-                and file_identity(output) in verified
-            ):
-                allowed.add(key)
-        if replaced - allowed:
-            raise RuntimeError("Refusing to delete unreviewed draft files")
     expected = {
-        key: spec for key, spec in public.items() if key in draft or key not in allowed
+        key: spec
+        for key, spec in public.items()
+        if key in draft or spec[0] not in new_names
     } | selected
     if draft != expected:
         raise RuntimeError(

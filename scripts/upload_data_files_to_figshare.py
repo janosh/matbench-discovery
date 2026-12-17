@@ -20,7 +20,13 @@ from matbench_discovery import (
 from matbench_discovery.enums import DataFiles
 from matbench_discovery.model_yaml import file_lock, round_trip_yaml
 from matbench_discovery.remote import figshare
-from scripts.data.repack_public_data import FORMAT_REFERENCES, reference_record
+
+# A routine cache sync must never replace a benchmark input with different bytes.
+PINNED_REFERENCES = (
+    DataFiles.wbm_initial_atoms,
+    DataFiles.wbm_relaxed_atoms,
+    DataFiles.dynamat_v1_0_md_trajectories,
+)
 
 
 def main(
@@ -32,7 +38,6 @@ def main(
     files: Sequence[DataFiles] | None = None,
     *,
     dry_run: bool = False,
-    reference_manifest: str | None = None,
 ) -> int:
     """Keep Data Files Figshare article in sync with data-files.yml file.
 
@@ -44,7 +49,6 @@ def main(
         max_file_size (int): Maximum file size in bytes to be uploaded automatically.
         files (list[DataFiles] | None): Which DataFiles to upload (must exist
             locally). Defaults to all local ones.
-        reference_manifest: Reviewed WBM and AIMD conversion manifest.
         dry_run (bool): Only print planned creates, uploads, publishes and YAML
             writes. Reads the remote file listing but changes nothing.
     """
@@ -54,30 +58,11 @@ def main(
         with open(yaml_path, encoding="utf-8") as file:
             existing_yaml = round_trip_yaml.load(file)
 
-    folder = DEFAULT_CACHE_DIR
-    reviewed = {}
-    if reference_manifest:
-        if files is not None:
-            raise ValueError("Select either a reference manifest or individual files")
-        folder = os.path.dirname(os.path.abspath(reference_manifest))
-        files = FORMAT_REFERENCES
-        with open(reference_manifest, encoding="utf-8") as file:
-            reviewed = json.load(file)["references"]
-        if set(reviewed) != {item.name for item in files}:
-            raise ValueError("Expected exactly the public WBM and AIMD references")
-        for item in files:
-            record = reviewed[item.name]
-            entry = existing_yaml[item.name]
-            if any(
-                record["source"][key] != entry[key] for key in ("url", "md5")
-            ) or record != reference_record(folder, item, build=False):
-                raise ValueError(f"{item.name}: reference manifest mismatch")
-
     # Validate every file before touching Figshare so a bad request changes nothing.
     local = {  # dict.fromkeys dedupes repeated --files
         item: path
         for item in dict.fromkeys(DataFiles if files is None else files)
-        if os.path.isfile(path := f"{folder}/{item.rel_path}")
+        if os.path.isfile(path := f"{DEFAULT_CACHE_DIR}/{item.rel_path}")
     }
     if files is not None and (
         missing := [item.name for item in files if item not in local]
@@ -93,23 +78,12 @@ def main(
         )
 
     def check_inputs() -> None:
-        """Fail closed if a selected conversion or its source changed."""
+        """Guard the registry and pinned inputs through publication."""
         if registry_digest is not None and file_digest(yaml_path) != registry_digest:
             raise RuntimeError(f"Registry changed during upload: {yaml_path}")
-        for item in local.keys() & set(FORMAT_REFERENCES):
-            if not reviewed:
-                if file_digest(local[item], "md5") != existing_yaml[item.name].get(
-                    "md5"
-                ):
-                    raise ValueError(
-                        f"Changing {item.name} requires --reference-manifest"
-                    )
-            elif any(
-                file_digest(f"{root}/{item.rel_path}")
-                != reviewed[item.name][key]["sha256"]
-                for key, root in (("source", DEFAULT_CACHE_DIR), ("output", folder))
-            ):
-                raise RuntimeError(f"{item.name} changed during upload")
+        for item in local.keys() & set(PINNED_REFERENCES):
+            if file_digest(local[item], "md5") != existing_yaml[item.name].get("md5"):
+                raise ValueError(f"{item.name} differs from its registered checksum")
 
     check_inputs()
     # a never-published article needs manual review before its first publish
@@ -178,10 +152,6 @@ def main(
             # the remote listing must be matched by that name, not the basename.
             file_name = data_file.rel_path
             file_hash, file_size = figshare.get_file_hash_and_size(file_path)
-            if reviewed:
-                expected = reviewed[data_file.name]["output"]
-                if (file_hash, file_size) != (expected["md5"], expected["size"]):
-                    raise ValueError(f"Changed reference: {file_name}")
             file_data["md5"] = file_hash
             files_in_article[data_file.name] = file_data
 
@@ -191,8 +161,6 @@ def main(
             ):
                 file_id = match["id"]  # local file matches remote, skip upload
             elif file_size > max_file_size:
-                if reviewed:
-                    raise ValueError(f"{file_name} exceeds the reviewed upload limit")
                 # can't upload -> remote artifact unchanged -> keep the previous
                 # consistent (md5, url) pair (fresh md5 + old/no url would fail every
                 # checksummed download). The run after the manual upload hits the
@@ -243,16 +211,7 @@ def main(
         else:
             with file_lock(yaml_path):
                 check_inputs()
-                figshare.publish_reviewed_files(
-                    article_id,
-                    selected,
-                    replaced,
-                    superseded=[
-                        (rec["source"], rec["output"]) for rec in reviewed.values()
-                    ]
-                    if reviewed
-                    else None,
-                )
+                figshare.publish_reviewed_files(article_id, selected, replaced)
                 check_inputs()
                 with (
                     atomic_output_path(yaml_path) as temp,
@@ -347,10 +306,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print planned uploads/publishes without changing Figshare or the YAML",
     )
     selection.add_argument(
-        "--reference-manifest",
-        help="Upload only the reviewed WBM and public AIMD files beside this manifest.",
-    )
-    selection.add_argument(
         "--md-clips",
         action="store_true",
         help="Upload the MD reference clips in site/src/figs/md-reference-clips.json "
@@ -381,7 +336,6 @@ if __name__ == "__main__":
             article_id=figshare.DATA_FILES_ARTICLE_ID,
             pyproject=pyproject,
             files=args.files,
-            reference_manifest=args.reference_manifest,
             dry_run=args.dry_run,
         )
     )

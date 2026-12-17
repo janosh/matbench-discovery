@@ -301,25 +301,6 @@ def parse_artifact_filename(filename: str) -> str:
     raise ValueError(f"Not a canonical model artifact filename: {filename!r}")
 
 
-def paired_symmetry_name(names: Mapping[float, str]) -> str:
-    """Require the same directory, date and algorithm version on both CSV inputs."""
-    paired = set()
-    for prec, name in names.items():
-        directory, basename = posixpath.split(name)
-        version = basename.split("-moyo=")[-1].removesuffix(".csv.gz")
-        if basename != artifact_filename(
-            basename[:10], "geo_opt_analysis", symprec=prec, moyo_version=version
-        ):
-            raise ValueError(f"Unexpected symmetry input {name}")
-        filename = artifact_filename(
-            basename[:10], "geo_opt_paired", moyo_version=version
-        )
-        paired.add(f"{directory}/{filename}" if directory else filename)
-    if len(paired) != 1:
-        raise ValueError("Mismatched symmetry paths, dates or moyo versions")
-    return paired.pop()
-
-
 def file_lock(path: str) -> BaseFileLock:
     """Share a lock across workers with different temporary directories."""
     # Lock outside the repo, since filelock never removes its lock file and locking a

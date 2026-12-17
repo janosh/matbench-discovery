@@ -34,7 +34,7 @@ _NUMERIC = {
 
 
 def _read_csv(path: str, columns: list[str] | None = None) -> pa.Table:
-    """Parse published CSVs identically for scoring and migration."""
+    """Read the requested columns of a published symmetry CSV."""
     with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
         header = next(csv.reader(stream))
     if len(header) != len(set(header)):
@@ -116,8 +116,12 @@ def _identical(left: pa.ChunkedArray, right: pa.ChunkedArray) -> bool:
     )
 
 
-def _write_tables(tables: Mapping[float, pa.Table], dest: str) -> None:
-    """Only replace the destination after both projections round-trip exactly."""
+def write_symmetry_file(analyses: Mapping[float, pd.DataFrame], dest: str) -> None:
+    """Store fresh symmetry results with native integer, float and list fields."""
+    tables = {
+        prec: pa.Table.from_pandas(frame.reset_index(), preserve_index=False)
+        for prec, frame in analyses.items()
+    }
     if not dest.endswith(".parquet"):
         raise ValueError(f"Expected a .parquet destination, got {dest!r}")
     if set(tables) != set(SYMPRECS):
@@ -154,17 +158,3 @@ def _write_tables(tables: Mapping[float, pa.Table], dest: str) -> None:
                     raise ValueError(
                         f"Round trip found differing {key!r} for {symprec=}"
                     )
-
-
-def write_symmetry_file(analyses: Mapping[float, pd.DataFrame], dest: str) -> None:
-    """Store fresh symmetry results with native integer, float and list fields."""
-    tables = {
-        prec: pa.Table.from_pandas(frame.reset_index(), preserve_index=False)
-        for prec, frame in analyses.items()
-    }
-    _write_tables(tables, dest)
-
-
-def repack_symmetry_files(sources: Mapping[float, str], dest: str) -> None:
-    """Convert both published CSVs without parsing floats through pandas."""
-    _write_tables({prec: _read_csv(path) for prec, path in sources.items()}, dest)

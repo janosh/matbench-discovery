@@ -7,7 +7,6 @@ structure files are archived in the compact format of
 matbench_discovery.relaxed_structures, whatever format they were submitted in.
 """
 
-import json
 import operator
 import os
 import posixpath
@@ -34,7 +33,6 @@ from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import (
     file_lock,
     iter_file_refs,
-    paired_symmetry_name,
     round_trip_yaml,
     symprec_key,
     update_yaml_file,
@@ -46,7 +44,6 @@ from matbench_discovery.relaxed_structures import (
     geo_index_path,
     geo_index_ref,
     is_historical_geometry,
-    read_geo_opt_index,
     verify_geo_opt_file,
 )
 from matbench_discovery.remote import figshare
@@ -154,28 +151,6 @@ def _geo_refs(section: dict[str, Any]) -> dict[str, Any]:
     return refs
 
 
-@dataclass(frozen=True)
-class ReviewedFiles:
-    """A local manifest and the directory it authenticates."""
-
-    folder: str
-    files: dict[str, Any]
-
-    def path(self, spec: dict[str, Any]) -> str:
-        """Only install files from inside the reviewed directory."""
-        root = os.path.realpath(self.folder)
-        path = os.path.realpath(f"{root}/{spec['name']}")
-        if os.path.commonpath((root, path)) != root:
-            raise ValueError(f"{path}: outside migration directory")
-        return path
-
-
-def _indexed_name(name: str, digest: str) -> str:
-    """Keep the original file and reuse the same immutable output on a retry."""
-    directory, basename = posixpath.split(name)
-    return f"{directory}/indexed/{digest}/{basename}"
-
-
 @dataclass
 class GeometryArchive:
     """One atomic YAML change, guarded by both the original refs and local bytes."""
@@ -193,13 +168,10 @@ class GeometryArchive:
         self.hashes[ref["name"]] = file_digest(path)
         return path, dict(ref, md5=md5, size=size)
 
-    def _stage(
-        self, path: str, dest_name: str, spec: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
+    def _stage(self, path: str, dest_name: str) -> dict[str, Any]:
+        """Install a verified conversion without replacing an earlier generation."""
         md5, size = figshare.get_file_hash_and_size(path)
         digest = file_digest(path)
-        if spec and (md5, size, digest) != (spec["md5"], spec["size"], spec["sha256"]):
-            raise ValueError(f"{dest_name}: migration output mismatch")
         if not self.dry_run:
             try:
                 dest = resolve_artifact_path(self.model.artifact_dir, dest_name)
@@ -213,76 +185,6 @@ class GeometryArchive:
                 )
             self.hashes[dest_name] = digest
         return dict(name=dest_name, md5=md5, size=size)
-
-    def migrate(self, manifest: ReviewedFiles) -> None:
-        """Install the three reviewed files together or verify a completed retry."""
-        model_dir = self.model.artifact_dir
-        geo = manifest.files["geometry"][model_dir]
-        sym = manifest.files["symmetry"][model_dir]
-        if geo["ids_sha256"] != sym["ids_sha256"]:
-            raise ValueError("Geometry and symmetry migration inputs disagree")
-
-        original = geo["source"]
-        name = original["name"]
-        target = _indexed_name(name, original["sha256"])
-        sources = sym["sources"]
-        if set(sources) != set(ANALYSES):
-            raise ValueError("Incomplete migration sources")
-        paired = paired_symmetry_name(
-            {prec: sources[symprec_key(prec)]["name"] for prec in SYMPRECS}
-        )
-        outputs = {**geo["outputs"], ANALYSES[0]: sym["output"]}
-        names = {
-            "pred_file": name,
-            "index_file": geo_index_path(name),
-            ANALYSES[0]: paired,
-        }
-        if {key: spec["name"] for key, spec in outputs.items()} != names:
-            raise ValueError(f"{name}: unexpected migration path")
-
-        # A retry checks the installed generation instead of requiring old inputs.
-        indexed = "index_file" in self.prior
-        destinations = names | {
-            "pred_file": target,
-            "index_file": geo_index_path(target),
-        }
-        expected = outputs if indexed else {"pred_file": original, **sources}
-        for key, spec in expected.items():
-            ref = self.prior[key]
-            self._local(ref)
-            filename = destinations[key] if indexed else spec["name"]
-            if (
-                figshare.file_identity(ref) != (filename, spec["md5"], spec["size"])
-                or self.hashes[filename] != spec["sha256"]
-                or (not indexed and ref.get("url") != spec["url"])
-            ):
-                raise ValueError(f"{key}: migration source or output mismatch")
-        for key, spec in outputs.items():
-            self.prepared[key] = (
-                dict(self.prior[key])
-                if indexed
-                else self._stage(manifest.path(spec), destinations[key], spec)
-            )
-
-        # A cold retry must resolve the index before trying to open it.
-        stream = (
-            artifact_path(target) if indexed else manifest.path(outputs["pred_file"])
-        )
-        index = read_geo_opt_index(stream)
-        if (
-            index["source_sha256"] != original["sha256"]
-            or index["source_url"] != original["url"]
-            or index["ids_sha256"] != geo["ids_sha256"]
-        ):
-            raise ValueError(f"{name}: migration source digest mismatch")
-        if indexed and (
-            self.prior[ANALYSES[0]] != self.prior[ANALYSES[1]]
-            or self.prior.get("analysis_input_md5") != self.prior["pred_file"]["md5"]
-        ):
-            raise ValueError("Expected one shared symmetry Parquet reference")
-        self.prepared[ANALYSES[1]] = dict(self.prepared[ANALYSES[0]])
-        self.prepared["format_version"] = GEO_OPT_SCHEMA
-        self.prepared["analysis_input_md5"] = self.prepared["pred_file"]["md5"]
 
     def predictions(
         self, source: str, pred: dict[str, Any], copies: list[dict[str, Any]]
@@ -299,10 +201,14 @@ class GeometryArchive:
             self.prepared.update(pred_file=pred, index_file=index)
             return
         if archived:
-            raise ValueError(f"{name}: published original requires --geometry-manifest")
-        target = _indexed_name(name, self.hashes[name])
+            raise ValueError(
+                f"Refusing to overwrite published unindexed geometry {name}"
+            )
+        # Retain the original and reuse the immutable output on retries.
+        directory, basename = posixpath.split(name)
+        target = f"{directory}/indexed/{self.hashes[name]}/{basename}"
         with tempfile.TemporaryDirectory() as tmp_dir:
-            compact = f"{tmp_dir}/{posixpath.basename(name)}"
+            compact = f"{tmp_dir}/{basename}"
             index = compact_geo_opt_file(source, compact)
             if (
                 index["source_sha256"] != self.hashes[name]
@@ -331,28 +237,14 @@ class GeometryArchive:
             read_symmetry_file(path, prec)
         self.prepared.update({key: dict(first) for key in ANALYSES})
 
-    def prepare(
-        self,
-        file_type: str,
-        copies: list[dict[str, Any]],
-        manifest: ReviewedFiles | None,
-    ) -> None:
-        """Only reviewed migrations may replace the published CSV pair."""
+    def prepare(self, file_type: str, copies: list[dict[str, Any]]) -> None:
+        """Check predictions and bind scored analyses to the bytes being archived."""
         pred = self.prior["pred_file"]
         geo_index_ref(self.prior)
         analyses = self.prior.keys() & set(ANALYSES)
         analyze = file_type in {"all", "analysis"} and bool(analyses)
         if analyze and len(analyses) != len(ANALYSES):
             raise ValueError("Recompute both symmetry precisions before archiving")
-        if manifest:
-            if (
-                self.lifecycle not in {"active", "superseded"}
-                or file_type != "all"
-                or not analyses
-            ):
-                raise ValueError("Incomplete geometry migration")
-            self.migrate(manifest)
-            return
         if file_type in {"all", "pred"}:
             path, pred = self._local(pred)
             self.predictions(path, pred, copies)
@@ -396,7 +288,6 @@ def update_one_modeling_task_article(
     file_type: Literal["all", "analysis", "force", "phonon", "pred"] = "all",
     force_reupload: bool = False,
     interactive: bool = True,
-    geometry_manifest: ReviewedFiles | None = None,
 ) -> None:
     """Update or create a Figshare article for a modeling task."""
     if (task_info := modeling_tasks.get(task)) is None:
@@ -476,9 +367,7 @@ def update_one_modeling_task_article(
             geometry = GeometryArchive(
                 model, dry_run, prior, model_data.get("lifecycle")
             )
-            geometry.prepare(
-                file_type, article_files.get(pred["name"], []), geometry_manifest
-            )
+            geometry.prepare(file_type, article_files.get(pred["name"], []))
             if geometry.prepared:
                 geometries[model.yaml_path] = geometry
                 geometry.apply(metric_data)
@@ -564,7 +453,7 @@ def update_one_modeling_task_article(
                 files[filename] = (file_url, model)
             ref.update(url=file_url, size=size, md5=md5)
             if task == "geo_opt":
-                selected[file_id] = figshare.file_identity(ref)
+                selected[file_id] = (filename, md5, size)
             if not is_geometry and ref != prior_ref:
                 changes = dict(url=file_url, size=size, md5=md5)
                 ref_updates.setdefault(model.yaml_path, []).append(
@@ -614,18 +503,7 @@ def update_one_modeling_task_article(
             archive.check_refs(round_trip_yaml.load(file)["metrics"][task])
     if task == "geo_opt":
         replaced = {file_id for ids in deleted_files.values() for file_id in ids}
-        superseded = (
-            (archive.prior[key], archive.prepared[key])
-            for archive in geometries.values()
-            for key in ANALYSES
-            if archive.prior[key]["name"].endswith(".csv.gz")
-        )
-        figshare.publish_reviewed_files(
-            article_id,
-            selected,
-            replaced,
-            superseded=superseded if geometry_manifest else None,
-        )
+        figshare.publish_reviewed_files(article_id, selected, replaced)
     else:
         figshare.publish_if_changed(
             article_id,
@@ -709,37 +587,13 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         action="store_true",
         help="Disable interactive prompts for file deletion (files will be skipped)",
     )
-    parser.add_argument(
-        "--geometry-manifest",
-        help="Check published inputs and new outputs against a reviewed manifest.",
-    )
     args = parser.parse_args(raw_args)
-    geometry_manifest = None
-    if args.geometry_manifest:
-        with open(args.geometry_manifest, encoding="utf-8") as file:
-            geometry_manifest = ReviewedFiles(
-                os.path.dirname(os.path.abspath(file.name)), json.load(file)
-            )
-
-    if geometry_manifest:
-        if args.tasks not in (None, ["geo_opt"]) or args.file_type != "all":
-            parser.error("--geometry-manifest requires the complete geo_opt task")
-        args.tasks = ["geo_opt"]
-        eligible = [
-            model
-            for model in Model
-            if model.artifact_dir in geometry_manifest.files["geometry"]
-        ]
-        names = process_exclusion_prefixes(
-            args.models, [model.name for model in eligible]
-        )
-    else:
-        args.tasks = process_exclusion_prefixes(args.tasks or [], list(modeling_tasks))
-        names = process_exclusion_prefixes(
-            args.models,
-            [model.name for model in Model],
-            [model.name for model in Model.active()],
-        )
+    args.tasks = process_exclusion_prefixes(args.tasks or [], list(modeling_tasks))
+    names = process_exclusion_prefixes(
+        args.models,
+        [model.name for model in Model],
+        [model.name for model in Model.active()],
+    )
     args.models = [Model[name] for name in names]
 
     if dry_run := args.dry_run:
@@ -763,7 +617,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
                 file_type=args.file_type,
                 force_reupload=args.force_reupload,
                 interactive=not args.no_interactive,
-                geometry_manifest=geometry_manifest,
             )
         except Exception as exc:  # name the failing task, then re-raise
             exc.add_note(f"Upload failed for {task=}")

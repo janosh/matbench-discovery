@@ -33,7 +33,6 @@ import requests
 import yaml
 
 from matbench_discovery import ROOT, file_digest, json_ready
-from matbench_discovery.datasets import repack_wbm_atoms
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import kappa_sidecar_section
 from matbench_discovery.phonons.pipeline import write_json_records
@@ -814,15 +813,13 @@ def test_write_structure_shards(
     source = tmp_path / "source.zip"
     requested = ["wbm-1-2", "wbm-1-1"]
     header = "1\nProperties=species:S:1:pos:R:3 material_id="
+    frames = {mid: f"{header}{mid}\nH 0 0 1.23456\n" for mid in reversed(requested)}
     with ZipFile(source, mode="w") as archive:
-        for material_id in reversed(requested):
-            archive.writestr(
-                f"{material_id}.extxyz",
-                f"{header}{material_id}\nH 0 0 1.23456\n",
-            )
-    if grouped:
-        repack_wbm_atoms(str(source), f"{tmp_path}/grouped.zip")
-        source = tmp_path / "grouped.zip"
+        if grouped:
+            archive.writestr("wbm-1-1--wbm-1-2.extxyz", "".join(frames.values()))
+        else:
+            for mid, frame in frames.items():
+                archive.writestr(f"{mid}.extxyz", frame)
     files = SimpleNamespace(wbm_initial_atoms=SimpleNamespace(path=str(source)))
     monkeypatch.setattr(energy_assets, "DataFiles", files)
     [bundle] = energy_assets.write_structure_shards(requested, tmp_path, "test", 1, 2)

@@ -157,15 +157,6 @@ def test_sync_rejects_missing_or_undescribed_files(
             {"files": [DATA_FILE], "dry_run": True, "md_clips": False},
         ),
         (["--md-clips"], {"files": None, "dry_run": False, "md_clips": True}),
-        (
-            ["--reference-manifest", "plan.json"],
-            {
-                "files": None,
-                "dry_run": False,
-                "md_clips": False,
-                "reference_manifest": "plan.json",
-            },
-        ),
         (["--files", DATA_FILE.name, "--md-clips"], "not allowed with argument"),
         (["--dry"], "unrecognized arguments: --dry"),  # no prefix abbreviations
         (["--files", "not_a_data_file"], "invalid DataFiles value"),
@@ -181,7 +172,7 @@ def test_cli_parses_or_rejects_args(
             parser.parse_args(argv)
         assert expected in capsys.readouterr().err
     else:
-        assert vars(parser.parse_args(argv)) == {"reference_manifest": None, **expected}
+        assert vars(parser.parse_args(argv)) == expected
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
@@ -302,11 +293,11 @@ def test_verify_public_reference_before_registry_update(
     assert sent == ([] if failure == "unrelated" else [1])
 
 
-@pytest.mark.parametrize("item", upload_data.FORMAT_REFERENCES)
+@pytest.mark.parametrize("item", upload_data.PINNED_REFERENCES)
 def test_unreviewed_reference_bytes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, item: DataFiles
 ) -> None:
-    """Require a reviewed conversion before a public reference can be replaced."""
+    """Keep changed local reference bytes out of ordinary cache syncs."""
     path = tmp_path / item.rel_path
     path.parent.mkdir(parents=True)
     path.write_bytes(b"not a dataset")
@@ -314,5 +305,5 @@ def test_unreviewed_reference_bytes(
     registry.write_text(f"{item.name}:\n  description: Test\n  md5: abc\n")
     monkeypatch.setattr(upload_data, "DEFAULT_CACHE_DIR", str(tmp_path))
     monkeypatch.delattr(upload_data.figshare, "get_article")
-    with pytest.raises(ValueError, match="requires --reference-manifest"):
+    with pytest.raises(ValueError, match="differs from its registered checksum"):
         upload_data.main(str(registry), 1, PYPROJECT, files=[item])

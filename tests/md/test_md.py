@@ -35,7 +35,6 @@ from matbench_discovery.md import (
     list_reference_systems,
     read_reference_trajectory,
     read_trajectory,
-    repack_reference_h5,
     rescore_md_run,
     run_info_path,
     run_md_benchmark,
@@ -214,52 +213,6 @@ def public_trajectory(cu_emt_frames: list[Atoms]) -> Trajectory:
     raw.positions[:] = raw.positions.round(5)
     raw.positions[0, 0, 0] = -0.0
     return dataclasses.replace(raw, energy=None, forces=None)
-
-
-def test_repack_reference_h5(tmp_path: Path, public_trajectory: Trajectory) -> None:
-    """Migration preserves every system, even those excluded from scoring."""
-    source, dest = str(tmp_path / "source.h5"), str(tmp_path / "packed.h5")
-    names = {"active", *DROPPED_SHORT_MD_SYSTEMS}
-    with h5py.File(source, "w") as file:
-        for name in names:
-            group = file.create_group(name)
-            public_trajectory.to_h5_group(group)
-            group.attrs.update(dt_fs=0.25, temperature_kelvin=300.0)
-
-    repack_reference_h5(source, dest)
-    with h5py.File(source) as original, h5py.File(dest) as packed:
-        assert set(packed) == names
-        for name, group in packed.items():
-            assert "positions_scaled" in group
-            assert set(group) - {"positions_scaled"} == set(original[name]) - {
-                "positions"
-            }
-            traj, dt_fs, temperature = read_reference_trajectory(dest, name)
-            assert (dt_fs, temperature) == (0.25, 300.0)
-            for key, dataset in original[name].items():
-                expected = dataset[:]
-                actual = getattr(traj, key)
-                np.testing.assert_array_equal(actual, expected, strict=True)
-                assert actual.tobytes() == expected.tobytes()
-    with pytest.raises(FileExistsError):
-        repack_reference_h5(source, source)
-
-
-@pytest.mark.parametrize("extra", ["forces", "metadata", "units"])
-def test_repack_rejects_unknown_data(
-    tmp_path: Path, cu_emt_frames: list[Atoms], extra: str
-) -> None:
-    """Migration must fail before dropping any unexpected data or attributes."""
-    source = _make_reference_h5(tmp_path, cu_emt_frames[:7], system="system")
-    dest = tmp_path / "packed.h5"
-    with h5py.File(source, "r+") as file:
-        if extra == "units":
-            file["system/positions"].attrs["units"] = "angstrom"
-        else:
-            file["system"][extra] = np.zeros(7)
-    with pytest.raises(ValueError, match="unexpected public reference data"):
-        repack_reference_h5(source, str(dest))
-    assert not dest.is_file()
 
 
 def test_reference_verifies_before_replace(

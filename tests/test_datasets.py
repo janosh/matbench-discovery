@@ -12,7 +12,6 @@ from ase import Atoms
 from matbench_discovery.datasets import (
     ase_atoms_from_zip,
     iter_wbm_extxyz,
-    repack_wbm_atoms,
 )
 from matbench_discovery.enums import Key
 
@@ -116,29 +115,25 @@ def test_ase_atoms_from_zip_stops_at_limit(dummy_atoms_zip: Path) -> None:
     assert last.info[Key.mat_id] == "structure2"
 
 
-def test_repack_wbm_atoms(tmp_path: Path) -> None:
-    """Group 512 ordered frames verbatim, keeping the partial final member."""
-    source, dest = tmp_path / "source.zip", tmp_path / "grouped.zip"
+def test_grouped_wbm_frames(tmp_path: Path) -> None:
+    """Preserve raw bytes and slice across a grouped member and a partial tail."""
+    dest = tmp_path / "grouped.zip"
     frames = {
         f"wbm-1-{idx}": (
             f"1\nProperties=species:S:1:pos:R:3 material_id=wbm-1-{idx} "
             f'energy=-{idx}e-8 label="unusual spacing"\nH    -0.0 0 {idx}.0100\n'
         ).encode()
-        for idx in range(1, 514)
+        for idx in range(1, 4)
     }
-    with zipfile.ZipFile(source, mode="w") as archive:
-        for material_id, frame in frames.items():
-            archive.writestr(f"{material_id}.extxyz", frame)
-    repack_wbm_atoms(str(source), str(dest))
-    with zipfile.ZipFile(dest) as archive:
-        assert archive.namelist() == ["wbm-1-1--wbm-1-512.extxyz", "wbm-1-513.extxyz"]
-        assert archive.read(archive.namelist()[0]) == b"".join(
-            list(frames.values())[:-1]
+    with zipfile.ZipFile(dest, "w") as archive:
+        archive.writestr(
+            "wbm-1-1--wbm-1-2.extxyz", frames["wbm-1-1"] + frames["wbm-1-2"]
         )
+        archive.writestr("wbm-1-3.extxyz", frames["wbm-1-3"])
     assert list(iter_wbm_extxyz(str(dest))) == list(frames.items())
-    last_two = ase_atoms_from_zip(str(dest), limit=slice(511, 513))
-    assert [atoms.info[Key.mat_id] for atoms in last_two] == ["wbm-1-512", "wbm-1-513"]
-    assert [atoms.positions[0, 2] for atoms in last_two] == [512.01, 513.01]
+    tail = ase_atoms_from_zip(str(dest), limit=slice(1, 3))
+    assert [atoms.info[Key.mat_id] for atoms in tail] == ["wbm-1-2", "wbm-1-3"]
+    assert [atoms.positions[0, 2] for atoms in tail] == [2.01, 3.01]
 
 
 @pytest.mark.parametrize(
@@ -152,32 +147,12 @@ def test_repack_wbm_atoms(tmp_path: Path) -> None:
         ("one.extxyz", b"1\nno id\nH 0 0 0\n", "Expected one material_id"),
     ],
 )
-def test_repack_wbm_atoms_rejects_bad_frames(
+def test_iter_wbm_extxyz_rejects_bad_frames(
     tmp_path: Path, name: str, data: bytes, error: str
 ) -> None:
-    """Refuse ambiguous or incomplete input without touching the old destination."""
-    source, dest = tmp_path / "source.zip", tmp_path / "grouped.zip"
+    """Reject ambiguous IDs and malformed frame boundaries."""
+    source = tmp_path / "source.zip"
     with zipfile.ZipFile(source, mode="w") as archive:
         archive.writestr(name, data)
-    dest.write_bytes(b"existing")
     with pytest.raises(ValueError, match=error):
-        repack_wbm_atoms(str(source), str(dest))
-    assert dest.read_bytes() == b"existing"
-
-
-def test_repack_wbm_atoms_verifies_disk_bytes(
-    dummy_atoms_zip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Reject valid ZIPs that changed an extXYZ byte before publication."""
-    original_write = zipfile.ZipFile.writestr
-
-    def corrupt(
-        archive: zipfile.ZipFile, member: zipfile.ZipInfo, data: bytes, **kwargs: int
-    ) -> None:
-        original_write(archive, member, data.replace(b"1.23", b"1.24"), **kwargs)
-
-    monkeypatch.setattr(zipfile.ZipFile, "writestr", corrupt)
-    dest = tmp_path / "grouped.zip"
-    with pytest.raises(ValueError, match="frame differs for structure1"):
-        repack_wbm_atoms(str(dummy_atoms_zip), str(dest))
-    assert not dest.is_file()
+        list(iter_wbm_extxyz(str(source)))

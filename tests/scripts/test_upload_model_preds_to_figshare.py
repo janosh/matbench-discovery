@@ -182,9 +182,7 @@ def test_process_exclusion_prefixes(
         assert processed == expected
 
 
-def test_main_parses_exclusions(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_main_parses_exclusions(monkeypatch: pytest.MonkeyPatch) -> None:
     """Main takes !-prefixed --models and rejects flags it doesn't define."""
     calls: list[tuple[str, list[Model]]] = []
     monkeypatch.setattr(
@@ -200,13 +198,6 @@ def test_main_parses_exclusions(
     assert models == [model for model in Model.active() if model.name != "chgnet_0_3_0"]
     with pytest.raises(SystemExit, match="2"):  # shared payload flags don't apply
         upload.main(["--full-roster"])
-    plan = tmp_path / "manifest.json"
-    plan.write_text(json.dumps({"geometry": {MODEL.artifact_dir: {}}}))
-    args = ["--geometry-manifest", str(plan), "--dry-run"]
-    assert upload.main(args) == 0
-    assert calls[1:] == [("geo_opt", [MODEL])]
-    with pytest.raises(SystemExit, match="2"):
-        upload.main([*args, "--tasks", "phonons"])
 
 
 @pytest.mark.parametrize(
@@ -571,7 +562,6 @@ def geo_archive(
         *,
         dry_run: bool = False,
         file_type: FileType = "pred",
-        manifest: upload.ReviewedFiles | None = None,
     ) -> None:
         upload.update_one_modeling_task_article(
             "geo_opt",
@@ -580,7 +570,6 @@ def geo_archive(
             file_type=file_type,
             interactive=False,
             dry_run=dry_run,
-            geometry_manifest=manifest,
         )
 
     env.run = run
@@ -692,101 +681,17 @@ def test_failed_geometry_archive(
     )
 
 
-@pytest.mark.parametrize("csv_state", ["kept", "removed", "mismatched"])
-def test_reviewed_geometry_and_symmetry(
-    csv_state: str,
-    geo_archive: SimpleNamespace,
-    artifact_cache: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Published sources need reviewed digests and both analysis refs share a file."""
-    import scripts.data.repack_public_data as repack
-
-    monkeypatch.setattr(repack, "DEFAULT_CACHE_DIR", str(artifact_cache))
+def test_protect_published_geometry(geo_archive: SimpleNamespace) -> None:
+    """An ordinary submission must never rewrite an archived unindexed file."""
     env = geo_archive
     model = env.models[0]
-    env.models = [model]
-    model_dir = model.artifact_dir
-    for file_id, prec in enumerate(("1e-2", "1e-5"), start=11):
-        name = f"{model_dir}/2026-10-10-geo-opt-symprec={prec}-moyo=0.22.0.csv.gz"
-        path = artifact_cache / name
-        with gzip.open(path, "wt", encoding="utf-8") as file:
-            file.write(
-                f"material_id,symprec,angle_tolerance,n_sym_ops\nwbm-1-1,{prec},-1.0,12\n"
-            )
-        md5, size = figshare.get_file_hash_and_size(str(path))
-        ref = dict(
-            name=name,
-            md5=md5,
-            size=size,
-            url=f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}",
-        )
-        env.public[name] = [dict(id=file_id, computed_md5=md5, size=size)]
-        if csv_state == "kept":
-            env.draft[name] = list(env.public[name])
-        if csv_state == "mismatched":
-            env.public[name][0]["computed_md5"] = "0" * 32
-        update_yaml_file(
-            model.yaml_path,
-            f"metrics.geo_opt.symprec={prec}",
-            {"analysis_file": ref, "n_structures": 1},
-        )
-    prior = read_geo(model)
-    review = str(artifact_cache / "review")
-    geom = repack.geometry_record(review, model.ref, build=True)
-    sym = repack.symmetry_record(review, model_dir, prior, build=True)
-    manifest = upload.ReviewedFiles(
-        review, {"geometry": {model_dir: geom}, "symmetry": {model_dir: sym}}
-    )
-    for module, writer in [
-        (upload, "compact_geo_opt_file"),
-        (repack, "repack_symmetry_files"),
-    ]:
-        monkeypatch.delattr(module, writer)
-    env.draft[model.ref["name"]] = [
-        dict(id=10, computed_md5=model.ref["md5"], size=model.ref["size"])
-    ]
+    ref = model.ref
+    env.draft[ref["name"]] = [dict(id=10, computed_md5=ref["md5"], size=ref["size"])]
     env.public.update(env.draft)
-    with pytest.raises(ValueError, match="requires --geometry-manifest"):
+    with pytest.raises(ValueError, match="published unindexed"):
         env.run(file_type="all")
-    with monkeypatch.context() as patch:
-        patch.setitem(geom["outputs"]["index_file"], "sha256", "0" * 64)
-        with pytest.raises(ValueError, match="migration output mismatch"):
-            env.run(file_type="all", manifest=manifest, dry_run=True)
     assert not env.uploads
-    if csv_state == "mismatched":
-        with pytest.raises(RuntimeError, match="Unexpected draft"):
-            env.run(file_type="all", manifest=manifest)
-        assert read_geo(model) == prior
-        return
-    env.run(file_type="all", manifest=manifest)
-    assert sum(name.endswith(".csv.gz") for name in env.public) == (
-        2 if csv_state == "kept" else 0
-    )
-    current = read_geo(model)
-    assert len(env.uploads) == 3
-    first, second = current["symprec=1e-2"], current["symprec=1e-5"]
-    assert current["analysis_input_md5"] == current["pred_file"]["md5"]
-    assert first == second
-    assert first["n_structures"] == 1
-    assert first["analysis_file"]["name"] == sym["output"]["name"]
-    assert first["analysis_file"]["md5"] == sym["output"]["md5"]
-    index = current["index_file"]
-    path = artifact_cache / index["name"]
-    data = path.read_bytes()
-    path.unlink()
-
-    fetch = MagicMock(side_effect=lambda dest, **_kwargs: Path(dest).write_bytes(data))
-    monkeypatch.setattr(upload, "resolve_verified_file", fetch)
-    env.run(file_type="all", manifest=manifest)
-    fetch.assert_called_once_with(
-        upload.artifact_path(index["name"]),
-        url=index["url"],
-        md5=index["md5"],
-        label=model.name,
-    )
-    assert len(env.uploads) == 3
-    assert read_geo(model) == current
+    assert read_geo(model) == {"pred_file": ref}
 
 
 @pytest.mark.parametrize("change", ["new_source", "missing_public", "foreign_file"])

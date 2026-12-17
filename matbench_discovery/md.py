@@ -50,7 +50,7 @@ from matbench_discovery.runs import (
     model_supports_elements,
     reset_gpu_peak_memory,
 )
-from matbench_discovery.trajectory import RAW_TRAJECTORY_SCHEMA, Trajectory
+from matbench_discovery.trajectory import Trajectory
 
 # === rollout protocol: each system's reference settings ===
 # A rollout integrates at its reference's time step (the HDF5 dt_fs attr: DynaMat saved
@@ -93,7 +93,7 @@ def default_md_reference_path() -> str:
 def _read_reference_group(
     group: h5py.Group, frames: slice = slice(None)
 ) -> tuple[Trajectory, float, float]:
-    """Use the same decoder for scoring, repacking and verifying written files."""
+    """Use the same decoder for scoring and verifying written files."""
     return (
         Trajectory.from_h5_group(group, frames=frames),
         float(group.attrs["dt_fs"]),
@@ -120,15 +120,13 @@ def _reference_signatures(
 def write_reference_h5(
     path: str,
     entries: Iterable[tuple[str, Trajectory, float, float]],
-    *,
-    overwrite: bool = True,
 ) -> None:
     """Write (system name, trajectory, dt_fs, temperature_kelvin) one system at a time.
 
     Withhold supervised labels and check the decoded file before replacing the output.
     """
     expected = {}
-    with atomic_output_path(path, overwrite=overwrite) as tmp_path:
+    with atomic_output_path(path) as tmp_path:
         with h5py.File(tmp_path, "w") as file:
             for name, trajectory, dt_fs, temperature in entries:
                 public = dataclasses.replace(trajectory, energy=None, forces=None)
@@ -146,37 +144,6 @@ def write_reference_h5(
                 actual = _reference_signatures(*_read_reference_group(group))
                 if actual != expected[name]:
                     raise ValueError(f"{name}: reference failed lossless round trip")
-
-
-def repack_reference_h5(source: str, dest: str) -> None:
-    """Migrate all schema 1 systems to a new file, refusing unknown data or labels."""
-    allowed = {"atomic_numbers", "positions", "cell", "pbc", "stress", "md_step"}
-
-    def entries() -> Iterable[tuple[str, Trajectory, float, float]]:
-        with h5py.File(source, "r") as file:
-            if file.attrs:
-                raise ValueError("Unexpected root attributes in public reference")
-            for name, group in file.items():
-                if (
-                    not isinstance(group, h5py.Group)
-                    or set(group.attrs) != {"schema", "dt_fs", "temperature_kelvin"}
-                    or group.attrs["schema"] != RAW_TRAJECTORY_SCHEMA
-                    or set(group) - allowed
-                    or any(
-                        not isinstance(dataset, h5py.Dataset)
-                        or dataset.attrs
-                        or dataset.scaleoffset is not None
-                        for dataset in group.values()
-                    )
-                    or any(
-                        not isinstance(group.attrs[key], np.float64)
-                        for key in ("dt_fs", "temperature_kelvin")
-                    )
-                ):
-                    raise ValueError(f"{name}: unexpected public reference data")
-                yield name, *_read_reference_group(group)
-
-    write_reference_h5(dest, entries(), overwrite=False)
 
 
 def list_reference_systems(path: str) -> list[str]:

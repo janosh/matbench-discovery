@@ -1,13 +1,11 @@
 """Benchmark dataset metadata and zipped extXYZ structures."""
 
 import functools
-import hashlib
 import io
-import os
 import re
 import zipfile
 from collections.abc import Generator
-from itertools import batched, islice
+from itertools import islice
 from typing import Any
 
 import ase.io
@@ -15,7 +13,7 @@ import yaml
 from ase import Atoms
 from tqdm import tqdm
 
-from matbench_discovery import PKG_DIR, atomic_output_path
+from matbench_discovery import PKG_DIR
 
 
 @functools.cache
@@ -63,30 +61,6 @@ def iter_wbm_extxyz(zip_filename: str) -> Generator[tuple[str, bytes]]:
                 start = stop
     if not seen:
         raise ValueError(f"Empty WBM archive {zip_filename}")
-
-
-def repack_wbm_atoms(source: str, dest: str) -> None:
-    """Group 512 WBM structures per ZIP member and verify every frame before publish."""
-    if os.path.realpath(source) == os.path.realpath(dest):
-        raise ValueError("WBM source and destination must differ")
-    expected = []
-    with atomic_output_path(dest) as temporary_path:
-        with zipfile.ZipFile(temporary_path, mode="w") as archive:
-            for group in batched(iter_wbm_extxyz(source), 512, strict=False):
-                name = _wbm_member_name(group[0][0], group[-1][0])
-                data = b"".join(frame for _, frame in group)
-                expected.append((name, hashlib.sha256(data).digest()))
-                # ZipInfo's fixed timestamp keeps repeated builds deterministic.
-                archive.writestr(
-                    zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED
-                )
-        with zipfile.ZipFile(temporary_path) as archive:
-            for member, (name, digest) in zip(
-                archive.infolist(), expected, strict=True
-            ):
-                actual = hashlib.sha256(archive.read(member)).digest()
-                if member.filename != name or actual != digest:
-                    raise ValueError(f"Repacked WBM frame differs for {name}")
 
 
 def _iter_zip_atoms(

@@ -15,7 +15,7 @@ from matbench_discovery import symmetry, symmetry_files
 from matbench_discovery.enums import Key
 
 
-def test_repack_symmetry_files(tmp_path: Path) -> None:
+def test_read_write_symmetry_files(tmp_path: Path) -> None:
     """Keep ordered IDs, extra fields, blanks, signed zero and hard-to-parse floats."""
     paths = {}
     for prec, space_group in [(1e-2, 225), (1e-5, 2)]:
@@ -27,7 +27,11 @@ def test_repack_symmetry_files(tmp_path: Path) -> None:
                 f"wbm-1-1,{prec},1,NULL,,\n"
             )
     dest = f"{tmp_path}/analysis.parquet"
-    symmetry_files.repack_symmetry_files(paths, dest)
+    analyses = {
+        prec: symmetry_files.read_symmetry_file(path, prec)
+        for prec, path in paths.items()
+    }
+    symmetry_files.write_symmetry_file(analyses, dest)
     pairs = [
         f"{key}@symprec={prec}"
         for key in ("symprec", "spg_num", "extra")
@@ -41,8 +45,7 @@ def test_repack_symmetry_files(tmp_path: Path) -> None:
     ]
     for prec, space_group in [(1e-2, 225), (1e-5, 2)]:
         frame = symmetry_files.read_symmetry_file(dest, prec)
-        source = symmetry_files.read_symmetry_file(paths[prec], prec)
-        pd.testing.assert_frame_equal(source, frame, check_exact=True)
+        pd.testing.assert_frame_equal(analyses[prec], frame, check_exact=True)
         assert frame.index.tolist() == ["wbm-1-2", "wbm-1-1"]
         assert frame["symprec"].tolist() == [prec, prec]
         assert frame["spg_num"].tolist() == [space_group, 1]
