@@ -180,10 +180,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/nequix/nequix-mp-1/2025-08-17-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70325385
-      size: 145172284
-      md5: a181716a7f21c1581d4965fd5789c8be
+      name: models/nequix/nequix-mp-1/indexed/a6bf17e8bcadf03e8ec16129197ddd316401aa168b1f1ee85cad97fcea132cd0/2025-08-17-geo-opt.jsonl.gz
+      md5: 55d4ba9e81aa2dce3405fc7ec60cec8d
+      size: 68665353
+      url: https://figshare.com/files/72663670
     rmsd_auc: 0.6828 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 2.0464 # dimensionless
@@ -193,10 +193,10 @@ metrics:
       symmetry_lateral: 0.0059 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/nequix/nequix-mp-1/2025-08-17-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653216
-        size: 7165717
-        md5: a7b66d7670e7ac34390a6ebbdff0ec6d
+        name: models/nequix/nequix-mp-1/2025-08-17-geo-opt-moyo=0.22.0.parquet
+        md5: b9417754e09e5ea6c68cd48845e3d5cc
+        size: 6797164
+        url: https://figshare.com/files/72663433
     symprec=1e-2:
       n_sym_ops_mae: 1.7968 # dimensionless
       symmetry_decrease: 0.0554 # fraction
@@ -205,10 +205,17 @@ metrics:
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/nequix/nequix-mp-1/2025-08-17-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653219
-        size: 7163164
-        md5: 4a44fa2f37f31d3473dcfd1ef9d41d20
+        name: models/nequix/nequix-mp-1/2025-08-17-geo-opt-moyo=0.22.0.parquet
+        md5: b9417754e09e5ea6c68cd48845e3d5cc
+        size: 6797164
+        url: https://figshare.com/files/72663433
+    index_file:
+      name: models/nequix/nequix-mp-1/indexed/a6bf17e8bcadf03e8ec16129197ddd316401aa168b1f1ee85cad97fcea132cd0/2025-08-17-geo-opt-index.json.gz
+      md5: 857fa2f3d8971c96ef0279a781747e60
+      size: 1080841
+      url: https://figshare.com/files/72663898
+    format_version: 2
+    analysis_input_md5: 55d4ba9e81aa2dce3405fc7ec60cec8d
   md:
     pred_file:
       name: models/nequix/nequix-mp-1/2026-12-12-md-metrics.csv.gz

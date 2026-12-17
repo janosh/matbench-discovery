@@ -150,10 +150,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/sevennet/sevennet-mf-ompa/2025-03-11-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70325508
-      size: 93310742
-      md5: 3789201a6fecebd62d2c683043d834b4
+      name: models/sevennet/sevennet-mf-ompa/indexed/389b4d60bbacfd271a6d489e257b5cb7c1fbd1c2787b30e51266cc74ad2fe0ff/2025-03-11-geo-opt.jsonl.gz
+      md5: 17bcd39faab2cb240b2a386737b8a065
+      size: 49640573
+      url: https://figshare.com/files/72663589
     rmsd_auc: 0.7781 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7054 # dimensionless
@@ -163,10 +163,10 @@ metrics:
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/sevennet/sevennet-mf-ompa/2025-03-11-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653465
-        size: 6917720
-        md5: 9c831b43bb31d172adf0d72154411f6f
+        name: models/sevennet/sevennet-mf-ompa/2025-03-11-geo-opt-moyo=0.22.0.parquet
+        md5: 407a7cedf639be945541b2c64d56a80a
+        size: 7226890
+        url: https://figshare.com/files/72663514
     symprec=1e-5:
       n_sym_ops_mae: 2.0327 # dimensionless
       symmetry_decrease: 0.0439 # fraction
@@ -175,10 +175,17 @@ metrics:
       symmetry_lateral: 0.005 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/sevennet/sevennet-mf-ompa/2025-03-11-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653468
-        size: 6930495
-        md5: a8d7577b184f451a46f4ad82ee5809c6
+        name: models/sevennet/sevennet-mf-ompa/2025-03-11-geo-opt-moyo=0.22.0.parquet
+        md5: 407a7cedf639be945541b2c64d56a80a
+        size: 7226890
+        url: https://figshare.com/files/72663514
+    index_file:
+      name: models/sevennet/sevennet-mf-ompa/indexed/389b4d60bbacfd271a6d489e257b5cb7c1fbd1c2787b30e51266cc74ad2fe0ff/2025-03-11-geo-opt-index.json.gz
+      md5: 41658bd23af1c29a25d9943ce1d8808c
+      size: 948209
+      url: https://figshare.com/files/72663895
+    format_version: 2
+    analysis_input_md5: 17bcd39faab2cb240b2a386737b8a065
   phonons:
     kappa_103:
       κ_SRME: 0.3171

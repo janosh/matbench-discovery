@@ -178,10 +178,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/pet/pet-oam-xl-1.0.0/2026-01-10-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71653285
-      size: 150776969
-      md5: cb0c4625fb3eae452472fee76a49854b
+      name: models/pet/pet-oam-xl-1.0.0/indexed/054d37ca5541f27f37ee1fe319d83debb0a84ba78923d242c5b816bcdbc64c16/2026-01-10-geo-opt.jsonl.gz
+      md5: b5515bdbc23fbca7a2b59358bd5240d8
+      size: 73089239
+      url: https://figshare.com/files/72663745
     rmsd_auc: 0.8261 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.8236 # dimensionless
@@ -191,10 +191,10 @@ metrics:
       symmetry_lateral: 0.0079 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/pet/pet-oam-xl-1.0.0/2026-01-10-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653303
-        size: 6906193
-        md5: 4ea8d9d7be3af1ab180f8fab886f2974
+        name: models/pet/pet-oam-xl-1.0.0/2026-01-10-geo-opt-moyo=0.22.0.parquet
+        md5: 8c0888e81060948e6b23c7085477ca7e
+        size: 5548009
+        url: https://figshare.com/files/72660871
     symprec=1e-5:
       n_sym_ops_mae: 10.1235 # dimensionless
       symmetry_decrease: 0.8668 # fraction
@@ -203,10 +203,17 @@ metrics:
       symmetry_lateral: 0.0015 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/pet/pet-oam-xl-1.0.0/2026-01-10-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653306
-        size: 6357436
-        md5: 22f505a4c60b016fbf868b86c961c214
+        name: models/pet/pet-oam-xl-1.0.0/2026-01-10-geo-opt-moyo=0.22.0.parquet
+        md5: 8c0888e81060948e6b23c7085477ca7e
+        size: 5548009
+        url: https://figshare.com/files/72660871
+    index_file:
+      name: models/pet/pet-oam-xl-1.0.0/indexed/054d37ca5541f27f37ee1fe319d83debb0a84ba78923d242c5b816bcdbc64c16/2026-01-10-geo-opt-index.json.gz
+      md5: 5ab09e0f78a20ce1f0e62e55e22ccbb3
+      size: 53657
+      url: https://figshare.com/files/72663844
+    format_version: 2
+    analysis_input_md5: b5515bdbc23fbca7a2b59358bd5240d8
   md:
     pred_file:
       name: models/pet/pet-oam-xl-1.0.0/2026-12-12-md-metrics.csv.gz

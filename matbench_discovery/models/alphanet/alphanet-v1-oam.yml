@@ -178,10 +178,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/alphanet/alphanet-v1-oam/2025-07-24-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70324872
-      size: 154869476
-      md5: 6580087ae3a8fbc779e1ebc3d7c6b9cd
+      name: models/alphanet/alphanet-v1-oam/indexed/7b70aee805deb506ef72931fa219d73dc784ed5fd6b06c541b75e508d7599567/2025-07-24-geo-opt.jsonl.gz
+      md5: f1688a7466a3a065706c6e1a55824d52
+      size: 73420004
+      url: https://figshare.com/files/72655135
     rmsd_auc: 0.7149 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 10.0801 # dimensionless
@@ -191,10 +191,10 @@ metrics:
       symmetry_lateral: 0.0011 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/alphanet/alphanet-v1-oam/2025-07-24-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71649847
-        size: 6242025
-        md5: 98b0fe341619183dc397102298286b00
+        name: models/alphanet/alphanet-v1-oam/2025-07-24-geo-opt-moyo=0.22.0.parquet
+        md5: d79f219b8ed181f493f02bbae7805945
+        size: 5740930
+        url: https://figshare.com/files/72660976
     symprec=1e-2:
       n_sym_ops_mae: 2.6268 # dimensionless
       symmetry_decrease: 0.1445 # fraction
@@ -203,10 +203,17 @@ metrics:
       symmetry_lateral: 0.0087 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/alphanet/alphanet-v1-oam/2025-07-24-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71649850
-        size: 6896273
-        md5: ba98563af8c1781070199eaaf22b2bda
+        name: models/alphanet/alphanet-v1-oam/2025-07-24-geo-opt-moyo=0.22.0.parquet
+        md5: d79f219b8ed181f493f02bbae7805945
+        size: 5740930
+        url: https://figshare.com/files/72660976
+    index_file:
+      name: models/alphanet/alphanet-v1-oam/indexed/7b70aee805deb506ef72931fa219d73dc784ed5fd6b06c541b75e508d7599567/2025-07-24-geo-opt-index.json.gz
+      md5: 58025041edbaac0b9987b15aa7d8de7a
+      size: 244851
+      url: https://figshare.com/files/72655411
+    format_version: 2
+    analysis_input_md5: f1688a7466a3a065706c6e1a55824d52
   md:
     pred_file:
       name: models/alphanet/alphanet-v1-oam/2026-12-12-md-metrics.csv.gz

@@ -178,10 +178,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/nequip/nequip-oam-xl-0.1/2025-11-30-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70325361
-      size: 107380551
-      md5: ee518b4fc8d790b6051e893d4e85f8c7
+      name: models/nequip/nequip-oam-xl-0.1/indexed/d09bd303e944e2a29e6c05da85bd38573b88b436b7d7a2120313a9592dc4a708/2025-11-30-geo-opt.jsonl.gz
+      md5: aa867ad2cfc2fdd9d23cc57a1622e6e4
+      size: 56466252
+      url: https://figshare.com/files/72656338
     rmsd_auc: 0.802 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 2.082 # dimensionless
@@ -191,10 +191,10 @@ metrics:
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/nequip/nequip-oam-xl-0.1/2025-11-30-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653201
-        size: 8169950
-        md5: afa5739c5db57efb6b94e1dd3bc01cda
+        name: models/nequip/nequip-oam-xl-0.1/2025-11-30-geo-opt-moyo=0.22.0.parquet
+        md5: 38c2a38e788430c6cfe6195b6a03bfdc
+        size: 7119106
+        url: https://figshare.com/files/72663496
     symprec=1e-2:
       n_sym_ops_mae: 1.6985 # dimensionless
       symmetry_decrease: 0.0253 # fraction
@@ -203,10 +203,17 @@ metrics:
       symmetry_lateral: 0.0087 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/nequip/nequip-oam-xl-0.1/2025-11-30-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653213
-        size: 8212944
-        md5: 261139101fdfc2c6afc219bc1f90b47b
+        name: models/nequip/nequip-oam-xl-0.1/2025-11-30-geo-opt-moyo=0.22.0.parquet
+        md5: 38c2a38e788430c6cfe6195b6a03bfdc
+        size: 7119106
+        url: https://figshare.com/files/72663496
+    index_file:
+      name: models/nequip/nequip-oam-xl-0.1/indexed/d09bd303e944e2a29e6c05da85bd38573b88b436b7d7a2120313a9592dc4a708/2025-11-30-geo-opt-index.json.gz
+      md5: 5871438a9fb0a898d09f29a61ceef64a
+      size: 1447457
+      url: https://figshare.com/files/72663952
+    format_version: 2
+    analysis_input_md5: aa867ad2cfc2fdd9d23cc57a1622e6e4
   md:
     pred_file:
       name: models/nequip/nequip-oam-xl-0.1/2026-12-12-md-metrics.csv.gz

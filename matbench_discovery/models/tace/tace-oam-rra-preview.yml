@@ -162,10 +162,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/tace/tace-oam-rra-preview/2026-06-27-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71653471
-      size: 107961593
-      md5: e2df81b3a3fddefe1e3035a9607efae6
+      name: models/tace/tace-oam-rra-preview/indexed/df9ff2b62ad008f8f372668160c581740fb4fdb3b2cb5cb88e4ab3f4dc56b5b4/2026-06-27-geo-opt.jsonl.gz
+      md5: 13f7465b1d97912ab7f156bb2ebbdddd
+      size: 57309379
+      url: https://figshare.com/files/72663601
     rmsd_auc: 0.827 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7004 # dimensionless
@@ -175,10 +175,10 @@ metrics:
       symmetry_lateral: 0.0076 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/tace/tace-oam-rra-preview/2026-06-27-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653477
-        size: 7569584
-        md5: 366fdf78d0ea90d67dc04961845575ab
+        name: models/tace/tace-oam-rra-preview/2026-06-27-geo-opt-moyo=0.22.0.parquet
+        md5: 6a1a8649038c013450c89c838333033c
+        size: 7343962
+        url: https://figshare.com/files/72663532
     symprec=1e-5:
       n_sym_ops_mae: 2.4351 # dimensionless
       symmetry_decrease: 0.1319 # fraction
@@ -187,10 +187,17 @@ metrics:
       symmetry_lateral: 0.0124 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/tace/tace-oam-rra-preview/2026-06-27-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653480
-        size: 7608924
-        md5: f715045af1946202ac7fd3b085ddcb64
+        name: models/tace/tace-oam-rra-preview/2026-06-27-geo-opt-moyo=0.22.0.parquet
+        md5: 6a1a8649038c013450c89c838333033c
+        size: 7343962
+        url: https://figshare.com/files/72663532
+    index_file:
+      name: models/tace/tace-oam-rra-preview/indexed/df9ff2b62ad008f8f372668160c581740fb4fdb3b2cb5cb88e4ab3f4dc56b5b4/2026-06-27-geo-opt-index.json.gz
+      md5: 33f2130c0561645394715761f0245f16
+      size: 1430747
+      url: https://figshare.com/files/72663922
+    format_version: 2
+    analysis_input_md5: 13f7465b1d97912ab7f156bb2ebbdddd
   md:
     pred_file:
       name: models/tace/tace-oam-rra-preview/2026-12-12-md-metrics.csv.gz

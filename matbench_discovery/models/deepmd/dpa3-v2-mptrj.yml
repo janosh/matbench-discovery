@@ -144,10 +144,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/deepmd/dpa3-v2-mptrj/2025-03-14-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70324983
-      size: 120008318
-      md5: 5a3676f195e593f00e6e3741fb3b7063
+      name: models/deepmd/dpa3-v2-mptrj/indexed/556de27c472579024237f88ebccfbf03de6d4f36921b555c433f27d4255b02b3/2025-03-14-geo-opt.jsonl.gz
+      md5: 503f8355dba4e69dbd0a9a01be45f4ef
+      size: 61312242
+      url: https://figshare.com/files/72655207
     rmsd_auc: 0.6902 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.968 # dimensionless
@@ -157,10 +157,10 @@ metrics:
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/deepmd/dpa3-v2-mptrj/2025-03-14-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653432
-        size: 6810385
-        md5: f577c5eb6e4a00cde33160a3575a1959
+        name: models/deepmd/dpa3-v2-mptrj/2025-03-14-geo-opt-moyo=0.22.0.parquet
+        md5: 1e3a8f6186570d33c62c3ad23efd6b24
+        size: 6336420
+        url: https://figshare.com/files/72661186
     symprec=1e-5:
       n_sym_ops_mae: 2.1461 # dimensionless
       symmetry_decrease: 0.0766 # fraction
@@ -169,10 +169,17 @@ metrics:
       symmetry_lateral: 0.0065 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/deepmd/dpa3-v2-mptrj/2025-03-14-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653435
-        size: 6811845
-        md5: 823d3eac4acf61909d3dfd0d98c42d98
+        name: models/deepmd/dpa3-v2-mptrj/2025-03-14-geo-opt-moyo=0.22.0.parquet
+        md5: 1e3a8f6186570d33c62c3ad23efd6b24
+        size: 6336420
+        url: https://figshare.com/files/72661186
+    index_file:
+      name: models/deepmd/dpa3-v2-mptrj/indexed/556de27c472579024237f88ebccfbf03de6d4f36921b555c433f27d4255b02b3/2025-03-14-geo-opt-index.json.gz
+      md5: 917ba6a2db43fca287a214ca6f8a17c5
+      size: 53805
+      url: https://figshare.com/files/72656242
+    format_version: 2
+    analysis_input_md5: 503f8355dba4e69dbd0a9a01be45f4ef
   phonons:
     kappa_103:
       κ_SRME: 0.9595

@@ -203,10 +203,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt.jsonl.gz
-      url: https://figshare.com/files/72030280
-      size: 102621076
-      md5: e119f66e8a88ef02382716497a3272c7
+      name: models/ilmlip/ilmlip-xl-oam-mpa/indexed/feb65ba73fdf240a8d2d17290cf8239fc91adcc39ec7a7199487a0871ce2329f/2026-11-27-geo-opt.jsonl.gz
+      md5: 3ecf1e9ee28fbd2a0c03e21112d2450a
+      size: 53399690
+      url: https://figshare.com/files/72655570
     rmsd_auc: 0.7813 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7058 # dimensionless
@@ -216,10 +216,10 @@ metrics:
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72015736
-        size: 6858945
-        md5: bd7d9e7ca382e940c2fc2cb91fab9130
+        name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt-moyo=0.22.0.parquet
+        md5: 39a9ba80a6cd5621531b5d51b071a794
+        size: 6379909
+        url: https://figshare.com/files/72661549
     symprec=1e-5:
       n_sym_ops_mae: 2.0354 # dimensionless
       symmetry_decrease: 0.0492 # fraction
@@ -228,10 +228,17 @@ metrics:
       symmetry_lateral: 0.0055 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72015739
-        size: 6873821
-        md5: 2edc56c212600eec6cc873b933cf153d
+        name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt-moyo=0.22.0.parquet
+        md5: 39a9ba80a6cd5621531b5d51b071a794
+        size: 6379909
+        url: https://figshare.com/files/72661549
+    index_file:
+      name: models/ilmlip/ilmlip-xl-oam-mpa/indexed/feb65ba73fdf240a8d2d17290cf8239fc91adcc39ec7a7199487a0871ce2329f/2026-11-27-geo-opt-index.json.gz
+      md5: 08886471ab1d20fd6560ed888e93f749
+      size: 53585
+      url: https://figshare.com/files/72663823
+    format_version: 2
+    analysis_input_md5: 3ecf1e9ee28fbd2a0c03e21112d2450a
   phonons:
     kappa_103:
       κ_SRME: 0.2766

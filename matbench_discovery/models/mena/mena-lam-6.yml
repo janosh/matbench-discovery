@@ -173,10 +173,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/mena/mena-lam-6/2026-11-22-geo-opt.jsonl.gz
-      url: https://figshare.com/files/72030319
-      size: 102325885
-      md5: 37ad43d4dd2689be719dd5302daf3abe
+      name: models/mena/mena-lam-6/indexed/17e2f9bcb8f92ab074266b6938dacbe8ce4cf1ef40f7dce69d1131015d8be4db/2026-11-22-geo-opt.jsonl.gz
+      md5: 799edc6a101a053af9a312535b8c5d8c
+      size: 52920974
+      url: https://figshare.com/files/72656119
     symprec=1e-2:
       n_sym_ops_mae: 1.6969 # dimensionless
       symmetry_decrease: 0.0478 # fraction
@@ -185,10 +185,10 @@ metrics:
       symmetry_lateral: 0.0072 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/mena/mena-lam-6/2026-11-22-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71982961
-        size: 6869186
-        md5: 910e299e7f9032ad82f172baa8a5c258
+        name: models/mena/mena-lam-6/2026-11-22-geo-opt-moyo=0.22.0.parquet
+        md5: 3a4885c949cde3a9c5415fae58ab250b
+        size: 6421007
+        url: https://figshare.com/files/72662122
     symprec=1e-5:
       n_sym_ops_mae: 2.1481 # dimensionless
       symmetry_decrease: 0.0637 # fraction
@@ -197,11 +197,18 @@ metrics:
       symmetry_lateral: 0.0059 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/mena/mena-lam-6/2026-11-22-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71982964
-        size: 6907873
-        md5: 28064126fdb5253f753f10243177a9ce
+        name: models/mena/mena-lam-6/2026-11-22-geo-opt-moyo=0.22.0.parquet
+        md5: 3a4885c949cde3a9c5415fae58ab250b
+        size: 6421007
+        url: https://figshare.com/files/72662122
     rmsd_auc: 0.7891 # fraction
+    index_file:
+      name: models/mena/mena-lam-6/indexed/17e2f9bcb8f92ab074266b6938dacbe8ce4cf1ef40f7dce69d1131015d8be4db/2026-11-22-geo-opt-index.json.gz
+      md5: c209f6b22acfbbd5261a42a37b7c3a11
+      size: 53590
+      url: https://figshare.com/files/72663829
+    format_version: 2
+    analysis_input_md5: 799edc6a101a053af9a312535b8c5d8c
   phonons:
     kappa_103:
       pred_file:

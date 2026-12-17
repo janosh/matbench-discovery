@@ -126,10 +126,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/m3gnet/m3gnet/2026-11-29-geo-opt.jsonl.gz
-      url: https://figshare.com/files/72134236
-      size: 102348952
-      md5: edc69ff9988ce40443a5e28a5a2700c4
+      name: models/m3gnet/m3gnet/indexed/3e3b0c77dfe7989abb5f26da9f96b993b9fd2ea48fe8a50bc323f57fa5fc5639/2026-11-29-geo-opt.jsonl.gz
+      md5: f4daa6350da7dfcd1b596bc69b553cd3
+      size: 52974415
+      url: https://figshare.com/files/72655798
     rmsd_auc: 0.5764 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 1.9332 # dimensionless
@@ -139,10 +139,10 @@ metrics:
       symmetry_lateral: 0.0052 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/m3gnet/m3gnet/2026-11-29-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72134239
-        size: 6606686
-        md5: 4d9cf0e4e2e5d5acbedd819160938e0a
+        name: models/m3gnet/m3gnet/2026-11-29-geo-opt-moyo=0.22.0.parquet
+        md5: d0c711098c3c17f7f9477fa479b1a4cc
+        size: 6176365
+        url: https://figshare.com/files/72660979
     symprec=1e-2:
       n_sym_ops_mae: 1.9844 # dimensionless
       symmetry_decrease: 0.0653 # fraction
@@ -151,10 +151,17 @@ metrics:
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/m3gnet/m3gnet/2026-11-29-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/72134242
-        size: 6625035
-        md5: 5fd02f6bf6539255bdef21b8a1d74da7
+        name: models/m3gnet/m3gnet/2026-11-29-geo-opt-moyo=0.22.0.parquet
+        md5: d0c711098c3c17f7f9477fa479b1a4cc
+        size: 6176365
+        url: https://figshare.com/files/72660979
+    index_file:
+      name: models/m3gnet/m3gnet/indexed/3e3b0c77dfe7989abb5f26da9f96b993b9fd2ea48fe8a50bc323f57fa5fc5639/2026-11-29-geo-opt-index.json.gz
+      md5: 5c91b6e4c506e2c12cc4096a3cc313eb
+      size: 53623
+      url: https://figshare.com/files/72663835
+    format_version: 2
+    analysis_input_md5: f4daa6350da7dfcd1b596bc69b553cd3
   phonons:
     kappa_103:
       κ_SRME: 1.2064

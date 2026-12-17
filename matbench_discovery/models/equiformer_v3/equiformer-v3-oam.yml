@@ -144,10 +144,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/equiformer_v3/equiformer-v3-oam/2026-04-07-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71651584
-      size: 156817820
-      md5: 79472e233f7a1e4a4b97fde9db77932e
+      name: models/equiformer_v3/equiformer-v3-oam/indexed/96497d6c99dbcda32d7ad5aaee80ed3d052471f3d6abf4ad01640cab9b9e0d5b/2026-04-07-geo-opt.jsonl.gz
+      md5: e377320fc2a92db144f8b563e3fc03a8
+      size: 78350755
+      url: https://figshare.com/files/72655255
     rmsd_auc: 0.8242 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 4.0639 # dimensionless
@@ -157,10 +157,10 @@ metrics:
       symmetry_lateral: 0.0436 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/equiformer_v3/equiformer-v3-oam/2026-04-07-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71652163
-        size: 7822721
-        md5: 23e2151b74716b4e6777ce1abede87d3
+        name: models/equiformer_v3/equiformer-v3-oam/2026-04-07-geo-opt-moyo=0.22.0.parquet
+        md5: 8746e426793e0b9e8562217f05fd09ae
+        size: 7410909
+        url: https://figshare.com/files/72663556
     symprec=1e-2:
       n_sym_ops_mae: 1.9816 # dimensionless
       symmetry_decrease: 0.1289 # fraction
@@ -169,10 +169,17 @@ metrics:
       symmetry_lateral: 0.015 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/equiformer_v3/equiformer-v3-oam/2026-04-07-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71652370
-        size: 8082518
-        md5: 095c8d963b47daac9b89caf3d329bcaa
+        name: models/equiformer_v3/equiformer-v3-oam/2026-04-07-geo-opt-moyo=0.22.0.parquet
+        md5: 8746e426793e0b9e8562217f05fd09ae
+        size: 7410909
+        url: https://figshare.com/files/72663556
+    index_file:
+      name: models/equiformer_v3/equiformer-v3-oam/indexed/96497d6c99dbcda32d7ad5aaee80ed3d052471f3d6abf4ad01640cab9b9e0d5b/2026-04-07-geo-opt-index.json.gz
+      md5: 4f991bf07a5edc5b7967a98b63b631af
+      size: 1301647
+      url: https://figshare.com/files/72656392
+    format_version: 2
+    analysis_input_md5: e377320fc2a92db144f8b563e3fc03a8
   phonons:
     kappa_103:
       pred_file:

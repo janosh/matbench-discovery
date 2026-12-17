@@ -184,10 +184,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/hienet/hienet/2025-07-01-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70325145
-      size: 142688075
-      md5: e85f99ac89f805843e52697c345b9204
+      name: models/hienet/hienet/indexed/df2dc7f78a22248b108518e55dd0e98c496228edd2d64dce329d8431356b9482/2025-07-01-geo-opt.jsonl.gz
+      md5: 790f9ef73c2677760956ad7bb056b3b1
+      size: 66350365
+      url: https://figshare.com/files/72655399
     rmsd_auc: 0.6937 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.8759 # dimensionless
@@ -197,10 +197,10 @@ metrics:
       symmetry_lateral: 0.008 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/hienet/hienet/2025-07-01-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653003
-        size: 6852680
-        md5: 52e80e11fe69635f720875efed73254e
+        name: models/hienet/hienet/2025-07-01-geo-opt-moyo=0.22.0.parquet
+        md5: ec8db55a9cecdc62676a1185daa9c184
+        size: 6438077
+        url: https://figshare.com/files/72662446
     symprec=1e-5:
       n_sym_ops_mae: 2.6206 # dimensionless
       symmetry_decrease: 0.3493 # fraction
@@ -209,10 +209,17 @@ metrics:
       symmetry_lateral: 0.0454 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/hienet/hienet/2025-07-01-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653033
-        size: 6778807
-        md5: 7e0d4b6eff3212f6c6de100f05cf1145
+        name: models/hienet/hienet/2025-07-01-geo-opt-moyo=0.22.0.parquet
+        md5: ec8db55a9cecdc62676a1185daa9c184
+        size: 6438077
+        url: https://figshare.com/files/72662446
+    index_file:
+      name: models/hienet/hienet/indexed/df2dc7f78a22248b108518e55dd0e98c496228edd2d64dce329d8431356b9482/2025-07-01-geo-opt-index.json.gz
+      md5: 96c13772809f794800a3df3cd887a59e
+      size: 53746
+      url: https://figshare.com/files/72663862
+    format_version: 2
+    analysis_input_md5: 790f9ef73c2677760956ad7bb056b3b1
   md:
     pred_file:
       name: models/hienet/hienet/2026-12-12-md-metrics.csv.gz

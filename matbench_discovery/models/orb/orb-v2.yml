@@ -166,10 +166,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/orb/orb-v2/2024-10-11-geo-opt.jsonl.gz
-      url: https://figshare.com/files/70325409
-      size: 135074313
-      md5: cd3c90e27325e1c18b6cc50197aa0ebf
+      name: models/orb/orb-v2/indexed/d7c0cc127b54baa0192132c1741bb59c699b0e5f59f3adc3ba6dcf7abac8b5c0/2024-10-11-geo-opt.jsonl.gz
+      md5: 7144c0e6aebe196749385625efabfa24
+      size: 71589051
+      url: https://figshare.com/files/72663703
     rmsd_auc: 0.69 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 9.933 # dimensionless
@@ -179,10 +179,10 @@ metrics:
       symmetry_lateral: 0.0003 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/orb/orb-v2/2024-10-11-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653264
-        size: 6230020
-        md5: e408f0a7c71bc3328c64bddc5ddc9d09
+        name: models/orb/orb-v2/2024-10-11-geo-opt-moyo=0.22.0.parquet
+        md5: 13cc81536866ae6d69c38136f964f4c7
+        size: 5712480
+        url: https://figshare.com/files/72660928
     symprec=1e-2:
       n_sym_ops_mae: 5.0618 # dimensionless
       symmetry_decrease: 0.4546 # fraction
@@ -191,10 +191,17 @@ metrics:
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/orb/orb-v2/2024-10-11-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653267
-        size: 6858135
-        md5: cb9abac10a597914beecf509ccb51999
+        name: models/orb/orb-v2/2024-10-11-geo-opt-moyo=0.22.0.parquet
+        md5: 13cc81536866ae6d69c38136f964f4c7
+        size: 5712480
+        url: https://figshare.com/files/72660928
+    index_file:
+      name: models/orb/orb-v2/indexed/d7c0cc127b54baa0192132c1741bb59c699b0e5f59f3adc3ba6dcf7abac8b5c0/2024-10-11-geo-opt-index.json.gz
+      md5: 2ede19cbd2b631d0e030cf7309398c7e
+      size: 53714
+      url: https://figshare.com/files/72663853
+    format_version: 2
+    analysis_input_md5: 7144c0e6aebe196749385625efabfa24
   md:
     pred_file:
       name: models/orb/orb-v2/2026-12-12-md-metrics.csv.gz

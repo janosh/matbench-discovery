@@ -207,10 +207,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/sevennet/sevennet-omni-i12/2026-01-12-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71653321
-      size: 94914320
-      md5: fa7ccac6aba438b6aef27b896cbf2f54
+      name: models/sevennet/sevennet-omni-i12/indexed/d9fb77f3416a5114849c1a35a1608715a18396c3ed171c37dad811309280969f/2026-01-12-geo-opt.jsonl.gz
+      md5: 978ae9493725538fad60272f7be51e17
+      size: 51830727
+      url: https://figshare.com/files/72663592
     rmsd_auc: 0.7952 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7096 # dimensionless
@@ -220,10 +220,10 @@ metrics:
       symmetry_lateral: 0.0072 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/sevennet/sevennet-omni-i12/2026-01-12-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653327
-        size: 6917752
-        md5: 3c010929a2568a6f6541463631370606
+        name: models/sevennet/sevennet-omni-i12/2026-01-12-geo-opt-moyo=0.22.0.parquet
+        md5: 79e75ab4553d8fdcf29e10abea2e1a66
+        size: 7184146
+        url: https://figshare.com/files/72663508
     symprec=1e-5:
       n_sym_ops_mae: 2.029 # dimensionless
       symmetry_decrease: 0.0439 # fraction
@@ -232,10 +232,17 @@ metrics:
       symmetry_lateral: 0.0051 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/sevennet/sevennet-omni-i12/2026-01-12-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653330
-        size: 6931018
-        md5: f427d7469da6ba043e469ea40c781b34
+        name: models/sevennet/sevennet-omni-i12/2026-01-12-geo-opt-moyo=0.22.0.parquet
+        md5: 79e75ab4553d8fdcf29e10abea2e1a66
+        size: 7184146
+        url: https://figshare.com/files/72663508
+    index_file:
+      name: models/sevennet/sevennet-omni-i12/indexed/d9fb77f3416a5114849c1a35a1608715a18396c3ed171c37dad811309280969f/2026-01-12-geo-opt-index.json.gz
+      md5: 3484f7b35a8c1b0f137ca29a34e5e767
+      size: 928097
+      url: https://figshare.com/files/72663892
+    format_version: 2
+    analysis_input_md5: 978ae9493725538fad60272f7be51e17
   md:
     pred_file:
       name: models/sevennet/sevennet-omni-i12/2026-12-12-md-metrics.csv.gz

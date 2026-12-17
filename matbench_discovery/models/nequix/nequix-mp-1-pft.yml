@@ -207,10 +207,10 @@ metrics:
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/nequix/nequix-mp-1-pft/2026-01-12-geo-opt.jsonl.gz
-      url: https://figshare.com/files/71653222
-      size: 147832809
-      md5: 3e7ab761443bb3a62106ac205a8e5da1
+      name: models/nequix/nequix-mp-1-pft/indexed/d100fafdeda484721fd64c5293bde42f05b0bdfd109910cc36d91dcd95f71f8b/2026-01-12-geo-opt.jsonl.gz
+      md5: 332240be3e4c4ebcb6a6e181e4388c57
+      size: 71800894
+      url: https://figshare.com/files/72663706
     rmsd_auc: 0.6817 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7987 # dimensionless
@@ -220,10 +220,10 @@ metrics:
       symmetry_lateral: 0.0075 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/nequix/nequix-mp-1-pft/2026-01-12-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653258
-        size: 7587441
-        md5: db4cf3c85dbdd13e091b0cbdb2a605e7
+        name: models/nequix/nequix-mp-1-pft/2026-01-12-geo-opt-moyo=0.22.0.parquet
+        md5: d1954f89c53851aa5ea9b000c3d1cc2c
+        size: 7035774
+        url: https://figshare.com/files/72663445
     symprec=1e-5:
       n_sym_ops_mae: 2.0578 # dimensionless
       symmetry_decrease: 0.0602 # fraction
@@ -232,10 +232,17 @@ metrics:
       symmetry_lateral: 0.006 # fraction
       n_structures: 256963 # count
       analysis_file:
-        name: models/nequix/nequix-mp-1-pft/2026-01-12-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-        url: https://figshare.com/files/71653261
-        size: 7560007
-        md5: f3b755eed37bf19cc2990708a191b1b2
+        name: models/nequix/nequix-mp-1-pft/2026-01-12-geo-opt-moyo=0.22.0.parquet
+        md5: d1954f89c53851aa5ea9b000c3d1cc2c
+        size: 7035774
+        url: https://figshare.com/files/72663445
+    index_file:
+      name: models/nequix/nequix-mp-1-pft/indexed/d100fafdeda484721fd64c5293bde42f05b0bdfd109910cc36d91dcd95f71f8b/2026-01-12-geo-opt-index.json.gz
+      md5: 9765d1692a40001754e3c3ab4cac911e
+      size: 1278838
+      url: https://figshare.com/files/72663901
+    format_version: 2
+    analysis_input_md5: 332240be3e4c4ebcb6a6e181e4388c57
   md:
     pred_file:
       name: models/nequix/nequix-mp-1-pft/2026-12-12-md-metrics.csv.gz
