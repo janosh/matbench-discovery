@@ -180,11 +180,14 @@ metrics:
       symmetry_increase: 0.1038 # fraction
       symmetry_lateral: 0.0251 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.7754 # fraction
+      symmetry_recovery: 0.2071 # fraction
       analysis_file:
         name: models/deepmd/dpa-4.0.1-pro-mptrj/2026-06-05-geo-opt-moyo=0.22.0.parquet
-        md5: bda89b3d849adedd1f061044bac55d73
-        size: 6697102
-        url: https://figshare.com/files/72663364
+        md5: 78bba2d7ba1cb3aa134d2f939fea17b8
+        size: 6809272
+        url: https://figshare.com/files/72696292
     symprec=1e-5:
       n_sym_ops_mae: 3.522 # dimensionless
       symmetry_decrease: 0.4099 # fraction
@@ -192,11 +195,14 @@ metrics:
       symmetry_increase: 0.1423 # fraction
       symmetry_lateral: 0.0579 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.4539 # fraction
+      symmetry_recovery: 0.1907 # fraction
       analysis_file:
         name: models/deepmd/dpa-4.0.1-pro-mptrj/2026-06-05-geo-opt-moyo=0.22.0.parquet
-        md5: bda89b3d849adedd1f061044bac55d73
-        size: 6697102
-        url: https://figshare.com/files/72663364
+        md5: 78bba2d7ba1cb3aa134d2f939fea17b8
+        size: 6809272
+        url: https://figshare.com/files/72696292
     index_file:
       name: models/deepmd/dpa-4.0.1-pro-mptrj/indexed/23513cec7808ec200d2f3d56ed8c9e79de11bfabd5f4206a18471e93251b0605/2026-06-05-geo-opt-index.json.gz
       md5: 04407a47598748fa645a753c022ed63f

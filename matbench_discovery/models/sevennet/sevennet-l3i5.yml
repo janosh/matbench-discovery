@@ -188,9 +188,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/sevennet/sevennet-l3i5/indexed/879a896af14e429b855dd1038f4ef88c322af2c6323409f305483231bfd91104/2024-12-10-geo-opt.jsonl.gz
-      md5: b5216caf3884f5deba2a4a15857ca493
-      size: 79950684
-      url: https://figshare.com/files/72663784
+      md5: e5e49e9d7454f5d3ea984e9b491bc153
+      size: 65869260
+      url: https://figshare.com/files/72833773
     rmsd_auc: 0.6686 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 2.7175 # dimensionless
@@ -199,11 +199,14 @@ metrics:
       symmetry_increase: 0.1451 # fraction
       symmetry_lateral: 0.047 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.5293 # fraction
+      symmetry_recovery: 0.1673 # fraction
       analysis_file:
         name: models/sevennet/sevennet-l3i5/2024-12-10-geo-opt-moyo=0.22.0.parquet
-        md5: bb7166f91176cdd5c1aff47dfa7ed0d3
-        size: 7827269
-        url: https://figshare.com/files/72663577
+        md5: 5cc358fa2ca249fdd34c0c922ee82db0
+        size: 6628554
+        url: https://figshare.com/files/72833782
     symprec=1e-2:
       n_sym_ops_mae: 1.938 # dimensionless
       symmetry_decrease: 0.0895 # fraction
@@ -211,18 +214,21 @@ metrics:
       symmetry_increase: 0.1134 # fraction
       symmetry_lateral: 0.0091 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9396 # fraction
+      symmetry_recovery: 0.1724 # fraction
       analysis_file:
         name: models/sevennet/sevennet-l3i5/2024-12-10-geo-opt-moyo=0.22.0.parquet
-        md5: bb7166f91176cdd5c1aff47dfa7ed0d3
-        size: 7827269
-        url: https://figshare.com/files/72663577
+        md5: 5cc358fa2ca249fdd34c0c922ee82db0
+        size: 6628554
+        url: https://figshare.com/files/72833782
     index_file:
       name: models/sevennet/sevennet-l3i5/indexed/879a896af14e429b855dd1038f4ef88c322af2c6323409f305483231bfd91104/2024-12-10-geo-opt-index.json.gz
-      md5: 8473ea84fc0b643b384659a2b0345eb8
-      size: 1437203
-      url: https://figshare.com/files/72663931
+      md5: 679c202d0d36ad5f16b48b238b5cf539
+      size: 53659
+      url: https://figshare.com/files/72833785
     format_version: 2
-    analysis_input_md5: b5216caf3884f5deba2a4a15857ca493
+    analysis_input_md5: e5e49e9d7454f5d3ea984e9b491bc153
   md:
     pred_file:
       name: models/sevennet/sevennet-l3i5/2026-12-12-md-metrics.csv.gz

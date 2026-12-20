@@ -178,11 +178,14 @@ metrics:
       symmetry_increase: 0.0034 # fraction
       symmetry_lateral: 0.0003 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.1306 # fraction
+      symmetry_recovery: 0.1827 # fraction
       analysis_file:
         name: models/orb/orb-v2/2024-10-11-geo-opt-moyo=0.22.0.parquet
-        md5: 13cc81536866ae6d69c38136f964f4c7
-        size: 5712480
-        url: https://figshare.com/files/72660928
+        md5: 9311d39181002d75c1140d2fbab46d99
+        size: 5811069
+        url: https://figshare.com/files/72696427
     symprec=1e-2:
       n_sym_ops_mae: 5.0618 # dimensionless
       symmetry_decrease: 0.4546 # fraction
@@ -190,11 +193,14 @@ metrics:
       symmetry_increase: 0.0452 # fraction
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.5805 # fraction
+      symmetry_recovery: 0.1362 # fraction
       analysis_file:
         name: models/orb/orb-v2/2024-10-11-geo-opt-moyo=0.22.0.parquet
-        md5: 13cc81536866ae6d69c38136f964f4c7
-        size: 5712480
-        url: https://figshare.com/files/72660928
+        md5: 9311d39181002d75c1140d2fbab46d99
+        size: 5811069
+        url: https://figshare.com/files/72696427
     index_file:
       name: models/orb/orb-v2/indexed/d7c0cc127b54baa0192132c1741bb59c699b0e5f59f3adc3ba6dcf7abac8b5c0/2024-10-11-geo-opt-index.json.gz
       md5: 2ede19cbd2b631d0e030cf7309398c7e

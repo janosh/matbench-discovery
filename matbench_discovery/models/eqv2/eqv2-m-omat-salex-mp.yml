@@ -174,9 +174,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/eqv2/eqv2-m-omat-salex-mp/indexed/2d4009b3f0f89b96db57c436d1ce1efa4c4667fda0178d09dfdced6f49399c05/2024-10-18-geo-opt.jsonl.gz
-      md5: 2349974c91c27ca6f5382d5295c59f9d
-      size: 139263372
-      url: https://figshare.com/files/72655258
+      md5: 6aa9ae2e8673fcaf0c53d5a5afc8cf25
+      size: 139220802
+      url: https://figshare.com/files/72833473
     rmsd_auc: 0.7809 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 9.7871 # dimensionless
@@ -185,11 +185,14 @@ metrics:
       symmetry_increase: 0.0045 # fraction
       symmetry_lateral: 0.0013 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.1285 # fraction
+      symmetry_recovery: 0.1846 # fraction
       analysis_file:
         name: models/eqv2/eqv2-m-omat-salex-mp/2024-10-18-geo-opt-moyo=0.22.0.parquet
-        md5: d6e9960a5a7bf653d04f76b0a5cc73f9
-        size: 5739652
-        url: https://figshare.com/files/72660973
+        md5: 79171b4d40b1bdee54fb6b57cde857a0
+        size: 5872962
+        url: https://figshare.com/files/72833479
     symprec=1e-2:
       n_sym_ops_mae: 1.9989 # dimensionless
       symmetry_decrease: 0.1117 # fraction
@@ -197,18 +200,21 @@ metrics:
       symmetry_increase: 0.1052 # fraction
       symmetry_lateral: 0.0105 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9384 # fraction
+      symmetry_recovery: 0.0988 # fraction
       analysis_file:
         name: models/eqv2/eqv2-m-omat-salex-mp/2024-10-18-geo-opt-moyo=0.22.0.parquet
-        md5: d6e9960a5a7bf653d04f76b0a5cc73f9
-        size: 5739652
-        url: https://figshare.com/files/72660973
+        md5: 79171b4d40b1bdee54fb6b57cde857a0
+        size: 5872962
+        url: https://figshare.com/files/72833479
     index_file:
       name: models/eqv2/eqv2-m-omat-salex-mp/indexed/2d4009b3f0f89b96db57c436d1ce1efa4c4667fda0178d09dfdced6f49399c05/2024-10-18-geo-opt-index.json.gz
-      md5: 158be53b0bb44c7711fae8f25f1f1d5d
-      size: 55732
-      url: https://figshare.com/files/72663880
+      md5: a44edf8367b15b2750ac872307eb022b
+      size: 53956
+      url: https://figshare.com/files/72833482
     format_version: 2
-    analysis_input_md5: 2349974c91c27ca6f5382d5295c59f9d
+    analysis_input_md5: 6aa9ae2e8673fcaf0c53d5a5afc8cf25
   md:
     pred_file:
       name: models/eqv2/eqv2-m-omat-salex-mp/2026-12-12-md-metrics.csv.gz

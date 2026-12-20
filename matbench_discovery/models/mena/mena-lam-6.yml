@@ -184,11 +184,14 @@ metrics:
       symmetry_increase: 0.126 # fraction
       symmetry_lateral: 0.0072 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9559 # fraction
+      symmetry_recovery: 0.2625 # fraction
       analysis_file:
         name: models/mena/mena-lam-6/2026-11-22-geo-opt-moyo=0.22.0.parquet
-        md5: 3a4885c949cde3a9c5415fae58ab250b
-        size: 6421007
-        url: https://figshare.com/files/72662122
+        md5: 7d1ee2f629b1e8637ce70a44916f011c
+        size: 6550857
+        url: https://figshare.com/files/72696403
     symprec=1e-5:
       n_sym_ops_mae: 2.1481 # dimensionless
       symmetry_decrease: 0.0637 # fraction
@@ -196,11 +199,14 @@ metrics:
       symmetry_increase: 0.2389 # fraction
       symmetry_lateral: 0.0059 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8612 # fraction
+      symmetry_recovery: 0.1639 # fraction
       analysis_file:
         name: models/mena/mena-lam-6/2026-11-22-geo-opt-moyo=0.22.0.parquet
-        md5: 3a4885c949cde3a9c5415fae58ab250b
-        size: 6421007
-        url: https://figshare.com/files/72662122
+        md5: 7d1ee2f629b1e8637ce70a44916f011c
+        size: 6550857
+        url: https://figshare.com/files/72696403
     rmsd_auc: 0.7891 # fraction
     index_file:
       name: models/mena/mena-lam-6/indexed/17e2f9bcb8f92ab074266b6938dacbe8ce4cf1ef40f7dce69d1131015d8be4db/2026-11-22-geo-opt-index.json.gz

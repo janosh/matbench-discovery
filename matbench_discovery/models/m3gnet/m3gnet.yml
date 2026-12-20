@@ -138,11 +138,14 @@ metrics:
       symmetry_increase: 0.1972 # fraction
       symmetry_lateral: 0.0052 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.9342 # fraction
+      symmetry_recovery: 0.1033 # fraction
       analysis_file:
         name: models/m3gnet/m3gnet/2026-11-29-geo-opt-moyo=0.22.0.parquet
-        md5: d0c711098c3c17f7f9477fa479b1a4cc
-        size: 6176365
-        url: https://figshare.com/files/72660979
+        md5: 8c0e72d5aeff97ebe9567cf5c1259eb8
+        size: 6290009
+        url: https://figshare.com/files/72696382
     symprec=1e-2:
       n_sym_ops_mae: 1.9844 # dimensionless
       symmetry_decrease: 0.0653 # fraction
@@ -150,11 +153,14 @@ metrics:
       symmetry_increase: 0.1248 # fraction
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9545 # fraction
+      symmetry_recovery: 0.1855 # fraction
       analysis_file:
         name: models/m3gnet/m3gnet/2026-11-29-geo-opt-moyo=0.22.0.parquet
-        md5: d0c711098c3c17f7f9477fa479b1a4cc
-        size: 6176365
-        url: https://figshare.com/files/72660979
+        md5: 8c0e72d5aeff97ebe9567cf5c1259eb8
+        size: 6290009
+        url: https://figshare.com/files/72696382
     index_file:
       name: models/m3gnet/m3gnet/indexed/3e3b0c77dfe7989abb5f26da9f96b993b9fd2ea48fe8a50bc323f57fa5fc5639/2026-11-29-geo-opt-index.json.gz
       md5: 5c91b6e4c506e2c12cc4096a3cc313eb

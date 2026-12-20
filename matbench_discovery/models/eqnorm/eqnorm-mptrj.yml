@@ -187,9 +187,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/eqnorm/eqnorm-mptrj/indexed/b4c79011e7810208380fb5f2e0f29237b7bb2f0b7227f01ed2b20bf367162057/2025-06-16-geo-opt.jsonl.gz
-      md5: 5436b3c07d4228a63dd6e32e600076e5
-      size: 71821130
-      url: https://figshare.com/files/72655231
+      md5: 295484b0830054be7103709bc6f25548
+      size: 65246575
+      url: https://figshare.com/files/72833401
     rmsd_auc: 0.6879 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7965 # dimensionless
@@ -198,11 +198,14 @@ metrics:
       symmetry_increase: 0.1224 # fraction
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9526 # fraction
+      symmetry_recovery: 0.2374 # fraction
       analysis_file:
         name: models/eqnorm/eqnorm-mptrj/2025-06-16-geo-opt-moyo=0.22.0.parquet
-        md5: 7e512461d73f84378e27b8418847047f
-        size: 7061017
-        url: https://figshare.com/files/72663484
+        md5: 30ff5c90ff5660603d2ca330099f812d
+        size: 6513069
+        url: https://figshare.com/files/72833404
     symprec=1e-5:
       n_sym_ops_mae: 2.0441 # dimensionless
       symmetry_decrease: 0.0639 # fraction
@@ -210,18 +213,21 @@ metrics:
       symmetry_increase: 0.2316 # fraction
       symmetry_lateral: 0.0062 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8717 # fraction
+      symmetry_recovery: 0.159 # fraction
       analysis_file:
         name: models/eqnorm/eqnorm-mptrj/2025-06-16-geo-opt-moyo=0.22.0.parquet
-        md5: 7e512461d73f84378e27b8418847047f
-        size: 7061017
-        url: https://figshare.com/files/72663484
+        md5: 30ff5c90ff5660603d2ca330099f812d
+        size: 6513069
+        url: https://figshare.com/files/72833404
     index_file:
       name: models/eqnorm/eqnorm-mptrj/indexed/b4c79011e7810208380fb5f2e0f29237b7bb2f0b7227f01ed2b20bf367162057/2025-06-16-geo-opt-index.json.gz
-      md5: cf43437d5397d7fa7e2da688bd61f495
-      size: 1278916
-      url: https://figshare.com/files/72656245
+      md5: dc1ff25682ceb9fa46fcfb860d2da9eb
+      size: 53669
+      url: https://figshare.com/files/72833407
     format_version: 2
-    analysis_input_md5: 5436b3c07d4228a63dd6e32e600076e5
+    analysis_input_md5: 295484b0830054be7103709bc6f25548
   md:
     pred_file:
       name: models/eqnorm/eqnorm-mptrj/2026-12-12-md-metrics.csv.gz

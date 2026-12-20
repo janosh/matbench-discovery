@@ -190,11 +190,14 @@ metrics:
       symmetry_increase: 0.1184 # fraction
       symmetry_lateral: 0.0079 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9397 # fraction
+      symmetry_recovery: 0.2681 # fraction
       analysis_file:
         name: models/pet/pet-oam-xl-1.0.0/2026-01-10-geo-opt-moyo=0.22.0.parquet
-        md5: 8c0888e81060948e6b23c7085477ca7e
-        size: 5548009
-        url: https://figshare.com/files/72660871
+        md5: 2d888375a0b1e854dbe609299d5c3f43
+        size: 5652935
+        url: https://figshare.com/files/72696445
     symprec=1e-5:
       n_sym_ops_mae: 10.1235 # dimensionless
       symmetry_decrease: 0.8668 # fraction
@@ -202,11 +205,14 @@ metrics:
       symmetry_increase: 0.0009 # fraction
       symmetry_lateral: 0.0015 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.1127 # fraction
+      symmetry_recovery: 0.187 # fraction
       analysis_file:
         name: models/pet/pet-oam-xl-1.0.0/2026-01-10-geo-opt-moyo=0.22.0.parquet
-        md5: 8c0888e81060948e6b23c7085477ca7e
-        size: 5548009
-        url: https://figshare.com/files/72660871
+        md5: 2d888375a0b1e854dbe609299d5c3f43
+        size: 5652935
+        url: https://figshare.com/files/72696445
     index_file:
       name: models/pet/pet-oam-xl-1.0.0/indexed/054d37ca5541f27f37ee1fe319d83debb0a84ba78923d242c5b816bcdbc64c16/2026-01-10-geo-opt-index.json.gz
       md5: 5ab09e0f78a20ce1f0e62e55e22ccbb3

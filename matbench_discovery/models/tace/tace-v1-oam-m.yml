@@ -137,9 +137,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/tace/tace-v1-oam-m/indexed/ac41aafe08ccf61e8ef10ea24a20bae7edd20b157b4b18237aa07476f8ce1709/2026-01-06-geo-opt.jsonl.gz
-      md5: 7fc12f150c1d1cfe765f06d2542fef37
-      size: 53566227
-      url: https://figshare.com/files/72663595
+      md5: 67d3e4a5a9e9e9b8ac323b5ce99eaff1
+      size: 49482634
+      url: https://figshare.com/files/72833827
     rmsd_auc: 0.7784 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7372 # dimensionless
@@ -148,11 +148,14 @@ metrics:
       symmetry_increase: 0.1219 # fraction
       symmetry_lateral: 0.007 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9674 # fraction
+      symmetry_recovery: 0.2049 # fraction
       analysis_file:
         name: models/tace/tace-v1-oam-m/2026-01-06-geo-opt-moyo=0.22.0.parquet
-        md5: f1301673c649c53b9f9d28d2520a8477
-        size: 7180689
-        url: https://figshare.com/files/72663505
+        md5: 6c3d890adea7492f0ec65455d26b916c
+        size: 6461438
+        url: https://figshare.com/files/72833830
     symprec=1e-5:
       n_sym_ops_mae: 1.828 # dimensionless
       symmetry_decrease: 0.0559 # fraction
@@ -160,18 +163,21 @@ metrics:
       symmetry_increase: 0.2061 # fraction
       symmetry_lateral: 0.0053 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.9197 # fraction
+      symmetry_recovery: 0.1514 # fraction
       analysis_file:
         name: models/tace/tace-v1-oam-m/2026-01-06-geo-opt-moyo=0.22.0.parquet
-        md5: f1301673c649c53b9f9d28d2520a8477
-        size: 7180689
-        url: https://figshare.com/files/72663505
+        md5: 6c3d890adea7492f0ec65455d26b916c
+        size: 6461438
+        url: https://figshare.com/files/72833830
     index_file:
       name: models/tace/tace-v1-oam-m/indexed/ac41aafe08ccf61e8ef10ea24a20bae7edd20b157b4b18237aa07476f8ce1709/2026-01-06-geo-opt-index.json.gz
-      md5: e5a9a6c02d48b583708a92e0a54313d2
-      size: 1430656
-      url: https://figshare.com/files/72663919
+      md5: 11c273564479258420ac5a22bfc1b53c
+      size: 53572
+      url: https://figshare.com/files/72833833
     format_version: 2
-    analysis_input_md5: 7fc12f150c1d1cfe765f06d2542fef37
+    analysis_input_md5: 67d3e4a5a9e9e9b8ac323b5ce99eaff1
   phonons:
     kappa_103:
       pred_file:

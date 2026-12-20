@@ -156,9 +156,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/deepmd/dpa3-v1-openlam/indexed/55664035c91e3505732e62be72183912cd0b0f7694473c906d31816c582eb66e/2025-01-10-geo-opt.jsonl.gz
-      md5: a489298e95a288074e1cf2742e2294de
-      size: 61298870
-      url: https://figshare.com/files/72655201
+      md5: 241336c6071b8e2e5649a7ea10f69a1e
+      size: 61293859
+      url: https://figshare.com/files/72833329
     rmsd_auc: 0.7525 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 2.1478 # dimensionless
@@ -167,11 +167,14 @@ metrics:
       symmetry_increase: 0.2094 # fraction
       symmetry_lateral: 0.0061 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.9163 # fraction
+      symmetry_recovery: 0.1046 # fraction
       analysis_file:
         name: models/deepmd/dpa3-v1-openlam/2025-01-10-geo-opt-moyo=0.22.0.parquet
-        md5: 8c4248fae61409e401d385a86b710494
-        size: 6327305
-        url: https://figshare.com/files/72661168
+        md5: a6b592a043df3187d5883ed97f546183
+        size: 6415859
+        url: https://figshare.com/files/72833332
     symprec=1e-2:
       n_sym_ops_mae: 1.8913 # dimensionless
       symmetry_decrease: 0.0515 # fraction
@@ -179,18 +182,21 @@ metrics:
       symmetry_increase: 0.1314 # fraction
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9542 # fraction
+      symmetry_recovery: 0.2228 # fraction
       analysis_file:
         name: models/deepmd/dpa3-v1-openlam/2025-01-10-geo-opt-moyo=0.22.0.parquet
-        md5: 8c4248fae61409e401d385a86b710494
-        size: 6327305
-        url: https://figshare.com/files/72661168
+        md5: a6b592a043df3187d5883ed97f546183
+        size: 6415859
+        url: https://figshare.com/files/72833332
     index_file:
       name: models/deepmd/dpa3-v1-openlam/indexed/55664035c91e3505732e62be72183912cd0b0f7694473c906d31816c582eb66e/2025-01-10-geo-opt-index.json.gz
-      md5: c58251394bbbe2ba6345486ed85da96c
-      size: 53769
-      url: https://figshare.com/files/72656011
+      md5: 1d0ab9fbb1af8471a36d0e5833f41f7d
+      size: 53600
+      url: https://figshare.com/files/72833335
     format_version: 2
-    analysis_input_md5: a489298e95a288074e1cf2742e2294de
+    analysis_input_md5: 241336c6071b8e2e5649a7ea10f69a1e
   phonons:
     kappa_103:
       κ_SRME: 0.7407

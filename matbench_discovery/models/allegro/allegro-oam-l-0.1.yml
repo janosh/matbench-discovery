@@ -178,9 +178,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/allegro/allegro-oam-l-0.1/indexed/908c878adac89107c4a8bee8a5af9ba4fece4d7d8f594623244f71bc23c219d6/2025-09-08-geo-opt.jsonl.gz
-      md5: 549e3981359fa511cb6864e6d4cbb5e7
-      size: 56218422
-      url: https://figshare.com/files/72655129
+      md5: 7f4b226678a3cf84c4b376d863b38343
+      size: 51655192
+      url: https://figshare.com/files/72833260
     rmsd_auc: 0.7822 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7418 # dimensionless
@@ -189,11 +189,14 @@ metrics:
       symmetry_increase: 0.1226 # fraction
       symmetry_lateral: 0.0072 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9667 # fraction
+      symmetry_recovery: 0.2035 # fraction
       analysis_file:
         name: models/allegro/allegro-oam-l-0.1/2025-09-08-geo-opt-moyo=0.22.0.parquet
-        md5: 0d9bae501bc54bb9a374b7dae729c862
-        size: 7005495
-        url: https://figshare.com/files/72663442
+        md5: 2e0dd56f2cf5aaa50f231987747928c4
+        size: 6416432
+        url: https://figshare.com/files/72833263
     symprec=1e-5:
       n_sym_ops_mae: 1.924 # dimensionless
       symmetry_decrease: 0.0753 # fraction
@@ -201,18 +204,21 @@ metrics:
       symmetry_increase: 0.2023 # fraction
       symmetry_lateral: 0.0062 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8978 # fraction
+      symmetry_recovery: 0.1517 # fraction
       analysis_file:
         name: models/allegro/allegro-oam-l-0.1/2025-09-08-geo-opt-moyo=0.22.0.parquet
-        md5: 0d9bae501bc54bb9a374b7dae729c862
-        size: 7005495
-        url: https://figshare.com/files/72663442
+        md5: 2e0dd56f2cf5aaa50f231987747928c4
+        size: 6416432
+        url: https://figshare.com/files/72833263
     index_file:
       name: models/allegro/allegro-oam-l-0.1/indexed/908c878adac89107c4a8bee8a5af9ba4fece4d7d8f594623244f71bc23c219d6/2025-09-08-geo-opt-index.json.gz
-      md5: e63fc1f3ecb943bb6ce5994062c964f4
-      size: 1447376
-      url: https://figshare.com/files/72655369
+      md5: 716d43b781191944b8f3df38f72fa067
+      size: 53619
+      url: https://figshare.com/files/72833266
     format_version: 2
-    analysis_input_md5: 549e3981359fa511cb6864e6d4cbb5e7
+    analysis_input_md5: 7f4b226678a3cf84c4b376d863b38343
   md:
     pred_file:
       name: models/allegro/allegro-oam-l-0.1/2026-12-12-md-metrics.csv.gz

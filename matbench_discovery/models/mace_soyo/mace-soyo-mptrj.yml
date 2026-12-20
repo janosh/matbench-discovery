@@ -156,11 +156,14 @@ metrics:
       symmetry_increase: 0.2327 # fraction
       symmetry_lateral: 0.0061 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8705 # fraction
+      symmetry_recovery: 0.1627 # fraction
       analysis_file:
         name: models/mace_soyo/mace-soyo-mptrj/2026-10-19-geo-opt-moyo=0.22.0.parquet
-        md5: d8647dcce36d1394232c4229158bdcd4
-        size: 6390349
-        url: https://figshare.com/files/72661834
+        md5: 65096313b3d5e54128777f644dad2985
+        size: 6509157
+        url: https://figshare.com/files/72696385
     symprec=1e-2:
       n_sym_ops_mae: 1.8004 # dimensionless
       symmetry_decrease: 0.056 # fraction
@@ -168,11 +171,14 @@ metrics:
       symmetry_increase: 0.1246 # fraction
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9523 # fraction
+      symmetry_recovery: 0.2427 # fraction
       analysis_file:
         name: models/mace_soyo/mace-soyo-mptrj/2026-10-19-geo-opt-moyo=0.22.0.parquet
-        md5: d8647dcce36d1394232c4229158bdcd4
-        size: 6390349
-        url: https://figshare.com/files/72661834
+        md5: 65096313b3d5e54128777f644dad2985
+        size: 6509157
+        url: https://figshare.com/files/72696385
     index_file:
       name: models/mace_soyo/mace-soyo-mptrj/indexed/ac8c423c42199061237d8f0cca927291a2250fe376a3193504222df0787fa277/2026-10-19-geo-opt-index.json.gz
       md5: 55e638ae346d12a0b7178de076d7d1ee

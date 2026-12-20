@@ -200,9 +200,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/deepmd/dpa-3.1-3m-ft/indexed/9094762f0309ccea94fa5e57e9e3423d57a8bcdb1b42eacf922d0cf5f5120d6c/2025-06-05-geo-opt.jsonl.gz
-      md5: 4816fe315b7acd6b4021f45ee6d71c98
-      size: 61125182
-      url: https://figshare.com/files/72655156
+      md5: d627267759e5827482441c0719c083f0
+      size: 61120222
+      url: https://figshare.com/files/72833383
     rmsd_auc: 0.7471 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 2.0174 # dimensionless
@@ -211,11 +211,14 @@ metrics:
       symmetry_increase: 0.2138 # fraction
       symmetry_lateral: 0.0048 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.9283 # fraction
+      symmetry_recovery: 0.1027 # fraction
       analysis_file:
         name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-geo-opt-moyo=0.22.0.parquet
-        md5: aeffd884755385159267a060599ae0cb
-        size: 6318365
-        url: https://figshare.com/files/72661165
+        md5: c399967409ce2dad4edff80a2e5141fc
+        size: 6400621
+        url: https://figshare.com/files/72833386
     symprec=1e-2:
       n_sym_ops_mae: 1.8811 # dimensionless
       symmetry_decrease: 0.0502 # fraction
@@ -223,18 +226,21 @@ metrics:
       symmetry_increase: 0.1317 # fraction
       symmetry_lateral: 0.0072 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9549 # fraction
+      symmetry_recovery: 0.2262 # fraction
       analysis_file:
         name: models/deepmd/dpa-3.1-3m-ft/2025-06-05-geo-opt-moyo=0.22.0.parquet
-        md5: aeffd884755385159267a060599ae0cb
-        size: 6318365
-        url: https://figshare.com/files/72661165
+        md5: c399967409ce2dad4edff80a2e5141fc
+        size: 6400621
+        url: https://figshare.com/files/72833386
     index_file:
       name: models/deepmd/dpa-3.1-3m-ft/indexed/9094762f0309ccea94fa5e57e9e3423d57a8bcdb1b42eacf922d0cf5f5120d6c/2025-06-05-geo-opt-index.json.gz
-      md5: a1b2416e4408c2712a395371306a0d9f
-      size: 53737
-      url: https://figshare.com/files/72655540
+      md5: 67a32b41fb8ff48952451a57a91c22ed
+      size: 53679
+      url: https://figshare.com/files/72833389
     format_version: 2
-    analysis_input_md5: 4816fe315b7acd6b4021f45ee6d71c98
+    analysis_input_md5: d627267759e5827482441c0719c083f0
   md:
     pred_file:
       name: models/deepmd/dpa-3.1-3m-ft/2026-12-12-md-metrics.csv.gz

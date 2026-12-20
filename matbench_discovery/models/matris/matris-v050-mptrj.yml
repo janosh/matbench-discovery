@@ -142,11 +142,14 @@ metrics:
       symmetry_increase: 0.0619 # fraction
       symmetry_lateral: 0.0089 # fraction
       n_structures: 256959 # count
+      n_symmetry_changes: 62519 # count
+      symmetry_preservation: 0.3827 # fraction
+      symmetry_recovery: 0.1915 # fraction
       analysis_file:
         name: models/matris/matris-v050-mptrj/2025-03-12-geo-opt-moyo=0.22.0.parquet
-        md5: 463f04898b8a734162b0466fa25d8cad
-        size: 6409142
-        url: https://figshare.com/files/72661987
+        md5: f63d6623be58a6557f9cf2cc337cbfdc
+        size: 6526001
+        url: https://figshare.com/files/72696397
     symprec=1e-2:
       n_sym_ops_mae: 2.059 # dimensionless
       symmetry_decrease: 0.0955 # fraction
@@ -154,11 +157,14 @@ metrics:
       symmetry_increase: 0.1091 # fraction
       symmetry_lateral: 0.008 # fraction
       n_structures: 256959 # count
+      n_symmetry_changes: 50759 # count
+      symmetry_preservation: 0.9386 # fraction
+      symmetry_recovery: 0.1734 # fraction
       analysis_file:
         name: models/matris/matris-v050-mptrj/2025-03-12-geo-opt-moyo=0.22.0.parquet
-        md5: 463f04898b8a734162b0466fa25d8cad
-        size: 6409142
-        url: https://figshare.com/files/72661987
+        md5: f63d6623be58a6557f9cf2cc337cbfdc
+        size: 6526001
+        url: https://figshare.com/files/72696397
     index_file:
       name: models/matris/matris-v050-mptrj/indexed/724a94449061a0b0cfa15b6d02023f31e8fb9d7aca6c0912412ff140848b5737/2025-03-12-geo-opt-index.json.gz
       md5: 292fc7647ace07a0bc54ca680e4acd8d

@@ -208,9 +208,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/sevennet/sevennet-omni-i12/indexed/d9fb77f3416a5114849c1a35a1608715a18396c3ed171c37dad811309280969f/2026-01-12-geo-opt.jsonl.gz
-      md5: 978ae9493725538fad60272f7be51e17
-      size: 51830727
-      url: https://figshare.com/files/72663592
+      md5: c0742e937d9c7dcd7aec330cbedc4444
+      size: 51333526
+      url: https://figshare.com/files/72833797
     rmsd_auc: 0.7952 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7096 # dimensionless
@@ -219,11 +219,14 @@ metrics:
       symmetry_increase: 0.1272 # fraction
       symmetry_lateral: 0.0072 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9553 # fraction
+      symmetry_recovery: 0.2636 # fraction
       analysis_file:
         name: models/sevennet/sevennet-omni-i12/2026-01-12-geo-opt-moyo=0.22.0.parquet
-        md5: 79e75ab4553d8fdcf29e10abea2e1a66
-        size: 7184146
-        url: https://figshare.com/files/72663508
+        md5: a46157017645414416d17182b718d00a
+        size: 6518064
+        url: https://figshare.com/files/72833800
     symprec=1e-5:
       n_sym_ops_mae: 2.029 # dimensionless
       symmetry_decrease: 0.0439 # fraction
@@ -231,18 +234,21 @@ metrics:
       symmetry_increase: 0.2454 # fraction
       symmetry_lateral: 0.0051 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.88 # fraction
+      symmetry_recovery: 0.1632 # fraction
       analysis_file:
         name: models/sevennet/sevennet-omni-i12/2026-01-12-geo-opt-moyo=0.22.0.parquet
-        md5: 79e75ab4553d8fdcf29e10abea2e1a66
-        size: 7184146
-        url: https://figshare.com/files/72663508
+        md5: a46157017645414416d17182b718d00a
+        size: 6518064
+        url: https://figshare.com/files/72833800
     index_file:
       name: models/sevennet/sevennet-omni-i12/indexed/d9fb77f3416a5114849c1a35a1608715a18396c3ed171c37dad811309280969f/2026-01-12-geo-opt-index.json.gz
-      md5: 3484f7b35a8c1b0f137ca29a34e5e767
-      size: 928097
-      url: https://figshare.com/files/72663892
+      md5: 86bf5170808e219f722efa6165ec747c
+      size: 53617
+      url: https://figshare.com/files/72833803
     format_version: 2
-    analysis_input_md5: 978ae9493725538fad60272f7be51e17
+    analysis_input_md5: c0742e937d9c7dcd7aec330cbedc4444
   md:
     pred_file:
       name: models/sevennet/sevennet-omni-i12/2026-12-12-md-metrics.csv.gz

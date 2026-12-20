@@ -153,9 +153,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/orb/orb-v3/indexed/fff2c9e2c8bdf35ea84846f09fc6c20934c57930b13dfc675ba92623ed4848ca/2025-04-04-geo-opt.jsonl.gz
-      md5: f2a39d9736eb399249935fdf6117e604
-      size: 86660878
-      url: https://figshare.com/files/72663796
+      md5: 29e2e86ad02138400c6e47ed7988e912
+      size: 72721303
+      url: https://figshare.com/files/72833722
     rmsd_auc: 0.7685 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 10.1695 # dimensionless
@@ -164,11 +164,14 @@ metrics:
       symmetry_increase: 0.0001 # fraction
       symmetry_lateral: 0.0 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.1122 # fraction
+      symmetry_recovery: 0.1871 # fraction
       analysis_file:
         name: models/orb/orb-v3/2025-04-04-geo-opt-moyo=0.22.0.parquet
-        md5: c5a7e6b019540cb8c3a94d58de9d717a
-        size: 6608884
-        url: https://figshare.com/files/72663337
+        md5: daedf873e409a594cd50727537a0d32a
+        size: 5601526
+        url: https://figshare.com/files/72833725
     symprec=1e-2:
       n_sym_ops_mae: 2.608 # dimensionless
       symmetry_decrease: 0.1592 # fraction
@@ -176,18 +179,21 @@ metrics:
       symmetry_increase: 0.1012 # fraction
       symmetry_lateral: 0.0115 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.8445 # fraction
+      symmetry_recovery: 0.2556 # fraction
       analysis_file:
         name: models/orb/orb-v3/2025-04-04-geo-opt-moyo=0.22.0.parquet
-        md5: c5a7e6b019540cb8c3a94d58de9d717a
-        size: 6608884
-        url: https://figshare.com/files/72663337
+        md5: daedf873e409a594cd50727537a0d32a
+        size: 5601526
+        url: https://figshare.com/files/72833725
     index_file:
       name: models/orb/orb-v3/indexed/fff2c9e2c8bdf35ea84846f09fc6c20934c57930b13dfc675ba92623ed4848ca/2025-04-04-geo-opt-index.json.gz
-      md5: 6c737b6043a38c9b9974f704ed2122d1
-      size: 1437009
-      url: https://figshare.com/files/72663925
+      md5: 928f58e83441cb04361721cf60a57268
+      size: 53714
+      url: https://figshare.com/files/72833728
     format_version: 2
-    analysis_input_md5: f2a39d9736eb399249935fdf6117e604
+    analysis_input_md5: 29e2e86ad02138400c6e47ed7988e912
   phonons:
     kappa_103:
       κ_SRME: 0.2102

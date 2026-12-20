@@ -163,9 +163,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/tace/tace-oam-rra-preview/indexed/df9ff2b62ad008f8f372668160c581740fb4fdb3b2cb5cb88e4ab3f4dc56b5b4/2026-06-27-geo-opt.jsonl.gz
-      md5: 13f7465b1d97912ab7f156bb2ebbdddd
-      size: 57309379
-      url: https://figshare.com/files/72663601
+      md5: 8f27b382e7b657209818cf65f6b26ebd
+      size: 53480701
+      url: https://figshare.com/files/72833815
     rmsd_auc: 0.827 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7004 # dimensionless
@@ -174,11 +174,14 @@ metrics:
       symmetry_increase: 0.124 # fraction
       symmetry_lateral: 0.0076 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.953 # fraction
+      symmetry_recovery: 0.2721 # fraction
       analysis_file:
         name: models/tace/tace-oam-rra-preview/2026-06-27-geo-opt-moyo=0.22.0.parquet
-        md5: 6a1a8649038c013450c89c838333033c
-        size: 7343962
-        url: https://figshare.com/files/72663532
+        md5: 3073767385b31770c7fa43e598ac8c8f
+        size: 6656790
+        url: https://figshare.com/files/72833818
     symprec=1e-5:
       n_sym_ops_mae: 2.4351 # dimensionless
       symmetry_decrease: 0.1319 # fraction
@@ -186,18 +189,21 @@ metrics:
       symmetry_increase: 0.2213 # fraction
       symmetry_lateral: 0.0124 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.7822 # fraction
+      symmetry_recovery: 0.1746 # fraction
       analysis_file:
         name: models/tace/tace-oam-rra-preview/2026-06-27-geo-opt-moyo=0.22.0.parquet
-        md5: 6a1a8649038c013450c89c838333033c
-        size: 7343962
-        url: https://figshare.com/files/72663532
+        md5: 3073767385b31770c7fa43e598ac8c8f
+        size: 6656790
+        url: https://figshare.com/files/72833818
     index_file:
       name: models/tace/tace-oam-rra-preview/indexed/df9ff2b62ad008f8f372668160c581740fb4fdb3b2cb5cb88e4ab3f4dc56b5b4/2026-06-27-geo-opt-index.json.gz
-      md5: 33f2130c0561645394715761f0245f16
-      size: 1430747
-      url: https://figshare.com/files/72663922
+      md5: ff3c2edb0d075bf86d4faef730bacc51
+      size: 53605
+      url: https://figshare.com/files/72833821
     format_version: 2
-    analysis_input_md5: 13f7465b1d97912ab7f156bb2ebbdddd
+    analysis_input_md5: 8f27b382e7b657209818cf65f6b26ebd
   md:
     pred_file:
       name: models/tace/tace-oam-rra-preview/2026-12-12-md-metrics.csv.gz

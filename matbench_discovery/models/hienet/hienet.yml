@@ -185,9 +185,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/hienet/hienet/indexed/df2dc7f78a22248b108518e55dd0e98c496228edd2d64dce329d8431356b9482/2025-07-01-geo-opt.jsonl.gz
-      md5: 790f9ef73c2677760956ad7bb056b3b1
-      size: 66350365
-      url: https://figshare.com/files/72655399
+      md5: 15758e2d2cb23a08db990ec5bd103546
+      size: 66347091
+      url: https://figshare.com/files/72833593
     rmsd_auc: 0.6937 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.8759 # dimensionless
@@ -196,11 +196,14 @@ metrics:
       symmetry_increase: 0.1163 # fraction
       symmetry_lateral: 0.008 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9539 # fraction
+      symmetry_recovery: 0.176 # fraction
       analysis_file:
         name: models/hienet/hienet/2025-07-01-geo-opt-moyo=0.22.0.parquet
-        md5: ec8db55a9cecdc62676a1185daa9c184
-        size: 6438077
-        url: https://figshare.com/files/72662446
+        md5: 57be92977b37b570ece6301d67ea724d
+        size: 6501963
+        url: https://figshare.com/files/72833596
     symprec=1e-5:
       n_sym_ops_mae: 2.6206 # dimensionless
       symmetry_decrease: 0.3493 # fraction
@@ -208,18 +211,21 @@ metrics:
       symmetry_increase: 0.1532 # fraction
       symmetry_lateral: 0.0454 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.5432 # fraction
+      symmetry_recovery: 0.1689 # fraction
       analysis_file:
         name: models/hienet/hienet/2025-07-01-geo-opt-moyo=0.22.0.parquet
-        md5: ec8db55a9cecdc62676a1185daa9c184
-        size: 6438077
-        url: https://figshare.com/files/72662446
+        md5: 57be92977b37b570ece6301d67ea724d
+        size: 6501963
+        url: https://figshare.com/files/72833596
     index_file:
       name: models/hienet/hienet/indexed/df2dc7f78a22248b108518e55dd0e98c496228edd2d64dce329d8431356b9482/2025-07-01-geo-opt-index.json.gz
-      md5: 96c13772809f794800a3df3cd887a59e
-      size: 53746
-      url: https://figshare.com/files/72663862
+      md5: 63f4845e4aa81b21cc70f4d5e07aa8f2
+      size: 53672
+      url: https://figshare.com/files/72833599
     format_version: 2
-    analysis_input_md5: 790f9ef73c2677760956ad7bb056b3b1
+    analysis_input_md5: 15758e2d2cb23a08db990ec5bd103546
   md:
     pred_file:
       name: models/hienet/hienet/2026-12-12-md-metrics.csv.gz

@@ -154,11 +154,14 @@ metrics:
       symmetry_increase: 0.2223 # fraction
       symmetry_lateral: 0.0052 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.9159 # fraction
+      symmetry_recovery: 0.1339 # fraction
       analysis_file:
         name: models/bam/bam-mp-core/2026-05-09-geo-opt-moyo=0.22.0.parquet
-        md5: 463644a62f4286b2edcb9277d3c019ee
-        size: 6251091
-        url: https://figshare.com/files/72661009
+        md5: 448b35621cbcc5d692ac13994ca5d116
+        size: 6384641
+        url: https://figshare.com/files/72696253
     symprec=1e-2:
       n_sym_ops_mae: 1.8468 # dimensionless
       symmetry_decrease: 0.061 # fraction
@@ -166,11 +169,14 @@ metrics:
       symmetry_increase: 0.1201 # fraction
       symmetry_lateral: 0.0068 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9692 # fraction
+      symmetry_recovery: 0.1738 # fraction
       analysis_file:
         name: models/bam/bam-mp-core/2026-05-09-geo-opt-moyo=0.22.0.parquet
-        md5: 463644a62f4286b2edcb9277d3c019ee
-        size: 6251091
-        url: https://figshare.com/files/72661009
+        md5: 448b35621cbcc5d692ac13994ca5d116
+        size: 6384641
+        url: https://figshare.com/files/72696253
     index_file:
       name: models/bam/bam-mp-core/indexed/a9cb46dddb10bb18e270303c9a32ca422fdac1e28ee696aff551f4a23216b356/2026-05-09-geo-opt-index.json.gz
       md5: 77830303f4c54cb068b9a3cbce2a376c

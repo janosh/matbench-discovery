@@ -178,9 +178,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/matris/matris-10m-mp/indexed/87d0cf52f68236edb75a08b5b3a93c98d8137f40a1aa56ee668b88f475300a2b/2025-10-29-geo-opt.jsonl.gz
-      md5: cfb2460dc18ff547d85950930dfa3879
-      size: 64862849
-      url: https://figshare.com/files/72656020
+      md5: 8fd936279b889797fd3db44c09ce94d1
+      size: 64852988
+      url: https://figshare.com/files/72833629
     rmsd_auc: 0.748 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 3.1944 # dimensionless
@@ -189,11 +189,14 @@ metrics:
       symmetry_increase: 0.172 # fraction
       symmetry_lateral: 0.0119 # fraction
       n_structures: 256932 # count
+      n_symmetry_changes: 62510 # count
+      symmetry_preservation: 0.7098 # fraction
+      symmetry_recovery: 0.1623 # fraction
       analysis_file:
         name: models/matris/matris-10m-mp/2025-10-29-geo-opt-moyo=0.22.0.parquet
-        md5: 6403e8651c4398f98f02dfaebf411a9b
-        size: 6588772
-        url: https://figshare.com/files/72663334
+        md5: 26ca7d1ba927ac3825f0158a06e1202e
+        size: 6707584
+        url: https://figshare.com/files/72833632
     symprec=1e-2:
       n_sym_ops_mae: 1.9203 # dimensionless
       symmetry_decrease: 0.0789 # fraction
@@ -201,18 +204,21 @@ metrics:
       symmetry_increase: 0.1145 # fraction
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256932 # count
+      n_symmetry_changes: 50747 # count
+      symmetry_preservation: 0.9363 # fraction
+      symmetry_recovery: 0.2422 # fraction
       analysis_file:
         name: models/matris/matris-10m-mp/2025-10-29-geo-opt-moyo=0.22.0.parquet
-        md5: 6403e8651c4398f98f02dfaebf411a9b
-        size: 6588772
-        url: https://figshare.com/files/72663334
+        md5: 26ca7d1ba927ac3825f0158a06e1202e
+        size: 6707584
+        url: https://figshare.com/files/72833632
     index_file:
       name: models/matris/matris-10m-mp/indexed/87d0cf52f68236edb75a08b5b3a93c98d8137f40a1aa56ee668b88f475300a2b/2025-10-29-geo-opt-index.json.gz
-      md5: f4d45d84e3782f6e7c3d4fa6416aae3f
-      size: 55602
-      url: https://figshare.com/files/72663874
+      md5: 83781c6a2a53d7e48599845b479a6906
+      size: 53855
+      url: https://figshare.com/files/72833635
     format_version: 2
-    analysis_input_md5: cfb2460dc18ff547d85950930dfa3879
+    analysis_input_md5: 8fd936279b889797fd3db44c09ce94d1
   md:
     pred_file:
       name: models/matris/matris-10m-mp/2026-12-12-md-metrics.csv.gz

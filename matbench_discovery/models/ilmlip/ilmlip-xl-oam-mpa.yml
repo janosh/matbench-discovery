@@ -215,11 +215,14 @@ metrics:
       symmetry_increase: 0.1261 # fraction
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9562 # fraction
+      symmetry_recovery: 0.2586 # fraction
       analysis_file:
         name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt-moyo=0.22.0.parquet
-        md5: 39a9ba80a6cd5621531b5d51b071a794
-        size: 6379909
-        url: https://figshare.com/files/72661549
+        md5: b9ad7f16c2c68780fa6e736c893b16c1
+        size: 6502234
+        url: https://figshare.com/files/72696379
     symprec=1e-5:
       n_sym_ops_mae: 2.0354 # dimensionless
       symmetry_decrease: 0.0492 # fraction
@@ -227,11 +230,14 @@ metrics:
       symmetry_increase: 0.2422 # fraction
       symmetry_lateral: 0.0055 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8771 # fraction
+      symmetry_recovery: 0.1615 # fraction
       analysis_file:
         name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-geo-opt-moyo=0.22.0.parquet
-        md5: 39a9ba80a6cd5621531b5d51b071a794
-        size: 6379909
-        url: https://figshare.com/files/72661549
+        md5: b9ad7f16c2c68780fa6e736c893b16c1
+        size: 6502234
+        url: https://figshare.com/files/72696379
     index_file:
       name: models/ilmlip/ilmlip-xl-oam-mpa/indexed/feb65ba73fdf240a8d2d17290cf8239fc91adcc39ec7a7199487a0871ce2329f/2026-11-27-geo-opt-index.json.gz
       md5: 08886471ab1d20fd6560ed888e93f749

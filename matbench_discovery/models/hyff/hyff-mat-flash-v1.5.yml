@@ -164,11 +164,14 @@ metrics:
       symmetry_increase: 0.1272 # fraction
       symmetry_lateral: 0.0075 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9527 # fraction
+      symmetry_recovery: 0.2548 # fraction
       analysis_file:
         name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-geo-opt-moyo=0.22.0.parquet
-        md5: 346946ef23e1576e8acb20ac93172a89
-        size: 6382677
-        url: https://figshare.com/files/72661618
+        md5: 21bfb6c0333dcad779a35a2f43873e2a
+        size: 6492572
+        url: https://figshare.com/files/72696358
     symprec=1e-5:
       n_sym_ops_mae: 2.0816 # dimensionless
       symmetry_decrease: 0.0579 # fraction
@@ -176,11 +179,14 @@ metrics:
       symmetry_increase: 0.2393 # fraction
       symmetry_lateral: 0.0059 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8685 # fraction
+      symmetry_recovery: 0.1632 # fraction
       analysis_file:
         name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-geo-opt-moyo=0.22.0.parquet
-        md5: 346946ef23e1576e8acb20ac93172a89
-        size: 6382677
-        url: https://figshare.com/files/72661618
+        md5: 21bfb6c0333dcad779a35a2f43873e2a
+        size: 6492572
+        url: https://figshare.com/files/72696358
     index_file:
       name: models/hyff/hyff-mat-flash-v1.5/indexed/4b1fa8ffe7fbb9ef0ad4fb2e47aaaf20be482b6578fb289b85f8d5148b549da9/2026-11-29-geo-opt-index.json.gz
       md5: 3148f0cdb54aece07f88da83a95fedf4

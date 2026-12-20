@@ -171,9 +171,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/tace/tace-oam-l/indexed/d34fc6437695827965dbd5fc2632b5d5a79a98a343e02c9765b1ef90e1143d6a/2026-04-09-geo-opt.jsonl.gz
-      md5: 09387ed76912ba3413cccb75157565d8
-      size: 56491219
-      url: https://figshare.com/files/72663598
+      md5: a1359f9f3e1fa72a486ae903c3916dbc
+      size: 52661282
+      url: https://figshare.com/files/72833806
     rmsd_auc: 0.8089 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7039 # dimensionless
@@ -182,11 +182,14 @@ metrics:
       symmetry_increase: 0.1259 # fraction
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9546 # fraction
+      symmetry_recovery: 0.2673 # fraction
       analysis_file:
         name: models/tace/tace-oam-l/2026-04-09-geo-opt-moyo=0.22.0.parquet
-        md5: 3b6424a9b94d75d0c85eb9603b50321f
-        size: 7270225
-        url: https://figshare.com/files/72663523
+        md5: ce325436043da7761695cde2105406b6
+        size: 6553026
+        url: https://figshare.com/files/72833809
     symprec=1e-5:
       n_sym_ops_mae: 2.1322 # dimensionless
       symmetry_decrease: 0.0603 # fraction
@@ -194,18 +197,21 @@ metrics:
       symmetry_increase: 0.2415 # fraction
       symmetry_lateral: 0.006 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8617 # fraction
+      symmetry_recovery: 0.1652 # fraction
       analysis_file:
         name: models/tace/tace-oam-l/2026-04-09-geo-opt-moyo=0.22.0.parquet
-        md5: 3b6424a9b94d75d0c85eb9603b50321f
-        size: 7270225
-        url: https://figshare.com/files/72663523
+        md5: ce325436043da7761695cde2105406b6
+        size: 6553026
+        url: https://figshare.com/files/72833809
     index_file:
       name: models/tace/tace-oam-l/indexed/d34fc6437695827965dbd5fc2632b5d5a79a98a343e02c9765b1ef90e1143d6a/2026-04-09-geo-opt-index.json.gz
-      md5: 3ceb23a879adc08c080683095a6ec0f3
-      size: 1430640
-      url: https://figshare.com/files/72663913
+      md5: 60bebe1364048e7f9dc2933f7e1b4cc6
+      size: 53599
+      url: https://figshare.com/files/72833812
     format_version: 2
-    analysis_input_md5: 09387ed76912ba3413cccb75157565d8
+    analysis_input_md5: a1359f9f3e1fa72a486ae903c3916dbc
   md:
     pred_file:
       name: models/tace/tace-oam-l/2026-12-12-md-metrics.csv.gz

@@ -145,9 +145,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/grace/grace-2l-oam-l/indexed/95d791d65dc1dc8a944789369e39e3972648da9de442862d757d087eb75e38d6/2025-09-09-geo-opt.jsonl.gz
-      md5: 141bdd42c28a701ea2bf4a2c5910386e
-      size: 72100853
-      url: https://figshare.com/files/72655357
+      md5: cb0641771161e0d510e1a715bb857881
+      size: 60662003
+      url: https://figshare.com/files/72833569
     rmsd_auc: 0.7845 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7369 # dimensionless
@@ -156,11 +156,14 @@ metrics:
       symmetry_increase: 0.1226 # fraction
       symmetry_lateral: 0.0071 # fraction
       n_structures: 256958 # count
+      n_symmetry_changes: 50759 # count
+      symmetry_preservation: 0.9682 # fraction
+      symmetry_recovery: 0.201 # fraction
       analysis_file:
         name: models/grace/grace-2l-oam-l/2025-09-09-geo-opt-moyo=0.22.0.parquet
-        md5: 45a034d139a75d50b0a09e59222af328
-        size: 7175206
-        url: https://figshare.com/files/72663502
+        md5: ae09412ccb5ed33f872f999b84856016
+        size: 6442481
+        url: https://figshare.com/files/72833572
     symprec=1e-5:
       n_sym_ops_mae: 1.8198 # dimensionless
       symmetry_decrease: 0.0539 # fraction
@@ -168,18 +171,21 @@ metrics:
       symmetry_increase: 0.2067 # fraction
       symmetry_lateral: 0.0051 # fraction
       n_structures: 256958 # count
+      n_symmetry_changes: 62519 # count
+      symmetry_preservation: 0.9216 # fraction
+      symmetry_recovery: 0.1517 # fraction
       analysis_file:
         name: models/grace/grace-2l-oam-l/2025-09-09-geo-opt-moyo=0.22.0.parquet
-        md5: 45a034d139a75d50b0a09e59222af328
-        size: 7175206
-        url: https://figshare.com/files/72663502
+        md5: ae09412ccb5ed33f872f999b84856016
+        size: 6442481
+        url: https://figshare.com/files/72833572
     index_file:
       name: models/grace/grace-2l-oam-l/indexed/95d791d65dc1dc8a944789369e39e3972648da9de442862d757d087eb75e38d6/2025-09-09-geo-opt-index.json.gz
-      md5: bf95a37d89c4e5ea1177f6a43eb6d14a
-      size: 1422611
-      url: https://figshare.com/files/72663907
+      md5: c2115c8c36312a6ec192c301161f16ee
+      size: 53714
+      url: https://figshare.com/files/72833575
     format_version: 2
-    analysis_input_md5: 141bdd42c28a701ea2bf4a2c5910386e
+    analysis_input_md5: cb0641771161e0d510e1a715bb857881
   md:
     pred_file:
       name: models/grace/grace-2l-oam-l/2026-12-12-md-metrics.csv.gz

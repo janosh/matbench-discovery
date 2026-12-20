@@ -145,11 +145,14 @@ metrics:
       symmetry_increase: 0.2292 # fraction
       symmetry_lateral: 0.0044 # fraction
       n_structures: 256862 # count
+      n_symmetry_changes: 62501 # count
+      symmetry_preservation: 0.9226 # fraction
+      symmetry_recovery: 0.1376 # fraction
       analysis_file:
         name: models/grace/grace-2l-mptrj/2024-11-11-geo-opt-moyo=0.22.0.parquet
-        md5: 24adb7fd1ade5209a2bb7894eb8fd547
-        size: 6203401
-        url: https://figshare.com/files/72660994
+        md5: 1befeb6e388fdddd5487c94af3f1a353
+        size: 6338941
+        url: https://figshare.com/files/72696340
     symprec=1e-2:
       n_sym_ops_mae: 1.8496 # dimensionless
       symmetry_decrease: 0.0596 # fraction
@@ -157,11 +160,14 @@ metrics:
       symmetry_increase: 0.1228 # fraction
       symmetry_lateral: 0.0069 # fraction
       n_structures: 256862 # count
+      n_symmetry_changes: 50723 # count
+      symmetry_preservation: 0.9653 # fraction
+      symmetry_recovery: 0.1827 # fraction
       analysis_file:
         name: models/grace/grace-2l-mptrj/2024-11-11-geo-opt-moyo=0.22.0.parquet
-        md5: 24adb7fd1ade5209a2bb7894eb8fd547
-        size: 6203401
-        url: https://figshare.com/files/72660994
+        md5: 1befeb6e388fdddd5487c94af3f1a353
+        size: 6338941
+        url: https://figshare.com/files/72696340
     index_file:
       name: models/grace/grace-2l-mptrj/indexed/15bbf2818033635749f8c88285f8b428fb05923261f9b4d437fb6924e2e42aeb/2024-11-11-geo-opt-index.json.gz
       md5: 575cbaf5a07b485ceb3127c9acf920b4

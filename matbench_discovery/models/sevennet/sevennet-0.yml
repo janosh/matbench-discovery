@@ -126,9 +126,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/sevennet/sevennet-0/indexed/a67565339be2ecc95b5033ad23cfff8aed1165c3c72a90f914af63230a71c8c9/2024-07-11-geo-opt.jsonl.gz
-      md5: b5216caf3884f5deba2a4a15857ca493
-      size: 79950684
-      url: https://figshare.com/files/72663793
+      md5: e5e49e9d7454f5d3ea984e9b491bc153
+      size: 65869260
+      url: https://figshare.com/files/72833743
     rmsd_auc: 0.6686 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 2.7175 # dimensionless
@@ -137,11 +137,14 @@ metrics:
       symmetry_increase: 0.1451 # fraction
       symmetry_lateral: 0.047 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.5293 # fraction
+      symmetry_recovery: 0.1673 # fraction
       analysis_file:
         name: models/sevennet/sevennet-0/2024-07-11-geo-opt-moyo=0.22.0.parquet
-        md5: bb7166f91176cdd5c1aff47dfa7ed0d3
-        size: 7827269
-        url: https://figshare.com/files/72663583
+        md5: 5cc358fa2ca249fdd34c0c922ee82db0
+        size: 6628554
+        url: https://figshare.com/files/72833746
     symprec=1e-2:
       n_sym_ops_mae: 1.938 # dimensionless
       symmetry_decrease: 0.0895 # fraction
@@ -149,18 +152,21 @@ metrics:
       symmetry_increase: 0.1134 # fraction
       symmetry_lateral: 0.0091 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9396 # fraction
+      symmetry_recovery: 0.1724 # fraction
       analysis_file:
         name: models/sevennet/sevennet-0/2024-07-11-geo-opt-moyo=0.22.0.parquet
-        md5: bb7166f91176cdd5c1aff47dfa7ed0d3
-        size: 7827269
-        url: https://figshare.com/files/72663583
+        md5: 5cc358fa2ca249fdd34c0c922ee82db0
+        size: 6628554
+        url: https://figshare.com/files/72833746
     index_file:
       name: models/sevennet/sevennet-0/indexed/a67565339be2ecc95b5033ad23cfff8aed1165c3c72a90f914af63230a71c8c9/2024-07-11-geo-opt-index.json.gz
-      md5: e1ecc3f0a4ccd51f73620e07e7994b2b
-      size: 1437202
-      url: https://figshare.com/files/72663928
+      md5: 46d87893e318714f2c54599d22c5cd31
+      size: 53660
+      url: https://figshare.com/files/72833752
     format_version: 2
-    analysis_input_md5: b5216caf3884f5deba2a4a15857ca493
+    analysis_input_md5: e5e49e9d7454f5d3ea984e9b491bc153
   phonons:
     kappa_103:
       κ_SRME: 0.762
