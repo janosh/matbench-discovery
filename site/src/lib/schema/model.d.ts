@@ -252,6 +252,9 @@ export type GeoOptMetrics = {
     n_sym_ops_mae: number
     symmetry_decrease: number
     symmetry_match: number
+    symmetry_preservation: number | null
+    symmetry_recovery: number | null
+    n_symmetry_changes: number
     symmetry_increase: number
     symmetry_lateral: number
     n_structures: number
@@ -261,6 +264,9 @@ export type GeoOptMetrics = {
     n_sym_ops_mae: number
     symmetry_decrease: number
     symmetry_match: number
+    symmetry_preservation: number | null
+    symmetry_recovery: number | null
+    n_symmetry_changes: number
     symmetry_increase: number
     symmetry_lateral: number
     n_structures: number

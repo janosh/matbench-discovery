@@ -5,6 +5,7 @@ import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { Meta, Microsoft } from 'svelte-widgets/icons'
 import { strip_html } from 'svelte-widgets/utils'
 import { capitalize } from 'matterviz/labels'
+import { SPACEGROUP_NUM_TO_SYMBOL } from 'matterviz/symmetry'
 
 import type {
   DiscoveryMetricsLabels,
@@ -292,9 +293,41 @@ export const HYPERPARAMS: HyperparamLabels = {
 export const GEO_OPT_SYMMETRY_METRICS = Object.fromEntries(
   [`1e-2`, `1e-5`]
     .flatMap((symprec) => [
-      [`symmetry_match`, `=`, `higher`, `identical symmetry as`, symprec] as const,
-      [`symmetry_decrease`, `↓`, `lower`, `lower symmetry than`, symprec] as const,
-      [`symmetry_increase`, `↑`, null, `higher symmetry than`, symprec] as const,
+      [
+        `symmetry_match`,
+        `Σ<sub>=</sub>`,
+        `higher`,
+        `Fraction of valid relaxations matching the DFT space group`,
+        symprec,
+      ] as const,
+      [
+        `symmetry_preservation`,
+        `Preserved`,
+        `higher`,
+        `Fraction matching DFT when DFT kept the starting space group`,
+        symprec,
+      ] as const,
+      [
+        `symmetry_recovery`,
+        `Recovered`,
+        `higher`,
+        `Fraction matching DFT when DFT changed the starting space group`,
+        symprec,
+      ] as const,
+      [
+        `symmetry_decrease`,
+        `Σ<sub>↓</sub>`,
+        `lower`,
+        `Fraction with a different space group and fewer symmetry operations in the relaxed cell than DFT`,
+        symprec,
+      ] as const,
+      [
+        `symmetry_increase`,
+        `Σ<sub>↑</sub>`,
+        null,
+        `Fraction with a different space group and more symmetry operations in the relaxed cell than DFT`,
+        symprec,
+      ] as const,
     ])
     .map(([metric_key, symbol, better, desc, symprec]) => [
       `${metric_key}_${symprec}`,
@@ -303,12 +336,13 @@ export const GEO_OPT_SYMMETRY_METRICS = Object.fromEntries(
         property: metric_key,
         symprec,
         path: `metrics.geo_opt.symprec=${symprec}`,
-        label: `Σ<sub>${symbol}</sub> ${format_power_ten(symprec)}`,
-        description: `Fraction of structures where ML ground state has ${desc} DFT ground state at ${format_power_ten(symprec)} symprec. The remaining fraction changed space group with the same number of symmetry operations`,
+        label: `${symbol} ${format_power_ten(symprec)}`,
+        description: `${desc} at symprec ${format_power_ten(symprec)} Å`,
         better,
         format: `.1~%`,
-        // visible by default so the landing-page "Geo Opt" column preset can surface
-        // them; the discovery/phonons/MD tables hide them via their own col_filter
+        // The operation-count diagnostics start hidden in every table and stay out of
+        // the comparison dialog. Other task pages hide the rest via their col_filter.
+        visible: metric_key !== `symmetry_decrease` && metric_key !== `symmetry_increase`,
       },
     ]),
 ) as unknown as GeoOptSymmetryMetricsLabels
@@ -800,3 +834,12 @@ export function get_org_logo(affiliation: string): OrgLogo | undefined {
   }
   return undefined
 }
+
+const subscripts = `₀₁₂₃₄₅₆₇₈₉`
+// Plain-text space group for <option> labels, which can't render the markup of matterviz's
+// spacegroup_symbol_html: screw axes get subscripts and rotoinversions a combining
+// overline (U+0305), e.g. 14 -> `P2₁/c #14`, 225 -> `Fm3̅m #225`.
+export const spacegroup_text = (num: number) =>
+  `${SPACEGROUP_NUM_TO_SYMBOL[num]
+    .replaceAll(/_(?<digit>\d)/gu, (_, digit: string) => subscripts[Number(digit)])
+    .replaceAll(/-(?<digit>\d)/gu, `$<digit>\u0305`)} #${num}`

@@ -820,10 +820,11 @@ describe(`MetricsTable`, () => {
       `Δxκ`, // HYPERPARAMS (κ displacement) - task pages show it only on phonons
       `Σ= 10-2`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
       `Σ= 10-5`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
-      `Σ↑ 10-2`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
-      `Σ↑ 10-5`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
-      `Σ↓ 10-2`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
-      `Σ↓ 10-5`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
+      `Preserved 10-2`,
+      `Preserved 10-5`,
+      `Recovered 10-2`,
+      `Recovered 10-5`,
+      // Σ↑ and Σ↓ are visible:false (operation-count diagnostics, column menu only)
       `Acc`, // ALL_METRICS (Discovery - short)
       `F1`, // ALL_METRICS (Discovery - short)
       `DAF`, // ALL_METRICS (Discovery)
@@ -1298,8 +1299,7 @@ describe(`MetricsTable`, () => {
           `wbm_summary`,
           `wbm_initial_atoms`,
           `wbm_relaxed_atoms`,
-          `wbm_dft_geo_opt_symprec_1e_2`,
-          `wbm_dft_geo_opt_symprec_1e_5`,
+          `wbm_symmetry`,
           `phonondb_pbe_103_structures`,
           `phonondb_pbe_103_kappa_no_nac`,
           `dynamat_v1_0_md_trajectories`,

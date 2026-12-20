@@ -74,16 +74,19 @@ if (!(`showPopover` in HTMLElement.prototype)) {
 }
 
 // happy-dom can't match `:checked` on <option>, which Svelte's <select bind:value> queries
-// on change, so resolve it from the select's own selection state
+// on change, so resolve it from each option's live selectedness. Not selectedOptions:
+// happy-dom caches that until an option mutates, so a select's second change reads its first.
 // oxlint-disable-next-line typescript/no-deprecated -- flags the deprecated-tag overloads, not the methods
 const { querySelector, querySelectorAll } = Element.prototype
+const checked_options = (select: HTMLSelectElement) =>
+  [...select.options].filter((option) => option.selected)
 Object.assign(HTMLSelectElement.prototype, {
   querySelector(this: HTMLSelectElement, selectors: string) {
-    if (selectors === `:checked`) return this.selectedOptions[0] ?? null
+    if (selectors === `:checked`) return checked_options(this)[0] ?? null
     return querySelector.call(this, selectors)
   },
   querySelectorAll(this: HTMLSelectElement, selectors: string) {
-    if (selectors === `:checked`) return [...this.selectedOptions]
+    if (selectors === `:checked`) return checked_options(this)
     return querySelectorAll.call(this, selectors)
   },
 })

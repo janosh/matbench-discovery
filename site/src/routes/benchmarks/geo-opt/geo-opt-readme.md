@@ -10,7 +10,7 @@
     diagnostic_model_picker,
     struct_rmsd_cdf_models,
     sym_ops_diff_bar,
-    spg_sankeys,
+    symmetry_explorer,
     test_set,
   }: Record<string, Snippet | undefined> = $props()
 </script>
@@ -23,11 +23,13 @@ Reference data: the [WBM test set](/benchmarks/geo-opt#test-set). The headline m
 
 {@render task_navigation?.()}
 
+[Explore model disagreements and compare relaxed structures →](/materials/geo-opt)
+
 ## Leaderboard
 
 Not all models relaxed every structure, but each reported model was evaluated on at least {@render min_relaxed_structures?.()} relaxations.
 
-> **Symmetry-tolerance caveat:** RMSD is `symprec`-invariant, so RMSD AUC is reported once per model. The leaderboard shows symmetry metrics at both `symprec=1e-2` and `symprec=1e-5`, while Aggregate Diagnostics use `symprec=1e-5`. Compare symmetry values within a single view.
+**Preserved** measures how often a model matches DFT when DFT keeps the initial space group. **Recovered** measures how often it matches DFT when DFT changes the group. Both use the model’s valid results at the indicated tolerance in Å. RMSD is `symprec`-invariant.
 
 {@render geo_opt_metrics_table?.()}
 
@@ -39,9 +41,13 @@ Use the axis, color, and size controls to compare the models with geometry-optim
 
 ## Aggregate Diagnostics
 
-These views use the per-structure `symprec=1e-5` analyses. The model picker applies to every view below.
+The model picker applies to every view below.
 
 {@render diagnostic_model_picker?.()}
+
+### Space-group changes
+
+{@render symmetry_explorer?.()}
 
 ### Cumulative Distribution of RMSD
 
@@ -53,13 +59,7 @@ These views use the per-structure `symprec=1e-5` analyses. The model picker appl
 
 {@render sym_ops_diff_bar?.()}
 
-> Difference in number of symmetry operations of ML vs DFT-relaxed structures. Models are sorted by the standard deviation σ of ΔN<sub>sym ops</sub> = N<sub >sym ops,ML</sub> - N<sub>sym ops,DFT</sub>.
-
-### Sankey Diagrams for ML vs DFT Spacegroups
-
-The Sankey diagrams show corresponding spacegroups of DFT-relaxed and MLFF-relaxed structures at `symprec=1e-5`. For visual clarity, only the 10 most common pairs of (DFT, MLFF) spacegroups are shown.
-
-{@render spg_sankeys?.()}
+> Difference in number of symmetry operations of ML vs DFT-relaxed structures at `symprec=1e-5`. Models are sorted by the standard deviation σ of ΔN<sub>sym ops</sub> = N<sub >sym ops,ML</sub> - N<sub>sym ops,DFT</sub>.
 
 {@render test_set?.()}
 
@@ -73,7 +73,7 @@ The 0.05 cutoff sets what counts as a different geometry. `StructureMatcher` div
 
 **Optimizer**, **Steps**, **f<sub>max</sub>**, and **Filter** show the ASE optimizer, maximum relaxation steps, force convergence criterion (eV/Å), and cell filter used during relaxation.
 
-Symmetry detection uses [`moyopy`](https://github.com/spglib/moyo), a Rust successor to [`spglib`](https://spglib.readthedocs.io), with Hall numbers in `spglib`'s setting. Model analysis filenames record the `moyopy` version. Σ<sub>=</sub> denotes the fraction of structures with identical ML- and DFT-relaxed spacegroups. Σ<sub>↓</sub> / Σ<sub>↑</sub> denote the fractions whose numbers of symmetry operations decreased / increased during MLFF relaxation. Symmetry metrics depend on the `symprec` tolerance, so results are shown at multiple values. See the [`spglib` docs](https://spglib.readthedocs.io/en/latest/variable.html#symprec) and [paper](https://arxiv.org/html/1808.01590v2) for details.
+Symmetry detection uses [`moyopy`](https://github.com/spglib/moyo), a Rust successor to [`spglib`](https://spglib.readthedocs.io), with Hall numbers in `spglib`'s setting. Model analysis filenames record the `moyopy` version. Σ<sub>=</sub> denotes the fraction of structures with identical ML- and DFT-relaxed spacegroups. Σ<sub>↓</sub> / Σ<sub>↑</sub> denote the fractions with a different final space group and fewer or more symmetry operations in the relaxed cell than DFT. `moyopy` counts these operations in the basis of the supplied cell, not per primitive cell, and the counts cannot establish a group–subgroup relationship. Symmetry metrics depend on the `symprec` tolerance, so results are shown at multiple values. See the [`spglib` docs](https://spglib.readthedocs.io/en/latest/variable.html#symprec) and [paper](https://arxiv.org/html/1808.01590v2) for details.
 
 The WBM DFT references were generated with `MPRelaxSet`: [`ISYM=2`](https://vasp.at/wiki/index.php/ISYM), [`ISIF=3`](https://vasp.at/wiki/index.php/ISIF), and `IBRION=2` (conjugate gradient). Most MLFF relaxations instead use `FIRE`. Different symmetry constraints and optimizers can reach different minima, so a lower symmetry-match rate can occasionally indicate a valid symmetry-broken structure rather than a model error. See [`MPRelaxSet.yaml`](https://github.com/materialsproject/pymatgen/blob/bf2cd24b647a33/src/pymatgen/io/vasp/MPRelaxSet.yaml#L10). Thanks to [Alex Ganose](https://scholar.google.co.uk/citations?user=nVJFXWwAAAAJ) for highlighting this distinction.
 

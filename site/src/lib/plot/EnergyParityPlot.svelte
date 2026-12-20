@@ -345,6 +345,17 @@ title, so label the section for screen readers instead -->
               MLFF - DFT error: {format_num(point.y - point.x, `+.3~`)}
               <small>eV/atom</small>
             {/snippet}
+            {@const has_geometry = model.metrics?.geo_opt?.index_file?.url}
+            <a
+              href="/materials/geo-opt?id={point.material_id}{has_geometry
+                ? `&model=${model.model_key}`
+                : ``}"
+              style="display: block; padding: 0.4em; text-align: center"
+            >
+              {has_geometry
+                ? `Compare relaxed structures`
+                : `Compare other models’ relaxations`} →
+            </a>
           </StructurePopup>
         {:else}
           <div

@@ -248,6 +248,15 @@ describe(`compare_cells`, () => {
       `A100 <80GB> (author-reported)`,
       `–`,
     ])
+    // The dialog compares the default-visible symmetry metrics at the loose tolerance.
+    const geo_opt = COMPARE_GROUPS.find(({ href }) => href === `/benchmarks/geo-opt`)
+    expect(geo_opt?.rows.slice(0, 4).map(({ key }) => key)).toEqual([
+      ALL_METRICS.RMSD.key,
+      `symmetry_match_1e-2`,
+      `symmetry_preservation_1e-2`,
+      `symmetry_recovery_1e-2`,
+    ])
+    expect(geo_opt?.rows.some(({ key }) => /crease/u.test(key))).toBe(false)
   })
 
   it(`links training sets, papers, repos and authors of real models`, () => {
@@ -572,26 +581,31 @@ describe(`ModelComparison dialog`, () => {
     const by_cps = unselected
       .filter((model) => cps_of(model) > 0)
       .toSorted((md_1, md_2) => cps_of(md_2) - cps_of(md_1))
-    expect(option_labels().slice(0, 2)).toEqual(
-      by_cps
-        .slice(0, 2)
-        .map((model) => `${model.model_name} ${cps_of(model).toFixed(3)}`),
-    )
+    const top_by_cps = by_cps
+      .slice(0, 2)
+      .map((model) => `${model.model_name} ${cps_of(model).toFixed(3)}`)
+    expect(option_labels().slice(0, 2)).toEqual(top_by_cps)
     const sort_select = doc_query<HTMLSelectElement>(`.option-sort select`)
-    sort_select.value = `added`
-    sort_select.dispatchEvent(new Event(`change`, { bubbles: true }))
-    await tick()
+    const sort_by = async (value: string) => {
+      sort_select.value = value
+      sort_select.dispatchEvent(new Event(`change`, { bubbles: true }))
+      await tick()
+    }
+    await sort_by(`added`)
     const newest = unselected.toSorted((md_1, md_2) =>
       (md_2.dates.benchmark_added ?? ``).localeCompare(md_1.dates.benchmark_added ?? ``),
     )[0]
     expect(option_labels()[0]).toContain(`${newest.model_name} `)
     expect(option_labels()[0]).toContain(`· ${newest.dates.benchmark_added}`)
+    // a second change of the same bound select lands too
+    await sort_by(`cps`)
+    expect(option_labels().slice(0, 2)).toEqual(top_by_cps)
 
     // picking an option adds that model (MultiSelect's bind:value writes back to the
     // store), and the dialog's own close button closes it
     doc_query<HTMLLIElement>(`dialog ul.options li`).click()
     await tick()
-    expect([...comparison.keys]).toEqual([key_c, newest.model_key])
+    expect([...comparison.keys]).toEqual([key_c, by_cps[0].model_key])
     expect(document.querySelectorAll(`thead th a`)).toHaveLength(2)
     doc_query<HTMLButtonElement>(`button[aria-label="Close model comparison"]`).click()
     await tick()

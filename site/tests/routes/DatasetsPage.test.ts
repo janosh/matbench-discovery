@@ -344,8 +344,6 @@ describe(`Datasets Page`, () => {
     ]) {
       const select = doc_query<HTMLSelectElement>(`select[aria-label="${label}"]`)
       select.value = value
-      // happy-dom does not match option:checked in Svelte's change handler.
-      vi.spyOn(select, `querySelector`).mockReturnValueOnce(select.selectedOptions[0])
       select.dispatchEvent(new Event(`change`, { bubbles: true }))
       await tick()
       expect(query_param(key)).toBe(value)

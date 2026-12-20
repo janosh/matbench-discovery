@@ -193,9 +193,13 @@ export interface HyperparamLabels {
  */
 export interface GeoOptSymmetryMetricsLabels {
   'symmetry_match_1e-2': Label1
+  'symmetry_preservation_1e-2': Label1
+  'symmetry_recovery_1e-2': Label1
   'symmetry_decrease_1e-2': Label1
   'symmetry_increase_1e-2': Label1
   'symmetry_match_1e-5': Label1
+  'symmetry_preservation_1e-5': Label1
+  'symmetry_recovery_1e-5': Label1
   'symmetry_decrease_1e-5': Label1
   'symmetry_increase_1e-5': Label1
 }

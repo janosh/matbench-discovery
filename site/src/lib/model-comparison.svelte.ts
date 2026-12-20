@@ -1,7 +1,12 @@
 import type { RowData } from 'svelte-widgets/table'
 import { format_num } from 'svelte-widgets/format'
 import { page } from '$app/state'
-import { ALL_METRICS, HYPERPARAMS, METADATA_COLS } from '#lib/labels.ts'
+import {
+  ALL_METRICS,
+  GEO_OPT_SYMMETRY_METRICS,
+  HYPERPARAMS,
+  METADATA_COLS,
+} from '#lib/labels.ts'
 import {
   cost_annotation,
   cost_tag,
@@ -315,7 +320,10 @@ export const COMPARE_GROUPS: CompareGroup[] = [
     title: `Geometry optimization`,
     href: `/benchmarks/geo-opt`,
     rows: [
-      ...metrics(`RMSD`, `symmetry_match_1e-2`, `symmetry_decrease_1e-2`),
+      ALL_METRICS.RMSD,
+      ...Object.values(GEO_OPT_SYMMETRY_METRICS).filter(
+        ({ visible, symprec }) => visible && symprec === `1e-2`,
+      ),
       text_row(
         `relaxation`,
         `Relaxation`,

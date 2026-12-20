@@ -12,6 +12,45 @@
 // This file must stay import/export-free at the top level so the helper interfaces below
 // are global and the module declarations stay ambient.
 
+// The geo-opt explorer payloads share one model order: the keys of `models` name the
+// columns of every per-model array.
+declare module '#figs/relaxation-transitions.json.gz' {
+  const data: {
+    models: Record<string, string>
+    covered: number
+    transitions: {
+      key: string
+      total: number
+      outcomes: { counts: number[]; examples: (string | null)[] }[]
+    }[][]
+  }
+  export default data
+}
+
+declare module '#figs/relaxation-examples.json.gz' {
+  const data: {
+    id_ranges: [batch: number, first: number, last: number][]
+    models: Record<string, string>
+    covered: number
+    examples: {
+      material_id: string
+      formula: string
+      consensus: boolean | null // null for examples linked only from the transition table
+      initial: number[]
+      dft: number[]
+      groups: number[][]
+    }[]
+  }
+  export default data
+}
+
+declare module '#figs/relaxation-blocks.json.gz' {
+  // First ID, half-open byte range and SHA-256 of each deflated extXYZ member.
+  type Block = [string, number, number, string]
+  const data: { wbm: Record<string, string>; initial: Block[]; relaxed: Block[] }
+  export default data
+}
+
 interface XY<TX = number> {
   x: TX[]
   y: number[]
@@ -234,15 +273,19 @@ declare module '#figs/sym-ops-diff-bar.jsonl' {
   export default data
 }
 
-declare module '#figs/spg-sankeys.jsonl' {
-  // DFT vs model spacegroup flows (symprec=1e-5), keyed by MODELS model_key. flat
-  // arrays; matterviz sankey_from_links(source, target, value, labels) builds the graph
+declare module '#figs/symmetry-sensitivity.jsonl' {
   const data: PayloadBase & {
+    identity: { parameters: { sample_size: number } }
+    tolerances: number[]
     models: (KeyedModel & {
-      labels: string[]
-      source: number[]
-      target: number[]
-      value: number[]
+      n: number
+      overlapping: number
+      n_stable: number
+      stable_matches: number[]
+      changed: number[]
+      recovered: number[]
+      preserved: number[]
+      first_match: number[]
     })[]
   }
   export default data

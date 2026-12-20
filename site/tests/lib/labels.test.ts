@@ -10,6 +10,7 @@ import {
   format_property_path,
   format_relative_time,
   get_org_logo,
+  spacegroup_text,
   plain_label,
 } from '#lib/labels.ts'
 import { MODELS } from '#lib/models.svelte.ts'
@@ -243,4 +244,17 @@ it(`MD cost descriptions state how many DynaMat systems are scored`, () => {
   )
   expect(counts).toHaveLength(4)
   expect(new Set(counts)).toEqual(new Set([String(reference_summary.md_systems.length)]))
+})
+
+// U+0305 combines with the digit before it, so the overline stays on that digit
+it.each([
+  [1, `P1 #1`],
+  [2, `P1\u0305 #2`],
+  [11, `P2₁/m #11`],
+  [186, `P6₃mc #186`],
+  [194, `P6₃/mmc #194`],
+  [225, `Fm3\u0305m #225`],
+  [230, `Ia3\u0305d #230`],
+])(`spacegroup_text(%i) = %s`, (num, text) => {
+  expect(spacegroup_text(num)).toBe(text)
 })

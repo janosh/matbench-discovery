@@ -52,54 +52,75 @@ if (!first_structure_bundle) {
   throw new Error(`energy parity manifest has no structure bundles`)
 }
 
-it(`renders parity statistics through the plot's automatic annotation placement`, async () => {
-  const scatter = vi.spyOn(matterviz_plot, `BinnedScatterPlot`)
-  const build_series = vi.spyOn(energy_parity, `build_energy_parity_series`)
-  const structure = { sites: [] }
-  const load_structure = vi
-    .spyOn(energy_parity, `load_wbm_structure`)
-    .mockRejectedValueOnce(new Error(`HTTP 503: structure asset`))
-    .mockResolvedValue(structure)
-  vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(800)
-  vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockReturnValue(520)
-  vi.spyOn(energy_parity, `load_energy_parity_base`).mockResolvedValue(base)
-  vi.spyOn(energy_parity, `load_energy_parity_model`)
-    .mockRejectedValueOnce(new Error(`HTTP 503: parity asset`))
-    .mockResolvedValue({
-      ...model,
-      model_key: first_model_key,
+it.each([
+  [true, `&model=${first_model_key}`, `Compare relaxed structures →`],
+  [false, ``, `Compare other models’ relaxations →`],
+])(
+  `renders parity statistics and links the selected material's relaxations (published: %s)`,
+  async (published, model_param, link_text) => {
+    // Render the popup's children, which hold the link to the relaxation explorer.
+    popup_mock
+      .mockReset()
+      .mockImplementation((anchor: Node, props: { children: (anchor: Node) => void }) =>
+        props.children(anchor),
+      )
+    const plotted = MODELS.find(
+      (entry) => Boolean(entry.metrics?.geo_opt?.index_file?.url) === published,
+    )
+    if (!plotted) throw new Error(`No model with published=${published} relaxations`)
+    const scatter = vi.spyOn(matterviz_plot, `BinnedScatterPlot`)
+    const build_series = vi.spyOn(energy_parity, `build_energy_parity_series`)
+    const structure = { sites: [] }
+    const load_structure = vi
+      .spyOn(energy_parity, `load_wbm_structure`)
+      .mockRejectedValueOnce(new Error(`HTTP 503: structure asset`))
+      .mockResolvedValue(structure)
+    vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(800)
+    vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockReturnValue(520)
+    vi.spyOn(energy_parity, `load_energy_parity_base`).mockResolvedValue(base)
+    vi.spyOn(energy_parity, `load_energy_parity_model`)
+      .mockRejectedValueOnce(new Error(`HTTP 503: parity asset`))
+      .mockResolvedValue({
+        ...model,
+        model_key: first_model_key,
+      })
+    mount(EnergyParityPlot, {
+      target: document.body,
+      props: { model: { ...plotted, model_key: first_model_key }, energy_kind: `e-form` },
     })
-  mount(EnergyParityPlot, {
-    target: document.body,
-    props: { model: { ...MODELS[0], model_key: first_model_key }, energy_kind: `e-form` },
-  })
-  await vi.waitFor(() =>
-    expect(doc_query(`[role="alert"]`).textContent).toContain(`Could not load`),
-  )
-  expect(doc_query(`details`).textContent).toContain(`HTTP 503: parity asset`)
-  doc_query<HTMLButtonElement>(`.plot-state button`).click()
-  const badge = await vi.waitFor(() => doc_query(`.plot-annotation .metric-annotation`))
-  expect(document.querySelector(`[role="alert"]`)).toBeNull()
-  expect(badge.textContent).toContain(`MAE = 150`)
-  expect(badge.textContent).toContain(`R2`)
-  expect(badge.parentElement?.dataset.decorationLocation).toBeDefined()
-  // Loaded arrays are immutable snapshots, not hundreds of thousands of reactive proxies.
-  expect(build_series.mock.calls.at(-1)?.[0]).toBe(base)
-  const props = get_scatter_plot_props(scatter) as {
-    on_point_click: (event: { point: { point_id: number } }) => void
-  }
-  props.on_point_click({ point: { point_id: 0 } })
-  await vi.waitFor(() =>
-    expect(doc_query(`.structure-status[role="alert"] details`).textContent).toContain(
-      `HTTP 503: structure asset`,
-    ),
-  )
-  doc_query<HTMLButtonElement>(`.structure-status button`).click()
-  await vi.waitFor(() => expect(popup_mock).toHaveBeenCalled())
-  expect(load_structure).toHaveBeenCalledTimes(2)
-  expect(popup_mock.mock.lastCall?.[1]).toMatchObject({ structure })
-  expect(document.querySelector(`.structure-status`)).toBeNull()
-})
+    await vi.waitFor(() =>
+      expect(doc_query(`[role="alert"]`).textContent).toContain(`Could not load`),
+    )
+    expect(doc_query(`details`).textContent).toContain(`HTTP 503: parity asset`)
+    doc_query<HTMLButtonElement>(`.plot-state button`).click()
+    const badge = await vi.waitFor(() => doc_query(`.plot-annotation .metric-annotation`))
+    expect(document.querySelector(`[role="alert"]`)).toBeNull()
+    expect(badge.textContent).toContain(`MAE = 150`)
+    expect(badge.textContent).toContain(`R2`)
+    expect(badge.parentElement?.dataset.decorationLocation).toBeDefined()
+    // Loaded arrays are immutable snapshots, not hundreds of thousands of reactive proxies.
+    expect(build_series.mock.calls.at(-1)?.[0]).toBe(base)
+    const props = get_scatter_plot_props(scatter) as {
+      on_point_click: (event: { point: { point_id: number } }) => void
+    }
+    props.on_point_click({ point: { point_id: 0 } })
+    await vi.waitFor(() =>
+      expect(doc_query(`.structure-status[role="alert"] details`).textContent).toContain(
+        `HTTP 503: structure asset`,
+      ),
+    )
+    doc_query<HTMLButtonElement>(`.structure-status button`).click()
+    await vi.waitFor(() => expect(popup_mock).toHaveBeenCalled())
+    expect(load_structure).toHaveBeenCalledTimes(2)
+    expect(popup_mock.mock.lastCall?.[1]).toMatchObject({ structure })
+    expect(document.querySelector(`.structure-status`)).toBeNull()
+    const link = doc_query(`a[href^="/materials/geo-opt"]`)
+    expect([link.getAttribute(`href`), link.textContent.trim()]).toEqual([
+      `/materials/geo-opt?id=wbm-1-1${model_param}`,
+      link_text,
+    ])
+  },
+)
 
 function manifest_sized_base(
   overrides: Partial<EnergyParityBase> = {},

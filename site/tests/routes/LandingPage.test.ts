@@ -284,19 +284,23 @@ describe(`Landing Page`, () => {
 
   // Each non-default task preset reveals one of its signature columns.
   it.each([
-    [`Phonons`, [`κSRE`, `κSRME`, `κSRD`, `κfailed`, `Im(ω)`, `W1(ω)`]], // all six phonon metrics
-    [`Geo Opt`, [`Σ`]], // symmetry metrics (Σ= / Σ↓ / Σ↑)
-    [`MD`, [`vDOS`]], // vDOS err (RDF is hidden from leaderboards as redundant)
-    [`Diatomics`, [`Ejump`]],
+    [`Phonons`, [`κSRE`, `κSRME`, `κSRD`, `κfailed`, `Im(ω)`, `W1(ω)`], []], // all six phonon metrics
+    // the symmetry columns the task page shows, without its hidden Σ↑ / Σ↓ diagnostics
+    [`Geo Opt`, [`Σ= 10-2`, `Preserved 10-5`, `Recovered 10-2`], [`Σ↑`, `Σ↓`]],
+    [`MD`, [`vDOS`], []], // vDOS err (RDF is hidden from leaderboards as redundant)
+    [`Diatomics`, [`Ejump`], []],
   ])(
     `%s preset reveals task metrics and keeps headline metrics`,
-    async (preset, signature_columns) => {
+    async (preset, signature_columns, hidden_columns) => {
       expect(header_text()).not.toContain(signature_columns[0])
 
       await select_preset(preset)
       const headers = header_text()
       for (const signature_column of signature_columns) {
         expect(headers).toContain(signature_column)
+      }
+      for (const hidden_column of hidden_columns) {
+        expect(headers).not.toContain(hidden_column)
       }
       for (const headline of [`CPS`, `F1`, `RMSD`, `CMDS`, `CDS`]) {
         expect(headers).toContain(headline)
