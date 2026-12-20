@@ -27,7 +27,6 @@ import pytest
 
 from matbench_discovery import ROOT, SITE_FIG_DATA, site_payloads
 from matbench_discovery.enums import DataFiles, Model, TestSubset
-from matbench_discovery.model_yaml import symprec_key
 from scripts.site_payloads import relaxations
 from scripts.site_payloads.kappa_103_analysis import row_flag
 from scripts.site_payloads.relaxations import WBM_FILES
@@ -38,14 +37,14 @@ def reject_json_constant(const: str) -> None:
     raise ValueError(f"non-finite JSON constant {const!r}")
 
 
-def load_payload(name: str) -> dict[str, Any]:
-    """Load a committed payload by stem from ``<name>.json.gz`` or ``<name>.jsonl``."""
+def load_payload(name: str, directory: str = SITE_FIG_DATA) -> dict[str, Any]:
+    """Load a payload by stem from ``<name>.json.gz`` or ``<name>.jsonl``."""
     # the exporter writes allow_nan=False, so NaN/Infinity here means drift
-    path = f"{SITE_FIG_DATA}/{name}.json.gz"
+    path = f"{directory}/{name}.json.gz"
     if os.path.isfile(path):
         with gzip.open(path) as file:
             return json.load(file, parse_constant=reject_json_constant)
-    return site_payloads.read_jsonl_payload(f"{SITE_FIG_DATA}/{name}.jsonl")
+    return site_payloads.read_jsonl_payload(f"{directory}/{name}.jsonl")
 
 
 def assert_num_list(values: object, *, length: int | None = None) -> None:
@@ -226,14 +225,9 @@ def check_sensitivity() -> None:
         assert 0 < count <= 20_000 - model["overlapping"]
         assert sum(model["first_match"]) <= count
         assert model["first_match"][0] == model["recovered"][0] + model["preserved"][0]
-        for key in (
-            "changed",
-            "recovered",
-            "preserved",
-            "stable_matches",
-            "first_match",
-        ):
-            assert len(model[key]) == len(payload["tolerances"])
+        keys = ("changed", "recovered", "preserved", "stable_matches", "first_match")
+        n_tols = len(payload["tolerances"])
+        assert {key: len(model[key]) for key in keys} == dict.fromkeys(keys, n_tols)
         for idx, changed in enumerate(model["changed"]):
             assert 0 <= model["recovered"][idx] <= changed
             assert 0 <= model["preserved"][idx] <= count - changed
@@ -275,25 +269,19 @@ def check_kappa_103_analysis() -> None:
 
 
 @pytest.mark.parametrize(
-    "value, expected",
-    [
-        (None, None),
-        (float("nan"), None),
-        (pd.NA, None),
-        (1, True),
-        (0, False),
-    ],
+    ("value", "expected"),
+    [(None, None), (float("nan"), None), (pd.NA, None), (1, True), (0, False)],
 )
 def test_kappa_103_analysis_row_flag(value: object, expected: bool | None) -> None:
     """Failure flags treat missing values as absent and present values as bools."""
     assert row_flag(pd.Series({"flag": value}), "flag") is expected
 
 
-def explorer_payload(load: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
+def explorer_payload(directory: str = SITE_FIG_DATA) -> dict[str, Any]:
     """Join the explorer files, whose vote tables share the model order and coverage."""
     data: dict[str, Any] = {}
     for name, keys in relaxations.PAYLOADS.items():
-        part = load(name)
+        part = load_payload(name, directory)
         assert tuple(part) == keys
         assert all(data.get(key, value) == value for key, value in part.items())
         data |= part
@@ -302,7 +290,7 @@ def explorer_payload(load: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
 
 def check_relaxations() -> None:
     """Vote columns must track the model order and current data versions."""
-    data = explorer_payload(load_payload)
+    data = explorer_payload()
     assert data["wbm"] == {ref.name: ref.yaml[ref.name]["md5"] for ref in WBM_FILES}
     ranges = data["id_ranges"]
     assert sum(last - first + 1 for _, first, last in ranges) == 256_963
@@ -313,7 +301,9 @@ def check_relaxations() -> None:
         if model.has_geo_opt_analysis
     ]
     assert len(data["transitions"]) == 2
-    by_id = {row["material_id"]: row for row in data["examples"]}
+    examples = data["examples"]
+    by_id = {row["material_id"]: row for row in examples}
+    assert 0 < len(by_id) == len(examples) <= data["covered"]
     for prec, subsets in enumerate(data["transitions"]):
         totals = {subset["key"]: subset["total"] for subset in subsets}
         assert totals["stable"] + totals["sensitive"] == totals["all"]
@@ -336,13 +326,6 @@ def check_relaxations() -> None:
                             assert subset["key"] == f"{start}-{end}"
             for counts in zip(*(row["counts"] for row in outcomes), strict=True):
                 assert sum(counts) == subset["total"]
-    examples = data["examples"]
-    assert (
-        0
-        < len({row["material_id"] for row in examples})
-        == len(examples)
-        <= data["covered"]
-    )
     for row in examples:
         assert row["formula"]
         assert len(row["groups"]) == 2
@@ -355,8 +338,7 @@ def check_relaxations() -> None:
         if row["consensus"] is not None:
             assert row["consensus"] == consensus
     for kind in ("initial", "relaxed"):
-        previous = (0, 0)
-        end = 0
+        previous, end = (0, 0), 0
         for first, start, stop, digest in data[kind]:
             key = tuple(map(int, first.split("-")[1:]))
             assert previous < key
@@ -388,21 +370,20 @@ def test_build_explorer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
         "b": [[221, 221], [47, 47], [47, 221], [1, 1], [2, 2]],
         "c": [[221, 221], [1, 1], [47, 47], [1, 1]],  # no wbm-2-1: not covered
     }
-    models = []
-    for key, rows in groups.items():
-        columns = ["spg_num@symprec=1e-2", "spg_num@symprec=1e-5"]
-        frame = pd.DataFrame(rows, columns=columns, index=ids[: len(rows)])
-        frame.rename_axis("material_id").reset_index().to_parquet(tmp_path / key)
-        ref = dict(name=key, md5=key * 32)
-        geo = {"pred_file": ref, "symprec=1e-5": {"analysis_file": ref}}
-        models.append(
-            SimpleNamespace(
-                key=key,
-                metrics={"geo_opt": geo},
-                has_geo_opt_analysis=True,
-                geo_opt_analysis_path=str(tmp_path / key),
-            )
+    frames = {
+        (key, prec): pd.DataFrame({"spg_num": votes}, index=ids[: len(rows)])
+        for key, rows in groups.items()
+        for prec, votes in zip((1e-2, 1e-5), zip(*rows, strict=True), strict=True)
+    }
+    models = [
+        SimpleNamespace(
+            key=key,
+            metrics={"geo_opt": {"symprec=1e-5": {"analysis_file": {"md5": key * 32}}}},
+            has_geo_opt_analysis=True,
+            geo_opt_analysis_path=key,
         )
+        for key in groups
+    ]
     references = [
         pd.DataFrame(dict(init_spg_num=start, spg_num=end), index=ids)
         for start, end in zip(initial, dft, strict=True)
@@ -418,31 +399,21 @@ def test_build_explorer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     for name, stub in dict(
         SITE_FIG_DATA=str(tmp_path),
         # the paired layout and its checks are covered by tests/test_symmetry.py
-        read_symmetry_file=lambda path, prec, columns: (
-            pd.read_parquet(path)
-            .set_index("material_id")
-            .rename(columns={f"spg_num@{symprec_key(prec)}": "spg_num"})[list(columns)]
-        ),
+        read_symmetry_file=lambda key, prec, columns: frames[key, prec][list(columns)],
         load_reference=lambda: dict(enumerate(references)),
     ).items():
         monkeypatch.setattr(relaxations, name, stub)
 
     relaxations.build_explorer()
-    data = explorer_payload(
-        lambda name: json.loads(
-            gzip.decompress((tmp_path / f"{name}.json.gz").read_bytes())
-        )
-    )
+    data = explorer_payload(str(tmp_path))
     assert data["id_ranges"] == [[1, 1, 3], [1, 5, 5], [2, 1, 1]]
     assert data["models"] == {key: key * 32 for key in groups}
     assert data["covered"] == 4
     assert [row[0] for row in data["initial"]] == ["wbm-1-1"]
     # only a unanimous vote against DFT at both precisions is a consensus example
     examples = data["examples"]
-    assert [(row["formula"], row["consensus"]) for row in examples] == [
-        *zip(formulas[:3], [False] * 3, strict=True),
-        ("K", True),
-    ]
+    consensus = [(row["formula"], row["consensus"]) for row in examples]
+    assert consensus == [("Fe", False), ("FeO", False), ("O2", False), ("K", True)]
     assert examples[2]["initial"] == [221, 221]
     assert examples[2]["dft"] == [47, 2]
     assert examples[2]["groups"] == [[47, 47, 47], [2, 221, 47]]
@@ -471,9 +442,8 @@ def test_build_explorer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
         assert coarse[key] == coarse[twin] | {"key": key}
     # the same JSON from another gzip encoder is not rewritten
     path = tmp_path / "relaxation-examples.json.gz"
-    path.write_bytes(
-        other := gzip.compress(gzip.decompress(path.read_bytes()), mtime=1)
-    )
+    other = gzip.compress(gzip.decompress(path.read_bytes()), mtime=1)
+    path.write_bytes(other)
     relaxations.build_explorer()
     assert path.read_bytes() == other
 
@@ -547,12 +517,7 @@ ERROR_ROLES = PREDICTION_ROLES | {"prediction_error_loader"}
 HULL_DIST_ROLES = PREDICTION_ROLES | {"stability_metrics"}
 RECIPE_ROLES = dict.fromkeys(DISCOVERY_PAYLOADS, HULL_DIST_ROLES) | {
     "symmetry-sensitivity": {"generator", "wbm_symmetry"},
-    "struct-rmsd-cdf": {
-        "generator",
-        "payload_numerics",
-        "geo_opt_metrics",
-        "symmetry_reader",
-    },
+    "struct-rmsd-cdf": PREDICTION_ROLES | {"geo_opt_metrics", "symmetry_reader"},
     "sym-ops-diff-bar": {"generator", "symmetry_reader"},
     "element-prevalence-vs-error": ERROR_ROLES,
     "per-element-each-errors": {"generator", "prediction_error_loader"},
@@ -578,21 +543,17 @@ def test_multi_model_payload_provenance_matches_computation() -> None:
     for name, path in paths.items():
         payload = site_payloads.read_jsonl_payload(path)
         identity = payload["identity"]
-        audit = payload["audit"]
         sources = identity["recipe"]["sources"]
         for source in sources:
             code = site_payloads.recipe_source_code(f"{ROOT}/{source['path']}")
             assert source["size"] == len(code), source["path"]
             assert source["sha256"] == hashlib.sha256(code).hexdigest(), name
 
-        expected_roles = RECIPE_ROLES[name]
-        roles = {source["role"] for source in sources}
-        assert roles == expected_roles, name
+        assert {source["role"] for source in sources} == RECIPE_ROLES[name], name
         if name in ELEMENT_PAYLOADS:
             benchmark_roles = {item["role"] for item in identity["benchmark_inputs"]}
-            expected_benchmarks = {"wbm_summary", "mp_element_occurrences"}
-            assert benchmark_roles == expected_benchmarks, name
-            assert "pymatgen" in audit["runtime"]["packages"]
+            assert benchmark_roles == {"wbm_summary", "mp_element_occurrences"}, name
+            assert "pymatgen" in payload["audit"]["runtime"]["packages"]
 
 
 def has_kappa_preds(model: Model) -> bool:
@@ -607,28 +568,27 @@ SPLICE_HINT = (
     "(needs your own prediction files; the relaxation explorer also downloads "
     "every active model's symmetry Parquet once, about 390 MB)."
 )
+GEO_OPT_HINT = (
+    "Run `uv run --with-editable . "
+    "scripts/site_payloads/geo_opt_symmetry_rmsd.py --full-roster`."
+)
+has_geo_opt = operator.attrgetter("has_geo_opt_analysis")
 ROSTER_CASES = [
-    ("symmetry-sensitivity", operator.attrgetter("has_geo_opt_analysis"), SPLICE_HINT),
+    ("symmetry-sensitivity", has_geo_opt, SPLICE_HINT),
     *(
         (name, lambda model: bool(model.metrics.get("discovery")), SPLICE_HINT)
         for name in DISCOVERY_PAYLOADS
     ),
-    *(
-        (
-            name,
-            operator.attrgetter("has_geo_opt_analysis"),
-            (
-                "Run `uv run --with-editable . "
-                "scripts/site_payloads/geo_opt_symmetry_rmsd.py --full-roster`."
-            ),
-        )
-        for name in GEO_OPT_PAYLOADS
-    ),
+    *((name, has_geo_opt, GEO_OPT_HINT) for name in GEO_OPT_PAYLOADS),
     ("kappa-103-analysis", has_kappa_preds, SPLICE_HINT),
 ]
 
 
-@pytest.mark.parametrize(("name", "has_task_data", "hint"), ROSTER_CASES)
+@pytest.mark.parametrize(
+    ("name", "has_task_data", "hint"),
+    ROSTER_CASES,
+    ids=[case[0] for case in ROSTER_CASES],
+)
 def test_payload_covers_active_models(
     name: str, has_task_data: Callable[[Model], bool], hint: str
 ) -> None:

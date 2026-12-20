@@ -726,8 +726,7 @@ def test_geo_reject_unreviewed_draft(
     else:
         files = geo.public if change == "missing_public" else geo.draft
         files["foreign"] = [dict(id=11, computed_md5="f" * 32, size=22)]
-    initial = dict(geo.public)
-    prior = read_geo()
+    initial, prior = dict(geo.public), read_geo()
     with pytest.raises(RuntimeError, match=error):
         geo.run()
     assert geo.public == initial
@@ -735,20 +734,21 @@ def test_geo_reject_unreviewed_draft(
 
 
 @pytest.mark.parametrize(
-    "change",
+    ("change", "file_type", "error"),
     [
-        "none",
-        "pred_first",
-        "overwrite",
-        "prediction",
-        "binding",
-        "missing_hash",
-        "wrong_ids",
-        "wrong_ids_analysis",
-        "unsorted_analysis",
-        "no_page_index",
-        "stale_binding",
-        "split_refs",
+        ("none", "all", None),
+        ("pred_first", "all", None),
+        ("overwrite", "all", "local md5"),
+        ("missing_hash", "all", "Missing scored symmetry"),
+        ("wrong_ids", "all", "Symmetry rows differ"),
+        ("wrong_ids_analysis", "analysis", "Symmetry rows differ"),
+        ("unsorted_analysis", "analysis", "Symmetry rows differ"),
+        ("no_page_index", "all", "offset index"),
+        ("stale_binding", "all", "Recompute symmetry"),
+        ("split_refs", "all", "one shared symmetry"),
+        # another process edits the YAML during the upload
+        ("prediction", "analysis", "changed during the upload"),
+        ("binding", "analysis", "changed during the upload"),
     ],
 )
 def test_scored_symmetry_binding(
@@ -756,6 +756,8 @@ def test_scored_symmetry_binding(
     artifact_cache: Path,
     monkeypatch: pytest.MonkeyPatch,
     change: str,
+    file_type: FileType,
+    error: str | None,
 ) -> None:
     """Archive only the predictions and paired analysis that produced the scores."""
     from pymatgen.core import Structure
@@ -780,7 +782,7 @@ def test_scored_symmetry_binding(
     digest, _ = figshare.get_file_hash_and_size(str(geo.source))
     assert stored["analysis_input_md5"] == digest
 
-    if change in {"none", "pred_first"}:
+    if error is None:
         geo_names = [geo.ref["name"], geo_index_path(geo.ref["name"])]
         if change == "pred_first":  # archiving the geometry keeps its scored analysis
             geo.run()
@@ -801,6 +803,13 @@ def test_scored_symmetry_binding(
         np.testing.assert_equal(scoring.analyze_model(MODEL, references), scores)
         assert len(geo.public) == 3
         return
+
+    def bind(keys: tuple[str, ...], **analysis_file: object) -> None:
+        """Point the symmetry refs of keys at analysis_file."""
+        for key in keys:
+            field = f"metrics.geo_opt.{key}"
+            update_yaml_file(MODEL.yaml_path, field, {"analysis_file": analysis_file})
+
     if "ids" in change or change in {"unsorted_analysis", "no_page_index"}:
         table = pq.read_table(path)
         if "ids" in change:
@@ -809,52 +818,26 @@ def test_scored_symmetry_binding(
             table = table.set_column(0, "material_id", [["wbm-1-10", "wbm-1-9"]])
         pq.write_table(table, path, write_page_index=change != "no_page_index")
         md5, size = figshare.get_file_hash_and_size(str(path))
-        for key in upload.ANALYSES:
-            update_yaml_file(
-                MODEL.yaml_path,
-                f"metrics.geo_opt.{key}",
-                {"analysis_file": dict(paired, md5=md5, size=size)},
-            )
-        error = "offset index" if change == "no_page_index" else "Symmetry rows differ"
-        with pytest.raises(ValueError, match=error):
-            geo.run(file_type="analysis" if "analysis" in change else "all")
-        assert not geo.uploads
-    elif change in {"stale_binding", "split_refs"}:
-        field, edit, error = (
-            ("metrics.geo_opt", {"analysis_input_md5": "1" * 32}, "Recompute symmetry")
-            if change == "stale_binding"
-            else (
-                f"metrics.geo_opt.{upload.ANALYSES[0]}",
-                {"analysis_file": dict(paired, md5="2" * 32)},
-                "one shared symmetry",
-            )
-        )
-        update_yaml_file(MODEL.yaml_path, field, edit)
-        with pytest.raises(ValueError, match=error):
-            geo.run(file_type="all")
-        assert not geo.uploads
+        bind(upload.ANALYSES, **paired | dict(md5=md5, size=size))
+    elif change == "missing_hash":
+        bind(upload.ANALYSES, name=paired["name"])
+    elif change == "split_refs":
+        bind(upload.ANALYSES[:1], **paired | {"md5": "2" * 32})
     elif change == "overwrite":
         path.write_bytes(path.read_bytes() + b"different analysis")
-        with pytest.raises(ValueError, match="local md5"):
-            geo.run(file_type="all")
-    elif change == "missing_hash":
-        for key in upload.ANALYSES:
-            update_yaml_file(
-                MODEL.yaml_path,
-                f"metrics.geo_opt.{key}",
-                {"analysis_file": {"name": paired["name"]}},
-            )
-        with pytest.raises(ValueError, match="Missing scored symmetry"):
-            geo.run(file_type="all")
-    else:
+    else:  # stale_binding before, prediction and binding during the upload
         edit = (
             {"pred_file": {"md5": "1" * 32}}
             if change == "prediction"
             else {"analysis_input_md5": "1" * 32}
         )
-        geo.after_upload = lambda: update_yaml_file(
-            MODEL.yaml_path, "metrics.geo_opt", edit
-        )
-        with pytest.raises(RuntimeError, match="changed during the upload"):
-            geo.run(file_type="analysis")
+        edit_yaml = partial(update_yaml_file, MODEL.yaml_path, "metrics.geo_opt", edit)
+        if change == "stale_binding":
+            edit_yaml()
+        else:
+            geo.after_upload = edit_yaml
+    edited = change in {"prediction", "binding"}  # only these get to upload
+    with pytest.raises(RuntimeError if edited else ValueError, match=error):
+        geo.run(file_type=file_type)
+    assert bool(geo.uploads) is edited
     assert not geo.public

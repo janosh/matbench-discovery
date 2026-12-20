@@ -165,7 +165,7 @@ def test_clear_dry_run_outputs(tmp_path: Path) -> None:
     ]
     for rel_path in (*stale, *kept):
         (tmp_path / rel_path).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel_path).write_text("x")
+        (tmp_path / rel_path).write_text("x", encoding="utf-8")
     deleted = clear_dry_run_outputs(str(tmp_path))
     assert sorted(os.path.relpath(path, tmp_path) for path in deleted) == sorted(
         os.path.normpath(os.path.dirname(rel_path)) for rel_path in stale
@@ -454,9 +454,7 @@ def test_publish_parity_assets_once(
         "model_assets": {"model-key": {"parity": parity_entry, "modes": modes_entry}},
     }
     # publish_parity_assets uploads sorted(pending), not manifest order
-    asset_names = tuple(
-        sorted((entry["asset"], parity_entry["asset"], modes_entry["asset"]))
-    )
+    asset_names = ("asset.json.gz", "modes.json.gz", "parity.json.gz")
     asset_paths = []
     for parity_type in ("energy", "kappa"):
         manifest_path = (
@@ -534,7 +532,9 @@ def test_activate_pending_only_flips_pending_lifecycle(
     yaml_path = tmp_path / "model.yml"
     yaml_path.write_text(
         f"model_key: x\ndates:\n{dates or '  paper_published: 2026-01-01\n'}"
-        f"lifecycle: {lifecycle}\nnotes:\n  lifecycle: pending\ntest_set_informed: []\n"
+        f"lifecycle: {lifecycle}\nnotes:\n  lifecycle: pending\n"
+        "test_set_informed: []\n",
+        encoding="utf-8",
     )
     # Evaluation may have cached a stale lifecycle.
     patch_model_metadata(
@@ -720,9 +720,6 @@ def test_score_in_memory(
     def raise_malformed(_model: Model) -> dict[str, object]:
         raise TypeError("string indices must be integers")  # no check anticipates it
 
-    def not_called(_model: Model) -> dict[str, object]:
-        raise AssertionError("scored a task without predictions")
-
     # the real diatomics scorer flattens what the eval script would write
     eval_scores = {
         "metrics": {"H": {"force_mae": 1.0}, "He": {"force_mae": 2.0}},
@@ -733,7 +730,7 @@ def test_score_in_memory(
     scorers = {
         "discovery": lambda _model: {"F1": 0.123456, "missing": 0},
         "phonons": raise_malformed,
-        "md": not_called,
+        "md": lambda _model: pytest.fail("scored a task without predictions"),
         "diatomics": ingest.score_diatomics,
         "geo_opt": ingest.score_geo_opt,
     }
@@ -741,13 +738,8 @@ def test_score_in_memory(
     url = "https://figshare.com/files/1"
     basename = "2026-07-01-geo-opt.jsonl.gz"
     structure = Structure(Lattice.cubic(3), ["Cu"], [[0, 0, 0]])
-    row = dict(
-        material_id="wbm-1-1",
-        energy=0.1,
-        converged=True,
-        n_steps=1,
-        structure=structure.as_dict(),
-    )
+    row: dict[str, object] = dict(material_id="wbm-1-1", energy=0.1, converged=True)
+    row |= dict(n_steps=1, structure=structure.as_dict())
 
     def ref(name: str) -> dict[str, str]:
         return dict(name=name, url=url, md5=file_digest(artifact_path(name), "md5"))
@@ -790,31 +782,25 @@ def test_score_in_memory(
     assert size == sum(path.stat().st_size for path in with_index(sized))
     if case == "convert":
         assert "metadata" not in vars(model)  # reloaded from the rewritten YAML
-        conv_name = (
-            f"{model.artifact_dir}/indexed/{file_digest(str(source))}/{basename}"
-        )
-        conversion = artifact_cache / conv_name
-        installed = {}
-        for key, stream, reference in zip(
-            ("pred_file", "index_file"),
-            with_index(conversion),
-            with_index(expected),
-            strict=True,
-        ):
-            assert stream.read_bytes() == reference.read_bytes()
-            installed[key] = dict(
+        source_sha256 = file_digest(str(source))
+        conversion = source.parent / "indexed" / source_sha256 / basename
+        streams = with_index(conversion)
+        assert [path.read_bytes() for path in streams] == [
+            path.read_bytes() for path in with_index(expected)
+        ]
+        installed = {
+            key: dict(
                 name=stream.relative_to(artifact_cache).as_posix(),
                 md5=file_digest(str(stream), "md5"),
                 size=stream.stat().st_size,
             )
+            for key, stream in zip(("pred_file", "index_file"), streams, strict=True)
+        }
         assert model.metrics["geo_opt"] == installed | {
             "format_version": GEO_OPT_SCHEMA
         }
         index = read_geo_opt_index(str(conversion))
-        assert (index["source_url"], index["source_sha256"]) == (
-            url,
-            file_digest(str(source)),
-        )
+        assert (index["source_url"], index["source_sha256"]) == (url, source_sha256)
     else:
         assert yaml_file.read_bytes() == original
     if case == "check":  # converted in a temp dir
@@ -861,11 +847,10 @@ def test_score_in_memory(
         ingest.prepare_geometry(model, check=False)
     assert yaml_file.read_bytes() == original
     conversion.unlink()
-    convert = ingest.compact_geo_opt_file
 
     def reregister(path: str, out_path: str, *, source_url: str | None) -> dict:
         """Another run re-registers the submission while it converts."""
-        index = convert(path, out_path, source_url=source_url)
+        index = compact_geo_opt_file(path, out_path, source_url=source_url)
         update_yaml_file(
             str(yaml_file), "metrics.geo_opt.pred_file", lambda ref: ref | {"size": 1}
         )
@@ -1126,13 +1111,9 @@ def test_check_run_provenance(
         name = f"{model.artifact_dir}/2026-12-01-{ext}"
         path = artifact_cache / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        content = (  # a str is the file's raw (corrupt) content
-            versions if isinstance(versions, str) else run_info(versions)
-        )
-        if ext.endswith(".gz"):
-            path.write_bytes(gzip.compress(content.encode()))
-        else:
-            path.write_text(content)
+        # a str is the file's raw (corrupt) content
+        raw = (versions if isinstance(versions, str) else run_info(versions)).encode()
+        path.write_bytes(gzip.compress(raw) if ext.endswith(".gz") else raw)
         metrics[task] = {ref_key: {"name": name}}
     monkeypatch.setitem(model.metadata, "metrics", metrics)
     monkeypatch.setitem(model.metadata["environment"], "dependencies", RUN_PINS)
@@ -1305,6 +1286,11 @@ def test_check_submission_survives_malformed_artifacts(
                 ({"fc2": {"force_constants": []}}, "finite supercell_matrix"),
                 ({"band_path": "invalid"}, "no band-path segments"),
                 ({"band_path": None}, "missing band_path"),
+                ({"schema_version": 3}, "schema {3, 4}"),
+                (
+                    {"thermal_properties": None},
+                    "1 of 2 records lack thermal_properties",
+                ),
             )
         ),
         (
@@ -1313,41 +1299,21 @@ def test_check_submission_survives_malformed_artifacts(
             [{}, {}],
             ("ok", "v4 (2)", True),
         ),
-        (
-            "pending",
-            {"phonon_file": URL_REF},
-            [{}, {"schema_version": 3}],
-            ("fail", "schema {3, 4}", True),
-        ),
-        (
-            "pending",
-            {"phonon_file": URL_REF},
-            [{}, {"thermal_properties": None}],
-            ("fail", "1 of 2 records lack thermal_properties", True),
-        ),
-        (
-            "pending",
-            {"phonon_file": URL_REF},
-            [{"units": {"mesh.frequencies": "cm^-1"}}, {}],
-            ("fail", "1 of 2 records lack HARMONIC_UNITS", True),
-        ),
-        (
-            "pending",
-            {"phonon_file": URL_REF},
-            b"not gzip",
-            ("fail", "BadGzipFile", True),
-        ),
-        (  # gzip header, then an invalid deflate block: zlib.error, not an OSError
-            "pending",
-            {"phonon_file": URL_REF},
-            b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff" + b"\xff" * 16,
-            ("fail", "unreadable: error: Error -3", True),
-        ),
-        (
-            "pending",
-            {"phonon_file": URL_REF},
-            {"mp-0": 3},
-            ("fail", "not a JSON", True),
+        *(
+            ("pending", {"phonon_file": URL_REF}, sidecar, ("fail", message, True))
+            for sidecar, message in (
+                (
+                    [{"units": {"mesh.frequencies": "cm^-1"}}, {}],
+                    "1 of 2 records lack HARMONIC_UNITS",
+                ),
+                (b"not gzip", "BadGzipFile"),
+                # gzip header, then an invalid deflate block: zlib.error, not an OSError
+                (
+                    b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff" + b"\xff" * 16,
+                    "unreadable: error: Error -3",
+                ),
+                ({"mp-0": 3}, "not a JSON"),
+            )
         ),
     ],
 )
@@ -1468,7 +1434,8 @@ def test_check_phonon_displacement(
     if isinstance(run_info, dict):
         path = artifact_cache / name
         path.parent.mkdir(parents=True)
-        path.write_text(json.dumps(run_info).replace('"dx"', '"displacement_distance"'))
+        content = json.dumps(run_info).replace('"dx"', '"displacement_distance"')
+        path.write_text(content, encoding="utf-8")
     checks = ingest.Checklist()
     want_state, want_msg = expected
     if isinstance(want_state, type):

@@ -51,11 +51,7 @@ SYM_METRIC_KEYS = (
     ],
 )
 @pytest.mark.parametrize(
-    ("rmsd_dtype", "sym_dtype"),
-    [
-        ("float64", "float64"),
-        ("Float64", "Int64"),
-    ],
+    ("rmsd_dtype", "sym_dtype"), [("float64", "float64"), ("Float64", "Int64")]
 )
 def test_calc_geo_opt_metrics_parametrized(
     spg_diffs: list[float],

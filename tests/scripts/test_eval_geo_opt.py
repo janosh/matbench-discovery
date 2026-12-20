@@ -55,23 +55,25 @@ def write_geo_opt_file(
             str(geo_opt_path), [record | optimizer for record in records]
         )
         return geo_opt_path
-    with gzip.open(geo_opt_path, mode="wt") as file:
+    with gzip.open(geo_opt_path, mode="wt", encoding="utf-8") as file:
         for record in records:
             file.write(f"{json.dumps(record)}\n")
     return geo_opt_path
 
 
-def fake_analysis(material_ids: list[str], symprec: float = 1e-2) -> pd.DataFrame:
-    """Analysis frame with the columns calc_geo_opt_metrics needs."""
-    return pd.DataFrame(
-        {
-            Key.symprec: symprec,
-            Key.structure_rmsd_vs_dft: 0.01,
-            Key.spg_num_diff: 0,
-            Key.n_sym_ops_diff: 0,
-        },
-        index=pd.Index(material_ids, name="material_id"),
-    )
+def write_fake_analysis(path: Path, material_ids: list[str]) -> None:
+    """Write a paired analysis with the columns calc_geo_opt_metrics needs."""
+    columns = {
+        Key.structure_rmsd_vs_dft: 0.01,
+        Key.spg_num_diff: 0,
+        Key.n_sym_ops_diff: 0,
+    }
+    index = pd.Index(material_ids, name="material_id")
+    frames = {
+        prec: pd.DataFrame({Key.symprec: prec} | columns, index=index)
+        for prec in SYMPRECS
+    }
+    write_symmetry_file(frames, str(path))
 
 
 def analysis_ref(path: Path) -> dict[str, str | int]:
@@ -130,16 +132,12 @@ def test_analyze_model_metrics_and_debug_paths(
     source = write_geo_opt_file(model_dir, FILE_ORDER, struct, indexed=not debug_mode)
     selected = FILE_ORDER[:debug_mode] if debug_mode else SORTED
     old = model_dir / STALE_ANALYSIS
-    write_symmetry_file(
-        {prec: fake_analysis(selected[:1], prec) for prec in SYMPRECS}, str(old)
-    )
+    write_fake_analysis(old, selected[:1])
     old_bytes = old.read_bytes()
     full = model_dir / ANALYSIS_FILE
     path = model_dir / "debug" / str(debug_mode) / ANALYSIS_FILE if debug_mode else full
     if cache not in {"fresh", "gap", "old-moyo"}:
-        write_symmetry_file(
-            {prec: fake_analysis(selected, prec) for prec in SYMPRECS}, str(path)
-        )
+        write_fake_analysis(path, selected)
 
     pred = {"name": f"{ARTIFACT_DIR}/{source.name}"}
     section: dict[str, object] = {"pred_file": pred}
@@ -160,23 +158,22 @@ def test_analyze_model_metrics_and_debug_paths(
     model = register_geometry(model_dir, monkeypatch, section, lifecycle=lifecycle)
     before = Path(model.yaml_path).read_bytes()
     structures = eval_geo_opt.load_model_structs(str(source))
+    # IDs in gaps of the WBM test set are not scored, also not as failures
+    gap = ["wbm-1-10"] if cache == "gap" else []
+    scored = [mat_id for mat_id in selected if mat_id not in gap]
     references = {
         prec: eval_geo_opt.symmetry.analyze_symmetry(
             structures, symprec=prec, pbar=False
-        ).assign(init_spg_num=221)
+        )
+        .assign(init_spg_num=221)
+        .drop(index=gap)
         for prec in SYMPRECS
     }
-    # IDs in gaps of the WBM test set are not scored, also not as failures
-    scored = [mat_id for mat_id in selected if cache != "gap" or mat_id != "wbm-1-10"]
-    if cache == "gap":
-        references = {
-            prec: frame.drop(index="wbm-1-10") for prec, frame in references.items()
-        }
     if cache == "bad-index":  # rows no longer pair with the index the archiver checks
         index_path = geo_index_path(str(source))
-        with gzip.open(index_path, "rt") as file:
+        with gzip.open(index_path, "rt", encoding="utf-8") as file:
             index = json.load(file)
-        with gzip.open(index_path, "wt") as file:
+        with gzip.open(index_path, "wt", encoding="utf-8") as file:
             json.dump(index | {"ids_sha256": "0" * 64}, file)
         analysis_bytes = full.read_bytes()
         with pytest.raises(ValueError, match="rows disagree with its geometry index"):
@@ -230,9 +227,7 @@ def test_score_registered_files(
     ids = ["wbm-1-0", "wbm-1-1"]
     model_dir = artifact_cache / ARTIFACT_DIR
     path = model_dir / ANALYSIS_FILE
-    write_symmetry_file(
-        {prec: fake_analysis(ids, prec) for prec in SYMPRECS}, str(path)
-    )
+    write_fake_analysis(path, ids)
     ref = analysis_ref(path)
     if case == "published":
         ref["url"] = "https://figshare.com/files/1"
@@ -263,12 +258,9 @@ def test_score_registered_files(
     check.assert_called_once()
     assert scores is not None
     for prec in SYMPRECS:
-        assert scores[prec]["rmsd_auc"] == pytest.approx(0.8, rel=1e-12)
-        assert (
-            scores[prec]["symmetry_preservation"]
-            == scores[prec]["symmetry_recovery"]
-            == 1
-        )
+        score = scores[prec]
+        assert score["rmsd_auc"] == pytest.approx(0.8, rel=1e-12)
+        assert score["symmetry_preservation"] == score["symmetry_recovery"] == 1
         assert model.metrics["geo_opt"][symprec_key(prec)]["analysis_file"] == ref
 
 
@@ -297,7 +289,7 @@ def test_load_dft_structs(
     """Requested DFT structures load in file order; reading stops once all are found."""
     cse_path = tmp_path / "wbm-cses.jsonl.gz"
     lattices = {"wbm-1-1": 3.0, "wbm-1-2": 3.1, "wbm-2-1": 3.2}
-    with gzip.open(cse_path, mode="wt") as file:
+    with gzip.open(cse_path, mode="wt", encoding="utf-8") as file:
         for mat_id, lattice in lattices.items():
             struct = Structure(Lattice.cubic(lattice), ["Na"], [[0] * 3])
             cse = {"structure": struct.as_dict(), "energy": -1.0}
@@ -315,7 +307,7 @@ def test_load_dft_structs(
         assert [struct.lattice.a for struct in dft_structs.values()] == [
             lattices[mat_id] for mat_id in expected
         ]
-        with gzip.open(cse_path, mode="at") as file:
+        with gzip.open(cse_path, mode="at", encoding="utf-8") as file:
             file.write("{corrupt\n")  # lands in the second chunk
         # only a request the first chunk completes never parses the second one
         if requested <= {"wbm-1-1", "wbm-1-2"}:
@@ -331,7 +323,7 @@ def test_wbm_reference(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     distorted = struct | {"lattice": Lattice.orthorhombic(3, 4, 5).as_dict()}
     ids = ["wbm-1-2", "wbm-1-1"]
     for idx, source in enumerate(wbm_symmetry.SOURCES):
-        with gzip.open(tmp_path / source.name, "wt") as stream:
+        with gzip.open(tmp_path / source.name, "wt", encoding="utf-8") as stream:
             for mat_id in ids[::-1] if idx else ids:
                 initial = distorted if mat_id == ids[0] else struct
                 entry = (
@@ -366,7 +358,7 @@ def test_tolerance_scan(tmp_path: Path) -> None:
     """Exclude overlapping sites and count nonmonotone first matches only once."""
     struct = Structure(Lattice.cubic(3), ["Na", "Cl"], [[0] * 3, [0.01] * 3])
     path = write_geo_opt_file(tmp_path, ["overlap"], struct)
-    with gzip.open(path, "at") as stream:
+    with gzip.open(path, "at", encoding="utf-8") as stream:
         struct.translate_sites([1], [0.49] * 3)
         record = dict(material_id="ok", structure=struct.as_dict())
         stream.write(f"{json.dumps(record)}\n")

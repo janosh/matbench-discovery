@@ -53,7 +53,6 @@ def test_update_yaml_file(tmp_path: Path) -> None:
     test_file.write_text("metrics:\n  md:\n", encoding="utf-8")
     updated_yaml = update_yaml_file(str(test_file), "metrics.md.nested", {"value": 1})
     assert updated_yaml["metrics"] == {"md": {"nested": {"value": 1}}}
-    test_file.write_text(initial_yaml, encoding="utf-8")
 
     # the write lock must not be left next to the target, which for real model YAMLs
     # would leave an untracked .yml.lock sitting in the repo
@@ -149,12 +148,9 @@ def test_register_geometry(tmp_path: Path, expected: str | None) -> None:
         assert Path(path).read_bytes() == before
         return
     register_geometry(path, refs, expected_pred=pred)
-    stored = round_trip_yaml.load(Path(path).read_text(encoding="utf-8"))["metrics"][
-        "geo_opt"
-    ]
-    assert stored == {"pred_file": {"name": "new.jsonl.gz"}, "notes": "kept"} | {
-        "format_version": 2
-    }
+    with open(path, encoding="utf-8") as file:
+        stored = round_trip_yaml.load(file)["metrics"]["geo_opt"]
+    assert stored == refs | {"notes": "kept"}
 
 
 def test_update_yaml_file_lock_survives_differing_tmpdir(

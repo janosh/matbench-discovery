@@ -50,16 +50,11 @@ def test_read_write_symmetry_files(tmp_path: Path) -> None:
         "structure_rmsd_vs_dft",
         "max_pair_dist",
     ]
-    for prec, space_group in space_groups.items():
+    for prec, analysis in analyses.items():
         frame = symmetry_files.read_symmetry_file(dest, prec)
-        pd.testing.assert_frame_equal(analyses[prec], frame, check_exact=True)
-        assert frame.index.tolist() == ["wbm-1-2", "wbm-1-1"]
-        assert frame["symprec"].tolist() == [prec, prec]
-        assert frame["spg_num"].tolist() == [space_group, 1]
-        assert frame["extra"].tolist() == ["000023", "NULL"]
-        assert frame["structure_rmsd_vs_dft"].iloc[0] == 0.010000000000000002
+        # exact values, dtypes, NaNs and row order; only the sign of zero needs a check
+        pd.testing.assert_frame_equal(analysis, frame, check_exact=True)
         assert np.signbit(frame["max_pair_dist"].iloc[0])
-        assert frame.iloc[1, -2:].isna().all()
 
 
 @pytest.mark.parametrize(

@@ -49,7 +49,8 @@ it(`reads leaderboard RMSDs by ID from two pages and one cached tail per file`, 
   padded.set(small.subarray(footer), footer + padding)
   const files = { small, padded }
   const model = MODELS.find((entry) => entry.metrics?.geo_opt?.index_file)
-  const analysis = model?.metrics?.geo_opt?.[`symprec=1e-5`]
+  const geo = model?.metrics?.geo_opt
+  const analysis = geo?.[`symprec=1e-5`]
   if (!model || !analysis?.analysis_file) throw new Error(`Expected symmetry data`)
   const { analysis_file } = analysis
   const ranges: string[] = []
@@ -73,24 +74,13 @@ it(`reads leaderboard RMSDs by ID from two pages and one cached tail per file`, 
       )
       .mockResolvedValueOnce(new Response(small)),
   )
-  const score = (id: string, name: keyof typeof files = `small`) =>
-    leaderboard_rmsd(id, {
-      ...model,
-      metrics: {
-        ...model.metrics,
-        geo_opt: {
-          ...model.metrics?.geo_opt,
-          'symprec=1e-5': {
-            ...analysis,
-            analysis_file: {
-              ...analysis_file,
-              url: `https://example.com/${name}`,
-              size: files[name].length,
-            },
-          },
-        },
-      },
-    })
+  // Points the model's analysis file at one of the two fixtures.
+  const score = (id: string, name: keyof typeof files = `small`) => {
+    const file = { ...analysis_file, url: `https://example.com/${name}` }
+    const symmetry = { ...analysis, analysis_file: { ...file, size: files[name].length } }
+    const geo_opt = { ...geo, 'symprec=1e-5': symmetry }
+    return leaderboard_rmsd(id, { ...model, metrics: { ...model.metrics, geo_opt } })
+  }
   // A failed tail download must not be cached.
   await expect(score(`wbm-1-2`)).rejects.toThrow(`HTTP 200`)
   expect(await score(`wbm-1-2`)).toBe(0)
@@ -149,20 +139,19 @@ it(`reads the requested frame from a numeric WBM range and keeps recently used m
   const archive = new Uint8Array(Buffer.concat(members))
   const fetch_mock = range_fetch(() => archive)
   vi.stubGlobal(`fetch`, fetch_mock)
-  const { structure, source } = await wbm_structure(`wbm-2-10`, `initial`)
+  const initial = (num: number) => wbm_structure(`wbm-2-${num}`, `initial`)
+  const { structure, source } = await initial(10)
   expect(source).toBe(frame(10))
   expect(structure.sites[0].xyz).toEqual([0, 0, 1])
-  expect((await wbm_structure(`wbm-2-9`, `initial`)).source).toBe(frame(9))
-  await expect(wbm_structure(`wbm-2-8`, `initial`)).rejects.toThrow(
-    `Unknown WBM material`,
-  )
+  expect((await initial(9)).source).toBe(frame(9))
+  await expect(initial(8)).rejects.toThrow(`Unknown WBM material`)
   expect(fetch_mock).toHaveBeenCalledTimes(1)
   // Eight members fit. Rereading the first keeps it when the ninth arrives.
   // The ninth then evicts the second, and exactly eight stay cached.
   for (const num of [11, 12, 13, 14, 15, 16, 17, 9, 18, 12, 13, 14, 15, 16, 17, 18, 9])
-    expect((await wbm_structure(`wbm-2-${num}`, `initial`)).source).toBe(frame(num))
+    expect((await initial(num)).source).toBe(frame(num))
   expect(fetch_mock).toHaveBeenCalledTimes(9)
-  await wbm_structure(`wbm-2-11`, `initial`)
+  await initial(11)
   expect(fetch_mock).toHaveBeenCalledTimes(10)
 })
 
@@ -194,15 +183,16 @@ it(`rejects full or corrupt responses and retries only the indexed prediction me
   const fetch_mock = vi.fn()
   vi.stubGlobal(`fetch`, fetch_mock)
   const load = () => model_structure(`wbm-3-7`, model)
-  for (const invalid of [{ version: 1 }, { member_rows: 0 }, { ranges: [] }]) {
-    fetch_mock.mockResolvedValueOnce(
-      await gzipped_json_response({ ...index, ...invalid }),
-    )
+  const index_response = (patch = {}) => gzipped_json_response({ ...index, ...patch })
+  // Wrong version, no member rows or ranges, offsets not one longer than checksums
+  const invalids = [{ version: 1 }, { member_rows: 0 }, { ranges: [] }, { offsets: [0] }]
+  for (const invalid of invalids) {
+    fetch_mock.mockResolvedValueOnce(await index_response(invalid))
     await expect(load(), JSON.stringify(invalid)).rejects.toThrow(
       `Invalid geometry index`,
     )
   }
-  fetch_mock.mockResolvedValueOnce(await gzipped_json_response(index))
+  fetch_mock.mockResolvedValueOnce(await index_response())
   expect(await model_structure(`wbm-3-70`, model)).toBeUndefined()
   for (const [response, message] of [
     [new Response(bytes), `HTTP 200`],
@@ -220,23 +210,20 @@ it(`rejects full or corrupt responses and retries only the indexed prediction me
   const { structure: cell } = result
   expect(cell.sites[0].xyz).toEqual([1, 0, 0])
   expect(displacement_diff(cell, cell)).toMatchObject({ rmsd: 0 })
-  expect(
-    displacement_diff(cell, { ...cell, sites: [...cell.sites, ...cell.sites] }),
-  ).toContain(`Displacement RMSD unavailable`)
+  const doubled = { ...cell, sites: [...cell.sites, ...cell.sites] }
+  expect(displacement_diff(cell, doubled)).toContain(`Displacement RMSD unavailable`)
   expect(structure_text(cell, `cif`)).toContain(`_space_group_IT_number 1\n`)
   expect(JSON.parse(structure_text(cell, `json`))).not.toHaveProperty(`symmetry`)
-  expect(fetch_mock).toHaveBeenLastCalledWith(
-    expect.stringMatching(/^https:\/\/ndownloader\.figshare\.com\/files\/\d+$/u),
-    {
-      headers: { Range: `bytes=40-${39 + bytes.length}` },
-    },
-  )
+  const pred_url = to_download_url(model.metrics?.geo_opt?.pred_file?.url ?? ``)
+  expect(fetch_mock).toHaveBeenLastCalledWith(pred_url, {
+    headers: { Range: `bytes=40-${39 + bytes.length}` },
+  })
   // Every index stays cached, so A -> B -> A downloads two. B's failed first download
   // is evicted and its retry refetches.
   fetch_mock.mockClear()
   fetch_mock.mockRejectedValueOnce(new Error(`offline`))
   await expect(model_structure(`wbm-3-7`, other)).rejects.toThrow(`offline`)
-  fetch_mock.mockResolvedValueOnce(await gzipped_json_response(index))
+  fetch_mock.mockResolvedValueOnce(await index_response())
   expect((await model_structure(`wbm-3-7`, other))?.source).toBe(source)
   expect((await load())?.source).toBe(source)
   const other_index = to_download_url(other.metrics?.geo_opt?.index_file?.url ?? ``)

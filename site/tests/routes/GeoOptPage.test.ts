@@ -72,14 +72,8 @@ const geo_opt_row_count = (
     (model) => Number.isFinite(model.metrics?.geo_opt?.rmsd_auc) && matches(model),
   ).length
 
-const key_label_pairs = MODELS.flatMap((model) =>
-  model.model_key ? [[model.model_key, model.model_name] as const] : [],
-)
-const label_by_model_key = new Map(key_label_pairs)
-
-const selected_text = (): string | undefined =>
-  document.querySelector(`.plot-controls .multiselect ul[aria-label="selected options"]`)
-    ?.textContent
+const name = (model_key: string) =>
+  MODELS.find((model) => model.model_key === model_key)?.model_name
 
 const cdf_labels = (): string[] =>
   (document.querySelector(`.rmsd-cdf`)?.getAttribute(`aria-label`) ?? ``)
@@ -129,11 +123,9 @@ describe(`Geo Opt Task Page`, () => {
       .toSorted(by_benchmark_added_desc)
       .slice(0, 5)
       .map((model) => model.dates.benchmark_added)
-    const selected_dates = selected_chips(`.plot-controls`).map((name) => {
-      const model = MODELS.find((candidate) => candidate.model_name === name)
-      if (!model) throw new Error(`unknown selected model ${name}`)
-      return model.dates.benchmark_added
-    })
+    const selected_dates = selected_chips(`.plot-controls`).map(
+      (chip) => MODELS.find((model) => model.model_name === chip)?.dates.benchmark_added,
+    )
     expect(selected_dates).toStrictEqual(expected_dates)
     expect(new Set(selected_dates).size).toBeGreaterThan(1)
   })
@@ -154,11 +146,11 @@ describe(`Geo Opt Task Page`, () => {
       `http://localhost/benchmarks/geo-opt?models=unknown,${model_key},${model_key}`,
     )
 
-    expect(selected_text()).toContain(label_by_model_key.get(model_key) ?? label)
+    expect(selected_chips(`.plot-controls`)).toStrictEqual([name(model_key)])
     expect(cdf_labels()).toStrictEqual([label])
     expect(histogram_labels()).toStrictEqual([label])
     expect(transition_labels()).toStrictEqual([label])
-    const [precision, subset, measure] = document.querySelectorAll<HTMLSelectElement>(
+    const [precision, subset] = document.querySelectorAll<HTMLSelectElement>(
       `.symmetry-controls select`,
     )
     // Each outcome shows this model's own count, share and example for the subset.
@@ -171,16 +163,17 @@ describe(`Geo Opt Task Page`, () => {
       const [bars, ...shares] = document.querySelectorAll(
         `table[aria-label="Space-group changes"] td`,
       )
-      const spans = [...bars.querySelectorAll<HTMLElement>(`span`)]
       expect(
-        spans.map((bar) => bar.getAttribute(`style`)?.split(`;`)[0]),
+        [...bars.querySelectorAll<HTMLElement>(`span`)].map((bar) => [
+          bar.getAttribute(`style`)?.split(`;`)[0],
+          Number(bar.style.width.replace(`%`, ``)),
+        ]),
         key,
-      ).toEqual([`#139783`, `#5884df`, `#dc8641`].map((color) => `background: ${color}`))
-      spans.forEach((bar, idx) =>
-        expect(Number(bar.style.width.replace(`%`, ``)), key).toBeCloseTo(
-          (100 * cells[idx].num) / total,
-          10,
-        ),
+      ).toEqual(
+        [`#139783`, `#5884df`, `#dc8641`].map((color, idx) => [
+          `background: ${color}`,
+          expect.closeTo((100 * cells[idx].num) / total, 10),
+        ]),
       )
       expect(
         shares.map((share) => {
@@ -219,10 +212,6 @@ describe(`Geo Opt Task Page`, () => {
     await choose(precision, 1)
     expect(subset.selectedIndex).toBe(0)
     expect_outcomes(1, 0)
-    measure.value = `first`
-    measure.dispatchEvent(new Event(`change`))
-    await tick()
-    expect(document.body.textContent).toContain(`first tested tolerance`)
     expect(query_param(`models`)).toBe(model_key)
   })
 
@@ -256,6 +245,7 @@ describe(`Geo Opt Task Page`, () => {
     const { n, n_stable, changed, recovered: recover, preserved } = model
     const { stable_matches, first_match } = model
     const never = 1 - first_match.reduce((sum, num) => sum + num, 0) / n
+    const never_agree = ` · ${(100 * never).toFixed(1)}% never agree`
     const measure = [
       ...document.querySelectorAll<HTMLSelectElement>(`.symmetry-controls select`),
     ][2]
@@ -265,12 +255,7 @@ describe(`Geo Opt Task Page`, () => {
         [`recover`, recover.map((num, idx) => num / changed[idx]), n, ``],
         [`preserve`, preserved.map((num, idx) => num / (n - changed[idx])), n, ``],
         [`stable`, stable_matches.map((num) => num / n_stable), n_stable, ``],
-        [
-          `first`,
-          first_match.map((num) => num / n),
-          n,
-          ` · ${(100 * never).toFixed(1)}% never agree`,
-        ],
+        [`first`, first_match.map((num) => num / n), n, never_agree],
       ] as const
     ).entries()) {
       await choose(measure, option_idx)
@@ -282,6 +267,7 @@ describe(`Geo Opt Task Page`, () => {
         `${model.label} · n=${count(size)}${detail}`,
       ])
     }
+    expect(document.body.textContent).toContain(`first tested tolerance`)
   })
 
   it.each([``, `unknown`])(
@@ -311,7 +297,7 @@ describe(`Geo Opt Task Page`, () => {
     expect(filter_summary_badge(`Openness`)).toContain(`(2)`)
   })
 
-  it(`renders geo-opt columns, groups and units and excludes models without geo-opt metrics`, async () => {
+  it(`renders geo-opt columns, groups, units and column menu and excludes models without geo-opt metrics`, async () => {
     const model_key = `no-geo-opt-regression`
     push_model(ACTIVE_MODELS, {
       model_key,
@@ -333,9 +319,16 @@ describe(`Geo Opt Task Page`, () => {
     const headers = [...document.querySelectorAll(`th`)]
     const header_texts = headers.map((header) => header.textContent?.trim())
     const header_html = headers.map((header) => header.innerHTML)
-
-    expect(header_texts).toContain(`Model`)
-    expect(header_texts).toContain(`#`) // row numbers, like every other task table
+    // `#` = row numbers, like every other task table
+    expect(header_texts).toEqual(
+      expect.arrayContaining([
+        `Model`,
+        `#`,
+        HYPERPARAMS.struct_optimizer.label,
+        HYPERPARAMS.max_steps.label,
+        HYPERPARAMS.cell_filter.label,
+      ]),
+    )
 
     // RMSD header omits the unit for a concise default column header
     const rmsd_header = headers.find((header) => header.innerHTML.includes(`RMSD`))
@@ -348,10 +341,6 @@ describe(`Geo Opt Task Page`, () => {
     // f_max header includes unit
     const f_max_header = header_html.find((html) => html.includes(`f<sub>max</sub>`))
     expect(f_max_header).toContain(`(${HYPERPARAMS.max_force.unit})`)
-
-    expect(header_texts).toContain(HYPERPARAMS.struct_optimizer.label)
-    expect(header_texts).toContain(HYPERPARAMS.max_steps.label)
-    expect(header_texts).toContain(HYPERPARAMS.cell_filter.label)
     // settings columns fade their heatmap to half the opacity of the metric columns
     for (const { label } of [HYPERPARAMS.max_steps, HYPERPARAMS.max_force]) {
       const cells = [
@@ -362,25 +351,32 @@ describe(`Geo Opt Task Page`, () => {
         expect(cell.style.getPropertyValue(`--table-fill-opacity`)).toBe(`50%`)
     }
 
-    // Hidden-by-default columns absent
-    expect(header_texts).not.toContain(HYPERPARAMS.n_layers.label)
-    expect(
-      header_html.some((html) =>
-        html.includes(HYPERPARAMS.graph_construction_radius.label),
-      ),
-    ).toBe(false)
-
+    // hidden-by-default columns are absent
+    for (const { label } of [HYPERPARAMS.n_layers, HYPERPARAMS.graph_construction_radius])
+      expect(
+        header_html.some((html) => html.includes(label)),
+        label,
+      ).toBe(false)
     for (const { key, label } of Object.values(GEO_OPT_SYMMETRY_METRICS))
       expect(header_html.some((html) => html.includes(label))).toBe(
         !key.startsWith(`symmetry_increase`) && !key.startsWith(`symmetry_decrease`),
       )
 
-    // Group headers for Symmetry and Hyperparams
+    // Symmetry and Hyperparams group both the table headers and the column menu
     const group_texts = [...document.querySelectorAll(`tr.group-header th`)]
       .map((header) => header.textContent?.trim())
       .filter(Boolean)
-    expect(group_texts).toContain(`Symmetry`)
-    expect(group_texts).toContain(`Hyperparams`)
+    expect(group_texts).toStrictEqual([`Symmetry`, `Hyperparams`])
+    const column_menu = await open_column_menu()
+    expect(column_menu.className).toContain(`grouped`)
+    expect(
+      [...column_menu.querySelectorAll(`.section-header`)].map((button) =>
+        button.textContent?.trim(),
+      ),
+    ).toStrictEqual([`Symmetry`, `Hyperparams`])
+    expect(column_menu.querySelectorAll(`input[type="checkbox"]`).length).toBeGreaterThan(
+      Object.keys(GEO_OPT_SYMMETRY_METRICS).length,
+    )
 
     expect(document.body.textContent).not.toContain(model_key)
     const rows = document.querySelectorAll(`tbody tr`)
@@ -396,21 +392,6 @@ describe(`Geo Opt Task Page`, () => {
     expect(rmsd_values.some((text) => text && Number.isFinite(Number(text)))).toBe(true)
   })
 
-  it(`opens column visibility panel with checkboxes`, async () => {
-    await mount_with_url(GeoOptPage, `http://localhost/benchmarks/geo-opt?models=`)
-
-    const column_menu = await open_column_menu()
-    expect(column_menu.className).toContain(`grouped`)
-    expect(
-      [...column_menu.querySelectorAll(`.section-header`)].map((button) =>
-        button.textContent?.trim(),
-      ),
-    ).toStrictEqual([`Symmetry`, `Hyperparams`])
-    expect(column_menu.querySelectorAll(`input[type="checkbox"]`).length).toBeGreaterThan(
-      Object.keys(GEO_OPT_SYMMETRY_METRICS).length,
-    )
-  })
-
   it.each([`MPtrj`, `-OMat24`])(
     `filters rows with train=%s and clears them`,
     async (train) => {
@@ -424,10 +405,8 @@ describe(`Geo Opt Task Page`, () => {
       const rows = document.querySelectorAll(`tbody tr[data-row-idx]`)
       expect(rows).toHaveLength(geo_opt_row_count(filters.matches))
       const [first_row] = rows
-      const href = doc_query<HTMLAnchorElement>(
-        `a[href^="/models/"]`,
-        first_row,
-      ).getAttribute(`href`)
+      const href = first_row.querySelector(`a[href^="/models/"]`)?.getAttribute(`href`)
+      expect(href).toMatch(/^\/models\//)
       doc_query(`button.clear-filters`).click()
       await tick()
       expect(new URL(location.href).searchParams.has(`train`)).toBe(false)
@@ -441,8 +420,6 @@ describe(`Geo Opt Task Page`, () => {
 describe(`Relaxation explorer`, () => {
   const { examples, id_ranges } = explorer
   const keys = Object.keys(explorer.models)
-  const name = (model_key: string) =>
-    MODELS.find((model) => model.model_key === model_key)?.model_name
   // Model keys by predicted space group, most common first.
   const votes = (groups: number[]) =>
     [...Map.groupBy(keys, (_, idx) => groups[idx])].toSorted(
@@ -592,11 +569,12 @@ describe(`Relaxation explorer`, () => {
       ])
     // Each panel shows its own structure, name and scored group at this tolerance.
     const { initial, dft, groups } = example
+    // Original downloads keep the published file and name it by panel.
     const panels = (
       [
-        [cells.initial, `Initial`, initial[1]],
-        [cells.relaxed, `DFT`, dft[1]],
-        [cells.predicted, name(model_key), groups[1][model_idx]],
+        [cells.initial, `Initial`, initial[1], `Initial.extxyz`],
+        [cells.relaxed, `DFT`, dft[1], `DFT.extxyz`],
+        [cells.predicted, name(model_key), groups[1][model_idx], `${model_key}.jsonl`],
       ] as const
     ).slice(0, n_cells)
     expect(
@@ -612,11 +590,11 @@ describe(`Relaxation explorer`, () => {
     ))
       button.click()
     expect(download.mock.calls).toEqual(
-      [
-        [cells.initial.source, `${material_id}-Initial.extxyz`, `text/plain`],
-        [cells.relaxed.source, `${material_id}-DFT.extxyz`, `text/plain`],
-        [cells.predicted.source, `${material_id}-${model_key}.jsonl`, `text/plain`],
-      ].slice(0, n_cells),
+      panels.map(([{ source }, , , file]) => [
+        source,
+        `${material_id}-${file}`,
+        `text/plain`,
+      ]),
     )
     expect(document.body.textContent).toContain(`MoyoPy benchmark analysis`)
     expect(text_of(doc_query(`.summary + .summary`)).includes(`Displacement RMSD`)).toBe(

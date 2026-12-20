@@ -97,8 +97,13 @@ def test_site_labels(species: str | dict[str, float]) -> None:
 
 
 NESTED = ("computed_structure_entry", "structure")
+OPTIMIZER_FIELDS = ("energy", "converged", "n_steps")
+DROP = object()  # delete the key at path instead of setting it
 
 
+@pytest.mark.parametrize(
+    "dropped", [(), OPTIMIZER_FIELDS[1:]], ids=["all-fields", "no-optimizer-stats"]
+)
 @pytest.mark.parametrize(
     ("path", "value", "match"),
     [
@@ -109,12 +114,14 @@ NESTED = ("computed_structure_entry", "structure")
         (("structure", "lattice", "volume"), 60, "'volume'"),
         ((*NESTED, "sites", 0, "xyz", 0), 100.0, "xyz"),
         (("energy",), -7.6, "another energy or structure"),
+        (("energy",), DROP, "another energy or structure"),
         ((*NESTED, "sites", 0, "abc", 0), 0.1000000001, "another energy or structure"),
         ((*NESTED, "lattice", "matrix", 0, 0), 3, "inconsistent"),
         (("correction",), 0.0, "two different energy corrections"),
         (("structure", "sites", 1, "abc"), [0, 0], "abc"),
         (("structure", "sites", 1, "properties"), 1, "properties"),
         (("structure", "sites", 1, "species", 0, "occu"), 2, "invalid species"),
+        (("structure", "sites", 0, "species", 0, "element"), "Xx", "Element"),
         (("structure", "sites", 1, "xyz", 1), STRUCTURE[1].coords[1] + 8e-7, "xyz"),
         (("n_steps",), -1, "n_steps"),
         (("n_steps",), True, "n_steps"),
@@ -124,56 +131,18 @@ NESTED = ("computed_structure_entry", "structure")
     ],
 )
 def test_compact_record_rejects_contradictions(
-    path: tuple[str | int, ...], value: object, match: str
-) -> None:
-    """A copy that says something else than the kept values is never dropped."""
-    record = verbose_record()
-    target: Any = record
-    for key in path[:-1]:
-        target = target[key]
-    target[path[-1]] = value
-    with pytest.raises(ValueError, match=f"wbm-1-1.*{match}"):
-        geo.compact_record(record)
-
-
-OPTIMIZER_FIELDS = ("energy", "converged", "n_steps")
-
-
-@pytest.mark.parametrize(
-    ("dropped", "path", "value", "match"),
-    [
-        (("energy",), (), None, "another energy or structure"),
-        (
-            ("converged", "n_steps"),
-            ("computed_structure_entry", "energy"),
-            -7.6,
-            "energy",
-        ),
-        (
-            OPTIMIZER_FIELDS[1:],
-            ("structure", "sites", 0, "species", 0, "element"),
-            "Xx",
-            "Element",
-        ),
-        (
-            OPTIMIZER_FIELDS,
-            (*NESTED, "sites", 0, "abc", 0),
-            0.1000000001,
-            "another energy or structure",
-        ),
-    ],
-)
-def test_rows_without_optimizer_fields_fully_checked(
     dropped: tuple[str, ...], path: tuple[str | int, ...], value: object, match: str
 ) -> None:
-    """Rows lacking optimizer fields still get the decoder and entry checks."""
+    """Contradicting copies are never dropped, also in rows lacking optimizer stats."""
     record = verbose_record()
     for key in dropped:
         del record[key]
     target: Any = record
     for key in path[:-1]:
         target = target[key]
-    if path:
+    if value is DROP:
+        del target[path[-1]]
+    else:
         target[path[-1]] = value
     with pytest.raises(ValueError, match=f"wbm-1-1.*{match}"):
         geo.compact_record(record)
