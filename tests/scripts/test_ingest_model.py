@@ -803,7 +803,7 @@ def test_score_in_memory(
         ):
             assert stream.read_bytes() == reference.read_bytes()
             installed[key] = dict(
-                name=str(stream.relative_to(artifact_cache)),
+                name=stream.relative_to(artifact_cache).as_posix(),
                 md5=file_digest(str(stream), "md5"),
                 size=stream.stat().st_size,
             )

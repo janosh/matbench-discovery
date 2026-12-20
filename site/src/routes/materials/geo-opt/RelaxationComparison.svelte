@@ -235,7 +235,7 @@
     {#if scored_groups}
       Space groups come from the MoyoPy benchmark analysis.
     {:else}
-      Space groups are computed in the browser with Moyo from the displayed coordinates.
+      Space groups are computed in the browser with Spglib from the displayed coordinates.
     {/if}
   {/if}
   The leaderboard uses pymatgen’s stored structure match, normalized by the cube root of volume

@@ -17,7 +17,7 @@ import * as symmetry from 'matterviz/symmetry'
 import type * as MattervizStructure from 'matterviz/structure'
 import type * as MattervizDiff from 'matterviz/structure-diff'
 import { parse_xyz } from 'matterviz/structure/parse'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   button_for,
   doc_query,
@@ -469,7 +469,8 @@ describe(`Relaxation explorer`, () => {
   const { material_id } = example
   const detail_url = `http://localhost/materials/geo-opt?id=${material_id}&model=${model_key}&symprec=1e-5`
   const rmsd = 0.004640068191019949
-  // The first mount also imports the comparison chunk.
+  // Import the comparison chunk up front: cold, it can outlast a viewer wait on CI.
+  beforeAll(() => import(`#routes/materials/geo-opt/RelaxationComparison.svelte`), 60_000)
   const viewers = (num: number) =>
     vi.waitFor(() => expect(viewer.Structure).toHaveBeenCalledTimes(num), 5000)
   const alerts = () => [...document.querySelectorAll(`[role="alert"]`)].map(text_of)
@@ -780,7 +781,7 @@ describe(`Relaxation explorer`, () => {
       expect(document.querySelector(`.controls + .controls`)).toBeNull()
       const select = doc_query<HTMLSelectElement>(`.controls select`)
       expect(text_of(select.selectedOptions[0])).toBe(name(model_key))
-      expect(document.body.textContent).toContain(`computed in the browser with Moyo`)
+      expect(document.body.textContent).toContain(`computed in the browser with Spglib`)
       await vi.waitFor(() =>
         expect(
           [...document.querySelectorAll(`section > div:first-of-type`)].map((group) =>

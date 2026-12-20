@@ -226,6 +226,14 @@ def check_sensitivity() -> None:
         assert 0 < count <= 20_000 - model["overlapping"]
         assert sum(model["first_match"]) <= count
         assert model["first_match"][0] == model["recovered"][0] + model["preserved"][0]
+        for key in (
+            "changed",
+            "recovered",
+            "preserved",
+            "stable_matches",
+            "first_match",
+        ):
+            assert len(model[key]) == len(payload["tolerances"])
         for idx, changed in enumerate(model["changed"]):
             assert 0 <= model["recovered"][idx] <= changed
             assert 0 <= model["preserved"][idx] <= count - changed
