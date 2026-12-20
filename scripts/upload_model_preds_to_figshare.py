@@ -2,16 +2,14 @@
 Figshare articles via API.
 
 Creates/updates one Figshare article per task holding energy predictions, ML-relaxed
-structures and symmetry analysis files for all Matbench Discovery models. New relaxed
-structure files are archived in the compact format of
-matbench_discovery.relaxed_structures, whatever format they were submitted in.
+structures and symmetry analysis files for all Matbench Discovery models. Relaxed
+structures are archived in the indexed format of matbench_discovery.relaxed_structures,
+which scripts/ingest_model.py converts submissions to.
 """
 
 import operator
 import os
 import posixpath
-import shutil
-import tempfile
 import tomllib
 from argparse import ArgumentParser
 from collections.abc import Sequence
@@ -26,7 +24,6 @@ from matbench_discovery import (
     PKG_DIR,
     ROOT,
     artifact_path,
-    atomic_output_path,
     file_digest,
 )
 from matbench_discovery.enums import Model
@@ -39,19 +36,14 @@ from matbench_discovery.model_yaml import (
     validate_artifact_path,
 )
 from matbench_discovery.relaxed_structures import (
-    GEO_OPT_SCHEMA,
-    compact_geo_opt_file,
-    geo_index_path,
     geo_index_ref,
-    is_historical_geometry,
+    material_ids_sha256,
+    read_geo_opt_index,
     verify_geo_opt_file,
 )
 from matbench_discovery.remote import figshare
 from matbench_discovery.remote.download import resolve_verified_file
-from matbench_discovery.symmetry_files import (
-    SYMPRECS,
-    read_symmetry_file,
-)
+from matbench_discovery.symmetry_files import SYMPRECS, verify_symmetry_file
 
 with open(f"{ROOT}/pyproject.toml", mode="rb") as toml_file:
     pyproject = tomllib.load(toml_file)["project"]
@@ -158,7 +150,6 @@ class GeometryArchive:
     model: Model
     dry_run: bool
     prior: dict[str, Any]
-    lifecycle: str | None
     prepared: dict[str, Any] = field(default_factory=dict)
     hashes: dict[str, str] = field(default_factory=dict)  # keyed by POSIX artifact name
 
@@ -168,61 +159,10 @@ class GeometryArchive:
         self.hashes[ref["name"]] = file_digest(path)
         return path, dict(ref, md5=md5, size=size)
 
-    def _stage(self, path: str, dest_name: str) -> dict[str, Any]:
-        """Install a verified conversion without replacing an earlier generation."""
-        md5, size = figshare.get_file_hash_and_size(path)
-        digest = file_digest(path)
-        if not self.dry_run:
-            try:
-                dest = resolve_artifact_path(self.model.artifact_dir, dest_name)
-            except FileNotFoundError:  # confinement checked before creating anything
-                dest = artifact_path(dest_name)
-                with atomic_output_path(dest, overwrite=False) as tmp:
-                    shutil.copyfile(path, tmp)
-            if file_digest(dest) != digest:
-                raise ValueError(
-                    f"Existing geometry artifact conflicts with {dest_name}"
-                )
-            self.hashes[dest_name] = digest
-        return dict(name=dest_name, md5=md5, size=size)
-
-    def predictions(
-        self, source: str, pred: dict[str, Any], copies: list[dict[str, Any]]
-    ) -> None:
-        """Verify indexed files or compact a new verbose submission once."""
-        name = pred["name"]
-        archived = any(copy["computed_md5"] == pred["md5"] for copy in copies)
-        if "index_file" in self.prior:
-            _, index = self._local(self.prior["index_file"])
-            historical = archived and is_historical_geometry(
-                self.prior, source, lifecycle=self.lifecycle
-            )
-            verify_geo_opt_file(source, historical=historical)
-            self.prepared.update(pred_file=pred, index_file=index)
-            return
-        if archived:
-            raise ValueError(
-                f"Refusing to overwrite published unindexed geometry {name}"
-            )
-        # Retain the original and reuse the immutable output on retries.
-        directory, basename = posixpath.split(name)
-        target = f"{directory}/indexed/{self.hashes[name]}/{basename}"
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            compact = f"{tmp_dir}/{basename}"
-            index = compact_geo_opt_file(source, compact)
-            if (
-                index["source_sha256"] != self.hashes[name]
-                or file_digest(source) != self.hashes[name]
-            ):
-                raise RuntimeError(f"{source} changed during conversion")
-            self.prepared["format_version"] = GEO_OPT_SCHEMA
-            self.prepared["pred_file"] = self._stage(compact, target)
-            self.prepared["index_file"] = self._stage(
-                geo_index_path(compact), geo_index_path(target)
-            )
-
-    def analyses(self, input_md5: str) -> None:
-        """Only archive the shared Parquet generated from this prediction."""
+    def analyses(self, input_md5: str, ids_sha256: str) -> None:
+        """Only archive the shared Parquet generated from this prediction, with rows
+        in the order of its geometry index.
+        """
         if self.prior.get("analysis_input_md5") != input_md5:
             raise ValueError(
                 "Recompute symmetry for the current geometry before archiving"
@@ -233,33 +173,39 @@ class GeometryArchive:
         if not first.get("md5") or not first.get("size"):
             raise ValueError("Missing scored symmetry checksum or size")
         path, _ = self._local(first)
-        for prec in SYMPRECS:
-            read_symmetry_file(path, prec)
+        if material_ids_sha256(verify_symmetry_file(path)) != ids_sha256:
+            raise ValueError(
+                "Symmetry rows differ from the geometry order, rescore with "
+                "scripts/evals/geo_opt.py --overwrite"
+            )
         self.prepared.update({key: dict(first) for key in ANALYSES})
 
-    def prepare(self, file_type: str, copies: list[dict[str, Any]]) -> None:
-        """Check predictions and bind scored analyses to the bytes being archived."""
+    def prepare(self, file_type: str) -> None:
+        """Check indexed predictions and the analyses scored from them."""
+        if geo_index_ref(self.prior) is None:
+            raise ValueError(
+                f"Convert {self.model.label} geometry with scripts/ingest_model.py "
+                "before archiving"
+            )
         pred = self.prior["pred_file"]
-        geo_index_ref(self.prior)
         analyses = self.prior.keys() & set(ANALYSES)
         analyze = file_type in {"all", "analysis"} and bool(analyses)
         if analyze and len(analyses) != len(ANALYSES):
             raise ValueError("Recompute both symmetry precisions before archiving")
+        _, index = self._local(self.prior["index_file"])
         if file_type in {"all", "pred"}:
             path, pred = self._local(pred)
-            self.predictions(path, pred, copies)
-        elif analyze and (
-            not pred.get("md5") or os.path.isfile(artifact_path(pred["name"]))
-        ):
-            _, pred = self._local(pred)
+            ids_sha256 = verify_geo_opt_file(path)["ids_sha256"]
+            self.prepared.update(pred_file=pred, index_file=index)
+        else:  # analysis-only uploads need the index, not the prediction stream
+            stream = artifact_path(pred["name"])
+            ids_sha256 = read_geo_opt_index(stream, size=pred.get("size"))["ids_sha256"]
+            if analyze and (
+                not pred.get("md5") or os.path.isfile(artifact_path(pred["name"]))
+            ):
+                _, pred = self._local(pred)
         if analyze:
-            self.analyses(pred["md5"])
-        # A conversion changes the prediction bytes. Keep any valid score binding.
-        if (
-            "pred_file" in self.prepared
-            and self.prior.get("analysis_input_md5") == pred["md5"]
-        ):
-            self.prepared["analysis_input_md5"] = self.prepared["pred_file"]["md5"]
+            self.analyses(pred["md5"], ids_sha256)
 
     def apply(self, section: dict[str, Any]) -> None:
         """Insert companion refs together without replacing analysis scores."""
@@ -361,13 +307,15 @@ def update_one_modeling_task_article(
         metric_data = metrics.get(task) or {}
 
         geometry = None
-        if task == "geo_opt" and (prior := _geo_refs(metric_data)):
-            if not (pred := prior.get("pred_file")):
+        if (
+            task == "geo_opt"
+            and file_type in {"all", "analysis", "pred"}
+            and (prior := _geo_refs(metric_data))
+        ):
+            if "pred_file" not in prior:
                 raise ValueError("Missing geometry for symmetry analysis")
-            geometry = GeometryArchive(
-                model, dry_run, prior, model_data.get("lifecycle")
-            )
-            geometry.prepare(file_type, article_files.get(pred["name"], []))
+            geometry = GeometryArchive(model, dry_run, prior)
+            geometry.prepare(file_type)
             if geometry.prepared:
                 geometries[model.yaml_path] = geometry
                 geometry.apply(metric_data)
@@ -412,12 +360,7 @@ def update_one_modeling_task_article(
                 except FileNotFoundError:
                     if not dry_run:
                         raise
-                    action = (
-                        "upload verified conversion"
-                        if is_geometry
-                        else f"fetch {ref.get('url')}"
-                    )
-                    files[filename] = (action, model)
+                    files[filename] = (f"fetch {ref.get('url')}", model)
                     delete_copies(filename)
                     continue
                 archived = by_md5.get(md5)

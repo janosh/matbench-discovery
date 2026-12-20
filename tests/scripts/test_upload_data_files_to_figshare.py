@@ -82,6 +82,7 @@ def test_sync_matches_remote_by_rel_path(
                 "name": DATA_FILE.rel_path,
                 "id": file_id,
                 "computed_md5": md5,
+                "status": "available",
                 "size": len(LOCAL),
             }
             for file_id, md5 in copies
@@ -234,7 +235,7 @@ def test_verify_public_reference_before_registry_update(
 ) -> None:
     """Stale publication, unrelated files and registry edits block URL updates."""
     original = registry.read_bytes()
-    item = dict(id=321, computed_md5=LOCAL_MD5, size=len(LOCAL))
+    item = dict(id=321, computed_md5=LOCAL_MD5, size=len(LOCAL), status="available")
     draft = {DATA_FILE.rel_path: [item]}
     if failure == "unrelated":
         draft["foreign"] = [item | {"id": 999}]

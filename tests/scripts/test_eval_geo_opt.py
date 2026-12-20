@@ -2,21 +2,20 @@
 
 import gzip
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
-from threading import Barrier
 from unittest.mock import PropertyMock, patch
 
 import pandas as pd
 import pytest
 from pymatgen.core import Lattice, Structure
 
-from matbench_discovery import file_digest
-from matbench_discovery.cli import eval_models, parse_cli_args
-from matbench_discovery.enums import Key, Model
+from matbench_discovery import file_digest, relaxed_structures, wbm_symmetry
+from matbench_discovery.enums import DataFiles, Key, Model
 from matbench_discovery.model_yaml import symprec_key
+from matbench_discovery.relaxed_structures import GEO_OPT_SCHEMA, geo_index_path
 from matbench_discovery.symmetry_files import (
     SYMPRECS,
     read_symmetry_file,
@@ -25,22 +24,39 @@ from matbench_discovery.symmetry_files import (
 from scripts.evals import geo_opt as eval_geo_opt
 from tests.utils import patch_model_metadata
 
-MOYO_VERSION = "0.4.2"
-ANALYSIS_FILE = f"2026-07-01-geo-opt-moyo={MOYO_VERSION}.parquet"
+ANALYSIS_FILE = f"2026-07-01-geo-opt-moyo={wbm_symmetry.MOYO_VERSION}.parquet"
 # registered analysis from an older moyopy: must be recomputed, never overwritten
-STALE_CSV = "2026-07-01-geo-opt-symprec=1e-2-moyo=0.4.1.csv.gz"
+STALE_ANALYSIS = "2026-07-01-geo-opt-moyo=0.4.1.parquet"
 ARTIFACT_DIR = Model["alignn"].artifact_dir  # models/<family>/<key> in the cache dir
+# numeric and lexicographic order differ within a batch and across batches
+FILE_ORDER = ["wbm-2-1", "wbm-1-10", "wbm-1-9", "wbm-1-2", "wbm-1-1"]
+SORTED = ["wbm-1-1", "wbm-1-2", "wbm-1-9", "wbm-1-10", "wbm-2-1"]
 
 
 def write_geo_opt_file(
-    model_dir: Path, material_ids: list[str], struct: Structure
+    model_dir: Path,
+    material_ids: list[str],
+    struct: Structure,
+    *,
+    indexed: bool = False,
 ) -> Path:
-    """Write a canonical geo-opt JSONL artifact with one cubic structure per ID."""
+    """Write a geo-opt JSONL artifact with one structure per ID, plain in the given
+    order or indexed (ID-sorted with a companion index).
+    """
     geo_opt_path = model_dir / "2026-07-01-geo-opt.jsonl.gz"
     model_dir.mkdir(parents=True, exist_ok=True)
+    records = [
+        {"material_id": mat_id, "structure": struct.as_dict()}
+        for mat_id in material_ids
+    ]
+    if indexed:
+        optimizer = dict(energy=-1.0, converged=True, n_steps=1)
+        relaxed_structures.write_geo_opt_file(
+            str(geo_opt_path), [record | optimizer for record in records]
+        )
+        return geo_opt_path
     with gzip.open(geo_opt_path, mode="wt") as file:
-        for mat_id in material_ids:
-            record = {"material_id": mat_id, "structure": struct.as_dict()}
+        for record in records:
             file.write(f"{json.dumps(record)}\n")
     return geo_opt_path
 
@@ -96,39 +112,44 @@ def register_geometry(
         (0, "pending"),
         (0, "wrong-digest"),
         (0, "unbound"),
+        (0, "bad-index"),
         (3, "fresh"),
         (3, "unregistered"),
+        (3, "gap"),
     ],
 )
 def test_analyze_model_metrics_and_debug_paths(
     debug_mode: int, cache: str, artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Pending submissions, debug runs and unbound caches always recompute."""
-    ids = [f"wbm-1-{idx}" for idx in range(5)]
+    """Pending submissions, debug runs and unbound or stale caches always recompute,
+    in the file's row order (ID-sorted once indexed).
+    """
     model_dir = artifact_cache / ARTIFACT_DIR
     struct = Structure(Lattice.cubic(3.0), ["Na", "Cl"], [[0] * 3, [0.5] * 3])
-    source = write_geo_opt_file(model_dir, ids, struct)
-    old = model_dir / STALE_CSV
-    fake_analysis(ids[:1]).to_csv(old)
-    historical_bytes = old.read_bytes()
+    # production scores indexed geometry, debug runs take any file as is
+    source = write_geo_opt_file(model_dir, FILE_ORDER, struct, indexed=not debug_mode)
+    selected = FILE_ORDER[:debug_mode] if debug_mode else SORTED
+    old = model_dir / STALE_ANALYSIS
+    write_symmetry_file(
+        {prec: fake_analysis(selected[:1], prec) for prec in SYMPRECS}, str(old)
+    )
+    old_bytes = old.read_bytes()
     full = model_dir / ANALYSIS_FILE
     path = model_dir / "debug" / str(debug_mode) / ANALYSIS_FILE if debug_mode else full
-    selected = ids[: debug_mode or None]
-    if cache not in {"fresh", "old-moyo"}:
+    if cache not in {"fresh", "gap", "old-moyo"}:
         write_symmetry_file(
             {prec: fake_analysis(selected, prec) for prec in SYMPRECS}, str(path)
         )
 
     pred = {"name": f"{ARTIFACT_DIR}/{source.name}"}
     section: dict[str, object] = {"pred_file": pred}
+    if not debug_mode:
+        index_ref = {"name": geo_index_path(pred["name"])}
+        section |= {"format_version": GEO_OPT_SCHEMA, "index_file": index_ref}
     if cache == "null-yaml":
         section["symprec=1e-2"] = None
-    elif cache == "old-moyo":
-        section["symprec=1e-2"] = {
-            "analysis_file": {"name": f"{ARTIFACT_DIR}/{old.name}"}
-        }
-    elif cache in {"wrong-digest", "unbound", "pending"}:
-        ref = analysis_ref(full)
+    elif cache in {"old-moyo", "wrong-digest", "unbound", "pending"}:
+        ref = analysis_ref(old if cache == "old-moyo" else full)
         section.update({symprec_key(prec): {"analysis_file": ref} for prec in SYMPRECS})
         if cache != "unbound":
             pred["md5"] = file_digest(str(source), "md5")
@@ -138,21 +159,41 @@ def test_analyze_model_metrics_and_debug_paths(
     lifecycle = "pending" if cache == "pending" else "active"
     model = register_geometry(model_dir, monkeypatch, section, lifecycle=lifecycle)
     before = Path(model.yaml_path).read_bytes()
-    structures = eval_geo_opt.load_model_structs(model, 0)
+    structures = eval_geo_opt.load_model_structs(str(source))
     references = {
         prec: eval_geo_opt.symmetry.analyze_symmetry(
             structures, symprec=prec, pbar=False
-        )
+        ).assign(init_spg_num=221)
         for prec in SYMPRECS
     }
+    # IDs in gaps of the WBM test set are not scored, also not as failures
+    scored = [mat_id for mat_id in selected if cache != "gap" or mat_id != "wbm-1-10"]
+    if cache == "gap":
+        references = {
+            prec: frame.drop(index="wbm-1-10") for prec, frame in references.items()
+        }
+    if cache == "bad-index":  # rows no longer pair with the index the archiver checks
+        index_path = geo_index_path(str(source))
+        with gzip.open(index_path, "rt") as file:
+            index = json.load(file)
+        with gzip.open(index_path, "wt") as file:
+            json.dump(index | {"ids_sha256": "0" * 64}, file)
+        analysis_bytes = full.read_bytes()
+        with pytest.raises(ValueError, match="rows disagree with its geometry index"):
+            eval_geo_opt.analyze_model(model, references)
+        assert Path(model.yaml_path).read_bytes() == before
+        assert full.read_bytes() == analysis_bytes
+        return
     with (
         patch.object(
             eval_geo_opt.symmetry,
             "structure_distances",
             wraps=eval_geo_opt.symmetry.structure_distances,
         ) as distances,
-        patch.object(
-            eval_geo_opt, "load_dft_structs", return_value=structures
+        patch.object(  # a gap ID has no DFT structure either
+            eval_geo_opt,
+            "load_dft_structs",
+            return_value={key: structures[key] for key in structures if key in scored},
         ) as load_dft,
         patch.object(
             eval_geo_opt,
@@ -160,15 +201,13 @@ def test_analyze_model_metrics_and_debug_paths(
             side_effect=AssertionError("stale cache"),
         ),
     ):
-        scores = eval_geo_opt.analyze_model(
-            model, MOYO_VERSION, references, debug_mode=debug_mode
-        )
+        scores = eval_geo_opt.analyze_model(model, references, debug_mode=debug_mode)
     distances.assert_called_once()
     load_dft.assert_called_once_with(set(selected))
-    assert old.read_bytes() == historical_bytes
+    assert old.read_bytes() == old_bytes
     assert scores is not None
     for prec in SYMPRECS:
-        assert scores[prec]["n_structures"] == len(selected)
+        assert scores[prec]["n_structures"] == len(scored)
         assert scores[prec]["rmsd_auc"] == pytest.approx(1.0, rel=1e-12)
         assert list(read_symmetry_file(str(path), prec).index) == selected
     if debug_mode:
@@ -181,11 +220,13 @@ def test_analyze_model_metrics_and_debug_paths(
             assert stored[symprec_key(prec)]["analysis_file"] == analysis_ref(full)
 
 
-@pytest.mark.parametrize("published", [True, False])
+@pytest.mark.parametrize("case", ["published", "local", "unindexed"])
 def test_score_registered_files(
-    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, published: bool
+    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
-    """A verified pair needs no geometry download and preserves published links."""
+    """A verified pair needs no geometry download and preserves published links,
+    while production scoring refuses geometry not yet converted to the indexed format.
+    """
     ids = ["wbm-1-0", "wbm-1-1"]
     model_dir = artifact_cache / ARTIFACT_DIR
     path = model_dir / ANALYSIS_FILE
@@ -193,29 +234,41 @@ def test_score_registered_files(
         {prec: fake_analysis(ids, prec) for prec in SYMPRECS}, str(path)
     )
     ref = analysis_ref(path)
-    if published:
+    if case == "published":
         ref["url"] = "https://figshare.com/files/1"
-    model = register_geometry(
-        model_dir,
-        monkeypatch,
-        {
-            "pred_file": dict(
-                name=f"{ARTIFACT_DIR}/indexed/abc/2026-07-01-geo-opt.jsonl.gz",
-                md5="1" * 32,
-            ),
-            "analysis_input_md5": "1" * 32,
-            **{symprec_key(prec): {"analysis_file": ref} for prec in SYMPRECS},
-        },
+    subdir = "" if case == "unindexed" else "indexed/abc/"
+    pred_name = f"{ARTIFACT_DIR}/{subdir}2026-07-01-geo-opt.jsonl.gz"
+    section: dict[str, object] = {
+        "pred_file": dict(name=pred_name, md5="1" * 32),
+        "analysis_input_md5": "1" * 32,
+        **{symprec_key(prec): {"analysis_file": ref} for prec in SYMPRECS},
+    }
+    if case != "unindexed":
+        index_ref = {"name": geo_index_path(pred_name)}
+        section |= {"format_version": GEO_OPT_SCHEMA, "index_file": index_ref}
+    model = register_geometry(model_dir, monkeypatch, section)
+    refs = dict.fromkeys(
+        SYMPRECS,
+        pd.DataFrame({"spg_num": [221, 12], "init_spg_num": [12, 12]}, index=ids),
     )
-    refs = dict.fromkeys(SYMPRECS, pd.DataFrame(index=ids))
+    if case == "unindexed":
+        msg = f"Convert {model.label} geometry with scripts/ingest_model.py first"
+        with pytest.raises(ValueError, match=re.escape(msg)):
+            eval_geo_opt.analyze_model(model, refs)
+        return
     with patch.object(
         eval_geo_opt, "resolve_verified_file", wraps=eval_geo_opt.resolve_verified_file
     ) as check:
-        scores = eval_geo_opt.analyze_model(model, MOYO_VERSION, refs)
+        scores = eval_geo_opt.analyze_model(model, refs)
     check.assert_called_once()
     assert scores is not None
     for prec in SYMPRECS:
         assert scores[prec]["rmsd_auc"] == pytest.approx(0.8, rel=1e-12)
+        assert (
+            scores[prec]["symmetry_preservation"]
+            == scores[prec]["symmetry_recovery"]
+            == 1
+        )
         assert model.metrics["geo_opt"][symprec_key(prec)]["analysis_file"] == ref
 
 
@@ -224,24 +277,22 @@ def test_load_model_structs_preserves_coordinates(tmp_path: Path) -> None:
     coord = 0.12345678901234566
     struct = Structure(Lattice.cubic(3.0), ["Na"], [[coord, coord, coord]])
     path = write_geo_opt_file(tmp_path, ["wbm-1-1"] * 2, struct)
-    model = Model["alignn"]
-    subset = eval_geo_opt.load_model_structs(model, 1, str(path))
+    subset = eval_geo_opt.load_model_structs(str(path), 1)
     assert subset["wbm-1-1"].frac_coords.tolist() == [[coord, coord, coord]]
     with pytest.raises(ValueError, match="Duplicate material_id"):
-        eval_geo_opt.load_model_structs(model, 0, str(path))
+        eval_geo_opt.load_model_structs(str(path))
 
 
 @pytest.mark.parametrize(
     ("requested", "expected"),
     [
-        (None, ["wbm-1-1", "wbm-1-2", "wbm-2-1"]),
         ({"wbm-2-1", "wbm-1-1", "wbm-9-9"}, ["wbm-1-1", "wbm-2-1"]),  # 9-9 not in WBM
         ({"wbm-1-2"}, ["wbm-1-2"]),
         (set(), []),
     ],
 )
 def test_load_dft_structs(
-    tmp_path: Path, requested: set[str] | None, expected: list[str]
+    tmp_path: Path, requested: set[str], expected: list[str]
 ) -> None:
     """Requested DFT structures load in file order; reading stops once all are found."""
     cse_path = tmp_path / "wbm-cses.jsonl.gz"
@@ -267,102 +318,68 @@ def test_load_dft_structs(
         with gzip.open(cse_path, mode="at") as file:
             file.write("{corrupt\n")  # lands in the second chunk
         # only a request the first chunk completes never parses the second one
-        if requested is not None and requested <= {"wbm-1-1", "wbm-1-2"}:
+        if requested <= {"wbm-1-1", "wbm-1-2"}:
             assert list(load()) == expected
         else:
             with pytest.raises(ValueError, match="Expected object or value"):
                 load()
 
 
-def test_write_dft_reference_never_overwrites(tmp_path: Path) -> None:
-    """--write-dft-reference writes a new dated file, never clobbering an old one."""
-    df_sym = pd.DataFrame(
-        {"spg_num": [225]}, index=pd.Index(["wbm-1-1"], name="material_id")
+def test_wbm_reference(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pair shuffled IDs, check the version and never overwrite a reference."""
+    struct = Structure(Lattice.cubic(3), ["Na"], [[0] * 3]).as_dict()
+    distorted = struct | {"lattice": Lattice.orthorhombic(3, 4, 5).as_dict()}
+    ids = ["wbm-1-2", "wbm-1-1"]
+    for idx, source in enumerate(wbm_symmetry.SOURCES):
+        with gzip.open(tmp_path / source.name, "wt") as stream:
+            for mat_id in ids[::-1] if idx else ids:
+                initial = distorted if mat_id == ids[0] else struct
+                entry = (
+                    {"computed_structure_entry": {"structure": struct}}
+                    if idx
+                    else {"initial_structure": initial}
+                )
+                stream.write(f"{json.dumps({'material_id': mat_id} | entry)}\n")
+    monkeypatch.setattr(wbm_symmetry, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(
+        DataFiles, "path", property(lambda source: f"{tmp_path}/{source.name}")
     )
-    barrier = Barrier(2)
-    args = ({}, 1e-2, MOYO_VERSION, str(tmp_path))
-
-    def simultaneous(*_args: object, **_kwargs: object) -> pd.DataFrame:
-        """Let both workers pass the existing-file check before publication."""
-        barrier.wait(timeout=10)
-        return df_sym
-
-    with (
-        patch.object(eval_geo_opt.symmetry, "analyze_symmetry", simultaneous),
-        ThreadPoolExecutor(max_workers=2) as pool,
-    ):
-        jobs = [pool.submit(eval_geo_opt.write_dft_reference, *args) for _ in range(2)]
-        errors = [job.exception() for job in jobs]
-        assert sum(error is None for error in errors) == 1
-        assert sum(isinstance(error, FileExistsError) for error in errors) == 1
-        with pytest.raises(FileExistsError, match="Refusing to overwrite"):
-            eval_geo_opt.write_dft_reference(*args)
-    (out_path,) = (tmp_path / "wbm").iterdir()
-    assert out_path.name.endswith(
-        f"-dft-geo-opt-symprec=1e-2-moyo={MOYO_VERSION}.csv.gz"
-    )
-    pd.testing.assert_frame_equal(
-        pd.read_csv(out_path, index_col="material_id"), df_sym
-    )
+    path = DataFiles.wbm_symmetry.path
+    wbm_symmetry.write_reference(path, 1)
+    frames = wbm_symmetry.load_reference(wbm_symmetry.TOLERANCES)
+    for prec, frame in frames.items():
+        assert frame.spg_num.tolist() == [221, 221]
+        assert frame.init_spg_num.to_dict() == {ids[0]: 47, ids[1]: 221}
+        # Only the scoring tolerances carry operation counts.
+        assert frame.get(Key.n_sym_ops, pd.Series()).tolist() == (
+            [48, 48] if prec in eval_geo_opt.SYMPRECS else []
+        )
+    with pytest.raises(FileExistsError, match="Refusing to overwrite"):
+        wbm_symmetry.write_reference(path, 1)
+    # a reference built with another moyopy is never scored against
+    monkeypatch.setattr(wbm_symmetry, "MOYO_VERSION", "other")
+    with pytest.raises(ValueError, match="was built from other sources or moyopy"):
+        wbm_symmetry.load_reference()
 
 
-@pytest.mark.parametrize(
-    ("symprec", "moyo_version", "write_reference", "error"),
-    [
-        ("1e-2", "0.21.0", False, None),
-        ("1e-2", "0.22.0", False, "moyopy 0.22.0 does not match the registered"),
-        # substring matches must not pass (0.2 is not 0.21.0)
-        ("1e-2", "0.2", False, "moyopy 0.2 does not match the registered"),
-        ("1e-2", "0.22.0", True, None),
-        ("0.5", "0.21.0", True, "No registered DFT reference for symprec=0.5"),
-    ],
-)
-def test_main_checks_dft_reference_before_loading(
-    tmp_path: Path,
-    symprec: str,
-    moyo_version: str,
-    write_reference: bool,
-    error: str | None,
-) -> None:
-    """main() checks the DFT reference first; only a rewrite loads DFT structures."""
-    ref_csv = tmp_path / "reference.csv"
-    ref_csv.write_text("material_id,spg_num\nwbm-1-1,225\n")
-    raw_args = ["--symprec", symprec]  # default models: every non-pending one
-    raw_args += ["--write-dft-reference"] * write_reference
-    with (
-        patch.object(
-            eval_geo_opt.importlib.metadata, "version", return_value=moyo_version
-        ),
-        patch.object(
-            eval_geo_opt.DataFiles,
-            "path",
-            new_callable=PropertyMock,
-            return_value=str(ref_csv),
-        ) as mock_path,
-        patch.object(
-            eval_geo_opt.DataFiles,
-            "rel_path",
-            new_callable=PropertyMock,
-            return_value="wbm/dft-geo-opt-symprec=1e-2-moyo=0.21.0.csv.gz",
-        ),
-        patch.object(eval_geo_opt, "ProcessPoolExecutor", ThreadPoolExecutor),
-        patch.object(eval_geo_opt, "analyze_model") as mock_analyze,
-        patch.object(eval_geo_opt, "load_dft_structs") as mock_load,
-        patch.object(eval_geo_opt, "write_dft_reference") as mock_write,
-        pytest.raises(ValueError, match=error) if error else nullcontext(),
-    ):
-        with pytest.raises(SystemExit):
-            eval_geo_opt.main([*raw_args, "--full-roster"])
-        mock_load.assert_not_called()
-        mock_write.assert_not_called()
-        assert eval_geo_opt.main(raw_args) == 0
-    # failed checks read no WBM file; the reference CSV is read only when not rewritten
-    ran = error is None
-    assert mock_path.call_count == len(SYMPRECS) * (ran and not write_reference)
-    assert mock_load.call_count == mock_write.call_count == (ran and write_reference)
-    # threads finish in any order
-    analyzed = sorted(call.kwargs["model"].name for call in mock_analyze.call_args_list)
-    expected = sorted(model.name for model in eval_models(parse_cli_args([])))
-    assert analyzed == (expected if ran and not write_reference else [])
-    if analyzed:  # model analyses load the DFT structures they need themselves
-        assert "dft_structs" not in mock_analyze.call_args.kwargs
+def test_tolerance_scan(tmp_path: Path) -> None:
+    """Exclude overlapping sites and count nonmonotone first matches only once."""
+    struct = Structure(Lattice.cubic(3), ["Na", "Cl"], [[0] * 3, [0.01] * 3])
+    path = write_geo_opt_file(tmp_path, ["overlap"], struct)
+    with gzip.open(path, "at") as stream:
+        struct.translate_sites([1], [0.49] * 3)
+        record = dict(material_id="ok", structure=struct.as_dict())
+        stream.write(f"{json.dumps(record)}\n")
+    groups, excluded = wbm_symmetry.scan_model(str(path), pd.Index(["overlap", "ok"]))
+    assert excluded == 1
+    assert groups.index.tolist() == ["ok"]
+    references = {
+        prec: pd.DataFrame({"init_spg_num": [221], "spg_num": [group]}, index=["ok"])
+        for prec, group in zip(
+            wbm_symmetry.TOLERANCES, [1, 221, 1, 221, 221], strict=True
+        )
+    }
+    result = wbm_symmetry.tolerance_metrics(groups, references)
+    assert result["first_match"] == [0, 1, 0, 0, 0]
+    assert result["preserved"] == [0, 1, 0, 1, 1]
+    assert result["n_stable"] == 0

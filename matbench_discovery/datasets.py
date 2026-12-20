@@ -72,7 +72,9 @@ def _iter_zip_atoms(
     if reverse:
         members = members[::-1]
     for member in tqdm(members, desc=desc, mininterval=5):
-        if member.filename.endswith(".extxyz"):
+        if member.filename.endswith(".extxyz") and not member.filename.startswith(
+            "__MACOSX/"
+        ):
             content = io.StringIO(archive.read(member).decode())
             index = "::-1" if reverse else ":"
             yield from ase.io.iread(content, format="extxyz", index=index)

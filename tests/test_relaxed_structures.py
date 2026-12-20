@@ -117,8 +117,10 @@ NESTED = ("computed_structure_entry", "structure")
         (("structure", "sites", 1, "species", 0, "occu"), 2, "invalid species"),
         (("structure", "sites", 1, "xyz", 1), STRUCTURE[1].coords[1] + 8e-7, "xyz"),
         (("n_steps",), -1, "n_steps"),
+        (("n_steps",), True, "n_steps"),
         (("converged",), 1, "converged"),
-        (("energy",), float("inf"), "energy"),
+        (("energy",), float("inf"), "invalid energy"),
+        (("energy",), None, "invalid energy"),
     ],
 )
 def test_compact_record_rejects_contradictions(
@@ -134,12 +136,55 @@ def test_compact_record_rejects_contradictions(
         geo.compact_record(record)
 
 
+OPTIMIZER_FIELDS = ("energy", "converged", "n_steps")
+
+
+@pytest.mark.parametrize(
+    ("dropped", "path", "value", "match"),
+    [
+        (("energy",), (), None, "another energy or structure"),
+        (
+            ("converged", "n_steps"),
+            ("computed_structure_entry", "energy"),
+            -7.6,
+            "energy",
+        ),
+        (
+            OPTIMIZER_FIELDS[1:],
+            ("structure", "sites", 0, "species", 0, "element"),
+            "Xx",
+            "Element",
+        ),
+        (
+            OPTIMIZER_FIELDS,
+            (*NESTED, "sites", 0, "abc", 0),
+            0.1000000001,
+            "another energy or structure",
+        ),
+    ],
+)
+def test_rows_without_optimizer_fields_fully_checked(
+    dropped: tuple[str, ...], path: tuple[str | int, ...], value: object, match: str
+) -> None:
+    """Rows lacking optimizer fields still get the decoder and entry checks."""
+    record = verbose_record()
+    for key in dropped:
+        del record[key]
+    target: Any = record
+    for key in path[:-1]:
+        target = target[key]
+    if path:
+        target[path[-1]] = value
+    with pytest.raises(ValueError, match=f"wbm-1-1.*{match}"):
+        geo.compact_record(record)
+
+
 def test_compact_geo_opt_file(tmp_path: Path) -> None:
-    """Conversion is deterministic and detects even valid gzip substitutions."""
+    """Conversion sorts rows, is deterministic and detects gzip substitutions."""
     raw, path, again = (f"{tmp_path}/{idx}.jsonl.gz" for idx in range(3))
     records = [verbose_record(), verbose_record() | {"material_id": "wbm-1-2"}]
     with gzip.open(raw, "wt") as file:
-        file.writelines(f"{json.dumps(record)}\n" for record in records)
+        file.writelines(f"{json.dumps(record)}\n" for record in reversed(records))
     index = geo.compact_geo_opt_file(raw, path)
     assert index == geo.compact_geo_opt_file(raw, again)
     assert index == geo.verify_geo_opt_file(path)
@@ -192,21 +237,40 @@ def sample_records(count: int) -> list[dict[str, Any]]:
 
 
 def test_geo_opt_index(tmp_path: Path) -> None:
-    """Out-of-order IDs and raw members all resolve in order."""
+    """Rows are stored in numeric ID order across members, whatever the input order."""
     path = f"{tmp_path}/geo.jsonl.gz"
-    ids = ["custom", "wbm-2-", *(f"wbm-2-{idx}" for idx in range(260)), "wbm-2-300"]
+    # wbm-2-01 is not canonical, so it must not share wbm-2-1's numeric key
+    ids = [
+        "custom",
+        "wbm-2-",
+        "wbm-2-01",
+        *(f"wbm-2-{idx}" for idx in range(260)),
+        "wbm-2-300",
+    ]
     records = sample_records(len(ids))
     for row, mat_id in zip(records, ids, strict=True):
         row.update(material_id=mat_id, values=[-0.0, 1e-16, 0.25000000005, 2**55 + 1])
     records[0]["structure"] = STRUCTURE.as_dict()
-    index = geo.write_geo_opt_file(path, records)
+    index = geo.write_geo_opt_file(path, records[::-1])
     assert len(index["offsets"]) == 3
+    assert index["ranges"] == [
+        ["custom", -1, -1, 0],
+        ["wbm-2-", -1, -1, 0],
+        ["wbm-2-", 0, 253, 0],
+        ["wbm-2-", 254, 259, 1],
+        ["wbm-2-", 300, 300, 1],
+        ["wbm-2-01", -1, -1, 1],
+    ]
     assert geo.read_geo_opt_index(path) == index
-    for mat_id in (ids[0], ids[1], ids[2], ids[255], ids[256], ids[-1]):
+    for mat_id in (*ids[:3], "wbm-2-1", ids[255], ids[256], ids[-1]):
         assert geo.read_geo_opt_record(path, mat_id, index)["material_id"] == mat_id
-    with pytest.raises(KeyError):
-        geo.read_geo_opt_record(path, "wbm-2-291", index)
-    expected = list(map(without_derived, records))
+    for mat_id in ("wbm-2-291", "a"):  # in a gap, before the first range
+        with pytest.raises(KeyError):
+            geo.read_geo_opt_record(path, mat_id, index)
+    expected = sorted(
+        map(without_derived, records),
+        key=lambda row: geo.material_id_key(row["material_id"]),
+    )
     decoded = list(geo.read_geo_opt_records(path))
     assert json.dumps(decoded, sort_keys=True) == json.dumps(expected, sort_keys=True)
     index["ranges"].append(index["ranges"][-1])
@@ -218,6 +282,41 @@ def test_geo_opt_index(tmp_path: Path) -> None:
         geo.read_geo_opt_index(path)
 
 
+def test_rows_without_optimizer_fields(tmp_path: Path) -> None:
+    """Bare rows and entries without converged or n_steps round-trip and verify."""
+    path = f"{tmp_path}/geo.jsonl.gz"
+    records = [
+        {key: value for key, value in row.items() if key not in OPTIMIZER_FIELDS}
+        for row in sample_records(11)
+    ]
+    records[1] = {
+        key: value
+        for key, value in verbose_record().items()
+        if key not in OPTIMIZER_FIELDS[1:]
+    }
+    index = geo.write_geo_opt_file(path, records)
+    assert geo.verify_geo_opt_file(path) == index
+    rows = list(geo.read_geo_opt_records(path))
+    assert [row.keys() for row in rows] == [row.keys() for row in records]
+    assert rows[1]["computed_structure_entry"]["energy"] == rows[1]["energy"]
+
+
+def test_unsorted_file_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every file must be in material-ID order, as unsorting past writers were not."""
+    path = f"{tmp_path}/geo.jsonl.gz"
+    monkeypatch.setattr(
+        geo,
+        "sorted",
+        lambda items, key=None: sorted(items) if key is None else list(items),
+        raising=False,
+    )
+    geo.write_geo_opt_file(path, sample_records(11)[::-1])
+    with pytest.raises(ValueError, match="wbm-1-9: not in material ID order"):
+        geo.verify_geo_opt_file(path)
+
+
 @pytest.mark.parametrize(
     "field", ["n_steps", "converged", "energy", "abc", "duplicate", "empty"]
 )
@@ -227,6 +326,7 @@ def test_validate_entire_file(tmp_path: Path, field: str) -> None:
     records = sample_records(1001)
     initial = geo.write_geo_opt_file(path, records[:1])
     records[-1] = copy.deepcopy(records[-1])
+    invalid = {"n_steps": 1.5, "converged": "yes", "energy": None}
     if field == "abc":
         del records[-1]["structure"]["sites"][0][field]
     elif field == "duplicate":
@@ -234,9 +334,9 @@ def test_validate_entire_file(tmp_path: Path, field: str) -> None:
     elif field == "empty":
         records.clear()
     else:
-        del records[-1][field]
-        assert geo.compact_record(records[-1], historical=True) == records[-1]
-    with pytest.raises(ValueError, match=r"wbm-1-1000|Empty file or duplicate"):
+        records[-1][field] = invalid[field]
+    message = {"duplicate": "Duplicate material_id 'wbm-1-0'", "empty": "Empty geo"}
+    with pytest.raises(ValueError, match=message.get(field, "wbm-1-1000")):
         geo.write_geo_opt_file(path, records)
     assert geo.verify_geo_opt_file(path) == initial
 

@@ -1,7 +1,5 @@
 """One Parquet row per material, with a suffix for precision-dependent fields."""
 
-import csv
-import gzip
 from collections.abc import Mapping
 from typing import Final
 
@@ -9,45 +7,12 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
-from pyarrow import csv as arrow_csv
 
 from matbench_discovery import atomic_output_path
 from matbench_discovery.model_yaml import symprec_key
 
 SYMPRECS: Final = (1e-2, 1e-5)
 _SHARED = {"material_id", "angle_tolerance", "structure_rmsd_vs_dft", "max_pair_dist"}
-# BOWSR has decimal differences, most models integer ones. Infer numbers only
-# for known measures. Unknown text may look like an ID or a null token.
-_NUMERIC = {
-    "spg_num",
-    "hall_num",
-    "n_sym_ops",
-    "n_rot_syms",
-    "n_trans_syms",
-    "symprec",
-    "angle_tolerance",
-    "spg_num_diff",
-    "n_sym_ops_diff",
-    "structure_rmsd_vs_dft",
-    "max_pair_dist",
-}
-
-
-def _read_csv(path: str, columns: list[str] | None = None) -> pa.Table:
-    """Read the requested columns of a published symmetry CSV."""
-    with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
-        header = next(csv.reader(stream))
-    if len(header) != len(set(header)):
-        raise ValueError(f"Duplicate symmetry CSV columns in {path}")
-    return arrow_csv.read_csv(
-        path,
-        read_options=arrow_csv.ReadOptions(use_threads=False),
-        convert_options=arrow_csv.ConvertOptions(
-            include_columns=columns,
-            column_types=dict.fromkeys(set(header) - _NUMERIC, pa.string()),
-            null_values=[""],
-        ),
-    )
 
 
 def _validate_table(table: pa.Table, symprec: float) -> None:
@@ -97,15 +62,24 @@ def read_symmetry_file(
     fields = None
     if columns is not None:
         fields = list(dict.fromkeys(("material_id", "symprec", *columns)))
-    if path.endswith(".csv.gz"):
-        table = _read_csv(path, fields)
-    elif path.endswith(".parquet"):
-        table = _project(path, symprec, fields)
-    else:
-        raise ValueError(f"Expected a symmetry Parquet or CSV file, got {path!r}")
+    table = _project(path, symprec, fields)
     _validate_table(table, symprec)
     frame = table.to_pandas(use_threads=False).set_index("material_id")
     return frame if columns is None else frame[list(columns)]
+
+
+def verify_symmetry_file(path: str) -> list[str]:
+    """Check both projections and return the shared row order for range readers."""
+    with pq.ParquetFile(path) as parquet:
+        for field in ("material_id", "structure_rmsd_vs_dft"):
+            idx = parquet.schema.names.index(field)
+            for group in range(parquet.num_row_groups):
+                if not parquet.metadata.row_group(group).column(idx).has_offset_index:
+                    raise ValueError(f"Missing Parquet offset index for {field}")
+    for prec in SYMPRECS:
+        table = _project(path, prec)
+        _validate_table(table, prec)
+    return table["material_id"].to_pylist()
 
 
 def _identical(left: pa.ChunkedArray, right: pa.ChunkedArray) -> bool:
@@ -117,13 +91,11 @@ def _identical(left: pa.ChunkedArray, right: pa.ChunkedArray) -> bool:
 
 
 def write_symmetry_file(analyses: Mapping[float, pd.DataFrame], dest: str) -> None:
-    """Store fresh symmetry results with native integer, float and list fields."""
+    """Keep prediction order so each geometry block maps to the same Parquet rows."""
     tables = {
         prec: pa.Table.from_pandas(frame.reset_index(), preserve_index=False)
         for prec, frame in analyses.items()
     }
-    if not dest.endswith(".parquet"):
-        raise ValueError(f"Expected a .parquet destination, got {dest!r}")
     if set(tables) != set(SYMPRECS):
         raise ValueError(f"Expected both symmetry precisions {SYMPRECS}")
     fields = tables[SYMPRECS[0]].column_names
@@ -135,26 +107,36 @@ def write_symmetry_file(analyses: Mapping[float, pd.DataFrame], dest: str) -> No
             )
     columns: dict[str, pa.ChunkedArray] = {}
     for key in fields:
+        first, second = (tables[prec][key] for prec in SYMPRECS)
+        if key in _SHARED and not _identical(first, second):
+            raise ValueError(f"Precisions have differing {key!r}")
         for prec in SYMPRECS:
             columns.setdefault(_label(key, prec), tables[prec][key])
-    floats = [key for key, col in columns.items() if pa.types.is_floating(col.type)]
+    table = pa.table(columns)
+    # Write small pages with a page index, then reread every column before installing.
+    if not dest.endswith(".parquet"):
+        raise ValueError(f"Expected a .parquet destination, got {dest!r}")
+    floats = [
+        name for name in table.column_names if pa.types.is_floating(table[name].type)
+    ]
     with atomic_output_path(dest) as tmp_path:
         pq.write_table(
-            pa.table(columns),
+            table,
             tmp_path,
             compression="zstd",
             compression_level=7,
+            # Let range readers seek to small pages without splitting the row group.
+            write_page_index=True,
+            data_page_size=16 * 1024,
             use_byte_stream_split=floats,
             use_dictionary=[
-                key for key in columns if key != "material_id" and key not in floats
+                name
+                for name in table.column_names
+                if name != "material_id" and name not in floats
             ],
         )
-        for symprec, original in tables.items():
-            restored = _project(tmp_path, symprec)
-            if original.column_names != restored.column_names:
-                raise ValueError(f"Symmetry columns changed in {dest}")
-            for key in original.column_names:
-                if not _identical(original[key], restored[key]):
-                    raise ValueError(
-                        f"Round trip found differing {key!r} for {symprec=}"
-                    )
+        restored = pq.read_table(tmp_path)
+        if restored.schema != table.schema or not all(
+            _identical(table[name], restored[name]) for name in table.column_names
+        ):
+            raise ValueError(f"Parquet round trip changed {dest}")

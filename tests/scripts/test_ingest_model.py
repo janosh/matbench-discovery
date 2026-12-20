@@ -20,8 +20,20 @@ import scripts.ingest_model as ingest
 from matbench_discovery import artifact_path, file_digest, json_ready
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.enums import Model
-from matbench_discovery.model_yaml import kappa_sidecar_section
-from matbench_discovery.relaxed_structures import geo_index_path, write_geo_opt_file
+from matbench_discovery.model_yaml import (
+    kappa_sidecar_section,
+    round_trip_yaml,
+    symprec_key,
+    update_yaml_file,
+)
+from matbench_discovery.relaxed_structures import (
+    GEO_OPT_SCHEMA,
+    compact_geo_opt_file,
+    geo_index_path,
+    read_geo_opt_index,
+    write_geo_opt_file,
+)
+from matbench_discovery.symmetry_files import SYMPRECS
 from tests.utils import make_harmonic_record, patch_model_metadata
 
 
@@ -553,6 +565,8 @@ def test_failed_payloads_keep_pending(
     monkeypatch.setattr(ingest, "SITE_FIG_DATA", str(tmp_path))
     payload = tmp_path / "figure.jsonl"
     payload.write_bytes(b"old")
+    explorer = tmp_path / "relaxation-examples.json.gz"
+    explorer.write_bytes(b"old votes")
     path = tmp_path / "model.yml"
     original = b"lifecycle: pending # new\ndates: {}\nmetrics: {md: 42}\n"
     path.write_bytes(original)
@@ -564,6 +578,7 @@ def test_failed_payloads_keep_pending(
         assert model.metadata["lifecycle"] == "active"
         assert model.metadata["dates"]["benchmark_added"] == TODAY
         payload.write_bytes(b"partial")
+        explorer.write_bytes(b"partial votes")
         if raises:
             raise OSError("payload failure")
         checks.fail("payload failure")
@@ -577,14 +592,15 @@ def test_failed_payloads_keep_pending(
         assert checks.n_failed == 1
     assert path.read_bytes() == original
     assert payload.read_bytes() == b"old"
+    assert explorer.read_bytes() == b"old votes"
     assert model.metadata["lifecycle"] == "pending"
 
 
 @pytest.mark.parametrize(
     ("flags", "valid", "expected_calls"),
     [
-        ([], True, ["check", "validate", "steps", "steps", "payloads"]),
-        (["--check"], True, ["check", "validate", "score"]),
+        ([], True, ["check", "convert", "steps", "steps", "payloads"]),
+        (["--check"], True, ["check", "check-convert", "score"]),
         # an invalid submission stops before evals that would only add noise
         ([], False, ["check"]),
         (["--check"], False, ["check"]),
@@ -609,7 +625,11 @@ def test_main_runs_steps_only_after_validation(
             checks.fail("bad metadata")
         return False
 
-    monkeypatch.setattr(ingest, "validate_geometry", record("validate", 42))
+    def prepare(_model: Model, *, check: bool) -> int:
+        calls.append("check-convert" if check else "convert")
+        return 42
+
+    monkeypatch.setattr(ingest, "prepare_geometry", prepare)
     monkeypatch.setattr(ingest, "check_submission", check)
     monkeypatch.setattr(ingest, "score_in_memory", record("score"))
     monkeypatch.setattr(ingest, "run_model_steps", record("steps"))
@@ -634,7 +654,7 @@ def test_failed_ingest_keeps_pending(
 
     monkeypatch.setattr(ingest.figshare, "load_figshare_token", lambda: "token")
     monkeypatch.setattr(ingest, "check_submission", lambda *_args: False)
-    monkeypatch.setattr(ingest, "validate_geometry", lambda _: 42)
+    monkeypatch.setattr(ingest, "prepare_geometry", lambda *_args, **_kwargs: 42)
     monkeypatch.setattr(
         ingest,
         "run_model_steps",
@@ -683,20 +703,19 @@ def test_check_fails_schema_invalid_yaml(
     assert failure in capsys.readouterr().out.split("SUMMARY")[1]
 
 
-@pytest.mark.parametrize("indexed", [False, True], ids=["plain", "indexed"])
-@pytest.mark.parametrize("historical", [False, True], ids=["submitted", "historical"])
+@pytest.mark.parametrize("case", ["indexed", "check", "convert"])
 def test_score_in_memory(
-    indexed: bool,
-    historical: bool,
+    case: str,
     artifact_cache: Path,
     monkeypatch: pytest.MonkeyPatch,
     run_cmd_calls: list[tuple[str, ...]],
 ) -> None:
-    """--check scores each submitted task (geo-opt on a subset), recording errors."""
+    """Geometry is verified or converted (installed only without --check), then
+    --check scores each submitted task (geo-opt on a subset), recording errors.
+    """
     from scripts.evals import geo_opt
 
     model = Model["mace_mpa_0"]
-    monkeypatch.delitem(model.metadata["metrics"], "md")  # no predictions: skipped
 
     def raise_malformed(_model: Model) -> dict[str, object]:
         raise TypeError("string indices must be integers")  # no check anticipates it
@@ -719,47 +738,95 @@ def test_score_in_memory(
         "geo_opt": ingest.score_geo_opt,
     }
     monkeypatch.setattr(ingest, "CHECK_SCORERS", scorers)
-    digest, url = "d" * 64, "https://figshare.com/files/1"
-    name = f"{model.artifact_dir}/indexed/{digest}/2026-07-01-geo-opt.jsonl.gz"
-    path = artifact_cache / name
+    url = "https://figshare.com/files/1"
+    basename = "2026-07-01-geo-opt.jsonl.gz"
     structure = Structure(Lattice.cubic(3), ["Cu"], [[0, 0, 0]])
-    row = dict(material_id="wbm-1-1", energy=0.1, structure=structure.as_dict())
+    row = dict(
+        material_id="wbm-1-1",
+        energy=0.1,
+        converged=True,
+        n_steps=1,
+        structure=structure.as_dict(),
+    )
 
     def ref(name: str) -> dict[str, str]:
         return dict(name=name, url=url, md5=file_digest(artifact_path(name), "md5"))
 
-    geo: dict[str, object] = {}
-    if not historical:
-        row.update(converged=True, n_steps=1)
-    if indexed:
+    geo: dict[str, object]
+    if case == "indexed":
+        digest = "d" * 64
+        name = f"{model.artifact_dir}/indexed/{digest}/{basename}"
         write_geo_opt_file(
-            str(path),
-            [row],
-            historical=historical,
-            source_url=url,
-            source_sha256=digest,
+            artifact_path(name), [row], source_url=url, source_sha256=digest
         )
-        geo.update(format_version=2, index_file=ref(geo_index_path(name)))
+        geo = dict(format_version=GEO_OPT_SCHEMA, index_file=ref(geo_index_path(name)))
     else:
-        path.parent.mkdir(parents=True)
-        path.write_bytes(gzip.compress(json.dumps(row).encode()))
-        for key in ("symprec=1e-2", "symprec=1e-5"):
-            csv = dict(name=f"{key}.csv.gz", url=url, md5="a" * 32)
-            geo[key] = {"analysis_file": csv}
+        name = f"{model.artifact_dir}/{basename}"
+        source = artifact_cache / name
+        source.parent.mkdir(parents=True)
+        source.write_bytes(gzip.compress(json.dumps(row).encode()))
+        # scores of the original, which a conversion invalidates
+        stale = dict(analysis_file=dict(name="stale.parquet", url=url, md5="a" * 32))
+        geo = {"analysis_input_md5": "b" * 32, "rmsd_auc": 0.5}
+        geo |= dict.fromkeys(map(symprec_key, SYMPRECS), stale)
+        expected = artifact_cache / "expected" / basename
+        compact_geo_opt_file(str(source), str(expected), source_url=url)
     geo["pred_file"] = ref(name)
-    monkeypatch.setitem(model.metrics, "geo_opt", geo)
-    monkeypatch.setitem(model.metadata, "lifecycle", "pending")
-    if historical:
-        with pytest.raises(ValueError, match="converged"):
-            ingest.validate_geometry(model)
-        monkeypatch.setitem(model.metadata, "lifecycle", "active")
-    assert ingest.validate_geometry(model) > 0
+    with open(model.yaml_path, encoding="utf-8") as file:
+        data = round_trip_yaml.load(file)
+    del data["metrics"]["md"]  # no predictions: skipped
+    data["metrics"]["geo_opt"] = geo
+    yaml_file = artifact_cache / "model.yml"
+    with open(yaml_file, mode="w", encoding="utf-8") as file:
+        round_trip_yaml.dump(data, file)
+    patch_model_metadata(monkeypatch, model, yaml_path=str(yaml_file))
+    original = yaml_file.read_bytes()
+
+    def with_index(stream: Path) -> tuple[Path, Path]:
+        return stream, Path(geo_index_path(str(stream)))
+
+    size = ingest.prepare_geometry(model, check=case == "check")
+    sized = artifact_cache / name if case == "indexed" else expected
+    assert size == sum(path.stat().st_size for path in with_index(sized))
+    if case == "convert":
+        assert "metadata" not in vars(model)  # reloaded from the rewritten YAML
+        conv_name = (
+            f"{model.artifact_dir}/indexed/{file_digest(str(source))}/{basename}"
+        )
+        conversion = artifact_cache / conv_name
+        installed = {}
+        for key, stream, reference in zip(
+            ("pred_file", "index_file"),
+            with_index(conversion),
+            with_index(expected),
+            strict=True,
+        ):
+            assert stream.read_bytes() == reference.read_bytes()
+            installed[key] = dict(
+                name=str(stream.relative_to(artifact_cache)),
+                md5=file_digest(str(stream), "md5"),
+                size=stream.stat().st_size,
+            )
+        assert model.metrics["geo_opt"] == installed | {
+            "format_version": GEO_OPT_SCHEMA
+        }
+        index = read_geo_opt_index(str(conversion))
+        assert (index["source_url"], index["source_sha256"]) == (
+            url,
+            file_digest(str(source)),
+        )
+    else:
+        assert yaml_file.read_bytes() == original
+    if case == "check":  # converted in a temp dir
+        assert not (artifact_cache / model.artifact_dir / "indexed").exists()
     structs = {"wbm-1-1": structure}
     refs = {
         prec: geo_opt.symmetry.analyze_symmetry(structs, symprec=prec, pbar=False)
         for prec in geo_opt.SYMPRECS
     }
-    monkeypatch.setattr(geo_opt, "load_dft_analyses", lambda: ("0.22.0", refs))
+    for frame in refs.values():
+        frame["init_spg_num"] = frame.spg_num
+    monkeypatch.setattr(geo_opt.wbm_symmetry, "load_reference", lambda: refs)
     monkeypatch.setattr(geo_opt, "load_dft_structs", lambda _ids: structs)
     checks = ingest.Checklist()
     ingest.score_in_memory(model, checks)
@@ -778,6 +845,39 @@ def test_score_in_memory(
     ingest.score_in_memory(model, checks)
     failure = "geo_opt scoring failed: ValueError: No shared IDs"
     assert any(msg.startswith(failure) for msg in msgs(checks, ingest.FAIL))
+    if case != "convert":
+        return
+    converted = yaml_file.read_bytes()
+    # a rerun verifies the registered conversion, a reconversion reuses its install
+    for yaml_bytes in (converted, original):
+        yaml_file.write_bytes(yaml_bytes)
+        vars(model).pop("metadata", None)
+        assert ingest.prepare_geometry(model, check=False) == size
+        assert yaml_file.read_bytes() == converted
+    conversion.write_bytes(b"tampered")
+    yaml_file.write_bytes(original)
+    vars(model).pop("metadata", None)
+    with pytest.raises(ValueError, match=r"Existing conversion .+ differs from"):
+        ingest.prepare_geometry(model, check=False)
+    assert yaml_file.read_bytes() == original
+    conversion.unlink()
+    convert = ingest.compact_geo_opt_file
+
+    def reregister(path: str, out_path: str, *, source_url: str | None) -> dict:
+        """Another run re-registers the submission while it converts."""
+        index = convert(path, out_path, source_url=source_url)
+        update_yaml_file(
+            str(yaml_file), "metrics.geo_opt.pred_file", lambda ref: ref | {"size": 1}
+        )
+        return index
+
+    monkeypatch.setattr(ingest, "compact_geo_opt_file", reregister)
+    vars(model).pop("metadata", None)
+    with pytest.raises(RuntimeError, match="geometry changed during conversion"):
+        ingest.prepare_geometry(model, check=False)
+    expected = round_trip_yaml.load(original.decode())
+    expected["metrics"]["geo_opt"]["pred_file"]["size"] = 1
+    assert round_trip_yaml.load(yaml_file.read_text()) == expected
 
 
 @pytest.mark.parametrize(

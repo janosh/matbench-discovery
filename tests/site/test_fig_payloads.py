@@ -11,17 +11,26 @@ import gzip
 import hashlib
 import json
 import math
+import operator
 import os
+import zipfile
+from collections import Counter
 from collections.abc import Callable
 from functools import partial
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from matbench_discovery import ROOT, SITE_FIG_DATA, site_payloads
-from matbench_discovery.enums import Model, TestSubset
+from matbench_discovery.enums import DataFiles, Model, TestSubset
+from matbench_discovery.model_yaml import symprec_key
+from scripts.site_payloads import relaxations
 from scripts.site_payloads.kappa_103_analysis import row_flag
+from scripts.site_payloads.relaxations import WBM_FILES
 
 
 def reject_json_constant(const: str) -> None:
@@ -208,17 +217,19 @@ def check_element_counts() -> None:
             assert_num_list(series["y"], length=len(series["x"]))
 
 
-def check_spg_sankeys() -> None:
-    for model in assert_models(load_payload("spg-sankeys")):
-        labels = model["labels"]
-        source, target, value = model["source"], model["target"], model["value"]
-        n_links = len(source)
-        assert len(target) == len(value) == n_links > 0
-        assert all(labels)
-        for idx in range(n_links):
-            assert 0 <= source[idx] < len(labels)
-            assert 0 <= target[idx] < len(labels)
-            assert value[idx] > 0
+def check_sensitivity() -> None:
+    """Five independent searches use one cohort per model."""
+    payload = load_payload("symmetry-sensitivity")
+    assert payload["tolerances"] == [1e-5, 1e-4, 1e-3, 1e-2, 1e-1]
+    for model in assert_models(payload):
+        count = model["n"]
+        assert 0 < count <= 20_000 - model["overlapping"]
+        assert sum(model["first_match"]) <= count
+        assert model["first_match"][0] == model["recovered"][0] + model["preserved"][0]
+        for idx, changed in enumerate(model["changed"]):
+            assert 0 <= model["recovered"][idx] <= changed
+            assert 0 <= model["preserved"][idx] <= count - changed
+            assert 0 <= model["stable_matches"][idx] <= model["n_stable"] <= count
 
 
 def check_kappa_103_analysis() -> None:
@@ -270,6 +281,195 @@ def test_kappa_103_analysis_row_flag(value: object, expected: bool | None) -> No
     assert row_flag(pd.Series({"flag": value}), "flag") is expected
 
 
+def explorer_payload(load: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
+    """Join the explorer files, whose vote tables share the model order and coverage."""
+    data: dict[str, Any] = {}
+    for name, keys in relaxations.PAYLOADS.items():
+        part = load(name)
+        assert tuple(part) == keys
+        assert all(data.get(key, value) == value for key, value in part.items())
+        data |= part
+    return data
+
+
+def check_relaxations() -> None:
+    """Vote columns must track the model order and current data versions."""
+    data = explorer_payload(load_payload)
+    assert data["wbm"] == {ref.name: ref.yaml[ref.name]["md5"] for ref in WBM_FILES}
+    ranges = data["id_ranges"]
+    assert sum(last - first + 1 for _, first, last in ranges) == 256_963
+    assert not any(batch == 1 and first <= 472 <= last for batch, first, last in ranges)
+    assert list(data["models"].items()) == [
+        (model.key, model.metrics["geo_opt"]["symprec=1e-5"]["analysis_file"]["md5"])
+        for model in Model.active()
+        if model.has_geo_opt_analysis
+    ]
+    assert len(data["transitions"]) == 2
+    by_id = {row["material_id"]: row for row in data["examples"]}
+    for prec, subsets in enumerate(data["transitions"]):
+        totals = {subset["key"]: subset["total"] for subset in subsets}
+        assert totals["stable"] + totals["sensitive"] == totals["all"]
+        assert totals["more"] + totals["equal"] + totals["fewer"] == totals["all"]
+        for subset in subsets:
+            outcomes = subset["outcomes"]
+            assert len(outcomes) == 3
+            for idx, outcome in enumerate(outcomes):
+                assert len(outcome["counts"]) == len(data["models"])
+                for col, count in enumerate(outcome["counts"]):
+                    example = outcome["examples"][col]
+                    assert bool(count) == bool(example)
+                    if example:
+                        row = by_id[example]
+                        start, end = row["initial"][prec], row["dft"][prec]
+                        group = row["groups"][prec][col]
+                        assert start != end
+                        assert (group == end, group == start) == (idx == 0, idx == 1)
+                        if "-" in subset["key"]:
+                            assert subset["key"] == f"{start}-{end}"
+            for counts in zip(*(row["counts"] for row in outcomes), strict=True):
+                assert sum(counts) == subset["total"]
+    examples = data["examples"]
+    assert (
+        0
+        < len({row["material_id"] for row in examples})
+        == len(examples)
+        <= data["covered"]
+    )
+    for row in examples:
+        assert row["formula"]
+        assert len(row["groups"]) == 2
+        consensus = True
+        for dft, groups in zip(row["dft"], row["groups"], strict=True):
+            assert len(groups) == len(data["models"])
+            assert all(1 <= group <= 230 for group in [dft, *groups])
+            ((winner, count),) = Counter(groups).most_common(1)
+            consensus &= winner != dft and count >= 0.9 * len(groups)
+        if row["consensus"] is not None:
+            assert row["consensus"] == consensus
+    for kind in ("initial", "relaxed"):
+        previous = (0, 0)
+        end = 0
+        for first, start, stop, digest in data[kind]:
+            key = tuple(map(int, first.split("-")[1:]))
+            assert previous < key
+            assert end < start < stop
+            assert len(digest) == 64
+            previous, end = key, stop
+
+
+def test_transition_pairs_break_ties_by_space_groups() -> None:
+    """Of 17 equally common transitions, the 15 with the smallest group pairs show."""
+    starts = np.arange(17, 0, -1)  # listed largest first
+    initial, dft = starts, starts + 100
+    ids = pd.Index([f"wbm-1-{idx}" for idx in range(17)])
+    stable = np.ones(17, dtype=bool)
+    subsets = relaxations.transitions(ids, initial, dft, dft[:, None], stable)
+    pairs = [entry["key"] for entry in subsets if "-" in entry["key"]]
+    assert pairs == [f"{start}-{start + 100}" for start in range(1, 16)]
+
+
+def test_build_explorer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Votes, transition outcomes, examples and ID ranges of a three-model roster."""
+    ids = ["wbm-1-1", "wbm-1-2", "wbm-1-3", "wbm-1-5", "wbm-2-1"]
+    formulas = ["Fe", "FeO", "O2", "K", "KCl"]
+    # starting and DFT space groups per material at 1e-2, then at 1e-5 Å
+    initial = [[221, 47, 221, 2, 1]] * 2
+    dft = [[221, 221, 47, 2, 2], [221, 221, 2, 2, 2]]
+    groups = {  # per material at both precisions
+        "a": [[221, 221], [221, 221], [47, 2], [1, 1], [2, 2]],
+        "b": [[221, 221], [47, 47], [47, 221], [1, 1], [2, 2]],
+        "c": [[221, 221], [1, 1], [47, 47], [1, 1]],  # no wbm-2-1: not covered
+    }
+    models = []
+    for key, rows in groups.items():
+        columns = ["spg_num@symprec=1e-2", "spg_num@symprec=1e-5"]
+        frame = pd.DataFrame(rows, columns=columns, index=ids[: len(rows)])
+        frame.rename_axis("material_id").reset_index().to_parquet(tmp_path / key)
+        ref = dict(name=key, md5=key * 32)
+        geo = {"pred_file": ref, "symprec=1e-5": {"analysis_file": ref}}
+        models.append(
+            SimpleNamespace(
+                key=key,
+                metrics={"geo_opt": geo},
+                has_geo_opt_analysis=True,
+                geo_opt_analysis_path=str(tmp_path / key),
+            )
+        )
+    references = [
+        pd.DataFrame(dict(init_spg_num=start, spg_num=end), index=ids)
+        for start, end in zip(initial, dft, strict=True)
+    ]
+    summary = pd.DataFrame({"material_id": ids, "formula": formulas})
+    summary.to_csv(tmp_path / "wbm_summary", index=False)
+    for name in ("wbm_initial_atoms", "wbm_relaxed_atoms"):
+        with zipfile.ZipFile(tmp_path / name, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("wbm-1-1--wbm-2-1.extxyz", name)
+    data_path = property(lambda source: f"{tmp_path}/{source.name}")
+    monkeypatch.setattr(DataFiles, "path", data_path)
+    monkeypatch.setattr(Model, "active", lambda: models)
+    for name, stub in dict(
+        SITE_FIG_DATA=str(tmp_path),
+        # the paired layout and its checks are covered by tests/test_symmetry.py
+        read_symmetry_file=lambda path, prec, columns: (
+            pd.read_parquet(path)
+            .set_index("material_id")
+            .rename(columns={f"spg_num@{symprec_key(prec)}": "spg_num"})[list(columns)]
+        ),
+        load_reference=lambda: dict(enumerate(references)),
+    ).items():
+        monkeypatch.setattr(relaxations, name, stub)
+
+    relaxations.build_explorer()
+    data = explorer_payload(
+        lambda name: json.loads(
+            gzip.decompress((tmp_path / f"{name}.json.gz").read_bytes())
+        )
+    )
+    assert data["id_ranges"] == [[1, 1, 3], [1, 5, 5], [2, 1, 1]]
+    assert data["models"] == {key: key * 32 for key in groups}
+    assert data["covered"] == 4
+    assert [row[0] for row in data["initial"]] == ["wbm-1-1"]
+    # only a unanimous vote against DFT at both precisions is a consensus example
+    examples = data["examples"]
+    assert [(row["formula"], row["consensus"]) for row in examples] == [
+        *zip(formulas[:3], [False] * 3, strict=True),
+        ("K", True),
+    ]
+    assert examples[2]["initial"] == [221, 221]
+    assert examples[2]["dft"] == [47, 2]
+    assert examples[2]["groups"] == [[47, 47, 47], [2, 221, 47]]
+    coarse, fine = ({sub["key"]: sub for sub in subs} for subs in data["transitions"])
+    assert list(coarse)[:5] == ["all", "stable", "sensitive", "more", "fewer"]
+    assert len(coarse) == 7  # no change kept the operation count, so no "equal"
+    more, fewer = "wbm-1-2", "wbm-1-3"
+    # models that recovered DFT's group, kept the starting one, or found another
+    assert coarse["all"] == dict(
+        key="all",
+        total=2,
+        outcomes=[
+            dict(counts=[2, 1, 1], examples=[more, fewer, fewer]),
+            dict(counts=[0, 1, 0], examples=[None, more, None]),
+            dict(counts=[0, 0, 1], examples=[None, None, more]),
+        ],
+    )
+    assert fine["all"]["outcomes"] == [
+        dict(counts=[2, 0, 0], examples=[more, None, None]),
+        dict(counts=[0, 2, 0], examples=[None, more, None]),
+        dict(counts=[0, 0, 2], examples=[None, None, more]),
+    ]
+    assert coarse["sensitive"]["outcomes"][0]["counts"] == [1, 1, 1]
+    twins = {"more": "stable", "47-221": "stable", "221-47": "sensitive"}
+    for key, twin in twins.items():
+        assert coarse[key] == coarse[twin] | {"key": key}
+    # the same JSON from another gzip encoder is not rewritten
+    path = tmp_path / "relaxation-examples.json.gz"
+    path.write_bytes(
+        other := gzip.compress(gzip.decompress(path.read_bytes()), mtime=1)
+    )
+    relaxations.build_explorer()
+    assert path.read_bytes() == other
+
+
 def check_xy_models(name: str, *stat_keys: str) -> None:
     """Generic check: per-model x/y series plus data-derived stat fields."""
     for model in assert_models(load_payload(name), *stat_keys):
@@ -305,8 +505,9 @@ EXPECTED_PAYLOADS = {
         load_payload("mp-elemental-ref-energies")
     ),
     "element-counts-mp-vs-wbm": check_element_counts,
-    "spg-sankeys": check_spg_sankeys,
+    "symmetry-sensitivity": check_sensitivity,
     "kappa-103-analysis": check_kappa_103_analysis,
+    **dict.fromkeys(relaxations.PAYLOADS, check_relaxations),
 }
 
 
@@ -330,14 +531,14 @@ DISCOVERY_PAYLOADS = (
 )
 
 
-GEO_OPT_PAYLOADS = ("spg-sankeys", "struct-rmsd-cdf", "sym-ops-diff-bar")
+GEO_OPT_PAYLOADS = ("struct-rmsd-cdf", "sym-ops-diff-bar")
 ELEMENT_PAYLOADS = {"element-prevalence-vs-error", "per-element-each-errors"}
 PREDICTION_ROLES = {"generator", "payload_numerics"}
 ERROR_ROLES = PREDICTION_ROLES | {"prediction_error_loader"}
 # predicted hull distances come from metrics.discovery.pred_hull_dist
 HULL_DIST_ROLES = PREDICTION_ROLES | {"stability_metrics"}
 RECIPE_ROLES = dict.fromkeys(DISCOVERY_PAYLOADS, HULL_DIST_ROLES) | {
-    "spg-sankeys": {"generator", "payload_numerics", "symmetry_reader"},
+    "symmetry-sensitivity": {"generator", "wbm_symmetry"},
     "struct-rmsd-cdf": {
         "generator",
         "payload_numerics",
@@ -386,15 +587,6 @@ def test_multi_model_payload_provenance_matches_computation() -> None:
             assert "pymatgen" in audit["runtime"]["packages"]
 
 
-def has_geo_opt_analysis(model: Model) -> bool:
-    """Whether a model has geo-opt predictions plus a symprec=1e-5 analysis file."""
-    geo_opt = model.metrics.get("geo_opt") or {}
-    return bool(
-        geo_opt.get("pred_file")
-        and (geo_opt.get("symprec=1e-5") or {}).get("analysis_file")
-    )
-
-
 def has_kappa_preds(model: Model) -> bool:
     """Whether a model has kappa_103 predictions."""
     phonons = model.metrics.get("phonons") or {}
@@ -404,9 +596,11 @@ def has_kappa_preds(model: Model) -> bool:
 SPLICE_HINT = (
     "Run `uv run --with-editable . scripts/ingest_model.py <your-model> "
     "--payloads-only` to splice your model's entries into the committed payloads "
-    "(needs only your own prediction files)."
+    "(needs your own prediction files; the relaxation explorer also downloads "
+    "every active model's symmetry Parquet once, about 390 MB)."
 )
 ROSTER_CASES = [
+    ("symmetry-sensitivity", operator.attrgetter("has_geo_opt_analysis"), SPLICE_HINT),
     *(
         (name, lambda model: bool(model.metrics.get("discovery")), SPLICE_HINT)
         for name in DISCOVERY_PAYLOADS
@@ -414,7 +608,7 @@ ROSTER_CASES = [
     *(
         (
             name,
-            has_geo_opt_analysis,
+            operator.attrgetter("has_geo_opt_analysis"),
             (
                 "Run `uv run --with-editable . "
                 "scripts/site_payloads/geo_opt_symmetry_rmsd.py --full-roster`."

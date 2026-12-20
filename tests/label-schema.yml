@@ -131,16 +131,24 @@ definitions:
     type: object
     properties:
       symmetry_match_1e-2: { $ref: '#/definitions/Label' }
+      symmetry_preservation_1e-2: { $ref: '#/definitions/Label' }
+      symmetry_recovery_1e-2: { $ref: '#/definitions/Label' }
       symmetry_decrease_1e-2: { $ref: '#/definitions/Label' }
       symmetry_increase_1e-2: { $ref: '#/definitions/Label' }
       symmetry_match_1e-5: { $ref: '#/definitions/Label' }
+      symmetry_preservation_1e-5: { $ref: '#/definitions/Label' }
+      symmetry_recovery_1e-5: { $ref: '#/definitions/Label' }
       symmetry_decrease_1e-5: { $ref: '#/definitions/Label' }
       symmetry_increase_1e-5: { $ref: '#/definitions/Label' }
     required:
       - symmetry_match_1e-2
+      - symmetry_preservation_1e-2
+      - symmetry_recovery_1e-2
       - symmetry_decrease_1e-2
       - symmetry_increase_1e-2
       - symmetry_match_1e-5
+      - symmetry_preservation_1e-5
+      - symmetry_recovery_1e-5
       - symmetry_decrease_1e-5
       - symmetry_increase_1e-5
     additionalProperties: false

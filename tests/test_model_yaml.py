@@ -12,6 +12,7 @@ from ruamel.yaml.comments import CommentedMap
 
 from matbench_discovery import model_yaml
 from matbench_discovery.model_yaml import (
+    GEO_OPT_SCORE_KEYS,
     artifact_filename,
     canonical_scientific_notation,
     file_ref_name,
@@ -20,10 +21,13 @@ from matbench_discovery.model_yaml import (
     make_file_ref,
     merge_file_ref,
     parse_artifact_filename,
+    register_geometry,
     round_trip_yaml,
+    symprec_key,
     task_coverage,
     update_yaml_file,
 )
+from matbench_discovery.symmetry_files import SYMPRECS
 
 
 def test_update_yaml_file(tmp_path: Path) -> None:
@@ -125,6 +129,32 @@ metrics:
     for path in ("metrics..discovery", "metrics..", "metrics.discovery..", "."):
         with pytest.raises(ValueError, match="Invalid dotted_path="):
             update_yaml_file(str(test_file), path, {"data": 1})
+
+
+@pytest.mark.parametrize("expected", ["old.jsonl.gz", "other.jsonl.gz", None])
+def test_register_geometry(tmp_path: Path, expected: str | None) -> None:
+    """New geometry drops every score of the old one, unless the old one moved."""
+    assert {symprec_key(prec) for prec in SYMPRECS} <= set(GEO_OPT_SCORE_KEYS)
+    path = f"{tmp_path}/model.yml"
+    old = {"name": "old.jsonl.gz"}
+    geo = {"pred_file": old, "notes": "kept"} | dict.fromkeys(GEO_OPT_SCORE_KEYS, 1)
+    with open(path, mode="w", encoding="utf-8") as file:
+        round_trip_yaml.dump({"metrics": {"geo_opt": geo}}, file)
+    before = Path(path).read_bytes()
+    refs = {"pred_file": {"name": "new.jsonl.gz"}, "format_version": 2}
+    pred = None if expected is None else {"name": expected}
+    if expected == "other.jsonl.gz":
+        with pytest.raises(RuntimeError, match="geometry changed"):
+            register_geometry(path, refs, expected_pred=pred)
+        assert Path(path).read_bytes() == before
+        return
+    register_geometry(path, refs, expected_pred=pred)
+    stored = round_trip_yaml.load(Path(path).read_text(encoding="utf-8"))["metrics"][
+        "geo_opt"
+    ]
+    assert stored == {"pred_file": {"name": "new.jsonl.gz"}, "notes": "kept"} | {
+        "format_version": 2
+    }
 
 
 def test_update_yaml_file_lock_survives_differing_tmpdir(
@@ -256,18 +286,17 @@ def test_artifact_filename_static_roles(role: str, expected_suffix: str) -> None
 def test_artifact_filename_geo_opt_analysis_round_trip() -> None:
     """Geo-opt analysis filenames round-trip; invalid calendar dates are rejected."""
     filename = artifact_filename(
-        date(2026, 7, 1),
-        "geo_opt_analysis",
-        symprec=1e-5,
-        moyo_version="0.4.2",
+        date(2026, 7, 1), "geo_opt_analysis", moyo_version="0.22.0"
     )
-    assert filename == "2026-07-01-geo-opt-symprec=1e-5-moyo=0.4.2.csv.gz"
+    assert filename == "2026-07-01-geo-opt-moyo=0.22.0.parquet"
     assert parse_artifact_filename(filename) == "geo_opt_analysis"
-    paired = artifact_filename("2026-07-01", "geo_opt_paired", moyo_version="0.22.0")
-    assert paired == "2026-07-01-geo-opt-moyo=0.22.0.parquet"
-    assert parse_artifact_filename(paired) == "geo_opt_paired"
-    with pytest.raises(ValueError, match="moyo_version"):
-        artifact_filename("2026-07-01", "geo_opt_paired", symprec=1e-5)
+    for version in (None, "v1"):
+        with pytest.raises(ValueError, match="Invalid moyo version"):
+            artifact_filename("2026-07-01", "geo_opt_analysis", moyo_version=version)
+    with pytest.raises(ValueError, match="moyo_version is only"):
+        artifact_filename("2026-07-01", "geo_opt", moyo_version="0.22.0")
+    with pytest.raises(ValueError, match="Not a canonical"):
+        parse_artifact_filename("2026-07-01-geo-opt-symprec=1e-5-moyo=0.4.2.csv.gz")
     with pytest.raises(ValueError, match="Invalid ISO date"):
         parse_artifact_filename("2026-02-30-discovery.csv.gz")
 

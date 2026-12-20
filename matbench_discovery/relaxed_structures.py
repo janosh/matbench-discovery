@@ -1,4 +1,4 @@
-"""Indexed geometry JSON Lines, one gzip member per 256 relaxed structures."""
+"""Indexed geometry JSON Lines in material-ID order, 256 structures per gzip member."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ import itertools
 import json
 import math
 import os
-import re
 from bisect import bisect_left, bisect_right
 from collections.abc import Generator, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -20,7 +19,7 @@ import requests
 from pymatgen.core import Structure
 
 from matbench_discovery import atomic_output_path, file_digest
-from matbench_discovery.model_yaml import file_lock, file_ref_url
+from matbench_discovery.model_yaml import file_lock
 from matbench_discovery.remote.download import direct_download_url
 
 GEO_OPT_SCHEMA: Final = 2
@@ -52,33 +51,6 @@ def geo_index_ref(geo: Mapping[str, Any]) -> dict[str, Any] | None:
     return ref
 
 
-def is_historical_geometry(
-    geo: Mapping[str, Any], path: str, *, lifecycle: str | None
-) -> bool:
-    """Only original releases and their indexed migrations may omit optimizer data."""
-    if lifecycle not in {"active", "superseded"}:
-        return False
-    figshare_url = re.compile(r"https://figshare\.com/files/\d+").fullmatch
-
-    def archived(ref: dict[str, object]) -> bool:
-        return bool(ref.get("md5") and figshare_url(file_ref_url(ref) or ""))
-
-    if not archived(geo["pred_file"]):
-        return False
-    if ref := geo.get("index_file"):
-        index = read_geo_opt_index(path)
-        return bool(
-            archived(ref)
-            and figshare_url(index.get("source_url") or "")
-            and f"/indexed/{index['source_sha256']}/" in ref["name"]
-        )
-    return all(
-        archived(ref := (geo.get(key) or {}).get("analysis_file") or {})
-        and ref["name"].endswith(".csv.gz")
-        for key in ("symprec=1e-2", "symprec=1e-5")
-    )
-
-
 def _strict_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     obj = dict(pairs)
     if len(obj) != len(pairs):
@@ -93,6 +65,11 @@ def _dump(value: object, *, sort: bool = False) -> bytes:
     return json.dumps(
         value, sort_keys=sort, separators=(",", ":"), allow_nan=False
     ).encode()
+
+
+def material_ids_sha256(ids: list[str]) -> str:
+    """Bind the prediction index and analysis to the same ordered material IDs."""
+    return hashlib.sha256(_dump(ids)).hexdigest()
 
 
 def _number(value: object) -> bool:
@@ -160,25 +137,26 @@ def _geometry(structure: dict[str, Any]) -> tuple:
     ]
 
 
-def compact_record(
-    record: Mapping[str, Any], *, historical: bool = False
-) -> dict[str, Any]:
-    """Return a compact prediction without mutating the submitted record."""
+def compact_record(record: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a compact prediction without mutating the submitted record.
+
+    The optimizer outputs ``energy``, ``converged`` and ``n_steps`` may be absent
+    (older releases never recorded them) but are validated when present.
+    """
     material_id = record.get("material_id")
     try:
         if not isinstance(material_id, str) or not material_id.strip():
             raise ValueError("missing material_id")
-        if (not historical or "energy" in record) and not _number(record.get("energy")):
+        if "energy" in record and not _number(record["energy"]):
             raise ValueError("invalid energy")
+        converged, steps = record.get("converged"), record.get("n_steps")
+        if converged is not None and not isinstance(converged, bool):
+            raise ValueError("invalid converged")
+        if steps is not None and (type(steps) is not int or steps < 0):
+            raise ValueError("invalid n_steps")
         structure = _compact_structure(record["structure"])
-        if not historical:
-            converged, steps = record["converged"], record["n_steps"]
-            if converged is not None and not isinstance(converged, bool):
-                raise ValueError("invalid converged")
-            if steps is not None and (type(steps) is not int or steps < 0):
-                raise ValueError("invalid n_steps")
-            # Exercise the scoring decoder for every new row, past the debug subset.
-            Structure.from_dict(structure)
+        # Exercise the scoring decoder for every row, past the debug subset.
+        Structure.from_dict(structure)
         compact = dict(record, structure=structure)
         entry = record.get("computed_structure_entry")
         if entry is None:
@@ -187,13 +165,12 @@ def compact_record(
         if nested == STRUCTURE_REF:
             raise ValueError("already indexed entry requires its index")
         inner = _compact_structure(nested)
-        if not historical:
-            energy = entry["energy"]
-            same_energy = _number(energy) and energy == record["energy"]
-            if not same_energy or _geometry(inner) != _geometry(structure):
-                raise ValueError("another energy or structure in entry")
-            if "correction" in record and entry["correction"] != record["correction"]:
-                raise ValueError("two different energy corrections")
+        energy = entry["energy"]
+        same_energy = _number(energy) and energy == record.get("energy")
+        if not same_energy or _geometry(inner) != _geometry(structure):
+            raise ValueError("another energy or structure in entry")
+        if "correction" in record and entry["correction"] != record["correction"]:
+            raise ValueError("two different energy corrections")
         # Python equality loses signed zeros and treats 1, 1.0 and True alike.
         if _dump(inner, sort=True) == _dump(structure, sort=True):
             inner = STRUCTURE_REF
@@ -212,7 +189,8 @@ def expand_geo_opt_record(record: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def _id_parts(material_id: str) -> tuple[str, int]:
+def material_id_key(material_id: str) -> tuple[str, int]:
+    """Sort key and index range key: prefix, then the canonical numeric suffix."""
     prefix, sep, digits = material_id.rpartition("-")
     if sep and digits.isdecimal() and str(int(digits)) == digits:
         return prefix + sep, int(digits)
@@ -223,7 +201,7 @@ def _ranges(ids: list[str]) -> list[list[Any]]:
     ranges: list[list[Any]] = []
     following = None
     for idx, material_id in enumerate(ids):
-        prefix, number = _id_parts(material_id)
+        prefix, number = material_id_key(material_id)
         block = idx // MEMBER_ROWS
         if (prefix, number, block) == following:
             ranges[-1][2] = number
@@ -233,11 +211,16 @@ def _ranges(ids: list[str]) -> list[list[Any]]:
     return sorted(ranges)
 
 
-def read_geo_opt_index(path: str) -> dict[str, Any]:
-    """Read the sidecar and check its version, member boundaries and ID ranges."""
+def read_geo_opt_index(path: str, *, size: int | None = None) -> dict[str, Any]:
+    """Read the sidecar and check its version, member boundaries and ID ranges.
+
+    Args:
+        path: The prediction stream, which need not exist locally when size is given.
+        size: The stream's byte size, else read from path.
+    """
     with gzip.open(geo_index_path(path)) as stream:
         index = _loads(stream.read())
-    _validate_index(index, os.path.getsize(path))
+    _validate_index(index, os.path.getsize(path) if size is None else size)
     return index
 
 
@@ -272,11 +255,13 @@ def _validate_index(index: dict[str, Any], size: int) -> None:
 
 def geo_opt_byte_range(index: dict[str, Any], material_id: str) -> tuple[int, int]:
     """Return [start, stop) of a gzip member, for local seeks or HTTP byte ranges."""
-    prefix, number = _id_parts(material_id)
+    prefix, number = material_id_key(material_id)
     ranges = index["ranges"]
     pos = bisect_right(ranges, [prefix, number, math.inf]) - 1
+    if pos < 0:
+        raise KeyError(material_id)
     group, first, last, block = ranges[pos]
-    if pos < 0 or prefix != group or not first <= number <= last:
+    if prefix != group or not first <= number <= last:
         raise KeyError(material_id)
     return tuple(index["offsets"][block : block + 2])
 
@@ -356,20 +341,28 @@ def _records(path: str, index: dict[str, Any]) -> Iterator[dict[str, Any]]:
     if decoded.hexdigest() != index["jsonl_sha256"]:
         raise ValueError("Geo-opt round trip changed the compact JSON Lines")
     if (
-        hashlib.sha256(_dump(ids)).hexdigest() != index["ids_sha256"]
+        material_ids_sha256(ids) != index["ids_sha256"]
         or _ranges(ids) != index["ranges"]
     ):
         raise ValueError("Geo-opt records or IDs disagree with the index")
 
 
-def verify_geo_opt_file(path: str, *, historical: bool = False) -> dict[str, Any]:
+def verify_geo_opt_file(path: str) -> dict[str, Any]:
     """Validate every indexed record including those outside the scoring sample."""
     index = read_geo_opt_index(path)
+    previous = ("", -1)
     for row in _records(path, index):
-        compact = compact_record(row, historical=historical)
+        compact = compact_record(row)
         if expand_geo_opt_record(compact) != row:
             raise ValueError(f"{row['material_id']}: expected a compact geometry")
         _dump(row)  # disallow non-finite numbers in arbitrary additional properties
+        key = material_id_key(row["material_id"])
+        if key < previous:
+            raise ValueError(
+                f"{row['material_id']}: not in material ID order in {path}, write "
+                "submissions with write_geo_opt_file, which sorts rows"
+            )
+        previous = key
     return index
 
 
@@ -405,28 +398,33 @@ def write_geo_opt_file(
     path: str,
     records: Iterable[Mapping[str, Any]],
     *,
-    historical: bool = False,
     source_sha256: str | None = None,
     source_url: str | None = None,
 ) -> dict[str, Any]:
-    """Write deterministic members and check every decompressed byte before use."""
-    ids: list[str] = []
+    """Write members in material-ID order, whatever the input order, and check
+    every decompressed byte before use. Holds all compact rows in memory.
+    """
+    lines: dict[str, bytes] = {}
+    for row in records:
+        compact = compact_record(row)
+        if (material_id := compact["material_id"]) in lines:
+            raise ValueError(f"Duplicate material_id {material_id!r}")
+        lines[material_id] = _dump(compact) + b"\n"
+    if not lines:
+        raise ValueError("Empty geo-opt file")
+    ids = sorted(lines, key=material_id_key)
     offsets = [0]
     checksums = []
     expected = hashlib.sha256()
     with _output_pair(path) as (tmp_path, index_path):
         with open(tmp_path, "wb") as output:
-            rows = (compact_record(row, historical=historical) for row in records)
-            for batch in itertools.batched(rows, MEMBER_ROWS, strict=False):
-                ids.extend(row["material_id"] for row in batch)
-                data = b"\n".join(map(_dump, batch)) + b"\n"
+            for batch in itertools.batched(ids, MEMBER_ROWS, strict=False):
+                data = b"".join(lines[material_id] for material_id in batch)
                 expected.update(data)
                 member = gzip.compress(data, compresslevel=9, mtime=0)
                 output.write(member)
                 checksums.append(hashlib.sha256(member).hexdigest())
                 offsets.append(output.tell())
-        if not ids or len(ids) != len(set(ids)):
-            raise ValueError("Empty file or duplicate material_id")
         index = dict(
             version=GEO_OPT_SCHEMA,
             member_rows=MEMBER_ROWS,
@@ -438,7 +436,7 @@ def write_geo_opt_file(
             source_sha256=source_sha256,
             source_url=source_url,
             jsonl_sha256=expected.hexdigest(),
-            ids_sha256=hashlib.sha256(_dump(ids)).hexdigest(),
+            ids_sha256=material_ids_sha256(ids),
         )
         _validate_index(index, os.path.getsize(tmp_path))
         # Decode serialized keys too. JSON can coerce distinct keys to the same text.
@@ -450,7 +448,7 @@ def write_geo_opt_file(
 
 
 def compact_geo_opt_file(
-    path: str, out_path: str, *, historical: bool = False, source_url: str | None = None
+    path: str, out_path: str, *, source_url: str | None = None
 ) -> dict[str, Any]:
     """Convert a submission, retaining its original file and digest."""
     if os.path.realpath(path) in {
@@ -462,7 +460,6 @@ def compact_geo_opt_file(
         return write_geo_opt_file(
             out_path,
             map(_loads, stream),
-            historical=historical,
             source_sha256=file_digest(path),
             source_url=source_url,
         )

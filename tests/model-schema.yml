@@ -309,6 +309,14 @@ definitions:
             type: number
           symmetry_match:
             type: number
+          symmetry_preservation: &conditional_rate
+            type: [number, 'null']
+            minimum: 0
+            maximum: 1
+          symmetry_recovery: *conditional_rate
+          n_symmetry_changes:
+            type: integer
+            minimum: 0
           symmetry_increase:
             type: number
           symmetry_lateral:
@@ -321,6 +329,9 @@ definitions:
           - n_sym_ops_mae
           - symmetry_decrease
           - symmetry_match
+          - symmetry_preservation
+          - symmetry_recovery
+          - n_symmetry_changes
           - symmetry_increase
           - symmetry_lateral
           - n_structures

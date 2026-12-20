@@ -1,6 +1,5 @@
 """Tests for crystal symmetry analysis helpers."""
 
-import gzip
 from pathlib import Path
 from typing import Any
 
@@ -16,21 +15,30 @@ from matbench_discovery.enums import Key
 
 
 def test_read_write_symmetry_files(tmp_path: Path) -> None:
-    """Keep ordered IDs, extra fields, blanks, signed zero and hard-to-parse floats."""
+    """Keep ordered IDs, extra fields, nulls, signed zero and hard-to-parse floats."""
     space_groups = {1e-2: 225, 1e-5: 2}
-    analyses = {}
-    for prec, space_group in space_groups.items():
-        path = f"{tmp_path}/{prec}.csv.gz"
-        with gzip.open(path, mode="wt") as stream:
-            stream.write(
-                "material_id,symprec,spg_num,extra,structure_rmsd_vs_dft,max_pair_dist\n"
-                f"wbm-1-2,{prec},{space_group},000023,0.010000000000000002,-0.0\n"
-                f"wbm-1-1,{prec},1,NULL,,\n"
-            )
-        analyses[prec] = symmetry_files.read_symmetry_file(path, prec)
+    analyses = {
+        prec: pd.DataFrame(
+            dict(
+                symprec=[prec, prec],
+                spg_num=[space_group, 1],
+                extra=["000023", "NULL"],
+                structure_rmsd_vs_dft=[0.010000000000000002, np.nan],
+                max_pair_dist=[-0.0, np.nan],
+            ),
+            index=pd.Index(["wbm-1-2", "wbm-1-1"], name="material_id"),
+        )
+        for prec, space_group in space_groups.items()
+    }
 
+    with pytest.raises(ValueError, match=r"Expected a \.parquet"):
+        symmetry_files.write_symmetry_file(analyses, f"{tmp_path}/analysis.csv")
     dest = f"{tmp_path}/analysis.parquet"
     symmetry_files.write_symmetry_file(analyses, dest)
+    with pq.ParquetFile(dest) as parquet:
+        group = parquet.metadata.row_group(0)
+        for field in ("material_id", "structure_rmsd_vs_dft"):
+            assert group.column(parquet.schema.names.index(field)).has_offset_index
     pairs = [
         f"{key}@symprec={prec}"
         for key in ("symprec", "spg_num", "extra")

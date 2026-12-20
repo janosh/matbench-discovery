@@ -208,27 +208,27 @@ def upload_file(
 def verify_upload(
     article_id: int, file_id: int, expected_md5: str, *, attempts: int = 45
 ) -> None:
-    """Raise unless Figshare's own checksum matches the local file (completing a
-    multipart upload does not confirm what landed).
+    """Wait for a matching checksum and final storage (up to ~21 min).
 
-    Figshare hashes asynchronously (once 14 min for a 264 kB file), so poll with
-    backoff capped at 30 s (~21 min over 45 attempts): giving up early wastes the
-    upload, since a rerun cannot match the unhashed copy by checksum and replaces it.
+    Figshare can report the correct MD5 while still serving the file from temporary
+    storage that blocks cross-origin reads in the browser.
     """
     endpoint = f"{BASE_URL}/account/items/{article_id}/files/{file_id}"
     for attempt in range(attempts):
-        if remote_md5 := make_request("GET", endpoint).get("computed_md5"):
+        info = make_request("GET", endpoint)
+        if remote_md5 := info.get("computed_md5"):
             if remote_md5 != expected_md5:
                 raise ValueError(
                     f"Figshare stored {remote_md5=} for {file_id=}, expected "
                     f"{expected_md5}; the upload was corrupted"
                 )
-            return
+            if info["status"] == "available":
+                return
         if attempt < attempts - 1:  # no pointless wait after the final check
             time.sleep(min(2**attempt, 30))
     raise ValueError(
-        f"Figshare reported no checksum for {file_id=} after {attempts=}: wait for "
-        "it to finish hashing instead of rerunning (which uploads it again)"
+        f"Figshare has not finished processing {file_id=} after {attempts=}. "
+        "Check the draft before retrying."
     )
 
 
@@ -284,11 +284,21 @@ def publish_reviewed_files(
 
     def inventory(*, published: bool = False) -> dict[int, FileIdentity]:
         listing = article_files_by_name(article_id, published=published)
-        return {
-            item["id"]: (name, item["computed_md5"], item["size"])
-            for name, copies in listing.items()
-            for item in copies
-        }
+        files = {}
+        for name, copies in listing.items():
+            for item in copies:
+                file_id = item["id"]
+                # Resumed uploads can reuse a draft without calling verify_upload.
+                if (
+                    not published
+                    and file_id in selected
+                    and item["status"] != "available"
+                ):
+                    raise RuntimeError(
+                        f"Figshare is still processing {name} ({file_id=})"
+                    )
+                files[file_id] = (name, item["computed_md5"], item["size"])
+        return files
 
     public = inventory(published=True)
     if replaced - public.keys() or replaced & selected.keys():

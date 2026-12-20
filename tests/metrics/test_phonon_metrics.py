@@ -26,7 +26,7 @@ KAPPA_FORCE = f"{_KAPPA_MODEL_DIR}/2026-07-01-phonons-kappa-103-forces.h5"
 KAPPA_RUN_INFO = f"{_KAPPA_MODEL_DIR}/2026-07-01-phonons-kappa-103-run-info.json"
 KAPPA_PRED_EXISTING = f"{_KAPPA_MODEL_DIR}/2025-01-01-phonons-kappa-103.json.gz"
 KAPPA_FORCE_NEW = f"{_KAPPA_MODEL_DIR}/2026-07-02-phonons-kappa-103-forces.h5"
-_GEO_OPT_FILE = "models/alignn/alignn/2026-07-01-geo-opt-symprec=1e-2-moyo=0.4.2.csv.gz"
+_GEO_OPT_FILE = "models/alignn/alignn/2026-07-01-geo-opt-moyo=0.22.0.parquet"
 KAPPA_METRICS: dict[str, float | None] = {
     "srme": 0.25,
     "sre": 0.125,

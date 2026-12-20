@@ -151,6 +151,9 @@ class Key(LabelEnum):
     symprec = "symprec", "Symmetry Precision"
     angle_tolerance = "angle_tolerance", "Angle Tolerance"
     symmetry_match = "symmetry_match", "Symmetry Match"
+    symmetry_preservation = "symmetry_preservation", "Symmetry Preservation"
+    symmetry_recovery = "symmetry_recovery", "Symmetry Recovery"
+    n_symmetry_changes = "n_symmetry_changes", "DFT Space Group Changes"
     symmetry_decrease = "symmetry_decrease", "Symmetry Decrease"
     symmetry_increase = "symmetry_increase", "Symmetry Increase"
     max_pair_dist = "max_pair_dist", "Maximum Pair Distance (Å)"
@@ -379,6 +382,27 @@ class Model(StrEnum):
         return self._metric_pred_path("geo_opt")
 
     @property
+    def geo_opt_index_path(self) -> str | None:
+        """Geo-opt index sidecar path, downloading when a URL is present."""
+        return self._metric_pred_path("geo_opt", file_key="index_file")
+
+    @property
+    def geo_opt_analysis_path(self) -> str | None:
+        """Paired symmetry Parquet of both precisions, downloading when a URL is set."""
+        return self._metric_pred_path(
+            "geo_opt", nested_key="symprec=1e-5", file_key="analysis_file"
+        )
+
+    @property
+    def has_geo_opt_analysis(self) -> bool:
+        """Whether the model has relaxed structures and their symmetry analysis."""
+        geo = self.metrics.get("geo_opt") or {}
+        return bool(
+            geo.get("pred_file")
+            and (geo.get("symprec=1e-5") or {}).get("analysis_file")
+        )
+
+    @property
     def kappa_103_path(self) -> str | None:
         """Phonon kappa_103 prediction path, downloading when a URL is present."""
         return self._metric_pred_path("phonons", nested_key="kappa_103")
@@ -466,10 +490,9 @@ class DataFiles(StrEnum):
     wbm_initial_atoms = auto()
     wbm_summary = auto()
     wbm_summary_2023 = auto()
+    wbm_symmetry = auto()
     phonondb_pbe_103_structures = auto()
     phonondb_pbe_103_kappa_no_nac = auto()
-    wbm_dft_geo_opt_symprec_1e_2 = auto()
-    wbm_dft_geo_opt_symprec_1e_5 = auto()
     dynamat_v1_0_md_trajectories = auto()
     diatomics_dft_reference = auto()
 

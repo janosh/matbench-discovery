@@ -72,17 +72,11 @@ wbm_summary:
   description: Computed material properties only, no structures. Available properties are VASP energy, formation energy, energy above the convex hull, volume, band gap, number of sites per unit cell, and more. The MP2020-corrected formation energy and hull-distance columns use the `MaterialsProject2020Compatibility` defaults of current `pymatgen` (anion corrections require an oxidation state <= -1, see https://github.com/materialsproject/pymatgen/pull/3803) for both the WBM entries and the MP entries spanning the convex hull, matching the corrections applied to model predictions.
   md5: e63906af07b0408ee3eaa7028aa02d27
 
-wbm_dft_geo_opt_symprec_1e_2:
-  url: https://figshare.com/files/71649838
-  path: wbm/2026-11-19-dft-geo-opt-symprec=1e-2-moyo=0.22.0.csv.gz
-  description: WBM DFT-relaxed crystal symmetries as determined by moyo 0.22.0 (Hall numbers in spglib's smallest-number setting, i.e. moyopy.Setting.spglib()) with symprec=1e-2.
-  md5: ff3eefb5af9b64c8a85e1989ed598cf3
-
-wbm_dft_geo_opt_symprec_1e_5:
-  url: https://figshare.com/files/71649844
-  path: wbm/2026-11-19-dft-geo-opt-symprec=1e-5-moyo=0.22.0.csv.gz
-  description: WBM DFT-relaxed crystal symmetries as determined by moyo 0.22.0 (Hall numbers in spglib's smallest-number setting, i.e. moyopy.Setting.spglib()) with symprec=1e-5.
-  md5: 5631925d91ffeef3462ab18aa82b88ed
+wbm_symmetry:
+  path: wbm/2026-12-17-wbm-symmetry-moyo=0.22.0.parquet
+  description: Space groups of the WBM starting and DFT-relaxed structures from moyopy 0.22.0 (spglib setting), one row per material ID, at symprec 1e-5, 1e-4, 1e-3, 1e-2 and 1e-1 Å. At 1e-5 and 1e-2 Å it also stores Hall numbers, Wyckoff symbols and symmetry operation and orbit counts. Columns end in @symprec=<tolerance> and init_ marks the starting structure. The schema metadata records the moyopy version and the MD5 of both source files.
+  md5: 80a582e00d43f1b1cc6a614fbb6ebfd0
+  url: https://figshare.com/files/72832186
 
 phonondb_pbe_103_structures:
   url: https://figshare.com/files/52179965
