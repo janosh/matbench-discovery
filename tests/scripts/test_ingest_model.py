@@ -877,7 +877,7 @@ def test_score_in_memory(
         ingest.prepare_geometry(model, check=False)
     expected = round_trip_yaml.load(original.decode())
     expected["metrics"]["geo_opt"]["pred_file"]["size"] = 1
-    assert round_trip_yaml.load(yaml_file.read_text()) == expected
+    assert round_trip_yaml.load(yaml_file.read_text(encoding="utf-8")) == expected
 
 
 @pytest.mark.parametrize(

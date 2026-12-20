@@ -536,7 +536,7 @@ it(`shares model picks across plots and table rows while preserving point callba
   expect(onclick).toHaveBeenCalledOnce()
   expect([...comparison.keys]).toEqual([models[0].model_key])
   expect(mark_compared_rows(models, false).map((row) => row.class)).toEqual([
-    `highlight selected`,
+    `highlight compared`,
     undefined,
   ])
   expect(goto).not.toHaveBeenCalled()

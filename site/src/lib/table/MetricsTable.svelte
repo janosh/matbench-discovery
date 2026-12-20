@@ -735,6 +735,17 @@
     flex-shrink: 0;
     white-space: nowrap;
   }
+  /* compared rows get DataTable's row-selection ring, under their own class: DataTable
+  sets its `selected` class from its own row selection, which the leaderboard leaves off */
+  :global(.leaderboard tr.compared td:not(.cell-selected)) {
+    box-shadow:
+      inset 0 1px var(--table-accent),
+      inset 0 var(--compared-row-bottom, -1px) var(--table-accent),
+      inset 0 0 0 100vmax var(--highlight-bg, rgba(74, 158, 255, 0.15));
+  }
+  :global(.leaderboard tr.compared td.pinned) {
+    --compared-row-bottom: -2px;
+  }
   .table-guide {
     font: inherit;
     background: none;

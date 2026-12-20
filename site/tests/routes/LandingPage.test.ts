@@ -117,7 +117,7 @@ describe(`Landing Page`, () => {
     expect(rows()).toHaveLength(25)
     comparison.toggle(keys[30])
     await vi.waitFor(() => expect(rows().length).toBeGreaterThan(25))
-    expect(document.querySelectorAll(`#metrics-table tr.selected`)).toHaveLength(2)
+    expect(document.querySelectorAll(`#metrics-table tr.compared`)).toHaveLength(2)
     // seen picks don't re-expand it: the table still collapses with keys[30] selected
     // (reduced motion skips the height animation, whose promise happy-dom never settles)
     vi.spyOn(window, `matchMedia`).mockReturnValue({ matches: true } as MediaQueryList)

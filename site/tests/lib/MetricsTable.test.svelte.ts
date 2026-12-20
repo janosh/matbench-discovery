@@ -923,9 +923,9 @@ describe(`MetricsTable`, () => {
         ``,
       )
     const col_filter = col_keys_filter(`Model`, `CPS`)
-    // DataTable's .selected rings each cell, which stays visible on opaque heatmap cells
+    // .compared rings each cell, which stays visible on opaque heatmap cells
     const highlights = () =>
-      [...get_rows()].slice(0, 2).map((row) => row.classList.contains(`selected`))
+      [...get_rows()].slice(0, 2).map((row) => row.classList.contains(`compared`))
 
     it(`toggles selection on double-click and seeds Compare from the sort order`, async () => {
       mount_table({ col_filter, model_filter: sampled_models })

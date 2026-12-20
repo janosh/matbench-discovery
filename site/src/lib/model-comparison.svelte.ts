@@ -90,7 +90,7 @@ export const mark_compared_rows = <R extends { model_key: string; class?: string
 ): R[] =>
   rows.map((row) => {
     row.class =
-      !show_only && comparison.keys.has(row.model_key) ? `highlight selected` : undefined
+      !show_only && comparison.keys.has(row.model_key) ? `highlight compared` : undefined
     return row
   })
 
