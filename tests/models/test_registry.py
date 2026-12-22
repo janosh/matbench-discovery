@@ -595,8 +595,9 @@ def test_yaml_cost_matches_local_artifact(model: Model) -> None:
                     line.rstrip(),
                 )
                 assert measured, f"{model.name}: estimated cost lacks its measured time"
-                if estimate := re.search(r"run_time_sec: ([\d.]+)", line):
-                    assert float(estimate[1]) < float(measured[1]), line
+                # fails on a cost split over lines, which could hide its run time
+                cost = yaml.safe_load(line)["cost"]
+                assert cost.get("run_time_sec", 0) < float(measured[1]), line
 
 
 def definition_errors(definition: str, instance: dict[str, Any]) -> list[str]:
