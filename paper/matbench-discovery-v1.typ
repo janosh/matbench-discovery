@@ -409,7 +409,7 @@ Finally, believing #mptrj to be an influential dataset for the near-term continu
     #image("figs/wbm-element-counts-by-occurrence-log.pdf")
   ],
   caption: [
-    The number of structures containing a given element in the MP training set and WBM test set @wang_predicting_2021. The WBM test set in relative terms contains noticeably fewer oxides than MP (and, by extension, #mptrj) with just 11% rather than 53% of structures containing oxygen. Made with pymatviz @riebesell_pymatviz_2022.
+    The number of structures containing a given element in the MP training set and WBM test set @wang_predicting_2021. The WBM test set in relative terms contains noticeably fewer oxides than MP (and, by extension, #mptrj) with just 11% rather than 53% of structures containing oxygen. Made with matterviz @riebesell_matterviz_2022.
   ],
 )<fig:element-counts-by-occurrence>
 

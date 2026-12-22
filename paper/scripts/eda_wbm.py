@@ -137,8 +137,7 @@ if e_col.startswith("e_above_hull"):
         f"{len(df_uniq):,} structures with {n_stable:,} stable + "
         f"{n_unstable:,} unstable (stable rate={n_stable / len(df_uniq):.1%})"
     )
-    left_label = f"{n_stable:,} stable ({n_stable / len(df_uniq):.1%})"
-    right_label = f"{n_unstable:,} unstable"
+    left_label, right_label = "stable", "unstable"
 
 # left-of-0 (stable) bars in blue, right-of-0 (unstable) bars in red
 fig = mv.bar_plot(
@@ -157,6 +156,7 @@ fig = mv.bar_plot(
     ],
     x_axis={"label": f"WBM {x_label} (eV/atom)"},
     y_axis={"label": y_label, "format": "~s"},  # SI y ticks (10k not 10000)
+    legend={"style": "top: 50px; right: 10px"},  # clear of the mean + std line
     ref_lines=[
         {
             "type": "vertical",
