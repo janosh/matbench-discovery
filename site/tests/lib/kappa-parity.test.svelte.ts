@@ -57,7 +57,7 @@ if (!first_model_key) throw new Error(`kappa parity manifest has no model assets
 
 const scatter = () =>
   get_scatter_plot_props(plot_mocks.ScatterPlot) as {
-    series: { color_values: (number | null)[] }[]
+    series: { color_values: (number | null)[]; point_style: { stroke: string }[] }[]
     color_bar: {
       title: string
       property_options?: { key: string }[]
@@ -79,7 +79,7 @@ it(`loads spectral plots only after selecting a material and renders both DOS so
     .mockRejectedValueOnce(new Error(`HTTP 503: kappa asset`))
     .mockResolvedValue(model)
   vi.spyOn(kappa_parity, `load_kappa_srme_map`).mockResolvedValue(
-    new Map([[`mp-1`, 0.4]]),
+    new Map([[`mp-1`, { srme: 0.4, failure: `` }]]),
   )
   mount(KappaParityPlot, {
     target: document.body,
@@ -134,7 +134,7 @@ it(`shows SRE for models without per-material SRME, then restores the SRME pick`
   vi.spyOn(kappa_parity, `load_kappa_parity_model`).mockResolvedValue(model)
   vi.spyOn(kappa_parity, `load_kappa_srme_map`)
     .mockResolvedValueOnce(undefined) // first model: no analysis entry
-    .mockResolvedValue(new Map([[`mp-1`, 0.4]]))
+    .mockResolvedValue(new Map([[`mp-1`, { srme: 2, failure: `imaginary modes` }]]))
   const [first_key, second_key] = Object.keys(kappa_parity_manifest.model_assets)
   if (!second_key) throw new Error(`kappa parity manifest needs two model assets`)
   const props = $state({ model: { ...MODELS[0], model_key: first_key } })
@@ -143,7 +143,18 @@ it(`shows SRE for models without per-material SRME, then restores the SRME pick`
   expect(scatter().color_bar.property_options).toBeUndefined()
 
   props.model = { ...MODELS[0], model_key: second_key }
-  await vi.waitFor(() => expect(scatter().series[0].color_values).toEqual([0.4]))
+  await vi.waitFor(() => expect(scatter().series[0].color_values).toEqual([2]))
+  // κ was predicted well but with imaginary modes, so it scores the maximum SRE too
+  expect(scatter().series[0].point_style[0].stroke).toBe(`#ef553b`)
+  scatter().color_bar.on_property_change(`sre`)
+  await tick()
+  expect(scatter().series[0].color_values).toEqual([2])
+  scatter().color_bar.on_property_change(`srme`)
+  scatter().on_point_click({ point: { series_idx: 0, point_idx: 0 } })
+  await tick()
+  expect(doc_query(`.detail-panel`).textContent).toContain(
+    `scored as failed: imaginary modes`,
+  )
   expect(scatter().color_bar.title).toContain(`κ<sub>SRME</sub>`)
   expect(scatter().color_bar.property_options).toHaveLength(2)
   expect(scatter().color_bar.selected_property_key).toBe(`srme`)

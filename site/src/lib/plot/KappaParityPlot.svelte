@@ -44,7 +44,7 @@
   let selected_idx = $state<number | null>(null)
   // per-material κ_SRME from the kappa-103 analysis payload (null = not computable);
   // undefined until loaded or when the model has no analysis entry
-  let srme_by_id = $state<Map<string, number | null>>()
+  let srme_by_id = $state<Awaited<ReturnType<typeof load_kappa_srme_map>>>()
   let srme_error = $state(``)
   let spectral_failed = $state(false)
   // the viewer's pick; models without per-material SRME show SRE without overwriting it,
@@ -69,9 +69,16 @@
     key,
     label,
   }))
+  // predictions with imaginary modes or broken symmetry score the maximum error of 2
+  const get_failure = (point: KappaParityPoint): string =>
+    srme_by_id?.get(point.material_id)?.failure ?? ``
+  const point_sre = (point: KappaParityPoint): number =>
+    get_failure(point) ? 2 : point.sre
   let color_values = $derived(
     (parity?.points ?? []).map((point) =>
-      shown_metric === `srme` ? (srme_by_id?.get(point.material_id) ?? null) : point.sre,
+      shown_metric === `srme`
+        ? (srme_by_id?.get(point.material_id)?.srme ?? null)
+        : point_sre(point),
     ),
   )
   let series = $derived<DataSeries<KappaParityPoint>[]>(
@@ -85,7 +92,11 @@
             label: model.model_name,
             size_values: parity.points.map((point) => point.n_sites),
             color_values,
-            point_style: { radius: 6, stroke: `white`, stroke_width: 0.5 },
+            point_style: parity.points.map((point) => ({
+              radius: 6,
+              stroke: get_failure(point) ? `#ef553b` : `white`,
+              stroke_width: get_failure(point) ? 2.5 : 0.5,
+            })),
           },
         ]
       : [],
@@ -227,11 +238,12 @@
           PBE κ: {format_num(point.kappa_dft, `.3~`)} <small>W/mK</small><br />
           {model.model_name} κ: {format_num(point.kappa_ml, `.3~`)} <small>W/mK</small><br
           />
-          {@const material_srme = srme_by_id?.get(point.material_id)}
-          κ<sub>SRE</sub>: {format_num(point.sre, `.3~`)}
+          {@const material_srme = srme_by_id?.get(point.material_id)?.srme}
+          κ<sub>SRE</sub>: {format_num(point_sre(point), `.3~`)}
           {#if material_srme != null}
             &nbsp;κ<sub>SRME</sub>: {format_num(material_srme, `.3~`)}
           {/if}
+          {#if get_failure(point)}<br />scored as failed: {get_failure(point)}{/if}
           {#if system}<br />{system}{spacegroup}{/if}
           {#if point.n_sites != null}<br />{point.n_sites} atoms{/if}
         {/if}
@@ -246,6 +258,8 @@
             κ<sub>SRE</sub> = {format_num(kappa_sre, `.3~`)}<br />
           {/if}
           {parity?.points.length} materials
+          {#if parity?.points.some(get_failure)}<br />
+            <span style="color: #ef553b">red outline</span>: scored as failed{/if}
         </div>
       {/snippet}
     </KappaScatter>
@@ -269,7 +283,8 @@
               &mdash; PBE κ {format_num(selected.kappa_dft, `.3~`)},
               {model.model_name} κ {format_num(selected.kappa_ml, `.3~`)}
               <small>W/mK</small>, κ<sub>SRE</sub>
-              {format_num(selected.sre, `.3~`)}
+              {format_num(point_sre(selected), `.3~`)}
+              {#if get_failure(selected)}(scored as failed: {get_failure(selected)}){/if}
             </span>
             <button
               type="button"
