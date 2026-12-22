@@ -3,7 +3,7 @@ model_key: sevennet-omni-i12
 model_version: v0.12.0
 dates:
   benchmark_added: '2026-01-12'
-  paper_published: '2026-01-12'
+  paper_published: '2025-10-13'
 lifecycle: active
 authors:
 - name: Jaesun Kim

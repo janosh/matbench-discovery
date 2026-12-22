@@ -264,6 +264,17 @@
   </span>
 {/snippet}
 
+{#snippet author_list(title: string, class_name: string, authors: Author[])}
+  <section class={class_name}>
+    <h2 id={title.toLowerCase().replace(` `, `-`)}>{title}</h2>
+    <ol>
+      {#each authors as author (author.name)}
+        <li>{@render author_brief(author)}</li>
+      {/each}
+    </ol>
+  </section>
+{/snippet}
+
 <div class="model-detail">
   <h1 style="font-size: 2.5em; margin: 0; overflow-wrap: anywhere">{model.model_name}</h1>
 
@@ -490,7 +501,7 @@
       <p>
         <a href="/data/{slug}">{name}</a>:
         <span
-          title={n_structures == null
+          title={n_structures === null
             ? `Structure count not reported`
             : format_num(n_structures, `,`)}
           {@attach tooltip()}>
@@ -563,15 +574,15 @@
               </span>
             {/if}
           </div>
-          {#each energy_parity_options as { value: energy_kind } (energy_kind)}
-            {#if has_energy_parity_model(model.model_key) && mounted_energy_tabs.has(energy_kind)}
+          {#if has_energy_parity_model(model.model_key)}
+            {#each mounted_energy_tabs as energy_kind (energy_kind)}
               <EnergyParityPlot
                 hidden={energy_parity_tab !== energy_kind}
                 {model}
                 {energy_kind}
                 onstatus={(status) => (energy_parity_statuses[energy_kind] = status)} />
-            {/if}
-          {/each}
+            {/each}
+          {/if}
 
           {#if model.model_key in per_elem_each_errors}
             {const raw_heatmap = $derived(per_elem_each_errors[model.model_key])}
@@ -657,28 +668,9 @@
     {/if}
   </section>
 
-  <section class="authors">
-    <h2 id="model-authors">Model authors</h2>
-    <ol>
-      {#each model.authors as author (author.name)}
-        <li>
-          {@render author_brief(author)}
-        </li>
-      {/each}
-    </ol>
-  </section>
-
+  {@render author_list(`Model authors`, `authors`, model.authors)}
   {#if data.details.trained_by}
-    <section class="trained-by">
-      <h2 id="trained-by">Trained by</h2>
-      <ol>
-        {#each data.details.trained_by as author (author.name)}
-          <li>
-            {@render author_brief(author)}
-          </li>
-        {/each}
-      </ol>
-    </section>
+    {@render author_list(`Trained by`, `trained-by`, data.details.trained_by)}
   {/if}
 
   {#if data.details.notes?.html}
@@ -760,8 +752,9 @@
       <summary><h2 id="run-this-model">Run this model</h2></summary>
       <p>
         Use the <a href="#dependencies">submitted environment</a> with the
-        {#if model.docs || model.repo}
-          <a href={model.docs || model.repo || ``}>upstream instructions</a>.
+        {const instructions_url = $derived(model.docs || model.repo)}
+        {#if instructions_url}
+          <a href={instructions_url}>upstream instructions</a>.
         {:else}
           <a href="{pkg.repository}/tree/HEAD/matbench_discovery/models/{model.dirname}">
             submission files

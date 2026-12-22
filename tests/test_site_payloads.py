@@ -15,7 +15,6 @@ from matbench_discovery import payload_numerics, site_payloads
 from matbench_discovery.enums import Model
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -38,69 +37,51 @@ def test_round_list(values: list[Any] | None, expected: list[Any]) -> None:
     ("n_values", "n_out", "expected"),
     [(6, 4, [0, 1, 3, 5]), (3, 5, [0, 1, 2]), (1, 5, [0])],
 )
-def test_evenly_spaced_indices_are_distinct_and_bounded(
-    n_values: int, n_out: int, expected: list[int]
-) -> None:
+def test_evenly_spaced_indices(n_values: int, n_out: int, expected: list[int]) -> None:
     """Index sampling caps output at the number of distinct available entries."""
     assert payload_numerics.evenly_spaced_indices(n_values, n_out).tolist() == expected
 
 
+def test_evenly_spaced_indices_rejects_empty_input() -> None:
+    """No values to sample is an error, not an empty curve."""
+    with pytest.raises(ValueError, match="expected positive sizes"):
+        payload_numerics.evenly_spaced_indices(0, 5)
+
+
 @pytest.mark.parametrize(
-    ("n_values", "n_out"), [(6, 5), (10, 5), (100, 20), (1000, 50)]
+    ("n_values", "n_out"), [(6, 5), (10, 5), (100, 20), (1000, 50), (4, 5), (4, 2)]
 )
-def test_lttb_keeps_endpoints_and_exact_count(n_values: int, n_out: int) -> None:
-    """LTTB keeps both endpoints and returns exactly the requested sample count."""
+def test_lttb_keeps_endpoints_and_peak(n_values: int, n_out: int) -> None:
+    """LTTB keeps the endpoints and a lone peak in n_out points; curves that are short
+    enough, or n_out < 3, pass through.
+    """
     x_values = np.linspace(0, 10, n_values)
-    y_values = np.sin(x_values)
+    y_values = np.zeros(n_values)
+    y_values[n_values // 2] = 1
     downsampled_x, downsampled_y = payload_numerics.lttb(x_values, y_values, n_out)
-    assert len(downsampled_x) == len(downsampled_y) == n_out
+    n_expected = n_out if 3 <= n_out < n_values else n_values
+    assert len(downsampled_x) == len(downsampled_y) == n_expected
     assert np.all(np.diff(downsampled_x) > 0)
-    assert downsampled_x[0] == x_values[0]
-    assert downsampled_x[-1] == x_values[-1]
-    assert downsampled_y[0] == y_values[0]
-    assert downsampled_y[-1] == y_values[-1]
+    assert downsampled_x[[0, -1]].tolist() == [0, 10]
+    assert downsampled_x[downsampled_y == 1].tolist() == [x_values[n_values // 2]]
 
 
 def test_histogram_bins_raw_values() -> None:
     """Histogram returns centers, integer counts and width while dropping NaNs."""
-    result = payload_numerics.histogram(
-        [0.0, 0.1, 0.1, 0.9, float("nan")], bins=10, value_range=(0, 1)
-    )
-    assert set(result) == {"x", "y", "bar_width"}
-    assert len(result["x"]) == len(result["y"]) == 10
-    assert sum(result["y"]) == 4
-    assert result["bar_width"] == pytest.approx(0.1)
-    assert result["x"][0] == pytest.approx(0.05)
+    assert payload_numerics.histogram(
+        [0.0, 0.1, 0.1, 0.9, float("nan")], bins=5, value_range=(0, 1)
+    ) == {"x": [0.1, 0.3, 0.5, 0.7, 0.9], "y": [3, 0, 0, 0, 1], "bar_width": 0.2}
 
 
-@pytest.mark.parametrize(
-    ("role", "file_name", "error_cls", "error_match"),
-    [
-        ("input", "artifact.csv", None, None),
-        ("", "artifact.csv", ValueError, "non-empty logical name"),
-        ("nested/role", "artifact.csv", ValueError, "non-empty logical name"),
-        ("input", "missing.csv", FileNotFoundError, "Payload input file not found"),
-    ],
-)
-def test_artifact_manifest(
-    tmp_path: Path,
-    role: str,
-    file_name: str,
-    error_cls: type[Exception] | None,
-    error_match: str | None,
-) -> None:
-    """Manifests hash content without paths; bad roles and missing files raise."""
-    (tmp_path / "artifact.csv").write_text("data")
-    path = str(tmp_path / file_name)
-    if error_cls is None:
-        assert site_payloads.artifact_manifest(role, path) == {
-            "role": role,
-            "sha256": hashlib.sha256(b"data").hexdigest(),
-            "size": 4,
-        }
-        return
-    with pytest.raises(error_cls, match=error_match):
-        site_payloads.artifact_manifest(role, path)
+def test_artifact_manifest(tmp_path: Path) -> None:
+    """Manifests hash an artifact's content without recording its path."""
+    path = tmp_path / "artifact.csv"
+    path.write_text("data")
+    assert site_payloads.artifact_manifest("input", str(path)) == {
+        "role": "input",
+        "sha256": hashlib.sha256(b"data").hexdigest(),
+        "size": 4,
+    }
 
 
 def test_recipe_source_code_ignores_docs_and_formatting(tmp_path: Path) -> None:
@@ -212,6 +193,12 @@ def make_model(
     }
 
 
+def read_test_payload(path: str) -> dict[str, Any]:
+    """Read a payload with its base sections and models in one mapping."""
+    base, models = site_payloads.read_jsonl_payload(path)
+    return base | {"models": models}
+
+
 def write_test_payload(
     path: str,
     tmp_path: Path,
@@ -231,7 +218,7 @@ def write_test_payload(
         },
         target_keys=target_keys,
     )
-    return site_payloads.read_jsonl_payload(path)
+    return read_test_payload(path)
 
 
 def test_write_jsonl_is_canonical_and_byte_deterministic(tmp_path: Path) -> None:
@@ -261,6 +248,8 @@ def test_write_jsonl_is_canonical_and_byte_deterministic(tmp_path: Path) -> None
     ]
     assert all(line == site_payloads.canonical_json(json.loads(line)) for line in lines)
     write_test_payload(path, tmp_path, models)
+    with pytest.raises(ValueError, match="payload without models"):
+        write_test_payload(path, tmp_path, [])
     with open(path, "rb") as file:
         assert file.read() == first_bytes
 
@@ -283,154 +272,69 @@ def test_writer_rejects_invalid_model_identity(
         write_test_payload(f"{tmp_path}/bad.jsonl", tmp_path, [model] * count)
 
 
-def _base(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """Base record of a JSONL payload's parsed lines."""
-    return records[0]["_base"]
-
-
-def _identity(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """Identity block of a JSONL payload's parsed lines."""
-    return _base(records)["identity"]
-
-
-def _recipe_source(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """First recipe source manifest entry of a JSONL payload's parsed lines."""
-    return _identity(records)["recipe"]["sources"][0]
+BENCHMARK_INPUT = "0._base.identity.benchmark_inputs.0"
+RECIPE_SOURCE = "0._base.identity.recipe.sources.0"
+MANIFEST_ENTRY = {"role": "benchmark", "sha256": "0" * 64, "size": 1}
 
 
 @pytest.mark.parametrize(
-    ("corrupt", "error_cls", "match"),
+    ("json_path", "value", "match"),
     [
-        (lambda recs: recs.reverse(), ValueError, "_base must be the first"),
-        # control: the uncorrupted, non-canonically re-serialized payload reads fine
-        (lambda _recs: None, None, None),
+        ("0", {}, "_base must be the first"),
+        ("0._base", [], "must be objects"),
+        ("0._base", {}, "must contain schema_version, identity, audit, and derived"),
+        ("0._base.schema_version", 1, "Expected payload schema_version=2"),
+        ("0._base.identity", [], "identity must be an object"),
+        ("0._base.identity.extra", 1, "identity must contain"),
+        (f"{BENCHMARK_INPUT}.sha256", "ab", "Invalid manifest SHA-256 for role 'ben"),
+        (f"{BENCHMARK_INPUT}.size", True, "Invalid manifest byte size"),
+        (f"{BENCHMARK_INPUT}.role", "a/b", "Invalid manifest role: 'a/b'"),
+        (f"{BENCHMARK_INPUT}.role", "", "Invalid manifest role: ''"),
         (
-            lambda recs: recs.insert(1, recs.pop()),
-            ValueError,
-            "not sorted by model_key",
-        ),
-        (lambda recs: _base(recs).pop("derived"), ValueError, "must contain schema"),
-        (
-            lambda recs: _base(recs).update(schema_version=1),
-            ValueError,
-            "Expected payload schema_version=2",
-        ),
-        (
-            lambda recs: _base(recs).update(identity=[]),
-            TypeError,
-            "identity must be an object",
-        ),
-        (
-            lambda recs: _identity(recs).update(extra=1),
-            ValueError,
-            "identity must contain",
-        ),
-        (
-            lambda recs: _identity(recs)["benchmark_inputs"][0].update(sha256="ab"),
-            ValueError,
-            "Invalid manifest SHA-256 for role 'benchmark'",
-        ),
-        (
-            lambda recs: _identity(recs)["benchmark_inputs"][0].update(size=True),
-            ValueError,
-            "Invalid manifest byte size",
-        ),
-        (
-            lambda recs: _identity(recs)["benchmark_inputs"].append(
-                _identity(recs)["benchmark_inputs"][0]
-            ),
-            ValueError,
+            "0._base.identity.benchmark_inputs",
+            [MANIFEST_ENTRY] * 2,
             "roles must be unique and sorted",
         ),
-        (
-            lambda recs: _identity(recs)["benchmark_inputs"][0].update(role="a/b"),
-            ValueError,
-            "Invalid manifest role",
+        *(
+            (f"{RECIPE_SOURCE}.path", path, "must be repo-relative POSIX")
+            for path in ("/a/gen.py", "C:/gen.py", "a/../gen.py", "./gen.py", r"a\b.py")
         ),
-        (
-            lambda recs: _recipe_source(recs).update(path="/abs/gen.py"),
-            ValueError,
-            "repo-relative POSIX",
-        ),
-        (
-            lambda recs: _recipe_source(recs).update(path="C:/abs/gen.py"),
-            ValueError,
-            "repo-relative POSIX",
-        ),
-        (
-            lambda recs: _recipe_source(recs).update(path="tests/../gen.py"),
-            ValueError,
-            "repo-relative POSIX",
-        ),
-        (
-            lambda recs: _recipe_source(recs).update(size=1),
-            ValueError,
-            "recipe SHA-256 does not match",
-        ),
-        (
-            lambda recs: _identity(recs).update(parameters=[]),
-            TypeError,
-            "parameters must be an object",
-        ),
-        (
-            lambda recs: _base(recs)["audit"].update(host="x"),
-            ValueError,
-            "audit must contain runtime",
-        ),
-        (
-            lambda recs: _base(recs)["audit"]["runtime"].update(python=""),
-            ValueError,
-            "Python version must be a non-empty string",
-        ),
-        (
-            lambda recs: _base(recs)["audit"]["runtime"].update(packages={"ase": 3}),
-            TypeError,
-            "package names and versions must be strings",
-        ),
-        (
-            lambda recs: _base(recs).update(derived=[]),
-            TypeError,
-            "derived must be an object",
-        ),
-        (
-            lambda recs: recs[1].update(model_key="Model_A"),
-            ValueError,
-            "Invalid canonical model_key: 'Model_A'",
-        ),
-        (lambda recs: recs[1].update(label=""), ValueError, "no display label"),
-        (
-            lambda recs: recs[1].pop("input_artifacts"),
-            TypeError,
-            "Artifact manifests must be lists",
-        ),
-        (
-            lambda recs: recs[2].update(model_key="model-a"),
-            ValueError,
-            "model_key values must be unique",
-        ),
+        (f"{RECIPE_SOURCE}.size", 1, "recipe SHA-256 does not match"),
+        ("0._base.identity.parameters", [], "parameters must be an object"),
+        ("0._base.audit.host", "x", "audit must contain runtime"),
+        ("0._base.audit.runtime.python", "", "version must be a non-empty string"),
+        ("0._base.audit.runtime.packages.ase", 3, "names and versions must be strings"),
+        ("0._base.derived", [], "derived must be an object"),
+        ("1.model_key", "Model_A", "Invalid canonical model_key: 'Model_A'"),
+        ("1.model_key", "model-c", "not sorted by model_key"),
+        ("2.model_key", "model-a", "model_key values must be unique"),
+        ("1.label", "", "no display label"),
+        ("1.input_artifacts", None, "must be non-empty lists"),
     ],
+    ids=str,
 )
 def test_read_jsonl_payload_rejects_schema_violations(
-    tmp_path: Path,
-    corrupt: Callable[[list[dict[str, Any]]], object],
-    error_cls: type[Exception] | None,
-    match: str | None,
+    tmp_path: Path, json_path: str, value: object, match: str
 ) -> None:
     """Each corruption of a valid payload fails with its specific schema error."""
-    path = f"{tmp_path}/payload.jsonl"
+    path = tmp_path / "payload.jsonl"
     models = [make_model(tmp_path, key, [1]) for key in ("model-a", "model-b")]
-    write_test_payload(path, tmp_path, models)
-    with open(path, encoding="utf-8") as file:
-        records = [json.loads(line) for line in file]
-    corrupt(records)
-    with open(path, "w", encoding="utf-8") as file:
-        file.writelines(f"{json.dumps(record)}\n" for record in records)
-    if error_cls is None:
-        models = site_payloads.read_jsonl_payload(path)["models"]
-        assert [model["model_key"] for model in models] == ["model-a", "model-b"]
-        return
-    with pytest.raises(error_cls, match=match):
-        site_payloads.read_jsonl_payload(path)
+    write_test_payload(str(path), tmp_path, models)
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    # control: the valid payload also reads when it isn't serialized canonically
+    path.write_text("".join(f"{json.dumps(record)}\n" for record in records))
+    assert read_test_payload(str(path))["models"] == models
+
+    target: Any = records
+    *parents, last = [
+        int(key) if key.isdigit() else key for key in json_path.split(".")
+    ]
+    for key in parents:
+        target = target[key]
+    target[last] = value
+    path.write_text("".join(f"{json.dumps(record)}\n" for record in records))
+    with pytest.raises((TypeError, ValueError), match=match):
+        site_payloads.read_jsonl_payload(str(path))
 
 
 def test_writer_replaces_targeted_records_or_full_payload(tmp_path: Path) -> None:
@@ -480,7 +384,9 @@ def test_writer_replaces_targeted_records_or_full_payload(tmp_path: Path) -> Non
     replaced = write_test_payload(
         path, tmp_path, [model_b, model_c], shared=2, metadata=metadata
     )
-    assert replaced == roster_updated | dict(identity=metadata["identity"], shared=2)
+    assert replaced == roster_updated | dict(
+        identity=metadata["identity"], derived={"shared": 2}
+    )
     metadata["audit"].pop("runtime")
     with pytest.raises(ValueError, match="audit must contain runtime"):
         write_test_payload(
@@ -525,7 +431,7 @@ def test_write_site_payload_targets(
     """None rewrites the full roster; a model list updates only those model keys."""
     monkeypatch.setattr("matbench_discovery.SITE_FIG_DATA", "/figs")
     models = None if model_names is None else [Model[name] for name in model_names]
-    with patch.object(site_payloads, "write_jsonl_payload", return_value=3) as write:
-        assert site_payloads.write_site_payload("roc", {}, target_models=models) == 3
+    with patch.object(site_payloads, "write_jsonl_payload") as write:
+        site_payloads.write_site_payload("roc", {}, target_models=models)
     expected_keys = None if models is None else {model.key for model in models}
     write.assert_called_once_with("/figs/roc.jsonl", {}, target_keys=expected_keys)

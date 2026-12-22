@@ -34,7 +34,7 @@
     "pagefind": "^1.6.0",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.1",
-    "svelte-widgets": "github:janosh/svelte-widgets#main",
+    "svelte-widgets": "https://github.com/janosh/svelte-widgets/releases/download/main-build/svelte-widgets.tgz",
     "temml": "^0.14.1",
     "typescript": "npm:tsrs@7.1.0-rc.5",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",

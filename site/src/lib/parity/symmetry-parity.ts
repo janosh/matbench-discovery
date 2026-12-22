@@ -11,7 +11,7 @@ export const model_keys = Object.keys(manifest.models)
 // One entry per material: the most common group (the smallest number on a tie), its
 // votes, whether another group ties it and the number of distinct groups. Zeros where
 // some model has no result.
-export interface VoteCounts {
+interface VoteCounts {
   top: Uint8Array
   votes: Uint8Array
   tied: Uint8Array

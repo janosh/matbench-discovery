@@ -25,11 +25,10 @@ import os
 import matterviz as mv
 import numpy as np
 import pandas as pd
-from pymatgen.core import Composition
 
 from matbench_discovery import MP_DIR, MP_TRJ_SUMMARY_PATH, PDF_FIGS
 from matbench_discovery.data_page_payloads import (
-    SERIES_COLORS,
+    build_arity_hist,
     build_dataset_element_counts,
 )
 from matbench_discovery.enums import DataFiles, Key
@@ -165,8 +164,6 @@ fig_ptable_forces.to_img(
 
 
 # %%
-# Preserve the route payload convention: three literal "NaN" MP formulas are
-# parsed as missing rather than sodium nitride inside build_dataset_element_counts.
 route_elem_counts = build_dataset_element_counts(df_mp, df_wbm, df_mp_trj)
 mp_occu_counts = route_elem_counts["mp-element-counts-by-occurrence"]
 trj_occu_counts = route_elem_counts["mp-trj-element-counts-by-occurrence"]
@@ -191,25 +188,13 @@ fig.show()
 
 
 # %%
-for df in (df_mp_trj, df_mp, df_wbm):
-    if Key.arity not in df:
-        df[Key.arity] = df[Key.formula].map(Composition).map(len)
-
-
-# %%
-df_arity = pd.DataFrame(
-    {
-        key: df[Key.arity].value_counts().sort_index() / len(df)
-        for key, df in (("MP", df_mp), ("MPtrj", df_mp_trj), ("WBM", df_wbm))
-    }
+arity_hist = build_arity_hist(
+    df_mp[Key.formula], df_mp_trj[Key.formula], df_wbm[Key.formula]
 )
-df_arity = df_arity.query("0 < index < 7")
-
 fig = mv.bar_plot(
-    [  # dropna: not every dataset has every arity, str x: categorical axis
-        {"x": srs.dropna().index.astype(str).tolist(), "y": srs.dropna().tolist()}
-        | {"label": label, "color": color}
-        for (label, srs), color in zip(df_arity.items(), SERIES_COLORS, strict=True)
+    [  # str x: categorical axis
+        series | {"x": [str(arity) for arity in series["x"]]}
+        for series in arity_hist["datasets"]
     ],
     mode="grouped",
     x_axis={"label": "Number of Elements in Formula"},

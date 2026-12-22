@@ -3,7 +3,7 @@ model_key: equflash-29m-oam
 model_version: v2025.06.23
 dates:
   benchmark_added: '2025-06-23'
-  paper_published: '2025-06-23'
+  paper_published: '2025-10-06'
 lifecycle: active
 authors:
 - name: Hyuntae Cho

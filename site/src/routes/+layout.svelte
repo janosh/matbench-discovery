@@ -133,13 +133,9 @@
       { href: `/materials/geo-opt`, label: `Model disagreements` },
     ].map(({ href, label }) => [href, label]),
   )
-  const page_routes = Object.keys(import.meta.glob(`./**/+page.{svelte,md}`))
-    .filter((filename) => !filename.includes(`[`))
-    .map((filename) => {
-      const parts = filename.split(`/`).filter((part) => !part.startsWith(`(`))
-      return `/${parts.slice(1, -1).join(`/`)}`
-    })
-    .filter((route) => route !== `/data`)
+  const page_routes = Object.keys(import.meta.glob(`./**/+page.svelte`))
+    .map((path) => path.slice(1, -`/+page.svelte`.length) || `/`)
+    .filter((route) => !route.includes(`[`) && route !== `/data`)
   // readable label for routes without a hand-picked one, e.g. /data -> Data
   const route_label = (route: string): string =>
     page_labels[route] ?? route.split(`/`).filter(Boolean).map(title_case).join(` · `)

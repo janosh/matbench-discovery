@@ -74,7 +74,7 @@
 
   // range of the sort metric across models (NaN when it has no direction, e.g. names)
   let [min_val, max_val] = $derived.by(() => {
-    if (!sort_by.better) return [NaN, NaN]
+    if (!sort_by.better) return [Number.NaN, Number.NaN]
     const vals = models
       .map((model) => get_nested_number(model, sort_by_path))
       .filter(is_finite_number)

@@ -14,17 +14,17 @@ _Note: The models in the benchmark submissions are not trained with the D3 dispe
 
 - **ORB MPtrj**: `orb-v2-mptrj-only` - This is our model which fits the data requirements of the Matbench Discovery benchmark - namely that it is trained only on the MPtrj dataset. This model uses the full MPtrj dataset for both the pretraining steps and the finetuning steps. It uses no other data sources.
 
-For more information on the models, please refer to our [Github Repository][`orb-models`]. We are working on a more complete technical report which will be available soon.
+For more information on the models, please refer to our [Github Repository][`orb-models`].
 
 ## **ORB**: `orb-v2` - Full dataset pretraining, MPtrj + Alexandria finetuning
 
 Public model weights:
-https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orb-v2-20241011.ckpt
+<https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orb-v2-20241011.ckpt>
 
 ## **ORB MPtrj**: `orb-v2-mptrj-only` - MPtrj pretraining, MPtrj finetuning
 
 Public model weights:
-https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orb-mptraj-only-v2-20241014.ckpt
+<https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orb-mptraj-only-v2-20241014.ckpt>
 
 ## V1 Models
 
@@ -35,12 +35,12 @@ https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/or
 ## **ORB**: `orb-v1` - Full dataset pretraining, MPtrj + Alexandria finetuning
 
 Public model weights:
-https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orbff-v1-20240827.ckpt
+<https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orbff-v1-20240827.ckpt>
 
 ## **ORB MPtrj**: `orb-v1-mptrj-only` - MPtrj pretraining, MPtrj finetuning
 
 Public model weights:
-https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orbff-mptraj-only-v1-20240827.ckpt
+<https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orbff-mptraj-only-v1-20240827.ckpt>
 
 ## ORB-relaxed structures
 

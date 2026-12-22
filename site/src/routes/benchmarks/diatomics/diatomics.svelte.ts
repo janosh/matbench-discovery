@@ -101,7 +101,9 @@ export const tint_element_groups = (node: HTMLElement): void => {
 // Attachment factory tracking which plot keys are near the viewport (render only those)
 export const make_plot_observer =
   (visible: SvelteSet<string>) => (key: string) => (node: HTMLElement) => {
-    const track = (is_visible: boolean) => visible[is_visible ? `add` : `delete`](key)
+    const track = (is_visible: boolean) => {
+      visible[is_visible ? `add` : `delete`](key)
+    }
     const stop = in_view(track, { root_margin: `300px 0px` })(node)
     return () => {
       stop() // first, so a queued callback can't re-add the key

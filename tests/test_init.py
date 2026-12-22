@@ -3,6 +3,7 @@
 import math
 import os
 import re
+import runpy
 import tomllib
 import warnings
 from pathlib import Path
@@ -13,6 +14,7 @@ from pymatgen.core import Element
 
 import matbench_discovery
 from matbench_discovery import (
+    PKG_DIR,
     ROOT,
     __version__,
     artifact_name,
@@ -136,10 +138,15 @@ def test_json_ready(nan_to_none: bool) -> None:
 
 def test_pymatgen_electronegativity_warning_filtered() -> None:
     """Import-time filters silence pymatgen's missing-electronegativity warning."""
-    # call the uncached getter: Element.X caches after its first (warning) access
-    with warnings.catch_warnings(record=True) as caught:
-        type(Element.Ne).X.func(Element.Ne)
-    assert not [warn for warn in caught if "electronegativity" in str(warn.message)]
+    n_warnings = []
+    # pytest resets the filters, so run the package's import-time code again
+    for add_filters in (lambda: None, lambda: runpy.run_path(f"{PKG_DIR}/__init__.py")):
+        with warnings.catch_warnings(record=True, action="always") as caught:
+            add_filters()
+            # call the uncached getter: Element.X caches after its first access
+            type(Element.Ne).X.func(Element.Ne)
+        n_warnings.append(len(caught))
+    assert n_warnings == [1, 0]
 
 
 def test_version_matches_pyproject() -> None:

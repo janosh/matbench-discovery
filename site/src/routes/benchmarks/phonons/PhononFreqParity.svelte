@@ -32,12 +32,12 @@
   let pairs = $derived(entry.freq_pairs)
   let series = $derived.by((): DataSeries<FreqParityPoint>[] => {
     const series_bins = quantile_bin_labels.map((label, quantile_bin_idx) => ({
-      x: Array<number>(),
-      y: Array<number>(),
-      metadata: Array<FreqParityPoint>(),
+      x: [] as number[],
+      y: [] as number[],
+      metadata: [] as FreqParityPoint[],
       label,
       markers: `points` as const,
-      color_values: Array<number>(),
+      color_values: [] as number[],
       point_style: {
         symbol_type: DEFAULT_SERIES_SYMBOLS[quantile_bin_idx],
         fill: `var(--text-color)`,

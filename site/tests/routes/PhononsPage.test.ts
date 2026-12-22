@@ -58,9 +58,11 @@ const kappa_selected_model = (): string | null =>
 async function kappa_model_options(): Promise<HTMLElement[]> {
   doc_query<HTMLInputElement>(`.kappa-model-select input`).click()
   await tick()
-  return Array.from(
-    document.querySelectorAll<HTMLElement>(`.kappa-model-select ul[role="listbox"] > li`),
-  )
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      `.kappa-model-select ul[role="listbox"] > li`,
+    ),
+  ]
 }
 
 describe(`Phonons Task Page`, () => {
@@ -123,7 +125,7 @@ describe(`Phonons Task Page`, () => {
         )
         const reload = vi.spyOn(location, `reload`).mockImplementation(() => {})
         doc_query<HTMLButtonElement>(`.diagnostics-error button`).click()
-        expect(reload).toHaveBeenCalledOnce()
+        expect(reload).toHaveBeenCalledTimes(1)
         return
       }
 

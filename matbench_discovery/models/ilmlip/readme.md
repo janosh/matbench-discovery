@@ -23,7 +23,7 @@ The result files of each model, together with a copy of its checkpoint, are also
 [XXL](https://doi.org/10.6084/m9.figshare.35146453).
 
 Discovery, phonons and diatomics ran in float32, and this is the setting we checked. Please pass `--dtype float32` when rerunning:
-the runners default to float64, which we did not test.
+the calculator defaults to float64, which we did not test.
 
 Discovery, phonons and diatomics ran on CPUs with ILMlip's C++ engine. It is compiled on first use with
 `g++ -O3 -march=native -fopenmp`, so the machine needs g++ 8 or newer with OpenMP. We used 64 discovery shards

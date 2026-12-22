@@ -25,13 +25,14 @@ for model in models:
     fpr, tpr, auc = stability_roc(df_preds[Key.each_true], df_each_pred[model.key])
     # ROC staircases at full resolution are ~4x over-resolved for a 480px panel
     fpr, tpr = payload_numerics.lttb(fpr, tpr, 200)
-    model_data: dict[str, object] = {
-        **site_payloads.discovery_model_identity(model),
-        "auc": round(float(auc), 2),
-        "fpr": payload_numerics.round_list(fpr),
-        "tpr": payload_numerics.round_list(tpr),
-    }
-    roc_models.append(model_data)
+    roc_models.append(
+        {
+            **site_payloads.discovery_model_identity(model),
+            "auc": round(auc, 2),
+            "fpr": payload_numerics.round_list(fpr),
+            "tpr": payload_numerics.round_list(tpr),
+        }
+    )
 provenance = site_payloads.build_discovery_payload_provenance(
     generator=__file__,
     test_subset=cli_args.test_subset.value,

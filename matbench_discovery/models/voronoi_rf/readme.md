@@ -20,10 +20,6 @@ slurmstepd: error: Detected 52 oom-kill event(s) in StepId=7401930.batch cgroup.
 4:00
 ```
 
-Saving tip came from [Alex Dunn via Slack](https://berkeleytheory.slack.com/archives/D03ULSTNRMX/p1668746161675349) to try `featurizer.set_n_jobs(1)`.
-
-## Archive
-
-Files in `2022-10-04-rhys-voronoi.zip` received from Rhys via [Slack](https://ml-physics.slack.com/archives/DD8GBBRLN/p1664929946687049). They are unchanged originals.
+Alex Dunn's tip to try `featurizer.set_n_jobs(1)` fixed it.
 
 [`multiplefeaturizer`]: https://hackingmaterials.lbl.gov/matminer/matminer.featurizers.html#matminer.featurizers.base.MultipleFeaturizer

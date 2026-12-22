@@ -1,17 +1,15 @@
 """Build the bundled DFT diatomic reference from spin-candidate DFT curves."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import math
 import os
+from collections import Counter
 from dataclasses import asdict
 from typing import Any
 
 from matbench_discovery import ROOT
 from matbench_discovery.metrics.diatomics.reference import (
-    CurvePostprocessEdit,
     count_dissociation_tail_jumps,
     count_magmom_discontinuities,
     finite_energy_points,
@@ -22,7 +20,6 @@ from matbench_discovery.metrics.diatomics.reference import (
 from matbench_discovery.site_payloads import write_json_gz
 
 FUNC_LABEL = {"pbe": "PBE", "r2scan": "r2SCAN"}
-XC_ORDER = ("pbe", "r2scan")
 MIN_COMPLETE_POINTS = 45
 
 
@@ -55,23 +52,12 @@ def finite_magmoms(magmoms: object) -> list[float] | None:
     return [float(moment) for moment in magmoms]
 
 
-def spin_suffix(candidate: int | str) -> str:
-    """Return the output directory suffix for one spin candidate token."""
-    return "n0afm" if candidate == "afm" else f"n{candidate}"
-
-
-def increment_summary(
-    summary: dict[str, dict[str, int]], metric: str, label: str, count: int = 1
-) -> None:
-    """Increment one functional-specific summary count."""
-    summary[metric][label] = summary[metric].get(label, 0) + count
-
-
 def load_candidate_points(
     src_dir: str, symbol: str, xc: str, candidate: int | str
 ) -> list[dict[str, Any]]:
     """Load one candidate curve's finite-energy and finite-force points."""
-    path = f"{src_dir}/{symbol}_{xc}_{spin_suffix(candidate)}/curve.json"
+    suffix = "0afm" if candidate == "afm" else candidate
+    path = f"{src_dir}/{symbol}_{xc}_n{suffix}/curve.json"
     if not os.path.isfile(path):
         return []
     with open(path, encoding="utf-8") as file:
@@ -87,7 +73,7 @@ def load_candidate_points(
     return finite_points
 
 
-def serializable_curve(points: list[dict[str, Any]]) -> dict[str, list]:
+def serializable_curve(points: list[dict[str, Any]]) -> dict[str, list[Any]]:
     """Convert merged curve points to the bundled reference JSON schema.
 
     Besides distances/energies/forces, each point carries its site-projected magnetic
@@ -95,29 +81,20 @@ def serializable_curve(points: list[dict[str, Any]]) -> dict[str, list]:
     and the winning spin candidate ("<NUPDOWN>" or "afm") so spin-aware MLIPs can be
     compared against the reference spin state directly (suggested by Andrew Rosen).
     """
-    distances: list[float] = []
-    energies: list[float] = []
-    forces: list[list[list[float]]] = []
-    magmoms: list[list[float] | None] = []
-    spin_candidates: list[str | None] = []
-    for point in points:
-        distances.append(round(point["distance"], 6))
-        energies.append(round(point["energies"][-1], 6))
-        forces.append([[round(comp, 6) for comp in atom] for atom in point["forces"]])
-        point_magmoms = finite_magmoms(point.get("magmoms"))
-        magmoms.append(
-            [round(moment, 3) for moment in point_magmoms]
-            if point_magmoms is not None
-            else None
-        )
-        spin_candidate = point.get("spin_candidate")
-        spin_candidates.append(None if spin_candidate is None else str(spin_candidate))
     return {
-        "distances": distances,
-        "energies": energies,
-        "forces": forces,
-        "magmoms": magmoms,
-        "spin_candidates": spin_candidates,
+        "distances": [round(point["distance"], 6) for point in points],
+        "energies": [round(point["energies"][-1], 6) for point in points],
+        "forces": [
+            [[round(comp, 6) for comp in atom] for atom in point["forces"]]
+            for point in points
+        ],
+        "magmoms": [
+            [round(moment, 3) for moment in moments]
+            if (moments := point.get("magmoms"))
+            else None
+            for point in points
+        ],
+        "spin_candidates": [point["spin_candidate"] for point in points],
     }
 
 
@@ -130,27 +107,29 @@ def build_reference(
     min_drop_ev: float = 3.0,
     postprocess: bool = True,
     allow_incomplete: bool = False,
-) -> dict[str, dict[str, int]]:
+) -> dict[str, Counter[str]]:
     """Build and write the reference file, returning summary counts.
 
     Raises:
         ValueError: If any spin candidate is incomplete and allow_incomplete is False.
     """
     with open(candidate_map_path, encoding="utf-8") as file:
-        candidate_map: dict[str, list[int | str]] = json.load(file)
+        candidate_map = json.load(file)  # element: spin candidates
 
-    refs: dict[str, dict[str, dict[str, list]]] = {"PBE": {}, "r2SCAN": {}}
-    summary = {
-        "merged": {},
-        "skipped": {},
-        "short_candidate_pairs": {},
-        "tail_jump_pairs": {},
-        "magmom_jump_pairs": {},
-        "postprocess_edits": {},
+    refs: dict[str, dict[str, dict[str, list[Any]]]] = {
+        label: {} for label in FUNC_LABEL.values()
+    }
+    summary: dict[str, Counter[str]] = {
+        "merged": Counter(),
+        "skipped": Counter(),
+        "short_candidate_pairs": Counter(),
+        "tail_jump_pairs": Counter(),
+        "magmom_jump_pairs": Counter(),
+        "postprocess_edits": Counter(),
     }
     quality_rows: list[dict[str, object]] = []
     for symbol, candidates in candidate_map.items():
-        for xc in XC_ORDER:
+        for xc, label in FUNC_LABEL.items():
             candidate_points = {
                 candidate: load_candidate_points(src_dir, symbol, xc, candidate)
                 for candidate in candidates
@@ -161,13 +140,12 @@ def build_reference(
                 if len(points) < MIN_COMPLETE_POINTS
             }
             if postprocess:
-                merged_points, replacements = merge_postprocessed_min_energy_curve(
+                merged_points, edits = merge_postprocessed_min_energy_curve(
                     candidate_points, min_drop_ev=min_drop_ev
                 )
             else:
                 merged_points = merge_min_energy_curve(candidate_points)
-                replacements = []
-            label = FUNC_LABEL[xc]
+                edits = []
             quality: dict[str, object] = {
                 "symbol": symbol,
                 "xc": xc,
@@ -177,31 +155,37 @@ def build_reference(
             if len(merged_points) < 2:
                 # record dropped pairs so one vanishing between rebuilds (e.g. all
                 # candidate curves missing/corrupt) stays visible in the reports
-                increment_summary(summary, "skipped", label)
+                summary["skipped"][label] += 1
                 quality_rows.append(quality | {"skipped": True})
                 continue
 
             refs[label][f"{symbol}-{symbol}"] = serializable_curve(merged_points)
-            increment_summary(summary, "merged", label)
-            increment_summary(summary, "postprocess_edits", label, len(replacements))
+            summary["merged"][label] += 1
+            summary["postprocess_edits"][label] += len(edits)
             tail_jumps = count_dissociation_tail_jumps(
                 [point_energy(point) for point in merged_points]
             )
             magmom_jumps = count_magmom_discontinuities(
                 [point.get("magmoms") for point in merged_points]
             )
-            if tail_jumps:
-                increment_summary(summary, "tail_jump_pairs", label)
-            if magmom_jumps:
-                increment_summary(summary, "magmom_jump_pairs", label)
-            if short_candidates:
-                increment_summary(summary, "short_candidate_pairs", label)
+            summary["tail_jump_pairs"][label] += bool(tail_jumps)
+            summary["magmom_jump_pairs"][label] += bool(magmom_jumps)
+            summary["short_candidate_pairs"][label] += bool(short_candidates)
             if short_candidates or tail_jumps or magmom_jumps:
                 quality_rows.append(
                     quality | {"tail_jumps": tail_jumps, "magmom_jumps": magmom_jumps}
                 )
             if merged_dir:
-                write_merged_curve(merged_dir, symbol, xc, merged_points, replacements)
+                curve = {
+                    "element": symbol,
+                    "functional": xc,
+                    "points": merged_points,
+                    "postprocess": {"postprocess_edits": list(map(asdict, edits))},
+                }
+                os.makedirs(f"{merged_dir}/{symbol}_{xc}", exist_ok=True)
+                curve_path = f"{merged_dir}/{symbol}_{xc}/curve.json"
+                with open(curve_path, "w", encoding="utf-8") as file:
+                    json.dump(curve, file)
 
     if merged_dir:
         os.makedirs(merged_dir, exist_ok=True)
@@ -210,39 +194,16 @@ def build_reference(
         ) as file:
             json.dump(quality_rows, file, indent=2)
     if not allow_incomplete and (
-        summary["skipped"] or summary["short_candidate_pairs"]
+        summary["skipped"].total() or summary["short_candidate_pairs"].total()
     ):
         raise ValueError(
             "Refusing to write incomplete DFT reference: "
-            f"skipped={summary['skipped']}, "
-            f"short_candidates={summary['short_candidate_pairs']}"
+            f"skipped={dict(summary['skipped'])}, "
+            f"short_candidates={dict(summary['short_candidate_pairs'])}"
         )
 
     write_json_gz(out_path, refs)  # mtime=0, no filename: byte-reproducible
     return summary
-
-
-def write_merged_curve(
-    merged_dir: str,
-    symbol: str,
-    xc: str,
-    merged_points: list[dict[str, Any]],
-    replacements: list[CurvePostprocessEdit],
-) -> None:
-    """Write one merged diagnostic curve with postprocess metadata."""
-    out_dir = f"{merged_dir}/{symbol}_{xc}"
-    os.makedirs(out_dir, exist_ok=True)
-    with open(f"{out_dir}/curve.json", "w", encoding="utf-8") as file:
-        postprocess_data = {
-            "postprocess_edits": [asdict(edit) for edit in replacements]
-        }
-        json_data = {
-            "element": symbol,
-            "functional": xc,
-            "points": merged_points,
-            "postprocess": postprocess_data,
-        }
-        json.dump(json_data, file)
 
 
 def main() -> None:
@@ -274,7 +235,7 @@ def main() -> None:
     )
     size_kb = os.path.getsize(args.out_path) / 1024
     print(f"wrote {args.out_path} ({size_kb:.0f} KB)")
-    print(summary)
+    print({metric: dict(counts) for metric, counts in summary.items()})
 
 
 if __name__ == "__main__":

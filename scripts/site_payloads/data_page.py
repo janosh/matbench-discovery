@@ -29,7 +29,7 @@ from matbench_discovery.data_page_payloads import (
     build_mp_elemental_ref_energies,
     build_mp_trj_hist,
     build_mp_vs_wbm_element_counts,
-    build_spacegroup_sunbursts,
+    build_spacegroup_sunburst,
     build_wbm_e_form_hist,
     build_wbm_hull_dist_hist,
 )
@@ -126,7 +126,7 @@ def export_md_reference_clips() -> None:
     and record it in the manifest, keeping a clip's Figshare URL while its md5 holds.
     """
     md_ref_path = DataFiles.dynamat_v1_0_md_trajectories.path
-    old_manifest: dict[str, dict[str, object]] = {}
+    old_manifest = {}
     if os.path.isfile(MD_CLIPS_MANIFEST):
         with open(MD_CLIPS_MANIFEST, encoding="utf-8") as file:
             old_manifest = json.load(file)
@@ -200,19 +200,16 @@ def main() -> None:
     df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False).set_index(
         Key.mat_id
     )
-    wbm_spacegroups = (
-        df_wbm[Key.init_protostructure_spglib].str.split("_").str[2].astype(int)
-    )
-    mp_spacegroups = df_mp[Key.protostructure_spglib].str.split("_").str[2].astype(int)
     payloads = {
         "hist-wbm-e-form-per-atom": build_wbm_e_form_hist(df_wbm[Key.e_form_wbm]),
         "hist-wbm-hull-dist": build_wbm_hull_dist_hist(df_wbm[Key.each_true]),
         "mp-elemental-ref-energies": build_mp_elemental_ref_energies(
             mp_elemental_ref_entries
         ),
-        "spacegroup-sunbursts": build_spacegroup_sunbursts(
-            mp_spacegroups, wbm_spacegroups
-        ),
+        "spacegroup-sunbursts": {
+            "mp": build_spacegroup_sunburst(df_mp[Key.protostructure_spglib]),
+            "wbm": build_spacegroup_sunburst(df_wbm[Key.init_protostructure_spglib]),
+        },
         "mp-vs-mp-trj-vs-wbm-arity-hist": build_arity_hist(
             df_mp[Key.formula], df_mp_trj[Key.formula], df_wbm[Key.formula]
         ),

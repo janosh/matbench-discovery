@@ -3,7 +3,7 @@ model_key: tace-v1-oam-m
 model_version: '0.1.0'
 dates:
   benchmark_added: '2026-01-06'
-  paper_published: '2026-01-06'
+  paper_published: '2025-09-18'
 lifecycle: superseded
 superseded_by: tace-oam-l
 authors:

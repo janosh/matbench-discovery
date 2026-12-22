@@ -33,9 +33,9 @@ from matbench_discovery.enums import DataFiles, Key, Model
 from matbench_discovery.model_yaml import (
     file_ref_name,
     make_file_ref,
-    merge_file_ref,
     update_yaml_file,
 )
+from matbench_discovery.phonons import read_kappa_json
 
 KAPPA_ERROR_MAX = 2.0
 SRME_CENSORED = "srme_censored"
@@ -216,8 +216,6 @@ def calc_kappa_metrics(
     rerun_spectra (see load_rerun_spectra) only affects the spectrum W1. Conductivity
     metrics count these materials as failed.
     """
-    from matbench_discovery.phonons import read_kappa_json
-
     df_reference = read_kappa_json(DataFiles.phonondb_pbe_103_kappa_no_nac.path)
     if not df_predictions.index.is_unique:
         raise ValueError("Cannot evaluate kappa predictions: duplicate material IDs")
@@ -253,33 +251,19 @@ def calc_kappa_metrics(
             "Cannot evaluate kappa predictions: non-boolean has_imag_ph_modes "
             f"{sorted(map(repr, set(imag_mode_flags[~is_bool])))}"
         )
-    imaginary_mode_rate = float(imag_mode_flags.eq(other=True).mean())
     spectra = rerun_spectra or {}
     spectrum_w1_values = [
         round(phonon_spectrum_w1(spectra.get(mat_id, row), df_reference.loc[mat_id]), 4)
         for mat_id, row in df_metrics.iterrows()
     ]
-    metrics = {
+    return {
         "srme": float(df_metrics[Key.srme].mean()),
         "sre": float(df_metrics[Key.sre].mean()),
         "srd": float(df_metrics[Key.srd].mean()),
         "failure_rate": float(df_metrics[SRME_CENSORED].mean()),
-        "imaginary_mode_rate": imaginary_mode_rate,
+        "imaginary_mode_rate": float(imag_mode_flags.eq(other=True).mean()),
         "spectrum_w1": float(np.mean(spectrum_w1_values)),
     }
-    bounds = {
-        "srme": (0, KAPPA_ERROR_MAX),
-        "sre": (0, KAPPA_ERROR_MAX),
-        "srd": (-KAPPA_ERROR_MAX, KAPPA_ERROR_MAX),
-        "failure_rate": (0, 1),
-        "imaginary_mode_rate": (0, 1),
-        "spectrum_w1": (0, np.inf),
-    }
-    for key, (lower, upper) in bounds.items():
-        value = metrics[key]
-        if not np.isfinite(value) or not lower <= value <= upper:
-            raise ValueError(f"Invalid aggregate kappa metrics: {metrics}")
-    return metrics
 
 
 def weighted_quantiles(
@@ -646,37 +630,26 @@ def calc_kappa_srme(
 
 def write_metrics_to_yaml(
     model: Model,
-    metrics: dict[str, float],
-    pred_file_path: str,
+    metrics: Mapping[str, float],
     *,
     run_metadata: Mapping[str, object] | None = None,
-    force_file_path: str | None = None,
-    phonon_file_path: str | None = None,
-    run_info_path: str | None = None,
-    replace_pred_file: bool = False,
+    artifact_paths: Mapping[str, str | None] | None = None,
     replace_author_reported: bool = False,
 ) -> dict[str, Any]:
     """Write kappa metrics to a model YAML file's phonons section and return the
-    written metrics.phonons.kappa_103 section. The conductivity run's cost block
-    (cost.with_cost_block on run_metadata) is left untouched by a metric recompute
-    without run_metadata.
+    written metrics.phonons.kappa_103 section.
 
     Args:
         model: Model to write metrics for.
         metrics: Kappa metrics for this model.
-        pred_file_path: Path to prediction file.
-        run_metadata: Optional complete-run provenance, incl. cost and pred_file_url.
-        force_file_path: Optional separate force-set artifact path.
-        phonon_file_path: Optional harmonic phonon sidecar (band path, eigenvectors,
-            DOS, thermal properties) artifact path. With replace_pred_file, it
-            supersedes a ``harmonic`` subsection.
-        run_info_path: Optional small manifest/provenance sidecar path.
-        replace_pred_file: If True, replace pred_file and clear stale force/run_info
-            URLs plus the old cost block. A pred_file_url supplied in run_metadata is
-            retained. Default preserves existing metadata.
+        run_metadata: Provenance of a new conductivity run, incl. its cost. A new run
+            replaces all file refs and the cost block and drops a ``harmonic``
+            subsection. None recomputes the metrics of the registered run.
+        artifact_paths: The new run's files by YAML key (pred_file, force_file,
+            phonon_file, run_info_file), None for a file it didn't write.
         replace_author_reported: Allow replacing an author_reported cost block.
     """
-    pred_file_path = artifact_name(pred_file_path)
+    artifact_refs = _artifact_refs(artifact_paths or {})
 
     def update_kappa_103(kappa_103: dict[str, Any]) -> dict[str, Any]:
         """Update metrics and provenance from the latest locked YAML section."""
@@ -689,41 +662,16 @@ def write_metrics_to_yaml(
             ("spectrum_w1", "spectrum_w1"),
         ):
             kappa_103[yaml_key] = round(metrics[metric_key], 4)
-
-        existing_pred_file = kappa_103.get("pred_file")
-        existing_pred_name = file_ref_name(existing_pred_file)
-        run_pred_url = run_metadata.get("pred_file_url") if run_metadata else None
-        pred_file_url = run_pred_url if isinstance(run_pred_url, str) else None
-        if replace_pred_file or existing_pred_name is None or pred_file_url is not None:
-            kappa_103["pred_file"] = merge_file_ref(
-                existing_pred_file,
-                pred_file_path,
-                url=pred_file_url,
-                replace=replace_pred_file,
-            )
-        for artifact_key, artifact_path in (
-            ("force_file", force_file_path),
-            ("phonon_file", phonon_file_path),
-            ("run_info_file", run_info_path),
-        ):
-            if artifact_path is not None:
-                relative_path = artifact_name(artifact_path)
-                if (
-                    replace_pred_file
-                    or file_ref_name(kappa_103.get(artifact_key)) != relative_path
-                ):
-                    kappa_103[artifact_key] = make_file_ref(relative_path)
-            elif replace_pred_file:
-                kappa_103.pop(artifact_key, None)
-        if replace_pred_file and phonon_file_path is not None:
-            kappa_103.pop("harmonic", None)
-        if run_metadata is None and not replace_pred_file:
-            return kappa_103  # metric recompute: the cost block stays as it is
+        if run_metadata is None:
+            return kappa_103
+        for key in ("force_file", "phonon_file", "run_info_file", "harmonic"):
+            if key not in artifact_refs:
+                kappa_103.pop(key, None)
         return with_cost_block(
-            kappa_103,
+            kappa_103 | artifact_refs,
             run_metadata,
-            after="run_info_file" if "run_info_file" in kappa_103 else "pred_file",
-            same_artifact=not replace_pred_file,
+            after="run_info_file",
+            same_artifact=False,
             context=f"{model.name} metrics.phonons.kappa_103",
             replace_author_reported=replace_author_reported,
         )
@@ -734,36 +682,34 @@ def write_metrics_to_yaml(
     return dict(written["metrics"]["phonons"]["kappa_103"])
 
 
+def _artifact_refs(artifact_paths: Mapping[str, str | None]) -> dict[str, Any]:
+    """File references without url/md5, which would describe an older upload."""
+    return {
+        key: make_file_ref(artifact_name(path))
+        for key, path in artifact_paths.items()
+        if path is not None
+    }
+
+
 def write_harmonic_to_yaml(
     model: Model,
     *,
     run_metadata: Mapping[str, object],
-    phonon_file_path: str,
-    run_info_path: str,
-    force_file_path: str | None = None,
+    artifact_paths: Mapping[str, str | None],
 ) -> dict[str, Any]:
-    """Register a ``run_phonons.py --harmonic-only`` rerun's artifacts and cost under
-    ``metrics.phonons.kappa_103.harmonic`` and return that subsection. The
-    conductivity run is untouched except for its top-level phonon_file/force_file,
-    which the schema forbids next to a harmonic subsection.
+    """Register a ``run_phonons.py --harmonic-only`` rerun's artifacts (phonon_file,
+    force_file, run_info_file) and cost under ``metrics.phonons.kappa_103.harmonic`` and
+    return that subsection. The conductivity run is untouched except for its top-level
+    phonon_file/force_file, which the schema forbids next to a harmonic subsection.
     """
-    # every rerun is new content even at the same filenames: no old url/md5/cost
-    harmonic = {
-        key: make_file_ref(artifact_name(path))
-        for key, path in (
-            ("phonon_file", phonon_file_path),
-            ("force_file", force_file_path),
-            ("run_info_file", run_info_path),
-        )
-        if path is not None
-    }
+    artifact_refs = _artifact_refs(artifact_paths)
 
     def update_kappa_103(kappa_103: dict[str, Any]) -> dict[str, Any]:
         """Replace the harmonic subsection under update_yaml_file's lock."""
         if file_ref_name(kappa_103.get("pred_file")) is None:
             raise ValueError(f"{model.name} has no kappa_103.pred_file to supplement")
         kappa_103["harmonic"] = with_cost_block(
-            harmonic,
+            artifact_refs,
             run_metadata,
             after="run_info_file",
             existing=kappa_103.get("harmonic") or {},

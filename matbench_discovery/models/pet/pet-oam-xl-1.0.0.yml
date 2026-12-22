@@ -3,7 +3,7 @@ model_key: pet-oam-xl-1.0.0
 model_version: 1.0.0
 dates:
   benchmark_added: '2026-01-10'
-  paper_published: '2026-01-10'
+  paper_published: '2025-11-27'
 lifecycle: active
 authors:
 - name: Filippo Bigi

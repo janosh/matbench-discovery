@@ -128,9 +128,8 @@ train_loader, val_loader, test_loader, prepare_batch = get_train_val_loaders(
     dtype=config.dtype,
 )
 
-# triggers error in alignn/train.py line 1059 in train_dgl()
-# f.write("%s, %6f, %6f\n" % (id, target, out_data))
-# TypeError: must be real number, not list
+# train_dgl() (alignn/train.py line 1059) fails to write them: it formats the list of
+# outputs as one number (TypeError: must be real number, not list)
 config.write_predictions = False
 
 train_hist = train_dgl(

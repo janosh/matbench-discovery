@@ -102,7 +102,7 @@ belsky_new_2002:
   page-range: 364-369
   url: {value: http://scripts.iucr.org/cgi-bin/paper?an0615, date: 2023-08-16}
   serial-number: {doi: 10.1107/S0108768102006948}
-  parent: {type: periodical, title: 'Acta Crystallographica Section B: Structural Science', publisher: International Union of Crystallography, issue: ARRAY(0xa762024), volume: 58}
+  parent: {type: periodical, title: 'Acta Crystallographica Section B: Structural Science', publisher: International Union of Crystallography, issue: 3, volume: 58}
 bergerhoff_inorganic_1983:
   type: article
   title: The Inorganic Crystal Structure Data Base

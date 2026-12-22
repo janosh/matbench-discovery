@@ -46,8 +46,7 @@
         .join(`.`),
     ).replace(`Geometry Optimization`, `Geo Opt`)
 
-  // Omit maps Label's interface to a plain object type, as MultiSelect options need
-  type ScatterOption = Omit<Label, never> & { categories?: Record<string, string> }
+  type ScatterOption = Label & { categories?: Record<string, string> }
 
   // Resolve each axis path/date conversion once per selection, not per model.
   const label_accessor = (label: ScatterOption | undefined) => {
@@ -144,7 +143,7 @@
   }
 
   const format_label_title = (prop: Label | undefined): string =>
-    `${prop?.label ?? ``}${prop?.better ? ` (${prop?.better}=better)` : ``}`
+    `${prop?.label ?? ``}${prop?.better ? ` (${prop.better}=better)` : ``}`
   // fallback is a trimmed float, not `~s`: SI prefixes render 0.5 as "500m", and all
   // labels with big-count values (model params, training size) set format `~s` anyway
   const colorbar_tick_format = (prop: Label | undefined): string =>
@@ -209,20 +208,12 @@
   let hidden_keys = $state(new Set<string>())
   bind_url_params(
     (params) => {
-      x_key = string_from_param(params, param_key(`x`), default_keys.x, numeric_keys)
-      y_key = string_from_param(params, param_key(`y`), default_keys.y, numeric_keys)
-      color_key = string_from_param(
-        params,
-        param_key(`color`),
-        default_keys.color,
-        options_by_key,
-      )
-      size_key = string_from_param(
-        params,
-        param_key(`size`),
-        default_keys.size,
-        numeric_keys,
-      )
+      const read = (dim: keyof typeof axis_keys, keys = numeric_keys) =>
+        string_from_param(params, param_key(dim), default_keys[dim], keys)
+      x_key = read(`x`)
+      y_key = read(`y`)
+      color_key = read(`color`, new Set(Object.keys(options_by_key)))
+      size_key = read(`size`)
       linear_keys = Object.fromEntries(
         scale_dims
           .filter((dim) => params.get(param_key(`${dim}_scale`)) === `linear`)
@@ -656,13 +647,19 @@
     gap: 0.6em;
     font-size: 14px;
     white-space: nowrap;
+    label {
+      gap: 0.25em;
+    }
   }
-  div.log-controls label {
-    gap: 0.25em;
+  .property-picker,
+  .models-picker {
+    gap: 0.5em;
+    min-width: 0;
   }
   div.controls-row label {
     font-weight: 500;
     font-size: 14px;
+    white-space: nowrap;
   }
   :is(.property-picker, .models-picker) :global {
     /* property options carry a data path and model count, so lists outgrow the 200px field */
@@ -720,14 +717,6 @@
     white-space: nowrap;
     small {
       display: none;
-    }
-  }
-  .property-picker,
-  .models-picker {
-    gap: 0.5em;
-    min-width: 0;
-    label {
-      white-space: nowrap;
     }
   }
 </style>

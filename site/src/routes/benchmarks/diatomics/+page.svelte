@@ -5,6 +5,7 @@
   import ModelSelect, { model_chip_style } from '#lib/ModelSelect.svelte'
   import {
     ACTIVE_MODELS,
+    find_model,
     has_diatomics_curves,
     task_page_filters,
   } from '#lib/models.svelte.ts'
@@ -14,7 +15,7 @@
     DIATOMICS_METRICS,
     METADATA_COLS,
     scatter_axis_label,
-    task_page_visible_cols,
+    task_page_col_filter,
   } from '#lib/labels.ts'
   import DiatomicCurve from '#lib/plot/DiatomicCurve.svelte'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
@@ -36,32 +37,20 @@
 
   let { data }: { data: PageData } = $props()
   // resolve keys from the live MODELS so CDS re-weighting re-ranks the defaults
-  const find_model = (key: string) => {
-    const model = ACTIVE_MODELS.find(({ model_key }) => model_key === key)
-    if (!model) throw new Error(`Unknown diatomics model key: ${key}`)
-    return model
-  }
   let diatomic_models = $derived(data.diatomic_model_keys.map(find_model))
   let { reference_names } = $derived(data)
   // per-model curves load on demand: only the selected models' files are fetched
   const curve_cache = new DiatomicCurveCache()
-  let diatomic_curves = $derived(Object.fromEntries(curve_cache.curves))
-  let model_idx_by_key = $derived(
-    Object.fromEntries(diatomic_models.map(({ model_key }, idx) => [model_key, idx])),
-  )
   const label_for = (key: string): string =>
-    diatomic_models[model_idx_by_key[key] ?? -1]?.model_name ?? key
+    diatomic_models.find(({ model_key }) => model_key === key)?.model_name ?? key
 
-  const homo_nuc_key = `homo-nuclear`
-  const visible_cols = task_page_visible_cols(...Object.values(DIATOMICS_METRICS))
-  // default-sort by the combined diatomics score (CDS), best (highest) first
+  const col_filter = task_page_col_filter(...Object.values(DIATOMICS_METRICS))
+  // cost-vs-fidelity Pareto: sweep wall time (x) vs CDS (y), size = model params,
+  // color = training-set size (the two scaling levers)
   let plot = $state({
     x: DIATOMICS_METRICS.diatomics_run_time_sec.key,
     y: DIATOMICS_METRICS.diatomics_combined_score.key,
   })
-
-  // cost-vs-fidelity Pareto: sweep wall time (x) vs CDS (y), size = model params,
-  // color = training-set size (the two scaling levers)
 
   // best (highest) combined diatomics score (CDS) first: picks the default models and
   // their palette slots, so the default selection never repeats a color
@@ -124,7 +113,7 @@
       .filter((formula) =>
         selected_model_keys.some(
           (model_key) =>
-            diatomic_curves[model_key]?.[homo_nuc_key]?.[formula]?.energies?.length > 0,
+            curve_cache.curves.get(model_key)?.[`homo-nuclear`][formula]?.energies.length,
         ),
       ),
   )
@@ -140,9 +129,9 @@
 
   const curves_for_formula = (formula: string) =>
     selected_model_keys.flatMap((model_key) => {
-      const model_curves = diatomic_curves[model_key]
-      const curve = model_curves?.[homo_nuc_key]?.[formula]
-      if (!curve?.energies.length) return []
+      const model_curves = curve_cache.curves.get(model_key)
+      const curve = model_curves?.[`homo-nuclear`][formula]
+      if (!model_curves || !curve?.energies.length) return []
       return [
         {
           model_key,
@@ -182,7 +171,7 @@
 <section class="full-bleed">
   <MetricsTable
     model_filter={has_diatomics_curves}
-    col_filter={(col) => visible_cols[col.key] ?? true}
+    {col_filter}
     default_sort={[
       { column: DIATOMICS_METRICS.diatomics_combined_score.key, dir: `desc` },
     ]}

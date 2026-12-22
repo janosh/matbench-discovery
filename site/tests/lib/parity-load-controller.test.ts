@@ -22,9 +22,7 @@ it(`cancels an older request when cached data becomes ready`, async () => {
 
 it(`exposes errors from the current request`, async () => {
   const controller = new ParityLoadController()
-  await controller.run(async () => {
-    throw new Error(`asset unavailable`)
-  })
+  await controller.run(() => Promise.reject(new Error(`asset unavailable`)))
 
   expect(controller.status).toBe(`error`)
   expect(controller.error_message).toBe(`asset unavailable`)

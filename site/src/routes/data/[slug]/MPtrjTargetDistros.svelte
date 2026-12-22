@@ -6,11 +6,6 @@
   import MPtrjElemCountsPtable from './MPtrjElemCountsPtable.svelte'
   import MpTrjNSitesHist from './MpTrjNSitesHist.svelte'
 
-  const mp_trj_data = data_files.mp_trj_original
-  if (!mp_trj_data || typeof mp_trj_data === `string`) {
-    throw new Error(`mp_trj_original not found in data-files.yml`)
-  }
-
   // per-target presentation: title, x label, and whether the count axis needs
   // arcsinh compression (log-like but keeps a valid 0 baseline for bars)
   const targets = [
@@ -32,7 +27,7 @@
 </script>
 
 <h2 id="target-distributions">Target Distributions</h2>
-{@html mp_trj_data.html}
+{@html data_files.mp_trj_original.html}
 
 <ul>
   {#each targets as { key, title, x_label, arcsinh } (key)}

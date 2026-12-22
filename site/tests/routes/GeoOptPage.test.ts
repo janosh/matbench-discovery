@@ -212,7 +212,8 @@ describe(`Geo Opt Task Page`, () => {
       )
     }
     expect_outcomes(0, 0)
-    const [{ total }, , , , , , { key, total: n_subset }] = transitions.transitions[0]
+    const [{ total }] = transitions.transitions[0]
+    const { key, total: n_subset } = transitions.transitions[0][6]
     expect(text_of(doc_query(`.symmetry-controls + p`))).toBe(
       `DFT changed the starting space group for ${count(total)} of ${count(transitions.covered)} materials covered by all ${Object.keys(transitions.models).length} models at both tolerances. Keeping every starting group would score ${(100 * (1 - total / transitions.covered)).toFixed(1)}% overall.`,
     )
@@ -316,10 +317,9 @@ describe(`Geo Opt Task Page`, () => {
     await mount_with_url(GeoOptPage, `http://localhost/benchmarks/geo-opt?models=`)
 
     const headers = [...document.querySelectorAll(`th`)]
-    const header_texts = headers.map((header) => header.textContent?.trim())
     const header_html = headers.map((header) => header.innerHTML)
     // `#` = row numbers, like every other task table
-    expect(header_texts).toEqual(
+    expect(headers.map((header) => header.textContent?.trim())).toEqual(
       expect.arrayContaining([
         `Model`,
         `#`,
@@ -508,7 +508,9 @@ describe(`Relaxation explorer`, () => {
       )
     })
     viewer.table.mockResolvedValue(base)
-    viewer.wbm.mockImplementation(async (_id, kind: keyof typeof cells) => cells[kind])
+    viewer.wbm.mockImplementation((_id, kind: keyof typeof cells) =>
+      Promise.resolve(cells[kind]),
+    )
     viewer.prediction.mockResolvedValue(cells.predicted)
   })
 
@@ -960,7 +962,7 @@ describe(`Relaxation explorer`, () => {
           [...document.querySelectorAll(`section > div:first-of-type`)].map((group) =>
             text_of(group).replace(/^.* #/u, `#`),
           ),
-        ).toEqual(failed ? Array(3).fill(shown[0]) : shown),
+        ).toEqual(failed ? [shown[0], shown[0], shown[0]] : shown),
       )
       expect(new Set(analyze.mock.calls.map(([structure]) => structure))).toEqual(
         new Set(failed ? Object.values(cells) : [cells.predicted]),

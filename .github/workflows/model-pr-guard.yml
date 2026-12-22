@@ -50,7 +50,7 @@ jobs:
       - name: Model registry, schemas, prediction URLs and parity assets
         env:
           GH_TOKEN: ${{ github.token }} # avoids GitHub API rate limits
+          PYTEST_ADDOPTS: ${{ (github.event_name == 'push' || github.base_ref == 'main') && '-m network' || '' }}
         run: >-
           uv run --with-editable . --with pytest --with jsonschema pytest
           tests/models/ tests/site/test_parity_assets.py tests/test_enums.py -q --durations=10
-          ${{ (github.event_name == 'push' || github.base_ref == 'main') && '-m network' || '' }}

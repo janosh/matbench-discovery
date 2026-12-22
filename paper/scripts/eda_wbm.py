@@ -52,7 +52,6 @@ occu_counts = {
     dataset: mv.count_elements(df[Key.formula], "occurrence").astype(int)
     for dataset, df in (("wbm", df_uniq), ("mp", df_mp))
 }
-wbm_occu_counts, mp_occu_counts = occu_counts["wbm"], occu_counts["mp"]
 
 
 # %% print prevalence of stable structures in full WBM and uniq-prototypes only
@@ -76,12 +75,8 @@ for df, label, n_expected in (
 
 
 # %% ratio of WBM to MP counts
-normalized = True
-elem_ratios = (wbm_occu_counts / (len(df_uniq) if normalized else 1)) / (
-    mp_occu_counts / (len(df_mp) if normalized else 1)
-)
 fig_ptable = mv.periodic_table(
-    elem_ratios,
+    (occu_counts["wbm"] / len(df_uniq)) / (occu_counts["mp"] / len(df_mp)),
     # Np (7.5) and Pu (9.0) would wash out the other elements
     color_scale={"value_range": [None, 4]},
     color_bar={
@@ -89,9 +84,7 @@ fig_ptable = mv.periodic_table(
         "wrapper_style": "--cbar-font-size: 12pt",
     },
 )
-img_name = "wbm-mp-ratio-element-counts-by-occurrence"
-if normalized:
-    img_name += "-normalized"
+img_name = "wbm-mp-ratio-element-counts-by-occurrence-normalized"
 fig_ptable.to_img(f"{PDF_FIGS}/{img_name}.pdf", width=900, height=500)
 
 

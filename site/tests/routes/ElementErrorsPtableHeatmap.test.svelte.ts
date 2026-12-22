@@ -45,12 +45,12 @@ describe(`ElementErrorsPtableHeatmap`, () => {
       doc_query(`[data-element-symbol="H"]`).dispatchEvent(new MouseEvent(`mouseenter`))
       await tick()
       const std = normalized
-        ? (per_elem_each_errors[`Test set standard deviation`].H ?? NaN)
+        ? (per_elem_each_errors[`Test set standard deviation`].H ?? Number.NaN)
         : 1
       expect([...inset.querySelectorAll(`b`)].map((value) => value.textContent)).toEqual(
         keys
           .split(`,`)
-          .map((key) => format_num((per_elem_each_errors[key].H ?? NaN) / std)),
+          .map((key) => format_num((per_elem_each_errors[key].H ?? Number.NaN) / std)),
       )
     },
   )

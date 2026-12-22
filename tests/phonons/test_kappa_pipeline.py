@@ -9,27 +9,25 @@ import os
 import sys
 from dataclasses import asdict, replace
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
+from unittest.mock import Mock, create_autospec
 
 import numpy as np
 import pandas as pd
 import pytest
 from ase import Atoms
+from ase.build import bulk
+from ase.calculators.emt import EMT
 from ase.optimize import BFGS, FIRE, LBFGS, GoodOldQuasiNewton
+from phono3py.api_phono3py import Phono3py
 
 from matbench_discovery import atomic_write_json, file_digest
 from matbench_discovery.calculators import CalcModel
 from matbench_discovery.enums import Key, Model
-from matbench_discovery.phonons import force_sets
-from matbench_discovery.phonons.adapters import (
-    FairchemPhononAdapter,
-    StandardPhononAdapter,
-    get_phonon_adapter,
-)
-from matbench_discovery.phonons.adapters.equflash import EquFlashPhononAdapter
-from matbench_discovery.phonons.adapters.pet import PetPhononAdapter
-from matbench_discovery.phonons.adapters.standard import RelaxationResult
+from matbench_discovery.phonons import force_sets, harmonic, pipeline, relax
+from matbench_discovery.phonons import thermal_conductivity as ltc
+from matbench_discovery.phonons.adapters import PhononAdapter
 from matbench_discovery.phonons.pipeline import (
     DRY_RUN_MAX_FC3_EVALUATIONS,
     KAPPA_PROTOCOL,
@@ -44,23 +42,14 @@ from matbench_discovery.phonons.pipeline import (
     read_kappa_record,
     record_path,
     run_kappa_shard,
-    should_calc_conductivity,
     stream_phonon_artifact,
     write_kappa_artifacts,
-)
-from matbench_discovery.phonons.schema import (
-    normalize_kappa_dataframe,
-    normalize_kappa_result,
-    voigt_6_to_full_3x3,
 )
 from matbench_discovery.relaxation import OPTIMIZERS, resolve_optimizer
 from tests.utils import make_harmonic_record, patch_model_metadata
 
 if TYPE_CHECKING:
     from ase.calculators.calculator import Calculator
-    from phono3py.api_phono3py import Phono3py
-
-    from matbench_discovery.phonons.pipeline import MergedKappaRun
 
 
 class ComputationStub:
@@ -78,7 +67,7 @@ class ComputationStub:
         atoms: Atoms,
         calculator: Calculator,
         settings: PhononSettings,
-        adapter: StandardPhononAdapter,
+        adapter: PhononAdapter,
         log_file: str | None = None,
         max_fc3_evaluations: int | None = None,
     ) -> KappaComputation:
@@ -125,94 +114,17 @@ def make_force_set(n_atoms: int) -> dict[str, Any]:
     }
 
 
-class Phono3pyStub:
-    """Minimal mutable phono3py state used by the orchestration test."""
-
-    def __init__(self) -> None:
-        """Initialize without force constants."""
-        self.forces: np.ndarray | None = None
-        self.unitcell = SimpleNamespace(
-            cell=np.eye(3), scaled_positions=np.zeros((1, 3)), numbers=[1], masses=[1.0]
-        )
-        self.supercell_matrix = self.phonon_supercell_matrix = np.eye(3)
-        self.primitive_matrix = np.eye(3)
-        self.symmetry = SimpleNamespace(tolerance=1e-5)
-        self.phonon_dataset = {
-            "first_atoms": [{"number": 0, "displacement": [0.01, 0, 0]}]
-        }
-        self.dataset = {"first_atoms": []}
-        # one-q-point mesh: the regular grid's only point maps to BZ point 0 (Gamma)
-        self.grid = SimpleNamespace(grg2bzg=np.array([0]))
-
-    def produce_fc3(self, *, symmetrize_fc3r: bool) -> None:
-        """Validate FC3 production after forces are assigned."""
-        assert symmetrize_fc3r is True
-        assert self.forces is not None
-
-
-class PipelineAdapterStub(StandardPhononAdapter):
-    """Exercise the shared orchestration without invoking external phonon packages."""
-
-    def __init__(self, fc2_frequencies: tuple[float, ...]) -> None:
-        """Initialize deterministic phono state, FC2 frequencies, and call counters."""
-        self.phono3py = Phono3pyStub()
-        self.fc2_frequencies = fc2_frequencies
-        self.n_fc3_calls = 0
-        self.n_harmonic_calls = 0
-
-    def relax(
-        self,
-        atoms: Atoms,
-        calculator: Calculator,
-        settings: PhononSettings,
-        *,
-        log_file: str | None,
-    ) -> RelaxationResult:
-        """Return the structure unchanged with stable symmetry."""
-        del calculator, settings, log_file
-        return RelaxationResult(
-            atoms=atoms,
-            initial_spg_num=225,
-            final_spg_num=225,
-            max_stress=None,
-            reached_max_steps=False,
-            n_steps=0,
-        )
-
-    def init_phono3py(self, atoms: Atoms, settings: PhononSettings) -> Phono3py:
-        """Return the deterministic phono state."""
-        del atoms, settings
-        return cast("Phono3py", self.phono3py)
-
-    def calc_fc2(
-        self, phono3py: Phono3py, calculator: Calculator, settings: PhononSettings
-    ) -> tuple[Phono3py, np.ndarray, np.ndarray]:
-        """Return configured mode frequencies and a deterministic FC2 force set."""
-        del calculator, settings
-        return phono3py, np.ones((1, 1, 3)), np.array([self.fc2_frequencies])
-
-    def harmonic_phonons(
-        self, phono3py: Phono3py, settings: PhononSettings
-    ) -> dict[str, Any]:
-        """Return a synthetic harmonic sidecar without running phonopy."""
-        del phono3py, settings
-        self.n_harmonic_calls += 1
-        return make_harmonic_record(1)
-
-    def calc_fc3(
-        self,
-        phono3py: Phono3py,
-        calculator: Calculator,
-        settings: PhononSettings,
-        *,
-        max_evaluations: int | None = None,
-    ) -> np.ndarray:
-        """Record, assign and return one deterministic FC3 force set."""
-        del calculator, settings, max_evaluations
-        self.n_fc3_calls += 1
-        forces = np.full((1, 1, 3), 3.0)
-        phono3py.forces = forces
-        return forces
+@pytest.fixture
+def cu_atoms() -> Atoms:
+    """Fcc Cu that dynamically stable EMT runs through every kappa stage in ~0.1 s."""
+    atoms = bulk("Cu", "fcc", a=3.615)
+    atoms.info |= {
+        Key.mat_id: "mp-30",
+        "fc2_supercell": 2 * np.eye(3),
+        "fc3_supercell": np.eye(3),
+        "q_point_mesh": (4, 4, 4),  # 64 regular-grid points vs 89 BZ-grid points
+    }
+    return atoms
 
 
 def make_atoms_by_id() -> dict[str, Atoms]:
@@ -237,8 +149,6 @@ KAPPA_TEST_RUNTIME = (
 @pytest.fixture
 def shard_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Provide a deterministic dataset, calculator, computation, and shard path."""
-    from matbench_discovery.phonons import pipeline
-
     dataset_path = f"{tmp_path}/phonondb.extxyz"
     with open(dataset_path, mode="w", encoding="utf-8") as file:
         file.write("test dataset identity")
@@ -286,22 +196,37 @@ def shard_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespac
     )
 
 
-def test_phonon_settings_validate_and_canonicalize() -> None:
+def test_phonon_settings_validate_and_canonicalize(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Sparse versioned settings use defaults and keep exact ASE names."""
+    model = Model["mace_mp_0"]
     raw_settings = {
         "protocol": KAPPA_PROTOCOL,
         "struct_optimizer": "GOQN",
-        "cell_filter": "ExpCellFilter",
+        "cell_filter": "none",
     }
-    settings = PhononSettings.from_mapping(raw_settings)
-    assert settings.struct_optimizer == "GOQN"
-    assert settings.cell_filter == "ExpCellFilter"
-    assert settings.temperatures == (300.0,)
-    assert settings.is_plusminus == "auto"
-    assert settings.save_forces is True  # raw force sets unless a model opts out
-    # the default matches the 0.03 Å PhononDB-PBE reference
-    assert settings.displacement_distance == 0.03
-    assert settings.digest == PhononSettings.from_mapping(raw_settings).digest
+
+    def load_settings(kappa_settings: dict[str, str]) -> PhononSettings:
+        """Read the settings from the model's YAML metadata."""
+        evaluation = {"evaluation": {"phonons": kappa_settings}}
+        patch_model_metadata(monkeypatch, model, {"hyperparams": evaluation})
+        return PhononSettings.from_model(model)
+
+    settings = load_settings(raw_settings)
+    # defaults include the 0.03 Å PhononDB-PBE displacements and raw force sets
+    assert settings == PhononSettings(
+        struct_optimizer="GOQN",
+        cell_filter=None,
+        displacement_distance=0.03,
+        temperatures=(300.0,),
+        is_plusminus="auto",
+        save_forces=True,
+    )
+    # manifests of finished runs store this digest
+    assert PhononSettings().digest == (
+        "56fd6a9572f34d73a02291773ad6cf0d8f2c59695002c4aed6c9c1807572991f"
+    )
 
     # literal map: iterating OPTIMIZERS alone would pass a mix-up like "LBFGS": BFGS
     expected = {"FIRE": FIRE, "BFGS": BFGS, "LBFGS": LBFGS, "GOQN": GoodOldQuasiNewton}
@@ -310,27 +235,53 @@ def test_phonon_settings_validate_and_canonicalize() -> None:
         assert PhononSettings(struct_optimizer=name).struct_optimizer == name
         assert resolve_optimizer(name) is optimizer_cls
 
-    raw_settings.pop("protocol")
     with pytest.raises(ValueError, match="protocol must be"):
-        PhononSettings.from_mapping(raw_settings)
-    with pytest.raises(ValueError, match="batch_size"):
-        PhononSettings(batch_size=2).validate_for_adapter("standard")
-    PhononSettings(batch_size=2).validate_for_adapter("pet")
-    with pytest.raises(ValueError, match="mutually exclusive"):
-        PhononSettings(batch_size=2, max_atoms_per_batch=100).validate_for_adapter(
-            "equflash"
-        )
+        load_settings({**raw_settings, "protocol": "phonondb-v0"})
+    with pytest.raises(ValueError, match="mace_mp_0 has no verified"):
+        load_settings({})
+
+
+@pytest.mark.parametrize(
+    ("settings", "adapter_name", "error_match"),
+    [
+        (PhononSettings(batch_size=2), "pet", None),
+        (PhononSettings(max_atoms_per_batch=100), "equflash", None),
+        (PhononSettings(batch_size=2), "standard", "batch_size is unsupported"),
+        (
+            PhononSettings(max_atoms_per_batch=100),
+            "pet",
+            "max_atoms_per_batch is unsupported",
+        ),
+        (
+            PhononSettings(batch_size=2, max_atoms_per_batch=9),
+            "equflash",
+            "mutually exclusive",
+        ),
+    ],
+)
+def test_settings_reject_options_the_adapter_ignores(
+    settings: PhononSettings, adapter_name: str, error_match: str | None
+) -> None:
+    """Batch sizes are only valid for adapters that batch."""
+    validate = functools.partial(settings.validate_for_adapter, adapter_name)
+    if error_match is None:
+        validate()
+        return
+    with pytest.raises(ValueError, match=error_match):
+        validate()
 
 
 @pytest.mark.parametrize(
     ("field_name", "invalid_value", "exception_type", "error_match"),
     [
         ("displacement_distance", 0, ValueError, "positive and finite"),
-        ("temperatures", (), ValueError, "positive finite"),
+        ("max_force", np.nan, ValueError, "positive and finite"),
+        ("symprec", True, ValueError, "positive and finite"),
+        ("temperatures", (), ValueError, "requires temperatures"),
         ("temperatures", (300, 600), ValueError, "requires temperatures"),
-        ("max_steps", -1, ValueError, "non-negative integer"),
-        ("batch_size", 0, ValueError, "positive integer"),
-        ("max_atoms_per_batch", 0, ValueError, "positive integer or null"),
+        ("max_steps", -1, ValueError, "max_steps must be an integer >= 0"),
+        ("batch_size", True, ValueError, "batch_size must be an integer >= 1"),
+        ("max_atoms_per_batch", 0, ValueError, "an integer >= 1"),
         # real ASE classes outside the validated registry are rejected too
         ("cell_filter", "UnitCellFilter", ValueError, "Unknown ASE cell filter"),
         ("struct_optimizer", "MDMin", ValueError, "Unknown ASE optimizer"),
@@ -485,39 +436,54 @@ def test_kappa_cli_checkpoint_and_mode_args(
     assert expected_text in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(
-    ("change", "match"),
-    [
-        (None, None),
-        ("settings", "overridden protocol"),
-        ("n_failed", "failed records"),
-    ],
-)
+@pytest.mark.parametrize("harmonic_only", [False, True])
 def test_yaml_write_requires_verified_settings(
-    change: str | None, match: str | None
+    monkeypatch: pytest.MonkeyPatch, harmonic_only: bool
 ) -> None:
-    """Official metrics reject overridden protocols and failed records."""
+    """Merged runs register every file, except failed or overridden-protocol ones."""
+    from matbench_discovery.metrics import phonons as phonon_metrics
     from scripts import run_phonons
 
-    settings = PhononSettings.from_model(Model["mace_mp_0"])
-    manifest = SimpleNamespace(settings=settings)
+    model = Model["mace_mp_0"]
+    settings = PhononSettings.from_model(model)
+    if harmonic_only:
+        settings = replace(settings, harmonic_only=True, save_forces=True)
     run_metadata = {"n_failed": 0}
-    if change == "settings":
-        manifest.settings = replace(settings, max_force=settings.max_force * 2)
-    elif change == "n_failed":
-        run_metadata["n_failed"] = 1
-    merged_run = cast(
-        "MergedKappaRun",
-        SimpleNamespace(manifest=manifest, run_metadata=run_metadata),
+    merged_run: Any = SimpleNamespace(
+        manifest=SimpleNamespace(settings=settings), run_metadata=run_metadata
     )
-    validate = functools.partial(
-        run_phonons.validate_yaml_write_provenance, Model["mace_mp_0"], merged_run
-    )
-    if match is None:
-        validate()
-        return
-    with pytest.raises(ValueError, match=match):
-        validate()
+    df_preds = pd.DataFrame()
+    artifacts = pipeline.KappaArtifacts("pred", "info", "forces", "phonons", df_preds)
+    writes: dict[str, Mock] = {
+        name: Mock() for name in ("write_metrics_to_yaml", "write_harmonic_to_yaml")
+    }
+    for name, write in writes.items():
+        monkeypatch.setattr(phonon_metrics, name, write)
+    monkeypatch.setattr(phonon_metrics, "calc_kappa_metrics", lambda _df: {"srme": 1})
+
+    run_phonons.write_yaml_results(model, artifacts, merged_run)
+    paths = {"phonon_file": "phonons", "force_file": "forces", "run_info_file": "info"}
+    if harmonic_only:
+        writes["write_metrics_to_yaml"].assert_not_called()
+        writes["write_harmonic_to_yaml"].assert_called_once_with(
+            model, run_metadata=run_metadata, artifact_paths=paths
+        )
+    else:
+        writes["write_harmonic_to_yaml"].assert_not_called()
+        writes["write_metrics_to_yaml"].assert_called_once_with(
+            model,
+            {"srme": 1},
+            run_metadata=run_metadata,
+            artifact_paths={"pred_file": "pred", **paths},
+            replace_author_reported=False,
+        )
+
+    merged_run.manifest.settings = replace(settings, max_force=settings.max_force * 2)
+    with pytest.raises(ValueError, match="overridden protocol"):
+        run_phonons.write_yaml_results(model, artifacts, merged_run)
+    run_metadata["n_failed"] = 1
+    with pytest.raises(ValueError, match="failed records"):
+        run_phonons.write_yaml_results(model, artifacts, merged_run)
 
 
 def test_dry_run_uses_and_merges_capped_protocol(shard_env: SimpleNamespace) -> None:
@@ -542,178 +508,136 @@ def test_dry_run_uses_and_merges_capped_protocol(shard_env: SimpleNamespace) -> 
 
 
 @pytest.mark.parametrize(
-    (
-        "has_imaginary_modes",
-        "broken_symmetry",
-        "conductivity_broken_symm",
-        "expected",
-    ),
+    ("has_imaginary_modes", "final_spg_num", "settings", "skipped"),
     [
-        (False, False, False, True),
-        (True, False, False, False),
-        (False, True, False, False),
-        (False, True, True, True),
-        (True, True, True, False),
-        (True, False, True, False),
-    ],
-)
-def test_conductivity_gates_require_dynamically_stable_relaxation(
-    has_imaginary_modes: bool,
-    broken_symmetry: bool,
-    conductivity_broken_symm: bool,
-    expected: bool,
-) -> None:
-    """Imaginary modes always gate conductivity; broken symmetry unless opted in."""
-    assert (
-        should_calc_conductivity(
-            has_imaginary_modes=has_imaginary_modes,
-            broken_symmetry=broken_symmetry,
-            settings=PhononSettings(conductivity_broken_symm=conductivity_broken_symm),
-        )
-        is expected
-    )
-
-
-@pytest.mark.parametrize(
-    ("fc2_frequencies", "expected_skipped"),
-    [
-        ((-1.0, 0.0, 0.0, 1.0), True),  # imaginary acoustic mode at Γ gates FC3
-        ((0.0, 0.0, 0.0, 1.0), False),  # dynamically stable -> full flow
+        (False, 225, PhononSettings(), False),
+        (True, 225, PhononSettings(), True),
+        (False, 221, PhononSettings(), True),
+        (False, 221, PhononSettings(conductivity_broken_symm=True), False),
+        (True, 221, PhononSettings(conductivity_broken_symm=True), True),
+        (False, 225, PhononSettings(harmonic_only=True), True),
     ],
 )
 @pytest.mark.parametrize("harmonic_failure", [False, True])
-@pytest.mark.parametrize("harmonic_only", [False, True])
-def test_calc_kappa_for_structure_runs_shared_physics_flow(
+def test_calc_kappa_for_structure_gates_conductivity(
+    *,
     monkeypatch: pytest.MonkeyPatch,
-    fc2_frequencies: tuple[float, ...],
-    expected_skipped: bool,
+    cu_atoms: Atoms,
+    has_imaginary_modes: bool,
+    final_spg_num: int,
+    settings: PhononSettings,
+    skipped: bool,
     harmonic_failure: bool,
-    harmonic_only: bool,
 ) -> None:
-    """The shared flow executes FC2, gates FC3, and retains separate force sets."""
-    from matbench_discovery.phonons import thermal_conductivity
-
-    def calc_conductivity_stub(
-        phono3py: Phono3py, temperatures: tuple[float, ...]
-    ) -> tuple[Phono3py, dict[str, Any], object]:
-        """Return one finite conductivity result without solving the BTE."""
-        assert temperatures == (300.0,)
-        return (
-            phono3py,
-            {str(Key.kappa_tot_rta): np.eye(3).tolist()},
-            object(),
-        )
-
+    """Imaginary modes always gate conductivity, broken symmetry unless opted in. The
+    harmonic sidecar is written either way and its failure never costs a kappa.
+    """
     monkeypatch.setattr(
-        thermal_conductivity, "calc_conductivity", calc_conductivity_stub
+        pipeline, "check_imaginary_freqs", lambda _: has_imaginary_modes
     )
-    atoms = Atoms("H", cell=np.eye(3), positions=[[0, 0, 0]], pbc=True)
-    atoms.info[Key.mat_id] = "mp-core"
-    adapter = PipelineAdapterStub(fc2_frequencies=fc2_frequencies)
-    expected_skipped |= harmonic_only
+    relaxed = relax.RelaxationResult(
+        cu_atoms, 225, final_spg_num, None, reached_max_steps=False, n_steps=0
+    )
+    monkeypatch.setattr(relax, "relax_structure", lambda *_args, **_kwargs: relaxed)
+    produce_fc3 = create_autospec(
+        Phono3py.produce_fc3, side_effect=Phono3py.produce_fc3
+    )
+    monkeypatch.setattr(Phono3py, "produce_fc3", produce_fc3)
     if harmonic_failure:
 
-        def fail_harmonic(*_args: object) -> dict[str, Any]:
-            """Simulate a harmonic export failure after successful FC2."""
+        def fail(_ph3: object) -> None:
             raise RuntimeError("harmonic export failed")
 
-        monkeypatch.setattr(adapter, "harmonic_phonons", fail_harmonic)
+        monkeypatch.setattr(harmonic, "harmonic_data_from_phono3py", fail)
     computation = calc_kappa_for_structure(
-        atoms=atoms,
-        calculator=cast("Calculator", object()),
-        settings=PhononSettings(
-            relaxation_mode="none",
-            max_steps=0,
-            save_forces=True,
-            harmonic_only=harmonic_only,
-        ),
-        adapter=adapter,
+        atoms=cu_atoms,
+        calculator=EMT(),
+        settings=settings,
+        adapter=PhononAdapter(),
     )
-
+    result, forces = computation.result, computation.forces
     assert computation.error is None
-    assert adapter.n_fc3_calls == int(not expected_skipped)
-    assert computation.result.get("conductivity_skipped", False) is expected_skipped
-    assert computation.result["errors"] == []
-    if not expected_skipped:
-        np.testing.assert_array_equal(computation.result[Key.kappa_tot_rta], np.eye(3))
-    assert computation.forces is not None
-    assert computation.forces["fc2_dataset"] == adapter.phono3py.phonon_dataset
-    assert computation.forces["fc2_forces"].shape == (1, 1, 3)
-    fc3_forces = computation.forces["fc3_forces"]
-    assert (0 if fc3_forces is None else fc3_forces.size) == adapter.n_fc3_calls * 3
-    assert (computation.forces["fc3_dataset"] is None) is (fc3_forces is None)
-    # harmonic data is recorded for every material with an FC2, imaginary modes or not
+    assert result["errors"] == []
+    assert result["broken_symmetry"] is (final_spg_num != 225)
+    assert result.get("conductivity_skipped", False) is skipped
+    assert (np.shape(result[Key.kappa_tot_rta]) == (1, 3, 3)) is not skipped
+    assert forces is not None
+    assert forces["fc2_forces"].shape == (1, 8, 3)
+    assert (forces["fc3_forces"] is None) is skipped
+    assert (forces["fc3_dataset"] is None) is skipped
+    assert [call.kwargs for call in produce_fc3.call_args_list] == (
+        [] if skipped else [{"symmetrize_fc3r": True}]
+    )
     if harmonic_failure:
         assert computation.phonons is None
-        assert computation.result["phonon_errors"]["harmonic"]["message"] == (
+        assert result["phonon_errors"]["harmonic"]["message"] == (
             "RuntimeError: harmonic export failed"
         )
     else:
-        assert adapter.n_harmonic_calls == 1
         assert computation.phonons is not None
-        assert computation.phonons["band_path"]["segments"][0]["start_label"] == "GAMMA"
-
-    # A later FC3 failure must retain FC2 forces and independent harmonic data.
-    if not expected_skipped:
-
-        def fail_fc3(*_args: object, **_kwargs: object) -> np.ndarray:
-            """Fail after the successful FC2 stage."""
-            raise RuntimeError("fc3 failed")
-
-        monkeypatch.setattr(adapter, "calc_fc3", fail_fc3)
-        failed = calc_kappa_for_structure(
-            atoms=atoms,
-            calculator=cast("Calculator", object()),
-            settings=PhononSettings(relaxation_mode="none", save_forces=True),
-            adapter=adapter,
-        )
-        assert failed.error == "ForceConstantError: RuntimeError: fc3 failed"
-        assert failed.forces is not None
-        np.testing.assert_array_equal(failed.forces["fc2_forces"], np.ones((1, 1, 3)))
-        assert failed.forces["fc3_forces"] is None
-        assert (failed.phonons is None) is harmonic_failure
-
-        monkeypatch.setattr(adapter.phono3py, "grid", None)
-        failed = calc_kappa_for_structure(
-            atoms=atoms,
-            calculator=cast("Calculator", object()),
-            settings=PhononSettings(relaxation_mode="none"),
-            adapter=adapter,
-        )
-        assert failed.error is not None
-        assert "initialized phonon grid" in failed.error
+        assert computation.phonons["errors"] == result["phonon_errors"] == {}
 
 
-def test_skipped_conductivity_rows_store_regular_grid_spectrum() -> None:
+@pytest.mark.parametrize(
+    ("module", "function", "error_stage", "kept"),
+    [
+        (relax, "relax_structure", "Relax", set()),
+        (ltc, "calc_fc2_and_freqs", "ForceConstant", set()),
+        # a later failure keeps the finished stages' forces and harmonic data
+        (ltc, "calc_fc3_set", "ForceConstant", {"fc2_forces"}),
+        (ltc, "calc_conductivity", "Conductivity", {"fc2_forces", "fc3_forces"}),
+    ],
+)
+def test_calc_kappa_for_structure_records_failed_stage(
+    *,
+    monkeypatch: pytest.MonkeyPatch,
+    cu_atoms: Atoms,
+    module: ModuleType,
+    function: str,
+    error_stage: str,
+    kept: set[str],
+) -> None:
+    """Material failures are recorded with their stage instead of ending the shard."""
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("failed")
+
+    monkeypatch.setattr(module, function, fail)
+    computation = calc_kappa_for_structure(
+        atoms=cu_atoms,
+        calculator=EMT(),
+        settings=PhononSettings(relaxation_mode="none"),
+        adapter=PhononAdapter(),
+    )
+    assert computation.error == f"{error_stage}Error: RuntimeError: failed"
+    assert computation.result["errors"] == [computation.error]
+    assert "in fail" in computation.result["error_traceback"][0]
+    assert np.isnan(computation.result[Key.kappa_tot_rta])
+    forces = computation.forces or {}
+    assert {key for key in ("fc2_forces", "fc3_forces") if key in forces} >= kept
+    assert (forces.get("fc3_forces") is not None) is ("fc3_forces" in kept)
+    assert (computation.phonons is not None) is bool(kept)
+
+
+def test_skipped_conductivity_rows_store_regular_grid_spectrum(cu_atoms: Atoms) -> None:
     """Skipped rows store regular-grid q-points matching computed rows' spectrum."""
-    from ase.build import bulk
-    from ase.calculators.emt import EMT
-
     from matbench_discovery.metrics.phonons import phonon_spectrum_w1
 
-    atoms = bulk("Cu", "fcc", a=3.615)
-    q_point_mesh = (4, 4, 4)  # 64 regular-grid points vs 89 BZ-grid points
-    atoms.info |= {
-        Key.mat_id: "mp-30",
-        "fc2_supercell": 2 * np.eye(3),
-        "fc3_supercell": np.eye(3),
-        "q_point_mesh": q_point_mesh,
-    }
     rows = {
         harmonic_only: calc_kappa_for_structure(
-            atoms=atoms,
+            atoms=cu_atoms,
             calculator=EMT(),
             settings=PhononSettings(
-                relaxation_mode="none", max_steps=0, harmonic_only=harmonic_only
+                relaxation_mode="none", harmonic_only=harmonic_only
             ),
-            adapter=StandardPhononAdapter(),
+            adapter=PhononAdapter(),
         ).result
         for harmonic_only in (True, False)
     }
     skipped, computed = rows[True], rows[False]
     assert skipped["conductivity_skipped"] is True
     assert computed["errors"] == []
-    assert np.shape(skipped[Key.ph_freqs]) == (np.prod(q_point_mesh), 3)
+    assert np.shape(skipped[Key.ph_freqs]) == (4**3, 3)
     assert np.isnan(skipped[Key.mode_weights])
     # the BZ grid's duplicated surface points biased this by ~0.26 THz
     assert phonon_spectrum_w1(pd.Series(skipped), pd.Series(computed)) == (
@@ -753,9 +677,8 @@ def test_load_phonondb_atoms_dry_run_filters_supported_elements(
     (atoms,) = load_phonondb_atoms(dataset_path, model=model, dry_run=True).values()
     assert atoms.info["material_id"] == expected_id
     assert np.asarray(atoms.info["fc3_supercell"]).tolist() == np.eye(3).tolist()
-    ph3 = StandardPhononAdapter().init_phono3py(atoms, PhononSettings())
-    assert ph3.mesh_numbers is not None
-    assert tuple(ph3.mesh_numbers) == (3, 3, 3)
+    ph3 = ltc.init_phono3py(atoms, PhononSettings())
+    assert np.asarray(ph3.mesh_numbers).tolist() == [3, 3, 3]
     assert len(ph3.phonon_supercell) == 8
     for atoms in structures:
         atoms.symbols[0] = "In"
@@ -768,86 +691,6 @@ def test_load_phonondb_atoms_dry_run_filters_supported_elements(
             load_all_in()
     else:
         assert len(load_all_in()) == 1
-
-
-def test_normalize_kappa_schema_and_voigt() -> None:
-    """Canonical records normalize tensors and retain failure semantics."""
-    result = normalize_kappa_result(
-        {
-            str(Key.mat_id): "mp-1",
-            str(Key.kappa_tot_rta): [1, 2, 3, 4, 5, 6],
-        }
-    )
-    assert np.asarray(result[str(Key.kappa_tot_rta)]).tolist() == [
-        [1, 6, 5],
-        [6, 2, 4],
-        [5, 4, 3],
-    ]
-    failed_result = normalize_kappa_result(
-        {
-            str(Key.mat_id): "mp-1",
-            "errors": ["failed after partial conductivity output"],
-            str(Key.kappa_tot_rta): [1, 2, 3, 4, 5, 6],
-        }
-    )
-    assert np.isnan(failed_result[str(Key.kappa_tot_rta)])
-    assert voigt_6_to_full_3x3([1, 2, 3]) == [1, 2, 3]
-
-
-@pytest.mark.parametrize(
-    "legacy_field",
-    [
-        "mp_id",
-        "spg_num",
-        "initial_space_group_number",
-        "initial_spg_num",
-        "init_space_group_number",
-        "relaxed_space_group_number",
-        "final_space_group_number",
-        "relaxed_spg_num",
-        "imaginary_freqs",
-        "has_imaginary_freqs",
-        "has_imaginary_modes",
-        "frequencies",
-        "phonon_frequencies",
-    ],
-)
-def test_normalize_kappa_rejects_legacy_fields(legacy_field: str) -> None:
-    """Legacy fields fail even alongside a valid canonical material ID."""
-    with pytest.raises(ValueError, match="Non-canonical kappa fields"):
-        normalize_kappa_result({str(Key.mat_id): "mp-1", legacy_field: []})
-
-
-def test_normalize_kappa_dataframe_preserves_order() -> None:
-    """Dataframe normalization preserves canonical IDs and row order."""
-    df_input = pd.DataFrame(
-        {
-            str(Key.mat_id): ["mp-2", "mp-1"],
-            str(Key.init_spg_num): [225, 221],
-            str(Key.kappa_tot_rta): [[1, 2, 3, 4, 5, 6]] * 2,
-            "errors": [np.nan, []],
-        }
-    )
-    df_normalized: pd.DataFrame = normalize_kappa_dataframe(df_input)
-    assert list(df_normalized[str(Key.mat_id)]) == ["mp-2", "mp-1"]
-    assert np.shape(df_normalized[str(Key.kappa_tot_rta)].iloc[0]) == (3, 3)
-
-
-@pytest.mark.parametrize(
-    ("model", "adapter_type"),
-    [
-        ("emt", StandardPhononAdapter),
-        (Model["mace_mp_0"], StandardPhononAdapter),
-        (Model["pet_oam_xl_1_0_0"], PetPhononAdapter),
-        (Model["equflash_29m_oam"], EquFlashPhononAdapter),
-        (Model["eqv2_s_dens_mp"], FairchemPhononAdapter),
-    ],
-)
-def test_get_phonon_adapter_dispatch(
-    model: CalcModel, adapter_type: type[StandardPhononAdapter]
-) -> None:
-    """Backend families dispatch to their typed adapters."""
-    assert type(get_phonon_adapter(model)) is adapter_type
 
 
 def test_resumable_shards_strict_merge_and_artifacts(
@@ -921,8 +764,7 @@ def test_resumable_shards_strict_merge_and_artifacts(
     with gzip.open(artifacts.pred_file_path, mode="rt", encoding="utf-8") as file:
         prediction_rows = json.load(file)
     assert all("fc2_forces" not in row for row in prediction_rows)
-    # every material's force set lands in one HDF5 file (IDs listed sorted)
-    assert force_sets.material_ids(artifacts.force_file_path) == sorted(atoms_by_id)
+    # every material's force set lands in one HDF5 file
     for material_id, n_atoms in zip(atoms_by_id, (1, 4, 2, 3), strict=True):
         force_set = force_sets.load_force_set(artifacts.force_file_path, material_id)
         assert force_set["fc2_forces"].dtype == np.float32
@@ -965,7 +807,7 @@ def test_resumable_shards_strict_merge_and_artifacts(
     missing_record = read_kappa_record(missing_record_path)
     assert missing_record.phonon_file is not None
     os.remove(f"{shard_dir}/{missing_record.phonon_file}")
-    with pytest.raises(ValueError, match="Invalid phonon_file sidecar"):
+    with pytest.raises(ValueError, match="missing phonon_file sidecar"):
         merge_kappa_shards(shard_dir, model="emt")
     n_calls_before = len(computation_stub.material_ids)
     # Completing missing sidecars accumulates the old run's costs, just like retries.
@@ -995,6 +837,8 @@ def test_resumable_shards_strict_merge_and_artifacts(
     shard_env.run(shard_index=1, settings=settings, n_shards=2)
     assert computation_stub.material_ids[n_calls_before:] == [missing_sidecar_id]
     merge_kappa_shards(shard_dir, model="emt")
+    with pytest.raises(ValueError, match="do not exactly match the manifest"):
+        merge_kappa_shards(shard_dir, model="emt", expected_material_ids=["mp-0"])
     with pytest.raises(ValueError, match="inside shard directory"):
         write_kappa_artifacts(
             merged_run, pred_file_path=f"{shard_dir}/records/final.json.gz"
@@ -1043,6 +887,10 @@ def test_manifest_rejects_changed_settings(shard_env: SimpleNamespace) -> None:
     """Resumes reject changed protocol, dtype, checkpoint or schema; ids hyphenate."""
     settings = PhononSettings(relaxation_mode="none", max_steps=0)
     checkpoint = "registry:model-v1"
+    for shard_index in (-1, 1):
+        with pytest.raises(ValueError, match=r"must be in \[0, 0\]"):
+            shard_env.run(settings=settings, shard_index=shard_index)
+    assert not os.path.isdir(shard_env.shard_dir)
     run = functools.partial(shard_env.run, model=Model["mace_mp_0"])
     run(settings=settings, checkpoint=checkpoint)
     with pytest.raises(ValueError, match=r"does not match.*settings"):
@@ -1077,17 +925,10 @@ def test_manifest_rejects_changed_settings(shard_env: SimpleNamespace) -> None:
 def test_kappa_source_paths_covers_every_output_defining_module() -> None:
     """Modules that shape kappa outputs are hashed, so an edit invalidates a resume."""
     basenames = {
-        os.path.basename(path)
-        for path in kappa_source_paths(
-            StandardPhononAdapter(), Model["equflash_29m_oam"]
-        )
+        os.path.basename(path) for path in kappa_source_paths(Model["equflash_29m_oam"])
     }
-    # harmonic.py is imported inside harmonic_phonons, out of the adapter-MRO sweep
-    assert {
-        "harmonic.py",
-        "pipeline.py",
-        "schema.py",
-        "thermal_conductivity.py",
-        "run_phonons.py",
+    assert basenames == {
+        *os.listdir(os.path.dirname(pipeline.__file__)),
+        *("calculators.py", "cost.py", "relaxation.py", "runs.py", "run_phonons.py"),
         "pyproject.toml",  # equflash-env pins the calculator stack
-    } <= basenames, f"unhashed kappa source modules; got {sorted(basenames)}"
+    } - {"__pycache__"}

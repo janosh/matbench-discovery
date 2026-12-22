@@ -124,13 +124,11 @@ def reset_gpu_peak_memory(runtime: Mapping[str, Any]) -> None:
     """
     if not _is_torch_cuda_run(runtime):
         return
-    # broad except: a broken CUDA runtime (e.g. driver mismatch mid-job) raises
-    # RuntimeError, which must not crash the rollout this instruments
     try:
         import torch
 
         torch.cuda.reset_peak_memory_stats(runtime.get("torch_device"))
-    except Exception:  # noqa: BLE001, S110
+    except Exception:  # noqa: BLE001, S110 - a broken CUDA runtime fails the run itself
         pass
 
 
@@ -169,16 +167,15 @@ def memory_peaks(
         worker_gpu_mem = getattr(calculator, "max_gpu_mem", None) or 0
         mem["max_gpu_mem_gb"] = round(worker_gpu_mem / 1e9, 3)
     elif _is_torch_cuda_run(runtime):
-        # broad except like reset_gpu_peak_memory: memory introspection failing (broken
-        # CUDA runtime) must not crash a run after a multi-hour rollout
         try:
             import torch
 
             if torch.cuda.is_available():
                 peak = torch.cuda.max_memory_allocated(runtime.get("torch_device"))
                 mem["max_gpu_mem_gb"] = round(peak / 1e9, 3)
-        except Exception:  # noqa: BLE001, S110
-            pass
+        except Exception:
+            if succeeded:  # a failed unit still needs its original error recorded
+                raise
     else:
         return mem
     if succeeded and not mem.get("max_gpu_mem_gb", 0) > 0:

@@ -22,7 +22,6 @@ import ModelPage from '#routes/models/[slug]/+page.svelte'
 import type { ModelData } from '#lib/types.ts'
 import { flushSync, tick } from 'svelte'
 import {
-  afterEach,
   beforeEach,
   describe,
   expect,
@@ -81,28 +80,25 @@ const last_after_navigate = (navigation: AfterNavigate): void =>
 
 // SvelteKit's page.url is a $state.raw holding a fresh URL object per navigation
 // (kit/src/runtime/client/client.js). Swap the plain mock property for a reactive
-// accessor in this describe block; assigning page.url then re-runs dependent effects.
-function with_reactive_page_url(): void {
-  let kit_url = $state.raw<typeof page.url>(new URL(`http://localhost/`))
-  beforeEach(() => {
-    kit_url = page.url
-    Object.defineProperty(page, `url`, {
-      get: () => kit_url,
-      set: (url: URL) => {
-        kit_url = url
-      },
-      configurable: true,
-    })
+// accessor, so assigning page.url re-runs dependent effects. Returns a cleanup function.
+function make_page_url_reactive(): () => void {
+  let kit_url = $state.raw(page.url)
+  Object.defineProperty(page, `url`, {
+    get: () => kit_url,
+    set: (url: typeof page.url) => {
+      kit_url = url
+    },
+    configurable: true,
   })
-  afterEach(() => {
-    // back to the plain, assignable mock property other tests (and tests/index) rely on
+  // back to the plain, assignable mock property other tests (and tests/index) rely on
+  return () => {
     Object.defineProperty(page, `url`, {
       value: new URL(`http://localhost/`),
       writable: true,
       enumerable: true,
       configurable: true,
     })
-  })
+  }
 }
 
 beforeEach(reset_comparison)
@@ -373,7 +369,6 @@ it(`reads shallow edits on late mount but the original router query on navigatio
 })
 
 describe(`bind_comparison_url`, () => {
-  with_reactive_page_url()
   // swap the router URL, mirror it into location, then fire the afterNavigate callback
   // registered by bind_comparison_url
   let on_navigation: Parameters<typeof afterNavigate>[0]
@@ -383,15 +378,18 @@ describe(`bind_comparison_url`, () => {
     on_navigation({ type } as never)
     flushSync()
   }
-  let cleanup = () => {}
 
   beforeEach(() => {
+    const restore_url = make_page_url_reactive()
     vi.mocked(afterNavigate).mockImplementationOnce((callback) => {
       on_navigation = callback
     })
-    cleanup = $effect.root(() => bind_comparison_url())
+    const stop_effects = $effect.root(() => bind_comparison_url())
+    return () => {
+      stop_effects()
+      restore_url()
+    }
   })
-  afterEach(() => cleanup()) // tear down the effect root even when an assertion failed
 
   it.each([
     [`/`, true],
@@ -463,7 +461,6 @@ describe(`bind_comparison_url`, () => {
 })
 
 describe(`ModelComparison dialog`, () => {
-  with_reactive_page_url()
   // fire only callbacks registered since from_idx (earlier tests' components are gone)
   let callback_start_idx = 0
   const navigate = async (
@@ -480,6 +477,7 @@ describe(`ModelComparison dialog`, () => {
   }
   beforeEach(() => {
     callback_start_idx = vi.mocked(afterNavigate).mock.calls.length
+    return make_page_url_reactive()
   })
 
   it(`opens with a single selected model without looping and lists it`, async () => {

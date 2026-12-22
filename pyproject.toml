@@ -77,37 +77,35 @@ wheel-exclude = ["matbench_discovery/models/_*"]
 output-format = "concise"
 
 [tool.ruff.lint]
-# preview rules apply only when selected by exact code (explicit-preview-rules)
 preview = true
-explicit-preview-rules = true
-select = [
-  "ALL",
-  "FURB118", # reimplemented-operator
-  "FURB140", # reimplemented-starmap
-  "PLC1901", # compare-to-empty-string
-  "PLC2801", # unnecessary-dunder-call
-  "PLR6104", # non-augmented-assignment
-  "PLR6201", # literal-membership
-  "PLW1514", # unspecified-encoding
-]
+select = ["ALL"]
 ignore = [
   "C408", # unnecessary-collection-call
   "C901",
   "COM812",
   "CPY001", # missing-copyright-notice (repo has no per-file headers)
   "D205", # blank-line-after-summary
+  "DOC", # docstrings describe returns and exceptions in prose
   "EM101",
   "EM102",
+  "FURB101", # read-whole-file (wants pathlib)
+  "FURB103", # write-whole-file (wants pathlib)
   "INP001",
   "PLC0415",
-  "PLR2004",
-  "PLR0913",
-  "PLR0915",
+  "PLR0904", # too-many-public-methods
   "PLR0912",
-  "PLR0917",
-  "PT006", # pytest-parametrize-names-wrong-type
+  "PLR0913",
+  "PLR0914", # too-many-locals
+  "PLR0915",
+  "PLR2004",
+  "PLW0717", # too-many-statements-in-try-clause (whole-task clauses add notes to any failure)
   "PTH",
+  "RUF067", # non-empty-init-module
+  "RUF069", # float-equality-comparison (exact equality is deliberate where used)
+  "RUF105", # noqa-comments (keeps noqa over ruff: ignore)
+  "RUF201", # rule-codes-in-selectors
   "S108",
+  "S404", # suspicious-subprocess-import
   "S603", # subprocess-without-shell-equals-true
   "T201",
   "TC001", # typing-only-first-party-import (TYPE_CHECKING blocks cost more lines than they save)
@@ -119,16 +117,21 @@ ignore = [
 pydocstyle.convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["D103", "FBT001", "S101"]
-"scripts/*" = ["ERA001"]
-"matbench_discovery/models/*" = ["ERA001"]
+"tests/*" = ["FBT001", "S101"]
+"tests/conftest.py" = ["pytest-fixture-autouse"] # its two autouse fixtures must cover every test
 "scripts/data/*" = ["S101"]
-"paper/*" = ["ERA001", "S101"]
+"paper/*" = ["S101"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-p no:warnings"
+strict = true
 pythonpath = ["."]
+# deprecated calls in this repo's own code fail, those inside dependencies don't
+filterwarnings = [
+  "ignore",
+  "error::DeprecationWarning:(matbench_discovery|scripts|test)",
+  "error::FutureWarning:(matbench_discovery|scripts|test)",
+]
 markers = ["network: checks live remote URLs and release assets"]
 
 [tool.ty.src]
@@ -136,6 +139,12 @@ markers = ["network: checks live remote URLs and release assets"]
 exclude-scripts = true
 
 [tool.ty.rules]
+all = "error"
+# most hits are pytest decorators and values from third-party packages, which the isolated
+# hook can't resolve, or plain `if value` checks of optional values
+dynamic-function-decorator-return = "ignore"
+truthiness-test-of-none-union = "ignore"
+unsound-return = "ignore"
 # The isolated hook has no project dependencies, so third-party imports are unresolved.
 import-not-found = "ignore"
 
@@ -203,6 +212,10 @@ hooks = [
   { id = "check-case-conflict" },
   { id = "check-symlinks" },
   { id = "check-yaml" },
+  { id = "check-toml" },
+  { id = "check-xml" },
+  { id = "check-json", exclude = "tsconfig" }, # tsconfig.json has comments
+  { id = "detect-private-key" },
   { id = "end-of-file-fixer" },
   { id = "mixed-line-ending" },
   { id = "trailing-whitespace" },
@@ -239,8 +252,7 @@ hooks = [
   # MD013: line too long
   # MD033: no inline HTML
   # MD041: first line in a file should be a top-level heading
-  # MD034: no bare urls
-  { id = "rumdl-check", args = ["--disable", "MD013,MD033,MD034,MD041"] },
+  { id = "rumdl-check", args = ["--disable", "MD013,MD033,MD041"] },
 ]
 
 [[tool.prek.repos]]
@@ -268,11 +280,18 @@ args = ["--schemafile", "tests/modeling-tasks-schema.yml"]
 [[tool.prek.repos.hooks]]
 id = "check-github-workflows"
 
+[[tool.prek.repos.hooks]]
+id = "check-github-actions"
+
+[[tool.prek.repos.hooks]]
+id = "check-metaschema"
+files = '^tests/.*-schema\.yml$'
+
 [[tool.prek.repos]]
 repo = "https://github.com/zizmorcore/zizmor-pre-commit"
 rev = "v1.33.1"
 hooks = [
-  { id = "zizmor" },
+  { id = "zizmor", args = ["--persona=auditor"] },
 ]
 
 [[tool.prek.repos]]

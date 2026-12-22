@@ -100,7 +100,7 @@ def kappa_models() -> tuple[Model, ...]:
             continue
         try:
             PhononSettings.from_model(model)
-        except TypeError, ValueError:
+        except ValueError:
             continue
         models.append(model)
     return tuple(models)
@@ -170,25 +170,21 @@ def write_yaml_results(
     from matbench_discovery.metrics import phonons as phonon_metrics
 
     validate_yaml_write_provenance(model, merged_run)
+    sidecar_paths = {
+        "phonon_file": artifacts.phonon_file_path,
+        "force_file": artifacts.force_file_path,
+        "run_info_file": artifacts.run_info_path,
+    }
     if merged_run.manifest.settings.harmonic_only:
         phonon_metrics.write_harmonic_to_yaml(
-            model,
-            run_metadata=merged_run.run_metadata,
-            phonon_file_path=artifacts.phonon_file_path,
-            run_info_path=artifacts.run_info_path,
-            force_file_path=artifacts.force_file_path,
+            model, run_metadata=merged_run.run_metadata, artifact_paths=sidecar_paths
         )
         return
-    metrics = phonon_metrics.calc_kappa_metrics(artifacts.predictions)
     phonon_metrics.write_metrics_to_yaml(
         model,
-        metrics,
-        artifacts.pred_file_path,
+        phonon_metrics.calc_kappa_metrics(artifacts.predictions),
         run_metadata=merged_run.run_metadata,
-        force_file_path=artifacts.force_file_path,
-        phonon_file_path=artifacts.phonon_file_path,
-        run_info_path=artifacts.run_info_path,
-        replace_pred_file=True,
+        artifact_paths={"pred_file": artifacts.pred_file_path, **sidecar_paths},
         replace_author_reported=replace_author_reported,
     )
 
@@ -277,7 +273,6 @@ def main(raw_args: Sequence[str] | None = None) -> int:
                 shard_dir,
                 model=model,
                 expected_material_ids=tuple(atoms_by_id),
-                require_103=not args.dry_run,
             )
             if (
                 args.n_shards is not None
@@ -301,9 +296,10 @@ def main(raw_args: Sequence[str] | None = None) -> int:
             artifacts = write_kappa_artifacts(merged_run, pred_file_path=pred_file_path)
         except (OSError, TypeError, ValueError) as exc:
             parser.error(str(exc))
+        n_failed = merged_run.run_metadata["n_failed"]
         print(
             f"Wrote {len(artifacts.predictions):,} predictions "
-            f"({artifacts.n_failed:,} failures) to {artifacts.pred_file_path}"
+            f"({n_failed:,} failures) to {artifacts.pred_file_path}"
         )
         print(f"Wrote run provenance to {artifacts.run_info_path}")
         if artifacts.force_file_path:
@@ -317,7 +313,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
                 replace_author_reported=args.replace_author_reported,
             )
             print(f"Updated kappa metrics and provenance in {model.yaml_path}")
-        return int(artifacts.n_failed > 0)
+        return int(n_failed > 0)
 
     try:
         n_shards, shard_index = shard_selection(args.n_shards, args.shard_index)

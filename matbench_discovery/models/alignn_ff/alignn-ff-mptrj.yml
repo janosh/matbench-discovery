@@ -77,7 +77,7 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
+      displacement_distance: 0.03
   architecture:
     graph_construction_radius: 5.0
     max_neighbors: 52
@@ -110,17 +110,31 @@ metrics:
   phonons:
     kappa_103:
       pred_file:
-        name: models/alignn_ff/alignn-ff-mptrj/2026-10-24-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/70945011
-        size: 16708471
-        md5: 25e459f5be2d1a2a45b1086fb4d44b03
-      cost: {source: author_reported, hardware: NVIDIA GB10, run_time_sec: 8911.31, max_rss_gb: 2.672, max_gpu_mem_gb: 63.673}
-      κ_SRME: 1.4515
-      κ_SRE: 1.3799
-      κ_SRD: -1.3672
-      κ_failure_rate: 0.1942
-      imaginary_mode_rate: 0.1942
-      spectrum_w1: 1.5959
+        name: models/alignn_ff/alignn-ff-mptrj/2026-12-22-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/72928066
+        size: 16633032
+        md5: 5f24616df5316a447c975d73950912c6
+      κ_SRME: 1.4709
+      κ_SRE: 1.4026
+      κ_SRD: -1.3854
+      κ_failure_rate: 0.2233
+      imaginary_mode_rate: 0.2233
+      spectrum_w1: 1.531
+      force_file:
+        name: models/alignn_ff/alignn-ff-mptrj/2026-12-22-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/72928069
+        size: 39834231
+        md5: 2b71566562c2fb41dbcf2646d2819676
+      phonon_file:
+        name: models/alignn_ff/alignn-ff-mptrj/2026-12-22-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/72928078
+        size: 11122817
+        md5: 485746f3840ecc2ca77383c76352d039
+      run_info_file:
+        name: models/alignn_ff/alignn-ff-mptrj/2026-12-22-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/72928081
+        size: 5145
+        md5: c132e61189b8cac768ec1567451c3246
   discovery:
     pred_file:
       name: models/alignn_ff/alignn-ff-mptrj/2026-10-24-discovery.csv.gz

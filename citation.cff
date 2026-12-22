@@ -20,46 +20,46 @@ authors:
   - given-names: Philipp
     family-names: Benner
     affiliation: German Federal Institute of Materials Research and Testing
-    orcid: 0000-0002-0912-8137
+    orcid: https://orcid.org/0000-0002-0912-8137
     affil_key: 3
     github: https://github.com/pbenner
   - given-names: Yuan
     family-names: Chiang
     affiliation: Lawrence Berkeley National Lab, UC Berkeley
-    orcid: 0000-0002-4017-7084
+    orcid: https://orcid.org/0000-0002-4017-7084
     affil_key: 2, 5
     github: https://github.com/chiang-yuan
   - given-names: Bowen
     family-names: Deng
     affiliation: Lawrence Berkeley National Lab, UC Berkeley
-    orcid: 0000-0002-5720-5299
+    orcid: https://orcid.org/0000-0002-5720-5299
     affil_key: 2, 5
     github: https://github.com/bowen-deng
   - given-names: Alpha
     family-names: Lee
-    orcid: 0000-0002-9616-3108
+    orcid: https://orcid.org/0000-0002-9616-3108
     affiliation: University of Cambridge
     affil_key: 1
     github: https://github.com/alphaleegroup
   - given-names: Gerbrand
     family-names: Ceder
     affiliation: Lawrence Berkeley National Lab
-    orcid: 0000-0001-9275-3605
+    orcid: https://orcid.org/0000-0001-9275-3605
     affil_key: 2
   - given-names: Mark
     family-names: Asta
     affiliation: Lawrence Berkeley National Lab
-    orcid: 0000-0002-8968-321X
+    orcid: https://orcid.org/0000-0002-8968-321X
     affil_key: 2
   - given-names: Anubhav
     family-names: Jain
-    orcid: 0000-0001-5893-9967
+    orcid: https://orcid.org/0000-0001-5893-9967
     affiliation: Lawrence Berkeley National Lab
     affil_key: 2
     github: https://github.com/computron
   - given-names: Kristin
     family-names: Persson
-    orcid: 0000-0003-2495-5509
+    orcid: https://orcid.org/0000-0003-2495-5509
     affiliation: Lawrence Berkeley National Lab
     affil_key: 2, 4, 5
 affiliations:

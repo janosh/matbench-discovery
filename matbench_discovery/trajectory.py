@@ -6,20 +6,23 @@ faster than the minutes-to-hours ASE's pure-Python extxyz parser needs to build 
 ``Atoms`` object per frame (measured ~4000x on a 625-frame reference). A full read
 still returns the arrays in memory; strided/partial reads only touch the requested
 chunks. The metric functions consume this columnar representation directly; ASE is
-only used for the MD rollout (integrator + calculators) and interop (``to_ase`` /
-``from_ase``).
+only used for the MD rollout (integrator + calculators) and interop
+(``frame_as_atoms`` / ``from_ase``).
 """
 
+import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from io import StringIO
+from typing import Any
 
 import h5py
 import numpy as np
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
-
-    from ase import Atoms
+import pandas as pd
+from ase import Atoms
+from ase.calculators.calculator import PropertyNotImplementedError
+from ase.io.formats import open_with_compression
+from ase.symbols import symbols2numbers
 
 # Schema 1 stores raw arrays (including the original public DynaMat release).
 # Schema 2 stores exact integral multiples of 1e-5 Å, including negative zero.
@@ -33,19 +36,20 @@ _POSITION_DIVISOR = 100_000
 _POSITION_ATTRS = {"divisor": _POSITION_DIVISOR, "units": "angstrom"}
 _MAX_SCALED = 2**24  # consecutive integers exactly representable in float32
 # per-frame array fields (None when absent); atomic_numbers/pbc are frame-independent
-_FRAME_FIELDS = ("positions", "cell", "energy", "forces", "stress", "md_step")
+_FRAME_FIELDS = ("positions", "cell", "energy", "forces", "stress")
 
 
-# expected shape of each per-frame field for a leading-axis length (n_frames when
-# validating, the chunk size when writing HDF5) and atom count
-_frame_field_shapes = lambda n_lead, n_atoms: {  # noqa: E731
-    "positions": (n_lead, n_atoms, 3),
-    "cell": (n_lead, 3, 3),
-    "forces": (n_lead, n_atoms, 3),
-    "energy": (n_lead,),
-    "stress": (n_lead, 6),
-    "md_step": (n_lead,),
-}
+def _frame_field_shapes(n_lead: int, n_atoms: int) -> dict[str, tuple[int, ...]]:
+    """Expected shape of each per-frame field for a leading-axis length (n_frames when
+    validating, the chunk size when writing HDF5) and atom count.
+    """
+    return {
+        "positions": (n_lead, n_atoms, 3),
+        "cell": (n_lead, 3, 3),
+        "forces": (n_lead, n_atoms, 3),
+        "energy": (n_lead,),
+        "stress": (n_lead, 6),
+    }
 
 
 def _scaled_positions(positions: np.ndarray) -> np.ndarray | None:
@@ -102,7 +106,6 @@ class Trajectory:
         energy: (n_frames,) potential energies in eV, or None.
         forces: (n_frames, n_atoms, 3) forces in eV/Angstrom, or None.
         stress: (n_frames, 6) Voigt stress [xx, yy, zz, yz, xz, xy] in eV/Å³, or None.
-        md_step: (n_frames,) integer MD step counters, or None.
     """
 
     atomic_numbers: np.ndarray
@@ -112,7 +115,6 @@ class Trajectory:
     energy: np.ndarray | None = None
     forces: np.ndarray | None = None
     stress: np.ndarray | None = None
-    md_step: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         """Validate array shapes are mutually consistent."""
@@ -125,10 +127,6 @@ class Trajectory:
         if self.pbc.shape != (3,):
             raise ValueError(f"pbc has shape {self.pbc.shape}, expected (3,)")
 
-    def __len__(self) -> int:
-        """Number of frames."""
-        return self.n_frames
-
     @property
     def n_frames(self) -> int:
         """Number of recorded frames."""
@@ -139,15 +137,8 @@ class Trajectory:
         """Number of atoms per frame."""
         return len(self.atomic_numbers)
 
-    def __getitem__(self, frames: slice | int) -> Trajectory:
-        """Sub-trajectory over a frame slice (int selects a single-frame trajectory,
-        supporting Python's negative indexing).
-        """
-        if isinstance(frames, int):
-            idx = frames + self.n_frames if frames < 0 else frames
-            if not 0 <= idx < self.n_frames:
-                raise IndexError(f"frame {frames} out of range for {self.n_frames}")
-            frames = slice(idx, idx + 1)
+    def __getitem__(self, frames: slice) -> Trajectory:
+        """Sub-trajectory over a frame slice."""
         sliced = {
             name: arr[frames]
             for name in _FRAME_FIELDS
@@ -156,45 +147,19 @@ class Trajectory:
         return Trajectory(atomic_numbers=self.atomic_numbers, pbc=self.pbc, **sliced)
 
     def frame_as_atoms(self, idx: int) -> Atoms:
-        """The idx-th frame as an ASE ``Atoms`` (with results attached if present)."""
-        return self[idx].to_ase()[0]
-
-    def to_ase(self) -> list[Atoms]:
-        """Convert all frames to ASE ``Atoms`` with a SinglePointCalculator carrying
-        energy/forces/stress when available. Used for interop and to feed calculators
-        (energy/force RMSE); not on the hot read path.
-        """
-        from ase import Atoms
-        from ase.calculators.singlepoint import SinglePointCalculator
-
-        out: list[Atoms] = []
-        for idx in range(self.n_frames):
-            atoms = Atoms(
-                numbers=self.atomic_numbers,
-                positions=self.positions[idx],
-                cell=self.cell[idx],
-                pbc=self.pbc,
-            )
-            results = {
-                key: arr[idx]
-                for key in ("energy", "forces", "stress")
-                if (arr := getattr(self, key)) is not None
-            }
-            if results:
-                atoms.calc = SinglePointCalculator(atoms, **results)
-            if self.md_step is not None:
-                atoms.info["md_step"] = int(self.md_step[idx])
-            out.append(atoms)
-        return out
+        """Structure of the idx-th frame, without its energy, forces or stress."""
+        return Atoms(
+            numbers=self.atomic_numbers,
+            positions=self.positions[idx],
+            cell=self.cell[idx],
+            pbc=self.pbc,
+        )
 
     @classmethod
     def from_ase(cls, frames: Sequence[Atoms]) -> Trajectory:
-        """Build a Trajectory from ASE frames, extracting energy/forces/stress/md_step
+        """Build a Trajectory from ASE frames, extracting energy/forces/stress
         where present (e.g. from a SinglePointCalculator on extxyz frames).
         """
-        from ase import Atoms
-        from ase.calculators.calculator import PropertyNotImplementedError
-
         if len(frames) == 0:
             raise ValueError("Cannot build a Trajectory from zero frames")
         first = frames[0]
@@ -210,11 +175,11 @@ class Trajectory:
             if not np.array_equal(atoms.pbc, first.pbc):
                 raise ValueError(f"frame {idx} pbc differs from frame 0")
 
-        def calc_results(getter: Callable[[Atoms], np.ndarray]) -> list:
+        def calc_results(getter: Callable[[Atoms], np.ndarray]) -> list[Any]:
             """Per-frame calculator results, None where a frame stores none (genuine
             calculator backend errors propagate).
             """
-            results = []
+            results: list[np.ndarray | None] = []
             for atoms in frames:
                 try:
                     results.append(None if atoms.calc is None else getter(atoms))
@@ -222,7 +187,7 @@ class Trajectory:
                     results.append(None)
             return results
 
-        def stack(name: str, values: list) -> np.ndarray | None:
+        def stack(name: str, values: list[Any]) -> np.ndarray | None:
             """Stack per-frame values, None if no frame has one. Mixed availability
             raises so a partially-labeled trajectory fails loud instead of silently
             dropping the field.
@@ -241,7 +206,6 @@ class Trajectory:
             energy=stack("energy", calc_results(Atoms.get_potential_energy)),
             forces=stack("forces", calc_results(Atoms.get_forces)),
             stress=stack("stress", calc_results(Atoms.get_stress)),  # Voigt by default
-            md_step=stack("md_step", [atoms.info.get("md_step") for atoms in frames]),
         )
 
     @classmethod
@@ -254,17 +218,10 @@ class Trajectory:
         references (~0.5 frames/s measured). This reads the file once, slices the
         constant-stride atom blocks with numpy, and parses the numeric columns with
         pandas' C engine, reproducing ASE's cell/stress/energy conventions exactly
-        (verified against ``from_ase(read_trajectory(...))`` in tests). It assumes a
+        (verified against ``from_ase(ase.io.read(...))`` in tests). It assumes a
         constant atom count and column layout across frames (true for these NVT
         references); a varying atom count fails loud on the frame-stride check.
         """
-        import re
-        from io import StringIO
-
-        import pandas as pd
-        from ase.io.formats import open_with_compression
-        from ase.symbols import symbols2numbers
-
         with open_with_compression(path) as file:  # text mode, by .gz/.bz2/.xz suffix
             lines = file.read().split("\n")
         while lines and not lines[-1].strip():  # tolerate trailing blank lines
@@ -275,7 +232,7 @@ class Trajectory:
         n_atoms = int(lines[0].split()[0])
         stride = n_atoms + 2  # count line + comment line + n_atoms atom lines
         n_frames, remainder = divmod(len(lines), stride)
-        if remainder or n_frames == 0:
+        if remainder:
             raise ValueError(
                 f"{path!r}: {len(lines)} lines is not a multiple of frame stride "
                 f"{stride} (n_atoms={n_atoms}); from_extxyz needs a constant atom count"
@@ -385,9 +342,6 @@ class Trajectory:
             # ASE Fortran-reshapes the 9-vec, then Voigt-orders [xx,yy,zz,yz,xz,xy]
             stress = stress.reshape(n_frames, 9)[:, [0, 4, 8, 7, 6, 3]]
 
-        steps = comment_field(r"\bmd_step=(\S+)", 1)
-        md_step = steps.astype(int) if steps is not None else None
-
         pbc_str = uniform_comment(r'pbc="([^"]*)"', "pbc", "T T T")
         pbc = np.array([tok.lower().startswith("t") for tok in pbc_str.split()])
 
@@ -399,7 +353,6 @@ class Trajectory:
             energy=energy,
             forces=forces,
             stress=stress,
-            md_step=md_step,
         )
 
     def to_h5_group(self, group: h5py.Group, *, pack_positions: bool = False) -> None:

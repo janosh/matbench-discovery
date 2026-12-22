@@ -9,8 +9,6 @@ import {
   load_energy_parity_model,
   load_wbm_structure,
   model_asset,
-  structure_bundle_for_shard,
-  structure_shard_idx,
   structure_popup_placement,
 } from '#lib/parity/energy-parity.ts'
 import type { EnergyParityBase, EnergyParityModel } from '#lib/parity/energy-parity.ts'
@@ -119,16 +117,18 @@ it.each([
   },
 )
 
+const column = <Value>(value: Value) =>
+  Array.from({ length: energy_parity_manifest.row_count }, () => value)
+
 function manifest_sized_base(
   overrides: Partial<EnergyParityBase> = {},
 ): EnergyParityBase {
-  const row_count = energy_parity_manifest.row_count
   return {
-    material_ids: Array<string>(row_count).fill(`wbm-1-test`),
-    formulas: Array<string>(row_count).fill(`Te2`),
-    n_sites: Array<number | null>(row_count).fill(2),
-    e_form_true: Array<number | null>(row_count).fill(0),
-    each_true: Array<number | null>(row_count).fill(0),
+    material_ids: column(`wbm-1-test`),
+    formulas: column(`Te2`),
+    n_sites: column(2),
+    e_form_true: column(0),
+    each_true: column(0),
     structure_shard_size: energy_parity_manifest.structure_shard_size,
     ...overrides,
   }
@@ -137,11 +137,7 @@ function manifest_sized_base(
 const manifest_sized_model = (
   model_key = first_model_key,
   overrides: Partial<EnergyParityModel> = {},
-): EnergyParityModel => ({
-  model_key,
-  e_form_pred: Array<number | null>(energy_parity_manifest.row_count).fill(0),
-  ...overrides,
-})
+): EnergyParityModel => ({ model_key, e_form_pred: column(0), ...overrides })
 
 describe(`energy parity data helpers`, () => {
   it(`only reports models present in the manifest`, () => {
@@ -253,30 +249,28 @@ describe(`energy parity data helpers`, () => {
     )
   })
 
-  it(`maps row indices to bundled structure shard assets`, () => {
-    expect(structure_shard_idx(base, 0)).toBe(0)
-    expect(structure_shard_idx(base, 1)).toBe(0) // mid-shard row (distinguishes floor from ceil)
-    expect(structure_shard_idx(base, 2)).toBe(1)
-    expect(structure_bundle_for_shard(1)).toBe(first_structure_bundle)
-    const n_shards = Math.ceil(
-      energy_parity_manifest.row_count / energy_parity_manifest.structure_shard_size,
-    )
-    expect(() => structure_bundle_for_shard(n_shards)).toThrow(
-      `No structure bundle for shard ${n_shards}`,
-    )
-  })
-
-  it(`loads structures from the shard nested inside a bundle`, async () => {
-    const structure = { sites: [], lattice: [] }
-    const material_id = base.material_ids[2] ?? ``
-    const fetch_mock = stub_json_routes({
-      [energy_parity_asset_url(first_structure_bundle.asset)]: {
-        shards: { 1: { [material_id]: structure } },
-      },
-    })
-    await expect(load_wbm_structure(base, 2, material_id)).resolves.toEqual(structure)
-    expect(fetch_mock).toHaveBeenCalledTimes(1)
-  })
+  it.each([
+    [1, 0], // mid-shard row, so floor and ceil differ
+    [2, 1],
+  ])(
+    `loads the structure of row %s from bundled shard %s`,
+    async (row_idx, shard_idx) => {
+      const structure = { sites: [], lattice: [] }
+      const material_id = base.material_ids[row_idx]
+      const fetch_mock = stub_json_routes({
+        [energy_parity_asset_url(first_structure_bundle.asset)]: {
+          shards: { [shard_idx]: { [material_id]: structure } },
+        },
+      })
+      await expect(load_wbm_structure(base, row_idx, material_id)).resolves.toEqual(
+        structure,
+      )
+      await expect(load_wbm_structure(base, row_idx, `wbm-9-9`)).rejects.toThrow(
+        `No structure found for wbm-9-9`,
+      )
+      expect(fetch_mock).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it.each([
     [`wide left gutter`, 1600, 700, `left`, 64],
@@ -293,6 +287,7 @@ describe(`energy parity data helpers`, () => {
           popup_width: 500,
           viewport_width,
           plot_left,
+          gap: 16,
         }),
       ).toEqual({ side, left, top: 260 })
     },
@@ -307,7 +302,7 @@ describe(`energy parity data helpers`, () => {
       // mae = mean(0.1,0.1,0.1); ss_tot = 2, ss_res = 0.03 -> r2 = 1 - 0.015
       expected: { mae: 0.1, r2: 0.985 },
     },
-    { name: `empty`, x: [], y: [], expected: { mae: NaN, r2: NaN } },
+    { name: `empty`, x: [], y: [], expected: { mae: Number.NaN, r2: Number.NaN } },
   ])(`energy_parity_stats: $name`, ({ x, y, expected }) => {
     const series = {
       x: Float32Array.from(x),

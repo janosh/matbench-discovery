@@ -8,7 +8,7 @@ import {
 } from '#lib/models.svelte.ts'
 import { comparison } from '#lib/model-comparison.svelte.ts'
 import type { ModelData, Openness } from '#lib/types.ts'
-import { tick } from 'svelte'
+import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
   doc_query,
@@ -78,7 +78,7 @@ describe(`TableControls`, () => {
       controls.textContent = `Compare`
       await vi.waitFor(() => expect(links.some((link) => link.hidden)).toBe(false))
       cleanup?.()
-      expect(resize.disconnect).toHaveBeenCalledOnce()
+      expect(resize.disconnect).toHaveBeenCalledTimes(1)
     },
   )
 
@@ -89,9 +89,15 @@ describe(`TableControls`, () => {
     { id: `rmse`, label: `RMSE`, description: `RMSE`, visible: false },
   ]
 
-  const mount_with_filters = async (models?: ModelData[], columns?: Column[]) => {
-    const filters = make_table_filters()
-    mount(TableControls, { target: document.body, props: { filters, models, columns } })
+  const mount_with_filters = async (
+    overrides: Partial<ComponentProps<typeof TableControls>> = {},
+  ) => {
+    const { filters = make_table_filters() } = overrides
+    const props = { models: ACTIVE_MODELS, columns: [], visible_rows: [] }
+    mount(TableControls, {
+      target: document.body,
+      props: { ...props, ...overrides, filters },
+    })
     await tick()
     return filters
   }
@@ -184,21 +190,21 @@ describe(`TableControls`, () => {
       openness,
       targets,
     })) as ModelData[]
-    const filters = await mount_with_filters(models)
+    const filters = await mount_with_filters({ models })
     const panel_text = async (name: string) =>
       (await open_filter_menu(name)).textContent?.replaceAll(/\s+/g, ` `)
     const remove_filter = async (label: string) => {
       doc_query<HTMLButtonElement>(`button[aria-label="Remove ${label} filter"]`).click()
       await tick()
     }
-    expect(await panel_text(`Training data`)).toContain(`MPtrj (2)`)
-    expect(await panel_text(`Targets`)).toContain(`forces (F) (3)`)
+    await expect(panel_text(`Training data`)).resolves.toContain(`MPtrj (2)`)
+    await expect(panel_text(`Targets`)).resolves.toContain(`forces (F) (3)`)
     // aria-label needs a role on a plain div
     expect(doc_query(`.active-filters`).getAttribute(`role`)).toBe(`group`)
     await remove_filter(`require forces`)
-    expect(filters.targets).toEqual({})
+    expect(filters.targets).toStrictEqual({})
     expect(document.querySelector(`.active-filters`)).toBeNull()
-    expect(await panel_text(`Training data`)).toContain(`MPtrj (3)`)
+    await expect(panel_text(`Training data`)).resolves.toContain(`MPtrj (3)`)
 
     filters.set_target(`F`, `require`)
     filters.set_training(`MPtrj`, `require`)
@@ -206,47 +212,57 @@ describe(`TableControls`, () => {
     filters.set_openness(`D`, `require`)
     await tick()
     // OMat24 ignores its own exclusion but retains MPtrj, required forces and open data.
-    expect(await panel_text(`Training data`)).toContain(`OMat24 (1)`)
-    expect(await panel_text(`Training data`)).toContain(`MPtrj (1)`)
-    expect(await panel_text(`Openness`)).toContain(`training data (D) (1 open, 0 closed)`)
+    await expect(panel_text(`Training data`)).resolves.toContain(`OMat24 (1)`)
+    await expect(panel_text(`Training data`)).resolves.toContain(`MPtrj (1)`)
+    await expect(panel_text(`Openness`)).resolves.toContain(
+      `training data (D) (1 open, 0 closed)`,
+    )
     filters.set_openness(`D`, `exclude`)
     await tick()
     // the D count ignores its own closed-data filter, S and W counts apply it
-    expect(await panel_text(`Openness`)).toContain(`training data (D) (1 open, 0 closed)`)
-    expect(await panel_text(`Openness`)).toContain(`source code (S) (0 open, 0 closed)`)
+    await expect(panel_text(`Openness`)).resolves.toContain(
+      `training data (D) (1 open, 0 closed)`,
+    )
+    await expect(panel_text(`Openness`)).resolves.toContain(
+      `source code (S) (0 open, 0 closed)`,
+    )
     // without dataset filters, F-capable a, b and c remain; c alone has closed data
     filters.set_training(`MPtrj`, `require`)
     filters.set_training(`OMat24`, `exclude`)
     await tick()
-    expect(await panel_text(`Openness`)).toContain(`source code (S) (1 open, 0 closed)`)
-    expect(await panel_text(`Openness`)).toContain(`training data (D) (2 open, 1 closed)`)
+    await expect(panel_text(`Openness`)).resolves.toContain(
+      `source code (S) (1 open, 0 closed)`,
+    )
+    await expect(panel_text(`Openness`)).resolves.toContain(
+      `training data (D) (2 open, 1 closed)`,
+    )
     filters.set_training(`MPtrj`, `require`)
     filters.set_training(`OMat24`, `exclude`)
     filters.set_openness(`D`, `require`)
     await tick()
-    expect(await panel_text(`Targets`)).toContain(`stress (S) (0)`)
+    await expect(panel_text(`Targets`)).resolves.toContain(`stress (S) (0)`)
     await remove_filter(`exclude OMat24`)
-    expect(filters.training).toEqual({ MPtrj: `require` })
-    expect(await panel_text(`Targets`)).toContain(`stress (S) (1)`)
+    expect(filters.training).toStrictEqual({ MPtrj: `require` })
+    await expect(panel_text(`Targets`)).resolves.toContain(`stress (S) (1)`)
 
     filters.fs_mode = `gradient`
     await tick()
-    expect(await panel_text(`Training data`)).toContain(`MPtrj (1)`)
+    await expect(panel_text(`Training data`)).resolves.toContain(`MPtrj (1)`)
     // Mode counts ignore gradient itself, retaining the other constraints.
-    expect(await panel_text(`Targets`)).toContain(`direct (1)`)
-    expect(await panel_text(`Targets`)).toContain(`gradient (1)`)
+    await expect(panel_text(`Targets`)).resolves.toContain(`direct (1)`)
+    await expect(panel_text(`Targets`)).resolves.toContain(`gradient (1)`)
     await remove_filter(`Forces/stress: gradient`)
     await remove_filter(`training data: open`)
     await remove_filter(`require MPtrj`)
     expect(filters.fs_mode).toBe(`any`)
-    expect(filters.openness).toEqual({})
-    expect(filters.training).toEqual({})
+    expect(filters.openness).toStrictEqual({})
+    expect(filters.training).toStrictEqual({})
 
     comparison.keys.add(`facet-c`)
     filters.show_selected_only = true
     await tick()
-    expect(await panel_text(`Training data`)).toContain(`MPtrj (0)`)
-    expect(await panel_text(`Training data`)).toContain(`OMat24 (1)`)
+    await expect(panel_text(`Training data`)).resolves.toContain(`MPtrj (0)`)
+    await expect(panel_text(`Training data`)).resolves.toContain(`OMat24 (1)`)
     await remove_filter(`Selected models only`)
     expect(filters.show_selected_only).toBe(false)
     filters.set_target(`F`, `exclude`)
@@ -256,8 +272,8 @@ describe(`TableControls`, () => {
     await tick()
     await remove_filter(`exclude forces`)
     await remove_filter(`exclude MPtrj`)
-    expect(filters.targets).toEqual({})
-    expect(filters.training).toEqual({})
+    expect(filters.targets).toStrictEqual({})
+    expect(filters.training).toStrictEqual({})
     expect(document.querySelector(`.active-filters`)).toBeNull()
     comparison.keys.clear()
   })
@@ -269,9 +285,9 @@ describe(`TableControls`, () => {
   ] as const)(
     `Targets badge and hint follow default_targets=$default_targets`,
     async ({ default_targets, hint, badges }) => {
-      const filters = make_table_filters(default_targets)
-      mount(TableControls, { target: document.body, props: { filters } })
-      await tick()
+      const filters = await mount_with_filters({
+        filters: make_table_filters(default_targets),
+      })
       expect(filter_summary_badge(`Targets`)).toBe(`Targets`)
       const panel_text = (await open_filter_menu(`Targets`)).textContent
       expect(panel_text?.replaceAll(/\s+/g, ` `).includes(`required by default`)).toBe(
@@ -370,7 +386,7 @@ describe(`TableControls`, () => {
         visible: true,
       },
     ]
-    await mount_with_filters(undefined, columns)
+    await mount_with_filters({ columns })
     const column_menu = await open_column_menu()
     const label = doc_query(`.toggle-label`, column_menu)
     expect(label.querySelector(`sub`)?.textContent).toBe(`SRME`)
@@ -385,7 +401,12 @@ describe(`TableControls`, () => {
 
   it(`opens, updates and closes the columns panel with its heatmap setting`, async () => {
     const filters = make_table_filters()
-    const props = $state({ columns: structuredClone(sample_columns), filters })
+    const props = $state({
+      columns: structuredClone(sample_columns),
+      filters,
+      models: ACTIVE_MODELS,
+      visible_rows: [],
+    })
     mount(TableControls, { target: document.body, props })
     await tick()
 

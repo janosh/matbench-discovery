@@ -12,7 +12,6 @@ import { heading_anchor_html } from 'svelte-widgets/heading-anchors'
 import { make_config } from 'svelte-widgets/vite-config'
 import { yaml_plugin } from 'svelte-widgets/yaml'
 import type { Plugin } from 'vite-plus'
-import pkg from './package.json' with { type: 'json' }
 import { render_data_markdown, slim_client_model_data } from './scripts/markdown-data.ts'
 import {
   schema_types,
@@ -57,13 +56,6 @@ export const svelte_config = {
   extensions: [`.svelte`, `.md`],
 
   preprocess: [
-    // Replace readme links to docs with site-internal links
-    // (which don't require browser navigation)
-    {
-      markup: ({ content }: { content: string }) => ({
-        code: content.replaceAll(pkg.homepage as string, ``),
-      }),
-    },
     markdown(
       create_markdown({
         math: true,
@@ -226,12 +218,24 @@ export default {
     ...config.lint,
     rules: {
       ...config.lint.rules,
-      // values typed `any` (JSON.parse, untyped packages) need a type before use. Assigning one
-      // stays allowed, since vitest's expect.any() and friends return `any`
-      'typescript/no-unsafe-argument': `error`,
-      'typescript/no-unsafe-call': `error`,
-      'typescript/no-unsafe-member-access': `error`,
-      'typescript/no-unsafe-return': `error`,
+      // beyond the shared rules
+      'eslint/no-loop-func': `error`,
+      'typescript/require-await': `error`,
+      'typescript/strict-void-return': `error`,
+      'promise/catch-or-return': `error`,
+      'unicorn/new-for-builtins': `error`,
+      'unicorn/no-array-for-each': `error`,
+      'unicorn/no-object-as-default-parameter': `error`,
+      'unicorn/no-unreadable-array-destructuring': `error`,
+      'unicorn/prefer-at': `error`,
+      'unicorn/prefer-number-properties': `error`,
+      'unicorn/prefer-response-static-json': `error`,
+      'unicorn/prefer-spread': `error`,
+      'vitest/no-duplicate-hooks': `error`,
+      'vitest/prefer-called-times': `error`,
+      'vitest/prefer-expect-resolves': `error`,
+      'vitest/prefer-mock-promise-shorthand': `error`,
+      'vitest/prefer-mock-return-shorthand': `error`,
       // Local imports name their file. ignorePackages would skip `#lib/*` too, so ignore what
       // isn't local instead, plus the bare `#lib` barrel and SvelteKit's generated `./$types`.
       // Resolving each import, the rule also flags `#lib/x.svelte` loading x.svelte.ts.

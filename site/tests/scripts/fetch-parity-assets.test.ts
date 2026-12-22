@@ -1,4 +1,5 @@
 import { fetch_parity_assets } from '../../scripts/fetch-parity-assets.ts'
+import { request_url } from '../index.ts'
 import { createHash } from 'node:crypto'
 import {
   mkdir,
@@ -14,7 +15,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 
 vi.mock(`node:timers/promises`, () => {
-  const wait_mock = vi.fn(async () => {})
+  const wait_mock = vi.fn(() => Promise.resolve())
   return { setTimeout: wait_mock, default: { setTimeout: wait_mock } }
 })
 
@@ -51,7 +52,7 @@ beforeEach(async () => {
       kind === `energy` ? `corrupt` : body,
     )
   }
-  fetch_mock.mockReset().mockImplementation(async () => new Response(bodies.energy))
+  fetch_mock.mockReset().mockResolvedValue(new Response(bodies.energy))
   vi.stubGlobal(`fetch`, fetch_mock)
   vi.mocked(sleep).mockClear()
 })
@@ -73,16 +74,17 @@ it(`skips verified files and downloads model assets and structure bundles`, asyn
       structure_bundles: [entries[1]],
     }),
   )
-  fetch_mock.mockImplementation(async (url) => {
-    if (typeof url !== `string`) throw new TypeError(`Expected a URL string`)
-    return new Response(url.endsWith(entries[0].asset) ? `model` : `structures`)
-  })
+  fetch_mock.mockImplementation((url) =>
+    Promise.resolve(
+      new Response(request_url(url).endsWith(entries[0].asset) ? `model` : `structures`),
+    ),
+  )
 
-  expect(await fetch_parity_assets(site_dir)).toBe(2)
+  await expect(fetch_parity_assets(site_dir)).resolves.toBe(2)
   expect(fetch_mock).toHaveBeenCalledTimes(2)
-  expect(await readFile(asset_path(entries[0]), `utf8`)).toBe(`model`)
-  expect(await readFile(asset_path(entries[1]), `utf8`)).toBe(`structures`)
-  expect(await fetch_parity_assets(site_dir)).toBe(0)
+  await expect(readFile(asset_path(entries[0]), `utf8`)).resolves.toBe(`model`)
+  await expect(readFile(asset_path(entries[1]), `utf8`)).resolves.toBe(`structures`)
+  await expect(fetch_parity_assets(site_dir)).resolves.toBe(0)
   expect(fetch_mock).toHaveBeenCalledTimes(2)
 })
 
@@ -90,12 +92,12 @@ it(`retains a corrupt cache entry until its verified replacement is ready`, asyn
   const response = Promise.withResolvers<Response>()
   fetch_mock.mockReturnValue(response.promise)
   const downloading = fetch_parity_assets(site_dir)
-  await vi.waitFor(() => expect(fetch_mock).toHaveBeenCalledOnce())
-  expect(await readFile(asset_path(), `utf8`)).toBe(`corrupt`)
+  await vi.waitFor(() => expect(fetch_mock).toHaveBeenCalledTimes(1))
+  await expect(readFile(asset_path(), `utf8`)).resolves.toBe(`corrupt`)
   response.resolve(new Response(bodies.energy))
-  expect(await downloading).toBe(1)
-  expect(await readFile(asset_path(), `utf8`)).toBe(bodies.energy)
-  expect(await readdir(asset_dir())).toEqual([energy_entry.asset])
+  await expect(downloading).resolves.toBe(1)
+  await expect(readFile(asset_path(), `utf8`)).resolves.toBe(bodies.energy)
+  await expect(readdir(asset_dir())).resolves.toEqual([energy_entry.asset])
 })
 
 it.each([`network`, `HTTP`, `body`])(
@@ -112,20 +114,20 @@ it.each([`network`, `HTTP`, `body`])(
       )
       fetch_mock.mockResolvedValueOnce(response)
     }
-    expect(await fetch_parity_assets(site_dir)).toBe(1)
+    await expect(fetch_parity_assets(site_dir)).resolves.toBe(1)
     expect(fetch_mock).toHaveBeenCalledTimes(2)
     expect(sleep).toHaveBeenCalledExactlyOnceWith(1000)
-    expect(await readFile(asset_path(), `utf8`)).toBe(bodies.energy)
+    await expect(readFile(asset_path(), `utf8`)).resolves.toBe(bodies.energy)
   },
 )
 
 it.each([404, 503])(
   `rejects HTTP %s without replacing an existing file`,
   async (status) => {
-    fetch_mock.mockImplementation(async () => new Response(``, { status }))
+    fetch_mock.mockResolvedValue(new Response(``, { status }))
     await expect(fetch_parity_assets(site_dir)).rejects.toThrow(`HTTP ${status}`)
     expect(fetch_mock).toHaveBeenCalledTimes(status === 404 ? 1 : 4)
-    expect(await readFile(asset_path(), `utf8`)).toBe(`corrupt`)
+    await expect(readFile(asset_path(), `utf8`)).resolves.toBe(`corrupt`)
   },
 )
 
@@ -134,9 +136,9 @@ it(`rejects an invalid checksum without retrying or overwriting the cache`, asyn
   await expect(fetch_parity_assets(site_dir)).rejects.toThrow(
     `expected ${energy_entry.sha256}, received ${entry_for(`wrong bytes`).sha256}`,
   )
-  expect(fetch_mock).toHaveBeenCalledOnce()
-  expect(await readFile(asset_path(), `utf8`)).toBe(`corrupt`)
-  expect(await readdir(asset_dir())).toEqual([energy_entry.asset])
+  expect(fetch_mock).toHaveBeenCalledTimes(1)
+  await expect(readFile(asset_path(), `utf8`)).resolves.toBe(`corrupt`)
+  await expect(readdir(asset_dir())).resolves.toEqual([energy_entry.asset])
 })
 
 it.each([

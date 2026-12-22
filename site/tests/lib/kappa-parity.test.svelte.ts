@@ -100,7 +100,7 @@ it(`loads spectral plots only after selecting a material and renders both DOS so
   expect(scatter().series[0].color_values).toEqual([(2 * Math.abs(8 - 10)) / (8 + 10)])
   expect(plot_mocks.spectral_loaded).not.toHaveBeenCalled()
   props.on_point_click({ point: { series_idx: 0, point_idx: 0 } })
-  await vi.waitFor(() => expect(plot_mocks.Dos).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(plot_mocks.Dos).toHaveBeenCalledTimes(1))
   expect(plot_mocks.PhononThermalPlot).toHaveBeenCalledTimes(2)
   // thermal plots get each DOS rescaled to 3 modes per atom over its integral (stubbed: 2)
   expect(
@@ -198,18 +198,20 @@ it.each([`analysis`, `spectral`])(
     const button = doc_query<HTMLButtonElement>(`[role="alert"] button`)
     expect(button.textContent).toBe(`Reload page`)
     button.click()
-    expect(reload).toHaveBeenCalledOnce()
+    expect(reload).toHaveBeenCalledTimes(1)
   },
 )
 
+const column = <Value>(value: Value) =>
+  Array.from({ length: kappa_parity_manifest.row_count }, () => value)
+
 function manifest_sized_base(overrides: Partial<KappaParityBase> = {}): KappaParityBase {
-  const row_count = kappa_parity_manifest.row_count
   return {
-    material_ids: Array<string>(row_count).fill(`mp-test`),
-    formulas: Array<string>(row_count).fill(`Si2`),
-    kappa_dft: Array<number | null>(row_count).fill(1),
-    n_sites: Array<number | null>(row_count).fill(2),
-    spacegroups: Array<number | null>(row_count).fill(225),
+    material_ids: column(`mp-test`),
+    formulas: column(`Si2`),
+    kappa_dft: column(1),
+    n_sites: column(2),
+    spacegroups: column(225),
     dft_dos: {},
     ...overrides,
   }
@@ -219,7 +221,7 @@ const manifest_sized_model = (
   overrides: Partial<KappaParityModel> = {},
 ): KappaParityModel => ({
   model_key: first_model_key,
-  kappa_ml: Array<number | null>(kappa_parity_manifest.row_count).fill(1),
+  kappa_ml: column(1),
   ml_dos: {},
   ...overrides,
 })
@@ -297,7 +299,7 @@ describe(`kappa parity data helpers`, () => {
     async ({ field, load, asset, valid }) => {
       const fetch_mock = vi
         .fn(() => gzipped_json_response(asset()))
-        .mockImplementationOnce(() => gzipped_json_response(asset([1])))
+        .mockReturnValueOnce(gzipped_json_response(asset([1])))
       vi.stubGlobal(`fetch`, fetch_mock)
       await expect(load()).rejects.toThrow(
         `Invalid kappa parity ${field}: expected ${kappa_parity_manifest.row_count} rows, got 1`,

@@ -9,5 +9,5 @@ export const command_groups = new SvelteMap<symbol, CmdAction[]>()
 export const register_commands = (get_actions: () => CmdAction[]): void => {
   const key = Symbol(`commands`)
   $effect(() => void command_groups.set(key, get_actions()))
-  $effect(() => () => command_groups.delete(key))
+  $effect(() => () => void command_groups.delete(key))
 }

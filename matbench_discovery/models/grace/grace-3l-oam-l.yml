@@ -3,7 +3,7 @@ model_key: grace-3l-oam-l
 model_version: '1'
 dates:
   benchmark_added: '2026-07-02'
-  paper_published: '2026-07-02'
+  paper_published: '2026-02-08'
 lifecycle: active
 authors:
 - name: Anton Bochkarev

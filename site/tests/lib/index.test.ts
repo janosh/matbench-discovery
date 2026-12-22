@@ -135,7 +135,9 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
     })
     expect(Object.getPrototypeOf(model.notes.html)).toBe(Object.prototype)
     const unrelated = { description: `**untouched**` }
-    expect(await render_data_markdown(unrelated, `/repo/data/other.yml`)).toBe(unrelated)
+    await expect(render_data_markdown(unrelated, `/repo/data/other.yml`)).resolves.toBe(
+      unrelated,
+    )
     expect(unrelated).toEqual({ description: `**untouched**` })
   })
 
@@ -154,9 +156,8 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
       await render_data_markdown(data, `/repo/matbench_discovery/datasets.yml`)
       const rendered = document.createElement(`div`)
       rendered.innerHTML = data.example.description_html
-      rendered
-        .querySelectorAll(`[data-heading-anchor]`)
-        .forEach((anchor) => anchor.remove())
+      for (const anchor of rendered.querySelectorAll(`[data-heading-anchor]`))
+        anchor.remove()
       expect(rendered.innerHTML).toBe(expected)
     },
   )

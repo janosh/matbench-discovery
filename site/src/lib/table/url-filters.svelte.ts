@@ -99,6 +99,8 @@ export function parse_targets(targets: string): {
   return { outputs, fs_mode }
 }
 
+const require_forces: TargetFilter = { F: `require` }
+
 export class UrlTableFilters {
   // dataset key -> require/exclude; keys absent from the record are unfiltered
   training = $state<ModeRecord<string>>({})
@@ -117,7 +119,7 @@ export class UrlTableFilters {
 
   constructor(
     readonly training_sets: string[],
-    readonly default_targets: TargetFilter = { F: `require` },
+    readonly default_targets: TargetFilter = require_forces,
   ) {
     this.targets = { ...default_targets }
   }

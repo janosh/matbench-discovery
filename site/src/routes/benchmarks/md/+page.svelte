@@ -7,7 +7,7 @@
     MD_METRICS,
     METADATA_COLS,
     scatter_axis_label,
-    task_page_visible_cols,
+    task_page_col_filter,
   } from '#lib/labels.ts'
   import { CMDS_CONFIG, DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
@@ -15,7 +15,7 @@
   import MdNote from './md-note.md'
 
   // show only MD metrics and metadata columns
-  const visible_cols = task_page_visible_cols(...Object.values(MD_METRICS))
+  const col_filter = task_page_col_filter(...Object.values(MD_METRICS))
 
   const has_md_metrics = (model: ModelData) =>
     Number.isFinite(model.metrics?.md?.vdos_error)
@@ -56,7 +56,7 @@
 <section class="full-bleed">
   <MetricsTable
     model_filter={has_md_metrics}
-    col_filter={(col) => visible_cols[col.key] ?? true}
+    {col_filter}
     default_sort={[{ column: MD_METRICS.md_combined_score.key, dir: `desc` }]}
     {filters}
     repro_task="md" />

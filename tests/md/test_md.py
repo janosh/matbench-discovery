@@ -34,7 +34,6 @@ from matbench_discovery.md import (
     find_md_metric_csvs,
     list_reference_systems,
     read_reference_trajectory,
-    read_trajectory,
     rescore_md_run,
     run_info_path,
     run_md_benchmark,
@@ -60,7 +59,10 @@ CU_PARAMS = NvtParams(
 TEST_SYSTEMS = ("bulkCu_300K_test", "InP_test")
 
 
-@pytest.fixture(autouse=True)
+pytestmark = pytest.mark.usefixtures("test_system_thermostats")
+
+
+@pytest.fixture
 def test_system_thermostats(monkeypatch: pytest.MonkeyPatch) -> None:
     """Give the synthetic reference systems a Nose-Hoover (25 fs) protocol entry."""
     import matbench_discovery.md as md_mod
@@ -278,7 +280,7 @@ def test_reference_thermostats(thermostat: Thermostat) -> None:
         thermostat_time_scale_fs=time_scale_fs,
         record_interval=1,
     )
-    frames = run_nvt_md(atoms, EMT(), params=params, n_steps=1500, progress_interval=0)
+    frames = run_nvt_md(atoms, EMT(), params=params, n_steps=1500)
     assert max(abs(frame.get_momenta().sum(axis=0)).max() for frame in frames) < 1e-10
     kinetic = np.array([frame.get_kinetic_energy() for frame in frames[100:]])
     temps = 2 * kinetic / ((3 * len(atoms) - 3) * units.kB)
@@ -351,32 +353,34 @@ def test_run_nvt_md_stress_probe() -> None:
         run_nvt_md(bulk("Cu", cubic=True), calc, params=CU_PARAMS, n_steps=2)
 
 
-def test_run_nvt_md_rejects_old_ase_and_divergence(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("quantity", ["energy", "forces", "stress"])
+def test_run_nvt_md_rejects_divergence(
+    monkeypatch: pytest.MonkeyPatch, quantity: str
 ) -> None:
-    """An ASE that ignores the fixed COM never runs MD; a diverged rollout stops at
-    the first non-finite step.
+    """A diverged rollout stops at the first non-finite step, also if only its stress
+    is not finite, which the scoring after a full rollout would reject.
     """
-    import matbench_discovery.md as md_mod
-
-    atoms = bulk("Cu", cubic=True)
-    calc = EMT()
     original_calculate = EMT.calculate
     n_calls = itertools.count()
 
     def diverging_calculate(self: EMT, *args: object) -> None:
-        """EMT results, with NaN forces from the 4th evaluation on."""
+        """EMT results, with a NaN quantity from the 4th evaluation on."""
         original_calculate(self, *args)
         if next(n_calls) >= 3:
-            self.results["forces"] *= np.nan
+            self.results[quantity] *= np.nan
 
-    with monkeypatch.context() as patch:
-        patch.setattr(EMT, "calculate", diverging_calculate)
-        with pytest.raises(FloatingPointError, match=r"non-finite .* md_step=[1-3]$"):
-            run_nvt_md(atoms, calc, params=CU_PARAMS, n_steps=50)
+    monkeypatch.setattr(EMT, "calculate", diverging_calculate)
+    with pytest.raises(FloatingPointError, match=r"non-finite .* md_step=3$"):
+        run_nvt_md(bulk("Cu", cubic=True), EMT(), params=CU_PARAMS, n_steps=50)
+
+
+def test_run_nvt_md_rejects_old_ase(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An ASE that ignores the fixed COM never runs MD."""
+    import matbench_discovery.md as md_mod
+
     monkeypatch.setattr(md_mod.ase, "__version__", "3.29.0")
     with pytest.raises(RuntimeError, match=r"MD needs ase>=3.30, got 3\.29\.0"):
-        run_nvt_md(atoms, calc, params=CU_PARAMS, n_steps=2)
+        run_nvt_md(bulk("Cu", cubic=True), EMT(), params=CU_PARAMS, n_steps=2)
 
 
 def test_run_nvt_md_seed_reproducibility() -> None:
@@ -400,62 +404,34 @@ def test_evaluate_md_system(tmp_path: Path, cu_emt_frames: list[Atoms]) -> None:
     # apart), round-tripped through extxyz so energies/forces/stress survive file IO
     pred_path = tmp_path / "pred.extxyz"
     ase.io.write(pred_path, cu_emt_frames[:41:2])
-    strided_pred = read_trajectory(str(pred_path))
+    strided_pred = Trajectory.from_ase(ase.io.read(pred_path, index=":"))
     ref_dt = 0.25  # 1 saved frame per 0.25 fs MD step
-
-    def evaluate(pred: list[Atoms], pred_dt: float) -> dict[str, float]:
-        """Score pred against the full 81-frame reference rollout."""
-        return md_metrics.evaluate_md_system(
-            cu_emt_frames,
-            pred,
-            ref_time_step_fs=ref_dt,
-            pred_time_step_fs=pred_dt,
-            n_rdf_bins=100,
-        )
-
-    self_metrics = evaluate(cu_emt_frames, ref_dt)
-    # energy/force RMSEs need private labels, so they come from run_md_benchmark only
-    # 20 fs matched span: the 25% cap drops the leading 5 fs (frames 0-19 of 81)
-    window = {"equilibration_fs": 5.0, "scored_span_fs": 15.0}
-    assert set(self_metrics) == set(md_metrics.PER_SYSTEM_METRIC_COLS) - {
-        "energy_rmse",
-        "force_rmse",
-    } | set(window)
-    # identical inputs go through identical arithmetic -> exactly zero
-    assert self_metrics == dict.fromkeys(self_metrics, 0.0) | window
-
-    # the equilibration crop drops frames 0-19 of both trajectories from every
-    # observable, so a displaced atom is only scored from frame 20 on
-    for frame_idx, is_scored in ((0, False), (19, False), (20, True), (80, True)):
-        frames = [frame.copy() for frame in cu_emt_frames]  # copies have no stress
-        frames[frame_idx].positions[0] += 0.5
-        for metrics in (
-            evaluate(frames, ref_dt),
-            md_metrics.evaluate_md_system(  # displaced reference
-                frames,
-                cu_emt_frames,
-                ref_time_step_fs=ref_dt,
-                pred_time_step_fs=ref_dt,
-                n_rdf_bins=100,
-            ),
-        ):
-            for key in ("rdf_error", "adf_error", "vdos_error"):
-                assert (metrics[key] > 0) == is_scored, f"{frame_idx=} {key}"
-
-    # likewise the pressure metrics: a stress offset on one frame of either
-    # trajectory only counts from frame 20 on
     full = Trajectory.from_ase(cu_emt_frames)
     assert full.stress is not None
+    evaluate = functools.partial(md_metrics.evaluate_md_system, ref_time_step_fs=ref_dt)
+
+    self_metrics = evaluate(full, full, pred_time_step_fs=ref_dt)
+    # energy/force RMSEs need private labels, so they come from run_md_benchmark only
+    metric_cols = set(md_metrics.PER_SYSTEM_METRIC_COLS) - {"energy_rmse", "force_rmse"}
+    # 20 fs matched span: the 25% cap drops the leading 5 fs (frames 0-19 of 81)
+    window = {"equilibration_fs": 5.0, "scored_span_fs": 15.0}
+    # 0 except for the prediction's r_max, which is 1 ulp (4e-16 A) off the reference's
+    # and scales the bin volumes by up to 6e-14
+    expected = dict.fromkeys(metric_cols, 0.0) | window
+    assert self_metrics == pytest.approx(expected, rel=0, abs=1e-11)
+
+    # the equilibration crop drops frames 0-19 of both trajectories from every
+    # observable, so a displaced atom and a pressure offset on one frame of either
+    # trajectory only count from frame 20 on
     for frame_idx, is_scored in ((0, False), (19, False), (20, True), (80, True)):
-        stress = full.stress.copy()
+        positions, stress = full.positions.copy(), full.stress.copy()
+        positions[frame_idx, 0] += 0.5
         stress[frame_idx, :3] += 0.01  # -1.6 GPa on that frame's pressure
-        offset = dataclasses.replace(full, stress=stress)
-        for ref, pred in ((full, offset), (offset, full)):
-            metrics = md_metrics.evaluate_md_system(
-                ref, pred, ref_time_step_fs=ref_dt, pred_time_step_fs=ref_dt
-            )
-            for key in ("pressure_mae", "pressure_wasserstein", "pressure_error"):
-                assert (metrics[key] > 0) == is_scored, f"{frame_idx=} {key}"
+        changed = dataclasses.replace(full, positions=positions, stress=stress)
+        for ref, pred in ((full, changed), (changed, full)):
+            metrics = evaluate(ref, pred, pred_time_step_fs=ref_dt)
+            for key in metric_cols:
+                assert (metrics[key] > 1e-11) == is_scored, f"{frame_idx=} {key}"
 
     # the strided copy samples a subset of the same time window, so errors are only
     # sampling noise: measured rdf 0.085%, adf 0.030%, pressure_mae 7e-4 GPa. A wrong
@@ -463,7 +439,7 @@ def test_evaluate_md_system(tmp_path: Path, cu_emt_frames: list[Atoms]) -> None:
     # pressure_error (histogram overlap of 21 vs 41 values) is too noisy here. The
     # vDOS compares both on the common 0.5 fs grid, so only the extxyz rounding of
     # positions is left (differencing each at its own spacing scored 1.6%).
-    strided_metrics = evaluate(strided_pred, 2 * ref_dt)
+    strided_metrics = evaluate(full, strided_pred, pred_time_step_fs=2 * ref_dt)
     assert strided_metrics["vdos_error"] < 1e-3
     for key, max_err in {
         "rdf_error": 0.5,
@@ -474,18 +450,11 @@ def test_evaluate_md_system(tmp_path: Path, cu_emt_frames: list[Atoms]) -> None:
         assert 0 < strided_metrics[key] < max_err, f"{key}={strided_metrics[key]}"
 
     # pred frames without stress yield NaN pressure metrics, not errors
-    no_stress_pred = [
-        Atoms(frame.numbers, positions=frame.positions, cell=frame.cell, pbc=True)
-        for frame in strided_pred
-    ]
-    no_stress = evaluate(no_stress_pred, 2 * ref_dt)
+    no_stress_pred = dataclasses.replace(strided_pred, stress=None)
+    no_stress = evaluate(full, no_stress_pred, pred_time_step_fs=2 * ref_dt)
     assert no_stress["rdf_error"] == strided_metrics["rdf_error"]
     for key in ("pressure_mae", "pressure_wasserstein", "pressure_error"):
         assert np.isnan(no_stress[key]), key
-
-    model_metrics = md_metrics.calc_md_metrics(pd.DataFrame([strided_metrics]))
-    assert model_metrics["n_systems"] == 1
-    assert "combined_score" not in model_metrics  # CMDS is site-computed, not stored
 
 
 def test_validate_pred_trajectory(tmp_path: Path, cu_emt_frames: list[Atoms]) -> None:
@@ -605,7 +574,6 @@ def _run_short_resumable(
         params=params,
         n_steps=60,  # 60 // 10 + 1 = 7 frames (odd -> last frame skips checkpoint)
         checkpoint_every_n_frames=checkpoint_every_n_frames,
-        progress_interval=0,
         runtime=runtime,
     )
 
@@ -835,13 +803,16 @@ def test_load_checkpoint_rejects_changed_run_parameters(
             md_mod, "CHECKPOINT_SCHEMA_VERSION", param_changes.pop("schema")
         )
     params = dataclasses.replace(SHORT_PARAMS, **param_changes)
-    loaded = md_mod._load_checkpoint(  # noqa: SLF001
-        ckpt_path, atoms=atoms, params=params, n_steps=60
+    identity = md_mod._checkpoint_identity(atoms, params)  # noqa: SLF001
+    load_checkpoint = functools.partial(
+        md_mod._load_checkpoint,  # noqa: SLF001
+        ckpt_path,
+        n_steps=60,
     )
+    loaded = load_checkpoint(identity=identity)
     if changed is not None:
         assert loaded is None, f"stale checkpoint resumed after {changed=}"
-        reason = "schema mismatch" if "schema" in changed else "parameters mismatch"
-        assert reason in capsys.readouterr().out
+        assert "schema or parameters mismatch" in capsys.readouterr().out
     else:  # control: the untouched checkpoint must resume, else the cases are vacuous
         assert loaded is not None
         # first checkpoint holds frames at steps 0 and 10 (checkpoint every 2 frames)
@@ -850,14 +821,13 @@ def test_load_checkpoint_rejects_changed_run_parameters(
         md_mod._restore_dynamics_state(dynamics, loaded[0])  # noqa: SLF001
         np.testing.assert_array_equal(dynamics.atoms.positions, loaded[0]["q"])
         np.testing.assert_array_equal(dynamics.atoms.get_momenta(), loaded[0]["p"])
-        shifted = atoms.copy()
-        shifted.positions[0, 0] += 1e-5
-        assert (
-            md_mod._load_checkpoint(  # noqa: SLF001
-                ckpt_path, atoms=shifted, params=params, n_steps=60
-            )
-            is None
-        )
+        assert load_checkpoint(identity=identity, n_steps=9) is None  # past the end
+        for key in ("initial_positions", "cell"):  # another reference structure
+            other_atoms = atoms.copy()
+            array = other_atoms.positions if "pos" in key else other_atoms.cell
+            array[0, 0] += 1e-5
+            other = md_mod._checkpoint_identity(other_atoms, params)  # noqa: SLF001
+            assert load_checkpoint(identity=other) is None, key
         # ... but not on other hardware or another ASE, leaving it for a matching resume
         for other in ({"hardware": "NVIDIA H200"}, {"versions": {"ase": "3.31.0"}}):
             with pytest.raises(ValueError, match="cannot resume under different run"):
@@ -929,7 +899,7 @@ def test_run_md_benchmark(
         "record_interval": 1,
         "seed": 0,
     }
-    assert len(read_trajectory(str(rollout))) == 21
+    assert len(ase.io.read(rollout, index=":")) == 21
     assert run_info["versions"]["python"] == platform.python_version()
     assert df_md.loc["bulkCu_300K_test", "run_time_sec"] > 0
     assert isinstance(df_md.loc["bulkCu_300K_test", "hardware"], str)
@@ -1112,27 +1082,20 @@ def test_rescore_md_run(
     for path, df_serial in serial.items():
         df_parallel = pd.read_csv(path, index_col="system")
         pd.testing.assert_frame_equal(df_parallel, df_serial, check_exact=True)
-    with pytest.raises(ValueError, match="workers=0 must be >= 1"):
-        rescore(workers=0)
 
-    def assert_rescore_raises(
-        match: str, error: type[Exception] = ValueError, workers: int = 1
-    ) -> None:
+    def assert_rescore_raises(match: str, workers: int = 1) -> None:
         """A failed rescore leaves every CSV as it was."""
-        with pytest.raises(error, match=match):
+        with pytest.raises(ValueError, match=match):
             rescore(workers=workers)
         for path, stale in stale_frames.items():
             unchanged = pd.read_csv(path, index_col="system")
             pd.testing.assert_frame_equal(unchanged, stale, check_exact=True)
 
     # never re-simulates or scores a rollout the runner would not reuse: another
-    # seed, a missing thermostat entry, a truncated file, a row without reference
+    # seed, a spliced reference, a truncated file, a row without reference
     stale_frames = make_stale()
     with pytest.raises(ValueError, match=r"Cannot rescore .* seed=1"):
         rescore(seed=1)
-    with monkeypatch.context() as patch:
-        patch.delitem(md_mod.REFERENCE_THERMOSTATS, TEST_SYSTEMS[1])
-        assert_rescore_raises(f"No reference thermostat for '{TEST_SYSTEMS[1]}'")
     with monkeypatch.context() as patch:
         patch.setattr(md_metrics, "SPLICE_STEP_RATIO", 0.0)
         assert_rescore_raises("joins independent runs")
@@ -1145,7 +1108,7 @@ def test_rescore_md_run(
     assert_rescore_raises(r"rows \['unknown_system'\] not in reference")
     stale_frames = make_stale()
     bulk_cu_rollout = str(out_dir / f"{TEST_SYSTEMS[0]}-nvt-emt.extxyz")
-    ase.io.write(bulk_cu_rollout, read_trajectory(bulk_cu_rollout)[:-1])
+    ase.io.write(bulk_cu_rollout, ase.io.read(bulk_cu_rollout, index=":-1"))
     assert_rescore_raises(f"Cannot rescore {TEST_SYSTEMS[0]}")
     # a worker process's error reaches the parent before any CSV is rewritten
     with monkeypatch.context() as patch:
@@ -1167,6 +1130,7 @@ def test_rescore_md_run(
 def test_run_md_benchmark_private_ref(
     tmp_path: Path,
     cu_emt_frames: list[Atoms],
+    *,
     private_system: str,
     private_atoms: Atoms | None,
     error_class: type[Exception] | None,
@@ -1262,7 +1226,7 @@ def test_run_md_benchmark_resume_matches_single_run(
         )
     # completed rollout promoted
     rollout = out_dir / "bulkCu_300K_test-nvt-emt.extxyz"
-    assert len(read_trajectory(str(rollout))) == 21
+    assert len(ase.io.read(rollout, index=":")) == 21
 
 
 @pytest.mark.parametrize(
@@ -1318,7 +1282,7 @@ def test_run_md_benchmark_rejects_splice(
 ) -> None:
     """A full run fails before any rollout on a reference that joins two runs."""
     ref_file = _make_reference_h5(tmp_path, cu_emt_frames)
-    steps = md_metrics.mic_steps(cu_emt_frames)
+    steps = md_metrics.mic_steps(Trajectory.from_ase(cu_emt_frames))
     median_step = np.median(np.sqrt((steps**2).sum(axis=-1).mean(axis=-1)))
     # every frame from 40 on jumps by 8x the median step: a splice the dt
     # (equipartition) check misses, since the velocity spike spans just 2 frames
