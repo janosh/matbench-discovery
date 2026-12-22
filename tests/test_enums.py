@@ -1,6 +1,10 @@
 """Test enums module."""
 
+import concurrent.futures
 import os
+import re
+import subprocess
+from contextlib import nullcontext
 from functools import reduce
 from operator import getitem
 from pathlib import Path
@@ -154,19 +158,6 @@ def test_kappa_103_phonon_path_layouts(
     assert model.kappa_103_phonon_path == f"{artifact_cache}/{rel_path}"
 
 
-@pytest.mark.parametrize("data_file", DataFiles)
-@pytest.mark.network
-def test_data_files_enum_urls(
-    data_file: DataFiles, url_session: requests.Session
-) -> None:
-    """Test that each URL in data-files.yml is a reachable Figshare download URL."""
-    name, url = data_file.name, data_file.url
-    assert "figshare.com/files/" in url, (
-        f"URL for {name} is not a Figshare download URL: {url}"
-    )
-    check_url(url_session, url)
-
-
 @pytest.fixture(scope="session")
 def figshare_data_files(url_session: requests.Session) -> dict[str, dict[str, Any]]:
     """Map Figshare file id -> file details of the data-files article's versions."""
@@ -201,7 +192,8 @@ def test_data_files_match_figshare(
 ) -> None:
     """Each data-files.yml entry matches its Figshare file's md5 and extension."""
     # extension check: a .json.gz path once pointed to a .zip
-    file_id = data_file.url.rsplit("/", maxsplit=1)[-1]
+    prefix, file_id = data_file.url.rsplit("/", maxsplit=1)
+    assert prefix == figshare.DOWNLOAD_URL_PREFIX
     remote = figshare_data_files.get(file_id)
     assert remote, f"{data_file.name} file {file_id} is in no data-files version"
     entry = data_file.yaml[data_file.name]
@@ -309,19 +301,22 @@ def test_model_md_path_passes_huggingface_token(
 
 
 TIMEOUT = 30
-URL_WORKERS = 16  # HTTP checks wait on the network, not the runner's CPU cores.
-VALID_URL_STATUSES = {200, 202, 403, 429, 500, 502, 503, 504}
+FIGSHARE_DOWNLOADS = "https://ndownloader.figshare.com/files"
+LINKED_FILES = ("*.md", "*.yml", "*.svelte", "site/src/*.ts", ":!changelog.md")
 
 
-def check_url(session: requests.Session, url: str, *, public: bool = False) -> None:
-    """Assert a URL resolves; public URLs (pending submissions) must not 403."""
-    # the adapter retries transients, so only 404s fail, plus 403s for public URLs,
-    # since a pending submission's files must download without authentication
-    # 200: OK, 202: figshare async, 403: restricted, 429/5xx: rate limited or server
-    # outage after retries, which says nothing about whether the URL is valid
-    status = session.head(url, allow_redirects=True, timeout=TIMEOUT).status_code
-    valid = VALID_URL_STATUSES - {403} if public else VALID_URL_STATUSES
-    assert status in valid, f"unexpected {status=} for {url}"
+def first_byte(session: requests.Session, url: str) -> requests.Response:
+    """Response to requesting a URL's first byte, of Figshare files from the download
+    host: figshare.com answers 202 for any ID.
+    """
+    pattern = r"^https://figshare\.com/(ndownloader/)?files"
+    with session.get(
+        re.sub(pattern, FIGSHARE_DOWNLOADS, url),
+        headers={"Range": "bytes=0-0"},
+        stream=True,
+        timeout=(5, TIMEOUT),  # an unreachable host is retried three times
+    ) as response:
+        return response
 
 
 def checked_models() -> list[Model]:
@@ -376,89 +371,177 @@ def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
 
 
 @pytest.mark.network
-def test_model_prediction_urls(url_session: requests.Session) -> None:
-    """All prediction file URLs of active models and pending submissions resolve."""
-    import concurrent.futures
-
-    tasks: dict[str, str] = {}
-    public: set[str] = set()  # pending submissions' files, not yet archived
-    for model in checked_models():
-        if pr_url := model.metadata["pr_url"]:
-            tasks[pr_url] = model.name
-        else:  # a submission may predate its PR
-            assert not model.is_active, f"{model.name}: active models need a pr_url"
-        metrics = model.metrics
-        if not metrics:
+def test_pending_files_are_public(url_session: requests.Session) -> None:
+    """Pending submissions' files download without authentication. Those of active
+    models are compared with the project articles' listings above instead: one request
+    per file makes Figshare block the runner.
+    """
+    problems = []
+    for model in Model:
+        if model.metadata["lifecycle"] != "pending":
             continue
-        # walk nested metrics dicts to collect every FileRef URL with its dotted path
-        stack: list[tuple[str, dict[str, Any]]] = [("", metrics)]
-        while stack:
-            parent_key, dct = stack.pop()
-            for key, val in dct.items():
-                key_path = f"{parent_key}.{key}" if parent_key else key
-                if key == "url" and isinstance(val, str):
-                    tasks[val] = f"{model.name}.{key_path}"
-                    if not model.is_active:
-                        public.add(val)
-                elif isinstance(val, dict):
-                    stack.append((key_path, val))
+        for key_path, name in iter_file_refs(model.metrics):
+            file_ref = reduce(getitem, key_path, model.metrics)
+            if not (url := file_ref.get("url")):
+                problems.append(f"{model.name}: no URL for {name}")
+                continue
+            response = first_byte(url_session, url)
+            status, headers = response.status_code, response.headers
+            if status == 429 or status >= 500:
+                continue  # after retries, says nothing about whether the file exists
+            size = headers.get("Content-Range", "").rpartition("/")[2]
+            if status not in {200, 206}:
+                problem = f"HTTP {status}"
+            elif headers.get("Content-Type", "").startswith("text/html"):
+                problem = "a web page"
+            elif size.isdigit() and file_ref.get("size") not in {None, int(size)}:
+                problem = f"{size} instead of {file_ref['size']} bytes"
+            else:
+                continue
+            problems.append(f"{model.name}: {problem} for {name} at {url}")
+    assert not problems, "\n".join(problems)
 
-    errors: list[Exception] = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=URL_WORKERS) as executor:
-        futures = {
-            executor.submit(check_url, url_session, url, public=url in public): url
-            for url in tasks
-        }
-        for future in concurrent.futures.as_completed(futures):
-            url = futures[future]
-            try:
-                future.result()
-            except (AssertionError, requests.RequestException) as exc:
-                exc.add_note(f"Failed to validate\n{url}\n{tasks[url]}")
-                errors.append(exc)
 
-    if errors:
-        msg = f"{len(errors)}/{len(tasks)} URLs failed validation"
-        raise ExceptionGroup(msg, errors)
+def web_links(text: str) -> set[str]:
+    """Web links in markdown, metadata or code, without those built from placeholders.
+    Dependency pins (git+https://github.com/org/repo@ref) link to the pinned tree.
+    """
+    pin = r"git\+(https://github\.com/[^@\s]+?)(?:\.git)?@([^#\s\"']+)[^\s\"']*"
+    text = re.sub(pin, r"\1/tree/\2", text)
+    # parentheses belong to a link only in pairs
+    link = r"https?://(?:[^\s<>\"'`()\[\]{}$|\\]|\([^\s()]*\))++(?![<{$])"
+    return {
+        link.rstrip(".,;:*")
+        for link in re.findall(link, text)
+        if "YOUR_" not in link and "..." not in link
+    }
+
+
+def added_links(diff: str) -> set[str]:
+    """Web links that a diff adds, not those it moves."""
+    added, removed = (
+        web_links("\n".join(re.findall(rf"^\{sign}(.*)", diff, re.MULTILINE)))
+        for sign in "+-"
+    )
+    return added - removed
+
+
+@pytest.mark.network
+def test_no_dead_links(url_session: requests.Session) -> None:
+    """No link in the docs, metadata or site is dead. PRs check only the links they add:
+    one that died elsewhere must not block them. Main pushes and the weekly guard check
+    every link.
+    """
+
+    def git(*args: str) -> str:
+        cmd = ["git", *args, "--", *LINKED_FILES]
+        return subprocess.check_output(cmd, cwd=ROOT, encoding="utf-8")
+
+    event = os.getenv("GITHUB_EVENT_NAME")
+    if event == "release":
+        pytest.skip("a dead link must not block a release")
+    if event == "pull_request":  # GitHub checks out a merge commit into the base
+        links = added_links(git("diff", "HEAD^1"))
+    else:
+        links = web_links(git("grep", "-hE", "https?://"))
+    links.discard(f"{FIGSHARE_DOWNLOADS}/")  # a prefix in the site's code
+    # compared with Figshare's listings or requested above
+    links -= {
+        reduce(getitem, key_path, model.metrics).get("url")
+        for model in Model
+        for key_path, _name in iter_file_refs(model.metrics)
+    }
+
+    def is_dead(url: str) -> bool:
+        # Figshare's article pages answer 202 for any ID, its API doesn't
+        article = r"^https?://(?:\w+\.)?figshare\.com/articles/(?:[^?]*/)?(\d+).*"
+        url = re.sub(article, r"https://api.figshare.com/v3/items/\1", url)
+        try:
+            return first_byte(url_session, url).status_code in {404, 410}
+        except requests.RequestException:
+            return False  # an unreachable host says nothing about the link
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as executor:
+        gone = dict(zip(links, executor.map(is_dead, links), strict=True))
+    dead = "\n".join(sorted(filter(gone.get, links)))
+    assert not dead, f"dead links:\n{dead}"
 
 
 @pytest.mark.parametrize(
-    ("lifecycle", "pr_url", "file_status", "failed_urls"),
+    ("text", "links"),
     [
-        # pending submissions may predate their PR, but must host files publicly
-        ("pending", None, 403, {"https://example.com/preds.csv.gz"}),
-        ("pending", None, 200, set()),
-        ("active", "https://github.com/pr/1", 403, set()),  # archived: may throttle
-        ("active", None, 200, None),  # active models need a pr_url
+        ("See [b](http://b.org/y#z).", {"http://b.org/y#z"}),
+        (
+            "url: https://c.org/d_e, <https://f.org>",
+            {"https://c.org/d_e", "https://f.org"},
+        ),
+        ("([x](https://a.org/1(96)0-0))", {"https://a.org/1(96)0-0"}),
+        ("`https://a.org/${id}` https://a.org/<id> https://a.org/...", set()),
+        (
+            "x @ git+https://github.com/b/c.git@1f#subdirectory=d",
+            {"https://github.com/b/c/tree/1f"},
+        ),
+        ("'x @ git+https://github.com/b/c@v1.0'", {"https://github.com/b/c/tree/v1.0"}),
     ],
 )
-def test_model_prediction_urls_statuses(
+def test_web_links(text: str, links: set[str]) -> None:
+    """Links are found in markdown, metadata, code and dependency pins."""
+    assert web_links(text) == links
+
+
+def test_added_links() -> None:
+    """A PR is checked for the links it adds, not for those it moves or removes."""
+    diff = """--- a/x.md
++++ b/x.md
+@@ -1,3 +1,3 @@
+-https://moved.org and https://removed.org
+ https://kept.org
++see https://moved.org or https://added.org
+"""
+    assert added_links(diff) == {"https://added.org"}
+
+
+FILE_URL = "https://figshare.com/files/123"
+
+
+@pytest.mark.parametrize(
+    ("lifecycle", "url", "status", "headers", "error"),
+    [
+        ("pending", FILE_URL, 206, {"Content-Range": "bytes 0-0/9"}, None),
+        ("pending", "https://figshare.com/ndownloader/files/123", 206, {}, None),
+        ("pending", FILE_URL, 503, {}, None),  # an outage says nothing about the file
+        ("pending", FILE_URL, 403, {}, "HTTP 403"),
+        ("pending", FILE_URL, 404, {}, "HTTP 404"),
+        ("pending", FILE_URL, 206, {"Content-Range": "bytes 0-0/8"}, "8 instead of 9"),
+        ("pending", FILE_URL, 200, {"Content-Type": "text/html"}, "a web page"),
+        ("pending", None, 200, {}, "no URL"),
+        ("active", FILE_URL, 404, {}, None),  # not requested
+    ],
+)
+def test_pending_file_problems(
     monkeypatch: pytest.MonkeyPatch,
     lifecycle: str,
-    pr_url: str | None,
-    file_status: int,
-    failed_urls: set[str] | None,
+    url: str | None,
+    status: int,
+    headers: dict[str, str],
+    error: str | None,
 ) -> None:
-    """Null pr_urls only pass for pending models, 403s only for archived files."""
-    url = "https://example.com/preds.csv.gz"
+    """Only files that a pending submission does not host publicly fail."""
     model = Model["mace_mpa_0"]
-    metadata = model.metadata | {"lifecycle": lifecycle, "pr_url": pr_url}
-    metadata["metrics"] = {"discovery": {"pred_file": {"name": "x", "url": url}}}
-    patch_model_metadata(monkeypatch, model, metadata)
+    pred_file = {"name": "x", "url": url, "size": 9}
+    metadata = {"lifecycle": lifecycle, "metrics": {"md": {"pred_file": pred_file}}}
+    patch_model_metadata(monkeypatch, model, model.metadata | metadata)
+    urls = []
 
-    def fake_head(head_url: str, **_kwargs: object) -> requests.Response:
-        assert isinstance(head_url, str), head_url  # check_url never gets a null URL
-        return make_mock_response(b"", file_status if head_url == url else 200)
+    def fake_get(url: str, **_: object) -> requests.Response:
+        urls.append(url)
+        response = make_mock_response(b"", status)
+        response.headers.update(headers)
+        return response
 
     session = requests.Session()
-    monkeypatch.setattr(session, "head", fake_head)
-    if failed_urls is None:
-        with pytest.raises(AssertionError, match="active models need a pr_url"):
-            test_model_prediction_urls(session)
-    elif failed_urls:
-        with pytest.raises(ExceptionGroup) as exc_info:
-            test_model_prediction_urls(session)
-        failed = {exc.__notes__[0].split("\n")[1] for exc in exc_info.value.exceptions}
-        assert failed == failed_urls
-    else:
-        test_model_prediction_urls(session)
+    monkeypatch.setattr(session, "get", fake_get)
+    with pytest.raises(AssertionError, match=error) if error else nullcontext():
+        test_pending_files_are_public(session)
+    requested = lifecycle == "pending" and url
+    assert urls == ([f"{FIGSHARE_DOWNLOADS}/123"] if requested else [])

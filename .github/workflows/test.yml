@@ -104,7 +104,8 @@ jobs:
           python-version: "3.14"
 
       # scripts/evals/discovery.py downloads every non-pending model's WBM predictions
-      # plus the MP/WBM inputs, several GB on a cold cache
+      # plus the MP/WBM inputs, several GB on a cold cache. Phonon scoring is left out:
+      # its 0.7 GB of predictions per key would evict the other caches.
       - name: Cache model prediction + analysis files
         uses: actions/cache@v6
         with:
@@ -115,10 +116,11 @@ jobs:
           key: model-preds-${{ hashFiles('matbench_discovery/models/**/*.yml') }}
           restore-keys: model-preds-
 
-      - name: Run discovery and MD eval scripts
+      - name: Run discovery, MD and diatomics eval scripts
         run: |
           uv run --with-editable . scripts/evals/discovery.py
           uv run --with-editable . scripts/evals/md.py
+          uv run --with-editable . scripts/evals/diatomics.py
 
       - name: Fail if recomputed metrics differ from the committed YAMLs
         run: git diff --exit-code -- matbench_discovery/models/

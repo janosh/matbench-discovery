@@ -67,7 +67,7 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
    Custom `test_<model_key>_<task>.py` scripts must declare their dependencies as [PEP 723 inline metadata](https://docs.astral.sh/uv/guides/scripts/#declaring-script-dependencies) so `uv run test_<model_key>_<task>.py` reproduces them, and should download and cache their checkpoint on first run (e.g. under `~/.cache/<model_key>/`).
 
-3. `matbench_discovery/models/<family>/<model_key>.yml`: records the model's identity, release, provenance, environment, training data and artifacts, validated by [`tests/model-schema.yml`](https://github.com/janosh/matbench-discovery/blob/main/tests/model-schema.yml). Copy a recent model YAML (e.g. [`mace-mp-0.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/models/mace/mace-mp-0.yml)) and adapt it. Fields that often go wrong:
+3. `matbench_discovery/models/<family>/<model_key>.yml`: records the model's identity, release, provenance, environment, training data and artifacts, validated by [`tests/model-schema.yml`](https://github.com/janosh/matbench-discovery/blob/main/tests/model-schema.yml). Copy a recent model YAML (e.g. [`orb-v3.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/models/orb/orb-v3.yml)) and adapt it. Fields that often go wrong:
 
    - `lifecycle: pending`: ingestion sets it `active`.
    - `model_key`: lowercase kebab-case, also the URL slug; the parent folder `<family>/` is lowercase snake_case.
@@ -232,8 +232,8 @@ Or use the GitHub CLI from the repository checkout:
 
 ```sh
 gh pr create --repo janosh/matbench-discovery --base main \
-  --head YOUR_GITHUB_USER:MODEL_KEY --draft \
-  --template .github/PULL_REQUEST_TEMPLATE/new_model.md
+  --head YOUR_GITHUB_USER:MODEL_KEY --draft --title 'Add MODEL_NAME' \
+  --body-file .github/PULL_REQUEST_TEMPLATE/new_model.md
 ```
 
 Done! Once CI passes, a maintainer reviews and ingests your model (see below), and after merge it appears on the leaderboard and in all site figures! 🎉

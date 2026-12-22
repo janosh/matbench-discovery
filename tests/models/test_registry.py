@@ -532,6 +532,21 @@ def test_active_models_complete_every_task() -> None:
     )
 
 
+def test_submissions_follow_the_rules() -> None:
+    """Pending submissions, and the YAML that contributing.md has them copy, cover every
+    task and answer test_set_informed.
+    """
+    with open(f"{ROOT}/contributing.md", encoding="utf-8") as file:
+        [example] = re.findall(
+            r"Copy a recent model YAML \(e\.g\. \[`(.+?)\.yml`\]", file.read()
+        )
+    for model in Model:
+        if model.metadata["lifecycle"] == "pending" or model.key == example:
+            assert not missing_task_preds(model), f"{model.name} lacks predictions"
+            informed = model.metadata.get("test_set_informed")
+            assert isinstance(informed, list), f"{model.name}: see contributing.md"
+
+
 @pytest.mark.parametrize("model", Model.active())
 def test_active_model_metadata_policy(model: Model) -> None:
     """Active model metadata follows ordering and length policies."""
@@ -541,6 +556,7 @@ def test_active_model_metadata_policy(model: Model) -> None:
     expected_order = [key for key in DATASETS if key in training_set_keys]
     assert training_sets == expected_order
 
+    assert model.metadata["pr_url"], f"{model.label} lacks pr_url"
     assert model.metadata["dates"]["benchmark_added"], (
         f"{model.label} lacks benchmark_added"
     )

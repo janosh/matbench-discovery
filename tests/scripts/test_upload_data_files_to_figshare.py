@@ -20,6 +20,7 @@ LOCAL_MD5 = hashlib.md5(LOCAL).hexdigest()  # noqa: S324
 UPLOAD = ("upload", (1, DATA_FILE.rel_path, LOCAL_MD5, len(LOCAL)))
 STALE_DRAFT = [(7, "0" * 32)]  # (id, md5) of the draft's copies; 7 is published
 BAD_MD5 = "differs from its registered checksum"
+STALE_MD5 = "differ from their registered checksums"
 
 
 @pytest.fixture
@@ -30,7 +31,8 @@ def registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     local.parent.mkdir(parents=True)
     local.write_bytes(LOCAL)
     path = tmp_path / "data-files.yml"
-    path.write_text(f"{DATA_FILE.name}:\n  description: WBM summary\n")
+    # an outdated checksum, which only an explicit --files request may replace
+    path.write_text(f"{DATA_FILE.name}:\n  description: WBM summary\n  md5: abc\n")
     return path
 
 
@@ -126,6 +128,8 @@ def test_sync_matches_remote_by_rel_path(
     [
         (DATA_FILE, "WBM", FileNotFoundError, "Requested --files missing locally"),
         (DATA_FILE, "", ValueError, "Add a description"),
+        # a default run never replaces a registered file with a stale cached copy
+        (DATA_FILE, "WBM", ValueError, STALE_MD5),
         (DataFiles.wbm_initial_atoms, "Initial", ValueError, BAD_MD5),
         (DataFiles.wbm_relaxed_atoms, "Relaxed", ValueError, BAD_MD5),
         (DataFiles.dynamat_v1_0_md_trajectories, "AIMD", ValueError, BAD_MD5),
@@ -149,8 +153,9 @@ def test_sync_rejects_invalid_files(
     monkeypatch.setattr(upload_data, "DEFAULT_CACHE_DIR", str(tmp_path))
     # reaching Figshare would raise AttributeError instead of the validation error
     monkeypatch.delattr(upload_data.figshare, "get_article")
+    files = None if match == STALE_MD5 else [item]
     with pytest.raises(error, match=match):
-        upload_data.main(str(yaml_path), 1, PYPROJECT, files=[item])
+        upload_data.main(str(yaml_path), 1, PYPROJECT, files=files)
 
 
 @pytest.mark.parametrize(

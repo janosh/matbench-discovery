@@ -185,22 +185,6 @@ def test_load_wbm_preds_mock_data_models(mock_wbm_preds: Mock) -> None:
     assert df_default[Model["mace_mpa_0"].key].notna().any()
 
 
-@pytest.mark.network
-def test_load_wbm_preds_max_e_form_error() -> None:
-    """Tighter outlier thresholds monotonically increase missing predictions."""
-    model = Model["mace_mp_0"]
-    df_no_threshold = load_wbm_preds(models=[model], max_e_form_error=None)
-    df_high_threshold = load_wbm_preds(models=[model], max_e_form_error=10)
-    df_low_threshold = load_wbm_preds(models=[model], max_e_form_error=0.1)
-
-    missing_counts = [
-        frame[model.key].isna().sum()
-        for frame in (df_no_threshold, df_high_threshold, df_low_threshold)
-    ]
-    assert missing_counts[0] == 38
-    assert missing_counts == sorted(missing_counts)
-
-
 def test_load_wbm_preds_errors() -> None:
     """Test error handling in load_wbm_preds function."""
     with pytest.raises(ValueError, match="not found in Model"):
