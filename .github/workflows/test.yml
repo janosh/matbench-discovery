@@ -25,6 +25,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       UV_NO_PROJECT: '1'
+      # data files only: model artifacts under models/ belong to the eval job's cache
+      DATA_CACHE_PATHS: |
+        ~/.cache/matbench-discovery/mp
+        ~/.cache/matbench-discovery/wbm
+        ~/.cache/matbench-discovery/phonons
+        ~/.cache/matbench-discovery/md
+        ~/.cache/matbench-discovery/diatomics
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
@@ -37,28 +44,33 @@ jobs:
         with:
           python-version: "3.14"
 
-      # data.py loads the WBM summary at import; reuse downloads across runs (data
-      # files only: model artifacts under models/ belong to the eval job's cache)
-      - name: Cache downloaded data files
-        uses: actions/cache@v6
+      - name: Restore downloaded data files
+        id: data-cache
+        uses: actions/cache/restore@v6
         with:
-          path: |
-            ~/.cache/matbench-discovery/mp
-            ~/.cache/matbench-discovery/wbm
-            ~/.cache/matbench-discovery/phonons
-            ~/.cache/matbench-discovery/md
-            ~/.cache/matbench-discovery/diatomics
+          path: ${{ env.DATA_CACHE_PATHS }}
           key: mbd-data-${{ runner.os }}-${{ hashFiles('matbench_discovery/data-files.yml') }}
           restore-keys: mbd-data-${{ runner.os }}-
 
       # Live URL/release checks run once in model-pr-guard, independent of OS.
       # Keep coverage on Linux; tracing the same suite again slows Windows down.
       - name: Run tests
+        env:
+          PYTEST_ADDOPTS: >-
+            ${{ github.event_name != 'release' && '-m "not network"' || '' }}
+            ${{ matrix.os == 'ubuntu-latest' && '--cov=.' || '' }}
         run: >-
           uv run --with-editable ".[test]" --with "matterviz @ git+https://github.com/janosh/matterviz#subdirectory=extensions/python"
           pytest --durations=20
-          ${{ github.event_name != 'release' && '-m "not network"' || '' }}
-          ${{ matrix.os == 'ubuntu-latest' && '--cov=.' || '' }}
+
+      # Only main saves: a PR's cache is invisible to other branches and its 0.6 GB per OS
+      # would push main's out of the repo's 10 GB
+      - name: Save downloaded data files
+        if: github.ref == 'refs/heads/main' && steps.data-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.DATA_CACHE_PATHS }}
+          key: ${{ steps.data-cache.outputs.cache-primary-key }}
 
   vitest:
     defaults:

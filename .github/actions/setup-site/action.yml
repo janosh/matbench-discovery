@@ -27,7 +27,6 @@ runs:
       # ignores CLI flags and would refuse to build svelte-widgets (pnpm 11
       # ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED)
       env:
-        npm_config_legacy_peer_deps: true
         pnpm_config_dangerously_allow_all_builds: true
         pnpm_config_block_exotic_subdeps: false
       run: |
@@ -41,7 +40,9 @@ runs:
     - name: Compute pnpm store cache key
       id: pnpm-key
       shell: bash
-      run: echo "key=pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('site/package.json') }}-${{ hashFiles('site/node_modules/.pnpm/lock.yaml') }}" >> "$GITHUB_OUTPUT"
+      env:
+        KEY: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('site/package.json') }}-${{ hashFiles('site/node_modules/.pnpm/lock.yaml') }}
+      run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
 
     - name: Save pnpm store
       if: steps.pnpm-key.outputs.key != steps.pnpm-store.outputs.cache-matched-key
