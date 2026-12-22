@@ -420,18 +420,28 @@ def test_resolve_detects_concurrent_replacement(
 
 
 @pytest.mark.parametrize(
-    ("statuses", "n_calls", "error_match"),
+    ("url", "statuses", "n_calls", "error_match"),
     [
-        ((500, 503, 200), 3, None),  # transient 5xx recover
-        ((502,) * 5, 5, "502 Server Error"),  # persistent 5xx fail after all retries
-        ((404,), 1, "404 Client Error"),  # 4xx fails at once
+        ("https://example.com/x", (500, 503, 200), 3, None),  # transient 5xx recover
+        # persistent 5xx fail after all retries
+        ("https://example.com/x", (502,) * 5, 5, "502 Server Error"),
+        ("https://example.com/x", (404,), 1, "404 Client Error"),  # 4xx fails at once
+        ("https://example.com/x", (429, 200), 2, None),  # rate limits recover
+        # Figshare's bot protection sometimes blocks public files, other hosts mean it
+        ("https://ndownloader.figshare.com/files/1", (403, 200), 2, None),
+        ("https://figshare.com/files/1", (403,) * 5, 5, "403 Client Error"),
+        ("https://notfigshare.com/files/1", (403,), 1, "403 Client Error"),
     ],
 )
-def test_download_file_retries_transient_server_errors(
-    statuses: tuple[int, ...], n_calls: int, error_match: str | None, tmp_path: Path
+def test_download_file_retries_transient_errors(
+    url: str,
+    statuses: tuple[int, ...],
+    n_calls: int,
+    error_match: str | None,
+    tmp_path: Path,
 ) -> None:
-    """5xx responses are retried with backoff; 4xx and exhausted retries raise."""
-    url, dest_path = "https://example.com/test.txt", tmp_path / "test.txt"
+    """Transient errors are retried with backoff; other 4xx and exhausted ones raise."""
+    dest_path = tmp_path / "test.txt"
     responses = [make_mock_response(b"payload", status) for status in statuses]
     for response in responses:
         response.url = url

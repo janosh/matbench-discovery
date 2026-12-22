@@ -144,6 +144,7 @@ def test_make_request_errors(error_content: bytes, status_code: int) -> None:
         ("GET", {}, (502, 200), 2, None),  # transient 5xx recovers
         ("PUT", {}, (503,) * 5, 5, "503 Server Error"),  # fails after all retries
         ("DELETE", {}, (401,), 1, "401 Client Error"),  # 4xx fails at once
+        ("GET", {}, (403,), 1, "403 Client Error"),  # invalid token, reported as JSON
         # a creating POST may have succeeded server-side: never repeat it unasked
         ("POST", {}, (502, 200), 1, "502 Server Error"),
         ("POST", {"retry": True}, (502, 200), 2, None),  # e.g. completing an upload
@@ -158,6 +159,9 @@ def test_make_request_retries_transient_errors(
 ) -> None:
     """Transient 5xx responses of idempotent or opted-in requests are retried."""
     responses = [make_mock_response(b'{"id": 1}', status) for status in statuses]
+    for response in responses:
+        response.url = "https://api.figshare.com/v3/account"
+        response.headers["Content-Type"] = "application/json"
     with (
         patch("requests.request", side_effect=responses) as mock_request,
         pytest.raises(requests.HTTPError, match=error_match)
