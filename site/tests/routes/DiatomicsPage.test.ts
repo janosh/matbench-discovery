@@ -47,10 +47,12 @@ const curve_url = (key: string) => `/benchmarks/diatomics/curves/${key}.json`
 
 // serve curves/<key>.json for every key except `failing_keys` (HTTP 503)
 const stub_curves = (failing_keys: string[] = []) => {
-  const fetch_mock = vi.fn(async (url: RequestInfo | URL) => {
+  const fetch_mock = vi.fn((url: RequestInfo | URL) => {
     const key = /curves\/(?<key>.+)\.json$/.exec(request_url(url))?.groups?.key
-    if (!key || failing_keys.includes(key)) return new Response(`down`, { status: 503 })
-    return Response.json(curve)
+    const is_down = !key || failing_keys.includes(key)
+    return Promise.resolve(
+      is_down ? new Response(`down`, { status: 503 }) : Response.json(curve),
+    )
   })
   vi.stubGlobal(`fetch`, fetch_mock)
   return fetch_mock

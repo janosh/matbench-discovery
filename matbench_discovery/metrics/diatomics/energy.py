@@ -9,25 +9,15 @@ PBE_WALL_ENERGY_THRESHOLDS_EV: tuple[float, ...] = (1, 5, 10, 20, 50, 100)
 # PBE metrics other than the wall distance start at the first reference point at most
 # this far above the energy at the largest separation, leaving out the repulsive wall
 PBE_WINDOW_MAX_ENERGY_EV = 5.0
+# reference well depth below which PBE counts as not binding a pair
+MIN_REF_BINDING_EV = 0.05
 
 
 def _validate_diatomic_curve(
     xs: ArrayLike, ys: ArrayLike
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Validate curve input data.
-
-    Args:
-        xs (ArrayLike[float]): interatomic distances
-        ys (ArrayLike[Any]): Energies or forces
-
-    Returns:
-        tuple[np.ndarray, np.ndarray]: Validated x and y arrays sorted by ascending x
-
-    Raises:
-        ValueError: If input data is invalid
-    """
-    xs_arr: np.ndarray = np.asarray(xs)
-    ys_arr: np.ndarray = np.asarray(ys)
+    """Return finite distances and energies or forces sorted by ascending distance."""
+    xs_arr, ys_arr = np.asarray(xs), np.asarray(ys)
 
     if len(xs_arr) != len(ys_arr):
         raise ValueError(f"{len(xs_arr)=} != {len(ys_arr)=}")
@@ -63,25 +53,12 @@ def _common_grid_pair(
     ys_ref: ArrayLike,
     seps_pred: ArrayLike,
     ys_pred: ArrayLike,
-    *,
-    interpolate: bool | int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return ref/pred energies or forces on their shared distance range.
-
-    Without interpolation both curves must share one distance grid, which is returned
-    as is. Otherwise both are interpolated onto a linspace of 100 (interpolate=True)
-    or `interpolate` points spanning the overlap of the sampled ranges.
+) -> tuple[np.ndarray, np.ndarray]:
+    """Interpolate ref/pred energies or forces onto 200 evenly spaced distances
+    spanning the overlap of the sampled ranges.
     """
     seps_ref, ys_ref = _validate_diatomic_curve(seps_ref, ys_ref)
     seps_pred, ys_pred = _validate_diatomic_curve(seps_pred, ys_pred)
-    if not interpolate:
-        if not np.array_equal(seps_ref, seps_pred):
-            raise ValueError(
-                f"Reference and predicted distances must be same when {interpolate=}\n"
-                f"{seps_ref=}, {seps_pred=}"
-            )
-        return seps_ref, ys_ref, ys_pred
-
     data_min = max(seps_ref.min(), seps_pred.min())
     data_max = min(seps_ref.max(), seps_pred.max())
     # >= (not >) to also reject a single shared point: interpolating one point across
@@ -90,11 +67,10 @@ def _common_grid_pair(
         raise ValueError(
             f"Cannot interpolate curves with no overlap: {data_min=}, {data_max=}"
         )
-    n_points = 100 if interpolate is True else int(interpolate)
-    seps_interp = np.linspace(data_min, data_max, n_points)
-    ys_ref_interp = _interp_curve(seps_interp, seps_ref, ys_ref)
-    ys_pred_interp = _interp_curve(seps_interp, seps_pred, ys_pred)
-    return seps_interp, ys_ref_interp, ys_pred_interp
+    seps = np.linspace(data_min, data_max, 200)
+    return _interp_curve(seps, seps_ref, ys_ref), _interp_curve(
+        seps, seps_pred, ys_pred
+    )
 
 
 def _binding_energy(energies: np.ndarray) -> float:
@@ -102,11 +78,10 @@ def _binding_energy(energies: np.ndarray) -> float:
     return float(energies[-1] - np.min(energies))
 
 
-def _quadratic_well_fit(seps: ArrayLike, energies: ArrayLike) -> tuple[float, float]:
-    """Estimate equilibrium separation and curvature from a quadratic fit to the (up
-    to) 5 points around the energy minimum.
+def _quadratic_well_fit(seps: np.ndarray, energies: np.ndarray) -> tuple[float, float]:
+    """Estimate equilibrium separation and curvature of a validated curve from a
+    quadratic fit to the (up to) 5 points around the energy minimum.
     """
-    seps, energies = _validate_diatomic_curve(seps, energies)
     min_idx = int(np.argmin(energies))
     if len(seps) < 3:
         return float(seps[min_idx]), np.nan
@@ -204,12 +179,10 @@ def calc_pbe_energy_mae(
     energy_ref: ArrayLike,
     seps_pred: ArrayLike,
     energy_pred: ArrayLike,
-    *,
-    interpolate: bool | int = 200,
 ) -> float:
     """Mean absolute PBE energy error after aligning both curves at dissociation."""
-    _, energy_ref, energy_pred = _common_grid_pair(
-        seps_ref, energy_ref, seps_pred, energy_pred, interpolate=interpolate
+    energy_ref, energy_pred = _common_grid_pair(
+        seps_ref, energy_ref, seps_pred, energy_pred
     )
     energy_ref -= energy_ref[-1]
     energy_pred -= energy_pred[-1]
@@ -221,13 +194,11 @@ def calc_pbe_bond_length_error(
     energy_ref: ArrayLike,
     seps_pred: ArrayLike,
     energy_pred: ArrayLike,
-    *,
-    min_ref_binding_ev: float = 0.05,
 ) -> float:
     """Absolute equilibrium bond-length error relative to PBE."""
     seps_ref, energy_ref = _validate_diatomic_curve(seps_ref, energy_ref)
     seps_pred, energy_pred = _validate_diatomic_curve(seps_pred, energy_pred)
-    if _binding_energy(energy_ref) < min_ref_binding_ev:
+    if _binding_energy(energy_ref) < MIN_REF_BINDING_EV:
         return np.nan
     ref_dist = _quadratic_well_fit(seps_ref, energy_ref)[0]
     pred_dist = _quadratic_well_fit(seps_pred, energy_pred)[0]
@@ -239,13 +210,11 @@ def calc_pbe_well_depth_error(
     energy_ref: ArrayLike,
     seps_pred: ArrayLike,
     energy_pred: ArrayLike,
-    *,
-    min_ref_binding_ev: float = 0.05,
 ) -> float:
     """Absolute well-depth error, D_e = E(r_max) - E_min, relative to PBE."""
     seps_ref, energy_ref = _validate_diatomic_curve(seps_ref, energy_ref)
     seps_pred, energy_pred = _validate_diatomic_curve(seps_pred, energy_pred)
-    if _binding_energy(energy_ref) < min_ref_binding_ev:
+    if _binding_energy(energy_ref) < MIN_REF_BINDING_EV:
         return np.nan
     # Compare against the same far point when the prediction ends before PBE.
     ref_depth = np.interp(seps_pred[-1], seps_ref, energy_ref) - energy_ref.min()
@@ -256,8 +225,7 @@ def _vibrational_wavenumber_cm(elem_symbol: str, curvature_ev_per_a2: float) -> 
     """Convert homonuclear force constant to harmonic wavenumber in cm^-1."""
     if not np.isfinite(curvature_ev_per_a2) or curvature_ev_per_a2 <= 0:
         return np.nan
-    atomic_symbol = elem_symbol.split("-", maxsplit=1)[0]
-    reduced_mass_kg = atomic_masses[atomic_numbers[atomic_symbol]] * atomic_mass / 2
+    reduced_mass_kg = atomic_masses[atomic_numbers[elem_symbol]] * atomic_mass / 2
     force_constant_n_per_m = curvature_ev_per_a2 * electron_volt / angstrom**2
     angular_freq_per_s = np.sqrt(force_constant_n_per_m / reduced_mass_kg)
     return float(angular_freq_per_s / (2 * np.pi * speed_of_light / centi))
@@ -269,15 +237,13 @@ def calc_pbe_vib_freq_error(
     energy_ref: ArrayLike,
     seps_pred: ArrayLike,
     energy_pred: ArrayLike,
-    *,
-    min_ref_binding_ev: float = 0.05,
 ) -> float:
     """Absolute harmonic vibrational-frequency error near the PBE well, infinite if only
     the prediction has no well to fit.
     """
     seps_ref, energy_ref = _validate_diatomic_curve(seps_ref, energy_ref)
     seps_pred, energy_pred = _validate_diatomic_curve(seps_pred, energy_pred)
-    if _binding_energy(energy_ref) < min_ref_binding_ev:
+    if _binding_energy(energy_ref) < MIN_REF_BINDING_EV:
         return np.nan
     ref_curvature = _quadratic_well_fit(seps_ref, energy_ref)[1]
     pred_curvature = _quadratic_well_fit(seps_pred, energy_pred)[1]
@@ -298,14 +264,7 @@ def calc_tortuosity(seps: ArrayLike, energies: ArrayLike) -> float:
     A perfect Lennard-Jones potential or any potential with a single repulsion-
     attraction transition or pure repulsion will have tortuosity equal to 1. True PECs
     may have intermediate range energy barriers, so the elemental average should be
-    slightly above 1.
-
-    Args:
-        seps (ArrayLike[float]): Interatomic distances
-        energies (ArrayLike[float]): Energy values
-
-    Returns:
-        float: tortuosity value (ratio of total variation to direct energy difference).
+    slightly above 1. NaN for a flat curve.
     """
     _, energies = _validate_diatomic_curve(seps, energies)
 
@@ -318,53 +277,25 @@ def calc_tortuosity(seps: ArrayLike, energies: ArrayLike) -> float:
     return float(tv_energy / direct_energy_diff)
 
 
-def _threshold_diff_signs(
+def _threshold_diff_flips(
     vals: np.ndarray, threshold: float = 1e-3
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Compute thresholded diffs, their signs, and flip mask for a 1D array.
-
-    Args:
-        vals (np.ndarray): 1D array of values (energies or forces).
-        threshold (float): Diffs below this magnitude are zeroed. Defaults to 1e-3.
-
-    Returns:
-        tuple: (thresholded diffs with zeros removed, their signs, boolean flip mask)
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return the nonzero diffs of energies or forces that reach the threshold and a
+    mask of where consecutive ones have opposite signs.
     """
     diffs = np.diff(vals)
-    diffs[np.abs(diffs) < threshold] = 0
-    signs = np.sign(diffs)
-    mask = signs != 0
-    diffs, signs = diffs[mask], signs[mask]
-    flips = np.diff(signs) != 0
-    return diffs, signs, flips
+    diffs = diffs[(np.abs(diffs) >= threshold) & (diffs != 0)]
+    return diffs, np.diff(np.sign(diffs)) != 0
 
 
 def calc_energy_diff_flips(seps: ArrayLike, energies: ArrayLike) -> float:
-    """Calculate number of energy difference sign flips.
-
-    Args:
-        seps (ArrayLike[float]): Interatomic distances in Å.
-        energies (ArrayLike[float]): Energies in eV.
-
-    Returns:
-        float: Number of energy difference sign flips.
-    """
+    """Count sign flips between consecutive energy differences of at least 1 meV."""
     _, energies = _validate_diatomic_curve(seps, energies)
-    _, _, flips = _threshold_diff_signs(energies)
-    return float(np.sum(flips))
+    return float(np.sum(_threshold_diff_flips(energies)[1]))
 
 
 def calc_energy_jump(seps: ArrayLike, energies: ArrayLike) -> float:
-    """Calculate energy jump metric as sum of absolute energy differences at flip
-    points.
-
-    Args:
-        seps (ArrayLike[float]): Interatomic distances in Å.
-        energies (ArrayLike[float]): Energies in eV.
-
-    Returns:
-        float: Sum of absolute energy differences at flip points.
-    """
+    """Sum the absolute energy differences (eV) on both sides of each sign flip."""
     _, energies = _validate_diatomic_curve(seps, energies)
-    diffs, _, flips = _threshold_diff_signs(energies)
+    diffs, flips = _threshold_diff_flips(energies)
     return float(np.abs(diffs[:-1][flips]).sum() + np.abs(diffs[1:][flips]).sum())

@@ -42,7 +42,6 @@ from ase.data import chemical_symbols
 from matbench_discovery import artifact_path, atomic_output_path, today
 from matbench_discovery.calculators import (
     CALCULATORS,
-    CalcModel,
     load_calculator,
     resolve_cli_calculator,
 )
@@ -54,10 +53,7 @@ from matbench_discovery.diatomics import (
     calc_diatomic_curves,
 )
 from matbench_discovery.metrics import diatomics
-from matbench_discovery.metrics.diatomics.exclusions import (
-    get_excluded_formula_reasons,
-    is_non_mp_formula,
-)
+from matbench_discovery.metrics.diatomics import get_excluded_formula_reasons
 from matbench_discovery.model_yaml import artifact_date_from_prefix, artifact_filename
 from matbench_discovery.runners import (
     add_common_runner_args,
@@ -97,33 +93,21 @@ def trim_curve_to_finite(formula: str, curve: CurveDict) -> CurveDict | None:
 
 
 def predict_curves(
-    calculator: Calculator,
-    model: CalcModel,
-    z_values: Sequence[int],
-    distances: np.ndarray,
+    calculator: Calculator, z_values: Sequence[int], distances: np.ndarray
 ) -> tuple[DiatomicResults, list[str]]:
     """Predict homonuclear curves, trimming unscored non-finite points.
 
     Returns the finite curves and the formulas dropped for non-finite scored points
     (NaN/Infinity are not valid JSON and unscored points carry no information).
     """
-    curves: DiatomicResults = {}
-    calc_diatomic_curves(
-        pairs=[(z_value, z_value) for z_value in z_values],
-        calculator=calculator,
-        model_name=str(model),
-        distances=distances,
-        results=curves,
-    )
-    invalid_formulas = []
-    for formula in list(curves):
-        trimmed = trim_curve_to_finite(formula, curves[formula])
-        if trimmed is None:
-            invalid_formulas.append(formula)
-            del curves[formula]
-        else:
-            curves[formula] = trimmed
-    return curves, invalid_formulas
+    symbols = [chemical_symbols[z_value] for z_value in z_values]
+    predicted = calc_diatomic_curves(symbols, calculator, distances.tolist())
+    trimmed = {
+        formula: trim_curve_to_finite(formula, curve)
+        for formula, curve in predicted.items()
+    }
+    curves = {formula: curve for formula, curve in trimmed.items() if curve is not None}
+    return curves, [formula for formula in trimmed if formula not in curves]
 
 
 def write_results(
@@ -231,6 +215,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             n_shards, shard_index = shard_selection(args.n_shards, args.shard_index)
         except ValueError as exc:
             parser.error(str(exc))
+        if args.shard_dir and n_shards == 1:
+            parser.error("--shard-dir needs --n-shards > 1 or --merge-shards")
         if n_shards > max_z:
             parser.error(f"--n-shards ({n_shards}) cannot exceed {max_z=}")
         if args.write_yaml and n_shards > 1:
@@ -242,22 +228,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     # geometric spacing densifies the short-range repulsive wall, where unphysical
     # wiggles and discontinuities are most diagnostic (matches the MACE-MP convention)
     distances = np.geomspace(args.min_dist, args.max_dist, n_points)
-    # reuse one prior shard dir (or --shard-dir) so shards from an earlier date can be
-    # resumed/merged; the merged artifact inherits that date. Dry runs get their own
-    # shard and artifact dirs so a smoke test can never clobber a real run.
-    dry_suffix = "-dry-run" if args.dry_run else ""
-    try:
-        shard_dir, artifact_prefix = resolve_sharded_prefix(
-            default_prefix=f"{out_dir}/{today}-diatomics{dry_suffix}",
-            prior_shard_pattern=f"{out_dir}/*-diatomics{dry_suffix}-shards",
-            task="diatomics",
-            shard_dir=args.shard_dir,
-        )
-    except ValueError as exc:
-        parser.error(str(exc))
-    artifact_date = artifact_date_from_prefix(artifact_prefix, fallback=today)
+    artifact_date = today
+    if args.merge_shards or n_shards > 1:
+        # reuse one prior shard dir (or --shard-dir) so shards from an earlier date can
+        # be resumed/merged; the merged artifact inherits that date. Dry runs get their
+        # own shard and artifact dirs so a smoke test can never clobber a real run.
+        dry_suffix = "-dry-run" if args.dry_run else ""
+        try:
+            shard_dir, artifact_prefix = resolve_sharded_prefix(
+                default_prefix=f"{out_dir}/{today}-diatomics{dry_suffix}",
+                prior_shard_pattern=f"{out_dir}/*-diatomics{dry_suffix}-shards",
+                task="diatomics",
+                shard_dir=args.shard_dir,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+        artifact_date = artifact_date_from_prefix(artifact_prefix, fallback=today)
     artifact_dir = f"{out_dir}/dry-run" if args.dry_run else out_dir
     json_path = f"{artifact_dir}/{artifact_filename(artifact_date, 'diatomics')}"
+    model_to_register = model if args.write_yaml else None
+    overwrite = model_to_register is not None or args.dry_run
+    if n_shards == 1 and not overwrite and os.path.isfile(json_path):
+        raise FileExistsError(f"Refusing to overwrite {json_path}")
 
     shard_metadata: list[dict[str, object]] = []
     if args.merge_shards:
@@ -284,15 +276,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             shard_metadata.append(shard.get("run_metadata", {}))
         # Only YAML-curated exclusions count at merge, never a shard's own claims.
         exclusion_reasons = get_excluded_formula_reasons(calc_model, curves=curves)
-        symbols = (chemical_symbols[idx] for idx in all_z_values)
+        symbols = set(chemical_symbols[1 : max_z + 1]) - diatomics.NON_MP_ELEMENTS
         expected = {f"{symbol}-{symbol}" for symbol in symbols}
-        missing = expected - curves.keys() - exclusion_reasons.keys()
-        if unexpected := sorted(
-            pair for pair in missing if not is_non_mp_formula(pair)
-        ):
-            parser.error(f"Missing curves in shards: {unexpected}")
-        if not curves:
-            parser.error(f"{calc_model}: shards in {shard_dir} hold 0 diatomic curves")
+        if missing := expected - curves.keys() - exclusion_reasons.keys():
+            parser.error(f"Missing curves in shards: {sorted(missing)}")
     else:
         z_values = all_z_values[shard_index::n_shards]
         calculator, runtime = load_calculator(
@@ -309,9 +296,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         n_curves_written = 0
         for z_group in z_groups:
             start_time = time.perf_counter()
-            curves, invalid_formulas = predict_curves(
-                calculator, calc_model, z_group, distances
-            )
+            curves, invalid_formulas = predict_curves(calculator, z_group, distances)
             n_curves_written += len(curves)
             # steady-state compute: the first file carries the model load
             run_time_sec = round(time.perf_counter() - start_time, 2)
@@ -352,8 +337,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     # Publish only after scoring and the YAML update both succeed.
     run_metadata = merge_audit_metadata(shard_metadata, strict=True)
     run_metadata["excluded_formula_reasons"] = exclusion_reasons
-    model_to_register = model if args.write_yaml else None
-    overwrite = model_to_register is not None or args.dry_run
     mean_metrics = None
     with atomic_output_path(json_path, overwrite=overwrite) as temporary_path:
         results = write_results(temporary_path, curves, distances, run_metadata)

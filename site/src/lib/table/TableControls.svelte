@@ -5,7 +5,6 @@
   import type { Column } from 'matterviz/table'
   import { plural } from 'matterviz/labels'
   import { comparison } from '#lib/model-comparison.svelte.ts'
-  import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
   import {
     OPENNESS_PARTS,
     openness_keys,
@@ -29,19 +28,19 @@
   import type { HTMLAttributes } from 'svelte/elements'
 
   let {
-    columns = $bindable([]),
-    filters = make_table_filters(),
-    models = ACTIVE_MODELS,
-    visible_rows = [],
+    columns = $bindable(),
+    filters,
+    models,
+    visible_rows,
     leading,
     trailing,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
-    columns?: Column[]
-    filters?: UrlTableFilters
-    models?: ModelData[]
+    columns: Column[]
+    filters: UrlTableFilters
+    models: ModelData[]
     // the table's rows in displayed order (HeatmapTable's bindable visible_rows)
-    visible_rows?: RowData[]
+    visible_rows: RowData[]
     leading?: Snippet
     trailing?: Snippet
   } = $props()
@@ -390,27 +389,25 @@
     </button>
   {/if}
 
-  {#if columns.length}
-    <ColumnPicker
-      bind:columns
-      search_text={(col) =>
-        [col.id, strip_html(col.label), strip_html(col.description ?? ``), col.group]
-          .filter(Boolean)
-          .join(` `)}>
-      <!-- labels are site-authored HTML (sub/sup), as in the metrics table headers -->
-      {#snippet toggle_label({ column })}{@html column.label}{/snippet}
-      {#snippet description({ column })}{@html column.description}{/snippet}
-      {#snippet header()}
-        <label class="heatmap-toggle">
-          <input
-            type="checkbox"
-            bind:checked={filters.show_heatmap}
-            aria-label="Toggle heatmap colors" />
-          Show heatmap
-        </label>
-      {/snippet}
-    </ColumnPicker>
-  {/if}
+  <ColumnPicker
+    bind:columns
+    search_text={(col) =>
+      [col.id, strip_html(col.label), strip_html(col.description ?? ``), col.group]
+        .filter(Boolean)
+        .join(` `)}>
+    <!-- labels are site-authored HTML (sub/sup), as in the metrics table headers -->
+    {#snippet toggle_label({ column })}{@html column.label}{/snippet}
+    {#snippet description({ column })}{@html column.description}{/snippet}
+    {#snippet header()}
+      <label class="heatmap-toggle">
+        <input
+          type="checkbox"
+          bind:checked={filters.show_heatmap}
+          aria-label="Toggle heatmap colors" />
+        Show heatmap
+      </label>
+    {/snippet}
+  </ColumnPicker>
 </div>
 {@render trailing?.()}
 
@@ -466,7 +463,6 @@
     }
   }
   .desktop-filters .filter-content {
-    display: grid;
     gap: 2pt;
   }
   .hint {
@@ -477,6 +473,7 @@
   }
   /* training-data panel: 3-column grid (dataset | require | exclude) */
   .train-grid {
+    display: grid;
     grid-template-columns: auto repeat(2, min-content);
     gap: 2pt 8pt;
     align-items: center;
@@ -573,12 +570,6 @@
     h3 {
       margin-block: 0 0.45rem;
       font-size: 1rem;
-    }
-    .filter-content {
-      display: grid;
-      &:not(.train-grid) {
-        gap: 4pt;
-      }
     }
   }
   @media (max-width: 600px) {

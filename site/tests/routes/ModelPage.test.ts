@@ -35,6 +35,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
   doc_query,
   header_name,
+  heading_texts,
   mount,
   mount_with_url,
   patch_model,
@@ -45,15 +46,18 @@ const test_model = MODELS.find((model) =>
   model.authors.some((author) => author.affiliation === `Mirror Physics`),
 )
 if (!test_model) throw new Error(`missing Mirror Physics model`)
+const model_by_key = (key: string) => {
+  const model = MODELS.find(({ model_key }) => model_key === key)
+  if (!model) throw new Error(`missing ${key}`)
+  return model
+}
 type PageData = ComponentProps<typeof ModelPage>[`data`]
 const fixture_data = (
   model: ModelData,
   md_per_system: PageData[`md_per_system`] = null,
   details: Partial<ModelDetails> = {},
 ): PageData => {
-  const canonical = MODELS.find((entry) => entry.model_key === model.model_key)
-  if (!canonical) throw new Error(`Missing fixture model ${model.model_key}`)
-  patch_model(canonical, model)
+  patch_model(model_by_key(model.model_key), model)
   return {
     model_key: model.model_key,
     md_per_system,
@@ -65,12 +69,14 @@ const mount_page = (model = test_model, details: Partial<ModelDetails> = {}) =>
     target: document.body,
     props: { data: fixture_data(model, null, details) },
   })
-const locator_model = MODELS.find((model) => model.model_key === `tace-oam-l`)
-if (!locator_model) throw new Error(`missing TACE-OAM-L model`)
-const locator_deps = model_details(locator_model.model_key).environment.dependencies
-const locator_dependency = locator_deps[0]
-if (!locator_dependency) throw new Error(`missing TACE-OAM-L dependency`)
-const locator_detail = parse_dependency_spec(locator_dependency).detail
+const mount_url = (
+  query: string,
+  model = test_model,
+  md_per_system: PageData[`md_per_system`] = null,
+) =>
+  mount_with_url(ModelPage, `http://localhost/models/${model.model_key}${query}`, {
+    props: { data: fixture_data(model, md_per_system) },
+  })
 
 describe(`Model Detail Page`, () => {
   it(`keeps serialized page data tied to live CPS, CMDS and CDS values and ranks`, async () => {
@@ -90,13 +96,11 @@ describe(`Model Detail Page`, () => {
     )
     const data: PageData = JSON.parse(serialized)
     // only the detail-page fields stripped from client bundles ride along with the key
-    expect(Object.keys(data).toSorted()).toEqual([
-      `details`,
-      `md_per_system`,
-      `model_key`,
-    ])
-    expect(data).toMatchObject({ model_key: score_model.model_key, md_per_system: null })
-    expect(data.details).toEqual(model_details(score_model.model_key))
+    expect(data).toEqual({
+      model_key: score_model.model_key,
+      md_per_system: null,
+      details: model_details(score_model.model_key),
+    })
     mount(ModelPage, { target: document.body, props: { data } })
     await tick()
     const initial_values = [
@@ -112,7 +116,7 @@ describe(`Model Detail Page`, () => {
       const entries = Object.entries(config)
       const weights = entries.map(([, entry]) => entry.weight)
       onTestFinished(() => {
-        entries.forEach(([, entry], idx) => (entry.weight = weights[idx]))
+        for (const [idx, [, entry]] of entries.entries()) entry.weight = weights[idx]
         update()
       })
       for (const [key, entry] of entries) entry.weight = Number(key === focus)
@@ -167,7 +171,7 @@ describe(`Model Detail Page`, () => {
         evaluation: `<h3>Model notes</h3><p>Model description</p><ul><li>Run notes</li></ul>`,
       },
     }
-    mount_page({ ...test_model, hyperparams, pypi }, { notes })
+    mount_page({ ...test_model, hyperparams, pypi, n_estimators: 3 }, { notes })
     expect(document.querySelector(`.discovery-detail`)).toBeNull()
     await tick()
     doc_query<HTMLAnchorElement>(
@@ -176,7 +180,6 @@ describe(`Model Detail Page`, () => {
     await tick()
 
     expect(document.querySelector(`h1`)?.textContent).toBe(test_model.model_name)
-    expect(doc_query(`.meta-info`).textContent).toContain(test_model.model_version)
     // upstream tags rarely match the free-form version, so links only use registered URLs
     const header_links = [...document.querySelectorAll(`.meta-info a, .links > a`)]
     expect(header_links.length).toBeGreaterThan(1)
@@ -185,7 +188,6 @@ describe(`Model Detail Page`, () => {
       if (href.startsWith(`${pkg.repository}/tree/HEAD/`)) continue // model directory
       expect(JSON.stringify(test_model)).toContain(JSON.stringify(href))
     }
-    expect(document.body.textContent).toContain(test_model.dates.benchmark_added)
     expect(document.querySelector(`.notes p`)?.textContent).toBe(`Model description`)
     expect(document.querySelector(`.notes li`)?.textContent).toBe(`Run notes`)
     expect(document.querySelector(`.notes p p, .notes p ul`)).toBeNull()
@@ -196,19 +198,23 @@ describe(`Model Detail Page`, () => {
     expect(key_heading.textContent?.trim()).toBe(`Evaluation`)
     expect(getComputedStyle(note_heading).textAlign).not.toBe(`center`)
     expect(getComputedStyle(doc_query(`.discovery-detail h3`)).textAlign).toBe(`center`)
-    if (test_model.dates.paper_published)
-      expect(document.body.textContent).toContain(test_model.dates.paper_published)
 
-    const meta_info = doc_query(`.meta-info`)
-    expect(meta_info.textContent).toContain(`parameters`)
+    const { model_version, model_params, dates } = test_model
     expect(
-      meta_info.textContent?.includes(`Ensemble ${test_model.n_estimators} models`),
-    ).toBe(test_model.n_estimators > 1)
-    expect(meta_info.textContent).not.toContain(`Missing preds`)
-    const discovery_detail = document.querySelector(`section.discovery-detail`)
-    expect(
-      discovery_detail?.querySelector(`h2`)?.textContent?.replaceAll(/\s+/g, ` `),
-    ).toContain(`Discovery: energy and convex hull diagnostics`)
+      [...document.querySelectorAll(`.meta-info > *`)].map((item) =>
+        item.textContent?.trim().replaceAll(/\s+/g, ` `),
+      ),
+    ).toEqual([
+      `Version: ${model_version}`,
+      `Added: ${dates.benchmark_added}`,
+      ...(dates.paper_published ? [`Published: ${dates.paper_published}`] : []),
+      `${format_num(model_params, `.3~s`)} parameters`,
+      `Ensemble of 3 models`,
+      `uv pip install test-model`,
+    ])
+    expect(heading_texts(`section.discovery-detail h2`)).toEqual([
+      `Discovery: energy and convex hull diagnostics`,
+    ])
     expect(doc_query(`.energy-parity-controls .missing-preds`).textContent).toContain(
       `Missing preds: ${test_model.metrics?.discovery?.full_test_set?.missing_preds}`,
     )
@@ -237,10 +243,7 @@ describe(`Model Detail Page`, () => {
     for (const [idx, yaml_author] of test_model.authors.entries()) {
       const author_elem = authors[idx]
       expect(author_elem.textContent).toContain(yaml_author.name)
-      expect(
-        !yaml_author.affiliation ||
-          author_elem.textContent?.includes(yaml_author.affiliation),
-      ).toBe(true)
+      expect(author_elem.textContent).toContain(yaml_author.affiliation ?? ``)
       const email_link = author_elem.querySelector<HTMLElement>(`[href^="mailto:"]`)
       expect(Boolean(email_link)).toBe(Boolean(yaml_author.email))
       if (email_link) {
@@ -264,11 +267,8 @@ describe(`Model Detail Page`, () => {
     const trainers = document.querySelectorAll(`.trained-by li`)
     expect(trainers).toHaveLength(expected_trainers.length)
     for (const [idx, trainer] of expected_trainers.entries()) {
-      const trainer_el = trainers[idx]
-      expect(trainer_el.textContent).toContain(trainer.name)
-      expect(
-        !trainer.affiliation || trainer_el.textContent?.includes(trainer.affiliation),
-      ).toBe(true)
+      expect(trainers[idx].textContent).toContain(trainer.name)
+      expect(trainers[idx].textContent).toContain(trainer.affiliation ?? ``)
     }
 
     const model_info = doc_query(`.model-info`)
@@ -304,10 +304,9 @@ describe(`Model Detail Page`, () => {
         `${discovery_task_tooltips[test_model.test_task]} ${test_model.test_task}`,
       ],
     ])
-    const detail_position = doc_query(`.overview`).compareDocumentPosition(
-      doc_query(`.discovery-detail`),
-    )
-    expect(Boolean(detail_position & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+    expect(
+      doc_query(`.overview`).compareDocumentPosition(doc_query(`.discovery-detail`)),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(
       [...document.querySelectorAll(`.licenses dt`)].map((item) => item.textContent),
     ).toEqual([`Code license`, `Checkpoint license`])
@@ -354,11 +353,6 @@ describe(`Model Detail Page`, () => {
     expect(document.querySelector(`section.md-per-system`)).toBeNull()
   }, 10_000)
 
-  const model_by_key = (key: string) => {
-    const model = MODELS.find(({ model_key }) => model_key === key)
-    if (!model) throw new Error(`missing ${key}`)
-    return model
-  }
   it.each([
     [`bowsr`, `GNN, Bayesian optimization`],
     [`alchembert`, `Transformer`],
@@ -454,7 +448,7 @@ describe(`Model Detail Page`, () => {
     [
       `orb-v3`,
       [`Discovery, Geometry Optimization:`, `Phonons:`, `Diatomics:`],
-      Array(3).fill(`Source: paper`),
+      [`Source: paper`, `Source: paper`, `Source: paper`],
     ],
     [
       `mena-lam-6`,
@@ -462,8 +456,7 @@ describe(`Model Detail Page`, () => {
       [authors, authors, `Source: paper`],
     ],
   ])(`lists test-set evidence for %s`, (model_key, task_labels, sources) => {
-    const model = MODELS.find((entry) => entry.model_key === model_key)
-    if (!model) throw new Error(`missing ${model_key}`)
+    const model = model_by_key(model_key)
     mount_page(model)
     const items = [...document.querySelectorAll(`section.test-set-informed li`)]
     expect(items.map((item) => item.querySelector(`strong`)?.textContent)).toEqual(
@@ -477,11 +470,11 @@ describe(`Model Detail Page`, () => {
     const evidence = model.test_set_informed ?? []
     for (const [idx, { reason, url, location, quote }] of evidence.entries()) {
       const item = items[idx]
-      expect(item?.textContent).toContain(reason)
-      const link = item?.querySelector<HTMLAnchorElement>(`a`)
-      expect(link?.getAttribute(`href`)).toBe(url)
-      expect(link?.textContent).toBe(location ?? url)
-      expect(item?.querySelector(`blockquote`)?.textContent).toBe(quote)
+      expect(item.textContent).toContain(reason)
+      const link = doc_query(`a`, item)
+      expect(link.getAttribute(`href`)).toBe(url)
+      expect(link.textContent).toBe(location ?? url)
+      expect(item.querySelector(`blockquote`)?.textContent).toBe(quote)
     }
   })
 
@@ -496,57 +489,62 @@ describe(`Model Detail Page`, () => {
   })
 
   it(`preserves both ends of overflowing dependency details`, () => {
-    mount_page({ ...locator_model, hyperparams: undefined })
+    const model = model_by_key(`tace-oam-l`)
+    const { dependencies } = model_details(model.model_key).environment
+    const { detail } = parse_dependency_spec(dependencies[0])
+    mount_page({ ...model, hyperparams: undefined })
 
     expect(document.querySelector(`.hyperparams`)).toBeNull()
     const names = [...document.querySelectorAll(`.deps li > a:first-child`)].map(
       (name) => name.textContent?.trim() ?? ``,
     )
-    expect(names).toHaveLength(locator_deps.length)
+    expect(names).toHaveLength(dependencies.length)
     expect(names).toEqual(
       names.toSorted((name_a, name_b) =>
         name_a.localeCompare(name_b, `en`, { sensitivity: `base` }),
       ),
     )
-    const link = document.querySelector<HTMLAnchorElement>(
-      `.deps .dependency-detail[aria-label="${locator_detail}"]`,
-    )
-    if (!link) throw new Error(`missing dependency detail link`)
+    const link = doc_query(`.deps .dependency-detail[aria-label="${detail}"]`)
     const [leading, trailing] = link.querySelectorAll(`span`)
-    if (!leading || !trailing) throw new Error(`missing dependency detail spans`)
-    // happy-dom doesn't reflect aria-* attributes to element properties (ariaLabel)
-    expect(link.getAttribute(`aria-label`)).toBe(locator_detail)
-    expect(link.title).toBe(locator_detail)
-    expect(leading.textContent).toBe(locator_detail.slice(0, -10))
-    expect(trailing.textContent).toBe(locator_detail.slice(-10))
+    expect(link.title).toBe(detail)
+    expect(leading.textContent).toBe(detail.slice(0, -10))
+    expect(trailing.textContent).toBe(detail.slice(-10))
     expect(getComputedStyle(leading).textOverflow).toBe(`ellipsis`)
   })
 
   it(`navigates available task diagnostics and keeps unavailable tasks linked to their leaderboard`, async () => {
-    await mount_with_url(ModelPage, `http://localhost/models/${test_model.model_key}`, {
-      props: {
-        data: fixture_data({
-          ...test_model,
-          metrics: {
-            ...test_model.metrics,
-            md: { status: `not_available`, reason: `Missing <reference> & metadata.` },
-            diatomics: undefined,
-          },
-        }),
+    await mount_url(``, {
+      ...test_model,
+      metrics: {
+        ...test_model.metrics,
+        md: { status: `not_available`, reason: `Missing <reference> & metadata.` },
+        diatomics: undefined,
       },
     })
 
     const rank_links = [...document.querySelectorAll(`.rank-card a`)]
     expect(rank_links).toHaveLength(RANKED_METRICS.length - 1)
-    const link_texts = rank_links.map((link) => link.textContent?.trim() ?? ``)
-    expect(link_texts.some((text) => text.startsWith(`Discovery F1`))).toBe(true)
+    expect(rank_links[0].textContent).toContain(`Discovery F1`)
     expect(document.querySelector(`.energy-parity-plot`)).toBeNull()
-    expect(rank_links.some((link) => link.textContent?.includes(`No results`))).toBe(true)
+    expect(rank_links.map((link) => link.getAttribute(`href`))).toEqual([
+      `?diagnostic=discovery#diagnostics`,
+      `?diagnostic=geo-opt#diagnostics`,
+      `?diagnostic=phonons#diagnostics`,
+      `/benchmarks/md`,
+      `/benchmarks/diatomics`,
+    ])
+    expect(rank_links.map((link) => link.textContent?.includes(`No results`))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ])
     // until a task is picked, the hint sits right under the score cards
     expect(doc_query(`.rank-card + .rank-hint`).textContent).toContain(
       `Click a task score`,
     )
-    rank_links[0]?.dispatchEvent(new MouseEvent(`mouseenter`))
+    rank_links[0].dispatchEvent(new MouseEvent(`mouseenter`))
     await vi.waitFor(() =>
       expect(
         document.querySelector(`.popover`)?.textContent?.trim().replaceAll(/\s+/g, ` `),
@@ -562,14 +560,6 @@ describe(`Model Detail Page`, () => {
       ),
     )
     expect(document.querySelector(`.popover reference`)).toBeNull()
-    for (const [idx, link] of rank_links.entries()) {
-      if (link.textContent?.includes(`No results`))
-        expect(link.getAttribute(`href`)).toMatch(/^\/benchmarks\//)
-      else
-        expect(link.getAttribute(`href`)).toBe(
-          `?diagnostic=${[`discovery`, `geo-opt`, `phonons`][idx]}#diagnostics`,
-        )
-    }
     rank_links[0].dispatchEvent(new MouseEvent(`click`, { bubbles: true, ctrlKey: true }))
     await tick()
     expect(document.querySelector(`.discovery-detail`)).toBeNull()
@@ -600,15 +590,10 @@ describe(`Model Detail Page`, () => {
   })
 
   it(`keeps the score-card hint when the selected task has no results`, async () => {
-    const md_status_only = {
+    await mount_url(`?diagnostic=md`, {
       ...test_model,
-      metrics: { ...test_model.metrics, md: { status: `not_available` as const } },
-    }
-    await mount_with_url(
-      ModelPage,
-      `http://localhost/models/${test_model.model_key}?diagnostic=md`,
-      { props: { data: fixture_data(md_status_only) } },
-    )
+      metrics: { ...test_model.metrics, md: { status: `not_available` } },
+    })
     expect(doc_query(`.rank-card + .rank-hint`).textContent).toContain(
       `Click a task score`,
     )
@@ -620,8 +605,7 @@ describe(`Model Detail Page`, () => {
     if (!other) throw new Error(`Missing second model`)
     comparison.set([other.model_key, test_model.model_key])
     onTestFinished(() => comparison.keys.clear())
-    const url = `http://localhost/models/${test_model.model_key}?diagnostic=discovery`
-    await mount_with_url(ModelPage, url, { props: { data: fixture_data(test_model) } })
+    await mount_url(`?diagnostic=discovery`)
     expect(doc_query(`.diagnostic-context a`).getAttribute(`href`)).toBe(
       `/benchmarks/discovery?compare=${other.model_key},${test_model.model_key}`,
     )
@@ -644,39 +628,26 @@ describe(`Model Detail Page`, () => {
         run_time_sec: 800,
       },
     ]
-    await mount_with_url(
-      ModelPage,
-      `http://localhost/models/${test_model.model_key}?diagnostic=md`,
-      {
-        props: {
-          data: fixture_data(
-            {
-              ...test_model,
-              metrics: {
-                ...test_model.metrics,
-                md: {
-                  pred_file: { name: `md.csv.gz`, url: `https://example.com/md.csv.gz` },
-                },
-              },
-            },
-            md_per_system,
-          ),
-        },
-      },
+    const pred_file = { name: `md.csv.gz`, url: `https://example.com/md.csv.gz` }
+    await mount_url(
+      `?diagnostic=md`,
+      { ...test_model, metrics: { ...test_model.metrics, md: { pred_file } } },
+      md_per_system,
     )
 
     expect(doc_query(`.diagnostic-context a`).getAttribute(`href`)).toBe(
       `/benchmarks/md?compare=${test_model.model_key}`,
     )
-    const section = document.querySelector(`section.md-per-system`)
-    expect(section?.textContent).toContain(`per-system breakdown`)
-    expect(section?.querySelectorAll(`tbody tr`)).toHaveLength(2)
-    // only columns present in the rows render (no pressure/RMSE/time cols here)
-    const headers = [...(section?.querySelectorAll(`th`) ?? [])].map(header_name)
-    expect(headers).toContain(`System`)
-    expect(headers).toContain(`ΔvDOS (%)`)
-    expect(headers).not.toContain(`ΔP (%)`)
-    expect(headers).toContain(`twall (s)`)
+    const section = doc_query(`section.md-per-system`)
+    expect(section.querySelectorAll(`tbody tr`)).toHaveLength(2)
+    // only columns present in the rows render (no pressure or RMSE)
+    expect([...section.querySelectorAll(`th`)].map(header_name)).toEqual([
+      `System`,
+      `T (K)`,
+      `Atoms`,
+      `ΔvDOS (%)`,
+      `twall (s)`,
+    ])
   })
 
   it(`lazy-mounts energy parity plots and observes their size`, async () => {
@@ -712,15 +683,8 @@ describe(`Model Detail Page`, () => {
   })
 
   it(`restores the active energy parity tab from the energy_tab URL param`, async () => {
-    await mount_with_url(
-      ModelPage,
-      `http://localhost/models/${test_model.model_key}?diagnostic=discovery&energy_tab=each`,
-      { props: { data: fixture_data(test_model) } },
-    )
+    await mount_url(`?diagnostic=discovery&energy_tab=each`)
 
-    expect(
-      document.querySelector(`[aria-label="Energy parity diagnostics"]`),
-    ).not.toBeNull()
     const tab_buttons = document.querySelectorAll<HTMLButtonElement>(
       `.energy-parity-tabs button`,
     )

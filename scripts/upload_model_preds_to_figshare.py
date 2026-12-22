@@ -67,23 +67,6 @@ def process_exclusion_prefixes(
     ]
 
 
-def get_article_metadata(task_info: dict[str, Any]) -> dict[str, Any]:
-    """Figshare create payload for a modeling task's article."""
-    return figshare.dataset_item_metadata(
-        title=f"Matbench Discovery - Model Predictions for {task_info['label']}",
-        description=f"""
-        This dataset contains model predictions from various models evaluated on the
-        Matbench Discovery benchmark for the {task_info["label"].lower()} task.
-
-        Task description: {task_info["description"]}
-
-        For more information about the benchmark and models, visit:
-        https://github.com/janosh/matbench-discovery.
-        """.strip(),
-        keywords=[*pyproject["keywords"], f"task-{task_info['label']}"],
-    )
-
-
 def resolve_artifact_path(model_dir: str, relative_file_path: str) -> str:
     """Resolve an artifact file confined to its model-owned directory.
 
@@ -251,7 +234,16 @@ def update_one_modeling_task_article(
         print(f"\nWould create new article for {task=}")
         article_id = 0
     else:
-        article_id = figshare.create_article(get_article_metadata(task_info))
+        label = task_info["label"]
+        article_id = figshare.create_article(
+            title=f"Matbench Discovery - Model Predictions for {label}",
+            description="This dataset contains model predictions from various models "
+            f"evaluated on the Matbench Discovery benchmark for the {label.lower()} "
+            f"task.\n\nTask description: {task_info['description']}\n\nFor more "
+            "information about the benchmark and models, visit: "
+            "https://github.com/janosh/matbench-discovery.",
+            keywords=[*pyproject["keywords"], f"task-{label}"],
+        )
         print(
             f"\n⚠️ Created new Figshare article for {task=} with {article_id=}"
             f"\nSet figshare.MODEL_PRED_ARTICLE_IDS[{task!r}] to this ID!"
@@ -337,7 +329,6 @@ def update_one_modeling_task_article(
                 continue
             ref = reduce(operator.getitem, key_parts, metric_data)
             prior_ref = dict(ref)
-            md5 = ref.get("md5", "")
             ref_id = str(ref.get("url", "")).rsplit("/", 1)[-1]
             # archived copies by content: the one the ref points to wins over other
             # same-content copies, then the newest (later entries overwrite earlier)
@@ -351,10 +342,11 @@ def update_one_modeling_task_article(
                 if copy["id"] not in replaced_ids and copy["computed_md5"]
             }
             files = updated_files if filename in article_files else new_files
-            archived = by_md5.get(md5)
-            if not archived:
+            if archived := by_md5.get(ref.get("md5")):
+                md5, size = archived["computed_md5"], archived["size"]
+            else:
                 try:
-                    file_path, md5, size = _local_file(model, ref, dry_run=dry_run)
+                    _, md5, size = _local_file(model, ref, dry_run=dry_run)
                 except FileNotFoundError:
                     if not dry_run:
                         raise
@@ -368,7 +360,7 @@ def update_one_modeling_task_article(
                     "declared by another ref to the same file"
                 )
             if archived:
-                file_id, size = archived["id"], archived["size"]
+                file_id = archived["id"]
                 if is_geometry and ref.get("size", size) != size:
                     raise ValueError(
                         f"{filename}: archived size differs from local file"
@@ -379,11 +371,11 @@ def update_one_modeling_task_article(
             elif dry_run:
                 delete_copies(filename)
                 if filename not in updated_files:
-                    files[filename] = (f"upload {file_path}", model)
+                    files[filename] = (f"upload {artifact_path(filename)}", model)
                 continue
             else:
                 file_id = figshare.upload_file(
-                    article_id, file_path, filename, md5=md5, size=size
+                    article_id, artifact_path(filename), filename, md5=md5, size=size
                 )
                 delete_copies(filename)
                 article_files[filename] = [

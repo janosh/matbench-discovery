@@ -63,13 +63,12 @@ describe(`Discovery TMI Page`, () => {
       }
     }
     expect(query_param(`models`)).toBe(elem_model.model_key)
-    expect(histogram_titles()).toEqual(ranked_histograms.slice(-2).map(histogram_title))
+    const [removed, kept] = ranked_histograms.slice(-2)
+    expect(histogram_titles()).toEqual([removed, kept].map(histogram_title))
     doc_query<HTMLButtonElement>(`.histogram-selector ul.selected button.remove`).click()
     await tick()
-    expect(histogram_titles()).toEqual([
-      histogram_title(ranked_histograms[ranked_histograms.length - 1]),
-    ])
-    expect(query_param(`hist_models`)).toBe(ranked_histograms.at(-1)?.model_key)
+    expect(histogram_titles()).toEqual([histogram_title(kept)])
+    expect(query_param(`hist_models`)).toBe(kept.model_key)
     expect(query_param(`models`)).toBe(elem_model.model_key)
   })
 

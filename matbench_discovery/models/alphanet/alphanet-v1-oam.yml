@@ -3,7 +3,7 @@ model_key: alphanet-v1-oam
 model_version: v1
 dates:
   benchmark_added: '2025-05-12'
-  paper_published: '2025-05-12'
+  paper_published: '2025-01-13'
 lifecycle: active
 authors:
 - name: Bangchen Yin

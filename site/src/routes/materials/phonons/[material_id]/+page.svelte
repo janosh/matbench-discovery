@@ -134,33 +134,32 @@
   const load_spectral = () => import(`matterviz/spectral`)
   // assets are client fetches: prerender must not start them (SSR evaluates {#await})
   const browser = !import.meta.env.SSR
-  const load_doses = async (keys: string[]) => {
+  const load_doses = async (options: typeof dos_options) => {
     const [spectral, base, ...models] = await Promise.all([
       load_spectral(),
       load_kappa_parity_base(),
-      ...keys.map(load_kappa_parity_model),
+      ...options.map(({ value }) => load_kappa_parity_model(value)),
     ])
     const doses: Record<string, PhononDos> = {}
     const dft = as_phonon_dos(base.dft_dos[material_id])
     if (dft) doses[`DFT (PBE)`] = dft
     for (const [idx, model] of models.entries()) {
       const dos = as_phonon_dos(model.ml_dos[material_id])
-      if (dos) doses[dos_selected[idx]?.label ?? model.model_key] = dos
+      if (dos) doses[options[idx].label] = dos
     }
     return { spectral, doses }
   }
-  let doses_promise = $derived(
-    browser ? load_doses(dos_selected.map((option) => String(option.value))) : null,
-  )
+  let doses_promise = $derived(browser ? load_doses(dos_selected) : null)
 
   // === phonon band structure + modes (~1 MB per model; defaults to the best model) ===
   let modes_options = $derived(
     material.rows.filter((row) => has_kappa_modes(row.model_key)).map(model_option),
   )
   let modes_selected = $derived(modes_options[0] ?? null)
-  let modes_key = $derived(modes_selected && String(modes_selected.value))
   let modes_promise = $derived(
-    browser && modes_key && Promise.all([load_spectral(), load_kappa_modes(modes_key)]),
+    browser &&
+      modes_selected &&
+      Promise.all([load_spectral(), load_kappa_modes(modes_selected.value)]),
   )
 </script>
 
@@ -228,11 +227,11 @@
     }}>
     {#snippet tooltip({ metadata })}
       {#if metadata}
-        {const row = $derived(metadata as KappaMaterialModelRow)}
+        {const row = $derived(metadata as (typeof scored_rows)[number])}
         <strong>{row.label}</strong><br />
-        κ: {format_num(row.kappa_ml ?? NaN, `.3~`)} <small>W/mK</small>
+        κ: {format_num(row.kappa_ml, `.3~`)} <small>W/mK</small>
         {#if row.kappa_ratio !== null}(×{format_num(row.kappa_ratio, `.2~`)} DFT){/if}<br />
-        κ<sub>SRME</sub>: {format_num(row.srme ?? NaN, `.3~`)}
+        κ<sub>SRME</sub>: {format_num(row.srme, `.3~`)}
         {#if row.issues}<br /><em>{row.issues}</em>{/if}
       {/if}
     {/snippet}

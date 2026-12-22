@@ -517,7 +517,7 @@ it(`renders category colors and dataset links without model metadata`, async () 
 
 it(`shares model picks across plots and table rows while preserving point callbacks`, async () => {
   const models = make_models(1, 100)
-  const onclick = vi.fn()
+  const onclick = vi.fn<() => void>()
   for (const url_prefix of [``, `second`])
     await mount_scatter({
       models,
@@ -529,7 +529,7 @@ it(`shares model picks across plots and table rows while preserving point callba
     })
   doc_query(`path.marker`).dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
   await tick()
-  expect(onclick).toHaveBeenCalledOnce()
+  expect(onclick).toHaveBeenCalledTimes(1)
   expect([...comparison.keys]).toEqual([models[0].model_key])
   expect(mark_compared_rows(models, false).map((row) => row.class)).toEqual([
     `highlight compared`,

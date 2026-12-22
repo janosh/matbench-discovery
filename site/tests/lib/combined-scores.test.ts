@@ -18,7 +18,7 @@ import {
   DEFAULT_CMDS_CONFIG,
   update_models_cmds,
 } from '#lib/combined-scores.svelte.ts'
-import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 
 const clone_config = (): CmdsConfig => structuredClone(DEFAULT_CMDS_CONFIG)
 // geometric midpoint of the speed scale (log-scored), subscore exactly 0.5
@@ -75,9 +75,9 @@ describe(`calculate_cps`, () => {
     { metric: `F1`, f1: undefined, rmsd: 0.05, kappa: 0.5 },
     { metric: `RMSD`, f1: 0.8, rmsd: undefined, kappa: 0.5 },
     { metric: `κ_SRME`, f1: 0.8, rmsd: 0.05, kappa: undefined },
-    { metric: `F1 (NaN)`, f1: NaN, rmsd: 0.05, kappa: 0.5 },
-    { metric: `RMSD (NaN)`, f1: 0.8, rmsd: NaN, kappa: 0.5 },
-    { metric: `κ_SRME (NaN)`, f1: 0.8, rmsd: 0.05, kappa: NaN },
+    { metric: `F1 (NaN)`, f1: Number.NaN, rmsd: 0.05, kappa: 0.5 },
+    { metric: `RMSD (NaN)`, f1: 0.8, rmsd: Number.NaN, kappa: 0.5 },
+    { metric: `κ_SRME (NaN)`, f1: 0.8, rmsd: 0.05, kappa: Number.NaN },
     { metric: `κ_SRME (Infinity)`, f1: 0.8, rmsd: 0.05, kappa: Infinity },
     { metric: `F1 (negative)`, f1: -1, rmsd: 0.05, kappa: 0.5 },
     { metric: `F1 (>1)`, f1: 2, rmsd: 0.05, kappa: 0.5 },
@@ -107,7 +107,7 @@ describe(`calculate_cps`, () => {
   })
 
   // all-zero weights leave the score undefined (null, not worst)
-  it.each([0, -1, NaN, Infinity, Number.MAX_VALUE])(
+  it.each([0, -1, Number.NaN, Infinity, Number.MAX_VALUE])(
     `rejects all-zero, invalid or overflowing weights: %s`,
     (weight) => {
       expect(
@@ -150,26 +150,13 @@ describe(`calculate_cps`, () => {
   })
 })
 
-describe(`CPS_CONFIG reactivity`, () => {
-  let original_weights: [number, number, number]
-
-  beforeEach(() => {
-    original_weights = [
-      CPS_CONFIG.F1.weight,
-      CPS_CONFIG.RMSD.weight,
-      CPS_CONFIG.κ_SRME.weight,
-    ]
+it(`edits to the live CPS_CONFIG weights leave the defaults alone`, () => {
+  const { weight } = CPS_CONFIG.F1
+  onTestFinished(() => {
+    CPS_CONFIG.F1.weight = weight
   })
-
-  afterEach(() => {
-    ;[CPS_CONFIG.F1.weight, CPS_CONFIG.RMSD.weight, CPS_CONFIG.κ_SRME.weight] =
-      original_weights
-  })
-
-  it(`weight edits must not corrupt DEFAULT_CPS_CONFIG`, () => {
-    CPS_CONFIG.F1.weight = 0.9
-    expect(DEFAULT_CPS_CONFIG.F1.weight).toBe(0.5)
-  })
+  CPS_CONFIG.F1.weight = 0.9
+  expect(DEFAULT_CPS_CONFIG.F1.weight).toBe(0.5)
 })
 
 describe(`calculate_cmds`, () => {
@@ -200,7 +187,7 @@ describe(`calculate_cmds`, () => {
 
   it.each([
     [{ adf_error: 10, vdos_error: 20, run_time_sec: 100 }], // missing component
-    [{ ...mixed_md_values, pressure_score: NaN }],
+    [{ ...mixed_md_values, pressure_score: Number.NaN }],
     [{ ...mixed_md_values, pressure_score: 1.1 }],
     [{ ...perfect, run_time_sec: 0 }], // log speed scale needs positive wall time
     [{ ...perfect, run_time_sec: 100, adf_error: -1 }],

@@ -26,7 +26,7 @@ definitions:
         $ref: '#/definitions/http_url'
       size:
         type: integer
-        minimum: 0
+        minimum: 1
       md5:
         type: string
         pattern: '^[0-9a-f]{32}$'
@@ -54,9 +54,11 @@ definitions:
       url:
         $ref: '#/definitions/http_url'
       orcid:
-        $ref: '#/definitions/http_url'
+        type: string
+        pattern: '^https://orcid\.org/(\d{4}-){3}\d{3}[\dX]$'
       github:
-        $ref: '#/definitions/http_url'
+        type: string
+        pattern: '^https://github\.com/[\w-]+/?$'
       corresponding:
         type: boolean
     required: [name]
@@ -86,6 +88,7 @@ definitions:
         enum: [runner, salvaged, author_reported, estimated]
       hardware:
         type: string
+        minLength: 1
       device:
         type: string
         enum: [cuda, cpu, gpu, mps]
@@ -105,7 +108,7 @@ definitions:
       run_time_sec: &positive_number
         type: number
         exclusiveMinimum: 0
-      load_time_sec:
+      load_time_sec: &non_negative
         type: number
         minimum: 0
       max_rss_gb: *positive_number
@@ -211,17 +214,12 @@ definitions:
         type: number
         minimum: -2
         maximum: 2
-      κ_failure_rate:
+      κ_failure_rate: &rate
         type: number
         minimum: 0
         maximum: 1
-      imaginary_mode_rate:
-        type: number
-        minimum: 0
-        maximum: 1
-      spectrum_w1:
-        type: number
-        minimum: 0
+      imaginary_mode_rate: *rate
+      spectrum_w1: *non_negative
     allOf:
       # harmonic artifacts sit either beside pred_file (same run) or in harmonic
       # (separate rerun), never both
@@ -295,34 +293,25 @@ definitions:
         const: 2
       index_file:
         $ref: '#/definitions/FileRef'
-      rmsd_auc:
-        type: number
-        minimum: 0
-        maximum: 1
+      rmsd_auc: *rate
       symprec=1e-5: &symprec_metrics
         type: object
         additionalProperties: false
         properties:
-          n_sym_ops_mae:
-            type: number
-          symmetry_decrease:
-            type: number
-          symmetry_match:
-            type: number
+          n_sym_ops_mae: *non_negative
+          symmetry_decrease: *rate
+          symmetry_match: *rate
           symmetry_preservation: &conditional_rate
             type: [number, 'null']
             minimum: 0
             maximum: 1
           symmetry_recovery: *conditional_rate
-          n_symmetry_changes:
+          n_symmetry_changes: &count
             type: integer
             minimum: 0
-          symmetry_increase:
-            type: number
-          symmetry_lateral:
-            type: number
-          n_structures:
-            type: integer
+          symmetry_increase: *rate
+          symmetry_lateral: *rate
+          n_structures: *positive_int
           analysis_file:
             $ref: '#/definitions/nullable_file_ref'
         required:
@@ -342,34 +331,21 @@ definitions:
     type: object
     additionalProperties: false
     properties:
-      F1:
-        type: number
-        minimum: 0
-        maximum: 1
-      DAF:
-        type: number
-      Precision:
-        type: number
-      Recall:
-        type: number
-      Accuracy:
-        type: number
-      TP:
-        type: integer
-      FP:
-        type: integer
-      TN:
-        type: integer
-      FN:
-        type: integer
-      MAE:
-        type: number
-      RMSE:
-        type: number
+      F1: *rate
+      DAF: *non_negative
+      Precision: *rate
+      Recall: *rate
+      Accuracy: *rate
+      TP: *count
+      FP: *count
+      TN: *count
+      FN: *count
+      MAE: *non_negative
+      RMSE: *non_negative
       R2:
         type: number
-      missing_preds:
-        type: integer
+        maximum: 1
+      missing_preds: *count
     required:
       - F1
       - DAF
@@ -419,47 +395,32 @@ definitions:
           type: string
       tortuosity:
         type: number
-      energy_diff_flips:
-        type: number
-      energy_jump:
-        type: number
-      pbe_wall_dist_mae:
-        type: number
-      pbe_energy_mae:
-        type: number
-      pbe_bond_length_error:
-        type: number
-      pbe_well_depth_error:
-        type: number
-      pbe_force_mae:
-        type: number
-      pbe_vib_freq_error:
-        type: number
+        minimum: 1
+      energy_diff_flips: *non_negative
+      energy_jump: *non_negative
+      pbe_wall_dist_mae: *non_negative
+      pbe_energy_mae: *non_negative
+      pbe_bond_length_error: *non_negative
+      pbe_well_depth_error: *non_negative
+      pbe_force_mae: *non_negative
+      pbe_vib_freq_error: *non_negative
       pbe_vib_freq_coverage:
         type: object
         additionalProperties: false
         required: [n_valid, n_eligible, failed_elements, missing_elements]
         properties:
-          n_valid:
-            type: integer
-            minimum: 0
-          n_eligible:
-            type: integer
-            minimum: 0
+          n_valid: *count
+          n_eligible: *count
           failed_elements: &element_list
             type: array
             uniqueItems: true
             items:
               type: string
           missing_elements: *element_list
-      force_flips:
-        type: number
-      force_total_variation:
-        type: number
-      force_jump:
-        type: number
-      force_energy_mismatch:
-        type: number
+      force_flips: *non_negative
+      force_total_variation: *non_negative
+      force_jump: *non_negative
+      force_energy_mismatch: *non_negative
       reproducibility:
         $ref: '#/definitions/Reproducibility'
     allOf: *task_status_reason_rule
@@ -476,31 +437,19 @@ definitions:
         $ref: '#/definitions/nullable_file_ref'
       cost:
         $ref: '#/definitions/Cost'
-      energy_rmse:
-        type: number
-      force_rmse:
-        type: number
-      rdf_error:
-        type: number
-      adf_error:
-        type: number
-      vdos_error:
-        type: number
-      pressure_mae:
-        type: number
-      pressure_wasserstein:
-        type: number
-      pressure_error:
-        type: number
+      energy_rmse: *non_negative
+      force_rmse: *non_negative
+      rdf_error: *non_negative
+      adf_error: *non_negative
+      vdos_error: *non_negative
+      pressure_mae: *non_negative
+      pressure_wasserstein: *non_negative
+      pressure_error: *non_negative
       # pressure component of CMDS, averages over systems so the site can't derive it
-      pressure_score:
-        type: number
-        minimum: 0
-        maximum: 1
+      pressure_score: *rate
       # NB: no combined_score -- CMDS is computed on the fly by the site (like CPS)
       # from the stored components, so it can never go stale and stays reweightable
-      n_systems:
-        type: integer
+      n_systems: *positive_int
       reproducibility:
         $ref: '#/definitions/Reproducibility'
     allOf: *task_status_reason_rule
@@ -512,6 +461,7 @@ definitions:
     properties:
       checked:
         type: string
+        format: date
         pattern: '^\d{4}-\d{2}-\d{2}$'
       status:
         type: string
@@ -540,9 +490,7 @@ definitions:
       rel_changes: # nonzero per-metric max relative change over runs vs pred_file
         type: object
         additionalProperties: *positive_number
-      repeat_rel_change: # max relative change between identical same-env runs
-        type: number
-        minimum: 0
+      repeat_rel_change: *non_negative # max between identical same-env runs
     allOf:
       # cause is required iff drifted; drifted and inconclusive need a note
       - if:
@@ -582,6 +530,7 @@ definitions:
     description: |
       License type:
       - MIT: Massachusetts Institute of Technology
+      - Apache-2.0: Apache License 2.0
       - CC-BY-4.0: Creative Commons Attribution 4.0 International
       - CC0-1.0: Creative Commons Zero public domain dedication
       - CC-BY-NC-4.0: Creative Commons Attribution-NonCommercial 4.0 International
@@ -590,6 +539,7 @@ definitions:
       - GPL-3.0: GNU General Public v3.0
       - BSD-3-Clause: Berkeley Software Distribution 3-Clause
       - LGPL-3.0: GNU Lesser General Public License v3.0
+      - Meta Research: custom license of a Meta FAIR model
       - ASL: Academic Software License
       - PolyForm-Noncommercial-1.0.0: PolyForm Noncommercial License 1.0.0
       - unreleased: No license since not released
@@ -619,6 +569,7 @@ definitions:
         description: authors = self-reported by the model authors (PR, issue or correspondence), paper = stated in a publication, code = found in training code, configs or data splits.
       reason:
         type: string
+        minLength: 1
         description: One sentence on how the test set informed the model.
       url:
         $ref: '#/definitions/http_url'
@@ -729,7 +680,7 @@ definitions:
         description: Number of devices used.
       hours_per_device:
         type: number
-        minimum: 0
+        exclusiveMinimum: 0
         description: Wall hours per device. Total device-hours = count × hours_per_device.
 
   TrainingCost:
@@ -1057,7 +1008,7 @@ properties:
     $ref: '#/definitions/TrainingCost'
   train_task:
     type: string
-    enum: &train_task_enum
+    enum:
       - RP2RE # relaxed prototype to relaxed energy
       - RS2RE # relaxed structure to relaxed energy
       - S2E # structure to energy
@@ -1067,7 +1018,7 @@ properties:
       - S2EFSM # structure to energy, force, stress, magmoms
   test_task:
     type: string
-    enum: &test_task_enum
+    enum:
       - IP2E # initial prototype to energy
       - IS2E # initial structure to energy
       - IS2RE # initial structure to relaxed energy -- CGCNN+P
@@ -1100,12 +1051,13 @@ properties:
 
 allOf:
   - if:
-      properties:
-        lifecycle:
-          enum: [superseded]
       required: [lifecycle]
+      properties:
+        lifecycle: { const: superseded }
     then:
       required: [superseded_by]
+    else:
+      not: { required: [superseded_by] }
   - if: # deprecated and aborted models may lack a recorded relaxation protocol
       properties:
         test_task: { const: IS2RE-SR }

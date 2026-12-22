@@ -130,7 +130,7 @@ def _compact_structure(structure: dict[str, Any]) -> dict[str, Any]:
     return structure | {"lattice": lattice, "sites": sites}
 
 
-def _geometry(structure: dict[str, Any]) -> tuple:
+def _geometry(structure: dict[str, Any]) -> tuple[Any, list[Any]]:
     """Compare the physical inputs independently of optional site metadata."""
     return structure["lattice"]["matrix"], [
         (site["species"], site["abc"]) for site in structure["sites"]
@@ -322,14 +322,11 @@ def _records(path: str, index: dict[str, Any]) -> Iterator[dict[str, Any]]:
             compressed.update(member)
             data = _decode_member(member, digest)
             decoded.update(data)
-            lines = data.splitlines()
-            if len(lines) != min(MEMBER_ROWS, index["rows"] - len(ids)):
-                raise ValueError("Invalid geo-opt member length")
-            for record in map(_loads, lines):
+            for record in map(_loads, data.splitlines()):
                 ids.append(record["material_id"])
                 yield expand_geo_opt_record(record)
-        if stream.read(1) or compressed.hexdigest() != index["sha256"]:
-            raise ValueError("Geo-opt checksum mismatch")
+    if compressed.hexdigest() != index["sha256"]:
+        raise ValueError("Geo-opt checksum mismatch")
     if decoded.hexdigest() != index["jsonl_sha256"]:
         raise ValueError("Geo-opt round trip changed the compact JSON Lines")
     if (

@@ -21,7 +21,7 @@
         group = { logo, label, names: [] }
         groups.push(group)
       }
-      if (name) group.names.push(name)
+      group.names.push(name)
     }
     return groups
   })
@@ -50,9 +50,7 @@
           {#if logo}<Logo {logo} show_title={false} />{/if}
           {label}
         </div>
-        {#if names.length > 0}
-          <div style="opacity: 0.7; font-size: 0.9em">{names.join(`, `)}</div>
-        {/if}
+        <div style="opacity: 0.7; font-size: 0.9em">{names.join(`, `)}</div>
       </div>
     {/each}
   </div>

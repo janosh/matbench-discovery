@@ -7,9 +7,14 @@
   "local_asset_base_url": "/kappa-parity/assets",
   "model_assets": {
     "alignn-ff-mptrj": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-alignn-ff-mptrj-db65d429311c4ad3.json.gz",
+        "sha256": "0c9a4ede0bf13f89890fe50234d33d0dcfeb0c393e817899acede8f22dfcaea3",
+        "source_md5": "485746f3840ecc2ca77383c76352d039"
+      },
       "parity": {
-        "asset": "kappa-parity-phonondb-v1-model-alignn-ff-mptrj-9df653457e4e9bd4.json.gz",
-        "sha256": "4866134f6da52a0cc300418e345d4faa6e8677539f3ad0f1ace7fc02b4f78f1a"
+        "asset": "kappa-parity-phonondb-v1-model-alignn-ff-mptrj-b54d514d25e5c190.json.gz",
+        "sha256": "1877b24eec3b38d244964c061b1b345a75eb6782f036e0c09a57e6af288368ea"
       }
     },
     "allegro-mp-l-0.1": {

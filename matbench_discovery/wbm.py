@@ -46,21 +46,12 @@ def load_df_wbm() -> pd.DataFrame:
 MAX_E_FORM_ERROR = 5.0
 
 
-def mask_e_form_outliers(
-    e_form_pred: pd.Series,
-    e_form_dft: pd.Series,
-    max_e_form_error: float = MAX_E_FORM_ERROR,
-) -> pd.Series:
-    """Mask (set NaN) formation-energy predictions more than max_e_form_error
+def mask_e_form_outliers(e_form_pred: pd.Series, e_form_dft: pd.Series) -> pd.Series:
+    """Mask (set NaN) formation-energy predictions more than MAX_E_FORM_ERROR
     eV/atom from DFT. Pass unrounded energies: rounding first moves predictions
     across the threshold. Inputs pair by index label.
-
-    Raises:
-        ValueError: If max_e_form_error is negative or NaN (NaN would mask nothing).
     """
-    if not max_e_form_error >= 0:  # also rejects NaN
-        raise ValueError(f"{max_e_form_error=} must be nonnegative")
-    return e_form_pred.mask(abs(e_form_pred - e_form_dft) > max_e_form_error)
+    return e_form_pred.mask(abs(e_form_pred - e_form_dft) > MAX_E_FORM_ERROR)
 
 
 def align_to_index(
@@ -98,47 +89,35 @@ def align_to_index(
 
 def load_wbm_preds(
     *,
-    models: Sequence[str | Model] | None = None,
+    models: Sequence[str | Model],
     pbar: bool = True,
-    subset: pd.Index | Sequence[str] | TestSubset | None = None,
-    max_e_form_error: float | None = MAX_E_FORM_ERROR,
+    subset: TestSubset = TestSubset.full_test_set,
 ) -> pd.DataFrame:
     """Load WBM summary dataframe with model predictions from disk.
 
+    Predictions further than MAX_E_FORM_ERROR from DFT are masked as unrealistic
+    (mask_e_form_outliers), as a practitioner could also do in a prospective discovery
+    effort. All downstream metrics ignore them.
+
     Args:
-        models (Sequence[str | Model] | None, optional): Models to load, given as
-            Model members, enum names, or canonical keys. Defaults to active models
-            when None. Pass an empty sequence to load no model predictions.
+        models (Sequence[str | Model]): Models to load, given as Model members, enum
+            names, or canonical keys.
         pbar (bool, optional): Whether to show progress bar. Defaults to True.
-        subset (pd.Index | Sequence[str] | TestSubset | None, optional):
-            Subset of material IDs to keep. Defaults to None (same as
-            TestSubset.full_test_set), which loads all materials.
+        subset (TestSubset, optional): Materials to keep. Defaults to all.
             TestSubset.uniq_protos drops WBM structures with matching prototype in MP
             training set and duplicate prototypes in WBM test set (keeping only the most
             stable structure per prototype). This increases the 'OOD-ness' of WBM.
-        max_e_form_error (float, optional): Maximum absolute error between predicted
-            and DFT formation energies before a prediction is filtered out as
-            unrealistic. Doing this filtering is acceptable as it could also be done by
-            a practitioner doing a prospective discovery effort. Predictions exceeding
-            this threshold will be ignored in all downstream calculations of metrics.
-            Defaults to 5 eV/atom.
+
+    Returns:
+        pd.DataFrame: WBM summary with prediction columns keyed by ``model_key``.
 
     Raises:
         ValueError: On unknown model names, or a prediction file without ID or
             e_form_per_atom column, with duplicate IDs, or with IDs outside the WBM
             test set. WBM materials without a prediction are allowed and stay NaN.
-
-    Returns:
-        pd.DataFrame: WBM summary with prediction columns keyed by ``model_key``.
     """
-    models_to_load = (
-        Model.active() if models is None else tuple(map(Model.from_ref, models))
-    )
-
-    # fail before reading any file, not only once mask_e_form_outliers runs
-    if max_e_form_error is not None and not max_e_form_error >= 0:
-        raise ValueError(f"{max_e_form_error=} must be nonnegative")
-
+    models_to_load = tuple(map(Model.from_ref, models))
+    subset = TestSubset(subset)  # raises on unknown subsets before reading any file
     model_name = ""
     df_out = load_df_wbm().copy()
 
@@ -161,29 +140,16 @@ def load_wbm_preds(
                 label=pred_path,
                 allow_missing=True,
             )
-            if max_e_form_error is not None:
-                n_preds = preds.notna().sum()
-                preds = mask_e_form_outliers(
-                    preds, df_out[Key.e_form_dft], max_e_form_error
-                )
-                if n_bad := n_preds - preds.notna().sum():
-                    print(
-                        f"{n_bad:,} of {n_preds:,} unrealistic preds for {model_name}"
-                    )
+            n_preds = preds.notna().sum()
+            preds = mask_e_form_outliers(preds, df_out[Key.e_form_dft])
+            if n_bad := n_preds - preds.notna().sum():
+                print(f"{n_bad:,} of {n_preds:,} unrealistic preds for {model_name}")
             df_out[model_key] = preds
     except Exception as exc:
         exc.add_note(f"Failed to load {model_name=}")
         raise
 
-    # isinstance guard: a pd.Index subset would make the == comparison elementwise.
-    # TestSubset(str) also rejects unknown subset names instead of indexing by them.
-    if isinstance(subset, str):
-        if TestSubset(subset) == TestSubset.uniq_protos:
-            df_out = df_out.query(Key.uniq_proto)
-    elif subset is not None:
-        df_out = df_out.loc[subset]
-
-    return df_out
+    return df_out.query(Key.uniq_proto) if subset == TestSubset.uniq_protos else df_out
 
 
 def mp2020_corrected(

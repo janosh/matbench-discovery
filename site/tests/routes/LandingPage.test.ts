@@ -92,6 +92,10 @@ describe(`Landing Page`, () => {
     )
     // the ⌘K menu gets the page's preset, expand and export commands while it's mounted
     const commands = () => [...command_groups.values()].flat()
+    const run_command = (name: string) =>
+      commands()
+        .find(({ label }) => label === name)
+        ?.action(``)
     expect(commands().map(({ label }) => label)).toEqual(
       expect.arrayContaining([
         `Phonons columns`,
@@ -99,9 +103,7 @@ describe(`Landing Page`, () => {
         `Export table as CSV`,
       ]),
     )
-    commands()
-      .find(({ label }) => label === `Phonons columns`)
-      ?.action(``)
+    run_command(`Phonons columns`)
     await tick()
     expect(pressed_toggle(`Discovery`)).toBe(`Phonons`)
     await unmount(page_component)
@@ -121,9 +123,7 @@ describe(`Landing Page`, () => {
     // seen picks don't re-expand it: the table still collapses with keys[30] selected
     // (reduced motion skips the height animation, whose promise happy-dom never settles)
     vi.spyOn(window, `matchMedia`).mockReturnValue({ matches: true } as MediaQueryList)
-    commands()
-      .find(({ label }) => label === `Show top 25 models`)
-      ?.action(``)
+    run_command(`Show top 25 models`)
     await vi.waitFor(() => expect(rows()).toHaveLength(25))
     comparison.toggle(keys[1]) // a new pick within the top 25 re-runs the check
     await tick()
@@ -133,10 +133,13 @@ describe(`Landing Page`, () => {
   it(`the table toggle survives failed animations and filters that leave few rows`, async () => {
     const n_rows = () =>
       document.querySelectorAll(`#metrics-table section.full-bleed tbody > tr`).length
-    const toggle = async () => {
-      const commands = [...command_groups.values()].flat()
-      return commands.find(({ id }) => id === `toggle-table`)?.action(``)
-    }
+    const toggle = () =>
+      Promise.resolve(
+        [...command_groups.values()]
+          .flat()
+          .find(({ id }) => id === `toggle-table`)
+          ?.action(``),
+      )
     const finished = vi.fn(() => Promise.resolve())
     const cancel = vi.fn()
     doc_query(`#metrics-table section.full-bleed`).animate = () =>
@@ -158,7 +161,7 @@ describe(`Landing Page`, () => {
       await toggle()
       expect(n_rows()).toBe(expected)
     }
-    finished.mockImplementationOnce(() => Promise.reject(new Error(`canceled`)))
+    finished.mockRejectedValueOnce(new Error(`canceled`))
     await expect(toggle()).rejects.toThrow(`canceled`)
     expect(n_rows()).toBe(25)
     await toggle()
@@ -180,11 +183,10 @@ describe(`Landing Page`, () => {
       `Diatomics`,
     ])
     expect(document.body.textContent).toContain(`Discovery test set:`)
-    expect(
-      [...document.querySelectorAll(`.button-group [aria-label]`)].map((element) =>
-        element.getAttribute(`aria-label`),
-      ),
-    ).toEqual(expect.arrayContaining([`Column presets`, `Discovery test set`]))
+    for (const label of [`Column presets`, `Discovery test set`])
+      expect(
+        document.querySelector(`.button-group [aria-label="${label}"]`),
+      ).not.toBeNull()
     expect([...document.querySelectorAll(`thead th`)].map(header_name)).toEqual([
       `#`,
       `Model`,
@@ -276,7 +278,7 @@ describe(`Landing Page`, () => {
       [`molecular dynamics`, `/benchmarks/md`],
       [`diatomics`, `/benchmarks/diatomics`],
     ])
-    expect(doc_query(`#about-benchmark a[href^="https://doi.org/"]`)).toBeDefined()
+    expect(about.querySelector(`a[href^="https://doi.org/"]`)).not.toBeNull()
     expect(document.querySelector(`.table-footer`)).toBeNull()
     for (const [href, label] of [
       [`/contribute`, `Submit a model`],
@@ -385,7 +387,7 @@ describe(`Landing Page`, () => {
         .filter(Number.isFinite)
       expect(cps_values.length).toBeGreaterThan(1)
       expect(cps_values).toStrictEqual(
-        [...cps_values].toSorted((value_1, value_2) => value_2 - value_1),
+        cps_values.toSorted((value_1, value_2) => value_2 - value_1),
       )
       expect_sort(`CPS`, `descending`)
 
@@ -512,14 +514,14 @@ describe(`Landing Page URL state`, () => {
   )
 
   it.each([
-    [`Discovery`, `CPS`, null, `descending`],
-    [`Geo Opt`, `RMSD AUC`, `rmsd_auc`, `descending`],
-    [`Phonons`, `κSRME`, `κ_SRME`, `ascending`],
-    [`MD`, `CMDS`, `combined_score`, `descending`],
-    [`Diatomics`, `CDS`, `diatomics_combined_score`, `descending`],
+    [`Discovery`, `CPS`, `descending`],
+    [`Geo Opt`, `RMSD AUC`, `descending`],
+    [`Phonons`, `κSRME`, `ascending`],
+    [`MD`, `CMDS`, `descending`],
+    [`Diatomics`, `CDS`, `descending`],
   ] as const)(
     `canonicalizes %s URLs and preserves sorting after customizing columns`,
-    async (preset, sorted_column, _sort_key, direction) => {
+    async (preset, sorted_column, direction) => {
       await mount_with_url(Page, `http://localhost/?preset=MD&sort=-combined_score`)
 
       expect(location.search).toBe(`?preset=MD`)

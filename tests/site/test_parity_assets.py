@@ -15,15 +15,17 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import math
 import os
+import re
 import subprocess
 import sys
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 from zipfile import ZipFile
 
 import numpy as np
@@ -33,7 +35,7 @@ import requests
 import yaml
 
 from matbench_discovery import ROOT, file_digest, json_ready
-from matbench_discovery.enums import Model
+from matbench_discovery.enums import Key, Model
 from matbench_discovery.model_yaml import kappa_sidecar_section
 from matbench_discovery.phonons.pipeline import write_json_records
 from tests.utils import import_repo_script, make_harmonic_record
@@ -62,6 +64,13 @@ def parity_manifest(kind: str) -> dict[str, Any]:
         return json.load(file)
 
 
+def assert_asset_metadata(entry: dict[str, str], stem: str) -> None:
+    """Check a manifest entry's content-addressed name and digests."""
+    assert re.fullmatch(rf"{re.escape(stem)}-[0-9a-f]{{16}}\.json\.gz", entry["asset"])
+    assert re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
+    assert entry.keys() - {"source_md5"} == {"asset", "sha256"}
+
+
 def model_has_parity_preds(model: Model, kind: str) -> bool:
     """Whether a model has the prediction file backing its `kind` parity plot."""
     section = model.metrics.get("discovery" if kind == "energy" else "phonons") or {}
@@ -81,7 +90,7 @@ def published_release_assets(
     try:
         response = url_session.get(url, headers=headers, timeout=30)
     except requests.RequestException as exc:  # offline local dev -> skip
-        pytest.skip(f"GitHub API unreachable: {exc}")
+        raise pytest.skip.Exception(f"GitHub API unreachable: {exc}") from exc
     # rate-limited (unauthenticated runs share a per-IP quota) -> no evidence either
     # way, skip. Any other HTTP error fails: a 404 means the release itself is gone,
     # exactly the drift this test exists to catch.
@@ -104,13 +113,13 @@ def test_parity_manifest_matches_active_models(kind: str) -> None:
         f"stale models: {sorted(in_manifest - expected)}. To fix, {INGEST_HINT}"
     )
     prefix = manifest["asset_prefix"]
-    assert asset_helpers.is_content_addressed_name(
-        f"{prefix}-base", manifest["base"]["asset"]
-    )
-    for bundle_idx, asset in enumerate(manifest.get("structure_bundles", ())):
-        assert asset_helpers.is_content_addressed_name(
-            f"{prefix}-structures-{bundle_idx:03d}", asset["asset"]
-        )
+    assert_asset_metadata(manifest["base"], f"{prefix}-base")
+    bundles = manifest.get("structure_bundles", ())
+    if kind == "energy":
+        n_shards = math.ceil(manifest["row_count"] / manifest["structure_shard_size"])
+        assert len(bundles) == math.ceil(n_shards / manifest["structure_bundle_size"])
+    for bundle_idx, bundle in enumerate(bundles):
+        assert_asset_metadata(bundle, f"{prefix}-structures-{bundle_idx:03d}")
     # modes exist exactly for models whose kappa run stored the harmonic sidecar.
     # Equality, not subset: a model declaring phonon_file without a rerun would
     # otherwise ship with the mode explorer silently missing
@@ -129,7 +138,8 @@ def test_parity_manifest_matches_active_models(kind: str) -> None:
         f"stale: {sorted(with_modes - expected_modes)}. To fix, {INGEST_HINT}"
     )
     for model_key, kinds in manifest["model_assets"].items():
-        assert "parity" in kinds, f"{model_key} has no parity asset"
+        assert kinds.keys() - {"modes"} == {"parity"}, model_key
+        assert_asset_metadata(kinds["parity"], f"{prefix}-model-{model_key}")
         if "modes" in kinds:
             sidecar = kappa_sidecar_section(Model.from_ref(model_key).metrics)[
                 "phonon_file"
@@ -137,9 +147,7 @@ def test_parity_manifest_matches_active_models(kind: str) -> None:
             assert kinds["modes"]["source_md5"] == sidecar["md5"], (
                 f"Stale phonon modes for {model_key}. To fix, {INGEST_HINT}"
             )
-        for asset_kind, asset in kinds.items():
-            stem = asset_helpers.model_asset_stem(prefix, asset_kind, model_key)
-            assert asset_helpers.is_content_addressed_name(stem, asset["asset"])
+            assert_asset_metadata(kinds["modes"], f"{prefix}-modes-{model_key}")
 
 
 @pytest.mark.parametrize("kind", ["energy", "kappa", "symmetry"])
@@ -207,8 +215,6 @@ def test_parity_asset_cache_checks_bytes_and_avoids_downloads(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cache_state: str
 ) -> None:
     """Cached assets still require matching bytes and never trigger a download."""
-    from unittest.mock import Mock
-
     compressed = gzip.compress(json.dumps({"model": {"model_key": "test"}}).encode())
     digest = hashlib.sha256(compressed).hexdigest()
     entry = {"asset": "model.json.gz", "sha256": digest}
@@ -335,170 +341,128 @@ fi
         assert deleted.splitlines() == stale
 
 
-@pytest.fixture
-def refresh_manifest() -> tuple[dict[str, Any], dict[str, Any]]:
-    """Build a compatible base and model asset manifest for targeted refreshes."""
+@pytest.mark.parametrize("targeted", [False, True])
+def test_retained_parity_assets(targeted: bool) -> None:
+    """Targeted refreshes keep the base and active peers with all their asset kinds,
+    and reject a manifest of another schema, asset prefix or base.
+    """
+    model, peer = Model["mace_mp_0"], Model["chgnet_0_3_0"]
     base = {"material_ids": ["material-1", "material-2"]}
+    base_asset = {"asset": asset_helpers.content_addressed_name("parity-v1-base", base)}
+    peers = {peer.key: {"parity": {"asset": "peer"}, "modes": {"asset": "peer-modes"}}}
+    others = {model.key: {"parity": {"asset": "model"}}}
     manifest = {
         "schema_version": asset_helpers.PARITY_MANIFEST_SCHEMA_VERSION,
-        "asset_prefix": "parity-v1",
-        "base": {
-            "asset": asset_helpers.content_addressed_name(
-                "parity-v1-base", asset_helpers.json_content_sha256(base)
-            ),
-            "sha256": "d" * 64,
-        },
-        "model_assets": {
-            model_key: {
-                kind: {
-                    "asset": asset_helpers.content_addressed_name(
-                        asset_helpers.model_asset_stem("parity-v1", kind, model_key),
-                        "b" * 64,
-                    ),
-                    "sha256": "a" * 64,
-                }
-                for kind in ("parity", "modes")
-            }
-            for model_key in (
-                Model["mace_mp_0"].key,
-                Model["chgnet_0_3_0"].key,
-                "retired",
-            )
-        },
+        "base": base_asset,
+        "model_assets": peers | others | {"retired": {"parity": {"asset": "retired"}}},
     }
-    return manifest, base
+    targets = (model,) if targeted else ()
 
-
-def test_targeted_parity_requires_matching_base(
-    refresh_manifest: tuple[dict[str, Any], dict[str, Any]],
-) -> None:
-    """Targeted refresh rejects missing, stale, or malformed manifest entries."""
-    manifest, base = refresh_manifest
-    model_key = Model["mace_mp_0"].key
-    kinds = manifest["model_assets"][model_key]
-    with pytest.raises(FileNotFoundError, match="existing manifest"):
-        asset_helpers.retained_parity_assets(None, (), base, "parity-v1")
-    with pytest.raises(ValueError, match="base content changed"):
-        asset_helpers.retained_parity_assets(
-            manifest, (), base | {"values": [1]}, "parity-v1"
+    def retained(
+        overrides: dict[str, Any],
+        base: dict[str, Any] = base,
+        prefix: str = "parity-v1",
+    ) -> tuple[dict[str, str], dict[str, Any]]:
+        """Assets kept from the manifest with some of its entries replaced."""
+        return asset_helpers.retained_parity_assets(
+            manifest | overrides, targets, base, prefix
         )
-    for update, message in (
-        ({"asset_prefix": "parity-v2"}, "asset prefix changed"),
-        ({"schema_version": 2}, "predates per-model asset kinds"),
-        ({"base": manifest["base"] | {"sha256": "invalid"}}, "base asset metadata"),
-        ({"model_assets": {model_key: {"modes": kinds["modes"]}}}, "has no parity"),
-        ({"model_assets": {model_key: kinds | {"bogus": kinds["parity"]}}}, "Unknown"),
-        (
-            {
-                "model_assets": {
-                    model_key: {"parity": kinds["parity"] | {"sha256": "invalid"}}
-                }
-            },
-            "parity asset metadata",
-        ),
-    ):
-        with pytest.raises(ValueError, match=message):
-            asset_helpers.retained_parity_assets(
-                manifest | update, (), base, "parity-v1"
-            )
-    # An absent model_assets must fail: returning {} would erase peer models.
-    manifest.pop("model_assets")
-    with pytest.raises(TypeError, match="model_assets must be an object"):
-        asset_helpers.retained_parity_assets(manifest, (), base, "parity-v1")
+
+    assert retained({}) == (base_asset, peers if targeted else peers | others)
+    with pytest.raises(ValueError, match="schema 3, got 2; run a full refresh"):
+        retained({"schema_version": 2})
+    for args in ((base | {"values": [1]},), (base, "parity-v2")):
+        with pytest.raises(ValueError, match="base content changed; run a full"):
+            retained({}, *args)
 
 
-@pytest.mark.parametrize("targeted", [False, True])
-def test_retained_parity_assets_drops_targeted_and_inactive_models(
-    refresh_manifest: tuple[dict[str, Any], dict[str, Any]],
-    targeted: bool,
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        ([], (Model.active(), False)),
+        (["--models", "mace_mp_0", "mace-mp-0"], ((Model["mace_mp_0"],), True)),
+        (["--models"], None),
+        (["--models", "no-such-model"], None),
+    ],
+    ids=["all", "targeted", "empty", "unknown"],
+)
+def test_parse_models(
+    argv: list[str], expected: tuple[tuple[Model, ...], bool] | None
 ) -> None:
-    """Retain immutable base and active peers, including their complete asset kinds."""
-    assert asset_helpers.resolve_models(["mace_mp_0", "mace-mp-0"]) == (
-        Model["mace_mp_0"],
-    )
-    manifest, base = refresh_manifest
-    target_keys = (Model["mace_mp_0"].key,) if targeted else ()
-    expected = {
-        key: kinds
-        for key, kinds in manifest["model_assets"].items()
-        if key != "retired" and key not in target_keys
-    }
-    assert asset_helpers.retained_parity_assets(
-        manifest, target_keys, base, "parity-v1"
-    ) == (
-        manifest["base"],
-        expected,
-    )
+    """Names and keys resolve to unique targets. An empty or unknown --models exits
+    instead of becoming a full refresh.
+    """
+    if expected is not None:
+        assert asset_helpers.parse_models(None, argv) == expected
+        return
+    with pytest.raises(SystemExit):
+        asset_helpers.parse_models(None, argv)
 
 
-@pytest.mark.parametrize("replace_fails", [False, True])
-def test_prune_unreferenced_assets_keeps_exactly_the_manifest(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replace_fails: bool
+def test_write_manifest_and_prune_assets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Pruning after the write deletes only files the new manifest does not name."""
+    """A failed manifest write changes nothing. Pruning after a successful one deletes
+    only files with the manifest's prefix that it does not name.
+    """
     model_key = Model["mace_mp_0"].key
     # a peer whose key extends the target key must survive: name-prefix matching alone
     # would delete `<key>-variant` when refreshing `<key>`
     extended_key = f"{model_key}-variant"
-    kept = {
-        "parity-v1-base-" + "0" * 16 + ".json.gz",
-        f"parity-v1-model-{model_key}-{'0' * 16}.json.gz",
-        f"parity-v1-modes-{model_key}-{'0' * 16}.json.gz",
-        f"parity-v1-model-{extended_key}-{'0' * 16}.json.gz",
-        "parity-v1-structures-000-" + "0" * 16 + ".json.gz",
-    }
-    stale = {
-        f"parity-v1-model-{model_key}-{'1' * 16}.json.gz",  # superseded content hash
-        "parity-v1-model-retired-model-" + "0" * 16 + ".json.gz",  # deactivated model
-        f"parity-v1-modes-{extended_key}-{'0' * 16}.json.gz",  # dropped sidecar
-    }
-    for name in kept | stale:
+
+    def asset(stem: str, digit: int = 0) -> dict[str, str]:
+        """Create an asset file and return its manifest entry."""
+        name = f"{stem}-{str(digit) * 16}.json.gz"
         (tmp_path / name).touch()
-    (tmp_path / "unrelated-prefix-asset.json.gz").touch()
+        return {"asset": name}
 
     manifest = {
-        "base": {"asset": "parity-v1-base-" + "0" * 16 + ".json.gz"},
+        "asset_prefix": "parity-v1",
+        "base": asset("parity-v1-base"),
         "model_assets": {
             model_key: {
-                "parity": {"asset": f"parity-v1-model-{model_key}-{'0' * 16}.json.gz"},
-                "modes": {"asset": f"parity-v1-modes-{model_key}-{'0' * 16}.json.gz"},
+                "parity": asset(f"parity-v1-model-{model_key}"),
+                "modes": asset(f"parity-v1-modes-{model_key}"),
             },
-            extended_key: {
-                "parity": {
-                    "asset": f"parity-v1-model-{extended_key}-{'0' * 16}.json.gz"
-                }
-            },
+            extended_key: {"parity": asset(f"parity-v1-model-{extended_key}")},
         },
-        "structure_bundles": [
-            {"asset": "parity-v1-structures-000-" + "0" * 16 + ".json.gz"}
-        ],
+        "structure_bundles": [asset("parity-v1-structures-000")],
     }
+    asset("unrelated-prefix")
     manifest_path = tmp_path / "manifest.json"
     manifest_path.write_text('{"previous": true}\n')
-    if replace_fails:
+    kept = {path.name for path in tmp_path.iterdir()}
+    asset(f"parity-v1-model-{model_key}", digit=1)  # superseded content hash
+    asset("parity-v1-model-retired-model")  # deactivated model
+    asset(f"parity-v1-modes-{extended_key}")  # dropped sidecar
+    before = {path.name for path in tmp_path.iterdir()}
 
-        def fail_replace(*_args: object) -> None:
-            """Simulate a failed manifest replacement."""
-            raise OSError("replace failed")
-
-        monkeypatch.setattr("os.replace", fail_replace)
+    with monkeypatch.context() as patch:
+        patch.setattr("os.replace", Mock(side_effect=OSError("replace failed")))
         with pytest.raises(OSError, match="replace failed"):
-            asset_helpers.write_manifest(manifest_path, manifest)
-        assert manifest_path.read_text() == '{"previous": true}\n'
-        assert {path.name for path in tmp_path.iterdir()} == kept | stale | {
-            "manifest.json",
-            "unrelated-prefix-asset.json.gz",
-        }
-        return
-    asset_helpers.write_manifest(manifest_path, manifest)
+            asset_helpers.write_manifest(str(manifest_path), manifest)
+    assert manifest_path.read_text() == '{"previous": true}\n'
+    assert {path.name for path in tmp_path.iterdir()} == before
+
+    asset_helpers.write_manifest(str(manifest_path), manifest)
     assert json.loads(manifest_path.read_text()) == manifest
-    removed = asset_helpers.prune_unreferenced_assets(tmp_path, "parity-v1", manifest)
-    assert set(removed) == stale
-    # files under another prefix are never touched
-    assert {path.name for path in tmp_path.iterdir()} == kept | {
-        "manifest.json",
-        "unrelated-prefix-asset.json.gz",
-    }
+    asset_helpers.prune_unreferenced_assets(str(tmp_path), manifest)
+    assert {path.name for path in tmp_path.iterdir()} == kept
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        ({Key.kappa_tot_avg: [1.23456, 9]}, 1.2346),  # the first temperature's
+        ({Key.kappa_tot_avg: [None]}, None),  # failed material
+        ({Key.kappa_tot_rta: [[3, 6, 9, 0, 0, 0]]}, 6),  # no stored average
+        # a DataFrame fills the average that only other materials store with NaN
+        ({Key.kappa_tot_avg: np.nan, Key.kappa_tot_rta: [[3, 6, 9, 0, 0, 0]]}, 6),
+    ],
+)
+def test_scalar_kappa(row: dict[Key, Any], expected: float | None) -> None:
+    """Parity plots show the average conductivity, or none for failed materials."""
+    assert kappa_assets.scalar_kappa(pd.Series(row)) == expected
 
 
 def test_compact_phonon_modes_keys_endpoint_eigenvectors_by_q_index() -> None:
@@ -625,30 +589,6 @@ def test_load_phonon_modes(tmp_path: Path) -> None:
         load([failed])
 
 
-def test_structure_bundle_metadata_is_complete() -> None:
-    """Structure bundle metadata requires exact count, order, names, and digests."""
-    bundles = [
-        {
-            "asset": asset_helpers.content_addressed_name(
-                f"parity-v1-structures-{bundle_idx:03d}", "a" * 64
-            ),
-            "sha256": "b" * 64,
-        }
-        for bundle_idx in range(2)
-    ]
-    assert energy_assets.valid_structure_bundles(bundles, "parity-v1", 2)
-    invalid_bundles = [
-        None,
-        bundles[:1],
-        bundles[::-1],
-        [bundles[0] | {"sha256": "invalid"}, bundles[1]],
-    ]
-    assert all(
-        not energy_assets.valid_structure_bundles(value, "parity-v1", 2)
-        for value in invalid_bundles
-    )
-
-
 def test_targeted_energy_requires_matching_structure_bundles(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -661,64 +601,18 @@ def test_targeted_energy_requires_matching_structure_bundles(
         energy_assets.main(["--models", Model["mace_mp_0"].name])
 
 
-@pytest.mark.parametrize(
-    "parse_args", [energy_assets.parse_args, kappa_assets.parse_args]
-)
-def test_parity_generators_reject_empty_target_lists(
-    parse_args: Callable[[list[str]], object],
-) -> None:
-    """An explicit empty --models cannot silently become a full refresh."""
-    with pytest.raises(SystemExit):
-        parse_args(["--models"])
-
-
-NOT_POSITIVE = "expected a positive integer"
-SCRATCH_MANIFEST = "--limit-rows requires a scratch --manifest path"
-
-
-@pytest.mark.parametrize(
-    ("argv", "expected_error"),
-    [
-        *(
-            ([option, value], NOT_POSITIVE)
-            for option in ("--structure-shard-size", "--structure-bundle-size")
-            for value in ("0", "-1")
-        ),
-        # debug row limits must never overwrite the committed manifest
-        (["--limit-rows", "5"], SCRATCH_MANIFEST),
-        (
-            ["--limit-rows", "5", "--manifest", energy_assets.MANIFEST_PATH],
-            SCRATCH_MANIFEST,
-        ),
-        (["--limit-rows", "0", "--manifest", "scratch.json"], NOT_POSITIVE),
-        (["--limit-rows", "5", "--manifest", "scratch.json"], None),
-    ],
-)
-def test_energy_parse_args_validation(
-    argv: list[str], expected_error: str | None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Sizes and row limits must be positive; row limits need a scratch manifest."""
-    if expected_error is None:
-        assert energy_assets.parse_args(argv).limit_rows == 5
-        return
-    with pytest.raises(SystemExit):
-        energy_assets.parse_args(argv)
-    assert expected_error in capsys.readouterr().err
-
-
 @pytest.mark.parametrize("missing", ["structure", "metadata"])
 def test_kappa_requires_complete_reference_data(
     monkeypatch: pytest.MonkeyPatch, missing: str
 ) -> None:
     """Kappa generation fails instead of emitting incomplete reference rows."""
-    reference = pd.DataFrame(index=["material-1"])
+    reference = pd.DataFrame({"kappa_tot_avg": [1.0]}, index=["material-1"])
     structures = {} if missing == "structure" else {"material-1": {}}
     metadata = (
         {}
         if missing == "metadata"
         else {"material-1": {"formula": "H", "n_sites": 1, "spacegroup": 1}}
     )
-    monkeypatch.setattr(kappa_assets, "resolve_models", lambda _refs: ())
     monkeypatch.setattr(
         kappa_assets, "load_reference", lambda: (reference, structures, metadata)
     )
@@ -726,94 +620,57 @@ def test_kappa_requires_complete_reference_data(
         kappa_assets.main([])
 
 
-@pytest.mark.parametrize(
-    ("resolution_error", "read_error"),
-    [
-        (FileNotFoundError("missing"), None),
-        (ValueError("checksum"), None),
-        (None, OSError("corrupt")),
-        (None, None),  # all band paths may fail without invalidating the run
-    ],
-)
-def test_targeted_kappa_handles_declared_artifacts(
-    monkeypatch: pytest.MonkeyPatch,
-    resolution_error: Exception | None,
-    read_error: Exception | None,
-    tmp_path: Path,
+def test_targeted_kappa_keeps_modes_asset_without_band_paths(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Artifact errors abort generation, while failed bands retain a modes asset."""
-
-    class BrokenModel:
-        """Minimal model whose declared kappa artifact cannot be loaded."""
-
-        key = "broken-model"
-        label = "Broken model"
-        kappa_103_phonon_path = str(tmp_path / "phonons.json.gz")
-
-        @property
-        def kappa_103_path(self) -> str:
-            """Raise the configured artifact resolution failure."""
-            if resolution_error is not None:
-                raise resolution_error
-            return "prediction.json.gz"
-
-    monkeypatch.setattr(kappa_assets, "resolve_models", lambda _refs: (BrokenModel(),))
-    reference = pd.DataFrame(
-        {kappa_assets.KAPPA_TOT_AVG: [[1.0]]}, index=["material-1"]
+    """A run whose band paths all failed gets an empty modes asset naming its sidecar.
+    A model whose predictions don't load aborts the refresh, leaving the manifest.
+    """
+    phonon_path = str(tmp_path / "phonons.json.gz")
+    failed = make_harmonic_record()
+    del failed["band_path"]
+    failed["errors"] = {"band_path": {"message": "seekpath failed"}}
+    with gzip.open(phonon_path, "wt") as file:
+        write_json_records(file, [failed])
+    model = SimpleNamespace(
+        key="demo", kappa_103_path="preds.json.gz", kappa_103_phonon_path=phonon_path
     )
-    structures = {"material-1": {"sites": []}}
+    # no conductivity average: computed from the RTA tensor (Voigt order) at 300 K
+    df_kappa = pd.DataFrame(
+        {"kappa_tot_rta": [[[1.0, 2.0, 6.0, 0, 0, 0], [9.0] * 6]]}, index=["material-1"]
+    )
     metadata = {"material-1": {"formula": "H", "n_sites": 1, "spacegroup": 1}}
-    monkeypatch.setattr(
-        kappa_assets, "load_reference", lambda: (reference, structures, metadata)
-    )
-    monkeypatch.setattr(
-        kappa_assets, "read_manifest", lambda _path: {"model_assets": {}}
-    )
-    monkeypatch.setattr(
-        kappa_assets,
-        "retained_parity_assets",
-        lambda *_args: ({"asset": "base.json.gz", "sha256": "a" * 64}, {}),
-    )
-    monkeypatch.setattr(
-        kappa_assets, "prune_unreferenced_assets", lambda *_args, **_kwargs: []
-    )
-
-    def read_kappa_json(_path: str) -> pd.DataFrame:
-        """Return reference data or raise the configured read failure."""
-        if read_error is not None:
-            raise read_error
-        return reference
-
-    monkeypatch.setattr(kappa_assets, "read_kappa_json", read_kappa_json)
+    reference = (df_kappa, {"material-1": "structure"}, metadata)
     manifest_path = tmp_path / "manifest.json"
-    args = [
-        "--models",
-        BrokenModel.key,
-        "--manifest",
-        str(manifest_path),
-        "--out-dir",
-        str(tmp_path),
-    ]
-    if artifact_error := resolution_error or read_error:
-        with pytest.raises(type(artifact_error), match=str(artifact_error)):
-            kappa_assets.main(args)
-    else:
-        failed = make_harmonic_record()
-        del failed["band_path"]
-        failed["errors"] = {"band_path": {"message": "seekpath failed"}}
-        with gzip.open(BrokenModel.kappa_103_phonon_path, "wt") as file:
-            write_json_records(file, [failed])
-        kappa_assets.main(args)
-        manifest = json.loads(manifest_path.read_text())
-        modes = manifest["model_assets"][BrokenModel.key]["modes"]
-        assert modes["source_md5"] == file_digest(
-            BrokenModel.kappa_103_phonon_path, "md5"
-        )
-        with gzip.open(tmp_path / "assets" / modes["asset"], "rt") as file:
-            assert json.load(file)["model"] == {
-                "model_key": BrokenModel.key,
-                "materials": {},
-            }
+    manifest_path.write_text("{}")
+    base_asset = {"asset": "base.json.gz", "sha256": "a" * 64}
+    read_kappa_json = Mock(return_value=df_kappa)
+    for name, stub in {
+        "ASSET_DIR": str(tmp_path),
+        "MANIFEST_PATH": str(manifest_path),
+        "parse_models": lambda *_args: ((model,), True),
+        "load_reference": lambda: reference,
+        "retained_parity_assets": lambda *_args: (base_asset, {}),
+        "read_kappa_json": read_kappa_json,
+    }.items():
+        monkeypatch.setattr(kappa_assets, name, stub)
+
+    kappa_assets.main()
+    assets = json.loads(manifest_path.read_text())["model_assets"]["demo"]
+    assert assets["modes"]["source_md5"] == file_digest(phonon_path, "md5")
+    payloads = {
+        kind: json.loads(gzip.decompress((tmp_path / asset["asset"]).read_bytes()))
+        for kind, asset in assets.items()
+    }
+    assert payloads == {
+        "parity": {"model": {"model_key": "demo", "kappa_ml": [3.0], "ml_dos": {}}},
+        "modes": {"model": {"model_key": "demo", "materials": {}}},
+    }
+    before = manifest_path.read_bytes()
+    read_kappa_json.side_effect = OSError("corrupt")
+    with pytest.raises(OSError, match="corrupt"):
+        kappa_assets.main()
+    assert manifest_path.read_bytes() == before
 
 
 @pytest.mark.parametrize("grouped", [False, True])
@@ -833,7 +690,9 @@ def test_write_structure_shards(
                 archive.writestr(f"{mid}.extxyz", frame)
     files = SimpleNamespace(wbm_initial_atoms=SimpleNamespace(path=str(source)))
     monkeypatch.setattr(energy_assets, "DataFiles", files)
-    [bundle] = energy_assets.write_structure_shards(requested, tmp_path, "test", 1, 2)
+    monkeypatch.setattr(energy_assets, "ASSET_DIR", str(tmp_path))
+    monkeypatch.setattr(energy_assets, "STRUCTURE_SHARD_SIZE", 1)
+    [bundle] = energy_assets.write_structure_shards(requested)
     with gzip.open(tmp_path / bundle["asset"]) as stream:
         shards = json.load(stream)["shards"]
     for idx, material_id in enumerate(requested):
@@ -848,5 +707,5 @@ def test_compact_extxyz_rounds_positions_and_drops_negative_zero() -> None:
         '2\nLattice="3 0 0 0 3 0 0 0 3" Properties=species:S:1:pos:R:3 pbc="T T T"\n'
         "Na -1e-17 1.23456 0.0\nCl 1.5 -1.5004 1.5\n"
     )
-    compact = asset_helpers.compact_extxyz(text, decimals=3).splitlines()
+    compact = asset_helpers.compact_extxyz(text).splitlines()
     assert compact[2:] == ["Na 0.0 1.235 0.0", "Cl 1.5 -1.5 1.5"]

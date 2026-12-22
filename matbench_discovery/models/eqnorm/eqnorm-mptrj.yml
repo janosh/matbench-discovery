@@ -3,7 +3,7 @@ model_key: eqnorm-mptrj
 model_version: '0.1.0'
 dates:
   benchmark_added: '2025-05-26'
-  paper_published: '2025-05-26'
+  paper_published:
 lifecycle: active
 authors:
 - name: Yuzhuo Chen

@@ -35,7 +35,6 @@
   --card-bg: light-dark(rgba(255, 255, 255, 0.4), rgba(0, 0, 0, 0.3));
   --chip-bg: light-dark(rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.08));
   --shadow: light-dark(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.5));
-  --struct-bg: var(--pre-bg);
   /* periodic-table heatmap tiles without a value */
   --ptable-missing-bg: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.3));
 
@@ -369,8 +368,6 @@ kbd {
 }
 .diatomic-plot {
   --scatter-font-size: 14px;
-  /* matterviz's 350px default min-height would overflow the 300px plots */
-  --scatter-min-height: 0;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;

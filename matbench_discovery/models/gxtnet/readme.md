@@ -2,7 +2,7 @@
 
 GXTNet is a graph-transformer interatomic potential developed at LG AI Research (GINE message passing + sparse
 attention with a virtual node, conservative forces and stress, ZBL short-range repulsion). Details are in the paper:
-https://openreview.net/forum?id=a7V0RFClGu
+<https://openreview.net/forum?id=a7V0RFClGu>
 
 | model | training sets | parameters |
 | --- | --- | --- |

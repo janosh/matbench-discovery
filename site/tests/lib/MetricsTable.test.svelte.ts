@@ -84,13 +84,6 @@ const toggle_column = async (name: string): Promise<void> => {
   doc_query<HTMLInputElement>(`input`, label).click()
 }
 
-// table filters restricted to models trained (at least in part) on MPtrj
-const mptrj_only_filters = () => {
-  const filters = make_table_filters()
-  filters.training = { MPtrj: `require` }
-  return filters
-}
-
 const visible_row_count = (
   extra_filter: (model: ModelData) => boolean = make_table_filters().matches,
 ) => ACTIVE_MODELS.filter(extra_filter).length
@@ -116,7 +109,7 @@ const few_models = ({ model_key }: ModelData) => few_keys.has(model_key)
 const col_keys_filter =
   (...keys: string[]) =>
   (col: Label) =>
-    keys.includes(col.key ?? col.label)
+    keys.includes(col.key)
 const model_col_only = col_keys_filter(`Model`)
 
 describe(`MetricsTable`, () => {
@@ -452,33 +445,6 @@ describe(`MetricsTable`, () => {
     ])
   })
 
-  it.each([
-    {
-      name: `metadata`,
-      hidden_keys: [`Training Set`, `Targets`, `benchmark_added`, `Links`],
-      hidden_labels: [`Training Set`, `Targets`, `Added`, `Links`],
-      retained_labels: [`CPS`, `F1`, `DAF`, `Prec`, `Acc`],
-    },
-    {
-      name: `metrics`,
-      hidden_keys: [`F1`, `DAF`],
-      hidden_labels: [`F1`, `DAF`],
-      retained_labels: [`Model`, `CPS`, `Prec`, `Acc`],
-    },
-  ])(
-    `hides selected $name columns`,
-    ({ hidden_keys, hidden_labels, retained_labels }) => {
-      mount_table({
-        col_filter: (col: Label) => !hidden_keys.includes(col.key ?? col.label),
-        model_filter: few_models,
-      })
-
-      const header_texts = header_names()
-      for (const label of hidden_labels) expect(header_texts).not.toContain(label)
-      for (const label of retained_labels) expect(header_texts).toContain(label)
-    },
-  )
-
   it(`hides energy-only models by default via the targets filter`, async () => {
     // default filters require force prediction, hiding energy-only models
     const filters = make_table_filters()
@@ -493,7 +459,7 @@ describe(`MetricsTable`, () => {
     expect(ranking_context()).not.toContain(`hidden by filters`)
     const n_inactive = MODELS.length - ACTIVE_MODELS.length
     expect(n_inactive).toBeGreaterThan(0)
-    expect(await table_notes()).toContain(
+    await expect(table_notes()).resolves.toContain(
       `${n_inactive} inactive (e.g. superseded) models are left out`,
     )
 
@@ -571,6 +537,9 @@ describe(`MetricsTable`, () => {
 
     expect(header_names()).toStrictEqual(expected_headers)
     expect(header_cells()[0].classList.contains(`pinned`)).toBe(true)
+    // every column can be reordered (header_cells() excludes the structural rank column)
+    for (const header of header_cells())
+      expect(header.getAttribute(`draggable`)).toBe(`true`)
   })
 
   describe(`Column Sorting`, () => {
@@ -598,9 +567,7 @@ describe(`MetricsTable`, () => {
     ])(
       `sorts $header numerically via data-sort-value`,
       async ({ col_key, header, sort_key }) => {
-        mount_table({
-          col_filter: (col: Label) => [`Model`, col_key].includes(col.key ?? col.label),
-        })
+        mount_table({ col_filter: col_keys_filter(`Model`, col_key) })
         await tick()
 
         const sort_header = header_cells().find((cell) =>
@@ -674,78 +641,35 @@ describe(`MetricsTable`, () => {
       )
     })
 
-    it.each([
-      { name: `all models shown`, filters: all_targets_filters() },
-      { name: `an MPtrj-only training filter`, filters: mptrj_only_filters() },
-    ])(
-      `alphabetically sorts by Model name with $name on header click`,
-      async ({ filters }) => {
-        mount_table({ filters, col_filter: model_col_only })
-        await tick()
+    it(`sorts by Model name but not by the unsortable Links column`, async () => {
+      mount_table({ col_filter: col_keys_filter(`Model`, `Links`) })
+      await tick()
+      const [model_header, links_header] = header_cells()
+      const names = () => row_models().map(({ model_name }) => model_name)
 
-        const [model_header] = header_cells()
-        const get_model_names = () => row_models().map(({ model_name }) => model_name)
-
-        model_header.click()
-        await tick()
-
-        const sorted_model_names = get_model_names()
-        expect(sorted_model_names).toHaveLength(visible_row_count(filters.matches))
-
-        // alphabetical in either direction
-        const ascending = sorted_model_names.toSorted((name_a, name_b) =>
-          name_a.localeCompare(name_b),
-        )
-        expect([ascending, ascending.toReversed()]).toContainEqual(sorted_model_names)
-
-        model_header.click()
-        await tick()
-
-        const reverse_sorted_model_names = get_model_names()
-        // Second click should reverse the sort direction
-        expect(reverse_sorted_model_names).toStrictEqual(sorted_model_names.toReversed())
-      },
-    )
-
-    it(`prevents sorting of unsortable Links column`, async () => {
-      mount_table({
-        col_filter: (col: Label) =>
-          [`Model`, `CPS`, `Links`].includes(col.key ?? col.label),
-      })
-
-      const headers = header_cells()
-      const cps_header = headers.find((cell) => cell.textContent?.includes(`CPS`))
-      if (!cps_header) throw new Error(`CPS column not found`)
-      const links_header = headers.find((cell) => cell.textContent?.includes(`Links`))
-      if (!links_header) throw new Error(`Links column not found`)
+      model_header.click()
+      await tick()
+      const sorted_names = names()
+      expect(sorted_names).toHaveLength(visible_row_count())
+      // alphabetical in either direction, the second click reverses it
+      const ascending = sorted_names.toSorted((name_a, name_b) =>
+        name_a.localeCompare(name_b),
+      )
+      expect([ascending, ascending.toReversed()]).toContainEqual(sorted_names)
+      model_header.click()
+      await tick()
+      expect(names()).toEqual(sorted_names.toReversed())
 
       expect(links_header.classList.contains(`not-sortable`)).toBe(true)
-
-      // Sort by CPS first (to establish a known order)
-      cps_header.click()
-      await tick()
-
-      const initial_models = [...document.querySelectorAll(`td[data-col="Model"]`)].map(
-        (cell) => cell.textContent,
-      )
-
-      // Try to sort by Links
       links_header.click()
       await tick()
-
-      const after_links_click_models = [
-        ...document.querySelectorAll(`td[data-col="Model"]`),
-      ].map((cell) => cell.textContent)
-
-      // Order should not change
-      expect(after_links_click_models).toStrictEqual(initial_models)
+      expect(names()).toEqual(sorted_names.toReversed())
     })
   })
 
   describe(`Links Column`, () => {
     it(`lists only each model's available links and its prediction files`, async () => {
-      const col_filter = (col: Label) => [`Model`, `Links`].includes(col.label)
-      mount_table({ col_filter })
+      mount_table({ col_filter: col_keys_filter(`Model`, `Links`) })
       await tick()
 
       const buttons = [
@@ -800,89 +724,83 @@ describe(`MetricsTable`, () => {
   it(`renders the correct default columns`, () => {
     mount_table({ model_filter: few_models })
 
-    // Core text expected in default visible columns (duplicates intended: MD and
-    // diatomics each have twall and t/tmin columns, disambiguated by tooltip)
+    // Text content (without sub/superscript markup) of the columns shown by default. MD
+    // and diatomics each have twall and t/tmin columns, disambiguated by tooltip.
     const expected_core_columns = [
-      `Model`, // METADATA_COLS
-      `Training Set`, // METADATA_COLS
-      `Targets`, // METADATA_COLS
-      `Added`, // METADATA_COLS
-      `Links`, // METADATA_COLS
-      `Org`, // METADATA_COLS
-      `Params`, // HYPERPARAMS (short label)
-      `rcut`, // HYPERPARAMS (short label) - textContent doesn't keep subscript
-      `Δxκ`, // HYPERPARAMS (κ displacement) - task pages show it only on phonons
-      `Σ= 10-2`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
-      `Σ= 10-5`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
+      `Model`,
+      `Training Set`,
+      `Targets`,
+      `Added`,
+      `Links`,
+      `Org`,
+      `Params`,
+      `rcut`,
+      `Δxκ`, // task pages show it only on phonons
+      `Σ= 10-2`,
+      `Σ= 10-5`,
       `Preserved 10-2`,
       `Preserved 10-5`,
       `Recovered 10-2`,
       `Recovered 10-5`,
       // Σ↑ and Σ↓ are visible:false (operation-count diagnostics, column menu only)
-      `Acc`, // ALL_METRICS (Discovery - short)
-      `F1`, // ALL_METRICS (Discovery - short)
-      `DAF`, // ALL_METRICS (Discovery)
-      `Prec`, // ALL_METRICS (Discovery - short)
-      `Recall`, // ALL_METRICS (Discovery)
-      `MAE`, // ALL_METRICS (Discovery)
-      `R2`, // ALL_METRICS (Discovery)
-      `RMSE`, // ALL_METRICS (Discovery)
-      `κSRME`, // ALL_METRICS (Phonon) - textContent doesn't keep subscript
-      `κSRE`, // ALL_METRICS (Phonon) - textContent doesn't keep subscript
-      `κSRD`, // ALL_METRICS (Phonon) - textContent doesn't keep subscript
-      `κfailed`, // ALL_METRICS (Phonon)
-      `Im(ω)`, // ALL_METRICS (Phonon)
-      `W1(ω)`, // ALL_METRICS (Phonon)
-      `RMSD AUC`, // ALL_METRICS (Geo Opt)
-      `ΔERMSE`, // ALL_METRICS (MD) - textContent doesn't keep subscript
-      `FRMSE`, // ALL_METRICS (MD) - textContent doesn't keep subscript
+      `Acc`,
+      `F1`,
+      `DAF`,
+      `Prec`,
+      `Recall`,
+      `MAE`,
+      `R2`,
+      `RMSE`,
+      `κSRME`,
+      `κSRE`,
+      `κSRD`,
+      `κfailed`,
+      `Im(ω)`,
+      `W1(ω)`,
+      `RMSD AUC`,
+      `ΔERMSE`,
+      `FRMSE`,
       // ΔRDF is visible:false (hidden from leaderboards, redundant with ΔvDOS/ΔADF)
-      `ΔADF`, // ALL_METRICS (MD)
-      `ΔvDOS`, // ALL_METRICS (MD)
-      `PMAE`, // ALL_METRICS (MD) - textContent doesn't keep subscript
-      `PW1`, // ALL_METRICS (MD) - textContent doesn't keep subscript
-      `Pscore`, // ALL_METRICS (MD) - textContent doesn't keep subscript
-      `CMDS`, // ALL_METRICS (MD)
-      `twall`, // ALL_METRICS (MD)
-      `t/tmin`, // ALL_METRICS (MD)
-      `CDS`, // DIATOMICS_METRICS
-      `twall`, // DIATOMICS_METRICS
-      `t/tmin`, // DIATOMICS_METRICS
-      `Eflips`, // DIATOMICS_METRICS - textContent doesn't keep subscript
-      `Ejump`, // DIATOMICS_METRICS
-      `FTV`, // DIATOMICS_METRICS
-      `Fflips`, // DIATOMICS_METRICS
-      `Fjump`, // DIATOMICS_METRICS
-      `F≠−∇E`, // DIATOMICS_METRICS
-      `ΔDe`, // DIATOMICS_METRICS
-      `Δrwall`, // DIATOMICS_METRICS
-      `Δre`, // DIATOMICS_METRICS
-      `Δω`, // DIATOMICS_METRICS
-      `EMAE, capped`, // DIATOMICS_METRICS
-      `FMAE, capped`, // DIATOMICS_METRICS
-      `τ`, // DIATOMICS_METRICS
-      `CPS`, // Added in assemble_row_data
+      `ΔADF`,
+      `ΔvDOS`,
+      `PMAE`,
+      `PW1`,
+      `Pscore`,
+      `CMDS`,
+      `twall`,
+      `t/tmin`,
+      `CDS`,
+      `twall`,
+      `t/tmin`,
+      `Eflips`,
+      `Ejump`,
+      `FTV`,
+      `Fflips`,
+      `Fjump`,
+      `F≠−∇E`,
+      `ΔDe`,
+      `Δrwall`,
+      `Δre`,
+      `Δω`,
+      `EMAE, capped`,
+      `FMAE, capped`,
+      `τ`,
+      `CPS`,
     ]
 
     // the structural rank column (#, from show_row_numbers) is excluded by
     // header_cells() and covered by its own test below
-    const header_elements = header_cells()
-    const actual_core_columns = header_elements.map(header_name)
-
     // The default visible columns should stay intentionally curated: new default
     // columns must be added to expected_core_columns explicitly. Sorted comparison
     // ignores order but checks exact multiset (incl. duplicate twall and t/tmin labels).
-    const compare_labels = (
-      label_a: string | undefined,
-      label_b: string | undefined,
-    ): number => (label_a ?? ``).localeCompare(label_b ?? ``)
-    expect(actual_core_columns.toSorted(compare_labels)).toEqual(
-      expected_core_columns.toSorted(compare_labels),
+    const by_label = (label_a = ``, label_b = ``) => label_a.localeCompare(label_b)
+    expect(header_names().toSorted(by_label)).toEqual(
+      expected_core_columns.toSorted(by_label),
     )
 
     // Every column but Model (whose name needs no description) exposes its
     // description through a hover/focus tooltip trigger.
-    for (const header of header_elements) {
+    for (const header of header_cells()) {
       const has_trigger = header.querySelector(`button`) !== null
       expect(has_trigger, `Header ${header_name(header)} tooltip trigger`).toBe(
         header_name(header) !== `Model`,
@@ -1022,12 +940,12 @@ describe(`MetricsTable`, () => {
       await flush_timers()
       await tick()
       expect(menu_items()).toEqual([])
-      const cells = row_2.querySelectorAll(`td`)
+      const last_cell = doc_query(`td:last-child`, row_2)
       const link_event = new MouseEvent(`contextmenu`, {
         bubbles: true,
         cancelable: true,
       })
-      cells[cells.length - 1].dispatchEvent(link_event)
+      last_cell.dispatchEvent(link_event)
       expect(link_event.defaultPrevented).toBe(true)
       await flush_timers()
       await tick()
@@ -1042,9 +960,7 @@ describe(`MetricsTable`, () => {
       expect([...comparison.keys]).toEqual([row_key(row_1), row_key(row_2)])
       expect(document.querySelector(`menu`)).toBeNull()
       // the model-page item navigates in-app
-      cells[cells.length - 1].dispatchEvent(
-        new MouseEvent(`contextmenu`, { bubbles: true }),
-      )
+      right_click(last_cell)
       await flush_timers()
       await tick()
       menu_item(2).click()
@@ -1124,7 +1040,7 @@ describe(`MetricsTable`, () => {
         discovery_set,
         filters,
         model_filter: (model: ModelData) => keys.has(model.model_key),
-        col_filter: (col: Label) => [`Model`, `F1`, `DAF`].includes(col.key),
+        col_filter: col_keys_filter(`Model`, `F1`, `DAF`),
         column_order: [`Model`, `DAF`, `F1`],
         default_sort: [{ column: `DAF`, dir: `desc` }],
       },
@@ -1180,9 +1096,7 @@ describe(`MetricsTable`, () => {
       `Model,DAF,F1`,
       ...sorted.map((model) => {
         const metrics = model.metrics?.discovery?.[discovery_set]
-        const excluded =
-          Object.keys(model.metrics?.diatomics?.excluded_formula_reasons ?? {}).length > 0
-        return `${model.model_name}${excluded ? `*` : ``},${metrics?.DAF},${metrics?.F1}`
+        return `${model.model_name},${metrics?.DAF},${metrics?.F1}`
       }),
     ])
     await choose_export(`Copy table`)
@@ -1214,7 +1128,7 @@ describe(`MetricsTable`, () => {
       expect(table.querySelectorAll(`thead th`)).toHaveLength(table_rows[0].length)
       return table_rows
     }
-    expect(await copied_html_table()).toEqual(
+    await expect(copied_html_table()).resolves.toEqual(
       csv?.split(`\n`).map((row) => row.split(`,`)),
     )
     await toast_text(`Copied!`)
@@ -1316,7 +1230,7 @@ describe(`MetricsTable`, () => {
     await choose_export(`Copy table`)
     expect(copy.mock.lastCall?.[0].split(`\n`)).toHaveLength(2)
     expect(copy.mock.lastCall?.[0]).toContain(exported_models[0].model_name)
-    expect(await copied_html_table()).toHaveLength(2)
+    await expect(copied_html_table()).resolves.toHaveLength(2)
     comparison.keys.clear()
     await tick()
     await choose_export(`CSV`)
@@ -1347,7 +1261,7 @@ describe(`MetricsTable`, () => {
       await mount_with_url(MetricsTable, `http://localhost/${query}`, {
         props: {
           model_filter: (model: ModelData) => model === ACTIVE_MODELS[0],
-          col_filter: (col: Label) => [`Model`, `F1`, `DAF`].includes(col.key),
+          col_filter: col_keys_filter(`Model`, `F1`, `DAF`),
           column_order: [`Model`, `DAF`, `F1`],
         },
       })
@@ -1363,14 +1277,10 @@ describe(`MetricsTable`, () => {
       `keeps labels and explicit columns consistent across mobile=%s and resizing`,
       async (initial_mobile) => {
         const resize = mock_mobile_media(initial_mobile)
-        const diatomics_keys = new Set([
-          `Model`,
-          ...Object.values(DIATOMICS_METRICS).map((col) => col.key),
-          `model_params`,
-        ])
+        const diatomics_keys = Object.values(DIATOMICS_METRICS).map(({ key }) => key)
         mount_table({
           model_filter: (model: ModelData) => model === ACTIVE_MODELS[0],
-          col_filter: (col: Label) => diatomics_keys.has(col.key),
+          col_filter: col_keys_filter(`Model`, ...diatomics_keys, `model_params`),
           default_sort: [{ column: `diatomics_combined_score`, dir: `desc` }],
         })
         // The first client render must match server HTML before onMount compacts it.
@@ -1402,8 +1312,7 @@ describe(`MetricsTable`, () => {
 
     it(`initializes column_order with all columns and keeps it when visibility changes`, async () => {
       const state = $state({
-        col_filter: (col: Label) =>
-          [`Model`, `F1`, `DAF`, `CPS`].includes(col.key ?? col.label),
+        col_filter: col_keys_filter(`Model`, `F1`, `DAF`, `CPS`),
         column_order: [] as string[],
       })
       mount_table({
@@ -1429,27 +1338,10 @@ describe(`MetricsTable`, () => {
       expect(header_names()).toStrictEqual(visible_ids)
 
       // hiding CPS keeps every column at its position
-      state.col_filter = (col: Label) =>
-        [`Model`, `F1`, `DAF`].includes(col.key ?? col.label)
+      state.col_filter = col_keys_filter(`Model`, `F1`, `DAF`)
       await tick()
       expect(header_names()).toStrictEqual(visible_ids.filter((id) => id !== `CPS`))
       expect(state.column_order).toStrictEqual(initial_order)
-    })
-
-    it(`sets columns as draggable without initial drag state`, () => {
-      mount_table({
-        col_filter: (col: Label) => [`Model`, `F1`, `DAF`].includes(col.key ?? col.label),
-      })
-
-      // header_cells() excludes the rank (#) column, which is structural and
-      // deliberately not draggable
-      const headers = header_cells()
-      expect(headers.length).toBeGreaterThan(0)
-      headers.forEach((header) => {
-        expect(header.getAttribute(`draggable`)).toBe(`true`)
-        expect(header.hasAttribute(`data-drag-side`)).toBe(false)
-        expect(header.classList.contains(`dragging`)).toBe(false)
-      })
     })
   })
 })

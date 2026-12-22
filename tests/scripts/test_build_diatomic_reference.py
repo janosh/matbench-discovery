@@ -1,23 +1,14 @@
 """Tests for assembling bundled DFT diatomic references."""
 
-from __future__ import annotations
-
 import gzip
 import json
-from dataclasses import asdict
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
-from matbench_discovery.metrics.diatomics.reference import CurvePostprocessEdit
 from scripts.evals.build_diatomic_reference import (
     build_reference,
     load_candidate_points,
-    serializable_curve,
-    write_merged_curve,
 )
 
 FINITE_FORCES = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
@@ -138,13 +129,13 @@ def test_build_reference_refuses_incomplete_candidate_ladder(tmp_path: Path) -> 
     assert not out_path.exists()
 
 
-def test_build_reference_reports_dissociation_tail_jump(tmp_path: Path) -> None:
-    """A large final energy step is recorded without modifying the merged curve."""
+def test_build_reference_contents(tmp_path: Path) -> None:
+    """Bundle merged curves and report their edits, tail jumps and spin flips."""
     candidate_map_path = tmp_path / "candidate-map.json"
     out_path = tmp_path / "reference.json.gz"
     merged_dir = tmp_path / "merged"
     candidate_map_path.write_text(json.dumps({"H": [0]}))
-    tail_energies = [-1 + point_idx / 1000 for point_idx in range(1, 45)]
+    tail_energies = [-1 + point_idx / 1000 for point_idx in range(1, 46)]
     tail_energies[-1] = -0.5
     points: list[dict[str, object]] = [
         {
@@ -154,6 +145,10 @@ def test_build_reference_reports_dissociation_tail_jump(tmp_path: Path) -> None:
         }
         for point_idx, energy in enumerate(tail_energies, start=1)
     ]
+    points[4]["energies"] = [3.0]  # an isolated SCF glitch
+    points[10]["magmoms"] = [1.5464, -1.5464]
+    points[11]["magmoms"] = [0.1, 0.0]
+    points[12]["magmoms"] = [float("nan"), 0]
     write_curve_points(tmp_path, points)
 
     summary = build_reference(
@@ -164,59 +159,44 @@ def test_build_reference_reports_dissociation_tail_jump(tmp_path: Path) -> None:
         allow_incomplete=True,
     )
 
-    assert summary["tail_jump_pairs"] == {"PBE": 1}
-    assert summary["magmom_jump_pairs"] == {}
-    assert summary["short_candidate_pairs"] == {}
+    assert summary == {
+        "merged": {"PBE": 1},
+        "skipped": {"r2SCAN": 1},
+        "short_candidate_pairs": {"PBE": 0},
+        "tail_jump_pairs": {"PBE": 1},
+        "magmom_jump_pairs": {"PBE": 1},
+        "postprocess_edits": {"PBE": 1},
+    }
     quality_rows = json.loads((merged_dir / "reference-quality.json").read_text())
-    pbe_row = next(row for row in quality_rows if row["xc"] == "pbe")
-    assert pbe_row["tail_jumps"] == 1
+    assert quality_rows[0] == {
+        "symbol": "H",
+        "xc": "pbe",
+        "merged_points": 45,
+        "short_candidates": {},
+        "tail_jumps": 1,
+        "magmom_jumps": 1,
+    }
+    merged = json.loads((merged_dir / "H_pbe" / "curve.json").read_text())
+    (edit,) = merged["postprocess"]["postprocess_edits"]
+    assert edit.pop("expected_energy") == pytest.approx(-0.995, abs=1e-3)
+    assert edit == {
+        "kind": "isolated_energy_bump",
+        "distance": 6,
+        "original_spin": "0",
+        "replacement_spin": None,
+        "original_energy": 3,
+        "replacement_energy": None,
+    }
+
     with gzip.open(out_path, "rt", encoding="utf-8") as file:
-        assert json.load(file)["PBE"]["H-H"]["energies"] == [-1.0, *tail_energies]
+        reference = json.load(file)
+    del points[4]
+    assert reference["r2SCAN"] == {}
+    assert reference["PBE"]["H-H"] == {
+        "distances": [1, *(point["distance"] for point in points)],
+        "energies": [-1, *tail_energies[:4], *tail_energies[5:]],
+        "forces": [FINITE_FORCES] * 45,
+        "magmoms": [None] * 10 + [[1.546, -1.546], [0.1, 0]] + [None] * 33,
+        "spin_candidates": ["0"] * 45,
+    }
     assert out_path.read_bytes()[3:8] == bytes(5)  # no filename and mtime=0
-
-
-def test_serializable_curve_reports_magmoms_and_spin_candidates() -> None:
-    """Per-point magmoms and winning spin candidates survive serialization."""
-    points = [
-        {
-            "distance": 1.0,
-            "energies": [-1.0],
-            "forces": FINITE_FORCES,
-            "magmoms": [1.5464, -1.5464],
-            "spin_candidate": "afm",
-        },
-        # points missing magmoms (e.g. truncated OUTCAR) serialize as null
-        {"distance": 2.0, "energies": [-0.5], "forces": FINITE_FORCES},
-        # malformed/non-finite moments must not emit invalid JSON NaN tokens
-        {
-            "distance": 3.0,
-            "energies": [-0.2],
-            "forces": FINITE_FORCES,
-            "magmoms": [float("nan"), 0],
-        },
-    ]
-
-    curve = serializable_curve(points)
-
-    assert curve["magmoms"] == [[1.546, -1.546], None, None]
-    assert curve["spin_candidates"] == ["afm", None, None]
-    assert len(curve["distances"]) == len(curve["magmoms"]) == 3
-
-
-def test_write_merged_curve_serializes_postprocess_edits(tmp_path: Path) -> None:
-    """Merged diagnostics include serialized postprocess edit metadata."""
-    edit = CurvePostprocessEdit(
-        kind="isolated_energy_bump",
-        distance=1.2,
-        original_spin="2",
-        replacement_spin=None,
-        original_energy=-0.5,
-        replacement_energy=None,
-        expected_energy=-0.8,
-    )
-    point = {"distance": 1.2, "energies": [-0.5], "forces": FINITE_FORCES}
-
-    write_merged_curve(str(tmp_path), "H", "pbe", [point], [edit])
-
-    curve_data = json.loads((tmp_path / "H_pbe" / "curve.json").read_text())
-    assert curve_data["postprocess"]["postprocess_edits"] == [asdict(edit)]

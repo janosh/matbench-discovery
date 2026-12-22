@@ -26,28 +26,24 @@
     () => [elem_prev_selection.url_entry],
   )
 
-  const elem_prev_models = $derived(
-    elem_prev.models.filter(({ model_key }) =>
-      elem_prev_selection.values.includes(model_key),
-    ),
+  const elem_prev_series = $derived(
+    elem_prev.models
+      .filter(({ model_key }) => elem_prev_selection.values.includes(model_key))
+      .map(({ label, color, y: errors }) => {
+        const points = elem_prev.elements.flatMap((elem, idx) => {
+          const [x, y] = [elem_prev.occurrences[idx], errors[idx]]
+          return x === null || y === null ? [] : [{ x, y, elem }]
+        })
+        return {
+          x: points.map((point) => point.x),
+          y: points.map((point) => point.y),
+          metadata: points,
+          label,
+          markers: `points` as const,
+          point_style: { fill: color },
+        }
+      }),
   )
-  const numeric_pairs = (
-    x_values: (number | null)[],
-    y_values: (number | null)[],
-    elements: string[],
-  ) => {
-    const numeric_x_values: number[] = []
-    const numeric_y_values: number[] = []
-    const metadata: { elem: string }[] = []
-    for (const [idx, x_val] of x_values.entries()) {
-      const y_val = y_values[idx]
-      if (x_val == null || y_val == null) continue
-      numeric_x_values.push(x_val)
-      numeric_y_values.push(y_val)
-      metadata.push({ elem: elements[idx] })
-    }
-    return { x: numeric_x_values, y: numeric_y_values, metadata }
-  }
 </script>
 
 <h1 id="discovery-too-much-information">Discovery: Too Much Information</h1>
@@ -88,12 +84,7 @@ dependent on geometry than chemistry.
     min_select={1} />
 </label>
 <ScatterPlot
-  series={elem_prev_models.map(({ label, color, y: error_values }) => ({
-    ...numeric_pairs(elem_prev.occurrences, error_values, elem_prev.elements),
-    label,
-    markers: `points` as const,
-    point_style: { fill: color },
-  }))}
+  series={elem_prev_series}
   x_axis={{ label: `MP Occurrences`, range: [0, null], format: `~s` }}
   y_axis={{ label: `Error (eV/atom)` }}
   legend={wide_legend}>

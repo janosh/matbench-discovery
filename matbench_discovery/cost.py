@@ -2,6 +2,7 @@
 and cross-check them against the artifacts that record them.
 """
 
+import gzip
 import json
 import math
 import os
@@ -9,13 +10,14 @@ import warnings
 from collections.abc import Mapping, Sequence
 from typing import Any, Final, TypeIs
 
+from matbench_discovery import artifact_path
 from matbench_discovery.runs import RUN_LABEL_KEYS
 
 # Where a cost block came from: measured by our current runners and recorded in the
 # artifact (runner), our earlier runs predating that provenance, e.g. Slurm-log
 # salvage or load-inclusive times (salvaged), the model authors, or modeled from
 # a deviating timed run, e.g. on a shared GPU (estimated, kept over the
-# artifact's cost)
+# artifact's cost; has no run_time_sec if nothing allows an estimate)
 COST_SOURCES: Final = ("runner", "salvaged", "author_reported", "estimated")
 # tags valid without artifact-recorded cost (YAML-only numbers)
 YAML_ONLY_COST_SOURCES: Final = ("salvaged", "author_reported", "estimated")
@@ -276,9 +278,6 @@ def cost_provenance_problems(metrics: Mapping[str, object]) -> list[str]:
     legacy artifacts (no cost_source) on LEGACY_ARTIFACT_COST_KEYS only. Otherwise
     only YAML-only sources are valid, and tagged cost the YAML omits is flagged.
     """
-    import gzip
-
-    from matbench_discovery import artifact_path
     from matbench_discovery.model_yaml import file_ref_name
 
     problems: list[str] = []

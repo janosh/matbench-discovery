@@ -91,41 +91,82 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/sevennet/sevennet-0/2026-12-08-discovery.csv.gz
-      size: 1660408
-      md5: ca806cbdba3f52147cda533901d534e5
-      url: https://figshare.com/files/72368794
+      name: models/sevennet/sevennet-0/2026-12-22-discovery.csv.gz
+      url: https://figshare.com/files/72927994
+      size: 1651043
+      md5: 5d08b9f31b84645a30c72aaf52561ca0
     full_test_set:
       F1: 0.721 # fraction
-      DAF: 3.905 # dimensionless
-      Precision: 0.649 # fraction
+      DAF: 3.902 # dimensionless
+      Precision: 0.648 # fraction
       Recall: 0.811 # fraction
       Accuracy: 0.896 # fraction
-      TP: 34622 # count
-      FP: 18745 # count
-      TN: 195530 # count
-      FN: 8066 # count
+      TP: 34632 # count
+      FP: 18789 # count
+      TN: 195486 # count
+      FN: 8056 # count
       MAE: 0.046 # eV/atom
       RMSE: 0.09 # eV/atom
-      R2: 0.751 # dimensionless
+      R2: 0.753 # dimensionless
       missing_preds: 3 # count
     unique_prototypes:
       F1: 0.727 # fraction
-      DAF: 4.273 # dimensionless
+      DAF: 4.27 # dimensionless
       Precision: 0.65 # fraction
       Recall: 0.824 # fraction
       Accuracy: 0.906 # fraction
-      TP: 27022 # count
-      FP: 14521 # count
-      TN: 168162 # count
-      FN: 5783 # count
+      TP: 27032 # count
+      FP: 14552 # count
+      TN: 168131 # count
+      FN: 5773 # count
       MAE: 0.048 # eV/atom
       RMSE: 0.092 # eV/atom
-      R2: 0.751 # dimensionless
+      R2: 0.753 # dimensionless
       missing_preds: 0 # count
   geo_opt:
-    status: not_available
-    reason: The registered geometry was a copy of SevenNet-l3i5's. Of 103 structures sampled from it, 95% are relaxed to 0.05 eV/Å with SevenNet-l3i5 but only 33% with SevenNet-0. Scores need a new SevenNet-0 relaxation.
+    pred_file:
+      name: models/sevennet/sevennet-0/2026-12-22-geo-opt.jsonl.gz
+      md5: af12ada7cae8e6e10291de46630d719a
+      size: 88511338
+      url: https://figshare.com/files/72928030
+    format_version: 2
+    index_file:
+      name: models/sevennet/sevennet-0/2026-12-22-geo-opt-index.json.gz
+      md5: bc5326bb7d70e2b61b6cfdc2b3998824
+      size: 53724
+      url: https://figshare.com/files/72928039
+    analysis_input_md5: af12ada7cae8e6e10291de46630d719a
+    rmsd_auc: 0.6501 # fraction
+    symprec=1e-2:
+      n_sym_ops_mae: 1.8962 # dimensionless
+      symmetry_decrease: 0.0785 # fraction
+      symmetry_match: 0.799 # fraction
+      symmetry_increase: 0.1145 # fraction
+      symmetry_lateral: 0.008 # fraction
+      n_structures: 256962 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9538 # fraction
+      symmetry_recovery: 0.1701 # fraction
+      analysis_file:
+        name: models/sevennet/sevennet-0/2026-12-22-geo-opt-moyo=0.22.0.parquet
+        size: 7260081
+        md5: 9fbbba3e5011eb73d3e0dad309a67a86
+        url: https://figshare.com/files/72928042
+    symprec=1e-5:
+      n_sym_ops_mae: 2.5917 # dimensionless
+      symmetry_decrease: 0.3504 # fraction
+      symmetry_match: 0.4554 # fraction
+      symmetry_increase: 0.1491 # fraction
+      symmetry_lateral: 0.0451 # fraction
+      n_structures: 256962 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.5497 # fraction
+      symmetry_recovery: 0.1622 # fraction
+      analysis_file:
+        name: models/sevennet/sevennet-0/2026-12-22-geo-opt-moyo=0.22.0.parquet
+        size: 7260081
+        md5: 9fbbba3e5011eb73d3e0dad309a67a86
+        url: https://figshare.com/files/72928042
   phonons:
     kappa_103:
       κ_SRME: 0.762

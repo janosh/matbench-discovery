@@ -6,20 +6,20 @@
   // waits for SVGs Firefox reports with naturalWidth 0, and a fixed square canvas doesn't
   // depend on the intrinsic size
   const dark_logos = new SvelteMap<string, boolean>()
-  const classify = (src: string) => {
+  const classify = async (src: string) => {
     if (dark_logos.has(src)) return
     dark_logos.set(src, false)
     const img = new Image()
     img.src = src
-    img.decode().then(
-      () => {
-        const ctx = new OffscreenCanvas(64, 64).getContext(`2d`)
-        if (!ctx) return
-        ctx.drawImage(img, 0, 0, 64, 64)
-        dark_logos.set(src, is_dark(ctx.getImageData(0, 0, 64, 64).data))
-      },
-      () => {}, // a broken logo shows its alt text, nothing to classify
-    )
+    try {
+      await img.decode()
+    } catch {
+      return // a broken logo shows its alt text, nothing to classify
+    }
+    const ctx = new OffscreenCanvas(64, 64).getContext(`2d`)
+    if (!ctx) return
+    ctx.drawImage(img, 0, 0, 64, 64)
+    dark_logos.set(src, is_dark(ctx.getImageData(0, 0, 64, 64).data))
   }
 </script>
 
@@ -31,7 +31,7 @@
   let { logo, show_title = true }: { logo: OrgLogo; show_title?: boolean } = $props()
 
   $effect(() => {
-    if (logo.src) classify(logo.src)
+    if (logo.src) void classify(logo.src)
   })
 </script>
 

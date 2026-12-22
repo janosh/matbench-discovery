@@ -184,18 +184,20 @@
   const initial_column_order = untrack(() => [...column_order])
   // task pages get their Reproducible column last
   const column_defaults = $derived(
-    column_labels.concat(repro_task ? REPRO_COLS[repro_task] : []).map((col): Column => ({
-      ...col,
-      id: col.group ? `${col.key} (${col.group})` : col.key,
-      cell: cells[col.key],
-      ...(column_labels === default_columns && {
-        color_scale: heatmap_disabled_cols.has(col.key) ? null : col.color_scale,
-        ...(col === model_name && { style: `padding-left: 0;${col.style ?? ``}` }),
+    [...column_labels, ...(repro_task ? [REPRO_COLS[repro_task]] : [])].map(
+      (col): Column => ({
+        ...col,
+        id: col.group ? `${col.key} (${col.group})` : col.key,
+        cell: cells[col.key],
+        ...(column_labels === default_columns && {
+          color_scale: heatmap_disabled_cols.has(col.key) ? null : col.color_scale,
+          ...(col === model_name && { style: `padding-left: 0;${col.style ?? ``}` }),
+        }),
+        better: col.better ?? undefined, // null (no direction) isn't a Column value
+        description: append_better_hint(col),
+        visible: col.visible !== false && col_filter(col),
       }),
-      better: col.better ?? undefined, // null (no direction) isn't a Column value
-      description: append_better_hint(col),
-      visible: col.visible !== false && col_filter(col),
-    })),
+    ),
   )
   const default_column_order = $derived([
     ...new Set([...initial_column_order, ...column_defaults.map((col) => col.id)]),
@@ -292,9 +294,10 @@
         ).length > 0,
     ),
   )
-  const cps_total_weight = $derived(
-    Object.values(CPS_CONFIG).reduce((total, { weight }) => total + weight, 0),
-  )
+  const cps_share = (key: keyof typeof CPS_CONFIG): string => {
+    const total = Object.values(CPS_CONFIG).reduce((sum, { weight }) => sum + weight, 0)
+    return format_num(CPS_CONFIG[key].weight / total, `.0%`)
+  }
   // the Export menu's entries, also offered in the ⌘K menu
   const export_formats = [
     [`csv`, `CSV`],
@@ -482,15 +485,14 @@
 {/snippet}
 
 {#snippet metric_cell({ row, col, val }: CellSnippetArgs)}
+  {const row_model = $derived((row as MetricsRow).model)}
   <!-- scores whose test set informed the model say so in their tooltip (its name carries a †) -->
   {const informed = $derived(
-    is_missing(val)
-      ? undefined
-      : test_set_informed_note((row as MetricsRow).model, col as Label),
+    is_missing(val) ? undefined : test_set_informed_note(row_model, col as Label),
   )}
   {const coverage = $derived(
     col.key === ALL_METRICS.pbe_vib_freq_error.key
-      ? (row as MetricsRow).model.metrics?.diatomics?.pbe_vib_freq_coverage
+      ? row_model.metrics?.diatomics?.pbe_vib_freq_coverage
       : undefined,
   )}
   <!-- the fit count only earns its width when some elements lack a valid fit -->
@@ -502,21 +504,17 @@
       ]
         .filter(Boolean)
         .join(`\n`)}>
-      {typeof val === `number` && !is_missing(val)
-        ? format_num(val, col.format ?? `.3f`)
-        : `n/a`}
+      {is_finite_number(val) ? format_num(val, col.format ?? `.3f`) : `n/a`}
       <small style="font-weight: 400; opacity: 0.75;">
         · {coverage.n_valid}/{coverage.n_eligible}
       </small>
     </span>
   {:else if is_missing(val)}
-    <span data-title={missing_metric_reason((row as MetricsRow).model, col as Label)}>
-      n/a
-    </span>
+    <span data-title={missing_metric_reason(row_model, col as Label)}>n/a</span>
   {:else if is_finite_number(val)}
     <!-- times, slowdowns and speed-weighted scores name their GPU in the tooltip -->
     <span
-      data-title={[cost_annotation((row as MetricsRow).model, col as Label), informed]
+      data-title={[cost_annotation(row_model, col as Label), informed]
         .filter(Boolean)
         .join(`\n`) || undefined}>
       {format_metric(val, { unit: (col as Label).unit, format: col.format ?? `.3f` })}
@@ -611,16 +609,9 @@
       {/if}
       {#if show_cps_context}
         <p>
-          <strong>CPS</strong> combines discovery F1 ({format_num(
-            CPS_CONFIG.F1.weight / cps_total_weight,
-            `.0%`,
-          )}), geometry RMSD AUC ({format_num(
-            CPS_CONFIG.RMSD.weight / cps_total_weight,
-            `.0%`,
-          )}), and phonons κ<sub>SRME</sub> ({format_num(
-            CPS_CONFIG.κ_SRME.weight / cps_total_weight,
-            `.0%`,
-          )}). MD and diatomics are excluded. CPS uses unique-prototype discovery scores.
+          <strong>CPS</strong> combines discovery F1 ({cps_share(`F1`)}), geometry RMSD
+          AUC ({cps_share(`RMSD`)}), and phonons κ<sub>SRME</sub> ({cps_share(`κ_SRME`)}).
+          MD and diatomics are excluded. CPS uses unique-prototype discovery scores.
         </p>
       {/if}
     </Popover>

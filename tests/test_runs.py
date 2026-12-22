@@ -100,6 +100,14 @@ def test_memory_peaks(
     else:
         allocated.assert_called_with(runtime.get("torch_device"))
         reset.assert_called_once_with(runtime.get("torch_device"))
+        # a broken CUDA runtime must neither read as a model that skipped its GPU nor
+        # replace the error of a unit that already failed
+        allocated.side_effect = RuntimeError("driver mismatch")
+        with patch.dict(sys.modules, torch=SimpleNamespace(cuda=cuda)):
+            with pytest.raises(RuntimeError, match="driver mismatch"):
+                runs.memory_peaks(runtime, None, succeeded=True)
+            failed_mem = runs.memory_peaks(runtime, None, succeeded=False)
+        assert "max_gpu_mem_gb" not in failed_mem
     if sys.platform != "win32":  # Windows lacks the resource module
         # a pytest process peaks at 10s-1000s of MB: KiB/bytes mix-ups land outside
         assert 0.01 < mem["max_rss_gb"] < 64

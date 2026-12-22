@@ -413,7 +413,8 @@ export function compare_cells(
     ? field.map((model) => row_value(row, model)).filter(is_finite_number)
     : []
   const numbers = values.filter(is_finite_number)
-  const best = numbers.length > 1 ? Math.max(...numbers.map((num) => sign * num)) : NaN
+  const best =
+    numbers.length > 1 ? Math.max(...numbers.map((num) => sign * num)) : Number.NaN
   return values.map((value, idx) => {
     const model = models[idx]
     if (!is_finite_number(value)) {

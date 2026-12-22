@@ -19,6 +19,7 @@ import importlib.util
 import json
 import os
 import sys
+from collections.abc import Callable
 
 # replies go to a copy of fd 1; fd 1 itself (Python and C/C++ prints) goes to stderr
 reply_channel = os.fdopen(os.dup(1), "w")
@@ -48,7 +49,7 @@ def preload_cuda_libraries() -> None:
         pending = failed
 
 
-def send(reply: dict) -> None:
+def send(reply: dict[str, object]) -> None:
     """Write one reply line with the worker's peak RSS (raw ru_maxrss) and VRAM."""
     try:
         import resource
@@ -76,7 +77,7 @@ else:
 os.environ["TF_USE_LEGACY_KERAS"] = "1"
 import tensorflow as tf  # noqa: E402
 
-ready: dict = {}
+ready: dict[str, object] = {}
 if device == "cuda":
     if not (gpus := tf.config.list_physical_devices("GPU")):  # TF would run on CPU
         raise SystemExit("TensorFlow sees no GPU")
@@ -86,6 +87,7 @@ if device == "cuda":
     tf.config.experimental.enable_tensor_float_32_execution(enabled=False)
     ready["gpu"] = tf.config.experimental.get_device_details(gpus[0])["device_name"]
 
+before_run: Callable[[Atoms], None] | None = None
 if args == ["m3gnet"]:
     from ase.units import GPa
     from m3gnet.models import M3GNet, M3GNetCalculator, Potential
@@ -94,6 +96,16 @@ if args == ["m3gnet"]:
     build_graph = potential.graph_converter
     # stress_weight converts m3gnet's GPa to ASE's eV/Å^3
     calc = M3GNetCalculator(potential=potential, stress_weight=GPa)
+
+    def before_run(atoms: Atoms) -> None:
+        """Run structures without bond triplets (dimers) eagerly: m3gnet's zero-triplet
+        guard (utils/_math.py) fails under tf.function tracing.
+        """
+        graph = build_graph(atoms)
+        tf.config.run_functions_eagerly(len(graph.triple_bond_indices) == 0)
+        # reused by M3GNetCalculator, whose rebuild would add to the timed cost
+        potential.graph_converter = lambda _atoms: graph
+
 elif len(args) == 2 and args[0] == "grace":
     from tensorpotential.calculator import grace_fm
 
@@ -109,14 +121,9 @@ for line in sys.stdin:
     atoms = Atoms(**json.loads(line))  # keys: numbers, positions, cell, pbc
     atoms.calc = calc
     try:  # a structure the model can't convert or evaluate
-        if args == ["m3gnet"]:  # m3gnet's zero-triplet guard (utils/_math.py) fails
-            # under tf.function tracing, so structures without bond triplets (dimers)
-            # run eagerly
-            graph = build_graph(atoms)
-            tf.config.run_functions_eagerly(len(graph.triple_bond_indices) == 0)
-            # reused by M3GNetCalculator, whose rebuild would add to the timed cost
-            potential.graph_converter = lambda _atoms, graph=graph: graph
-        reply = {
+        if before_run:
+            before_run(atoms)
+        reply: dict[str, object] = {
             "energy": float(atoms.get_potential_energy()),
             "forces": atoms.get_forces().tolist(),
             "stress": atoms.get_stress().tolist(),

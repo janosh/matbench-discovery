@@ -29,7 +29,6 @@ jobs:
       - uses: ./.github/actions/setup-site
 
       - name: Cache parity assets
-        id: parity-cache
         uses: actions/cache@v6
         with:
           path: |
@@ -45,6 +44,7 @@ jobs:
         run: pnpm exec vp build
 
       - name: Upload build artifact
+        if: github.ref == 'refs/heads/main' # only deploy reads it
         uses: actions/upload-pages-artifact@v5
         with:
           path: site/build
@@ -52,8 +52,8 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     permissions:
-      pages: write
-      id-token: write
+      pages: write # create the deployment
+      id-token: write # prove to Pages which workflow deploys
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -68,8 +68,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: deploy
     permissions:
-      contents: write
-      pull-requests: read
+      contents: write # delete release assets
+      pull-requests: read # list the open PRs whose assets to keep
     runs-on: ubuntu-latest
     steps:
       - name: Delete unreferenced parity assets

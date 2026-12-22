@@ -94,7 +94,6 @@ const test_sets = {
     ],
   },
 } as const
-export type BenchmarkDataset = (typeof test_sets)[keyof typeof test_sets]
 
 export const benchmarks = {
   discovery: { dataset: test_sets.wbm, icon: Search, key: `discovery` },

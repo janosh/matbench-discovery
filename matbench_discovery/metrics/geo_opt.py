@@ -21,16 +21,14 @@ from matbench_discovery.symmetry_files import SYMPRECS
 RMSD_AUC_CUTOFF: Final = 0.05
 
 
-def rmsd_auc(
-    rmsds: pd.Series, ref_ids: pd.Index, cutoff: float = RMSD_AUC_CUTOFF
-) -> float:
-    """Normalized area under the RMSD CDF on [0, cutoff] over all reference structures.
+def rmsd_auc(rmsds: pd.Series, ref_ids: pd.Index) -> float:
+    """Normalized area under the RMSD CDF on [0, RMSD_AUC_CUTOFF] over all ref_ids.
 
-    The integral of the empirical CDF F over [0, c] equals mean(max(c - rmsd, 0)), so
-    this is mean(max(1 - rmsd / cutoff, 0)), exact and independent of how a plotted CDF
-    is sampled. Every reference structure counts: a missing prediction or a structure
-    the matcher could not pair with its DFT counterpart scores 0, the same as one at
-    or beyond the cutoff. Predictions for IDs outside ref_ids are not part of the
+    The integral of the empirical CDF over [0, cutoff] is mean(max(cutoff - rmsd, 0)),
+    so this is mean(max(1 - rmsd / cutoff, 0)), exact and independent of how a plotted
+    CDF is sampled. Every reference structure counts: a missing prediction or a
+    structure the matcher could not pair with its DFT counterpart scores 0, the same as
+    one at or beyond the cutoff. Predictions for IDs outside ref_ids are not part of the
     test set and are ignored. 1 means every structure's atomic positions match DFT
     exactly. RMSD is blind to lattice strain the matcher accepts (ltol 0.2, angle_tol
     5 degrees): such a cell scores as if it matched DFT's.
@@ -55,7 +53,7 @@ def rmsd_auc(
         )
     if (rmsd < 0).any():  # NaN compares False
         raise ValueError(f"negative RMSDs: {rmsd[rmsd < 0][:5].tolist()}")
-    scores = np.clip(1 - rmsd / cutoff, 0, None)
+    scores = np.clip(1 - rmsd / RMSD_AUC_CUTOFF, 0, None)
     return float(np.nan_to_num(scores, nan=0.0).mean())
 
 

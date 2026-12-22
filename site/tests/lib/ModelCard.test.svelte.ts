@@ -94,36 +94,31 @@ describe(`ModelCard`, () => {
         [...document.querySelectorAll(`.metric-rank`)].map((link) => [
           link.textContent?.trim(),
           link.getAttribute(`href`),
+          link.getAttribute(`aria-label`),
         ]),
       ).toEqual(
         model_metric_ranks(model.model_key, ACTIVE_MODELS, RANKED_METRICS).map(
-          ({ metric, rank, n_models }) => [`#${rank}/${n_models}`, metric.rank_href],
+          ({ metric, rank, n_models }) => [
+            `#${rank}/${n_models}`,
+            metric.rank_href,
+            // named by the metric's plain-text label, not its internal key
+            `${strip_html(metric.label)}: rank ${rank} of ${n_models}`,
+          ],
         ),
       )
 
-      // values use each metric's own format (and unit); rank links are named by the
-      // metric's plain-text label, not its internal key
+      // values use each metric's own format (and unit)
       for (const [idx, metric] of RANKED_METRICS.entries()) {
         const value = get_nested_number(model, label_data_path(metric))
         expect(metrics_lis[idx].querySelector(`strong`)?.textContent?.trim()).toBe(
-          `${format_num(value ?? NaN, metric.format)} ${metric.unit ?? ``}`.trim(),
+          `${format_num(value ?? Number.NaN, metric.format)} ${metric.unit ?? ``}`.trim(),
         )
       }
-      expect(
-        [...document.querySelectorAll(`.metric-rank`)].map((link) =>
-          link.getAttribute(`aria-label`),
-        ),
-      ).toEqual(
-        model_metric_ranks(model.model_key, ACTIVE_MODELS, RANKED_METRICS).map(
-          ({ metric, rank, n_models }) =>
-            `${strip_html(metric.label)}: rank ${rank} of ${n_models}`,
-        ),
-      )
       const f1_metric = [...metrics_lis].find((item) => item.textContent?.includes(`F1`))
       expect(f1_metric?.classList.contains(`active`)).toBe(true)
     })
 
-    it.each([undefined, NaN, Infinity])(
+    it.each([undefined, Number.NaN, Infinity])(
       `explains unavailable metrics (%s)`,
       async (value) => {
         const kappa_metrics = model.metrics?.phonons?.kappa_103

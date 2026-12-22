@@ -4,40 +4,32 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import sys
 import tomllib
 from contextlib import nullcontext
-from datetime import date
+from datetime import date, timedelta
 from functools import cache
 from glob import glob
-from pathlib import PurePosixPath
+from pathlib import PurePath, PurePosixPath
 from typing import Any
+from urllib.parse import unquote
 
 import pytest
 import yaml
-from jsonschema import Draft7Validator
+from jsonschema import Draft7Validator, FormatChecker
+from packaging.requirements import Requirement
 
-from matbench_discovery import (
-    PKG_DIR,
-    ROOT,
-    artifact_path,
-    file_digest,
-)
+from matbench_discovery import PKG_DIR, ROOT, artifact_path, file_digest
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.cost import cost_provenance_problems
 from matbench_discovery.datasets import load_datasets
 from matbench_discovery.enums import (
     MODELS_DIR,
-    ArchitectureType,
     Model,
-    Targets,
-    Task,
 )
 from matbench_discovery.md import REFERENCE_THERMOSTATS
-from matbench_discovery.model_yaml import (
-    iter_file_refs,
-    validate_artifact_path,
-)
+from matbench_discovery.model_yaml import iter_file_refs, validate_artifact_path
 from scripts.ingest_model import TASK_BACKFILL, missing_task_preds
 from tests.utils import import_repo_script
 
@@ -47,7 +39,6 @@ with open(f"{ROOT}/tests/model-schema.yml", encoding="utf-8") as file:
 DATASETS = load_datasets()
 MODEL_YAML_PATHS = sorted(glob(f"{MODELS_DIR}/[!_]*/[!_]*.yml"))
 HYPERPARAMS_SCHEMA = MODEL_SCHEMA["definitions"]["Hyperparams"]["properties"]
-TEST_TASK_NAMES = {"IP2E", "IS2E", "IS2RE", "IS2RE_SR"}
 with open(f"{PKG_DIR}/data-files.yml", encoding="utf-8") as file:
     DATA_FILE_URLS = {
         entry["url"]
@@ -57,7 +48,7 @@ with open(f"{PKG_DIR}/data-files.yml", encoding="utf-8") as file:
 DATA_FILE_URLS |= {
     dataset["download_url"]
     for dataset in DATASETS.values()
-    if isinstance(dataset, dict) and dataset.get("download_url")
+    if dataset.get("download_url")
 }
 
 
@@ -65,9 +56,9 @@ def validate_against_schema(
     instance: object, schema: dict[str, Any], label: str
 ) -> None:
     """Raise AssertionError when instance fails schema validation."""
-    errors = sorted(
-        Draft7Validator(schema).iter_errors(instance), key=lambda err: list(err.path)
-    )
+    # without a format checker, jsonschema ignores `format: date` and `format: email`
+    validator = Draft7Validator(schema, format_checker=FormatChecker())
+    errors = sorted(validator.iter_errors(instance), key=lambda err: list(err.path))
     assert not errors, f"Schema validation failed for {label}:\n" + "\n".join(
         f"  - {'.'.join(str(part) for part in error.path)}: {error.message}"
         for error in errors
@@ -192,35 +183,6 @@ def test_datasets_yaml_matches_python_registry() -> None:
             validate_against_schema(
                 {dataset_key: {"n_structures": -1}}, schema, dataset_key
             )
-
-
-@pytest.mark.parametrize(
-    ("py_values", "schema_property"),
-    [
-        ({member.value for member in ArchitectureType}, "architecture_types"),
-        ({member.value for member in Targets}, "targets"),
-        (
-            {task.value for task in Task if task.name not in TEST_TASK_NAMES},
-            "train_task",
-        ),
-        (
-            {task.value for task in Task if task.name in TEST_TASK_NAMES},
-            "test_task",
-        ),
-    ],
-)
-def test_enums_match_schema(py_values: set[str], schema_property: str) -> None:
-    """Python taxonomy/task enums stay aligned with model-schema vocabulary."""
-    property_schema = MODEL_SCHEMA["properties"][schema_property]
-    schema_values = property_schema.get("enum")
-    if schema_values is None:
-        ref = property_schema.get("$ref")
-        if ref is None:
-            ref = property_schema["items"]["$ref"]
-        schema_values = MODEL_SCHEMA["definitions"][ref.rsplit("/", maxsplit=1)[-1]][
-            "enum"
-        ]
-    assert py_values == set(schema_values)
 
 
 def test_relaxation_schema_matches_relaxation() -> None:
@@ -445,19 +407,44 @@ def test_model_key_schema_requires_canonical_keys(
     assert bool(re.search(pattern, model_key)) is is_valid
 
 
+def test_links_into_repo_exist() -> None:
+    """Links to files on this repo's main branch point to files in this checkout, so
+    moving a file can't break them.
+    """
+    link = r"https://github\.com/janosh/matbench-discovery/(blob|tree|raw)/main/"
+    cmd = ("git", "grep", "-hoE", link + r"[^][ \"'`<>(){}$|#?]+")
+    cmd += ("--", ":!changelog.md", ":!site/src/figs")
+    links = subprocess.check_output(cmd, cwd=ROOT, encoding="utf-8").split()
+    paths = {unquote(url.split("/main/")[1]).rstrip(".,/") for url in links}
+    assert len(paths) > 10
+    assert {path for path in paths if not os.path.exists(f"{ROOT}/{path}")} == set()
+
+
+def test_no_per_model_scripts() -> None:
+    """Models run through the shared runners, so only the baselines trained in this repo
+    and the TensorFlow worker have scripts.
+    """
+    scripts = glob(f"{MODELS_DIR}/**/*.py", recursive=True)
+    assert {
+        PurePath(os.path.relpath(path, MODELS_DIR)).as_posix() for path in scripts
+    } == {
+        "alignn/train_alignn.py",
+        "cgcnn/train_cgcnn.py",
+        "tf_worker.py",
+        "voronoi_rf/featurizer.py",
+        "voronoi_rf/train_test_voronoi_rf.py",
+        "voronoi_rf/voronoi_featurize_dataset.py",
+        "wrenformer/train_wrenformer.py",
+    }
+
+
 @pytest.mark.parametrize("task", ["diatomics", "discovery", "md", "phonons"])
 def test_shared_runners_reject_write_yaml_dry_run(
     task: str,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Shared runners have no per-model forks and reject --write-yaml with --dry-run."""
-    # the recursive glob reaches the family dirs' scripts (e.g. cgcnn/train_cgcnn.py)
-    family_scripts = map(
-        os.path.normpath, glob(f"{MODELS_DIR}/**/*.py", recursive=True)
-    )
-    assert os.path.normpath(f"{MODELS_DIR}/cgcnn/train_cgcnn.py") in family_scripts
-    assert not glob(f"{MODELS_DIR}/**/test_*.py", recursive=True)
+    """Shared runners reject --write-yaml with --dry-run."""
     runner = import_repo_script(f"run_{task}", f"scripts/run_{task}.py")
     argv = ["--model", "emt", "--write-yaml", "--dry-run"]
     if task in {"discovery", "phonons"}:
@@ -567,24 +554,21 @@ def test_active_model_metadata_policy(model: Model) -> None:
     assert len(model.metadata["authors"]) <= 30
 
 
-@pytest.mark.parametrize("model", Model.active())
-def test_active_discovery_models_have_runners(model: Model) -> None:
+def test_active_discovery_models_have_runners() -> None:
     """Active models with forces and released weights run in the shared runner."""
-    metadata = model.metadata
-    if (
-        model.metrics.get("discovery", {}).get("pred_file")
-        and metadata["targets"] != "E"
-        and metadata["license"]["checkpoint"] != "unreleased"
-    ):
-        assert model.name in CALCULATORS, (
-            f"{model.name} has discovery results but no shared runner"
-        )
+    missing = {
+        model.name
+        for model in Model.active()
+        if model.metrics.get("discovery", {}).get("pred_file")
+        and model.metadata["targets"] != "E"
+        and model.metadata["license"]["checkpoint"] != "unreleased"
+        and model.name not in CALCULATORS
+    }
+    assert not missing, f"discovery results but no shared runner: {missing}"
 
 
 def test_environment_package_names_are_lowercase() -> None:
     """Dependency names use PEP 503's lowercase spelling (pip ignores case)."""
-    from packaging.requirements import Requirement
-
     uppercase = {
         model.name: name
         for model in Model
@@ -594,40 +578,26 @@ def test_environment_package_names_are_lowercase() -> None:
     assert not uppercase, f"lowercase these package names: {uppercase}"
 
 
-def test_environments_drive_calculator_dependencies() -> None:
-    """Registered calculators expose exactly their YAML environment blocks."""
-    for model_name, calc_spec in CALCULATORS.items():
-        if model_name == "emt":
-            continue
-        model = Model[model_name]
-        environment = model.metadata["environment"]
-        assert calc_spec.deps == tuple(environment["dependencies"])
-        assert calc_spec.find_links == tuple(environment.get("find_links", []))
-        assert calc_spec.extra_index_url == tuple(
-            environment.get("extra_index_urls", [])
-        )
-        assert calc_spec.project == environment.get("project")
-
-
 @pytest.mark.parametrize("model", list(Model), ids=lambda model: model.name)
 def test_yaml_cost_matches_local_artifact(model: Model) -> None:
     """YAML cost blocks equal their local artifact's recorded cost (no downloads)."""
     problems = cost_provenance_problems(model.metrics)
     assert not problems, f"{model.name} YAML cost vs artifact:\n" + "\n".join(problems)
     # an estimated cost models the protocol's run time from a run that deviated from
-    # it, whose measured time and deviation its YAML comment records (the artifact
-    # keeps the measured time)
+    # it, or leaves it out if nothing allows an estimate. Its YAML comment records the
+    # measured time and deviation (the artifact keeps the measured time)
     with open(model.yaml_path, encoding="utf-8") as file:
         for line in file:
-            if "source: estimated" in line:
-                match = re.search(
-                    r"run_time_sec: ([\d.]+).*# measured ([\d.]+) s "
+            if re.search(r"source:\s*['\"]?estimated", line):
+                measured = re.search(
+                    r"# measured ([\d.]+) s "
                     r"(?:on a shared GPU|with a second stress evaluation per step)$",
                     line.rstrip(),
                 )
-                assert match, f"{model.name}: estimated cost lacks its measured time"
-                estimate, measured = map(float, match.groups())
-                assert estimate < measured, line
+                assert measured, f"{model.name}: estimated cost lacks its measured time"
+                # fails on a cost split over lines, which could hide its run time
+                cost = yaml.safe_load(line)["cost"]
+                assert cost.get("run_time_sec", 0) < float(measured[1]), line
 
 
 def definition_errors(definition: str, instance: dict[str, Any]) -> list[str]:
@@ -636,6 +606,28 @@ def definition_errors(definition: str, instance: dict[str, Any]) -> list[str]:
         "definitions": MODEL_SCHEMA["definitions"]
     }
     return [err.message for err in Draft7Validator(schema).iter_errors(instance)]
+
+
+@pytest.mark.parametrize(
+    ("definition", "invalid"),
+    [
+        ("DiscoveryMetricsSet", {"Precision": 57.6}),
+        ("DiscoveryMetricsSet", {"MAE": -0.1}),
+        ("DiscoveryMetricsSet", {"FP": -1}),
+        ("GeoOptMetrics", {"rmsd_auc": 74}),
+        ("MdMetrics", {"n_systems": 0}),
+        ("DiatomicsMetrics", {"tortuosity": 0.5}),
+        ("person", {"orcid": "https://example.com"}),
+    ],
+)
+def test_schema_rejects_impossible_values(
+    definition: str, invalid: dict[str, object]
+) -> None:
+    """Metrics out of their range and malformed people fail validation."""
+    [(key, value)] = invalid.items()
+    schema = MODEL_SCHEMA["definitions"][definition]["properties"][key]
+    validator = Draft7Validator(schema | {"definitions": MODEL_SCHEMA["definitions"]})
+    assert not validator.is_valid(value)
 
 
 RUNNER_COST = (
@@ -773,6 +765,106 @@ def test_md_metrics_cover_the_scored_systems() -> None:
         and md.get("n_systems") != len(REFERENCE_THERMOSTATS)
     }
     assert not stale, f"re-evaluate MD of {len(stale)} models: {stale}"
+
+
+@pytest.mark.parametrize("model", Model, ids=str)
+def test_published_metrics_are_consistent(model: Model) -> None:
+    """Metrics that determine each other agree, so no value was edited by hand, left
+    over from an older evaluation or copied from another model.
+    """
+    discovery = model.metrics.get("discovery") or {}
+    # stable and unstable WBM materials
+    for subset, n_stable, n_unstable in (
+        ("full_test_set", 42_688, 214_275),
+        ("unique_prototypes", 32_805, 182_683),
+    ):
+        if not (metrics := discovery.get(subset)):
+            continue
+        true_pos, false_pos = metrics["TP"], metrics["FP"]
+        assert true_pos + metrics["FN"] == n_stable, subset
+        assert false_pos + metrics["TN"] == n_unstable, subset
+        n_total = n_stable + n_unstable
+        precision = true_pos / (true_pos + false_pos)
+        derived = {
+            "F1": 2 * true_pos / (n_stable + true_pos + false_pos),
+            "DAF": precision * n_total / n_stable,
+            "Precision": precision,
+            "Recall": true_pos / n_stable,
+            "Accuracy": (true_pos + metrics["TN"]) / n_total,
+        }
+        # published with 3 decimals
+        published = {key: metrics[key] for key in derived}
+        assert published == pytest.approx(derived, rel=0, abs=5.01e-4), subset
+        assert metrics["MAE"] <= metrics["RMSE"], subset
+
+    geo_opt = model.metrics.get("geo_opt") or {}
+    if geo_opt.get("pred_file"):
+        assert geo_opt["analysis_input_md5"] == geo_opt["pred_file"]["md5"]
+        assert (
+            geo_opt["symprec=1e-2"]["analysis_file"]
+            == geo_opt["symprec=1e-5"]["analysis_file"]
+        )
+    for symprec in ("symprec=1e-2", "symprec=1e-5"):
+        if symmetry := geo_opt.get(symprec):
+            changes = ("decrease", "match", "increase", "lateral")
+            total = sum(symmetry[f"symmetry_{change}"] for change in changes)
+            assert total == pytest.approx(1, rel=0, abs=2.01e-4), symprec  # 4 roundings
+            assert symmetry["n_symmetry_changes"] <= symmetry["n_structures"] <= 256_963
+
+    # averages over PhononDB's 103 materials: |mean error| <= mean |error|, which the
+    # spectral error bounds from above, and rates are material counts
+    if kappa := (model.metrics.get("phonons") or {}).get("kappa_103"):
+        assert abs(kappa["κ_SRD"]) <= kappa["κ_SRE"] <= kappa["κ_SRME"]
+        n_failed = kappa["κ_failure_rate"] * 103
+        assert n_failed == pytest.approx(round(n_failed), rel=0, abs=103 * 5.01e-5)
+
+    if coverage := (model.metrics.get("diatomics") or {}).get("pbe_vib_freq_coverage"):
+        n_without = len(coverage["failed_elements"]) + len(coverage["missing_elements"])
+        assert coverage["n_valid"] + n_without == coverage["n_eligible"]
+
+
+def test_paper_dates_match_arxiv_ids() -> None:
+    """A linked arXiv paper came out in the month of its ID, or up to 5 days before."""
+    for model in Model:
+        if not (
+            match := re.search(r"/(\d\d)(\d\d)\.\d+", model.metadata["paper"] or "")
+        ):
+            continue
+        year, month = 2000 + int(match[1]), int(match[2])
+        published = date.fromisoformat(model.metadata["dates"]["paper_published"])
+        # papers submitted on the last days of a month get the next month's ID
+        months = {
+            (day.year, day.month) for day in (published, published + timedelta(5))
+        }
+        assert (year, month) in months, f"{model.name}: {published} vs {match[0]}"
+
+
+def test_checkpoints_and_people_are_told_apart() -> None:
+    """No two models link the same weights, and ORCID iDs are valid (their last digit
+    is an ISO 7064 checksum) and belong to one person.
+    """
+    model_by_checkpoint: dict[str, str] = {}
+    name_by_orcid: dict[str, str] = {}
+    for model in Model:
+        url = model.metadata["checkpoint_url"]
+        if url:
+            assert model_by_checkpoint.setdefault(url, model.name) == model.name, url
+        for person in (
+            *model.metadata["authors"],
+            *model.metadata.get("trained_by", []),
+        ):
+            if not (orcid := person.get("orcid")):
+                continue
+            assert re.fullmatch(r"https://orcid\.org/(\d{4}-){3}\d{3}[\dX]", orcid), (
+                orcid
+            )
+            *digits, check_digit = orcid.rsplit("/", maxsplit=1)[-1].replace("-", "")
+            total = 0
+            for digit in digits:
+                total = (total + int(digit)) * 2
+            assert "0123456789X"[(12 - total) % 11] == check_digit, orcid
+            name = person["name"]
+            assert name_by_orcid.setdefault(orcid, name) == name, orcid
 
 
 @pytest.mark.parametrize("model", Model, ids=str)

@@ -875,7 +875,7 @@ SMAX:
     code: VASP
     code_version: '6.3.0'
     functional: PBE
-    cutoff_energy: 500 eV
+    energy_cutoff: 500 eV
   created_by:
     - name: Anton Bochkarev
     - name: Yury Lysogorskiy

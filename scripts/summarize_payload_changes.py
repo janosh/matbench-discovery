@@ -5,19 +5,9 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from typing import TypeGuard
+from typing import Any
 
 from matbench_discovery.site_payloads import canonical_json
-
-
-def _is_object(value: object) -> TypeGuard[dict[str, object]]:
-    """Return whether a value is a JSON object."""
-    return isinstance(value, dict)
-
-
-def _is_number(value: object) -> TypeGuard[int | float]:
-    """Return whether a value is a JSON number rather than a Boolean."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _git_output(*args: str, cwd: str | None = None) -> str:
@@ -26,22 +16,10 @@ def _git_output(*args: str, cwd: str | None = None) -> str:
     return subprocess.check_output(command, text=True, cwd=cwd)
 
 
-def _parse_payload(
-    text: str,
-) -> tuple[dict[str, object], dict[str, dict[str, object]]]:
-    """Parse one schema-v2 JSONL payload indexed by immutable model key."""
-    base: dict[str, object] = {}
-    models: dict[str, dict[str, object]] = {}
-    for record in map(json.loads, filter(str.strip, text.splitlines())):
-        if set(record) == {"_base"}:
-            base = record["_base"]
-        elif not isinstance(model_key := record.get("model_key"), str):
-            raise TypeError(f"Payload record has no model_key: {record!r}")
-        elif model_key in models:
-            raise ValueError(f"Duplicate payload model_key: {model_key!r}")
-        else:
-            models[model_key] = record
-    return base, models
+def _parse_payload(text: str) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Parse one schema-v2 JSONL payload, or no text, into its base and keyed models."""
+    base_record, *models = map(json.loads, text.splitlines() or ['{"_base": {}}'])
+    return base_record["_base"], {model["model_key"]: model for model in models}
 
 
 def _numeric_delta(old: object, new: object) -> str:
@@ -50,14 +28,18 @@ def _numeric_delta(old: object, new: object) -> str:
     max_absolute = max_relative = 0.0
     while stack:
         old_value, new_value = stack.pop()
-        if _is_number(old_value) and _is_number(new_value):
-            absolute = abs(float(old_value) - float(new_value))
-            denominator = max(abs(float(old_value)), abs(float(new_value)))
+        if (
+            isinstance(old_value, int | float)
+            and isinstance(new_value, int | float)
+            and bool not in {type(old_value), type(new_value)}
+        ):
+            absolute = abs(old_value - new_value)
+            denominator = max(abs(old_value), abs(new_value))
             max_absolute = max(max_absolute, absolute)
             max_relative = max(
                 max_relative, absolute / denominator if denominator else 0
             )
-        elif _is_object(old_value) and _is_object(new_value):
+        elif isinstance(old_value, dict) and isinstance(new_value, dict):
             stack.extend(
                 (old_value[key], new_value[key])
                 for key in old_value.keys() & new_value.keys()
@@ -74,10 +56,10 @@ def _numeric_delta(old: object, new: object) -> str:
 
 def _change_summary(
     name: str,
-    old_base: dict[str, object],
-    new_base: dict[str, object],
-    old_models: dict[str, dict[str, object]],
-    new_models: dict[str, dict[str, object]],
+    old_base: dict[str, Any],
+    new_base: dict[str, Any],
+    old_models: dict[str, dict[str, Any]],
+    new_models: dict[str, dict[str, Any]],
 ) -> str | None:
     """Return one compact Markdown summary, or None when nothing changed."""
     old_keys, new_keys = set(old_models), set(new_models)
@@ -97,7 +79,7 @@ def _change_summary(
     old_identity, new_identity = old_base.get("identity"), new_base.get("identity")
     if canonical_json(old_identity) != canonical_json(new_identity):
         identity_change = "identity"
-        if _is_object(old_identity) and _is_object(new_identity):
+        if old_identity and new_identity:
             components = ", ".join(
                 key
                 for key in sorted(old_identity.keys() | new_identity.keys())
@@ -145,11 +127,9 @@ def summarize() -> str:
         if os.path.isfile(abs_path := f"{repo_root}/{path}"):
             with open(abs_path, encoding="utf-8") as file:
                 new_text = file.read()
-        old_text = (
-            _git_output("show", f"HEAD:{path.replace(os.sep, '/')}", cwd=repo_root)
-            if status != "??" and "A" not in status
-            else ""
-        )
+        old_text = ""
+        if status != "??" and "A" not in status:
+            old_text = _git_output("show", f"HEAD:{path}", cwd=repo_root)
         old_base, old_models = _parse_payload(old_text)
         new_base, new_models = _parse_payload(new_text)
         name = os.path.basename(path).removesuffix(".jsonl")

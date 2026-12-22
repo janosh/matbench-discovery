@@ -29,15 +29,15 @@ from tests.test_relaxed_structures import verbose_record
 from tests.utils import patch_model_metadata
 
 MODEL = Model["mace_mp_0"]
-PRED_REL = "models/arch/model/geo-opt.jsonl.gz"
+PRED_REL = "models/arch/model/2026-07-01-geo-opt.jsonl.gz"
 ANALYSIS_REL = "models/arch/model/2026-07-01-geo-opt-moyo=0.22.0.parquet"
 FORCE_REL = "models/arch/model/2026-11-09-phonons-kappa-103-forces.h5"
 # reproducibility.runs[0].file: an older run's file, so similarly named to FORCE_REL
 REPRO_REL = "models/arch/model/2026-11-08-phonons-kappa-103-forces.h5"
-SIMILAR_REL = "models/arch/model/geo-opt-v0.jsonl.gz"  # renamed, no ref names it
+SIMILAR_REL = "models/arch/model/2026-06-01-geo-opt.jsonl.gz"  # no ref names it
 TASKS = {"geo_opt": {}, "discovery": {}}
 ARTIFACT = b"artifact"  # every local or fetched file's (declared) content
-ARTIFACT_MD5 = hashlib.md5(ARTIFACT).hexdigest()  # noqa: S324
+ARTIFACT_MD5 = hashlib.md5(ARTIFACT, usedforsecurity=False).hexdigest()
 SUBMITTER_URL = "https://example.com/geo-opt.jsonl.gz"
 EXISTING_IDS = {PRED_REL: 5, ANALYSIS_REL: 6, REPRO_REL: 7, FORCE_REL: 8}
 FileType = Literal["all", "analysis", "force", "phonon", "pred"]
@@ -46,7 +46,7 @@ figshare = upload.figshare
 
 def listing(
     ids: dict[str, int], md5: str | None = ARTIFACT_MD5
-) -> dict[str, list[dict]]:
+) -> dict[str, list[dict[str, Any]]]:
     """Figshare file listing of one copy per name with the given IDs and md5."""
     return {
         name: [{"id": file_id, "computed_md5": md5, "size": 8}]
@@ -361,12 +361,13 @@ def test_refs_sharing_a_name_archive_one_file(
 )
 def test_archive_resolves_refs_by_declared_md5(
     archive: SimpleNamespace,
+    capsys: pytest.CaptureFixture[str],
+    *,
     declared_md5: bool,
     local: bytes | None,
     archived: str | None,
     dry_run: bool,
     expected: dict[str, Any],
-    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A ref with md5 archives exactly that content. Failures write no YAML."""
     pred_ref: dict[str, Any] = {"name": PRED_REL} | (
@@ -412,6 +413,7 @@ def test_archive_resolves_refs_by_declared_md5(
 def test_archive_writes_no_url_before_publishing(
     archive: SimpleNamespace,
     monkeypatch: pytest.MonkeyPatch,
+    *,
     stub_name: str,
     stub: object,
     error: str | None,
@@ -746,6 +748,7 @@ def test_scored_symmetry_binding(
     geo: SimpleNamespace,
     artifact_cache: Path,
     monkeypatch: pytest.MonkeyPatch,
+    *,
     change: str,
     file_type: FileType,
     error: str | None,

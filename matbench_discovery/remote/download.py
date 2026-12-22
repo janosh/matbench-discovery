@@ -77,8 +77,10 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
             request_headers["Authorization"] = f"Bearer {token}"
     tmp_file_path = mkstemp_for(file_path, ".part")
     download_finished = False
+    attempt = 0
     try:
-        for attempt, delay in enumerate((*HTTP_RETRY_DELAYS, None), start=1):
+        while True:
+            attempt += 1
             # Stream large files to avoid loading entire file into memory
             file_hash = hashlib.md5(usedforsecurity=False)
             try:
@@ -94,10 +96,11 @@ def download_file(file_path: str, url: str, md5: str | None = None) -> None:
                         file_hash.update(chunk)
                 break
             except requests.RequestException as exc:
-                if delay is None or not is_transient(exc):
+                if attempt > len(HTTP_RETRY_DELAYS) or not is_transient(exc):
                     if attempt > 1:
                         exc.add_note(f"Failed after {attempt} attempts")
                     raise
+                delay = HTTP_RETRY_DELAYS[attempt - 1]
                 print(f"Retrying {url} in {delay}s after attempt {attempt}: {exc}")
                 time.sleep(delay)
 

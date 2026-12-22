@@ -12,13 +12,13 @@ components (like CPS), never here or in model YAMLs.
 import gzip
 import math
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
-from ase import Atoms, units
+from ase import units
 from ase.data import atomic_masses, covalent_radii
 from ase.geometry import find_mic, get_distances, minkowski_reduce
 from ase.geometry.geometry import naive_find_mic
@@ -37,30 +37,6 @@ if TYPE_CHECKING:
     from ase.calculators.calculator import Calculator
 
     from matbench_discovery.enums import Model
-
-TrajectoryLike = Trajectory | Sequence[Atoms]
-
-
-def _as_trajectory(trajectory: TrajectoryLike) -> Trajectory:
-    """Coerce a Trajectory or a sequence of ASE Atoms to a Trajectory, so metrics run
-    on dense arrays regardless of input. Passing a Trajectory (the hot path) is a no-op.
-    """
-    if isinstance(trajectory, Trajectory):
-        return trajectory
-    return Trajectory.from_ase(list(trajectory))
-
-
-def _check_density(values: np.ndarray, label: str, *, check_area: bool = True) -> None:
-    """Reject non-finite, negative or (when check_area) zero-area distribution densities
-    shared by the RDF/ADF/vDOS error metrics.
-    """
-    if not np.all(np.isfinite(values)):
-        raise ValueError(f"{label} has non-finite intensities")
-    if np.any(values < 0):
-        raise ValueError(f"{label} has negative intensities")
-    if check_area and values.sum() <= 0:
-        raise ValueError(f"{label} has non-positive area")
-
 
 # model-level units of the metric columns (no combined_score: CMDS is site-computed).
 # Per-system CSV energy_rmse/force_rmse are in eV/atom and eV/Å; calc_md_metrics x1000
@@ -113,6 +89,8 @@ DROPPED_REFERENCE_SYSTEMS = frozenset(
         "tetracene_295K_Sharma_S",
     }
 )
+# atoms closer than this times the sum of their covalent radii are bonded (calc_rdf_adf)
+BOND_TOLERANCE = 1.25
 # Equilibration crop: reference and rollout both start from the same, mostly
 # ideal-lattice frame, so both carry a start-up transient that is not equilibrium
 # sampling. Scoring drops the same leading interval from both: 1 ps, capped at a
@@ -168,24 +146,6 @@ def min_image_radius(cells: np.ndarray, pbc: np.ndarray) -> float:
     return min(shortest_lattice_vector(cell) for cell in unique_cells) / 2
 
 
-def calc_rdf(
-    trajectory: TrajectoryLike,
-    *,
-    n_bins: int = 500,
-    r_max: float | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Time-averaged all-pair radial distribution function g(r) of a trajectory.
-
-    Returns bin-center distances r in Angstrom and g(r), histogrammed into n_bins
-    between 0 and r_max. r_max defaults to the minimum-image radius (half the
-    shortest lattice vector, minimized over all frames, see min_image_radius) and
-    raises if set above it.
-    """
-    return calc_rdf_adf(trajectory, n_rdf_bins=n_bins, r_max=r_max, n_adf_bins=None)[
-        "rdf"
-    ]
-
-
 def calc_rdf_error(
     radii: np.ndarray, g_r_ref: np.ndarray, g_r_pred: np.ndarray
 ) -> float:
@@ -197,12 +157,6 @@ def calc_rdf_error(
     gas (also returned if the reference itself is indistinguishable from an ideal
     gas, i.e. zero denominator).
     """
-    if not len(radii) == len(g_r_ref) == len(g_r_pred):
-        raise ValueError(f"{len(radii)=}, {len(g_r_ref)=}, {len(g_r_pred)=} differ")
-    g_r_ref = np.asarray(g_r_ref, dtype=float)
-    g_r_pred = np.asarray(g_r_pred, dtype=float)
-    _check_density(g_r_ref, "reference RDF", check_area=False)
-    _check_density(g_r_pred, "predicted RDF", check_area=False)
     denominator = np.trapezoid(np.abs(g_r_ref - 1), x=radii)
     if denominator == 0:
         return 100.0
@@ -210,113 +164,70 @@ def calc_rdf_error(
     return float(min(1, numerator / denominator) * 100)
 
 
-def calc_adf(
-    trajectory: TrajectoryLike,
-    *,
-    n_bins: int = 180,
-    bond_tolerance: float = 1.25,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Time-averaged bond-angle distribution function of a trajectory.
+def calc_rdf_adf(
+    traj: Trajectory, *, r_max: float | None = None
+) -> tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]:
+    """Time-averaged radial distribution function (RDF) and bond-angle distribution
+    function (ADF) of a trajectory, in one pass over the frames so both share each
+    frame's minimum-image distance matrix, their dominant cost.
 
-    Returns bin-center angles in degrees and a unit-area angular density over
-    0-180 degrees. For each frame and central atom, every unordered pair of *bonded*
-    neighbors contributes one angle. A pair (i, j) counts as bonded when its minimum-
-    image distance is within ``bond_tolerance * (r_cov[Z_i] + r_cov[Z_j])`` (ASE
-    covalent radii). Species-aware cutoffs capture first-coordination-shell bonding
-    angles (tetrahedral, octahedral, aromatic, ...) across mixed bond length scales
-    (e.g. Pb-Br vs C-H in a hybrid perovskite). A single global cutoff instead lets the
-    many long-range neighbor pairs dominate, collapsing every structure's ADF onto the
+    The RDF is bin-center distances in Angstrom and the all-pair g(r) between 0 and
+    r_max, which defaults to the minimum-image radius (half the shortest lattice vector,
+    minimized over all frames, see min_image_radius) and must not exceed it.
+
+    The ADF is bin-center angles in degrees and a unit-area angular density over 0-180
+    degrees. For each frame and central atom, every unordered pair of *bonded* neighbors
+    contributes one angle. A pair (i, j) counts as bonded when its minimum-image
+    distance is within ``BOND_TOLERANCE * (r_cov[Z_i] + r_cov[Z_j])`` (ASE covalent
+    radii). Species-aware cutoffs capture first-coordination-shell bonding angles
+    (tetrahedral, octahedral, aromatic, ...) across mixed bond length scales (e.g. Pb-Br
+    vs C-H in a hybrid perovskite). A single global cutoff instead lets the many
+    long-range neighbor pairs dominate, collapsing every structure's ADF onto the
     universal sin(theta) background and washing out the bonding-angle signal.
     """
-    return calc_rdf_adf(
-        trajectory, n_rdf_bins=None, n_adf_bins=n_bins, bond_tolerance=bond_tolerance
-    )["adf"]
-
-
-def calc_rdf_adf(
-    trajectory: TrajectoryLike,
-    *,
-    n_rdf_bins: int | None = 500,
-    r_max: float | None = None,
-    n_adf_bins: int | None = 180,
-    bond_tolerance: float = 1.25,
-) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """calc_rdf (key "rdf") and calc_adf (key "adf") in one pass over the frames, so
-    both histograms share each frame's minimum-image distance matrix, the dominant
-    cost of both. ``n_rdf_bins=None`` or ``n_adf_bins=None`` skips that distribution.
-    """
-    if n_rdf_bins is None and n_adf_bins is None:
-        raise ValueError("Pass n_rdf_bins and/or n_adf_bins")
-    traj = _as_trajectory(trajectory)
     if not (np.isfinite(traj.positions).all() and np.isfinite(traj.cell).all()):
         raise ValueError("Trajectory has non-finite positions or cell")
     n_atoms = traj.n_atoms
-    for label, n_bins, min_atoms in (("RDF", n_rdf_bins, 2), ("ADF", n_adf_bins, 3)):
-        if n_bins is None:
-            continue
-        if traj.n_frames == 0:
-            raise ValueError(f"Cannot compute {label} of empty trajectory")
-        if n_bins < 2:
-            raise ValueError(f"Need >= 2 {label} bins, got {n_bins=}")
-        if label == "ADF" and not 0 < bond_tolerance < math.inf:
-            raise ValueError(f"{bond_tolerance=} must be positive and finite")
-        if n_atoms < min_atoms:
-            raise ValueError(f"Cannot compute {label} with {n_atoms=} < {min_atoms}")
-
     mic_radius = min_image_radius(traj.cell, traj.pbc)
-    if n_rdf_bins is not None:
-        if r_max is None:
-            r_max = mic_radius
-        elif r_max > mic_radius + 1e-12:
-            raise ValueError(
-                f"{r_max=} exceeds minimum-image validity limit {mic_radius:.6g} A "
-                "for at least one trajectory frame"
-            )
-        if not 0 < r_max < math.inf:
-            raise ValueError(f"{r_max=} must be positive and finite")
-        rdf_edges = np.linspace(0, r_max, n_rdf_bins + 1)
-        rdf_counts = np.zeros(n_rdf_bins)
-        upper_tri_idx = np.triu_indices(n_atoms, k=1)
-        inv_volume_sum = 0.0  # per-frame densities make this exact for varying cells
-
-    if n_adf_bins is not None:
-        # Clamp only periodic systems to the minimum-image limit; isolated molecules
-        # have no image ambiguity, so keep their full covalent-radius cutoff.
-        r_cov = covalent_radii[traj.atomic_numbers]
-        bond_cutoffs = bond_tolerance * (r_cov[:, None] + r_cov[None, :])
-        if traj.pbc.any():
-            np.minimum(bond_cutoffs, mic_radius, out=bond_cutoffs)
-        adf_edges = np.linspace(0, 180, n_adf_bins + 1)
-        adf_counts = np.zeros(n_adf_bins)
-
-    for idx in range(traj.n_frames):
-        cell = traj.cell[idx]
-        # the same kernel Atoms.get_all_distances(mic=True) uses
-        mic_vectors, distances = get_distances(
-            traj.positions[idx], cell=cell, pbc=traj.pbc
+    if r_max is None:
+        r_max = mic_radius
+    if not 0 < r_max <= mic_radius + 1e-12:
+        raise ValueError(
+            f"{r_max=} must be positive and at most the minimum-image validity limit "
+            f"{mic_radius:.6g} A of every trajectory frame"
         )
-        if n_rdf_bins is not None:
-            rdf_counts += np.histogram(distances[upper_tri_idx], bins=rdf_edges)[0]
-            inv_volume_sum += 1 / abs(float(np.linalg.det(cell)))
-        if n_adf_bins is not None:
-            adf_counts += np.histogram(
-                _bond_angles(mic_vectors, distances, bond_cutoffs), bins=adf_edges
-            )[0]
+    rdf_edges = np.linspace(0, r_max, 501)
+    rdf_counts = np.zeros(len(rdf_edges) - 1)
+    upper_tri_idx = np.triu_indices(n_atoms, k=1)
+    inv_volume_sum = 0.0  # per-frame densities make this exact for varying cells
 
-    out: dict[str, tuple[np.ndarray, np.ndarray]] = {}
-    if n_rdf_bins is not None:
-        radii = (rdf_edges[:-1] + rdf_edges[1:]) / 2
-        shell_volumes = 4 / 3 * np.pi * np.diff(rdf_edges**3)
-        # Paper Eq. 4 normalization: rho*N shell volume. The upper-triangle histogram
-        # counts unordered pairs, hence the /2 relative to Eq. 4's ordered i != j sum.
-        ideal_counts = n_atoms**2 / 2 * inv_volume_sum * shell_volumes
-        out["rdf"] = radii, rdf_counts / ideal_counts
-    if n_adf_bins is not None:
-        if not adf_counts.any():
-            raise ValueError("Cannot compute ADF: no bonded neighbor angle pairs found")
-        angles = (adf_edges[:-1] + adf_edges[1:]) / 2
-        out["adf"] = angles, adf_counts / np.sum(adf_counts * np.diff(adf_edges))
-    return out
+    # Clamp only periodic systems to the minimum-image limit; isolated molecules
+    # have no image ambiguity, so keep their full covalent-radius cutoff.
+    r_cov = covalent_radii[traj.atomic_numbers]
+    bond_cutoffs = BOND_TOLERANCE * (r_cov[:, None] + r_cov[None, :])
+    if traj.pbc.any():
+        np.minimum(bond_cutoffs, mic_radius, out=bond_cutoffs)
+    adf_edges = np.linspace(0, 180, 181)
+    adf_counts = np.zeros(len(adf_edges) - 1)
+
+    for positions, cell in zip(traj.positions, traj.cell, strict=True):
+        # the same kernel Atoms.get_all_distances(mic=True) uses
+        mic_vectors, distances = get_distances(positions, cell=cell, pbc=traj.pbc)
+        rdf_counts += np.histogram(distances[upper_tri_idx], bins=rdf_edges)[0]
+        inv_volume_sum += 1 / abs(float(np.linalg.det(cell)))
+        bond_angles = _bond_angles(mic_vectors, distances, bond_cutoffs)
+        adf_counts += np.histogram(bond_angles, bins=adf_edges)[0]
+
+    if not adf_counts.any():
+        raise ValueError("Cannot compute ADF: no bonded neighbor angle pairs found")
+    radii = (rdf_edges[:-1] + rdf_edges[1:]) / 2
+    shell_volumes = 4 / 3 * np.pi * np.diff(rdf_edges**3)
+    # Paper Eq. 4 normalization: rho*N shell volume. The upper-triangle histogram
+    # counts unordered pairs, hence the /2 relative to Eq. 4's ordered i != j sum.
+    ideal_counts = n_atoms**2 / 2 * inv_volume_sum * shell_volumes
+    angles = (adf_edges[:-1] + adf_edges[1:]) / 2
+    adf = adf_counts / np.sum(adf_counts * np.diff(adf_edges))
+    return (radii, rdf_counts / ideal_counts), (angles, adf)
 
 
 def _bond_angles(
@@ -324,7 +235,7 @@ def _bond_angles(
 ) -> np.ndarray:
     """Angles in degrees between every unordered pair of bonded neighbors of each
     atom in one frame, from its (n_atoms, n_atoms[, 3]) minimum-image pair vectors
-    and distances and per-pair bond cutoffs (calc_adf).
+    and distances and per-pair bond cutoffs (calc_rdf_adf).
     """
     bonded = (distances > 1e-12) & (distances <= bond_cutoffs)
     # directed bonds (center -> neighbor); np.nonzero is row-major so ``centers`` is
@@ -337,7 +248,7 @@ def _bond_angles(
     # this is O(n * coord^2), not the O(n^3) of a full all-triplet cosine tensor):
     # bond ``left`` pairs with each later bond ``right`` of its center's run
     # (the same pairs in the same order as per-center np.triu_indices(count, k=1))
-    run_ends = np.cumsum(np.bincount(centers, minlength=len(distances)))[centers]
+    run_ends = np.cumsum(np.bincount(centers))[centers]
     n_later = run_ends - 1 - np.arange(len(centers))
     left = np.repeat(np.arange(len(centers)), n_later)
     # offsets 1, 2, ..., n_later[bond] within each bond's block of pairs
@@ -370,18 +281,6 @@ def calc_adf_error(
     of a histogram-binning noise floor keeps resolving the small angular errors that
     separate otherwise-good MLIPs.
     """
-    if not len(angles) == len(adf_ref) == len(adf_pred):
-        raise ValueError(f"{len(angles)=}, {len(adf_ref)=}, {len(adf_pred)=} differ")
-
-    angles, adf_ref, adf_pred = map(np.asarray, (angles, adf_ref, adf_pred))
-    angle_steps = np.diff(angles)
-    if len(angle_steps) == 0:
-        raise ValueError("Need >= 2 ADF angle grid points")
-    if not np.all(angle_steps > 0) or not np.allclose(angle_steps, angle_steps[0]):
-        raise ValueError("ADF angle grid must be strictly increasing and evenly spaced")
-    for label, adf in (("reference ADF", adf_ref), ("predicted ADF", adf_pred)):
-        _check_density(adf, label)
-
     # sin(theta) random-neighbor background = the angular ideal gas.
     # wasserstein_distance normalizes weights, so unnormalized densities are fine.
     background = np.sin(np.radians(angles))
@@ -396,7 +295,7 @@ def calc_adf_error(
     return float(min(1, w1_pred / w1_background) * 100)
 
 
-def calc_velocities(trajectory: TrajectoryLike, *, time_step_fs: float) -> np.ndarray:
+def calc_velocities(traj: Trajectory, *, time_step_fs: float) -> np.ndarray:
     """Finite-difference velocities of shape (n_frames, n_atoms, 3) in Angstrom/fs.
 
     Positions are unwrapped via minimum-image displacements between consecutive
@@ -404,11 +303,6 @@ def calc_velocities(trajectory: TrajectoryLike, *, time_step_fs: float) -> np.nd
     velocity spikes. Using the same estimator for reference and MLIP trajectories
     keeps vDOS comparisons unbiased even when one stores explicit velocities.
     """
-    traj = _as_trajectory(trajectory)
-    if traj.n_frames < 2:
-        raise ValueError(
-            f"Need >= 2 frames to estimate velocities, got {traj.n_frames}"
-        )
     if not 0 < time_step_fs < math.inf:
         raise ValueError(f"{time_step_fs=} must be positive and finite")
 
@@ -418,11 +312,10 @@ def calc_velocities(trajectory: TrajectoryLike, *, time_step_fs: float) -> np.nd
     return np.gradient(unwrapped, time_step_fs, axis=0)
 
 
-def mic_steps(trajectory: TrajectoryLike) -> np.ndarray:
+def mic_steps(traj: Trajectory) -> np.ndarray:
     """Minimum-image displacements between consecutive frames, shape
     (n_frames - 1, n_atoms, 3) in Angstrom.
     """
-    traj = _as_trajectory(trajectory)
     if not (np.isfinite(traj.positions).all() and np.isfinite(traj.cell).all()):
         raise ValueError("Trajectory has non-finite positions or cell")
     # float64 like ASE: no integer overflow, no float32 safety limit
@@ -449,7 +342,7 @@ def mic_steps(trajectory: TrajectoryLike) -> np.ndarray:
     return steps
 
 
-def find_splices(trajectory: TrajectoryLike) -> tuple[int, ...]:
+def find_splices(traj: Trajectory) -> tuple[int, ...]:
     """Frame indices that start a new segment of a spliced trajectory.
 
     A frame starts a new segment when the RMS minimum-image step reaching it exceeds
@@ -457,8 +350,6 @@ def find_splices(trajectory: TrajectoryLike) -> tuple[int, ...]:
     jump to an unrelated configuration (independent runs or restarts concatenated
     into one file) instead of following continuous dynamics.
     """
-    if (traj := _as_trajectory(trajectory)).n_frames < 3:
-        return ()
     rms_steps = np.sqrt((mic_steps(traj) ** 2).sum(axis=-1).mean(axis=-1))
     median_step = float(np.median(rms_steps))
     if median_step <= 0:  # frozen trajectory: any motion at all would be a splice
@@ -469,22 +360,20 @@ def find_splices(trajectory: TrajectoryLike) -> tuple[int, ...]:
     )
 
 
-def check_reference_splices(trajectory: TrajectoryLike, *, system_name: str) -> None:
+def check_reference_splices(traj: Trajectory, *, system_name: str) -> None:
     """Raise if a reference joins independent runs (see find_splices), so a new or
     changed reference file fails before any GPU time is spent. Pass the full
     trajectory: the median step of a short head read is biased by cold-start frames
     (MAPbBr3 moves ~50x slower than its median in its first 30 frames).
     """
-    if splices := find_splices(trajectory):
+    if splices := find_splices(traj):
         raise ValueError(
             f"reference {system_name!r} joins independent runs at frames {splices}. "
             "Drop it (DROPPED_REFERENCE_SYSTEMS) only after inspecting the trajectory"
         )
 
 
-def equipartition_temperature(
-    trajectory: TrajectoryLike, *, time_step_fs: float
-) -> float:
+def equipartition_temperature(traj: Trajectory, *, time_step_fs: float) -> float:
     """Mean kinetic temperature (K) implied by finite-difference velocities.
 
     From equipartition, the mean kinetic energy is ``(3/2) N k_B T``, so
@@ -497,7 +386,6 @@ def equipartition_temperature(
     slightly underestimates T for trajectories with modes near the Nyquist limit, so
     compare against the target with a generous tolerance, not for exact equality.
     """
-    traj = _as_trajectory(trajectory)
     velocities = calc_velocities(traj, time_step_fs=time_step_fs)  # Angstrom/fs
     masses = atomic_masses[traj.atomic_numbers]  # amu
     # 1 amu * (Angstrom/fs)^2 in eV.
@@ -507,7 +395,7 @@ def equipartition_temperature(
 
 
 def check_reference_dt(
-    trajectory: TrajectoryLike,
+    traj: Trajectory,
     *,
     time_step_fs: float,
     temperature_kelvin: float,
@@ -520,7 +408,7 @@ def check_reference_dt(
     would silently corrupt vDOS and every time-matched metric.
 
     Args:
-        trajectory: Reference frames to estimate the kinetic temperature from.
+        traj: Reference frames to estimate the kinetic temperature from.
         time_step_fs: Claimed time between saved frames in fs.
         temperature_kelvin: Thermostat target temperature in K.
         label: Names the system (and dt_fs source) in the error message.
@@ -531,7 +419,7 @@ def check_reference_dt(
     Raises:
         ValueError: If the equipartition temperature is >=3x off temperature_kelvin.
     """
-    kinetic_temp = equipartition_temperature(trajectory, time_step_fs=time_step_fs)
+    kinetic_temp = equipartition_temperature(traj, time_step_fs=time_step_fs)
     if not 0 < temperature_kelvin < math.inf or not 0 < kinetic_temp < math.inf:
         raise ValueError(f"{label}: invalid {kinetic_temp=} or {temperature_kelvin=}")
     ratio = kinetic_temp / temperature_kelvin
@@ -615,23 +503,10 @@ def calc_vdos(
     overweight light atoms by 1/mass) and mirrors the paper's normalized-VACF
     estimator. Components with zero total power (frozen atoms) are skipped.
     """
-    velocities = np.asarray(velocities, dtype=float)
-    if velocities.ndim != 3 or velocities.shape[-1] != 3:
-        raise ValueError(
-            f"Expected shape (n_frames, n_atoms, 3), got {velocities.shape}"
-        )
-    # hanning(n < 4) has at most one non-zero sample, making the windowed
-    # spectrum identically zero or a featureless constant
-    if (n_frames := len(velocities)) < 4:
-        raise ValueError(f"Need >= 4 frames to compute vDOS, got {n_frames}")
-    if not 0 < time_step_fs < math.inf:
-        raise ValueError(f"{time_step_fs=} must be positive and finite")
-
+    n_frames = len(velocities)
     window = np.hanning(n_frames)[:, None, None]
     spectra = np.abs(np.fft.rfft(velocities * window, axis=0)) ** 2
     total_power = spectra.sum(axis=0, keepdims=True)
-    if not np.isfinite(total_power).all():
-        raise ValueError("Non-finite velocity power spectrum")
     np.divide(spectra, total_power, out=spectra, where=total_power > 0)
     freqs_thz = np.fft.rfftfreq(n_frames, d=time_step_fs * 1e-3)  # fs -> ps = 1/THz
     return freqs_thz, spectra.sum(axis=(1, 2))
@@ -642,8 +517,6 @@ def calc_vdos_error(
     vdos_ref: np.ndarray,
     freqs_pred: np.ndarray,
     vdos_pred: np.ndarray,
-    *,
-    band_frac: float = 0.999,
 ) -> float:
     """Wasserstein vDOS error in percent: ``100 * min(1, W1(ref, pred) / sigma_ref)``.
     Matbench W1 variant of the paper's vDOS error (its Eq. 10 uses L1 spectral overlap).
@@ -655,44 +528,32 @@ def calc_vdos_error(
     saturating (or even inverting) once peaks stop overlapping; on this benchmark it
     roughly doubles the model-discriminating spread (see
     site/src/routes/benchmarks/md/md-metrics-design.md). The reference high-frequency
-    tail beyond ``band_frac`` of its cumulative power is clipped first so W1 is not
-    dominated by spectral noise far from the physical bands. 0% = perfect match, 100% =
-    displaced by at least the reference's own spectral width (capped). A degenerate
+    tail beyond 99.9% of its cumulative power is clipped first so W1 is not dominated
+    by spectral noise far from the physical bands. 0% = perfect match, 100% = displaced
+    by at least the reference's own spectral width (capped). A degenerate
     single-frequency reference (zero spread) returns 0 if the prediction matches it else
     100; a prediction with no power in the reference band also returns 100.
     """
-    if not 0 < band_frac <= 1:
-        raise ValueError(f"band_frac must be in (0, 1], got {band_frac}")
     f_max = min(np.max(freqs_ref), np.max(freqs_pred))
-    # Even integer frequency grids have fractional endpoint bin widths.
-    grid = np.union1d(freqs_ref, freqs_pred).astype(float, copy=False)
+    grid = np.union1d(freqs_ref, freqs_pred)
     grid = grid[grid <= f_max]
-    if len(grid) < 2:
-        raise ValueError("Frequency grids have insufficient overlap")
-
     ref = np.interp(grid, freqs_ref, vdos_ref)
     pred = np.interp(grid, freqs_pred, vdos_pred)
-    for label, spectrum in (("reference vDOS", ref), ("predicted vDOS", pred)):
-        _check_density(spectrum, label)
+    for label, spectrum in (("reference", ref), ("predicted", pred)):
+        if not 0 < spectrum.sum() < math.inf:  # zero if no atom moves
+            raise ValueError(f"{label} vDOS has no or non-finite power")
 
     # convert densities to trapezoidal bin masses (density x local cell width) so the
     # score tracks spectral mass, not the (generally non-uniform) merged-grid sampling.
     # Trapezoidal half-cells at the endpoints avoid over-weighting the omega=0 (DC) bin,
     # which carries real weight for diffusive/high-temperature systems.
-    bin_widths = np.empty_like(grid)
-    bin_widths[1:-1] = (grid[2:] - grid[:-2]) / 2
-    bin_widths[[0, -1]] = (grid[1] - grid[0]) / 2, (grid[-1] - grid[-2]) / 2
+    bin_widths = np.gradient(grid)
+    bin_widths[[0, -1]] /= 2
     ref_mass, pred_mass = ref * bin_widths, pred * bin_widths
 
-    # clip the noisy high-frequency tail beyond band_frac of the reference's power
-    # (band_frac == 1 keeps the full grid, even with exact zero-power tail bins)
-    if band_frac < 1:
-        cut_idx = min(
-            int(np.searchsorted(np.cumsum(ref_mass), band_frac * ref_mass.sum())),
-            len(grid) - 1,
-        )
-        mask = grid <= grid[cut_idx]
-        grid, ref_mass, pred_mass = grid[mask], ref_mass[mask], pred_mass[mask]
+    # clip the noisy high-frequency tail beyond 99.9% of the reference's power
+    n_bins = 1 + np.searchsorted(np.cumsum(ref_mass), 0.999 * ref_mass.sum())
+    grid, ref_mass, pred_mass = grid[:n_bins], ref_mass[:n_bins], pred_mass[:n_bins]
     if pred_mass.sum() <= 0:  # no MLIP power in the reference band -> max disagreement
         return 100.0
 
@@ -705,14 +566,9 @@ def calc_vdos_error(
     return float(min(1, w1 / sigma_ref) * 100)
 
 
-def calc_pressures(trajectory: TrajectoryLike) -> np.ndarray:
-    """Per-frame pressures in GPa from the per-frame Voigt stresses (paper Eq. 5),
-    vectorized over frames. Raises ValueError if the trajectory has no stress data.
-    """
-    traj = _as_trajectory(trajectory)
-    if traj.stress is None:
-        raise ValueError("trajectory has no stress data to compute pressures")
-    return -traj.stress[:, :3].sum(axis=1) / 3 / units.GPa
+def calc_pressures(stress: np.ndarray) -> np.ndarray:
+    """Per-frame pressures in GPa from (n_frames, 6) Voigt stresses (paper Eq. 5)."""
+    return -stress[:, :3].sum(axis=1) / 3 / units.GPa
 
 
 def _time_strides(ref_time_step_fs: float, pred_time_step_fs: float) -> tuple[int, int]:
@@ -720,11 +576,6 @@ def _time_strides(ref_time_step_fs: float, pred_time_step_fs: float) -> tuple[in
     saved-frame intervals onto their common (least common multiple) time grid, i.e.
     frames i * ref_stride and i * pred_stride share identical timestamps.
     """
-    if min(ref_time_step_fs, pred_time_step_fs) <= 0:
-        raise ValueError(
-            f"Time steps must be positive, got {ref_time_step_fs=}, "
-            f"{pred_time_step_fs=}"
-        )
     ref_time_step = Fraction(str(ref_time_step_fs))
     pred_time_step = Fraction(str(pred_time_step_fs))
     common_time_step = Fraction(
@@ -735,8 +586,7 @@ def _time_strides(ref_time_step_fs: float, pred_time_step_fs: float) -> tuple[in
 
 
 def calc_pressure_metrics(
-    pressures_ref: np.ndarray,
-    pressures_pred: np.ndarray,
+    pressures_ref: np.ndarray, pressures_pred: np.ndarray
 ) -> dict[str, float]:
     """All pressure metrics: the mean-pressure bias (MAE) and Wasserstein-1 distance in
     GPa, plus the histogram-overlap error E_P (paper Eq. 9) in percent.
@@ -748,9 +598,6 @@ def calc_pressure_metrics(
     noise rather than model bias. W1 and E_P compare the full pressure distributions,
     capturing both the mean offset and fluctuation-width differences.
     """
-    pressures_ref, pressures_pred = map(np.asarray, (pressures_ref, pressures_pred))
-    if len(pressures_ref) == 0 or len(pressures_pred) == 0:
-        raise ValueError("Cannot compute pressure metrics of empty pressure arrays")
     return {
         "pressure_mae": abs(float(pressures_ref.mean()) - float(pressures_pred.mean())),
         "pressure_wasserstein": float(
@@ -761,27 +608,22 @@ def calc_pressure_metrics(
 
 
 def calc_pressure_histogram_error(
-    pressures_ref: np.ndarray, pressures_pred: np.ndarray, *, n_bins: int = 80
+    pressures_ref: np.ndarray, pressures_pred: np.ndarray
 ) -> float:
     """Pressure-distribution error E_P (paper Eq. 9): the non-overlap of the
-    area-normalized reference and MLIP pressure histograms over shared bin edges, in
+    area-normalized reference and MLIP pressure histograms over 80 shared bins, in
     percent. 0% = identical distributions, 100% = disjoint.
 
     Eq. 9's denominator is identically 2 (each density integrates to 1), so this is
     ``50 * sum |density_ref - density_pred| * bin_width``.
     """
-    pressures_ref, pressures_pred = map(np.asarray, (pressures_ref, pressures_pred))
-    if n_bins < 2:
-        raise ValueError(f"Need >= 2 pressure histogram bins, got {n_bins=}")
-    if len(pressures_ref) == 0 or len(pressures_pred) == 0:
-        raise ValueError("Cannot compute pressure histogram error of empty arrays")
     all_pressures = np.concatenate([pressures_ref, pressures_pred])
     if not np.all(np.isfinite(all_pressures)):
         raise ValueError("Pressure histogram error requires finite pressure arrays")
     lo, hi = float(all_pressures.min()), float(all_pressures.max())
     if hi == lo:  # both distributions collapse to one identical value -> full overlap
         return 0.0
-    edges = np.linspace(lo, hi, n_bins + 1)
+    edges = np.linspace(lo, hi, 81)
     density_ref, _ = np.histogram(pressures_ref, bins=edges, density=True)
     density_pred, _ = np.histogram(pressures_pred, bins=edges, density=True)
     # Even disjoint supports can integrate to 2.0000000000000004 in float64.
@@ -790,7 +632,7 @@ def calc_pressure_histogram_error(
 
 
 def calc_energy_force_rmse(
-    trajectory: TrajectoryLike, calculator: Calculator
+    traj: Trajectory, calculator: Calculator
 ) -> dict[str, float]:
     """Private-label energy-fluctuation (eV/atom) and force (eV/Å) RMSE of calculator
     single-points on labeled reference frames.
@@ -800,29 +642,19 @@ def calc_energy_force_rmse(
     the reference's arbitrary energy zero). Forces are reference-zero-invariant, so
     their RMSE stays absolute.
     """
-    traj = _as_trajectory(trajectory)
-    if traj.n_frames == 0:
-        raise ValueError("Cannot evaluate a calculator on an empty trajectory")
     if traj.energy is None or traj.forces is None:
         raise ValueError("trajectory lacks private reference energy/forces for RMSE")
 
     energy_pred = np.empty(traj.n_frames)
     force_se = np.empty(traj.n_frames)
     for frame_idx in range(traj.n_frames):
-        # fresh Atoms (no stored results) so the calculator computes the prediction
-        atoms = Atoms(
-            numbers=traj.atomic_numbers,
-            positions=traj.positions[frame_idx],
-            cell=traj.cell[frame_idx],
-            pbc=traj.pbc,
-        )
+        atoms = traj.frame_as_atoms(frame_idx)
         atoms.calc = calculator
         energy_pred[frame_idx] = atoms.get_potential_energy()
         forces, ref_forces = atoms.get_forces(), traj.forces[frame_idx]
         if forces.shape != ref_forces.shape:  # would broadcast silently
             raise ValueError(
-                f"Expected forces of shape {ref_forces.shape} at frame {frame_idx}, "
-                f"got {forces.shape}"
+                f"Expected forces of shape {ref_forces.shape}, got {forces.shape}"
             )
         force_se[frame_idx] = ((forces - ref_forces) ** 2).sum()
 
@@ -835,27 +667,6 @@ def calc_energy_force_rmse(
     }
 
 
-def matched_frame_counts(
-    *,
-    n_ref_frames: int,
-    n_pred_frames: int,
-    ref_time_step_fs: float,
-    pred_time_step_fs: float,
-) -> tuple[int, int]:
-    """Frame counts (n_ref_use, n_pred_use) covering the identical closed time
-    interval [0, t_match] in both trajectories, where t_match is the largest
-    multiple of the common (LCM) time grid that fits both trajectory durations.
-    A trajectory of n frames saved every dt spans (n - 1) * dt.
-    """
-    ref_stride, pred_stride = _time_strides(ref_time_step_fs, pred_time_step_fs)
-    if min(n_ref_frames, n_pred_frames) < 1:
-        return 0, 0
-    # number of common-grid steps fitting both trajectory durations
-    n_common = min((n_ref_frames - 1) // ref_stride, (n_pred_frames - 1) // pred_stride)
-    # + 1 to include the frame at t=0
-    return n_common * ref_stride + 1, n_common * pred_stride + 1
-
-
 def scored_frame_windows(
     *,
     n_ref_frames: int,
@@ -865,34 +676,30 @@ def scored_frame_windows(
 ) -> tuple[slice, slice, float, float]:
     """Frame slices (ref, pred) covering the identical closed scoring interval
     [t_crop, t_match] in both trajectories, plus t_crop and the scored span
-    t_match - t_crop in fs. t_match is matched_frame_counts' common end time and
+    t_match - t_crop in fs. t_match is the largest multiple of the common (LCM) time
+    grid that fits both durations (n frames saved every dt span (n - 1) * dt) and
     t_crop the equilibration crop: EQUILIBRATION_FS, at most a quarter of t_match,
-    rounded down to the common (LCM) time grid so both windows start on a shared
-    timestamp. Raises ValueError if fewer than
-    4 common-grid frames remain (the vDOS minimum).
+    rounded down to that grid so both windows start on a shared timestamp. Raises
+    ValueError if fewer than 4 common-grid frames remain: Hann windows of fewer have at
+    most one non-zero sample, which makes the vDOS featureless.
     """
-    n_ref_use, n_pred_use = matched_frame_counts(
-        n_ref_frames=n_ref_frames,
-        n_pred_frames=n_pred_frames,
-        ref_time_step_fs=ref_time_step_fs,
-        pred_time_step_fs=pred_time_step_fs,
-    )
     ref_stride, pred_stride = _time_strides(ref_time_step_fs, pred_time_step_fs)
-    n_common = (n_ref_use - 1) // ref_stride  # common-grid steps in [0, t_match]
+    # common-grid steps in [0, t_match]
+    n_common = min((n_ref_frames - 1) // ref_stride, (n_pred_frames - 1) // pred_stride)
     # exact rationals: in floats 1000.0 // 0.2 is 4999.0, one step short
     common_time_step = Fraction(str(ref_time_step_fs)) * ref_stride
     n_skip = min(int(EQUILIBRATION_FS / common_time_step), n_common // 4)
-    if n_common - n_skip < 3:
+    if (n_scored := n_common - n_skip) < 3:
         raise ValueError(
-            f"Trajectories too short after time matching: {n_ref_use=}, {n_pred_use=}"
-            f" give {max(n_common - n_skip, -1) + 1} < 4 frames on the common grid "
-            f"after dropping {n_skip} equilibration steps"
+            f"Trajectories too short after time matching: {n_ref_frames=} and "
+            f"{n_pred_frames=} give {n_scored + 1} < 4 frames on the common grid after "
+            f"dropping {n_skip} equilibration steps"
         )
     return (
-        slice(n_skip * ref_stride, n_ref_use),
-        slice(n_skip * pred_stride, n_pred_use),
+        slice(n_skip * ref_stride, n_common * ref_stride + 1),
+        slice(n_skip * pred_stride, n_common * pred_stride + 1),
         float(n_skip * common_time_step),
-        float((n_common - n_skip) * common_time_step),
+        float(n_scored * common_time_step),
     )
 
 
@@ -908,12 +715,11 @@ def benchmark_window(n_frames: int, dt_fs: float) -> tuple[slice, float, float]:
 
 
 def evaluate_md_system(
-    ref_trajectory: TrajectoryLike,
-    pred_trajectory: TrajectoryLike,
+    ref: Trajectory,
+    pred: Trajectory,
     *,
     ref_time_step_fs: float,
     pred_time_step_fs: float,
-    n_rdf_bins: int = 500,
     progress_label: str | None = None,
 ) -> dict[str, float]:
     """All per-system MD metrics for one reference/predicted trajectory pair, keyed
@@ -931,11 +737,10 @@ def evaluate_md_system(
     stress data.
 
     Args:
-        ref_trajectory: Ab-initio reference trajectory.
-        pred_trajectory: Model-predicted trajectory.
+        ref: Ab-initio reference trajectory.
+        pred: Model-predicted trajectory.
         ref_time_step_fs: Time between saved reference frames in fs.
         pred_time_step_fs: Time between saved predicted frames in fs.
-        n_rdf_bins: Number of RDF histogram bins.
         progress_label: Optional label for coarse per-metric progress logging.
     """
 
@@ -944,8 +749,6 @@ def evaluate_md_system(
         if progress_label:
             print(f"{time.strftime('%H:%M:%S')} {progress_label}: {stage}", flush=True)
 
-    ref = _as_trajectory(ref_trajectory)
-    pred = _as_trajectory(pred_trajectory)
     ref_window, pred_window, equilibration_fs, scored_span_fs = scored_frame_windows(
         n_ref_frames=ref.n_frames,
         n_pred_frames=pred.n_frames,
@@ -953,20 +756,17 @@ def evaluate_md_system(
         pred_time_step_fs=pred_time_step_fs,
     )
     ref_stride, pred_stride = _time_strides(ref_time_step_fs, pred_time_step_fs)
-    ref_matched = ref[ref_window]
-    pred_matched = pred[pred_window]
+    ref, pred = ref[ref_window], pred[pred_window]
 
     log_progress("RDF + ADF")
-    ref_structure = calc_rdf_adf(ref_matched, n_rdf_bins=n_rdf_bins)
-    radii, g_r_ref = ref_structure["rdf"]
+    (radii, g_r_ref), (angles, adf_ref) = calc_rdf_adf(ref)
     r_max = float(radii[-1] + (radii[1] - radii[0]) / 2)
-    pred_structure = calc_rdf_adf(pred_matched, n_rdf_bins=n_rdf_bins, r_max=r_max)
-    angles, adf_ref = ref_structure["adf"]
+    (_, g_r_pred), (_, adf_pred) = calc_rdf_adf(pred, r_max=r_max)
     metrics = {
         "equilibration_fs": equilibration_fs,
         "scored_span_fs": scored_span_fs,
-        "rdf_error": calc_rdf_error(radii, g_r_ref, pred_structure["rdf"][1]),
-        "adf_error": calc_adf_error(angles, adf_ref, pred_structure["adf"][1]),
+        "rdf_error": calc_rdf_error(radii, g_r_ref, g_r_pred),
+        "adf_error": calc_adf_error(angles, adf_ref, adf_pred),
     }
 
     log_progress("vDOS")
@@ -980,15 +780,14 @@ def evaluate_md_system(
             calc_velocities(traj[::stride], time_step_fs=common_time_step_fs),
             time_step_fs=common_time_step_fs,
         )
-        for traj, stride in ((ref_matched, ref_stride), (pred_matched, pred_stride))
+        for traj, stride in ((ref, ref_stride), (pred, pred_stride))
     )
     metrics["vdos_error"] = calc_vdos_error(freqs_ref, vdos_ref, freqs_pred, vdos_pred)
 
     log_progress("pressure")
-    if ref_matched.stress is not None and pred_matched.stress is not None:
+    if ref.stress is not None and pred.stress is not None:
         metrics |= calc_pressure_metrics(
-            calc_pressures(ref_matched),
-            calc_pressures(pred_matched),
+            calc_pressures(ref.stress), calc_pressures(pred.stress)
         )
     else:  # one or both trajectories lack stress -> undefined pressure metrics
         metrics |= dict.fromkeys(
@@ -1055,11 +854,6 @@ def calc_md_metrics(
                     f"{expected} fs (equilibration, span), got {(crop, span)}"
                 )
     metric_cols = [col for col in PER_SYSTEM_METRIC_COLS if col in df_md]
-    if not metric_cols:
-        raise ValueError(
-            f"No recognized MD metric columns in {list(df_md.columns)=}, "
-            f"expected a subset of {PER_SYSTEM_METRIC_COLS}"
-        )
     metrics: dict[str, object] = aggregate_md_cost(df_md)
     # float64 view: the mean of an all-missing nullable column is pd.NA,
     # which float() rejects, where float64 gives the NaN the drop rules below expect
@@ -1082,8 +876,7 @@ def calc_md_metrics(
     # suggests full coverage
     nan_cols = {col for col in metric_cols if df_scores[col].isna().any()}
     pressure_cols = {col for col in metric_cols if col.startswith("pressure_")}
-    optional_cols = pressure_cols | {"energy_rmse", "force_rmse"}
-    if required := sorted(nan_cols - optional_cols):
+    if required := sorted(nan_cols & required_cols):
         raise ValueError(f"NaN {required} for some systems:\n{df_scores[required]}")
     for col in nan_cols | (pressure_cols if nan_cols & pressure_cols else set()):
         del metrics[col]
@@ -1134,9 +927,7 @@ def write_metrics_to_yaml(
 
     The ``cost`` mapping comes atomically from the ``metrics`` cost keys via
     cost.with_cost_block. ``pred_file_path=None`` recomputes the registered CSV
-    (keeping its file ref), a path registers a new CSV. A legacy CSV cost without a
-    cost_source that no YAML cost block tags is unattributable, so it is skipped
-    (with a message) rather than published or guessed. Returns the written section.
+    (keeping its file ref), a path registers a new CSV. Returns the written section.
     """
     artifact_cost = {key: val for key, val in metrics.items() if key in MD_COST_COLS}
     scores: dict[str, Any] = {}
@@ -1159,16 +950,9 @@ def write_metrics_to_yaml(
             block["pred_file"] = make_file_ref(artifact_name(pred_file_path))
         elif "pred_file" in existing:
             block["pred_file"] = existing["pred_file"]
-        cost = artifact_cost
-        if cost and cost.get("cost_source") is None and not existing.get("cost"):
-            print(
-                f"\t{model.name}: skipping MD cost {cost}: the artifact records no "
-                "cost_source and the YAML has no cost block to attribute it to"
-            )
-            cost = {}
         block = with_cost_block(
             block | scores,
-            cost,
+            artifact_cost,
             after="pred_file",
             existing=existing,
             same_artifact=pred_file_path is None,

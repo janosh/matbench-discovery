@@ -68,7 +68,7 @@
       column-gutter: 1em,
       ..authors.map(author => align(center)[
         #if author.keys().contains("orcid") {
-          link("http://orcid.org/" + author.orcid)[
+          link(author.orcid)[
             #grid(
               columns: (auto, 1pt),
               text(size: 0.8em)[*#author.name*], [#pad(left: 6pt, top: -4pt, image("figs/orcid.svg", width: 8pt))],

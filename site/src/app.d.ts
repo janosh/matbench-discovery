@@ -62,6 +62,7 @@ declare module '*data-files.yml' {
   interface DataFiles {
     [K: string]: DataFile | string
     _links: string
+    mp_trj_original: DataFile
   }
   const data_files: DataFiles
   export default data_files

@@ -2,7 +2,6 @@
 
 import itertools
 import json
-from functools import partial
 
 import numpy as np
 import pytest
@@ -11,7 +10,6 @@ from ase.build import bulk
 from ase.calculators.calculator import Calculator
 from ase.calculators.emt import EMT
 from phono3py.api_phono3py import Phono3py
-from phono3py.conductivity.calculators import RTACalculator
 from phonopy import Phonopy
 from phonopy.phonon.mesh import Mesh
 from phonopy.structure.atoms import PhonopyAtoms
@@ -20,6 +18,7 @@ from matbench_discovery import json_ready
 from matbench_discovery.enums import Key
 from matbench_discovery.phonons import check_imaginary_freqs, harmonic
 from matbench_discovery.phonons import thermal_conductivity as ltc
+from matbench_discovery.phonons.pipeline import PhononSettings
 from tests.utils import make_harmonic_record
 
 
@@ -33,9 +32,7 @@ def test_force_validation_rejects_malformed_predictions(forces: np.ndarray) -> N
         symbols=["Cu"] * 2, cell=np.eye(3), positions=[[0] * 3] * 2
     )
     with pytest.raises(ValueError, match="Invalid displacement forces"):
-        ltc.batched_displacement_forces(
-            [supercell], lambda _atoms: forces, batch_size=1, n_atoms=2
-        )
+        ltc.batched_displacement_forces([supercell], lambda _atoms: forces, n_atoms=2)
 
 
 @pytest.fixture
@@ -49,93 +46,53 @@ def cu_atoms() -> Atoms:
     return atoms
 
 
-def emt_fc2(atoms: Atoms) -> tuple[Phono3py, np.ndarray]:
-    """Phono3py with the EMT FC2 of atoms in a 2x2x2 supercell, and mesh frequencies."""
-    ph3 = ltc.init_phono3py(
-        atoms,
-        fc2_supercell=2 * np.eye(3),
-        fc3_supercell=np.eye(3),
-        q_point_mesh=(2, 2, 2),
-    )
-    ph3, _fc2_set, mesh_freqs = ltc.calc_fc2_and_freqs(ph3, EMT())
-    return ph3, mesh_freqs
-
-
 def emt_phonopy(atoms: Atoms) -> Phonopy:
-    """Phonopy object with the EMT FC2 of atoms in a 2x2x2 supercell."""
-    return harmonic.phonopy_from_phono3py(emt_fc2(atoms)[0])
+    """Phonopy object with the EMT FC2 of atoms in their FC2 supercell."""
+    ph3 = ltc.init_phono3py(atoms, PhononSettings())
+    ltc.calc_fc2_and_freqs(ph3, EMT())
+    return harmonic.phonopy_from_phono3py(ph3)
 
 
 @pytest.mark.parametrize(
-    ("q_point_mesh", "displacement_distance"),
-    [((2, 2, 2), None), ((4, 4, 4), None), ((4.0, 4, 4), None), ((2, 2, 2), 0.05)],
-    ids=["defaults", "custom-mesh", "whole-float-mesh", "custom-displacement"],
+    ("settings", "distance"),
+    [
+        # the default must match the 0.03 Å PhononDB-PBE reference displacements
+        (PhononSettings(is_plusminus=True), 0.03),
+        (PhononSettings(displacement_distance=0.05, is_plusminus=False), 0.05),
+    ],
 )
 def test_init_phono3py(
-    cu_atoms: Atoms,
-    q_point_mesh: tuple[int, int, int],
-    displacement_distance: float | None,
+    cu_atoms: Atoms, settings: PhononSettings, distance: float
 ) -> None:
-    """Initialization preserves supercells, meshes and default/custom displacements."""
-    fc2_supercell = cu_atoms.info["fc2_supercell"]
-    fc3_supercell = cu_atoms.info["fc3_supercell"]
-    init = partial(
-        ltc.init_phono3py,
-        cu_atoms,
-        fc2_supercell=fc2_supercell,
-        fc3_supercell=fc3_supercell,
-        q_point_mesh=q_point_mesh,
-    )
-    # None exercises the default displacement distance
-    ph3 = (
-        init()
-        if displacement_distance is None
-        else init(displacement_distance=displacement_distance)
-    )
-    assert ph3.mesh_numbers is not None
-    assert tuple(ph3.mesh_numbers) == q_point_mesh
-    assert ph3.phonon_supercell_matrix is not None
-    assert np.allclose(ph3.phonon_supercell_matrix, fc2_supercell)
-    assert np.allclose(ph3.supercell_matrix, fc3_supercell)
-    assert len(ph3.phonon_supercell) == len(cu_atoms) * 8  # 2x2x2 supercell
-    assert len(ph3.supercell) == len(cu_atoms)  # 1x1x1 supercell
+    """Initialization applies the structure's cells and mesh and the settings."""
+    cu_atoms.info["q_point_mesh"] = (4, 4, 4)
+    ph3 = ltc.init_phono3py(cu_atoms, settings)
+    np.testing.assert_array_equal(ph3.mesh_numbers, (4, 4, 4))
+    np.testing.assert_array_equal(ph3.phonon_supercell_matrix, 2 * np.eye(3))
+    np.testing.assert_array_equal(ph3.supercell_matrix, np.eye(3))
+    assert (len(ph3.phonon_supercell), len(ph3.supercell)) == (8, 1)
+    # Cu's inversion symmetry makes -u equivalent to u: only is_plusminus=True adds it
+    n_displacements = 2 if settings.is_plusminus else 1
+    assert len(ph3.phonon_supercells_with_displacements) == n_displacements
     np.testing.assert_allclose(
-        np.linalg.norm(ph3.displacements, axis=-1),
-        # default must match the 0.03 Å PhononDB-PBE reference displacements
-        0.03 if displacement_distance is None else displacement_distance,
-        rtol=1e-7,
-        atol=0,
+        np.linalg.norm(ph3.displacements, axis=-1), distance, rtol=1e-7, atol=0
     )
-
-
-@pytest.mark.parametrize(
-    "bad_mesh", [(2, 2), (4.9, 4, 4), (0, 4, 4), (np.nan, 4, 4), (np.inf, 4, 4)]
-)
-def test_init_phono3py_rejects_invalid_q_point_mesh(
-    cu_atoms: Atoms, bad_mesh: tuple[float, ...]
-) -> None:
-    """Fractional, non-positive, non-finite or wrong-length meshes raise."""
-    with pytest.raises(ValueError, match="3 positive integers"):
-        ltc.init_phono3py(
-            cu_atoms,
-            fc2_supercell=cu_atoms.info["fc2_supercell"],
-            fc3_supercell=cu_atoms.info["fc3_supercell"],
-            q_point_mesh=bad_mesh,  # ty: ignore[invalid-argument-type]
-        )
+    for bad_mesh in ((4,), (2, 2), 30, (4.9, 4, 4), (0, 4, 4), (np.nan, 4, 4)):
+        cu_atoms.info["q_point_mesh"] = bad_mesh
+        with pytest.raises(ValueError, match="needs 3 positive integers"):
+            ltc.init_phono3py(cu_atoms, settings)
+    del cu_atoms.info["q_point_mesh"]
+    with pytest.raises(KeyError, match="q_point_mesh"):
+        ltc.init_phono3py(cu_atoms, settings)
 
 
 def test_calc_conductivity(cu_atoms: Atoms) -> None:
     """FC2, FC3 (incl. capped) and RTA give a positive isotropic fcc Cu kappa."""
     # in <=2x2x2 FC3 cells +R and -R are one image, so inversion cancels FC3; a 2x2x2
     # q-mesh only samples Gamma, X, L where fcc group velocities vanish (kappa ~ 0)
-    cu_ph3 = ltc.init_phono3py(
-        atoms=cu_atoms,
-        fc2_supercell=cu_atoms.info["fc2_supercell"],
-        fc3_supercell=3 * np.eye(3),
-        q_point_mesh=(4, 4, 4),
-    )
-    emt_calc = EMT()
-    cu_ph3, fc2_set, freqs = ltc.calc_fc2_and_freqs(cu_ph3, emt_calc)
+    cu_atoms.info |= {"fc3_supercell": 3 * np.eye(3), "q_point_mesh": (4, 4, 4)}
+    cu_ph3 = ltc.init_phono3py(cu_atoms, PhononSettings())
+    fc2_set, freqs = ltc.calc_fc2_and_freqs(cu_ph3, EMT())
     assert fc2_set.shape == (
         len(cu_ph3.phonon_supercells_with_displacements),
         len(cu_ph3.phonon_supercell),
@@ -145,37 +102,31 @@ def test_calc_conductivity(cu_atoms: Atoms) -> None:
     assert freqs.shape == (n_bz_grid, n_bands)
 
     n_fc3_displacements = len(cu_ph3.supercells_with_displacements)
-    capped_forces = ltc.calc_fc3_set(cu_ph3, emt_calc, max_evaluations=0)
+    emt_forces = ltc.ase_batch_forces(EMT())
+    capped_forces = ltc.calc_fc3_set(cu_ph3, emt_forces, max_evaluations=0)
     assert capped_forces.shape == (n_fc3_displacements, len(cu_ph3.supercell), 3)
     assert np.count_nonzero(capped_forces) == 0
-    fc3_set = ltc.calc_fc3_set(cu_ph3, calculator=emt_calc)
+    fc3_set = ltc.calc_fc3_set(cu_ph3, emt_forces)
     assert fc3_set.shape == capped_forces.shape
-    assert cu_ph3.forces is not None
     np.testing.assert_array_equal(cu_ph3.forces, fc3_set)  # assigned for produce_fc3
+    # batching changes no force
+    batched = ltc.calc_fc3_set(cu_ph3, emt_forces, batch_size=4)
+    np.testing.assert_array_equal(batched, fc3_set)
 
     cu_ph3.produce_fc3(symmetrize_fc3r=True)
-
-    _ph3, kappa_dict, kappa = ltc.calc_conductivity(cu_ph3, [300])
-
-    required_keys = {
-        Key.kappa_tot_rta,
-        Key.kappa_p_rta,
-        Key.kappa_c,
-        Key.mode_weights,
-        Key.q_points,
-        Key.ph_freqs,
-        Key.mode_kappa_tot_rta,
-    }
-    assert set(kappa_dict) >= required_keys
-    assert all(isinstance(val, np.ndarray) for val in kappa_dict.values())
-    assert isinstance(kappa, RTACalculator)
+    kappa_dict = ltc.calc_conductivity(cu_ph3, [300])
     n_irreducible_q = 8  # irreducible points of the fcc 4x4x4 mesh
-    assert (freqs := kappa.frequencies) is not None
-    assert freqs.shape == (n_irreducible_q, 3)
-    assert kappa.grid_points.shape == (n_irreducible_q,)
-    assert (gamma := kappa.gamma) is not None
-    assert gamma.shape == (1, 1, n_irreducible_q, 3)
-    assert gamma.max() > 0  # nonzero FC3 gives anharmonic scattering
+    assert {key: np.shape(val) for key, val in kappa_dict.items()} == {
+        Key.kappa_tot_rta: (1, 6),
+        Key.kappa_p_rta: (1, 6),
+        Key.kappa_c: (1, 6),
+        Key.mode_weights: (n_irreducible_q,),
+        Key.q_points: (n_irreducible_q, 3),
+        Key.ph_freqs: (n_irreducible_q, n_bands),
+        Key.mode_kappa_tot_rta: (1, n_irreducible_q, n_bands, 6),
+    }
+    # nonzero FC3 gives anharmonic scattering
+    assert cu_ph3.thermal_conductivity.gamma.max() > 0
 
     kappa_voigt = kappa_dict[Key.kappa_tot_rta][0]  # xx, yy, zz, yz, xz, xy
     assert 1 < kappa_voigt[0] < 1000  # EMT Cu ~24 W/mK: catches unit/scale bugs
@@ -253,9 +204,21 @@ def test_calc_fc2_set_with_non_diagonal_supercell() -> None:
 
 def test_harmonic_data_from_phono3py(cu_atoms: Atoms) -> None:
     """FC2 yields a seekpath band structure with normalized eigenvectors, DOS and Cv."""
-    ph3, mesh_freqs = emt_fc2(cu_atoms)
+    ph3 = ltc.init_phono3py(cu_atoms, PhononSettings())
+    _fc2_set, mesh_freqs = ltc.calc_fc2_and_freqs(ph3, EMT())
     data = harmonic.harmonic_data_from_phono3py(ph3)
     assert data["errors"] == {}
+    # without an FC2 supercell of its own, FC2 lives in the FC3 supercell
+    cu_atoms.info |= {"fc2_supercell": None, "fc3_supercell": 2 * np.eye(3)}
+    shared = ltc.init_phono3py(cu_atoms, PhononSettings())
+    shared.fc2 = ph3.fc2
+    assert harmonic.harmonic_data_from_phono3py(shared)["errors"] == {}
+    np.testing.assert_allclose(
+        harmonic.harmonic_data_from_phono3py(shared)["mesh"]["frequencies"],
+        data["mesh"]["frequencies"],
+        rtol=0,
+        atol=1e-9,
+    )
     mesh = data["mesh"]
     assert np.asarray(mesh["weights"]).sum() == np.prod(mesh["numbers"])
     assert mesh["frequencies"].shape[0] == len(mesh["q_points"]) == len(mesh["weights"])
@@ -569,9 +532,13 @@ def test_seekpath_band_path_transfers_q_points_to_phonopy_basis(
         harmonic.seekpath_band_path(pristine)
 
 
-def test_harmonic_eigenvectors_are_dynamical_matrix_eigenvectors() -> None:
+def test_harmonic_eigenvectors_are_dynamical_matrix_eigenvectors(
+    cu_atoms: Atoms,
+) -> None:
     """Stored [band][atom][xyz] eigenvectors solve D e = w^2 e for a 2-atom cell."""
-    phonon = emt_phonopy(bulk("CuAu", "cesiumchloride", a=3.0))
+    atoms = bulk("CuAu", "cesiumchloride", a=3.0)
+    atoms.info = cu_atoms.info
+    phonon = emt_phonopy(atoms)
     band_path = harmonic.harmonic_phonon_data(phonon, mesh=(2, 2, 2))["band_path"]
     n_atoms = len(phonon.primitive)
     assert n_atoms == 2
@@ -646,9 +613,6 @@ def test_harmonic_thermal_cutoff_guards(
     monkeypatch.setattr(phonon, "get_mesh_dict", lambda: mesh)
     monkeypatch.setattr(phonon, "run_thermal_properties", reached)
     with pytest.raises((ValueError, RuntimeError), match=err_match):
-        harmonic.harmonic_thermal_data(phonon)
-    del mesh["frequencies"]
-    with pytest.raises(ValueError, match="iterative phonon mesh"):
         harmonic.harmonic_thermal_data(phonon)
 
 

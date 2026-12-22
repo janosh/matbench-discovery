@@ -34,7 +34,8 @@ def test_md_convert_resolve_settings() -> None:
         9.0,
         600.0,
     )
-    assert PACKER.resolve_settings("bulkAg_600K2_Kapil", settings) is None
+    with pytest.raises(ValueError, match="No settings row for bulkAg_600K2_Kapil"):
+        PACKER.resolve_settings("bulkAg_600K2_Kapil", settings)
     # '-' delimiter after the key must still resolve (caught a prod bug)
     assert PACKER.resolve_settings("bulkCuAu_500K-Artrith_VASP", settings) == (
         2.0,
@@ -122,6 +123,7 @@ def test_md_convert_packs_reference(tmp_path: Path, decimals: int) -> None:
 def test_md_convert_rejects_bad_inputs(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    *,
     dt_fs: float,
     extra_args: tuple[str, ...],
     error: type[Exception],

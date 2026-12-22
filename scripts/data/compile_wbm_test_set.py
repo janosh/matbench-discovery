@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from pandas.core.util.hashing import hash_pandas_object
 from pymatgen.analysis.phase_diagram import PatchedPhaseDiagram, PDEntry, PhaseDiagram
-from pymatgen.core import Composition, Structure
+from pymatgen.core import Composition, Element, Structure
 from pymatgen.entries.computed_entries import ComputedStructureEntry
 from tqdm import tqdm
 
@@ -113,6 +113,7 @@ for json_path in json_paths:
         f"bad len for {step=}: {len(df_wbm_step)} != {step_len}"
     )
     dfs_wbm_structs[step] = df_wbm_step
+    del df_wbm_step
 
 
 # NOTE step 5 is missing 2 initial structures, see expected_ids_with_no_init_structs
@@ -125,7 +126,7 @@ assert list(dfs_wbm_structs[5].query("org.isna()").index) == [
 
 # %%
 df_wbm = pd.concat(dfs_wbm_structs.values())
-del dfs_wbm_structs, df_wbm_step
+del dfs_wbm_structs
 
 assert len(df_wbm) == sum(step_lens)
 
@@ -202,15 +203,16 @@ for json_path in cse_step_paths:
     df_wbm_step = pd.read_json(json_path)
 
     step_len = step_lens[step - 1]
-    dfs_wbm_cses[step] = df_wbm_step
     assert len(df_wbm_step) == step_len, f"{step=}: {len(df_wbm_step)} != {step_len}"
+    dfs_wbm_cses[step] = df_wbm_step
+    del df_wbm_step
 
 
 # %%
 df_wbm[Key.computed_structure_entry] = np.concatenate(
     [*dfs_wbm_cses.values()]
 ).squeeze()
-del dfs_wbm_cses, df_wbm_step
+del dfs_wbm_cses
 
 for mat_id, cse in df_wbm[Key.computed_structure_entry].items():
     # needed for the MP2020 corrections to classify the entries
@@ -517,10 +519,11 @@ del df_mp_entries, df_mp_corr
 # without any MP ternary), where pymatgen falls back to an approximate SLSQP
 # decomposition (up to 6e-5 eV/atom off). Those get an exact PhaseDiagram over all MP
 # entries in their chemical system instead (44,593 small diagrams, ~1 min).
-mp_entries_by_chemsys: dict[frozenset, list[PDEntry]] = defaultdict(list)
+mp_entries_by_chemsys: dict[frozenset[Element], list[PDEntry]] = defaultdict(list)
 for pd_entry in mp_pd_entries:
     mp_entries_by_chemsys[frozenset(pd_entry.elements)].append(pd_entry)
-hull_pds: dict[frozenset, PhaseDiagram] = {}  # per chemsys, scanning subspaces once
+# one diagram per chemical system, so subspaces are scanned once
+hull_pds: dict[frozenset[Element], PhaseDiagram] = {}
 
 
 def mp_hull_pd(entry: PDEntry) -> PhaseDiagram:

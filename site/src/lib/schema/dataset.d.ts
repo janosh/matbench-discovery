@@ -8,6 +8,7 @@ export type HttpUrl = string
 /**
  * License type:
  * - MIT: Massachusetts Institute of Technology
+ * - Apache-2.0: Apache License 2.0
  * - CC-BY-4.0: Creative Commons Attribution 4.0 International
  * - CC0-1.0: Creative Commons Zero public domain dedication
  * - CC-BY-NC-4.0: Creative Commons Attribution-NonCommercial 4.0 International
@@ -16,6 +17,7 @@ export type HttpUrl = string
  * - GPL-3.0: GNU General Public v3.0
  * - BSD-3-Clause: Berkeley Software Distribution 3-Clause
  * - LGPL-3.0: GNU Lesser General Public License v3.0
+ * - Meta Research: custom license of a Meta FAIR model
  * - ASL: Academic Software License
  * - PolyForm-Noncommercial-1.0.0: PolyForm Noncommercial License 1.0.0
  * - unreleased: No license since not released
@@ -105,8 +107,8 @@ export interface Person {
   affiliation?: string
   email?: string
   url?: HttpUrl
-  orcid?: HttpUrl
-  github?: HttpUrl
+  orcid?: string
+  github?: string
   corresponding?: boolean
 }
 /**
@@ -167,9 +169,9 @@ export interface Dataset {
    */
   n_elements?: number
   /**
-   * Chemical elements included in the dataset (either symbols or atomic numbers)
+   * Symbols of the chemical elements included in the dataset
    */
-  elements?: (string | number)[]
+  elements?: string[]
   /**
    * Temperature range of structures in the dataset (e.g., '0-5000 K')
    */
@@ -254,10 +256,6 @@ export interface Dataset {
    */
   date_created: string
   /**
-   * Date when the dataset was added to this collection
-   */
-  date_added?: string
-  /**
    * Method(s) used to generate the data
    */
   method?: MethodEnum | MethodEnum[]
@@ -281,6 +279,21 @@ export interface Dataset {
      * Pseudopotential(s) used
      */
     pseudopotentials?: PseudoPotentialsEnum | PseudoPotentialsEnum[]
-    [k: string]: unknown
+    /**
+     * Plane-wave kinetic energy cutoff
+     */
+    energy_cutoff?: string
+    /**
+     * k-point sampling density with its unit
+     */
+    kpoint_density?: string
+    /**
+     * Dispersion correction added to the functional
+     */
+    dispersion?: string
+    /**
+     * Atomic orbital basis set(s)
+     */
+    basis?: string | string[]
   }
 }

@@ -30,12 +30,11 @@
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { ScatterPlot } from 'matterviz/plot'
-  import type { DataSeries, RefLine } from 'matterviz/plot'
+  import type { DataSeries } from 'matterviz/plot'
   import { type CrystalSystem, spacegroup_to_crystal_sys } from 'matterviz/symmetry'
   import { untrack } from 'svelte'
-  import type { HTMLAttributes } from 'svelte/elements'
 
-  let { model, ...rest }: HTMLAttributes<HTMLElement> & { model: ModelData } = $props()
+  let { model }: { model: ModelData } = $props()
 
   const KappaScatter = ScatterPlot<KappaParityPoint>
   const load_controller = new ParityLoadController()
@@ -101,7 +100,6 @@
         ]
       : [],
   )
-  const parity_ref_lines: RefLine[] = [parity_diagonal]
 
   let selected = $derived(
     parity && selected_idx !== null ? (parity.points[selected_idx] ?? null) : null,
@@ -171,7 +169,7 @@
   })
 </script>
 
-<section class="kappa-parity-plot" {...rest}>
+<section class="kappa-parity-plot">
   <h2 id="ml-vs-dft-lattice-thermal-conductivity" class="toc-exclude">
     ML vs DFT Lattice Thermal Conductivity
   </h2>
@@ -198,7 +196,7 @@
     {/if}
     <KappaScatter
       {series}
-      ref_lines={parity_ref_lines}
+      ref_lines={[parity_diagonal]}
       style="height: 480px"
       x_axis={{
         label: `PBE κ<sub>L</sub> (W/mK)`,

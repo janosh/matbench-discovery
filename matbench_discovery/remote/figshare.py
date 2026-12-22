@@ -1,6 +1,5 @@
 """Helper functions for uploading files to Figshare via their API."""
 
-import difflib
 import json
 import os
 import re
@@ -24,9 +23,8 @@ DOWNLOAD_URL_PREFIX: Final = "https://figshare.com/files"
 # serves the file itself to cross-origin and scripted requests, where figshare.com/files
 # can answer with a bot check page
 NDOWNLOADER_URL_PREFIX: Final = "https://ndownloader.figshare.com/files"
-# Figshare article of the benchmark data files. The upload script creates one when
-# the ID is None and prints its ID: paste it in here.
-DATA_FILES_ARTICLE_ID: Final[int | None] = 22715158
+# Figshare article of the benchmark data files
+DATA_FILES_ARTICLE_ID: Final = 22715158
 # Figshare caps how many versions an article can publish (support raised it from 50
 # in Dec 2026), so bulk maintenance archives all models in one run: one publish per
 # article (see scripts/ingest_model.py)
@@ -71,7 +69,6 @@ def make_request(
     url: str,
     *,
     data: Mapping[str, object] | bytes | None = None,
-    binary: bool = False,
     retry: bool = False,
 ) -> Any:  # noqa: ANN401
     """Make a token-authorized HTTP request to the Figshare API.
@@ -79,9 +76,8 @@ def make_request(
     Args:
         method (str): HTTP method (GET, POST, PUT, DELETE).
         url (str): URL to send the request to.
-        data (Mapping | bytes, optional): JSON payload or binary body to send with
-            the request. Defaults to None.
-        binary (bool, optional): Whether the data is binary. Defaults to False.
+        data (Mapping | bytes, optional): JSON payload, or bytes to send as is.
+            Defaults to None.
         retry (bool, optional): Retry transient errors of a POST too (GET, PUT and
             DELETE always retry). Only for POSTs safe to repeat. Defaults to False.
 
@@ -92,11 +88,12 @@ def make_request(
         HTTPError: If the request fails. Error will contain the response body.
     """
     headers = {"Authorization": f"token {load_figshare_token()}"}
-    payload = data if binary or data is None else json.dumps(data)
+    payload = json.dumps(data) if isinstance(data, Mapping) else data
     # Figshare intermittently 5xxs. Idempotent methods are safe to repeat, POSTs only
     # on opt-in: one creating an article/file may already have succeeded server-side
     retry = retry or method in {"GET", "PUT", "DELETE"}
-    for delay in (*download.HTTP_RETRY_DELAYS, None):
+    delays = iter(download.HTTP_RETRY_DELAYS)
+    while True:
         try:
             response = requests.request(
                 method, url, headers=headers, data=payload, timeout=CLI_TIMEOUT
@@ -106,6 +103,7 @@ def make_request(
         except requests.RequestException as exc:
             if isinstance(exc, requests.HTTPError) and exc.response is not None:
                 exc.add_note(f"body={exc.response.content.decode(errors='replace')}")
+            delay = next(delays, None)
             if delay is None or not retry or not download.is_transient(exc):
                 exc.add_note(f"{method} {url}")
                 raise
@@ -116,36 +114,19 @@ def make_request(
         return response.content
 
 
-def dataset_item_metadata(
-    title: str,
-    description: str,
-    keywords: Sequence[str],
-    references: Sequence[str] = (),
-) -> dict[str, Any]:
-    """V3 create payload of a dataset item. Metadata goes under ``fields``, whose
-    unknown names Figshare rejects, e.g. V2's ``tags`` (now ``keywords``) and
-    ``references`` (now ``related_materials``).
+def create_article(title: str, description: str, keywords: Sequence[str]) -> int:
+    """Create a Figshare dataset item and return its ID. Its V3 metadata goes under
+    ``fields``, whose unknown names Figshare rejects, e.g. V2's ``tags``.
     """
-    fields: dict[str, Any] = {
+    fields = {
         "title": title,
         "description": description,
         "keywords": list(keywords),
         "categories": [{"id": category_id} for category_id in CATEGORIES],
     }
-    if references:
-        fields["related_materials"] = [
-            {"identifier": url, "identifier_type": "URL", "relation": "References"}
-            for url in references
-        ]
-    return {"item_type_name": "dataset", "fields": fields}
-
-
-def create_article(metadata: Mapping[str, Any]) -> int:
-    """Create a Figshare item (V3 API: metadata nested under ``fields``) and return
-    its ID.
-    """
-    result = make_request("POST", f"{BASE_URL}/account/items", data=metadata)
-    print(f"Created article: {result['location']} titled {metadata['fields']['title']}")
+    data = {"item_type_name": "dataset", "fields": fields}
+    result = make_request("POST", f"{BASE_URL}/account/items", data=data)
+    print(f"Created article: {result['location']} titled {title}")
     return result["entity_id"]
 
 
@@ -195,7 +176,7 @@ def upload_file(
             file.seek(part["startOffset"])
             chunk_len = part["endOffset"] - part["startOffset"] + 1
             chunk = file.read(chunk_len)
-            make_request("PUT", part_url, data=chunk, binary=True)
+            make_request("PUT", part_url, data=chunk)
             pbar.update(len(chunk))
 
     # Complete upload
@@ -327,18 +308,16 @@ def publish_reviewed_files(
         raise RuntimeError("Published file set not verified against selected content")
 
 
-def publish_if_changed(article_id: int, draft_file_ids: set[int]) -> bool:
+def publish_if_changed(article_id: int, draft_file_ids: set[int]) -> None:
     """Publish the article if its draft holds other file IDs than the published
     version. IDs, not names: a re-upload keeps its name but gets a new ID. This also
     publishes uploads or deletions a failed earlier run left in the draft.
     """
     published = article_files_by_name(article_id, published=True)
     published_ids = {copy["id"] for copies in published.values() for copy in copies}
-    if draft_file_ids == published_ids:
-        return False
-    print(f"\nDraft differs from the published version. Publishing {article_id=}")
-    publish_article(article_id)
-    return True
+    if draft_file_ids != published_ids:
+        print(f"\nDraft differs from the published version. Publishing {article_id=}")
+        publish_article(article_id)
 
 
 def list_article_files(
@@ -354,11 +333,10 @@ def list_article_files(
     Returns:
         list[dict[str, Any]]: List of file information dictionaries. Each dictionary
             contains keys like 'name', 'id', 'size', 'computed_md5', etc.
-            Empty if the listed version doesn't exist (404), e.g. the published
-            version of a never-published article.
+            Empty for the published version (404) of a never-published article.
 
     Raises:
-        requests.HTTPError: If the request fails for any reason other than 404.
+        requests.HTTPError: If the request fails for any other reason.
     """
     page_size = 1000
     files: list[dict[str, Any]] = []
@@ -372,7 +350,8 @@ def list_article_files(
             )
         except requests.HTTPError as exc:
             if (
-                not files
+                published
+                and not files
                 and exc.response is not None
                 and exc.response.status_code == 404
             ):
@@ -403,49 +382,16 @@ def article_files_by_name(
 
 
 def find_similar_files(filename: str, existing_names: Iterable[str]) -> list[str]:
-    """Find similarly named files (not ``filename`` itself) using string similarity.
-
-    Files must have the same directory, a similarity ratio of at least 0.7,
-    and matching artifact roles or task types if present.
-    """
-    parts = filename.split("/")
-    if len(parts) < 4 or parts[0] != "models":
-        return []
-
-    base_filename = parts[-1]
-    task_type = _extract_task_type(base_filename)
-
-    similar_files: list[str] = []
-    for existing_name in existing_names:
-        existing_parts = existing_name.split("/")
-
-        if existing_name == filename or existing_parts[:-1] != parts[:-1]:
-            continue
-
-        existing_basename = existing_parts[-1]
-        existing_task_type = _extract_task_type(existing_basename)
-
-        if task_type and existing_task_type and task_type != existing_task_type:
-            continue
-
-        similarity = difflib.SequenceMatcher(
-            None, base_filename, existing_basename
-        ).ratio()
-        if similarity >= 0.7:
-            similar_files.append(existing_name)
-
-    return similar_files
-
-
-def _extract_task_type(filename: str) -> str:
-    """Identify dated artifact suffixes (including settings) or task-name tokens."""
-    if re.match(r"^\d{4}-\d{2}-\d{2}-", filename):
-        return filename[11:]
-    task_types = ["kappa", "phonon", "discovery", "geo"]
-    parts = filename.split("-")
-    return next(
-        (task for part in parts for task in task_types if part.startswith(task)), ""
-    )
+    """Names of the same artifact (directory and role) under another date."""
+    directory, _, basename = filename.rpartition("/")
+    # canonical artifact filenames start with an ISO date (see artifact_filename)
+    role = re.escape(basename[10:])
+    pattern = rf"{re.escape(directory)}/\d{{4}}-\d{{2}}-\d{{2}}{role}"
+    return [
+        name
+        for name in existing_names
+        if name != filename and re.fullmatch(pattern, name)
+    ]
 
 
 def delete_file(article_id: int, file_id: int) -> None:

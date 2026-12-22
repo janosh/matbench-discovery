@@ -3,8 +3,7 @@
 import argparse
 import json
 import os
-import tomllib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from tqdm import tqdm
@@ -12,7 +11,6 @@ from tqdm import tqdm
 from matbench_discovery import (
     DEFAULT_CACHE_DIR,
     PKG_DIR,
-    ROOT,
     SITE_FIG_DATA,
     atomic_output_path,
     file_digest,
@@ -21,6 +19,8 @@ from matbench_discovery.enums import DataFiles
 from matbench_discovery.model_yaml import file_lock, round_trip_yaml
 from matbench_discovery.remote import figshare
 
+# in bytes, larger files must be uploaded manually to avoid timeouts
+MAX_FILE_SIZE = 500 * 1024**2
 # A routine cache sync must never replace a benchmark input with different bytes.
 PINNED_REFERENCES = (
     DataFiles.wbm_initial_atoms,
@@ -29,40 +29,85 @@ PINNED_REFERENCES = (
 )
 
 
+def upload_missing(
+    article_id: int, files: Mapping[str, tuple[str, str, int]], *, dry_run: bool
+) -> tuple[dict[int, figshare.FileIdentity], set[int]]:
+    """Upload each file whose content the article lacks under its Figshare name.
+
+    Args:
+        article_id (int): ID of the Figshare article to upload to.
+        files (Mapping[str, tuple[str, str, int]]): Figshare names mapped to local
+            path, MD5 and size in bytes. The path is only read for missing files.
+        dry_run (bool): Only print planned uploads.
+
+    Returns:
+        tuple[dict[int, figshare.FileIdentity], set[int]]: Arguments for
+            publish_reviewed_files: files by remote ID, without ones too large to
+            upload (or missing in a dry run), and the IDs of the copies they replace.
+    """
+    copies_by_name = figshare.article_files_by_name(article_id)
+    print(f"Found {len(copies_by_name)} existing file names on Figshare")
+    remote_ids = {
+        (name, copy["computed_md5"]): copy["id"]
+        for name, copies in copies_by_name.items()
+        for copy in reversed(copies)  # the first of several equal copies wins
+    }
+    # Check every upload before changing anything on the article.
+    for name, (path, *identity) in files.items():
+        if (name, identity[0]) not in remote_ids and (
+            figshare.get_file_hash_and_size(path) != tuple(identity)
+        ):
+            raise ValueError(f"{path} differs from its recorded MD5 or size")
+
+    selected: dict[int, figshare.FileIdentity] = {}
+    replaced: set[int] = set()
+    for name, (path, md5, size) in tqdm(files.items()):
+        if (file_id := remote_ids.get((name, md5))) is None:
+            if size > MAX_FILE_SIZE:
+                print(
+                    f"\n⚠️  Skipping {name} ({size / 1024**2:.1f} MB), over the "
+                    f"{MAX_FILE_SIZE / 1024**2:.0f} MB limit. Upload it manually at "
+                    f"https://figshare.com/account/articles/{article_id} and rerun"
+                )
+                continue
+            action = "[dry-run] Would upload" if dry_run else "Uploading"
+            print(f"\n{action} {path} as {name!r}")
+            if dry_run:
+                continue
+            file_id = figshare.upload_file(article_id, path, name, md5=md5, size=size)
+        selected[file_id] = (name, md5, size)
+        # Figshare accepts uploads next to a same-name file
+        copies = copies_by_name.get(name, [])
+        replaced.update(copy["id"] for copy in copies if copy["id"] != file_id)
+    return selected, replaced
+
+
 def main(
     yaml_path: str,
-    article_id: int | None,
-    pyproject: dict[str, Any],
-    max_file_size: int = 500 * 1024**2,  # in bytes, files larger than this should
-    # be uploaded manually to avoid timeouts
+    article_id: int,
     files: Sequence[DataFiles] | None = None,
     *,
     dry_run: bool = False,
-) -> int:
+) -> None:
     """Keep Data Files Figshare article in sync with data-files.yml file.
 
     Args:
         yaml_path (str): Path to the YAML file containing the data files.
-        article_id (int | None): ID of the Figshare article to update. If None, a new
-            article will be created.
-        pyproject (dict[str, Any]): Dictionary containing the project metadata.
-        max_file_size (int): Maximum file size in bytes to be uploaded automatically.
+        article_id (int): ID of the Figshare article to update.
         files (list[DataFiles] | None): Which DataFiles to upload (must exist
             locally). Defaults to all local ones, none of which may then differ from
             their registered checksum.
-        dry_run (bool): Only print planned creates, uploads, publishes and YAML
-            writes. Reads the remote file listing but changes nothing.
+        dry_run (bool): Only print planned uploads, publishes and YAML writes. Reads
+            the remote file listing but changes nothing.
     """
-    registry_digest = file_digest(yaml_path) if os.path.isfile(yaml_path) else None
-    existing_yaml: dict[str, dict[str, str]] = {}
-    if os.path.isfile(yaml_path):
-        with open(yaml_path, encoding="utf-8") as file:
-            existing_yaml = round_trip_yaml.load(file)
+    registry_digest = file_digest(yaml_path)
+    with open(yaml_path, encoding="utf-8") as file:
+        registry = round_trip_yaml.load(file)
 
     # Validate every file before touching Figshare so a bad request changes nothing.
-    local = {  # dict.fromkeys dedupes repeated --files
+    local = {  # a dict dedupes repeated --files
         item: path
-        for item in dict.fromkeys(DataFiles if files is None else files)
+        for item in (DataFiles if files is None else files)
         if os.path.isfile(path := f"{DEFAULT_CACHE_DIR}/{item.rel_path}")
     }
     if files is not None and (
@@ -70,21 +115,24 @@ def main(
     ):
         raise FileNotFoundError(f"Requested --files missing locally: {missing}")
     if undescribed := [
-        data_file.name
-        for data_file in local
-        if not (existing_yaml.get(data_file.name) or {}).get("description")
+        item.name for item in local if not registry[item.name].get("description")
     ]:
         raise ValueError(
             f"Add a description for {undescribed} in {yaml_path} before uploading"
         )
+    # Figshare names are cache-dir-relative paths (e.g. wbm/x.csv.gz), not basenames
+    uploads = {
+        item.rel_path: (path, *figshare.get_file_hash_and_size(path))
+        for item, path in local.items()
+    }
 
     # A cached copy can predate the registered file, so only --files may replace one.
     if files is None and (
         stale := [
             item.name
-            for item, path in local.items()
-            if (md5 := existing_yaml[item.name].get("md5"))
-            and file_digest(path, "md5") != md5
+            for item in local
+            if (md5 := registry[item.name].get("md5"))
+            and uploads[item.rel_path][1] != md5
         ]
     ):
         raise ValueError(
@@ -94,159 +142,41 @@ def main(
 
     def check_inputs() -> None:
         """Guard the registry and pinned inputs through publication."""
-        if registry_digest is not None and file_digest(yaml_path) != registry_digest:
+        if file_digest(yaml_path) != registry_digest:
             raise RuntimeError(f"Registry changed during upload: {yaml_path}")
         for item in local.keys() & set(PINNED_REFERENCES):
-            if file_digest(local[item], "md5") != existing_yaml[item.name].get("md5"):
+            if file_digest(local[item], "md5") != registry[item.name].get("md5"):
                 raise ValueError(f"{item.name} differs from its registered checksum")
 
     check_inputs()
-    # a never-published article needs manual review before its first publish
-    needs_first_publish = article_id is None
-    if article_id is not None:
-        article = figshare.require_article(article_id, dry_run=dry_run)
-        needs_first_publish = article["version"] == 0
-        print(f"\nFound existing article {figshare.ARTICLE_URL_PREFIX}/{article_id}")
-
-    description = """
-    Matbench Discovery evaluates machine learning interatomic potentials across
-    materials-science tasks, from crystal stability prediction to finite-temperature
-    dynamics.
-
-    These files provide training-set structures, benchmark inputs, and reference
-    data for task-specific evaluations.
-
-    For a description of each file, see
-    https://matbench-discovery.materialsproject.org/data.
-
-    The original MPtrj training set, with energies, forces, stresses and (partial)
-    magmoms, is available at https://figshare.com/articles/dataset/23713842.
-    """.replace("\n", " ").strip()
-    metadata = figshare.dataset_item_metadata(
-        title="Matbench Discovery - Data Files",
-        description=description,
-        keywords=pyproject["keywords"],
-        references=list(pyproject["urls"].values()),
-    )
-
-    if article_id is None:
-        if dry_run:
-            print("\n[dry-run] Would create a new Figshare article")
-        else:
-            article_id = figshare.create_article(metadata)
-            print(
-                f"\n⚠️ Created new Figshare article with {article_id=}"
-                f"\nSet DATA_FILES_ARTICLE_ID in {figshare.__file__} to this ID!"
-            )
+    figshare.require_article(article_id, dry_run=dry_run)
     article_url = f"{figshare.ARTICLE_URL_PREFIX}/{article_id}"
+    print(f"\nFound existing article {article_url}")
+    selected, replaced = upload_missing(article_id, uploads, dry_run=dry_run)
+    if dry_run:
+        print(f"[dry-run] Would publish {article_url} if its draft changed")
+        print(f"[dry-run] Would update {yaml_path}")
+        return
 
-    try:
-        # remote listing lets us skip re-uploading unchanged files. Figshare accepts
-        # uploads next to a same-name file, so a name can have several copies
-        copies_by_name = (
-            {} if article_id is None else figshare.article_files_by_name(article_id)
-        )
-        print(f"Found {len(copies_by_name)} existing file names on Figshare")
-
-        # copy so entries for files not touched by this run survive
-        files_in_article: dict[str, dict[str, str]] = existing_yaml.copy()
-        updated_files: dict[str, str] = {}  # re-uploaded
-        new_files: dict[str, str] = {}  # first upload of a registry entry
-
-        selected: dict[int, figshare.FileIdentity] = {}
-        replaced: set[int] = set()
-        for data_file, file_path in (pbar := tqdm(local.items())):
-            pbar.set_description(f"Processing {data_file.name}")
-
-            # copy so we don't mutate existing_yaml
-            file_data = existing_yaml[data_file.name].copy()
-            file_data.setdefault("path", data_file.rel_path)
-
-            # always record the fresh hash so re-uploads never leave stale checksums.
-            # Files upload under their cache-dir-relative path (e.g. wbm/x.csv.gz), so
-            # the remote listing must be matched by that name, not the basename.
-            file_name = data_file.rel_path
-            file_hash, file_size = figshare.get_file_hash_and_size(file_path)
-            file_data["md5"] = file_hash
-            files_in_article[data_file.name] = file_data
-
-            copies = copies_by_name.get(file_name, [])
-            if match := next(
-                (copy for copy in copies if copy["computed_md5"] == file_hash), None
-            ):
-                file_id = match["id"]  # local file matches remote, skip upload
-            elif file_size > max_file_size:
-                # can't upload -> remote artifact unchanged -> keep the previous
-                # consistent (md5, url) pair (fresh md5 + old/no url would fail every
-                # checksummed download). The run after the manual upload hits the
-                # hash-match branch above and refreshes md5+url together.
-                print(
-                    f"\n⚠️  Skipping {file_name} ({file_size / 1024**2:.1f} MB)"
-                    f"\nFile exceeds {max_file_size / 1024**2:.0f} MB limit. "
-                    "Please upload manually at "
-                    f"https://figshare.com/account/articles/{article_id}"
-                )
-                files_in_article[data_file.name] = existing_yaml[data_file.name]
-                continue
-            else:  # upload new or modified file, tracked for the summary print below
-                # registry entries without a URL were never uploaded before
-                is_update = "url" in existing_yaml[data_file.name]
-                dest = updated_files if is_update else new_files
-                if dry_run or article_id is None:
-                    print(f"\n[dry-run] Would upload {file_path} as {file_name!r}")
-                    dest[data_file.name] = "(not uploaded: dry run)"
-                    continue
-                file_id = figshare.upload_file(
-                    article_id, file_path, file_name, md5=file_hash, size=file_size
-                )
-                dest[data_file.name] = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
-            file_data["url"] = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
-            selected[file_id] = (file_name, file_hash, file_size)
-            replaced.update(copy["id"] for copy in copies if copy["id"] != file_id)
-
-        for heading, changed in (
-            ("Newly added", new_files),
-            ("Updated", updated_files),
+    with file_lock(yaml_path):
+        check_inputs()
+        figshare.publish_reviewed_files(article_id, selected, replaced)
+        check_inputs()
+        # files skipped as too large keep their registered (md5, url) pair
+        entries = {item.rel_path: registry[item.name] for item in local}
+        for file_id, (name, md5, _size) in selected.items():
+            url = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
+            entries[name].update(md5=md5, url=url)
+        with (
+            atomic_output_path(yaml_path) as temp,
+            open(temp, "w", encoding="utf-8") as file,
         ):
-            if changed:
-                print(f"\n{heading} files:")
-                for idx, (data_file, url) in enumerate(changed.items(), start=1):
-                    print(f"{idx}. {data_file}: {url}")
-        if not new_files and not updated_files:
-            print("\nNo files were added or updated.")
-
-        if dry_run:
-            print(f"[dry-run] Would publish {article_url} if its draft changed")
-            print(f"[dry-run] Would update {yaml_path}")
-        elif needs_first_publish or article_id is None:  # URLs resolve once published
-            print(
-                f"\n⚠️ Review unpublished article {article_url}, publish it manually, "
-                f"then rerun to write its file URLs to {yaml_path}."
-            )
-        else:
-            with file_lock(yaml_path):
-                check_inputs()
-                figshare.publish_reviewed_files(article_id, selected, replaced)
-                check_inputs()
-                with (
-                    atomic_output_path(yaml_path) as temp,
-                    open(temp, "w", encoding="utf-8") as file,
-                ):
-                    round_trip_yaml.dump(files_in_article, file)
-
-    except Exception as exc:  # add context to exception for better debugging
-        state = {
-            key: locals().get(key) for key in ("article_id", "file_path", "data_file")
-        }
-        exc.add_note(f"Upload failed with {state=}")
-        raise
-
-    return 0
+            round_trip_yaml.dump(registry, file)
 
 
 def upload_md_reference_clips(
     manifest_path: str, article_id: int, *, dry_run: bool = False
-) -> int:
+) -> None:
     """Upload the MD reference clips that scripts/site_payloads/data_page.py wrote to
     the Data Files article, publish it, and record each clip's URL in the manifest.
     Clips whose md5 a remote copy already has reuse that copy.
@@ -254,42 +184,22 @@ def upload_md_reference_clips(
     with open(manifest_path, encoding="utf-8") as file:
         manifest: dict[str, dict[str, Any]] = json.load(file)
     figshare.require_article(article_id, dry_run=dry_run)
-    copies_by_name = figshare.article_files_by_name(article_id)
-    # Check every replacement before changing anything on the article.
-    existing = {
-        (path, copy["computed_md5"]): copy["id"]
-        for path, copies in copies_by_name.items()
-        for copy in copies
+    clips = {
+        entry["path"]: (
+            f"{DEFAULT_CACHE_DIR}/{entry['path']}",
+            entry["md5"],
+            entry["size"],
+        )
+        for entry in manifest.values()
     }
-    for entry in manifest.values():
-        if (entry["path"], entry["md5"]) in existing:
-            continue
-        path = f"{DEFAULT_CACHE_DIR}/{entry['path']}"
-        if figshare.get_file_hash_and_size(path) != (entry["md5"], entry["size"]):
-            raise ValueError(f"{path} differs from {manifest_path}")
-    selected: dict[int, figshare.FileIdentity] = {}
-    replaced: set[int] = set()
-    for name, entry in manifest.items():
-        copies = copies_by_name.get(entry["path"], [])
-        file_id = existing.get((entry["path"], entry["md5"]))
-        if file_id is None:
-            if dry_run:
-                print(f"[dry-run] Would upload {entry['path']} for {name}")
-                continue
-            file_id = figshare.upload_file(
-                article_id,
-                f"{DEFAULT_CACHE_DIR}/{entry['path']}",
-                entry["path"],
-                md5=entry["md5"],
-                size=entry["size"],
-            )
-        # the site fetches clips in the browser, so they need the ndownloader host
-        entry["url"] = f"{figshare.NDOWNLOADER_URL_PREFIX}/{file_id}"
-        selected[file_id] = (entry["path"], entry["md5"], entry["size"])
-        replaced.update(copy["id"] for copy in copies if copy["id"] != file_id)
+    selected, replaced = upload_missing(article_id, clips, dry_run=dry_run)
     if dry_run:
         print(f"[dry-run] Would publish {article_id=} and update {manifest_path}")
-        return 0
+        return
+    file_ids = {name: file_id for file_id, (name, *_) in selected.items()}
+    for entry in manifest.values():
+        # the site fetches clips in the browser, so they need the ndownloader host
+        entry["url"] = f"{figshare.NDOWNLOADER_URL_PREFIX}/{file_ids[entry['path']]}"
     figshare.publish_reviewed_files(article_id, selected, replaced)
     with (
         atomic_output_path(manifest_path) as temp,
@@ -297,7 +207,6 @@ def upload_md_reference_clips(
     ):
         json.dump(manifest, file, indent=2)
         file.write("\n")
-    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -331,26 +240,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 if __name__ == "__main__":
     args = build_parser().parse_args()
-
-    with open(f"{ROOT}/pyproject.toml", mode="rb") as toml_file:
-        pyproject = tomllib.load(toml_file)["project"]
-
     if args.md_clips:
-        if figshare.DATA_FILES_ARTICLE_ID is None:
-            raise ValueError("DATA_FILES_ARTICLE_ID is not set")
-        raise SystemExit(
-            upload_md_reference_clips(
-                f"{SITE_FIG_DATA}/md-reference-clips.json",
-                figshare.DATA_FILES_ARTICLE_ID,
-                dry_run=args.dry_run,
-            )
+        upload_md_reference_clips(
+            f"{SITE_FIG_DATA}/md-reference-clips.json",
+            figshare.DATA_FILES_ARTICLE_ID,
+            dry_run=args.dry_run,
         )
-    raise SystemExit(
+    else:
         main(
-            yaml_path=f"{PKG_DIR}/data-files.yml",
-            article_id=figshare.DATA_FILES_ARTICLE_ID,
-            pyproject=pyproject,
+            f"{PKG_DIR}/data-files.yml",
+            figshare.DATA_FILES_ARTICLE_ID,
             files=args.files,
             dry_run=args.dry_run,
         )
-    )

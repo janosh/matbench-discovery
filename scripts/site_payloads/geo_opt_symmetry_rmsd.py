@@ -14,11 +14,7 @@ model's match rate, and they score 0 in the AUC (metrics.geo_opt.rmsd_auc).
 import numpy as np
 import pandas as pd
 
-from matbench_discovery import (
-    payload_numerics,
-    site_payloads,
-    symmetry_files,
-)
+from matbench_discovery import payload_numerics, site_payloads, symmetry_files
 from matbench_discovery.cli import parse_cli_args, payload_target_models
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.metrics import geo_opt
@@ -26,7 +22,6 @@ from matbench_discovery.metrics import geo_opt
 cli_args = parse_cli_args()
 # validate --models/--full-roster before minutes of loading, not at the first write
 target_models = payload_target_models(cli_args)
-full_roster = target_models is None
 
 symprec = 1e-5
 ref_ids = pd.Index(
@@ -54,23 +49,15 @@ for model in cli_args.models:
         model, "geo_opt_analysis", analysis_path
     )
 
-if not model_data:
-    print("No geo-opt analysis data for requested models")
-    if full_roster:
-        raise SystemExit(1)
-
 
 def payload_provenance(
-    parameters: dict[str, object], *, source_files: dict[str, str] | None = None
+    parameters: dict[str, object], **source_files: str
 ) -> dict[str, object]:
     """Build shared provenance for one geo-opt payload."""
     return site_payloads.build_payload_provenance(
         generator=__file__,
         benchmark_inputs={"wbm_summary": DataFiles.wbm_summary.path},
-        source_files={
-            "symmetry_reader": symmetry_files.__file__,
-            **(source_files or {}),
-        },
+        source_files={"symmetry_reader": symmetry_files.__file__, **source_files},
         parameters={"symprec": symprec} | parameters,
         packages=("numpy", "pandas", "pyarrow"),
     )
@@ -103,7 +90,6 @@ site_payloads.write_site_payload(
 
 
 # %% Cumulative distribution of RMSD vs DFT over all reference structures
-x_max = geo_opt.RMSD_AUC_CUTOFF
 rmsd_cdf_models: list[dict[str, object]] = []
 for model_key, frame in model_data.items():
     rmsds = frame[Key.structure_rmsd_vs_dft]
@@ -130,12 +116,10 @@ site_payloads.write_site_payload(
                 "auc_significant_digits": 3,
                 "cdf_samples": 200,
                 "coordinate_decimals": payload_numerics.COORD_DECIMALS,
-                "x_max": x_max,
+                "x_max": geo_opt.RMSD_AUC_CUTOFF,
             },
-            source_files={
-                "payload_numerics": payload_numerics.__file__,
-                "geo_opt_metrics": geo_opt.__file__,
-            },
+            payload_numerics=payload_numerics.__file__,
+            geo_opt_metrics=geo_opt.__file__,
         ),
         "models": rmsd_cdf_models,
     },

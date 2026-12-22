@@ -7,10 +7,10 @@ import json
 import os
 import subprocess
 import zlib
-from collections.abc import Callable
 from importlib import import_module
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -32,9 +32,10 @@ def msgs(checks: ingest.Checklist, status: str) -> list[str]:
 
 # the real one, before shared_runner_calls stubs it out for check_submission
 clear_dry_run_outputs = ingest.clear_dry_run_outputs
+pytestmark = pytest.mark.usefixtures("shared_runner_calls")
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def shared_runner_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """Capture shared-runner subprocesses without executing model environments."""
     calls: list[list[str]] = []
@@ -51,8 +52,15 @@ def shared_runner_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 
     monkeypatch.setattr(ingest.subprocess, "run", fake_run)
     # check_submission would otherwise delete the checkout's real dry-run outputs
-    monkeypatch.setattr(ingest, "clear_dry_run_outputs", lambda _model_dir: [])
+    monkeypatch.setattr(ingest, "clear_dry_run_outputs", lambda _model_dir: None)
     return calls
+
+
+@pytest.fixture
+def no_artifact_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip the checks that read (or download) a pending submission's files."""
+    for name in ("run_provenance", "harmonic_sidecar", "phonon_displacement"):
+        monkeypatch.setattr(ingest, f"check_{name}", lambda *_args: None)
 
 
 @pytest.fixture
@@ -104,10 +112,12 @@ def test_force_model_discovery_pipelines_pass_checklist(
     checks = ingest.Checklist()
     assert ingest.check_submission(Model["mace_mpa_0"], checks) is False
     assert not msgs(checks, ingest.FAIL)
-    assert {command[-4] for command in shared_runner_calls} == {
+    runners = [
         f"{ingest.ROOT}/scripts/run_{task}.py"
         for task in ("discovery", "phonons", "diatomics")
-    }
+    ]
+    assert [command[-4] for command in shared_runner_calls] == runners
+    assert all(map(os.path.isfile, runners))
     # dry-run outputs live in the artifact cache, not the checkout
     assert cleared == [f"{artifact_cache}/{Model['mace_mpa_0'].artifact_dir}"]
     assert all(
@@ -154,11 +164,9 @@ def test_clear_dry_run_outputs(tmp_path: Path) -> None:
     for rel_path in (*stale, *kept):
         (tmp_path / rel_path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel_path).write_text("x", encoding="utf-8")
-    deleted = clear_dry_run_outputs(str(tmp_path))
-    assert sorted(os.path.relpath(path, tmp_path) for path in deleted) == sorted(
-        os.path.normpath(os.path.dirname(rel_path)) for rel_path in stale
-    )
+    clear_dry_run_outputs(str(tmp_path))
     assert [rel for rel in (*stale, *kept) if (tmp_path / rel).exists()] == kept
+    assert not any((tmp_path / rel).parent.exists() for rel in stale)
 
 
 @pytest.mark.parametrize(
@@ -185,13 +193,15 @@ def test_on_linux(monkeypatch: pytest.MonkeyPatch, host_os: str, amd64: bool) ->
         assert part in wrapped
 
 
+@pytest.mark.usefixtures("no_artifact_reads")
 @pytest.mark.parametrize(
     ("model_name", "lifecycle", "status"),
     [
         ("alignn", "superseded", ingest.SKIP),  # energy-only, predates the runner
         ("alignn", "pending", ingest.FAIL),
         ("gxtnet_s_oam", "pending", ingest.SKIP),  # unreleased weights
-        ("matris_v050_mptrj", "superseded", ingest.FAIL),
+        ("matris_v050_mptrj", "superseded", ingest.SKIP),  # unreleased weights
+        ("mace_mp_0", "superseded", ingest.FAIL),  # released weights
     ],
 )
 def test_models_without_calculator(
@@ -200,6 +210,7 @@ def test_models_without_calculator(
     """Models need a calculator for the shared runners unless nobody can run them."""
     model = Model[model_name]
     monkeypatch.setitem(model.metadata, "lifecycle", lifecycle)
+    monkeypatch.delitem(ingest.CALCULATORS, model_name, raising=False)
     checks = ingest.Checklist()
     energy_only = ingest.check_submission(model, checks)
     unsupported = {
@@ -213,59 +224,23 @@ def test_models_without_calculator(
     assert unsupported == expected
 
 
-RUNNER_ERROR = "Invalid shared {task} runner configuration:"
-
-
 @pytest.mark.parametrize(
-    ("missing_runner", "process_error", "failing_tasks"),
-    [
-        ("discovery", None, ["discovery"]),
-        ("phonons", None, ["phonons"]),
-        ("diatomics", None, ["diatomics"]),
-        (
-            None,
-            subprocess.CalledProcessError(1, ["uv", "run"]),
-            ["discovery", "diatomics"],
-        ),
-        (None, OSError("runner unavailable"), ["discovery", "diatomics"]),
-    ],
-    ids=["no-discovery", "no-kappa", "no-diatomics", "nonzero-exit", "os-error"],
+    "error", [subprocess.CalledProcessError(1, ["uv", "run"]), OSError("unavailable")]
 )
-def test_shared_runner_problems_fail_checklist(
-    monkeypatch: pytest.MonkeyPatch,
-    missing_runner: str | None,
-    process_error: Exception | None,
-    failing_tasks: list[str],
+def test_subprocess_errors_fail_checklist(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
 ) -> None:
-    """Missing shared runners and runner process errors become checklist failures."""
-    if missing_runner:
-        real_isfile = ingest.os.path.isfile
-        # hide only the runner; other lookups (e.g. local cost artifacts) stay real
-        monkeypatch.setattr(
-            ingest.os.path,
-            "isfile",
-            lambda path: (
-                not path.endswith(f"run_{missing_runner}.py") and real_isfile(path)
-            ),
-        )
-    if process_error:
-
-        def raise_process_error(*_args: object, **_kwargs: object) -> None:
-            """Raise the configured subprocess failure."""
-            raise process_error
-
-        monkeypatch.setattr(ingest.subprocess, "run", raise_process_error)
+    """Failing runner dry runs and stack resolution become checklist failures."""
+    monkeypatch.setattr(ingest.subprocess, "run", MagicMock(side_effect=error))
     checks = ingest.Checklist()
     ingest.check_submission(Model["mace_mpa_0"], checks)
-    failures = "\n".join(msgs(checks, ingest.FAIL))
-    for task in failing_tasks:
-        expected = RUNNER_ERROR.format(task=task)
-        if missing_runner:
-            expected += " shared runner not found"
-        assert expected in failures
-    # the CUDA-stack resolution fails with the same subprocess errors
-    stack_error = "model stack doesn't resolve for linux x86_64"
-    assert (stack_error in failures) is (process_error is not None)
+    assert msgs(checks, ingest.FAIL) == [
+        f"model stack doesn't resolve for linux x86_64: {error}",
+        *(
+            f"Invalid shared {task} runner configuration: {error}"
+            for task in ("discovery", "phonons", "diatomics")
+        ),
+    ]
 
 
 def test_energy_only_model_skips_force_tasks() -> None:
@@ -393,9 +368,10 @@ def test_run_payload_refresh_scopes(run_cmd_calls: list[tuple[str, ...]]) -> Non
         and cmd[-3:] == ("--models", *(model.name for model in models))
         for cmd in script_calls
     )
-    assert "summarize_payload_changes.py" in " ".join(report_call)
-    assert "pytest" in test_call
-    assert test_call[2:4] == ("--with-editable", ".")
+    uv_run = ("uv", "run", "--with-editable", ".")
+    assert report_call == (*uv_run, "scripts/summarize_payload_changes.py")
+    test_args = ("--with", "pytest", "pytest", "tests/site/test_fig_payloads.py", "-q")
+    assert test_call == (*uv_run, *test_args)
     run_cmd_calls.clear()
     ingest.run_payload_refresh(ingest.Checklist())
     *payload_calls, _report_call, _test_call = run_cmd_calls
@@ -458,7 +434,16 @@ def test_publish_parity_assets_once(
         asset_path.write_bytes(asset_bytes)
     # manifests and assets resolve against ROOT, never the caller's cwd
     monkeypatch.setattr(ingest, "ROOT", str(tmp_path))
-    monkeypatch.setattr(ingest, "release_asset_digests", dict)
+    published: dict[str, str] = {}
+
+    def view_release(command: tuple[str, ...], *, cwd: str) -> str:
+        """List the published assets of the repo gh finds in ROOT."""
+        assert command == ("gh", "release", "view", "v1.0.0", "--json", "assets")
+        assert cwd == str(tmp_path)
+        assets = [{"name": name, "digest": sha} for name, sha in published.items()]
+        return json.dumps({"assets": assets})
+
+    monkeypatch.setattr(ingest.subprocess, "check_output", view_release)
     assert ingest.main(["--publish-parity"]) == 0
     assert run_cmd_calls == [
         (
@@ -475,23 +460,17 @@ def test_publish_parity_assets_once(
     assert ingest.main(["--publish-parity"]) == 1
     assert not run_cmd_calls
 
-    published = dict.fromkeys(asset_names, f"sha256:{entry['sha256']}")
-    monkeypatch.setattr(ingest, "release_asset_digests", lambda: published)
+    published |= dict.fromkeys(asset_names, f"sha256:{entry['sha256']}")
     run_cmd_calls.clear()
     assert ingest.main(["--publish-parity"]) == 0
     assert not run_cmd_calls
 
     published[entry["asset"]] = "sha256:conflict"
     assert ingest.main(["--publish-parity"]) == 1
+    missing_gh = MagicMock(side_effect=FileNotFoundError("gh"))
+    monkeypatch.setattr(ingest.subprocess, "check_output", missing_gh)
+    assert ingest.main(["--publish-parity"]) == 1
     assert not run_cmd_calls
-
-
-def test_uv_run_args_preserves_child_args() -> None:
-    """uv_run_args shell-splits the command, keeping child args such as --extra."""
-    assert ingest.uv_run_args('python -c "print(1)" --extra keep') == (
-        *("uv", "run", "--with-editable", ".", "python", "-c", "print(1)"),
-        *("--extra", "keep"),
-    )
 
 
 TODAY = dt.datetime.now(dt.UTC).date().isoformat()
@@ -509,6 +488,7 @@ TODAY = dt.datetime.now(dt.UTC).date().isoformat()
 def test_activate_pending_only_flips_pending_lifecycle(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    *,
     lifecycle: str,
     dates: str,
     expected: str,
@@ -589,88 +569,69 @@ def test_failed_payloads_keep_pending(
     assert model.metadata["lifecycle"] == "pending"
 
 
+ARCHIVE_STEPS = [
+    *("check", "convert", "evals", "figures"),
+    *("archive", "payloads", "publish"),
+]
+
+
 @pytest.mark.parametrize(
-    ("flags", "valid", "expected_calls"),
+    ("flags", "failure", "expected_calls"),
     [
-        ([], True, ["check", "convert", "steps", "steps", "payloads"]),
-        (["--check"], True, ["check", "check-convert", "score"]),
+        ([], None, ["check", "convert", "evals", "figures", "payloads"]),
+        (["--check"], None, ["check", "check-convert", "score"]),
+        # parity assets are published after the payload refresh that writes some
+        (["--archive"], None, ARCHIVE_STEPS),
         # an invalid submission stops before evals that would only add noise
-        ([], False, ["check"]),
-        (["--check"], False, ["check"]),
+        ([], "check", ["check"]),
+        (["--check"], "check", ["check"]),
+        # a failed step prevents activation (payloads) and all later publication
+        *(
+            (["--archive"], step, ARCHIVE_STEPS[: ARCHIVE_STEPS.index(step) + 1])
+            for step in ("evals", "figures", "archive", "payloads")
+        ),
     ],
 )
-def test_main_runs_steps_only_after_validation(
+def test_main_stops_at_first_failed_step(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     flags: list[str],
-    valid: bool,
+    failure: str | None,
     expected_calls: list[str],
 ) -> None:
-    """Ingestion activates and evaluates, --check only scores, both after validation."""
+    """Steps run in order until one fails; --check only scores valid submissions."""
     calls: list[str] = []
 
-    def record(name: str, result: int | None = None) -> Callable[..., object]:
-        return lambda *_args, **_kwargs: calls.append(name) or result
-
-    def check(_model: Model, checks: ingest.Checklist) -> bool:
-        calls.append("check")
-        if not valid:
-            checks.fail("bad metadata")
-        return False
+    def step(name: str, checks: ingest.Checklist) -> None:
+        calls.append(name)
+        if name == failure:
+            checks.fail(f"bad {name}")
 
     def prepare(_model: Model, *, check: bool) -> int:
         calls.append("check-convert" if check else "convert")
         return 42
 
-    monkeypatch.setattr(ingest, "prepare_geometry", prepare)
-    monkeypatch.setattr(ingest, "check_submission", check)
-    monkeypatch.setattr(ingest, "score_in_memory", record("score"))
-    monkeypatch.setattr(ingest, "run_model_steps", record("steps"))
-    monkeypatch.setattr(ingest, "refresh_model_payloads", record("payloads"))
-    assert ingest.main(["mace-mpa-0", *flags]) == (0 if valid else 1)
-    assert calls == expected_calls
-    # the summary lists each failure, not just their count
-    assert ("Failed:  1\n    bad metadata\n" in capsys.readouterr().out) is not valid
-
-
-@pytest.mark.parametrize("failure", ["eval", "figures", "archive", None])
-def test_failed_ingest_keeps_pending(
-    monkeypatch: pytest.MonkeyPatch, failure: str | None
-) -> None:
-    """A failed step prevents activation and all later publication steps. Assets
-    are published after the payload refresh that writes the explorer's.
-    """
-    calls = []
-
-    def step(name: str, checks: ingest.Checklist) -> None:
-        calls.append(name)
-        if name == failure:
-            checks.fail(name)
+    def run_steps(_title: str, steps: object, *args: object, **_kwargs: object) -> None:
+        checks = args[-1]
+        assert isinstance(checks, ingest.Checklist)
+        step("evals" if steps == ingest.EVAL_STEPS else "figures", checks)
 
     monkeypatch.setattr(ingest.figshare, "load_figshare_token", lambda: "token")
-    monkeypatch.setattr(ingest, "check_submission", lambda *_args: False)
-    monkeypatch.setattr(ingest, "prepare_geometry", lambda *_args, **_kwargs: 42)
-    monkeypatch.setattr(
-        ingest,
-        "run_model_steps",
-        lambda _title, steps, _model, checks, **_kwargs: step(
-            "eval" if steps == ingest.EVAL_STEPS else "figures", checks
-        ),
-    )
-    monkeypatch.setattr(
-        ingest, "run_archive", lambda _models, checks: step("archive", checks)
-    )
-    monkeypatch.setattr(
-        ingest,
-        "refresh_model_payloads",
-        lambda _model, checks: step("payloads", checks),
-    )
-    monkeypatch.setattr(
-        ingest, "publish_parity_assets", lambda checks: step("publish", checks)
-    )
-    assert ingest.main(["mace-mpa-0", "--archive"]) == (failure is not None)
-    order = ["eval", "figures", "archive", "payloads", "publish"]
-    assert calls == (order[: order.index(failure) + 1] if failure else order)
+    monkeypatch.setattr(ingest, "prepare_geometry", prepare)
+    monkeypatch.setattr(ingest, "run_model_steps", run_steps)
+    for name, func in {
+        "check": "check_submission",
+        "score": "score_in_memory",
+        "archive": "run_archive",
+        "payloads": "refresh_model_payloads",
+        "publish": "publish_parity_assets",
+    }.items():
+        monkeypatch.setattr(ingest, func, lambda *args, name=name: step(name, args[-1]))
+    assert ingest.main(["mace-mpa-0", *flags]) == (failure is not None)
+    assert calls == expected_calls
+    # the summary lists each failure, not just their count
+    summary = capsys.readouterr().out.split("SUMMARY")[1]
+    assert (f"Failed:  1\n    bad {failure}\n" in summary) is (failure is not None)
 
 
 @pytest.mark.parametrize(
@@ -742,6 +703,8 @@ def test_score_in_memory(
 
     name = f"{model.artifact_dir}/{basename}"
     source = artifact_cache / name
+    # the file whose size, plus its index's, prepare_geometry reports
+    expected = source if case == "indexed" else artifact_cache / "expected" / basename
     geo: dict[str, object]
     if case == "indexed":
         write_geo_opt_file(str(source), [row])
@@ -753,7 +716,6 @@ def test_score_in_memory(
         stale = dict(analysis_file=dict(name="stale.parquet", url=url, md5="a" * 32))
         geo = {"analysis_input_md5": "b" * 32, "rmsd_auc": 0.5}
         geo |= dict.fromkeys(("symprec=1e-2", "symprec=1e-5"), stale)
-        expected = artifact_cache / "expected" / basename
         ingest.compact_geo_opt_file(str(source), str(expected), source_url=url)
     geo["pred_file"] = ref(name)
     data = round_trip_yaml.load(Path(model.yaml_path))
@@ -774,11 +736,10 @@ def test_score_in_memory(
         return stream, Path(geo_index_path(str(stream)))
 
     size = ingest.prepare_geometry(model, check=case == "check")
-    sized = source if case == "indexed" else expected
-    assert size == sum(path.stat().st_size for path in with_index(sized))
+    assert size == sum(path.stat().st_size for path in with_index(expected))
+    conversion = source.parent / "indexed" / file_digest(str(source)) / basename
     if case == "convert":
         assert "metadata" not in vars(model)  # reloaded from the rewritten YAML
-        conversion = source.parent / "indexed" / file_digest(str(source)) / basename
         streams = with_index(conversion)
         assert [path.read_bytes() for path in streams] == [
             path.read_bytes() for path in with_index(expected)
@@ -819,7 +780,7 @@ def test_score_in_memory(
     monkeypatch.setattr(geo_opt, "load_dft_structs", lambda _ids: {})
     checks = ingest.Checklist()
     ingest.score_in_memory(model, checks)
-    failure = "geo_opt scoring failed: ValueError: No shared IDs"
+    failure = "geo_opt scoring failed: ValueError: No reference structure"
     assert any(msg.startswith(failure) for msg in msgs(checks, ingest.FAIL))
     if case != "convert":
         return
@@ -853,6 +814,7 @@ def test_score_in_memory(
     assert round_trip_yaml.load(yaml_file) == data
 
 
+@pytest.mark.usefixtures("no_artifact_reads")
 @pytest.mark.parametrize(
     ("model_name", "task", "section", "checkpoint", "expected"),
     [
@@ -873,12 +835,21 @@ def test_score_in_memory(
             "unreleased",
             (ingest.SKIP, "not required: unreleased weights", False),
         ),
+        # pending submissions can't waive a task without a reason
+        (
+            "mace_mpa_0",
+            "md",
+            {"status": "not_available"},
+            None,
+            (ingest.FAIL, "not_available requires a reason", False),
+        ),
         # missing like CI sees it, but a TASK_BACKFILL gap
         ("mobius_oam", "md", "keep", None, (ingest.SKIP, "missing: known gap", True)),
     ],
 )
 def test_check_submission_requires_every_task(
     monkeypatch: pytest.MonkeyPatch,
+    *,
     model_name: str,
     task: str,
     section: dict[str, str] | str | None,
@@ -893,6 +864,8 @@ def test_check_submission_requires_every_task(
         monkeypatch.setitem(model.metadata["metrics"], task, section)
     if checkpoint:
         monkeypatch.setitem(model.metadata["license"], "checkpoint", checkpoint)
+    if isinstance(section, dict) and "reason" not in section:
+        monkeypatch.setitem(model.metadata, "lifecycle", "pending")
     checks = ingest.Checklist()
     ingest.check_submission(model, checks)
     task_msgs = [
@@ -906,6 +879,7 @@ def test_check_submission_requires_every_task(
     assert (task in ingest.missing_task_preds(model)) is expected[2]
 
 
+@pytest.mark.usefixtures("no_artifact_reads")
 @pytest.mark.parametrize(
     ("lifecycle", "answer", "expected"),
     [
@@ -919,7 +893,7 @@ def test_check_submission_requires_every_task(
 def test_pending_submissions_answer_test_set_informed(
     monkeypatch: pytest.MonkeyPatch,
     lifecycle: str,
-    answer: list[dict[str, list[str]]] | dict | None,
+    answer: list[dict[str, list[str]]] | dict[str, object] | None,
     expected: str | None,
 ) -> None:
     """Pending submissions must state test_set_informed, if only as []."""
@@ -928,27 +902,10 @@ def test_pending_submissions_answer_test_set_informed(
     monkeypatch.delitem(model.metadata, "test_set_informed", raising=False)
     if answer is not None:
         monkeypatch.setitem(model.metadata, "test_set_informed", answer)
-    # both read (or download) a pending submission's files
-    monkeypatch.setattr(ingest, "check_harmonic_sidecar", lambda *_args: None)
-    monkeypatch.setattr(ingest, "check_run_provenance", lambda *_args: None)
     checks = ingest.Checklist()
     ingest.check_submission(model, checks)
     statuses = [status for status, msg in checks.results if "test_set_informed" in msg]
     assert statuses == ([expected] if expected else [])
-
-
-def test_pending_exemption_needs_reason(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An unexplained not_available status cannot waive a required task."""
-    model = Model["mace_mpa_0"]
-    monkeypatch.setitem(model.metadata, "lifecycle", "pending")
-    monkeypatch.setitem(model.metrics, "md", {"status": "not_available"})
-    monkeypatch.setattr(ingest, "check_harmonic_sidecar", lambda *_args: None)
-    monkeypatch.setattr(ingest, "check_run_provenance", lambda *_args: None)
-    checks = ingest.Checklist()
-    ingest.check_submission(model, checks)
-    assert any(
-        "not_available requires a reason" in msg for msg in msgs(checks, ingest.FAIL)
-    )
 
 
 # local labels compare as their release: torch 2.10.0+cu126 satisfies ==2.10.0+cu128
@@ -1082,6 +1039,7 @@ def run_info(versions: object, worker_versions: object = None) -> str:
 def test_check_run_provenance(
     monkeypatch: pytest.MonkeyPatch,
     artifact_cache: Path,
+    *,
     model_name: str,
     diatomics_versions: dict[str, str] | str | None,
     discovery_versions: dict[str, str] | str | None,
@@ -1308,6 +1266,7 @@ def test_check_submission_survives_malformed_artifacts(
 def test_kappa_requires_v4_harmonic_sidecar(
     monkeypatch: pytest.MonkeyPatch,
     artifact_cache: Path,
+    *,
     lifecycle: str,
     refs: dict[str, object],
     sidecar: list[dict[str, object]] | dict[str, int] | bytes,

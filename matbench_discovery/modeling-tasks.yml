@@ -16,7 +16,7 @@ phonons:
 
 diatomics:
   label: Diatomics
-  description: Predict potential energy curves for diatomic molecules.
+  description: Predicting potential energy curves of diatomic molecules
 
 md:
   label: Molecular Dynamics

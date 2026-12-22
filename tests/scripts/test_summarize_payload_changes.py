@@ -7,16 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.summarize_payload_changes import _parse_payload, summarize
-
-
-def test_parse_payload_requires_unique_model_keys() -> None:
-    """The reporter requires one immutable key per model record."""
-    with pytest.raises(TypeError, match="no model_key"):
-        _parse_payload('{"label":"Display name"}\n')
-    record = '{"model_key":"duplicate","label":"Duplicate"}\n'
-    with pytest.raises(ValueError, match="Duplicate payload model_key"):
-        _parse_payload(record * 2)
+from scripts.summarize_payload_changes import summarize
 
 
 def write_payload(

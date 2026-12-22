@@ -243,7 +243,7 @@ it.each([
   const models = [
     { model_name: `b`, metrics: { F1: 0.2 } },
     { model_name: `a10`, metrics: { F1: 0.9 } },
-    { model_name: `a9`, metrics: { F1: NaN } },
+    { model_name: `a9`, metrics: { F1: Number.NaN } },
     { model_name: `c`, metrics: {} },
   ] as unknown as ModelData[]
   const names = sort_models(models, sort_by, order).map(({ model_name }) => model_name)

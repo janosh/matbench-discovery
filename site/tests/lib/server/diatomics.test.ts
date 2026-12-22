@@ -123,7 +123,7 @@ describe(`diatomics server data loader`, () => {
       await writeFile(`${tmp_dir}/pred-file`, local)
       const md5 = createHash(`md5`).update(registered).digest(`hex`)
       const file = { name: `pred-file`, size: registered.length, md5, url }
-      const fetch_fn = vi.fn<typeof fetch>(async () => new Response(remote))
+      const fetch_fn = vi.fn<typeof fetch>(() => Promise.resolve(new Response(remote)))
       const result = read_md_per_system(
         { metrics: { md: { pred_file: file } } },
         { fetch_fn, root_dir: tmp_dir },
@@ -162,7 +162,7 @@ describe(`diatomics server data loader`, () => {
     vi.spyOn(predictions, `fetch_diatomics_data`).mockResolvedValue(
       curves as unknown as Awaited<ReturnType<typeof fetch_diatomics_data>>,
     )
-    expect(await diatomic_page_curves(diatomics_keys[0])).toEqual({
+    await expect(diatomic_page_curves(diatomics_keys[0])).resolves.toEqual({
       distances: [1, 2],
       'homo-nuclear': { 'H-H': { energies: [0.123457, -4.56789] } },
     })
