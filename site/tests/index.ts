@@ -159,6 +159,7 @@ const app_mocks = vi.hoisted(() => ({
   state: {
     page: {
       url: new URL(`http://localhost/`),
+      data: {},
       state: {},
     },
   },
@@ -240,8 +241,15 @@ export async function mount_with_url(
     ...options,
     target: document.body,
   })
-  await tick()
+  await settle_imports()
   return instance
+}
+
+// lazily imported parts (plots near the viewport) have loaded and rendered
+export async function settle_imports(): Promise<void> {
+  await tick()
+  await vi.dynamicImportSettled()
+  await tick()
 }
 
 export const query_param = (key: string) => new URLSearchParams(location.search).get(key)

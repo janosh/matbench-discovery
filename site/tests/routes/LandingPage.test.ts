@@ -130,6 +130,42 @@ describe(`Landing Page`, () => {
     expect([rows().length, comparison.keys.has(keys[30])]).toEqual([25, true])
   })
 
+  it(`the table toggle survives failed animations and filters that leave few rows`, async () => {
+    const n_rows = () =>
+      document.querySelectorAll(`#metrics-table section.full-bleed tbody > tr`).length
+    const toggle = async () => {
+      const commands = [...command_groups.values()].flat()
+      return commands.find(({ id }) => id === `toggle-table`)?.action(``)
+    }
+    const finished = vi.fn(() => Promise.resolve())
+    const cancel = vi.fn()
+    doc_query(`#metrics-table section.full-bleed`).animate = () =>
+      ({ finished: finished(), cancel }) as unknown as Animation
+    await toggle()
+    const n_all = n_rows()
+    expect(n_all).toBeGreaterThan(25)
+    // the button hides when filters leave no more than 25 rows, but its command stays
+    await navigate(`/?train=-MPtrj`, `popstate`)
+    expect(n_rows()).toBeGreaterThan(0)
+    expect(n_rows()).toBeLessThan(25)
+    await toggle()
+    await navigate(`/`, `popstate`)
+    expect(n_rows()).toBe(25)
+    await toggle()
+    expect(n_rows()).toBe(n_all)
+    // rows have no height here, so collapsing must not depend on the measured difference
+    for (const expected of [25, n_all]) {
+      await toggle()
+      expect(n_rows()).toBe(expected)
+    }
+    finished.mockImplementationOnce(() => Promise.reject(new Error(`canceled`)))
+    await expect(toggle()).rejects.toThrow(`canceled`)
+    expect(n_rows()).toBe(25)
+    await toggle()
+    expect(n_rows()).toBe(n_all)
+    expect(cancel).toHaveBeenCalledTimes(finished.mock.calls.length)
+  })
+
   it(`keeps the table, plots, score weights and About visible with hover help beside RSS`, async () => {
     // URL params are the only restored state (a Kit snapshot would override them)
     expect(page_component).not.toHaveProperty(`snapshot`)
@@ -171,7 +207,9 @@ describe(`Landing Page`, () => {
       `Training Set`,
       `Org`,
     ])
-    expect(document.querySelectorAll(`div.scatter`)).toHaveLength(1)
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll(`div.scatter`)).toHaveLength(1),
+    )
 
     const plots = [...document.querySelectorAll(`.plot-section`)]
     expect(plots.map((section) => section.getAttribute(`aria-labelledby`))).toEqual([

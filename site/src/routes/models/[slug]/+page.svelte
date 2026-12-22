@@ -284,17 +284,7 @@
   <section class="meta-info">
     <span>
       <Icon icon={Versions} />
-      Version: {#if model.repo?.startsWith(`http`) && model.model_version}
-        <a
-          href="{model.repo}/releases/tag/{model.model_version}"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {model.model_version}
-        </a>
-      {:else}
-        {model.model_version ?? `Unknown`}
-      {/if}
+      Version: {model.model_version ?? `Unknown`}
     </span>
 
     <span title={added_ago} {@attach tooltip()}>

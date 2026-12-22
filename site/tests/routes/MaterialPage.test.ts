@@ -36,7 +36,10 @@ describe(`material page`, () => {
     const material = kappa_material(kappa_analysis, `mp-1184046`)
     const { best, worst, rows } = material
     if (!best || !worst) throw new Error(`fixture material has no scored models`)
-    mount(MaterialPage, { target: document.body, props: { data: { material } } })
+    mount(MaterialPage, {
+      target: document.body,
+      props: { data: { material, title: `` } },
+    })
 
     expect(document.querySelectorAll(`tbody tr`)).toHaveLength(rows.length)
     // space group as HTML symbol plus number (spacegroup_symbol_html is null when unknown)
@@ -62,7 +65,10 @@ describe(`material page`, () => {
     `%s: hollow-marker note shown only when a model failed (%s)`,
     (material_id, has_failures) => {
       const material = kappa_material(kappa_analysis, material_id)
-      mount(MaterialPage, { target: document.body, props: { data: { material } } })
+      mount(MaterialPage, {
+        target: document.body,
+        props: { data: { material, title: `` } },
+      })
       expect(doc_query(`tbody`).textContent?.includes(`imaginary modes`)).toBe(
         has_failures,
       )

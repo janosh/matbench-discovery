@@ -62,10 +62,6 @@
   <FormulaText text={compact_formula(row.Formula)} />
 {/snippet}
 
-<svelte:head>
-  <title>Phonon materials • Matbench Discovery</title>
-</svelte:head>
-
 <h1>Phonon materials</h1>
 <p style="text-align: center; max-width: 50em; margin-inline: auto">
   Per-material results for the {data.materials.length} PhononDB PBE crystals in the

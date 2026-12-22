@@ -11,6 +11,8 @@ import {
 import { comparison } from '#lib/model-comparison.svelte.ts'
 import Layout from '#routes/+layout.svelte'
 import pkg from '#site/package.json'
+import app_html from '#site/src/app.html?raw'
+import { page } from '$app/state'
 import { createRawSnippet, tick } from 'svelte'
 import { theme_init_script } from 'svelte-widgets/theme'
 import { expect, it, onTestFinished, vi } from 'vite-plus/test'
@@ -21,6 +23,17 @@ import {
   query_param,
   reset_comparison,
 } from '../index.ts'
+
+it(`titles a page from its load data and previews it with an absolute image URL`, async () => {
+  page.data = { title: `mp-1000 BaTe • Phonon materials` }
+  onTestFinished(() => void (page.data = {}))
+  await mount_with_url(Layout, `http://localhost/materials/phonons/mp-1000`)
+  expect(document.title).toBe(`mp-1000 BaTe • Phonon materials • Matbench Discovery`)
+  // crawlers don't resolve relative image URLs
+  expect(app_html).toMatch(
+    new RegExp(`property="og:image"\\s+content="${pkg.homepage}/[^"]+"`),
+  )
+})
 
 // the dev server has no Pagefind index (vite.config.ts builds it), so search must cope
 vi.mock(`$app/env`, () => ({ building: false, dev: true }))
@@ -201,6 +214,11 @@ it.each([
     expect(document.title).toBe(
       route === `/` ? `Matbench Discovery` : `${label} • Matbench Discovery`,
     )
+    // link previews name the page they point to
+    const preview = (property: string) =>
+      doc_query(`meta[property="og:${property}"]`, document.head).getAttribute(`content`)
+    expect(preview(`title`)).toBe(document.title)
+    expect(preview(`url`)).toBe(`${pkg.homepage}${route}`)
     expect(
       [...document.querySelectorAll(`nav[data-nav] a`)].map((link) =>
         link.getAttribute(`href`),

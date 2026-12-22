@@ -3,7 +3,7 @@ import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
 import type * as KappaParity from '#lib/parity/kappa-parity.ts'
 import PhononsPage from '#routes/benchmarks/phonons/+page.svelte'
 import PhononFreqParity from '#routes/benchmarks/phonons/PhononFreqParity.svelte'
-import { flushSync, tick } from 'svelte'
+import { tick } from 'svelte'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   doc_query,
@@ -17,6 +17,7 @@ import {
   mount_with_url,
   query_param,
   sorted_header,
+  settle_imports,
 } from '../index.ts'
 
 // per-test override of the analysis payload's model list (null = real payload)
@@ -65,7 +66,7 @@ async function kappa_model_options(): Promise<HTMLElement[]> {
 describe(`Phonons Task Page`, () => {
   it(`renders the task narrative, scatter, and diagnostics`, async () => {
     mount(PhononsPage, { target: document.body })
-    flushSync() // render the viewport-gated scatter, on screen via the IntersectionObserver stub
+    await settle_imports() // the scatter, on screen via the IntersectionObserver stub
 
     expect(doc_query(`h1`).textContent).toContain(`MLFF Phonon Modeling Metrics`)
     expect(document.body.textContent).toContain(`cancellation can hide errors`)

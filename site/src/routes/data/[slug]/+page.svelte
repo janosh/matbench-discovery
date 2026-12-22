@@ -160,7 +160,7 @@
         <li>
           {person.name}
           {#if person.affiliation}
-            <span style="color: gray; font-weight: lighter">({person.affiliation})</span>
+            <span style="color: var(--text-secondary)">({person.affiliation})</span>
           {/if}
           {#if person.email}
             <a href="mailto:{person.email}" aria-label="Email">

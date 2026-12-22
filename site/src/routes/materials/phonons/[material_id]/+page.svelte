@@ -164,10 +164,6 @@
   )
 </script>
 
-<svelte:head>
-  <title>{material_id} {formula} • Phonon materials • Matbench Discovery</title>
-</svelte:head>
-
 <h1><FormulaText text={compact_formula(formula)} /> <small>{material_id}</small></h1>
 
 <dl class="facts">

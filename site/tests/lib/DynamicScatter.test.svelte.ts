@@ -14,6 +14,7 @@ import {
   navigate,
   query_param,
   reset_comparison,
+  settle_imports,
 } from '../index.ts'
 
 const viridis = get_d3_interpolator(`interpolateViridis`)
@@ -47,7 +48,7 @@ const mount_scatter = async (props: Partial<ComponentProps<typeof DynamicScatter
     target: document.body,
     props: { models: make_models(1, 100), ...scatter_props, ...props },
   })
-  await tick()
+  await settle_imports()
 }
 
 beforeEach(async () => {
@@ -148,7 +149,7 @@ it(`re-evaluates manual log choices after an axis change`, async () => {
       },
     },
   })
-  await tick()
+  await settle_imports()
 
   const x_ticks = () =>
     [...document.querySelectorAll(`.x-axis .tick text`)].map((label) => label.textContent)
@@ -244,7 +245,7 @@ it.each([
         },
       },
     })
-    await tick()
+    await settle_imports()
     expect(
       document.querySelectorAll(`.property-picker input[role="combobox"]`),
     ).toHaveLength(1)
@@ -485,7 +486,7 @@ it(`renders category colors and dataset links without model metadata`, async () 
     target: document.body,
     props,
   })
-  await tick()
+  await settle_imports()
   const category_markers = markers()
   expect(category_markers).toHaveLength(2)
   expect(doc_query(`.property-picker .selected-label small`).textContent).toMatch(

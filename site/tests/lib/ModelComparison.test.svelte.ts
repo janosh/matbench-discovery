@@ -34,6 +34,7 @@ import {
 import {
   doc_query,
   get_scatter_plot_props,
+  settle_imports,
   mount,
   query_param,
   reset_comparison,
@@ -619,7 +620,7 @@ describe(`ModelComparison dialog`, () => {
     comparison.set(compared)
     comparison.open = true
     mount(ModelComparison, { target: document.body })
-    await tick()
+    await settle_imports()
     const plot = () => get_scatter_plot_props(plot_mocks.ScatterPlot) as PlotProps
     expect(plot().x_axis).toMatchObject({
       label: `Params`,
@@ -654,7 +655,7 @@ describe(`ModelComparison dialog`, () => {
     comparison.open = false
     await tick()
     comparison.open = true
-    await tick()
+    await settle_imports()
     expect(plot().x_axis.label).toBe(`N<sub>materials</sub>`)
 
     // A retained dialog follows the new task's default, while explicit shared axes win.
@@ -669,7 +670,7 @@ describe(`ModelComparison dialog`, () => {
     await tick()
     const callback_idx = vi.mocked(afterNavigate).mock.calls.length
     comparison.set(compared)
-    await tick()
+    await settle_imports()
     await navigate(`${page.url.pathname}${page.url.search}`, `enter`, callback_idx)
     expect(plot().x_axis.label).toBe(`N<sub>materials</sub>`)
     expect(query_param(`compare_plot_x`)).toBe(`n_training_materials`)
@@ -689,7 +690,7 @@ describe(`ModelComparison dialog`, () => {
       // initial event. Suppress tracked_mount's eager replay to match that lifecycle.
       vi.mocked(afterNavigate).mockImplementationOnce(() => {})
       mount(ModelComparison, { target: document.body })
-      await tick()
+      await settle_imports()
       const plot = () => get_scatter_plot_props(plot_mocks.ScatterPlot) as PlotProps
       expect(score_weight_records().CPS).toEqual({ F1: 1, κ_SRME: 0, RMSD: 0 })
       for (const axis of [`x`, `y`] as const) {

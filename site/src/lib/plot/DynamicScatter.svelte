@@ -9,9 +9,8 @@
     pareto_staircase,
     running_best_indices,
     running_best_line,
-    ScatterPlot,
   } from 'matterviz/plot'
-  import type { AxisConfig, DataSeries, InternalPoint } from 'matterviz/plot'
+  import type { AxisConfig, DataSeries, InternalPoint, ScatterPlot } from 'matterviz/plot'
   import type { ComponentProps } from 'svelte'
   import { Icon, MultiSelect } from 'svelte-widgets'
   import { Close } from 'svelte-widgets/icons'
@@ -33,6 +32,7 @@
   import { is_finite_number } from 'matterviz/utils'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
+  import { to_error } from 'svelte-widgets/utils'
   import { untrack } from 'svelte'
 
   // Keep size-select labels short by dropping discovery-set segments and abbreviating
@@ -352,9 +352,12 @@
       axes[dim]?.better === `higher` ? [null, axes[dim]?.range?.[1] ?? null] : undefined,
   })
   const picker_id = $props.id()
-  // Mount the plot once it nears the viewport: its markers and label placement were
-  // ~45% of the landing page's startup task, though it sits below the leaderboard.
-  let near_view = $state(false)
+  // Load and mount the plot once it nears the viewport: its code is a fifth of the landing
+  // page's JS and its markers and label placement were ~45% of the page's startup task,
+  // though it sits below the leaderboard.
+  let plot_module = $state.raw<Promise<typeof import('./scatter-plot.ts')>>(
+    new Promise(() => {}), // pending until then
+  )
   let width = $state(0)
   let wrapper = $state<HTMLDivElement>()
   let pointer_on_plot = false // last click landed in this plot (Esc scoping)
@@ -362,7 +365,7 @@
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting) return
-        near_view = true
+        plot_module = import(`./scatter-plot.ts`)
         observer.disconnect()
       },
       { rootMargin: `50% 0px` },
@@ -513,12 +516,12 @@
     </p>
   {/if}
 
-  {#if !near_view}
+  {#await plot_module}
     <!-- same height as the plot, including a height in a style override (rest.style) -->
     <div style="height: 600px; {rest.style ?? ``}"></div>
-  {:else}
+  {:then { default: Plot }}
     <!-- page-colored halo keeps labels readable where they cross grid lines or the best-so-far line -->
-    <ScatterPlot
+    <Plot
       style="height: 600px; --scatter-point-label-halo: var(--page-bg)"
       {series}
       bind:tooltip_point
@@ -605,11 +608,18 @@
             .map((axis) => axis && cost_annotation(metadata, axis))
             .find(Boolean)}
           {#if cost}<small>{cost}</small><br />{/if}
-          {#if model_selection}<small>Click to select or deselect this model.</small>{/if}
+          {#if model_selection}<small>
+              Click to select or deselect this model.
+            </small>{/if}
         {/if}
       {/snippet}
-    </ScatterPlot>
-  {/if}
+    </Plot>
+  {:catch error}
+    <p role="alert">
+      Could not load the plot: {to_error(error).message}
+      <button onclick={() => location.reload()}>Reload page</button>
+    </p>
+  {/await}
 </div>
 
 <style>

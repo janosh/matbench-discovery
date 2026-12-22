@@ -111,6 +111,7 @@
     '/data/tmi': `Additional chemical-diversity analysis of the WBM test set.`,
     '/contribute': `Steps for contributing a new model to the benchmark.`,
     '/models': `Details on each model sortable by metrics.`,
+    '/materials/geo-opt': `Compare the relaxed structures of all active models with DFT, material by material.`,
     '/benchmarks': `Benchmark tasks, test sets, reference data, and model results for ML force fields.`,
     '/benchmarks/discovery': `Metrics and analysis of crystal stability prediction on the WBM test set.`,
     '/benchmarks/discovery/tmi': `Detailed diagnostics for the crystal discovery task.`,
@@ -128,6 +129,8 @@
       { href: `/data/tmi`, label: `WBM chemical diversity` },
       { href: `/benchmarks/discovery/tmi`, label: `Discovery diagnostics` },
       { href: `/benchmarks/diatomics/tmi`, label: `Diatomic DFT reference spin states` },
+      { href: `/materials/phonons`, label: `Phonon materials` },
+      { href: `/materials/geo-opt`, label: `Model disagreements` },
     ].map(({ href, label }) => [href, label]),
   )
   const page_routes = Object.keys(import.meta.glob(`./**/+page.{svelte,md}`))
@@ -198,7 +201,9 @@
   // command-menu actions are keyed by URL, so they double as readable page titles
   const page_titles = new Map(actions.map(({ id, label }) => [id, label]))
   let title = $derived(
-    url === `/` ? `` : `${page_titles.get(url) ?? route_label(url)} • `,
+    url === `/`
+      ? ``
+      : `${page.data.title ?? page_titles.get(url) ?? route_label(url)} • `,
   )
   const no_pagefind_index = async () => ({ search: async () => ({ results: [] }) })
 </script>
@@ -230,6 +235,9 @@
 <svelte:head>
   <title>{title}Matbench Discovery</title>
   <meta name="description" content={description} />
+  <meta property="og:title" content="{title}Matbench Discovery" />
+  <meta property="og:description" content={description} />
+  <meta property="og:url" content="{pkg.homepage}{url}" />
 </svelte:head>
 
 {#if ![`/`, `/models`, `/benchmarks/geo-opt`].includes(url)}

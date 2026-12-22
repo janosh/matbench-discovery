@@ -1,8 +1,7 @@
 <script lang="ts">
   import ModelCard from '#lib/model/ModelCard.svelte'
-  import GitHubActivityScatter from '#lib/plot/GitHubActivityScatter.svelte'
   import type { Label } from '#lib/types.ts'
-  import { Icon, Popover } from 'svelte-widgets'
+  import { Icon, LazyMount, Popover } from 'svelte-widgets'
   import { InfoOutline } from 'svelte-widgets/icons'
   import { ALL_METRICS, MD_METRICS, METADATA_COLS } from '#lib/labels.ts'
   import { get_nested_number, label_data_path, sort_models } from '#lib/metrics.ts'
@@ -209,7 +208,12 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
     Activity across model repositories. Larger dots mean more contributors; color shows
     commits in the preceding year at the last data update.
   </p>
-  <GitHubActivityScatter github_data={github_activity_data} />
+  <LazyMount
+    label="GitHub activity plot"
+    height="600px"
+    load={() => import(`#lib/plot/GitHubActivityScatter.svelte`)}
+    props={{ github_data: github_activity_data }}
+  />
 </section>
 
 <style>
