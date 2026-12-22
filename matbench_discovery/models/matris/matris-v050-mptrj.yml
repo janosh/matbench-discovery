@@ -50,7 +50,7 @@ environment:
   dependencies:
   - torch==2.4.1
   - ase==3.23.0
-  - pymatgen==2024.11.23
+  - pymatgen==2024.11.13
   - numpy==1.26.4
   python_version: '3.12'
 architecture_types: [gnn]

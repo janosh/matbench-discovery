@@ -404,10 +404,14 @@ def test_pending_files_are_public(url_session: requests.Session) -> None:
 
 def web_links(text: str) -> set[str]:
     """Web links in markdown, metadata or code, without those built from placeholders.
-    Dependency pins (git+https://github.com/org/repo@ref) link to the pinned tree.
+    Dependency pins link to what they install: git+https://github.com/org/repo@ref to
+    the tree, package==1.2 to the PyPI release.
     """
     pin = r"git\+(https://github\.com/[^@\s]+?)(?:\.git)?@([^#\s\"']+)[^\s\"']*"
     text = re.sub(pin, r"\1/tree/\2", text)
+    package = r"(?<![\w.\-])([A-Za-z][\w.\-]*)(?:\[[\w,]+\])?"
+    release = rf"{package}==(\d+(?:\.\w+)+)(?![\w.*]\S)"
+    text = re.sub(release, r" https://pypi.org/pypi/\1/\2/json ", text)
     # parentheses belong to a link only in pairs
     link = r"https?://(?:[^\s<>\"'`()\[\]{}$|\\]|\([^\s()]*\))++(?![<{$])"
     return {
@@ -443,7 +447,7 @@ def test_no_dead_links(url_session: requests.Session) -> None:
     if event == "pull_request":  # GitHub checks out a merge commit into the base
         links = added_links(git("diff", "HEAD^1"))
     else:
-        links = web_links(git("grep", "-hE", "https?://"))
+        links = web_links(git("grep", "-hE", "https?://|==[0-9]"))
     links.discard(f"{FIGSHARE_DOWNLOADS}/")  # a prefix in the site's code
     # compared with Figshare's listings or requested above
     links -= {
@@ -482,6 +486,8 @@ def test_no_dead_links(url_session: requests.Session) -> None:
             {"https://github.com/b/c/tree/1f"},
         ),
         ("'x @ git+https://github.com/b/c@v1.0'", {"https://github.com/b/c/tree/v1.0"}),
+        ("- b-c[d,e]==1.2.0+cu121", {"https://pypi.org/pypi/b-c/1.2.0/json"}),
+        ("['b==1.2', 'c==3.0.*'] if d==0", {"https://pypi.org/pypi/b/1.2/json"}),
     ],
 )
 def test_web_links(text: str, links: set[str]) -> None:
