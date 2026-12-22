@@ -39,7 +39,8 @@ def score_files(
     """Model-level scores of prediction files, computed like the published ones.
 
     Diatomics: PBE reference, interpolate=200, the model's curated exclusions
-    dropped, finite means and number of scored curves. Only independent reruns
+    dropped, plain means (published ones cap each element, which would hide drift in
+    an exploding curve) and number of scored curves. Only independent reruns
     may lack curves, never the first (registered) file. MD: calc_md_metrics
     minus cost and n_systems over combined per-system CSVs (minus dropped reference
     systems, metrics.md.read_md_metric_csv), each covering the full benchmark
@@ -56,7 +57,8 @@ def score_files(
                 model, ref_curves, pred, allow_partial_rerun=idx > 0
             )
             scores.append(
-                diatomics.diatomic_metric_means(metrics) | {"n_curves": len(metrics)}
+                diatomics.diatomic_metric_means(metrics, robust=False)
+                | {"n_curves": len(metrics)}
             )
         return scores
     from matbench_discovery.md import REFERENCE_THERMOSTATS

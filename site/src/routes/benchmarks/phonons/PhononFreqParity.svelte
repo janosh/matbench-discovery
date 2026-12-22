@@ -89,15 +89,14 @@
     y_axis={{ label: `${entry.label} phonon freq. (THz)`, format: `.3~` }}
     shared_xy_range
     color_bar={{
-      title: `W₁(ω) (THz)${entry.freq_w1_mean === null ? `` : `, mean ${format_num(entry.freq_w1_mean, `.3~`)}`}`,
+      title: `W₁(ω) (THz), mean ${format_num(entry.freq_w1_mean, `.3~`)}`,
       tick_format: `.3~`,
     }}
     legend={{ layout: `horizontal`, layout_tracks: 2 }}
-    {...rest}
-  >
+    {...rest}>
     {#snippet tooltip({ x_formatted, y_formatted, metadata })}
       {#if metadata}
-        {@const point = metadata as FreqParityPoint}
+        {const point = $derived(metadata as FreqParityPoint)}
         <strong>{point.material_id}</strong>
         <FormulaText text={compact_formula(point.formula)} /> ({point.crystal_system}, SG
         {point.spg_num})<br />

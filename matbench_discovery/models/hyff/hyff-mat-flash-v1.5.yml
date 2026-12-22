@@ -164,11 +164,14 @@ metrics:
       symmetry_increase: 0.1272 # fraction
       symmetry_lateral: 0.0075 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9527 # fraction
+      symmetry_recovery: 0.2548 # fraction
       analysis_file:
         name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-geo-opt-moyo=0.22.0.parquet
-        md5: 346946ef23e1576e8acb20ac93172a89
-        size: 6382677
-        url: https://figshare.com/files/72661618
+        md5: 21bfb6c0333dcad779a35a2f43873e2a
+        size: 6492572
+        url: https://figshare.com/files/72696358
     symprec=1e-5:
       n_sym_ops_mae: 2.0816 # dimensionless
       symmetry_decrease: 0.0579 # fraction
@@ -176,11 +179,14 @@ metrics:
       symmetry_increase: 0.2393 # fraction
       symmetry_lateral: 0.0059 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8685 # fraction
+      symmetry_recovery: 0.1632 # fraction
       analysis_file:
         name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-geo-opt-moyo=0.22.0.parquet
-        md5: 346946ef23e1576e8acb20ac93172a89
-        size: 6382677
-        url: https://figshare.com/files/72661618
+        md5: 21bfb6c0333dcad779a35a2f43873e2a
+        size: 6492572
+        url: https://figshare.com/files/72696358
     index_file:
       name: models/hyff/hyff-mat-flash-v1.5/indexed/4b1fa8ffe7fbb9ef0ad4fb2e47aaaf20be482b6578fb289b85f8d5148b549da9/2026-11-29-geo-opt-index.json.gz
       md5: 3148f0cdb54aece07f88da83a95fedf4
@@ -205,7 +211,7 @@ metrics:
       κ_SRD: -0.3117
       κ_failure_rate: 0.0097
       imaginary_mode_rate: 0.0097
-      spectrum_w1: 0.2198
+      spectrum_w1: 0.2199
   md:
     pred_file:
       name: models/hyff/hyff-mat-flash-v1.5/2026-12-12-md-metrics.csv.gz
@@ -221,6 +227,7 @@ metrics:
     pressure_mae: 0.6651 # GPa
     pressure_wasserstein: 0.6661 # GPa
     pressure_error: 62.3577 # %
+    pressure_score: 0.4846
     n_systems: 8 # count
   diatomics:
     pred_file:
@@ -229,19 +236,19 @@ metrics:
       size: 244821
       md5: 1df3a8f449571660755d893e3574fadb
     cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 454.28, load_time_sec: 6.09, max_rss_gb: 2.196, max_gpu_mem_gb: 0.08}
-    pbe_wall_dist_mae: 0.05969
-    pbe_energy_mae: 0.316
-    pbe_bond_length_error: 0.3264
-    pbe_well_depth_error: 0.4893
-    pbe_vib_freq_error: 55.01
+    pbe_wall_dist_mae: 0.0572
+    pbe_energy_mae: 0.3059
+    pbe_bond_length_error: 0.1578
+    pbe_well_depth_error: 0.479
+    pbe_vib_freq_error: 37.05
     tortuosity: 1.003
     energy_diff_flips: 1.368
-    energy_jump: 0.1212
-    force_flips: 1.379
-    force_total_variation: 236.9
-    force_jump: 28.31
+    energy_jump: 0.1193
+    force_flips: 1.397
+    force_total_variation: 118.5
+    force_jump: 0.4647
     force_energy_mismatch: 0.00471
-    pbe_force_mae: 0.5824
+    pbe_force_mae: 0.5594
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81

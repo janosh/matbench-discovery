@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 const clone_config = (): CmdsConfig => structuredClone(DEFAULT_CMDS_CONFIG)
 // geometric midpoint of the speed scale (log-scored), subscore exactly 0.5
 const mid_speed = Math.sqrt(CMDS_SPEED.floor * CMDS_SPEED.baseline)
-const observables = { adf_error: 10, vdos_error: 20, pressure_wasserstein: 0.292112 }
+const observables = { adf_error: 10, vdos_error: 20, pressure_score: 0.5 }
 const mixed_md_values = { ...observables, run_time_sec: mid_speed }
 // default weights: 30% vdos, 20% adf, 20% speed, 30% pressure
 const mixed_md_cmds = 0.3 * 0.8 + 0.2 * 0.9 + 0.2 * 0.5 + 0.3 * 0.5
@@ -31,7 +31,7 @@ const mixed_md_cmds = 0.3 * 0.8 + 0.2 * 0.9 + 0.2 * 0.5 + 0.3 * 0.5
 const observables_only_config = (): CmdsConfig => {
   const config = clone_config()
   config.run_time_sec.weight = 0
-  for (const key of [`adf_error`, `vdos_error`, `pressure_wasserstein`] as const) {
+  for (const key of [`adf_error`, `vdos_error`, `pressure_score`] as const) {
     config[key].weight = 1 / 3
   }
   return config
@@ -173,14 +173,14 @@ describe(`CPS_CONFIG reactivity`, () => {
 })
 
 describe(`calculate_cmds`, () => {
-  const perfect = { adf_error: 0, vdos_error: 0, pressure_wasserstein: 0 }
+  const perfect = { adf_error: 0, vdos_error: 0, pressure_score: 1 }
   it.each([
     [{ ...perfect, run_time_sec: CMDS_SPEED.floor }, 1],
     [
       {
         adf_error: 100,
         vdos_error: 100,
-        pressure_wasserstein: 0.876336,
+        pressure_score: 0.25,
         run_time_sec: CMDS_SPEED.baseline,
       },
       0.3 / 4,
@@ -188,7 +188,7 @@ describe(`calculate_cmds`, () => {
     [mixed_md_values, mixed_md_cmds],
     // per-component subscores clamp to [0,1]: the >100% ADF error clamps to subscore
     // 0 and the faster-than-floor speed clamps to 1, so neither over/undershoots
-    [{ adf_error: 150, vdos_error: 0, pressure_wasserstein: 0, run_time_sec: 1 }, 0.8],
+    [{ adf_error: 150, vdos_error: 0, pressure_score: 1, run_time_sec: 1 }, 0.8],
   ])(`default-weight score for %o = %f`, (values, expected) => {
     expect(calculate_cmds(values, clone_config())).toBeCloseTo(expected, 10)
   })
@@ -200,7 +200,8 @@ describe(`calculate_cmds`, () => {
 
   it.each([
     [{ adf_error: 10, vdos_error: 20, run_time_sec: 100 }], // missing component
-    [{ ...mixed_md_values, pressure_wasserstein: NaN }],
+    [{ ...mixed_md_values, pressure_score: NaN }],
+    [{ ...mixed_md_values, pressure_score: 1.1 }],
     [{ ...perfect, run_time_sec: 0 }], // log speed scale needs positive wall time
     [{ ...perfect, run_time_sec: 100, adf_error: -1 }],
     [{ ...perfect }], // missing run_time_sec with non-zero speed weight
@@ -208,22 +209,9 @@ describe(`calculate_cmds`, () => {
     expect(calculate_cmds(values, clone_config())).toBeNull()
   })
 
-  it(`penalizes a pressure spike even when it makes histogram overlap look perfect`, () => {
-    // Measured on 19,001 frames with a 1 GPa bias, then one frame set to 200 GPa.
-    const biased = { ...mixed_md_values, pressure_wasserstein: 1, pressure_error: 100 }
-    const spike = {
-      ...biased,
-      pressure_wasserstein: 1.01047153,
-      pressure_error: 0.005263,
-    }
-    const expected = 0.3 * 0.8 + 0.2 * 0.9 + 0.2 * 0.5 + (0.3 * 0.292112) / 1.292112
-    expect(calculate_cmds(biased, clone_config())).toBeCloseTo(expected, 10)
-    expect(calculate_cmds(spike, clone_config())).toBeLessThan(expected)
-  })
-
   it(`skips missing components with zero weight`, () => {
     const config = observables_only_config()
-    config.pressure_wasserstein.weight = 0
+    config.pressure_score.weight = 0
     // mean of (1 - 10/100) and (1 - 20/100) weighted 1/3 each = 0.85
     expect(calculate_cmds({ adf_error: 10, vdos_error: 20 }, config)).toBeCloseTo(0.85)
   })

@@ -25,13 +25,13 @@
     },
     "allegro-oam-l-0.1": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-allegro-oam-l-0.1-185c4dea6e8f80c7.json.gz",
-        "sha256": "abe723111d16f5aa424bdd0b9b6079b55951ab58b975e6d4ec96a4419a1f37f3",
-        "source_md5": "0f3ae3d72e484fadb5ef27b65a1921fc"
+        "asset": "kappa-parity-phonondb-v1-modes-allegro-oam-l-0.1-dc1f08e253816984.json.gz",
+        "sha256": "b829ca99efa8d8e32a4c3934efb22c61cf3d90a0b22bba6931d8cfdd247df5c9",
+        "source_md5": "b4c335052cc559baa3ea4508a502a808"
       },
       "parity": {
-        "asset": "kappa-parity-phonondb-v1-model-allegro-oam-l-0.1-f7e8cc19e0971f2a.json.gz",
-        "sha256": "700b7756a922ba8e7cedf7dd9620d69fb84c471f699905d3139c48e6f7cffa0d"
+        "asset": "kappa-parity-phonondb-v1-model-allegro-oam-l-0.1-4d347b6d735fe53d.json.gz",
+        "sha256": "6420bd71a43b293022a5f2d2f7693446288f844d5e3e584082ae618c14384c9b"
       }
     },
     "alphanet-v1-oam": {
@@ -279,13 +279,13 @@
     },
     "hienet": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-hienet-577de4167caa4894.json.gz",
-        "sha256": "c7bb259f5efc111d9883b579ca2cccd6ea71b9407046e44674d13f71f6d38771",
-        "source_md5": "56ce264b595a0cfd3ca5a58780e6dd6f"
+        "asset": "kappa-parity-phonondb-v1-modes-hienet-5aaefcf44b1119cb.json.gz",
+        "sha256": "093d6a2e03af8bf82a626c2bfcaebcdf06a662b7877e87728aef9d16eaa382ef",
+        "source_md5": "a952a496d3040600f1e8e54b758981e7"
       },
       "parity": {
-        "asset": "kappa-parity-phonondb-v1-model-hienet-8f3c13b4726eb292.json.gz",
-        "sha256": "e27c744ffc0209060059442f35cca10c287591e6a9700257a96977752da8dd0a"
+        "asset": "kappa-parity-phonondb-v1-model-hienet-0e17bd95b24551cc.json.gz",
+        "sha256": "48135d39c02fe303d75ec7573fa3e3e9e48c728556f57f8cb157e55f3b262454"
       }
     },
     "hyff-mat-flash-v1.5": {

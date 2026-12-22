@@ -33,15 +33,17 @@ describe(`diatomics server data loader`, () => {
   })
 
   it(`does not retry Figshare WAF challenge responses`, async () => {
-    const fetch_fn = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(null, {
-        status: 202,
-        headers: {
-          'content-type': `text/html; charset=UTF-8`,
-          'x-amzn-waf-action': `challenge`,
-        },
-      }),
-    )
+    const fetch_fn = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(null, {
+          status: 202,
+          headers: {
+            'content-type': `text/html; charset=UTF-8`,
+            'x-amzn-waf-action': `challenge`,
+          },
+        }),
+      )
 
     await expect(
       fetch_diatomics_data({ pred_file }, { fetch_fn, max_attempts: 3 }),

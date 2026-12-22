@@ -110,21 +110,19 @@ metrics:
       size: 222196
       md5: 02749b138bfe47a187e801e223520b6f
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 190.52, load_time_sec: 4.05, max_rss_gb: 2.073, max_gpu_mem_gb: 0.092}
-    excluded_formula_reasons:
-      He-He: exploding errors
-    pbe_wall_dist_mae: 0.08131
-    pbe_energy_mae: 0.5349
-    pbe_bond_length_error: 0.3777
-    pbe_well_depth_error: 0.6118
-    pbe_vib_freq_error: 79.92
-    tortuosity: 1.03
-    energy_diff_flips: 2.488
-    energy_jump: 0.8299
-    force_flips: 2.0
-    force_total_variation: 188.6
-    force_jump: 4.378
-    force_energy_mismatch: 0.2424
-    pbe_force_mae: 0.7676
+    pbe_wall_dist_mae: 0.07491
+    pbe_energy_mae: 0.5058
+    pbe_bond_length_error: 0.2381
+    pbe_well_depth_error: 0.601
+    pbe_vib_freq_error: 55.87
+    tortuosity: 1.031
+    energy_diff_flips: 2.529
+    energy_jump: 0.8548
+    force_flips: 2.011
+    force_total_variation: 132.4
+    force_jump: 1.489
+    force_energy_mismatch: 0.2466
+    pbe_force_mae: 0.7481
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -179,9 +177,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/alphanet/alphanet-v1-oam/indexed/7b70aee805deb506ef72931fa219d73dc784ed5fd6b06c541b75e508d7599567/2025-07-24-geo-opt.jsonl.gz
-      md5: f1688a7466a3a065706c6e1a55824d52
-      size: 73420004
-      url: https://figshare.com/files/72655135
+      md5: 58f2fd82ede35fedcf08b2a55ce56717
+      size: 72700284
+      url: https://figshare.com/files/72833269
     rmsd_auc: 0.7149 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 10.0801 # dimensionless
@@ -190,11 +188,14 @@ metrics:
       symmetry_increase: 0.0067 # fraction
       symmetry_lateral: 0.0011 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.1243 # fraction
+      symmetry_recovery: 0.1954 # fraction
       analysis_file:
         name: models/alphanet/alphanet-v1-oam/2025-07-24-geo-opt-moyo=0.22.0.parquet
-        md5: d79f219b8ed181f493f02bbae7805945
-        size: 5740930
-        url: https://figshare.com/files/72660976
+        md5: 132fdcec1990541e7e9b80cb314ed158
+        size: 5715745
+        url: https://figshare.com/files/72833272
     symprec=1e-2:
       n_sym_ops_mae: 2.6268 # dimensionless
       symmetry_decrease: 0.1445 # fraction
@@ -202,18 +203,21 @@ metrics:
       symmetry_increase: 0.1037 # fraction
       symmetry_lateral: 0.0087 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.8669 # fraction
+      symmetry_recovery: 0.2403 # fraction
       analysis_file:
         name: models/alphanet/alphanet-v1-oam/2025-07-24-geo-opt-moyo=0.22.0.parquet
-        md5: d79f219b8ed181f493f02bbae7805945
-        size: 5740930
-        url: https://figshare.com/files/72660976
+        md5: 132fdcec1990541e7e9b80cb314ed158
+        size: 5715745
+        url: https://figshare.com/files/72833272
     index_file:
       name: models/alphanet/alphanet-v1-oam/indexed/7b70aee805deb506ef72931fa219d73dc784ed5fd6b06c541b75e508d7599567/2025-07-24-geo-opt-index.json.gz
-      md5: 58025041edbaac0b9987b15aa7d8de7a
-      size: 244851
-      url: https://figshare.com/files/72655411
+      md5: 3ab725864878ccc68ae1807542405c49
+      size: 53739
+      url: https://figshare.com/files/72833275
     format_version: 2
-    analysis_input_md5: f1688a7466a3a065706c6e1a55824d52
+    analysis_input_md5: 58f2fd82ede35fedcf08b2a55ce56717
   md:
     pred_file:
       name: models/alphanet/alphanet-v1-oam/2026-12-12-md-metrics.csv.gz
@@ -229,6 +233,7 @@ metrics:
     pressure_mae: 0.4652 # GPa
     pressure_wasserstein: 0.4686 # GPa
     pressure_error: 50.2144 # %
+    pressure_score: 0.5452
     n_systems: 8 # count
   phonons:
     kappa_103:
@@ -242,7 +247,7 @@ metrics:
       κ_SRD: -0.3841
       κ_failure_rate: 0.0388
       imaginary_mode_rate: 0.0388
-      spectrum_w1: 0.2395
+      spectrum_w1: 0.2421
       harmonic:
         phonon_file:
           name: models/alphanet/alphanet-v1-oam/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz

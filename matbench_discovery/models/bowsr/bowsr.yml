@@ -105,9 +105,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/bowsr/bowsr/indexed/2fb4f89d3e59fb9b1c95ee1b17e0bf48205ef2d02149d12d6a3eec941a0b3f5a/2023-01-23-geo-opt.jsonl.gz
-      md5: 62aed9bbff3cc82f44f78a51fe207a69
-      size: 31943935
-      url: https://figshare.com/files/72655150
+      md5: a6b7bf734e7b35c2ba5fbccf967cc6f7
+      size: 31929998
+      url: https://figshare.com/files/72833302
     rmsd_auc: 0.3714 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 29.4219 # dimensionless
@@ -116,11 +116,14 @@ metrics:
       symmetry_increase: 0.4642 # fraction
       symmetry_lateral: 0.0021 # fraction
       n_structures: 250779 # count
+      n_symmetry_changes: 61639 # count
+      symmetry_preservation: 0.6654 # fraction
+      symmetry_recovery: 0.114 # fraction
       analysis_file:
         name: models/bowsr/bowsr/2023-01-23-geo-opt-moyo=0.22.0.parquet
-        md5: 87353c4abde4f9eaab8c9f9859e2d56e
-        size: 6453483
-        url: https://figshare.com/files/72662527
+        md5: 8d7c81f1aa8594f39e39beb6d642b5c2
+        size: 6539299
+        url: https://figshare.com/files/72833305
     symprec=1e-2:
       n_sym_ops_mae: 25.4697 # dimensionless
       symmetry_decrease: 0.0694 # fraction
@@ -128,15 +131,18 @@ metrics:
       symmetry_increase: 0.1198 # fraction
       symmetry_lateral: 0.013 # fraction
       n_structures: 250779 # count
+      n_symmetry_changes: 48989 # count
+      symmetry_preservation: 0.9686 # fraction
+      symmetry_recovery: 0.0941 # fraction
       analysis_file:
         name: models/bowsr/bowsr/2023-01-23-geo-opt-moyo=0.22.0.parquet
-        md5: 87353c4abde4f9eaab8c9f9859e2d56e
-        size: 6453483
-        url: https://figshare.com/files/72662527
+        md5: 8d7c81f1aa8594f39e39beb6d642b5c2
+        size: 6539299
+        url: https://figshare.com/files/72833305
     index_file:
       name: models/bowsr/bowsr/indexed/2fb4f89d3e59fb9b1c95ee1b17e0bf48205ef2d02149d12d6a3eec941a0b3f5a/2023-01-23-geo-opt-index.json.gz
-      md5: 3a4be565ad4a2eaa52a0595468cb9905
-      size: 52249
-      url: https://figshare.com/files/72655534
+      md5: 2963883e5daa90dab23bac60575579af
+      size: 51251
+      url: https://figshare.com/files/72833314
     format_version: 2
-    analysis_input_md5: 62aed9bbff3cc82f44f78a51fe207a69
+    analysis_input_md5: a6b7bf734e7b35c2ba5fbccf967cc6f7

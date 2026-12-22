@@ -92,38 +92,43 @@
   const toggle_table = async () => {
     const section = table_section
     const reduced_motion = matchMedia(`(prefers-reduced-motion: reduce)`).matches
-    if (!section || reduced_motion) {
+    if (table_animating) return
+    // filters can leave no rows to reveal or hide (the button hides then, its ⌘K command stays)
+    if (!section || reduced_motion || table_rows.length <= n_collapsed_rows) {
       table_expanded = !table_expanded
       return
     }
-    if (table_animating) return
     table_animating = true
-    const from = section.offsetHeight
-    let to = from
-    if (table_expanded) {
-      // row bottoms, not summed row heights, which double-count collapsed borders
-      const rows = section.querySelectorAll(`table.data-table > tbody > tr`)
-      const bottom = (idx: number) => rows[idx].getBoundingClientRect().bottom
-      to -= bottom(rows.length - 1) - bottom(n_collapsed_rows - 1)
-    } else {
-      table_expanded = true
+    const expand = !table_expanded
+    let animation: Animation | undefined
+    try {
+      const from = section.offsetHeight
+      let to = from
+      if (expand) {
+        table_expanded = true
+        await tick()
+        to = section.offsetHeight
+      } else {
+        // row bottoms, not summed row heights, which double-count collapsed borders
+        const rows = section.querySelectorAll(`table.data-table > tbody > tr`)
+        const bottom = (idx: number) => rows[idx].getBoundingClientRect().bottom
+        to -= bottom(rows.length - 1) - bottom(n_collapsed_rows - 1)
+      }
+      animation = section.animate(
+        [
+          { height: `${from}px`, overflowY: `clip` },
+          { height: `${to}px`, overflowY: `clip` },
+        ],
+        { duration: 400, easing: `cubic-bezier(0.2, 0, 0, 1)`, fill: `forwards` },
+      )
+      await animation.finished
+    } finally {
+      // a failed or canceled animation must still finish the toggle and release the lock
+      table_expanded = expand
       await tick()
-      to = section.offsetHeight
+      animation?.cancel()
+      table_animating = false
     }
-    const animation = section.animate(
-      [
-        { height: `${from}px`, overflowY: `clip` },
-        { height: `${to}px`, overflowY: `clip` },
-      ],
-      { duration: 400, easing: `cubic-bezier(0.2, 0, 0, 1)`, fill: `forwards` },
-    )
-    await animation.finished
-    if (to < from) {
-      table_expanded = false
-      await tick()
-    }
-    animation.cancel()
-    table_animating = false
   }
   register_commands(() => [
     ...col_preset_names.map((preset) => ({
@@ -216,8 +221,7 @@
       on_change={() => {
         if (shows_default_sort(sort_preset)) sort = [default_sort_for(col_preset)]
         sort_preset = col_preset
-      }}
-    />
+      }} />
   </div>
   <!-- the test-set selector only affects discovery metrics, so only show it in the
   Discovery preset where those columns are visible -->
@@ -236,7 +240,9 @@
     </p>
   {/if}
 
-  <section class="full-bleed" class:collapsed={!table_expanded} bind:this={table_section}>
+  <section
+    class={[`full-bleed`, { collapsed: !table_expanded }]}
+    bind:this={table_section}>
     <MetricsTable
       col_filter={(col) =>
         metadata_keys.has(col.key)
@@ -249,15 +255,13 @@
       pagination={!table_expanded && { page_size: n_collapsed_rows }}
       bind:sort
       bind:visible_rows={table_rows}
-      {filters}
-    />
+      {filters} />
   </section>
   <button
     type="button"
     class="expand-table"
     aria-expanded={table_expanded}
-    onclick={toggle_table}
-  >
+    onclick={toggle_table}>
     <Icon icon={table_expanded ? ChevronCollapse : ChevronExpand} />
     {table_expanded ? `Show top ${n_collapsed_rows}` : `Show all models`}
   </button>
@@ -281,8 +285,7 @@
     {discovery_set}
     x_key={METADATA_COLS.benchmark_added.key}
     y_key={ALL_METRICS.CPS.key}
-    show_pareto_frontier
-  />
+    show_pareto_frontier />
 </section>
 
 <section id="about-benchmark" aria-labelledby="about-matbench-discovery">
@@ -303,8 +306,7 @@
     </a>
     built from
     <a
-      href="https://docs.materialsproject.org/methodology/materials-methodology/calculation-details"
-    >
+      href="https://docs.materialsproject.org/methodology/materials-methodology/calculation-details">
       DFT
     </a>
     reference energies.

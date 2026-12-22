@@ -236,6 +236,10 @@ def calc_mode_kappa_tot(
     Returns:
         np.ndarray: (T, q-points, bands, xyz) total mode kappa
     """
+    # Summing over the first band credits each mode's heat capacity share to its partner
+    # band. Kept because the DFT reference stores no band pairs to recompute it from and
+    # totals are unaffected. Crediting the mode itself moves κ_SRME between pairs of
+    # models by at most 7e-4 on the 16-26 materials compared, and its mean by 4.5e-5.
     # Temporarily silence divide warnings since we handle NaN values below
     with np.errstate(divide="ignore", invalid="ignore"):
         mode_kappa_c_per_mode = 2 * (  # None equiv to np.newaxis

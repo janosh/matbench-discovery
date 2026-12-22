@@ -115,7 +115,7 @@ metrics:
       κ_SRD: -0.0498
       κ_failure_rate: 0.0097
       imaginary_mode_rate: 0.0097
-      spectrum_w1: 0.1204
+      spectrum_w1: 0.1203
       pred_file:
         name: models/mace_soyo/mace-soyo-oam/phonon-oam/2026-10-22-phonons-kappa-103.json.gz
         url: https://figshare.com/files/72017956
@@ -152,6 +152,7 @@ metrics:
     pressure_mae: 0.4083 # GPa
     pressure_wasserstein: 0.4106 # GPa
     pressure_error: 41.8566 # %
+    pressure_score: 0.5984
     n_systems: 8 # count
   diatomics:
     pred_file:
@@ -160,19 +161,19 @@ metrics:
       size: 238066
       md5: d22aec572cc2977c6c78fc979e040234
     cost: {source: runner, hardware: NVIDIA H200 NVL, run_time_sec: 108.15, max_rss_gb: 3.699, max_gpu_mem_gb: 0.083}
-    pbe_wall_dist_mae: 0.05807
-    pbe_energy_mae: 0.3522
-    pbe_bond_length_error: 0.2417
-    pbe_well_depth_error: 0.4727
-    pbe_vib_freq_error: 48.0
+    pbe_wall_dist_mae: 0.05127
+    pbe_energy_mae: 0.3236
+    pbe_bond_length_error: 0.1627
+    pbe_well_depth_error: 0.4597
+    pbe_vib_freq_error: 27.75
     tortuosity: 1.009
     energy_diff_flips: 1.609
     energy_jump: 0.1071
-    force_flips: 1.598
-    force_total_variation: 186.7
-    force_jump: 0.9499
+    force_flips: 1.609
+    force_total_variation: 111.9
+    force_jump: 0.4125
     force_energy_mismatch: 0.002615
-    pbe_force_mae: 0.5526
+    pbe_force_mae: 0.5198
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -227,11 +228,14 @@ metrics:
       symmetry_increase: 0.2397 # fraction
       symmetry_lateral: 0.0063 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8541 # fraction
+      symmetry_recovery: 0.1642 # fraction
       analysis_file:
         name: models/mace_soyo/mace-soyo-oam/2026-10-22-geo-opt-moyo=0.22.0.parquet
-        md5: 89daaa743aba49026be52ede87a0aaf1
-        size: 6436547
-        url: https://figshare.com/files/72662356
+        md5: 9a820695d58b7d3833ae55196e99e667
+        size: 6551430
+        url: https://figshare.com/files/72696388
     symprec=1e-2:
       n_sym_ops_mae: 1.7109 # dimensionless
       symmetry_decrease: 0.0475 # fraction
@@ -239,11 +243,14 @@ metrics:
       symmetry_increase: 0.1273 # fraction
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9539 # fraction
+      symmetry_recovery: 0.265 # fraction
       analysis_file:
         name: models/mace_soyo/mace-soyo-oam/2026-10-22-geo-opt-moyo=0.22.0.parquet
-        md5: 89daaa743aba49026be52ede87a0aaf1
-        size: 6436547
-        url: https://figshare.com/files/72662356
+        md5: 9a820695d58b7d3833ae55196e99e667
+        size: 6551430
+        url: https://figshare.com/files/72696388
     index_file:
       name: models/mace_soyo/mace-soyo-oam/indexed/c21fe90c85ba1f9b90a0bc43a39266efcd5631ba2bb719bad2900b2ea20bc01d/2026-10-22-geo-opt-index.json.gz
       md5: 1efedf909f027a88721ff7ee3ee9e099

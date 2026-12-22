@@ -32,7 +32,7 @@
     "json-schema-to-typescript": "^16.0.0",
     "matterviz": "github:janosh/matterviz#main",
     "pagefind": "^1.6.0",
-    "svelte": "^5.61.1",
+    "svelte": "^5.63.0",
     "svelte-check": "^4.8.1",
     "svelte-widgets": "github:janosh/svelte-widgets#main",
     "temml": "^0.14.1",

@@ -528,7 +528,7 @@ NOMAD:
   role: repository
   static: false
   contains: [Alex, OQMD]
-  optimade_api: https://optimade.org/providers-dashboard/providers/nmd
+  optimade_api: https://optimade.org/providers-dashboard/providers/nomad
   native_api: https://nomad-lab.eu/prod/v1/gui/analyze/apis
   date_created: 2019-06-01
   license: CC-BY-4.0
@@ -1173,7 +1173,7 @@ OC20NEB:
 OCx24:
   name: Open Catalyst Experiments 2024
   url: https://github.com/facebookresearch/fairchem/blob/main/docs/catalysts/datasets/ocx24.md
-  download_url: https://github.com/facebookresearch/fairchem/tree/main/src/fairchem/applications/ocx/data/experimental_data
+  download_url: https://github.com/facebookresearch/fairchem/tree/main/packages/fairchem-applications/fairchem-applications-ocx/src/fairchem/applications/ocx/data/experimental_data
   doi: https://doi.org/10.48550/arXiv.2411.11783
   n_structures: null
   sampling: Electrochemical measurements and adsorption screening

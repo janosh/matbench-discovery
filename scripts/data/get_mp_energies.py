@@ -6,20 +6,25 @@ registry file; register the new file in data-files.yml to replace it.
 """
 
 # /// script
-# requires-python = ">=3.14"
+# requires-python = "==3.14.*" # phonopy 3.5 has no wheels for 3.15
 # dependencies = [
 #   "matbench-discovery",
+#   "matterviz",
 # ]
 #
 # [tool.uv.sources]
 # matbench-discovery = { path = "../..", editable = true }
+#
+# [tool.uv.sources.matterviz]
+# git = "https://github.com/janosh/matterviz"
+# subdirectory = "extensions/python"
 # ///
 
 import os
 
+import matterviz as mv
 import pandas as pd
 import plotly.express as px
-import pymatviz as pmv
 from pymatgen.analysis.prototypes import get_protostructure_label_from_moyopy
 from pymatgen.core import Element, Structure
 from tqdm import tqdm
@@ -93,7 +98,7 @@ print(f"Wrote {out_path}; register it in data-files.yml to replace mp_energies")
 
 # %% reproduce fig. 1b from https://arxiv.org/abs/2001.10591 (as data consistency check)
 is_unstable = df_mp[e_decomp_enth_key] > STABILITY_THRESHOLD
-fig = pmv.scatter_plot(
+fig = mv.scatter_plot(
     [
         {
             "x": df_mp[e_form_key][mask],
@@ -101,7 +106,7 @@ fig = pmv.scatter_plot(
             "label": f"{e_decomp_enth_key} {'>' if unstable else '<='} "
             f"{STABILITY_THRESHOLD}",
             "markers": "points",
-            "point_style": {"fill_opacity": 0.1},
+            "point_style": {"fill_opacity": 0.1, "stroke_width": 0},
         }
         for unstable, mask in ((False, ~is_unstable), (True, is_unstable))
     ],
@@ -109,12 +114,8 @@ fig = pmv.scatter_plot(
     y_range=[-1, 1],
     x_axis={"label": e_form_key},
     y_axis={"label": e_decomp_enth_key},
-)
-pmv.powerups.annotate_metrics(
-    fig,
-    df_mp[e_form_key],
-    df_mp[e_decomp_enth_key],
-    prefix=f"{today} - {len(df_mp):,} MP entries\n",
+    parity={"identity_line": False, "fit_line": False},
+    annotation=f"{today} - {len(df_mp):,} MP entries",
 )
 fig.show()
 # result on 2023-01-10: plots match. no correlation between formation energy and
@@ -166,7 +167,7 @@ df_elem_refs = (
 
 # %%
 # one series per thermo type, points labeled by formula
-fig = pmv.scatter_plot(
+fig = mv.scatter_plot(
     [
         {
             "x": df_thermo[Key.atomic_number],

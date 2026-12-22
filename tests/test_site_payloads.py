@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import numpy as np
-import pandas as pd
 import pytest
 
 from matbench_discovery import payload_numerics, site_payloads
@@ -72,21 +71,6 @@ def test_histogram_bins_raw_values() -> None:
     assert sum(result["y"]) == 4
     assert result["bar_width"] == pytest.approx(0.1)
     assert result["x"][0] == pytest.approx(0.05)
-
-
-def test_sankey_payload() -> None:
-    """NaN rows drop, nodes per side carry linked-row counts, no linked rows raises."""
-    df_spg = pd.DataFrame(
-        {"dft": [1, 1, 2, 2, 2, None], "ml": [1, 3, 2, 2, 1, 5]}
-    ).convert_dtypes()
-    assert payload_numerics.sankey_payload(df_spg, "dft", "ml") == {
-        "labels": ["2: 3", "1: 2", "2: 2", "1: 2", "3: 1"],
-        "source": [0, 0, 1, 1],
-        "target": [2, 3, 3, 4],
-        "value": [2, 1, 1, 1],
-    }
-    with pytest.raises(ValueError, match="no rows with both"):
-        payload_numerics.sankey_payload(df_spg.iloc[5:], "dft", "ml")
 
 
 @pytest.mark.parametrize(

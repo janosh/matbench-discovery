@@ -21,7 +21,7 @@ described in the [HyFF technical report](https://github.com/Tencent-Hunyuan/Hyra
 | WBM discovery, unique prototypes | F1 0.940, MAE 16 meV/atom | F1 0.843, MAE 28 meV/atom |
 | WBM geometry optimization | RMSD AUC 0.833 | RMSD AUC 0.731 |
 | PhononDB κ (103 materials) | SRME 0.0800, no failures, schema-v4 harmonic sidecar | SRME 0.5135, 1 imaginary-mode material, schema-v4 harmonic sidecar |
-| Homonuclear diatomics (92 pairs, shared runner) | PBE energy MAE 0.649 eV, force MAE 2.53 eV/Å, tortuosity 1.007 | PBE energy MAE 0.558 eV, force MAE 2.23 eV/Å, tortuosity 1.003 |
+| Homonuclear diatomics (92 pairs, shared runner) | capped PBE energy MAE 0.307 eV, force MAE 0.575 eV/Å, tortuosity 1.007 | capped PBE energy MAE 0.306 eV, force MAE 0.559 eV/Å, tortuosity 1.003 |
 | DynaMat v1.0 NVT MD (8 scored systems × 20 ps, maintainer rerun with the shared runner) | vDOS error 4.15%, ADF error 0.83%, pressure MAE 0.382 GPa | vDOS error 5.80%, ADF error 1.19%, pressure MAE 0.665 GPa |
 
 Discovery, geometry optimization, conductivity and diatomics run with eager PyTorch in strict FP32 (TF32 disabled): FIRE with `FrechetCellFilter`, force threshold 0.02 eV/Å and at most 500 steps for WBM; 0.03 Å displacements at 300 K for the conductivity; and the shared `scripts/run_diatomics.py` runner on NVIDIA H20 GPUs for the homonuclear diatomic curves. MD was rerun by the maintainers in December 2026 with the shared `scripts/run_md.py` runner and the registered calculator (`hyff`'s compiled engine, FP32) on NVIDIA A100 GPUs. `hyff` builds at most two compiled engines per process, so run MD one system per process (`--systems <name>`, then aggregate with `scripts/evals/md.py --md-run-dir <dir>`).

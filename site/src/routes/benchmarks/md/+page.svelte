@@ -4,7 +4,6 @@
   import type { ModelData } from '#lib/types.ts'
   import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import {
-    CMDS_PRESSURE_SCALE,
     MD_METRICS,
     METADATA_COLS,
     scatter_axis_label,
@@ -60,15 +59,13 @@
     col_filter={(col) => visible_cols[col.key] ?? true}
     default_sort={[{ column: MD_METRICS.md_combined_score.key, dir: `desc` }]}
     {filters}
-    repro_task="md"
-  />
+    repro_task="md" />
 </section>
 
 <ScoreWeights
   config={CMDS_CONFIG}
   default_config={DEFAULT_CMDS_CONFIG}
-  title_label={MD_METRICS.md_combined_score}
-/>
+  title_label={MD_METRICS.md_combined_score} />
 
 <h2 id="model-comparison" style="text-align: center">
   {@html scatter_axis_label(plot.y)} vs {@html scatter_axis_label(plot.x)}
@@ -89,8 +86,7 @@
   bind:y_key={plot.y}
   color_key={METADATA_COLS.n_training_materials.key}
   show_pareto_frontier
-  style="height: 800px"
-/>
+  style="height: 800px" />
 
 <TestSet task="md" />
 
@@ -103,11 +99,11 @@
 </p>
 <p>
   CMDS weights the vibrational density of states (30%), pressure (30%), angular
-  distribution (20%) and speed (20%). Pressure uses the mean Wasserstein distance between
-  the predicted and reference pressure distributions. A perfect match earns full credit. A
-  distance of {CMDS_PRESSURE_SCALE} GPa earns half credit. A single extreme pressure can distort
-  the histogram overlap (ΔP), so it is shown only as a diagnostic. RDF and the private energy
-  and force errors also stay outside CMDS.
+  distribution (20%) and speed (20%). Pressure scores each system by the Wasserstein
+  distance between the predicted and reference pressure distributions, then averages the
+  systems. A perfect match earns full credit and a distance of 0.292 GPa earns half. A
+  single extreme pressure can distort the histogram overlap (ΔP), so it is hidden by
+  default. RDF and the private energy and force errors also stay outside CMDS.
 </p>
 <MdNote />
 

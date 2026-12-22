@@ -131,16 +131,24 @@ definitions:
     type: object
     properties:
       symmetry_match_1e-2: { $ref: '#/definitions/Label' }
+      symmetry_preservation_1e-2: { $ref: '#/definitions/Label' }
+      symmetry_recovery_1e-2: { $ref: '#/definitions/Label' }
       symmetry_decrease_1e-2: { $ref: '#/definitions/Label' }
       symmetry_increase_1e-2: { $ref: '#/definitions/Label' }
       symmetry_match_1e-5: { $ref: '#/definitions/Label' }
+      symmetry_preservation_1e-5: { $ref: '#/definitions/Label' }
+      symmetry_recovery_1e-5: { $ref: '#/definitions/Label' }
       symmetry_decrease_1e-5: { $ref: '#/definitions/Label' }
       symmetry_increase_1e-5: { $ref: '#/definitions/Label' }
     required:
       - symmetry_match_1e-2
+      - symmetry_preservation_1e-2
+      - symmetry_recovery_1e-2
       - symmetry_decrease_1e-2
       - symmetry_increase_1e-2
       - symmetry_match_1e-5
+      - symmetry_preservation_1e-5
+      - symmetry_recovery_1e-5
       - symmetry_decrease_1e-5
       - symmetry_increase_1e-5
     additionalProperties: false
@@ -155,6 +163,7 @@ definitions:
       md_vdos_error: { $ref: '#/definitions/Label' }
       md_pressure_mae: { $ref: '#/definitions/Label' }
       md_pressure_wasserstein: { $ref: '#/definitions/Label' }
+      md_pressure_score: { $ref: '#/definitions/Label' }
       md_pressure_error: { $ref: '#/definitions/Label' }
       md_combined_score: { $ref: '#/definitions/Label' }
       md_run_time_sec: { $ref: '#/definitions/Label' }
@@ -169,6 +178,7 @@ definitions:
       - md_vdos_error
       - md_pressure_mae
       - md_pressure_wasserstein
+      - md_pressure_score
       - md_pressure_error
       - md_combined_score
       - md_run_time_sec

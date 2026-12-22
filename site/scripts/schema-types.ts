@@ -27,11 +27,7 @@ export async function sync_schema_types(name: SchemaName, dry_run = false) {
   const compiled = await json_to_ts(schema, type_name, {
     // mirrors make_config()'s shared fmt options; vp fmt below has the final say
     style: { semi: false, singleQuote: true, printWidth: 90 },
-    // no-redundant-type-constituents fires on `string | 'missing'` unions from
-    // literal-or-string schema fields and has no oxlint autofix, so suppress it
-    // file-wide (index signatures are instead rewritten to Record<> via lint --fix below)
-    bannerComment: `// This file is auto-generated from ${name}.yml. Do not edit directly.
-// oxlint-disable typescript/no-redundant-type-constituents`,
+    bannerComment: `// This file is auto-generated from ${name}.yml. Do not edit directly.`,
     cwd: path.dirname(yml_path), // for $ref resolution between *-schema.yml files
     unreachableDefinitions: true,
   })

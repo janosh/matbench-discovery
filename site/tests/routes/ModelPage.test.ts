@@ -27,6 +27,7 @@ import { model_details } from '#lib/server/model-details.ts'
 import type { ModelData, ModelDetails } from '#lib/types.ts'
 import * as predictions from '#lib/server/predictions.ts'
 import DATASETS from '$pkg/datasets.yml'
+import pkg from '#site/package.json'
 import ModelPage from '#routes/models/[slug]/+page.svelte'
 import { load } from '#routes/models/[slug]/+page.server.ts'
 import { type ComponentProps, tick } from 'svelte'
@@ -175,7 +176,15 @@ describe(`Model Detail Page`, () => {
     await tick()
 
     expect(document.querySelector(`h1`)?.textContent).toBe(test_model.model_name)
-    expect(document.body.textContent).toContain(test_model.model_version)
+    expect(doc_query(`.meta-info`).textContent).toContain(test_model.model_version)
+    // upstream tags rarely match the free-form version, so links only use registered URLs
+    const header_links = [...document.querySelectorAll(`.meta-info a, .links > a`)]
+    expect(header_links.length).toBeGreaterThan(1)
+    for (const link of header_links) {
+      const href = link.getAttribute(`href`) ?? ``
+      if (href.startsWith(`${pkg.repository}/tree/HEAD/`)) continue // model directory
+      expect(JSON.stringify(test_model)).toContain(JSON.stringify(href))
+    }
     expect(document.body.textContent).toContain(test_model.dates.benchmark_added)
     expect(document.querySelector(`.notes p`)?.textContent).toBe(`Model description`)
     expect(document.querySelector(`.notes li`)?.textContent).toBe(`Run notes`)

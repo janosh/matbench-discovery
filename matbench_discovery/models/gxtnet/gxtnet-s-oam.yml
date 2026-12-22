@@ -163,11 +163,14 @@ metrics:
       symmetry_increase: 0.0002 # fraction
       symmetry_lateral: 0.0012 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.1118 # fraction
+      symmetry_recovery: 0.1871 # fraction
       analysis_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt-moyo=0.22.0.parquet
-        md5: a8c77bba56226138066ad97a1dac88d4
-        size: 5566687
-        url: https://figshare.com/files/72660865
+        md5: c59ccc7fd178260acfe1034d3e655da0
+        size: 5642601
+        url: https://figshare.com/files/72696352
     symprec=1e-2:
       n_sym_ops_mae: 8.0096 # dimensionless
       symmetry_decrease: 0.6142 # fraction
@@ -175,11 +178,14 @@ metrics:
       symmetry_increase: 0.0369 # fraction
       symmetry_lateral: 0.012 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.3799 # fraction
+      symmetry_recovery: 0.1622 # fraction
       analysis_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-geo-opt-moyo=0.22.0.parquet
-        md5: a8c77bba56226138066ad97a1dac88d4
-        size: 5566687
-        url: https://figshare.com/files/72660865
+        md5: c59ccc7fd178260acfe1034d3e655da0
+        size: 5642601
+        url: https://figshare.com/files/72696352
     index_file:
       name: models/gxtnet/gxtnet-s-oam/indexed/42d1e2191280f9567e3de8f072a1030f33123908f98ae5b90770b765930ee9c5/2026-11-27-geo-opt-index.json.gz
       md5: d3f48364a3db19b04d7108871d4cc540
@@ -223,19 +229,19 @@ metrics:
       size: 501494
       md5: 7b64e361b45d76cf54241f1ffe5333eb
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 99.03, load_time_sec: 4.7, max_rss_gb: 2.57, max_gpu_mem_gb: 2.273}
-    pbe_wall_dist_mae: 0.09831
-    pbe_energy_mae: 0.6107
-    pbe_bond_length_error: 0.233
-    pbe_well_depth_error: 0.478
-    pbe_vib_freq_error: 66.46
+    pbe_wall_dist_mae: 0.06002
+    pbe_energy_mae: 0.3545
+    pbe_bond_length_error: 0.1848
+    pbe_well_depth_error: 0.4655
+    pbe_vib_freq_error: 41.15
     tortuosity: 1.004
     energy_diff_flips: 1.897
-    energy_jump: 0.1922
-    force_flips: 1.747
-    force_total_variation: 200.9
-    force_jump: 37.07
+    energy_jump: 0.1721
+    force_flips: 1.655
+    force_total_variation: 122.6
+    force_jump: 0.8592
     force_energy_mismatch: 0.01053
-    pbe_force_mae: 0.8461
+    pbe_force_mae: 0.6557
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81

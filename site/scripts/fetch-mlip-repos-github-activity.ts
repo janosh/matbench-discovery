@@ -116,9 +116,10 @@ const get_count_from_pagination = (link: string | null) => {
   return match?.groups ? Math.trunc(Number(match.groups.page)) : null
 }
 
-// total count from the Link header's last page, falling back to the response body length
+// total count from the Link header's last page, or the length of an unpaginated list
 const count_from_response = async (res: Response): Promise<number> =>
-  get_count_from_pagination(res.headers.get(`Link`)) ?? (await res.json()).length ?? 0
+  get_count_from_pagination(res.headers.get(`Link`)) ??
+  ((await res.json()) as unknown[]).length
 
 const get_github_stats = async (
   model_info: ModelInfo,
@@ -140,7 +141,10 @@ const get_github_stats = async (
 
   // Fetch repo info
   const repo_res = await fetch_github(`https://api.github.com/repos/${repo}`, headers)
-  const repo_data = await repo_res.json()
+  const repo_data = (await repo_res.json()) as {
+    stargazers_count: number
+    forks_count: number
+  }
 
   // Fetch commit count (last year)
   const year_ago = new Date()
@@ -157,14 +161,12 @@ const get_github_stats = async (
     headers,
   )
   const contributors = await count_from_response(contrib_res)
-  const stars = repo_data.stargazers_count ?? 0
-  const forks = repo_data.forks_count ?? 0
   const data: RepoData = {
     name,
     model_key,
     repo,
-    stars,
-    forks,
+    stars: repo_data.stargazers_count,
+    forks: repo_data.forks_count,
     commits_last_year,
     contributors,
   }

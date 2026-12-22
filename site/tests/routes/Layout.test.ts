@@ -11,6 +11,9 @@ import {
 import { comparison } from '#lib/model-comparison.svelte.ts'
 import Layout from '#routes/+layout.svelte'
 import pkg from '#site/package.json'
+import app_html from '#site/src/app.html?raw'
+import { page } from '$app/state'
+import { existsSync } from 'node:fs'
 import { createRawSnippet, tick } from 'svelte'
 import { theme_init_script } from 'svelte-widgets/theme'
 import { expect, it, onTestFinished, vi } from 'vite-plus/test'
@@ -21,6 +24,19 @@ import {
   query_param,
   reset_comparison,
 } from '../index.ts'
+
+it(`titles a page from its load data and previews it with an absolute image URL`, async () => {
+  page.data = { title: `mp-1000 BaTe • Phonon materials` }
+  onTestFinished(() => void (page.data = {}))
+  await mount_with_url(Layout, `http://localhost/materials/phonons/mp-1000`)
+  expect(document.title).toBe(`mp-1000 BaTe • Phonon materials • Matbench Discovery`)
+  // crawlers don't resolve relative image URLs and most don't render SVGs
+  const image_url = /property="og:image"\s+content="(?<url>[^"]+)"/.exec(app_html)?.groups
+    ?.url
+  expect(image_url).toMatch(new RegExp(`^${pkg.homepage}/.+\\.png$`))
+  const image_path = image_url?.replace(pkg.homepage, `${process.cwd()}/static`) ?? ``
+  expect(existsSync(image_path), image_path).toBe(true)
+})
 
 // the dev server has no Pagefind index (vite.config.ts builds it), so search must cope
 vi.mock(`$app/env`, () => ({ building: false, dev: true }))
@@ -50,7 +66,7 @@ it(`restores and shares every score's weights on model, task and comparison rout
   )
   const expected_weights = {
     CPS: { F1: 1, κ_SRME: 0, RMSD: 0 },
-    CMDS: { vdos_error: 1, adf_error: 0, run_time_sec: 0, pressure_wasserstein: 0 },
+    CMDS: { vdos_error: 1, adf_error: 0, run_time_sec: 0, pressure_score: 0 },
     CDS: { accuracy: 0, geometry: 0, speed: 1, physicality: 0 },
   }
   for (const route of [
@@ -201,6 +217,11 @@ it.each([
     expect(document.title).toBe(
       route === `/` ? `Matbench Discovery` : `${label} • Matbench Discovery`,
     )
+    // link previews name the page they point to
+    const preview = (property: string) =>
+      doc_query(`meta[property="og:${property}"]`, document.head).getAttribute(`content`)
+    expect(preview(`title`)).toBe(document.title)
+    expect(preview(`url`)).toBe(`${pkg.homepage}${route}`)
     expect(
       [...document.querySelectorAll(`nav[data-nav] a`)].map((link) =>
         link.getAttribute(`href`),
@@ -291,11 +312,7 @@ it.each([
     `⌘K`,
     () =>
       window.dispatchEvent(
-        new KeyboardEvent(`keydown`, {
-          key: `k`,
-          metaKey: true,
-          bubbles: true,
-        }),
+        new KeyboardEvent(`keydown`, { key: `k`, metaKey: true, bubbles: true }),
       ),
   ],
 ])(

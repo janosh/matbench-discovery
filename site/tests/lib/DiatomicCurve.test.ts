@@ -2,9 +2,7 @@ import DiatomicCurve from '#lib/plot/DiatomicCurve.svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { doc_query, get_scatter_plot_props, mount } from '../index.ts'
 
-const plot_mocks = vi.hoisted(() => ({
-  ScatterPlot: vi.fn(),
-}))
+const plot_mocks = vi.hoisted(() => ({ ScatterPlot: vi.fn() }))
 
 vi.mock(`matterviz/plot`, () => ({ ScatterPlot: plot_mocks.ScatterPlot }))
 

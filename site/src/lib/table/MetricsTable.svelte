@@ -386,8 +386,7 @@
         `wbm_summary`,
         `wbm_initial_atoms`,
         `wbm_relaxed_atoms`,
-        `wbm_dft_geo_opt_symprec_1e_2`,
-        `wbm_dft_geo_opt_symprec_1e_5`,
+        `wbm_symmetry`,
         `phonondb_pbe_103_structures`,
         `phonondb_pbe_103_kappa_no_nac`,
         `dynamat_v1_0_md_trajectories`,
@@ -403,10 +402,7 @@
     download(
       JSON.stringify(
         {
-          benchmark_revision: {
-            ...BENCHMARK_REVISION,
-            development: import.meta.env.DEV,
-          },
+          benchmark_revision: { ...BENCHMARK_REVISION, development: import.meta.env.DEV },
           url: location.href,
           exported_at: new Date().toISOString(),
           discovery_set,
@@ -481,19 +477,22 @@
 </script>
 
 {#snippet affiliation_cell({ row }: CellSnippetArgs)}
-  {@const metrics_row = row as MetricsRow}
+  {const metrics_row = $derived(row as MetricsRow)}
   <OrgLogos org_logos={metrics_row.org_logos} authors={metrics_row.authors} />
 {/snippet}
 
 {#snippet metric_cell({ row, col, val }: CellSnippetArgs)}
   <!-- scores whose test set informed the model say so in their tooltip (its name carries a †) -->
-  {@const informed = is_missing(val)
-    ? undefined
-    : test_set_informed_note((row as MetricsRow).model, col as Label)}
-  {@const coverage =
+  {const informed = $derived(
+    is_missing(val)
+      ? undefined
+      : test_set_informed_note((row as MetricsRow).model, col as Label),
+  )}
+  {const coverage = $derived(
     col.key === ALL_METRICS.pbe_vib_freq_error.key
       ? (row as MetricsRow).model.metrics?.diatomics?.pbe_vib_freq_coverage
-      : undefined}
+      : undefined,
+  )}
   <!-- the fit count only earns its width when some elements lack a valid fit -->
   {#if coverage && coverage.n_valid < coverage.n_eligible}
     <span
@@ -502,8 +501,7 @@
         informed,
       ]
         .filter(Boolean)
-        .join(`\n`)}
-    >
+        .join(`\n`)}>
       {typeof val === `number` && !is_missing(val)
         ? format_num(val, col.format ?? `.3f`)
         : `n/a`}
@@ -520,12 +518,8 @@
     <span
       data-title={[cost_annotation((row as MetricsRow).model, col as Label), informed]
         .filter(Boolean)
-        .join(`\n`) || undefined}
-    >
-      {format_metric(val, {
-        unit: (col as Label).unit,
-        format: col.format ?? `.3f`,
-      })}
+        .join(`\n`) || undefined}>
+      {format_metric(val, { unit: (col as Label).unit, format: col.format ?? `.3f` })}
     </span>
   {:else}
     {val}
@@ -533,24 +527,22 @@
 {/snippet}
 
 {#snippet links_cell({ val }: CellSnippetArgs)}
-  {@const links = val as LinkData}
+  {const links = $derived(val as LinkData)}
   <!-- one button per row instead of an icon per resource: the menu lists only what exists -->
   <Popover
     class="links-dropdown"
-    aria-label="Links and files for {links.pred_files.name}"
-  >
+    aria-label="Links and files for {links.pred_files.name}">
     {#snippet trigger(trigger_props)}
       <button
         style="background: none; padding: 0"
         aria-label="Links and prediction files"
-        {...trigger_props}
-      >
+        {...trigger_props}>
         <Icon icon={LinkVariant} />
       </button>
     {/snippet}
     <ul style="list-style: none; margin: 0 0 0.5em; padding: 0">
       {#each resource_links as [key, label, icon] (key)}
-        {@const href = links[key]}
+        {const href = $derived(links[key])}
         {#if href}
           <li>
             <a {href} target="_blank" rel="noopener noreferrer">
@@ -580,9 +572,9 @@
       ? `other `
       : ``}filters{/if}
   {#if n_unselected}· {n_unselected} not selected{/if}
-  · {#if sort.length}Sorted by {#each sort as criterion, idx}{@const label = columns.find(
-        (col) => col.id === criterion.column,
-      )?.label}{#if idx}{`, then `}{/if}{#if label}{@html label}{:else}{criterion.column}{/if}
+  · {#if sort.length}Sorted by {#each sort as criterion, idx}{const label = $derived(
+        columns.find((col) => col.id === criterion.column)?.label,
+      )}{#if idx}{`, then `}{/if}{#if label}{@html label}{:else}{criterion.column}{/if}
       ({criterion.dir === `asc` ? `ascending` : `descending`}){/each}{:else}Sort order:
     see column headers{/if}
   {#if show_discovery_context}· Discovery: {DISCOVERY_SET_LABELS[discovery_set]
@@ -652,15 +644,13 @@
   {...rest}
   oncontextmenucapture={open_menu}
   class={[`leaderboard`, rest.class]}
-  style="--table-row-num-padding-left: 0; --table-column-max-width: 14.4em;"
->
+  style="--table-row-num-padding-left: 0; --table-column-max-width: 14.4em;">
   {#snippet controls()}
     <TableControls
       bind:columns={() => columns, set_columns}
       {filters}
       models={cohort_models}
-      {visible_rows}
-    >
+      {visible_rows}>
       {#snippet leading()}
         <a href="/contribute">Submit a model</a>
         <a
@@ -668,8 +658,7 @@
           data-toolbar-optional
           style="margin-inline: 0.25em"
           title="Follow new model submissions in your RSS reader"
-          {@attach tooltip()}
-        >
+          {@attach tooltip()}>
           <Icon icon={RSS} /> RSS
         </a>
         <button
@@ -683,8 +672,7 @@
             placement: `bottom`,
             wrap: `normal`,
             style: `white-space: pre-line; --tooltip-max-width: 32rem; --tooltip-padding: 0.75em 1em`,
-          })}
-        >
+          })}>
           How to read the table
         </button>
       {/snippet}
@@ -692,14 +680,12 @@
         <ActionMenu
           aria-labelledby={export_id}
           style="font-size: 0.9em"
-          actions={export_actions}
-        >
+          actions={export_actions}>
           {#snippet trigger(props)}
             <button
               {...props}
               id={export_id}
-              style="margin-left: auto; white-space: nowrap; flex-shrink: 0"
-            >
+              style="margin-left: auto; white-space: nowrap; flex-shrink: 0">
               <Icon icon={Download} /> Export
             </button>
           {/snippet}
@@ -716,8 +702,7 @@
   trigger="none"
   dismiss={{ dismiss_on: `press` }}
   aria-label="Model row actions"
-  style="font-size: 12px; --action-menu-padding: 0; --action-menu-item-padding: 3pt 8pt; --action-menu-item-radius: 0"
-/>
+  style="font-size: 12px; --action-menu-padding: 0; --action-menu-item-padding: 3pt 8pt; --action-menu-item-radius: 0" />
 
 <style>
   /* DataTable hides its toolbar until hover; the leaderboard's filters and Compare
@@ -735,6 +720,17 @@
   :global(.table-container.leaderboard > .control-buttons > :is(button, a)) {
     flex-shrink: 0;
     white-space: nowrap;
+  }
+  /* compared rows get DataTable's row-selection ring, under their own class: DataTable
+  sets its `selected` class from its own row selection, which the leaderboard leaves off */
+  :global(.leaderboard tr.compared td:not(.cell-selected)) {
+    box-shadow:
+      inset 0 1px var(--table-accent),
+      inset 0 var(--compared-row-bottom, -1px) var(--table-accent),
+      inset 0 0 0 100vmax var(--highlight-bg, rgba(74, 158, 255, 0.15));
+  }
+  :global(.leaderboard tr.compared td.pinned) {
+    --compared-row-bottom: -2px;
   }
   .table-guide {
     font: inherit;
@@ -767,7 +763,6 @@
   }
   :global(td a.unanswered) {
     font-size: 0.8em;
-    opacity: 0.6;
   }
   .notes-button {
     background: none;

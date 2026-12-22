@@ -51,8 +51,7 @@
     extend_range: !log_scale,
   }}
   style="--ptable-min-tile-size: 0; --elem-symbol-font-size: 43cqw; --elem-value-font-size: 25cqw; --plot-tooltip-max-width: 100vw"
-  tooltip={dataset.id === `diatomics` ? false : count_tooltip}
-/>
+  tooltip={dataset.id === `diatomics` ? false : count_tooltip} />
 
 {#snippet count_tooltip({ element, value }: { element: ChemicalElement; value: unknown })}
   {dataset.count_unit} containing {element.name}: {format_num(Number(value ?? 0), `,`)}

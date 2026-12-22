@@ -281,16 +281,19 @@ input {
   color: var(--text-color);
   transition: background 0.2s;
 }
-/* don't change background color for svelte-widgets MultiSelect */
-ul.selected input {
-  background: inherit;
-}
-input[type='number'],
-input:focus {
+/* the site's tint, not the browser's gray field (range inputs paint it behind their track) */
+input:not([type='range']) {
   background: var(--nav-bg);
 }
 input:focus {
   outline: none;
+}
+input:not([type='range']):focus {
+  background: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.13));
+}
+/* don't change background color for svelte-widgets MultiSelect */
+ul.selected input {
+  background: inherit;
 }
 /* own caret: the native one sits at a fixed inset from the border, which padding can't widen */
 select {

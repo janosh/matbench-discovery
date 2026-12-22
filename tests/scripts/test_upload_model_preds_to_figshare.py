@@ -1,9 +1,9 @@
 """Tests for archiving model prediction files to Figshare without network access."""
 
-import gzip
 import hashlib
 import json
 import os
+import re
 from collections.abc import Callable
 from contextlib import nullcontext
 from functools import partial
@@ -12,22 +12,25 @@ from types import SimpleNamespace
 from typing import Any, Literal
 from unittest.mock import MagicMock, PropertyMock
 
+import numpy as np
+import pyarrow.parquet as pq
 import pytest
 
 import scripts.upload_model_preds_to_figshare as upload
+from matbench_discovery import relaxed_structures
 from matbench_discovery.enums import Model
 from matbench_discovery.model_yaml import round_trip_yaml, update_yaml_file
 from matbench_discovery.relaxed_structures import (
+    GEO_OPT_SCHEMA,
     geo_index_path,
-    read_geo_opt_records,
     write_geo_opt_file,
 )
-from tests.test_relaxed_structures import verbose_record, without_derived
+from tests.test_relaxed_structures import verbose_record
 from tests.utils import patch_model_metadata
 
 MODEL = Model["mace_mp_0"]
 PRED_REL = "models/arch/model/geo-opt.jsonl.gz"
-ANALYSIS_REL = "models/arch/model/geo-opt-symprec=1e-2.csv.gz"
+ANALYSIS_REL = "models/arch/model/2026-07-01-geo-opt-moyo=0.22.0.parquet"
 FORCE_REL = "models/arch/model/2026-11-09-phonons-kappa-103-forces.h5"
 # reproducibility.runs[0].file: an older run's file, so similarly named to FORCE_REL
 REPRO_REL = "models/arch/model/2026-11-08-phonons-kappa-103-forces.h5"
@@ -484,16 +487,13 @@ def test_archive_rejects_artifact_escaping_model_dir(
         )
 
 
-def write_geo(
-    path: Path, ref: dict[str, Any], *, lifecycle: str = "active", indexed: bool = False
-) -> None:
-    """Write the actual submission layout, including name-only companion refs."""
-    section: dict[str, object] = dict(pred_file=ref)
+def write_geo(path: Path, name: str, *, indexed: bool = True) -> None:
+    """Register geometry by name only plus its index, as run_discovery does."""
+    section: dict[str, object] = dict(pred_file={"name": name})
     if indexed:
-        section.update(
-            format_version=2, index_file={"name": geo_index_path(ref["name"])}
-        )
-    data = dict(model_name=path.stem, lifecycle=lifecycle, metrics={"geo_opt": section})
+        index_file = {"name": geo_index_path(name)}
+        section.update(format_version=GEO_OPT_SCHEMA, index_file=index_file)
+    data = dict(model_name=path.stem, lifecycle="active", metrics={"geo_opt": section})
     path.write_text(json.dumps(data), encoding="utf-8")
 
 
@@ -504,21 +504,21 @@ def read_geo(model: Model = MODEL) -> dict[str, Any]:
 
 @pytest.fixture
 def geo(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    """Archive real submissions against an in-memory Figshare draft."""
+    """Archive indexed submissions against an in-memory Figshare draft."""
     env = SimpleNamespace(models=[], uploads=[], draft={}, public={}, after_upload=None)
     env.record = record = verbose_record()
+    record["material_id"] = "wbm-1-9"
     record["energy"] = record["computed_structure_entry"]["energy"] = -0.25000000005
-    env.original = gzip.compress(json.dumps(record).encode() + b"\n")
+    env.records = [record, record | {"material_id": "wbm-1-10"}]
 
     def add_model(model: Model) -> None:
         name = f"{model.artifact_dir}/2026-10-10-geo-opt.jsonl.gz"
         source = artifact_cache / name
         source.parent.mkdir(parents=True)
-        source.write_bytes(env.original)
-        md5, size = figshare.get_file_hash_and_size(str(source))
-        ref = dict(name=name, md5=md5, size=size, url=SUBMITTER_URL)
+        # Given in neither numeric nor string order, the stream sorts them numerically.
+        write_geo_opt_file(str(source), env.records[::-1])
         path = artifact_cache / f"{model.artifact_dir}.yml"
-        write_geo(path, ref)
+        write_geo(path, name)
         patch_model_metadata(monkeypatch, model, yaml_path=str(path))
         env.models.append(model)
 
@@ -528,7 +528,9 @@ def geo(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespac
         assert (md5, size) == figshare.get_file_hash_and_size(path)
         env.uploads.append(name)
         file_id = 100 + len(env.uploads)
-        env.draft[name] = [dict(id=file_id, computed_md5=md5, size=size)]
+        env.draft[name] = [
+            dict(id=file_id, computed_md5=md5, size=size, status="available")
+        ]
         if env.after_upload:
             env.after_upload()
         return file_id
@@ -552,6 +554,7 @@ def geo(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespac
     env.add_model = add_model
     env.ref = read_geo()["pred_file"]
     env.source = artifact_cache / env.ref["name"]
+    env.original = env.source.read_bytes()
     env.run = partial(
         upload.update_one_modeling_task_article,
         "geo_opt",
@@ -574,15 +577,15 @@ def verify_geo_files(geo: SimpleNamespace, model: Model = MODEL) -> None:
 
 
 def test_geo_failure_retry(
-    geo: SimpleNamespace, artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
+    geo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A failed second YAML write leaves the first consistent and retry reuses both."""
     second = Model["alignn"]
     geo.add_model(second)
-    prior = read_geo(second)
+    initial, prior = read_geo(), read_geo(second)
     geo.run(dry_run=True)
     assert not geo.uploads
-    assert not list(artifact_cache.rglob("indexed"))
+    assert (read_geo(), read_geo(second)) == (initial, prior)
 
     def fail_second(
         yaml_path: str, field: str, update: Callable[[dict[str, Any]], dict[str, Any]]
@@ -597,33 +600,35 @@ def test_geo_failure_retry(
             geo.run()
     assert len(geo.uploads) == 4
     assert read_geo(second) == prior
-    assert read_geo()["format_version"] == 2
-    assert read_geo()["pred_file"]["name"] != geo.ref["name"]
+    verify_geo_files(geo)  # the first YAML already names its published copies
     geo.run()
     assert len(geo.uploads) == 4
-    for model, original in ((MODEL, geo.ref), (second, prior["pred_file"])):
+    for model in (MODEL, second):
         verify_geo_files(geo, model)
-        assert (artifact_cache / original["name"]).read_bytes() == geo.original
-        path = upload.artifact_path(read_geo(model)["pred_file"]["name"])
-        assert list(read_geo_opt_records(path)) == [without_derived(geo.record)]
-    Path(geo_index_path(path)).write_bytes(b"stale")
+    assert geo.source.read_bytes() == geo.original
+    Path(geo_index_path(str(geo.source))).write_bytes(b"stale")
     with pytest.raises(ValueError, match="local md5"):
         geo.run()
 
 
-def test_pending_geometry_in_draft(geo: SimpleNamespace) -> None:
-    """Matching draft bytes cannot exempt a new submission from optimizer checks."""
-    geo.record.pop("converged")
-    write_geo_opt_file(str(geo.source), [geo.record], historical=True)
-    name = geo.ref["name"]
-    md5, size = figshare.get_file_hash_and_size(str(geo.source))
-    ref = geo.ref | dict(md5=md5, size=size)
-    write_geo(Path(MODEL.yaml_path), ref, lifecycle="pending", indexed=True)
-    geo.draft[name] = [dict(id=11, computed_md5=md5, size=size)]
-    with pytest.raises(ValueError, match="converged"):
+def test_draft_geometry_still_verified(
+    geo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Upload re-verifies every row even when matching draft copies exist."""
+    geo.record["converged"] = "yes"
+    with monkeypatch.context() as patch:  # emulate a writer that skips validation
+        patch.setattr(relaxed_structures, "compact_record", dict)
+        write_geo_opt_file(str(geo.source), [geo.record])
+    for file_id, name in enumerate((geo.ref["name"], geo_index_path(geo.ref["name"]))):
+        md5, size = figshare.get_file_hash_and_size(upload.artifact_path(name))
+        copy = dict(id=file_id, computed_md5=md5, size=size, status="available")
+        geo.draft[name] = [copy]
+    prior = read_geo()
+    with pytest.raises(ValueError, match="wbm-1-9: invalid converged"):
         geo.run()
     assert not geo.public
     assert not geo.uploads
+    assert read_geo() == prior
 
 
 @pytest.mark.parametrize(
@@ -657,52 +662,84 @@ def test_failed_geometry_archive(
     assert geo.source.read_bytes() == original
 
 
-def test_protect_published_geometry(geo: SimpleNamespace) -> None:
-    """An ordinary submission must never rewrite an archived unindexed file."""
-    ref = geo.ref
-    geo.draft[ref["name"]] = [dict(id=10, computed_md5=ref["md5"], size=ref["size"])]
-    geo.public.update(geo.draft)
-    with pytest.raises(ValueError, match="published unindexed"):
-        geo.run(file_type="all")
+@pytest.mark.parametrize("case", ["unindexed", "published", "dry_run", "version_only"])
+def test_geometry_needs_index(geo: SimpleNamespace, case: str) -> None:
+    """Unindexed geometry, even archived, is never uploaded before ingestion."""
+    name = geo.ref["name"]
+    write_geo(Path(MODEL.yaml_path), name, indexed=False)
+    if case == "version_only":  # a version without its index file
+        update_yaml_file(
+            MODEL.yaml_path, "metrics.geo_opt", {"format_version": GEO_OPT_SCHEMA}
+        )
+    elif case == "published":
+        md5, size = figshare.get_file_hash_and_size(str(geo.source))
+        geo.draft[name] = [dict(id=10, computed_md5=md5, size=size, status="available")]
+        geo.public.update(geo.draft)
+    prior, public = read_geo(), dict(geo.public)
+    error = (
+        "Missing or unsupported geo-opt index"
+        if case == "version_only"
+        else re.escape(f"Convert {MODEL.label} geometry with scripts/ingest_model.py")
+    )
+    with pytest.raises(ValueError, match=error):
+        geo.run(
+            file_type="analysis" if case == "dry_run" else "all",
+            dry_run=case == "dry_run",
+        )
     assert not geo.uploads
-    assert read_geo() == {"pred_file": ref}
+    assert (read_geo(), geo.public) == (prior, public)
 
 
-@pytest.mark.parametrize("change", ["new_source", "missing_public", "foreign_file"])
-def test_geo_reject_unreviewed_draft(geo: SimpleNamespace, change: str) -> None:
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        # a retry never replaces the draft copies a failed run left unpublished
+        ("new_source", "Refusing to delete unreviewed draft files"),
+        ("missing_public", "Unexpected draft changes"),
+        ("foreign_file", "Unexpected draft changes"),
+    ],
+)
+def test_geo_reject_unreviewed_draft(
+    geo: SimpleNamespace, change: str, error: str
+) -> None:
     """Retries may publish only their own generation and must keep unrelated files."""
     if change == "new_source":
-        row = geo.record | {"revision": 2}
-        replacement = gzip.compress(json.dumps(row).encode() + b"\n")
-        geo.after_upload = lambda: geo.source.write_bytes(replacement)
-        with pytest.raises(RuntimeError, match="changed"):
+
+        def swap() -> None:
+            """Install a new valid generation once both files are uploaded."""
+            if len(geo.uploads) == 2:
+                write_geo_opt_file(str(geo.source), [geo.record | {"revision": 2}])
+
+        geo.after_upload = swap
+        with pytest.raises(RuntimeError, match="Geometry file changed"):
             geo.run()
+        assert geo.uploads == [geo.ref["name"], geo_index_path(geo.ref["name"])]
         geo.after_upload = None
-        md5, size = figshare.get_file_hash_and_size(str(geo.source))
-        update_yaml_file(
-            MODEL.yaml_path, "metrics.geo_opt.pred_file", {"md5": md5, "size": size}
-        )
     else:
         files = geo.public if change == "missing_public" else geo.draft
         files["foreign"] = [dict(id=11, computed_md5="f" * 32, size=22)]
-    initial = dict(geo.public)
-    prior = read_geo()
-    with pytest.raises(RuntimeError, match="Unexpected draft"):
+    initial, prior = dict(geo.public), read_geo()
+    with pytest.raises(RuntimeError, match=error):
         geo.run()
     assert geo.public == initial
     assert read_geo() == prior
 
 
 @pytest.mark.parametrize(
-    "change",
+    ("change", "file_type", "error"),
     [
-        "overwrite",
-        "prediction",
-        "binding",
-        "missing_hash",
-        "none",
-        "pred_first",
-        "indexed",
+        ("none", "all", None),
+        ("pred_first", "all", None),
+        ("overwrite", "all", "local md5"),
+        ("missing_hash", "all", "Missing scored symmetry"),
+        ("wrong_ids", "all", "Symmetry rows differ"),
+        ("unsorted", "analysis", "Symmetry rows differ"),
+        ("no_page_index", "all", "offset index"),
+        ("stale_binding", "all", "Recompute symmetry"),
+        ("split_refs", "all", "one shared symmetry"),
+        # another process edits the YAML during the upload
+        ("prediction", "analysis", "changed during the upload"),
+        ("binding", "analysis", "changed during the upload"),
     ],
 )
 def test_scored_symmetry_binding(
@@ -710,25 +747,25 @@ def test_scored_symmetry_binding(
     artifact_cache: Path,
     monkeypatch: pytest.MonkeyPatch,
     change: str,
+    file_type: FileType,
+    error: str | None,
 ) -> None:
     """Archive only the predictions and paired analysis that produced the scores."""
     from pymatgen.core import Structure
 
     from scripts.evals import geo_opt as scoring
 
-    if change == "indexed":
-        # run_discovery registers the stream and companion by name only.
-        write_geo_opt_file(str(geo.source), [geo.record])
-        write_geo(Path(MODEL.yaml_path), {"name": geo.ref["name"]}, indexed=True)
     structures = {
-        geo.record["material_id"]: Structure.from_dict(geo.record["structure"])
+        row["material_id"]: Structure.from_dict(row["structure"]) for row in geo.records
     }
     references = {
         prec: scoring.symmetry.analyze_symmetry(structures, symprec=prec, pbar=False)
         for prec in scoring.SYMPRECS
     }
+    for frame in references.values():
+        frame["init_spg_num"] = frame.spg_num
     monkeypatch.setattr(scoring, "load_dft_structs", lambda _ids: structures)
-    scores = scoring.analyze_model(MODEL, "0.22.0", references)
+    scores = scoring.analyze_model(MODEL, references)
     stored = read_geo()
     paired = stored["symprec=1e-2"]["analysis_file"]
     path = artifact_cache / paired["name"]
@@ -736,42 +773,65 @@ def test_scored_symmetry_binding(
     digest, _ = figshare.get_file_hash_and_size(str(geo.source))
     assert stored["analysis_input_md5"] == digest
 
-    if change in {"none", "pred_first", "indexed"}:
-        if change == "pred_first":
+    if error is None:
+        geo_names = [geo.ref["name"], geo_index_path(geo.ref["name"])]
+        if change == "pred_first":  # archiving the geometry keeps its scored analysis
             geo.run()
+            assert geo.uploads == geo_names
+            archived = read_geo()
+            assert "url" in archived["pred_file"]
+            assert archived == stored | {
+                key: archived[key] for key in ("pred_file", "index_file")
+            }
         geo.run(file_type="all")
+        assert geo.uploads == [*geo_names, paired["name"]]
         current = read_geo()
-        assert current["analysis_input_md5"] == current["pred_file"]["md5"]
-        assert (current["analysis_input_md5"] == stored["analysis_input_md5"]) == (
-            change == "indexed"
-        )
+        assert current["analysis_input_md5"] == current["pred_file"]["md5"] == digest
         verify_geo_files(geo)
+        ids = pq.read_table(path, columns=["material_id"])["material_id"].to_pylist()
+        assert ids == ["wbm-1-9", "wbm-1-10"]  # the archived geometry row order
         monkeypatch.delattr(scoring, "load_model_structs")
-        assert scoring.analyze_model(MODEL, "0.22.0", references) == scores
+        np.testing.assert_equal(scoring.analyze_model(MODEL, references), scores)
         assert len(geo.public) == 3
         return
-    if change == "overwrite":
-        path.write_bytes(path.read_bytes() + b"different analysis")
-        with pytest.raises(ValueError, match="local md5"):
-            geo.run(file_type="all")
+
+    def bind(keys: tuple[str, ...], **analysis_file: object) -> None:
+        """Point the symmetry refs of keys at analysis_file."""
+        for key in keys:
+            field = f"metrics.geo_opt.{key}"
+            update_yaml_file(MODEL.yaml_path, field, {"analysis_file": analysis_file})
+
+    # foreign rows, or the geometry's own out of its index order
+    bad_ids = {
+        "wrong_ids": ["wbm-9-998", "wbm-9-999"],
+        "unsorted": ["wbm-1-10", "wbm-1-9"],
+    }
+    if change in bad_ids or change == "no_page_index":
+        table = pq.read_table(path)
+        if change in bad_ids:
+            table = table.set_column(0, "material_id", [bad_ids[change]])
+        pq.write_table(table, path, write_page_index=change != "no_page_index")
+        md5, size = figshare.get_file_hash_and_size(str(path))
+        bind(upload.ANALYSES, **paired | dict(md5=md5, size=size))
     elif change == "missing_hash":
-        for key in upload.ANALYSES:
-            update_yaml_file(
-                MODEL.yaml_path,
-                f"metrics.geo_opt.{key}",
-                {"analysis_file": {"name": paired["name"]}},
-            )
-        with pytest.raises(ValueError, match="Missing scored symmetry"):
-            geo.run(file_type="all")
-    else:
+        bind(upload.ANALYSES, name=paired["name"])
+    elif change == "split_refs":
+        bind(upload.ANALYSES[:1], **paired | {"md5": "2" * 32})
+    elif change == "overwrite":
+        path.write_bytes(path.read_bytes() + b"different analysis")
+    else:  # stale_binding before, prediction and binding during the upload
         edit = (
             {"pred_file": {"md5": "1" * 32}}
             if change == "prediction"
             else {"analysis_input_md5": "1" * 32}
         )
-        geo.after_upload = lambda: update_yaml_file(
-            MODEL.yaml_path, "metrics.geo_opt", edit
-        )
-        with pytest.raises(RuntimeError, match="changed during the upload"):
-            geo.run(file_type="analysis")
+        edit_yaml = partial(update_yaml_file, MODEL.yaml_path, "metrics.geo_opt", edit)
+        if change == "stale_binding":
+            edit_yaml()
+        else:
+            geo.after_upload = edit_yaml
+    edited = change in {"prediction", "binding"}  # only these get to upload
+    with pytest.raises(RuntimeError if edited else ValueError, match=error):
+        geo.run(file_type=file_type)
+    assert bool(geo.uploads) is edited
     assert not geo.public

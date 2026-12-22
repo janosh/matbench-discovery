@@ -145,9 +145,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/equiformer_v3/equiformer-v3-oam/indexed/96497d6c99dbcda32d7ad5aaee80ed3d052471f3d6abf4ad01640cab9b9e0d5b/2026-04-07-geo-opt.jsonl.gz
-      md5: e377320fc2a92db144f8b563e3fc03a8
-      size: 78350755
-      url: https://figshare.com/files/72655255
+      md5: a2c0152ad40ea8824e2bec1e35bc637e
+      size: 68149450
+      url: https://figshare.com/files/72833455
     rmsd_auc: 0.8242 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 4.0639 # dimensionless
@@ -156,11 +156,14 @@ metrics:
       symmetry_increase: 0.1299 # fraction
       symmetry_lateral: 0.0436 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.4276 # fraction
+      symmetry_recovery: 0.1957 # fraction
       analysis_file:
         name: models/equiformer_v3/equiformer-v3-oam/2026-04-07-geo-opt-moyo=0.22.0.parquet
-        md5: 8746e426793e0b9e8562217f05fd09ae
-        size: 7410909
-        url: https://figshare.com/files/72663556
+        md5: eb4b3653c976de9e36b3cf6002b4630a
+        size: 6858685
+        url: https://figshare.com/files/72833464
     symprec=1e-2:
       n_sym_ops_mae: 1.9816 # dimensionless
       symmetry_decrease: 0.1289 # fraction
@@ -168,18 +171,21 @@ metrics:
       symmetry_increase: 0.1137 # fraction
       symmetry_lateral: 0.015 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.8643 # fraction
+      symmetry_recovery: 0.2471 # fraction
       analysis_file:
         name: models/equiformer_v3/equiformer-v3-oam/2026-04-07-geo-opt-moyo=0.22.0.parquet
-        md5: 8746e426793e0b9e8562217f05fd09ae
-        size: 7410909
-        url: https://figshare.com/files/72663556
+        md5: eb4b3653c976de9e36b3cf6002b4630a
+        size: 6858685
+        url: https://figshare.com/files/72833464
     index_file:
       name: models/equiformer_v3/equiformer-v3-oam/indexed/96497d6c99dbcda32d7ad5aaee80ed3d052471f3d6abf4ad01640cab9b9e0d5b/2026-04-07-geo-opt-index.json.gz
-      md5: 4f991bf07a5edc5b7967a98b63b631af
-      size: 1301647
-      url: https://figshare.com/files/72656392
+      md5: ee57b848dc3d93b3dec46580c8fc2665
+      size: 53677
+      url: https://figshare.com/files/72833467
     format_version: 2
-    analysis_input_md5: e377320fc2a92db144f8b563e3fc03a8
+    analysis_input_md5: a2c0152ad40ea8824e2bec1e35bc637e
   phonons:
     kappa_103:
       pred_file:
@@ -200,19 +206,19 @@ metrics:
       size: 539863
       md5: c2a6423bcdacdc9ff60d2b51abbb89db
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 612.65, load_time_sec: 22.53, max_rss_gb: 2.436, max_gpu_mem_gb: 0.328}
-    pbe_wall_dist_mae: 0.5147
-    pbe_energy_mae: 1.297
-    pbe_bond_length_error: 0.7111
-    pbe_well_depth_error: 2.321
-    pbe_vib_freq_error: 214.4
-    tortuosity: 1.296
+    pbe_wall_dist_mae: 0.1942
+    pbe_energy_mae: 0.5948
+    pbe_bond_length_error: 0.3419
+    pbe_well_depth_error: 0.9308
+    pbe_vib_freq_error: 76.13
+    tortuosity: 1.267
     energy_diff_flips: 7.103
-    energy_jump: 14.25
-    force_flips: 7.115
-    force_total_variation: 562.4
-    force_jump: 641.9
+    energy_jump: 1.923
+    force_flips: 3.282
+    force_total_variation: 268.2
+    force_jump: 76.76
     force_energy_mismatch: 0.3362
-    pbe_force_mae: 6.956
+    pbe_force_mae: 1.342
     pbe_vib_freq_coverage:
       n_valid: 76
       n_eligible: 81
@@ -251,4 +257,5 @@ metrics:
     pressure_mae: 0.3667 # GPa
     pressure_wasserstein: 0.3724 # GPa
     pressure_error: 38.2502 # %
+    pressure_score: 0.6583
     n_systems: 8 # count

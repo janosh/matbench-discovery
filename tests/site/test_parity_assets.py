@@ -142,7 +142,7 @@ def test_parity_manifest_matches_active_models(kind: str) -> None:
             assert asset_helpers.is_content_addressed_name(stem, asset["asset"])
 
 
-@pytest.mark.parametrize("kind", ["energy", "kappa"])
+@pytest.mark.parametrize("kind", ["energy", "kappa", "symmetry"])
 @pytest.mark.network
 def test_release_has_all_parity_manifest_assets(
     kind: str,
@@ -268,13 +268,17 @@ def test_deploy_fetches_and_prunes_exact_parity_assets() -> None:
     sys.platform == "win32",
     reason="runs the Ubuntu cleanup step under /bin/bash with a fake gh",
 )
-def test_parity_cleanup_skips_stale_pr_and_deletes_only_unprotected_asset(
-    tmp_path: Path,
+@pytest.mark.parametrize("pr_list_fails", [False, True])
+def test_parity_cleanup_deletes_only_unprotected_assets(
+    tmp_path: Path, *, pr_list_fails: bool
 ) -> None:
-    """Cleanup tolerates an inaccessible PR and subtracts protected assets."""
+    """Cleanup tolerates an inaccessible PR and deletes nothing without the PR list."""
     with open(f"{ROOT}/.github/workflows/gh-pages.yml", encoding="utf-8") as file:
         workflow = yaml.safe_load(file)
-    cleanup = workflow["jobs"]["prune-parity-assets"]["steps"][0]["run"]
+    step = workflow["jobs"]["prune-parity-assets"]["steps"][0]
+    # GitHub adds pipefail only for an explicit bash. Without it a failed PR list would
+    # leave the assets of open PRs unprotected.
+    assert step["shell"] == "bash"
     fake_gh = tmp_path / "gh"
     fake_gh.write_text(
         r"""#!/bin/bash
@@ -289,8 +293,9 @@ if [[ "$1 $2" == "api --method" ]]; then
   base64 < "$REPO_ROOT/$manifest" | tr -d '\n'
 elif [[ "$1 $2" == "pr list" ]]; then
   printf 'stale/repo\tdeadbeef\n'
+  exit "$PR_LIST_STATUS"
 elif [[ "$1 $2" == "release view" ]]; then
-  printf '%s\n' "$PROTECTED_ASSET" "$STALE_ASSET" notes.txt
+  printf '%s\n' $PROTECTED_ASSETS $STALE_ASSETS notes.txt
 elif [[ "$1 $2" == "release delete-asset" ]]; then
   printf '%s\n' "$4" >> "$DELETED_LOG"
 else
@@ -300,28 +305,34 @@ fi
         encoding="utf-8",
     )
     fake_gh.chmod(0o755)
-    stale_asset = f"energy-parity-obsolete-{'0' * 16}.json.gz"
+    kinds = ("energy", "kappa", "symmetry")
+    protected = [parity_manifest(kind)["base"]["asset"] for kind in kinds]
+    stale = [f"{kind}-parity-obsolete-{'0' * 16}.json.gz" for kind in kinds]
     deleted_log = tmp_path / "deleted"
     env = os.environ | {
         "DELETED_LOG": str(deleted_log),
         "GH_REPO": "janosh/matbench-discovery",
         "GITHUB_SHA": "main-sha",
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
-        "PROTECTED_ASSET": parity_manifest("energy")["base"]["asset"],
+        "PR_LIST_STATUS": str(int(pr_list_fails)),
+        "PROTECTED_ASSETS": " ".join(protected),
         "REPO_ROOT": ROOT,
-        "STALE_ASSET": stale_asset,
+        "STALE_ASSETS": " ".join(stale),
     }
     result = subprocess.run(
-        ["/bin/bash", "-e", "-o", "pipefail", "-c", cleanup],
+        ["/bin/bash", "-e", "-o", "pipefail", "-c", step["run"]],
         cwd=ROOT,
         env=env,
         capture_output=True,
         check=False,
         text=True,
     )
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == int(pr_list_fails), result.stderr
     assert "Skipping unavailable or invalid stale/repo@deadbeef" in result.stderr
-    assert deleted_log.read_text(encoding="utf-8").splitlines() == [stale_asset]
+    assert deleted_log.exists() is not pr_list_fails
+    if not pr_list_fails:
+        deleted = deleted_log.read_text(encoding="utf-8")
+        assert deleted.splitlines() == stale
 
 
 @pytest.fixture

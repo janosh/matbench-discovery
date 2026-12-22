@@ -111,19 +111,19 @@ metrics:
       size: 250321
       md5: 42d9c254b72e99802d3a34acdc66eb61
     cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 196.1}
-    pbe_wall_dist_mae: 0.2893
-    pbe_energy_mae: 6.919
-    pbe_bond_length_error: 0.5416
-    pbe_well_depth_error: 7.065
-    pbe_vib_freq_error: 415.0
-    tortuosity: 2.506
+    pbe_wall_dist_mae: 0.1864
+    pbe_energy_mae: 0.6971
+    pbe_bond_length_error: 0.3051
+    pbe_well_depth_error: 0.9408
+    pbe_vib_freq_error: 64.03
+    tortuosity: 1.333
     energy_diff_flips: 6.908
-    energy_jump: 64.87
-    force_flips: 6.345
-    force_total_variation: 16800.0
-    force_jump: 23410.0
+    energy_jump: 2.071
+    force_flips: 3.201
+    force_total_variation: 442.6
+    force_jump: 346.3
     force_energy_mismatch: 0.5533
-    pbe_force_mae: 6.205
+    pbe_force_mae: 1.487
     pbe_vib_freq_coverage:
       n_valid: 77
       n_eligible: 81
@@ -181,11 +181,14 @@ metrics:
       symmetry_increase: 0.0024 # fraction
       symmetry_lateral: 0.0002 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.1211 # fraction
+      symmetry_recovery: 0.1892 # fraction
       analysis_file:
         name: models/alphanet/alphanet-v1-mptrj/2025-03-04-geo-opt-moyo=0.22.0.parquet
-        md5: abd1ca41e9f313a132727df0b2b21aa0
-        size: 5734881
-        url: https://figshare.com/files/72660943
+        md5: cc5960b1efd5502fe94a7b690ebc0ba5
+        size: 5807014
+        url: https://figshare.com/files/72696229
     symprec=1e-2:
       n_sym_ops_mae: 8.1697 # dimensionless
       symmetry_decrease: 0.5766 # fraction
@@ -193,11 +196,14 @@ metrics:
       symmetry_increase: 0.0419 # fraction
       symmetry_lateral: 0.0101 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.4247 # fraction
+      symmetry_recovery: 0.1541 # fraction
       analysis_file:
         name: models/alphanet/alphanet-v1-mptrj/2025-03-04-geo-opt-moyo=0.22.0.parquet
-        md5: abd1ca41e9f313a132727df0b2b21aa0
-        size: 5734881
-        url: https://figshare.com/files/72660943
+        md5: cc5960b1efd5502fe94a7b690ebc0ba5
+        size: 5807014
+        url: https://figshare.com/files/72696229
     index_file:
       name: models/alphanet/alphanet-v1-mptrj/indexed/95ebf66361dcbb319c5bfd5eb914f7222ed9730b6032d99d35bcd1c9b7dc86f2/2025-03-04-geo-opt-index.json.gz
       md5: 6e77d0acd3ecd8903e9aac7e138ac1b4
@@ -217,4 +223,4 @@ metrics:
       κ_SRD: -1.0729
       κ_failure_rate: 0.2039
       imaginary_mode_rate: 0.2039
-      spectrum_w1: 1.2022
+      spectrum_w1: 1.2065

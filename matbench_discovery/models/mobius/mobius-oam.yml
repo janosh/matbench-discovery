@@ -168,11 +168,14 @@ metrics:
       symmetry_increase: 0.2441 # fraction
       symmetry_lateral: 0.0054 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8749 # fraction
+      symmetry_recovery: 0.162 # fraction
       analysis_file:
         name: models/mobius/mobius-oam/2026-10-29-geo-opt-moyo=0.22.0.parquet
-        md5: 07957e0800275388aabe9c7b623cf59d
-        size: 6384844
-        url: https://figshare.com/files/72661693
+        md5: 7fb3ee5e7ae504223a2db889bb51e61a
+        size: 6508717
+        url: https://figshare.com/files/72696406
     symprec=1e-2:
       n_sym_ops_mae: 1.7064 # dimensionless
       symmetry_decrease: 0.0472 # fraction
@@ -180,11 +183,14 @@ metrics:
       symmetry_increase: 0.1275 # fraction
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9552 # fraction
+      symmetry_recovery: 0.2611 # fraction
       analysis_file:
         name: models/mobius/mobius-oam/2026-10-29-geo-opt-moyo=0.22.0.parquet
-        md5: 07957e0800275388aabe9c7b623cf59d
-        size: 6384844
-        url: https://figshare.com/files/72661693
+        md5: 7fb3ee5e7ae504223a2db889bb51e61a
+        size: 6508717
+        url: https://figshare.com/files/72696406
     index_file:
       name: models/mobius/mobius-oam/indexed/3ab17aac6dabc8d2191455ad744e6553964089d86d9b048a3fcecd985e1d4a56/2026-10-29-geo-opt-index.json.gz
       md5: 6f723b32b7751800610d6443b8452458

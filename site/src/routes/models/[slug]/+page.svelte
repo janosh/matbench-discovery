@@ -237,14 +237,14 @@
 </script>
 
 {#snippet author_brief(author: Author)}
-  {@const { name, email, orcid, affiliation, url, github } = author}
-  {@const org_logo = affiliation ? get_org_logo(affiliation) : undefined}
-  {@const author_links = [
+  {const { name, email, orcid, affiliation, url, github } = $derived(author)}
+  {const org_logo = $derived(affiliation ? get_org_logo(affiliation) : undefined)}
+  {const author_links = $derived([
     [email ? `mailto:${email}` : undefined, `Email`, Email],
     [orcid, `ORCID`, ORCID],
     [url, `Website`, Globe],
     [github, `GitHub`, GitHub],
-  ] as const}
+  ] as const)}
   <span>
     <span title={affiliation}>{name}</span>
     {#if affiliation}&ensp;<small>{affiliation}</small>{/if}
@@ -254,8 +254,9 @@
         <a
           {href}
           aria-label={label}
-          style={label === `Email` ? `font-size: 1.1em; padding-right: 0.2em` : undefined}
-        >
+          style={label === `Email`
+            ? `font-size: 1.1em; padding-right: 0.2em`
+            : undefined}>
           <Icon {icon} />
         </a>
       {/if}
@@ -267,8 +268,8 @@
   <h1 style="font-size: 2.5em; margin: 0; overflow-wrap: anywhere">{model.model_name}</h1>
 
   {#if model.lifecycle !== `active`}
-    {@const [successor, ...later] = successor_chain(model)}
-    {@const latest = later.at(-1)}
+    {const [successor, ...later] = $derived(successor_chain(model))}
+    {const latest = $derived(later.at(-1))}
     <p class="lifecycle-banner" role="note">
       This model is <strong>{model.lifecycle}</strong>{#if successor}
         {` by `}<a href="/models/{successor.model_key}">
@@ -284,17 +285,7 @@
   <section class="meta-info">
     <span>
       <Icon icon={Versions} />
-      Version: {#if model.repo?.startsWith(`http`) && model.model_version}
-        <a
-          href="{model.repo}/releases/tag/{model.model_version}"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {model.model_version}
-        </a>
-      {:else}
-        {model.model_version ?? `Unknown`}
-      {/if}
+      Version: {model.model_version ?? `Unknown`}
     </span>
 
     <span title={added_ago} {@attach tooltip()}>
@@ -319,7 +310,9 @@
     {/if}
 
     {#if model.pypi}
-      {@const install_cmd = `uv pip install ${new URL(model.pypi).pathname.split(`/`)[2]}`}
+      {const install_cmd = $derived(
+        `uv pip install ${new URL(model.pypi).pathname.split(`/`)[2]}`,
+      )}
       <!-- same command on every model page: keep it out of the site search index -->
       <code style="padding: 0 4pt; place-content: center" data-pagefind-ignore>
         {install_cmd}
@@ -330,9 +323,8 @@
 
   <section class="links" data-pagefind-ignore {@attach tooltip()}>
     <button
-      class:selected={comparing}
-      onclick={() => comparison.open_with(model.model_key)}
-    >
+      class={{ selected: comparing }}
+      onclick={() => comparison.open_with(model.model_key)}>
       <Icon icon={Scale} />
       {#if comparing && n_others > 0}
         Comparing with {plural(n_others, `other`)}
@@ -349,7 +341,7 @@
       {/if}
     {/each}
     {#if model.metrics}
-      {@const pred_files = get_pred_file_urls(model)}
+      {const pred_files = $derived(get_pred_file_urls(model))}
       {#if pred_files.length > 0}
         <Popover aria-label="Prediction files">
           {#snippet trigger(trigger_props)}
@@ -362,8 +354,7 @@
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              style="display: block"
-            >
+              style="display: block">
               {@html name}
               {#if size}<small>({format_num(size, `.3~s`)}B)</small>{/if}
             </a>
@@ -384,7 +375,7 @@
     {/if}
     <dl class="licenses">
       {#each [`code`, `checkpoint`] as const as kind (kind)}
-        {@const license_url = model.license[`${kind}_url`]}
+        {const license_url = $derived(model.license[`${kind}_url`])}
         <div>
           <dt>{kind === `code` ? `Code` : `Checkpoint`} license</dt>
           <dd>
@@ -405,11 +396,15 @@
 
   <section class="rank-card" aria-label="Task evaluations">
     {#each task_metrics as metric (metric.key)}
-      {@const task = task_key(metric.rank_href)}
-      {@const available = has_task_results(task)}
-      {@const value = metric_value(model, metric)}
-      {@const rank_entry = ranks.find((entry) => entry.metric.key === metric.key)}
-      {@const cost = is_finite_number(value) ? cost_annotation(model, metric) : undefined}
+      {const task = $derived(task_key(metric.rank_href))}
+      {const available = $derived(has_task_results(task))}
+      {const value = $derived(metric_value(model, metric))}
+      {const rank_entry = $derived(
+        ranks.find((entry) => entry.metric.key === metric.key),
+      )}
+      {const cost = $derived(
+        is_finite_number(value) ? cost_annotation(model, metric) : undefined,
+      )}
       <Popover trigger_mode="hover" trap_focus={false} aria-label="Metric rank">
         {#snippet trigger(trigger_props)}
           <a
@@ -428,8 +423,7 @@
               diagnostic_task = task
               document.getElementById(`diagnostics`)?.scrollIntoView()
             }}
-            {...trigger_props}
-          >
+            {...trigger_props}>
             <span class="metric-label">{@html metric.label}</span>
             {#if is_finite_number(value)}
               <strong>{format_num(value, metric.format ?? `.3`)}</strong>
@@ -490,15 +484,16 @@
   <h2 id="training-set">Training set</h2>
   <section class="training-set">
     {#each model.training_sets as dataset_key (dataset_key)}
-      {@const { n_structures, name, slug, n_materials, license } = DATASETS[dataset_key]}
+      {const { n_structures, name, slug, n_materials, license } = $derived(
+        DATASETS[dataset_key],
+      )}
       <p>
         <a href="/data/{slug}">{name}</a>:
         <span
           title={n_structures == null
             ? `Structure count not reported`
             : format_num(n_structures, `,`)}
-          {@attach tooltip()}
-        >
+          {@attach tooltip()}>
           <strong>
             {n_structures === null ? `Unknown number of` : format_num(n_structures)}
           </strong>
@@ -522,8 +517,7 @@
             href="{shown_metric.rank_href}?{leaderboard_query(
               diagnostic_task,
               model.model_key,
-            )}"
-          >
+            )}">
             Open {@html shown_metric.label} leaderboard and task details
           </a>
         </p>
@@ -532,8 +526,7 @@
         <section class="discovery-detail">
           <h2
             id="discovery-energy-and-convex-hull-diagnostics"
-            style="text-align: center"
-          >
+            style="text-align: center">
             <a href="/benchmarks/discovery">Discovery</a>: energy and convex hull
             diagnostics
           </h2>
@@ -552,16 +545,14 @@
                       energy_parity_statuses[option.value] !== `ready` &&
                       energy_parity_statuses[option.value] !== `error`) ||
                     undefined,
-                }))}
-              />
+                }))} />
             {/if}
             {#if missing_preds != undefined && DATASETS.WBM.n_structures !== null}
               <span
                 class="missing-preds"
                 {@attach tooltip({
                   content: `Out of ${format_num(DATASETS.WBM.n_structures, `,`)} WBM structures, ${format_num(missing_preds, `,`)} have missing or filtered-out discovery predictions.`,
-                })}
-              >
+                })}>
                 <Icon icon={MissingMetadata} />
                 Missing preds: {format_num(missing_preds, `,.0f`)}
                 {#if missing_preds != 0}
@@ -578,16 +569,17 @@
                 hidden={energy_parity_tab !== energy_kind}
                 {model}
                 {energy_kind}
-                onstatus={(status) => (energy_parity_statuses[energy_kind] = status)}
-              />
+                onstatus={(status) => (energy_parity_statuses[energy_kind] = status)} />
             {/if}
           {/each}
 
           {#if model.model_key in per_elem_each_errors}
-            {@const raw_heatmap = per_elem_each_errors[model.model_key]}
-            {@const heatmap_values = Object.fromEntries(
-              Object.entries(raw_heatmap).filter(
-                (entry): entry is [string, number] => entry[1] !== null,
+            {const raw_heatmap = $derived(per_elem_each_errors[model.model_key])}
+            {const heatmap_values = $derived(
+              Object.fromEntries(
+                Object.entries(raw_heatmap).filter(
+                  (entry): entry is [string, number] => entry[1] !== null,
+                ),
               ),
             )}
             <h3 id="per-element-convex-hull-distance-errors" class="toc-exclude">
@@ -599,8 +591,7 @@
               bind:active_element
               tile_props={{ float_fmt: `.2f` }}
               show_photo={false}
-              missing={{ color: `var(--ptable-missing-bg)` }}
-            >
+              missing={{ color: `var(--ptable-missing-bg)` }}>
               {#snippet inset()}
                 <TableInset style="align-content: center">
                   <div style="height: 2em">
@@ -609,8 +600,7 @@
                         element={active_element}
                         elem_counts={heatmap_values}
                         show_percent={false}
-                        unit="<small style='font-weight: lighter;'>eV/atom</small>"
-                      />
+                        unit="<small style='font-weight: lighter;'>eV/atom</small>" />
                     {/if}
                   </div>
                   <ColorBar
@@ -620,8 +610,7 @@
                       scheme: color_scale,
                       value_range: [0, Math.max(0, ...Object.values(heatmap_values))],
                     }}
-                    style="width: 80%; margin: 0 2em"
-                  />
+                    style="width: 80%; margin: 0 2em" />
                 </TableInset>
               {/snippet}
             </PeriodicTable>
@@ -652,8 +641,7 @@
               data={md_rows}
               columns={md_cols}
               sort={[{ column: `system`, dir: `asc` }]}
-              default_num_format=".3~f"
-            />
+              default_num_format=".3~f" />
           </section>
         {:else}
           <p>This model has no per-system MD breakdown.</p>
@@ -737,8 +725,7 @@
       <JsonTree
         value={model.hyperparams}
         ui={{ header: false, path: false, node_actions: false, size_hints: false }}
-        default_fold_level={Infinity}
-      />
+        default_fold_level={Infinity} />
     </section>
   {/if}
 
@@ -757,8 +744,7 @@
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={detail}
-                title={detail}
-              >
+                title={detail}>
                 <span aria-hidden="true">{detail.slice(0, -10)}</span>
                 <span aria-hidden="true">{detail.slice(-10)}</span>
               </a>

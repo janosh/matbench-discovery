@@ -1,5 +1,7 @@
 """Tests for thermal conductivity metrics."""
 
+import gzip
+import json
 import re
 from collections.abc import Mapping
 from functools import partial
@@ -26,7 +28,7 @@ KAPPA_FORCE = f"{_KAPPA_MODEL_DIR}/2026-07-01-phonons-kappa-103-forces.h5"
 KAPPA_RUN_INFO = f"{_KAPPA_MODEL_DIR}/2026-07-01-phonons-kappa-103-run-info.json"
 KAPPA_PRED_EXISTING = f"{_KAPPA_MODEL_DIR}/2025-01-01-phonons-kappa-103.json.gz"
 KAPPA_FORCE_NEW = f"{_KAPPA_MODEL_DIR}/2026-07-02-phonons-kappa-103-forces.h5"
-_GEO_OPT_FILE = "models/alignn/alignn/2026-07-01-geo-opt-symprec=1e-2-moyo=0.4.2.csv.gz"
+_GEO_OPT_FILE = "models/alignn/alignn/2026-07-01-geo-opt-moyo=0.22.0.parquet"
 KAPPA_METRICS: dict[str, float | None] = {
     "srme": 0.25,
     "sre": 0.125,
@@ -184,7 +186,7 @@ def test_weighted_quantiles_rejects_invalid_weights_and_levels(
 
 @pytest.mark.parametrize(
     ("weights", "expected_len"),
-    [([1.0, 2.0, 1.0, 1.0], 12), (None, None), ([1.0, 2.0], None)],
+    [([1.0, 2.0, 1.0, 1.0], 12), (None, None), ([1.0, 3.0], None)],
 )
 def test_mode_weights_for_freqs(
     weights: list[float] | None, expected_len: int | None
@@ -201,6 +203,69 @@ def test_mode_weights_for_freqs(
         assert weights is not None
         assert len(result) == expected_len
         assert_allclose(result[:n_modes], weights[0], rtol=0, atol=0)
+
+
+@pytest.mark.parametrize(
+    ("spg_num", "lattice", "mesh"),
+    [
+        (225, 2.9 * (np.ones((3, 3)) - np.eye(3)), [8, 8, 8]),
+        (186, [[3.1, 0, 0], [-1.55, 1.55 * 3**0.5, 0], [0, 0, 5.2]], [6, 6, 4]),
+    ],
+)
+def test_drop_repeated_q_points(
+    spg_num: int,
+    lattice: npt.ArrayLike,
+    mesh: list[int],
+    df_pred: pd.DataFrame,
+    df_true: pd.DataFrame,
+) -> None:
+    """Zone-boundary points that a file repeats count once, other files stay as is."""
+    from phono3py.phonon.grid import BZGrid
+
+    def frequencies(addresses: npt.NDArray[np.int64]) -> npt.NDArray[np.float64]:
+        """Two bands with the reciprocal lattice's periodicity."""
+        phases = 2 * np.pi * addresses / mesh
+        return np.stack([np.cos(phases).sum(1), np.sin(phases) @ [1, 2, 3]], axis=1)
+
+    # BZGrid takes the reciprocal basis vectors in columns
+    grid = BZGrid(mesh, lattice=np.asarray(lattice))
+    n_mesh = int(np.prod(mesh))
+    assert len(grid.addresses) > n_mesh
+    reference = pd.Series({"q_mesh": mesh, Key.init_spg_num: spg_num}, name="mp-1")
+    ir_weights = np.array([n_mesh - 1, 1])
+    expected = frequencies(np.stack(np.unravel_index(range(n_mesh), mesh), axis=1))
+    stored_freqs = frequencies(grid.addresses)
+    # materials that failed after the harmonic step have no weights
+    for stored, weights in (
+        (stored_freqs, ir_weights),
+        (stored_freqs, None),
+        (expected, ir_weights),
+    ):
+        row = pd.Series({Key.ph_freqs: stored, "weights": weights}, name="mp-1")
+        unique = np.asarray(phonon_metrics.drop_repeated_q_points(row, reference))
+        for band_idx in range(2):
+            assert_allclose(
+                np.sort(unique[:, band_idx]),
+                np.sort(expected[:, band_idx]),
+                rtol=0,
+                atol=1e-12,
+            )
+    # scoring applies it to every material
+    df_pred[Key.ph_freqs] = [stored_freqs] * len(df_pred)
+    df_true["q_mesh"] = [mesh] * len(df_true)
+    df_true[Key.init_spg_num] = spg_num
+    df_out = phonon_metrics.calc_kappa_metrics_per_material(df_pred, df_true)
+    assert df_out[Key.ph_freqs].map(len).tolist() == [n_mesh] * len(df_pred)
+
+    row[Key.ph_freqs] = frequencies(grid.addresses[:-1])
+    with pytest.raises(ValueError, match=r"mp-1: .* q-points fit neither"):
+        phonon_metrics.drop_repeated_q_points(row, reference)
+
+
+def test_mode_weights_reject_incomplete_mesh() -> None:
+    """Weights standing for more mesh points than there are frequencies are invalid."""
+    with pytest.raises(ValueError, match="2 weights for 4 q-points"):
+        phonon_metrics.mode_weights_for_freqs(np.ones((4, 3)), np.array([1.0, 4.0]))
 
 
 @pytest.mark.parametrize(
@@ -295,6 +360,12 @@ def test_calc_kappa_metrics_with_different_values(
     assert_allclose(df_out[Key.srme], [2 / 3, 2 / 3], rtol=1e-12)
     assert df_out[phonon_metrics.SRME_CENSORED].tolist() == [False, False]
     assert df_out[phonon_metrics.BROKEN_SYMMETRY].tolist() == [False, False]
+
+    # A stored conductivity earns no credit if the predicted phonons are unphysical.
+    df_pred_copy[Key.has_imag_ph_modes] = [True, False]
+    df_out = phonon_metrics.calc_kappa_metrics_per_material(df_pred_copy, df_true)
+    assert_allclose(df_out[Key.srd], [-2, 2 / 3], rtol=1e-12)
+    assert_allclose(df_out[Key.sre], [2, 2 / 3], rtol=1e-12)
 
 
 @pytest.mark.parametrize(
@@ -478,7 +549,7 @@ def test_calc_kappa_metrics_returns_all_aggregate_metrics(
             "srd": -1 / 3,
             "failure_rate": 1 / 3,
             "imaginary_mode_rate": 1 / 3,
-            "spectrum_w1": 0.5,
+            "spectrum_w1": 2 / 3,  # exact, off by 1 and failed: mean |ω_ref| = 1
         }
     )
     # Only a failed calculation without a usable spectrum may omit its flag.
@@ -523,9 +594,22 @@ def test_calc_kappa_metrics_returns_all_aggregate_metrics(
             phonon_metrics.calc_kappa_metrics(
                 predictions.assign(**{Key.has_imag_ph_modes: bad_flags})
             )
-    predictions[Key.ph_freqs] = [None] * len(predictions)
-    no_spectrum_metrics = phonon_metrics.calc_kappa_metrics(predictions)
-    assert no_spectrum_metrics["spectrum_w1"] is None
+    # a file that leaves out the spectra of computed phonons is incomplete, not failed
+    with pytest.raises(ValueError, match="mp-1: missing ph_freqs"):
+        phonon_metrics.calc_kappa_metrics(
+            predictions.assign(**{Key.ph_freqs: [None] * len(predictions)})
+        )
+    # a material that failed before the harmonic step has neither flag nor spectrum
+    failed_early = incomplete.assign(
+        **{Key.ph_freqs: [*predictions[Key.ph_freqs][:2], None]}
+    )
+    # unless a rerun has its spectrum, here off by 0.5 for one of 3 modes
+    rerun = pd.Series({Key.ph_freqs: [[0.0, 1.0, 2.5]], "weights": [1]})
+    for rerun_spectra, expected_w1 in ((None, 2 / 3), ({"mp-3": rerun}, 7 / 18)):
+        failed_metrics = phonon_metrics.calc_kappa_metrics(failed_early, rerun_spectra)
+        assert failed_metrics["spectrum_w1"] == pytest.approx(expected_w1, abs=1e-4)
+        # mp-2 has imaginary modes here and mp-3 still failed for kappa
+        assert failed_metrics["srme"] == pytest.approx(4 / 3)
     for key in (Key.kappa_tot_rta, Key.mode_kappa_tot_rta):
         predictions[key] = [failed_tensor] * len(predictions)
     predictions[Key.has_imag_ph_modes] = True
@@ -537,28 +621,39 @@ def test_calc_kappa_metrics_returns_all_aggregate_metrics(
 
 
 @pytest.mark.parametrize(
-    ("prediction", "expected"),
+    ("prediction", "reference", "expected"),
     [
-        # missing, malformed, or non-finite predicted spectra have no W1 value
+        # missing, malformed, or non-finite predicted spectra score like zero
+        # frequencies: (1 * 1 + 3 * |-5|) / 4
         *(
-            ({Key.ph_freqs: freqs}, None)
-            for freqs in (None, [], [np.nan], [[np.nan, 1.0]])
+            (
+                {Key.ph_freqs: freqs},
+                {Key.ph_freqs: [[1.0], [-5.0]], "weights": [1, 3]},
+                4,
+            )
+            for freqs in (None, [], [np.nan], [[np.nan, 1.0]], [[0.0]])
         ),
         # malformed q-point weights fall back to a uniform spectrum comparison
         *(
-            ({Key.ph_freqs: [[0.0, 1.0]], "weights": q_weights}, 0)
+            (
+                {Key.ph_freqs: [[0.0, 1.0]], "weights": q_weights},
+                {Key.ph_freqs: [[0.0, 1.0]]},
+                0,
+            )
             for q_weights in (["bad"], [np.nan], [-1.0], [0.0])
         ),
     ],
 )
 def test_phonon_spectrum_w1_unusable_inputs(
-    prediction: dict[str, object], expected: float | None
+    prediction: dict[str, object], reference: dict[str, object], expected: float
 ) -> None:
-    """Unusable spectra give no W1; invalid q-point weights fall back to uniform."""
-    reference = pd.Series({Key.ph_freqs: [[0.0, 1.0]]})
-    assert phonon_metrics.phonon_spectrum_w1(pd.Series(prediction), reference) == (
-        expected
+    """Unusable spectra score like zeros; invalid q-point weights count as uniform."""
+    w1_dist = phonon_metrics.phonon_spectrum_w1(
+        pd.Series(prediction), pd.Series(reference)
     )
+    assert w1_dist == pytest.approx(expected)
+    with pytest.raises(ValueError, match="reference has no usable phonon spectrum"):
+        phonon_metrics.phonon_spectrum_w1(pd.Series(prediction), pd.Series({}))
 
 
 K_B = 1.380649e-23  # J/K
@@ -654,7 +749,10 @@ def test_kappa_analysis_symmetry_from_q_point_weights(
 
 
 def test_kappa_analysis_uses_shared_spectrum_helpers(
-    df_pred: pd.DataFrame, df_true: pd.DataFrame
+    df_pred: pd.DataFrame,
+    df_true: pd.DataFrame,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The analysis payload reports the canonical metric's spectrum W1 per material."""
     from scripts.site_payloads.kappa_103_analysis import model_payload
@@ -696,6 +794,27 @@ def test_kappa_analysis_uses_shared_spectrum_helpers(
     assert payload["srme_censored"] == [False, False]
     assert payload["freq_w1"] == pytest.approx(expected_w1, abs=5e-5)
     assert payload["freq_w1_mean"] == pytest.approx(np.mean([0, 0.5 / 3]), abs=1e-4)
+    (input_artifact,) = payload["input_artifacts"]
+    assert input_artifact["role"] == "kappa_predictions"
+
+    # without spectra, mp-1 takes the rerun's and mp-2, which failed there too, counts
+    # as zeros. A rerun of a material with its own spectrum is ignored
+    mesh = {"frequencies": [[0.0, 1.0, 2.6]], "weights": [1]}
+    sidecar_path = tmp_path / "phonons.json.gz"
+    records = [{"material_id": "mp-1", "mesh": mesh}, {"material_id": "mp-2"}]
+    sidecar_path.write_bytes(gzip.compress(json.dumps(records).encode()))
+    monkeypatch.setattr(Model, "kappa_103_phonon_path", str(sidecar_path))
+    assert phonon_metrics.load_rerun_spectra(Model["mace_mp_0"], df_pred) == {}
+    df_pred[Key.ph_freqs] = None
+    payload = model_payload(
+        Model["mace_mp_0"], __file__, df_pred, df_true, material_ids, structures
+    )
+    assert payload["freq_w1"] == [0.2, None]
+    assert payload["freq_w1_mean"] == pytest.approx((0.2 + 1) / 2)
+    assert payload["kappa_min"] == [None, None]  # floors need the kappa run's spectrum
+    assert payload["freq_pairs"]["ml"][-1] == 2.6
+    roles = [artifact["role"] for artifact in payload["input_artifacts"]]
+    assert roles == ["harmonic_phonons", "kappa_predictions"]
 
 
 def test_calc_kappa_metrics_rejects_duplicate_ids(
@@ -762,13 +881,13 @@ RUN_COST = {"cost": {"source": "runner", "hardware": "H200", "run_time_sec": 12.
                 "force_file": OLD_SIDECARS["force_file"],
             },
             {
-                "metrics": KAPPA_METRICS | {"srme": 0.1234, "spectrum_w1": None},
+                "metrics": KAPPA_METRICS | {"srme": 0.1234, "spectrum_w1": 0.5},
                 "force_file_path": KAPPA_FORCE_NEW,
             },
             {
                 **KAPPA_YAML_METRICS,
                 "κ_SRME": 0.1234,
-                "spectrum_w1": None,
+                "spectrum_w1": 0.5,
                 "pred_file": make_file_ref(
                     KAPPA_PRED_EXISTING, url="https://figshare.com/files/existing"
                 ),

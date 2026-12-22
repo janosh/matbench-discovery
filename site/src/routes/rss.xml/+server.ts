@@ -33,9 +33,9 @@ function format_model_for_rss(model: ModelData): string {
 
   const model_role = `<p><strong>Role:</strong> ${model_role_from_targets(model.targets).label}</p>`
   const hyperparams = model.hyperparams
-    ? `<p><strong>Key Hyperparams:</strong><br>&nbsp;&nbsp;${Object.entries(
-        model.hyperparams,
-      )
+    ? `<p><strong>Key Hyperparams:</strong><br>&nbsp;&nbsp;${Object.entries<object>({
+        ...model.hyperparams,
+      })
         .flatMap(([namespace, values]) =>
           Object.entries(values).map(([key, value]) => {
             const formatted =

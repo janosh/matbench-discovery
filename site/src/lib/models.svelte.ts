@@ -251,7 +251,7 @@ export function task_page_filters(
 }
 
 export const has_diatomics_curves = (model: ModelData): boolean =>
-  Boolean(model.metrics?.diatomics?.pred_file?.name)
+  Boolean(model.metrics?.diatomics?.pred_file?.url)
 
 // Downloadable per-model files, labeled by task and contents (raw force sets included
 // so users can refit force constants without rerunning the model)

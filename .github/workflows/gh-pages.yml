@@ -35,6 +35,7 @@ jobs:
           path: |
             site/static/energy-parity/assets
             site/static/kappa-parity/assets
+            site/static/symmetry-parity/assets
           key: parity-assets-${{ hashFiles('site/src/lib/parity/*-parity-manifest.json') }}
 
       - name: Download and verify parity assets
@@ -72,6 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Delete unreferenced parity assets
+        shell: bash # sets pipefail, so a failed PR list deletes nothing
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
@@ -80,7 +82,7 @@ jobs:
             jq -er '.base.asset, (.model_assets[] | .[].asset), ((.structure_bundles // [])[] | .asset)'
           }
           protected=$(mktemp)
-          for manifest in site/src/lib/parity/{energy,kappa}-parity-manifest.json; do
+          for manifest in site/src/lib/parity/{energy,kappa,symmetry}-parity-manifest.json; do
             gh api --method GET "repos/$GH_REPO/contents/$manifest?ref=$GITHUB_SHA" \
               --jq .content | base64 --decode | manifest_assets
           done > "$protected"
@@ -88,7 +90,7 @@ jobs:
             --json headRefOid,headRepository \
             --jq '.[] | [.headRepository.nameWithOwner, .headRefOid] | @tsv' |
             while IFS=$'\t' read -r repo sha; do
-              for manifest in site/src/lib/parity/{energy,kappa}-parity-manifest.json; do
+              for manifest in site/src/lib/parity/{energy,kappa,symmetry}-parity-manifest.json; do
                 if ! gh api --method GET "repos/$repo/contents/$manifest?ref=$sha" \
                   --jq .content | base64 --decode | manifest_assets; then
                   echo "::warning::Skipping unavailable or invalid $repo@$sha $manifest" >&2
@@ -100,7 +102,7 @@ jobs:
             --jq '.assets[] | select((.createdAt | fromdateiso8601) < (now - 3600)) | .name' |
             sort -u | comm -23 - "$protected" |
             while IFS= read -r asset; do
-              [[ "$asset" == energy-parity-* || "$asset" == kappa-parity-* ]] || continue
+              [[ "$asset" =~ ^(energy|kappa|symmetry)-parity- ]] || continue
               [[ "$asset" =~ -[0-9a-f]{16}\.json\.gz$ ]] || {
                 echo "::error::Refusing to delete invalid parity asset name: $asset"
                 exit 1

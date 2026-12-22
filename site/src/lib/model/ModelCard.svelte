@@ -62,11 +62,10 @@
 <h2 id={model_key} style={title_style}>
   <a href="/models/{model_key}">{model_name}</a>
   {#if model.lifecycle !== `active`}
-    {@const successor = successor_chain(model).at(-1)}
+    {const successor = $derived(successor_chain(model).at(-1))}
     <small
       title={successor ? `Replaced by ${successor.model_name}` : `Not ranked`}
-      {@attach tooltip()}
-    >
+      {@attach tooltip()}>
       {model.lifecycle}
     </small>
   {/if}
@@ -88,7 +87,7 @@
       {#if idx > 0}
         &nbsp;+&nbsp;
       {/if}
-      {@const { text, href, title } = training_set_link(train_set_key)}
+      {const { text, href, title } = $derived(training_set_link(train_set_key))}
       <a {href} {title} {@attach tooltip()}>{text}</a>
     {/each}
   </span>
@@ -112,8 +111,7 @@
       Ensemble of {model.n_estimators}
       <span
         title="This result used a model ensemble with {model.n_estimators} members with {n_model_params} parameters each."
-        {@attach tooltip()}
-      >
+        {@attach tooltip()}>
         &nbsp;<Icon icon={InfoOutline} />
       </span>
     </span>
@@ -124,29 +122,27 @@
   <h3 style="margin: 0; font-weight: normal">Metrics</h3>
   <ul>
     {#each metrics as metric (metric.key)}
-      {@const { key, label, unit, description } = metric}
+      {const { key, label, unit, description } = $derived(metric)}
       <!-- resolve by the label's own data path so any metric works (symmetry metrics
       live under metrics.geo_opt.symprec=..., which a hardcoded section merge would miss) -->
-      {@const value = get_nested_number(model, label_data_path(metric))}
-      {@const has_value = is_finite_number(value)}
-      {@const rank_entry = ranks.find((entry) => entry.metric.key === key)}
-      {@const cost = has_value ? cost_annotation(model, metric) : undefined}
-      <li class:active={sort_by == key}>
+      {const value = $derived(get_nested_number(model, label_data_path(metric)))}
+      {const has_value = $derived(is_finite_number(value))}
+      {const rank_entry = $derived(ranks.find((entry) => entry.metric.key === key))}
+      {const cost = $derived(has_value ? cost_annotation(model, metric) : undefined)}
+      <li class={{ active: sort_by == key }}>
         <span class="metric-label">{@html label}</span>
         <!-- only this icon opens the explanation, so hovering the row text stays quiet -->
         <Popover
           trigger_mode="hover"
           trap_focus={false}
           aria-label="Metric description"
-          style="font-size: 0.7em"
-        >
+          style="font-size: 0.7em">
           {#snippet trigger(trigger_props)}
             <button
               type="button"
               class="metric-info"
               aria-label="About {strip_html(label)}"
-              {...trigger_props}
-            >
+              {...trigger_props}>
               <Icon icon={InfoOutline} />
             </button>
           {/snippet}
@@ -158,7 +154,7 @@
           {/if}
         </Popover>
         <strong style="margin-left: auto">
-          {#if !has_value}
+          {#if !is_finite_number(value)}
             n/a
           {:else}
             {format_metric(value, metric)}
@@ -171,8 +167,7 @@
             href={rank_entry.metric.rank_href}
             aria-label="{strip_html(
               label,
-            )}: rank {rank_entry.rank} of {rank_entry.n_models}"
-          >
+            )}: rank {rank_entry.rank} of {rank_entry.n_models}">
             <b style:color={rank_color(rank_entry.rank, rank_entry.n_models)}>
               #{rank_entry.rank}
             </b><span>/{rank_entry.n_models}</span>

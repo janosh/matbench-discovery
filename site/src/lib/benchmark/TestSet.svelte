@@ -26,11 +26,7 @@
     if (!response.ok) throw new Error(`Fetching ${name} failed: HTTP ${response.status}`)
     const data = await response.arrayBuffer()
     if (data.byteLength !== clip.size) throw new Error(`Unexpected file size for ${name}`)
-    return {
-      clip,
-      Trajectory,
-      source: { data, filename: `${name}.extxyz.gz` },
-    }
+    return { clip, Trajectory, source: { data, filename: `${name}.extxyz.gz` } }
   }
   const toggle_system = (name: string) => {
     current_step_idx = 0
@@ -110,8 +106,7 @@
         x_axis={{ label: `DFT energy above MP convex hull (eV/atom)` }}
         y_axis={{ label: `Structures`, format: `~s` }}
         show_controls={false}
-        style="height: 300px"
-      />
+        style="height: 300px" />
       <figcaption>
         DFT reference energies within two standard deviations of the mean. Negative values
         lie below the fixed MP hull.
@@ -126,8 +121,7 @@
             x_axis={{ label: axis_label }}
             y_axis={{ label: `Structures`, format: `~s`, scale_type }}
             show_controls={false}
-            style="height: 300px"
-          />
+            style="height: 300px" />
         </figure>
       {/each}
     </div>
@@ -139,8 +133,7 @@
         x_axis={{ label: `DFT thermal conductivity at 300 K (W/m/K)`, scale_type: `log` }}
         y_axis={{ label: `Structures` }}
         show_controls={false}
-        style="height: 300px"
-      />
+        style="height: 300px" />
       <figcaption>
         Direction-averaged reference conductivity, with logarithmic bins to show the range
         across materials.
@@ -152,8 +145,7 @@
       class="systems"
       tabindex="0"
       role="region"
-      aria-label="DynaMat reference systems"
-    >
+      aria-label="DynaMat reference systems">
       <table>
         <thead>
           <tr>
@@ -165,7 +157,7 @@
         <tbody>
           {#each summary.md_systems as system (system.name)}
             <tr
-              class:selected={selected_system === system.name}
+              class={{ selected: selected_system === system.name }}
               tabindex="0"
               aria-expanded={selected_system === system.name}
               onclick={() => toggle_system(system.name)}
@@ -174,8 +166,7 @@
                   event.preventDefault()
                   toggle_system(system.name)
                 }
-              }}
-            >
+              }}>
               <td title={system.name}>{@html format_formula_html(system.formula)}</td><td>
                 {system.n_atoms}
               </td><td>{format_num(system.temperature)}</td><td>
@@ -190,14 +181,15 @@
       {#await load_clip(selected_system)}
         <p>Loading {selected_system}…</p>
       {:then { clip, source, Trajectory }}
-        {@const time_fs = clip.start_fs + current_step_idx * clip.frame_interval_fs}
+        {const time_fs = $derived(
+          clip.start_fs + current_step_idx * clip.frame_interval_fs,
+        )}
         <figure class="trajectory" aria-label="{selected_system} reference trajectory">
           <Trajectory
             {source}
             bind:current_step_idx
             display_mode="structure"
-            style="height: 500px"
-          />
+            style="height: 500px" />
           <figcaption>
             <strong>{format_num(time_fs / 1000, `.3f`)} ps</strong>
             {#if time_fs > clip.scoring_end_fs}

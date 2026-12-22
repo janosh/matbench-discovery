@@ -4,7 +4,16 @@ declare const BENCHMARK_REVISION: {
   captured_at: string
 }
 
-declare module '*.md'
+interface ImportMetaEnv {
+  readonly VITE_ENERGY_PARITY_ASSET_BASE_URL?: string
+  readonly VITE_KAPPA_PARITY_ASSET_BASE_URL?: string
+}
+
+declare module '*.md' {
+  import type { Component } from 'svelte'
+  const component: Component
+  export default component
+}
 
 declare module '*.json.gz' {
   // data-only payloads, decompressed at build time by the json_payload plugin in

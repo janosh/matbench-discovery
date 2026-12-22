@@ -97,8 +97,7 @@
     {@attach add_tooltip({
       content: element ? element_tooltip(element) : formula,
       placement: `top`,
-    })}
-  >
+    })}>
     {header_text}
   </h3>
   <ScatterPlot
@@ -117,10 +116,11 @@
     }}
     legend={null}
     point_tween={no_tween}
-    line_tween={no_tween}
-  >
+    line_tween={no_tween}>
     {#snippet tooltip({ label, x, y, metadata })}
-      {@const { magmoms, spin_candidate, bond_force } = metadata ?? {}}
+      {const magmoms = $derived(metadata?.magmoms)}
+      {const spin_candidate = $derived(metadata?.spin_candidate)}
+      {const bond_force = $derived(metadata?.bond_force)}
       <strong>{label ?? ``}</strong><br />
       Distance = {format_num(x, `.3~f`)} Å<br />
       E − E(6 Å) = {trim_num(y, 2)} eV

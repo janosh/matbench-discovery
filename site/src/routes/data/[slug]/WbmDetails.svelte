@@ -89,8 +89,7 @@
       title: `${dataset.toUpperCase()} element counts by ${count_mode}`,
       title_style: `font-size: 1.3em;`,
     }}
-    bind:log={log_scale}
-  />
+    bind:log={log_scale} />
 {/snippet}
 
 <DataReadme>
@@ -104,15 +103,13 @@
         { type: `vertical`, x: 5, style: dashed },
       ]}
       show_controls={false}
-      style="height: 320px"
-    />
+      style="height: 320px" />
   {/snippet}
 
   {#snippet wbm_elements_heatmap()}
     <label
       for="count-mode"
-      style="display: inline-block; transform: translate(10cqw, 5ex)"
-    >
+      style="display: inline-block; transform: translate(10cqw, 5ex)">
       Count Mode
     </label>
     <MultiSelect
@@ -120,14 +117,12 @@
       bind:value={count_mode}
       options={count_modes}
       mode="single"
-      min_select={1}
-    >
+      min_select={1}>
       {#snippet children({ option })}
         {option}&nbsp;<Popover
           trigger_mode="hover"
           trap_focus={false}
-          aria-label="Count modes"
-        >
+          aria-label="Count modes">
           {#snippet trigger(trigger_props)}
             <span role="button" tabindex="0" {...trigger_props}>
               <Icon icon={InfoOutline} style="color: var(--link-color)" />
@@ -171,8 +166,7 @@
       ref_lines={hull_dist_refs}
       legend={null}
       show_controls={false}
-      style="height: 320px"
-    />
+      style="height: 320px" />
   {/snippet}
 
   {#snippet spacegroup_sunbursts()}
@@ -182,8 +176,7 @@
           data={sunburst_from_labels_parents(labels, parents, values, { ids })}
           value_mode="total"
           show_controls={false}
-          style="height: 420px"
-        />
+          style="height: 420px" />
       {/each}
     </div>
   {/snippet}
@@ -204,8 +197,7 @@
   y_axis={{ label: `Fraction of Structures in Dataset` }}
   show_legend
   show_controls={false}
-  style="height: 320px; margin: auto; max-width: 60cqw; padding-right: 2em"
-/>
+  style="height: 320px; margin: auto; max-width: 60cqw; padding-right: 2em" />
 <p>
   Distribution of unique elements per structure in MP, MPtrj and WBM. The bar heights are
   normalized by the total number of structures in each data set. WBM is dominated by
@@ -219,8 +211,7 @@
 </p>
 
 <MpTrjNSitesHist
-  style="height: 320px; margin: auto; max-width: 80cqw; padding-right: 2em"
-/>
+  style="height: 320px; margin: auto; max-width: 80cqw; padding-right: 2em" />
 <p>
   Histogram of number of atoms per structure in MPtrj. The cumulative line (right axis)
   shows that 82% of structures have less than 50 sites and 96% less than 100 atoms. Dashed

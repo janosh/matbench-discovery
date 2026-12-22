@@ -434,13 +434,7 @@ describe(`MetricsTable`, () => {
   it(`names the GPU of MD wall time, t/t_min and CMDS in tooltips`, async () => {
     const model = ACTIVE_MODELS[0]
     const cost = { source: `runner`, hardware: `A100`, run_time_sec: 2e4 } as const
-    const md = {
-      cost,
-      vdos_error: 1,
-      adf_error: 1,
-      pressure_wasserstein: 1,
-      combined_score: 1,
-    }
+    const md = { cost, vdos_error: 1, adf_error: 1, pressure_score: 1, combined_score: 1 }
     patch_model(model, { metrics: { ...model.metrics, md } })
     const { md_run_time_sec, md_time_multiplier, md_combined_score } = MD_METRICS
     mount_table({
@@ -820,10 +814,11 @@ describe(`MetricsTable`, () => {
       `Δxκ`, // HYPERPARAMS (κ displacement) - task pages show it only on phonons
       `Σ= 10-2`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
       `Σ= 10-5`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
-      `Σ↑ 10-2`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
-      `Σ↑ 10-5`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
-      `Σ↓ 10-2`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
-      `Σ↓ 10-5`, // ALL_METRICS (Geo Opt) - textContent doesn't keep superscript
+      `Preserved 10-2`,
+      `Preserved 10-5`,
+      `Recovered 10-2`,
+      `Recovered 10-5`,
+      // Σ↑ and Σ↓ are visible:false (operation-count diagnostics, column menu only)
       `Acc`, // ALL_METRICS (Discovery - short)
       `F1`, // ALL_METRICS (Discovery - short)
       `DAF`, // ALL_METRICS (Discovery)
@@ -846,7 +841,7 @@ describe(`MetricsTable`, () => {
       `ΔvDOS`, // ALL_METRICS (MD)
       `PMAE`, // ALL_METRICS (MD) - textContent doesn't keep subscript
       `PW1`, // ALL_METRICS (MD) - textContent doesn't keep subscript
-      `ΔP`, // ALL_METRICS (MD)
+      `Pscore`, // ALL_METRICS (MD) - textContent doesn't keep subscript
       `CMDS`, // ALL_METRICS (MD)
       `twall`, // ALL_METRICS (MD)
       `t/tmin`, // ALL_METRICS (MD)
@@ -863,8 +858,8 @@ describe(`MetricsTable`, () => {
       `Δrwall`, // DIATOMICS_METRICS
       `Δre`, // DIATOMICS_METRICS
       `Δω`, // DIATOMICS_METRICS
-      `EMAE`, // DIATOMICS_METRICS
-      `FMAE`, // DIATOMICS_METRICS
+      `EMAE, capped`, // DIATOMICS_METRICS
+      `FMAE, capped`, // DIATOMICS_METRICS
       `τ`, // DIATOMICS_METRICS
       `CPS`, // Added in assemble_row_data
     ]
@@ -922,9 +917,9 @@ describe(`MetricsTable`, () => {
         ``,
       )
     const col_filter = col_keys_filter(`Model`, `CPS`)
-    // DataTable's .selected rings each cell, which stays visible on opaque heatmap cells
+    // .compared rings each cell, which stays visible on opaque heatmap cells
     const highlights = () =>
-      [...get_rows()].slice(0, 2).map((row) => row.classList.contains(`selected`))
+      [...get_rows()].slice(0, 2).map((row) => row.classList.contains(`compared`))
 
     it(`toggles selection on double-click and seeds Compare from the sort order`, async () => {
       mount_table({ col_filter, model_filter: sampled_models })
@@ -1275,7 +1270,7 @@ describe(`MetricsTable`, () => {
         { column: `F1`, dir: `desc` },
         { column: `model_params`, dir: `desc` },
       ],
-      columns: visible_ids.map((id) => expect.objectContaining({ id })),
+      columns: visible_ids.map((id): unknown => expect.objectContaining({ id })),
       models: exported_models.map((model) => ({
         model_key: model.model_key,
         model_version: model.model_version,
@@ -1298,8 +1293,7 @@ describe(`MetricsTable`, () => {
           `wbm_summary`,
           `wbm_initial_atoms`,
           `wbm_relaxed_atoms`,
-          `wbm_dft_geo_opt_symprec_1e_2`,
-          `wbm_dft_geo_opt_symprec_1e_5`,
+          `wbm_symmetry`,
           `phonondb_pbe_103_structures`,
           `phonondb_pbe_103_kappa_no_nac`,
           `dynamat_v1_0_md_trajectories`,
@@ -1330,7 +1324,10 @@ describe(`MetricsTable`, () => {
       exported_models.length + 1,
     )
     await choose_export(`JSON with provenance`)
-    const exported = JSON.parse((await exported_blob?.text()) ?? `null`)
+    const exported = JSON.parse((await exported_blob?.text()) ?? `null`) as {
+      filters: { selected_only: boolean }
+      models: unknown[]
+    }
     expect([exported.filters.selected_only, exported.models.length]).toEqual([
       true,
       exported_models.length,

@@ -103,19 +103,19 @@ metrics:
       size: 259918
       md5: ba35984b21731139899e8881f9a16ee0
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 95.82, load_time_sec: 0.78, max_rss_gb: 1.801, max_gpu_mem_gb: 0.07}
-    pbe_wall_dist_mae: 0.2875
-    pbe_energy_mae: 1.911
-    pbe_bond_length_error: 0.3718
-    pbe_well_depth_error: 15.38
-    pbe_vib_freq_error: 187.4
-    tortuosity: 2.21
+    pbe_wall_dist_mae: 0.1958
+    pbe_energy_mae: 0.4241
+    pbe_bond_length_error: 0.2553
+    pbe_well_depth_error: 0.7019
+    pbe_vib_freq_error: 56.38
+    tortuosity: 1.088
     energy_diff_flips: 1.839
-    energy_jump: 2.105
-    force_flips: 2.011
-    force_total_variation: 415.0
-    force_jump: 205.5
+    energy_jump: 0.6259
+    force_flips: 1.81
+    force_total_variation: 89.07
+    force_jump: 26.91
     force_energy_mismatch: 0.04345
-    pbe_force_mae: 5.603
+    pbe_force_mae: 0.9835
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -181,11 +181,14 @@ metrics:
       symmetry_increase: 0.1601 # fraction
       symmetry_lateral: 0.0097 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.7566 # fraction
+      symmetry_recovery: 0.1384 # fraction
       analysis_file:
         name: models/chgnet/chgnet-0.3.0/2023-12-21-geo-opt-moyo=0.22.0.parquet
-        md5: c07aaaf86cd0201c5b53502d2b59e850
-        size: 6506492
-        url: https://figshare.com/files/72663319
+        md5: 086fe3f75f008a0fe84bc4e99b53d257
+        size: 6617014
+        url: https://figshare.com/files/72696280
     symprec=1e-2:
       n_sym_ops_mae: 2.0184 # dimensionless
       symmetry_decrease: 0.0922 # fraction
@@ -193,11 +196,14 @@ metrics:
       symmetry_increase: 0.1076 # fraction
       symmetry_lateral: 0.0081 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9492 # fraction
+      symmetry_recovery: 0.1536 # fraction
       analysis_file:
         name: models/chgnet/chgnet-0.3.0/2023-12-21-geo-opt-moyo=0.22.0.parquet
-        md5: c07aaaf86cd0201c5b53502d2b59e850
-        size: 6506492
-        url: https://figshare.com/files/72663319
+        md5: 086fe3f75f008a0fe84bc4e99b53d257
+        size: 6617014
+        url: https://figshare.com/files/72696280
     index_file:
       name: models/chgnet/chgnet-0.3.0/indexed/08d77355f94884c119475558f784eb10b7a5d45d6475636cde78e7d21bf0c874/2023-12-21-geo-opt-index.json.gz
       md5: 21b068fd82970deed6ab9ce189f309ee
@@ -220,6 +226,7 @@ metrics:
     pressure_mae: 0.933 # GPa
     pressure_wasserstein: 0.9352 # GPa
     pressure_error: 63.2129 # %
+    pressure_score: 0.4497
     n_systems: 8 # count
   phonons:
     kappa_103:
@@ -233,7 +240,7 @@ metrics:
       κ_SRD: -1.6822
       κ_failure_rate: 0.1553
       imaginary_mode_rate: 0.1553
-      spectrum_w1: 1.8616
+      spectrum_w1: 1.8649
       harmonic:
         phonon_file:
           name: models/chgnet/chgnet-0.3.0/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz

@@ -2,13 +2,14 @@
 
 import gzip
 import json
+from collections.abc import Iterable
 from pathlib import Path
 
 import ase.io
 import h5py
+import matterviz as mv
 import numpy as np
 import pandas as pd
-import pymatviz as pmv
 import pytest
 from pymatgen.core import Composition
 
@@ -212,7 +213,7 @@ def test_build_mp_trj_hist() -> None:
     ],
 )
 def test_build_dataset_element_counts(wbm_formulas: list[str]) -> None:
-    """Per-dataset, per-batch and per-arity counts match pymatviz.count_elements."""
+    """Per-dataset, per-batch and per-arity counts match matterviz.count_elements."""
     df_mp = pd.DataFrame({Key.formula: ["Li2O", "NaCl", "NaN"]})
     df_wbm = pd.DataFrame(
         {Key.formula: wbm_formulas},
@@ -221,34 +222,52 @@ def test_build_dataset_element_counts(wbm_formulas: list[str]) -> None:
     df_mp_trj = pd.DataFrame({Key.formula: ["Fe0.1Ni0.9O", "Fe0.1Ni0.9O", "LiF"]})
     counts = build_dataset_element_counts(df_mp, df_wbm, df_mp_trj)
 
+    def count_elements(formulas: Iterable[str], count_mode: str) -> pd.Series:
+        """Reference counts, without Fe0: matterviz rejects formulas of no elements."""
+        formulas = [formula for formula in formulas if formula != "Fe0"]
+        return mv.count_elements(formulas, count_mode).reindex(mv.formula.ELEMENTS)
+
     for dataset, formulas in (
         ("mp", df_mp[Key.formula]),
         ("wbm", df_wbm[Key.formula]),
         ("mp-trj", df_mp_trj[Key.formula]),
     ):
         for count_mode in ("occurrence", "composition"):
-            expected = pmv.count_elements(formulas, count_mode=count_mode)
+            expected = count_elements(formulas, count_mode)
             if dataset != "mp-trj":
                 expected = expected.astype("Int64")
             pd.testing.assert_series_equal(
                 counts[f"{dataset}-element-counts-by-{count_mode}"],
                 expected,
                 check_exact=True,
+                check_names=False,
             )
     for batch, formula in enumerate(wbm_formulas, start=1):
         pd.testing.assert_series_equal(
             counts[f"wbm-element-counts-batch={batch}"],
-            pmv.count_elements([formula]),
+            count_elements([formula], "composition"),
             check_exact=True,
+            check_names=False,
         )
     for arity, formulas in df_wbm[Key.formula].groupby(
         df_wbm[Key.formula].map(Composition).map(len)
     ):
         pd.testing.assert_series_equal(
             counts[f"wbm-element-counts-arity={arity}"],
-            pmv.count_elements(formulas),
+            count_elements(formulas, "composition"),
             check_exact=True,
+            check_names=False,
         )
+
+
+def test_build_dataset_element_counts_rejects_unknown_elements() -> None:
+    """Placeholder symbols like Xa raise instead of being dropped from the counts."""
+    frames = [
+        pd.DataFrame({Key.formula: [formula]}, index=["wbm-1-1"])
+        for formula in ("LiF", "Xa2O", "LiF")
+    ]
+    with pytest.raises(ValueError, match=r"wbm formulas contain unknown=\{'Xa0\+'\}"):
+        build_dataset_element_counts(*frames)
 
 
 def test_mp_vs_wbm_element_counts_normalize_by_own_size() -> None:

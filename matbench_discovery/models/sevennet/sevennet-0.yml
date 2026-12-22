@@ -124,43 +124,8 @@ metrics:
       R2: 0.751 # dimensionless
       missing_preds: 0 # count
   geo_opt:
-    pred_file:
-      name: models/sevennet/sevennet-0/indexed/a67565339be2ecc95b5033ad23cfff8aed1165c3c72a90f914af63230a71c8c9/2024-07-11-geo-opt.jsonl.gz
-      md5: b5216caf3884f5deba2a4a15857ca493
-      size: 79950684
-      url: https://figshare.com/files/72663793
-    rmsd_auc: 0.6686 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 2.7175 # dimensionless
-      symmetry_decrease: 0.3667 # fraction
-      symmetry_match: 0.4412 # fraction
-      symmetry_increase: 0.1451 # fraction
-      symmetry_lateral: 0.047 # fraction
-      n_structures: 256963 # count
-      analysis_file:
-        name: models/sevennet/sevennet-0/2024-07-11-geo-opt-moyo=0.22.0.parquet
-        md5: bb7166f91176cdd5c1aff47dfa7ed0d3
-        size: 7827269
-        url: https://figshare.com/files/72663583
-    symprec=1e-2:
-      n_sym_ops_mae: 1.938 # dimensionless
-      symmetry_decrease: 0.0895 # fraction
-      symmetry_match: 0.788 # fraction
-      symmetry_increase: 0.1134 # fraction
-      symmetry_lateral: 0.0091 # fraction
-      n_structures: 256963 # count
-      analysis_file:
-        name: models/sevennet/sevennet-0/2024-07-11-geo-opt-moyo=0.22.0.parquet
-        md5: bb7166f91176cdd5c1aff47dfa7ed0d3
-        size: 7827269
-        url: https://figshare.com/files/72663583
-    index_file:
-      name: models/sevennet/sevennet-0/indexed/a67565339be2ecc95b5033ad23cfff8aed1165c3c72a90f914af63230a71c8c9/2024-07-11-geo-opt-index.json.gz
-      md5: e1ecc3f0a4ccd51f73620e07e7994b2b
-      size: 1437202
-      url: https://figshare.com/files/72663928
-    format_version: 2
-    analysis_input_md5: b5216caf3884f5deba2a4a15857ca493
+    status: not_available
+    reason: The registered geometry was a copy of SevenNet-l3i5's. Of 103 structures sampled from it, 95% are relaxed to 0.05 eV/Å with SevenNet-l3i5 but only 33% with SevenNet-0. Scores need a new SevenNet-0 relaxation.
   phonons:
     kappa_103:
       κ_SRME: 0.762
@@ -173,7 +138,7 @@ metrics:
       κ_SRD: -0.5534
       κ_failure_rate: 0.0777
       imaginary_mode_rate: 0.0777
-      spectrum_w1: 0.7701
+      spectrum_w1: 0.7747
       harmonic:
         phonon_file:
           name: models/sevennet/sevennet-0/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz

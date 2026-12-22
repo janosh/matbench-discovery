@@ -144,6 +144,7 @@ def test_make_request_errors(error_content: bytes, status_code: int) -> None:
         ("GET", {}, (502, 200), 2, None),  # transient 5xx recovers
         ("PUT", {}, (503,) * 5, 5, "503 Server Error"),  # fails after all retries
         ("DELETE", {}, (401,), 1, "401 Client Error"),  # 4xx fails at once
+        ("GET", {}, (403,), 1, "403 Client Error"),  # invalid token, reported as JSON
         # a creating POST may have succeeded server-side: never repeat it unasked
         ("POST", {}, (502, 200), 1, "502 Server Error"),
         ("POST", {"retry": True}, (502, 200), 2, None),  # e.g. completing an upload
@@ -158,6 +159,9 @@ def test_make_request_retries_transient_errors(
 ) -> None:
     """Transient 5xx responses of idempotent or opted-in requests are retried."""
     responses = [make_mock_response(b'{"id": 1}', status) for status in statuses]
+    for response in responses:
+        response.url = "https://api.figshare.com/v3/account"
+        response.headers["Content-Type"] = "application/json"
     with (
         patch("requests.request", side_effect=responses) as mock_request,
         pytest.raises(requests.HTTPError, match=error_match)
@@ -301,6 +305,7 @@ def test_upload_file_to_figshare_variants(
             "location": "file_location",
             "id": 67890,
             "upload_url": "upload_url",
+            "status": "available",
             "computed_md5": hashlib.md5(uploaded, usedforsecurity=False).hexdigest(),
         }
 
@@ -320,19 +325,24 @@ def test_upload_file_to_figshare_variants(
     assert uploaded == content
 
 
+STORED = {"computed_md5": "abc123", "status": "available"}
+
+
 @pytest.mark.parametrize(
     ("remote_responses", "expected_error"),
     [
-        ([{"computed_md5": "abc123"}], None),  # matches on first poll
-        ([{}, {"computed_md5": "abc123"}], None),  # md5 appears once hashing finishes
+        ([STORED], None),
+        # hashing finishes first, then the move out of temporary storage
+        ([{}, STORED | {"status": "moving_to_final"}, STORED], None),
+        ([STORED | {"status": "ic_success"}], "processing"),
         ([{"computed_md5": "corrupt"}], "Figshare stored"),
-        ([{}, {}, {}], "reported no checksum"),  # never hashed
+        ([{}, {}, {}], "processing"),
     ],
 )
 def test_verify_upload(
     remote_responses: list[dict[str, str]], expected_error: str | None
 ) -> None:
-    """Post-upload verification accepts a matching checksum and rejects the rest."""
+    """Only final storage with a matching checksum completes verification."""
     with (
         patch(
             "matbench_discovery.remote.figshare.make_request",
@@ -346,7 +356,7 @@ def test_verify_upload(
         else:
             figshare.verify_upload(1, 2, "abc123", attempts=len(remote_responses))
     # backoff only between polls, never after the final one
-    assert sleep.call_count == sum(not response for response in remote_responses[:-1])
+    assert sleep.call_count == len(remote_responses) - 1
     # exponential backoff, capped so slow Figshare hashing gets minutes, not seconds
     assert [call.args[0] for call in sleep.call_args_list] == [
         min(2**attempt, 30) for attempt in range(sleep.call_count)
@@ -493,8 +503,8 @@ def test_similar_files_keep_artifact_roles_and_directories(suffix_idx: int) -> N
         "phonons-kappa-103-forces.h5",
         "phonons-kappa-103-phonons.json.gz",
         "phonons-kappa-103-run-info.json",
-        "geo-opt-symprec=1e-2-moyo=0.12.0.csv.gz",
-        "geo-opt-symprec=1e-5-moyo=0.12.0.csv.gz",
+        "geo-opt.jsonl.gz",
+        "geo-opt-index.json.gz",
     ]
     directory = "models/mace/mace-mp-0/harmonic"
     candidates = [
@@ -511,7 +521,7 @@ def test_similar_files_keep_artifact_roles_and_directories(suffix_idx: int) -> N
 def test_reviewed_retry_after_delete(monkeypatch: pytest.MonkeyPatch) -> None:
     """An interrupted replacement explains only its own missing former draft ID."""
     old = {"id": 123, "size": 128, "computed_md5": "1" * 32}
-    new = {"id": 321, "size": 234, "computed_md5": "2" * 32}
+    new = {"id": 321, "size": 234, "computed_md5": "2" * 32, "status": "available"}
     name = "reference.h5"
     selected = {321: (name, "2" * 32, 234)}
     public = {name: [old]}
@@ -535,6 +545,11 @@ def test_reviewed_retry_after_delete(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(RuntimeError, match="Unexpected draft"):
         figshare.publish_reviewed_files(9, selected, {123})
     assert draft[name].pop()["id"] == 999
+    new["status"] = "moving_to_final"
+    with pytest.raises(RuntimeError, match="still processing"):
+        figshare.publish_reviewed_files(9, selected, {123})
+    assert draft[name] == [old, new]
+    new["status"] = "available"
     with pytest.raises(RuntimeError, match="remote failure"):
         figshare.publish_reviewed_files(9, selected, {123})
     assert draft == {name: [new]}

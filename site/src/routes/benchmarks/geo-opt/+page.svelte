@@ -2,7 +2,7 @@
   import { format_num } from 'svelte-widgets/format'
   import TestSet from '#lib/benchmark/TestSet.svelte'
   import TaskNavigation from '#lib/benchmark/TaskNavigation.svelte'
-  import spg_sankeys from '#figs/spg-sankeys.jsonl'
+  import SymmetryExplorer from './SymmetryExplorer.svelte'
   import struct_rmsd_cdf from '#figs/struct-rmsd-cdf.jsonl'
   import sym_ops_diff from '#figs/sym-ops-diff-bar.jsonl'
   import MetricsTable from '#lib/table/MetricsTable.svelte'
@@ -21,7 +21,7 @@
   import { UrlModelSelection } from '#lib/model-selection.svelte.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import { min } from 'd3-array'
-  import { BarPlot, Sankey, sankey_from_links, ScatterPlot } from 'matterviz/plot'
+  import { BarPlot, ScatterPlot } from 'matterviz/plot'
   import GeoOptReadme from './geo-opt-readme.md'
 
   const columns: Label[] = [
@@ -30,7 +30,6 @@
     ...Object.values(GEO_OPT_SYMMETRY_METRICS).map((col) => ({
       ...col,
       group: `Symmetry`,
-      visible: true,
     })),
     ...[
       HYPERPARAMS.struct_optimizer,
@@ -55,19 +54,18 @@
 
   // payload models arrive pre-styled (colors + discovery-F1-desc leaderboard order) from the
   // json_payload plugin; re-rank the two that want a different order (struct-rmsd by AUC
-  // desc, sym-ops by symmetry-op-diff sigma asc). spg sankeys keep the leaderboard order.
+  // desc, sym-ops by symmetry-op-diff sigma asc).
   const struct_rmsd_sorted = order_models(struct_rmsd_cdf.models, (mdl) => -mdl.auc)
   const sym_ops_sorted = order_models(sym_ops_diff.models, (mdl) => mdl.sigma)
   const default_n_models = 5
   let plot = $state({
     x: ALL_METRICS.RMSD.key,
-    y: GEO_OPT_SYMMETRY_METRICS[`symmetry_match_1e-2`].key,
+    y: GEO_OPT_SYMMETRY_METRICS[`symmetry_recovery_1e-2`].key,
   })
   const model_by_key = new Map(ACTIVE_MODELS.map((model) => [model.model_key, model]))
   const plot_label_by_key = new Map([
     ...struct_rmsd_cdf.models.map(({ model_key, label }) => [model_key, label] as const),
     ...sym_ops_diff.models.map(({ model_key, label }) => [model_key, label] as const),
-    ...spg_sankeys.models.map(({ model_key, label }) => [model_key, label] as const),
   ])
 
   // plot-only models missing from ACTIVE_MODELS get a null date so they sort last
@@ -100,9 +98,6 @@
   let filtered_sym_ops_sorted = $derived(
     sym_ops_sorted.filter(({ model_key }) => selected_model_key_set.has(model_key)),
   )
-  let filtered_spg_sankeys = $derived(
-    spg_sankeys.models.filter(({ model_key }) => selected_model_key_set.has(model_key)),
-  )
 
   const has_geo_opt_metrics = (model: ModelData) =>
     Number.isFinite(model.metrics?.geo_opt?.rmsd_auc)
@@ -129,8 +124,7 @@
         discovery_set="full_test_set"
         model_filter={has_geo_opt_metrics}
         column_labels={columns}
-        default_sort={[{ column: ALL_METRICS.RMSD.key, dir: `desc` }]}
-      />
+        default_sort={[{ column: ALL_METRICS.RMSD.key, dir: `desc` }]} />
     </section>
   {/snippet}
   {#snippet min_relaxed_structures()}
@@ -141,9 +135,9 @@
       {@html scatter_axis_label(plot.y)} vs {@html scatter_axis_label(plot.x)}
     </h3>
     <p>
-      The default view compares RMSD AUC (higher is better) with the fraction of matching
-      spacegroups at <code>symprec=1e-2</code> (higher is better). Marker size defaults to model
-      parameters and color to training-set size.
+      The default view compares RMSD AUC (higher is better) with the fraction of DFT
+      space-group changes recovered at <code>symprec=1e-2</code> (higher is better). Marker
+      size defaults to model parameters and color to training-set size.
     </p>
     <DynamicScatter
       models={ACTIVE_MODELS}
@@ -152,8 +146,7 @@
       bind:y_key={plot.y}
       color_key={METADATA_COLS.n_training_materials.key}
       show_pareto_frontier
-      style="height: 800px"
-    />
+      style="height: 800px" />
   {/snippet}
   {#snippet diagnostic_model_picker()}
     <div class="plot-controls bleed-1400">
@@ -167,8 +160,7 @@
         role="group"
         aria-label="RMSD CDF models: {filtered_struct_rmsd_sorted
           .map(({ label }) => label)
-          .join(`, `)}"
-      >
+          .join(`, `)}">
         <ScatterPlot
           series={filtered_struct_rmsd_sorted.map(({ label, auc, x, y }) => ({
             x,
@@ -182,8 +174,7 @@
             format: `.0%`,
             range: [0, 1],
           }}
-          style="height: 420px"
-        />
+          style="height: 420px" />
       </div>
     {:else}
       <p class="empty-note">No models selected. Pick models above to compare.</p>
@@ -198,35 +189,19 @@
             series={[{ x, y, label }]}
             y_axis={{ scale_type: `arcsinh` }}
             show_controls={false}
-            style="height: 120px"
-          />
+            style="height: 120px" />
         </figure>
       {:else}
         <p class="empty-note">No models selected. Pick models above to compare.</p>
       {/each}
     </div>
   {/snippet}
-  {#snippet spg_sankeys()}
-    <ul class="spg-sankeys bleed-1400">
-      {#each filtered_spg_sankeys as { model_key, label, labels, source, target, value } (model_key)}
-        {@const n_labels = labels.length}
-        {@const data = sankey_from_links(
-          source,
-          target.map((target_idx) => target_idx + n_labels),
-          value,
-          [
-            ...labels.map((spg_label) => `DFT ${spg_label}`),
-            ...labels.map((spg_label) => `Relaxed ${spg_label}`),
-          ],
-        )}
-        <li>
-          <h3>{label}</h3>
-          <Sankey {data} show_controls={false} style="height: 300px; width: 100%" />
-        </li>
-      {:else}
-        <li class="empty-note">No models selected. Pick models above to compare.</li>
-      {/each}
-    </ul>
+  {#snippet symmetry_explorer()}
+    {#if selected_model_key_set.size}
+      <SymmetryExplorer selected={selected_model_key_set} />
+    {:else}
+      <p class="empty-note">No models selected. Pick models above to compare.</p>
+    {/if}
   {/snippet}
 </GeoOptReadme>
 
@@ -253,25 +228,9 @@
       font-size: 0.9em;
     }
   }
-  .spg-sankeys {
-    padding-block: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-    gap: 3em 2em;
-    list-style: none;
-    h3 {
-      text-align: center;
-      margin: 0 0 0.5em;
-    }
-  }
   @media (width >= 900px) {
     .sym-ops-list {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (width >= 1200px) {
-    .spg-sankeys {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
 </style>

@@ -11,12 +11,15 @@ from matbench_discovery.phonons import read_kappa_json
 from scripts.evals import evaluate_models
 
 
-def score(model: Model) -> dict[str, float | None]:
+def score(model: Model) -> dict[str, float]:
     """Kappa metrics of the model's declared kappa-103 predictions (writes nothing)."""
     # resolves (downloading if needed) and md5-verifies the file, raising if missing
     if (kappa_103_path := model.kappa_103_path) is None:
         raise ValueError(f"{model.name} declares no kappa_103 pred_file")
-    return phonons.calc_kappa_metrics(read_kappa_json(kappa_103_path))
+    df_preds = read_kappa_json(kappa_103_path)
+    if rerun_spectra := phonons.load_rerun_spectra(model, df_preds):
+        print(f"\tSpectra from the harmonic rerun: {', '.join(rerun_spectra)}")
+    return phonons.calc_kappa_metrics(df_preds, rerun_spectra)
 
 
 def evaluate_one(model: Model) -> str | None:
@@ -31,9 +34,7 @@ def evaluate_one(model: Model) -> str | None:
         print(f"\tκ_{key.upper()}={metrics[key]:.4f}")
     print(f"\tκ failure rate={metrics['failure_rate']:.2%}")
     print(f"\tImaginary-mode rate={metrics['imaginary_mode_rate']:.2%}")
-    spectrum_w1 = metrics["spectrum_w1"]
-    spectrum_w1_text = f"{spectrum_w1:.4f} THz" if spectrum_w1 is not None else "n/a"
-    print(f"\tSpectrum W1={spectrum_w1_text}")
+    print(f"\tSpectrum W1={metrics['spectrum_w1']:.4f} THz")
 
     phonons.write_metrics_to_yaml(model, metrics, kappa_103_path)
     print(f"\tUpdated {model.yaml_path}")

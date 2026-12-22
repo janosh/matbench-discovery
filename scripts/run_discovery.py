@@ -60,6 +60,7 @@ from matbench_discovery.model_yaml import (
     artifact_date_from_prefix,
     artifact_filename,
     make_file_ref,
+    register_geometry,
     update_yaml_file,
 )
 from matbench_discovery.relaxed_structures import (
@@ -185,18 +186,10 @@ def _write_yaml_results(
         "index_file": make_file_ref(geo_index_path(geo_name)),
     }
 
-    def update_geometry(section: dict[str, Any]) -> dict[str, Any]:
-        # A new relaxation invalidates the previous analysis even on a same-day rerun.
-        for key in ("analysis_input_md5", "rmsd_auc", "symprec=1e-2", "symprec=1e-5"):
-            section.pop(key, None)
-        return section | geo_refs
-
-    for task, update in (
-        ("discovery", update_discovery),
-        ("geo_opt", update_geometry),
-    ):
-        update_yaml_file(model.yaml_path, f"metrics.{task}", update)
-        print(f"Updated {task} file refs; re-upload if a prior Figshare URL existed")
+    update_yaml_file(model.yaml_path, "metrics.discovery", update_discovery)
+    # A new relaxation invalidates the previous analysis even on a same-day rerun.
+    register_geometry(model.yaml_path, geo_refs)
+    print("Updated discovery and geo_opt refs; re-upload if a Figshare URL existed")
     write_metrics_to_yaml(
         model,
         calc_discovery_metrics(load_df_wbm(), artifacts.predictions[Key.e_form_pred]),

@@ -171,11 +171,14 @@ metrics:
       symmetry_increase: 0.1259 # fraction
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9564 # fraction
+      symmetry_recovery: 0.2592 # fraction
       analysis_file:
         name: models/ilmlip/ilmlip-xxl-oam-mpa/2026-11-27-geo-opt-moyo=0.22.0.parquet
-        md5: 44183526df61e7a6de0a1a61bcbcc9ef
-        size: 6386589
-        url: https://figshare.com/files/72661750
+        md5: 4318bc491ce491762c365ef568a2fc6f
+        size: 6504604
+        url: https://figshare.com/files/72696376
     symprec=1e-5:
       n_sym_ops_mae: 2.0383 # dimensionless
       symmetry_decrease: 0.0485 # fraction
@@ -183,11 +186,14 @@ metrics:
       symmetry_increase: 0.2427 # fraction
       symmetry_lateral: 0.0053 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8775 # fraction
+      symmetry_recovery: 0.1624 # fraction
       analysis_file:
         name: models/ilmlip/ilmlip-xxl-oam-mpa/2026-11-27-geo-opt-moyo=0.22.0.parquet
-        md5: 44183526df61e7a6de0a1a61bcbcc9ef
-        size: 6386589
-        url: https://figshare.com/files/72661750
+        md5: 4318bc491ce491762c365ef568a2fc6f
+        size: 6504604
+        url: https://figshare.com/files/72696376
     index_file:
       name: models/ilmlip/ilmlip-xxl-oam-mpa/indexed/4a1a5ef4b975677acc43def7b53212d21c2dd36a6213468188cb44c93148b81b/2026-11-27-geo-opt-index.json.gz
       md5: 0500762f3ebe91cc990e8a5ad3c70464
@@ -202,19 +208,19 @@ metrics:
       size: 247236
       md5: eba6c459c05d745e64d332b1c3ce164d
     cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 105.44, load_time_sec: 3.75, max_rss_gb: 1.63}
-    pbe_wall_dist_mae: 0.09199
-    pbe_energy_mae: 0.3705
-    pbe_bond_length_error: 0.3178
-    pbe_well_depth_error: 0.5402
-    pbe_vib_freq_error: 54.75
-    tortuosity: 1.221
+    pbe_wall_dist_mae: 0.07812
+    pbe_energy_mae: 0.336
+    pbe_bond_length_error: 0.1838
+    pbe_well_depth_error: 0.5167
+    pbe_vib_freq_error: 42.12
+    tortuosity: 1.149
     energy_diff_flips: 2.184
-    energy_jump: 14.3
-    force_flips: 2.241
-    force_total_variation: 1983.0
-    force_jump: 1484.0
+    energy_jump: 1.225
+    force_flips: 2.092
+    force_total_variation: 214.6
+    force_jump: 62.57
     force_energy_mismatch: 0.002681
-    pbe_force_mae: 0.6446
+    pbe_force_mae: 0.6182
     pbe_vib_freq_coverage:
       n_valid: 77
       n_eligible: 81
@@ -239,6 +245,7 @@ metrics:
     pressure_mae: 0.3227 # GPa
     pressure_wasserstein: 0.345 # GPa
     pressure_error: 43.5494 # %
+    pressure_score: 0.6012
     n_systems: 8 # count
   phonons:
     kappa_103:

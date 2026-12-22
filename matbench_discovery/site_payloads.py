@@ -175,7 +175,7 @@ def build_discovery_payload_provenance(
             "test_subset": test_subset,
             **parameters,
         },
-        packages=("numpy", "pandas", "pymatviz", *packages),
+        packages=("numpy", "pandas", *packages),
     )
 
 
@@ -187,7 +187,8 @@ def write_json_gz(path: str, data: dict[str, Any]) -> int:
     different zlib builds encode identical input to different (valid) gzip streams,
     so unconditional rewrites would churn committed payloads across CI runners.
     """
-    payload = json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
+    text = json.dumps(data, allow_nan=False, ensure_ascii=False, separators=(",", ":"))
+    payload = text.encode()
     # a missing/corrupt existing file falls through to the (re)write below. Per the
     # gzip docs, invalid files raise OSError (BadGzipFile), EOFError (truncation)
     # or zlib.error (corrupt deflate stream)

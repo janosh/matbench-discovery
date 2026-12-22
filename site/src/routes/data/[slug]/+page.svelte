@@ -129,7 +129,7 @@
     <h2 id="derived-from">Derived From</h2>
     <ol>
       {#each dataset.contains as source (source)}
-        {@const contained_data = DATASETS[source]}
+        {const contained_data = $derived(DATASETS[source])}
         <li>
           <a href="/data/{contained_data.slug}">{contained_data.name}</a>
         </li>
@@ -160,7 +160,7 @@
         <li>
           {person.name}
           {#if person.affiliation}
-            <span style="color: gray; font-weight: lighter">({person.affiliation})</span>
+            <span style="color: var(--text-secondary)">({person.affiliation})</span>
           {/if}
           {#if person.email}
             <a href="mailto:{person.email}" aria-label="Email">

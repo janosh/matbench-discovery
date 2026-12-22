@@ -51,11 +51,7 @@ SYM_METRIC_KEYS = (
     ],
 )
 @pytest.mark.parametrize(
-    ("rmsd_dtype", "sym_dtype"),
-    [
-        ("float64", "float64"),
-        ("Float64", "Int64"),
-    ],
+    ("rmsd_dtype", "sym_dtype"), [("float64", "float64"), ("Float64", "Int64")]
 )
 def test_calc_geo_opt_metrics_parametrized(
     spg_diffs: list[float],
@@ -90,20 +86,31 @@ def test_calc_geo_opt_metrics_parametrized(
     )
     ref_ids = pd.Index([*ids, "missing-prediction"])
 
-    results = geo_opt.calc_geo_opt_metrics(df_geo_opt, ref_ids)
+    # DFT changed the starting space group of the first material only
+    reference = pd.DataFrame({Key.spg_num: 10, Key.init_spg_num: 10}, index=ref_ids)
+    reference.loc[ids[0], Key.init_spg_num] = 9
+    results = geo_opt.calc_geo_opt_metrics(df_geo_opt, reference)
+    valid = pd.notna(spg_diffs) & pd.notna(n_sym_ops_diffs)
+    matches = pd.Series(spg_diffs)[valid] == 0
+    assert results["n_symmetry_changes"] == valid[0]
+    for key, rows in (("recovery", matches.loc[:0]), ("preservation", matches.loc[1:])):
+        assert results[f"symmetry_{key}"] == pytest.approx(rows.mean(), nan_ok=True)
 
     for key, expected_val in zip(SYM_METRIC_KEYS, expected, strict=True):
         assert results[str(key)] == pytest.approx(expected_val, nan_ok=True), key
     if results[str(Key.n_structures)]:  # the 4 buckets partition valid structures
         assert sum(results[str(key)] for key in SYM_METRIC_KEYS[:4]) == pytest.approx(1)
     # n_structures counts rows where both symmetry diffs are present
-    n_valid = np.count_nonzero(pd.notna(spg_diffs) & pd.notna(n_sym_ops_diffs))
-    assert results[str(Key.n_structures)] == n_valid
+    assert results[str(Key.n_structures)] == valid.sum()
     expected_auc = (len(spg_diffs) - 1) * (1 - 0.01 / 0.05) / len(ref_ids)
     assert results[str(Key.rmsd_auc)] == pytest.approx(expected_auc, rel=1e-12)
     # a missing material index must not turn into an all-zero model score
     with pytest.raises(ValueError, match="no reference ID has an RMSD"):
-        geo_opt.calc_geo_opt_metrics(df_geo_opt.reset_index(drop=True), ref_ids)
+        geo_opt.calc_geo_opt_metrics(df_geo_opt.reset_index(drop=True), reference)
+    reference.loc[ids[0], Key.spg_num] = np.nan  # a scored row needs both groups
+    if valid[0]:
+        with pytest.raises(ValueError, match="Missing initial or DFT space group"):
+            geo_opt.calc_geo_opt_metrics(df_geo_opt, reference)
 
 
 @pytest.mark.parametrize(
@@ -142,7 +149,7 @@ def test_rmsd_auc_equals_cdf_integral() -> None:
     ("rmsds", "ref_ids", "match"),
     [
         (pd.Series([0.0]), [], "at least one reference"),
-        # a CSV read without index_col: integer index never overlaps material IDs
+        # a frame without its material_id index: integers never overlap material IDs
         (pd.Series([0.0, 0.0]), ["wbm-1", "wbm-2"], "no reference ID has an RMSD"),
         (
             pd.Series([np.nan], index=["wbm-1"]),
@@ -163,8 +170,9 @@ def test_rmsd_auc_rejects_bad_input(
         geo_opt.rmsd_auc(rmsds, pd.Index(ref_ids, dtype=object))
 
 
-_GEO_REF_WITH_META = make_file_ref(
-    _GEO, url="https://figshare.com/files/1", size=7, md5="a" * 32
+# in the key order of model YAMLs, which a cached rescore must not change
+_GEO_REF_WITH_META = dict(
+    name=_GEO, md5="a" * 32, size=7, url="https://figshare.com/files/1"
 )
 _BLOCK = {
     Key.n_sym_ops_mae: 0.2,
@@ -172,7 +180,10 @@ _BLOCK = {
     Key.symmetry_match: 0.4,
     Key.symmetry_increase: 0.0,
     Key.symmetry_lateral: 0.0,
-    Key.n_structures: 0,
+    Key.n_structures: 10,
+    Key.n_symmetry_changes: 2,
+    Key.symmetry_preservation: 0.5,
+    Key.symmetry_recovery: 0.0,
 }
 
 
@@ -212,7 +223,13 @@ def test_write_geo_opt_metrics_to_yaml(
     assert model.metrics["geo_opt"] == prior
 
     row: dict[str, float] = {Key.rmsd_auc: auc, **_BLOCK}
-    scores = {1e-2: row, 1e-5: row | {Key.n_sym_ops_mae: 1.5}}
+    # a rate without rows is null: DFT changed every scored group, or none of them
+    no_preserved = {Key.n_symmetry_changes: 10, Key.symmetry_preservation: np.nan}
+    no_changed = {Key.n_symmetry_changes: 0, Key.symmetry_recovery: np.nan}
+    scores = {
+        1e-2: row | no_preserved,
+        1e-5: row | no_changed | {Key.n_sym_ops_mae: 1.5},
+    }
     write = partial(
         geo_opt.write_metrics_to_yaml,
         model,
@@ -243,11 +260,21 @@ def test_write_geo_opt_metrics_to_yaml(
         "pred_file": prior["pred_file"],
         "analysis_input_md5": "d" * 32,
         "rmsd_auc": auc,
-        "symprec=1e-2": block,
-        "symprec=1e-5": {**block, "extra": 7, "n_sym_ops_mae": 1.5},
+        "symprec=1e-2": block | no_preserved | {"symmetry_preservation": None},
+        "symprec=1e-5": {
+            **block,
+            **no_changed,
+            "extra": 7,
+            "n_sym_ops_mae": 1.5,
+            "symmetry_recovery": None,
+        },
     }
     assert model.metrics["geo_opt"] == written
-    assert round_trip_yaml.load(yaml_path.read_text())["metrics"]["geo_opt"] == written
+    stored = round_trip_yaml.load(yaml_path.read_text())["metrics"]["geo_opt"]
+    assert stored == written
+    if want_ref == existing_ref:  # a kept ref keeps its on-disk key order
+        for key in ("symprec=1e-2", "symprec=1e-5"):
+            assert list(stored[key]["analysis_file"]) == list(existing_ref)
     assert real_yaml_path.read_bytes() == original
 
     # A discovery rerun can replace a prediction without registering an MD5.

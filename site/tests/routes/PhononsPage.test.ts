@@ -3,7 +3,7 @@ import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
 import type * as KappaParity from '#lib/parity/kappa-parity.ts'
 import PhononsPage from '#routes/benchmarks/phonons/+page.svelte'
 import PhononFreqParity from '#routes/benchmarks/phonons/PhononFreqParity.svelte'
-import { flushSync, tick } from 'svelte'
+import { tick } from 'svelte'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   doc_query,
@@ -17,6 +17,7 @@ import {
   mount_with_url,
   query_param,
   sorted_header,
+  settle_imports,
 } from '../index.ts'
 
 // per-test override of the analysis payload's model list (null = real payload)
@@ -65,7 +66,7 @@ async function kappa_model_options(): Promise<HTMLElement[]> {
 describe(`Phonons Task Page`, () => {
   it(`renders the task narrative, scatter, and diagnostics`, async () => {
     mount(PhononsPage, { target: document.body })
-    flushSync() // render the viewport-gated scatter, on screen via the IntersectionObserver stub
+    await settle_imports() // the scatter, on screen via the IntersectionObserver stub
 
     expect(doc_query(`h1`).textContent).toContain(`MLFF Phonon Modeling Metrics`)
     expect(document.body.textContent).toContain(`cancellation can hide errors`)
@@ -94,18 +95,15 @@ describe(`Phonons Task Page`, () => {
     expect(doc_query(`.diagnostics-grid`).querySelectorAll(`div.scatter`)).toHaveLength(2)
   })
 
-  it.each([
-    [0.01912, `W₁(ω) (THz), mean 0.0191`],
-    [null, `W₁(ω) (THz)`],
-  ])(`color bar title states the mean spectrum error %s`, async (freq_w1_mean, title) => {
+  it(`color bar title states the mean spectrum error`, async () => {
     mock_element_size(800, 600)
-    const entry = { ...kappa_103_analysis.models[0], freq_w1_mean }
+    const entry = { ...kappa_103_analysis.models[0], freq_w1_mean: 0.01912 }
     mount(PhononFreqParity, {
       target: document.body,
       props: { entry, base: kappa_103_analysis },
     })
     const title_row = await vi.waitFor(() => doc_query(`.colorbar .title-row`))
-    expect(title_row.textContent.trim()).toBe(title)
+    expect(title_row.textContent.trim()).toBe(`W₁(ω) (THz), mean 0.0191`)
     // a hand-placed label here used to overlap the color bar
     expect(document.querySelector(`.metric-annotation`)).toBeNull()
   })

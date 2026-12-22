@@ -133,21 +133,19 @@ metrics:
       size: 203522
       md5: 749b382c6db8f9d55ed25172b6cfca19
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1201.45, load_time_sec: 7.47, max_rss_gb: 2.07, max_gpu_mem_gb: 0.481}
-    excluded_formula_reasons:
-      Bi-Bi: exploding errors
-    pbe_wall_dist_mae: 0.056
-    pbe_energy_mae: 0.3312
-    pbe_bond_length_error: 0.2539
-    pbe_well_depth_error: 0.4947
-    pbe_vib_freq_error: 57.65
-    tortuosity: 1.034
-    energy_diff_flips: 1.535
-    energy_jump: 0.5265
-    force_flips: 1.512
-    force_total_variation: 630.7
-    force_jump: 15.8
-    force_energy_mismatch: 0.004587
-    pbe_force_mae: 0.5934
+    pbe_wall_dist_mae: 0.05635
+    pbe_energy_mae: 0.308
+    pbe_bond_length_error: 0.1662
+    pbe_well_depth_error: 0.4711
+    pbe_vib_freq_error: 48.07
+    tortuosity: 1.027
+    energy_diff_flips: 1.586
+    energy_jump: 0.189
+    force_flips: 1.586
+    force_total_variation: 126.0
+    force_jump: 0.7724
+    force_energy_mismatch: 0.004319
+    pbe_force_mae: 0.5587
     pbe_vib_freq_coverage:
       n_valid: 77
       n_eligible: 81
@@ -158,7 +156,7 @@ metrics:
       - Rb
       missing_elements: []
     reproducibility:
-      checked: '2026-12-12'
+      checked: '2026-12-22'
       status: reproduced
       tolerance: 0.001
       runs:
@@ -169,8 +167,8 @@ metrics:
           size: 203385
           md5: fd4a767e120863f0dfc9b65c76c5d2ba
       rel_changes:
-        force_total_variation: 0.000159
-        force_energy_mismatch: 0.000218
+        force_total_variation: 0.000133
+        force_energy_mismatch: 0.000232
   discovery:
     pred_file:
       name: models/sevennet/sevennet-omni-i12/2026-01-12-discovery.csv.gz
@@ -208,9 +206,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/sevennet/sevennet-omni-i12/indexed/d9fb77f3416a5114849c1a35a1608715a18396c3ed171c37dad811309280969f/2026-01-12-geo-opt.jsonl.gz
-      md5: 978ae9493725538fad60272f7be51e17
-      size: 51830727
-      url: https://figshare.com/files/72663592
+      md5: c0742e937d9c7dcd7aec330cbedc4444
+      size: 51333526
+      url: https://figshare.com/files/72833797
     rmsd_auc: 0.7952 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7096 # dimensionless
@@ -219,11 +217,14 @@ metrics:
       symmetry_increase: 0.1272 # fraction
       symmetry_lateral: 0.0072 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9553 # fraction
+      symmetry_recovery: 0.2636 # fraction
       analysis_file:
         name: models/sevennet/sevennet-omni-i12/2026-01-12-geo-opt-moyo=0.22.0.parquet
-        md5: 79e75ab4553d8fdcf29e10abea2e1a66
-        size: 7184146
-        url: https://figshare.com/files/72663508
+        md5: a46157017645414416d17182b718d00a
+        size: 6518064
+        url: https://figshare.com/files/72833800
     symprec=1e-5:
       n_sym_ops_mae: 2.029 # dimensionless
       symmetry_decrease: 0.0439 # fraction
@@ -231,18 +232,21 @@ metrics:
       symmetry_increase: 0.2454 # fraction
       symmetry_lateral: 0.0051 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.88 # fraction
+      symmetry_recovery: 0.1632 # fraction
       analysis_file:
         name: models/sevennet/sevennet-omni-i12/2026-01-12-geo-opt-moyo=0.22.0.parquet
-        md5: 79e75ab4553d8fdcf29e10abea2e1a66
-        size: 7184146
-        url: https://figshare.com/files/72663508
+        md5: a46157017645414416d17182b718d00a
+        size: 6518064
+        url: https://figshare.com/files/72833800
     index_file:
       name: models/sevennet/sevennet-omni-i12/indexed/d9fb77f3416a5114849c1a35a1608715a18396c3ed171c37dad811309280969f/2026-01-12-geo-opt-index.json.gz
-      md5: 3484f7b35a8c1b0f137ca29a34e5e767
-      size: 928097
-      url: https://figshare.com/files/72663892
+      md5: 86bf5170808e219f722efa6165ec747c
+      size: 53617
+      url: https://figshare.com/files/72833803
     format_version: 2
-    analysis_input_md5: 978ae9493725538fad60272f7be51e17
+    analysis_input_md5: c0742e937d9c7dcd7aec330cbedc4444
   md:
     pred_file:
       name: models/sevennet/sevennet-omni-i12/2026-12-12-md-metrics.csv.gz
@@ -258,6 +262,7 @@ metrics:
     pressure_mae: 0.3508 # GPa
     pressure_wasserstein: 0.3593 # GPa
     pressure_error: 42.6952 # %
+    pressure_score: 0.6052
     n_systems: 8 # count
   phonons:
     kappa_103:

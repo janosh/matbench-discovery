@@ -1,7 +1,12 @@
 import type { RowData } from 'svelte-widgets/table'
 import { format_num } from 'svelte-widgets/format'
 import { page } from '$app/state'
-import { ALL_METRICS, HYPERPARAMS, METADATA_COLS } from '#lib/labels.ts'
+import {
+  ALL_METRICS,
+  GEO_OPT_SYMMETRY_METRICS,
+  HYPERPARAMS,
+  METADATA_COLS,
+} from '#lib/labels.ts'
 import {
   cost_annotation,
   cost_tag,
@@ -85,7 +90,7 @@ export const mark_compared_rows = <R extends { model_key: string; class?: string
 ): R[] =>
   rows.map((row) => {
     row.class =
-      !show_only && comparison.keys.has(row.model_key) ? `highlight selected` : undefined
+      !show_only && comparison.keys.has(row.model_key) ? `highlight compared` : undefined
     return row
   })
 
@@ -315,7 +320,10 @@ export const COMPARE_GROUPS: CompareGroup[] = [
     title: `Geometry optimization`,
     href: `/benchmarks/geo-opt`,
     rows: [
-      ...metrics(`RMSD`, `symmetry_match_1e-2`, `symmetry_decrease_1e-2`),
+      ALL_METRICS.RMSD,
+      ...Object.values(GEO_OPT_SYMMETRY_METRICS).filter(
+        ({ visible, symprec }) => visible && symprec === `1e-2`,
+      ),
       text_row(
         `relaxation`,
         `Relaxation`,
@@ -345,7 +353,7 @@ export const COMPARE_GROUPS: CompareGroup[] = [
         `md_combined_score`,
         `md_vdos_error`,
         `md_adf_error`,
-        `md_pressure_wasserstein`,
+        `md_pressure_score`,
       ),
       text_row(
         `md_hardware`,

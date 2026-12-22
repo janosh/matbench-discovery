@@ -107,7 +107,7 @@ Initial structures (after element substitution, before DFT relaxation) were sent
 
 > Edit 2024-05-31: These links are now dead. The data is still available on Materials Cloud and Google Drive.
 
-The [paper itself][wbm paper] links to a discontinued site `https://tddft.org/bmg/data.php` which listed download URLs for CIF files and the `ComputedStructureEntries` (CSEs) of steps 1-3:
+The [paper itself][wbm paper] links to a [discontinued site](https://web.archive.org/web/20240221140642/https://tddft.org/bmg/data.php) which listed download URLs for CIF files and the `ComputedStructureEntries` (CSEs) of steps 1-3:
 
 | Halle University links | [step 1 CSEs](https://tddft.org/bmg/files/data/substitutions_000.json.bz2) | [step 2 CSEs](https://tddft.org/bmg/files/data/substitutions_001.json.bz2) | [step 3 CSEs](https://tddft.org/bmg/files/data/substitutions_002.json.bz2) | [CIF files](https://tddft.org/bmg/files/data/similarity-cifs.tar.gz) |
 | ---------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------- |

@@ -72,19 +72,19 @@ metrics:
       size: 260607
       md5: 0bbbb4a6abbc2cb4fa5a387d0c746480
     cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 92.04}
-    pbe_wall_dist_mae: 0.832
-    pbe_energy_mae: 1.558
-    pbe_bond_length_error: 0.3766
-    pbe_well_depth_error: 3.362
-    pbe_vib_freq_error: 118.6
-    tortuosity: 1.292
+    pbe_wall_dist_mae: 0.2394
+    pbe_energy_mae: 0.7067
+    pbe_bond_length_error: 0.2561
+    pbe_well_depth_error: 1.336
+    pbe_vib_freq_error: 57.94
+    tortuosity: 1.259
     energy_diff_flips: 1.908
     energy_jump: 0.2102
-    force_flips: 1.943
-    force_total_variation: 295.8
-    force_jump: 3.909
+    force_flips: 1.948
+    force_total_variation: 27.13
+    force_jump: 2.235
     force_energy_mismatch: 0.0004855
-    pbe_force_mae: 1.961
+    pbe_force_mae: 1.557
     pbe_vib_freq_coverage:
       n_valid: 74
       n_eligible: 81
@@ -145,11 +145,14 @@ metrics:
       symmetry_increase: 0.2292 # fraction
       symmetry_lateral: 0.0044 # fraction
       n_structures: 256862 # count
+      n_symmetry_changes: 62501 # count
+      symmetry_preservation: 0.9226 # fraction
+      symmetry_recovery: 0.1376 # fraction
       analysis_file:
         name: models/grace/grace-2l-mptrj/2024-11-11-geo-opt-moyo=0.22.0.parquet
-        md5: 24adb7fd1ade5209a2bb7894eb8fd547
-        size: 6203401
-        url: https://figshare.com/files/72660994
+        md5: 1befeb6e388fdddd5487c94af3f1a353
+        size: 6338941
+        url: https://figshare.com/files/72696340
     symprec=1e-2:
       n_sym_ops_mae: 1.8496 # dimensionless
       symmetry_decrease: 0.0596 # fraction
@@ -157,11 +160,14 @@ metrics:
       symmetry_increase: 0.1228 # fraction
       symmetry_lateral: 0.0069 # fraction
       n_structures: 256862 # count
+      n_symmetry_changes: 50723 # count
+      symmetry_preservation: 0.9653 # fraction
+      symmetry_recovery: 0.1827 # fraction
       analysis_file:
         name: models/grace/grace-2l-mptrj/2024-11-11-geo-opt-moyo=0.22.0.parquet
-        md5: 24adb7fd1ade5209a2bb7894eb8fd547
-        size: 6203401
-        url: https://figshare.com/files/72660994
+        md5: 1befeb6e388fdddd5487c94af3f1a353
+        size: 6338941
+        url: https://figshare.com/files/72696340
     index_file:
       name: models/grace/grace-2l-mptrj/indexed/15bbf2818033635749f8c88285f8b428fb05923261f9b4d437fb6924e2e42aeb/2024-11-11-geo-opt-index.json.gz
       md5: 575cbaf5a07b485ceb3127c9acf920b4
@@ -184,6 +190,7 @@ metrics:
     pressure_mae: 0.7599 # GPa
     pressure_wasserstein: 0.7602 # GPa
     pressure_error: 73.7186 # %
+    pressure_score: 0.4029
     n_systems: 8 # count
   phonons:
     kappa_103:
@@ -197,7 +204,7 @@ metrics:
       κ_SRD: -0.1198
       κ_failure_rate: 0.0291
       imaginary_mode_rate: 0.0291
-      spectrum_w1: 0.4219
+      spectrum_w1: 0.4251
       harmonic:
         phonon_file:
           name: models/grace/grace-2l-mptrj/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz

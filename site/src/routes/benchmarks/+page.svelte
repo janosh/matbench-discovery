@@ -14,18 +14,21 @@
 <div class="benchmark-grid bleed-1400">
   {#each Object.entries(benchmarks) as [task, { key, icon, dataset }] (task)}
     <!-- diatomics have no paper, their second link explains the reference data -->
-    {@const [source, source_url] = dataset.credit
-      ? [`Paper by ${dataset.credit[0]}`, dataset.credit[1]]
-      : dataset.links[1]}
-    {@const [first_word, ...remaining_words] = MODELING_TASKS[key].label.split(` `)}
+    {const [source, source_url] = $derived(
+      dataset.credit
+        ? [`Paper by ${dataset.credit[0]}`, dataset.credit[1]]
+        : dataset.links[1],
+    )}
+    {const [first_word, ...remaining_words] = $derived(
+      MODELING_TASKS[key].label.split(` `),
+    )}
     <article>
       <h2>
         <a href="/benchmarks/{task}">
           <span style="white-space: nowrap">
             <Icon
               {icon}
-              style="vertical-align: -0.125em; margin-right: 0.4em"
-            />{first_word}
+              style="vertical-align: -0.125em; margin-right: 0.4em" />{first_word}
           </span>{remaining_words.length ? ` ${remaining_words.join(` `)}` : ``}
         </a>
       </h2>

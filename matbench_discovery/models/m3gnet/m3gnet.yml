@@ -77,7 +77,7 @@ notes:
     M3GNet is a GNN-based universal (as in full periodic table) interatomic potential for materials trained on up to 3-body interactions in the initial, middle and final frame of MP DFT relaxations.
 
     It thereby learns to emulate structure relaxation, MD simulations and property prediction of materials across diverse chemical spaces.
-  training: Using pre-trained model released with paper. Was only trained on initial, middle and final frames of a subset of 62,783 MP relaxation trajectories in the February 2021 database (MPF.2021.2.8) (see [related issue](https://github.com/materialsvirtuallab/m3gnet/issues/20#issuecomment-1207087219)).
+  training: Using pre-trained model released with paper. Was only trained on initial, middle and final frames of a subset of 62,783 MP relaxation trajectories in the February 2021 database (MPF.2021.2.8) (see [related issue](https://github.com/materialyzeai/m3gnet/issues/20#issuecomment-1207087219)).
   evaluation: |
     We also tried combining M3GNet with MEGNet where M3GNet is used to relax initial structures which are then passed to MEGNet to predict the formation energy.
 
@@ -138,11 +138,14 @@ metrics:
       symmetry_increase: 0.1972 # fraction
       symmetry_lateral: 0.0052 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.9342 # fraction
+      symmetry_recovery: 0.1033 # fraction
       analysis_file:
         name: models/m3gnet/m3gnet/2026-11-29-geo-opt-moyo=0.22.0.parquet
-        md5: d0c711098c3c17f7f9477fa479b1a4cc
-        size: 6176365
-        url: https://figshare.com/files/72660979
+        md5: 8c0e72d5aeff97ebe9567cf5c1259eb8
+        size: 6290009
+        url: https://figshare.com/files/72696382
     symprec=1e-2:
       n_sym_ops_mae: 1.9844 # dimensionless
       symmetry_decrease: 0.0653 # fraction
@@ -150,11 +153,14 @@ metrics:
       symmetry_increase: 0.1248 # fraction
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9545 # fraction
+      symmetry_recovery: 0.1855 # fraction
       analysis_file:
         name: models/m3gnet/m3gnet/2026-11-29-geo-opt-moyo=0.22.0.parquet
-        md5: d0c711098c3c17f7f9477fa479b1a4cc
-        size: 6176365
-        url: https://figshare.com/files/72660979
+        md5: 8c0e72d5aeff97ebe9567cf5c1259eb8
+        size: 6290009
+        url: https://figshare.com/files/72696382
     index_file:
       name: models/m3gnet/m3gnet/indexed/3e3b0c77dfe7989abb5f26da9f96b993b9fd2ea48fe8a50bc323f57fa5fc5639/2026-11-29-geo-opt-index.json.gz
       md5: 5c91b6e4c506e2c12cc4096a3cc313eb
@@ -198,19 +204,19 @@ metrics:
       size: 222492
       md5: 09de947129ce109370daffe1cf7c6c79
     cost: {source: runner, hardware: CPU (arm), device: cpu, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 453.1, load_time_sec: 6.91, max_rss_gb: 0.298}
-    pbe_wall_dist_mae: 0.1282
-    pbe_energy_mae: 0.5589
-    pbe_bond_length_error: 0.3549
-    pbe_well_depth_error: 0.8293
-    pbe_vib_freq_error: 728.9
-    tortuosity: 1.076
+    pbe_wall_dist_mae: 0.09884
+    pbe_energy_mae: 0.4818
+    pbe_bond_length_error: 0.3084
+    pbe_well_depth_error: 0.7553
+    pbe_vib_freq_error: 95.17
+    tortuosity: 1.046
     energy_diff_flips: 2.195
-    energy_jump: 0.4457
-    force_flips: 2.184
-    force_total_variation: 206.0
-    force_jump: 64.54
+    energy_jump: 0.3662
+    force_flips: 1.891
+    force_total_variation: 142.2
+    force_jump: 9.138
     force_energy_mismatch: 0.03758
-    pbe_force_mae: 1.183
+    pbe_force_mae: 1.093
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -231,4 +237,5 @@ metrics:
     pressure_mae: 1.458 # GPa
     pressure_wasserstein: 1.458 # GPa
     pressure_error: 81.3346 # %
+    pressure_score: 0.3209
     n_systems: 8 # count

@@ -91,19 +91,19 @@ metrics:
       size: 538574
       md5: 280559e48079be19132d05513e52389e
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 75.22, load_time_sec: 4.06, max_rss_gb: 1.896, max_gpu_mem_gb: 0.136}
-    pbe_wall_dist_mae: 0.7095
-    pbe_energy_mae: 0.3492
-    pbe_bond_length_error: 0.2532
-    pbe_well_depth_error: 0.4943
-    pbe_vib_freq_error: 88.88
+    pbe_wall_dist_mae: 0.2427
+    pbe_energy_mae: 0.3362
+    pbe_bond_length_error: 0.1794
+    pbe_well_depth_error: 0.4768
+    pbe_vib_freq_error: 52.26
     tortuosity: 1.022
     energy_diff_flips: 2.391
     energy_jump: 0.2225
-    force_flips: 1.0
-    force_total_variation: 109.0
-    force_jump: 0.2321
+    force_flips: 1.057
+    force_total_variation: 107.8
+    force_jump: 0.1147
     force_energy_mismatch: 0.7004
-    pbe_force_mae: 0.6461
+    pbe_force_mae: 0.6408
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -172,11 +172,14 @@ metrics:
       symmetry_increase: 0.0009 # fraction
       symmetry_lateral: 0.0001 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.1165 # fraction
+      symmetry_recovery: 0.1863 # fraction
       analysis_file:
         name: models/orb/orb-v2-mptrj/2024-10-14-geo-opt-moyo=0.22.0.parquet
-        md5: f7a8070b5ace9d0af22eb73d6424d525
-        size: 5608031
-        url: https://figshare.com/files/72660868
+        md5: 9aa366fc13e92c27a33b0cd74ef1754b
+        size: 5697020
+        url: https://figshare.com/files/72696421
     symprec=1e-2:
       n_sym_ops_mae: 5.634 # dimensionless
       symmetry_decrease: 0.5212 # fraction
@@ -184,11 +187,14 @@ metrics:
       symmetry_increase: 0.0387 # fraction
       symmetry_lateral: 0.0068 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.5119 # fraction
+      symmetry_recovery: 0.1141 # fraction
       analysis_file:
         name: models/orb/orb-v2-mptrj/2024-10-14-geo-opt-moyo=0.22.0.parquet
-        md5: f7a8070b5ace9d0af22eb73d6424d525
-        size: 5608031
-        url: https://figshare.com/files/72660868
+        md5: 9aa366fc13e92c27a33b0cd74ef1754b
+        size: 5697020
+        url: https://figshare.com/files/72696421
     index_file:
       name: models/orb/orb-v2-mptrj/indexed/70420ba34c107e99eb95723a9ad5225918a8a34c4e6269d2f959e817e7c43e29/2024-10-14-geo-opt-index.json.gz
       md5: f465320fc9b07fb0e192920a540fbff3
@@ -211,6 +217,7 @@ metrics:
     pressure_mae: 0.5944 # GPa
     pressure_wasserstein: 0.6015 # GPa
     pressure_error: 63.151 # %
+    pressure_score: 0.4656
     n_systems: 8 # count
   phonons:
     kappa_103:
@@ -224,7 +231,7 @@ metrics:
       κ_SRD: 0.022
       κ_failure_rate: 0.0291
       imaginary_mode_rate: 0.0291
-      spectrum_w1: 1.649
+      spectrum_w1: 1.6498
       harmonic:
         phonon_file:
           name: models/orb/orb-v2-mptrj/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
