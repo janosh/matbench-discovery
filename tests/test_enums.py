@@ -60,6 +60,18 @@ def test_files_members_are_distinct(enum_cls: type[Model | DataFiles]) -> None:
     assert repr(first) == f"{enum_cls.__name__}.{first.name}"
 
 
+def test_models_share_no_prediction_files() -> None:
+    """A file registered for two models gives one of them the other's scores."""
+    owners: dict[str, set[str]] = {}
+    for model in Model:
+        for key_path, _ in iter_file_refs(model.metrics):
+            ref = reduce(getitem, key_path, model.metrics)
+            for file_id in filter(None, (ref.get("md5"), ref.get("url"))):
+                owners.setdefault(file_id, set()).add(model.key)
+    assert len(owners) > 1000, "sanity: too few registered files"
+    assert not {file_id: keys for file_id, keys in owners.items() if len(keys) > 1}
+
+
 def test_diatomics_reference_md5_matches_bundled_copy() -> None:
     """The registered diatomics reference md5 matches the site's bundled copy."""
     diatomics = DataFiles.diatomics_dft_reference
