@@ -17,10 +17,8 @@ import gzip
 import hashlib
 import importlib.metadata
 import json
-import ntpath
 import operator
 import os
-import posixpath
 import re
 import sys
 import zlib
@@ -33,6 +31,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
 PAYLOAD_SCHEMA_VERSION: Final = 2
+# repo-relative POSIX path of a Python file, without empty, "." or ".." segments
+RECIPE_SOURCE_PATH: Final = r"([A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-]+\.py"
 
 
 def canonical_json(data: object) -> str:
@@ -47,11 +47,6 @@ def canonical_sha256(data: object) -> str:
 
 def artifact_manifest(role: str, path: str) -> dict[str, str | int]:
     """Build a path-free content manifest for one benchmark or model artifact."""
-    if not role or "/" in role or "\\" in role:
-        raise ValueError(f"Artifact role must be a non-empty logical name: {role!r}")
-    path = os.path.abspath(path)
-    if not os.path.isfile(path):
-        raise FileNotFoundError(f"Payload input file not found: {path!r}")
     # hash and stat the same open descriptor so size and digest describe one file state
     with open(path, "rb") as file:
         sha256 = hashlib.file_digest(file, "sha256").hexdigest()
@@ -109,10 +104,6 @@ def build_payload_provenance(
     packages: Sequence[str],
 ) -> dict[str, Any]:
     """Build separate computation identity and informational runtime audit data."""
-    if not benchmark_inputs:
-        raise ValueError("Payload provenance requires at least one benchmark input")
-    if "generator" in source_files:
-        raise ValueError("Recipe source role 'generator' is reserved")
     benchmark_manifest = sorted(
         starmap(artifact_manifest, benchmark_inputs.items()),
         key=lambda entry: str(entry["role"]),
@@ -201,29 +192,10 @@ def write_json_gz(path: str, data: dict[str, Any]) -> int:
         return file.write(compressed)
 
 
-def _read_jsonl_records(path: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Read a schema-v2 base record followed by model records."""
-    with open(path, encoding="utf-8") as file:
-        records = [json.loads(line) for line in file if line.strip()]
-    if not records or not isinstance(records[0], dict) or set(records[0]) != {"_base"}:
-        raise ValueError(f"{path}: _base must be the first JSONL record")
-    base, models = records[0]["_base"], records[1:]
-    if not isinstance(base, dict) or not all(
-        isinstance(model, dict) for model in models
-    ):
-        raise TypeError(f"{path}: JSONL records must be objects")
-    model_keys = [model.get("model_key") for model in models]
-    if model_keys != sorted(model_keys, key=str):
-        raise ValueError(f"{path}: model records are not sorted by model_key")
-    return base, models
-
-
 def _validate_artifact_manifest(entries: object, *, source_files: bool = False) -> None:
     """Validate a canonical artifact or recipe-source manifest."""
-    if not isinstance(entries, list):
-        raise TypeError("Artifact manifests must be lists")
-    if not entries:
-        raise ValueError("Artifact manifests must be non-empty lists")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError(f"Artifact manifests must be non-empty lists, got {entries}")
     expected_keys = {"role", "sha256", "size"} | ({"path"} if source_files else set())
     roles: list[str] = []
     for entry in entries:
@@ -231,30 +203,19 @@ def _validate_artifact_manifest(entries: object, *, source_files: bool = False) 
             raise TypeError("Manifest entries must be objects")
         if set(entry) != expected_keys:
             raise ValueError(f"Manifest entries must contain {sorted(expected_keys)}")
-        manifest = {str(key): value for key, value in entry.items()}
-        role = manifest["role"]
+        role = entry["role"]
         if not isinstance(role, str) or re.fullmatch(r"[A-Za-z0-9_.-]+", role) is None:
             raise ValueError(f"Invalid manifest role: {role!r}")
-        sha256 = manifest["sha256"]
+        sha256 = entry["sha256"]
         if not isinstance(sha256, str) or re.fullmatch(r"[0-9a-f]{64}", sha256) is None:
             raise ValueError(f"Invalid manifest SHA-256 for role {role!r}")
-        if type(manifest["size"]) is not int or manifest["size"] < 0:
+        if type(entry["size"]) is not int or entry["size"] < 0:
             raise ValueError(f"Invalid manifest byte size for role {role!r}")
-        if source_files:
-            path = manifest["path"]
-            if (
-                not isinstance(path, str)
-                or not path
-                or posixpath.isabs(path)
-                or ntpath.splitdrive(path)[0]
-                or "\\" in path
-                or path != posixpath.normpath(path)
-                or path in {".", ".."}
-                or path.startswith("../")
-            ):
-                raise ValueError(
-                    f"Recipe source path must be repo-relative POSIX: {path!r}"
-                )
+        path = entry.get("path", "")
+        if source_files and not re.fullmatch(RECIPE_SOURCE_PATH, str(path)):
+            raise ValueError(
+                f"Recipe source path must be repo-relative POSIX: {path!r}"
+            )
         roles.append(role)
     if roles != sorted(set(roles)):
         raise ValueError("Manifest roles must be unique and sorted")
@@ -315,26 +276,27 @@ def _validate_payload(base: dict[str, Any], models: list[dict[str, Any]]) -> Non
         raise ValueError("Payload model_key values must be unique")
 
 
-def read_jsonl_payload(path: str) -> dict[str, Any]:
-    """Read and validate a schema-v2 JSONL figure payload."""
-    base, models = _read_jsonl_records(path)
+def read_jsonl_payload(path: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Read and validate a schema-v2 payload's base record and its model records."""
+    with open(path, encoding="utf-8") as file:
+        records = [json.loads(line) for line in file]
+    if not records or not isinstance(records[0], dict) or set(records[0]) != {"_base"}:
+        raise ValueError(f"{path}: _base must be the first JSONL record")
+    base, models = records[0]["_base"], records[1:]
+    if not all(isinstance(record, dict) for record in (base, *models)):
+        raise TypeError(f"{path}: JSONL records must be objects")
     _validate_payload(base, models)
-    derived = base.pop("derived")
-    return base | derived | {"models": models}
+    model_keys = [model["model_key"] for model in models]
+    if model_keys != sorted(model_keys):
+        raise ValueError(f"{path}: model records are not sorted by model_key")
+    return base, models
 
 
 def write_jsonl_payload(
-    path: str,
-    payload: dict[str, Any],
-    *,
-    target_keys: set[str] | None,
-) -> int:
+    path: str, payload: dict[str, Any], *, target_keys: set[str] | None
+) -> None:
     """Replace a full payload or splice records selected by immutable model key."""
-    missing_sections = {"identity", "audit", "models"} - set(payload)
-    if missing_sections:
-        raise ValueError(f"Payload generation is missing {sorted(missing_sections)}")
-
-    fresh_models = list(payload["models"])  # sorted below, never the caller's list
+    fresh_models: list[dict[str, Any]] = payload["models"]
     if styled := [mod for mod in fresh_models if {"color", "visible"} & set(mod)]:
         raise ValueError(f"site styling keys color/visible in {styled}")
     fresh_base = {
@@ -344,48 +306,34 @@ def write_jsonl_payload(
         "derived": {
             key: value
             for key, value in payload.items()
-            if key not in {"schema_version", "identity", "audit", "models"}
+            if key not in {"identity", "audit", "models"}
         },
     }
     _validate_payload(fresh_base, fresh_models)
     fresh_by_key = {model["model_key"]: model for model in fresh_models}
-    if target_keys is not None:
-        unexpected = set(fresh_by_key) - target_keys
-        if unexpected:
-            raise ValueError(
-                f"{path}: targeted payload contains unselected model keys "
-                f"{sorted(unexpected)}"
-            )
+    if target_keys is not None and (unexpected := fresh_by_key.keys() - target_keys):
+        raise ValueError(
+            f"{path}: targeted payload contains unselected model keys "
+            f"{sorted(unexpected)}"
+        )
 
-    committed_base: dict[str, Any] | None = None
-    committed_by_key: dict[str, dict[str, Any]] = {}
+    peers: list[dict[str, Any]] = []
     if os.path.isfile(path):
-        committed_base, committed_models = _read_jsonl_records(path)
-        _validate_payload(committed_base, committed_models)
+        committed_base, committed_models = read_jsonl_payload(path)
         committed_by_key = {model["model_key"]: model for model in committed_models}
-    elif target_keys is not None:
-        raise FileNotFoundError(
-            f"{path} not found: targeted runs require an existing payload"
-        )
-
-    if committed_base is not None:
-        identity_changed = canonical_json(committed_base["identity"]) != canonical_json(
+        if canonical_json(committed_base["identity"]) != canonical_json(
             fresh_base["identity"]
-        )
-        if target_keys is not None and identity_changed:
-            raise ValueError(
-                f"{path}: targeted payload identity changed; use --full-roster"
-            )
-        if (
-            target_keys is None
-            and identity_changed
-            and committed_by_key.keys() != fresh_by_key.keys()
         ):
-            raise ValueError(
-                f"{path}: payload identity and roster changed together; "
-                "commit them separately"
-            )
-        if not identity_changed:
+            if target_keys is not None:
+                raise ValueError(
+                    f"{path}: targeted payload identity changed; use --full-roster"
+                )
+            if committed_by_key.keys() != fresh_by_key.keys():
+                raise ValueError(
+                    f"{path}: payload identity and roster changed together; "
+                    "commit them separately"
+                )
+        else:
             if canonical_json(committed_base["derived"]) != canonical_json(
                 fresh_base["derived"]
             ):
@@ -401,40 +349,35 @@ def write_jsonl_payload(
                         f"{path}: {model_key!r} changed data with unchanged inputs"
                     )
         if target_keys is not None:
-            for model_key in target_keys:
-                committed_by_key.pop(model_key, None)
-            fresh_models = list((committed_by_key | fresh_by_key).values())
-    fresh_models.sort(key=operator.itemgetter("model_key"))
-    records = [{"_base": fresh_base}, *fresh_models]
-    body = "".join(canonical_json(record) + "\n" for record in records).encode()
-    n_bytes = len(body)
-    if os.path.isfile(path):
-        with open(path, "rb") as file:
-            if file.read() == body:
-                return n_bytes
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            peers = [
+                mod for mod in committed_models if mod["model_key"] not in target_keys
+            ]
+    elif target_keys is not None:
+        raise FileNotFoundError(
+            f"{path} not found: targeted runs require an existing payload"
+        )
+
+    models = sorted([*peers, *fresh_models], key=operator.itemgetter("model_key"))
+    body = "".join(
+        canonical_json(record) + "\n" for record in ({"_base": fresh_base}, *models)
+    ).encode()
     with open(path, "wb") as file:
         file.write(body)
-    print(
-        f"Wrote {os.path.basename(path)} "
-        f"({n_bytes:,} bytes, {len(fresh_models)} models)"
-    )
-    return n_bytes
+    print(f"Wrote {os.path.basename(path)} ({len(body):,} bytes, {len(models)} models)")
 
 
 def write_site_payload(
     name: str, payload: dict[str, Any], *, target_models: Iterable[Model] | None
-) -> int:
+) -> None:
     """Write one strict multi-model payload to ``site/src/figs/<name>.jsonl``,
     updating only target_models' records, or the full roster when None.
     """
     from matbench_discovery import SITE_FIG_DATA
 
-    target_keys = None
-    if target_models is not None:
-        target_keys = {model.key for model in target_models}
-    return write_jsonl_payload(
+    write_jsonl_payload(
         f"{SITE_FIG_DATA}/{name}.jsonl",
         payload,
-        target_keys=target_keys,
+        target_keys=None
+        if target_models is None
+        else {mod.key for mod in target_models},
     )

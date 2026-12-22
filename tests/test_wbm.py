@@ -3,6 +3,7 @@
 import gzip
 import json
 from collections.abc import Iterator
+from functools import partial
 from typing import Any
 from unittest.mock import Mock, patch
 
@@ -10,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from matbench_discovery import TEST_FILES
+from matbench_discovery import ROOT
 from matbench_discovery import wbm as wbm_module
 from matbench_discovery.enums import DataFiles, Key, Model, TestSubset
 from matbench_discovery.metrics import element_errors
@@ -108,7 +109,8 @@ def test_df_wbm_mp2020_corrections_match_current_scheme() -> None:
 @pytest.fixture
 def mock_wbm_preds() -> Iterator[Mock]:
     """Serve 499 MACE-MPA-0 WBM preds per model, yield resolve_verified_file mock."""
-    df_mock = pd.read_csv(f"{TEST_FILES}/mock-wbm-energy-preds.csv.gz").rename(
+    load_df_wbm()  # cached: a first call under the read_csv mock would poison the rest
+    df_mock = pd.read_csv(f"{ROOT}/tests/files/mock-wbm-energy-preds.csv.gz").rename(
         columns={str(Key.formation_energy_per_atom): str(Key.e_form_pred)}
     )
     with (
@@ -116,83 +118,40 @@ def mock_wbm_preds() -> Iterator[Mock]:
             "matbench_discovery.enums.resolve_verified_file",
             side_effect=lambda abs_path, **_kwargs: abs_path,
         ) as resolve_file,
-        patch.object(
-            wbm_module.pd, "read_csv", side_effect=lambda *_a, **_kw: df_mock.copy()
-        ),
+        patch.object(wbm_module.pd, "read_csv", return_value=df_mock),
     ):
         yield resolve_file
 
 
-@pytest.mark.parametrize(
-    ("models", "max_e_form_error"),
-    [
-        ([], None),
-        (["wrenformer"], None),
-        (["wrenformer"], 5.0),
-        (["wrenformer"], 0.1),
-    ],
-)
+@pytest.mark.parametrize("max_e_form_error", [5.0, 0.1])
 def test_load_wbm_preds(
-    models: list[str],
-    max_e_form_error: float | None,
+    max_e_form_error: float,
     mock_wbm_preds: Mock,
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Model selection and outlier thresholds preserve the canonical WBM rows."""
-    df_wbm_preds = load_wbm_preds(
-        models=models, max_e_form_error=max_e_form_error, pbar=False
-    )
-    assert mock_wbm_preds.call_count == len(models)
+    """Any model reference adds one column to the WBM rows, outliers masked."""
+    monkeypatch.setattr(wbm_module, "MAX_E_FORM_ERROR", max_e_form_error)
+    model = Model["alphanet_v1_mptrj"]
     df_wbm = load_df_wbm()
-    assert len(df_wbm_preds) == len(df_wbm)
+    pd.testing.assert_frame_equal(load_wbm_preds(models=[], pbar=False), df_wbm)
+    refs = (model, model.name, model.key, model.label)
+    for n_loads, model_ref in enumerate(refs, start=1):
+        df_preds = load_wbm_preds(models=[model_ref], pbar=False)
+        assert mock_wbm_preds.call_count == n_loads
+        assert list(df_preds) == [*df_wbm, model.key]
+        assert df_preds.index.equals(df_wbm.index)
 
-    assert list(df_wbm_preds) == list(df_wbm) + [Model[model].key for model in models]
-    assert df_wbm_preds.index.name == Key.mat_id
+        errors = (df_preds[model.key] - df_preds[Key.e_form_dft]).abs().dropna()
+        assert errors.max() <= max_e_form_error
+        assert len(errors) == 499 if max_e_form_error == 5 else 0 < len(errors) < 499
+        # the count line reports exactly the masked predictions, none if 0
+        n_masked = 499 - len(errors)
+        message = f"{n_masked} of 499 unrealistic preds for {model.name}\n"
+        assert capsys.readouterr().out == (message if n_masked else "")
 
-    for model_name in models:
-        model = Model[model_name]
-        if max_e_form_error is not None:
-            error = abs(df_wbm_preds[model.key] - df_wbm_preds[Key.e_form_dft])
-            n_kept = df_wbm_preds[model.key].notna().sum()
-            assert np.all(error[~error.isna()] <= max_e_form_error)
-            assert 0 < n_kept < 499 if max_e_form_error < 1 else n_kept == 499
-            # the count line reports exactly the masked predictions, none if 0
-            n_masked_msg = f"{499 - n_kept:,} of 499 unrealistic preds for {model_name}"
-            assert (n_masked_msg in capsys.readouterr().out) == (n_kept < 499)
-        else:
-            assert df_wbm_preds[model.key].notna().sum() == 499
-
-
-def test_load_wbm_preds_mock_data_models(mock_wbm_preds: Mock) -> None:
-    """Default loading selects active models; inactive ones load by any ref."""
-    inactive_model = Model["alphanet_v1_mptrj"]
-    inactive_model_refs = (inactive_model, inactive_model.name, inactive_model.label)
-    df_default = load_wbm_preds(pbar=False)
-    inactive_cols = [
-        list(load_wbm_preds(models=[model_ref], pbar=False))
-        for model_ref in inactive_model_refs
-    ]
-
-    default_cols = list(df_default)
-    df_wbm = load_df_wbm()
-    assert default_cols == [*df_wbm, *(model.key for model in Model.active())]
-    assert set(default_cols).isdisjoint(
-        model.key for model in Model if not model.is_active
-    )
-    assert inactive_cols == [[*df_wbm, inactive_model.key]] * len(inactive_model_refs)
-    n_loads = len(Model.active()) + len(inactive_model_refs)
-    assert mock_wbm_preds.call_count == n_loads
-    assert df_default[Model["mace_mpa_0"].key].notna().any()
-
-
-def test_load_wbm_preds_errors() -> None:
-    """Test error handling in load_wbm_preds function."""
-    with pytest.raises(ValueError, match="not found in Model"):
+    with pytest.raises(ValueError, match="'InvalidModel' not found in Model"):
         load_wbm_preds(models=["InvalidModel"])
-
-    for threshold in (-1, float("nan")):  # NaN would mask nothing
-        with pytest.raises(ValueError, match=f"max_e_form_error={threshold} must"):
-            load_wbm_preds(max_e_form_error=threshold)
 
 
 @pytest.mark.parametrize(
@@ -212,12 +171,9 @@ def test_mask_e_form_outliers(pred: float, dft: float, expected: float) -> None:
     # shuffled DFT index: inputs must pair by label, not position
     preds = pd.Series([pred, 0.0], index=["wbm-a", "wbm-b"])
     e_form_dft = pd.Series([0.0, dft], index=["wbm-b", "wbm-a"])
-    masked = mask_e_form_outliers(preds, e_form_dft, max_e_form_error=5.0)
+    masked = mask_e_form_outliers(preds, e_form_dft)
     assert masked.index.tolist() == ["wbm-a", "wbm-b"]
     np.testing.assert_equal(masked.to_numpy(), [expected, 0.0])
-    for threshold in (-1, float("nan")):
-        with pytest.raises(ValueError, match=f"max_e_form_error={threshold} must"):
-            mask_e_form_outliers(preds, e_form_dft, max_e_form_error=threshold)
 
 
 @pytest.mark.parametrize(
@@ -230,7 +186,7 @@ def test_mask_e_form_outliers(pred: float, dft: float, expected: float) -> None:
     ],
 )
 def test_align_to_index(
-    values: dict[str, float], kwargs: dict[str, Any], expected: list | str
+    values: dict[str, float], kwargs: dict[str, Any], expected: list[float] | str
 ) -> None:
     """Values reorder to the reference by label; unmatched labels raise."""
     reference = pd.Index(["a", "b"])
@@ -264,17 +220,12 @@ def test_align_to_index(
         ),
     ],
 )
+@pytest.mark.usefixtures("mock_wbm_preds")
 def test_load_wbm_preds_validates_pred_file(
     pred_cols: dict[str, Any], error: str | None
 ) -> None:
     """Prediction files need ID and energy columns and unique, known WBM IDs."""
-    with (
-        patch(
-            "matbench_discovery.enums.resolve_verified_file",
-            side_effect=lambda abs_path, **_kwargs: abs_path,
-        ),
-        patch.object(wbm_module.pd, "read_csv", return_value=pd.DataFrame(pred_cols)),
-    ):
+    with patch.object(wbm_module.pd, "read_csv", return_value=pd.DataFrame(pred_cols)):
         if error is None:
             preds_col = load_wbm_preds(models=["alignn"], pbar=False).iloc[:, -1]
             assert preds_col.dropna().index.tolist() == WBM_IDS
@@ -283,37 +234,18 @@ def test_load_wbm_preds_validates_pred_file(
                 load_wbm_preds(models=["alignn"], pbar=False)
 
 
-@pytest.mark.parametrize(
-    "subset",
-    [
-        "unique_prototypes",
-        TestSubset.uniq_protos,
-        TestSubset.full_test_set,
-        "full_test_set",
-        ["wbm-1-1", "wbm-1-2"],
-        pd.Index(["wbm-1-1", "wbm-1-2"]),
-        None,
-    ],
-)
-def test_load_wbm_preds_subset(
-    subset: str | TestSubset | list[str] | pd.Index | None, mock_wbm_preds: Mock
-) -> None:
-    """Subset selectors return exactly the requested WBM material IDs."""
-    # Default model selection is covered above; one prediction column exercises
-    # subsetting without loading every model for each selector.
-    model = Model["mace_mpa_0"]
-    df_subset = load_wbm_preds(models=[model], subset=subset, pbar=False)
-    assert mock_wbm_preds.call_count == 1
-    df_wbm = load_df_wbm()
-    if subset is None or (isinstance(subset, str) and subset == "full_test_set"):
-        expected_index = df_wbm.index
-    elif isinstance(subset, list | pd.Index):
-        expected_index = df_wbm.loc[subset].index
-    else:
-        expected_index = df_wbm.query(Key.uniq_proto).index
-    assert df_subset.index.equals(expected_index)
-    assert list(df_subset) == [*df_wbm, model.key]
-    assert df_subset[model.key].notna().any()
+@pytest.mark.usefixtures("mock_wbm_preds")
+def test_load_wbm_preds_subset() -> None:
+    """Subsets keep exactly their WBM materials; unknown names raise."""
+    load_preds = partial(load_wbm_preds, models=["mace_mpa_0"], pbar=False)
+    df_full = load_preds()
+    pd.testing.assert_frame_equal(load_preds(subset=TestSubset.full_test_set), df_full)
+    df_uniq = load_preds(subset=TestSubset.uniq_protos)
+    pd.testing.assert_frame_equal(df_uniq, df_full[df_full[Key.uniq_proto]])
+    assert len(df_uniq) == 215_488
+    unknown: Any = "uniq"
+    with pytest.raises(ValueError, match="'uniq' is not a valid TestSubset"):
+        load_preds(subset=unknown)
 
 
 def test_prediction_errors_and_element_enrichment(
@@ -333,7 +265,9 @@ def test_prediction_errors_and_element_enrichment(
     )
     monkeypatch.setattr(element_errors, "load_wbm_preds", lambda **_kwargs: raw)
 
-    predictions, errors = element_errors.load_prediction_errors(models)
+    predictions, errors = element_errors.load_prediction_errors(
+        models, TestSubset.full_test_set
+    )
     expected_errors = raw[[model.key for model in models]].sub(
         raw[Key.e_form_dft], axis="index"
     )

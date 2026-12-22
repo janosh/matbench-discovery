@@ -2,7 +2,7 @@
 
 The Svelte pages type these payloads via the ambient module declarations in
 site/src/figs/payloads.d.ts, so shape drift between the Python exporters and the site
-only surfaces as broken figures. These tests mirror site_payloads.d.ts and fail fast.
+only surfaces as broken figures. These tests mirror payloads.d.ts and fail fast.
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ from matbench_discovery import ROOT, SITE_FIG_DATA, file_digest, site_payloads
 from matbench_discovery.enums import DataFiles, Model, TestSubset
 from scripts.site_payloads import relaxations
 from scripts.site_payloads.kappa_103_analysis import row_flag
-from scripts.site_payloads.relaxations import WBM_FILES
 
 
 def reject_json_constant(const: str) -> None:
@@ -44,7 +43,8 @@ def load_payload(name: str, directory: str = SITE_FIG_DATA) -> dict[str, Any]:
     if os.path.isfile(path):
         with gzip.open(path) as file:
             return json.load(file, parse_constant=reject_json_constant)
-    return site_payloads.read_jsonl_payload(f"{directory}/{name}.jsonl")
+    base, models = site_payloads.read_jsonl_payload(f"{directory}/{name}.jsonl")
+    return base | base["derived"] | {"models": models}
 
 
 def assert_num_list(values: object, *, length: int | None = None) -> None:
@@ -102,6 +102,7 @@ def test_no_orphan_payloads() -> None:
 
 
 def check_per_element_each_errors() -> None:
+    """Per-element errors hold one value (or gap) per element."""
     payload = load_payload("per-element-each-errors")
     assert_num_list(list(payload["mp_occurrences"].values()))
     assert_num_list(list(payload["test_set_standard_deviation"].values()))
@@ -113,11 +114,13 @@ def check_per_element_each_errors() -> None:
 
 
 def check_box_hull_dist_errors() -> None:
+    """Each model has the q05, q25, median, q75 and q95 error."""
     for model in assert_models(load_payload("box-hull-dist-errors")):
-        assert_num_list(model["quantiles"], length=5)  # q05, q25, median, q75, q95
+        assert_num_list(model["quantiles"], length=5)
 
 
 def check_cumulative_precision_recall() -> None:
+    """Precision and recall share the model's x values."""
     payload = load_payload("cumulative-precision-recall")
     assert payload["n_stable"] > 10_000
     for model in assert_models(payload):
@@ -128,6 +131,7 @@ def check_cumulative_precision_recall() -> None:
 
 
 def check_roc_models() -> None:
+    """ROC curves have matching axes and beat random guessing."""
     for model in assert_models(load_payload("roc-models"), "auc"):
         assert 0.5 < model["auc"] <= 1
         assert_num_list(model["fpr"])
@@ -135,6 +139,7 @@ def check_roc_models() -> None:
 
 
 def check_rolling_mae() -> None:
+    """Rolling errors share the payload's x values."""
     payload = load_payload("rolling-mae-vs-hull-dist")
     assert_num_list(payload["x"])
     for model in assert_models(payload):
@@ -143,6 +148,7 @@ def check_rolling_mae() -> None:
 
 
 def check_hist_clf() -> None:
+    """Each class has one count per shared bin."""
     payload = load_payload("hist-clf-pred-hull-dist")
     assert_num_list(payload["bin_centers"])
     n_bins = len(payload["bin_centers"])
@@ -160,6 +166,7 @@ def test_hist_clf_f1_matches_registry() -> None:
 
 
 def check_element_prevalence() -> None:
+    """Each model has one error per listed element."""
     payload = load_payload("element-prevalence-vs-error")
     elements = payload["elements"]
     assert all(isinstance(el, str) for el in elements)
@@ -170,6 +177,7 @@ def check_element_prevalence() -> None:
 
 
 def check_hist_wbm_hull_dist() -> None:
+    """Stable and unstable bins are separate histograms."""
     payload = load_payload("hist-wbm-hull-dist")
     assert_xy(payload["stable"])
     assert_xy(payload["unstable"])
@@ -178,6 +186,7 @@ def check_hist_wbm_hull_dist() -> None:
 
 
 def check_spacegroup_sunbursts() -> None:
+    """Sunbursts are parallel arrays rooted at 7 crystal systems."""
     payload = load_payload("spacegroup-sunbursts")
     for key in ("mp", "wbm"):
         sunburst = payload[key]
@@ -192,6 +201,7 @@ def check_spacegroup_sunbursts() -> None:
 
 
 def check_arity_hist() -> None:
+    """MP, MPtrj and WBM each have an arity histogram."""
     payload = load_payload("mp-vs-mp-trj-vs-wbm-arity-hist")
     assert len(payload["datasets"]) == 3  # MP, MPtrj, WBM
     for dataset in payload["datasets"]:
@@ -199,6 +209,7 @@ def check_arity_hist() -> None:
 
 
 def check_mp_trj_hists() -> None:
+    """MPtrj histograms have bar widths and a cumulative size share."""
     payload = load_payload("mp-trj-hists")
     for key in ("e-form", "forces", "stresses", "magmoms", "n-sites"):
         assert_xy(payload[key], bar_width=True)
@@ -208,6 +219,7 @@ def check_mp_trj_hists() -> None:
 
 
 def check_element_counts() -> None:
+    """Raw and normalized counts cover WBM and MP."""
     payload = load_payload("element-counts-mp-vs-wbm")
     for variant in ("raw", "normalized"):
         assert len(payload[variant]) == 2  # WBM + MP
@@ -234,6 +246,7 @@ def check_sensitivity() -> None:
 
 
 def check_kappa_103_analysis() -> None:
+    """Per-material columns align and failure flags match values."""
     payload = load_payload("kappa-103-analysis")
     material_ids = payload["material_ids"]
     n_materials = len(material_ids)
@@ -242,7 +255,7 @@ def check_kappa_103_analysis() -> None:
     assert all(isinstance(formula, str) for formula in payload["formulas"])
     assert len(payload["formulas"]) == n_materials
     assert len(payload["spg_nums"]) == n_materials
-    assert all(spg is None or 1 <= spg <= 230 for spg in payload["spg_nums"])
+    assert all(1 <= spg <= 230 for spg in payload["spg_nums"])
     assert_num_list(payload["kappa_dft"], length=n_materials)
     for model in assert_models(payload, "freq_w1_mean", "freq_pairs"):
         for field in ("kappa_ml", "kappa_min", "srme", "freq_w1"):
@@ -285,7 +298,7 @@ def check_relaxations() -> None:
         manifest = json.load(file)
     data = load_payload("relaxation-transitions")
     assert manifest["sources"] == {
-        ref.name: ref.yaml[ref.name]["md5"] for ref in WBM_FILES
+        ref.name: ref.yaml[ref.name]["md5"] for ref in relaxations.WBM_FILES
     }
     expected = [
         (model.key, model.metrics["geo_opt"]["symprec=1e-5"]["analysis_file"]["md5"])
@@ -398,7 +411,7 @@ def test_build_explorer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
         model_assets={},
         models=versions,
         covered=4,
-        sources={ref.name: ref.yaml[ref.name]["md5"] for ref in WBM_FILES},
+        sources={ref.name: ref.yaml[ref.name]["md5"] for ref in relaxations.WBM_FILES},
     )
     blocks = load_payload("relaxation-blocks", str(tmp_path))
     assert [row[0] for row in blocks["initial"]] == ["wbm-1-1"]
@@ -549,8 +562,8 @@ def test_multi_model_payload_provenance_matches_computation() -> None:
     }
     assert set(paths) == set(RECIPE_ROLES)
     for name, path in paths.items():
-        payload = site_payloads.read_jsonl_payload(path)
-        identity = payload["identity"]
+        base, _models = site_payloads.read_jsonl_payload(path)
+        identity = base["identity"]
         sources = identity["recipe"]["sources"]
         for source in sources:
             code = site_payloads.recipe_source_code(f"{ROOT}/{source['path']}")
@@ -561,7 +574,7 @@ def test_multi_model_payload_provenance_matches_computation() -> None:
         if name in ELEMENT_PAYLOADS:
             benchmark_roles = {item["role"] for item in identity["benchmark_inputs"]}
             assert benchmark_roles == {"wbm_summary", "mp_element_occurrences"}, name
-            assert "pymatgen" in payload["audit"]["runtime"]["packages"]
+            assert "pymatgen" in base["audit"]["runtime"]["packages"]
 
 
 def has_kappa_preds(model: Model) -> bool:

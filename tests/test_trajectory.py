@@ -3,15 +3,16 @@
 import dataclasses
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import ase.io
 import h5py
 import numpy as np
 import pytest
 from ase import Atoms
+from ase.calculators.calculator import Calculator
 from ase.calculators.singlepoint import SinglePointCalculator
 
-from matbench_discovery.md import read_trajectory
 from matbench_discovery.trajectory import (
     RAW_TRAJECTORY_SCHEMA,
     TRAJECTORY_SCHEMA_VERSION,
@@ -19,12 +20,13 @@ from matbench_discovery.trajectory import (
 )
 
 rng = np.random.default_rng(seed=0)
+RESULTS = ("energy", "forces", "stress")
 
 
 def make_traj(
     n_frames: int = 6, n_atoms: int = 4, *, results: bool = True
 ) -> Trajectory:
-    """Synthetic Trajectory with optional energy/forces/stress/md_step."""
+    """Synthetic Trajectory with optional energy/forces/stress."""
     fields: dict[str, np.ndarray] = {
         "atomic_numbers": np.array([29] * n_atoms),
         "positions": rng.random((n_frames, n_atoms, 3)),
@@ -36,7 +38,6 @@ def make_traj(
             "energy": rng.random(n_frames),
             "forces": rng.random((n_frames, n_atoms, 3)),
             "stress": rng.random((n_frames, 6)),
-            "md_step": np.arange(n_frames) * 10,
         }
     return Trajectory(**fields)
 
@@ -46,15 +47,23 @@ def make_atoms(
     *,
     pbc: bool = True,
     energy: float | None = None,
-    md_step: int | None = None,
 ) -> Atoms:
-    """Atoms at the origin in a 4 A cubic cell with optional energy and md_step."""
+    """Atoms at the origin in a 4 A cubic cell with optional energy."""
     atoms = Atoms(symbols, cell=np.eye(3) * 4, pbc=pbc)
     if energy is not None:
         atoms.calc = SinglePointCalculator(atoms, energy=energy)
-    if md_step is not None:
-        atoms.info["md_step"] = md_step
     return atoms
+
+
+def to_ase(traj: Trajectory) -> list[Atoms]:
+    """ASE frames carrying the trajectory's results."""
+    frames = [traj.frame_as_atoms(idx) for idx in range(traj.n_frames)]
+    for idx, atoms in enumerate(frames):
+        assert atoms.calc is None
+        if traj.energy is not None:
+            results = {key: getattr(traj, key)[idx] for key in RESULTS}
+            atoms.calc = SinglePointCalculator(atoms, **results)
+    return frames
 
 
 def extxyz_frame(
@@ -64,10 +73,9 @@ def extxyz_frame(
     species: str = "Cu",
     props: str = "species:S:1:pos:R:3",
     pbc: str = "T T T",
-    extra: str = "",
 ) -> str:
     """One extxyz frame (atom idx at (idx, idx, idx)) in a 4 A cubic cell."""
-    header = f'Lattice="4 0 0 0 4 0 0 0 4" Properties={props} pbc="{pbc}"{extra}'
+    header = f'Lattice="4 0 0 0 4 0 0 0 4" Properties={props} pbc="{pbc}"'
     atom_lines = "".join(f"{species} {idx} {idx} {idx}\n" for idx in range(n_lines))
     return f"{count}\n{header}\n{atom_lines}"
 
@@ -80,7 +88,6 @@ def extxyz_frame(
         ("forces", (5, 4, 3)),  # n_frames mismatch
         ("energy", (5,)),
         ("stress", (6, 3)),
-        ("md_step", (5,)),
     ],
 )
 def test_trajectory_validates_shapes(field: str, bad_shape: tuple[int, ...]) -> None:
@@ -96,28 +103,15 @@ def test_trajectory_validates_shapes(field: str, bad_shape: tuple[int, ...]) -> 
         Trajectory(**fields)
 
 
-def test_trajectory_len_props_and_slicing() -> None:
-    """len/n_frames/n_atoms and indexing/slicing return consistent sub-trajectories."""
+def test_trajectory_slicing() -> None:
+    """Slices keep every per-frame field and the frame-independent ones."""
     traj = make_traj(n_frames=6, n_atoms=4)
-    assert len(traj) == traj.n_frames == 6
-    assert traj.n_atoms == 4
-
     sub = traj[1:4]
-    assert sub.n_frames == 3
-    assert traj.md_step is not None
-    np.testing.assert_array_equal(sub.positions, traj.positions[1:4])
-    np.testing.assert_array_equal(sub.md_step, traj.md_step[1:4])
-    assert (sub.atomic_numbers == traj.atomic_numbers).all()
-
-    single = traj[2]  # int selects a 1-frame trajectory
-    assert single.n_frames == 1
-    np.testing.assert_array_equal(single.positions[0], traj.positions[2])
-    np.testing.assert_array_equal(traj[-1].positions[0], traj.positions[5])
-    np.testing.assert_array_equal(traj.frame_as_atoms(-1).positions, traj.positions[5])
-    with pytest.raises(IndexError):
-        _ = traj[6]
-    with pytest.raises(IndexError):
-        _ = traj[-7]
+    assert (sub.n_frames, sub.n_atoms) == (3, 4)
+    for name in ("positions", "cell", *RESULTS):
+        np.testing.assert_array_equal(getattr(sub, name), getattr(traj, name)[1:4])
+    np.testing.assert_array_equal(sub.atomic_numbers, traj.atomic_numbers)
+    np.testing.assert_array_equal(sub.pbc, traj.pbc)
 
 
 @pytest.mark.parametrize("results", [True, False])
@@ -196,36 +190,20 @@ def test_reject_invalid_packing(tmp_path: Path, damage: str) -> None:
             Trajectory.from_h5_group(file)
 
 
-def test_trajectory_ase_roundtrip() -> None:
-    """from_ase extracts results; to_ase restores positions/cell/results/md_step."""
-    traj = make_traj(n_frames=5, n_atoms=3)
-    assert traj.forces is not None
-    assert traj.energy is not None
-    assert traj.stress is not None
-    assert traj.md_step is not None
-    atoms_list = traj.to_ase()
-    assert len(atoms_list) == 5
-    np.testing.assert_array_equal(atoms_list[0].get_forces(), traj.forces[0])
-    assert atoms_list[2].info["md_step"] == traj.md_step[2]
-
-    back = Trajectory.from_ase(atoms_list)
-    assert back.energy is not None
-    assert back.stress is not None
-    np.testing.assert_allclose(back.positions, traj.positions, rtol=0, atol=1e-12)
-    np.testing.assert_allclose(back.energy, traj.energy, rtol=0, atol=1e-12)
-    np.testing.assert_allclose(back.stress, traj.stress, rtol=0, atol=1e-12)
+@pytest.mark.parametrize("results", [True, False])
+def test_trajectory_ase_roundtrip(results: bool) -> None:
+    """ASE frames convert back to the same arrays, None for results they lack."""
+    traj = make_traj(n_frames=5, n_atoms=3, results=results)
+    np.testing.assert_equal(vars(Trajectory.from_ase(to_ase(traj))), vars(traj))
 
 
-def test_from_ase_missing_results() -> None:
-    """ASE conversions omit calculators/results when frames carry no results."""
-    traj = Trajectory.from_ase([make_atoms()])
-    assert traj.energy is None
-    assert traj.forces is None
-    assert traj.stress is None
-    assert traj.md_step is None
-
-    atoms = make_traj(results=False).to_ase()[0]
-    assert atoms.calc is None
+def test_from_ase_propagates_calculator_errors() -> None:
+    """A failing stress backend must not read as a model without stress."""
+    atoms = make_atoms()
+    atoms.calc = Calculator()
+    atoms.calc.get_stress = Mock(side_effect=RuntimeError("stress backend failure"))
+    with pytest.raises(RuntimeError, match="stress backend failure"):
+        Trajectory.from_ase([atoms])
 
 
 @pytest.mark.parametrize(
@@ -237,9 +215,8 @@ def test_from_ase_missing_results() -> None:
         ([make_atoms("Cu2"), make_atoms("Cu2", pbc=False)], "pbc differs"),
         # a property on some frames but not others fails loud (not silently dropped)
         ([make_atoms(energy=-1.0), make_atoms()], "frame 1 missing energy"),
-        ([make_atoms(), make_atoms(md_step=0)], "frame 0 missing md_step"),
     ],
-    ids=["empty", "ragged_count", "species", "pbc", "mixed_energy", "mixed_md_step"],
+    ids=["empty", "ragged_count", "species", "pbc", "mixed_energy"],
 )
 def test_from_ase_rejects_bad_input(frames: list[Atoms], match: str) -> None:
     """from_ase rejects empty input and frames inconsistent with frame 0."""
@@ -258,10 +235,10 @@ def test_from_extxyz_matches_ase_parser(tmp_path: Path, suffix: str) -> None:
     # out-of-cell positions catch wrapping (MD trajectories stay unwrapped)
     traj.positions[:, 0] += [12.0, -7.0, 30.0]
     path = str(tmp_path / f"traj.extxyz{suffix}")
-    ase.io.write(path, traj.to_ase())
+    ase.io.write(path, to_ase(traj))
 
     fast = Trajectory.from_extxyz(path)
-    slow = Trajectory.from_ase(read_trajectory(path))
+    slow = Trajectory.from_ase(ase.io.read(path, index=":"))
     assert slow.energy is not None
     assert slow.n_frames == 5
     # extxyz is a text format, so positions/energy round-trip to its print precision
@@ -269,7 +246,7 @@ def test_from_extxyz_matches_ase_parser(tmp_path: Path, suffix: str) -> None:
     np.testing.assert_allclose(slow.energy, traj.energy, rtol=0, atol=1e-6)
     np.testing.assert_array_equal(fast.atomic_numbers, slow.atomic_numbers)
     np.testing.assert_array_equal(fast.pbc, slow.pbc)
-    for field in ("positions", "cell", "energy", "forces", "stress", "md_step"):
+    for field in ("positions", "cell", *RESULTS):
         fast_arr, slow_arr = getattr(fast, field), getattr(slow, field)
         assert fast_arr is not None, field
         assert slow_arr is not None, field
@@ -301,7 +278,7 @@ def test_from_extxyz_real_format_stress_energy(tmp_path: Path) -> None:
     path.write_text(content)
 
     fast = Trajectory.from_extxyz(str(path))
-    slow = Trajectory.from_ase(read_trajectory(str(path)))
+    slow = Trajectory.from_ase(ase.io.read(path, index=":"))
     assert fast.stress is not None
     np.testing.assert_array_equal(fast.stress, slow.stress)
     np.testing.assert_array_equal(fast.stress[0], [1, 5, 9, 8, 7, 4])
@@ -326,10 +303,8 @@ def test_from_extxyz_real_format_stress_energy(tmp_path: Path) -> None:
         ({"props": "species:S:1:pos:R:3:forces:R:3"}, "Properties header differs"),
         # count line disagrees with frame 0 while the frame stride still aligns
         ({"count": 5}, "count line says 5 atoms"),
-        # md_step on frame 1 only: partial md_step fails loud like from_ase
-        ({"extra": " md_step=10"}, "frame 0 is missing a comment field"),
     ],
-    ids=["varying_count", "species", "pbc", "properties", "count_line", "md_step"],
+    ids=["varying_count", "species", "pbc", "properties", "count_line"],
 )
 def test_from_extxyz_rejects_inconsistent_metadata(
     tmp_path: Path, frame1_kwargs: dict[str, Any], match: str

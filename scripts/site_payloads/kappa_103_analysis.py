@@ -17,14 +17,18 @@ predictions:
 # %%
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import TYPE_CHECKING, Any, Final
 
+import ase.io
 import numpy as np
 import pandas as pd
 
 from matbench_discovery import ROOT, payload_numerics, site_payloads
 from matbench_discovery.cli import parse_cli_args, payload_target_models
 from matbench_discovery.enums import DataFiles, Key, Model
+from matbench_discovery.metrics import phonons as phonon_metrics
+from matbench_discovery.phonons import read_kappa_json
 
 if TYPE_CHECKING:
     from ase import Atoms
@@ -51,30 +55,6 @@ def first_scalar(value: object) -> float | None:
     if arr.size == 0 or not np.isfinite(arr[0]):
         return None
     return round(float(arr[0]), KAPPA_DECIMALS)
-
-
-def canonical_spacegroup_numbers(
-    df_reference: pd.DataFrame, material_ids: list[str]
-) -> list[int]:
-    """Return validated canonical space groups aligned with material IDs."""
-    spacegroup_numbers: list[int] = []
-    for material_id in material_ids:
-        value = df_reference.loc[material_id].get(Key.init_spg_num)
-        try:
-            numeric_value = float(value)
-        except TypeError, ValueError:
-            numeric_value = float("nan")
-        if (
-            isinstance(value, bool | np.bool_)
-            or not np.isfinite(numeric_value)
-            or not numeric_value.is_integer()
-            or not 1 <= numeric_value <= 230
-        ):
-            raise ValueError(
-                f"Invalid canonical space-group number for {material_id}: {value!r}"
-            )
-        spacegroup_numbers.append(int(numeric_value))
-    return spacegroup_numbers
 
 
 def row_flag(row: pd.Series, col: str) -> bool | None:
@@ -109,15 +89,12 @@ def model_payload(
     input_path: str,
     df_ml: pd.DataFrame,
     df_dft: pd.DataFrame,
-    material_ids: list[str],
     structures: dict[str, Atoms],
 ) -> dict[str, Any]:
     """Per-material diagnostics for one model, aligned to the DFT material order.
 
     structures maps material IDs to the unrelaxed PhononDB cells.
     """
-    from matbench_discovery.metrics import phonons as phonon_metrics
-
     df_metrics = phonon_metrics.calc_kappa_metrics_per_material(df_ml.copy(), df_dft)
     rerun_spectra = phonon_metrics.load_rerun_spectra(model, df_ml)
     # Allegro and NequIP predictions record no symmetry, but their q-point weights show
@@ -132,25 +109,14 @@ def model_payload(
             raise ValueError(f"{model.label} {mat_id}: relaxation changed the symmetry")
         df_metrics.loc[mat_id, phonon_metrics.BROKEN_SYMMETRY] = not kept
 
-    # per-material columns, all aligned to material_ids (None = missing/unusable).
-    # dict order defines the payload key order
-    payload_cols = (
-        "kappa_ml",
-        "kappa_min",
-        "srme",
-        "srme_censored",
-        *FAILURE_FLAG_COLS,
-        "below_floor",
-        "freq_w1",
-    )
-    cols: dict[str, list[Any]] = {col: [] for col in payload_cols}
+    # per-material columns, all aligned to df_dft (None = missing/unusable).
+    cols: dict[str, list[Any]] = defaultdict(list)
     qq_dft: list[float] = []
     qq_ml: list[float] = []
     w1_dists: list[float] = []
 
-    for mat_id in material_ids:
+    for mat_id, row_dft in df_dft.iterrows():
         row_ml = df_metrics.loc[mat_id]
-        row_dft = df_dft.loc[mat_id]
         kappa_ml = first_scalar(row_ml.get(Key.kappa_tot_avg))
         cols["kappa_ml"].append(kappa_ml)
         cols["srme"].append(first_scalar(row_ml.get(Key.srme)))
@@ -216,18 +182,12 @@ def model_payload(
     }
 
 
-def main() -> int:
+def main() -> None:
     """Build the kappa-103-analysis payload across all requested models."""
     cli_args = parse_cli_args()
     # validate --models/--full-roster before loading predictions, not at the write
     target_models = payload_target_models(cli_args)
-    import ase.io
-
-    from matbench_discovery.phonons import read_kappa_json
-
     df_dft = read_kappa_json(DataFiles.phonondb_pbe_103_kappa_no_nac.path)
-    material_ids = [str(mat_id) for mat_id in df_dft.index]
-    spg_nums = canonical_spacegroup_numbers(df_dft, material_ids)
     structures = {
         atoms.info["material_id"]: atoms
         for atoms in ase.io.iread(DataFiles.phonondb_pbe_103_structures.path)
@@ -240,21 +200,8 @@ def main() -> int:
             print(f"Skipping {model.label}: no kappa_103 predictions")
             continue
         df_ml = read_kappa_json(kappa_path)
-        models.append(
-            model_payload(model, kappa_path, df_ml, df_dft, material_ids, structures)
-        )
+        models.append(model_payload(model, kappa_path, df_ml, df_dft, structures))
         print(f"Processed {model.label}")
-
-    if not models:
-        print("No models with kappa_103 predictions found")
-        if target_models is None:
-            return 1
-
-    from matbench_discovery.metrics.phonons import (
-        DIFFUSON_FLOOR_FRACTION,
-        KAPPA_ERROR_MAX,
-        KAPPA_TEMPERATURE,
-    )
 
     provenance = site_payloads.build_payload_provenance(
         generator=__file__,
@@ -265,7 +212,7 @@ def main() -> int:
             "phonondb_pbe_103_structures": DataFiles.phonondb_pbe_103_structures.path,
         },
         source_files={
-            "kappa_metrics": f"{ROOT}/matbench_discovery/metrics/phonons.py",
+            "kappa_metrics": phonon_metrics.__file__,
             "payload_numerics": payload_numerics.__file__,
             "phonon_reader": f"{ROOT}/matbench_discovery/phonons/__init__.py",
             "phonon_schema": f"{ROOT}/matbench_discovery/phonons/schema.py",
@@ -276,9 +223,9 @@ def main() -> int:
         parameters={
             "failure_flags": dict(FAILURE_FLAG_COLS),
             "frequency_decimals": FREQ_DECIMALS,
-            "kappa_error_max": KAPPA_ERROR_MAX,
-            "diffuson_floor_fraction": DIFFUSON_FLOOR_FRACTION,
-            "kappa_temperature": KAPPA_TEMPERATURE,
+            "kappa_error_max": phonon_metrics.KAPPA_ERROR_MAX,
+            "diffuson_floor_fraction": phonon_metrics.DIFFUSON_FLOOR_FRACTION,
+            "kappa_temperature": phonon_metrics.KAPPA_TEMPERATURE,
             "kappa_decimals": KAPPA_DECIMALS,
             "qq_levels": payload_numerics.round_list(QQ_LEVELS),
         },
@@ -286,21 +233,16 @@ def main() -> int:
     )
     payload = {
         **provenance,
-        "material_ids": material_ids,
-        "formulas": [str(df_dft.loc[mid].get("name", "")) for mid in material_ids],
-        "spg_nums": spg_nums,
-        "kappa_dft": [
-            first_scalar(df_dft.loc[mid].get(Key.kappa_tot_avg)) for mid in material_ids
-        ],
+        "material_ids": df_dft.index.tolist(),
+        "formulas": df_dft["name"].tolist(),
+        "spg_nums": df_dft[Key.init_spg_num].tolist(),
+        "kappa_dft": [first_scalar(kappa) for kappa in df_dft[Key.kappa_tot_avg]],
         "models": models,
     }
     site_payloads.write_site_payload(
-        "kappa-103-analysis",
-        payload,
-        target_models=target_models,
+        "kappa-103-analysis", payload, target_models=target_models
     )
-    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

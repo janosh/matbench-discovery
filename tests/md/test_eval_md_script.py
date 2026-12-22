@@ -3,6 +3,7 @@
 import hashlib
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -66,10 +67,10 @@ def test_md_evals_preserves_precision_and_rejects_incomplete_coverage(
     artifact_cache: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    *,
     systems: list[str],
     column: str,
     problem: str,
-    *,
     use_run_dir: bool,
 ) -> None:
     """Explicit source selection preserves precision and rejects incomplete coverage."""
@@ -329,7 +330,8 @@ def test_md_recompute_and_import_prediction_file_reference(
     # recombining the same rows reproduces the file, else each rerun needs an upload
     source.to_csv(run_csv)
     yaml_path.write_text(yaml.safe_dump(metadata))
-    monkeypatch.setattr("time.time", lambda: 2e9)  # gzip's default header timestamp
+    # the header timestamp of files gzip writes without an mtime
+    monkeypatch.setattr("gzip.time", SimpleNamespace(time=lambda: 2e9))
     assert eval_md.main(run_args) == 0
     assert combined_path.read_bytes() == combined_bytes
 

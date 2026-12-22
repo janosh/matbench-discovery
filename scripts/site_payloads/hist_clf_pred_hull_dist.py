@@ -13,14 +13,15 @@ from matbench_discovery.cli import (
 )
 from matbench_discovery.enums import Key
 from matbench_discovery.metrics import discovery
-from matbench_discovery.wbm import load_wbm_preds
+from matbench_discovery.metrics.element_errors import load_hull_dist_preds
 
 cli_args = parse_cli_args()
 # check --models/--full-roster before loading, not at the write
 target_models = payload_target_models(cli_args)
 
 models_to_plot = selected_discovery_models(cli_args)
-df_preds = load_wbm_preds(models=models_to_plot, subset=cli_args.test_subset)
+df_preds, df_each_pred = load_hull_dist_preds(models_to_plot, cli_args.test_subset)
+each_true = df_preds[Key.each_true]
 
 
 # %%
@@ -30,31 +31,25 @@ n_bins = 64
 hist_range = (-0.45, 0.45)
 clf_models: list[dict[str, object]] = []
 for model in models_to_plot:
-    # leaderboard cleaning, so F1 and TP/FN/FP/TN masks match the YAML's metrics
-    model_preds = discovery.prepare_model_predictions(df_preds, df_preds[model.key])
-    each_true = df_preds[Key.each_true]
-    each_pred = discovery.pred_hull_dist(
-        model_preds, each_true, df_preds[Key.e_form_dft]
-    )
+    each_pred = df_each_pred[model.key]
     true_pos, false_neg, false_pos, true_neg = discovery.classify_stable(
         each_true, each_pred
     )
-    f1_score = discovery.stable_metrics(each_true, each_pred)["F1"]
     clf_models.append(
         {
             **site_payloads.discovery_model_identity(model),
-            "f1": round(f1_score, 4),
-        }
-        | {
-            key: payload_numerics.histogram(
-                each_pred[mask], bins=n_bins, value_range=hist_range
-            )["y"]
-            for key, mask in (
-                ("tp", true_pos),
-                ("fn", false_neg),
-                ("fp", false_pos),
-                ("tn", true_neg),
-            )
+            "f1": round(discovery.stable_metrics(each_true, each_pred)["F1"], 4),
+            **{
+                key: payload_numerics.histogram(
+                    each_pred[mask], bins=n_bins, value_range=hist_range
+                )["y"]
+                for key, mask in (
+                    ("tp", true_pos),
+                    ("fn", false_neg),
+                    ("fp", false_pos),
+                    ("tn", true_neg),
+                )
+            },
         }
     )
 # bin centers depend only on the bin count/range, not the per-model data
@@ -73,10 +68,6 @@ provenance = site_payloads.build_discovery_payload_provenance(
 )
 site_payloads.write_site_payload(
     "hist-clf-pred-hull-dist",
-    {
-        **provenance,
-        "bin_centers": bin_centers,
-        "models": clf_models,
-    },
+    {**provenance, "bin_centers": bin_centers, "models": clf_models},
     target_models=target_models,
 )

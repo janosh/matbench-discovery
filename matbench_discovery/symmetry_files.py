@@ -76,10 +76,10 @@ def verify_symmetry_file(path: str) -> list[str]:
             for group in range(parquet.num_row_groups):
                 if not parquet.metadata.row_group(group).column(idx).has_offset_index:
                     raise ValueError(f"Missing Parquet offset index for {field}")
-    for prec in SYMPRECS:
-        table = _project(path, prec)
+    tables = {prec: _project(path, prec) for prec in SYMPRECS}
+    for prec, table in tables.items():
         _validate_table(table, prec)
-    return table["material_id"].to_pylist()
+    return tables[SYMPRECS[0]]["material_id"].to_pylist()
 
 
 def _identical(left: pa.ChunkedArray, right: pa.ChunkedArray) -> bool:

@@ -5,9 +5,7 @@ import re
 import numpy as np
 import pytest
 
-from matbench_discovery.metrics import diatomics
 from matbench_discovery.metrics.diatomics.energy import (
-    _threshold_diff_signs,
     calc_energy_diff_flips,
     calc_energy_jump,
     calc_pbe_bond_length_error,
@@ -15,42 +13,21 @@ from matbench_discovery.metrics.diatomics.energy import (
     calc_pbe_vib_freq_error,
     calc_pbe_wall_dist_mae,
     calc_pbe_well_depth_error,
+    calc_tortuosity,
 )
 
 
 @pytest.mark.parametrize(
-    "vals, threshold, expected_n_flips, expected_diffs_len",
-    [
-        # Monotone increasing: no flips
-        (np.array([1.0, 2.0, 3.0, 4.0]), 1e-3, 0, 3),
-        # Single oscillation: 1 flip (up then down)
-        (np.array([1.0, 3.0, 2.0]), 1e-3, 1, 2),
-        # Multiple oscillations: 3 flips
-        (np.array([1.0, 3.0, 2.0, 4.0, 1.0]), 1e-3, 3, 4),
-        # Diffs below threshold get zeroed → no flips
-        (np.array([1.0, 1.0004, 1.0002, 1.0006]), 1e-3, 0, 0),
-        # Two points: 1 diff, 0 flips
-        (np.array([1.0, 2.0]), 1e-3, 0, 1),
-    ],
-)
-def test_threshold_diff_signs(
-    vals: np.ndarray, threshold: float, expected_n_flips: int, expected_diffs_len: int
-) -> None:
-    """Test _threshold_diff_signs with known inputs."""
-    diffs, signs, flips = _threshold_diff_signs(vals, threshold)
-    assert len(diffs) == expected_diffs_len
-    assert len(signs) == expected_diffs_len
-    assert int(np.sum(flips)) == expected_n_flips
-    # signs should only be -1 or +1 (zeros are filtered)
-    if len(signs) > 0:
-        assert set(signs.tolist()) <= {-1.0, 1.0}
-
-
-@pytest.mark.parametrize(
-    "energies, expected_flips, expected_jump",
+    ("energies", "expected_flips", "expected_jump"),
     [
         # Monotone: 0 flips, 0 jump
         (np.array([1.0, 2.0, 3.0, 4.0, 5.0]), 0, 0.0),
+        (np.array([1.0, 2.0]), 0, 0.0),
+        # oscillations below 1 meV don't count, also not between larger steps
+        (np.array([1.0, 1.0004, 1.0002, 1.0006]), 0, 0.0),
+        (np.array([1.0, 3.0, 2.9995, 4.0]), 0, 0.0),
+        # equal energies don't separate a flip: |2| + |-1|
+        (np.array([1.0, 3.0, 3.0, 2.0]), 1, 3.0),
         # diffs=[2,-1,2,1], signs=[+,-,+,+], flips at positions 0,1 → 2 flips
         # jump = |diffs[0]|+|diffs[1]| + |diffs[1]|+|diffs[2]| = 2+1+1+2 = 6
         (np.array([1.0, 3.0, 2.0, 4.0, 5.0]), 2, 6.0),
@@ -83,7 +60,7 @@ def test_pbe_reference_energy_metrics() -> None:
         seps_ref, energies_ref, seps_pred, energies_pred, 1, thresholds_ev=(0.2,)
     ) == pytest.approx(0.139, abs=1e-3)
     assert calc_pbe_energy_mae(
-        seps_ref, energies_ref, seps_pred, energies_pred, interpolate=200
+        seps_ref, energies_ref, seps_pred, energies_pred
     ) == pytest.approx(0.118, abs=0.01)
     assert calc_pbe_bond_length_error(
         seps_ref, energies_ref, seps_pred, energies_pred
@@ -106,12 +83,12 @@ def test_pbe_reference_energy_metrics() -> None:
     k_h2 = 575.5 / 16.02176634
     ref_well, pred_well = (0.5 * k * (seps - 0.74) ** 2 for k in (k_h2, 4 * k_h2))
     assert calc_pbe_vib_freq_error(
-        "H-H", seps, ref_well, seps, pred_well
+        "H", seps, ref_well, seps, pred_well
     ) == pytest.approx(4401.2, rel=1e-3)
 
 
 @pytest.mark.parametrize(
-    "pred_energies, expected",
+    ("pred_energies", "expected"),
     [
         # reference radii are 1.5, 1 and 0.5 A at 10, 20 and 30 eV above the well
         ([0, 10, 20, 30], 0),
@@ -166,7 +143,7 @@ def test_pbe_reference_metrics_skip_unbound_refs() -> None:
 
 
 @pytest.mark.parametrize(
-    "energies, expected",
+    ("energies", "expected"),
     [
         (np.arange(1, 6), 1.0),
         (np.arange(1, 6) ** 2, 1.0),
@@ -178,12 +155,12 @@ def test_pbe_reference_metrics_skip_unbound_refs() -> None:
 def test_tortuosity_simple_cases(energies: np.ndarray, expected: float) -> None:
     """Test tortuosity with simple, easy-to-reason-about cases."""
     dists = np.arange(1, 6)
-    result = diatomics.calc_tortuosity(dists, energies)
+    result = calc_tortuosity(dists, energies)
     assert result == pytest.approx(expected, nan_ok=True)
 
 
 @pytest.mark.parametrize(
-    "xs, ys, match",
+    ("xs", "ys", "match"),
     [
         (np.array([1, np.nan, 3, 4, 5]), np.arange(1, 6), "Input contains NaN"),
         (np.arange(1, 6), np.array([1, np.inf, 3, 4, 5]), "Input contains infinite"),
@@ -205,11 +182,10 @@ def test_validation_errors(xs: np.ndarray, ys: np.ndarray, match: str) -> None:
         calc_energy_jump(xs, ys)
 
 
-@pytest.mark.parametrize("interpolate", [False, 200])
-def test_unsorted_input_accepted(interpolate: bool | int) -> None:
+def test_unsorted_input_accepted() -> None:
     """An unsorted copy of a curve matches the sorted original exactly (0 MAE)."""
     xs = np.arange(1.0, 6.0)
     ys = (xs - 2.5) ** 2  # nonlinear so a mispaired x/y sort would show up
     perm = [0, 2, 1, 4, 3]
-    mae = calc_pbe_energy_mae(xs, ys, xs[perm], ys[perm], interpolate=interpolate)
-    assert mae == 0.0  # bit-identical: sorting restores the exact same arrays
+    # bit-identical: sorting restores the exact same arrays
+    assert calc_pbe_energy_mae(xs, ys, xs[perm], ys[perm]) == 0

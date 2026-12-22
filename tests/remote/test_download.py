@@ -15,8 +15,13 @@ from matbench_discovery.remote.download import download_file, resolve_verified_f
 from tests.utils import make_mock_response
 
 
+def md5_hex(content: bytes) -> str:
+    """MD5 checksum Figshare would report for the content."""
+    return hashlib.md5(content, usedforsecurity=False).hexdigest()
+
+
 @pytest.mark.parametrize(
-    "input_url, expected_url",
+    ("input_url", "expected_url"),
     [
         # Standard figshare.com/files/ format
         (
@@ -81,7 +86,7 @@ def test_download_file(tmp_path: Path) -> None:
     old_mode = dest_path.stat().st_mode  # Windows only has a read-only bit
 
     with patch("requests.get", return_value=make_mock_response(test_content)):
-        download_file(str(dest_path), url, md5=hashlib.md5(test_content).hexdigest())  # noqa: S324
+        download_file(str(dest_path), url, md5=md5_hex(test_content))
         assert dest_path.read_bytes() == test_content
         assert dest_path.stat().st_mode == old_mode
         assert not list(tmp_path.glob(".*.part"))
@@ -127,6 +132,7 @@ HF_BEARER = {"Authorization": "Bearer hf_test"}
 def test_download_file_huggingface_auth(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    *,
     url: str,
     auth_source: str | None,
     status_code: int,
@@ -228,12 +234,13 @@ def broken_stream(
     ids=["404", "blank-md5", "wrong-md5", "empty", "ctrl-c", "partial", "rm-fails"],
 )
 def test_failed_download_keeps_cache_without_part(
+    tmp_path: Path,
+    *,
     response: MagicMock,
     md5: str | None,
     remove_error: OSError | None,
     error_cls: type[BaseException],
     error_match: str,
-    tmp_path: Path,
 ) -> None:
     """Failed downloads keep the cached file and clean up their .part file."""
     url = "https://example.com/test.txt"
@@ -285,8 +292,8 @@ def test_overlapping_downloads_use_independent_temporary_files(tmp_path: Path) -
     ("md5", "expected_content", "should_download"),
     [
         (None, b"cached", False),
-        (hashlib.md5(b"cached").hexdigest(), b"cached", False),  # noqa: S324
-        (hashlib.md5(b"fresh").hexdigest(), b"fresh", True),  # noqa: S324
+        (md5_hex(b"cached"), b"cached", False),
+        (md5_hex(b"fresh"), b"fresh", True),
         (None, None, True),
     ],
     ids=["unchecked", "checksum_match", "checksum_mismatch", "missing"],
@@ -325,8 +332,7 @@ def test_resolve_verified_file_rechecks_stale_cache(
     """Stale files return only after a verified repair, hashed once per version."""
     abs_path = f"{tmp_path}/artifact.csv"
     Path(abs_path).write_bytes(b"stale")
-    expected_md5 = hashlib.md5(b"fresh", usedforsecurity=False).hexdigest()
-    actual_md5 = hashlib.md5(b"stale", usedforsecurity=False).hexdigest()
+    expected_md5, actual_md5 = md5_hex(b"fresh"), md5_hex(b"stale")
     served = make_mock_response(b"fresh" if repair_succeeds else b"stale")
 
     def resolve(url: str | None = "https://example.com/artifact.csv") -> str:
@@ -406,7 +412,6 @@ def test_resolve_detects_concurrent_replacement(
         compete(src)
         return result
 
-    md5 = hashlib.md5(b"fresh", usedforsecurity=False).hexdigest()
     with (
         patch("requests.get", return_value=make_mock_response(b"fresh")) as mock_get,
         patch.object(download, "file_digest", side_effect=verify)
@@ -414,7 +419,9 @@ def test_resolve_detects_concurrent_replacement(
         else patch("os.replace", side_effect=publish),
         pytest.raises(ValueError, match=error_match) if error_match else nullcontext(),
     ):
-        resolve_verified_file(path, url="https://example.com", label="model", md5=md5)
+        resolve_verified_file(
+            path, url="https://example.com", label="model", md5=md5_hex(b"fresh")
+        )
     assert mock_get.called is (writer_bytes == b"stale")
     assert Path(path).read_bytes() == (b"fresh" if cached else writer_bytes)
 

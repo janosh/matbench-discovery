@@ -4,7 +4,7 @@
 
 The published EquFlash predictions were produced with a batched Fair-Chem
 `ml_relax` pipeline. The original submission metadata bundle remains archived at
-https://figshare.com/articles/dataset/Equflash_Matbench_Discovery_submission_Metadata/32625693?file=65423763.
+<https://figshare.com/articles/dataset/Equflash_Matbench_Discovery_submission_Metadata/32625693?file=65423763>.
 
 The legacy one-off discovery executable was retired when
 [PR #375](https://github.com/janosh/matbench-discovery/pull/375) centralized

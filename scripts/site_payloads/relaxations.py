@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import struct
+from typing import Any
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import moyopy
@@ -76,7 +77,7 @@ def transitions(
     dft: np.ndarray,
     predictions: np.ndarray,
     stable: np.ndarray,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Partition DFT changes by outcome, with a real example per nonempty bucket."""
     changed = initial != dft
     n_ops = [
@@ -99,7 +100,7 @@ def transitions(
     for start, end in ranked.index[:15]:
         masks[f"{start}-{end}"] = (initial == start) & (dft == end)
 
-    subsets = []
+    subsets: list[dict[str, Any]] = []
     for key, mask in masks.items():
         if not mask.any():
             continue

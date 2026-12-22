@@ -91,7 +91,7 @@ def structures(key: str, path: str) -> Iterator[tuple[set[str], int]]:
             archive.open("qmof_database/qmof.csv") as data,
         ):
             for row in csv.DictReader(io.TextIOWrapper(data, encoding="utf-8")):
-                yield set(re.findall("[A-Z][a-z]?", row["info.formula"])), 1
+                yield set(re.findall(r"[A-Z][a-z]?", row["info.formula"])), 1
     elif key in {"MP Graphs", "JARVIS-DFT"}:
         with zipfile.ZipFile(path) as archive:
             (name,) = archive.namelist()

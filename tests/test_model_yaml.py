@@ -8,13 +8,11 @@ from pathlib import Path
 from typing import Any, Self
 
 import pytest
-from ruamel.yaml.comments import CommentedMap
 
 from matbench_discovery import model_yaml
 from matbench_discovery.model_yaml import (
     GEO_OPT_SCORE_KEYS,
     artifact_filename,
-    canonical_scientific_notation,
     file_ref_name,
     file_ref_url,
     iter_file_refs,
@@ -31,103 +29,58 @@ from matbench_discovery.symmetry_files import SYMPRECS
 
 
 def test_update_yaml_file(tmp_path: Path) -> None:
-    """Update YAML at dotted paths; preserve comments; callables own the merge."""
-    test_file = tmp_path / "test.yml"
-    initial_yaml = "metrics:\n  discovery: {mae: 0.1, pred_file: old.csv}\n"
-    test_file.write_text(initial_yaml, encoding="utf-8")
-
-    update_data = {"mae": 0.2, "rmse": 0.3}
-    updated_yaml = update_yaml_file(str(test_file), "metrics.discovery", update_data)
-    assert updated_yaml["metrics"]["discovery"] == {
-        **update_data,
-        "pred_file": "old.csv",
-    }
-    assert update_data == {"mae": 0.2, "rmse": 0.3}
-
-    updated_yaml = update_yaml_file(
-        str(test_file), "metrics.new.nested.path", {"value": 42}
-    )
-    assert updated_yaml["metrics"]["new"]["nested"]["path"] == {"value": 42}
-
-    # null intermediate sections (bare `md:`) are replaced, not indexed into
-    test_file.write_text("metrics:\n  md:\n", encoding="utf-8")
-    updated_yaml = update_yaml_file(str(test_file), "metrics.md.nested", {"value": 1})
-    assert updated_yaml["metrics"] == {"md": {"nested": {"value": 1}}}
-
-    # the write lock must not be left next to the target, which for real model YAMLs
-    # would leave an untracked .yml.lock sitting in the repo
-    assert sorted(os.listdir(tmp_path)) == ["test.yml"]
-
-    yaml_with_comments = """
+    """Dicts merge into the section, callables replace it, both keeping comments."""
+    path = tmp_path / "test.yml"
+    path.write_text("""\
 metrics:
   discovery:  # Discovery metrics
     mae: 0.1  # Mean absolute error
     rmse: 0.2  # Root mean squared error
+  md:
+""")
+    updated = update_yaml_file(str(path), "metrics.discovery", {"mae": 0.3, "F1": 1})
+    assert updated["metrics"]["discovery"] == {"mae": 0.3, "rmse": 0.2, "F1": 1}
+    # null (bare `md:`) and missing intermediate sections are created
+    update_yaml_file(str(path), "metrics.md.nested", {"value": 1})
+    update_yaml_file(
+        str(path), "metrics.new.nested", lambda section: section | {"a": 2}
+    )
+    # the write lock must not be left next to the target, which for real model YAMLs
+    # would leave an untracked .yml.lock sitting in the repo
+    assert os.listdir(tmp_path) == ["test.yml"]
+    assert (
+        path.read_text(encoding="utf-8")
+        == """\
+metrics:
+  discovery:  # Discovery metrics
+    mae: 0.3  # Mean absolute error
+    rmse: 0.2  # Root mean squared error
+    F1: 1
+  md:
+    nested:
+      value: 1
+  new:
+    nested:
+      a: 2
 """
-    test_file.write_text(yaml_with_comments, encoding="utf-8")
-
-    updated_yaml = update_yaml_file(
-        str(test_file), "metrics.discovery", {"mae": 0.3, "rmse": 0.4}
-    )
-    assert updated_yaml["metrics"]["discovery"] == {"mae": 0.3, "rmse": 0.4}
-
-    content = test_file.read_text(encoding="utf-8")
-    assert "discovery:  # Discovery metrics\n    mae: 0.3" in content, f"{content=}"
-    assert "mae: 0.3  # Mean absolute error" in content
-    assert "rmse: 0.4  # Root mean squared error" in content
-
-    commented_data = CommentedMap({"value": 1})
-    commented_data.yaml_add_eol_comment("κ (W/mK)", "value")
-    updated_yaml = update_yaml_file(str(test_file), "metrics.discovery", commented_data)
-    assert updated_yaml["metrics"]["discovery"]["value"] == 1
-    content = test_file.read_text(encoding="utf-8")
-    assert "discovery:  # Discovery metrics\n    mae: 0.3" in content, f"{content=}"
-    assert "value: 1  # κ (W/mK)" in content, f"{content=}"
-    assert "mae: 0.3  # Mean absolute error" in content
-
-    # Callables ignore preserve_existing and may drop unspecified prior keys.
-    test_file.write_text(initial_yaml, encoding="utf-8")
-
-    def replace_mae_only(section: dict[str, object]) -> dict[str, object]:
-        """Return only the updated field (drops unspecified prior keys)."""
-        assert section["pred_file"] == "old.csv"
-        return {"mae": 0.9}
-
-    updated = update_yaml_file(
-        str(test_file), "metrics.discovery", replace_mae_only, preserve_existing=True
-    )
-    assert updated["metrics"]["discovery"] == {"mae": 0.9}
-
-    # In-place callable updates keep the section's hand-written comments
-    test_file.write_text(
-        "metrics:\n  discovery:\n    mae: 0.1 # hand-written note\n", encoding="utf-8"
     )
 
-    def set_mae(section: dict[str, object]) -> dict[str, object]:
-        """Overwrite mae in place."""
-        section["mae"] = 0.2
+    def drop_rmse(section: dict[str, Any]) -> dict[str, Any]:
+        """Edit the section in place."""
+        del section["rmse"]
         return section
 
-    update_yaml_file(str(test_file), "metrics.discovery", set_mae)
-    assert "mae: 0.2 # hand-written note" in test_file.read_text(encoding="utf-8")
-
-    # Dict updates honor preserve_existing.
-    test_file.write_text(initial_yaml, encoding="utf-8")
-    updated = update_yaml_file(
-        str(test_file), "metrics.discovery", {"mae": 0.5}, preserve_existing=True
-    )
-    assert updated["metrics"]["discovery"] == {"mae": 0.5, "pred_file": "old.csv"}
-    updated = update_yaml_file(
-        str(test_file), "metrics.discovery", {"mae": 0.6}, preserve_existing=False
-    )
-    assert updated["metrics"]["discovery"] == {"mae": 0.6}
+    update_yaml_file(str(path), "metrics.discovery", drop_rmse)
+    text = path.read_text(encoding="utf-8")
+    assert "    mae: 0.3  # Mean absolute error\n    F1: 1\n" in text
+    updated = update_yaml_file(str(path), "metrics.discovery", lambda _: {"F1": 2})
+    assert updated["metrics"]["discovery"] == {"F1": 2}
 
     with pytest.raises(FileNotFoundError):
         update_yaml_file(f"{tmp_path}/non-existent.yml", "path", {"data": 1})
-
-    for path in ("metrics..discovery", "metrics..", "metrics.discovery..", "."):
+    for dotted_path in ("metrics..discovery", "metrics..", "metrics.discovery..", "."):
         with pytest.raises(ValueError, match="Invalid dotted_path="):
-            update_yaml_file(str(test_file), path, {"data": 1})
+            update_yaml_file(str(path), dotted_path, {"data": 1})
 
 
 def test_register_geometry(tmp_path: Path) -> None:
@@ -239,24 +192,11 @@ FILE_REF_URL = "https://figshare.com/files/1"
 
 
 @pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        (1e-5, "1e-5"),
-        ("0.00001", "1e-5"),
-        (1e-2, "1e-2"),
-        (2.5e-3, "2.5e-3"),
-        (0, "Expected a positive finite number"),
-        (-1.0, "Expected a positive finite number"),
-        ("not-a-number", "Invalid numeric"),
-    ],
+    ("symprec", "expected"), [(1e-5, "1e-5"), (0.01, "1e-2"), (2.5e-3, "2.5e-3")]
 )
-def test_canonical_scientific_notation(value: float | str, expected: str) -> None:
-    """Positive finite values render without exponent padding; others raise."""
-    if expected[0].isdigit():
-        assert canonical_scientific_notation(value) == expected
-        return
-    with pytest.raises(ValueError, match=expected):
-        canonical_scientific_notation(value)
+def test_symprec_key(symprec: float, expected: str) -> None:
+    """Keys hold the shortest scientific notation, without exponent padding."""
+    assert symprec_key(symprec) == f"symprec={expected}"
 
 
 @pytest.mark.parametrize(
@@ -370,29 +310,29 @@ def test_file_ref_accessors() -> None:
 
 
 @pytest.mark.parametrize(
-    ("metadata", "task", "expected_status"),
+    ("metadata", "task", "expected"),
     [
         (
             {"metrics": {"discovery": {"pred_file": {"name": "x.csv.gz"}}}},
             "discovery",
-            "complete",
+            ("complete", None),
         ),
-        ({"targets": "E"}, "md", "not_applicable"),
-        ({"lifecycle": "aborted"}, "discovery", "not_available"),
-        ({}, "md", "pending"),
+        ({"targets": "E"}, "md", ("not_applicable", "energy-only (no forces)")),
+        ({"targets": "E"}, "discovery", ("pending", None)),
+        ({"lifecycle": "aborted"}, "discovery", ("not_available", None)),
+        ({}, "md", ("pending", None)),
         # bare `metrics:` / `md:` keys load as None
-        ({"metrics": None}, "md", "pending"),
-        ({"metrics": {"md": None}}, "md", "pending"),
+        ({"metrics": None}, "md", ("pending", None)),
+        ({"metrics": {"md": None}}, "md", ("pending", None)),
         (
-            {"metrics": {"md": {"status": "pending", "reason": "not run yet"}}},
+            {"metrics": {"md": {"status": "partial", "reason": "why", "mae": 1}}},
             "md",
-            "pending",
+            ("partial", "why"),
         ),
     ],
 )
-def test_task_coverage_derivation(
-    metadata: dict[str, object], task: str, expected_status: str
+def test_task_coverage(
+    metadata: dict[str, Any], task: str, expected: tuple[str, str | None]
 ) -> None:
     """Coverage is derived from metrics, targets, lifecycle, or explicit status."""
-    status, _reason = task_coverage(metadata, task)  # type: ignore[arg-type]
-    assert status == expected_status
+    assert task_coverage(metadata, task) == expected

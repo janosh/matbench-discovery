@@ -23,14 +23,10 @@ def load_datasets() -> dict[str, dict[str, Any]]:
         return yaml.safe_load(stream=file)
 
 
-def _wbm_member_name(first_id: str, last_id: str) -> str:
-    """Name an extXYZ member by its inclusive range in WBM order."""
-    stem = first_id if first_id == last_id else f"{first_id}--{last_id}"
-    return f"{stem}.extxyz"
-
-
 def iter_wbm_extxyz(zip_filename: str) -> Generator[tuple[str, bytes]]:
-    """Yield material IDs and original, newline-terminated WBM frames in ZIP order."""
+    """Yield material IDs and original, newline-terminated WBM frames in ZIP order.
+    Members are named after their inclusive ID range: ``<first>[--<last>].extxyz``.
+    """
     seen: set[str] = set()
     with zipfile.ZipFile(zip_filename) as archive:
         for member in archive.infolist():
@@ -38,7 +34,7 @@ def iter_wbm_extxyz(zip_filename: str) -> Generator[tuple[str, bytes]]:
             if not member.filename.endswith(".extxyz") or not data.endswith(b"\n"):
                 raise ValueError(f"Invalid WBM extXYZ member {member.filename}")
             lines = data.splitlines(keepends=True)
-            start = 0
+            start, first_id = 0, ""
             while start < len(lines):
                 n_atoms = int(lines[start])
                 stop = start + 2 + n_atoms
@@ -47,16 +43,15 @@ def iter_wbm_extxyz(zip_filename: str) -> Generator[tuple[str, bytes]]:
                 ids = re.findall(rb"(?<!\S)material_id=([\w-]+)\s", lines[start + 1])
                 if len(ids) != 1:
                     raise ValueError(f"Expected one material_id in {member.filename}")
-                material_id = ids[0].decode()
+                material_id = str(ids[0], encoding="utf-8")
                 if material_id in seen:
                     raise ValueError(f"Duplicate WBM material_id {material_id}")
                 seen.add(material_id)
-                if start == 0:
-                    first_id = material_id
-                if stop == len(lines) and member.filename != _wbm_member_name(
-                    first_id, material_id
-                ):
-                    raise ValueError(f"WBM material_id mismatch in {member.filename}")
+                first_id = first_id or material_id
+                if stop == len(lines):
+                    last = "" if material_id == first_id else f"--{material_id}"
+                    if member.filename != f"{first_id}{last}.extxyz":
+                        raise ValueError(f"WBM ID mismatch in {member.filename}")
                 yield material_id, b"".join(lines[start:stop])
                 start = stop
     if not seen:

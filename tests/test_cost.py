@@ -1,6 +1,7 @@
 """Tests for merging run metadata into YAML cost blocks and checking them."""
 
 import json
+import warnings
 from functools import partial
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from matbench_discovery import cost
 
 
 @pytest.mark.parametrize(
-    ("units", "expected"),
+    ("units", "expected", "dropped"),
     [
         (
             [
@@ -23,9 +24,10 @@ from matbench_discovery import cost
                 {"hardware": "H200", "run_time_sec": 50.5},
             ],
             {"hardware": "H200", "run_time_sec": 150.5},
+            None,
         ),
-        ([], {}),
-        ([{}, {}], {}),  # no provenance -> empty (leaves existing YAML untouched)
+        ([], {}, None),
+        ([{}, {}], {}, None),  # no provenance -> empty (leaves existing YAML untouched)
         # all-or-nothing: a field missing from any unit is dropped, not summed
         # over the units that have it
         (
@@ -34,6 +36,7 @@ from matbench_discovery import cost
                 {"hardware": "H200", "run_time_sec": 20.0},
             ],
             {"hardware": "H200", "run_time_sec": 30.0},
+            r"partial max_rss_gb \(1/2 units\)",
         ),
         (
             # times, loads and process counts sum (a process charges its load to
@@ -46,6 +49,7 @@ from matbench_discovery import cost
             ],
             {"hardware": "H200", "run_time_sec": 30.0, "load_time_sec": 3.0}
             | {"n_processes": 1, "max_rss_gb": 6.1, "max_gpu_mem_gb": 11.5},
+            None,
         ),
         (
             # GPU-dependent costs need a hardware label: unlabeled units keep only
@@ -55,15 +59,17 @@ from matbench_discovery import cost
                 {"run_time_sec": 20.0, "max_rss_gb": 6.1, "max_gpu_mem_gb": 9.0},
             ],
             {"max_rss_gb": 6.1},
+            "run_time_sec without a hardware label; max_gpu_mem_gb without",
         ),
         # NaN counts as missing, so the result can't depend on unit order
-        ([{"max_rss_gb": float("nan")}, {"max_rss_gb": 2.0}], {}),
-        ([{"max_rss_gb": 2.0}, {"max_rss_gb": float("nan")}], {}),
+        ([{"max_rss_gb": float("nan")}, {"max_rss_gb": 2.0}], {}, "partial max_rss"),
+        ([{"max_rss_gb": 2.0}, {"max_rss_gb": float("nan")}], {}, "partial max_rss"),
         # versions and labels only when every unit agrees (lists by value)
-        ([{"versions": {"numpy": "1"}}, {}], {}),
+        ([{"versions": {"numpy": "1"}}, {}], {}, None),
         (
             [{"versions": {"numpy": "1"}, "acceleration": ["cuequivariance"]}] * 2,
             {"versions": {"numpy": "1"}, "acceleration": ["cuequivariance"]},
+            None,
         ),
         (
             # latest completion time and sorted, de-duplicated host/job unions
@@ -88,14 +94,22 @@ from matbench_discovery import cost
                 "slurm_job_ids": ["2"],
                 "slurm_array_task_ids": ["0", "1"],
             },
+            None,
         ),
     ],
 )
 def test_merge_audit_metadata(
-    units: list[dict[str, object]], expected: dict[str, object]
+    units: list[dict[str, object]], expected: dict[str, object], dropped: str | None
 ) -> None:
-    """Cost fields merge all-or-nothing; audit fields take latest time + unions."""
-    assert cost.merge_audit_metadata(units) == expected
+    """Cost fields merge all-or-nothing (dropped ones warn); audit fields take latest
+    time + unions.
+    """
+    with (
+        pytest.warns(UserWarning, match=f"Dropping affected cost fields.*{dropped}")
+        if dropped
+        else warnings.catch_warnings(action="error")
+    ):
+        assert cost.merge_audit_metadata(units) == expected
 
 
 @pytest.mark.parametrize(

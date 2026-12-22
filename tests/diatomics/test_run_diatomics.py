@@ -47,6 +47,7 @@ def curated_model(monkeypatch: pytest.MonkeyPatch) -> Model:
             True,
             "--shard-index is incompatible with --merge-shards",
         ),
+        ("--model emt --shard-dir shards", True, "--shard-dir needs --n-shards"),
         # unlike discovery/phonons, an unsharded run writes the final artifact, so
         # --write-yaml needs no --merge-shards
         ("--model mace-mp-0 --write-yaml", False, "--write-yaml"),
@@ -71,7 +72,7 @@ def test_run_diatomics_cli_validation(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """run_diatomics validates inputs and resolves shared-runner models."""
-    args = ["--print-cmd", *argv_tail.split()]
+    args = argv_tail.split() if is_error else ["--print-cmd", *argv_tail.split()]
     if is_error:
         with pytest.raises(SystemExit):
             run_diatomics.main(args)
@@ -185,6 +186,7 @@ def test_run_diatomics_merge_shards_exclusion_gate(
     second_shard_metadata: dict[str, object],
     should_raise: bool,
     shard_date: str | None,
+    *,
     dry_run: bool,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -265,15 +267,20 @@ def test_retry_empty_shard(
         assert (shard_dir / "Z003-diatomics.json.gz").is_file()
 
 
-def test_partial_run_preserves_predictions(tmp_path: Path) -> None:
-    """An unregistered partial run cannot replace a final artifact."""
+def test_partial_run_preserves_predictions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unregistered run is refused before it computes what it can't store."""
+    # unsharded runs are dated today whatever shards an earlier run left behind
+    (tmp_path / "2020-01-02-diatomics-shards").mkdir()
     path = tmp_path / f"{run_diatomics.today}-diatomics.json.gz"
-    path.write_bytes(b"previous")
-    with pytest.raises(FileExistsError):
-        run_diatomics.main(
-            ["--model", "emt", "--out-dir", str(tmp_path), "--max-z", "1"]
-        )
-    assert path.read_bytes() == b"previous"
+    args = ["--model", "emt", "--out-dir", str(tmp_path), "--max-z", "1"]
+    assert run_diatomics.main(args) == 0
+    previous = path.read_bytes()
+    monkeypatch.setattr(run_diatomics, "load_calculator", Mock(side_effect=OSError))
+    with pytest.raises(FileExistsError, match="Refusing to overwrite"):
+        run_diatomics.main(args)
+    assert path.read_bytes() == previous
 
 
 @pytest.mark.parametrize(

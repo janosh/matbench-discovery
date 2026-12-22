@@ -2,44 +2,21 @@
 title: ModelingTasks
 
 definitions:
-  benchmark_task:
+  task: &task
     type: object
     additionalProperties: false
     required: [label, description]
-    properties:
-      label:
-        type: string
-        minLength: 1
-      description:
-        type: string
-        minLength: 1
-      subtasks:
-        type: object
-        additionalProperties:
-          type: object
-          additionalProperties: false
-          required: [label, description]
-          properties:
-            label:
-              type: string
-              minLength: 1
-            description:
-              type: string
-              minLength: 1
+    properties: &task_text
+      label: { type: string, minLength: 1 }
+      description: { type: string, minLength: 1 }
 
 type: object
-additionalProperties: false
-required: [discovery, geo_opt, phonons, diatomics, md, cps]
-properties:
-  discovery:
-    $ref: '#/definitions/benchmark_task'
-  geo_opt:
-    $ref: '#/definitions/benchmark_task'
-  phonons:
-    $ref: '#/definitions/benchmark_task'
-  diatomics:
-    $ref: '#/definitions/benchmark_task'
-  md:
-    $ref: '#/definitions/benchmark_task'
-  cps:
-    $ref: '#/definitions/benchmark_task'
+required: &tasks [discovery, geo_opt, phonons, diatomics, md, cps]
+propertyNames: { enum: *tasks }
+additionalProperties:
+  <<: *task
+  properties:
+    <<: *task_text
+    subtasks:
+      type: object
+      additionalProperties: { $ref: '#/definitions/task' }

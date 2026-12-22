@@ -6,7 +6,6 @@ import posixpath
 import re
 from collections.abc import Callable, Iterator, Mapping
 from datetime import date
-from decimal import Decimal, InvalidOperation
 from typing import Any, Final, NotRequired, TypedDict
 
 from filelock import BaseFileLock, FileLock
@@ -194,22 +193,12 @@ def iter_file_refs(
             yield from iter_file_refs(nested, key_path)
 
 
-def canonical_scientific_notation(value: float | str | Decimal) -> str:
-    """Format a positive finite number without exponent padding (e.g. ``1e-5``)."""
-    try:
-        decimal_value = Decimal(str(value))
-    except InvalidOperation as exc:
-        raise ValueError(f"Invalid numeric value {value!r}") from exc
-    if not decimal_value.is_finite() or decimal_value <= 0:
-        raise ValueError(f"Expected a positive finite number, got {value!r}")
-
-    mantissa, _, exponent = f"{decimal_value.normalize():e}".partition("e")
-    return f"{mantissa.rstrip('0').rstrip('.')}e{int(exponent)}"
-
-
-def symprec_key(symprec: float | str | Decimal) -> str:
-    """YAML key of one symprec's geo-opt metrics; readers must build it the same way."""
-    return f"symprec={canonical_scientific_notation(symprec)}"
+def symprec_key(symprec: float) -> str:
+    """YAML key of one symprec's geo-opt metrics, e.g. ``symprec=1e-5`` (no zero-padded
+    exponent); readers must build it the same way.
+    """
+    mantissa, exponent = f"{symprec:e}".split("e")
+    return f"symprec={float(mantissa):g}e{int(exponent)}"
 
 
 def _iso_date(value: date | str) -> str:
@@ -303,8 +292,6 @@ def update_yaml_file(
     file_path: str,
     dotted_path: str,
     data: dict[str, Any] | Callable[[dict[str, Any]], dict[str, Any]],
-    *,
-    preserve_existing: bool = True,
 ) -> dict[str, Any]:
     """Update a YAML file at a specific dotted path with new data.
 
@@ -313,12 +300,9 @@ def update_yaml_file(
     Args:
         file_path (str): Path to YAML file to update
         dotted_path (str): Dotted path to update (e.g. 'metrics.discovery')
-        data (dict | Callable): Data to write, or a locked section transformer
-            that receives a copy of the prior section and returns the replacement.
-            Callables own merging; preserve_existing does not apply to them.
-        preserve_existing (bool): If True (default) and data is a dict, keep
-            existing keys in the target section that aren't in data. If False,
-            replace the section with data as given. Ignored for callables.
+        data (dict | Callable): Keys to merge into the section, or a function that
+            gets a copy of the prior section (empty if absent) under the lock and
+            returns its replacement.
 
     Returns:
         dict[str, Any]: The complete updated YAML data written to file.
@@ -349,25 +333,13 @@ def update_yaml_file(
             current = current[part]
 
         previous = current.get(last)
-        # Callables own the merge (they receive a copy of the prior section). Plain dict
-        # updates keep unspecified prior keys unless preserve_existing=False, which lets
-        # a recompute drop keys that are no longer emitted.
+        # copy() keeps a CommentedMap's comments, which dict() would drop
+        section = previous.copy() if isinstance(previous, dict) else CommentedMap()
         if isinstance(data, dict):
-            if preserve_existing and isinstance(previous, dict):
-                updated_data = previous.copy()
-                updated_data.update(data)
-                if isinstance(updated_data, CommentedMap) and isinstance(
-                    data, CommentedMap
-                ):
-                    updated_data.ca.items.update(data.ca.items)
-            else:
-                updated_data = data.copy()
+            section.update(data)
         else:
-            # copy() keeps a CommentedMap's comments, which dict() would drop
-            updated_data = data(
-                previous.copy() if isinstance(previous, dict) else CommentedMap()
-            )
-        current[last] = updated_data
+            section = data(section)
+        current[last] = section
 
         with (
             atomic_output_path(file_path) as temporary_path,
@@ -396,7 +368,8 @@ def register_geometry(
             raise RuntimeError(f"{yaml_path} geometry changed during conversion")
         for key in GEO_OPT_SCORE_KEYS:
             section.pop(key, None)
-        return section | dict(refs)
+        section.update(refs)
+        return section
 
     with file_lock(f"{yaml_path}.geo-opt"):
         update_yaml_file(yaml_path, "metrics.geo_opt", update)

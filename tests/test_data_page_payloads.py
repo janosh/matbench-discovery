@@ -21,7 +21,7 @@ from matbench_discovery.data_page_payloads import (
     build_mp_elemental_ref_energies,
     build_mp_trj_hist,
     build_mp_vs_wbm_element_counts,
-    build_spacegroup_sunbursts,
+    build_spacegroup_sunburst,
     build_wbm_e_form_hist,
     build_wbm_hull_dist_hist,
 )
@@ -130,12 +130,17 @@ def test_export_benchmark_element_counts(
 
 
 def test_build_wbm_hull_dist_hist() -> None:
-    """Hull-distance payload separates stable and unstable bins."""
+    """Hull distances count as stable or unstable by their bin's right edge."""
     payload = build_wbm_hull_dist_hist(pd.Series([-1.0, -0.2, 0.1, 0.8]))
-    assert payload["bar_width"] > 0
-    assert payload["mean"] == pytest.approx(-0.075)
-    assert len(payload["stable"]["x"]) == len(payload["stable"]["y"])
-    assert len(payload["unstable"]["x"]) == len(payload["unstable"]["y"])
+    assert (payload["mean"], payload["std"]) == (-0.075, 0.745542)
+    assert payload["bar_width"] == 0.019881  # 150 bins over mean +/- 2 std
+    for key, hull_dists in {"stable": [-1.0, -0.2], "unstable": [0.1, 0.8]}.items():
+        x_vals, counts = payload[key]["x"], payload[key]["y"]
+        filled = [x_val for x_val, count in zip(x_vals, counts, strict=True) if count]
+        assert filled == pytest.approx(hull_dists, abs=payload["bar_width"])
+        assert sum(counts) == 2
+        assert all((x_val < 0) == (key == "stable") for x_val in x_vals)
+    assert len(payload["stable"]["x"]) + len(payload["unstable"]["x"]) == 150
 
 
 def test_build_wbm_e_form_hist() -> None:
@@ -146,41 +151,31 @@ def test_build_wbm_e_form_hist() -> None:
     assert payload["bar_width"] == 0.036667
 
 
-def test_build_spacegroup_sunbursts() -> None:
-    """Sunburst builders emit flat child and crystal-system arrays."""
-    payload = build_spacegroup_sunbursts(
-        pd.Series([1, 1, 2, 225]), pd.Series([225, 225, 1])
-    )
-    assert payload["mp"] == {
+def test_build_spacegroup_sunburst() -> None:
+    """Sunbursts are flat child and crystal-system arrays."""
+    labels = [f"A_cF4_{spg_num}_a:Fe" for spg_num in (1, 1, 2, 225)]
+    assert build_spacegroup_sunburst(pd.Series(labels)) == {
         "labels": ["cubic", "225", "triclinic", "1", "2"],
         "parents": ["", "cubic", "", "triclinic", "triclinic"],
         "values": [1, 1, 3, 2, 1],
-        "ids": [
-            "cubic",
-            "cubic/225",
-            "triclinic",
-            "triclinic/1",
-            "triclinic/2",
-        ],
+        "ids": ["cubic", "cubic/225", "triclinic", "triclinic/1", "triclinic/2"],
     }
 
 
 def test_build_arity_hist() -> None:
-    """Arity payload normalizes each dataset independently."""
-    payload = build_arity_hist(
-        pd.Series(["H2", "H2O"]),
-        pd.Series(["LiFeO2", "NaCl"]),
-        pd.Series(["SiO2", "Al2O3"]),
-    )
-    assert [series["label"] for series in payload["datasets"]] == [
-        "MP",
-        "MPtrj",
-        "WBM",
-    ]
-    assert [series["color"] for series in payload["datasets"]] == list(SERIES_COLORS)
-    # MPtrj and WBM have no unaries: absent arities are zero shares, never null
-    assert [series["y"][0] for series in payload["datasets"]] == [0.5, 0, 0]
-    assert all(sum(series["y"]) == pytest.approx(1) for series in payload["datasets"])
+    """Arity shares are normalized per dataset. An arity a dataset lacks is a zero
+    share, never null.
+    """
+    formulas = (["H2", "H2O"], ["LiFeO2", "NaCl"], ["SiO2", "Al2O3"])
+    shares = ([0.5, 0.5, 0], [0, 0.5, 0.5], [0, 1, 0])
+    assert build_arity_hist(*map(pd.Series, formulas)) == {
+        "datasets": [
+            {"label": label, "color": color, "x": [1, 2, 3], "y": y_vals}
+            for label, color, y_vals in zip(
+                ("MP", "MPtrj", "WBM"), SERIES_COLORS, shares, strict=True
+            )
+        ]
+    }
 
 
 def test_build_mp_trj_hist() -> None:
@@ -198,9 +193,21 @@ def test_build_mp_trj_hist() -> None:
         }
     )
     payload = build_mp_trj_hist(df_mp_trj)
-    assert set(payload) == {"e-form", "forces", "stresses", "magmoms", "n-sites"}
-    assert payload["n-sites"]["y"] == [0, 2]
-    assert payload["n-sites"]["cumulative"] == [0.0, 1.0]
+    n_values = {key: sum(hist["y"]) for key, hist in payload.items()}
+    assert n_values == {  # forces and magmoms count components and sites
+        "e-form": 2,
+        "forces": 9,
+        "stresses": 2,
+        "magmoms": 3,
+        "n-sites": 2,
+    }
+    assert payload["forces"]["x"][0] > 0  # absolute values
+    assert payload["n-sites"] == {
+        "x": [1, 2],
+        "y": [0, 2],
+        "bar_width": 1,
+        "cumulative": [0, 1],
+    }
 
 
 @pytest.mark.parametrize(
@@ -307,10 +314,10 @@ def test_available_static_builders_match_committed_payloads() -> None:
         "mp-elemental-ref-energies": build_mp_elemental_ref_energies(
             mp_elemental_ref_entries
         ),
-        "spacegroup-sunbursts": build_spacegroup_sunbursts(
-            df_mp[Key.protostructure_spglib].str.split("_").str[2].astype(int),
-            df_wbm[Key.init_protostructure_spglib].str.split("_").str[2].astype(int),
-        ),
+        "spacegroup-sunbursts": {
+            "mp": build_spacegroup_sunburst(df_mp[Key.protostructure_spglib]),
+            "wbm": build_spacegroup_sunburst(df_wbm[Key.init_protostructure_spglib]),
+        },
         "element-counts-mp-vs-wbm": build_mp_vs_wbm_element_counts(
             mp_occurrence_counts,
             df_wbm.query(Key.uniq_proto)[Key.formula],
@@ -338,22 +345,13 @@ def test_available_static_builders_match_committed_payloads() -> None:
         pd.DataFrame({Key.formula: ["Li2O"]}),
     )
     for name, expected in dataset_counts.items():
-        if name.startswith("mp-trj"):
-            continue
         committed = pd.read_json(
             f"{SITE_FIG_DATA}/element-counts/{name}.json", typ="series"
         )
+        if name.startswith("mp-trj"):  # needs the cache
+            assert committed.count() == 89
+            assert pd.api.types.is_numeric_dtype(committed)
+            continue
         pd.testing.assert_series_equal(
             committed, expected, check_dtype=False, check_names=False
         )
-
-    for count_mode in ("occurrence", "composition"):
-        path = (
-            f"{SITE_FIG_DATA}/element-counts/mp-trj-element-counts-by-{count_mode}.json"
-        )
-        with open(path, encoding="utf-8") as file:
-            payload = json.load(file)
-        assert payload
-        for value in payload.values():
-            if value is not None:
-                assert isinstance(value, int | float)

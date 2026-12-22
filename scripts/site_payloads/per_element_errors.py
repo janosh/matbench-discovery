@@ -3,8 +3,6 @@
 # %%
 import json
 
-import pandas as pd
-
 from matbench_discovery import payload_numerics, site_payloads
 from matbench_discovery.cli import (
     parse_cli_args,
@@ -35,13 +33,6 @@ model_identities = {
 
 # %%
 # Mean model error for structures containing each element against MP prevalence.
-element_prevalence_errors = {
-    model.key: element_errors.mean_abs_error_by_element(
-        df_comp.notna(), df_each_err[model.key]
-    ).reindex(df_elem_err.index)
-    for model in models_to_plot
-}
-
 site_payloads.write_site_payload(
     "element-prevalence-vs-error",
     {
@@ -51,7 +42,13 @@ site_payloads.write_site_payload(
         ),
         "models": [
             model_identities[model.key]
-            | {"y": payload_numerics.round_list(element_prevalence_errors[model.key])}
+            | {
+                "y": payload_numerics.round_list(
+                    element_errors.mean_abs_error_by_element(
+                        df_comp.notna(), df_each_err[model.key]
+                    ).reindex(df_elem_err.index)
+                )
+            }
             for model in models_to_plot
         ],
         **site_payloads.build_discovery_payload_provenance(
@@ -74,35 +71,6 @@ site_payloads.write_site_payload(
 
 # %%
 # Per-element MAE weighting each structure by the element's atomic fraction.
-model_element_errors = pd.DataFrame(
-    {
-        model.key: element_errors.mean_abs_error_by_element(
-            df_comp, df_each_err[model.key]
-        )
-        for model in models_to_plot
-    }
-)
-df_elem_err = pd.concat([df_elem_err, model_element_errors], axis="columns")
-
-
-# %%
-expected_cols = {
-    element_errors.TRAIN_COUNT_COL,
-    element_errors.TEST_SET_STD_COL,
-    *model_identities,
-}
-if missing_cols := expected_cols - {*df_elem_err}:
-    raise ValueError(f"{missing_cols=} not in {df_elem_err.columns=}")
-if any(df_elem_err.isna().sum() > 35):
-    raise ValueError("Too many NaNs in df_elem_err")
-
-elem_err_models = [
-    {
-        **model_identities[model.key],
-        "values": json.loads(df_elem_err[model.key].round(4).to_json()),
-    }
-    for model in models_to_plot
-]
 site_payloads.write_site_payload(
     "per-element-each-errors",
     {
@@ -121,7 +89,20 @@ site_payloads.write_site_payload(
         "test_set_standard_deviation": json.loads(
             df_elem_err[element_errors.TEST_SET_STD_COL].to_json()
         ),
-        "models": elem_err_models,
+        "models": [
+            model_identities[model.key]
+            | {
+                "values": json.loads(
+                    element_errors.mean_abs_error_by_element(
+                        df_comp, df_each_err[model.key]
+                    )
+                    .reindex(df_elem_err.index)
+                    .round(4)
+                    .to_json()
+                )
+            }
+            for model in models_to_plot
+        ],
     },
     target_models=target_models,
 )

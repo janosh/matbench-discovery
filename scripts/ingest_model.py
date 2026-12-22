@@ -55,7 +55,6 @@ import json
 import os
 import platform
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -266,8 +265,8 @@ def run_cmd(*cmd: str) -> bool:
 
 
 def uv_run_args(args: str) -> tuple[str, ...]:
-    """``uv run`` args running a shell-quoted command against the editable project."""
-    return ("uv", "run", "--with-editable", ".", *shlex.split(args))
+    """``uv run`` args running space-separated args against the editable project."""
+    return ("uv", "run", "--with-editable", ".", *args.split())
 
 
 def task_pred_file(model: Model, task: str) -> object:
@@ -518,29 +517,20 @@ def check_phonon_displacement(model: Model, checks: Checklist) -> None:
         checks.fail(f"{label}: kappa_103 ran at {recorded} Å, YAML pins {expected} Å")
 
 
-def clear_dry_run_outputs(model_dir: str) -> list[str]:
+def clear_dry_run_outputs(model_dir: str) -> None:
     """Delete a model's earlier dry-run shards and artifacts so the runner dry runs
     smoke-test the current code: resuming a complete dry-run shard tests nothing and a
-    stale phonon manifest fails on its source hash. Returns the deleted paths.
+    stale phonon manifest fails on its source hash.
     """
-    model_dir = glob.escape(model_dir)
-    paths = [
-        *glob.glob(f"{model_dir}/**/*-dry-run-shards", recursive=True),
-        *glob.glob(f"{model_dir}/**/dry-run", recursive=True),
-    ]
-    for path in paths:
-        shutil.rmtree(path)
-    return paths
+    for pattern in ("*-dry-run-shards", "dry-run"):
+        for path in glob.glob(f"{glob.escape(model_dir)}/**/{pattern}", recursive=True):
+            shutil.rmtree(path)
 
 
 def check_submission(model: Model, checks: Checklist) -> bool:
     """Validate the checklist and return whether the model predicts energy only."""
     banner("STEP 1: Checking PR checklist requirements")
     yaml_path = model.yaml_path
-    if os.path.isfile(yaml_path):
-        checks.ok(f"Model YAML file exists: {yaml_path}")
-    else:
-        checks.fail(f"Model YAML file not found at: {yaml_path}")
     metadata = model.metadata
     metrics_by_task = model.metrics
     expected_artifact_dir = f"models/{model.family}/{metadata['model_key']}"
@@ -666,15 +656,13 @@ def check_submission(model: Model, checks: Checklist) -> bool:
                 "the maintainers first (see contributing.md)"
             )
             continue
+        # the runner relaunches itself in the model's env
         runner = f"{ROOT}/scripts/run_{task}.py"
+        command = ["uv", "run", runner, "--model", model.name, "--dry-run"]
+        amd64 = calc_spec.project is not None
         try:
-            if not os.path.isfile(runner):
-                raise ValueError(f"shared runner not found: {runner}")
-            # the runner relaunches itself in the model's env
-            command = ["uv", "run", runner, "--model", model.name, "--dry-run"]
-            amd64 = calc_spec.project is not None
             subprocess.run(on_linux(command, amd64=amd64), check=True, cwd=ROOT)
-        except (subprocess.CalledProcessError, OSError, ValueError) as exc:
+        except (subprocess.CalledProcessError, OSError) as exc:
             checks.fail(f"Invalid shared {task} runner configuration: {exc}")
         else:
             checks.ok(f"{task} uses shared runner: scripts/run_{task}.py")
@@ -823,16 +811,10 @@ def run_archive(models: Sequence[Model], checks: Checklist) -> None:
 
 def release_asset_digests() -> dict[str, str | None]:
     """Return each shared GitHub release asset's SHA-256 digest."""
-    gh_path = shutil.which("gh")
-    if gh_path is None:
-        raise FileNotFoundError("GitHub CLI executable 'gh' not found")
-    output = subprocess.check_output(
-        (gh_path, "release", "view", "v1.0.0", "--json", "assets"),
-        text=True,
-    )
-    return {
-        asset["name"]: asset.get("digest") for asset in json.loads(output)["assets"]
-    }
+    command = ("gh", "release", "view", "v1.0.0", "--json", "assets")
+    # gh picks the repo from the working directory
+    assets = json.loads(subprocess.check_output(command, cwd=ROOT))["assets"]
+    return {asset["name"]: asset.get("digest") for asset in assets}
 
 
 def publish_parity_assets(checks: Checklist) -> None:
@@ -996,7 +978,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--publish-parity does not accept models")
 
     checks = Checklist()
-    models: list[Model] = args.models
+    models = args.models
     if len(models) > 1 and not (args.payloads_only or args.archive_only):
         parser.error(
             "multiple models are supported only with --payloads-only or --archive-only"

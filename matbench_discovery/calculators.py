@@ -15,6 +15,7 @@ import contextlib
 import functools
 import hashlib
 import inspect
+import json
 import os
 import platform
 import re
@@ -29,17 +30,21 @@ import zipfile
 from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal, override
 from urllib.parse import urlsplit
 
+import numpy as np
 from ase import Atoms
 from ase.calculators.calculator import Calculator, all_changes
 from filelock import FileLock
+from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
 
 from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, atomic_output_path, file_digest
-
-if TYPE_CHECKING:
-    from matbench_discovery.enums import Model
+from matbench_discovery.enums import MODELS_DIR, Model
+from matbench_discovery.remote.download import download_file
+from matbench_discovery.runs import detect_runtime, package_versions
 
 # a registered model, or the YAML-less CPU EMT calculator runners use for smoke tests
 type CalcModel = Model | Literal["emt"]
@@ -68,23 +73,6 @@ def _file_state(path: str) -> tuple[int, int, int]:
     return file_stat.st_size, file_stat.st_mtime_ns, file_stat.st_ctime_ns
 
 
-def _stable_file_sha256(path: str) -> tuple[str, tuple[int, int, int]]:
-    """Hash a file outside locks and reject concurrent mutation."""
-    state = _file_state(path)
-    digest = file_digest(path)
-    if _file_state(path) != state:
-        raise RuntimeError(f"File changed while hashing: {path}")
-    return digest, state
-
-
-def _cached_file_sha256(path: str) -> tuple[str, tuple[int, int, int]] | None:
-    """Hash an existing cache entry, tolerating a concurrent atomic replacement."""
-    try:
-        return _stable_file_sha256(path) if _is_non_empty_file(path) else None
-    except FileNotFoundError, RuntimeError:
-        return None
-
-
 def download_checkpoint(model: Model, ext: str | None = None) -> str:
     """Download a model's weights from its YAML checkpoint_url to a local cache
     and return the path. Normalizes HuggingFace /blob/ to /resolve/ and
@@ -97,8 +85,6 @@ def download_checkpoint(model: Model, ext: str | None = None) -> str:
         ext: Force this file extension (e.g. '.pth' for deepmd, whose loader picks
             its backend by suffix). Defaults to the extension parsed from the URL.
     """
-    from matbench_discovery.remote.download import download_file
-
     url = model.metadata["checkpoint_url"]
     if not url:
         raise ValueError(f"{model} has no checkpoint_url in its YAML")
@@ -112,15 +98,13 @@ def download_checkpoint(model: Model, ext: str | None = None) -> str:
         parsed = parsed._replace(path=parsed.path.replace("/blob/", "/raw/"))
     url = parsed.geturl()
 
-    ext = ext or os.path.splitext(url.split("?")[0])[1] or ".ckpt"
+    suffix = ext or os.path.splitext(urlsplit(url).path)[1] or ".ckpt"
     url_hash = hashlib.sha256(url.encode()).hexdigest()[:12]
-    dest = f"{CHECKPOINT_DIR}/{model.name}-{url_hash}{ext}"
+    dest = f"{CHECKPOINT_DIR}/{model.name}-{url_hash}{suffix}"
     os.makedirs(CHECKPOINT_DIR, exist_ok=True)
     # serialize concurrent same-model downloads: parallel array tasks otherwise race on
     # download_file's temp-file rename, leaving losers with a vanished .part file
     with FileLock(f"{dest}.lock"):
-        if os.path.isfile(dest) and not _is_non_empty_file(dest):
-            os.remove(dest)
         if not _is_non_empty_file(dest):
             download_file(dest, url)
     if not _is_non_empty_file(dest):
@@ -135,23 +119,12 @@ def _stage_checkpoint(source: str, dest: str) -> None:
 
     This bypasses framework downloaders that a WAF may serve as empty files.
     """
-    source_hash, source_state = _stable_file_sha256(source)
-    cached_dest = _cached_file_sha256(dest)
-    os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
     with FileLock(f"{dest}.lock"):
-        if _file_state(source) != source_state:
-            raise RuntimeError(f"Source changed while staging {dest}")
-        if (
-            cached_dest is not None
-            and _is_non_empty_file(dest)
-            and _file_state(dest) == cached_dest[1]
-            and cached_dest[0] == source_hash
-        ):
+        if _is_non_empty_file(dest) and file_digest(dest) == file_digest(source):
             return
         with atomic_output_path(dest) as tmp_dest:
             shutil.copy(source, tmp_dest)
-            if _file_state(source) != source_state:
-                raise RuntimeError(f"Source changed while staging {dest}")
 
 
 def _native_target(device: str) -> str:
@@ -175,66 +148,48 @@ def _run_to_atomic_output(
     env_overrides: Mapping[str, str] | None = None,
     timeout_sec: int = DERIVED_ARTIFACT_TIMEOUT_SEC,
 ) -> None:
-    """Atomically cache output by command, source contents, and tool versions.
+    """Atomically cache the {output} of command by its text, source contents and tool
+    versions.
 
     env_overrides reach the child process only (never os.environ). They are not part
     of the cache recipe, so callers must encode them in dest to keep variants apart.
     """
-    if command.count("{output}") != 1:
-        raise ValueError("Atomic output command must contain one {output} placeholder")
-    os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
-    tmp_dest = f"{os.path.dirname(dest) or '.'}/.tmp.{os.path.basename(dest)}"
+    cache_dir, file_name = os.path.split(dest)
+    os.makedirs(cache_dir, exist_ok=True)
+    tmp_dest = f"{cache_dir}/.tmp.{file_name}"  # exporters need dest's extension
     identity_path = f"{dest}.sha256"
-    source_identities = tuple(
-        (path, *_stable_file_sha256(path)) for path in source_paths
-    )
     tool_versions = []
     for package in tool_packages:
         try:
             tool_versions.append((package, version(package)))
         except PackageNotFoundError:
             tool_versions.append((package, "unknown"))
-    recipe = (
-        # the interpreter path varies per uv run; tool_packages pin the environment
-        tuple("python" if arg == sys.executable else arg for arg in command),
-        tuple(digest for _path, digest, _state in source_identities),
-        tuple(tool_versions),
-    )
-    recipe_hash = hashlib.sha256(repr(recipe).encode()).hexdigest()
+    # waiters hash inside the lock, so they reuse what its holder just wrote
     with FileLock(f"{dest}.lock"):
-        # read inside the lock so a waiter reuses what the lock holder just wrote
-        cached_dest = _cached_file_sha256(dest)
-        if any(
-            _file_state(path) != state for path, _digest, state in source_identities
-        ):
-            raise RuntimeError(f"Source changed while creating {dest}")
-        if (
-            cached_dest is not None
-            and _is_non_empty_file(dest)
-            and _file_state(dest) == cached_dest[1]
-            and os.path.isfile(identity_path)
-        ):
+        source_states = [_file_state(path) for path in source_paths]
+        recipe = (
+            # the interpreter path varies per uv run; tool_packages pin the environment
+            tuple("python" if arg == sys.executable else arg for arg in command),
+            tuple(map(file_digest, source_paths)),
+            tuple(tool_versions),
+        )
+        recipe_hash = hashlib.sha256(repr(recipe).encode()).hexdigest()
+        if _is_non_empty_file(dest) and os.path.isfile(identity_path):
             with open(identity_path, encoding="utf-8") as file:
-                if file.read() == f"{recipe_hash}\n{cached_dest[0]}":
+                if file.read() == f"{recipe_hash}\n{file_digest(dest)}":
                     return
-        if os.path.isfile(tmp_dest):
+        if os.path.isfile(tmp_dest):  # left by a killed run
             os.remove(tmp_dest)
         try:
-            rendered_command = [
-                tmp_dest if argument == "{output}" else argument for argument in command
-            ]
             subprocess.run(
-                rendered_command,
+                [tmp_dest if arg == "{output}" else arg for arg in command],
                 check=True,
                 timeout=timeout_sec,
                 env={**os.environ, **env_overrides} if env_overrides else None,
             )
             if not _is_non_empty_file(tmp_dest):
-                command_text = " ".join(rendered_command)
-                raise RuntimeError(f"{command_text=} wrote no output to {tmp_dest}")
-            if any(
-                _file_state(path) != state for path, _digest, state in source_identities
-            ):
+                raise RuntimeError(f"{' '.join(command)} wrote no output")
+            if [_file_state(path) for path in source_paths] != source_states:
                 raise RuntimeError(f"Source changed while creating {dest}")
             output_hash = file_digest(tmp_dest)
             os.replace(tmp_dest, dest)
@@ -254,9 +209,6 @@ def runner_provided_packages() -> frozenset[str]:
     installed metadata. Model YAML pins of these packages
     are submission provenance only: the runners need their own (Python 3.14) versions.
     """
-    from packaging.requirements import Requirement
-    from packaging.utils import canonicalize_name
-
     with open(f"{ROOT}/pyproject.toml", mode="rb") as file:
         dependencies = tomllib.load(file)["project"]["dependencies"]
     requirements = map(Requirement, dependencies)
@@ -270,10 +222,6 @@ def cpu_requirement(dep: str) -> str | None:
     """CPU build of a requirement: None for CUDA-only wheels (*-cu12, *-cuda12x,
     *-cuda12-plugin), without CUDA extras (jax[cuda12]) and local versions (+cu126).
     """
-    from packaging.requirements import Requirement
-    from packaging.specifiers import SpecifierSet
-    from packaging.utils import canonicalize_name
-
     req = Requirement(dep)
     if re.search(r"-cu(da)?\d+x?(-plugin|-pjrt)?$", canonicalize_name(req.name)):
         return None
@@ -311,9 +259,6 @@ class CalcSpec:
         calculator packages (incl. torch) are layered on with uv --with. cpu=True
         swaps CUDA builds for CPU ones (see cpu_requirement).
         """
-        from packaging.requirements import Requirement
-        from packaging.utils import canonicalize_name
-
         if self.worker_python:
             return ()
         provided = runner_provided_packages()
@@ -362,8 +307,6 @@ def _runtime_calc_spec(
 
     def build(model: Model) -> CalcSpec:
         """Build the CalcSpec from the model YAML's environment block."""
-        from matbench_discovery.enums import MODELS_DIR
-
         environment = model.metadata["environment"]
         uv_config = f"{MODELS_DIR}/{model.family}/uv.toml"
         return CalcSpec(
@@ -389,10 +332,6 @@ def _tf_worker_spec(*worker_args: str) -> Callable[[Model], CalcSpec]:
 
     def build(model: Model) -> CalcSpec:
         """Build the worker command from the model YAML's environment block."""
-        from packaging.requirements import Requirement
-
-        from matbench_discovery.enums import MODELS_DIR
-
         environment = model.metadata["environment"]
         deps = tuple(environment["dependencies"])
         worker_python = environment["python_version"]
@@ -449,41 +388,43 @@ def _named_spec(
 
 
 class _CalcRegistry(MutableMapping[str, CalcSpec]):
-    """Resolve lazy CalcSpec builders on first [] / .get / iteration."""
+    """Resolve lazy CalcSpec builders on first [] / .get / .items()."""
 
     def __init__(
         self, mapping: dict[str, CalcSpec | Callable[[Model], CalcSpec]]
     ) -> None:
         """Store resolved specs or lazy builders keyed by Model enum name."""
-        self._data = dict(mapping)
+        self._data = mapping
 
+    @override
     def __getitem__(self, key: str) -> CalcSpec:
         """Return the CalcSpec for key, building and caching a lazy entry once."""
-        from matbench_discovery.enums import Model
-
         value = self._data[key]
         if not isinstance(value, CalcSpec):
             self._data[key] = value = value(Model[key])
         return value
 
-    def __setitem__(
-        self, key: str, value: CalcSpec | Callable[[Model], CalcSpec]
-    ) -> None:
-        """Register a resolved spec or lazy builder under key."""
+    @override
+    def __setitem__(self, key: str, value: CalcSpec) -> None:
+        """Register a resolved spec under key."""
         self._data[key] = value
 
+    @override
     def __delitem__(self, key: str) -> None:
         """Remove a registered calculator."""
         del self._data[key]
 
+    @override
     def __contains__(self, key: object) -> bool:
         """Return whether key is registered, without building its spec."""
         return key in self._data
 
+    @override
     def __iter__(self) -> Iterator[str]:
         """Iterate over registered keys without building their specs."""
         return iter(self._data)
 
+    @override
     def __len__(self) -> int:
         """Return the number of registered calculators."""
         return len(self._data)
@@ -509,8 +450,7 @@ def resolve_device(model: CalcModel, device: str | None = None) -> str:
     """
     if device is not None:
         return device
-    spec = CALCULATORS.get(model)
-    if model == "emt" or (spec is not None and spec.worker_python):
+    if model == "emt" or CALCULATORS[model].worker_python:
         return "cpu"
     try:
         import torch
@@ -519,7 +459,7 @@ def resolve_device(model: CalcModel, device: str | None = None) -> str:
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
-def _mace(checkpoint: str, head: str | None = None) -> Callable[[str, str], Calculator]:
+def _mace(checkpoint: str) -> Callable[[str, str], Calculator]:
     """MACE-MP foundation model by name, with cuEquivariance on NVIDIA GPUs."""
 
     def make_calc(device: str, dtype: str = "float64") -> Calculator:
@@ -527,7 +467,6 @@ def _mace(checkpoint: str, head: str | None = None) -> Callable[[str, str], Calc
         import torch
         from mace.calculators import mace_mp
 
-        kwargs: dict[str, Any] = {"head": head} if head else {}
         # cuequivariance-ops kernels are CUDA-only; ROCm torch also reports "cuda"
         enable_cueq = device == "cuda" and torch.version.hip is None
         calc = mace_mp(
@@ -535,23 +474,17 @@ def _mace(checkpoint: str, head: str | None = None) -> Callable[[str, str], Calc
             device=device,
             default_dtype=dtype,
             enable_cueq=enable_cueq,
-            **kwargs,
         )
         return _with_acceleration(calc, *(("cuequivariance",) if enable_cueq else ()))
 
     return make_calc
 
 
-def _rune_mobius() -> Callable[[str, str], Calculator]:
-    """RUNE Möbius calculator backed by the public inference checkpoint."""
+def _rune_mobius(device: str, checkpoint: str) -> Calculator:
+    """Load RUNE's Möbius calculator from its public inference checkpoint."""
+    from rune.mobius.plugin import build_calculator
 
-    def make_calc(device: str, checkpoint: str) -> Calculator:
-        """Load the checkpoint through RUNE's ASE calculator interface."""
-        from rune.mobius.plugin import build_calculator
-
-        return build_calculator(checkpoint, device=device)
-
-    return make_calc
+    return build_calculator(checkpoint, device=device)
 
 
 def _mace_soyo(head: str) -> Callable[..., Calculator]:
@@ -576,7 +509,7 @@ def _mace_soyo(head: str) -> Callable[..., Calculator]:
                     silicon = bulk("Si", "diamond", a=5.43, cubic=True)
                     write(f"{example}.tmp", silicon, format="extxyz")
                     os.replace(f"{example}.tmp", example)
-            digest, _state = _stable_file_sha256(checkpoint)
+            digest = file_digest(checkpoint)
             target = _native_target(device)
             package = f"{CHECKPOINT_DIR}/mace-soyo-{digest[:16]}-{target}-fp32.pt2"
             _run_to_atomic_output(
@@ -660,17 +593,11 @@ def _sevennet(
     return make_calc
 
 
-def _sevennet_from_url(modal: str | None = None) -> Callable[..., Calculator]:
-    """SevenNet from a required registry checkpoint (no package download to lock)."""
+def _sevennet_mpa(device: str, checkpoint: str) -> Calculator:
+    """Load a multi-fidelity SevenNet checkpoint for its MPtrj + sAlex ("mpa") head."""
+    from sevenn.calculator import SevenNetCalculator
 
-    def make_calc(device: str, checkpoint: str) -> Calculator:
-        """Construct SevenNet from the registry-downloaded YAML checkpoint_url."""
-        from sevenn.calculator import SevenNetCalculator
-
-        kwargs = {"modal": modal} if modal else {}
-        return SevenNetCalculator(model=checkpoint, device=device, **kwargs)
-
-    return make_calc
+    return SevenNetCalculator(model=checkpoint, device=device, modal="mpa")
 
 
 def _fairchem(device: str, checkpoint: str) -> Calculator:
@@ -681,9 +608,13 @@ def _fairchem(device: str, checkpoint: str) -> Calculator:
 
 
 def _deepmd(device: str, checkpoint: str) -> Calculator:  # noqa: ARG001
-    """Load a frozen DeePMD model (DP picks the device and its backend by suffix)."""
+    """Load a frozen DeePMD model, extracted from a .zip download if needed (DP picks
+    the device and its backend by suffix).
+    """
     from deepmd.calculator import DP
 
+    if checkpoint.endswith(".zip"):  # .pth and .pt2 models are ZIP archives too
+        checkpoint = _extract_single_model(checkpoint, _deepmd_model_paths)
     return DP(checkpoint)
 
 
@@ -709,83 +640,26 @@ def _alignn_model_dirs(extract_dir: str) -> list[str]:
 def _extract_single_model(
     archive_path: str, find_models: Callable[[str], list[str]]
 ) -> str:
-    """Safely and atomically extract a ZIP holding exactly one model, as located by
-    find_models (a file or a directory), and return its extracted path.
+    """Path of the one model (a file or directory located by find_models) in a ZIP,
+    extracted once per archive content into the checkpoint cache, and again if a scratch
+    purge deleted its files.
     """
-    extract_dir = f"{os.path.splitext(archive_path)[0]}-extracted"
-    tmp_extract_dir = f"{extract_dir}.tmp"
-    archive_identity = ":".join(map(str, _file_state(archive_path)))
-    identity_path = f"{extract_dir}/.archive-stat"
-    tmp_identity_path = f"{tmp_extract_dir}/.archive-stat"
+    stem = os.path.splitext(os.path.basename(archive_path))[0]
+    extract_dir = f"{CHECKPOINT_DIR}/{stem}-{file_digest(archive_path)[:16]}"
+    os.makedirs(CHECKPOINT_DIR, exist_ok=True)
     with FileLock(f"{extract_dir}.lock"):
-        existing_paths = find_models(extract_dir)
-        if len(existing_paths) == 1 and os.path.isfile(identity_path):
-            with open(identity_path, encoding="utf-8") as file:
-                if file.read() == archive_identity:
-                    return os.path.normpath(existing_paths[0])
-
-        # a run stopped between creating and marking the temp folder leaves it empty
-        if (
-            os.path.isdir(tmp_extract_dir)
-            and not os.path.islink(tmp_extract_dir)
-            and not os.listdir(tmp_extract_dir)
-        ):
-            os.rmdir(tmp_extract_dir)
-        # only replace folders this loader created, which always hold .archive-stat
-        for dir_path, marker_path in (
-            (extract_dir, identity_path),
-            (tmp_extract_dir, tmp_identity_path),
-        ):
-            if os.path.lexists(dir_path) and not os.path.isfile(marker_path):
-                raise ValueError(
-                    f"Refusing to replace {dir_path}: it lacks the .archive-stat "
-                    "marker of folders this loader creates. Delete it if it is a "
-                    "stale cache."
-                )
-
-        shutil.rmtree(tmp_extract_dir, ignore_errors=True)
-        os.makedirs(tmp_extract_dir)
-        try:
-            # mark the temporary folder before filling it, so an interrupted run
-            # leaves a folder the next run may replace
-            with open(tmp_identity_path, mode="w", encoding="utf-8") as file:
-                file.write(archive_identity)
+        if len(find_models(extract_dir)) != 1:
+            tmp_dir = f"{extract_dir}.tmp"
+            shutil.rmtree(tmp_dir, ignore_errors=True)  # left by a killed run
+            os.makedirs(tmp_dir)
             with zipfile.ZipFile(archive_path) as archive:
-                real_extract_dir = os.path.realpath(tmp_extract_dir)
-                for member in archive.infolist():
-                    target_path = os.path.realpath(
-                        f"{tmp_extract_dir}/{member.filename}"
-                    )
-                    common_path = os.path.commonpath((real_extract_dir, target_path))
-                    if common_path != real_extract_dir:
-                        raise ValueError(
-                            f"Unsafe path {member.filename!r} in {archive_path}"
-                        )
-                archive.extractall(tmp_extract_dir)
-
-            model_paths = find_models(tmp_extract_dir)
-            if len(model_paths) != 1:
-                raise ValueError(
-                    f"Expected one model in {archive_path}, got {model_paths}"
-                )
-            relative_model_path = os.path.relpath(model_paths[0], tmp_extract_dir)
-            # rewrite the marker in case the archive shipped its own .archive-stat
-            with open(tmp_identity_path, mode="w", encoding="utf-8") as file:
-                file.write(archive_identity)
+                archive.extractall(tmp_dir)  # drops absolute and .. member paths
             shutil.rmtree(extract_dir, ignore_errors=True)
-            os.replace(tmp_extract_dir, extract_dir)
-            return os.path.normpath(f"{extract_dir}/{relative_model_path}")
-        finally:
-            shutil.rmtree(tmp_extract_dir, ignore_errors=True)
-
-
-def _deepmd_archive(device: str, checkpoint: str) -> Calculator:  # noqa: ARG001
-    """Extract a DeePMD model archive when needed and load its frozen artifact."""
-    from deepmd.calculator import DP
-
-    if zipfile.is_zipfile(checkpoint):
-        checkpoint = _extract_single_model(checkpoint, _deepmd_model_paths)
-    return DP(checkpoint)
+            os.replace(tmp_dir, extract_dir)
+    model_paths = find_models(extract_dir)
+    if len(model_paths) != 1:
+        raise ValueError(f"Expected one model in {archive_path}, got {model_paths}")
+    return model_paths[0]
 
 
 def _deepmd_freeze(device: str, checkpoint: str) -> Calculator:
@@ -845,7 +719,7 @@ def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calcul
         } | {"DP_AMP_INFER": os.environ.get("DP_AMP_INFER", "0")}
         gpu = torch.cuda.get_device_name(target) if on_gpu else "cpu"
         gpu = re.sub(r"[^\w.-]+", "-", gpu).strip("-")
-        digest, _state = _stable_file_sha256(checkpoint)
+        digest = file_digest(checkpoint)
         frozen = (
             f"{CHECKPOINT_DIR}/dpa4-{digest[:16]}-{backend[2:]}-{sys.platform}-"
             f"{platform.machine()}-{gpu}-"
@@ -1052,8 +926,6 @@ def _alphanet(model: Model, *, config_url: str) -> Callable[..., Calculator]:
         from alphanet.config import All_Config
         from alphanet.infer.calc import AlphaNetCalculator
 
-        from matbench_discovery.remote.download import download_file
-
         # AlphaNet needs an architecture config json (not bundled in the weights) that
         # matches the checkpoint; use the model-specific commit-pinned upstream config
         config_hash = hashlib.sha256(config_url.encode()).hexdigest()[:12]
@@ -1148,10 +1020,6 @@ class WorkerCalculator(Calculator):
 
     def _start(self) -> tuple[subprocess.Popen[str], dict[str, str]]:
         """Launch the worker and wait for the ready line it sends once loaded."""
-        import json
-
-        from packaging.utils import canonicalize_name
-
         worker = subprocess.Popen(
             self.command,
             stdin=subprocess.PIPE,
@@ -1184,10 +1052,6 @@ class WorkerCalculator(Calculator):
         system_changes: Sequence[str] = all_changes,
     ) -> None:
         """Send the structure to the worker and read back its results."""
-        import json
-
-        import numpy as np
-
         super().calculate(atoms, properties, system_changes)
         if self.restart_error is not None:  # no respawn per structure after it
             raise self.restart_error
@@ -1344,8 +1208,6 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     compute capability >= 8 and pure JAX otherwise (RACE_V2_TP_METHOD=naive|uniform_1d
     overrides). Acceleration labels: cuequivariance, tight_padding.
     """
-    import json
-
     if dtype != "float64":
         raise ValueError(f"RACE v2 runs in float64 only, got {dtype=}")
     method = os.getenv("RACE_V2_TP_METHOD", "")
@@ -1370,11 +1232,8 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
         )
 
     import cuequivariance_jax as cuex
-    import numpy as np
-    from ase.calculators.calculator import Calculator as AseCalculator
-    from ase.calculators.calculator import all_changes
+    from race_v2.data import stream_data
     from race_v2.data.loaders import fixed_collate_fn
-    from race_v2.data.stream_data import _cast, _to_graph
     from race_v2.inference import relax_batched
     from race_v2.inference.predict import DEFAULT_CORE_EXCLUSION
 
@@ -1401,7 +1260,7 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
     tight = os.getenv("RACE_V2_PAD", "ladder") == "tight"
     ladder = relax_batched._rung  # noqa: SLF001
 
-    class RACEv2JaxCalculator(AseCalculator):
+    class RACEv2JaxCalculator(Calculator):
         """Energy, forces and stress of one structure from the jitted JAX model."""
 
         implemented_properties = ["energy", "free_energy", "forces", "stress"]  # noqa: RUF012
@@ -1460,12 +1319,10 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
             shape = self.padded_shape(
                 int(payload["n_node"][0]), int(payload["n_edge"][0])
             )
-            graph = _to_graph(
-                _cast(
-                    {k: v for k, v in payload.items() if k != "numbers"},
-                    evaluator.dtype,
-                )
-            )
+            # RaceEvaluator's own batching steps, which race_v2 has no public API for
+            arrays = {key: val for key, val in payload.items() if key != "numbers"}
+            arrays = stream_data._cast(arrays, evaluator.dtype)  # noqa: SLF001
+            graph = stream_data._to_graph(arrays)  # noqa: SLF001
             batch = fixed_collate_fn([graph], evaluator.max_graphs, *shape)
             output = evaluator._step(batch)  # noqa: SLF001
             [(energy, forces, stress)] = evaluator.collect(
@@ -1562,31 +1419,20 @@ _ALPHANET_OAM_CONFIG = (
 )
 
 
-def _deepmd_spec(
-    make_calc: Callable[..., Calculator] = _deepmd, *, ext: str = ".pth"
-) -> Callable[[Model], CalcSpec]:
-    """YAML-backed DeePMD spec with managed checkpoint download.
-
-    DP selects its backend by file suffix, so force ext (figshare URLs are
-    extensionless and would otherwise save as '.ckpt').
-    """
-    return _checkpoint_spec(make_calc, ext=ext)
-
-
 CALCULATORS: _CalcRegistry = _CalcRegistry(
     {
         "mace_soyo_mptrj": _checkpoint_spec(_mace_soyo("mptraj"), ext=".pth"),
         "mace_soyo_oam": _checkpoint_spec(_mace_soyo("salexmp"), ext=".pth"),
         "mace_mp_0": _runtime_calc_spec(_mace("medium")),
         "mace_mpa_0": _runtime_calc_spec(_mace("medium-mpa-0")),
-        "mobius_oam": _checkpoint_spec(_rune_mobius(), ext=".pt"),
+        "mobius_oam": _checkpoint_spec(_rune_mobius, ext=".pt"),
         "orb_v2": _runtime_calc_spec(_orb("orb-v2")),
         "orb_v3": _runtime_calc_spec(_orb("orb-v3-conservative-inf-mpa")),
         "orb_v2_mptrj": _runtime_calc_spec(_orb("orb-mptraj-only-v2")),
         "mattersim_v1_5m": _runtime_calc_spec(_mattersim("mattersim-v1.0.0-5m.pth")),
         "sevennet_0": _runtime_calc_spec(_sevennet("7net-0")),
         "sevennet_l3i5": _runtime_calc_spec(_sevennet("7net-l3i5")),
-        "sevennet_mf_ompa": _checkpoint_spec(_sevennet_from_url(modal="mpa")),
+        "sevennet_mf_ompa": _checkpoint_spec(_sevennet_mpa),
         "sevennet_omni_i12": _runtime_calc_spec(
             _sevennet("7net-omni-i12", modal="mpa")
         ),
@@ -1641,22 +1487,23 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "bam_mp_core": _checkpoint_spec(_bam, ext=".pkl"),
         "bam_mp_dens": _checkpoint_spec(_bam, ext=".pkl"),
         "race_v2_1_9m_oam_replay": _checkpoint_spec(_race_v2, ext=".pkl"),
-        "dpa_3_1_mptrj": _deepmd_spec(),
-        "dpa_3_1_3m_ft": _deepmd_spec(),
-        "dpa3_v2_mptrj": _deepmd_spec(),
-        "dpa3_v2_openlam": _deepmd_spec(),
-        "dpa3_v1_mptrj": _deepmd_spec(_deepmd_archive, ext=".zip"),
-        "dpa3_v1_openlam": _deepmd_spec(_deepmd_archive, ext=".zip"),
-        "dpa_4_0_pro_mptrj": _deepmd_spec(_deepmd_freeze, ext=".pt"),
+        # figshare URLs have no extension, but DP picks its backend by it
+        "dpa_3_1_mptrj": _checkpoint_spec(_deepmd, ext=".pth"),
+        "dpa_3_1_3m_ft": _checkpoint_spec(_deepmd, ext=".pth"),
+        "dpa3_v2_mptrj": _checkpoint_spec(_deepmd, ext=".pth"),
+        "dpa3_v2_openlam": _checkpoint_spec(_deepmd, ext=".pth"),
+        "dpa3_v1_mptrj": _checkpoint_spec(_deepmd, ext=".zip"),
+        "dpa3_v1_openlam": _checkpoint_spec(_deepmd, ext=".zip"),
+        "dpa_4_0_pro_mptrj": _checkpoint_spec(_deepmd_freeze, ext=".pt"),
         # eager .pt (plain _deepmd, no freeze) for every task: its registered
         # diatomics ran the eager checkpoint and deepmd 3.2's frozen .pt2 (see
         # _deepmd_freeze) shape-guards nall != nloc, failing on ghost-free isolated
         # dimers (NB its 2026-09-05 kappa harmonic run used the frozen .pt2)
-        "dpa_4_0_1_pro_mptrj": _deepmd_spec(ext=".pt"),
-        "dpa_4_1_air_oam": _deepmd_spec(_DPA4_GRAPH, ext=".pt"),
-        "dpa_4_1_max_oam": _deepmd_spec(_DPA4_GRAPH, ext=".pt"),
-        "dpa_4_1_max_oam_pft": _deepmd_spec(_DPA4_GRAPH, ext=".pt"),
-        "dpa_4_1c_air_oam": _deepmd_spec(_DPA4C_GRAPH, ext=".pt"),
+        "dpa_4_0_1_pro_mptrj": _checkpoint_spec(_deepmd, ext=".pt"),
+        "dpa_4_1_air_oam": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
+        "dpa_4_1_max_oam": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
+        "dpa_4_1_max_oam_pft": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
+        "dpa_4_1c_air_oam": _checkpoint_spec(_DPA4C_GRAPH, ext=".pt"),
         "equflash_29m_oam": _checkpoint_spec(_equflash, ext=".pt"),
         "equflashv2_45m_oam": _checkpoint_spec(_equflash, ext=".pt"),
         "mena_lam_6": _checkpoint_spec(_mena_lam6, ext=".pt"),
@@ -1686,8 +1533,6 @@ def resolve_calculator(
             (archived_reasons maps Model enum names to reasons), or one without a
             registered calculator.
     """
-    from matbench_discovery.enums import Model
-
     if model_ref == "emt":
         return "emt"
     try:
@@ -1804,23 +1649,22 @@ def load_calculator(
             or not in the requested dtype (for factories that take a dtype), or a model
             enabled TF32 matmuls.
     """
-    from packaging.requirements import Requirement
-
-    from matbench_discovery.runs import detect_runtime, package_versions
-
     device = resolve_device(model, device)
     calc_spec = CALCULATORS[model]
     dtype_param = inspect.signature(calc_spec.make_calc).parameters.get("dtype")
     if dtype_param is not None and dtype is None:  # the factory's own default
-        dtype = dtype_param.default
-        if not isinstance(dtype, str):
-            raise TypeError(f"{model} factory needs a str dtype default, got {dtype!r}")
+        default = dtype_param.default
+        if not isinstance(default, str):
+            raise TypeError(f"{model} factory needs a str dtype default: {default!r}")
+        dtype = default
     load_start = time.perf_counter()
     if task == "md":
         checkpoint = resolve_checkpoint(model, checkpoint)
     # Verify the same file was loaded that we hashed. Package-managed weights
     # without a checkpoint path are identified by the model and package versions.
-    weights = _stable_file_sha256(checkpoint) if task == "md" and checkpoint else None
+    weights = None
+    if task == "md" and checkpoint:
+        weights = _file_state(checkpoint), file_digest(checkpoint)
     calculator = make_calculator(
         model, device=device, dtype=dtype, checkpoint=checkpoint, task=task
     )
@@ -1832,7 +1676,7 @@ def load_calculator(
     if task == "md":
         runtime["model_key"] = model_key_of(model)
     if weights and checkpoint:
-        digest, state = weights
+        state, digest = weights
         if _file_state(checkpoint) != state:
             raise RuntimeError(f"Checkpoint changed during load: {checkpoint}")
         runtime["checkpoint_sha256"] = digest

@@ -13,11 +13,9 @@ from sklearn.metrics import auc, r2_score, roc_curve
 from matbench_discovery import STABILITY_THRESHOLD
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.model_yaml import commented_map_with_units, update_yaml_file
-from matbench_discovery.wbm import (
-    MAX_E_FORM_ERROR,
-    align_to_index,
-    mask_e_form_outliers,
-)
+from matbench_discovery.wbm import align_to_index, mask_e_form_outliers
+
+type HullDists = Sequence[float | None] | pd.Series | np.ndarray
 
 # WBM reference energies are stored to 1e-6 eV/atom (scripts/data/
 # compile_wbm_test_set.py writes the summary with round(6)). Predicted hull distances
@@ -68,8 +66,8 @@ def pred_hull_dist(
 
 
 def _aligned_numeric(
-    each_true: Sequence[float | None] | pd.Series | np.ndarray,
-    each_pred: Sequence[float | None] | pd.Series | np.ndarray,
+    each_true: HullDists,
+    each_pred: HullDists,
 ) -> tuple[pd.Series, pd.Series]:
     """Coerce truths and predictions to numeric Series sharing one index.
 
@@ -97,8 +95,8 @@ def _aligned_numeric(
 
 
 def classify_stable(
-    each_true: Sequence[float | None] | pd.Series | np.ndarray,
-    each_pred: Sequence[float | None] | pd.Series | np.ndarray,
+    each_true: HullDists,
+    each_pred: HullDists,
     *,
     stability_threshold: float = STABILITY_THRESHOLD,
 ) -> tuple[pd.Series, pd.Series, pd.Series, pd.Series]:
@@ -139,7 +137,7 @@ def _classify_aligned(
     each_true: pd.Series, each_pred: pd.Series, stability_threshold: float
 ) -> tuple[pd.Series, pd.Series, pd.Series, pd.Series]:
     """Classify numeric hull distances already paired by material."""
-    if stability_threshold is None or np.isnan(stability_threshold):
+    if np.isnan(stability_threshold):
         raise ValueError("stability_threshold must be a real number")
     # NaN compares False: missing truths belong to neither class
     actual_pos = each_true <= stability_threshold
@@ -172,8 +170,8 @@ def stability_roc(
 
 
 def stable_metrics(
-    each_true: Sequence[float | None] | pd.Series | np.ndarray,
-    each_pred: Sequence[float | None] | pd.Series | np.ndarray,
+    each_true: HullDists,
+    each_pred: HullDists,
     *,
     stability_threshold: float = STABILITY_THRESHOLD,
 ) -> dict[str, float]:
@@ -222,6 +220,7 @@ def stable_metrics(
     is_nan = each_true_arr.isna() | each_pred_arr.isna()
     each_true = each_true_arr[~is_nan].to_numpy()
     each_pred = each_pred_arr[~is_nan].to_numpy()
+    errors, nan = each_true - each_pred, float("nan")
 
     return dict(
         # A complete miss has F1=0. Keep NaN if either input is undefined.
@@ -236,39 +235,31 @@ def stable_metrics(
         FP=n_false_pos,
         TN=n_true_neg,
         FN=n_false_neg,
-        MAE=np.abs(each_true - each_pred).mean(),
-        RMSE=((each_true - each_pred) ** 2).mean() ** 0.5,
-        R2=r2_score(each_true, each_pred) if len(each_true) > 1 else float("nan"),
+        MAE=np.abs(errors).mean() if len(errors) else nan,
+        RMSE=(errors**2).mean() ** 0.5 if len(errors) else nan,
+        R2=r2_score(each_true, each_pred) if len(errors) > 1 else nan,
     )
 
 
 def prepare_model_predictions(
-    df_reference: pd.DataFrame,
-    model_preds: pd.Series,
-    *,
-    max_e_form_error: float = MAX_E_FORM_ERROR,
+    df_reference: pd.DataFrame, model_preds: pd.Series
 ) -> pd.Series:
     """Clean and align discovery predictions using the leaderboard convention.
 
-    Returns the predictions aligned to df_reference's index, with those more than
-    ``max_e_form_error`` eV/atom from DFT masked and reference rows without a
-    prediction NaN (missing predictions). Nothing is rounded: truth labels use the
-    stored hull distances, since rounding them to 3 decimals would call 1,269 WBM
-    materials with 0 < E_hull <= 0.5 meV/atom stable, and pred_hull_dist quantizes
-    predictions to the reference resolution.
+    Returns the predictions aligned to df_reference's index, NaN for unrealistic ones
+    (mask_e_form_outliers) and reference rows without a prediction. Nothing is rounded:
+    truth labels use the stored hull distances, since rounding them to 3 decimals would
+    call 1,269 WBM materials with 0 < E_hull <= 0.5 meV/atom stable, and pred_hull_dist
+    quantizes predictions to the reference resolution.
 
     Raises:
-        ValueError: If max_e_form_error is negative or NaN, or predictions aren't
-            numeric or have duplicate IDs or IDs not in df_reference.
+        ValueError: If predictions aren't numeric or have duplicate IDs or IDs not in
+            df_reference.
     """
     aligned = align_to_index(
         model_preds, df_reference.index, label="Predictions", allow_missing=True
     )
-    return mask_e_form_outliers(
-        pd.to_numeric(aligned),
-        df_reference[Key.e_form_dft],
-        max_e_form_error,
-    )
+    return mask_e_form_outliers(pd.to_numeric(aligned), df_reference[Key.e_form_dft])
 
 
 def calc_discovery_metrics(
@@ -284,14 +275,6 @@ def calc_discovery_metrics(
     precision by the stable fraction of that same subset, so numerator and
     denominator share one truth-label convention.
     """
-    required_cols = {
-        str(Key.each_true),
-        str(Key.e_form_dft),
-        str(Key.uniq_proto),
-    }
-    if missing_cols := required_cols - set(df_wbm):
-        raise ValueError(f"WBM dataframe missing columns: {sorted(missing_cols)}")
-
     model_preds = prepare_model_predictions(df_wbm, model_preds)
     each_true = df_wbm[Key.each_true]
     each_pred = pred_hull_dist(model_preds, each_true, df_wbm[Key.e_form_dft])
