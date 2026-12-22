@@ -54,10 +54,7 @@ def voigt_6_to_full_3x3(tensor: object) -> object:
 
     Arrays whose trailing dimension is not six are returned unchanged.
     """
-    try:
-        tensor_array = np.asarray(tensor, dtype=float)
-    except TypeError, ValueError:
-        return tensor
+    tensor_array = np.asarray(tensor, dtype=float)
     if tensor_array.ndim == 0 or tensor_array.shape[-1] != 6:
         return tensor
     return tensor_array[..., VOIGT_MATRIX_INDICES]
@@ -87,9 +84,3 @@ def normalize_kappa_result(result: Mapping[str, Any]) -> dict[str, Any]:
         normalized[str(Key.mode_kappa_tot_rta)] = np.nan
         normalized[str(Key.mode_weights)] = np.nan
     return normalized
-
-
-def normalize_kappa_dataframe(df_kappa: pd.DataFrame) -> pd.DataFrame:
-    """Normalize canonical records without changing dataframe row order."""
-    rows = [normalize_kappa_result(row) for row in df_kappa.to_dict(orient="records")]
-    return pd.DataFrame(rows, index=df_kappa.index)

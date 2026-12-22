@@ -24,7 +24,7 @@ def score(model: Model) -> dict[str, float]:
 
 def evaluate_one(model: Model) -> str | None:
     """Recompute one model's kappa metrics and update its YAML."""
-    if not (kappa_103_path := model.kappa_103_path):
+    if not model.kappa_103_path:
         return "no kappa_103_path found"
 
     print(f"\nProcessing {model.label}...")
@@ -36,7 +36,7 @@ def evaluate_one(model: Model) -> str | None:
     print(f"\tImaginary-mode rate={metrics['imaginary_mode_rate']:.2%}")
     print(f"\tSpectrum W1={metrics['spectrum_w1']:.4f} THz")
 
-    phonons.write_metrics_to_yaml(model, metrics, kappa_103_path)
+    phonons.write_metrics_to_yaml(model, metrics)
     print(f"\tUpdated {model.yaml_path}")
     return None
 

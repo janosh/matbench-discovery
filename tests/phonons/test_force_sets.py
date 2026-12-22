@@ -35,7 +35,7 @@ def al_force_set() -> tuple[Phono3py, dict[str, Any]]:
     ph3.generate_fc2_displacements(distance=0.03)
     fc2_forces = ltc.calc_fc2_set(ph3, EMT())
     force_set = force_sets.force_set_from_phono3py(ph3, fc2_forces)
-    fc3_forces = ltc.calc_fc3_set(ph3, EMT())
+    fc3_forces = ltc.calc_fc3_set(ph3, ltc.ase_batch_forces(EMT()))
     force_set = force_sets.add_fc3_forces(force_set, ph3, fc3_forces)
     ph3.produce_fc2(symmetrize_fc2=True)
     ph3.produce_fc3(symmetrize_fc3r=True)
@@ -51,8 +51,6 @@ def test_force_set_roundtrip_refits_force_constants(
     force_sets.write_force_set_file(shard_path, force_set)
     merged_path = f"{tmp_path}/2026-11-09-phonons-kappa-103-forces.h5"
     force_sets.merge_force_set_files(merged_path, [("mp-134/x", shard_path)])
-    assert force_sets.material_ids(merged_path) == ["mp-134/x"]
-
     stored = force_sets.load_force_set(merged_path, "mp-134/x")
     # forces live only in the float32 arrays, not again inside the datasets
     assert "forces" not in stored["fc3_dataset"]["first_atoms"][0]
@@ -86,12 +84,10 @@ def test_force_set_without_fc3_and_validation(
 
     with pytest.raises(KeyError, match="mp-2"):
         force_sets.load_force_set(merged_path, "mp-2")
-    with pytest.raises(ValueError, match="given together"):
-        force_sets.write_force_set_file(path, {**force_set, "fc3_forces": None})
     bad_forces = np.full_like(force_set["fc2_forces"], np.nan)
     with pytest.raises(ValueError, match="finite"):
         force_sets.write_force_set_file(path, {**force_set, "fc2_forces": bad_forces})
     with h5py.File(merged_path, "a") as h5_file:
         h5_file.attrs["schema_version"] = 0
     with pytest.raises(ValueError, match="force-set schema 0"):
-        force_sets.material_ids(merged_path)
+        force_sets.load_force_set(merged_path, "mp-1")

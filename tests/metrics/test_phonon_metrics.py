@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -20,16 +20,13 @@ from numpy.testing import assert_allclose
 from matbench_discovery import artifact_path, model_yaml
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.metrics import phonons as phonon_metrics
-from matbench_discovery.model_yaml import make_file_ref
 
 _KAPPA_MODEL_DIR = "models/mace/mace-mp-0"
 KAPPA_PRED = f"{_KAPPA_MODEL_DIR}/2026-07-01-phonons-kappa-103.json.gz"
 KAPPA_FORCE = f"{_KAPPA_MODEL_DIR}/2026-07-01-phonons-kappa-103-forces.h5"
 KAPPA_RUN_INFO = f"{_KAPPA_MODEL_DIR}/2026-07-01-phonons-kappa-103-run-info.json"
-KAPPA_PRED_EXISTING = f"{_KAPPA_MODEL_DIR}/2025-01-01-phonons-kappa-103.json.gz"
-KAPPA_FORCE_NEW = f"{_KAPPA_MODEL_DIR}/2026-07-02-phonons-kappa-103-forces.h5"
 _GEO_OPT_FILE = "models/alignn/alignn/2026-07-01-geo-opt-moyo=0.22.0.parquet"
-KAPPA_METRICS: dict[str, float | None] = {
+KAPPA_METRICS = {
     "srme": 0.25,
     "sre": 0.125,
     "srd": -0.05,
@@ -97,7 +94,7 @@ def series_multi_temp() -> pd.Series:
 
 
 @pytest.mark.parametrize(
-    "tensor,expected,description",
+    ("tensor", "expected", "description"),
     [
         (np.diag([1, 2, 3]), 2, "diagonal tensor"),
         (
@@ -129,17 +126,6 @@ def test_calc_kappa_avg(tensor: object, expected: object, description: str) -> N
     assert_allclose(avg, np.asarray(expected), rtol=1e-6, err_msg=description)
 
 
-@pytest.mark.parametrize("n_levels", [5, 11, 101])
-def test_weighted_quantiles_uniform_matches_numpy_inverted_cdf(n_levels: int) -> None:
-    """Uniform-weight quantiles equal numpy's inverted_cdf method exactly."""
-    np_rng = np.random.default_rng(seed=0)
-    values = np_rng.normal(size=500)
-    levels = np.linspace(0, 1, n_levels)
-    result = phonon_metrics.weighted_quantiles(values, None, levels)
-    expected = np.quantile(values, levels, method="inverted_cdf")
-    assert_allclose(result, expected, rtol=0, atol=0)  # bit-identical
-
-
 def test_weighted_quantiles_integer_weights_equal_repetition() -> None:
     """Integer weights are equivalent to repeating samples that many times."""
     values = np.array([0.0, 1.0, 2.0, 4.0, 8.0, 16.0])
@@ -166,7 +152,7 @@ def test_weighted_quantiles_drops_nans_and_rejects_empty() -> None:
 
 
 @pytest.mark.parametrize(
-    "weights,levels,match",
+    ("weights", "levels", "match"),
     [
         (np.array([0.0, 0.0, 0.0]), np.array([0.5]), "all zero"),
         (np.array([1.0, -1.0, 1.0]), np.array([0.5]), "non-negative"),
@@ -203,6 +189,9 @@ def test_mode_weights_for_freqs(
         assert weights is not None
         assert len(result) == expected_len
         assert_allclose(result[:n_modes], weights[0], rtol=0, atol=0)
+    # weights standing for more mesh points than there are frequencies are invalid
+    with pytest.raises(ValueError, match="2 weights for 4 q-points"):
+        phonon_metrics.mode_weights_for_freqs(ph_freqs, np.array([1.0, 4.0]))
 
 
 @pytest.mark.parametrize(
@@ -260,12 +249,6 @@ def test_drop_repeated_q_points(
     row[Key.ph_freqs] = frequencies(grid.addresses[:-1])
     with pytest.raises(ValueError, match=r"mp-1: .* q-points fit neither"):
         phonon_metrics.drop_repeated_q_points(row, reference)
-
-
-def test_mode_weights_reject_incomplete_mesh() -> None:
-    """Weights standing for more mesh points than there are frequencies are invalid."""
-    with pytest.raises(ValueError, match="2 weights for 4 q-points"):
-        phonon_metrics.mode_weights_for_freqs(np.ones((4, 3)), np.array([1.0, 4.0]))
 
 
 @pytest.mark.parametrize(
@@ -494,8 +477,6 @@ def test_calc_kappa_metrics_returns_all_aggregate_metrics(
     monkeypatch: pytest.MonkeyPatch, imag_modes_dtype: str
 ) -> None:
     """Aggregate scoring includes signed bias, failures, imaginary modes, and W1."""
-    from matbench_discovery import phonons
-
     material_ids = ["mp-1", "mp-2", "mp-3"]
     failed_tensor = np.full((3, 3), np.nan)
     reference = pd.DataFrame(
@@ -535,11 +516,7 @@ def test_calc_kappa_metrics_returns_all_aggregate_metrics(
         index=material_ids,
     )
 
-    def read_reference(_path: str) -> pd.DataFrame:
-        """Return the fixed three-material reference frame."""
-        return reference
-
-    monkeypatch.setattr(phonons, "read_kappa_json", read_reference)
+    monkeypatch.setattr(phonon_metrics, "read_kappa_json", lambda _path: reference)
     metrics = phonon_metrics.calc_kappa_metrics(predictions)
 
     assert metrics == pytest.approx(
@@ -702,21 +679,6 @@ def test_diffuson_kappa_min_rejects_bad_input(
         phonon_metrics.diffuson_kappa_min(np.array(freqs), None, atom_density)
 
 
-@pytest.mark.parametrize(
-    "spacegroup_num", [225, None, np.nan, 0, 231, 1.5, True, "bad"]
-)
-def test_kappa_analysis_canonical_spacegroups(spacegroup_num: object) -> None:
-    """Analysis reads valid initial space groups and rejects unplottable ones."""
-    from scripts.site_payloads.kappa_103_analysis import canonical_spacegroup_numbers
-
-    df_reference = pd.DataFrame({Key.init_spg_num: [spacegroup_num]}, index=["mp-1"])
-    if spacegroup_num == 225:
-        assert canonical_spacegroup_numbers(df_reference, ["mp-1"]) == [225]
-        return
-    with pytest.raises(ValueError, match=r"Invalid canonical space-group.*mp-1"):
-        canonical_spacegroup_numbers(df_reference, ["mp-1"])
-
-
 def test_kappa_analysis_symmetry_from_q_point_weights(
     df_pred: pd.DataFrame, df_true: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -734,7 +696,7 @@ def test_kappa_analysis_symmetry_from_q_point_weights(
     df_pred = df_pred.drop(columns=Key.final_spg_num).set_axis(["mp-1", "mp-2"])
     df_true = df_true.set_axis(df_pred.index)
     df_pred[Key.ph_freqs] = df_true[Key.ph_freqs] = [np.array([[0.0, 1.0, 2.0]])] * 2
-    args = (Model["mace_mp_0"], __file__, df_pred, df_true, [*df_pred.index])
+    args = (Model["mace_mp_0"], __file__, df_pred, df_true)
     structures = dict.fromkeys(df_pred.index, rocksalt)
     recorded = df_pred.loc["mp-1", Key.mode_weights]
     monkeypatch.setattr(kappa_103_analysis, "q_point_weights", lambda _: recorded)
@@ -770,9 +732,7 @@ def test_kappa_analysis_uses_shared_spectrum_helpers(
         mat_id: Atoms("H", cell=[1, 1, 1 / density], pbc=True)
         for mat_id, density in atom_densities.items()
     }
-    payload = model_payload(
-        Model["mace_mp_0"], __file__, df_pred, df_true, material_ids, structures
-    )
+    payload = model_payload(Model["mace_mp_0"], __file__, df_pred, df_true, structures)
     # floor uses each model's own spectrum and the material's atom density
     expected_floor = [
         phonon_metrics.diffuson_kappa_min(
@@ -806,9 +766,7 @@ def test_kappa_analysis_uses_shared_spectrum_helpers(
     monkeypatch.setattr(Model, "kappa_103_phonon_path", str(sidecar_path))
     assert phonon_metrics.load_rerun_spectra(Model["mace_mp_0"], df_pred) == {}
     df_pred[Key.ph_freqs] = None
-    payload = model_payload(
-        Model["mace_mp_0"], __file__, df_pred, df_true, material_ids, structures
-    )
+    payload = model_payload(Model["mace_mp_0"], __file__, df_pred, df_true, structures)
     assert payload["freq_w1"] == [0.2, None]
     assert payload["freq_w1_mean"] == pytest.approx((0.2 + 1) / 2)
     assert payload["kappa_min"] == [None, None]  # floors need the kappa run's spectrum
@@ -817,19 +775,22 @@ def test_kappa_analysis_uses_shared_spectrum_helpers(
     assert roles == ["harmonic_phonons", "kappa_predictions"]
 
 
-def test_calc_kappa_metrics_rejects_duplicate_ids(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("ids", "match"),
+    [
+        (["mp-1", "mp-1"], "duplicate material IDs"),
+        (["mp-1"], "reference IDs differ"),
+        (["mp-1", "mp-2", "mp-3"], "reference IDs differ"),
+    ],
+)
+def test_calc_kappa_metrics_rejects_other_ids(
+    monkeypatch: pytest.MonkeyPatch, ids: list[str], match: str
 ) -> None:
-    """Duplicate prediction IDs cannot silently receive extra metric weight."""
-    from matbench_discovery import phonons
-
-    def read_reference(_path: str) -> pd.DataFrame:
-        """Return a two-material reference frame."""
-        return pd.DataFrame(index=["mp-1", "mp-2"])
-
-    monkeypatch.setattr(phonons, "read_kappa_json", read_reference)
-    with pytest.raises(ValueError, match="duplicate material IDs"):
-        phonon_metrics.calc_kappa_metrics(pd.DataFrame(index=["mp-1", "mp-1"]))
+    """Predictions must cover every reference material exactly once."""
+    reference = pd.DataFrame(index=["mp-1", "mp-2"])
+    monkeypatch.setattr(phonon_metrics, "read_kappa_json", lambda _path: reference)
+    with pytest.raises(ValueError, match=match):
+        phonon_metrics.calc_kappa_metrics(pd.DataFrame(index=ids))
 
 
 def kappa_yaml_model(tmp_path: Path, kappa_103: Mapping[str, object]) -> Model:
@@ -838,7 +799,8 @@ def kappa_yaml_model(tmp_path: Path, kappa_103: Mapping[str, object]) -> Model:
     with open(yaml_path, mode="w", encoding="utf-8") as file:
         doc = {"metrics": {"phonons": {"kappa_103": kappa_103}}}
         model_yaml.round_trip_yaml.dump(doc, file)
-    return cast("Model", SimpleNamespace(yaml_path=yaml_path, name="test_model"))
+    model: Any = SimpleNamespace(yaml_path=yaml_path, name="test_model")
+    return model
 
 
 def read_kappa_103(model: Model) -> dict[str, Any]:
@@ -862,7 +824,6 @@ OLD_SIDECARS = {
     "force_file": {"name": KAPPA_FORCE, "url": "https://example.com/old-forces.gz"},
     "run_info_file": {"name": KAPPA_RUN_INFO, "url": "https://example.com/old.json"},
 }
-NEW_PRED_URL = "https://figshare.com/files/new-prediction"
 # flat artifact run metadata and the YAML cost mapping it yields
 RUN_METADATA = {"cost_source": "runner", "hardware": "H200", "run_time_sec": 12.5}
 RUN_COST = {"cost": {"source": "runner", "hardware": "H200", "run_time_sec": 12.5}}
@@ -873,66 +834,59 @@ RUN_COST = {"cost": {"source": "runner", "hardware": "H200", "run_time_sec": 12.
     [
         pytest.param(
             {
-                "pred_file": {
-                    "name": KAPPA_PRED_EXISTING,
-                    "url": "https://figshare.com/files/existing",
-                },
+                "κ_SRME": 1.0,
+                "pred_file": {"name": KAPPA_PRED, "url": "https://example.com/pred.gz"},
                 "analysis_file": {"name": _GEO_OPT_FILE},
-                "force_file": OLD_SIDECARS["force_file"],
+                "harmonic": {"phonon_file": {"name": "kept"}},
+                **AUTHOR_COST,
+                **OLD_SIDECARS,
             },
-            {
-                "metrics": KAPPA_METRICS | {"srme": 0.1234, "spectrum_w1": 0.5},
-                "force_file_path": KAPPA_FORCE_NEW,
-            },
+            {},
             {
                 **KAPPA_YAML_METRICS,
-                "κ_SRME": 0.1234,
-                "spectrum_w1": 0.5,
-                "pred_file": make_file_ref(
-                    KAPPA_PRED_EXISTING, url="https://figshare.com/files/existing"
-                ),
-                "analysis_file": make_file_ref(_GEO_OPT_FILE),
-                # a changed sidecar path invalidates its old URL
-                "force_file": make_file_ref(KAPPA_FORCE_NEW),
+                "pred_file": {"name": KAPPA_PRED, "url": "https://example.com/pred.gz"},
+                "analysis_file": {"name": _GEO_OPT_FILE},
+                "harmonic": {"phonon_file": {"name": "kept"}},
+                **AUTHOR_COST,
+                **OLD_SIDECARS,
             },
-            id="recompute-keeps-artifacts-and-clears-changed-sidecar-url",
+            id="recompute-changes-only-metrics",
         ),
         pytest.param(
             {
                 "κ_SRME": 1.0,
                 "pred_file": {"name": KAPPA_PRED, "url": "https://example.com/old.gz"},
+                "harmonic": {"phonon_file": {"name": "superseded"}},
+                **AUTHOR_COST,
                 **OLD_SIDECARS,
             },
             {
-                "run_metadata": RUN_METADATA | {"pred_file_url": NEW_PRED_URL},
-                "force_file_path": KAPPA_FORCE,
-                "run_info_path": KAPPA_RUN_INFO,
-                "replace_pred_file": True,
+                "run_metadata": RUN_METADATA,
+                "artifact_paths": {
+                    "pred_file": KAPPA_PRED,
+                    "force_file": KAPPA_FORCE,
+                    "run_info_file": KAPPA_RUN_INFO,
+                },
+                "replace_author_reported": True,
             },
             {
                 **KAPPA_YAML_METRICS,
                 **RUN_COST,
-                # replaced runs take the run's URL and drop old sidecar URLs even
-                # when their paths are unchanged
-                "pred_file": make_file_ref(KAPPA_PRED, url=NEW_PRED_URL),
-                "force_file": make_file_ref(KAPPA_FORCE),
-                "run_info_file": make_file_ref(KAPPA_RUN_INFO),
+                # old URLs go even when the paths are unchanged
+                "pred_file": {"name": KAPPA_PRED},
+                "force_file": {"name": KAPPA_FORCE},
+                "run_info_file": {"name": KAPPA_RUN_INFO},
             },
-            id="replace-round-trips-provenance",
+            id="new-run-replaces-artifacts-and-cost",
         ),
         pytest.param(
             {"κ_SRME": 1.0, **OLD_SIDECARS, **RUN_COST},
-            {"replace_pred_file": True},
-            {**KAPPA_YAML_METRICS, "pred_file": make_file_ref(KAPPA_PRED)},
-            id="replace-clears-stale-sidecars-and-cost",
-        ),
-        pytest.param(
-            # BAM-style author-reported kappa cost survives metric recomputes and
-            # new runs whose run_metadata records no cost
-            {"κ_SRME": 1.0, "pred_file": {"name": KAPPA_PRED}, **AUTHOR_COST},
-            {"run_metadata": {}},
-            {**KAPPA_YAML_METRICS, **AUTHOR_COST, "pred_file": {"name": KAPPA_PRED}},
-            id="author-reported-cost-kept",
+            {
+                "run_metadata": {},
+                "artifact_paths": {"pred_file": KAPPA_PRED, "force_file": None},
+            },
+            {**KAPPA_YAML_METRICS, "pred_file": {"name": KAPPA_PRED}},
+            id="new-run-clears-stale-sidecars-and-cost",
         ),
     ],
 )
@@ -942,21 +896,22 @@ def test_write_metrics_to_yaml(
     update_kwargs: dict[str, Any],
     expected: dict[str, object],
 ) -> None:
-    """Kappa YAML writes preserve, replace and invalidate artifact metadata."""
+    """Recomputes keep a run's files and cost, new runs replace all of them."""
     model = kappa_yaml_model(artifact_cache, initial_metrics)
     # writers get local cache paths and record their models/... artifact names
-    kwargs: dict[str, Any] = {
-        key: artifact_path(val) if key.endswith("_path") else val
-        for key, val in update_kwargs.items()
+    kwargs: dict[str, Any] = update_kwargs | {
+        "artifact_paths": {
+            key: path and artifact_path(path)
+            for key, path in update_kwargs.get("artifact_paths", {}).items()
+        }
     }
-    metrics = kwargs.pop("metrics", KAPPA_METRICS)
-    pred_path = artifact_path(KAPPA_PRED)
-    written = phonon_metrics.write_metrics_to_yaml(model, metrics, pred_path, **kwargs)
+    write = partial(phonon_metrics.write_metrics_to_yaml, model, KAPPA_METRICS)
+    written = write(**kwargs)
     assert read_kappa_103(model) == expected == written
 
     # paths outside the cache's models/ dir never land in the YAML
     with pytest.raises(ValueError, match="must be inside"):
-        phonon_metrics.write_metrics_to_yaml(model, metrics, KAPPA_PRED, **kwargs)
+        write(run_metadata={}, artifact_paths={"pred_file": KAPPA_PRED})
     assert read_kappa_103(model) == expected
 
 
@@ -977,19 +932,18 @@ def test_write_harmonic_to_yaml(artifact_cache: Path) -> None:
     }
     model = kappa_yaml_model(artifact_cache, initial)
 
-    write = partial(
-        phonon_metrics.write_harmonic_to_yaml,
-        model,
-        phonon_file_path=artifact_path(phonon_path),
-        run_info_path=artifact_path(run_info_path),
-    )
+    write = partial(phonon_metrics.write_harmonic_to_yaml, model)
+    paths = {
+        "phonon_file": artifact_path(phonon_path),
+        "run_info_file": artifact_path(run_info_path),
+    }
     refs = {
         "phonon_file": {"name": phonon_path},
         "run_info_file": {"name": run_info_path},
     }
     harmonic = write(
         run_metadata=RUN_METADATA | {"n_structures": 103},
-        force_file_path=artifact_path(force_path),
+        artifact_paths=paths | {"force_file": artifact_path(force_path)},
     )
     assert harmonic == refs | {"force_file": {"name": force_path}, **RUN_COST}
     assert read_kappa_103(model) == conductivity_run | {"harmonic": harmonic}
@@ -1002,8 +956,8 @@ def test_write_harmonic_to_yaml(artifact_cache: Path) -> None:
         {"phonon_file": uploaded, "cost": {"source": "salvaged"}},
     )
     rerun = RUN_METADATA | {"run_time_sec": 99.0}
-    assert write(run_metadata=rerun) == refs | {
+    assert write(run_metadata=rerun, artifact_paths=paths) == refs | {
         "cost": {**RUN_COST["cost"], "run_time_sec": 99.0}
     }
     with pytest.raises(ValueError, match="records no cost"):
-        write(run_metadata={"n_structures": 103})
+        write(run_metadata={"n_structures": 103}, artifact_paths=paths)

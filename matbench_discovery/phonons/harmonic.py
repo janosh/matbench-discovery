@@ -154,16 +154,13 @@ def phonopy_from_phono3py(ph3: Phono3py) -> Phonopy:
     """Build a Phonopy object sharing phono3py's cells, symmetry, and FC2."""
     from phonopy import Phonopy
 
-    if ph3.fc2 is None:
-        raise ValueError("phono3py has no fc2; run produce_fc2 before harmonic data")
-    supercell_matrix = (
-        ph3.phonon_supercell_matrix
-        if ph3.phonon_supercell_matrix is not None
-        else ph3.supercell_matrix
-    )
+    fc2_supercell = ph3.phonon_supercell_matrix
     phonon = Phonopy(
         ph3.unitcell,
-        supercell_matrix=supercell_matrix,
+        # phono3py takes FC2 in the FC3 supercell unless given a separate one
+        supercell_matrix=ph3.supercell_matrix
+        if fc2_supercell is None
+        else fc2_supercell,
         primitive_matrix=ph3.primitive_matrix,
         symprec=ph3.symmetry.tolerance,
     )
@@ -263,13 +260,12 @@ def validate_harmonic_records(records: list[dict[str, Any]]) -> None:
         numbers, weights = mesh["numbers"], mesh["weights"]
         n_modes, excluded = thermal["n_modes"], thermal["n_modes_excluded"]
         if (
-            len(numbers) != 3
-            or len(weights) != len(mesh["q_points"])
-            or any(type(num) is not int or num <= 0 for num in (*numbers, *weights))
-            or (n_q := math.prod(numbers)) != sum(weights)
-            or type(n_modes) is not int
-            or type(excluded) is not int
-            or n_modes != 3 * n_atoms * n_q
+            any(type(num) is not int for num in (*numbers, *weights, n_modes, excluded))
+            or (len(numbers), len(weights)) != (3, len(mesh["q_points"]))
+            or min(*numbers, *weights) <= 0
+            or not n_modes
+            == 3 * n_atoms * sum(weights)
+            == 3 * n_atoms * math.prod(numbers)
             or not 0 <= excluded <= n_modes
         ):
             raise ValueError(f"{mat_id}: invalid thermal mode counts")
@@ -304,22 +300,14 @@ def harmonic_band_data(phonon: Phonopy) -> dict[str, Any]:
     # by up to 5e-7 THz at Gamma between runs with and without them
     phonon.run_qpoints(path["explicit_kpoints_rel"], with_eigenvectors=True)
     q_dict = phonon.get_qpoints_dict()
-    eigenvectors = q_dict["eigenvectors"]
-    if eigenvectors is None:
-        raise RuntimeError("phonopy q-point run lacks eigenvectors")
 
     # phonopy stores eigenvectors as (n_q, 3N, n_bands) with the column index = band and
     # the row index = 3 * atom + direction; reorder to (n_q, n_bands, N, 3) and split
     # complex values into [re, im] so the JSON matches band.yaml
-    primitive = phonon.primitive
-    n_atoms = len(primitive)
-    n_q = len(labels)
-    if eigenvectors.shape != (n_q, 3 * n_atoms, 3 * n_atoms):
-        raise ValueError(
-            f"eigenvector shape {eigenvectors.shape} does not match {n_q} q-points and "
-            f"{n_atoms} primitive atoms"
-        )
-    by_band = eigenvectors.transpose(0, 2, 1).reshape(n_q, 3 * n_atoms, n_atoms, 3)
+    n_atoms, n_q = len(phonon.primitive), len(labels)
+    by_band = (
+        q_dict["eigenvectors"].transpose(0, 2, 1).reshape(n_q, 3 * n_atoms, n_atoms, 3)
+    )
     eigenvector_array = np.stack((by_band.real, by_band.imag), axis=-1)
     norm_sq = np.sum(eigenvector_array**2, axis=(2, 3, 4))
     # rtol=0: allclose's default rtol=1e-5 against a desired value of 1 would loosen
@@ -357,14 +345,6 @@ def harmonic_band_data(phonon: Phonopy) -> dict[str, Any]:
     }
 
 
-def _mesh_arrays(phonon: Phonopy) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return q-points, multiplicities and frequencies of an evaluated mesh."""
-    mesh = phonon.get_mesh_dict()
-    if "frequencies" not in mesh:
-        raise ValueError("An iterative phonon mesh does not store frequencies")
-    return mesh["qpoints"], mesh["weights"], np.asarray(mesh["frequencies"])
-
-
 def harmonic_thermal_data(phonon: Phonopy) -> dict[str, Any]:
     """Compute thermal curves on an already evaluated mesh, with the modes they omit.
 
@@ -376,7 +356,10 @@ def harmonic_thermal_data(phonon: Phonopy) -> dict[str, Any]:
             FC2 breaks the acoustic sum rule enough that the cutoff can't remove it),
             or a real non-acoustic mode lies in (0, cutoff] and would be dropped too.
     """
-    q_points, weights, mesh_frequencies = _mesh_arrays(phonon)
+    mesh = phonon.get_mesh_dict()
+    q_points, weights, mesh_frequencies = (
+        mesh[key] for key in ("qpoints", "weights", "frequencies")
+    )
     # any integer q-point is Gamma (stored meshes may use another representative)
     is_gamma = np.all(np.abs(q_points - np.round(q_points)) < 1e-8, axis=1)
     # positive modes the cutoff drops but phonopy's default 0 keeps; negative ones are
@@ -417,8 +400,7 @@ def harmonic_thermal_data(phonon: Phonopy) -> dict[str, Any]:
         cutoff_frequency=THERMAL_CUTOFF_FREQUENCY,
     )
     thermal = phonon.get_thermal_properties_dict()
-    if (thermal_props := phonon.thermal_properties) is None:  # narrows the type
-        raise RuntimeError("phonopy computed no thermal properties")
+    thermal_props = phonon.thermal_properties
     # dropping imaginary modes leaves the curves of a dynamically unstable structure
     # covering only some of its modes (measured Cv(1000 K) = 17.7 vs the 49.9 J/K/mol
     # classical limit on a 2-atom cell with imaginary branches). phonopy's counts are
@@ -531,12 +513,12 @@ def harmonic_phonon_data(phonon: Phonopy, *, mesh: Sequence[int]) -> dict[str, A
         """Store q-points and their multiplicities together with mesh frequencies."""
         # Gamma-centered like phono3py's kappa grid (phonopy shifts even meshes)
         phonon.run_mesh(list(mesh), is_gamma_center=True)
-        q_points, weights, frequencies = _mesh_arrays(phonon)
+        mesh_dict = phonon.get_mesh_dict()
         return {
             "numbers": list(mesh),
-            "q_points": q_points,
-            "weights": weights,
-            "frequencies": frequencies,
+            "q_points": mesh_dict["qpoints"],
+            "weights": mesh_dict["weights"],
+            "frequencies": mesh_dict["frequencies"],
         }
 
     collect("mesh", mesh_data)
@@ -559,9 +541,5 @@ def harmonic_phonon_data(phonon: Phonopy, *, mesh: Sequence[int]) -> dict[str, A
 
 def harmonic_data_from_phono3py(ph3: Phono3py) -> dict[str, Any]:
     """Harmonic phonon data for a phono3py object with FC2 on the benchmark mesh."""
-    if ph3.mesh_numbers is None:
-        raise ValueError("phono3py has no mesh_numbers for the DOS calculation")
-    return harmonic_phonon_data(
-        phonopy_from_phono3py(ph3),
-        mesh=[int(count) for count in np.asarray(ph3.mesh_numbers).ravel()],
-    )
+    mesh = np.asarray(ph3.mesh_numbers).tolist()
+    return harmonic_phonon_data(phonopy_from_phono3py(ph3), mesh=mesh)
