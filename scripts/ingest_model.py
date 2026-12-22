@@ -177,7 +177,7 @@ GEO_OPT_CHECK_SIZE = 1_000  # relaxed structures --check analyzes (all are parse
 # phonons runs from before harmonic sidecars without a phonon_file; a run_phonons.py
 # --harmonic-only rerun would add theirs
 SIDECAR_EXEMPT_MODELS = frozenset(
-    {"alignn-ff-mptrj", "equiformer-v3-mp", "equiformer-v3-oam", "prophet-oame-mbd"}
+    {"equiformer-v3-mp", "equiformer-v3-oam", "prophet-oame-mbd"}
 )
 # each entry is the `uv run` argument string for one payload script
 PAYLOAD_SCRIPTS = (
