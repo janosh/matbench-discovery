@@ -40,15 +40,15 @@ describe(`model_metric_ranks`, () => {
   })
 
   it(`omits metrics the model has no value for`, () => {
-    expect(rank_keys(`model-c`)).toEqual([`CPS`, `F1`])
+    expect(rank_keys(`model-c`)).toStrictEqual([`CPS`, `F1`])
   })
 
   it(`returns [] for unknown model keys`, () => {
-    expect(model_metric_ranks(`no-such-model`, models, RANKED_METRICS)).toEqual([])
+    expect(model_metric_ranks(`no-such-model`, models, RANKED_METRICS)).toStrictEqual([])
   })
 
   it(`custom metric list restricts which metrics get ranked`, () => {
-    expect(rank_keys(`model-a`, [ALL_METRICS.F1])).toEqual([`F1`])
+    expect(rank_keys(`model-a`, [ALL_METRICS.F1])).toStrictEqual([`F1`])
   })
 
   it(`RANKED_METRICS carry task-prefixed labels and leaderboard hrefs`, () => {

@@ -24,7 +24,7 @@ it(`every metric declares a direction except the deliberate exceptions`, () => {
   const no_direction = Object.values(ALL_METRICS)
     .filter(({ better }) => better !== `higher` && better !== `lower`)
     .map(({ key }) => key)
-  expect(no_direction).toEqual([
+  expect(no_direction).toStrictEqual([
     `κ_SRD`,
     `symmetry_increase_1e-2`,
     `symmetry_increase_1e-5`,

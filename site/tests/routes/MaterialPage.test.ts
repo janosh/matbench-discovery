@@ -51,11 +51,11 @@ describe(`material page`, () => {
     const dos_defaults = [best, worst]
       .filter(({ model_key }) => has_kappa_parity_model(model_key))
       .map(({ label }) => label)
-    expect(selected_chips(`.dos-models`)).toEqual(dos_defaults)
-    expect(loads.parity).toEqual([best, worst].map(({ model_key }) => model_key))
+    expect(selected_chips(`.dos-models`)).toStrictEqual(dos_defaults)
+    expect(loads.parity).toStrictEqual([best, worst].map(({ model_key }) => model_key))
     // the band structure loads up front, for the best-ranked model with a modes asset
     const first_with_modes = rows.find(({ model_key }) => has_kappa_modes(model_key))
-    expect(loads.modes).toEqual([first_with_modes?.model_key])
+    expect(loads.modes).toStrictEqual([first_with_modes?.model_key])
   })
 
   it.each([

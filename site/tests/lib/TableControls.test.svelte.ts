@@ -62,12 +62,12 @@ describe(`TableControls`, () => {
       const styled_elements = [toolbar, controls, doc_query(`.active-filters`)]
       const original_styles = styled_elements.map((element) => element.style.cssText)
       const cleanup = fit_toolbar_links(controls)
-      expect(links.map((link) => link.hidden)).toEqual([width < 756, width < 756])
+      expect(links.map((link) => link.hidden)).toStrictEqual([width < 756, width < 756])
       expect(resize.observe).toHaveBeenCalledWith(toolbar)
       for (width of [755, 1000, 756]) {
         resized()
-        expect(links.map((link) => link.hidden)).toEqual([width < 756, width < 756])
-        expect(styled_elements.map((element) => element.style.cssText)).toEqual(
+        expect(links.map((link) => link.hidden)).toStrictEqual([width < 756, width < 756])
+        expect(styled_elements.map((element) => element.style.cssText)).toStrictEqual(
           original_styles,
         )
       }
@@ -196,7 +196,7 @@ describe(`TableControls`, () => {
     // aria-label needs a role on a plain div
     expect(doc_query(`.active-filters`).getAttribute(`role`)).toBe(`group`)
     await remove_filter(`require forces`)
-    expect(filters.targets).toEqual({})
+    expect(filters.targets).toStrictEqual({})
     expect(document.querySelector(`.active-filters`)).toBeNull()
     expect(await panel_text(`Training data`)).toContain(`MPtrj (3)`)
 
@@ -226,7 +226,7 @@ describe(`TableControls`, () => {
     await tick()
     expect(await panel_text(`Targets`)).toContain(`stress (S) (0)`)
     await remove_filter(`exclude OMat24`)
-    expect(filters.training).toEqual({ MPtrj: `require` })
+    expect(filters.training).toStrictEqual({ MPtrj: `require` })
     expect(await panel_text(`Targets`)).toContain(`stress (S) (1)`)
 
     filters.fs_mode = `gradient`
@@ -239,8 +239,8 @@ describe(`TableControls`, () => {
     await remove_filter(`training data: open`)
     await remove_filter(`require MPtrj`)
     expect(filters.fs_mode).toBe(`any`)
-    expect(filters.openness).toEqual({})
-    expect(filters.training).toEqual({})
+    expect(filters.openness).toStrictEqual({})
+    expect(filters.training).toStrictEqual({})
 
     comparison.keys.add(`facet-c`)
     filters.show_selected_only = true
@@ -256,8 +256,8 @@ describe(`TableControls`, () => {
     await tick()
     await remove_filter(`exclude forces`)
     await remove_filter(`exclude MPtrj`)
-    expect(filters.targets).toEqual({})
-    expect(filters.training).toEqual({})
+    expect(filters.targets).toStrictEqual({})
+    expect(filters.training).toStrictEqual({})
     expect(document.querySelector(`.active-filters`)).toBeNull()
     comparison.keys.clear()
   })
@@ -335,11 +335,9 @@ describe(`TableControls`, () => {
     }
     expect(dropdown.querySelectorAll(`input`)).toHaveLength(6) // S/D/W x open/closed
     // row labels are bold, their (letter) (counts) suffix is not
-    expect([...dropdown.querySelectorAll(`strong`)].map((el) => el.textContent)).toEqual([
-      `source code`,
-      `training data`,
-      `weights`,
-    ])
+    expect(
+      [...dropdown.querySelectorAll(`strong`)].map((el) => el.textContent),
+    ).toStrictEqual([`source code`, `training data`, `weights`])
     const click = async (label: string) => {
       box(label).click()
       await tick()
@@ -420,7 +418,7 @@ describe(`TableControls`, () => {
     first_checkbox.click()
     await tick()
     expect(first_checkbox.checked).toBe(false)
-    expect(props.columns.map(({ visible }) => visible)).toEqual([
+    expect(props.columns.map(({ visible }) => visible)).toStrictEqual([
       false,
       true,
       true,

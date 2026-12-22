@@ -136,7 +136,7 @@ describe(`get_pred_file_urls`, () => {
         },
       },
     }
-    expect(get_pred_file_urls(model)).toEqual([
+    expect(get_pred_file_urls(model)).toStrictEqual([
       download(1, `Discovery: WBM formation energies`, 1315780),
       download(8, `Geometry Optimization: relaxed WBM structures`),
       download(9, `Geometry Optimization: material ID index`),
@@ -527,8 +527,8 @@ describe(`fig-helpers payload styling`, () => {
     `order_models sorts by %s without mutating the input`,
     (_label, key_fn, expected) => {
       const input = [{ v: 2 }, { v: 3 }, { v: 1 }]
-      expect(order_models(input, key_fn).map((mdl) => mdl.v)).toEqual(expected)
-      expect(input.map((mdl) => mdl.v)).toEqual([2, 3, 1]) // input untouched
+      expect(order_models(input, key_fn).map((mdl) => mdl.v)).toStrictEqual(expected)
+      expect(input.map((mdl) => mdl.v)).toStrictEqual([2, 3, 1]) // input untouched
     },
   )
 
@@ -544,7 +544,9 @@ describe(`fig-helpers payload styling`, () => {
 
     expect(styled.shared).toBe(1) // non-model shared fields are preserved
     const ordered_f1 = styled.models.map((model) => f1(model.model_key))
-    expect(ordered_f1).toEqual([...ordered_f1].toSorted((row_a, row_b) => row_b - row_a))
+    expect(ordered_f1).toStrictEqual(
+      [...ordered_f1].toSorted((row_a, row_b) => row_b - row_a),
+    )
     for (const model of styled.models) {
       expect(model.color).toBe(
         MODELS.find((metadata) => metadata.model_key === model.model_key)?.color,
@@ -593,6 +595,6 @@ describe(`YAML data files use plain integers (no underscore separators)`, () => 
   it.each(yaml_files)(`%s`, (rel_path) => {
     const data = parse_yaml(readFileSync(path.join(repo_root, rel_path), `utf-8`))
     const offenders = find_underscore_numbers(data, ``)
-    expect(offenders, `${rel_path} has underscore-separated numbers`).toEqual([])
+    expect(offenders, `${rel_path} has underscore-separated numbers`).toStrictEqual([])
   })
 })

@@ -104,7 +104,7 @@ describe(`assemble_row_data`, () => {
             (row as Record<string, unknown>)[multiplier_key],
           ]),
         ),
-      ).toEqual({
+      ).toStrictEqual({
         Fast: 1,
         Medium: 2,
         Slow: 4,
@@ -236,7 +236,7 @@ it.each([
     .parseFromString(repro_cell_html(model, `md`), `text/html`)
     .querySelector(`span`)
   // innerHTML: the table shows markup beyond text formatting tags as raw text
-  expect([cell?.innerHTML, cell?.dataset.sortValue, cell?.title]).toEqual([
+  expect([cell?.innerHTML, cell?.dataset.sortValue, cell?.title]).toStrictEqual([
     text,
     rank,
     reproducibility ? `Checked ${reproducibility.checked}. ${title}` : title,

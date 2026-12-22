@@ -90,13 +90,13 @@ describe(`Model Detail Page`, () => {
     )
     const data: PageData = JSON.parse(serialized)
     // only the detail-page fields stripped from client bundles ride along with the key
-    expect(Object.keys(data).toSorted()).toEqual([
+    expect(Object.keys(data).toSorted()).toStrictEqual([
       `details`,
       `md_per_system`,
       `model_key`,
     ])
     expect(data).toMatchObject({ model_key: score_model.model_key, md_per_system: null })
-    expect(data.details).toEqual(model_details(score_model.model_key))
+    expect(data.details).toStrictEqual(model_details(score_model.model_key))
     mount(ModelPage, { target: document.body, props: { data } })
     await tick()
     const initial_values = [
@@ -280,12 +280,12 @@ describe(`Model Detail Page`, () => {
       [...model_info.querySelectorAll(`dl`)].map((list) =>
         list.getAttribute(`aria-label`),
       ),
-    ).toEqual([`Specifications`, `Discovery protocol`])
+    ).toStrictEqual([`Specifications`, `Discovery protocol`])
     const info_rows = [...model_info.querySelectorAll(`dl > div`)].map((row) => [
       row.querySelector(`dt`)?.textContent,
       row.querySelector(`dd`)?.textContent?.trim().replaceAll(/\s+/g, ` `),
     ])
-    expect(info_rows).toEqual([
+    expect(info_rows).toStrictEqual([
       [
         `Architecture`,
         test_model.architecture_types.map((arch) => architecture_labels[arch]).join(`, `),
@@ -310,12 +310,12 @@ describe(`Model Detail Page`, () => {
     expect(Boolean(detail_position & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
     expect(
       [...document.querySelectorAll(`.licenses dt`)].map((item) => item.textContent),
-    ).toEqual([`Code license`, `Checkpoint license`])
+    ).toStrictEqual([`Code license`, `Checkpoint license`])
     expect(
       [...document.querySelectorAll(`.licenses dd`)].map((item) =>
         item.textContent?.trim(),
       ),
-    ).toEqual([test_model.license.code, test_model.license.checkpoint])
+    ).toStrictEqual([test_model.license.code, test_model.license.checkpoint])
 
     // one dataset link per training_sets entry
     expect(document.querySelectorAll(`.training-set a`)).toHaveLength(
@@ -466,14 +466,14 @@ describe(`Model Detail Page`, () => {
     if (!model) throw new Error(`missing ${model_key}`)
     mount_page(model)
     const items = [...document.querySelectorAll(`section.test-set-informed li`)]
-    expect(items.map((item) => item.querySelector(`strong`)?.textContent)).toEqual(
+    expect(items.map((item) => item.querySelector(`strong`)?.textContent)).toStrictEqual(
       task_labels,
     )
     expect(
       items.map((item) =>
         item.querySelector(`small`)?.textContent?.split(` (`)[0].trim(),
       ),
-    ).toEqual(sources)
+    ).toStrictEqual(sources)
     const evidence = model.test_set_informed ?? []
     for (const [idx, { reason, url, location, quote }] of evidence.entries()) {
       const item = items[idx]
@@ -503,7 +503,7 @@ describe(`Model Detail Page`, () => {
       (name) => name.textContent?.trim() ?? ``,
     )
     expect(names).toHaveLength(locator_deps.length)
-    expect(names).toEqual(
+    expect(names).toStrictEqual(
       names.toSorted((name_a, name_b) =>
         name_a.localeCompare(name_b, `en`, { sensitivity: `base` }),
       ),

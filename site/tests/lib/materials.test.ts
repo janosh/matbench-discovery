@@ -40,7 +40,7 @@ describe(`kappa_material`, () => {
     const srmes = material.rows.map((row) => row.srme)
     expect(srmes.at(-1)).toBeNull() // unscored model sorts last
     const scored = srmes.filter((srme) => srme !== null)
-    expect(scored).toEqual(scored.toSorted((srme_a, srme_b) => srme_a - srme_b))
+    expect(scored).toStrictEqual(scored.toSorted((srme_a, srme_b) => srme_a - srme_b))
 
     const failed = material.rows.find((row) => row.model_key === first_model.model_key)
     expect(failed).toMatchObject({
@@ -52,7 +52,7 @@ describe(`kappa_material`, () => {
     expect(material.n_models).toBe(kappa_analysis.models.length - 1)
     expect(material.worst?.srme).toBe(2)
     expect(material.best?.srme).toBe(scored[0])
-    expect([material.prev_id, material.next_id]).toEqual([
+    expect([material.prev_id, material.next_id]).toStrictEqual([
       null,
       kappa_analysis.material_ids[1],
     ])
@@ -110,7 +110,7 @@ describe(`kappa_material median rank`, () => {
 describe(`kappa_material_summaries`, () => {
   it(`summarizes every material, with median SRME between best and worst`, () => {
     const summaries = kappa_material_summaries(kappa_analysis)
-    expect(summaries.map((summary) => summary.material_id)).toEqual(
+    expect(summaries.map((summary) => summary.material_id)).toStrictEqual(
       kappa_analysis.material_ids,
     )
     for (const { best, worst, median_srme } of summaries) {

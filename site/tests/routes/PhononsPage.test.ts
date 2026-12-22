@@ -203,7 +203,7 @@ describe(`Phonons Task Page`, () => {
     await mount_with_url(PhononsPage, `http://localhost/benchmarks/phonons`)
 
     // sort control offers alphabetical, κSRME, and date-added modes
-    expect([...kappa_sort_select().options].map((option) => option.value)).toEqual([
+    expect([...kappa_sort_select().options].map((option) => option.value)).toStrictEqual([
       `kappa`,
       `name`,
       `date`,
@@ -220,7 +220,7 @@ describe(`Phonons Task Page`, () => {
       return model?.metrics?.phonons?.kappa_103?.κ_SRME ?? Infinity
     })
     expect(srme_values.filter(Number.isFinite).length).toBeGreaterThan(1)
-    expect(srme_values).toEqual(
+    expect(srme_values).toStrictEqual(
       [...srme_values].toSorted((value_1, value_2) => value_1 - value_2),
     )
 

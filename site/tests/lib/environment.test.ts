@@ -176,7 +176,7 @@ it(`manuscript preprocessing numbers figure labels and resolves forward referenc
   expect(result?.code).not.toContain(`<use`)
   expect(result?.code).toContain(`<a href="#fig:cumulative-precision-recall">fig. 2</a>`)
   expect(result?.code).not.toMatch(/@(?:label|fig):/)
-  expect(await figure_markup?.({ content, filename: `unrelated.md` })).toEqual({
+  expect(await figure_markup?.({ content, filename: `unrelated.md` })).toStrictEqual({
     code: content,
   })
 })

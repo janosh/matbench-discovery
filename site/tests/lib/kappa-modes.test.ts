@@ -53,30 +53,30 @@ describe(`build_phonon_mode_data`, () => {
   it(`converts the compact asset record into matterviz PhononModeData`, () => {
     const data = build_phonon_mode_data(material())
     expect(data.n_atoms).toBe(2)
-    expect(data.atoms.map((atom) => atom.symbol)).toEqual([`Na`, `Cl`])
-    expect(data.atoms[1]).toEqual({
+    expect(data.atoms.map((atom) => atom.symbol)).toStrictEqual([`Na`, `Cl`])
+    expect(data.atoms[1]).toStrictEqual({
       symbol: `Cl`,
       mass: 35.45,
       coordinates: [0.5, 0.5, 0.5],
     })
-    expect(data.lattice).toEqual([
+    expect(data.lattice).toStrictEqual([
       [4, 0, 0],
       [0, 4, 0],
       [0, 0, 4],
     ])
-    expect(data.path_segments).toEqual([
+    expect(data.path_segments).toStrictEqual([
       { start_index: 0, end_index: 2, start_label: `GAMMA`, end_label: `X` },
     ])
     expect(data.qpoints).toHaveLength(3)
     expect(data.qpoints[1]).toMatchObject({ q_position: [0.25, 0, 0], distance: 0.5 })
-    expect(data.qpoints[1].modes.map((mode) => mode.frequency)).toEqual([
+    expect(data.qpoints[1].modes.map((mode) => mode.frequency)).toStrictEqual([
       1, 1.1, 1.2, 1.3, 1.4, 1.5,
     ])
     // eigenvectors only at the labeled endpoints, null in between
     const has_eigenvectors = (qpoint: PhononQPointModes) =>
       qpoint.modes.every((mode) => mode.eigenvector !== null)
-    expect(data.qpoints.map(has_eigenvectors)).toEqual([true, false, true])
-    expect(data.qpoints[0].modes[0].eigenvector).toEqual(unit_eigenvector())
+    expect(data.qpoints.map(has_eigenvectors)).toStrictEqual([true, false, true])
+    expect(data.qpoints[0].modes[0].eigenvector).toStrictEqual(unit_eigenvector())
     expect(nearest_qpoint_with_eigenvector(data, 1, 0)).toBeOneOf([0, 2])
     // the explorer's band view derives from the same data, so it must accept it
     const bands = phonon_band_structure_from_modes(data)
@@ -120,7 +120,7 @@ describe(`kappa modes assets`, () => {
       const payload: KappaModesModel = { model_key, materials: { 'mp-1': material() } }
       const fetch_mock = vi.fn(() => gzipped_json_response({ model: payload }))
       vi.stubGlobal(`fetch`, fetch_mock)
-      await expect(load_kappa_modes(model_key)).resolves.toEqual(payload)
+      await expect(load_kappa_modes(model_key)).resolves.toStrictEqual(payload)
       expect(fetch_mock).toHaveBeenCalledWith(
         `/kappa-parity/assets/${model_assets[model_key]?.modes?.asset}`,
       )

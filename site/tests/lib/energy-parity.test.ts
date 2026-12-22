@@ -112,7 +112,7 @@ it.each([
     expect(popup_mock.mock.lastCall?.[1]).toMatchObject({ structure })
     expect(document.querySelector(`.structure-status`)).toBeNull()
     const link = doc_query(`a[href^="/materials/geo-opt"]`)
-    expect([link.getAttribute(`href`), link.textContent.trim()]).toEqual([
+    expect([link.getAttribute(`href`), link.textContent.trim()]).toStrictEqual([
       `/materials/geo-opt?id=wbm-1-1${model_param}`,
       link_text,
     ])
@@ -153,10 +153,10 @@ describe(`energy parity data helpers`, () => {
   it(`builds typed scatter arrays and preserves source row ids`, () => {
     const series = build_energy_parity_series(base, model, `e-form`)
 
-    expect([...series.x]).toEqual([0.5, expect.closeTo(0.7)])
-    expect([...series.y]).toEqual([expect.closeTo(0.4), expect.closeTo(0.9)])
-    expect([...series.point_ids]).toEqual([0, 2])
-    expect([...series.size_values]).toEqual([8, 4])
+    expect([...series.x]).toStrictEqual([0.5, expect.closeTo(0.7)])
+    expect([...series.y]).toStrictEqual([expect.closeTo(0.4), expect.closeTo(0.9)])
+    expect([...series.point_ids]).toStrictEqual([0, 2])
+    expect([...series.size_values]).toStrictEqual([8, 4])
   })
 
   it(`converts formation-energy predictions to convex-hull-distance predictions`, () => {
@@ -198,8 +198,8 @@ describe(`energy parity data helpers`, () => {
         [energy_parity_asset_url(energy_parity_manifest.base.asset)]: valid_base,
         [energy_parity_asset_url(model_asset(first_model_key))]: { model: valid_model },
       })
-      await expect(load_energy_parity_base()).resolves.toEqual(valid_base)
-      await expect(load_energy_parity_model(first_model_key)).resolves.toEqual(
+      await expect(load_energy_parity_base()).resolves.toStrictEqual(valid_base)
+      await expect(load_energy_parity_model(first_model_key)).resolves.toStrictEqual(
         valid_model,
       )
       expect(fetch_mock).toHaveBeenCalledTimes(2)
@@ -245,9 +245,9 @@ describe(`energy parity data helpers`, () => {
           .mockImplementationOnce(response)
         vi.stubGlobal(`fetch`, fetch_mock)
         await expect(load()).rejects.toThrow(error)
-        await expect(load()).resolves.toEqual(valid)
+        await expect(load()).resolves.toStrictEqual(valid)
         // the third load hits the cache of the validated retry
-        await expect(load()).resolves.toEqual(valid)
+        await expect(load()).resolves.toStrictEqual(valid)
         expect(fetch_mock).toHaveBeenCalledTimes(2)
       },
     )
@@ -274,7 +274,9 @@ describe(`energy parity data helpers`, () => {
         shards: { 1: { [material_id]: structure } },
       },
     })
-    await expect(load_wbm_structure(base, 2, material_id)).resolves.toEqual(structure)
+    await expect(load_wbm_structure(base, 2, material_id)).resolves.toStrictEqual(
+      structure,
+    )
     expect(fetch_mock).toHaveBeenCalledTimes(1)
   })
 
@@ -294,7 +296,7 @@ describe(`energy parity data helpers`, () => {
           viewport_width,
           plot_left,
         }),
-      ).toEqual({ side, left, top: 260 })
+      ).toStrictEqual({ side, left, top: 260 })
     },
   )
 

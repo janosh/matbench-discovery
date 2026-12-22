@@ -110,7 +110,7 @@ describe(`Discovery Task Page`, () => {
     await tick()
 
     // exact match so a resurrected discovery set can't slip in unnoticed
-    expect(toggle_labels()).toEqual([`Full Test Set`, `Unique Prototypes`])
+    expect(toggle_labels()).toStrictEqual([`Full Test Set`, `Unique Prototypes`])
     expect(active_toggle()).toBe(`Unique Prototypes`)
     // the pill's info icon shows the same tooltip as the option button beside it
     doc_query(`a[aria-label="About Unique Prototypes"]`).dispatchEvent(

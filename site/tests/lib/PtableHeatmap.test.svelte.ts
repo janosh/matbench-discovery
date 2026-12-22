@@ -64,7 +64,9 @@ describe(`PtableHeatmap.svelte`, () => {
     const tick_texts = [...document.querySelectorAll(`.colorbar .tick-label`)].map(
       (label) => label.textContent,
     )
-    expect(tick_texts).toEqual([1, 10, 100, 1000, 10_000].map((val) => format_num(val)))
+    expect(tick_texts).toStrictEqual(
+      [1, 10, 100, 1000, 10_000].map((val) => format_num(val)),
+    )
 
     document.body.innerHTML = ``
     mount(PtableHeatmap, { target: document.body, props: { heatmap_values, log: false } })

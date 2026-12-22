@@ -368,7 +368,7 @@ export async function reset_comparison(): Promise<void> {
 // Shared task-page skeleton: section headings in order, an always-expanded (never
 // collapsible) methodology last and, for pages with a combined score, its weights
 export function expect_task_page_layout(headings: string[], n_score_weights = 0): void {
-  expect(heading_texts()).toEqual(headings)
+  expect(heading_texts()).toStrictEqual(headings)
   expect(document.querySelector(`#methodology ~ details`)).toBeNull()
   expect(document.querySelectorAll(`.score-weights input[type="number"]`)).toHaveLength(
     n_score_weights,

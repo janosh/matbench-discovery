@@ -33,9 +33,9 @@ describe(`ElementErrorsPtableHeatmap`, () => {
       await tick()
       const inset = doc_query(`.model-errors`)
       expect(inset.textContent).toContain(`Helium:`)
-      expect([...inset.querySelectorAll(`b`)].map((value) => value.textContent)).toEqual(
-        keys.split(`,`).map(() => `n/a`),
-      )
+      expect(
+        [...inset.querySelectorAll(`b`)].map((value) => value.textContent),
+      ).toStrictEqual(keys.split(`,`).map(() => `n/a`))
       expect(helium.querySelector(`.value`)).toBeNull()
       expect(helium.style.backgroundColor).toBe(`var(--ptable-missing-bg)`)
       expect(doc_query(`small`, inset).textContent).toBe(
@@ -47,7 +47,9 @@ describe(`ElementErrorsPtableHeatmap`, () => {
       const std = normalized
         ? (per_elem_each_errors[`Test set standard deviation`].H ?? NaN)
         : 1
-      expect([...inset.querySelectorAll(`b`)].map((value) => value.textContent)).toEqual(
+      expect(
+        [...inset.querySelectorAll(`b`)].map((value) => value.textContent),
+      ).toStrictEqual(
         keys
           .split(`,`)
           .map((key) => format_num((per_elem_each_errors[key].H ?? NaN) / std)),
@@ -71,7 +73,7 @@ describe(`ElementErrorsPtableHeatmap`, () => {
       expect(top_f1).toBeGreaterThan(0)
       for (const model of models_with_errors)
         expect(f1_of(model)).toBeLessThanOrEqual(top_f1)
-      expect(selected_chips()).toEqual([top_model.model_name])
+      expect(selected_chips()).toStrictEqual([top_model.model_name])
       expect(location.search).toBe(``)
     },
   )
@@ -84,7 +86,7 @@ describe(`ElementErrorsPtableHeatmap`, () => {
       `http://localhost/benchmarks/discovery/tmi?element_models=${keys[0]},unknown,${keys.join(`,`)}&element_normalized=0&element_manual_max=1&element_max=0.4`,
     )
     const chips = [...document.querySelectorAll(`ul[aria-label="selected options"] li`)]
-    expect(selected_chips()).toEqual(
+    expect(selected_chips()).toStrictEqual(
       models.slice(0, 4).map(({ model_name }) => model_name),
     )
     expect(query_param(`element_models`)).toBe(keys.slice(0, 4).join(`,`))

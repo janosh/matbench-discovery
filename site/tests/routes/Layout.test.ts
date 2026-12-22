@@ -76,7 +76,7 @@ it(`restores and shares every score's weights on model, task and comparison rout
     `/`,
   ]) {
     await navigate(`${route}?${custom_query}&compare=${model.model_key}`)
-    expect(score_weight_records()).toEqual(expected_weights)
+    expect(score_weight_records()).toStrictEqual(expected_weights)
     expect(model.CPS).toBe(model.metrics.discovery?.unique_prototypes?.F1)
     expect(model.metrics.md.combined_score).toBe(
       Math.max(0, 1 - (model.metrics.md.vdos_error ?? NaN) / 100),
@@ -113,7 +113,10 @@ it(`restores and shares every score's weights on model, task and comparison rout
   // like `compare` (Kit's fresh page.state then re-runs the URL write-back).
   for (const route of [`/models`, `/`]) {
     await navigate(route)
-    expect(score_weight_records()).toEqual({ ...expected_weights, CPS: DEFAULT_CPS })
+    expect(score_weight_records()).toStrictEqual({
+      ...expected_weights,
+      CPS: DEFAULT_CPS,
+    })
   }
   // Back/forward (or entering) to a URL without params restores the defaults.
   await navigate(`/`, `popstate`)
@@ -177,10 +180,10 @@ it.each([`/data`, `/benchmarks/diatomics`])(
     await tick()
     expect(
       [...document.querySelectorAll(`.toc nav a`)].map((link) => link.textContent),
-    ).toEqual([`First`, `Second`, `Third`])
+    ).toStrictEqual([`First`, `Second`, `Third`])
     // jsdom renders the mobile TOC: no title margin, nav raised above page content
     const { fontSize, zIndex } = doc_query(`.toc nav`).style
-    expect([fontSize, zIndex]).toEqual([`7pt`, `10`])
+    expect([fontSize, zIndex]).toStrictEqual([`7pt`, `10`])
     expect(doc_query(`.toc-title`).style.margin).toBe(``)
   },
 )
@@ -226,7 +229,7 @@ it.each([
       [...document.querySelectorAll(`nav[data-nav] a`)].map((link) =>
         link.getAttribute(`href`),
       ),
-    ).toEqual([
+    ).toStrictEqual([
       `/`,
       `/benchmarks`,
       ...[`diatomics`, `discovery`, `geo-opt`, `md`, `phonons`].map(
@@ -246,7 +249,7 @@ it.each([
       [...document.querySelectorAll(`nav[data-nav] a[aria-current="page"]`)].map((link) =>
         link.getAttribute(`href`),
       ),
-    ).toEqual(active_hrefs)
+    ).toStrictEqual(active_hrefs)
     if (route === `/`)
       window.dispatchEvent(new KeyboardEvent(`keydown`, { key: `k`, ctrlKey: true }))
     else doc_query(`button[aria-label="Search models, datasets, and pages"]`).click()
@@ -326,7 +329,10 @@ it.each([
     open_search()
     await tick()
     const search = doc_query<HTMLDialogElement>(`dialog[aria-label="Site search"]`)
-    expect([burger.getAttribute(`aria-expanded`), search.open]).toEqual([`false`, true])
+    expect([burger.getAttribute(`aria-expanded`), search.open]).toStrictEqual([
+      `false`,
+      true,
+    ])
   },
 )
 

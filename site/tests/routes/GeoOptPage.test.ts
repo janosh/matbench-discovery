@@ -187,7 +187,7 @@ describe(`Geo Opt Task Page`, () => {
           Number(bar.style.width.replace(`%`, ``)),
         ]),
         key,
-      ).toEqual(
+      ).toStrictEqual(
         [`#139783`, `#5884df`, `#dc8641`].map((color, idx): unknown[] => [
           `background: ${color}`,
           expect.closeTo((100 * cells[idx].num) / total, 10),
@@ -199,7 +199,7 @@ describe(`Geo Opt Task Page`, () => {
           return [text_of(share), link?.getAttribute(`href`), link?.title]
         }),
         key,
-      ).toEqual(
+      ).toStrictEqual(
         cells.map(({ id, num }) =>
           id
             ? [
@@ -223,7 +223,7 @@ describe(`Geo Opt Task Page`, () => {
     // Hermann-Mauguin markup (P2_1/m, P-1) renders as Unicode, never raw
     expect(
       [...subset.options].map(text_of).filter((text) => /_\d|-\d/u.test(text)),
-    ).toEqual([])
+    ).toStrictEqual([])
     await choose(subset, 6)
     expect_outcomes(0, 6)
     // Another tolerance has its own subsets, so the selection starts over.
@@ -242,13 +242,13 @@ describe(`Geo Opt Task Page`, () => {
       (left, right) => recovered(right.model_key) - recovered(left.model_key),
     )
     // The payload order is neither the ranking nor its reverse.
-    expect(ranked).not.toEqual(picks)
-    expect(ranked).not.toEqual(picks.toReversed())
+    expect(ranked).not.toStrictEqual(picks)
+    expect(ranked).not.toStrictEqual(picks.toReversed())
     await mount_with_url(
       GeoOptPage,
       `http://localhost/benchmarks/geo-opt?models=${picks.map((model) => model.model_key).join(`,`)}`,
     )
-    expect(transition_labels()).toEqual(ranked.map((model) => model.label))
+    expect(transition_labels()).toStrictEqual(ranked.map((model) => model.label))
 
     type Plot = {
       x_axis?: { label?: string }
@@ -258,7 +258,7 @@ describe(`Geo Opt Task Page`, () => {
       .map(([, props]) => props)
       .find(({ x_axis }) => x_axis?.label?.startsWith(`Requested MoyoPy tolerance`))
     if (!plot) throw new Error(`No tolerance plot`)
-    expect(plot.series.map((series) => [series.x, series.y, series.label])).toEqual(
+    expect(plot.series.map((series) => [series.x, series.y, series.label])).toStrictEqual(
       ranked.map((model) => [
         sensitivity.tolerances,
         model.recovered.map((num, idx) => (num + model.preserved[idx]) / model.n),
@@ -319,7 +319,7 @@ describe(`Geo Opt Task Page`, () => {
     const header_texts = headers.map((header) => header.textContent?.trim())
     const header_html = headers.map((header) => header.innerHTML)
     // `#` = row numbers, like every other task table
-    expect(header_texts).toEqual(
+    expect(header_texts).toStrictEqual(
       expect.arrayContaining([
         `Model`,
         `#`,
@@ -530,7 +530,7 @@ describe(`Relaxation explorer`, () => {
     const ranked = listed.toSorted(
       (left, right) => (cases === `consensus` ? -1 : 1) * (top(left) - top(right)),
     )
-    expect(ranked).not.toEqual(listed)
+    expect(ranked).not.toStrictEqual(listed)
     expect(listed).toHaveLength(cases === `consensus` ? 2 : 63)
     expect(text_of(doc_query(`[aria-live]`))).toBe(
       `${listed.length} of ${listed.length} materials`,
@@ -543,7 +543,7 @@ describe(`Relaxation explorer`, () => {
           .slice(1)
           .map((column) => text_of(column).replace(/^.* #/u, `#`)),
       ]),
-    ).toEqual(
+    ).toStrictEqual(
       ranked.slice(0, 50).map((row) => {
         const ballot = votes(row.groups[precision])
         const [[number, { length }], runner_up] = ballot
@@ -578,16 +578,16 @@ describe(`Relaxation explorer`, () => {
         header.getAttribute(`aria-sort`),
       )
     const page = () => doc_query<HTMLInputElement>(`input[type="number"]`)
-    expect(shown_ids()).toEqual(by_votes.slice(0, 50))
+    expect(shown_ids()).toStrictEqual(by_votes.slice(0, 50))
     expect(pager()).toBe(`63 of 63 materials ‹ Previous Page of 2 Next ›`)
-    expect(sorted()).toEqual([null, null, null, `ascending`, null])
+    expect(sorted()).toStrictEqual([null, null, null, `ascending`, null])
     expect(button_for(`‹ Previous`).disabled).toBe(true)
     await click(`Next ›`)
-    expect(shown_ids()).toEqual(by_votes.slice(50))
-    expect([page().value, button_for(`Next ›`).disabled]).toEqual([`2`, true])
+    expect(shown_ids()).toStrictEqual(by_votes.slice(50))
+    expect([page().value, button_for(`Next ›`).disabled]).toStrictEqual([`2`, true])
     expect(query_param(`page`)).toBe(`2`)
     await click(`‹ Previous`)
-    expect(shown_ids()).toEqual(by_votes.slice(0, 50))
+    expect(shown_ids()).toStrictEqual(by_votes.slice(0, 50))
     // A page past the end is the last one. Another tolerance or a search starts over.
     const tolerance = doc_query<HTMLSelectElement>(`.controls select`)
     const search = doc_query<HTMLInputElement>(`input[type="search"]`)
@@ -600,31 +600,42 @@ describe(`Relaxation explorer`, () => {
       [`9`, `2`],
     ]) {
       await type(page(), typed)
-      expect([page().value, query_param(`page`) ?? `1`], typed).toEqual([landed, landed])
+      expect([page().value, query_param(`page`) ?? `1`], typed).toStrictEqual([
+        landed,
+        landed,
+      ])
     }
     expect(shown_ids()).toHaveLength(13)
     await choose(tolerance, 1)
     expect(page().value).toBe(`1`)
     await type(page(), `2`)
     await type(search, `li`)
-    expect([page().value, shown_ids().length]).toEqual([`1`, 50])
+    expect([page().value, shown_ids().length]).toStrictEqual([`1`, 50])
     await type(search, ``)
     await choose(tolerance, 0)
     // A column sorts ascending first, from the first page. Ties keep WBM order.
     await click(`Material`)
-    expect(shown_ids()).toEqual(listed.slice(0, 50))
-    expect(sorted()).toEqual([`ascending`, null, null, null, null])
+    expect(shown_ids()).toStrictEqual(listed.slice(0, 50))
+    expect(sorted()).toStrictEqual([`ascending`, null, null, null, null])
     await click(`Material`)
-    expect(shown_ids()).toEqual(listed.toReversed().slice(0, 50))
-    expect([sorted()[0], query_param(`sort`)]).toEqual([`descending`, `material-desc`])
+    expect(shown_ids()).toStrictEqual(listed.toReversed().slice(0, 50))
+    expect([sorted()[0], query_param(`sort`)]).toStrictEqual([
+      `descending`,
+      `material-desc`,
+    ])
     await click(`Top vote`)
     // the tie's group 1, then the fillers' 7 in WBM order
-    expect(shown_ids().slice(0, 3)).toEqual([`wbm-1-5`, `wbm-1-10`, `wbm-1-11`])
+    expect(shown_ids().slice(0, 3)).toStrictEqual([`wbm-1-5`, `wbm-1-10`, `wbm-1-11`])
     await click(`Top vote`)
-    expect(shown_ids().slice(0, 4)).toEqual([`wbm-1-2`, `wbm-1-3`, `wbm-1-1`, `wbm-1-4`])
+    expect(shown_ids().slice(0, 4)).toStrictEqual([
+      `wbm-1-2`,
+      `wbm-1-3`,
+      `wbm-1-1`,
+      `wbm-1-4`,
+    ])
     // The other view starts on its own ranking, and a search needs no pager.
     await click(`Consensus vs DFT`)
-    expect(sorted()).toEqual([null, null, null, `descending`, null])
+    expect(sorted()).toStrictEqual([null, null, null, `descending`, null])
     expect(pager()).toBe(`2 of 2 materials`)
   })
 
@@ -634,9 +645,9 @@ describe(`Relaxation explorer`, () => {
     await table()
     const lithium = examples.filter((row) => row.formula.startsWith(`Li`))
     const ids = lithium.map((row) => row.material_id)
-    expect(shown_ids()).toEqual(ids.toReversed().slice(50))
+    expect(shown_ids()).toStrictEqual(ids.toReversed().slice(50))
     await navigate(`${url}&q=li&sort=formula-asc&page=1.5`)
-    expect(shown_ids()).toEqual(
+    expect(shown_ids()).toStrictEqual(
       lithium
         .toSorted((left, right) => top_votes(1)(left) - top_votes(1)(right))
         .slice(0, 50)
@@ -653,7 +664,7 @@ describe(`Relaxation explorer`, () => {
       document.querySelectorAll<HTMLSelectElement>(`.controls select`)
     await vi.waitFor(() => doc_query(`[aria-live]`))
     // The first model is the default, which the URL leaves out.
-    expect([model.value, query_param(`model`), shown_ids()]).toEqual([
+    expect([model.value, query_param(`model`), shown_ids()]).toStrictEqual([
       model_keys[0],
       null,
       [],
@@ -665,7 +676,7 @@ describe(`Relaxation explorer`, () => {
     expect(
       [...document.querySelectorAll(`thead th`)].map((header) => text_of(header))[2],
     ).toBe(name(model_key))
-    expect(shown_ids()).toEqual([material_id])
+    expect(shown_ids()).toStrictEqual([material_id])
     expect(doc_query(`tbody a`).getAttribute(`href`)).toBe(
       `?id=${material_id}&model=${model_key}&cases=outliers&symprec=1e-2`,
     )
@@ -679,19 +690,19 @@ describe(`Relaxation explorer`, () => {
       `/materials/geo-opt?cases=outliers&symprec=1e-2&model=${model_key}`,
     )
     await navigate(`http://localhost${back()}`)
-    expect(shown_ids()).toEqual([material_id])
+    expect(shown_ids()).toStrictEqual([material_id])
     // At the stricter tolerance the others do not find DFT's group.
     await choose(tolerance, 1)
-    expect(shown_ids()).toEqual([])
+    expect(shown_ids()).toStrictEqual([])
   })
 
   it(`reports a failed table download and retries it`, async () => {
     viewer.table.mockRejectedValueOnce(new Error(`HTTP 503`))
     await mount_with_url(ExplorerPage, `http://localhost/materials/geo-opt`)
-    await vi.waitFor(() => expect(alerts()).toEqual([`No votes: HTTP 503 Retry`]))
+    await vi.waitFor(() => expect(alerts()).toStrictEqual([`No votes: HTTP 503 Retry`]))
     await click(`Retry`)
     await table()
-    expect(alerts()).toEqual([])
+    expect(alerts()).toStrictEqual([])
   })
 
   it(`finds materials by ID, formula or chemical system and links any WBM ID`, async () => {
@@ -708,7 +719,7 @@ describe(`Relaxation explorer`, () => {
       [`wbm-1-66`, []], // in the gap
     ] as [string, string[], string?][]) {
       await type(search, query)
-      expect(shown_ids().toSorted(), query).toEqual(ids)
+      expect(shown_ids().toSorted(), query).toStrictEqual(ids)
       expect(text_of(doc_query(`[aria-live]`))).toBe(`${ids.length} of 63 materials`)
       // no empty header row when nothing matches
       expect(document.querySelector(`table`) !== null, query).toBe(ids.length > 0)
@@ -732,11 +743,11 @@ describe(`Relaxation explorer`, () => {
         ? `${name(model_key)} has no prediction for ${material_id}.`
         : null,
     )
-    expect(viewer.wbm.mock.calls).toEqual([
+    expect(viewer.wbm.mock.calls).toStrictEqual([
       [material_id, `initial`],
       [material_id, `relaxed`],
     ])
-    expect(viewer.prediction.mock.calls).toEqual([
+    expect(viewer.prediction.mock.calls).toStrictEqual([
       [material_id, expect.objectContaining({ model_key })],
     ])
     // Each panel shows its own structure, name and scored group at this tolerance.
@@ -754,14 +765,14 @@ describe(`Relaxation explorer`, () => {
         text_of(doc_query(`div`, panel)).split(` `).at(-1),
         doc_query(`output`, panel).textContent,
       ]),
-    ).toEqual(panels.map(([shown, title, number]) => [title, `#${number}`, shown]))
+    ).toStrictEqual(panels.map(([shown, title, number]) => [title, `#${number}`, shown]))
     expect(document.body.textContent).toContain(`MoyoPy benchmark analysis`)
     expect(text_of(doc_query(`.summary`)).includes(`Displacement RMSD 0 Å`)).toBe(
       n_cells === 3,
     )
     // The selector and the ballot name the same groups.
     const select = doc_query<HTMLSelectElement>(`.controls select`)
-    expect([select.value, text_of(select.selectedOptions[0])]).toEqual([
+    expect([select.value, text_of(select.selectedOptions[0])]).toStrictEqual([
       model_key,
       `${name(model_key)} · ${spacegroup_text(groups[1][model_idx])}`,
     ])
@@ -773,7 +784,7 @@ describe(`Relaxation explorer`, () => {
         button.getAttribute(`aria-pressed`),
         button.title,
       ]),
-    ).toEqual(
+    ).toStrictEqual(
       votes(groups[1]).map(([number, members]) => [
         `#${number} · ${members.length} ${members.length === 1 ? `model` : `models`}`,
         `${members.includes(model_key)}`,
@@ -788,7 +799,10 @@ describe(`Relaxation explorer`, () => {
     await tick()
     for (const [idx, [, props]] of viewer.Structure.mock.calls.entries()) {
       expect(props.scene_props).toBe(settings[idx])
-      expect(props.scene_props).toEqual({ ...camera, camera_projection: `perspective` })
+      expect(props.scene_props).toStrictEqual({
+        ...camera,
+        camera_projection: `perspective`,
+      })
     }
     // Another material must not start from this one's camera.
     await navigate(`/materials/geo-opt?id=${examples[4].material_id}`)
@@ -803,7 +817,7 @@ describe(`Relaxation explorer`, () => {
   it(`defaults to the looser tolerance's top vote and swaps only the prediction on a model change`, async () => {
     const row = examples[3]
     const [[[, [leader]]], [[, [challenger]]]] = row.groups.map(votes)
-    expect([leader, challenger]).toEqual([model_keys[5], model_keys[10]])
+    expect([leader, challenger]).toStrictEqual([model_keys[5], model_keys[10]])
     await mount_with_url(
       ExplorerPage,
       `http://localhost/materials/geo-opt?id=${row.material_id}&symprec=1e-5`,
@@ -818,19 +832,18 @@ describe(`Relaxation explorer`, () => {
     const tolerance = doc_query<HTMLSelectElement>(`.controls label + label select`)
     for (const option_idx of [1, 0, 1]) {
       await choose(tolerance, option_idx)
-      expect([select.value, query_param(`model`)]).toEqual([leader, null])
+      expect([select.value, query_param(`model`)]).toStrictEqual([leader, null])
     }
-    expect(pressed().slice(0, 2)).toEqual([`false`, `true`])
+    expect(pressed().slice(0, 2)).toStrictEqual([`false`, `true`])
     doc_query(`.controls + .controls button`).click()
     await viewers(4)
-    expect([select.value, query_param(`model`)]).toEqual([challenger, challenger])
-    expect(pressed().slice(0, 2)).toEqual([`true`, `false`])
+    expect([select.value, query_param(`model`)]).toStrictEqual([challenger, challenger])
+    expect(pressed().slice(0, 2)).toStrictEqual([`true`, `false`])
     // The references stayed mounted and were not downloaded again.
     expect(viewer.wbm).toHaveBeenCalledTimes(2)
-    expect(viewer.prediction.mock.calls.map(([, model]) => model.model_key)).toEqual([
-      leader,
-      challenger,
-    ])
+    expect(
+      viewer.prediction.mock.calls.map(([, model]) => model.model_key),
+    ).toStrictEqual([leader, challenger])
     expect(text_of(doc_query(`section:last-of-type strong`))).toBe(name(challenger))
   })
 
@@ -844,12 +857,12 @@ describe(`Relaxation explorer`, () => {
       await mount_with_url(ExplorerPage, detail_url)
       await viewers(n_views)
       await vi.waitFor(() =>
-        expect(alerts().map((alert) => alert.replace(/ Retry$/u, ``))).toEqual([
+        expect(alerts().map((alert) => alert.replace(/ Retry$/u, ``))).toStrictEqual([
           `HTTP 503 from ${failing}`,
         ]),
       )
       button_for(`Retry`).click()
-      await vi.waitFor(() => expect(alerts()).toEqual([]))
+      await vi.waitFor(() => expect(alerts()).toStrictEqual([]))
       await viewers(3)
       expect(doc_query(`.summary strong`).textContent).toBe(`0 Å`)
       for (const [load, calls] of [
@@ -865,7 +878,7 @@ describe(`Relaxation explorer`, () => {
     await mount_with_url(ExplorerPage, detail_url)
     await viewers(2)
     const view = doc_query<HTMLSelectElement>(`.summary select`)
-    expect([...view.options].map(text_of)).toEqual([
+    expect([...view.options].map(text_of)).toStrictEqual([
       `Side by side`,
       `Overlay DFT → model`,
       `Overlay Initial → model`,
@@ -877,10 +890,10 @@ describe(`Relaxation explorer`, () => {
       reference: cells.initial,
       target: cells.relaxed,
     })
-    expect(alerts()).toEqual([])
+    expect(alerts()).toStrictEqual([])
     expect(document.querySelector(`.structures`)).toBeNull()
     await choose(view, 1)
-    await vi.waitFor(() => expect(alerts()).toEqual([`offline Retry`]))
+    await vi.waitFor(() => expect(alerts()).toStrictEqual([`offline Retry`]))
     viewer.prediction.mockResolvedValue(cells.predicted)
     button_for(`Retry`).click()
     await vi.waitFor(() => expect(viewer.Diff).toHaveBeenCalledTimes(2))
@@ -909,10 +922,10 @@ describe(`Relaxation explorer`, () => {
     await viewers(3)
     const group_texts = () =>
       [...document.querySelectorAll(`section > div:first-of-type`)].map(text_of)
-    expect(group_texts()).toEqual([``, ``, ``])
+    expect(group_texts()).toStrictEqual([``, ``, ``])
     download.resolve(base)
     await ballot_shown()
-    expect(group_texts().map((text) => text.replace(/^.* #/u, `#`))).toEqual([
+    expect(group_texts().map((text) => text.replace(/^.* #/u, `#`))).toStrictEqual([
       `#225`,
       `#2`,
       `#5`,
@@ -939,7 +952,7 @@ describe(`Relaxation explorer`, () => {
       )
       await viewers(3)
       await vi.waitFor(() =>
-        expect(alerts()).toEqual(failed ? [`No votes: HTTP 503 Retry`] : []),
+        expect(alerts()).toStrictEqual(failed ? [`No votes: HTTP 503 Retry`] : []),
       )
       expect(text_of(doc_query(`h1`))).toBe(failed ? skipped : `${skipped} ${formula}`)
       // The ballot counts only the models with a result.
@@ -947,7 +960,7 @@ describe(`Relaxation explorer`, () => {
         [...document.querySelectorAll(`.controls + .controls button`)].map((button) =>
           text_of(button).replace(/^.* #/u, `#`),
         ),
-      ).toEqual(failed ? [] : [`#5 · ${model_keys.length - 1} models`])
+      ).toStrictEqual(failed ? [] : [`#5 · ${model_keys.length - 1} models`])
       const select = doc_query<HTMLSelectElement>(`.controls select`)
       expect(text_of(select.selectedOptions[0])).toBe(name(model_key))
       await vi.waitFor(() =>
@@ -960,13 +973,13 @@ describe(`Relaxation explorer`, () => {
           [...document.querySelectorAll(`section > div:first-of-type`)].map((group) =>
             text_of(group).replace(/^.* #/u, `#`),
           ),
-        ).toEqual(failed ? Array(3).fill(shown[0]) : shown),
+        ).toStrictEqual(failed ? Array(3).fill(shown[0]) : shown),
       )
-      expect(new Set(analyze.mock.calls.map(([structure]) => structure))).toEqual(
+      expect(new Set(analyze.mock.calls.map(([structure]) => structure))).toStrictEqual(
         new Set(failed ? Object.values(cells) : [cells.predicted]),
       )
       for (const [, settings] of analyze.mock.calls)
-        expect(settings).toEqual({ symprec: tolerance, algo: `Spglib` })
+        expect(settings).toStrictEqual({ symprec: tolerance, algo: `Spglib` })
     },
   )
 
@@ -976,7 +989,9 @@ describe(`Relaxation explorer`, () => {
   ])(`offers no comparison for %s`, async (search) => {
     await mount_with_url(ExplorerPage, `http://localhost/materials/geo-opt?${search}`)
     await vi.waitFor(() =>
-      expect(alerts()).toEqual([`Unknown material or model. Choose another comparison.`]),
+      expect(alerts()).toStrictEqual([
+        `Unknown material or model. Choose another comparison.`,
+      ]),
     )
     expect(document.querySelector(`.summary`)).toBeNull()
     // An unknown model is not replaced by the first one.

@@ -95,7 +95,7 @@ describe(`ModelCard`, () => {
           link.textContent?.trim(),
           link.getAttribute(`href`),
         ]),
-      ).toEqual(
+      ).toStrictEqual(
         model_metric_ranks(model.model_key, ACTIVE_MODELS, RANKED_METRICS).map(
           ({ metric, rank, n_models }) => [`#${rank}/${n_models}`, metric.rank_href],
         ),
@@ -113,7 +113,7 @@ describe(`ModelCard`, () => {
         [...document.querySelectorAll(`.metric-rank`)].map((link) =>
           link.getAttribute(`aria-label`),
         ),
-      ).toEqual(
+      ).toStrictEqual(
         model_metric_ranks(model.model_key, ACTIVE_MODELS, RANKED_METRICS).map(
           ({ metric, rank, n_models }) =>
             `${strip_html(metric.label)}: rank ${rank} of ${n_models}`,

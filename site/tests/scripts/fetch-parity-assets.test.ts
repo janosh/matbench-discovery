@@ -95,7 +95,7 @@ it(`retains a corrupt cache entry until its verified replacement is ready`, asyn
   response.resolve(new Response(bodies.energy))
   expect(await downloading).toBe(1)
   expect(await readFile(asset_path(), `utf8`)).toBe(bodies.energy)
-  expect(await readdir(asset_dir())).toEqual([energy_entry.asset])
+  expect(await readdir(asset_dir())).toStrictEqual([energy_entry.asset])
 })
 
 it.each([`network`, `HTTP`, `body`])(
@@ -136,7 +136,7 @@ it(`rejects an invalid checksum without retrying or overwriting the cache`, asyn
   )
   expect(fetch_mock).toHaveBeenCalledOnce()
   expect(await readFile(asset_path(), `utf8`)).toBe(`corrupt`)
-  expect(await readdir(asset_dir())).toEqual([energy_entry.asset])
+  expect(await readdir(asset_dir())).toStrictEqual([energy_entry.asset])
 })
 
 it.each([

@@ -74,25 +74,25 @@ describe(`Landing Page`, () => {
     expect(n_rows()).toBe(25)
     expect(getComputedStyle(doc_query(`.pagination`, section)).display).toBe(`none`)
     expect(section.classList.contains(`collapsed`)).toBe(true)
-    expect([expand.textContent?.trim(), expand.getAttribute(`aria-expanded`)]).toEqual([
-      `Show all models`,
-      `false`,
-    ])
+    expect([
+      expand.textContent?.trim(),
+      expand.getAttribute(`aria-expanded`),
+    ]).toStrictEqual([`Show all models`, `false`])
     expand.click()
     await tick()
     expect(section.classList.contains(`collapsed`)).toBe(false)
     expect(n_rows()).toBeGreaterThan(25)
     expect(section.querySelector(`.pagination`)).toBeNull()
-    expect([expand.textContent?.trim(), expand.getAttribute(`aria-expanded`)]).toEqual([
-      `Show top 25`,
-      `true`,
-    ])
+    expect([
+      expand.textContent?.trim(),
+      expand.getAttribute(`aria-expanded`),
+    ]).toStrictEqual([`Show top 25`, `true`])
     const keys = [...section.querySelectorAll(`tbody > tr`)].map(
       (row) => `${row_model_key(row)}`,
     )
     // the ⌘K menu gets the page's preset, expand and export commands while it's mounted
     const commands = () => [...command_groups.values()].flat()
-    expect(commands().map(({ label }) => label)).toEqual(
+    expect(commands().map(({ label }) => label)).toStrictEqual(
       expect.arrayContaining([
         `Phonons columns`,
         `Show top 25 models`,
@@ -105,7 +105,7 @@ describe(`Landing Page`, () => {
     await tick()
     expect(pressed_toggle(`Discovery`)).toBe(`Phonons`)
     await unmount(page_component)
-    expect(commands()).toEqual([]) // unmounting removes them
+    expect(commands()).toStrictEqual([]) // unmounting removes them
     // fresh and collapsed, the table expands for a pick ranked below the top 25 (e.g. a
     // plot click), not for one within them
     onTestFinished(reset_comparison)
@@ -127,7 +127,7 @@ describe(`Landing Page`, () => {
     await vi.waitFor(() => expect(rows()).toHaveLength(25))
     comparison.toggle(keys[1]) // a new pick within the top 25 re-runs the check
     await tick()
-    expect([rows().length, comparison.keys.has(keys[30])]).toEqual([25, true])
+    expect([rows().length, comparison.keys.has(keys[30])]).toStrictEqual([25, true])
   })
 
   it(`the table toggle survives failed animations and filters that leave few rows`, async () => {
@@ -184,8 +184,8 @@ describe(`Landing Page`, () => {
       [...document.querySelectorAll(`.button-group [aria-label]`)].map((element) =>
         element.getAttribute(`aria-label`),
       ),
-    ).toEqual(expect.arrayContaining([`Column presets`, `Discovery test set`]))
-    expect([...document.querySelectorAll(`thead th`)].map(header_name)).toEqual([
+    ).toStrictEqual(expect.arrayContaining([`Column presets`, `Discovery test set`]))
+    expect([...document.querySelectorAll(`thead th`)].map(header_name)).toStrictEqual([
       `#`,
       `Model`,
       `CPS`,
@@ -212,9 +212,9 @@ describe(`Landing Page`, () => {
     )
 
     const plots = [...document.querySelectorAll(`.plot-section`)]
-    expect(plots.map((section) => section.getAttribute(`aria-labelledby`))).toEqual([
-      `cps-progress-over-time`,
-    ])
+    expect(plots.map((section) => section.getAttribute(`aria-labelledby`))).toStrictEqual(
+      [`cps-progress-over-time`],
+    )
     expect(plots[0].nextElementSibling?.id).toBe(`about-benchmark`)
     expect(document.querySelector(`#github-activity`)).toBeNull()
     expect(document.querySelectorAll(`a[href="/benchmarks"]`)).toHaveLength(1)
@@ -269,7 +269,7 @@ describe(`Landing Page`, () => {
         link.textContent,
         link.getAttribute(`href`),
       ]),
-    ).toEqual([
+    ).toStrictEqual([
       [`crystal discovery`, `/benchmarks/discovery`],
       [`geometry optimization`, `/benchmarks/geo-opt`],
       [`phonons`, `/benchmarks/phonons`],
@@ -548,7 +548,7 @@ describe(`Landing Page URL state`, () => {
       await navigate(custom_query)
       expect(pressed_toggle(`Discovery`)).toBe(preset)
       expect_sort(sorted_column, direction)
-      expect([...document.querySelectorAll(`thead th`)].map(header_name)).toEqual(
+      expect([...document.querySelectorAll(`thead th`)].map(header_name)).toStrictEqual(
         custom_headers,
       )
       expect(document.querySelectorAll(`tbody tr`)).toHaveLength(cohort_size)

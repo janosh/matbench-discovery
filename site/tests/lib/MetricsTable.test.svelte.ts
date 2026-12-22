@@ -247,10 +247,10 @@ describe(`MetricsTable`, () => {
         )
         .map((span) => span.closest(`td`)?.getAttribute(`data-col`))
     // RMSD is unflagged: geometry optimization did not inform this model
-    expect(new Set(informed_cols(informed_key))).toEqual(
+    expect(new Set(informed_cols(informed_key))).toStrictEqual(
       new Set([`CPS`, `F1`, `κ<sub>SRME</sub>`]),
     )
-    expect(informed_cols(`equflash-29m-oam`)).toEqual([])
+    expect(informed_cols(`equflash-29m-oam`)).toStrictEqual([])
     // score cells carry no styling class, so every number renders upright
     expect(model_row(informed_key).querySelector(`td span.informed`)).toBeNull()
     expect(model_row(`equflash-29m-oam`).querySelector(`a.informed`)).toBeNull()
@@ -287,7 +287,7 @@ describe(`MetricsTable`, () => {
       model_filter: ({ model_key }: ModelData) => model_key === plain_model.model_key,
       col_filter: col_keys_filter(`Model`, `F1`),
     })
-    expect(row_models()).toEqual([plain_model])
+    expect(row_models()).toStrictEqual([plain_model])
     expect(document.querySelector(`button[aria-label="Table notes"]`)).toBeNull()
   })
 
@@ -424,11 +424,11 @@ describe(`MetricsTable`, () => {
         Number(cell.textContent?.replace(`×`, ``)),
       )
     await tick()
-    expect(ratios()).toEqual(expect.arrayContaining([1, 2]))
+    expect(ratios()).toStrictEqual(expect.arrayContaining([1, 2]))
     comparison.set([models[1].model_key])
     filters.show_selected_only = true
     await tick()
-    expect(ratios()).toEqual([1])
+    expect(ratios()).toStrictEqual([1])
   })
 
   it(`names the GPU of MD wall time, t/t_min and CMDS in tooltips`, async () => {
@@ -445,7 +445,7 @@ describe(`MetricsTable`, () => {
     await tick()
     const gpu = `on A100 (benchmark runner), not normalized across hardware`
     const titles = [...document.querySelectorAll<HTMLElement>(`tbody [data-title]`)]
-    expect(titles.map((cell) => cell.dataset.title)).toEqual([
+    expect(titles.map((cell) => cell.dataset.title)).toStrictEqual([
       `Timed ${gpu}`,
       `Timed ${gpu}`,
       `Speed subscore timed ${gpu}`,
@@ -669,7 +669,7 @@ describe(`MetricsTable`, () => {
         link.getAttribute(`href`),
         link.getAttribute(`aria-label`) ?? link.textContent,
       ])
-      expect(accessible_links).toEqual(
+      expect(accessible_links).toStrictEqual(
         model.training_sets.map((key) => [training_set_link(key).href, key]),
       )
     })
@@ -777,7 +777,7 @@ describe(`MetricsTable`, () => {
         const [resource_list, files_list] = dropdown.querySelectorAll(`ul, ol`)
         const resource_links = [...resource_list.querySelectorAll(`a`)]
         // no placeholders for missing resources: the menu holds exactly the available ones
-        expect(resource_links.map((link) => link.getAttribute(`href`))).toEqual(
+        expect(resource_links.map((link) => link.getAttribute(`href`))).toStrictEqual(
           expected_hrefs,
         )
         for (const link of [...resource_links, ...files_list.querySelectorAll(`a`)]) {
@@ -876,7 +876,7 @@ describe(`MetricsTable`, () => {
       label_a: string | undefined,
       label_b: string | undefined,
     ): number => (label_a ?? ``).localeCompare(label_b ?? ``)
-    expect(actual_core_columns.toSorted(compare_labels)).toEqual(
+    expect(actual_core_columns.toSorted(compare_labels)).toStrictEqual(
       expected_core_columns.toSorted(compare_labels),
     )
 
@@ -899,7 +899,7 @@ describe(`MetricsTable`, () => {
     )
     const n_rows = document.querySelectorAll(`tbody tr`).length
     expect(n_rows).toBeGreaterThan(0)
-    expect(rank_texts).toEqual(
+    expect(rank_texts).toStrictEqual(
       Array.from({ length: n_rows }, (_, idx) => String(idx + 1)),
     )
   })
@@ -928,15 +928,15 @@ describe(`MetricsTable`, () => {
       const initial_row = get_rows()[0]
       const [first_key, second_key] = [...get_rows()].slice(0, 2).map(row_key)
       // Initially no selection, no toggle and no count on the compare button
-      expect(highlights()).toEqual([false, false])
+      expect(highlights()).toStrictEqual([false, false])
       expect(get_toggle()).toBeNull()
       const compare_btn = doc_query<HTMLButtonElement>(`button.compare`)
       expect(compare_btn.textContent?.trim()).toBe(`Compare`)
 
       double_click_row(get_rows()[0])
       await tick()
-      expect(highlights()).toEqual([true, false])
-      expect([...comparison.keys]).toEqual([first_key])
+      expect(highlights()).toStrictEqual([true, false])
+      expect([...comparison.keys]).toStrictEqual([first_key])
       expect(get_toggle_label()?.textContent).toContain(`1 selected`)
       // an aria-label would override (and here contradict) the visible label text
       expect(get_toggle()?.hasAttribute(`aria-label`)).toBe(false)
@@ -944,14 +944,14 @@ describe(`MetricsTable`, () => {
 
       double_click_row(get_rows()[1])
       await tick()
-      expect(highlights()).toEqual([true, true])
-      expect([...comparison.keys]).toEqual([first_key, second_key])
+      expect(highlights()).toStrictEqual([true, true])
+      expect([...comparison.keys]).toStrictEqual([first_key, second_key])
       expect(get_toggle_label()?.textContent).toContain(`2 selected`)
 
       double_click_row(get_rows()[0])
       await tick()
-      expect(highlights()).toEqual([false, true])
-      expect([...comparison.keys]).toEqual([second_key])
+      expect(highlights()).toStrictEqual([false, true])
+      expect([...comparison.keys]).toStrictEqual([second_key])
       expect(get_toggle_label()?.textContent).toContain(`1 selected`)
       expect(get_rows()[0]).toBe(initial_row)
 
@@ -967,7 +967,7 @@ describe(`MetricsTable`, () => {
       expect(comparison.open).toBe(true)
       const top_3 = () => [...get_rows()].slice(0, 3).map(row_key)
       const cps_top_3 = top_3()
-      expect([...comparison.keys]).toEqual(cps_top_3)
+      expect([...comparison.keys]).toStrictEqual(cps_top_3)
       comparison.open = false
 
       // the seed follows the table's sort: alphabetical by Model gives a different top 3
@@ -975,14 +975,14 @@ describe(`MetricsTable`, () => {
       header_cells()[0].click()
       await tick()
       compare_btn.click()
-      expect(top_3()).not.toEqual(cps_top_3)
-      expect([...comparison.keys]).toEqual(top_3())
+      expect(top_3()).not.toStrictEqual(cps_top_3)
+      expect([...comparison.keys]).toStrictEqual(top_3())
       comparison.open = false
 
       // an existing selection is left alone
       comparison.set([cps_top_3[2]])
       compare_btn.click()
-      expect([...comparison.keys]).toEqual([cps_top_3[2]])
+      expect([...comparison.keys]).toStrictEqual([cps_top_3[2]])
       comparison.open = false
     })
 
@@ -997,7 +997,7 @@ describe(`MetricsTable`, () => {
       expect(row_1.querySelector(`td[data-col="Model"] button`)).toBeNull()
       double_click_row(row_1)
       await tick()
-      expect([...comparison.keys]).toEqual([row_key(row_1)])
+      expect([...comparison.keys]).toStrictEqual([row_key(row_1)])
 
       // right-clicking a non-link cell opens the row menu (deferred a tick past the
       // contextmenu event); links keep the browser's own menu
@@ -1021,7 +1021,7 @@ describe(`MetricsTable`, () => {
       right_click(doc_query(`td[data-col="Model"] a`, row_2))
       await flush_timers()
       await tick()
-      expect(menu_items()).toEqual([])
+      expect(menu_items()).toStrictEqual([])
       const cells = row_2.querySelectorAll(`td`)
       const link_event = new MouseEvent(`contextmenu`, {
         bubbles: true,
@@ -1039,7 +1039,7 @@ describe(`MetricsTable`, () => {
         document.querySelectorAll<HTMLButtonElement>(`menu [role="menuitem"]`)[idx]
       menu_item(0).click()
       await tick()
-      expect([...comparison.keys]).toEqual([row_key(row_1), row_key(row_2)])
+      expect([...comparison.keys]).toStrictEqual([row_key(row_1), row_key(row_2)])
       expect(document.querySelector(`menu`)).toBeNull()
       // the model-page item navigates in-app
       cells[cells.length - 1].dispatchEvent(
@@ -1096,7 +1096,7 @@ describe(`MetricsTable`, () => {
       await tick()
       doc_query<HTMLButtonElement>(`button.clear-selection`).click()
       await tick()
-      expect([comparison.keys.size, filters.show_selected_only]).toEqual([0, false])
+      expect([comparison.keys.size, filters.show_selected_only]).toStrictEqual([0, false])
       expect(get_rows()).toHaveLength(initial_count)
       expect(document.querySelector(`button.clear-selection`)).toBeNull()
     })
@@ -1161,7 +1161,7 @@ describe(`MetricsTable`, () => {
       expect(document.querySelector(`menu[aria-labelledby]`)).toBeNull()
     }
     const export_items = await open_export_menu()
-    expect(export_items.map((item) => item.textContent?.trim())).toEqual([
+    expect(export_items.map((item) => item.textContent?.trim())).toStrictEqual([
       `CSV`,
       `JSON with provenance`,
       `Copy table`,
@@ -1176,7 +1176,7 @@ describe(`MetricsTable`, () => {
         (left.metrics?.discovery?.[discovery_set]?.F1 ?? 0) -
         (right.metrics?.discovery?.[discovery_set]?.F1 ?? 0),
     )
-    expect(csv?.split(`\n`)).toEqual([
+    expect(csv?.split(`\n`)).toStrictEqual([
       `Model,DAF,F1`,
       ...sorted.map((model) => {
         const metrics = model.metrics?.discovery?.[discovery_set]
@@ -1202,7 +1202,7 @@ describe(`MetricsTable`, () => {
       await choose_export(`Copy table as HTML`)
       const item = copy_html.mock.lastCall?.[0][0]
       if (!item) throw new Error(`No HTML clipboard item`)
-      expect(item.types).toEqual([`text/html`, `text/plain`])
+      expect(item.types).toStrictEqual([`text/html`, `text/plain`])
       const html = await (await item.getType(`text/html`)).text()
       const text = await (await item.getType(`text/plain`)).text()
       const table = new DOMParser().parseFromString(html, `text/html`)
@@ -1214,7 +1214,7 @@ describe(`MetricsTable`, () => {
       expect(table.querySelectorAll(`thead th`)).toHaveLength(table_rows[0].length)
       return table_rows
     }
-    expect(await copied_html_table()).toEqual(
+    expect(await copied_html_table()).toStrictEqual(
       csv?.split(`\n`).map((row) => row.split(`,`)),
     )
     await toast_text(`Copied!`)
@@ -1245,8 +1245,10 @@ describe(`MetricsTable`, () => {
     expect(ranking_context()).toContain(`DAF (descending)`)
     expect(query_param(`sort`)).toBeNull()
     await navigate(new URL(shared_url).search, `popstate`)
-    expect(header_cells().map((header) => header.dataset.colId)).toEqual(visible_ids)
-    expect(row_models().map((model) => model.model_key)).toEqual(ordered_keys)
+    expect(header_cells().map((header) => header.dataset.colId)).toStrictEqual(
+      visible_ids,
+    )
+    expect(row_models().map((model) => model.model_key)).toStrictEqual(ordered_keys)
     expect(ranking_context()).toContain(`F1 (descending), then Params (descending)`)
 
     await choose_export(`JSON with provenance`)
@@ -1257,8 +1259,8 @@ describe(`MetricsTable`, () => {
           (left.metrics?.discovery?.[discovery_set]?.F1 ?? 0) ||
         (right.model_params ?? 0) - (left.model_params ?? 0),
     )
-    expect(ordered_keys).toEqual(exported_models.map((model) => model.model_key))
-    expect(JSON.parse((await exported_blob?.text()) ?? `null`)).toEqual({
+    expect(ordered_keys).toStrictEqual(exported_models.map((model) => model.model_key))
+    expect(JSON.parse((await exported_blob?.text()) ?? `null`)).toStrictEqual({
       url: location.href,
       benchmark_revision: { ...BENCHMARK_REVISION, development: import.meta.env.DEV },
       exported_at: expect.any(String),
@@ -1328,7 +1330,7 @@ describe(`MetricsTable`, () => {
       filters: { selected_only: boolean }
       models: unknown[]
     }
-    expect([exported.filters.selected_only, exported.models.length]).toEqual([
+    expect([exported.filters.selected_only, exported.models.length]).toStrictEqual([
       true,
       exported_models.length,
     ])
@@ -1351,10 +1353,10 @@ describe(`MetricsTable`, () => {
           column_order: [`Model`, `DAF`, `F1`],
         },
       })
-      expect(header_names()).toEqual(expected)
+      expect(header_names()).toStrictEqual(expected)
       expect(query_param(`sort`)).toBeNull()
       await navigate(``, `popstate`)
-      expect(header_names()).toEqual([`Model`, `DAF`, `F1`])
+      expect(header_names()).toStrictEqual([`Model`, `DAF`, `F1`])
       expect(query_param(`columns`)).toBeNull()
       expect(query_param(`column_order`)).toBeNull()
     })
@@ -1377,8 +1379,8 @@ describe(`MetricsTable`, () => {
         expect(header_cells().length).toBeGreaterThan(5)
         await tick()
         await resize(true)
-        expect(header_names()).toEqual([`Model`, `τ`, `Eflips`, `CDS`, `Params`])
-        expect(header_cells().map((header) => header.dataset.colId)).toEqual(
+        expect(header_names()).toStrictEqual([`Model`, `τ`, `Eflips`, `CDS`, `Params`])
+        expect(header_cells().map((header) => header.dataset.colId)).toStrictEqual(
           query_param(`columns`)?.split(`,`),
         )
         const mobile_query = location.search
@@ -1388,15 +1390,15 @@ describe(`MetricsTable`, () => {
 
         // The shared mobile view also restores those exact columns on desktop.
         await navigate(mobile_query, `popstate`)
-        expect(header_names()).toEqual([`Model`, `τ`, `Eflips`, `CDS`, `Params`])
+        expect(header_names()).toStrictEqual([`Model`, `τ`, `Eflips`, `CDS`, `Params`])
         await toggle_column(`Org`)
         await tick()
         const custom_headers = header_names()
         expect(custom_headers).toContain(`Org`)
         await resize(true)
-        expect(header_names()).toEqual(custom_headers)
+        expect(header_names()).toStrictEqual(custom_headers)
         await resize(false)
-        expect(header_names()).toEqual(custom_headers)
+        expect(header_names()).toStrictEqual(custom_headers)
       },
     )
 

@@ -92,12 +92,17 @@ it(`loads spectral plots only after selecting a material and renders both DOS so
   expect(doc_query(`details`).textContent).toContain(`HTTP 503: kappa asset`)
   doc_query<HTMLButtonElement>(`.plot-state button`).click()
   const props = await vi.waitFor(scatter)
-  expect(props.series[0].color_values).toEqual([0.4])
+  expect(props.series[0].color_values).toStrictEqual([0.4])
   expect(props.size_legend.title).toBe(`Atom count`)
-  expect(props.color_bar.property_options?.map(({ key }) => key)).toEqual([`srme`, `sre`])
+  expect(props.color_bar.property_options?.map(({ key }) => key)).toStrictEqual([
+    `srme`,
+    `sre`,
+  ])
   props.color_bar.on_property_change(`sre`)
   await tick()
-  expect(scatter().series[0].color_values).toEqual([(2 * Math.abs(8 - 10)) / (8 + 10)])
+  expect(scatter().series[0].color_values).toStrictEqual([
+    (2 * Math.abs(8 - 10)) / (8 + 10),
+  ])
   expect(plot_mocks.spectral_loaded).not.toHaveBeenCalled()
   props.on_point_click({ point: { series_idx: 0, point_idx: 0 } })
   await vi.waitFor(() => expect(plot_mocks.Dos).toHaveBeenCalledOnce())
@@ -107,7 +112,7 @@ it(`loads spectral plots only after selecting a material and renders both DOS so
     plot_mocks.PhononThermalPlot.mock.calls.map(
       ([, thermal_props]) => thermal_props.dos.densities,
     ),
-  ).toEqual([
+  ).toStrictEqual([
     [0, 1.5, 0],
     [0, 0.75, 0],
   ])
@@ -144,12 +149,12 @@ it(`shows SRE for models without per-material SRME, then restores the SRME pick`
   expect(scatter().color_bar.property_options).toBeUndefined()
 
   props.model = { ...MODELS[0], model_key: second_key }
-  await vi.waitFor(() => expect(scatter().series[0].color_values).toEqual([2]))
+  await vi.waitFor(() => expect(scatter().series[0].color_values).toStrictEqual([2]))
   // κ was predicted well but with imaginary modes, so it scores the maximum SRE too
   expect(scatter().series[0].point_style[0].stroke).toBe(`#ef553b`)
   scatter().color_bar.on_property_change(`sre`)
   await tick()
-  expect(scatter().series[0].color_values).toEqual([2])
+  expect(scatter().series[0].color_values).toStrictEqual([2])
   scatter().color_bar.on_property_change(`srme`)
   scatter().on_point_click({ point: { series_idx: 0, point_idx: 0 } })
   await tick()
@@ -227,9 +232,9 @@ const manifest_sized_model = (
 describe(`kappa parity data helpers`, () => {
   it(`builds the scatter dropping rows missing either conductivity, carrying n_sites and spacegroup`, () => {
     const series = build_kappa_parity_series(base, model)
-    expect(series.x).toEqual([10])
-    expect(series.y).toEqual([8])
-    expect(series.points.map((pt) => pt.material_id)).toEqual([`mp-1`])
+    expect(series.x).toStrictEqual([10])
+    expect(series.y).toStrictEqual([8])
+    expect(series.points.map((pt) => pt.material_id)).toStrictEqual([`mp-1`])
     expect(series.points[0]).toMatchObject({ n_sites: 8, spacegroup: 225 })
   })
 
@@ -252,7 +257,7 @@ describe(`kappa parity data helpers`, () => {
   })
 
   it(`maps phonon DOS to matterviz shape, or null when absent`, () => {
-    expect(as_phonon_dos(base.dft_dos[`mp-1`])).toEqual({
+    expect(as_phonon_dos(base.dft_dos[`mp-1`])).toStrictEqual({
       type: `phonon`,
       frequencies: [0, 1, 2],
       densities: [0, 1, 0],
@@ -272,8 +277,10 @@ describe(`kappa parity data helpers`, () => {
       },
     })
 
-    await expect(load_kappa_parity_base()).resolves.toEqual(valid_base)
-    await expect(load_kappa_parity_model(first_model_key)).resolves.toEqual(valid_model)
+    await expect(load_kappa_parity_base()).resolves.toStrictEqual(valid_base)
+    await expect(load_kappa_parity_model(first_model_key)).resolves.toStrictEqual(
+      valid_model,
+    )
     expect(fetch_mock).toHaveBeenCalledTimes(2)
   })
 
@@ -302,7 +309,7 @@ describe(`kappa parity data helpers`, () => {
       await expect(load()).rejects.toThrow(
         `Invalid kappa parity ${field}: expected ${kappa_parity_manifest.row_count} rows, got 1`,
       )
-      await expect(load()).resolves.toEqual(valid)
+      await expect(load()).resolves.toStrictEqual(valid)
       expect(fetch_mock).toHaveBeenCalledTimes(2)
     },
   )

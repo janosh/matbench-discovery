@@ -71,7 +71,7 @@ describe(`MD Task Page`, () => {
       `http://localhost/benchmarks/md?x=combined_score&y=force_rmse&sort=vdos_error&train=-OMat24&heatmap=0`,
     )
 
-    expect(heading_texts(`#model-comparison`)).toEqual([`FRMSE vs CMDS`])
+    expect(heading_texts(`#model-comparison`)).toStrictEqual([`FRMSE vs CMDS`])
     await expect_table_url_state(`ΔvDOS`, `ascending`)
     expect(filter_summary_badge(`Training data`)).toContain(`(1)`)
     // the scatter applies the table filters too (its size picker counts plotted models)

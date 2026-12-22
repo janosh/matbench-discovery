@@ -159,7 +159,7 @@ it(`re-evaluates manual log choices after an axis change`, async () => {
   x_toggle?.click()
   await tick()
   expect(x_toggle?.checked).toBe(false)
-  expect(x_ticks()).not.toEqual(log_ticks)
+  expect(x_ticks()).not.toStrictEqual(log_ticks)
   expect(query_param(`x_scale`)).toBe(`linear`)
   const shared_url = location.href
   const linear_ticks = x_ticks()
@@ -167,12 +167,12 @@ it(`re-evaluates manual log choices after an axis change`, async () => {
   expect(x_toggle?.checked).toBe(true)
   await navigate(shared_url, `popstate`)
   expect(x_toggle?.checked).toBe(false)
-  expect(x_ticks()).toEqual(linear_ticks)
+  expect(x_ticks()).toStrictEqual(linear_ticks)
 
   await choose_scatter_property(`X axis`, `Nmaterials`)
   expect(axis.key).toBe(METADATA_COLS.n_training_materials.key)
   expect(x_toggle?.checked).toBe(true)
-  expect(x_ticks()).toEqual(log_ticks)
+  expect(x_ticks()).toStrictEqual(log_ticks)
   expect(query_param(`x_scale`)).toBeNull()
   await choose_scatter_property(`X axis`, `Params`)
   expect(x_toggle?.checked).toBe(true)
@@ -268,16 +268,16 @@ it.each([
       expect(path_line.textContent).not.toContain(`<`)
       expect(path_line.querySelector(`sub`)?.textContent).toBe(`materials`)
     }
-    expect(rendered_values()).not.toEqual(previous_values)
+    expect(rendered_values()).not.toStrictEqual(previous_values)
     expect(query_param(dim)).toBe(`n_training_materials`)
     const shared_url = location.href
     const selected_values = rendered_values()
     await navigate(`http://localhost/`, `popstate`)
     expect(selection.key).toBe(`model_params`)
-    expect(rendered_values()).toEqual(previous_values)
+    expect(rendered_values()).toStrictEqual(previous_values)
     await navigate(shared_url, `popstate`)
     expect(selection.key).toBe(`n_training_materials`)
-    expect(rendered_values()).toEqual(selected_values)
+    expect(rendered_values()).toStrictEqual(selected_values)
   },
 )
 
@@ -304,7 +304,7 @@ it(`keeps duplicate labels distinct and shows or hides models from a checkbox pi
 
   option(labels[0])?.click()
   await tick()
-  expect([plotted(), doc_query(`li.summary`, picker).textContent]).toEqual([
+  expect([plotted(), doc_query(`li.summary`, picker).textContent]).toStrictEqual([
     2,
     `2 of 3 models`,
   ])
@@ -316,7 +316,7 @@ it(`keeps duplicate labels distinct and shows or hides models from a checkbox pi
   expect(empty_note.textContent).toContain(`No models shown.`)
   doc_query(`button`, empty_note).click()
   await tick()
-  expect([plotted(), query_param(`hidden`)]).toEqual([3, null])
+  expect([plotted(), query_param(`hidden`)]).toStrictEqual([3, null])
 
   // highlighted models get a clear chip, and Esc clears them unless typing in a field
   comparison.toggle(models[1].model_key)
@@ -500,7 +500,7 @@ it(`renders category colors and dataset links without model metadata`, async () 
   expect(document.querySelector(`.category-legend`)).toBeNull()
   expect(document.querySelector(`.colorbar .bar`)).not.toBeNull()
   expect(markers()).toHaveLength(3)
-  expect(markers().map(marker_color)).not.toEqual(category_fills)
+  expect(markers().map(marker_color)).not.toStrictEqual(category_fills)
   doc_query<SVGPathElement>(`path.marker`).dispatchEvent(
     new MouseEvent(`click`, { bubbles: true }),
   )
@@ -512,7 +512,7 @@ it(`renders category colors and dataset links without model metadata`, async () 
   expect(document.querySelector(`.colorbar .bar`)).toBeNull()
   expect(doc_query(`.colorbar .property-select`).textContent).toContain(`Unreported`)
   await choose_scatter_property(`Color`, `Access`)
-  expect(markers().map(marker_color)).toEqual(category_fills)
+  expect(markers().map(marker_color)).toStrictEqual(category_fills)
 })
 
 it(`shares model picks across plots and table rows while preserving point callbacks`, async () => {
@@ -530,8 +530,8 @@ it(`shares model picks across plots and table rows while preserving point callba
   doc_query(`path.marker`).dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
   await tick()
   expect(onclick).toHaveBeenCalledOnce()
-  expect([...comparison.keys]).toEqual([models[0].model_key])
-  expect(mark_compared_rows(models, false).map((row) => row.class)).toEqual([
+  expect([...comparison.keys]).toStrictEqual([models[0].model_key])
+  expect(mark_compared_rows(models, false).map((row) => row.class)).toStrictEqual([
     `highlight compared`,
     undefined,
   ])
@@ -543,7 +543,7 @@ it(`shares model picks across plots and table rows while preserving point callba
     stroke: marker.getAttribute(`stroke`),
   })
   // the dimmed model paints first (default stroke), the ringed highlighted one on top
-  expect(plot_markers.map(style_of)).toEqual([
+  expect(plot_markers.map(style_of)).toStrictEqual([
     { fill_opacity: `0.3`, stroke: `#000` },
     { fill_opacity: `1`, stroke: `currentColor` },
     { fill_opacity: `0.3`, stroke: `#000` },
@@ -552,7 +552,7 @@ it(`shares model picks across plots and table rows while preserving point callba
   const labels = [...document.querySelectorAll(`.scatter text`)]
     .map((text) => text.textContent?.trim())
     .filter((text) => text?.startsWith(`Model `))
-  expect(labels).toEqual([models[0].model_name, models[0].model_name])
+  expect(labels).toStrictEqual([models[0].model_name, models[0].model_name])
   // no full-bleed wrapper inside dialogs
   expect(document.querySelector(`.bleed-1400`)).toBeNull()
   // Deselect in the second plot; both plots and table rows return to normal.
@@ -561,10 +561,10 @@ it(`shares model picks across plots and table rows while preserving point callba
   expect(comparison.keys.size).toBe(0)
   expect(mark_compared_rows(models, false).every((row) => !row.class)).toBe(true)
   const opacities = () => markers().map((marker) => marker.getAttribute(`fill-opacity`))
-  expect(opacities()).toEqual([`1`, `1`, `1`, `1`])
+  expect(opacities()).toStrictEqual([`1`, `1`, `1`, `1`])
   comparison.toggle(`absent-model`)
   await tick()
-  expect(opacities()).toEqual([`1`, `1`, `1`, `1`])
+  expect(opacities()).toStrictEqual([`1`, `1`, `1`, `1`])
 })
 
 it(`point tooltips on a wall-time axis name the GPU`, async () => {
@@ -616,7 +616,7 @@ it(`highlights CPS records over time unless models are selected`, async () => {
       .filter((text) => text.textContent === name)
       .map((text) => getComputedStyle(text).opacity)
   // models[3] sets a record, its label's opacity stays unset
-  expect([1, 3].map((idx) => label_opacity(models[idx].model_name))).toEqual([
+  expect([1, 3].map((idx) => label_opacity(models[idx].model_name))).toStrictEqual([
     [`0.6`],
     [``],
   ])
@@ -643,10 +643,10 @@ it(`highlights CPS records over time unless models are selected`, async () => {
   expect(labels()).toContain(models[0].model_name)
   expect(highlighted()[0].getAttribute(`stroke`)).toBe(`currentColor`)
   expect(getComputedStyle(highlighted()[0]).strokeWidth).toBe(`1.5`)
-  expect(layout()).toEqual(layout_before)
+  expect(layout()).toStrictEqual(layout_before)
   comparison.toggle(models[1].model_key)
   await tick()
-  expect([highlighted().length, layout()]).toEqual([2, layout_before])
+  expect([highlighted().length, layout()]).toStrictEqual([2, layout_before])
   // steps 0.5 -> 0.7 (the 0.4 dip sets no record), then runs on past the last record
   const path_d =
     doc_query(`.scatter path[stroke-dasharray="5 3"]`).getAttribute(`d`) ?? ``

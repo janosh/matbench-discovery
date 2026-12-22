@@ -90,7 +90,7 @@ describe(`Dataset Detail Page`, () => {
       item.textContent?.replaceAll(/\s+/g, ` `).trim(),
     )
     // strings render unquoted, arrays are comma-joined
-    expect(items).toEqual([
+    expect(items).toStrictEqual([
       `Method: DFT`,
       ...(has_params
         ? [`Code: VASP`, `Cutoff Energy: 520 eV: hard`, `Pseudopotentials: PBE`]

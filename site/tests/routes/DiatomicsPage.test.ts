@@ -101,13 +101,13 @@ describe(`DiatomicCurveCache`, () => {
     cache.request([`PBE`, `bad`, `PBE`])
     cache.request([`PBE`]) // already requested: no refetch
     await vi.waitFor(() => expect(cache.errors.get(`bad`)).toBe(`HTTP 503`))
-    expect(cache.curves.get(`PBE`)).toEqual(curve)
-    expect(fetched_urls(fetch_mock)).toEqual([curve_url(`PBE`), curve_url(`bad`)])
+    expect(cache.curves.get(`PBE`)).toStrictEqual(curve)
+    expect(fetched_urls(fetch_mock)).toStrictEqual([curve_url(`PBE`), curve_url(`bad`)])
 
     stub_curves() // the failing key recovers
     cache.request([`bad`])
     expect(cache.errors.has(`bad`)).toBe(false) // a retry clears the stale error
-    await vi.waitFor(() => expect(cache.curves.get(`bad`)).toEqual(curve))
+    await vi.waitFor(() => expect(cache.curves.get(`bad`)).toStrictEqual(curve))
     expect(cache.errors.has(`bad`)).toBe(false)
   })
 })
@@ -128,7 +128,7 @@ describe(`Diatomics Page URL state`, () => {
     )
     const headers = document.querySelectorAll(`section.full-bleed thead th`)
     expect(header_name([...headers].at(-1) ?? document.body)).toBe(`Reproducible`)
-    expect(selected_labels()).toEqual([
+    expect(selected_labels()).toStrictEqual([
       `PBE (DFT)`,
       `r2SCAN (DFT)`,
       `Model B`,
@@ -138,24 +138,24 @@ describe(`Diatomics Page URL state`, () => {
     // only the selected curves are fetched, each once
     const [key_d, key_c] = [model_keys[3], model_keys[2]]
     const default_urls = [`PBE`, `r2SCAN`, key_b, key_c, key_d].map(curve_url)
-    expect(fetched_urls(fetch_mock).toSorted()).toEqual(default_urls.toSorted())
+    expect(fetched_urls(fetch_mock).toSorted()).toStrictEqual(default_urls.toSorted())
     await select_model_option(`Model A`)
     expect(selected_options()?.textContent).toContain(`Model A`)
-    expect(fetched_urls(fetch_mock).toSorted()).toEqual(
+    expect(fetched_urls(fetch_mock).toSorted()).toStrictEqual(
       [...default_urls, curve_url(key_a)].toSorted(),
     )
     doc_query<HTMLAnchorElement>(
       `section[aria-labelledby="test-set"] a[href="#diatomic-energy-curves"]`,
     ).click()
     await tick()
-    expect(selected_labels()).toEqual([`PBE (DFT)`, `r2SCAN (DFT)`])
+    expect(selected_labels()).toStrictEqual([`PBE (DFT)`, `r2SCAN (DFT)`])
     expect(query_param(`models`)).toBe(`PBE,r2SCAN`)
   })
 
   it(`restores selected curve models from the models query param and syncs edits`, async () => {
     await mount_page(`?models=unknown,${key_b},${key_b}`)
 
-    expect(selected_labels()).toEqual([`Model B`])
+    expect(selected_labels()).toStrictEqual([`Model B`])
     expect(query_param(`models`)).toBe(key_b)
     const selected_item = doc_query<HTMLLIElement>(`li`, selected_options())
     // palette slots follow CDS rank: Model B (0.8) is second after Model D (0.9)
@@ -253,7 +253,7 @@ describe(`element group filters`, () => {
   })
 
   it(`lists every group once, in picker order`, () => {
-    expect(ELEMENT_GROUPS.map(({ value }) => value)).toEqual([
+    expect(ELEMENT_GROUPS.map(({ value }) => value)).toStrictEqual([
       `all`,
       `alkali`,
       `alkaline_earth`,

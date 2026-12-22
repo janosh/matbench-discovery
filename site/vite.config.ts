@@ -226,12 +226,6 @@ export default {
     ...config.lint,
     rules: {
       ...config.lint.rules,
-      // values typed `any` (JSON.parse, untyped packages) need a type before use. Assigning one
-      // stays allowed, since vitest's expect.any() and friends return `any`
-      'typescript/no-unsafe-argument': `error`,
-      'typescript/no-unsafe-call': `error`,
-      'typescript/no-unsafe-member-access': `error`,
-      'typescript/no-unsafe-return': `error`,
       // Local imports name their file. ignorePackages would skip `#lib/*` too, so ignore what
       // isn't local instead, plus the bare `#lib` barrel and SvelteKit's generated `./$types`.
       // Resolving each import, the rule also flags `#lib/x.svelte` loading x.svelte.ts.

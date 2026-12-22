@@ -96,7 +96,7 @@ it.each([
     }
     expect(
       [...section.querySelectorAll(`.links a`)].map((link) => link.getAttribute(`href`)),
-    ).toEqual(dataset.links.map(([, href]) => href))
+    ).toStrictEqual(dataset.links.map(([, href]) => href))
     if (eda) expect(section.querySelector(`[aria-label="${eda}"]`)).not.toBeNull()
     if (task === `geo-opt`) {
       const plots = section.querySelectorAll(`.distributions .bar-plot`)
@@ -104,7 +104,7 @@ it.each([
       const ticks = [...plots[0].querySelectorAll(`.y-axis .tick text`)].map(
         (label) => label.textContent,
       )
-      expect(ticks).toEqual(expect.arrayContaining([`1`, `10`, `100`, `1k`, `10k`]))
+      expect(ticks).toStrictEqual(expect.arrayContaining([`1`, `10`, `100`, `1k`, `10k`]))
       expect(ticks).not.toContain(`0`)
       expect(doc_query(`.y-axis .tick text`, plots[1]).textContent).toBe(`0`)
     }
@@ -173,8 +173,8 @@ it.each([
     )
     expect(ticks[0]).toBe(`1`)
     // The upper label rounds outwards without adding a full decade.
-    if (dataset.id === `wbm`) expect(ticks).toEqual([`1`, `100`, `28k`])
-    else if (task === `md`) expect(ticks).toEqual([`1`, `2`, `3`])
+    if (dataset.id === `wbm`) expect(ticks).toStrictEqual([`1`, `100`, `28k`])
+    else if (task === `md`) expect(ticks).toStrictEqual([`1`, `2`, `3`])
     else
       expect(
         ticks.map(Number).every((value) => Number.isInteger(value) && value <= count),
@@ -298,12 +298,14 @@ describe(`WBM details URL state`, () => {
     async (query) => {
       await mount_with_url(WbmDetails, `http://localhost/data/wbm${query}`)
       const checkboxes = log_checkboxes()
-      expect(checkboxes.map((box) => box.checked)).toEqual(Array(3).fill(Boolean(query)))
+      expect(checkboxes.map((box) => box.checked)).toStrictEqual(
+        Array(3).fill(Boolean(query)),
+      )
       if (query) return
 
       checkboxes[1].click()
       await tick()
-      expect(checkboxes.map((box) => box.checked)).toEqual([true, true, true])
+      expect(checkboxes.map((box) => box.checked)).toStrictEqual([true, true, true])
       expect(query_param(`log`)).toBe(`1`)
     },
   )

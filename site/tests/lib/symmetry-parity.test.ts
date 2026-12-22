@@ -35,12 +35,14 @@ it(`reads every model's group and counts the votes at each tolerance`, async () 
   const routes = stub_json_routes({ [url]: base })
   const table = await load_symmetry_parity()
   expect(routes).toHaveBeenCalledTimes(1)
-  expect(table.ids).toEqual([`wbm-1-1`, `wbm-1-2`, `wbm-2-7`])
-  expect([0, 1].map((prec) => [table.initial(0, prec), table.dft(0, prec)])).toEqual([
+  expect(table.ids).toStrictEqual([`wbm-1-1`, `wbm-1-2`, `wbm-2-7`])
+  expect(
+    [0, 1].map((prec) => [table.initial(0, prec), table.dft(0, prec)]),
+  ).toStrictEqual([
     [1, 3],
     [2, 230],
   ])
-  expect([0, 1, n_models - 1].map((idx) => table.model_group(0, 0, idx))).toEqual([
+  expect([0, 1, n_models - 1].map((idx) => table.model_group(0, 0, idx))).toStrictEqual([
     230, 9, 9,
   ])
   expect(table.model_group(0, 1, 0)).toBe(5)
@@ -51,7 +53,7 @@ it(`reads every model's group and counts the votes at each tolerance`, async () 
     table.counts.map((counts) =>
       Object.fromEntries(Object.entries(counts).map(([key, nums]) => [key, [...nums]])),
     ),
-  ).toEqual([
+  ).toStrictEqual([
     {
       top: [9, 6, 0],
       votes: [n_models - 1, half, 0],
@@ -84,5 +86,7 @@ test.each([
 ])(`finds %s`, (query, expected) => {
   const formulas = [`Al1Ni3`, `Al2Ni6`, `Al1Ni1`, `Al1Ni1O3`, `Ca2H4O4`]
   const matches = material_filter(query)
-  expect(formulas.filter((formula) => matches(`wbm-9-1`, formula))).toEqual(expected)
+  expect(formulas.filter((formula) => matches(`wbm-9-1`, formula))).toStrictEqual(
+    expected,
+  )
 })

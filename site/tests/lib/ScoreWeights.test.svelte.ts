@@ -38,12 +38,12 @@ describe(`ScoreWeights`, () => {
         document.querySelector<HTMLButtonElement>(
           `.score-weights button[aria-label^="Reset"]`,
         )
-      expect(inputs.map(({ value }) => value)).toEqual(percentages)
+      expect(inputs.map(({ value }) => value)).toStrictEqual(percentages)
       // group name uses the plain label (CMDS), not the raw key (combined_score)
       expect(doc_query(`.score-weights`).getAttribute(`aria-label`)).toBe(
         `${title_label.label} weights`,
       )
-      expect(inputs.map((input) => input.getAttribute(`aria-label`))).toEqual(
+      expect(inputs.map((input) => input.getAttribute(`aria-label`))).toStrictEqual(
         Object.values(default_config).map(
           ({ label }) => `${label.replaceAll(/<\/?su[bp]>/g, ``)} weight (%)`,
         ),
@@ -60,7 +60,7 @@ describe(`ScoreWeights`, () => {
         info.tagName,
         info.getAttribute(`type`),
         info.getAttribute(`role`),
-      ]).toEqual([`BUTTON`, `button`, null])
+      ]).toStrictEqual([`BUTTON`, `button`, null])
       // a tap opens the tooltip (touch_focus), and the click focuses the icon itself since
       // Safari doesn't focus buttons on tap. A mouse press opens nothing (hover does that).
       const press = (pointer_type: string) => {
@@ -86,12 +86,12 @@ describe(`ScoreWeights`, () => {
           icon.focus()
           return tooltip_text(icon)
         }),
-      ).toEqual(Object.values(default_config).map(({ description }) => description))
+      ).toStrictEqual(Object.values(default_config).map(({ description }) => description))
       // a label may only wrap its own control, so the info button sits beside it and each
       // label targets its input by id
       expect(
         chips.map((chip) => doc_query<HTMLLabelElement>(`label`, chip).control),
-      ).toEqual(inputs)
+      ).toStrictEqual(inputs)
       // the reset button only appears once weights differ from their defaults
       expect(reset_button()).toBeNull()
 
@@ -112,7 +112,7 @@ describe(`ScoreWeights`, () => {
       )
       expect(reset_button()?.querySelector(`svg`)).not.toBeNull() // icon, no text
       expect(reset_button()?.textContent?.trim()).toBe(``)
-      expect(edit(`100`)).toEqual([1, ...original.slice(1).map(() => 0)])
+      expect(edit(`100`)).toStrictEqual([1, ...original.slice(1).map(() => 0)])
       // Leaving a single-component score redistributes the remainder equally.
       const spread = edit(`25`)
       expect(spread[0]).toBe(0.25)
@@ -122,8 +122,8 @@ describe(`ScoreWeights`, () => {
 
       reset_button()?.click()
       flushSync()
-      expect(Object.values(config).map(({ weight }) => weight)).toEqual(original)
-      expect(inputs.map(({ value }) => value)).toEqual(percentages)
+      expect(Object.values(config).map(({ weight }) => weight)).toStrictEqual(original)
+      expect(inputs.map(({ value }) => value)).toStrictEqual(percentages)
       expect(reset_button()).toBeNull()
     },
   )
@@ -136,7 +136,7 @@ describe(`ScoreWeights`, () => {
     input.dispatchEvent(new Event(`change`, { bubbles: true }))
     flushSync()
     expect(input.value).toBe(String(100 * DEFAULT_CPS_CONFIG.F1.weight))
-    expect(config).toEqual(DEFAULT_CPS_CONFIG)
+    expect(config).toStrictEqual(DEFAULT_CPS_CONFIG)
     // External URL restoration updates the same controls without local draft state.
     config.F1.weight = 0.7
     config.κ_SRME.weight = 0.2
