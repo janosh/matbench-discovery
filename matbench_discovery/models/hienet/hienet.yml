@@ -271,3 +271,4 @@ metrics:
         url: https://figshare.com/files/72909907
         size: 5484
         md5: 807a2c165c05a1092638a5461930682b
+      cost: {source: estimated, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 6, n_processes: 10, load_time_sec: 132.13, max_rss_gb: 1.634, max_gpu_mem_gb: 13.769} # measured 15982 s on a shared GPU

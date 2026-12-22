@@ -615,19 +615,19 @@ def test_yaml_cost_matches_local_artifact(model: Model) -> None:
     problems = cost_provenance_problems(model.metrics)
     assert not problems, f"{model.name} YAML cost vs artifact:\n" + "\n".join(problems)
     # an estimated cost models the protocol's run time from a run that deviated from
-    # it, whose measured time and deviation its YAML comment records (the artifact
-    # keeps the measured time)
+    # it, or leaves it out if nothing allows an estimate. Its YAML comment records the
+    # measured time and deviation (the artifact keeps the measured time)
     with open(model.yaml_path, encoding="utf-8") as file:
         for line in file:
             if "source: estimated" in line:
-                match = re.search(
-                    r"run_time_sec: ([\d.]+).*# measured ([\d.]+) s "
+                measured = re.search(
+                    r"# measured ([\d.]+) s "
                     r"(?:on a shared GPU|with a second stress evaluation per step)$",
                     line.rstrip(),
                 )
-                assert match, f"{model.name}: estimated cost lacks its measured time"
-                estimate, measured = map(float, match.groups())
-                assert estimate < measured, line
+                assert measured, f"{model.name}: estimated cost lacks its measured time"
+                if estimate := re.search(r"run_time_sec: ([\d.]+)", line):
+                    assert float(estimate[1]) < float(measured[1]), line
 
 
 def definition_errors(definition: str, instance: dict[str, Any]) -> list[str]:

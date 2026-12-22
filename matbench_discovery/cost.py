@@ -15,7 +15,7 @@ from matbench_discovery.runs import RUN_LABEL_KEYS
 # artifact (runner), our earlier runs predating that provenance, e.g. Slurm-log
 # salvage or load-inclusive times (salvaged), the model authors, or modeled from
 # a deviating timed run, e.g. on a shared GPU (estimated, kept over the
-# artifact's cost)
+# artifact's cost; has no run_time_sec if nothing allows an estimate)
 COST_SOURCES: Final = ("runner", "salvaged", "author_reported", "estimated")
 # tags valid without artifact-recorded cost (YAML-only numbers)
 YAML_ONLY_COST_SOURCES: Final = ("salvaged", "author_reported", "estimated")
