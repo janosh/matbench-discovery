@@ -235,15 +235,10 @@ it.each([
   const cell = new DOMParser()
     .parseFromString(repro_cell_html(model, `md`), `text/html`)
     .querySelector(`span`)
-  expect([
-    cell?.textContent?.trim(),
-    cell?.dataset.sortValue,
-    cell?.title,
-    Boolean(cell?.querySelector(`svg path[d]`)),
-  ]).toEqual([
+  // innerHTML: the table shows markup beyond text formatting tags as raw text
+  expect([cell?.innerHTML, cell?.dataset.sortValue, cell?.title]).toEqual([
     text,
     rank,
     reproducibility ? `Checked ${reproducibility.checked}. ${title}` : title,
-    Boolean(reproducibility), // checked statuses lead with an icon
   ])
 })

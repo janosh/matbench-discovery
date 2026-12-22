@@ -760,7 +760,13 @@ def test_score_in_memory(
     del data["metrics"]["md"]  # no predictions: skipped
     data["metrics"]["geo_opt"] = geo
     yaml_file = artifact_cache / "model.yml"
-    round_trip_yaml.dump(data, yaml_file)
+
+    def write_metadata() -> None:
+        """Dump as UTF-8, which Windows doesn't default to."""
+        with open(yaml_file, mode="w", encoding="utf-8") as file:
+            round_trip_yaml.dump(data, file)
+
+    write_metadata()
     patch_model_metadata(monkeypatch, model, yaml_path=str(yaml_file))
     original = yaml_file.read_bytes()
 
@@ -837,7 +843,7 @@ def test_score_in_memory(
     def reregister(*args: str, **kwargs: str | None) -> dict[str, Any]:
         """Another run re-registers the submission while it converts."""
         data["metrics"]["geo_opt"]["pred_file"]["size"] = 1
-        round_trip_yaml.dump(data, yaml_file)
+        write_metadata()
         return convert(*args, **kwargs)
 
     monkeypatch.setattr(ingest, "compact_geo_opt_file", reregister)
