@@ -12,6 +12,27 @@
 // This file must stay import/export-free at the top level so the helper interfaces below
 // are global and the module declarations stay ambient.
 
+// The keys of `models` name the columns of every per-model array.
+declare module '#figs/relaxation-transitions.json.gz' {
+  const data: {
+    models: Record<string, string>
+    covered: number
+    transitions: {
+      key: string
+      total: number
+      outcomes: { counts: number[]; examples: (string | null)[] }[]
+    }[][]
+  }
+  export default data
+}
+
+declare module '#figs/relaxation-blocks.json.gz' {
+  // First ID, half-open byte range and SHA-256 of each deflated extXYZ member.
+  type Block = [string, number, number, string]
+  const data: { initial: Block[]; relaxed: Block[] }
+  export default data
+}
+
 interface XY<TX = number> {
   x: TX[]
   y: number[]
@@ -37,15 +58,10 @@ interface PayloadBase {
   schema_version: 2
   identity: {
     benchmark_inputs: ArtifactManifest[]
-    recipe: {
-      sources: (ArtifactManifest & { path: string })[]
-      sha256: string
-    }
+    recipe: { sources: (ArtifactManifest & { path: string })[]; sha256: string }
     parameters: Record<string, unknown>
   }
-  audit: {
-    runtime: { python: string; packages: Record<string, string> }
-  }
+  audit: { runtime: { python: string; packages: Record<string, string> } }
 }
 
 // Per-model payload entry. model_key is the immutable identity; label is display-only.
@@ -81,11 +97,7 @@ declare module '#figs/cumulative-precision-recall.jsonl' {
 
 declare module '#figs/roc-models.jsonl' {
   const data: PayloadBase & {
-    models: (KeyedModel & {
-      auc: number
-      fpr: number[]
-      tpr: number[]
-    })[]
+    models: (KeyedModel & { auc: number; fpr: number[]; tpr: number[] })[]
   }
   export default data
 }
@@ -93,9 +105,7 @@ declare module '#figs/roc-models.jsonl' {
 declare module '#figs/rolling-mae-vs-hull-dist.jsonl' {
   const data: PayloadBase & {
     x: number[] // shared E above hull values (eV/atom)
-    models: (KeyedModel & {
-      y: number[]
-    })[]
+    models: (KeyedModel & { y: number[] })[]
     density: XY // rolling count of test-set structures per hull-dist bin (on y2)
   }
   export default data
@@ -186,10 +196,7 @@ declare module '#figs/mp-elemental-ref-energies.json.gz' {
 
 declare module '#figs/element-counts-mp-vs-wbm.json.gz' {
   // x = element symbols sorted by count, one series per dataset (WBM, MP)
-  const data: {
-    raw: LabeledXY<string>[]
-    normalized: LabeledXY<string>[]
-  }
+  const data: { raw: LabeledXY<string>[]; normalized: LabeledXY<string>[] }
   export default data
 }
 
@@ -212,8 +219,8 @@ declare module '#figs/kappa-103-analysis.jsonl' {
       max_steps: (boolean | null)[] // relaxation hit max steps (non-converged)
       kappa_min: (number | null)[] // Agne diffuson minimum kappa from the ML spectrum (W/mK)
       below_floor: (boolean | null)[] // ML kappa below parameters.diffuson_floor_fraction x kappa_min
-      freq_w1: (number | null)[] // phonon spectrum Wasserstein-1 dist vs DFT (THz)
-      freq_w1_mean: number | null
+      freq_w1: (number | null)[] // phonon spectrum Wasserstein-1 dist vs DFT (THz), null if the model gave no phonons
+      freq_w1_mean: number // counts nulls as if all frequencies were zero
       // ML vs DFT phonon frequency quantile-quantile parity pairs (THz), 17
       // quantile levels per material concatenated over all comparable materials
       freq_pairs: { dft: number[]; ml: number[] }
@@ -234,15 +241,16 @@ declare module '#figs/sym-ops-diff-bar.jsonl' {
   export default data
 }
 
-declare module '#figs/spg-sankeys.jsonl' {
-  // DFT vs model spacegroup flows (symprec=1e-5), keyed by MODELS model_key. flat
-  // arrays; matterviz sankey_from_links(source, target, value, labels) builds the graph
+declare module '#figs/symmetry-sensitivity.jsonl' {
   const data: PayloadBase & {
+    identity: { parameters: { sample_size: number } }
+    tolerances: number[]
     models: (KeyedModel & {
-      labels: string[]
-      source: number[]
-      target: number[]
-      value: number[]
+      n: number
+      overlapping: number
+      // matches with DFT per tolerance where DFT changed or kept the starting group
+      recovered: number[]
+      preserved: number[]
     })[]
   }
   export default data

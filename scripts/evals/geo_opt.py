@@ -8,8 +8,7 @@ RMSD values are normalized (unitless) and NaN where no match was found. They are
 scored by metrics.geo_opt.rmsd_auc, where unmatched and missing structures score 0.
 
 Example usage:
-    uv run scripts/evals/geo_opt.py \
-        --models mace_mp_0 m3gnet --symprec 1e-2 1e-5
+    uv run scripts/evals/geo_opt.py --models mace_mp_0 m3gnet
     # only analyze first 10 structures (Parquet goes to a debug/ subdir, no YAML write)
     uv run scripts/evals/geo_opt.py --debug 10
     uv run scripts/evals/geo_opt.py --workers 4
@@ -17,24 +16,17 @@ Example usage:
 
 # %%
 import gzip
-import importlib.metadata
 import json
 import multiprocessing as mp
 import os
+from collections.abc import Collection
 from concurrent.futures import ProcessPoolExecutor
-from typing import TYPE_CHECKING, Any, Final
+from typing import Any
 
 import pandas as pd
 from pymatgen.core import Structure
 
-from matbench_discovery import (
-    DEFAULT_CACHE_DIR,
-    artifact_path,
-    atomic_output_path,
-    file_digest,
-    symmetry,
-    today,
-)
+from matbench_discovery import artifact_path, file_digest, symmetry, wbm_symmetry
 from matbench_discovery.cli import eval_models, eval_parser, parse_cli_args
 from matbench_discovery.enums import DataFiles, Key, Model
 from matbench_discovery.metrics import geo_opt
@@ -46,6 +38,11 @@ from matbench_discovery.model_yaml import (
     symprec_key,
     validate_artifact_path,
 )
+from matbench_discovery.relaxed_structures import (
+    geo_index_ref,
+    material_ids_sha256,
+    read_geo_opt_index,
+)
 from matbench_discovery.remote.download import resolve_verified_file
 from matbench_discovery.symmetry_files import (
     SYMPRECS,
@@ -53,23 +50,9 @@ from matbench_discovery.symmetry_files import (
     write_symmetry_file,
 )
 
-if TYPE_CHECKING:
-    from collections.abc import Collection
 
-DFT_REFERENCE_FILES: Final[dict[float, DataFiles]] = {
-    1e-2: DataFiles.wbm_dft_geo_opt_symprec_1e_2,
-    1e-5: DataFiles.wbm_dft_geo_opt_symprec_1e_5,
-}
-
-
-def load_model_structs(
-    model: Model, debug_mode: int, geo_opt_path: str | None = None
-) -> dict[str, Structure]:
-    """Decode JSON Lines directly, preserving every float in the original structure."""
-    if geo_opt_path is None:
-        geo_opt_path = model.geo_opt_path
-    if geo_opt_path is None:
-        raise ValueError(f"{model.label} has no metrics.geo_opt.pred_file")
+def load_model_structs(geo_opt_path: str, limit: int = 0) -> dict[str, Structure]:
+    """Decode the first limit (0 = all) JSON Lines, preserving every structure float."""
     structs: dict[str, Structure] = {}
     try:
         with gzip.open(geo_opt_path, "rb") as file:
@@ -85,19 +68,19 @@ def load_model_structs(
                 if mat_id in structs:
                     raise ValueError(f"Duplicate material_id {mat_id!r}")
                 structs[mat_id] = Structure.from_dict(record["structure"])
-                if debug_mode and len(structs) == debug_mode:
+                if limit and len(structs) == limit:
                     break
     except Exception as exc:
-        exc.add_note(f"{model.label=} {geo_opt_path=}")
+        exc.add_note(f"{geo_opt_path=}")
         raise
     return structs
 
 
 def load_dft_structs(
-    material_ids: Collection[str] | None = None, chunk_size: int = 10_000
+    material_ids: Collection[str], chunk_size: int = 10_000
 ) -> dict[str, Structure]:
-    """WBM DFT-relaxed structures by ID: all of them, or only material_ids. Read in
-    chunks, so memory holds the requested Structures instead of every WBM entry.
+    """WBM DFT-relaxed structures of material_ids, read in chunks so memory holds
+    the requested Structures instead of every WBM entry.
     """
     dft_structs: dict[str, Structure] = {}
     wbm_cse_path = DataFiles.wbm_computed_structure_entries.path
@@ -107,13 +90,12 @@ def load_dft_structs(
         for df_chunk in reader:
             cses = df_chunk.set_index(Key.mat_id)[Key.computed_structure_entry]
             # not Index.isin, which rebuilds a hash table of the whole set per chunk
-            if material_ids is not None:
-                cses = cses[[mat_id in material_ids for mat_id in cses.index]]
             dft_structs |= {
                 mat_id: Structure.from_dict(cse[Key.structure])
                 for mat_id, cse in cses.items()
+                if mat_id in material_ids
             }
-            if material_ids is not None and len(dft_structs) == len(material_ids):
+            if len(dft_structs) == len(material_ids):
                 break  # the rest of the file holds nothing requested
     return dft_structs
 
@@ -140,7 +122,6 @@ def _reuse_analysis(metrics: dict[str, Any], name: str, geo_md5: str | None) -> 
 
 def analyze_model(
     model: Model,
-    moyo_version: str,
     dft_analyses: dict[float, pd.DataFrame],
     *,
     debug_mode: int = 0,
@@ -160,11 +141,18 @@ def analyze_model(
         validate_artifact_path(name, model.artifact_dir)
         if not name.endswith("-geo-opt.jsonl.gz"):
             raise ValueError(f"Expected geo-opt artifact, got {name!r}")
+        # Parquet rows pair with the indexed, ID-sorted geometry rows.
+        if not debug_mode and geo_index_ref(metrics) is None:
+            raise ValueError(
+                f"Convert {model.label} geometry with scripts/ingest_model.py first"
+            )
 
-        # Migrated structures can live under indexed/<digest>/, but their analysis
-        # stays at the model root.
+        # Converted structures live under indexed/<digest>/, their analysis at the
+        # model root.
         filename = artifact_filename(
-            os.path.basename(name)[:10], "geo_opt_paired", moyo_version=moyo_version
+            os.path.basename(name)[:10],
+            "geo_opt_analysis",
+            moyo_version=wbm_symmetry.MOYO_VERSION,
         )
         analysis_name = f"{model.artifact_dir}/{filename}"
         path = artifact_path(analysis_name)
@@ -200,7 +188,14 @@ def analyze_model(
                 raise ValueError(f"Unexpected geometry path: {local}")
             if not debug_mode and not geo_md5:
                 geo_md5 = file_digest(local, "md5")
-            structs = load_model_structs(model, debug_mode, local)
+            structs = load_model_structs(local, debug_mode)
+            # Parquet rows must pair with the geometry rows the archiver checks.
+            ids_sha256 = material_ids_sha256(list(structs))
+            if not debug_mode and (
+                model.geo_opt_index_path is None
+                or ids_sha256 != read_geo_opt_index(local)["ids_sha256"]
+            ):
+                raise ValueError(f"{local}: rows disagree with its geometry index")
             progress = dict(position=pbar_pos, leave=True)
             distances = symmetry.structure_distances(
                 structs,
@@ -220,17 +215,13 @@ def analyze_model(
                     predicted, reference, distances
                 )
 
-        scores = {
-            prec: geo_opt.calc_geo_opt_metrics(
-                frame, frame.index if debug_mode else dft_analyses[prec].index
-            )
-            for prec, frame in analyses.items()
-        }
-        if (
-            not cached
-            and (not debug_mode or write_debug)
-            and set(analyses) == set(SYMPRECS)
-        ):
+        scores = {}
+        for prec, frame in analyses.items():
+            reference = dft_analyses[prec]
+            if debug_mode:  # IDs in gaps of the WBM test set are not test structures.
+                reference = reference.loc[reference.index.intersection(frame.index)]
+            scores[prec] = geo_opt.calc_geo_opt_metrics(frame, reference)
+        if not cached and (not debug_mode or write_debug):
             write_symmetry_file(analyses, path)
             print(f"Saved {model.label} analyses to {path}")
         if debug_mode:
@@ -250,95 +241,11 @@ def analyze_model(
         return scores
 
 
-def write_dft_reference(
-    dft_structs: dict[str, Structure], symprec: float, moyo_version: str, out_dir: str
-) -> pd.DataFrame:
-    """Recompute the WBM DFT symmetry reference into a new file named by date and
-    moyo version (never overwriting one) to upload and register in data-files.yml.
-    """
-    out_path = (
-        f"{out_dir}/wbm/{today}-dft-geo-opt-{symprec_key(symprec)}"
-        f"-moyo={moyo_version}.csv.gz"
-    )
-    if os.path.isfile(out_path):
-        raise FileExistsError(f"Refusing to overwrite DFT reference {out_path}")
-    df_dft_analysis = symmetry.analyze_symmetry(
-        dft_structs,
-        pbar=dict(desc=f"Getting DFT symmetries {symprec=}"),
-        symprec=symprec,
-    )
-    with atomic_output_path(out_path, overwrite=False) as tmp_path:
-        df_dft_analysis.to_csv(tmp_path, compression="gzip")
-    md5 = file_digest(out_path, "md5")
-    print(f"Wrote {out_path} ({md5=}): upload and register it in data-files.yml")
-    return df_dft_analysis
-
-
-def load_dft_analyses(
-    symprec_values: Collection[float] = SYMPRECS, *, write_reference: bool = False
-) -> tuple[str, dict[float, pd.DataFrame]]:
-    """Load references only after checking all requested precisions and versions."""
-    moyo_version = importlib.metadata.version("moyopy")
-
-    reference_files: dict[float, DataFiles] = {}
-    for symprec in symprec_values:
-        data_file = DFT_REFERENCE_FILES.get(symprec)
-        if data_file is None:
-            raise ValueError(
-                f"No registered DFT reference for {symprec=}, available: "
-                f"{sorted(DFT_REFERENCE_FILES)}"
-            )
-        ref_suffix = f"-moyo={moyo_version}.csv.gz"
-        if not write_reference and not data_file.rel_path.endswith(ref_suffix):
-            raise ValueError(
-                f"Installed moyopy {moyo_version} does not match the registered "
-                f"DFT reference {data_file.rel_path}. Install the registered version, "
-                "or pass --write-dft-reference and register the new file in "
-                "data-files.yml"
-            )
-        reference_files[symprec] = data_file
-
-    if write_reference:
-        dft_structs = load_dft_structs()
-        dft_analysis_dict = {
-            symprec: write_dft_reference(
-                dft_structs, symprec, moyo_version, DEFAULT_CACHE_DIR
-            )
-            for symprec in reference_files
-        }
-    else:  # model analyses load the DFT structures they compare to themselves
-        dft_analysis_dict = {
-            symprec: pd.read_csv(data_file.path).set_index(Key.mat_id)
-            for symprec, data_file in reference_files.items()
-        }
-
-    return moyo_version, dft_analysis_dict
-
-
 def main(raw_args: list[str] | None = None) -> int:
-    """Analyze geometry optimization results.
-
-    Args:
-        raw_args: Command line arguments. Defaults to sys.argv[1:].
-
-    Returns:
-        Exit code (0 for success).
-    """
+    """Score the selected models' relaxed structures."""
     parser = eval_parser()
     geo_opt_group = parser.add_argument_group(
         "geo_opt", "Arguments for geometry optimization analysis"
-    )
-    geo_opt_group.add_argument(
-        "--symprec",
-        nargs="+",
-        type=float,
-        default=list(SYMPRECS),
-        help="Precisions for debug or DFT runs. Production scores both.",
-    )
-    geo_opt_group.add_argument(
-        "--write-dft-reference",
-        action="store_true",
-        help="Recompute the WBM DFT symmetry reference with the installed moyopy.",
     )
     geo_opt_group.add_argument(
         "--debug", type=int, default=0, help="If > 0, analyze only this many."
@@ -351,18 +258,7 @@ def main(raw_args: list[str] | None = None) -> int:
     )
     args = parse_cli_args(raw_args, parser=parser)
     models = eval_models(args)
-
-    # > 0 activates debug mode, analyzing only that many structures
-    debug_mode: Final[int] = args.debug
-    symprec_values = dict.fromkeys(args.symprec)
-    if not debug_mode and not args.write_dft_reference:
-        symprec_values.update(dict.fromkeys(SYMPRECS))
-    moyo_version, dft_analysis_dict = load_dft_analyses(
-        symprec_values, write_reference=args.write_dft_reference
-    )
-    if not debug_mode and set(dft_analysis_dict) != set(SYMPRECS):
-        return 0  # one new reference cannot produce a complete model analysis
-
+    dft_analysis_dict = wbm_symmetry.load_reference()
     n_workers = min(len(models), args.workers)
     print(f"Analyzing {len(models)} models using {n_workers} processes...")
     with ProcessPoolExecutor(max_workers=n_workers) as executor:
@@ -370,9 +266,8 @@ def main(raw_args: list[str] | None = None) -> int:
             executor.submit(
                 analyze_model,
                 model=model,
-                moyo_version=moyo_version,
                 dft_analyses=dft_analysis_dict,
-                debug_mode=debug_mode,
+                debug_mode=args.debug,
                 pbar_pos=idx,
                 overwrite=args.overwrite,
             )

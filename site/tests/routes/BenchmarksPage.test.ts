@@ -11,15 +11,12 @@ describe(`Benchmarks Page`, () => {
       const resolve = vi.fn()
       await expect(
         handle({
-          event: {
-            url: new URL(`http://localhost/tasks${suffix}`),
-          } as Parameters<typeof handle>[0][`event`],
+          event: { url: new URL(`http://localhost/tasks${suffix}`) } as Parameters<
+            typeof handle
+          >[0][`event`],
           resolve,
         }),
-      ).rejects.toMatchObject({
-        status: 307,
-        location: `/benchmarks${suffix}`,
-      })
+      ).rejects.toMatchObject({ status: 307, location: `/benchmarks${suffix}` })
       expect(resolve).not.toHaveBeenCalled()
     },
   )

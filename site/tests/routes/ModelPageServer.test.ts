@@ -73,10 +73,7 @@ describe(`model-key routes`, () => {
             force_rmse: 41.75,
             note: `two "quoted" lines\nwith a comma, too`,
           },
-          {
-            system: `bulkCu_1000K`,
-            pressure_error: 45.6,
-          },
+          { system: `bulkCu_1000K`, pressure_error: 45.6 },
         ],
       })
       expect(fetch_mock).toHaveBeenCalledTimes(remote ? 1 : 0)
@@ -114,9 +111,7 @@ describe(`model-key routes`, () => {
 
   it(`rejects unknown keys`, async () => {
     await expect(
-      load({
-        params: { slug: `missing` },
-      } as Parameters<typeof load>[0]),
+      load({ params: { slug: `missing` } } as Parameters<typeof load>[0]),
     ).rejects.toMatchObject({ status: 404 })
   })
 })

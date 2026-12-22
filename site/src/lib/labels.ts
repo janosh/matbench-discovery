@@ -1,28 +1,25 @@
 import { format_datetime } from 'svelte-widgets/table'
 import { format_num, format_power_ten } from 'svelte-widgets/format'
 import type { DiscoverySet, Label, OrgLogo, TimedTask } from '#lib/types.ts'
+import score_scales from '$pkg/metrics/diatomics/score-scales.json'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { Meta, Microsoft } from 'svelte-widgets/icons'
 import { strip_html } from 'svelte-widgets/utils'
 import { capitalize } from 'matterviz/labels'
+import { SPACEGROUP_NUM_TO_SYMBOL } from 'matterviz/symmetry'
 
-import type {
-  DiscoveryMetricsLabels,
-  GeoOptSymmetryMetricsLabels,
-  HyperparamLabels,
-  MdMetricsLabels,
-  MetadataLabels,
-} from './schema/label.d.ts'
+import type * as schema from './schema/label.d.ts'
+
+// The schema's label groups are interfaces, whose Object.values() are typed `any`
+type LabelGroup<Group> = Record<keyof Group, Label>
 
 // Default CMDS/CDS weights and the CDS element roster size live here (not in
 // combined-scores, which imports this module) so score descriptions can quote them.
-// Mean pressure standard deviation (GPa) across the eight scored reference windows.
-export const CMDS_PRESSURE_SCALE = 0.292112
 export const DEFAULT_CMDS_WEIGHTS = {
   vdos_error: 0.3,
   adf_error: 0.2,
   run_time_sec: 0.2,
-  pressure_wasserstein: 0.3,
+  pressure_score: 0.3,
 } as const
 // Preserve the established default weights used by published rankings.
 export const DEFAULT_CDS_WEIGHTS = {
@@ -33,7 +30,7 @@ export const DEFAULT_CDS_WEIGHTS = {
 } as const
 export const N_SCORED_DIATOMIC_ELEMENTS = 87
 const pct = (weight: number): string => format_num(weight, `.0%`)
-const { vdos_error, adf_error, run_time_sec, pressure_wasserstein } = DEFAULT_CMDS_WEIGHTS
+const { vdos_error, adf_error, run_time_sec, pressure_score } = DEFAULT_CMDS_WEIGHTS
 const { accuracy, geometry, speed, physicality } = DEFAULT_CDS_WEIGHTS
 
 // Plain-text label for exports, keeping sub/superscripts readable: E<sub>MAE</sub> -> E_MAE,
@@ -69,7 +66,7 @@ const metric_group = <Key extends string>(
     ),
   ) as Record<Key, Label>
 
-export const DISCOVERY_METRICS: DiscoveryMetricsLabels = metric_group(
+export const DISCOVERY_METRICS: LabelGroup<schema.DiscoveryMetricsLabels> = metric_group(
   { path: `metrics.discovery.unique_prototypes` },
   {
     Accuracy: {
@@ -118,7 +115,7 @@ export const DISCOVERY_METRICS: DiscoveryMetricsLabels = metric_group(
   },
 )
 
-export const METADATA_COLS: MetadataLabels = {
+export const METADATA_COLS: LabelGroup<schema.MetadataLabels> = {
   model_name: {
     key: `Model`,
     label: `Model`,
@@ -203,7 +200,7 @@ export const METADATA_COLS: MetadataLabels = {
 // heatmap to half opacity and keep the page text color on the lighter fill
 const HALF_HEATMAP = `--table-fill-opacity: 50%; color: var(--text-color);`
 
-export const HYPERPARAMS: HyperparamLabels = {
+export const HYPERPARAMS: LabelGroup<schema.HyperparamLabels> = {
   model_params: {
     key: `model_params`,
     label: `Params`,
@@ -252,11 +249,7 @@ export const HYPERPARAMS: HyperparamLabels = {
     description: `Finite-difference atomic displacement for the κ force constants. The PhononDB-PBE reference uses 0.03 Å, so κ<sub>SRME</sub> of models run with other step sizes (e.g. 0.01 Å) is not strictly comparable`,
     unit: `Å`,
   },
-  batch_size: {
-    key: `batch_size`,
-    label: `Batch size`,
-    path: `hyperparams.training`,
-  },
+  batch_size: { key: `batch_size`, label: `Batch size`, path: `hyperparams.training` },
   epochs: {
     key: `epochs`,
     label: `Epochs`,
@@ -281,39 +274,62 @@ export const HYPERPARAMS: HyperparamLabels = {
     path: `hyperparams.architecture`,
     description: `Maximum number of neighbors during graph construction`,
   },
-  n_estimators: {
-    key: `n_estimators`,
-    label: `Estimators`,
-  },
+  n_estimators: { key: `n_estimators`, label: `Estimators` },
+} as const
+
+// Symbol, better direction and description of each symmetry metric.
+const symmetry_metrics = {
+  symmetry_match: [
+    `Σ<sub>=</sub>`,
+    `higher`,
+    `Fraction of valid relaxations matching the DFT space group`,
+  ],
+  symmetry_preservation: [
+    `Preserved`,
+    `higher`,
+    `Fraction matching DFT when DFT kept the starting space group`,
+  ],
+  symmetry_recovery: [
+    `Recovered`,
+    `higher`,
+    `Fraction matching DFT when DFT changed the starting space group`,
+  ],
+  symmetry_decrease: [
+    `Σ<sub>↓</sub>`,
+    `lower`,
+    `Fraction with a different space group and fewer symmetry operations in the relaxed cell than DFT`,
+  ],
+  symmetry_increase: [
+    `Σ<sub>↑</sub>`,
+    null,
+    `Fraction with a different space group and more symmetry operations in the relaxed cell than DFT`,
+  ],
 } as const
 
 // Object.fromEntries loses key specificity, returning Record<string, V>.
 // Cast is unavoidable since the keys are dynamically constructed template literals.
 export const GEO_OPT_SYMMETRY_METRICS = Object.fromEntries(
-  [`1e-2`, `1e-5`]
-    .flatMap((symprec) => [
-      [`symmetry_match`, `=`, `higher`, `identical symmetry as`, symprec] as const,
-      [`symmetry_decrease`, `↓`, `lower`, `lower symmetry than`, symprec] as const,
-      [`symmetry_increase`, `↑`, null, `higher symmetry than`, symprec] as const,
-    ])
-    .map(([metric_key, symbol, better, desc, symprec]) => [
-      `${metric_key}_${symprec}`,
+  [`1e-2`, `1e-5`].flatMap((symprec) =>
+    Object.entries(symmetry_metrics).map(([property, [symbol, better, desc]]) => [
+      `${property}_${symprec}`,
       {
-        key: `${metric_key}_${symprec}`,
-        property: metric_key,
+        key: `${property}_${symprec}`,
+        property,
         symprec,
         path: `metrics.geo_opt.symprec=${symprec}`,
-        label: `Σ<sub>${symbol}</sub> ${format_power_ten(symprec)}`,
-        description: `Fraction of structures where ML ground state has ${desc} DFT ground state at ${format_power_ten(symprec)} symprec. The remaining fraction changed space group with the same number of symmetry operations`,
+        label: `${symbol} ${format_power_ten(symprec)}`,
+        description: `${desc} at symprec ${format_power_ten(symprec)} Å`,
         better,
         format: `.1~%`,
-        // visible by default so the landing-page "Geo Opt" column preset can surface
-        // them; the discovery/phonons/MD tables hide them via their own col_filter
+        // The operation-count diagnostics start hidden in every table and stay out of
+        // the comparison dialog. Other task pages hide the rest via their col_filter.
+        visible: property !== `symmetry_decrease` && property !== `symmetry_increase`,
       },
     ]),
-) as unknown as GeoOptSymmetryMetricsLabels
+  ),
+) as unknown as LabelGroup<schema.GeoOptSymmetryMetricsLabels>
 
-export const MD_METRICS: MdMetricsLabels = metric_group(
+export const MD_METRICS: LabelGroup<schema.MdMetricsLabels> = metric_group(
   { path: `metrics.md`, better: `lower`, format: `.1f` },
   {
     md_energy_rmse: {
@@ -361,9 +377,17 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
     md_pressure_wasserstein: {
       key: `pressure_wasserstein`,
       label: `P<sub>W1</sub>`,
-      description: `Mean Wasserstein-1 distance between model and reference pressure distributions. Zero gives full credit in CMDS and ${CMDS_PRESSURE_SCALE} GPa gives half credit.`,
+      description: `Mean Wasserstein-1 distance between model and reference pressure distributions. Dominated by Ag, Au and Cu, so CMDS uses P<sub>score</sub> instead`,
       unit: `GPa`,
       format: `.2f`,
+    },
+    md_pressure_score: {
+      key: `pressure_score`,
+      label: `P<sub>score</sub>`,
+      description: `Pressure component of CMDS in [0,1] (higher is better). Each system scores 0.292 / (0.292 + W1 in GPa) from the Wasserstein-1 distance between model and reference pressure distributions, then systems are averaged so that each counts the same`,
+      range: [0, 1],
+      better: `higher`,
+      format: `.3f`,
     },
     md_pressure_error: {
       key: `pressure_error`,
@@ -371,11 +395,12 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
       description: `Pressure-distribution error: the non-overlap of the area-normalized MLIP and ab-initio pressure histograms over shared bin edges. 0% = identical distributions, 100% = disjoint. A single extreme value can widen every bin, so CMDS uses the Wasserstein distance instead.`,
       unit: `%`,
       range: [0, 100],
+      visible: false,
     },
     md_combined_score: {
       key: `combined_score`,
       label: `CMDS`,
-      description: `Combined MD score in [0,1] (higher is better). Weighted mean of ΔvDOS (${pct(vdos_error)}), ΔADF (${pct(adf_error)}), pressure W1 (${pct(pressure_wasserstein)}) and Speed (summed rollout wall time, log-scaled, ${pct(run_time_sec)}). Pressure scores ${CMDS_PRESSURE_SCALE} / (${CMDS_PRESSURE_SCALE} + W1 in GPa). ΔvDOS and ΔADF score 1 − error/100. Speed uses measured or estimated times without hardware normalization. Set its weight to zero to include untimed models.`,
+      description: `Combined MD score in [0,1] (higher is better). Weighted mean of ΔvDOS (${pct(vdos_error)}), ΔADF (${pct(adf_error)}), pressure score (${pct(pressure_score)}) and Speed (summed rollout wall time, log-scaled, ${pct(run_time_sec)}). ΔvDOS and ΔADF score 1 − error/100. Speed uses measured or estimated times without hardware normalization. Set its weight to zero to include untimed models.`,
       range: [0, 1],
       better: `higher`,
       format: `.3f`,
@@ -421,12 +446,16 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
 const scored_diatomic_range = `scored range from 0.9× covalent radius to min(3.1× Alvarez vdW radius, max sampled distance)`
 const pbe_diatomic_window = `the range from the first PBE point at most 5 eV above the energy at 6 Å to the largest separation both curves reach`
 
+// A CDS metric averages errors clipped per element, so it isn't an ordinary mean.
+const capped_mean = (key: keyof typeof score_scales, unit = ``) =>
+  `Averaged over elements after capping each at ${score_scales[key].baseline}${unit}, where it earns no CDS credit, so not comparable to an ordinary mean:`
+
 export const DIATOMICS_METRICS = metric_group(
   { path: `metrics.diatomics`, better: `lower`, format: `.3~g` },
   {
     tortuosity: {
       label: `τ`,
-      description: `Mean tortuosity over ${scored_diatomic_range}, measuring extra energy variation beyond a single-well or monotonic curve`,
+      description: `${capped_mean(`tortuosity`)} tortuosity over ${scored_diatomic_range}, measuring extra energy variation beyond a single-well or monotonic curve`,
       style: `border-left: 1px solid var(--border);`,
     },
     energy_diff_flips: {
@@ -435,51 +464,51 @@ export const DIATOMICS_METRICS = metric_group(
     },
     energy_jump: {
       label: `E<sub>jump</sub>`,
-      description: `Mean energy jump at sign-flip points over ${scored_diatomic_range}`,
+      description: `${capped_mean(`energy_jump`, ` eV`)} energy jump at sign-flip points over ${scored_diatomic_range}`,
       unit: `eV`,
     },
     pbe_wall_dist_mae: {
       label: `Δr<sub>wall</sub>`,
-      description: `Mean error relative to PBE of the separation at which the repulsive wall, followed inwards from the well, first reaches 1, 5, 10, 20, 50 and 100 eV above it, where PBE reaches them. Predictions that never reach an energy, or first fall that far below the well, count as having their wall at zero separation`,
+      description: `${capped_mean(`pbe_wall_dist_mae`, ` Å`)} error relative to PBE of the separation at which the repulsive wall, followed inwards from the well, first reaches 1, 5, 10, 20, 50 and 100 eV above it, where PBE reaches them. Predictions that never reach an energy, or first fall that far below the well, count as having their wall at zero separation`,
       unit: `Å`,
     },
     pbe_energy_mae: {
-      label: `E<sub>MAE</sub>`,
-      description: `Mean absolute energy error relative to PBE over ${pbe_diatomic_window}, after aligning curves at the largest shared separation`,
+      label: `E<sub>MAE, capped</sub>`,
+      description: `${capped_mean(`pbe_energy_mae`, ` eV`)} mean absolute energy error relative to PBE over ${pbe_diatomic_window}, after aligning curves at the largest shared separation`,
       unit: `eV`,
     },
     pbe_bond_length_error: {
       label: `Δr<sub>e</sub>`,
-      description: `Equilibrium bond-length error relative to PBE from a local quadratic fit near the minimum over ${pbe_diatomic_window}, for pairs PBE binds by at least 0.05 eV`,
+      description: `${capped_mean(`pbe_bond_length_error`, ` Å`)} equilibrium bond-length error relative to PBE from a local quadratic fit near the minimum over ${pbe_diatomic_window}, for pairs PBE binds by at least 0.05 eV`,
       unit: `Å`,
     },
     pbe_well_depth_error: {
       label: `ΔD<sub>e</sub>`,
-      description: `Well-depth error relative to PBE over ${pbe_diatomic_window}, D_e = E(r_max) - E_min, for pairs PBE binds by at least 0.05 eV`,
+      description: `${capped_mean(`pbe_well_depth_error`, ` eV`)} well-depth error relative to PBE over ${pbe_diatomic_window}, D_e = E(r_max) - E_min, for pairs PBE binds by at least 0.05 eV`,
       unit: `eV`,
     },
     pbe_force_mae: {
-      label: `F<sub>MAE</sub>`,
-      description: `Mean absolute force error relative to PBE over ${pbe_diatomic_window}. Each atom contributes the error along the bond plus the absolute values of both predicted perpendicular components`,
+      label: `F<sub>MAE, capped</sub>`,
+      description: `${capped_mean(`pbe_force_mae`, ` eV/Å`)} mean absolute force error relative to PBE over ${pbe_diatomic_window}. Each atom contributes the error along the bond plus the absolute values of both predicted perpendicular components`,
       unit: `eV/Å`,
     },
     pbe_vib_freq_error: {
       label: `Δω`,
-      description: `Mean harmonic vibrational-frequency error relative to PBE over valid local quadratic fits near the minimum over ${scored_diatomic_range}. Cells with incomplete coverage show valid fits / reference-eligible elements; hover for missing or failed fits. This diagnostic does not affect CDS`,
+      description: `Median harmonic vibrational-frequency error relative to PBE over valid local quadratic fits near the minimum over ${scored_diatomic_range}. Failed fits count as infinite error. Cells with incomplete coverage show valid fits / reference-eligible elements; hover for missing or failed fits. This diagnostic does not affect CDS`,
       unit: `cm⁻¹`,
     },
     force_flips: {
       label: `F<sub>flips</sub>`,
-      description: `Mean number of force-direction flips over ${scored_diatomic_range}`,
+      description: `${capped_mean(`force_flips`)} number of force-direction flips over ${scored_diatomic_range}. A single well needs ${score_scales.force_flips.floor}, so fewer count as ${score_scales.force_flips.floor}`,
     },
     force_total_variation: {
       label: `F<sub>TV</sub>`,
-      description: `Mean total variation of forces over ${scored_diatomic_range}`,
+      description: `Median total variation of forces over ${scored_diatomic_range}`,
       unit: `eV/Å`,
     },
     force_jump: {
       label: `F<sub>jump</sub>`,
-      description: `Mean force jump at force-direction flip points over ${scored_diatomic_range}`,
+      description: `Median force jump at force-direction flip points over ${scored_diatomic_range}`,
       unit: `eV/Å`,
     },
     force_energy_mismatch: {
@@ -542,13 +571,13 @@ export const PHONON_METRICS = metric_group(
     },
     κ_SRE: {
       label: `κ<sub>SRE</sub>`,
-      description: `Symmetric relative error of total lattice thermal conductivity κ, averaged over the 103 PhononDB-PBE materials (range [0, 2])`,
+      description: `Symmetric relative error of total lattice thermal conductivity κ, averaged over the 103 PhononDB-PBE materials (range [0, 2]). Materials with imaginary modes, broken symmetry or invalid κ count as 2`,
       range: [0, 2],
     },
     κ_SRD: {
       better: undefined,
       label: `κ<sub>SRD</sub>`,
-      description: `Mean signed symmetric relative difference in total lattice thermal conductivity κ over the 103 PhononDB-PBE materials (range [-2, 2]); negative values indicate underprediction and positive values overprediction. Invalid or missing κ predictions count as zero conductivity (SRD = -2)`,
+      description: `Mean signed symmetric relative difference in total lattice thermal conductivity κ over the 103 PhononDB-PBE materials (range [-2, 2]); negative values indicate underprediction and positive values overprediction. Materials with imaginary modes, broken symmetry or invalid κ count as zero conductivity (SRD = -2)`,
       range: [-2, 2],
       color_scale: `interpolateRdBu`,
     },
@@ -566,22 +595,20 @@ export const PHONON_METRICS = metric_group(
     },
     spectrum_w1: {
       label: `W<sub>1</sub>(ω)`,
-      description: `Mean Wasserstein-1 distance between ML and DFT phonon frequency spectra over materials with usable frequencies; robust to error compounding in κ, with an approximately 0.02 THz mesh-comparison noise floor`,
+      description: `Mean Wasserstein-1 distance between ML and DFT phonon frequency spectra. Where the conductivity run failed before giving phonons, a separate phonon run is used. If that has none either, the material counts as if the model predicted zero for every frequency. Robust to error compounding in κ, with an approximately 0.02 THz mesh-comparison noise floor`,
       unit: `THz`,
     },
   },
 )
 
-type AllMetrics = DiscoveryMetricsLabels &
-  GeoOptSymmetryMetricsLabels &
-  MdMetricsLabels &
-  Record<keyof typeof PHONON_METRICS, Label> &
-  typeof DIATOMICS_METRICS & {
-    CPS: Label
-    RMSD: Label
-  }
+type AllMetrics = typeof DISCOVERY_METRICS &
+  typeof PHONON_METRICS &
+  typeof GEO_OPT_SYMMETRY_METRICS &
+  typeof MD_METRICS &
+  typeof DIATOMICS_METRICS &
+  Record<`CPS` | `RMSD`, Label>
 
-export const ALL_METRICS: AllMetrics = {
+export const ALL_METRICS: LabelGroup<AllMetrics> = {
   CPS: {
     key: `CPS`,
     label: `CPS`,
@@ -615,13 +642,16 @@ export const ALL_METRICS: AllMetrics = {
 // the pages' col_filter.
 export const task_page_visible_cols = (
   ...shown_metrics: Label[]
-): Record<string, boolean> =>
-  Object.fromEntries([
-    ...Object.values(ALL_METRICS).map((col) => [col.key, false]),
-    ...Object.values(METADATA_COLS).map((col) => [col.key, true]),
-    [HYPERPARAMS.displacement_distance.key, false], // phonons-only protocol column
-    ...shown_metrics.map((col) => [col.key, true]),
-  ])
+): Record<string, boolean> => {
+  const set_all = (labels: Label[], visible: boolean) =>
+    Object.fromEntries(labels.map(({ key }) => [key, visible]))
+  return {
+    ...set_all(Object.values(ALL_METRICS), false),
+    ...set_all(Object.values(METADATA_COLS), true),
+    [HYPERPARAMS.displacement_distance.key]: false, // phonons-only protocol column
+    ...set_all(shown_metrics, true),
+  }
+}
 
 export const DISCOVERY_SET_LABELS: Record<
   DiscoverySet,
@@ -800,3 +830,12 @@ export function get_org_logo(affiliation: string): OrgLogo | undefined {
   }
   return undefined
 }
+
+const subscripts = `₀₁₂₃₄₅₆₇₈₉`
+// Plain-text space group for <option> labels, which can't render the markup of matterviz's
+// spacegroup_symbol_html: screw axes get subscripts and rotoinversions a combining
+// overline (U+0305), e.g. 14 -> `P2₁/c #14`, 225 -> `Fm3̅m #225`.
+export const spacegroup_text = (num: number) =>
+  `${SPACEGROUP_NUM_TO_SYMBOL[num]
+    .replaceAll(/_(?<digit>\d)/gu, (_, digit: string) => subscripts[Number(digit)])
+    .replaceAll(/-(?<digit>\d)/gu, `$<digit>\u0305`)} #${num}`

@@ -20,7 +20,7 @@ import scripts.ingest_model as ingest
 from matbench_discovery import artifact_path, file_digest, json_ready
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.enums import Model
-from matbench_discovery.model_yaml import kappa_sidecar_section
+from matbench_discovery.model_yaml import kappa_sidecar_section, round_trip_yaml
 from matbench_discovery.relaxed_structures import geo_index_path, write_geo_opt_file
 from tests.utils import make_harmonic_record, patch_model_metadata
 
@@ -153,7 +153,7 @@ def test_clear_dry_run_outputs(tmp_path: Path) -> None:
     ]
     for rel_path in (*stale, *kept):
         (tmp_path / rel_path).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel_path).write_text("x")
+        (tmp_path / rel_path).write_text("x", encoding="utf-8")
     deleted = clear_dry_run_outputs(str(tmp_path))
     assert sorted(os.path.relpath(path, tmp_path) for path in deleted) == sorted(
         os.path.normpath(os.path.dirname(rel_path)) for rel_path in stale
@@ -442,34 +442,31 @@ def test_publish_parity_assets_once(
         "model_assets": {"model-key": {"parity": parity_entry, "modes": modes_entry}},
     }
     # publish_parity_assets uploads sorted(pending), not manifest order
-    asset_names = tuple(
-        sorted((entry["asset"], parity_entry["asset"], modes_entry["asset"]))
-    )
-    asset_paths = []
-    for parity_type in ("energy", "kappa"):
-        manifest_path = (
-            tmp_path / f"site/src/lib/parity/{parity_type}-parity-manifest.json"
-        )
+    asset_names = ["asset.json.gz", "modes.json.gz", "parity.json.gz"]
+    folders = [f"{kind}-parity" for kind in ("energy", "kappa", "symmetry")]
+    for folder in folders:
+        manifest_path = tmp_path / f"site/src/lib/parity/{folder}-manifest.json"
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-        for name in asset_names:
-            asset_path = tmp_path / f"site/static/{parity_type}-parity/assets/{name}"
-            asset_path.parent.mkdir(parents=True, exist_ok=True)
-            asset_path.write_bytes(asset_bytes)
-            asset_paths.append(asset_path)
+    asset_paths = [
+        tmp_path / f"site/static/{folder}/assets/{name}"
+        for folder in folders
+        for name in asset_names
+    ]
+    for asset_path in asset_paths:
+        asset_path.parent.mkdir(parents=True, exist_ok=True)
+        asset_path.write_bytes(asset_bytes)
     # manifests and assets resolve against ROOT, never the caller's cwd
     monkeypatch.setattr(ingest, "ROOT", str(tmp_path))
     monkeypatch.setattr(ingest, "release_asset_digests", dict)
     assert ingest.main(["--publish-parity"]) == 0
-    assert len(run_cmd_calls) == 2
-    assert all(
-        command[:4] == ("gh", "release", "upload", "v1.0.0")
-        and command[4:]
-        == tuple(
-            f"site/static/{parity_type}-parity/assets/{name}" for name in asset_names
+    assert run_cmd_calls == [
+        (
+            *("gh", "release", "upload", "v1.0.0"),
+            *(f"site/static/{folder}/assets/{name}" for name in asset_names),
         )
-        for command, parity_type in zip(run_cmd_calls, ("energy", "kappa"), strict=True)
-    )
+        for folder in folders
+    ]
     assert all("--clobber" not in command for command in run_cmd_calls)
 
     for asset_path in asset_paths:
@@ -522,7 +519,9 @@ def test_activate_pending_only_flips_pending_lifecycle(
     yaml_path = tmp_path / "model.yml"
     yaml_path.write_text(
         f"model_key: x\ndates:\n{dates or '  paper_published: 2026-01-01\n'}"
-        f"lifecycle: {lifecycle}\nnotes:\n  lifecycle: pending\ntest_set_informed: []\n"
+        f"lifecycle: {lifecycle}\nnotes:\n  lifecycle: pending\n"
+        "test_set_informed: []\n",
+        encoding="utf-8",
     )
     # Evaluation may have cached a stale lifecycle.
     patch_model_metadata(
@@ -553,6 +552,13 @@ def test_failed_payloads_keep_pending(
     monkeypatch.setattr(ingest, "SITE_FIG_DATA", str(tmp_path))
     payload = tmp_path / "figure.jsonl"
     payload.write_bytes(b"old")
+    # the votes manifest lives outside the figure payloads
+    monkeypatch.setattr(ingest, "ROOT", str(tmp_path))
+    manifest = tmp_path / "site/src/lib/parity/symmetry-parity-manifest.json"
+    manifest.parent.mkdir(parents=True)
+    explorer = (tmp_path / "relaxation-transitions.json.gz", manifest)
+    for old_file in explorer:
+        old_file.write_bytes(b"old votes")
     path = tmp_path / "model.yml"
     original = b"lifecycle: pending # new\ndates: {}\nmetrics: {md: 42}\n"
     path.write_bytes(original)
@@ -564,6 +570,8 @@ def test_failed_payloads_keep_pending(
         assert model.metadata["lifecycle"] == "active"
         assert model.metadata["dates"]["benchmark_added"] == TODAY
         payload.write_bytes(b"partial")
+        for old_file in explorer:
+            old_file.write_bytes(b"partial votes")
         if raises:
             raise OSError("payload failure")
         checks.fail("payload failure")
@@ -577,14 +585,15 @@ def test_failed_payloads_keep_pending(
         assert checks.n_failed == 1
     assert path.read_bytes() == original
     assert payload.read_bytes() == b"old"
+    assert [path.read_bytes() for path in explorer] == [b"old votes"] * 2
     assert model.metadata["lifecycle"] == "pending"
 
 
 @pytest.mark.parametrize(
     ("flags", "valid", "expected_calls"),
     [
-        ([], True, ["check", "validate", "steps", "steps", "payloads"]),
-        (["--check"], True, ["check", "validate", "score"]),
+        ([], True, ["check", "convert", "steps", "steps", "payloads"]),
+        (["--check"], True, ["check", "check-convert", "score"]),
         # an invalid submission stops before evals that would only add noise
         ([], False, ["check"]),
         (["--check"], False, ["check"]),
@@ -609,7 +618,11 @@ def test_main_runs_steps_only_after_validation(
             checks.fail("bad metadata")
         return False
 
-    monkeypatch.setattr(ingest, "validate_geometry", record("validate", 42))
+    def prepare(_model: Model, *, check: bool) -> int:
+        calls.append("check-convert" if check else "convert")
+        return 42
+
+    monkeypatch.setattr(ingest, "prepare_geometry", prepare)
     monkeypatch.setattr(ingest, "check_submission", check)
     monkeypatch.setattr(ingest, "score_in_memory", record("score"))
     monkeypatch.setattr(ingest, "run_model_steps", record("steps"))
@@ -620,11 +633,13 @@ def test_main_runs_steps_only_after_validation(
     assert ("Failed:  1\n    bad metadata\n" in capsys.readouterr().out) is not valid
 
 
-@pytest.mark.parametrize("failure", ["eval", "figures", "archive"])
+@pytest.mark.parametrize("failure", ["eval", "figures", "archive", None])
 def test_failed_ingest_keeps_pending(
-    monkeypatch: pytest.MonkeyPatch, failure: str
+    monkeypatch: pytest.MonkeyPatch, failure: str | None
 ) -> None:
-    """A failed step prevents activation and all later publication steps."""
+    """A failed step prevents activation and all later publication steps. Assets
+    are published after the payload refresh that writes the explorer's.
+    """
     calls = []
 
     def step(name: str, checks: ingest.Checklist) -> None:
@@ -634,7 +649,7 @@ def test_failed_ingest_keeps_pending(
 
     monkeypatch.setattr(ingest.figshare, "load_figshare_token", lambda: "token")
     monkeypatch.setattr(ingest, "check_submission", lambda *_args: False)
-    monkeypatch.setattr(ingest, "validate_geometry", lambda _: 42)
+    monkeypatch.setattr(ingest, "prepare_geometry", lambda *_args, **_kwargs: 42)
     monkeypatch.setattr(
         ingest,
         "run_model_steps",
@@ -646,14 +661,16 @@ def test_failed_ingest_keeps_pending(
         ingest, "run_archive", lambda _models, checks: step("archive", checks)
     )
     monkeypatch.setattr(
-        ingest, "refresh_model_payloads", lambda *_args: pytest.fail("activated")
+        ingest,
+        "refresh_model_payloads",
+        lambda _model, checks: step("payloads", checks),
     )
     monkeypatch.setattr(
-        ingest, "publish_parity_assets", lambda _checks: pytest.fail("published")
+        ingest, "publish_parity_assets", lambda checks: step("publish", checks)
     )
-    assert ingest.main(["mace-mpa-0", "--archive"]) == 1
-    order = ["eval", "figures", "archive"]
-    assert calls == order[: order.index(failure) + 1]
+    assert ingest.main(["mace-mpa-0", "--archive"]) == (failure is not None)
+    order = ["eval", "figures", "archive", "payloads", "publish"]
+    assert calls == (order[: order.index(failure) + 1] if failure else order)
 
 
 @pytest.mark.parametrize(
@@ -683,26 +700,22 @@ def test_check_fails_schema_invalid_yaml(
     assert failure in capsys.readouterr().out.split("SUMMARY")[1]
 
 
-@pytest.mark.parametrize("indexed", [False, True], ids=["plain", "indexed"])
-@pytest.mark.parametrize("historical", [False, True], ids=["submitted", "historical"])
+@pytest.mark.parametrize("case", ["indexed", "check", "convert"])
 def test_score_in_memory(
-    indexed: bool,
-    historical: bool,
+    case: str,
     artifact_cache: Path,
     monkeypatch: pytest.MonkeyPatch,
     run_cmd_calls: list[tuple[str, ...]],
 ) -> None:
-    """--check scores each submitted task (geo-opt on a subset), recording errors."""
+    """Geometry is verified or converted (installed only without --check), then
+    --check scores each submitted task (geo-opt on a subset), recording errors.
+    """
     from scripts.evals import geo_opt
 
     model = Model["mace_mpa_0"]
-    monkeypatch.delitem(model.metadata["metrics"], "md")  # no predictions: skipped
 
     def raise_malformed(_model: Model) -> dict[str, object]:
         raise TypeError("string indices must be integers")  # no check anticipates it
-
-    def not_called(_model: Model) -> dict[str, object]:
-        raise AssertionError("scored a task without predictions")
 
     # the real diatomics scorer flattens what the eval script would write
     eval_scores = {
@@ -714,52 +727,82 @@ def test_score_in_memory(
     scorers = {
         "discovery": lambda _model: {"F1": 0.123456, "missing": 0},
         "phonons": raise_malformed,
-        "md": not_called,
+        "md": lambda _model: pytest.fail("scored a task without predictions"),
         "diatomics": ingest.score_diatomics,
         "geo_opt": ingest.score_geo_opt,
     }
     monkeypatch.setattr(ingest, "CHECK_SCORERS", scorers)
-    digest, url = "d" * 64, "https://figshare.com/files/1"
-    name = f"{model.artifact_dir}/indexed/{digest}/2026-07-01-geo-opt.jsonl.gz"
-    path = artifact_cache / name
+    url = "https://figshare.com/files/1"
+    basename = "2026-07-01-geo-opt.jsonl.gz"
     structure = Structure(Lattice.cubic(3), ["Cu"], [[0, 0, 0]])
     row = dict(material_id="wbm-1-1", energy=0.1, structure=structure.as_dict())
 
     def ref(name: str) -> dict[str, str]:
         return dict(name=name, url=url, md5=file_digest(artifact_path(name), "md5"))
 
-    geo: dict[str, object] = {}
-    if not historical:
-        row.update(converged=True, n_steps=1)
-    if indexed:
-        write_geo_opt_file(
-            str(path),
-            [row],
-            historical=historical,
-            source_url=url,
-            source_sha256=digest,
-        )
-        geo.update(format_version=2, index_file=ref(geo_index_path(name)))
+    name = f"{model.artifact_dir}/{basename}"
+    source = artifact_cache / name
+    geo: dict[str, object]
+    if case == "indexed":
+        write_geo_opt_file(str(source), [row])
+        geo = dict(format_version=2, index_file=ref(geo_index_path(name)))
     else:
-        path.parent.mkdir(parents=True)
-        path.write_bytes(gzip.compress(json.dumps(row).encode()))
-        for key in ("symprec=1e-2", "symprec=1e-5"):
-            csv = dict(name=f"{key}.csv.gz", url=url, md5="a" * 32)
-            geo[key] = {"analysis_file": csv}
+        source.parent.mkdir(parents=True)
+        source.write_bytes(gzip.compress(json.dumps(row).encode()))
+        # scores of the original, which a conversion invalidates
+        stale = dict(analysis_file=dict(name="stale.parquet", url=url, md5="a" * 32))
+        geo = {"analysis_input_md5": "b" * 32, "rmsd_auc": 0.5}
+        geo |= dict.fromkeys(("symprec=1e-2", "symprec=1e-5"), stale)
+        expected = artifact_cache / "expected" / basename
+        ingest.compact_geo_opt_file(str(source), str(expected), source_url=url)
     geo["pred_file"] = ref(name)
-    monkeypatch.setitem(model.metrics, "geo_opt", geo)
-    monkeypatch.setitem(model.metadata, "lifecycle", "pending")
-    if historical:
-        with pytest.raises(ValueError, match="converged"):
-            ingest.validate_geometry(model)
-        monkeypatch.setitem(model.metadata, "lifecycle", "active")
-    assert ingest.validate_geometry(model) > 0
+    data = round_trip_yaml.load(Path(model.yaml_path))
+    del data["metrics"]["md"]  # no predictions: skipped
+    data["metrics"]["geo_opt"] = geo
+    yaml_file = artifact_cache / "model.yml"
+
+    def write_metadata() -> None:
+        """Dump as UTF-8, which Windows doesn't default to."""
+        with open(yaml_file, mode="w", encoding="utf-8") as file:
+            round_trip_yaml.dump(data, file)
+
+    write_metadata()
+    patch_model_metadata(monkeypatch, model, yaml_path=str(yaml_file))
+    original = yaml_file.read_bytes()
+
+    def with_index(stream: Path) -> tuple[Path, Path]:
+        return stream, Path(geo_index_path(str(stream)))
+
+    size = ingest.prepare_geometry(model, check=case == "check")
+    sized = source if case == "indexed" else expected
+    assert size == sum(path.stat().st_size for path in with_index(sized))
+    if case == "convert":
+        assert "metadata" not in vars(model)  # reloaded from the rewritten YAML
+        conversion = source.parent / "indexed" / file_digest(str(source)) / basename
+        streams = with_index(conversion)
+        assert [path.read_bytes() for path in streams] == [
+            path.read_bytes() for path in with_index(expected)
+        ]
+        installed: dict[str, object] = {}
+        for key, stream in zip(("pred_file", "index_file"), streams, strict=True):
+            rel_name = stream.relative_to(artifact_cache).as_posix()
+            md5 = file_digest(str(stream), "md5")
+            installed[key] = dict(name=rel_name, md5=md5, size=stream.stat().st_size)
+        installed["format_version"] = 2  # last, as in every model YAML
+        assert list(model.metrics["geo_opt"].items()) == list(installed.items())
+        assert set(source.parent.iterdir()) == {source, source.parent / "indexed"}
+    else:
+        assert yaml_file.read_bytes() == original
+    if case == "check":  # converted outside the artifact cache
+        assert list(source.parent.iterdir()) == [source]
     structs = {"wbm-1-1": structure}
     refs = {
         prec: geo_opt.symmetry.analyze_symmetry(structs, symprec=prec, pbar=False)
         for prec in geo_opt.SYMPRECS
     }
-    monkeypatch.setattr(geo_opt, "load_dft_analyses", lambda: ("0.22.0", refs))
+    for frame in refs.values():
+        frame["init_spg_num"] = frame.spg_num
+    monkeypatch.setattr(geo_opt.wbm_symmetry, "load_reference", lambda: refs)
     monkeypatch.setattr(geo_opt, "load_dft_structs", lambda _ids: structs)
     checks = ingest.Checklist()
     ingest.score_in_memory(model, checks)
@@ -778,6 +821,36 @@ def test_score_in_memory(
     ingest.score_in_memory(model, checks)
     failure = "geo_opt scoring failed: ValueError: No shared IDs"
     assert any(msg.startswith(failure) for msg in msgs(checks, ingest.FAIL))
+    if case != "convert":
+        return
+    converted = yaml_file.read_bytes()
+    # a rerun verifies the registered conversion, a reconversion reuses its install
+    for yaml_bytes in (converted, original):
+        yaml_file.write_bytes(yaml_bytes)
+        vars(model).pop("metadata", None)
+        assert ingest.prepare_geometry(model, check=False) == size
+        assert yaml_file.read_bytes() == converted
+    conversion.write_bytes(b"tampered")
+    yaml_file.write_bytes(original)
+    vars(model).pop("metadata", None)
+    with pytest.raises(ValueError, match=r"Stale conversion .+ of "):
+        ingest.prepare_geometry(model, check=False)
+    assert yaml_file.read_bytes() == original
+    conversion.unlink()
+
+    convert = ingest.compact_geo_opt_file
+
+    def reregister(*args: str, **kwargs: str | None) -> dict[str, Any]:
+        """Another run re-registers the submission while it converts."""
+        data["metrics"]["geo_opt"]["pred_file"]["size"] = 1
+        write_metadata()
+        return convert(*args, **kwargs)
+
+    monkeypatch.setattr(ingest, "compact_geo_opt_file", reregister)
+    vars(model).pop("metadata", None)
+    with pytest.raises(RuntimeError, match="geometry changed during conversion"):
+        ingest.prepare_geometry(model, check=False)
+    assert round_trip_yaml.load(yaml_file) == data
 
 
 @pytest.mark.parametrize(
@@ -1026,13 +1099,9 @@ def test_check_run_provenance(
         name = f"{model.artifact_dir}/2026-12-01-{ext}"
         path = artifact_cache / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        content = (  # a str is the file's raw (corrupt) content
-            versions if isinstance(versions, str) else run_info(versions)
-        )
-        if ext.endswith(".gz"):
-            path.write_bytes(gzip.compress(content.encode()))
-        else:
-            path.write_text(content)
+        # a str is the file's raw (corrupt) content
+        raw = (versions if isinstance(versions, str) else run_info(versions)).encode()
+        path.write_bytes(gzip.compress(raw) if ext.endswith(".gz") else raw)
         metrics[task] = {ref_key: {"name": name}}
     monkeypatch.setitem(model.metadata, "metrics", metrics)
     monkeypatch.setitem(model.metadata["environment"], "dependencies", RUN_PINS)
@@ -1205,6 +1274,11 @@ def test_check_submission_survives_malformed_artifacts(
                 ({"fc2": {"force_constants": []}}, "finite supercell_matrix"),
                 ({"band_path": "invalid"}, "no band-path segments"),
                 ({"band_path": None}, "missing band_path"),
+                ({"schema_version": 3}, "schema {3, 4}"),
+                (
+                    {"thermal_properties": None},
+                    "1 of 2 records lack thermal_properties",
+                ),
             )
         ),
         (
@@ -1213,41 +1287,21 @@ def test_check_submission_survives_malformed_artifacts(
             [{}, {}],
             ("ok", "v4 (2)", True),
         ),
-        (
-            "pending",
-            {"phonon_file": URL_REF},
-            [{}, {"schema_version": 3}],
-            ("fail", "schema {3, 4}", True),
-        ),
-        (
-            "pending",
-            {"phonon_file": URL_REF},
-            [{}, {"thermal_properties": None}],
-            ("fail", "1 of 2 records lack thermal_properties", True),
-        ),
-        (
-            "pending",
-            {"phonon_file": URL_REF},
-            [{"units": {"mesh.frequencies": "cm^-1"}}, {}],
-            ("fail", "1 of 2 records lack HARMONIC_UNITS", True),
-        ),
-        (
-            "pending",
-            {"phonon_file": URL_REF},
-            b"not gzip",
-            ("fail", "BadGzipFile", True),
-        ),
-        (  # gzip header, then an invalid deflate block: zlib.error, not an OSError
-            "pending",
-            {"phonon_file": URL_REF},
-            b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff" + b"\xff" * 16,
-            ("fail", "unreadable: error: Error -3", True),
-        ),
-        (
-            "pending",
-            {"phonon_file": URL_REF},
-            {"mp-0": 3},
-            ("fail", "not a JSON", True),
+        *(
+            ("pending", {"phonon_file": URL_REF}, sidecar, ("fail", message, True))
+            for sidecar, message in (
+                (
+                    [{"units": {"mesh.frequencies": "cm^-1"}}, {}],
+                    "1 of 2 records lack HARMONIC_UNITS",
+                ),
+                (b"not gzip", "BadGzipFile"),
+                # gzip header, then an invalid deflate block: zlib.error, not an OSError
+                (
+                    b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff" + b"\xff" * 16,
+                    "unreadable: error: Error -3",
+                ),
+                ({"mp-0": 3}, "not a JSON"),
+            )
         ),
     ],
 )
@@ -1368,7 +1422,8 @@ def test_check_phonon_displacement(
     if isinstance(run_info, dict):
         path = artifact_cache / name
         path.parent.mkdir(parents=True)
-        path.write_text(json.dumps(run_info).replace('"dx"', '"displacement_distance"'))
+        content = json.dumps(run_info).replace('"dx"', '"displacement_distance"')
+        path.write_text(content, encoding="utf-8")
     checks = ingest.Checklist()
     want_state, want_msg = expected
     if isinstance(want_state, type):

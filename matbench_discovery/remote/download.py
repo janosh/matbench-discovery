@@ -9,15 +9,30 @@ import requests
 
 from matbench_discovery import file_digest, mkstemp_for
 
-# Figshare intermittently serves 5xx and drops connections; downloads and API calls
-# retry those after these delays (s). 4xx errors (missing file, no access) fail at once.
+# Figshare intermittently serves 403 and 5xx and drops connections; downloads and API
+# calls retry those and rate limits (429) after these delays (s). Other 4xx errors
+# (missing file, no access) fail at once.
 HTTP_RETRY_DELAYS: tuple[float, ...] = (1, 2, 4, 8)
 
 
+def is_figshare(url: str) -> bool:
+    """Return whether a URL is on figshare.com or one of its subdomains."""
+    return f".{urlsplit(url).hostname}".endswith(".figshare.com")
+
+
 def is_transient(exc: requests.RequestException) -> bool:
-    """Return whether a request error is worth retrying: 5xx or dropped connection."""
+    """Return whether a request error is worth retrying: 5xx, 429, dropped connection
+    or a 403 from Figshare, whose bot protection also blocks public files at times.
+    Its API reports real 403s like invalid tokens as JSON.
+    """
     if isinstance(exc, requests.HTTPError):
-        return exc.response is not None and exc.response.status_code >= 500
+        if exc.response is None:
+            return False
+        status = exc.response.status_code
+        if status == 403:
+            content_type = exc.response.headers.get("Content-Type", "")
+            return is_figshare(exc.response.url) and "json" not in content_type
+        return status >= 500 or status == 429
     # ConnectionError includes ConnectTimeout. ReadTimeout is deliberately not retried:
     # a 600 s read timeout x 4 retries would stall a stuck download for 40 min.
     return isinstance(
@@ -28,10 +43,7 @@ def is_transient(exc: requests.RequestException) -> bool:
 def direct_download_url(url: str) -> str:
     """Use Figshare's file API for full and range requests to avoid HTML challenges."""
     parsed = urlsplit(url)
-    hostname = parsed.hostname or ""
-    if (
-        hostname == "figshare.com" or hostname.endswith(".figshare.com")
-    ) and "/files/" in parsed.path:
+    if is_figshare(url) and "/files/" in parsed.path:
         file_id = parsed.path.rsplit("/files/", maxsplit=1)[-1]
         return f"https://api.figshare.com/v3/file/download/{file_id}"
     return url

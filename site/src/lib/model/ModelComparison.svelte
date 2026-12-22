@@ -79,8 +79,7 @@
 <Dialog
   bind:open={comparison.open}
   aria-label="Model comparison"
-  style="--dialog-width: min(68rem, calc(100vw - 2rem)); --dialog-section-padding: 0.5rem 1rem 0; --dialog-content-padding: 0 1rem 1rem;"
->
+  style="--dialog-width: min(68rem, calc(100vw - 2rem)); --dialog-section-padding: 0.5rem 1rem 0; --dialog-content-padding: 0 1rem 1rem;">
   {#snippet header({ close })}
     <div class="head">
       <h2 id="compare-models">Compare models</h2>
@@ -92,8 +91,7 @@
         bind:value={
           () => selected_options,
           (options: ModelOption[]) => comparison.set(options.map((opt) => opt.value))
-        }
-      >
+        }>
         {#snippet children({ option: opt, type })}
           {opt.label}
           {#if type === `option`}
@@ -151,20 +149,18 @@
                   trigger_mode="hover"
                   trap_focus={false}
                   aria-label="Metric description"
-                  style="white-space: normal; overflow-wrap: anywhere"
-                >
+                  style="white-space: normal; overflow-wrap: anywhere">
                   {#snippet trigger(trigger_props)}<span
                       role="button"
                       tabindex="0"
-                      {...trigger_props}
-                    >
+                      {...trigger_props}>
                       {@html row.label}
                     </span>{/snippet}
                   {@html row.description ?? ``}
                 </Popover>
               </th>
               {#each cells as cell, idx (models[idx].model_key)}
-                <td class:best={cell.best} class:text={!row.better}>
+                <td class={{ best: cell.best, text: !row.better }}>
                   {#each cell.parts ?? [{ text: cell.text, title: cell.title }] as part, part_idx (part_idx)}
                     <!-- only our own numeric-cell/row titles carry HTML (<br>, <sub>) -->
                     {#if part.href}
@@ -174,8 +170,7 @@
                         {...part.href.startsWith(`http`)
                           ? { target: `_blank`, rel: `noopener` }
                           : {}}
-                        {@attach tooltip()}
-                      >
+                        {@attach tooltip()}>
                         {part.text}
                       </a>
                     {:else if part.title}
@@ -183,15 +178,13 @@
                         trigger_mode="hover"
                         trap_focus={false}
                         aria-label="Metric details"
-                        style="white-space: normal; overflow-wrap: anywhere"
-                      >
+                        style="white-space: normal; overflow-wrap: anywhere">
                         {#snippet trigger(trigger_props)}<span
                             role="button"
                             tabindex="0"
-                            class:muted={part.muted}
+                            class={{ muted: part.muted }}
                             aria-label={part.muted === undefined ? undefined : part.title}
-                            {...trigger_props}
-                          >
+                            {...trigger_props}>
                             {part.text}
                           </span>{/snippet}
                         {#if cell.parts}{part.title}{:else}{@html part.title}{/if}
@@ -201,8 +194,7 @@
                   {#if cell.rank && cell.n}
                     <small
                       style:color={rank_color(cell.rank, cell.n)}
-                      title="Global rank {cell.rank} of {cell.n} models with this metric (this model and active models); independent of table filters"
-                    >
+                      title="Global rank {cell.rank} of {cell.n} models with this metric (this model and active models); independent of table filters">
                       #{cell.rank}
                     </small>
                   {/if}
@@ -228,8 +220,7 @@
       bleed={false}
       style="height: 420px"
       bind:x_key
-      bind:y_key
-    />
+      bind:y_key />
   {/if}
 </Dialog>
 

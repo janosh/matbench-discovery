@@ -51,16 +51,14 @@
 <div
   class="score-weights"
   role="group"
-  aria-label="{strip_html(title_label.label)} weights"
->
+  aria-label="{strip_html(title_label.label)} weights">
   <div class="heading">
     <strong class="with-info">
       <span>{@html title_label.label} weights</span>
       {#if title_label.description}
         <InfoIcon
           text={title_label.description}
-          label="About {strip_html(title_label.label)}"
-        />
+          label="About {strip_html(title_label.label)}" />
       {/if}
     </strong>
     {#if !is_default}
@@ -69,8 +67,7 @@
         title="Reset {strip_html(title_label.label)} weights"
         aria-label="Reset {strip_html(title_label.label)} weights"
         onclick={reset_weights}
-        {@attach tooltip()}
-      >
+        {@attach tooltip()}>
         <Icon icon={Reset} />
       </button>
     {/if}
@@ -83,8 +80,7 @@
           {#if metric.description}
             <InfoIcon
               text={metric.description}
-              label="About {strip_html(metric.label)}"
-            />
+              label="About {strip_html(metric.label)}" />
           {/if}
         </span>
         <span class="value">
@@ -96,8 +92,7 @@
             step="any"
             aria-label="{strip_html(metric.label)} weight (%)"
             value={percentage(metric.weight)}
-            onchange={(event) => change_weight(key, event.currentTarget)}
-          />
+            onchange={(event) => change_weight(key, event.currentTarget)} />
           <span aria-hidden="true">%</span>
         </span>
       </div>

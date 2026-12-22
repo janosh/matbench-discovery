@@ -119,6 +119,7 @@ def model_payload(
     from matbench_discovery.metrics import phonons as phonon_metrics
 
     df_metrics = phonon_metrics.calc_kappa_metrics_per_material(df_ml.copy(), df_dft)
+    rerun_spectra = phonon_metrics.load_rerun_spectra(model, df_ml)
     # Allegro and NequIP predictions record no symmetry, but their q-point weights show
     # whether the relaxed cell kept it
     broken_symmetry = df_metrics[phonon_metrics.BROKEN_SYMMETRY]
@@ -145,12 +146,9 @@ def model_payload(
     cols: dict[str, list[Any]] = {col: [] for col in payload_cols}
     qq_dft: list[float] = []
     qq_ml: list[float] = []
+    w1_dists: list[float] = []
 
     for mat_id in material_ids:
-        if mat_id not in df_metrics.index:
-            for col_list in cols.values():
-                col_list.append(None)
-            continue
         row_ml = df_metrics.loc[mat_id]
         row_dft = df_dft.loc[mat_id]
         kappa_ml = first_scalar(row_ml.get(Key.kappa_tot_avg))
@@ -178,19 +176,21 @@ def model_payload(
             if kappa_ml is None or kappa_min is None
             else kappa_ml < phonon_metrics.DIFFUSON_FLOOR_FRACTION * kappa_min
         )
+        # exact Wasserstein-1 distance (THz) between the ML and DFT frequency
+        # spectra as weighted distributions (meshes differ: full vs irreducible, so
+        # frequencies can't be paired pointwise)
+        spectrum_row = rerun_spectra.get(mat_id, row_ml)
+        ml_freqs = phonon_metrics.phonon_spectrum_data(spectrum_row)
+        w1_dist = round(
+            phonon_metrics.phonon_spectrum_w1(spectrum_row, row_dft), KAPPA_DECIMALS
+        )
+        w1_dists.append(w1_dist)
+        # the mean counts materials that failed in both runs, but they have no spectrum
+        cols["freq_w1"].append(None if ml_freqs is None else w1_dist)
         if ml_freqs is None or dft_freqs is None:
-            cols["freq_w1"].append(None)
             continue
         ml_weights = phonon_metrics.mode_weights_for_freqs(*ml_freqs)
         dft_weights = phonon_metrics.mode_weights_for_freqs(*dft_freqs)
-        # exact Wasserstein-1 distance (THz) between the ML and DFT frequency
-        # spectra as weighted distributions (meshes differ: full vs irreducible, so
-        # frequencies can't be paired pointwise). Older ML files store phono3py's BZ
-        # grid, whose duplicate zone-boundary points are slightly over-weighted under
-        # the uniform-weight fallback -> ~0.02 THz noise floor that isn't model error;
-        # current runs store each regular grid point once
-        w1_dist = phonon_metrics.phonon_spectrum_w1(row_ml, row_dft)
-        cols["freq_w1"].append(first_scalar(w1_dist))
         for freqs, weights, qq_target in (
             (dft_freqs[0], dft_weights, qq_dft),
             (ml_freqs[0], ml_weights, qq_ml),
@@ -200,13 +200,18 @@ def model_payload(
             )
             qq_target.extend(round(float(val), FREQ_DECIMALS) for val in quants)
 
-    finite_w1 = [val for val in cols["freq_w1"] if val is not None]
+    identity = site_payloads.model_payload_identity(
+        model, "kappa_predictions", input_path
+    )
+    if rerun_spectra:
+        rerun = site_payloads.artifact_manifest(
+            "harmonic_phonons", str(model.kappa_103_phonon_path)
+        )
+        identity["input_artifacts"].insert(0, rerun)  # manifests are sorted by role
     return {
-        **site_payloads.model_payload_identity(model, "kappa_predictions", input_path),
+        **identity,
         **cols,
-        "freq_w1_mean": round(float(np.mean(finite_w1)), KAPPA_DECIMALS)
-        if finite_w1
-        else None,
+        "freq_w1_mean": round(float(np.mean(w1_dists)), KAPPA_DECIMALS),
         "freq_pairs": {"dft": qq_dft, "ml": qq_ml},
     }
 
@@ -277,7 +282,7 @@ def main() -> int:
             "kappa_decimals": KAPPA_DECIMALS,
             "qq_levels": payload_numerics.round_list(QQ_LEVELS),
         },
-        packages=("ase", "numpy", "pandas", "phono3py", "pymatviz", "scipy"),
+        packages=("ase", "numpy", "pandas", "phono3py", "scipy"),
     )
     payload = {
         **provenance,

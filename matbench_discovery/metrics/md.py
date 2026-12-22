@@ -77,6 +77,9 @@ METRIC_UNITS = {
 }
 # mean-aggregated per-system error columns
 PER_SYSTEM_METRIC_COLS = tuple(key for key in METRIC_UNITS if key != "n_systems")
+# W1 in GPa that earns a system half of its pressure score: the mean standard deviation
+# of the pressure over the eight scored reference windows
+PRESSURE_SCALE = 0.292112
 # Unspliced references step at most 2.8x their median RMS frame-to-frame step (Pt3Co;
 # the 2.1-2.2x steps in Ag, Au and Cu are single dropped frames, which bias vDOS by
 # <1%); the splices below are 22-52x, so 5x separates them with margin on both sides.
@@ -1084,6 +1087,13 @@ def calc_md_metrics(
         raise ValueError(f"NaN {required} for some systems:\n{df_scores[required]}")
     for col in nan_cols | (pressure_cols if nan_cols & pressure_cols else set()):
         del metrics[col]
+    # Score each system before averaging: Ag, Au and Cu have 83% of the summed W1 and
+    # would dominate a score of the mean
+    if "pressure_wasserstein" in metrics:
+        pressure_scores = PRESSURE_SCALE / (
+            PRESSURE_SCALE + df_scores["pressure_wasserstein"]
+        )
+        metrics["pressure_score"] = float(pressure_scores.mean())
     metrics["n_systems"] = len(df_md)
     return metrics
 

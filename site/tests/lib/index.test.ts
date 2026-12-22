@@ -64,8 +64,11 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
     }
   })
 
-  it(`client model YAML drops only the detail-page fields`, () => {
-    const metrics = { discovery: { pred_file: { name: `x.csv.gz`, md5: `abc` } } }
+  it(`client model YAML drops only server-side fields and file identities`, () => {
+    const file = { name: `x.csv.gz`, url: `https://example.org/1`, size: 2, md5: `abc` }
+    const added = new Date(0)
+    const run = { hardware: { name: `GPU` }, file }
+    const metrics = { discovery: { pred_file: file, added, F1: null, runs: [run] } }
     const model = {
       model_name: `X`,
       notes: { description: `note` },
@@ -79,10 +82,18 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
     ).toEqual({
       model_name: `X`,
       authors: [{ name: `A`, affiliation: `Org` }],
-      metrics,
+      metrics: {
+        discovery: {
+          pred_file: { url: file.url, size: 2 },
+          added,
+          F1: null,
+          runs: [{ hardware: { name: `GPU` }, file: { url: file.url, size: 2 } }],
+        },
+      },
     })
     // the input is left intact (SSR and client transforms may share parsed data)
     expect(model.notes).toEqual({ description: `note` })
+    expect(file.md5).toBe(`abc`)
     // non-model YAML and _-prefixed model files pass through untouched
     for (const path of [
       `/repo/matbench_discovery/datasets.yml`,

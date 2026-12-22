@@ -1,3 +1,12 @@
+// Figshare's public download host accepts Range and skips the API redirect. The
+// canonical figshare.com/files/<id> URL also sits behind a WAF challenge that answers
+// non-browser (server-side) requests with HTTP 202.
+export const to_download_url = (url: string) =>
+  url.replace(
+    /^https:\/\/figshare\.com\/files\//u,
+    `https://ndownloader.figshare.com/files/`,
+  )
+
 // Stringify values for display, rendering nullish/empty values as 'n/a'
 export function arr_to_str(value: unknown): string {
   if (value === null || value === undefined || value === ``) return `n/a`

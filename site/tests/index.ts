@@ -74,16 +74,19 @@ if (!(`showPopover` in HTMLElement.prototype)) {
 }
 
 // happy-dom can't match `:checked` on <option>, which Svelte's <select bind:value> queries
-// on change, so resolve it from the select's own selection state
+// on change, so resolve it from each option's live selectedness. Not selectedOptions:
+// happy-dom caches that until an option mutates, so a select's second change reads its first.
 // oxlint-disable-next-line typescript/no-deprecated -- flags the deprecated-tag overloads, not the methods
 const { querySelector, querySelectorAll } = Element.prototype
+const checked_options = (select: HTMLSelectElement) =>
+  [...select.options].filter((option) => option.selected)
 Object.assign(HTMLSelectElement.prototype, {
   querySelector(this: HTMLSelectElement, selectors: string) {
-    if (selectors === `:checked`) return this.selectedOptions[0] ?? null
+    if (selectors === `:checked`) return checked_options(this)[0] ?? null
     return querySelector.call(this, selectors)
   },
   querySelectorAll(this: HTMLSelectElement, selectors: string) {
-    if (selectors === `:checked`) return [...this.selectedOptions]
+    if (selectors === `:checked`) return checked_options(this)
     return querySelectorAll.call(this, selectors)
   },
 })
@@ -116,7 +119,7 @@ if (Object.getOwnPropertyDescriptor(Node.prototype, `nodeName`)?.get?.call({}) =
       let proto: object | null = Object.getPrototypeOf(this)
       while (proto && proto !== Node.prototype) {
         const getter = Object.getOwnPropertyDescriptor(proto, `nodeName`)?.get
-        if (getter) return getter.call(this)
+        if (getter) return getter.call(this) as string
         proto = Object.getPrototypeOf(proto)
       }
       return ``
@@ -153,12 +156,7 @@ NodeUtility.isFollowing = (node_a: HappyDomNode, node_b: HappyDomNode): boolean 
 
 // Hoisted mocks for SvelteKit $app modules - more efficient than vi.mock at top level
 const app_mocks = vi.hoisted(() => ({
-  state: {
-    page: {
-      url: new URL(`http://localhost/`),
-      state: {},
-    },
-  },
+  state: { page: { url: new URL(`http://localhost/`), data: {}, state: {} } },
   env: { building: false },
   navigation: {
     // shallow goto() only rewrites the URL, mirroring Kit's history update
@@ -182,10 +180,7 @@ beforeAll(() => {
   const animation = {
     pause: () => {},
     play: () => {},
-    effect: {
-      getComputedTiming: () => ({}),
-      getKeyframes: () => [],
-    },
+    effect: { getComputedTiming: () => ({}), getKeyframes: () => [] },
     cancel: () => {},
     currentTime: 0,
   } as unknown as Animation
@@ -237,8 +232,15 @@ export async function mount_with_url(
     ...options,
     target: document.body,
   })
-  await tick()
+  await settle_imports()
   return instance
+}
+
+// lazily imported parts (plots near the viewport) have loaded and rendered
+export async function settle_imports(): Promise<void> {
+  await tick()
+  await vi.dynamicImportSettled()
+  await tick()
 }
 
 export const query_param = (key: string) => new URLSearchParams(location.search).get(key)

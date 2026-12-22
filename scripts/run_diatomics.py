@@ -283,7 +283,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             curves.update(shard.get(HOMO_NUCLEAR_KEY, {}))
             shard_metadata.append(shard.get("run_metadata", {}))
         # Only YAML-curated exclusions count at merge, never a shard's own claims.
-        exclusion_reasons = get_excluded_formula_reasons(calc_model)
+        exclusion_reasons = get_excluded_formula_reasons(calc_model, curves=curves)
         symbols = (chemical_symbols[idx] for idx in all_z_values)
         expected = {f"{symbol}-{symbol}" for symbol in symbols}
         missing = expected - curves.keys() - exclusion_reasons.keys()
@@ -316,7 +316,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             # steady-state compute: the first file carries the model load
             run_time_sec = round(time.perf_counter() - start_time, 2)
             exclusion_reasons = get_excluded_formula_reasons(
-                calc_model, invalid_formulas
+                calc_model, invalid_formulas, curves
             )
             run_metadata = {
                 **runtime,

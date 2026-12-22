@@ -96,8 +96,7 @@
   colorbar={{
     title: `WBM element counts for ${filter}`,
     title_style: `font-size: 1.3em;`,
-  }}
-/>
+  }} />
 
 <h2 id="element-counts">Element Counts</h2>
 
@@ -116,8 +115,7 @@
   }}
   show_legend
   show_controls={false}
-  style="height: 360px"
-/>
+  style="height: 360px" />
 
 <style>
   h2 {

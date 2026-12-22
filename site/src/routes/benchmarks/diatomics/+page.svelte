@@ -187,15 +187,13 @@
       { column: DIATOMICS_METRICS.diatomics_combined_score.key, dir: `desc` },
     ]}
     {filters}
-    repro_task="diatomics"
-  />
+    repro_task="diatomics" />
 </section>
 
 <ScoreWeights
   config={CDS_CONFIG}
   default_config={DEFAULT_CDS_CONFIG}
-  title_label={DIATOMICS_METRICS.diatomics_combined_score}
-/>
+  title_label={DIATOMICS_METRICS.diatomics_combined_score} />
 
 <h2 id="model-comparison" style="text-align: center">
   {@html scatter_axis_label(plot.y)} vs {@html scatter_axis_label(plot.x)}
@@ -213,8 +211,7 @@
   bind:y_key={plot.y}
   color_key={METADATA_COLS.n_training_materials.key}
   show_pareto_frontier
-  style="height: 800px"
-/>
+  style="height: 800px" />
 
 <TestSet task="diatomics">
   <p>
@@ -225,8 +222,7 @@
           reference_names.includes(option.value),
         )
         element_group.key = `all`
-      }}
-    >
+      }}>
       Explore DFT reference curves
     </a> using the curve viewer below. Select models there to compare predictions.
   </p>
@@ -240,8 +236,7 @@
     class="element-group-filter"
     {@attach tint_element_groups}
     options={ELEMENT_GROUPS}
-    bind:value={element_group.key}
-  />
+    bind:value={element_group.key} />
 
   <ModelSelect options={selectable_options} bind:value={model_selection.selected} />
 </div>
@@ -259,17 +254,15 @@
 
 <div class="diatomics-grid bleed-1400">
   {#each diatomics_to_render as formula (formula)}
-    {@const is_visible = visible_diatomics.has(formula)}
+    {const is_visible = $derived(visible_diatomics.has(formula))}
     <div
       class={[`diatomic-plot-shell`, { 'diatomic-plot-placeholder': !is_visible }]}
-      {@attach observe_plot(formula)}
-    >
+      {@attach observe_plot(formula)}>
       {#if is_visible}
         <DiatomicCurve
           {formula}
           curves={curves_for_formula(formula)}
-          style="height: 300px"
-        />
+          style="height: 300px" />
       {:else}
         <h3 class="diatomic-plot-title">{formula}</h3>
       {/if}

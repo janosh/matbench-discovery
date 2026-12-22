@@ -8,11 +8,7 @@
     count_mode = `occurrence`,
     log = $bindable(false),
     color_scale = `interpolateViridis`,
-  }: {
-    count_mode?: string
-    log?: boolean
-    color_scale?: D3InterpolateName
-  } = $props()
+  }: { count_mode?: string; log?: boolean; color_scale?: D3InterpolateName } = $props()
 
   const elem_counts = import.meta.glob<Record<ElementSymbol, number>>(
     `/src/figs/element-counts/mp-trj-element-counts-by-*.json`,
@@ -44,5 +40,4 @@
   colorbar={{
     title: `MPtrj element counts by ${count_mode}`,
     title_style: `font-size: 1.3em;`,
-  }}
-/>
+  }} />

@@ -21,11 +21,7 @@
 
   const visible_functionals = new SvelteSet(Object.keys(DFT_REF_COLORS))
 
-  type PointMeta = {
-    functional: string
-    atom_idx: number
-    spin_candidate: string | null
-  }
+  type PointMeta = { functional: string; atom_idx: number; spin_candidate: string | null }
 
   const element_group = new ElementGroupParam()
   let formulas = $derived(
@@ -85,22 +81,20 @@
   <a href="https://cbe.princeton.edu/people/andrew-rosen">Andrew Rosen</a>. Full
   provenance in the
   <a
-    href="https://github.com/janosh/matbench-discovery/blob/main/site/src/lib/diatomics-dft.readme.md"
-  >
+    href="https://github.com/janosh/matbench-discovery/blob/main/site/src/lib/diatomics-dft.readme.md">
     DFT reference readme
   </a>.
 </p>
 
 <div class="legend">
   {#each Object.entries(DFT_REF_COLORS) as [functional, color] (functional)}
-    {@const visible = visible_functionals.has(functional)}
+    {const visible = $derived(visible_functionals.has(functional))}
     <button
       aria-pressed={visible}
       onclick={() =>
         visible
           ? visible_functionals.delete(functional)
-          : visible_functionals.add(functional)}
-    >
+          : visible_functionals.add(functional)}>
       <span class="swatch" style="background: {color}"></span>{functional}
     </button>
   {/each}
@@ -112,23 +106,24 @@
   {@attach tint_element_groups}
   options={ELEMENT_GROUPS}
   bind:value={element_group.key}
-  style="margin-block: 1em"
-/>
+  style="margin-block: 1em" />
 
 <div class="diatomics-grid bleed-1400">
   {#each formulas as { formula, element } (formula)}
     <div
-      class="diatomic-plot-shell"
-      class:diatomic-plot={visible_plots.has(formula)}
-      class:diatomic-plot-placeholder={!visible_plots.has(formula)}
-      {@attach observe_plot(formula)}
-    >
+      class={[
+        `diatomic-plot-shell`,
+        {
+          'diatomic-plot': visible_plots.has(formula),
+          'diatomic-plot-placeholder': !visible_plots.has(formula),
+        },
+      ]}
+      {@attach observe_plot(formula)}>
       {#if visible_plots.has(formula)}
         <h2
           class="diatomic-plot-title toc-exclude"
           {@attach tooltip({ content: element_tooltip(element), placement: `top` })}
-          style:--category-color={DEFAULT_CATEGORY_COLORS[element.category]}
-        >
+          style:--category-color={DEFAULT_CATEGORY_COLORS[element.category]}>
           {element.number}
           {formula}
         </h2>
@@ -143,8 +138,7 @@
           y_axis={{ label: `Magmom (μB)`, format: `.1f`, label_shift: { x: 12 } }}
           legend={null}
           point_tween={{ duration: 0 }}
-          line_tween={{ duration: 0 }}
-        >
+          line_tween={{ duration: 0 }}>
           {#snippet tooltip({ x_formatted, y_formatted, metadata })}
             <strong>{metadata?.functional} atom {metadata?.atom_idx}</strong><br />
             Distance = {x_formatted} Å<br />

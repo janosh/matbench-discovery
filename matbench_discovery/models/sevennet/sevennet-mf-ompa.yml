@@ -151,9 +151,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/sevennet/sevennet-mf-ompa/indexed/389b4d60bbacfd271a6d489e257b5cb7c1fbd1c2787b30e51266cc74ad2fe0ff/2025-03-11-geo-opt.jsonl.gz
-      md5: 17bcd39faab2cb240b2a386737b8a065
-      size: 49640573
-      url: https://figshare.com/files/72663589
+      md5: cb6e5600f549a717325fe09202b3b99c
+      size: 48778818
+      url: https://figshare.com/files/72833788
     rmsd_auc: 0.7781 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7054 # dimensionless
@@ -162,11 +162,14 @@ metrics:
       symmetry_increase: 0.1279 # fraction
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9548 # fraction
+      symmetry_recovery: 0.2629 # fraction
       analysis_file:
         name: models/sevennet/sevennet-mf-ompa/2025-03-11-geo-opt-moyo=0.22.0.parquet
-        md5: 407a7cedf639be945541b2c64d56a80a
-        size: 7226890
-        url: https://figshare.com/files/72663514
+        md5: 1599ff2e96f178ddd60144c1b8afcc9e
+        size: 6510880
+        url: https://figshare.com/files/72833791
     symprec=1e-5:
       n_sym_ops_mae: 2.0327 # dimensionless
       symmetry_decrease: 0.0439 # fraction
@@ -174,18 +177,21 @@ metrics:
       symmetry_increase: 0.2453 # fraction
       symmetry_lateral: 0.005 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8808 # fraction
+      symmetry_recovery: 0.1612 # fraction
       analysis_file:
         name: models/sevennet/sevennet-mf-ompa/2025-03-11-geo-opt-moyo=0.22.0.parquet
-        md5: 407a7cedf639be945541b2c64d56a80a
-        size: 7226890
-        url: https://figshare.com/files/72663514
+        md5: 1599ff2e96f178ddd60144c1b8afcc9e
+        size: 6510880
+        url: https://figshare.com/files/72833791
     index_file:
       name: models/sevennet/sevennet-mf-ompa/indexed/389b4d60bbacfd271a6d489e257b5cb7c1fbd1c2787b30e51266cc74ad2fe0ff/2025-03-11-geo-opt-index.json.gz
-      md5: 41658bd23af1c29a25d9943ce1d8808c
-      size: 948209
-      url: https://figshare.com/files/72663895
+      md5: 927ce6292c8d0d07b99cc68e993534f4
+      size: 53537
+      url: https://figshare.com/files/72833794
     format_version: 2
-    analysis_input_md5: 17bcd39faab2cb240b2a386737b8a065
+    analysis_input_md5: cb6e5600f549a717325fe09202b3b99c
   phonons:
     kappa_103:
       κ_SRME: 0.3171
@@ -198,7 +204,7 @@ metrics:
       κ_SRD: -0.1619
       κ_failure_rate: 0.0194
       imaginary_mode_rate: 0.0194
-      spectrum_w1: 0.1564
+      spectrum_w1: 0.158
       harmonic:
         phonon_file:
           name: models/sevennet/sevennet-mf-ompa/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz

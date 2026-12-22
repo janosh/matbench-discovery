@@ -117,19 +117,19 @@ metrics:
       size: 233572
       md5: 4b0ece9800c58e5e76ece9093c592b26
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 480.83, load_time_sec: 5.49, max_rss_gb: 2.053, max_gpu_mem_gb: 0.075}
-    pbe_wall_dist_mae: 0.1647
-    pbe_energy_mae: 0.3584
-    pbe_bond_length_error: 0.302
-    pbe_well_depth_error: 0.5228
-    pbe_vib_freq_error: 59.82
+    pbe_wall_dist_mae: 0.1451
+    pbe_energy_mae: 0.3501
+    pbe_bond_length_error: 0.192
+    pbe_well_depth_error: 0.4909
+    pbe_vib_freq_error: 37.17
     tortuosity: 1.016
     energy_diff_flips: 1.471
-    energy_jump: 0.2663
-    force_flips: 1.46
-    force_total_variation: 138.1
-    force_jump: 12.43
+    energy_jump: 0.2223
+    force_flips: 1.483
+    force_total_variation: 102.7
+    force_jump: 3.781
     force_energy_mismatch: 0.001808
-    pbe_force_mae: 0.7517
+    pbe_force_mae: 0.7154
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -187,9 +187,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/eqnorm/eqnorm-mptrj/indexed/b4c79011e7810208380fb5f2e0f29237b7bb2f0b7227f01ed2b20bf367162057/2025-06-16-geo-opt.jsonl.gz
-      md5: 5436b3c07d4228a63dd6e32e600076e5
-      size: 71821130
-      url: https://figshare.com/files/72655231
+      md5: 295484b0830054be7103709bc6f25548
+      size: 65246575
+      url: https://figshare.com/files/72833401
     rmsd_auc: 0.6879 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.7965 # dimensionless
@@ -198,11 +198,14 @@ metrics:
       symmetry_increase: 0.1224 # fraction
       symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9526 # fraction
+      symmetry_recovery: 0.2374 # fraction
       analysis_file:
         name: models/eqnorm/eqnorm-mptrj/2025-06-16-geo-opt-moyo=0.22.0.parquet
-        md5: 7e512461d73f84378e27b8418847047f
-        size: 7061017
-        url: https://figshare.com/files/72663484
+        md5: 30ff5c90ff5660603d2ca330099f812d
+        size: 6513069
+        url: https://figshare.com/files/72833404
     symprec=1e-5:
       n_sym_ops_mae: 2.0441 # dimensionless
       symmetry_decrease: 0.0639 # fraction
@@ -210,18 +213,21 @@ metrics:
       symmetry_increase: 0.2316 # fraction
       symmetry_lateral: 0.0062 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8717 # fraction
+      symmetry_recovery: 0.159 # fraction
       analysis_file:
         name: models/eqnorm/eqnorm-mptrj/2025-06-16-geo-opt-moyo=0.22.0.parquet
-        md5: 7e512461d73f84378e27b8418847047f
-        size: 7061017
-        url: https://figshare.com/files/72663484
+        md5: 30ff5c90ff5660603d2ca330099f812d
+        size: 6513069
+        url: https://figshare.com/files/72833404
     index_file:
       name: models/eqnorm/eqnorm-mptrj/indexed/b4c79011e7810208380fb5f2e0f29237b7bb2f0b7227f01ed2b20bf367162057/2025-06-16-geo-opt-index.json.gz
-      md5: cf43437d5397d7fa7e2da688bd61f495
-      size: 1278916
-      url: https://figshare.com/files/72656245
+      md5: dc1ff25682ceb9fa46fcfb860d2da9eb
+      size: 53669
+      url: https://figshare.com/files/72833407
     format_version: 2
-    analysis_input_md5: 5436b3c07d4228a63dd6e32e600076e5
+    analysis_input_md5: 295484b0830054be7103709bc6f25548
   md:
     pred_file:
       name: models/eqnorm/eqnorm-mptrj/2026-12-12-md-metrics.csv.gz
@@ -237,6 +243,7 @@ metrics:
     pressure_mae: 0.5068 # GPa
     pressure_wasserstein: 0.5157 # GPa
     pressure_error: 46.2322 # %
+    pressure_score: 0.5828
     n_systems: 8 # count
   phonons:
     kappa_103:

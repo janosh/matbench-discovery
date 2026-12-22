@@ -7,6 +7,7 @@ import {
   parity_asset_resolver,
 } from '../asset-loader.ts'
 import type { ParityBase, ParityModel, ParityPoint } from '../asset-loader.ts'
+import { kappa_issues } from '../materials.ts'
 import kappa_parity_manifest_json from './kappa-parity-manifest.json'
 import { is_finite_number } from 'matterviz/utils'
 
@@ -20,10 +21,15 @@ export const load_kappa_analysis = (): Promise<KappaAnalysis> =>
     (module) => module.default,
   ))
 
-// Map material IDs to one model's per-material κ_SRME values.
+interface KappaSrme {
+  srme: number | null
+  failure: string // why it scores the maximum SRME and SRE, empty if it doesn't
+}
+
+// Map material IDs to one model's per-material κ_SRME.
 export async function load_kappa_srme_map(
   model_key: string,
-): Promise<Map<string, number | null> | undefined> {
+): Promise<Map<string, KappaSrme> | undefined> {
   const analysis = await load_kappa_analysis()
   const model_analysis = analysis.models.find(
     (model_data) => model_data.model_key === model_key,
@@ -32,7 +38,12 @@ export async function load_kappa_srme_map(
   return new Map(
     analysis.material_ids.map((material_id, idx) => [
       material_id,
-      model_analysis.srme[idx],
+      {
+        srme: model_analysis.srme[idx],
+        failure: model_analysis.srme_censored[idx]
+          ? kappa_issues(model_analysis, idx)
+          : ``,
+      },
     ]),
   )
 }

@@ -100,11 +100,7 @@
   })
   type DatasetRow = (typeof datasets)[number]
   const column_defs = {
-    Name: {
-      key: `key`,
-      cell: name_cell,
-      pin: `left`,
-    },
+    Name: { key: `key`, cell: name_cell, pin: `left` },
     Structures: {
       key: `n_structures`,
       cell: size_cell,
@@ -126,10 +122,7 @@
       cell: elements_cell,
       description: `Distinct elements. Open an underlined count to see how many structures contain each element.`,
     },
-    Created: {
-      key: `date_created`,
-      description: `Date the dataset was created/started`,
-    },
+    Created: { key: `date_created`, description: `Date the dataset was created/started` },
     Access: {
       key: `access`,
       cell: category_cell,
@@ -310,16 +303,14 @@
     trigger_mode="hover"
     trap_focus={false}
     aria-labelledby="about-{dataset.slug}"
-    style="max-width: min(34rem, 90vw); color: var(--text-color); white-space: normal; font-weight: normal"
-  >
+    style="max-width: min(34rem, 90vw); color: var(--text-color); white-space: normal; font-weight: normal">
     {#snippet trigger(trigger_props)}
       <button
         class="info"
         type="button"
         aria-labelledby="about-{dataset.slug}"
         {...trigger_props}
-        onclick={trigger_props.onmouseenter}
-      >
+        onclick={trigger_props.onmouseenter}>
         <Icon icon={InfoOutline} /><span id="about-{dataset.slug}" hidden>
           About {dataset.key}
         </span>
@@ -349,16 +340,14 @@
       trigger_mode="hover"
       trap_focus={false}
       aria-label="{row.key} element counts"
-      style="width: min(42rem, 90vw); max-width: 90vw; color: var(--text-color); font-weight: normal; white-space: normal"
-    >
+      style="width: min(42rem, 90vw); max-width: 90vw; color: var(--text-color); font-weight: normal; white-space: normal">
       {#snippet trigger(props)}
         <button
           type="button"
           aria-label="{row.n_elements} elements, show {row.key} element counts"
           {...props}
           onclick={props.onmouseenter}
-          style="background: none; font: inherit; color: inherit; text-decoration: underline dotted"
-        >
+          style="background: none; font: inherit; color: inherit; text-decoration: underline dotted">
           {row.n_elements}
         </button>
       {/snippet}
@@ -368,8 +357,7 @@
           id: row.key,
           element_counts: row.element_counts,
           count_unit: `Structures`,
-        }}
-      />
+        }} />
     </Popover>
   {:else}
     {row.n_elements ?? `n/a`}
@@ -382,8 +370,7 @@
       ? col.id === `Structures`
         ? `Structure count not reported; see ${row.key} details for coverage.`
         : `Unique material count not reported; structures may include multiple frames of the same material.`
-      : format_num(Number(val), `,`)}
-  >
+      : format_num(Number(val), `,`)}>
     {val == null ? `n/a` : format_num(Number(val), `.3~s`)}
   </span>
 {/snippet}
@@ -393,27 +380,25 @@
 {/snippet}
 
 {#snippet method_cell({ row }: CellSnippetArgs<DatasetRow>)}
-  {@const [start, end] = middle_ellipsis_parts(row.method_label)}
+  {const [start, end] = $derived(middle_ellipsis_parts(row.method_label))}
   <span
     class="method"
     title={`${row.method_label}\n${
       Object.entries(row.params ?? {})
         .map(([key, value]) => `${title_case(key)}: ${arr_to_str(value)}`)
         .join(`\n`) || `Calculation settings not reported.`
-    }`}
-  >
+    }`}>
     <span>{start}</span><span>{end}</span>
   </span>
 {/snippet}
 
 {#snippet models_cell({ row }: CellSnippetArgs<DatasetRow>)}
   {#if row.n_models}
-    {@const preview = row.model_names.slice(0, 5).join(`, `)}
+    {const preview = $derived(row.model_names.slice(0, 5).join(`, `))}
     <a
       href="/?{new URLSearchParams({ train: row.key, targets: `` })}"
       aria-label="View {row.n_models} models trained on {row.key}"
-      title="{preview}{row.n_models > 5 ? ` and ${row.n_models - 5} more` : ``}"
-    >
+      title="{preview}{row.n_models > 5 ? ` and ${row.n_models - 5} more` : ``}">
       {row.n_models}
     </a>
   {:else}
@@ -424,15 +409,14 @@
 {#snippet links_cell({ row, col }: CellSnippetArgs<DatasetRow>)}
   <span style="display: inline-flex; gap: 0.25em">
     {#each col.id === `API` ? api_links : resource_links as [link_key, title, icon] (link_key)}
-      {@const href = row[link_key]}
+      {const href = $derived(row[link_key])}
       {#if href}
         <a
           {href}
           target="_blank"
           rel="noopener noreferrer"
           {title}
-          aria-label="{title} for {row.key}"
-        >
+          aria-label="{title} for {row.key}">
           <Icon {icon} />
         </a>
       {/if}
@@ -451,21 +435,19 @@
     class="filters"
     role="group"
     aria-label="Dataset filters"
-    style="margin-bottom: 1.5rem"
-  >
+    style="margin-bottom: 1.5rem">
     <input
       type="search"
       aria-label="Search datasets"
       placeholder="Search datasets or models…"
-      bind:value={filters.q}
-    />
+      bind:value={filters.q} />
     {#each filter_options as [key, options] (key)}
       <label>
         {title_case(key)}
         <select aria-label={title_case(key)} bind:value={filters[key]}>
           <option value="">All ({option_counts[key].get(``)})</option>
           {#each options as value (value)}
-            {@const count = option_counts[key].get(value) ?? 0}
+            {const count = $derived(option_counts[key].get(value) ?? 0)}
             <option {value} disabled={!count && filters[key] !== value}>
               {key === `method` ? value : title_case(value)} ({count})
             </option>
@@ -481,8 +463,7 @@
         aria-label="Reset filters"
         title="Reset filters"
         onclick={reset_filters}
-        {@attach tooltip()}
-      >
+        {@attach tooltip()}>
         <Icon icon={Close} />
       </button>
     {/if}
@@ -493,8 +474,7 @@
     bind:sort
     row_key="key"
     row_animation_ms={300}
-    sort_hint=""
-  />
+    sort_hint="" />
   {#if filtered.length === 0}<p class="empty">
       No datasets match these filters. <button type="button" onclick={reset_filters}>
         Show all datasets
@@ -517,8 +497,7 @@
       select_all_option
       min_select={1}
       aria-label="Training datasets"
-      style="width: 100%; max-width: 100%; margin-bottom: 1em"
-    />
+      style="width: 100%; max-width: 100%; margin-bottom: 1em" />
     <ScatterPlot
       series={adoption}
       x_axis={{
@@ -529,8 +508,7 @@
       }}
       y_axis={{ label: `Active models`, integer: true, range: [0, null] }}
       legend={null}
-      style="height: 360px"
-    />
+      style="height: 360px" />
   {/if}
 </details>
 
@@ -555,8 +533,7 @@
     bind:y_key={plot.y}
     bind:color_key={plot.color}
     bind:size_key={plot.size}
-    style="height: 460px"
-  />
+    style="height: 460px" />
 </section>
 
 <p>
@@ -564,8 +541,7 @@
   <a
     href="{pkg.repository}/blob/main/matbench_discovery/datasets.yml"
     target="_blank"
-    rel="noopener noreferrer"
-  >
+    rel="noopener noreferrer">
     datasets.yml
   </a>.
 </p>

@@ -3,7 +3,7 @@ import DATASETS from '$pkg/datasets.yml'
 import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
 import Page from '#routes/data/sets/+page.svelte'
 import type { ScatterPlot } from 'matterviz/plot'
-import { flushSync, tick, type ComponentProps } from 'svelte'
+import { tick, type ComponentProps } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   choose_scatter_property,
@@ -13,6 +13,7 @@ import {
   navigate,
   query_param,
   sorted_header,
+  settle_imports,
 } from '../index.ts'
 
 const plot_mock = vi.hoisted(() => vi.fn())
@@ -142,10 +143,10 @@ describe(`Datasets Page`, () => {
     ).toEqual(ticks)
   })
 
-  it(`renders all datasets with informative metadata and a permanent plot`, () => {
+  it(`renders all datasets with informative metadata and a permanent plot`, async () => {
     plot_mock.mockClear()
     mount(Page, { target: document.body })
-    flushSync() // render the viewport-gated scatter, on screen via the IntersectionObserver stub
+    await settle_imports() // the scatter, on screen via the IntersectionObserver stub
     expect(rows()).toHaveLength(Object.keys(DATASETS).length)
     expect(document.querySelectorAll(`.data-table th`)).toHaveLength(13)
     expect(sorted_header()?.textContent).toContain(`Models`)
@@ -344,8 +345,6 @@ describe(`Datasets Page`, () => {
     ]) {
       const select = doc_query<HTMLSelectElement>(`select[aria-label="${label}"]`)
       select.value = value
-      // happy-dom does not match option:checked in Svelte's change handler.
-      vi.spyOn(select, `querySelector`).mockReturnValueOnce(select.selectedOptions[0])
       select.dispatchEvent(new Event(`change`, { bubbles: true }))
       await tick()
       expect(query_param(key)).toBe(value)

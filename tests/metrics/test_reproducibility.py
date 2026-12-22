@@ -138,11 +138,11 @@ def test_score_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     reference.homo_nuclear["Li"] = li_ref
     excluded = {"metrics": {"diatomics": {"excluded_formula_reasons": {"Li-Li": "x"}}}}
     patch_model_metadata(monkeypatch, model, excluded)
-    filtered, h_only = repro.score_files("diatomics", model, paths)
-    assert filtered == h_only != both
-    excluded["metrics"]["diatomics"]["excluded_formula_reasons"]["H-H"] = "x"
-    with pytest.raises(ValueError, match="no scorable"):
+    with pytest.raises(ValueError, match=r"\['Li'\] can be scored"):
         repro.score_files("diatomics", model, paths)
+    # A rerun may hold a curve that the registered run failed on.
+    h_only, filtered = repro.score_files("diatomics", model, paths[::-1])
+    assert filtered == h_only != both
 
     rows = {"rdf_error": [1.0, 3.0], "energy_rmse": [1e-3, 3e-3], "hardware": "H200"}
     monkeypatch.setattr(

@@ -8,8 +8,8 @@ import gzip
 import json
 import os
 
+import matterviz as mv
 import pandas as pd
-import pymatviz as pmv
 from pymatgen.entries.computed_entries import ComputedEntry
 from tqdm import tqdm
 
@@ -85,12 +85,11 @@ df_mp[e_form_us] = [
 
 
 # make sure get_form_energy_per_atom() reproduces MP formation energies
-fig = pmv.density_hexbin(
-    df=df_mp,
-    x=Key.formation_energy_per_atom,
-    y=e_form_us,
-    xlabel="MP Formation Energy (eV/atom)",
-    ylabel="Our Formation Energy (eV/atom)",
+fig = mv.binned_scatter_plot(
+    [{"x": df_mp[Key.formation_energy_per_atom], "y": df_mp[e_form_us]}],
+    parity={},
+    x_axis={"label": "MP Formation Energy (eV/atom)"},
+    y_axis={"label": "Our Formation Energy (eV/atom)"},
     title="Formation Energy Comparison",
 )
 fig.to_img(f"{ROOT}/tmp/{today}-our-vs-mp-formation-energies.png", dpi=300)

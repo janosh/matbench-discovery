@@ -108,19 +108,19 @@ metrics:
       size: 263260
       md5: 87e2e4d2591312bc6457c79351008490
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, acceleration: [torch_aot_inductor], n_shards: 1, n_processes: 1, run_time_sec: 54.51, load_time_sec: 29.34, max_rss_gb: 1.509, max_gpu_mem_gb: 0.066}
-    pbe_wall_dist_mae: 0.05674
-    pbe_energy_mae: 0.4858
-    pbe_bond_length_error: 0.3081
-    pbe_well_depth_error: 0.5923
-    pbe_vib_freq_error: 68.93
+    pbe_wall_dist_mae: 0.05612
+    pbe_energy_mae: 0.4144
+    pbe_bond_length_error: 0.197
+    pbe_well_depth_error: 0.5512
+    pbe_vib_freq_error: 46.1
     tortuosity: 1.004
     energy_diff_flips: 1.575
     energy_jump: 0.1032
-    force_flips: 1.575
-    force_total_variation: 201.7
-    force_jump: 5.586
+    force_flips: 1.569
+    force_total_variation: 111.9
+    force_jump: 0.5193
     force_energy_mismatch: 0.0009947
-    pbe_force_mae: 0.7293
+    pbe_force_mae: 0.6962
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -184,9 +184,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/nequip/nequip-oam-l-0.1/indexed/c4b85cacb3d858ebdcb709b6d4359a8cd410de7bf5028aaee0ba6e3ff3eb194b/2025-08-27-geo-opt.jsonl.gz
-      md5: c2b6f6613181e41f322b21161aa452e1
-      size: 56776855
-      url: https://figshare.com/files/72656335
+      md5: 4e362e3f1935a364d9aa8c0c87709dd5
+      size: 52205739
+      url: https://figshare.com/files/72833659
     rmsd_auc: 0.7819 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 1.9355 # dimensionless
@@ -195,11 +195,14 @@ metrics:
       symmetry_increase: 0.2018 # fraction
       symmetry_lateral: 0.0064 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.893 # fraction
+      symmetry_recovery: 0.1513 # fraction
       analysis_file:
         name: models/nequip/nequip-oam-l-0.1/2025-08-27-geo-opt-moyo=0.22.0.parquet
-        md5: 4a8b2d0edd14200569f925a365960869
-        size: 7094362
-        url: https://figshare.com/files/72663487
+        md5: 0cbf03034906da8573733f9e5837905a
+        size: 6480425
+        url: https://figshare.com/files/72833662
     symprec=1e-2:
       n_sym_ops_mae: 1.7485 # dimensionless
       symmetry_decrease: 0.0543 # fraction
@@ -207,18 +210,21 @@ metrics:
       symmetry_increase: 0.1226 # fraction
       symmetry_lateral: 0.0071 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9673 # fraction
+      symmetry_recovery: 0.2011 # fraction
       analysis_file:
         name: models/nequip/nequip-oam-l-0.1/2025-08-27-geo-opt-moyo=0.22.0.parquet
-        md5: 4a8b2d0edd14200569f925a365960869
-        size: 7094362
-        url: https://figshare.com/files/72663487
+        md5: 0cbf03034906da8573733f9e5837905a
+        size: 6480425
+        url: https://figshare.com/files/72833662
     index_file:
       name: models/nequip/nequip-oam-l-0.1/indexed/c4b85cacb3d858ebdcb709b6d4359a8cd410de7bf5028aaee0ba6e3ff3eb194b/2025-08-27-geo-opt-index.json.gz
-      md5: 9583366492841c9da0868d7e7243d875
-      size: 1447457
-      url: https://figshare.com/files/72663949
+      md5: 0ac63f01ef5571451c11a3dbf6b28871
+      size: 53567
+      url: https://figshare.com/files/72833665
     format_version: 2
-    analysis_input_md5: c2b6f6613181e41f322b21161aa452e1
+    analysis_input_md5: 4e362e3f1935a364d9aa8c0c87709dd5
   md:
     pred_file:
       name: models/nequip/nequip-oam-l-0.1/2026-12-12-md-metrics.csv.gz
@@ -234,6 +240,7 @@ metrics:
     pressure_mae: 0.4797 # GPa
     pressure_wasserstein: 0.4799 # GPa
     pressure_error: 47.2239 # %
+    pressure_score: 0.545
     n_systems: 8 # count
   phonons:
     kappa_103:

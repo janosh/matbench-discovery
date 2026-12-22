@@ -1,7 +1,9 @@
 """Tests for dataset file readers."""
 
+import hashlib
 import io
 import zipfile
+import zlib
 from pathlib import Path
 
 import ase.io
@@ -97,10 +99,12 @@ def test_ase_atoms_from_zip_with_limit(
     path = f"{tmp_path}/grouped.zip"
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("readme.txt", "not a structure")
+        archive.writestr("__MACOSX/mp/._first.extxyz", b"\x00\xaf")
         for idx, group in enumerate((formulas[:2], formulas[2:])):
             buffer = io.StringIO()
             ase.io.write(buffer, [Atoms(formula) for formula in group], format="extxyz")
             archive.writestr(f"group-{idx}.extxyz", buffer.getvalue())
+        archive.writestr("__MACOSX/mp/._last.extxyz", b"\x00\xaf")
     expected = formulas[limit] if isinstance(limit, slice) else formulas[:limit]
     read_atoms = ase_atoms_from_zip(path, limit=limit)
     assert [atoms.get_chemical_formula() for atoms in read_atoms] == expected
@@ -108,6 +112,8 @@ def test_ase_atoms_from_zip_with_limit(
 
 def test_grouped_wbm_frames(tmp_path: Path) -> None:
     """Preserve raw bytes and slice across a grouped member and a partial tail."""
+    from scripts.site_payloads.relaxations import zip_blocks
+
     dest = tmp_path / "grouped.zip"
     frames = {
         f"wbm-1-{idx}": (
@@ -116,11 +122,25 @@ def test_grouped_wbm_frames(tmp_path: Path) -> None:
         ).encode()
         for idx in range(1, 4)
     }
-    with zipfile.ZipFile(dest, "w") as archive:
+    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(
             "wbm-1-1--wbm-1-2.extxyz", frames["wbm-1-1"] + frames["wbm-1-2"]
         )
-        archive.writestr("wbm-1-3.extxyz", frames["wbm-1-3"])
+        padded = zipfile.ZipInfo("wbm-1-3.extxyz")
+        padded.compress_type = zipfile.ZIP_DEFLATED
+        padded.extra = b"\xfe\xca\x04\x00pads"  # local headers can vary in length
+        archive.writestr(padded, frames["wbm-1-3"])
+    # each byte range is exactly one member's raw DEFLATE stream
+    blocks, raw = zip_blocks(str(dest)), dest.read_bytes()
+    assert [row[0] for row in blocks] == ["wbm-1-1", "wbm-1-3"]
+    streams = [raw[start:stop] for _, start, stop, _ in blocks]
+    assert [zlib.decompress(stream, wbits=-15) for stream in streams] == [
+        frames["wbm-1-1"] + frames["wbm-1-2"],
+        frames["wbm-1-3"],
+    ]
+    assert [row[3] for row in blocks] == [
+        hashlib.sha256(stream).hexdigest() for stream in streams
+    ]
     assert list(iter_wbm_extxyz(str(dest))) == list(frames.items())
     tail = ase_atoms_from_zip(str(dest), limit=slice(1, 3))
     assert [atoms.info[Key.mat_id] for atoms in tail] == ["wbm-1-2", "wbm-1-3"]

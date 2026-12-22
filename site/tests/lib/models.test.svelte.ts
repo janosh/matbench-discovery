@@ -94,6 +94,9 @@ describe(`get_pred_file_urls`, () => {
       n_sym_ops_mae: 2,
       symmetry_decrease: 0.1,
       symmetry_match: 0.8,
+      symmetry_preservation: 0.9,
+      symmetry_recovery: 0.4,
+      n_symmetry_changes: 51393,
       symmetry_increase: 0.1,
       symmetry_lateral: 0,
       n_structures: 256963,
@@ -105,7 +108,7 @@ describe(`get_pred_file_urls`, () => {
       κ_SRD: 0,
       κ_failure_rate: 0,
       imaginary_mode_rate: 0,
-      spectrum_w1: null,
+      spectrum_w1: 0.1,
     }
     const model: ModelData = {
       ...base_model,
@@ -260,11 +263,7 @@ describe(`make_table_filters`, () => {
       if (targets) filters.targets = { ...targets }
       if (fs_mode) filters.fs_mode = fs_mode
       expect(
-        filters.matches({
-          training_sets: [],
-          openness: OPEN,
-          targets: model_targets,
-        }),
+        filters.matches({ training_sets: [], openness: OPEN, targets: model_targets }),
       ).toBe(expected)
     },
   )

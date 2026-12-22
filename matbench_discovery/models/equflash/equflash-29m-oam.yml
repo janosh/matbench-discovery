@@ -118,9 +118,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/equflash/equflash-29m-oam/indexed/cbb06f44ff521f94bbfe6a3deef0e863562707f47c8a57348f1c04e634aa1b33/2025-06-23-geo-opt.jsonl.gz
-      md5: 3ba64e50145b7da27a3038ff1721958d
-      size: 88941244
-      url: https://figshare.com/files/72655234
+      md5: 913bcfb334642c9a4ad9cf07bfdaa20c
+      size: 88901464
+      url: https://figshare.com/files/72833416
     rmsd_auc: 0.8068 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 2.0595 # dimensionless
@@ -129,11 +129,14 @@ metrics:
       symmetry_increase: 0.244 # fraction
       symmetry_lateral: 0.0052 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8746 # fraction
+      symmetry_recovery: 0.1649 # fraction
       analysis_file:
         name: models/equflash/equflash-29m-oam/2025-06-23-geo-opt-moyo=0.22.0.parquet
-        md5: b369bdc6c84eb9f665dc38689c87fc1e
-        size: 6476998
-        url: https://figshare.com/files/72663313
+        md5: 427637df68168459c09723096c3dc6c8
+        size: 6527033
+        url: https://figshare.com/files/72833425
     symprec=1e-2:
       n_sym_ops_mae: 1.6925 # dimensionless
       symmetry_decrease: 0.0468 # fraction
@@ -141,18 +144,21 @@ metrics:
       symmetry_increase: 0.1264 # fraction
       symmetry_lateral: 0.0071 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9554 # fraction
+      symmetry_recovery: 0.2691 # fraction
       analysis_file:
         name: models/equflash/equflash-29m-oam/2025-06-23-geo-opt-moyo=0.22.0.parquet
-        md5: b369bdc6c84eb9f665dc38689c87fc1e
-        size: 6476998
-        url: https://figshare.com/files/72663313
+        md5: 427637df68168459c09723096c3dc6c8
+        size: 6527033
+        url: https://figshare.com/files/72833425
     index_file:
       name: models/equflash/equflash-29m-oam/indexed/cbb06f44ff521f94bbfe6a3deef0e863562707f47c8a57348f1c04e634aa1b33/2025-06-23-geo-opt-index.json.gz
-      md5: 6e80319c55cd7ceb0306c97b12b9341a
-      size: 56976
-      url: https://figshare.com/files/72656248
+      md5: ab67678fa874d49131181aff14d9ef7d
+      size: 53790
+      url: https://figshare.com/files/72833428
     format_version: 2
-    analysis_input_md5: 3ba64e50145b7da27a3038ff1721958d
+    analysis_input_md5: 913bcfb334642c9a4ad9cf07bfdaa20c
   phonons:
     kappa_103:
       pred_file:
@@ -165,7 +171,7 @@ metrics:
       κ_SRD: -0.0235
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
-      spectrum_w1: 0.0952
+      spectrum_w1: 0.0975
       harmonic:
         phonon_file:
           name: models/equflash/equflash-29m-oam/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
@@ -195,19 +201,19 @@ metrics:
       Pa-Pa: invalid or unsupported curve
       Th-Th: invalid or unsupported curve
       U-U: invalid or unsupported curve
-    pbe_wall_dist_mae: 0.08883
-    pbe_energy_mae: 167400000000.0
-    pbe_bond_length_error: 0.2346
-    pbe_well_depth_error: 0.4242
-    pbe_vib_freq_error: 47.43
+    pbe_wall_dist_mae: 0.05816
+    pbe_energy_mae: 0.278
+    pbe_bond_length_error: 0.1555
+    pbe_well_depth_error: 0.42
+    pbe_vib_freq_error: 33.25
     tortuosity: 1.021
     energy_diff_flips: 1.422
-    energy_jump: 344.9
-    force_flips: 1.398
-    force_total_variation: 8.136e+32
-    force_jump: 16790.0
+    energy_jump: 0.1131
+    force_flips: 1.392
+    force_total_variation: 122.2
+    force_jump: 0.393
     force_energy_mismatch: 0.001585
-    pbe_force_mae: 14420000000000.0
+    pbe_force_mae: 0.5572
     pbe_vib_freq_coverage:
       n_valid: 74
       n_eligible: 81
@@ -247,4 +253,5 @@ metrics:
     pressure_mae: 0.4281 # GPa
     pressure_wasserstein: 0.4292 # GPa
     pressure_error: 42.6142 # %
+    pressure_score: 0.5766
     n_systems: 8 # count

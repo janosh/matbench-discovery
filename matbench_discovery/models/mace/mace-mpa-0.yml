@@ -101,19 +101,19 @@ metrics:
       size: 263450
       md5: 09a0251c73b2e4a2098970fd3d3ff6f7
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float64, acceleration: [cuequivariance], n_shards: 1, n_processes: 1, run_time_sec: 262.53, load_time_sec: 8.57, max_rss_gb: 4.277, max_gpu_mem_gb: 0.165}
-    pbe_wall_dist_mae: 0.1396
-    pbe_energy_mae: 0.3908
-    pbe_bond_length_error: 0.2285
-    pbe_well_depth_error: 0.6407
-    pbe_vib_freq_error: 50.04
+    pbe_wall_dist_mae: 0.09934
+    pbe_energy_mae: 0.3404
+    pbe_bond_length_error: 0.1646
+    pbe_well_depth_error: 0.5961
+    pbe_vib_freq_error: 30.11
     tortuosity: 1.005
     energy_diff_flips: 1.345
     energy_jump: 0.08138
-    force_flips: 1.322
-    force_total_variation: 107.7
-    force_jump: 2.423
+    force_flips: 1.345
+    force_total_variation: 73.21
+    force_jump: 0.7179
     force_energy_mismatch: 0.002811
-    pbe_force_mae: 0.6751
+    pbe_force_mae: 0.6529
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -168,9 +168,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/mace/mace-mpa-0/indexed/27d023033ae93b6f0de794bc37e7934a445ea1124ff83b48ad7afa29502ceef8/2025-01-30-geo-opt.jsonl.gz
-      md5: 3d24693775550064b4c26fb611bd9c88
-      size: 73512624
-      url: https://figshare.com/files/72655807
+      md5: e473c79b7792d56d36d69353cb90d2c1
+      size: 60810879
+      url: https://figshare.com/files/72833620
     rmsd_auc: 0.7294 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.8086 # dimensionless
@@ -179,11 +179,14 @@ metrics:
       symmetry_increase: 0.1231 # fraction
       symmetry_lateral: 0.007 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9672 # fraction
+      symmetry_recovery: 0.1935 # fraction
       analysis_file:
         name: models/mace/mace-mpa-0/2025-01-30-geo-opt-moyo=0.22.0.parquet
-        md5: 61c35312cee1f3f379aa53a47c8f3e21
-        size: 7417032
-        url: https://figshare.com/files/72663562
+        md5: 1c590bb6c829f57431c57db538a78584
+        size: 6373979
+        url: https://figshare.com/files/72833623
     symprec=1e-5:
       n_sym_ops_mae: 1.881 # dimensionless
       symmetry_decrease: 0.0328 # fraction
@@ -191,18 +194,21 @@ metrics:
       symmetry_increase: 0.2306 # fraction
       symmetry_lateral: 0.0042 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.9229 # fraction
+      symmetry_recovery: 0.1399 # fraction
       analysis_file:
         name: models/mace/mace-mpa-0/2025-01-30-geo-opt-moyo=0.22.0.parquet
-        md5: 61c35312cee1f3f379aa53a47c8f3e21
-        size: 7417032
-        url: https://figshare.com/files/72663562
+        md5: 1c590bb6c829f57431c57db538a78584
+        size: 6373979
+        url: https://figshare.com/files/72833623
     index_file:
       name: models/mace/mace-mpa-0/indexed/27d023033ae93b6f0de794bc37e7934a445ea1124ff83b48ad7afa29502ceef8/2025-01-30-geo-opt-index.json.gz
-      md5: 7789b40ca8dddd9f1691810f1ba2cae4
-      size: 1423199
-      url: https://figshare.com/files/72663910
+      md5: a9784ba281b107d79ddafaf60fdcf773
+      size: 53618
+      url: https://figshare.com/files/72833626
     format_version: 2
-    analysis_input_md5: 3d24693775550064b4c26fb611bd9c88
+    analysis_input_md5: e473c79b7792d56d36d69353cb90d2c1
   md:
     pred_file:
       name: models/mace/mace-mpa-0/2026-12-12-md-metrics.csv.gz
@@ -218,6 +224,7 @@ metrics:
     pressure_mae: 0.7706 # GPa
     pressure_wasserstein: 0.7711 # GPa
     pressure_error: 60.2241 # %
+    pressure_score: 0.4955
     n_systems: 8 # count
   phonons:
     kappa_103:
@@ -231,7 +238,7 @@ metrics:
       κ_SRD: -0.1101
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
-      spectrum_w1: 0.3948
+      spectrum_w1: 0.3986
       harmonic:
         phonon_file:
           name: models/mace/mace-mpa-0/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz

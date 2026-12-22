@@ -118,22 +118,22 @@ describe(`assemble_row_data`, () => {
 
   it.each([
     {
-      model_key: `sevennet-l3i5`,
+      model_key: `equflash-29m-oam`,
       diatomics: undefined,
-      expected_title: `Diatomics metrics exclude He-He due to exploding errors`,
+      expected_title: `Diatomics metrics exclude Ac-Ac, Pa-Pa, Th-Th, U-U due to invalid or unsupported curve`,
     },
     {
       model_key: `mixed-diatomics-exclusions`,
       diatomics: {
         excluded_formula_reasons: {
           'H-H': `unsupported "quoted" reason`,
-          'He-He': `exploding errors`,
-          'Li-Li': `exploding errors`,
+          'He-He': `invalid or unsupported curve`,
+          'Li-Li': `invalid or unsupported curve`,
         },
       },
       expected_title:
         `Diatomics metrics exclude H-H due to unsupported &quot;quoted&quot; reason; ` +
-        `He-He, Li-Li due to exploding errors`,
+        `He-He, Li-Li due to invalid or unsupported curve`,
     },
   ])(
     `renders name-marker tooltip for $model_key`,
@@ -235,15 +235,10 @@ it.each([
   const cell = new DOMParser()
     .parseFromString(repro_cell_html(model, `md`), `text/html`)
     .querySelector(`span`)
-  expect([
-    cell?.textContent?.trim(),
-    cell?.dataset.sortValue,
-    cell?.title,
-    Boolean(cell?.querySelector(`svg path[d]`)),
-  ]).toEqual([
+  // innerHTML: the table shows markup beyond text formatting tags as raw text
+  expect([cell?.innerHTML, cell?.dataset.sortValue, cell?.title]).toEqual([
     text,
     rank,
     reproducibility ? `Checked ${reproducibility.checked}. ${title}` : title,
-    Boolean(reproducibility), // checked statuses lead with an icon
   ])
 })

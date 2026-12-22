@@ -77,10 +77,7 @@ describe(`GitHubActivityScatter`, () => {
             commits_last_year: 50,
             contributors: 5,
           }),
-          create_mock_github_data({
-            name: `Infinite`,
-            stars: Number.POSITIVE_INFINITY,
-          }),
+          create_mock_github_data({ name: `Infinite`, stars: Number.POSITIVE_INFINITY }),
         ],
       },
     })
@@ -148,9 +145,7 @@ describe(`GitHubActivityScatter`, () => {
     ) as ScatterPlotProps
     const metadata = scatter_plot_props.series[0]?.metadata[0]
     expect(metadata).toMatchObject(overrides)
-    scatter_plot_props.point_events.onclick({
-      point: { metadata },
-    })
+    scatter_plot_props.point_events.onclick({ point: { metadata } })
     expect(goto).toHaveBeenCalledTimes(1)
     expect(goto).toHaveBeenCalledWith(`/models/slug%20with%20space`)
   })

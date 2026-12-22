@@ -10,6 +10,7 @@ import {
   format_property_path,
   format_relative_time,
   get_org_logo,
+  spacegroup_text,
   plain_label,
 } from '#lib/labels.ts'
 import { MODELS } from '#lib/models.svelte.ts'
@@ -174,7 +175,7 @@ it.each([
 })
 
 // descriptions quote the live default weights (rounded) and the CDS element roster size
-const { vdos_error, adf_error, pressure_wasserstein, run_time_sec } = DEFAULT_CMDS_CONFIG
+const { vdos_error, adf_error, pressure_score, run_time_sec } = DEFAULT_CMDS_CONFIG
 const { accuracy, geometry, physicality, speed } = DEFAULT_CDS_CONFIG
 it.each([
   [
@@ -182,7 +183,7 @@ it.each([
     [
       [vdos_error, `ΔvDOS (%)`],
       [adf_error, `ΔADF (%)`],
-      [pressure_wasserstein, `pressure W1 (%)`],
+      [pressure_score, `pressure score (%)`],
       [run_time_sec, `log-scaled, %)`],
     ],
   ],
@@ -217,8 +218,8 @@ it.each(Object.values(MD_METRICS))(
         ? undefined
         : `metrics.md${cost_keys.includes(label.key) ? `.cost` : ``}`
     expect(label.path).toBe(expected_path)
-    // combined_score (CMDS) is a score (higher=better); the rest are errors (lower)
-    expect(label.better).toBe(label.key === `combined_score` ? `higher` : `lower`)
+    // scores are higher=better, the rest are errors
+    expect(label.better).toBe(label.key.endsWith(`_score`) ? `higher` : `lower`)
   },
 )
 
@@ -243,4 +244,15 @@ it(`MD cost descriptions state how many DynaMat systems are scored`, () => {
   )
   expect(counts).toHaveLength(4)
   expect(new Set(counts)).toEqual(new Set([String(reference_summary.md_systems.length)]))
+})
+
+// U+0305 combines with the digit before it, so the overline stays on that digit
+it.each([
+  [1, `P1 #1`],
+  [2, `P1\u0305 #2`],
+  [11, `P2₁/m #11`],
+  [186, `P6₃mc #186`],
+  [225, `Fm3\u0305m #225`],
+])(`spacegroup_text(%i) = %s`, (num, text) => {
+  expect(spacegroup_text(num)).toBe(text)
 })

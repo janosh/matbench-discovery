@@ -9,7 +9,6 @@ import numpy as np
 
 if TYPE_CHECKING:
     import numpy.typing as npt
-    import pandas as pd
 
 COORD_DECIMALS: Final = 5
 
@@ -82,36 +81,3 @@ def histogram(
         "y": counts.tolist(),
         "bar_width": round(float(edges[1] - edges[0]), 6),
     }
-
-
-def sankey_payload(df: pd.DataFrame, source: str, target: str) -> dict[str, Any]:
-    """Sankey payload of (source, target) value pairs in two DataFrame columns.
-
-    Same flows as ``pymatviz.sankey.sankey_flow_data`` on pymatviz main; the pinned
-    0.18.0's ``process_data.sankey_flow_data`` merges a value in both columns into one
-    node. Rows with NaN in either column drop out, each side gets its own node per
-    distinct value (labeled ``value: count`` over linked rows) and links are sorted.
-    """
-    flows = (
-        df[[source, target]]
-        .dropna()
-        .groupby([source, target], observed=True, sort=False)
-        .size()
-        .sort_values(ascending=False, kind="stable")
-    )
-    if flows.empty:
-        raise ValueError(f"no rows with both {source=} and {target=}")
-    labels: list[str] = []
-    node_ids: list[dict[Any, int]] = [{}, {}]
-    for level, ids in enumerate(node_ids):
-        for val, count in (
-            flows.groupby(level=level, observed=True, sort=False).sum().items()
-        ):
-            ids[val] = len(labels)
-            labels.append(f"{val}: {count:d}")
-    rows = sorted(
-        (node_ids[0][src_val], node_ids[1][tgt_val], int(count))
-        for (src_val, tgt_val), count in flows.items()
-    )
-    sources, targets, values = map(list, zip(*rows, strict=True))
-    return {"labels": labels, "source": sources, "target": targets, "value": values}

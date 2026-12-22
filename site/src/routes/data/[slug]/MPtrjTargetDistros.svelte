@@ -46,8 +46,7 @@
           ...(arcsinh ? { scale_type: `arcsinh` as const } : {}),
         }}
         show_controls={false}
-        style="height: 300px; width: 100%; max-width: 700px"
-      />
+        style="height: 300px; width: 100%; max-width: 700px" />
     </li>
   {/each}
   <li>

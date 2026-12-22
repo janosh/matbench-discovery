@@ -272,7 +272,9 @@ def calc_pbe_vib_freq_error(
     *,
     min_ref_binding_ev: float = 0.05,
 ) -> float:
-    """Absolute harmonic vibrational-frequency error near the PBE well."""
+    """Absolute harmonic vibrational-frequency error near the PBE well, infinite if only
+    the prediction has no well to fit.
+    """
     seps_ref, energy_ref = _validate_diatomic_curve(seps_ref, energy_ref)
     seps_pred, energy_pred = _validate_diatomic_curve(seps_pred, energy_pred)
     if _binding_energy(energy_ref) < min_ref_binding_ev:
@@ -281,6 +283,8 @@ def calc_pbe_vib_freq_error(
     pred_curvature = _quadratic_well_fit(seps_pred, energy_pred)[1]
     ref_wavenumber = _vibrational_wavenumber_cm(elem_symbol, ref_curvature)
     pred_wavenumber = _vibrational_wavenumber_cm(elem_symbol, pred_curvature)
+    if np.isnan(pred_wavenumber) and np.isfinite(ref_wavenumber):
+        return np.inf
     return float(abs(pred_wavenumber - ref_wavenumber))
 
 

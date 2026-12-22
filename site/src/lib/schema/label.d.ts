@@ -1,5 +1,4 @@
 // This file is auto-generated from label-schema.yml. Do not edit directly.
-// oxlint-disable typescript/no-redundant-type-constituents
 
 /**
  * This interface was referenced by `Label`'s JSON-Schema
@@ -193,9 +192,13 @@ export interface HyperparamLabels {
  */
 export interface GeoOptSymmetryMetricsLabels {
   'symmetry_match_1e-2': Label1
+  'symmetry_preservation_1e-2': Label1
+  'symmetry_recovery_1e-2': Label1
   'symmetry_decrease_1e-2': Label1
   'symmetry_increase_1e-2': Label1
   'symmetry_match_1e-5': Label1
+  'symmetry_preservation_1e-5': Label1
+  'symmetry_recovery_1e-5': Label1
   'symmetry_decrease_1e-5': Label1
   'symmetry_increase_1e-5': Label1
 }
@@ -211,6 +214,7 @@ export interface MdMetricsLabels {
   md_vdos_error: Label1
   md_pressure_mae: Label1
   md_pressure_wasserstein: Label1
+  md_pressure_score: Label1
   md_pressure_error: Label1
   md_combined_score: Label1
   md_run_time_sec: Label1

@@ -44,7 +44,7 @@
   let selected_idx = $state<number | null>(null)
   // per-material κ_SRME from the kappa-103 analysis payload (null = not computable);
   // undefined until loaded or when the model has no analysis entry
-  let srme_by_id = $state<Map<string, number | null>>()
+  let srme_by_id = $state<Awaited<ReturnType<typeof load_kappa_srme_map>>>()
   let srme_error = $state(``)
   let spectral_failed = $state(false)
   // the viewer's pick; models without per-material SRME show SRE without overwriting it,
@@ -69,9 +69,16 @@
     key,
     label,
   }))
+  // predictions with imaginary modes or broken symmetry score the maximum error of 2
+  const get_failure = (point: KappaParityPoint): string =>
+    srme_by_id?.get(point.material_id)?.failure ?? ``
+  const point_sre = (point: KappaParityPoint): number =>
+    get_failure(point) ? 2 : point.sre
   let color_values = $derived(
     (parity?.points ?? []).map((point) =>
-      shown_metric === `srme` ? (srme_by_id?.get(point.material_id) ?? null) : point.sre,
+      shown_metric === `srme`
+        ? (srme_by_id?.get(point.material_id)?.srme ?? null)
+        : point_sre(point),
     ),
   )
   let series = $derived<DataSeries<KappaParityPoint>[]>(
@@ -85,7 +92,11 @@
             label: model.model_name,
             size_values: parity.points.map((point) => point.n_sites),
             color_values,
-            point_style: { radius: 6, stroke: `white`, stroke_width: 0.5 },
+            point_style: parity.points.map((point) => ({
+              radius: 6,
+              stroke: get_failure(point) ? `#ef553b` : `white`,
+              stroke_width: get_failure(point) ? 2.5 : 0.5,
+            })),
           },
         ]
       : [],
@@ -214,24 +225,25 @@
       selected_point={selected_point_ref}
       on_point_click={({ point }) => {
         if (point.series_idx === 0) selected_idx = point.point_idx
-      }}
-    >
+      }}>
       {#snippet tooltip({ metadata })}
         {#if metadata}
-          {@const point = metadata}
-          {@const system = crystal_sys(point)}
-          {@const spacegroup =
-            point.spacegroup == null ? `` : ` (SG ${point.spacegroup})`}
+          {const point = $derived(metadata)}
+          {const system = $derived(crystal_sys(point))}
+          {const spacegroup = $derived(
+            point.spacegroup == null ? `` : ` (SG ${point.spacegroup})`,
+          )}
           <strong>{point.material_id}</strong>
           <FormulaText text={compact_formula(point.formula)} /><br />
           PBE κ: {format_num(point.kappa_dft, `.3~`)} <small>W/mK</small><br />
-          {model.model_name} κ: {format_num(point.kappa_ml, `.3~`)} <small>W/mK</small><br
-          />
-          {@const material_srme = srme_by_id?.get(point.material_id)}
-          κ<sub>SRE</sub>: {format_num(point.sre, `.3~`)}
+          {model.model_name} κ: {format_num(point.kappa_ml, `.3~`)}
+          <small>W/mK</small><br />
+          {const material_srme = $derived(srme_by_id?.get(point.material_id)?.srme)}
+          κ<sub>SRE</sub>: {format_num(point_sre(point), `.3~`)}
           {#if material_srme != null}
             &nbsp;κ<sub>SRME</sub>: {format_num(material_srme, `.3~`)}
           {/if}
+          {#if get_failure(point)}<br />scored as failed: {get_failure(point)}{/if}
           {#if system}<br />{system}{spacegroup}{/if}
           {#if point.n_sites != null}<br />{point.n_sites} atoms{/if}
         {/if}
@@ -246,6 +258,8 @@
             κ<sub>SRE</sub> = {format_num(kappa_sre, `.3~`)}<br />
           {/if}
           {parity?.points.length} materials
+          {#if parity?.points.some(get_failure)}<br />
+            <span style="color: #ef553b">red outline</span>: scored as failed{/if}
         </div>
       {/snippet}
     </KappaScatter>
@@ -258,25 +272,23 @@
               <strong>
                 <a
                   href="/materials/phonons/{selected.material_id}"
-                  title="Compare all models on this material"
-                >
+                  title="Compare all models on this material">
                   {selected.material_id}
                 </a>
               </strong>
               {#if selected.formula}(<FormulaText
-                  text={compact_formula(selected.formula)}
-                />){/if}
+                  text={compact_formula(selected.formula)} />){/if}
               &mdash; PBE κ {format_num(selected.kappa_dft, `.3~`)},
               {model.model_name} κ {format_num(selected.kappa_ml, `.3~`)}
               <small>W/mK</small>, κ<sub>SRE</sub>
-              {format_num(selected.sre, `.3~`)}
+              {format_num(point_sre(selected), `.3~`)}
+              {#if get_failure(selected)}(scored as failed: {get_failure(selected)}){/if}
             </span>
             <button
               type="button"
               aria-label="Close"
               title="Close"
-              onclick={() => (selected_idx = null)}
-            >
+              onclick={() => (selected_idx = null)}>
               <Icon icon={Close} />
             </button>
           </header>
@@ -288,14 +300,15 @@
                 <spectral.Dos
                   {doses}
                   style="height: 100%; min-height: 360px"
-                  padding={{ t: 20, b: 60, r: 10 }}
-                />
-                {@const PhononThermalPlot = spectral.PhononThermalPlot}
+                  padding={{ t: 20, b: 60, r: 10 }} />
+                {const PhononThermalPlot = $derived(spectral.PhononThermalPlot)}
                 {#each dos_entries as [label, dos], plot_idx (label)}
-                  {@const divisor = spectral.density_divisor(
-                    [dos.densities],
-                    dos.frequencies,
-                    `integral`,
+                  {const divisor = $derived(
+                    spectral.density_divisor(
+                      [dos.densities],
+                      dos.frequencies,
+                      `integral`,
+                    ),
                   )}
                   <div>
                     <p class="caption">
@@ -325,13 +338,13 @@
                       padding={{ t: 10, b: 60, l: 70, r: 70 }}
                       legend={plot_idx === dos_entries.length - 1
                         ? { style: `top: 14px; left: 76px; font-size: 0.85em` }
-                        : null}
-                    >
+                        : null}>
                       {#snippet tooltip(thermal_point)}
                         <!-- series order F, U (kJ/mol) then S, Cv (J/(K·mol)) follows matterviz's
                       PhononThermalPlot; its labels carry <sub> markup -->
-                        {@const unit =
-                          thermal_point.series_idx < 2 ? `kJ/mol` : `J/(K·mol)`}
+                        {const unit = $derived(
+                          thermal_point.series_idx < 2 ? `kJ/mol` : `J/(K·mol)`,
+                        )}
                         <strong>{@html sanitize_html(thermal_point.label)}</strong><br />
                         T: {thermal_point.x_formatted} <small>K</small><br />
                         {thermal_point.y_formatted} <small>{unit}</small>
@@ -360,9 +373,9 @@
               {#await modes_promise}
                 <div class="plot-state"><Spinner text="Loading phonon modes..." /></div>
               {:then [spectral, modes_model]}
-                {@const material = modes_model.materials[selected.material_id]}
+                {const material = $derived(modes_model.materials[selected.material_id])}
                 {#if material}
-                  {@const PhononModeExplorer = spectral.PhononModeExplorer}
+                  {const PhononModeExplorer = $derived(spectral.PhononModeExplorer)}
                   <PhononModeExplorer
                     phonons={{
                       modes: build_phonon_mode_data(material),
@@ -370,8 +383,7 @@
                     }}
                     style="height: 520px"
                     auto_play
-                    supercell={[2, 2, 2]}
-                  />
+                    supercell={[2, 2, 2]} />
                 {:else}
                   <p class="plot-state">No phonon modes stored for this material.</p>
                 {/if}
@@ -383,8 +395,7 @@
                       if (spectral_failed) location.reload()
                       else if (parity_model)
                         modes_promise = load_modes(parity_model.model_key)
-                    }}
-                  >
+                    }}>
                     {spectral_failed ? `Reload page` : `Retry phonon modes`}
                   </button>
                   <details>

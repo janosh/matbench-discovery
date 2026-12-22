@@ -37,8 +37,8 @@ def rmsd_auc(
 
     Raises:
         ValueError: On an empty or duplicated test set, duplicate prediction IDs, no
-            test-set ID with an RMSD (e.g. a CSV read without index_col), non-float
-            RMSDs, or negative RMSDs.
+            test-set ID with an RMSD (e.g. a frame without its material_id index),
+            non-float RMSDs, or negative RMSDs.
     """
     if len(ref_ids) == 0:
         raise ValueError("rmsd_auc needs at least one reference structure")
@@ -84,12 +84,21 @@ def write_metrics_to_yaml(
         Key.symmetry_increase: "fraction",
         Key.symmetry_lateral: "fraction",
         Key.n_structures: "count",
+        Key.n_symmetry_changes: "count",
+        Key.symmetry_preservation: "fraction",
+        Key.symmetry_recovery: "fraction",
     }
     for row in metrics_by_symprec.values():
-        if missing := [
-            str(key) for key in (Key.rmsd_auc, *metric_units) if pd.isna(row[key])
-        ]:
-            raise ValueError(f"{model.name} geo_opt metrics {missing} are missing")
+        missing = {key for key in (Key.rmsd_auc, *metric_units) if pd.isna(row[key])}
+        if not missing.intersection({Key.n_structures, Key.n_symmetry_changes}):
+            if row[Key.n_symmetry_changes] == 0:
+                missing.discard(Key.symmetry_recovery)
+            if row[Key.n_symmetry_changes] == row[Key.n_structures]:
+                missing.discard(Key.symmetry_preservation)
+        if missing:
+            raise ValueError(
+                f"{model.name} geo_opt metrics {sorted(map(str, missing))} are missing"
+            )
     scores = {round(float(row[Key.rmsd_auc]), 4) for row in metrics_by_symprec.values()}
     if len(scores) != 1:
         raise ValueError(f"RMSD score varies between precisions for {model.name}")
@@ -120,20 +129,28 @@ def write_metrics_to_yaml(
         )
         for prec, row in metrics_by_symprec.items():
             key = symprec_key(prec)
-            prior = previous.get(key) or {}
-            values = {
-                str(metric): int(row[metric])
+            prior = dict(previous.get(key) or {})
+            previous_ref = prior.pop("analysis_file", None)
+            values: dict[str, int | float | None] = {
+                str(metric): None
+                if pd.isna(row[metric])
+                else int(row[metric])
                 if unit == "count"
                 else round(float(row[metric]), 4)
                 for metric, unit in metric_units.items()
             }
             analysis = (
-                dict(generated)
-                if generated
-                else merge_file_ref(prior.get("analysis_file"), name)
+                dict(generated) if generated else merge_file_ref(previous_ref, name)
             )
             result[key] = commented_map_with_units(
-                {**prior, **values, "analysis_file": analysis}, metric_units
+                {
+                    **prior,
+                    **values,
+                    "analysis_file": previous_ref
+                    if previous_ref == analysis
+                    else analysis,
+                },
+                metric_units,
             )
         return result
 
@@ -143,7 +160,7 @@ def write_metrics_to_yaml(
 
 
 def calc_geo_opt_metrics(
-    df_model_analysis: pd.DataFrame, ref_ids: pd.Index
+    df_model_analysis: pd.DataFrame, reference: pd.DataFrame
 ) -> dict[str, float]:
     """Calculate geometry optimization metrics for a single model.
 
@@ -153,8 +170,8 @@ def calc_geo_opt_metrics(
             - structure_rmsd_vs_dft: RMSD between predicted and DFT structures
             - n_sym_ops_diff: Difference in number of symmetry operations vs DFT
             - spg_num_diff: Difference in space group number vs DFT
-        ref_ids (pd.Index): Material IDs of the DFT reference (the test set). Rows
-            outside it are dropped; reference IDs the model lacks count as failures.
+        reference: WBM starting and DFT space groups, indexed by test-set ID.
+            Extra predictions are dropped and missing IDs score zero in RMSD AUC.
 
     Returns:
         dict[str, float]: Geometry optimization metrics with keys:
@@ -165,10 +182,14 @@ def calc_geo_opt_metrics(
             - symmetry_increase: Fraction of structures with increased symmetry
             - symmetry_lateral: Fraction whose space group changed with the same
               number of symmetry operations (the 4 fractions sum to 1)
+            - symmetry_preservation: Match rate when DFT kept the starting group.
+            - symmetry_recovery: Match rate when DFT changed the starting group.
+            - n_symmetry_changes: Valid rows where DFT changed the starting group.
             - n_structures: Number of structures with valid symmetry data, the
               only ones the symmetry metrics are calculated on
     """
     # Validate the original material IDs before reindexing can hide a disjoint index.
+    ref_ids = reference.index
     auc = rmsd_auc(df_model_analysis[Key.structure_rmsd_vs_dft], ref_ids)
     df_model_analysis = df_model_analysis.reindex(ref_ids)
     # float64 views: nullable ints propagate pd.NA through comparisons and
@@ -190,7 +211,17 @@ def calc_geo_opt_metrics(
         Key.symmetry_lateral: (n_sym_ops_diff == 0) & changed_mask,
     }
 
+    initial, dft = reference[Key.init_spg_num], reference[Key.spg_num]
+    if (valid_sym_mask & (initial.isna() | dft.isna())).any():
+        raise ValueError("Missing initial or DFT space group")
+    changed = (initial != dft) & valid_sym_mask
+    matches = sym_buckets[Key.symmetry_match]
     return {
+        str(Key.n_symmetry_changes): int(changed.sum()),
+        str(Key.symmetry_preservation): float(
+            matches[valid_sym_mask & ~changed].mean()
+        ),
+        str(Key.symmetry_recovery): float(matches[changed].mean()),
         str(Key.rmsd_auc): auc,
         str(Key.n_sym_ops_mae): float(n_sym_ops_diff[valid_sym_mask].abs().mean()),
         **{

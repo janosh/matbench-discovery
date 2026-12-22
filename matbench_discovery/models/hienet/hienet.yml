@@ -70,7 +70,7 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
+      displacement_distance: 0.03
   architecture:
     graph_construction_radius: 5.0
     n_layers: 5
@@ -118,19 +118,19 @@ metrics:
       size: 208698
       md5: abf14847aa73520dce6ffebc2df3768b
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 265.06, load_time_sec: 5.36, max_rss_gb: 2.052, max_gpu_mem_gb: 0.103}
-    pbe_wall_dist_mae: 0.1929
-    pbe_energy_mae: 0.8125
-    pbe_bond_length_error: 0.5554
-    pbe_well_depth_error: 0.9939
-    pbe_vib_freq_error: 107.1
+    pbe_wall_dist_mae: 0.1208
+    pbe_energy_mae: 0.5714
+    pbe_bond_length_error: 0.2859
+    pbe_well_depth_error: 0.7608
+    pbe_vib_freq_error: 59.13
     tortuosity: 1.016
     energy_diff_flips: 2.46
-    energy_jump: 0.6371
-    force_flips: 2.287
-    force_total_variation: 118.2
-    force_jump: 3.029
+    energy_jump: 0.5961
+    force_flips: 2.195
+    force_total_variation: 74.32
+    force_jump: 1.783
     force_energy_mismatch: 0.2677
-    pbe_force_mae: 0.8576
+    pbe_force_mae: 0.8505
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -185,9 +185,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/hienet/hienet/indexed/df2dc7f78a22248b108518e55dd0e98c496228edd2d64dce329d8431356b9482/2025-07-01-geo-opt.jsonl.gz
-      md5: 790f9ef73c2677760956ad7bb056b3b1
-      size: 66350365
-      url: https://figshare.com/files/72655399
+      md5: 15758e2d2cb23a08db990ec5bd103546
+      size: 66347091
+      url: https://figshare.com/files/72833593
     rmsd_auc: 0.6937 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.8759 # dimensionless
@@ -196,11 +196,14 @@ metrics:
       symmetry_increase: 0.1163 # fraction
       symmetry_lateral: 0.008 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9539 # fraction
+      symmetry_recovery: 0.176 # fraction
       analysis_file:
         name: models/hienet/hienet/2025-07-01-geo-opt-moyo=0.22.0.parquet
-        md5: ec8db55a9cecdc62676a1185daa9c184
-        size: 6438077
-        url: https://figshare.com/files/72662446
+        md5: 57be92977b37b570ece6301d67ea724d
+        size: 6501963
+        url: https://figshare.com/files/72833596
     symprec=1e-5:
       n_sym_ops_mae: 2.6206 # dimensionless
       symmetry_decrease: 0.3493 # fraction
@@ -208,18 +211,21 @@ metrics:
       symmetry_increase: 0.1532 # fraction
       symmetry_lateral: 0.0454 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.5432 # fraction
+      symmetry_recovery: 0.1689 # fraction
       analysis_file:
         name: models/hienet/hienet/2025-07-01-geo-opt-moyo=0.22.0.parquet
-        md5: ec8db55a9cecdc62676a1185daa9c184
-        size: 6438077
-        url: https://figshare.com/files/72662446
+        md5: 57be92977b37b570ece6301d67ea724d
+        size: 6501963
+        url: https://figshare.com/files/72833596
     index_file:
       name: models/hienet/hienet/indexed/df2dc7f78a22248b108518e55dd0e98c496228edd2d64dce329d8431356b9482/2025-07-01-geo-opt-index.json.gz
-      md5: 96c13772809f794800a3df3cd887a59e
-      size: 53746
-      url: https://figshare.com/files/72663862
+      md5: 63f4845e4aa81b21cc70f4d5e07aa8f2
+      size: 53672
+      url: https://figshare.com/files/72833599
     format_version: 2
-    analysis_input_md5: 790f9ef73c2677760956ad7bb056b3b1
+    analysis_input_md5: 15758e2d2cb23a08db990ec5bd103546
   md:
     pred_file:
       name: models/hienet/hienet/2026-12-12-md-metrics.csv.gz
@@ -235,34 +241,33 @@ metrics:
     pressure_mae: 0.4518 # GPa
     pressure_wasserstein: 0.4758 # GPa
     pressure_error: 49.8607 # %
+    pressure_score: 0.568
     n_systems: 8 # count
   phonons:
     kappa_103:
-      κ_SRME: 0.6423
+      κ_SRME: 0.5549
       pred_file:
-        name: models/hienet/hienet/2025-07-01-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221360
-        size: 8275935
-        md5: b20ce8dec71ccc87ab5770d48a14a85d
-      κ_SRE: 0.4898
-      κ_SRD: -0.4403
+        name: models/hienet/hienet/2026-12-22-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/72909898
+        size: 15698472
+        md5: dcc781576ab161592da686021325debb
+      κ_SRE: 0.4104
+      κ_SRD: -0.3422
       κ_failure_rate: 0.0291
       imaginary_mode_rate: 0.0291
-      spectrum_w1: 0.3707
-      harmonic:
-        phonon_file:
-          name: models/hienet/hienet/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72368950
-          size: 10477718
-          md5: 56ce264b595a0cfd3ca5a58780e6dd6f
-        force_file:
-          name: models/hienet/hienet/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263189
-          size: 2138063
-          md5: aa2ce4ef1b735b07b11258ad6243ef85
-        run_info_file:
-          name: models/hienet/hienet/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334499
-          size: 8054
-          md5: 92e79f3556c943ae33df49c57f8bfb75
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 513.54, max_rss_gb: 2.122, max_gpu_mem_gb: 13.818}
+      spectrum_w1: 0.3696
+      force_file:
+        name: models/hienet/hienet/2026-12-22-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/72909901
+        size: 48244940
+        md5: 2f24edb017a7082c955c10916fcfdd5a
+      phonon_file:
+        name: models/hienet/hienet/2026-12-22-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/72909904
+        size: 10843643
+        md5: a952a496d3040600f1e8e54b758981e7
+      run_info_file:
+        name: models/hienet/hienet/2026-12-22-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/72909907
+        size: 5484
+        md5: 807a2c165c05a1092638a5461930682b

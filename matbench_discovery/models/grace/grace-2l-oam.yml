@@ -87,19 +87,19 @@ metrics:
       size: 257763
       md5: 1208716eab9b4b510ae0861ba4ca44e1
     cost: {source: salvaged, hardware: NVIDIA H200, run_time_sec: 90.89}
-    pbe_wall_dist_mae: 0.1075
-    pbe_energy_mae: 3.136
-    pbe_bond_length_error: 0.3283
-    pbe_well_depth_error: 3.581
-    pbe_vib_freq_error: 76.19
-    tortuosity: 1.075
+    pbe_wall_dist_mae: 0.07844
+    pbe_energy_mae: 0.7521
+    pbe_bond_length_error: 0.2071
+    pbe_well_depth_error: 1.292
+    pbe_vib_freq_error: 50.86
+    tortuosity: 1.051
     energy_diff_flips: 2.483
-    energy_jump: 1.717
-    force_flips: 2.195
-    force_total_variation: 136.8
-    force_jump: 3.105
+    energy_jump: 0.8749
+    force_flips: 2.08
+    force_total_variation: 109.8
+    force_jump: 1.192
     force_energy_mismatch: 0.4348
-    pbe_force_mae: 0.9527
+    pbe_force_mae: 0.8437
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -142,9 +142,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/grace/grace-2l-oam/indexed/157eae28539b74b4aff24b3dc60aed105282464ec3e83b0eb47ccdcf397778ad/2025-01-28-geo-opt.jsonl.gz
-      md5: 48a98b763dbb3b1d7283e56981a99867
-      size: 47259533
-      url: https://figshare.com/files/72655351
+      md5: a65e4bd47fe3f3396b7aa539f48cd8bc
+      size: 46899725
+      url: https://figshare.com/files/72833560
     rmsd_auc: 0.7685 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 1.8672 # dimensionless
@@ -153,11 +153,14 @@ metrics:
       symmetry_increase: 0.2302 # fraction
       symmetry_lateral: 0.0044 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.9233 # fraction
+      symmetry_recovery: 0.1411 # fraction
       analysis_file:
         name: models/grace/grace-2l-oam/2025-01-28-geo-opt-moyo=0.22.0.parquet
-        md5: cd9025bd52e4f06196599033cdd9f8d3
-        size: 6505209
-        url: https://figshare.com/files/72663316
+        md5: 4c83fde78b7bb7e61aa6d1f8351f326d
+        size: 6454106
+        url: https://figshare.com/files/72833563
     symprec=1e-2:
       n_sym_ops_mae: 1.7963 # dimensionless
       symmetry_decrease: 0.0563 # fraction
@@ -165,18 +168,21 @@ metrics:
       symmetry_increase: 0.1209 # fraction
       symmetry_lateral: 0.0069 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9692 # fraction
+      symmetry_recovery: 0.1934 # fraction
       analysis_file:
         name: models/grace/grace-2l-oam/2025-01-28-geo-opt-moyo=0.22.0.parquet
-        md5: cd9025bd52e4f06196599033cdd9f8d3
-        size: 6505209
-        url: https://figshare.com/files/72663316
+        md5: 4c83fde78b7bb7e61aa6d1f8351f326d
+        size: 6454106
+        url: https://figshare.com/files/72833563
     index_file:
       name: models/grace/grace-2l-oam/indexed/157eae28539b74b4aff24b3dc60aed105282464ec3e83b0eb47ccdcf397778ad/2025-01-28-geo-opt-index.json.gz
-      md5: f018228b9e4aac9471c92f8db6486c8d
-      size: 244719
-      url: https://figshare.com/files/72663889
+      md5: fc32f273ffde40c1e97e4f85dd9a2af2
+      size: 53583
+      url: https://figshare.com/files/72833566
     format_version: 2
-    analysis_input_md5: 48a98b763dbb3b1d7283e56981a99867
+    analysis_input_md5: a65e4bd47fe3f3396b7aa539f48cd8bc
   md:
     pred_file:
       name: models/grace/grace-2l-oam/2026-12-12-md-metrics.csv.gz
@@ -192,6 +198,7 @@ metrics:
     pressure_mae: 0.4809 # GPa
     pressure_wasserstein: 0.4876 # GPa
     pressure_error: 52.6316 # %
+    pressure_score: 0.5393
     n_systems: 8 # count
   phonons:
     kappa_103:
@@ -205,7 +212,7 @@ metrics:
       κ_SRD: -0.0931
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
-      spectrum_w1: 0.2222
+      spectrum_w1: 0.2243
       harmonic:
         phonon_file:
           name: models/grace/grace-2l-oam/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz

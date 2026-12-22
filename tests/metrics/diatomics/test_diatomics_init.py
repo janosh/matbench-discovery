@@ -484,12 +484,12 @@ def test_write_metrics_to_yaml(
 
     write_diatomics_yaml(model, yaml_path, existing_file_refs)
     metrics_by_element: dict[str, dict[str, float]] = {
-        "H": {Key.energy_jump: 1.0, Key.tortuosity: 2.0},
-        "He": {Key.energy_jump: 4.0, Key.tortuosity: 5.0},
+        "H": {Key.energy_jump: 1.0, Key.tortuosity: 1.0},
+        "He": {Key.energy_jump: 2.0, Key.tortuosity: 1.5},
     }
     expected_metrics = {
-        Key.energy_jump: 2.5,
-        Key.tortuosity: 3.5,
+        Key.energy_jump: 1.5,
+        Key.tortuosity: 1.25,
     }
     result = diatomics.write_metrics_to_yaml(model, metrics_by_element, run_metadata={})
     assert (
@@ -505,7 +505,7 @@ def test_write_metrics_to_yaml(
     file_run_metadata = {
         "cost_source": "runner",
         **run_cost,
-        "excluded_formula_reasons": {"He-He": "exploding errors"},
+        "excluded_formula_reasons": {"He-He": "invalid or unsupported curve"},
         "versions": {"ase": "3.29.0"},
         "hostnames": ["node-a"],
     }
@@ -524,7 +524,7 @@ def test_write_metrics_to_yaml(
     assert result == {
         "pred_file": make_file_ref(new_pred_file),
         "cost": {"source": "runner", **run_cost},
-        "excluded_formula_reasons": {"He-He": "exploding errors"},
+        "excluded_formula_reasons": {"He-He": "invalid or unsupported curve"},
         **expected_metrics,
     }
     assert list(result)[:2] == ["pred_file", "cost"]
@@ -588,15 +588,56 @@ def test_general_window_excludes_deeper_overlap() -> None:
 
 
 def test_diatomic_metric_means() -> None:
-    """One exploding curve dominates means, but not the median force-energy mismatch."""
-    metrics = {
-        element: {"pbe_energy_mae": value, "force_energy_mismatch": value}
-        for element, value in {"H": 1, "He": 2, "Li": 1e6, "Be": np.nan}.items()
-    }
+    """Broken elements cost as much as missing ones, inapplicable ones nothing."""
+    errors = {"H": 0.2, "He": 0.4, "Li": 1e6, "B": np.inf, "Be": np.nan}
+    keys = (
+        "pbe_energy_mae",
+        "force_jump",
+        "force_energy_mismatch",
+        "energy_diff_flips",
+    )
+    metrics = {elem: dict.fromkeys(keys, value) for elem, value in errors.items()}
+    metrics["H"] |= {"force_flips": 0}  # below its floor of 1, which earns full credit
+    metrics["He"] |= {"force_flips": 2}
     assert diatomics.diatomic_metric_means(metrics) == {
-        "pbe_energy_mae": 333300,
-        "force_energy_mismatch": 2,
+        "pbe_energy_mae": (0.2 + 0.4 + 2 * 0.8) / 4,
+        "force_jump": 500000,  # the infinite error counts as the largest
+        "force_energy_mismatch": 500000,
+        "energy_diff_flips": 333300,
+        "force_flips": 1.5,
     }
+    # Reproducibility checks see that an exploding curve changed.
+    plain = diatomics.diatomic_metric_means(metrics, robust=False)
+    assert plain == dict.fromkeys(keys, 333300) | {
+        "force_energy_mismatch": 500000,
+        "force_flips": 1,
+    }
+    # Most elements failing leaves no finite median. Errors can't be negative.
+    failed = {"H": {"force_jump": np.inf}, "He": {"force_jump": 1.0}}
+    assert diatomics.diatomic_metric_means(failed) == {}
+    with pytest.raises(ValueError, match="Negative force_jump: -inf"):
+        diatomics.diatomic_metric_means({"H": {"force_jump": -np.inf}})
+
+
+@pytest.mark.parametrize("model", [m for m in Model if m.metrics.get("diatomics")])
+def test_published_metrics_lie_on_their_score_scale(model: Model) -> None:
+    """A CDS metric outside its scale was not averaged by diatomic_metric_means."""
+    published = model.metrics["diatomics"]
+    for metric, scale in diatomics.SCORE_SCALES.items():
+        if (value := published.get(metric)) is not None:
+            assert scale["floor"] <= value <= scale["baseline"], metric
+
+
+def test_exclusions_cannot_hide_scorable_curves() -> None:
+    """A model can't drop a curve for being bad, only for being impossible to score."""
+    distances = np.linspace(0.3, 6, 58)
+    curves = h_curves(distances, base_curve(distances))
+    model = Model["mace_mp_0"]
+    reasons = {"H-H": "exploding errors"}
+    with pytest.raises(ValueError, match=r"excluded curves of \['H'\] can be scored"):
+        diatomics.score_diatomic_curves(
+            model, curves, curves, excluded_formula_reasons=reasons
+        )
 
 
 def test_pbe_metrics_window() -> None:
@@ -683,9 +724,9 @@ def test_write_metrics_drops_deprecated_and_handles_nan(
     # Preserve first-seen order even when a metric's first finite value comes later.
     metrics: dict[str, dict[str, float]] = {
         "H": {
-            Key.energy_jump: float("inf"),
+            Key.energy_jump: float("nan"),
             Key.tortuosity: 2.0,
-            Key.pbe_energy_mae: 1.0,
+            Key.pbe_energy_mae: 0.5,
             Key.pbe_vib_freq_error: 47.7,
         },
         "He": {
@@ -708,18 +749,18 @@ def test_write_metrics_drops_deprecated_and_handles_nan(
     assert list(result)[1:3] == ["energy_jump", "tortuosity"]
     assert result["energy_jump"] == 3.0
     assert result["tortuosity"] == 2.0  # mean over the one finite value
-    assert result["pbe_energy_mae"] == 1.0  # unioned key present only on H
-    assert result["pbe_vib_freq_error"] == 47.7  # still the finite-only mean
+    assert result["pbe_energy_mae"] == 0.5  # unioned key present only on H
+    assert result["pbe_vib_freq_error"] == 47.7  # over the one finite value
     assert result["pbe_vib_freq_coverage"] == coverage
     assert yaml.safe_load(yaml_path.read_text())["metrics"]["diatomics"] == result
 
     # All-nonfinite metrics are omitted and stale coverage is cleared.
     all_nan = diatomics.write_metrics_to_yaml(
         model,
-        {"H": {Key.tortuosity: float("nan"), Key.energy_jump: float("-inf")}},
+        {"H": {Key.tortuosity: float("nan"), Key.force_jump: float("inf")}},
         run_metadata={},
     )
     assert "tortuosity" not in all_nan
-    assert "energy_jump" not in all_nan
+    assert "force_jump" not in all_nan
     assert "tortuosity" not in yaml_path.read_text(encoding="utf-8")
     assert "pbe_vib_freq_coverage" not in all_nan  # stale coverage must not survive

@@ -111,6 +111,7 @@
     '/data/tmi': `Additional chemical-diversity analysis of the WBM test set.`,
     '/contribute': `Steps for contributing a new model to the benchmark.`,
     '/models': `Details on each model sortable by metrics.`,
+    '/materials/geo-opt': `Compare the relaxed structures of all active models with DFT, material by material.`,
     '/benchmarks': `Benchmark tasks, test sets, reference data, and model results for ML force fields.`,
     '/benchmarks/discovery': `Metrics and analysis of crystal stability prediction on the WBM test set.`,
     '/benchmarks/discovery/tmi': `Detailed diagnostics for the crystal discovery task.`,
@@ -128,6 +129,8 @@
       { href: `/data/tmi`, label: `WBM chemical diversity` },
       { href: `/benchmarks/discovery/tmi`, label: `Discovery diagnostics` },
       { href: `/benchmarks/diatomics/tmi`, label: `Diatomic DFT reference spin states` },
+      { href: `/materials/phonons`, label: `Phonon materials` },
+      { href: `/materials/geo-opt`, label: `Model disagreements` },
     ].map(({ href, label }) => [href, label]),
   )
   const page_routes = Object.keys(import.meta.glob(`./**/+page.{svelte,md}`))
@@ -198,7 +201,9 @@
   // command-menu actions are keyed by URL, so they double as readable page titles
   const page_titles = new Map(actions.map(({ id, label }) => [id, label]))
   let title = $derived(
-    url === `/` ? `` : `${page_titles.get(url) ?? route_label(url)} • `,
+    url === `/`
+      ? ``
+      : `${page.data.title ?? page_titles.get(url) ?? route_label(url)} • `,
   )
   const no_pagefind_index = async () => ({ search: async () => ({ results: [] }) })
 </script>
@@ -221,8 +226,7 @@
   style="overflow: hidden"
   li_option_props={{ style: `padding: 0.15em 0.6em` }}
   li_group_header_props={{ style: `padding: 0.2em 0.6em` }}
-  dialog_props={{ style: `top: 15vh` }}
-/>
+  dialog_props={{ style: `top: 15vh` }} />
 <CopyButton global />
 
 <ThemeScript />
@@ -230,6 +234,9 @@
 <svelte:head>
   <title>{title}Matbench Discovery</title>
   <meta name="description" content={description} />
+  <meta property="og:title" content="{title}Matbench Discovery" />
+  <meta property="og:description" content={description} />
+  <meta property="og:url" content="{pkg.homepage}{url}" />
 </svelte:head>
 
 {#if ![`/`, `/models`, `/benchmarks/geo-opt`].includes(url)}
@@ -257,8 +264,7 @@
     --toc-mobile-width="min(80vw, 30em)"
     --toc-mobile-bg="var(--page-bg)"
     --toc-mobile-border="1px solid var(--border)"
-    --toc-mobile-shadow="0 0 20px var(--shadow)"
-  />
+    --toc-mobile-shadow="0 0 20px var(--shadow)" />
 {/if}
 
 <GitHubCorner href={pkg.repository} id="github-corner" />
@@ -272,8 +278,7 @@
   --nav-dropdown-link-padding="2pt 4pt"
   --nav-link-active-color="var(--link-color)"
   --nav-mobile-z-index="50"
-  --nav-toggle-btn-z-index="50"
->
+  --nav-toggle-btn-z-index="50">
   <!-- one menu item, so the 1.5em gap between nav links doesn't separate the two icons -->
   <span style="display: flex; align-items: center; gap: 0.3em">
     <button
@@ -281,8 +286,7 @@
       class="search"
       onclick={() => (search_open = true)}
       title="Search (⌘K / Ctrl+K)"
-      type="button"
-    >
+      type="button">
       <Icon icon={Search} />
     </button>
     <!-- scaled 1.5x to 1em, its 22/24-unit artwork matches the 1.25em search icon's 17.5/24 -->
@@ -292,8 +296,7 @@
 
 <main
   data-pagefind-body
-  {@attach heading_anchors({ selector: `h1, h2, h3, h4, h5, h6` })}
->
+  {@attach heading_anchors({ selector: `h1, h2, h3, h4, h5, h6` })}>
   {@render children?.()}
 </main>
 

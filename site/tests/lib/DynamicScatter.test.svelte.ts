@@ -14,6 +14,7 @@ import {
   navigate,
   query_param,
   reset_comparison,
+  settle_imports,
 } from '../index.ts'
 
 const viridis = get_d3_interpolator(`interpolateViridis`)
@@ -47,7 +48,7 @@ const mount_scatter = async (props: Partial<ComponentProps<typeof DynamicScatter
     target: document.body,
     props: { models: make_models(1, 100), ...scatter_props, ...props },
   })
-  await tick()
+  await settle_imports()
 }
 
 beforeEach(async () => {
@@ -148,7 +149,7 @@ it(`re-evaluates manual log choices after an axis change`, async () => {
       },
     },
   })
-  await tick()
+  await settle_imports()
 
   const x_ticks = () =>
     [...document.querySelectorAll(`.x-axis .tick text`)].map((label) => label.textContent)
@@ -244,7 +245,7 @@ it.each([
         },
       },
     })
-    await tick()
+    await settle_imports()
     expect(
       document.querySelectorAll(`.property-picker input[role="combobox"]`),
     ).toHaveLength(1)
@@ -467,12 +468,7 @@ it(`renders category colors and dataset links without model metadata`, async () 
     options: [
       { key: `count`, label: `Count`, description: `Structure count` },
       { key: `unreported`, label: `Unreported`, description: `No values available` },
-      {
-        key: `access`,
-        label: `Access`,
-        description: `Corpus availability`,
-        categories,
-      },
+      { key: `access`, label: `Access`, description: `Corpus availability`, categories },
     ],
     x_key: `count`,
     y_key: `count`,
@@ -485,7 +481,7 @@ it(`renders category colors and dataset links without model metadata`, async () 
     target: document.body,
     props,
   })
-  await tick()
+  await settle_imports()
   const category_markers = markers()
   expect(category_markers).toHaveLength(2)
   expect(doc_query(`.property-picker .selected-label small`).textContent).toMatch(
@@ -536,7 +532,7 @@ it(`shares model picks across plots and table rows while preserving point callba
   expect(onclick).toHaveBeenCalledOnce()
   expect([...comparison.keys]).toEqual([models[0].model_key])
   expect(mark_compared_rows(models, false).map((row) => row.class)).toEqual([
-    `highlight selected`,
+    `highlight compared`,
     undefined,
   ])
   expect(goto).not.toHaveBeenCalled()
@@ -629,12 +625,15 @@ it(`highlights CPS records over time unless models are selected`, async () => {
   // a click restyles and reorders points but must move neither markers (axis padding reads
   // marker stroke widths) nor labels, keyed by model as clicked ones paint last
   const layout = () =>
-    Object.fromEntries(
+    new Map(
       [...document.querySelectorAll<SVGGElement>(`g[data-series-id]`)].map((group) => {
         const marker = group.querySelector(`g:has(> path.marker)`)
         const label = group.querySelector(`text.label-text`)
         const attrs = [marker?.getAttribute(`transform`), label?.getAttribute(`x`)]
-        return [group.dataset.seriesId, [...attrs, label?.getAttribute(`y`)].join(`,`)]
+        return [
+          group.dataset.seriesId,
+          [...attrs, label?.getAttribute(`y`)].join(`,`),
+        ] as const
       }),
     )
   const layout_before = layout()

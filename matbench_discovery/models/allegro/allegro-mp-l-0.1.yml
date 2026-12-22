@@ -109,19 +109,19 @@ metrics:
       size: 257707
       md5: 4c7e30137baf50de0a903f01bbc9bf2b
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, acceleration: [torch_aot_inductor], n_shards: 1, n_processes: 1, run_time_sec: 21.6, load_time_sec: 25.43, max_rss_gb: 1.529, max_gpu_mem_gb: 0.116}
-    pbe_wall_dist_mae: 0.168
-    pbe_energy_mae: 0.3204
-    pbe_bond_length_error: 0.1954
-    pbe_well_depth_error: 0.5205
-    pbe_vib_freq_error: 59.23
-    tortuosity: 1.036
+    pbe_wall_dist_mae: 0.09721
+    pbe_energy_mae: 0.2997
+    pbe_bond_length_error: 0.1517
+    pbe_well_depth_error: 0.5143
+    pbe_vib_freq_error: 37.99
+    tortuosity: 1.029
     energy_diff_flips: 1.46
     energy_jump: 0.06922
-    force_flips: 1.483
-    force_total_variation: 100.8
-    force_jump: 3.301
+    force_flips: 1.471
+    force_total_variation: 86.09
+    force_jump: 0.826
     force_energy_mismatch: 0.01975
-    pbe_force_mae: 0.73
+    pbe_force_mae: 0.7008
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -176,9 +176,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/allegro/allegro-mp-l-0.1/indexed/c6714fcc5a05c9de17f2c9beb4d04b4067dde95d6e7ccc5ed1035da7909f4a29/2025-09-08-geo-opt.jsonl.gz
-      md5: 18b6208f6d7409a09cd7e01068b1cd20
-      size: 55252771
-      url: https://figshare.com/files/72655126
+      md5: 06d7f44cd2f0ea05206f646a360800a7
+      size: 51164988
+      url: https://figshare.com/files/72833251
     rmsd_auc: 0.7026 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 1.9022 # dimensionless
@@ -187,11 +187,14 @@ metrics:
       symmetry_increase: 0.2015 # fraction
       symmetry_lateral: 0.0062 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.9062 # fraction
+      symmetry_recovery: 0.1454 # fraction
       analysis_file:
         name: models/allegro/allegro-mp-l-0.1/2025-09-08-geo-opt-moyo=0.22.0.parquet
-        md5: dd85fb7b0123d14ff874ae7bc70bd92b
-        size: 7116765
-        url: https://figshare.com/files/72663490
+        md5: 3302882c32a945c38448e672fc69b508
+        size: 6431040
+        url: https://figshare.com/files/72833254
     symprec=1e-2:
       n_sym_ops_mae: 1.7918 # dimensionless
       symmetry_decrease: 0.0573 # fraction
@@ -199,18 +202,21 @@ metrics:
       symmetry_increase: 0.123 # fraction
       symmetry_lateral: 0.0072 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9653 # fraction
+      symmetry_recovery: 0.1915 # fraction
       analysis_file:
         name: models/allegro/allegro-mp-l-0.1/2025-09-08-geo-opt-moyo=0.22.0.parquet
-        md5: dd85fb7b0123d14ff874ae7bc70bd92b
-        size: 7116765
-        url: https://figshare.com/files/72663490
+        md5: 3302882c32a945c38448e672fc69b508
+        size: 6431040
+        url: https://figshare.com/files/72833254
     index_file:
       name: models/allegro/allegro-mp-l-0.1/indexed/c6714fcc5a05c9de17f2c9beb4d04b4067dde95d6e7ccc5ed1035da7909f4a29/2025-09-08-geo-opt-index.json.gz
-      md5: 5af32f6681d93ae24414ab07f3acb006
-      size: 1453934
-      url: https://figshare.com/files/72655366
+      md5: 77bcf25f66214efe5dace67fccb2f27e
+      size: 53586
+      url: https://figshare.com/files/72833257
     format_version: 2
-    analysis_input_md5: 18b6208f6d7409a09cd7e01068b1cd20
+    analysis_input_md5: 06d7f44cd2f0ea05206f646a360800a7
   md:
     pred_file:
       name: models/allegro/allegro-mp-l-0.1/2026-12-12-md-metrics.csv.gz
@@ -226,6 +232,7 @@ metrics:
     pressure_mae: 0.4629 # GPa
     pressure_wasserstein: 0.4745 # GPa
     pressure_error: 55.5875 # %
+    pressure_score: 0.526
     n_systems: 8 # count
   phonons:
     kappa_103:
@@ -235,8 +242,8 @@ metrics:
         size: 10867066
         md5: bf29271bd238a0dc8ca5279010a02d97
       κ_SRME: 0.5039
-      κ_SRE: 0.2309
-      κ_SRD: -0.0221
+      κ_SRE: 0.2582
+      κ_SRD: -0.0494
       κ_failure_rate: 0.0194
       imaginary_mode_rate: 0.0194
       spectrum_w1: 0.3761

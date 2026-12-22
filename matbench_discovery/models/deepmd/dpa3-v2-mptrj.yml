@@ -145,9 +145,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/deepmd/dpa3-v2-mptrj/indexed/556de27c472579024237f88ebccfbf03de6d4f36921b555c433f27d4255b02b3/2025-03-14-geo-opt.jsonl.gz
-      md5: 503f8355dba4e69dbd0a9a01be45f4ef
-      size: 61312242
-      url: https://figshare.com/files/72655207
+      md5: 75506fe5d85aa610d36cba8da2a37197
+      size: 61307190
+      url: https://figshare.com/files/72833359
     rmsd_auc: 0.6902 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.968 # dimensionless
@@ -156,11 +156,14 @@ metrics:
       symmetry_increase: 0.1273 # fraction
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9516 # fraction
+      symmetry_recovery: 0.2103 # fraction
       analysis_file:
         name: models/deepmd/dpa3-v2-mptrj/2025-03-14-geo-opt-moyo=0.22.0.parquet
-        md5: 1e3a8f6186570d33c62c3ad23efd6b24
-        size: 6336420
-        url: https://figshare.com/files/72661186
+        md5: d594457abc2ebb70a95218d4f6b582cd
+        size: 6430236
+        url: https://figshare.com/files/72833362
     symprec=1e-5:
       n_sym_ops_mae: 2.1461 # dimensionless
       symmetry_decrease: 0.0766 # fraction
@@ -168,18 +171,21 @@ metrics:
       symmetry_increase: 0.2014 # fraction
       symmetry_lateral: 0.0065 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.9115 # fraction
+      symmetry_recovery: 0.1055 # fraction
       analysis_file:
         name: models/deepmd/dpa3-v2-mptrj/2025-03-14-geo-opt-moyo=0.22.0.parquet
-        md5: 1e3a8f6186570d33c62c3ad23efd6b24
-        size: 6336420
-        url: https://figshare.com/files/72661186
+        md5: d594457abc2ebb70a95218d4f6b582cd
+        size: 6430236
+        url: https://figshare.com/files/72833362
     index_file:
       name: models/deepmd/dpa3-v2-mptrj/indexed/556de27c472579024237f88ebccfbf03de6d4f36921b555c433f27d4255b02b3/2025-03-14-geo-opt-index.json.gz
-      md5: 917ba6a2db43fca287a214ca6f8a17c5
-      size: 53805
-      url: https://figshare.com/files/72656242
+      md5: 50247cdc45b9471b7ce402eefcc67e97
+      size: 53617
+      url: https://figshare.com/files/72833365
     format_version: 2
-    analysis_input_md5: 503f8355dba4e69dbd0a9a01be45f4ef
+    analysis_input_md5: 75506fe5d85aa610d36cba8da2a37197
   phonons:
     kappa_103:
       κ_SRME: 0.9595
@@ -192,7 +198,7 @@ metrics:
       κ_SRD: -0.747
       κ_failure_rate: 0.0777
       imaginary_mode_rate: 0.0777
-      spectrum_w1: 0.7697
+      spectrum_w1: 0.7734
       harmonic:
         phonon_file:
           name: models/deepmd/dpa3-v2-mptrj/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz

@@ -68,7 +68,7 @@ describe(`Models Page`, () => {
     )
   })
 
-  it(`renders every card with its canonical model link, including duplicate names`, () => {
+  it(`renders every card with its canonical model link, including duplicate names`, async () => {
     const original_name = MODELS[1].model_name
     MODELS[1].model_name = MODELS[0].model_name
     try {
@@ -95,7 +95,7 @@ describe(`Models Page`, () => {
         `GitHub activity`,
       )
       expect(doc_query(`#github-activity`, activity).textContent).toBe(`GitHub Activity`)
-      expect(activity.querySelector(`div.scatter`)).not.toBeNull()
+      await vi.waitFor(() => doc_query(`div.scatter`, activity), 5000) // lazy-loaded
       expect(doc_query(`ol.models`).compareDocumentPosition(activity)).toBe(
         Node.DOCUMENT_POSITION_FOLLOWING,
       )

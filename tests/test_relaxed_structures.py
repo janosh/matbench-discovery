@@ -97,8 +97,13 @@ def test_site_labels(species: str | dict[str, float]) -> None:
 
 
 NESTED = ("computed_structure_entry", "structure")
+OPTIMIZER_FIELDS = ("energy", "converged", "n_steps")
+DROP = object()  # delete the key at path instead of setting it
 
 
+@pytest.mark.parametrize(
+    "dropped", [(), OPTIMIZER_FIELDS[1:]], ids=["all-fields", "no-optimizer-stats"]
+)
 @pytest.mark.parametrize(
     ("path", "value", "match"),
     [
@@ -109,41 +114,53 @@ NESTED = ("computed_structure_entry", "structure")
         (("structure", "lattice", "volume"), 60, "'volume'"),
         ((*NESTED, "sites", 0, "xyz", 0), 100.0, "xyz"),
         (("energy",), -7.6, "another energy or structure"),
+        (("energy",), DROP, "another energy or structure"),
         ((*NESTED, "sites", 0, "abc", 0), 0.1000000001, "another energy or structure"),
         ((*NESTED, "lattice", "matrix", 0, 0), 3, "inconsistent"),
         (("correction",), 0.0, "two different energy corrections"),
         (("structure", "sites", 1, "abc"), [0, 0], "abc"),
         (("structure", "sites", 1, "properties"), 1, "properties"),
         (("structure", "sites", 1, "species", 0, "occu"), 2, "invalid species"),
+        (("structure", "sites", 0, "species", 0, "element"), "Xx", "Element"),
         (("structure", "sites", 1, "xyz", 1), STRUCTURE[1].coords[1] + 8e-7, "xyz"),
         (("n_steps",), -1, "n_steps"),
+        (("n_steps",), True, "n_steps"),
         (("converged",), 1, "converged"),
-        (("energy",), float("inf"), "energy"),
+        (("energy",), float("inf"), "invalid energy"),
+        (("energy",), None, "invalid energy"),
     ],
 )
 def test_compact_record_rejects_contradictions(
-    path: tuple[str | int, ...], value: object, match: str
+    dropped: tuple[str, ...], path: tuple[str | int, ...], value: object, match: str
 ) -> None:
-    """A copy that says something else than the kept values is never dropped."""
+    """Contradicting copies are never dropped, also in rows lacking optimizer stats."""
     record = verbose_record()
+    for key in dropped:
+        del record[key]
     target: Any = record
     for key in path[:-1]:
         target = target[key]
-    target[path[-1]] = value
+    if value is DROP:
+        del target[path[-1]]
+    else:
+        target[path[-1]] = value
     with pytest.raises(ValueError, match=f"wbm-1-1.*{match}"):
         geo.compact_record(record)
 
 
 def test_compact_geo_opt_file(tmp_path: Path) -> None:
-    """Conversion is deterministic and detects even valid gzip substitutions."""
+    """Conversion sorts rows, is deterministic and detects gzip substitutions."""
     raw, path, again = (f"{tmp_path}/{idx}.jsonl.gz" for idx in range(3))
     records = [verbose_record(), verbose_record() | {"material_id": "wbm-1-2"}]
+    for key in OPTIMIZER_FIELDS[1:]:  # an entry's energy still needs the row's
+        del records[1][key]
     with gzip.open(raw, "wt") as file:
-        file.writelines(f"{json.dumps(record)}\n" for record in records)
-    index = geo.compact_geo_opt_file(raw, path)
-    assert index == geo.compact_geo_opt_file(raw, again)
+        file.writelines(f"{json.dumps(record)}\n" for record in reversed(records))
+    url = "https://figshare.com/files/1"
+    index = geo.compact_geo_opt_file(raw, path, source_url=url)
+    assert index == geo.compact_geo_opt_file(raw, again, source_url=url)
     assert index == geo.verify_geo_opt_file(path)
-    assert index["source_sha256"] == file_digest(raw)
+    assert (index["source_sha256"], index["source_url"]) == (file_digest(raw), url)
     with gzip.open(path) as file:
         assert list(map(json.loads, file)) == list(map(geo.compact_record, records))
     assert list(geo.read_geo_opt_records(path)) == list(map(without_derived, records))
@@ -191,21 +208,34 @@ def sample_records(count: int) -> list[dict[str, Any]]:
     return [base | {"material_id": f"wbm-1-{idx}"} for idx in range(count)]
 
 
-def test_geo_opt_index(tmp_path: Path) -> None:
-    """Out-of-order IDs and raw members all resolve in order."""
+def test_geo_opt_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rows are stored in numeric ID order across members, whatever the input order."""
     path = f"{tmp_path}/geo.jsonl.gz"
-    ids = ["custom", "wbm-2-", *(f"wbm-2-{idx}" for idx in range(260)), "wbm-2-300"]
+    # in stored order: wbm-2-01 is not canonical, so it must not share wbm-2-1's key
+    ids = ["custom", "wbm-2-", *(f"wbm-2-{idx}" for idx in range(260))]
+    ids += ["wbm-2-300", "wbm-2-01"]
     records = sample_records(len(ids))
     for row, mat_id in zip(records, ids, strict=True):
         row.update(material_id=mat_id, values=[-0.0, 1e-16, 0.25000000005, 2**55 + 1])
     records[0]["structure"] = STRUCTURE.as_dict()
-    index = geo.write_geo_opt_file(path, records)
+    for key in OPTIMIZER_FIELDS:  # optional: older releases never recorded them
+        del records[1][key]
+    index = geo.write_geo_opt_file(path, records[::-1])
     assert len(index["offsets"]) == 3
-    assert geo.read_geo_opt_index(path) == index
-    for mat_id in (ids[0], ids[1], ids[2], ids[255], ids[256], ids[-1]):
+    assert index["ranges"] == [
+        ["custom", -1, -1, 0],
+        ["wbm-2-", -1, -1, 0],
+        ["wbm-2-", 0, 253, 0],
+        ["wbm-2-", 254, 259, 1],
+        ["wbm-2-", 300, 300, 1],
+        ["wbm-2-01", -1, -1, 1],
+    ]
+    assert geo.verify_geo_opt_file(path) == index
+    for mat_id in (*ids[:4], "wbm-2-253", "wbm-2-254", *ids[-2:]):  # 253 ends a member
         assert geo.read_geo_opt_record(path, mat_id, index)["material_id"] == mat_id
-    with pytest.raises(KeyError):
-        geo.read_geo_opt_record(path, "wbm-2-291", index)
+    for mat_id in ("wbm-2-291", "a"):  # in a gap, before the first range
+        with pytest.raises(KeyError):
+            geo.read_geo_opt_record(path, mat_id, index)
     expected = list(map(without_derived, records))
     decoded = list(geo.read_geo_opt_records(path))
     assert json.dumps(decoded, sort_keys=True) == json.dumps(expected, sort_keys=True)
@@ -216,6 +246,16 @@ def test_geo_opt_index(tmp_path: Path) -> None:
         stream.write('{"rows":1,"rows":2}')
     with pytest.raises(ValueError, match="Duplicate JSON key"):
         geo.read_geo_opt_index(path)
+    # files of past writers, which kept the input order, no longer verify
+    monkeypatch.setattr(
+        geo,
+        "sorted",
+        lambda items, key=None: sorted(items) if key is None else list(items),
+        raising=False,
+    )
+    geo.write_geo_opt_file(path, records[::-1])
+    with pytest.raises(ValueError, match="not in material ID order"):
+        geo.verify_geo_opt_file(path)
 
 
 @pytest.mark.parametrize(
@@ -227,6 +267,7 @@ def test_validate_entire_file(tmp_path: Path, field: str) -> None:
     records = sample_records(1001)
     initial = geo.write_geo_opt_file(path, records[:1])
     records[-1] = copy.deepcopy(records[-1])
+    invalid = {"n_steps": 1.5, "converged": "yes", "energy": None}
     if field == "abc":
         del records[-1]["structure"]["sites"][0][field]
     elif field == "duplicate":
@@ -234,9 +275,9 @@ def test_validate_entire_file(tmp_path: Path, field: str) -> None:
     elif field == "empty":
         records.clear()
     else:
-        del records[-1][field]
-        assert geo.compact_record(records[-1], historical=True) == records[-1]
-    with pytest.raises(ValueError, match=r"wbm-1-1000|Empty file or duplicate"):
+        records[-1][field] = invalid[field]
+    message = {"duplicate": "Duplicate material_id 'wbm-1-0'", "empty": "Empty geo"}
+    with pytest.raises(ValueError, match=message.get(field, "wbm-1-1000")):
         geo.write_geo_opt_file(path, records)
     assert geo.verify_geo_opt_file(path) == initial
 

@@ -9,9 +9,8 @@
     pareto_staircase,
     running_best_indices,
     running_best_line,
-    ScatterPlot,
   } from 'matterviz/plot'
-  import type { AxisConfig, DataSeries, InternalPoint } from 'matterviz/plot'
+  import type { AxisConfig, DataSeries, InternalPoint, ScatterPlot } from 'matterviz/plot'
   import type { ComponentProps } from 'svelte'
   import { Icon, MultiSelect } from 'svelte-widgets'
   import { Close } from 'svelte-widgets/icons'
@@ -33,6 +32,7 @@
   import { is_finite_number } from 'matterviz/utils'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
+  import { to_error } from 'svelte-widgets/utils'
   import { untrack } from 'svelte'
 
   // Keep size-select labels short by dropping discovery-set segments and abbreviating
@@ -46,8 +46,8 @@
         .join(`.`),
     ).replace(`Geometry Optimization`, `Geo Opt`)
 
-  type ScatterOption = Label &
-    Record<string, unknown> & { categories?: Record<string, string> }
+  // Omit maps Label's interface to a plain object type, as MultiSelect options need
+  type ScatterOption = Omit<Label, never> & { categories?: Record<string, string> }
 
   // Resolve each axis path/date conversion once per selection, not per model.
   const label_accessor = (label: ScatterOption | undefined) => {
@@ -352,9 +352,12 @@
       axes[dim]?.better === `higher` ? [null, axes[dim]?.range?.[1] ?? null] : undefined,
   })
   const picker_id = $props.id()
-  // Mount the plot once it nears the viewport: its markers and label placement were
-  // ~45% of the landing page's startup task, though it sits below the leaderboard.
-  let near_view = $state(false)
+  // Load and mount the plot once it nears the viewport: its code is a fifth of the landing
+  // page's JS and its markers and label placement were ~45% of the page's startup task,
+  // though it sits below the leaderboard.
+  let plot_module = $state.raw<Promise<typeof import('./scatter-plot.ts')>>(
+    new Promise(() => {}), // pending until then
+  )
   let width = $state(0)
   let wrapper = $state<HTMLDivElement>()
   let pointer_on_plot = false // last click landed in this plot (Esc scoping)
@@ -362,7 +365,7 @@
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting) return
-        near_view = true
+        plot_module = import(`./scatter-plot.ts`)
         observer.disconnect()
       },
       { rootMargin: `50% 0px` },
@@ -386,16 +389,14 @@
         !target.closest(`dialog, input, textarea, select, [role="listbox"], [popover]`))
     if (key === `Escape` && !defaultPrevented && model_selection && on_plot)
       comparison.set([])
-  }}
-/>
+  }} />
 
 <div
   class={[`dynamic-scatter`, bleed && `bleed-1400`]}
   style="margin-block: 2em"
   bind:this={wrapper}
   bind:clientWidth={width}
-  {@attach mount_when_near}
->
+  {@attach mount_when_near}>
   <div class="controls-row">
     <div class="property-picker">
       <label for="{picker_id}-size">Marker size</label>
@@ -415,10 +416,9 @@
         }}
         li_selected_props={{
           style: `font-size: 14px; min-width: 0; max-width: 100%; overflow: hidden;`,
-        }}
-      >
+        }}>
         {#snippet children({ option: prop, type })}
-          <span class:selected-label={type === `selected`}>
+          <span class={{ 'selected-label': type === `selected` }}>
             {@html prop.label}
             <small>
               {@html format_size_option_path(label_data_path(prop))} · {model_count(prop)}
@@ -429,13 +429,14 @@
       </MultiSelect>
     </div>
     {#each scale_types as scale_type (scale_type)}
-      {@const dims = scale_dims.filter((dim) => default_scales[dim] === scale_type)}
+      {const dims = $derived(
+        scale_dims.filter((dim) => default_scales[dim] === scale_type),
+      )}
       {#if dims.length}
         <div
           class="log-controls"
           role="group"
-          aria-label={scale_type === `log` ? `Logarithmic scales` : `Arcsinh scales`}
-        >
+          aria-label={scale_type === `log` ? `Logarithmic scales` : `Arcsinh scales`}>
           <strong>{scale_type === `log` ? `Log Scale` : `Arcsinh`}</strong>
           {#each dims as dim (dim)}
             <label>
@@ -444,8 +445,7 @@
                 bind:checked={
                   () => scales[dim] === scale_type,
                   (checked) => (linear_keys[dim] = checked ? undefined : axis_keys[dim])
-                }
-              />
+                } />
               {dim_labels[dim]}
             </label>
           {/each}
@@ -479,8 +479,7 @@
           selected_summary: (count, total) => `${count} of ${total} ${item_name}`,
         }}
         placeholder="No {item_name}"
-        style="flex: none; width: 200px; margin: 0; font-size: 14px; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent"
-      />
+        style="flex: none; width: 200px; margin: 0; font-size: 14px; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent" />
     </div>
     {#if model_selection && comparison.keys.size}
       <button
@@ -488,8 +487,7 @@
         class="clear-highlight"
         onclick={() => comparison.set([])}
         title="Clear the highlighted models (Esc)"
-        aria-label="Clear {comparison.keys.size} highlighted models"
-      >
+        aria-label="Clear {comparison.keys.size} highlighted models">
         {comparison.keys.size} highlighted <Icon icon={Close} />
       </button>
     {/if}
@@ -513,12 +511,12 @@
     </p>
   {/if}
 
-  {#if !near_view}
+  {#await plot_module}
     <!-- same height as the plot, including a height in a style override (rest.style) -->
     <div style="height: 600px; {rest.style ?? ``}"></div>
-  {:else}
+  {:then { default: Plot }}
     <!-- page-colored halo keeps labels readable where they cross grid lines or the best-so-far line -->
-    <ScatterPlot
+    <Plot
       style="height: 600px; --scatter-point-label-halo: var(--page-bg)"
       {series}
       bind:tooltip_point
@@ -575,8 +573,7 @@
           point_events?.onclick?.(payload)
         },
       }}
-      {...rest}
-    >
+      {...rest}>
       {#snippet controls_extra()}
         <label title="Toggle point labels on the plot">
           <input type="checkbox" bind:checked={show_model_labels} /> Show Labels
@@ -601,15 +598,24 @@
             {format_value_or_num(metadata.size_value, axes.size_value.format)}<br />
           {/if}
           <!-- time or speed-weighted axes name their GPU -->
-          {@const cost = [axes.x, axes.y]
-            .map((axis) => axis && cost_annotation(metadata, axis))
-            .find(Boolean)}
+          {const cost = $derived(
+            [axes.x, axes.y]
+              .map((axis) => axis && cost_annotation(metadata, axis))
+              .find(Boolean),
+          )}
           {#if cost}<small>{cost}</small><br />{/if}
-          {#if model_selection}<small>Click to select or deselect this model.</small>{/if}
+          {#if model_selection}<small>
+              Click to select or deselect this model.
+            </small>{/if}
         {/if}
       {/snippet}
-    </ScatterPlot>
-  {/if}
+    </Plot>
+  {:catch error}
+    <p role="alert">
+      Could not load the plot: {to_error(error).message}
+      <button onclick={() => location.reload()}>Reload page</button>
+    </p>
+  {/await}
 </div>
 
 <style>

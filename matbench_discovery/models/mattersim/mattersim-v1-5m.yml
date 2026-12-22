@@ -151,19 +151,19 @@ metrics:
       size: 222488
       md5: c35909cba1a239fc0f2c0c00164d666c
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 143.53, load_time_sec: 4.91, max_rss_gb: 1.99, max_gpu_mem_gb: 0.164}
-    pbe_wall_dist_mae: 0.08635
-    pbe_energy_mae: 0.7975
-    pbe_bond_length_error: 0.4238
-    pbe_well_depth_error: 1.226
-    pbe_vib_freq_error: 64.09
+    pbe_wall_dist_mae: 0.07597
+    pbe_energy_mae: 0.5815
+    pbe_bond_length_error: 0.2509
+    pbe_well_depth_error: 0.967
+    pbe_vib_freq_error: 41.38
     tortuosity: 1.021
     energy_diff_flips: 2.471
     energy_jump: 0.1688
-    force_flips: 2.471
-    force_total_variation: 225.4
-    force_jump: 2.414
+    force_flips: 2.316
+    force_total_variation: 151.5
+    force_jump: 1.321
     force_energy_mismatch: 0.003578
-    pbe_force_mae: 0.8709
+    pbe_force_mae: 0.804
     pbe_vib_freq_coverage:
       n_valid: 80
       n_eligible: 81
@@ -233,11 +233,14 @@ metrics:
       symmetry_increase: 0.1254 # fraction
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9554 # fraction
+      symmetry_recovery: 0.2439 # fraction
       analysis_file:
         name: models/mattersim/mattersim-v1-5m/2024-12-19-geo-opt-moyo=0.22.0.parquet
-        md5: 02060a3616ab2ea107f46aa47809056e
-        size: 6424221
-        url: https://figshare.com/files/72662287
+        md5: 64a6dda3727bbf0241b7ea43df775c34
+        size: 6535628
+        url: https://figshare.com/files/72696400
     symprec=1e-5:
       n_sym_ops_mae: 2.1407 # dimensionless
       symmetry_decrease: 0.0754 # fraction
@@ -245,11 +248,14 @@ metrics:
       symmetry_increase: 0.2305 # fraction
       symmetry_lateral: 0.0066 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8564 # fraction
+      symmetry_recovery: 0.1618 # fraction
       analysis_file:
         name: models/mattersim/mattersim-v1-5m/2024-12-19-geo-opt-moyo=0.22.0.parquet
-        md5: 02060a3616ab2ea107f46aa47809056e
-        size: 6424221
-        url: https://figshare.com/files/72662287
+        md5: 64a6dda3727bbf0241b7ea43df775c34
+        size: 6535628
+        url: https://figshare.com/files/72696400
     index_file:
       name: models/mattersim/mattersim-v1-5m/indexed/d5bac5c2dae73fd44e2b4d187de1c390668c566006ab36fb6286a9a96f4f7716/2024-12-19-geo-opt-index.json.gz
       md5: 8f623afedc0b70dcd7db597f8f82d689
@@ -272,6 +278,7 @@ metrics:
     pressure_mae: 0.5474 # GPa
     pressure_wasserstein: 0.5654 # GPa
     pressure_error: 56.7084 # %
+    pressure_score: 0.5292
     n_systems: 8 # count
   phonons:
     kappa_103: # https://github.com/MPA2suite/k_SRME/pull/13
@@ -285,7 +292,7 @@ metrics:
       κ_SRD: -0.38
       κ_failure_rate: 0.0291
       imaginary_mode_rate: 0.0291
-      spectrum_w1: 0.2503
+      spectrum_w1: 0.2502
       harmonic:
         phonon_file:
           name: models/mattersim/mattersim-v1-5m/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz

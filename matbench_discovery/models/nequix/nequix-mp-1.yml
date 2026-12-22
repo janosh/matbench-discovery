@@ -111,19 +111,19 @@ metrics:
       size: 246826
       md5: 70ecb6308b7a1943456e89db248258d1
     cost: {source: runner, hardware: NVIDIA H200, device: gpu, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 61.11, load_time_sec: 9.95, max_rss_gb: 5.737}
-    pbe_wall_dist_mae: 0.5783
-    pbe_energy_mae: 0.3892
-    pbe_bond_length_error: 0.3682
-    pbe_well_depth_error: 0.5403
-    pbe_vib_freq_error: 89.9
-    tortuosity: 1.306
+    pbe_wall_dist_mae: 0.2386
+    pbe_energy_mae: 0.3786
+    pbe_bond_length_error: 0.2125
+    pbe_well_depth_error: 0.5138
+    pbe_vib_freq_error: 48.33
+    tortuosity: 1.12
     energy_diff_flips: 2.172
-    energy_jump: 0.5506
-    force_flips: 2.172
-    force_total_variation: 79.92
-    force_jump: 16.73
+    energy_jump: 0.3946
+    force_flips: 2.103
+    force_total_variation: 50.59
+    force_jump: 5.962
     force_energy_mismatch: 0.001569
-    pbe_force_mae: 0.8474
+    pbe_force_mae: 0.8345
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81
@@ -181,9 +181,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/nequix/nequix-mp-1/indexed/a6bf17e8bcadf03e8ec16129197ddd316401aa168b1f1ee85cad97fcea132cd0/2025-08-17-geo-opt.jsonl.gz
-      md5: 55d4ba9e81aa2dce3405fc7ec60cec8d
-      size: 68665353
-      url: https://figshare.com/files/72663670
+      md5: e9ab9ba9e62898835d796db344416625
+      size: 65251099
+      url: https://figshare.com/files/72833692
     rmsd_auc: 0.6828 # fraction
     symprec=1e-5:
       n_sym_ops_mae: 2.0464 # dimensionless
@@ -192,11 +192,14 @@ metrics:
       symmetry_increase: 0.2335 # fraction
       symmetry_lateral: 0.0059 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8732 # fraction
+      symmetry_recovery: 0.161 # fraction
       analysis_file:
         name: models/nequix/nequix-mp-1/2025-08-17-geo-opt-moyo=0.22.0.parquet
-        md5: b9417754e09e5ea6c68cd48845e3d5cc
-        size: 6797164
-        url: https://figshare.com/files/72663433
+        md5: e17a395e3ed5da60bdc05431b176f393
+        size: 6501743
+        url: https://figshare.com/files/72833707
     symprec=1e-2:
       n_sym_ops_mae: 1.7968 # dimensionless
       symmetry_decrease: 0.0554 # fraction
@@ -204,18 +207,21 @@ metrics:
       symmetry_increase: 0.1261 # fraction
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9515 # fraction
+      symmetry_recovery: 0.2408 # fraction
       analysis_file:
         name: models/nequix/nequix-mp-1/2025-08-17-geo-opt-moyo=0.22.0.parquet
-        md5: b9417754e09e5ea6c68cd48845e3d5cc
-        size: 6797164
-        url: https://figshare.com/files/72663433
+        md5: e17a395e3ed5da60bdc05431b176f393
+        size: 6501743
+        url: https://figshare.com/files/72833707
     index_file:
       name: models/nequix/nequix-mp-1/indexed/a6bf17e8bcadf03e8ec16129197ddd316401aa168b1f1ee85cad97fcea132cd0/2025-08-17-geo-opt-index.json.gz
-      md5: 857fa2f3d8971c96ef0279a781747e60
-      size: 1080841
-      url: https://figshare.com/files/72663898
+      md5: 9c36db7e8cac2e2ea66352bf299250d3
+      size: 53681
+      url: https://figshare.com/files/72833710
     format_version: 2
-    analysis_input_md5: 55d4ba9e81aa2dce3405fc7ec60cec8d
+    analysis_input_md5: e9ab9ba9e62898835d796db344416625
   md:
     pred_file:
       name: models/nequix/nequix-mp-1/2026-12-12-md-metrics.csv.gz
@@ -231,6 +237,7 @@ metrics:
     pressure_mae: 0.7989 # GPa
     pressure_wasserstein: 0.799 # GPa
     pressure_error: 75.7271 # %
+    pressure_score: 0.3765
     n_systems: 8 # count
   phonons:
     kappa_103:

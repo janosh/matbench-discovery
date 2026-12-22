@@ -700,19 +700,19 @@ riebesell_matbenchzenodo_2024:
   date: 2024-09
   url: https://doi.org/10.5281/zenodo.13750664
   serial-number: {doi: 10.5281/zenodo.13750664}
+riebesell_matterviz_2022:
+  type: misc
+  title: 'matterviz: Visualization Toolkit for Materials Informatics'
+  author: ['Riebesell, Janosh', 'Evans, Matthew']
+  date: 2026-11-10
+  url: {value: https://github.com/janosh/matterviz, date: 2026-12-22}
+  serial-number: {doi: 10.5281/zenodo.17094509}
 riebesell_pushing_2024:
   type: web
   title: 'Pushing the {Pareto} Front of Band Gap and Permittivity: {ML-guided} Search for Dielectric Materials'
   author: ['Riebesell, Janosh', 'Surta, T. Wesley', 'Goodall, Rhys', 'Gaultois, Michael', 'Lee, Alpha A.']
   date: 2024-01-11
   url: {value: https://arxiv.org/abs/2401.05848v1, date: 2024-01-12}
-riebesell_pymatviz_2022:
-  type: misc
-  title: 'Pymatviz: {A} Toolkit for Visualizations in Materials Informatics'
-  author: ['Riebesell, Janosh', 'Goodall, Rhys', 'Baird, Sterling G.']
-  date: 2022-10
-  url: {value: https://github.com/janosh/pymatviz, date: 2023-12-02}
-  serial-number: {doi: 10.5281/zenodo.7486816}
 rupp_fast_2012:
   type: article
   title: Fast and {Accurate Modeling} of {Molecular Atomization Energies} with {Machine Learning}

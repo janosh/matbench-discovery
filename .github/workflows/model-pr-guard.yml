@@ -31,6 +31,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2 # the base commit, to check only the links a PR adds
 
       - uses: astral-sh/setup-uv@v10.2.0
         with:
@@ -43,6 +44,7 @@ jobs:
           path: |
             site/static/energy-parity/assets
             site/static/kappa-parity/assets
+            site/static/symmetry-parity/assets
           key: parity-assets-${{ hashFiles('site/src/lib/parity/*-parity-manifest.json') }}
 
       - name: Model registry, schemas, prediction URLs and parity assets

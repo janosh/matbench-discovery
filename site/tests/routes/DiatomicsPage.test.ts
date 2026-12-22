@@ -188,7 +188,7 @@ describe(`Diatomics Page URL state`, () => {
   it(`restores metrics-table sort and filters and syncs filter changes`, async () => {
     await mount_page(`?sort=-pbe_force_mae&train=MPtrj&heatmap=0&selected_only=1`)
 
-    const heatmap = await expect_table_url_state(`FMAE`, `descending`)
+    const heatmap = await expect_table_url_state(`FMAE, capped`, `descending`)
     const training_filter = doc_query<HTMLInputElement>(
       `[aria-label="require MPtrj"]`,
       await open_filter_menu(`Training data`),

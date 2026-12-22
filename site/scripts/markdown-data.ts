@@ -84,12 +84,24 @@ export async function render_data_markdown(
 // metadata, which every page loads, small.
 const SERVER_ONLY_MODEL_KEYS = new Set([`notes`, `environment`, `trained_by`])
 
+// Pages link prediction files by URL and size. Only server loads open and verify the
+// local copy that `name` and `md5` identify.
+function slim_file_refs(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(slim_file_refs)
+  if (!value || typeof value !== `object` || value instanceof Date) return value
+  const is_file_ref = Object.hasOwn(value, `md5`)
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !is_file_ref || (key !== `md5` && key !== `name`))
+      .map(([key, entry]) => [key, slim_file_refs(entry)]),
+  )
+}
+
 // Client-bundle variant of a model YAML (SSR keeps the full data)
 export function slim_client_model_data(data: unknown, filename: string): unknown {
   if (!MODEL_YAML.test(filename.replaceAll(`\\`, `/`))) return data
-  return Object.fromEntries(
-    Object.entries(record(data, filename)).filter(
-      ([key]) => !SERVER_ONLY_MODEL_KEYS.has(key),
-    ),
+  const kept = Object.entries(record(data, filename)).filter(
+    ([key]) => !SERVER_ONLY_MODEL_KEYS.has(key),
   )
+  return slim_file_refs(Object.fromEntries(kept))
 }

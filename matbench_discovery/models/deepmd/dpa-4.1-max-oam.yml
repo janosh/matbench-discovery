@@ -163,11 +163,14 @@ metrics:
       symmetry_increase: 0.1614 # fraction
       symmetry_lateral: 0.0528 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.5063 # fraction
+      symmetry_recovery: 0.1851 # fraction
       analysis_file:
         name: models/deepmd/dpa-4.1-max-oam/2026-10-21-geo-opt-moyo=0.22.0.parquet
-        md5: ea9021972e17202a849d38037b1e0778
-        size: 6683192
-        url: https://figshare.com/files/72663355
+        md5: 8ca0d1ffc160c82da2f14d6e787c0a81
+        size: 6797902
+        url: https://figshare.com/files/72697243
     symprec=1e-2:
       n_sym_ops_mae: 1.9512 # dimensionless
       symmetry_decrease: 0.1247 # fraction
@@ -175,11 +178,14 @@ metrics:
       symmetry_increase: 0.1133 # fraction
       symmetry_lateral: 0.0146 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.8702 # fraction
+      symmetry_recovery: 0.2485 # fraction
       analysis_file:
         name: models/deepmd/dpa-4.1-max-oam/2026-10-21-geo-opt-moyo=0.22.0.parquet
-        md5: ea9021972e17202a849d38037b1e0778
-        size: 6683192
-        url: https://figshare.com/files/72663355
+        md5: 8ca0d1ffc160c82da2f14d6e787c0a81
+        size: 6797902
+        url: https://figshare.com/files/72697243
     index_file:
       name: models/deepmd/dpa-4.1-max-oam/indexed/22eca4613ba32a10cccd2c4de5b641e77ca5e800c6cd90498cd6e1830341557a/2026-10-21-geo-opt-index.json.gz
       md5: f2dffce16f277a8d8aeeb1d5ac64d1a4
@@ -230,6 +236,7 @@ metrics:
     pressure_mae: 0.2871 # GPa
     pressure_wasserstein: 0.3101 # GPa
     pressure_error: 35.9118 # %
+    pressure_score: 0.6786
     n_systems: 8 # count
   diatomics:
     pred_file:
@@ -238,19 +245,19 @@ metrics:
       size: 503669
       md5: 0aa569e6373b1d272977524e4357caa0
     cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, run_time_sec: 262.76, max_rss_gb: 2.619, max_gpu_mem_gb: 0.765}
-    pbe_wall_dist_mae: 0.1774
-    pbe_energy_mae: 0.5397
-    pbe_bond_length_error: 0.2566
-    pbe_well_depth_error: 0.5509
-    pbe_vib_freq_error: 416.8
-    tortuosity: 1.525
+    pbe_wall_dist_mae: 0.1266
+    pbe_energy_mae: 0.4091
+    pbe_bond_length_error: 0.1619
+    pbe_well_depth_error: 0.4599
+    pbe_vib_freq_error: 35.18
+    tortuosity: 1.216
     energy_diff_flips: 3.264
-    energy_jump: 495.4
-    force_flips: 3.368
-    force_total_variation: 74450.0
-    force_jump: 109900.0
+    energy_jump: 1.14
+    force_flips: 2.477
+    force_total_variation: 123.4
+    force_jump: 32.68
     force_energy_mismatch: 0.1272
-    pbe_force_mae: 0.7502
+    pbe_force_mae: 0.6899
     pbe_vib_freq_coverage:
       n_valid: 75
       n_eligible: 81

@@ -24,12 +24,16 @@ round_trip_yaml.indent(mapping=2, sequence=2, offset=0)
 # update_yaml_file) and outside the repo
 YAML_LOCK_DIR: Final = os.path.expanduser("~/.cache/matbench-discovery/locks")
 
+# metrics.geo_opt keys derived from one prediction stream, stale once it changes
+GEO_OPT_SCORE_KEYS: Final = (
+    "analysis_input_md5",
+    "rmsd_auc",
+    "symprec=1e-2",
+    "symprec=1e-5",
+)
 ISO_DATE_PATTERN: Final = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MOYO_VERSION_PATTERN: Final = re.compile(
     r"^[0-9]+(?:\.[0-9]+)*(?:[-+][0-9A-Za-z.-]+)?$"
-)
-_GEO_OPT_ANALYSIS_SUFFIX: Final = re.compile(
-    r"^geo-opt-symprec=([^=]+)-moyo=([^=]+)\.csv\.gz$"
 )
 
 # role -> suffix after ``YYYY-MM-DD-``
@@ -232,32 +236,17 @@ def artifact_filename(
     artifact_date: date | str,
     role: str,
     *,
-    symprec: float | str | Decimal | None = None,
     moyo_version: str | None = None,
 ) -> str:
     """Return a canonical dated artifact basename for ``role``."""
     iso_date = _iso_date(artifact_date)
-    if role == "geo_opt_paired":
-        if (
-            symprec is not None
-            or not moyo_version
-            or not MOYO_VERSION_PATTERN.fullmatch(moyo_version)
-        ):
-            raise ValueError(
-                "geo_opt_paired requires a valid moyo_version and no symprec"
-            )
-        suffix = f"geo-opt-moyo={moyo_version}.parquet"
-    elif role == "geo_opt_analysis":
-        if symprec is None or moyo_version is None:
-            raise ValueError(
-                "symprec and moyo_version are required for geo_opt_analysis"
-            )
-        if not MOYO_VERSION_PATTERN.fullmatch(moyo_version):
+    if role == "geo_opt_analysis":
+        if not MOYO_VERSION_PATTERN.fullmatch(moyo_version or ""):
             raise ValueError(f"Invalid moyo version {moyo_version!r}")
-        suffix = f"geo-opt-{symprec_key(symprec)}-moyo={moyo_version}.csv.gz"
+        suffix = f"geo-opt-moyo={moyo_version}.parquet"
     else:
-        if symprec is not None or moyo_version is not None:
-            raise ValueError("symprec and moyo_version are only for geo_opt_analysis")
+        if moyo_version is not None:
+            raise ValueError("moyo_version is only for geo_opt_analysis")
         if (suffix := ARTIFACT_SUFFIXES.get(role)) is None:
             raise ValueError(f"Unknown artifact role {role!r}")
     return f"{iso_date}-{suffix}"
@@ -285,19 +274,7 @@ def parse_artifact_filename(filename: str) -> str:
     if (
         match := re.fullmatch(r"geo-opt-moyo=(.+)\.parquet", suffix)
     ) and MOYO_VERSION_PATTERN.fullmatch(match[1]):
-        return "geo_opt_paired"
-    if match := _GEO_OPT_ANALYSIS_SUFFIX.fullmatch(suffix):
-        symprec, moyo_version = match.groups()
-        if (
-            artifact_filename(
-                artifact_date,
-                "geo_opt_analysis",
-                symprec=symprec,
-                moyo_version=moyo_version,
-            )
-            == basename
-        ):
-            return "geo_opt_analysis"
+        return "geo_opt_analysis"
     raise ValueError(f"Not a canonical model artifact filename: {filename!r}")
 
 
@@ -401,3 +378,25 @@ def update_yaml_file(
             os.fsync(file.fileno())
 
         return yaml_data
+
+
+def register_geometry(
+    yaml_path: str,
+    refs: Mapping[str, Any],
+    *,
+    expected_pred: Mapping[str, Any] | None = None,
+) -> None:
+    """Point metrics.geo_opt at new geometry refs and drop the scores of the old ones,
+    under the lock scoring holds so a rescore never mixes both. Raises RuntimeError
+    if expected_pred is given and pred_file changed meanwhile.
+    """
+
+    def update(section: dict[str, Any]) -> dict[str, Any]:
+        if expected_pred is not None and section.get("pred_file") != expected_pred:
+            raise RuntimeError(f"{yaml_path} geometry changed during conversion")
+        for key in GEO_OPT_SCORE_KEYS:
+            section.pop(key, None)
+        return section | dict(refs)
+
+    with file_lock(f"{yaml_path}.geo-opt"):
+        update_yaml_file(yaml_path, "metrics.geo_opt", update)

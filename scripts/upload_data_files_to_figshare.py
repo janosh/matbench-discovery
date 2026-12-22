@@ -48,7 +48,8 @@ def main(
         pyproject (dict[str, Any]): Dictionary containing the project metadata.
         max_file_size (int): Maximum file size in bytes to be uploaded automatically.
         files (list[DataFiles] | None): Which DataFiles to upload (must exist
-            locally). Defaults to all local ones.
+            locally). Defaults to all local ones, none of which may then differ from
+            their registered checksum.
         dry_run (bool): Only print planned creates, uploads, publishes and YAML
             writes. Reads the remote file listing but changes nothing.
     """
@@ -75,6 +76,20 @@ def main(
     ]:
         raise ValueError(
             f"Add a description for {undescribed} in {yaml_path} before uploading"
+        )
+
+    # A cached copy can predate the registered file, so only --files may replace one.
+    if files is None and (
+        stale := [
+            item.name
+            for item, path in local.items()
+            if (md5 := existing_yaml[item.name].get("md5"))
+            and file_digest(path, "md5") != md5
+        ]
+    ):
+        raise ValueError(
+            f"Local {stale} differ from their registered checksums. Delete outdated "
+            "copies, or name a file with --files to replace its registered version"
         )
 
     def check_inputs() -> None:

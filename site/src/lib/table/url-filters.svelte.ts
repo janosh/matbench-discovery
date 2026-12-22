@@ -44,11 +44,7 @@ type FilterConfig = {
   fs_mode?: FsMode
 }
 // minimal structural model shape keeps this module decoupled from #lib/types.js
-type FilterableModel = {
-  training_sets: string[]
-  openness: Openness
-  targets: string
-}
+type FilterableModel = { training_sets: string[]; openness: Openness; targets: string }
 // toggle a require/exclude constraint; picking the already-active mode clears it
 const toggle_mode = <Key extends string>(
   record: ModeRecord<Key>,

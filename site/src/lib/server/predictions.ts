@@ -1,3 +1,4 @@
+import { to_download_url } from '#lib'
 import type { FileRef } from '#lib/schema/model.d.ts'
 import type { DiatomicsCurves, ModelData } from '#lib/types.ts'
 import { createHash } from 'node:crypto'
@@ -36,15 +37,6 @@ const read_local_prediction = (path: string): Promise<Uint8Array | undefined> =>
 
 const prediction_path = (name: string, root_dir: string): string =>
   isAbsolute(name) ? name : resolve(root_dir, name)
-
-// the canonical figshare.com/files/<id> pred_file.url sits behind an AWS WAF "challenge"
-// that 202s any non-browser (server-side) request; rewrite it to the ndownloader host,
-// which serves the identical file via a plain signed-S3 redirect with no challenge
-const to_download_url = (url: string): string =>
-  url.replace(
-    /^https:\/\/figshare\.com\/files\//,
-    `https://ndownloader.figshare.com/files/`,
-  )
 
 // Retrying cannot fix a WAF challenge or a 4xx (missing file, no access)
 class PermanentFetchError extends Error {

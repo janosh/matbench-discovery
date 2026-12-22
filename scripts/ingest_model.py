@@ -19,10 +19,11 @@ submitted task scored in memory (geo-opt on a GEO_OPT_CHECK_SIZE subset). It wri
 nothing to the repo: no metrics, lifecycle flip, parity assets or payloads.
 
 Ingesting a model PR: after review run `<model> --archive` and push the result onto the
-PR as one commit. It validates the submission, runs all evals, archives the prediction
-files to the project's Figshare articles (rewriting the YAML URLs), publishes the
-parity assets to the GitHub release, regenerates every site payload and sets
-`lifecycle: active`. `--archive` needs a Figshare token in `$FIGSHARE_TOKEN` or a
+PR as one commit. It validates the submission, converts unindexed relaxed structures
+to the indexed format (pointing the YAML at the conversion), runs all evals, archives
+the prediction files to the project's Figshare articles (rewriting the YAML URLs),
+publishes the parity assets to the GitHub release, regenerates every site payload and
+sets `lifecycle: active`. `--archive` needs a Figshare token in `$FIGSHARE_TOKEN` or a
 `figshare_token=` line in site/.env; `--publish-parity` needs `gh` with release write
 access.
 
@@ -39,8 +40,9 @@ Regenerate and commit payloads in any PR that changes their format or the roster
 - Payloads hash the Python sources that computed them (ignoring comments, docstrings
   and formatting), so editing such a source also needs `--payloads-only --full-roster`.
 - Parity assets live on the GitHub release: run
-  site/scripts/generate-{energy,kappa}-parity-assets.py, then `--publish-parity`, and
-  commit both manifests.
+  site/scripts/generate-{energy,kappa}-parity-assets.py and
+  scripts/site_payloads/relaxations.py, then `--publish-parity`, and commit the
+  manifests.
 - Data-page payloads come from scripts/site_payloads/data_page.py instead.
 """
 
@@ -92,6 +94,8 @@ from matbench_discovery.model_yaml import (
     file_ref_url,
     iter_file_refs,
     kappa_sidecar_section,
+    make_file_ref,
+    register_geometry,
     round_trip_yaml,
     task_coverage,
     validate_artifact_path,
@@ -103,10 +107,10 @@ from matbench_discovery.phonons.harmonic import (
 )
 from matbench_discovery.phonons.pipeline import PhononSettings
 from matbench_discovery.relaxed_structures import (
+    GEO_OPT_SCHEMA,
     compact_geo_opt_file,
     geo_index_path,
     geo_index_ref,
-    is_historical_geometry,
     verify_geo_opt_file,
 )
 from matbench_discovery.remote import figshare
@@ -186,6 +190,8 @@ PAYLOAD_SCRIPTS = (
     "scripts/site_payloads/per_element_errors.py",
     "scripts/site_payloads/kappa_103_analysis.py",
     "scripts/site_payloads/geo_opt_symmetry_rmsd.py",
+    "scripts/site_payloads/symmetry_sensitivity.py",
+    "scripts/site_payloads/relaxations.py",
 )
 # (label, skipped for energy-only models, `uv run` args); failures are fatal, while
 # models without the task's predictions are skipped by the eval scripts themselves
@@ -707,38 +713,57 @@ def score_discovery(model: Model) -> dict[str, float]:
     }
 
 
-def validate_geometry(model: Model) -> int:
-    """Validate every row and report the size of the stream and its index."""
+def prepare_geometry(model: Model, *, check: bool) -> int:
+    """Verify indexed predictions, or convert a submission to the indexed format and
+    report the size of the stream and its index. A full run installs the conversion
+    next to the original under indexed/<source sha256>/ and points the YAML at it,
+    which drops any scores of the original. --check converts into a temp dir.
+    """
     if (path := model.geo_opt_path) is None:
         raise ValueError(f"{model.label} has no metrics.geo_opt.pred_file")
     geo = model.metrics["geo_opt"]
-    ref = geo_index_ref(geo)
-    if ref:
-        resolve_verified_file(
-            geo_index_path(path),
-            url=ref.get("url"),
-            label="geo-opt index",
-            md5=ref.get("md5"),
-        )
-    historical = is_historical_geometry(
-        geo, path, lifecycle=model.metadata["lifecycle"]
-    )
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        if ref:
-            verify_geo_opt_file(path, historical=historical)
-        else:
-            source, path = path, f"{tmp_dir}/geo-opt.jsonl.gz"
-            compact_geo_opt_file(source, path, historical=historical)
-        return os.path.getsize(path) + os.path.getsize(geo_index_path(path))
+    # geo_opt_index_path also downloads and checks the sidecar; the walrus narrows it.
+    if geo_index_ref(geo) and (index_path := model.geo_opt_index_path):
+        verify_geo_opt_file(path)
+        return os.path.getsize(path) + os.path.getsize(index_path)
+    pred = geo["pred_file"]
+    directory, _, basename = pred["name"].rpartition("/")
+    # on the artifact cache's filesystem, so installing is an atomic hard link
+    tmp_parent = None if check else os.path.dirname(path)
+    with tempfile.TemporaryDirectory(dir=tmp_parent) as tmp_dir:
+        out = f"{tmp_dir}/{basename}"
+        index = compact_geo_opt_file(path, out, source_url=file_ref_url(pred))
+        files = {"pred_file": out, "index_file": geo_index_path(out)}
+        size = sum(map(os.path.getsize, files.values()))
+        if check:
+            return size
+        folder = f"{directory}/indexed/{index['source_sha256']}"
+        os.makedirs(artifact_path(folder), exist_ok=True)
+        refs: dict[str, object] = {}
+        for key, src in files.items():
+            name = f"{folder}/{os.path.basename(src)}"
+            try:
+                os.link(src, artifact_path(name))
+            except FileExistsError:  # installed by a rerun or a concurrent ingest
+                if file_digest(artifact_path(name)) != file_digest(src):
+                    raise ValueError(f"Stale conversion {name} of {path}") from None
+            md5, n_bytes = figshare.get_file_hash_and_size(src)
+            refs[key] = make_file_ref(name, size=n_bytes, md5=md5)
+        refs["format_version"] = GEO_OPT_SCHEMA
+        # Scores of the original no longer describe the referenced bytes.
+        register_geometry(model.yaml_path, refs, expected_pred=pred)
+    vars(model).pop("metadata", None)
+    print(f"Converted {pred['name']} into {folder}")
+    return size
 
 
 def score_geo_opt(model: Model) -> dict[str, object]:
     """Score a subset of the checked file without updating the cache or YAML."""
+    from matbench_discovery.wbm_symmetry import load_reference
     from scripts.evals import geo_opt
 
-    version, references = geo_opt.load_dft_analyses()
     geo_opt.analyze_model(
-        model, version, references, debug_mode=GEO_OPT_CHECK_SIZE, write_debug=False
+        model, load_reference(), debug_mode=GEO_OPT_CHECK_SIZE, write_debug=False
     )
     return {"max_structures": GEO_OPT_CHECK_SIZE}
 
@@ -823,7 +848,7 @@ def publish_parity_assets(checks: Checklist) -> None:
     ) as exc:
         checks.fail(f"Reading published parity assets failed: {exc}")
         return
-    for parity_type in ("energy", "kappa"):
+    for parity_type in ("energy", "kappa", "symmetry"):
         assets_dir = f"site/static/{parity_type}-parity/assets"
         manifest_path = f"{ROOT}/site/src/lib/parity/{parity_type}-parity-manifest.json"
         with open(manifest_path, encoding="utf-8") as file:
@@ -929,9 +954,14 @@ def refresh_model_payloads(model: Model, checks: Checklist) -> None:
         round_trip_yaml.dump(metadata, active)
         replace_yaml(active.getvalue().encode())
         rollback.callback(replace_yaml, original)
-        # Targeted refreshes only update existing JSONL files.
-        for payload in glob.iglob(f"{glob.escape(SITE_FIG_DATA)}/*.jsonl"):
-            rollback.callback(os.replace, shutil.copy2(payload, backup), payload)
+        # Every model's votes change when a model joins the roster.
+        for pattern in (
+            f"{glob.escape(SITE_FIG_DATA)}/*.jsonl",
+            f"{glob.escape(SITE_FIG_DATA)}/relaxation-*.json.gz",
+            f"{glob.escape(ROOT)}/site/src/lib/parity/symmetry-parity-manifest.json",
+        ):
+            for payload in glob.iglob(pattern):
+                rollback.callback(os.replace, shutil.copy2(payload, backup), payload)
         run_payload_refresh(checks, (model,))
         if not checks.n_failed:
             rollback.pop_all()
@@ -995,8 +1025,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         with checks.guard("PR checklist"):
             energy_only = check_submission(model, checks)
             if not checks.n_failed and task_pred_file(model, "geo_opt"):
-                size = validate_geometry(model)
-                checks.ok(f"Verified geometry and index ({size / 1e6:.1f} MB)")
+                size = prepare_geometry(model, check=args.check)
+                checks.ok(f"Indexed geometry ready ({size / 1e6:.1f} MB)")
         if args.check and not checks.n_failed:
             score_in_memory(model, checks)
         elif not checks.n_failed:  # evals of an invalid submission only add noise
@@ -1011,12 +1041,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )  # fmt: skip
             if args.archive and not checks.n_failed:
                 run_archive((model,), checks)
-                if not checks.n_failed:
-                    publish_parity_assets(checks)
             elif args.archive:
                 checks.skip("Archival skipped because an eval or figure step failed")
             if not checks.n_failed:
                 refresh_model_payloads(model, checks)
+                # after the refresh, which writes the symmetry parity assets
+                if args.archive and not checks.n_failed:
+                    publish_parity_assets(checks)
 
     banner("SUMMARY")
     print(checks.summary())

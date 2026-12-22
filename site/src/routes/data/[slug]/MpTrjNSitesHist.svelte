@@ -48,16 +48,14 @@
   legend={{ style: `left: auto; top: auto; right: 58px; bottom: 50px` }}
   show_controls={false}
   class="n-sites-hist"
-  {style}
->
+  {style}>
   <BarPlot
     series={[{ ...tail, label: `Structures`, color: series_blue }]}
     x_axis={{ label: `Sites (> ${tail_start}, ${format_num(tail_share, `.1%`)})` }}
     y_axis={{ scale_type: `log`, format: `~s` }}
     show_controls={false}
     class="n-sites-inset"
-    style="--barplot-min-height: 0; position: absolute; top: 17%; right: 4.5em; width: 45%; height: 40%; background: var(--page-bg); border: 1px solid var(--border-color, rgba(128, 128, 128, 0.3)); border-radius: 4px"
-  />
+    style="--barplot-min-height: 0; position: absolute; top: 17%; right: 4.5em; width: 45%; height: 40%; background: var(--page-bg); border: 1px solid var(--border-color, rgba(128, 128, 128, 0.3)); border-radius: 4px" />
 </BarPlot>
 
 <style>

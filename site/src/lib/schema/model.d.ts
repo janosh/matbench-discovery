@@ -1,5 +1,4 @@
 // This file is auto-generated from model-schema.yml. Do not edit directly.
-// oxlint-disable typescript/no-redundant-type-constituents
 
 export type ModelMetadata = {
   model_name: string
@@ -223,7 +222,7 @@ export type KappaMetrics = {
   κ_SRD: number
   κ_failure_rate: number
   imaginary_mode_rate: number
-  spectrum_w1: number | null
+  spectrum_w1: number
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -252,6 +251,9 @@ export type GeoOptMetrics = {
     n_sym_ops_mae: number
     symmetry_decrease: number
     symmetry_match: number
+    symmetry_preservation: number | null
+    symmetry_recovery: number | null
+    n_symmetry_changes: number
     symmetry_increase: number
     symmetry_lateral: number
     n_structures: number
@@ -261,6 +263,9 @@ export type GeoOptMetrics = {
     n_sym_ops_mae: number
     symmetry_decrease: number
     symmetry_match: number
+    symmetry_preservation: number | null
+    symmetry_recovery: number | null
+    n_symmetry_changes: number
     symmetry_increase: number
     symmetry_lateral: number
     n_structures: number
@@ -330,16 +335,7 @@ export type Reproducibility = {
   /**
    * @minItems 1
    */
-  runs: [
-    {
-      label: string
-      file: FileRef
-    },
-    ...{
-      label: string
-      file: FileRef
-    }[],
-  ]
+  runs: [{ label: string; file: FileRef }, ...{ label: string; file: FileRef }[]]
   rel_changes: Record<string, number>
   repeat_rel_change?: number
 }
@@ -363,6 +359,7 @@ export type MdMetrics = {
   pressure_mae?: number
   pressure_wasserstein?: number
   pressure_error?: number
+  pressure_score?: number
   n_systems?: number
   reproducibility?: Reproducibility
 }

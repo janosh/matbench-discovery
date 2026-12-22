@@ -9,11 +9,15 @@ Included metrics:
 - Failure rate across the PhononDB test set, and imaginary-mode rate over the
   materials with computed harmonic phonons.
 - Spectrum W1: Wasserstein-1 distance between predicted and reference phonon spectra.
+  Materials whose conductivity run gave no spectrum use the model's registered phonon
+  rerun. Without one either, they count as if all frequencies were zero.
 
 Adapted from https://github.com/MPA2suite/k_SRME/blob/6ff4c867/k_srme/benchmark.py,
 published in https://arxiv.org/abs/2408.00755.
 """
 
+import gzip
+import json
 from collections.abc import Mapping
 from typing import Any
 
@@ -170,13 +174,19 @@ def calc_kappa_metrics_per_material(
 
     Returns:
         df_pred with added benchmark columns:
-        - SRD: Symmetric Relative Difference between ML and DFT conductivities
+        - SRD: Symmetric Relative Difference between ML and DFT conductivities, -2 for
+          the materials whose SRME is censored
         - SRE: Absolute value of SRD
         - SRME, srme_censored, broken_symmetry: See calc_kappa_srme_per_material
         - DFT_kappa_tot_avg: Reference DFT conductivity values
     """
     df_pred = df_pred.copy()
     df_pred[Key.kappa_tot_avg] = df_pred[Key.kappa_tot_rta].map(calc_kappa_avg)
+    if Key.ph_freqs in df_pred:
+        df_pred[Key.ph_freqs] = [
+            drop_repeated_q_points(row, df_true.loc[mat_id])
+            for mat_id, row in df_pred.iterrows()
+        ]
 
     true_kappa = df_true.loc[df_pred.index, Key.kappa_tot_avg]
     df_pred[Key.srd] = list(
@@ -187,16 +197,25 @@ def calc_kappa_metrics_per_material(
             strict=True,
         )
     )
-    df_pred[Key.sre] = df_pred[Key.srd].abs()
     df_srme = calc_kappa_srme_per_material(df_pred, df_true)
     df_pred[df_srme.columns] = df_srme
+    # Some files store a conductivity for materials whose predicted phonons are
+    # unphysical. All three metrics treat these like a failed calculation.
+    df_pred.loc[df_srme[SRME_CENSORED], Key.srd] = -KAPPA_ERROR_MAX
+    df_pred[Key.sre] = df_pred[Key.srd].abs()
     df_pred[Key.true_kappa_tot_avg] = true_kappa
 
     return df_pred
 
 
-def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
-    """Evaluate complete PhononDB predictions and return aggregate metrics."""
+def calc_kappa_metrics(
+    df_predictions: pd.DataFrame, rerun_spectra: Mapping[str, pd.Series] | None = None
+) -> dict[str, float]:
+    """Evaluate complete PhononDB predictions and return aggregate metrics.
+
+    rerun_spectra (see load_rerun_spectra) only affects the spectrum W1. Conductivity
+    metrics count these materials as failed.
+    """
     from matbench_discovery.phonons import read_kappa_json
 
     df_reference = read_kappa_json(DataFiles.phonondb_pbe_103_kappa_no_nac.path)
@@ -215,10 +234,13 @@ def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
             "Cannot evaluate kappa predictions: "
             "no material has a has_imag_ph_modes flag"
         )
-    unflagged = df_metrics[df_metrics[Key.has_imag_ph_modes].isna()]
-    for material_id, row in unflagged.iterrows():
+    for material_id, row in df_metrics.iterrows():
+        if not pd.isna(row[Key.has_imag_ph_modes]):
+            # the harmonic step ran, so its frequencies may be NaN but not absent
+            if np.ndim(row.get(Key.ph_freqs)) != 2:
+                raise ValueError(f"{material_id}: missing ph_freqs of computed phonons")
         # a conductivity proves the harmonic step ran
-        if (
+        elif (
             _single_kappa(row[Key.kappa_tot_avg]) is not None
             or _finite_array(row.get(Key.ph_freqs)) is not None
         ):
@@ -232,25 +254,18 @@ def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
             f"{sorted(map(repr, set(imag_mode_flags[~is_bool])))}"
         )
     imaginary_mode_rate = float(imag_mode_flags.eq(other=True).mean())
+    spectra = rerun_spectra or {}
     spectrum_w1_values = [
-        round(distance, 4)
-        for material_id in df_reference.index
-        if (
-            distance := phonon_spectrum_w1(
-                df_metrics.loc[material_id], df_reference.loc[material_id]
-            )
-        )
-        is not None
+        round(phonon_spectrum_w1(spectra.get(mat_id, row), df_reference.loc[mat_id]), 4)
+        for mat_id, row in df_metrics.iterrows()
     ]
-    metrics: dict[str, float | None] = {
+    metrics = {
         "srme": float(df_metrics[Key.srme].mean()),
         "sre": float(df_metrics[Key.sre].mean()),
         "srd": float(df_metrics[Key.srd].mean()),
         "failure_rate": float(df_metrics[SRME_CENSORED].mean()),
         "imaginary_mode_rate": imaginary_mode_rate,
-        "spectrum_w1": (
-            float(np.mean(spectrum_w1_values)) if spectrum_w1_values else None
-        ),
+        "spectrum_w1": float(np.mean(spectrum_w1_values)),
     }
     bounds = {
         "srme": (0, KAPPA_ERROR_MAX),
@@ -258,14 +273,12 @@ def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
         "srd": (-KAPPA_ERROR_MAX, KAPPA_ERROR_MAX),
         "failure_rate": (0, 1),
         "imaginary_mode_rate": (0, 1),
+        "spectrum_w1": (0, np.inf),
     }
     for key, (lower, upper) in bounds.items():
         value = metrics[key]
-        if value is None or not np.isfinite(value) or not lower <= value <= upper:
+        if not np.isfinite(value) or not lower <= value <= upper:
             raise ValueError(f"Invalid aggregate kappa metrics: {metrics}")
-    spectrum_w1 = metrics["spectrum_w1"]
-    if spectrum_w1 is not None and (not np.isfinite(spectrum_w1) or spectrum_w1 < 0):
-        raise ValueError(f"Invalid aggregate kappa metrics: {metrics}")
     return metrics
 
 
@@ -307,18 +320,57 @@ def weighted_quantiles(
     )
 
 
+def drop_repeated_q_points(row: pd.Series, reference: pd.Series) -> object:
+    """Phonon frequencies of a kappa row with every mesh point counted once.
+
+    Older files store frequencies on phono3py's Brillouin-zone grid, which repeats each
+    zone-boundary point for all its periodic images, up to 5% extra points. Which ones
+    depends only on the mesh and the lattice type: face-centered cubic or hexagonal
+    for every PhononDB material.
+    """
+    frequencies = row.get(Key.ph_freqs)
+    if (spectrum := phonon_spectrum_data(row)) is None:
+        return frequencies
+    ph_freqs, q_weights = spectrum
+    if q_weights is not None and len(ph_freqs) == len(q_weights):
+        return frequencies  # irreducible mesh
+    # from the reference since rows that failed after the harmonic step lack weights
+    mesh = np.asarray(reference["q_mesh"], dtype=int)
+    if len(ph_freqs) == (n_mesh := int(np.prod(mesh))):
+        return frequencies
+    from phono3py.phonon.grid import BZGrid
+
+    is_hexagonal = 168 <= reference[Key.init_spg_num] <= 194
+    lattice = (
+        [[1, 0, 0], [-0.5, 3**0.5 / 2, 0], [0, 0, 1.6]]
+        if is_hexagonal
+        else [[0, 0.5, 0.5], [0.5, 0, 0.5], [0.5, 0.5, 0]]
+    )
+    grid_map = BZGrid(mesh, lattice=lattice).gp_map  # start of each point's images
+    if len(ph_freqs) != grid_map[-1]:
+        raise ValueError(
+            f"{row.name}: {len(ph_freqs)} q-points fit neither the {n_mesh}-point "
+            f"mesh nor its zone-boundary grid of {grid_map[-1]}"
+        )
+    return ph_freqs[grid_map[:-1]]
+
+
 def mode_weights_for_freqs(
     ph_freqs: np.ndarray, q_weights: np.ndarray | None
 ) -> np.ndarray | None:
     """Per-frequency weights for a (n_qpoints, n_modes) phonon frequency array.
 
-    q-point weights apply only when their length matches the q-point axis (irreducible
-    mesh). Otherwise, a uniform full mesh is assumed and None is returned.
+    q-point weights apply when their length matches the q-point axis (irreducible mesh).
+    Older files pair them with frequencies on the full mesh, whose points count equally:
+    None is returned. The weights count the mesh points each stands for, so any other
+    length mismatch is an error.
     """
     if q_weights is None:
         return None
     q_weights = np.ravel(np.asarray(q_weights, dtype=float))
-    if q_weights.shape != (ph_freqs.shape[0],):
+    if len(q_weights) != len(ph_freqs):
+        if len(ph_freqs) < q_weights.sum():
+            raise ValueError(f"{len(q_weights)} weights for {len(ph_freqs)} q-points")
         return None
     return np.repeat(q_weights, ph_freqs.shape[1])
 
@@ -339,12 +391,40 @@ def phonon_spectrum_data(
     return frequencies, q_weights
 
 
-def phonon_spectrum_w1(prediction: pd.Series, reference: pd.Series) -> float | None:
-    """Return weighted Wasserstein-1 distance between two phonon spectra in THz."""
-    prediction_data = phonon_spectrum_data(prediction)
-    reference_data = phonon_spectrum_data(reference)
-    if prediction_data is None or reference_data is None:
-        return None
+def load_rerun_spectra(
+    model: Model, df_predictions: pd.DataFrame
+) -> dict[str, pd.Series]:
+    """Load spectra for materials without a usable one in the conductivity predictions
+    from the model's harmonic sidecar, which leaves out materials that failed there too.
+    """
+    missing = {
+        mat_id
+        for mat_id, row in df_predictions.iterrows()
+        if phonon_spectrum_data(row) is None
+    }
+    if not missing or (sidecar_path := model.kappa_103_phonon_path) is None:
+        return {}
+    with gzip.open(sidecar_path, mode="rt", encoding="utf-8") as file:
+        meshes = {record[Key.mat_id]: record.get("mesh") for record in json.load(file)}
+    return {
+        mat_id: pd.Series(
+            {Key.ph_freqs: mesh["frequencies"], "weights": mesh["weights"]}
+        )
+        for mat_id, mesh in meshes.items()
+        if mat_id in missing and mesh
+    }
+
+
+def phonon_spectrum_w1(prediction: pd.Series, reference: pd.Series) -> float:
+    """Return weighted Wasserstein-1 distance between two phonon spectra in THz.
+
+    A prediction without a usable spectrum is a failure and scores like one with only
+    zero frequencies, i.e. the reference's mean |frequency|. Leaving it out would reward
+    models for failing on hard materials.
+    """
+    if (reference_data := phonon_spectrum_data(reference)) is None:
+        raise ValueError(f"{reference.name}: reference has no usable phonon spectrum")
+    prediction_data = phonon_spectrum_data(prediction) or (np.zeros((1, 1)), None)
     return float(
         wasserstein_distance(
             prediction_data[0].ravel(),
@@ -566,7 +646,7 @@ def calc_kappa_srme(
 
 def write_metrics_to_yaml(
     model: Model,
-    metrics: dict[str, float | None],
+    metrics: dict[str, float],
     pred_file_path: str,
     *,
     run_metadata: Mapping[str, object] | None = None,
@@ -608,8 +688,7 @@ def write_metrics_to_yaml(
             ("imaginary_mode_rate", "imaginary_mode_rate"),
             ("spectrum_w1", "spectrum_w1"),
         ):
-            value = metrics[metric_key]
-            kappa_103[yaml_key] = None if value is None else round(value, 4)
+            kappa_103[yaml_key] = round(metrics[metric_key], 4)
 
         existing_pred_file = kappa_103.get("pred_file")
         existing_pred_name = file_ref_name(existing_pred_file)

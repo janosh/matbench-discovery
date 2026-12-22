@@ -106,19 +106,19 @@ metrics:
       size: 282754
       md5: 12e35e2da2944272ecfadbd7da81ed91
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_shards: 1, n_processes: 1, run_time_sec: 211.27, load_time_sec: 792.85, max_rss_gb: 2.799, max_gpu_mem_gb: 0.117}
-    pbe_wall_dist_mae: 0.2857
-    pbe_energy_mae: 3.211
-    pbe_bond_length_error: 0.7409
-    pbe_well_depth_error: 0.7496
-    pbe_vib_freq_error: 79.82
-    tortuosity: 1.335
+    pbe_wall_dist_mae: 0.09628
+    pbe_energy_mae: 0.4754
+    pbe_bond_length_error: 0.268
+    pbe_well_depth_error: 0.5621
+    pbe_vib_freq_error: 33.45
+    tortuosity: 1.134
     energy_diff_flips: 3.805
-    energy_jump: 2.716
-    force_flips: 3.586
-    force_total_variation: 299.6
-    force_jump: 70.13
+    energy_jump: 0.9085
+    force_flips: 2.874
+    force_total_variation: 199.1
+    force_jump: 4.39
     force_energy_mismatch: 0.1338
-    pbe_force_mae: 4.674
+    pbe_force_mae: 1.011
     pbe_vib_freq_coverage:
       n_valid: 76
       n_eligible: 81
@@ -178,9 +178,9 @@ metrics:
   geo_opt:
     pred_file:
       name: models/tace/tece-oam-rra-1.0/indexed/577126a7aac5010655b576c45d73bd8056f992bfc0ef7f0fc04e8f77dcb56a31/2026-07-05-geo-opt.jsonl.gz
-      md5: 380c3386b095d0aa02a6c43ec66b21eb
-      size: 57630371
-      url: https://figshare.com/files/72663613
+      md5: 285867055749617b3d73588a61bf5fd2
+      size: 53812963
+      url: https://figshare.com/files/72833836
     rmsd_auc: 0.8292 # fraction
     symprec=1e-2:
       n_sym_ops_mae: 1.6989 # dimensionless
@@ -189,11 +189,14 @@ metrics:
       symmetry_increase: 0.1245 # fraction
       symmetry_lateral: 0.0074 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9525 # fraction
+      symmetry_recovery: 0.2729 # fraction
       analysis_file:
         name: models/tace/tece-oam-rra-1.0/2026-07-05-geo-opt-moyo=0.22.0.parquet
-        md5: 760dbd0819f1bb35bf27dfaee5916236
-        size: 7369452
-        url: https://figshare.com/files/72663547
+        md5: 9bba6dc9cc463811d44a590888bd582e
+        size: 6690317
+        url: https://figshare.com/files/72833839
     symprec=1e-5:
       n_sym_ops_mae: 2.7941 # dimensionless
       symmetry_decrease: 0.1845 # fraction
@@ -201,18 +204,21 @@ metrics:
       symmetry_increase: 0.2102 # fraction
       symmetry_lateral: 0.0145 # fraction
       n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.7225 # fraction
+      symmetry_recovery: 0.1811 # fraction
       analysis_file:
         name: models/tace/tece-oam-rra-1.0/2026-07-05-geo-opt-moyo=0.22.0.parquet
-        md5: 760dbd0819f1bb35bf27dfaee5916236
-        size: 7369452
-        url: https://figshare.com/files/72663547
+        md5: 9bba6dc9cc463811d44a590888bd582e
+        size: 6690317
+        url: https://figshare.com/files/72833839
     index_file:
       name: models/tace/tece-oam-rra-1.0/indexed/577126a7aac5010655b576c45d73bd8056f992bfc0ef7f0fc04e8f77dcb56a31/2026-07-05-geo-opt-index.json.gz
-      md5: 958c80b0678e5af5e43d96f13bbf42c6
-      size: 1430654
-      url: https://figshare.com/files/72663916
+      md5: de01b7ac62adc4953607ff3a4b610408
+      size: 53630
+      url: https://figshare.com/files/72833842
     format_version: 2
-    analysis_input_md5: 380c3386b095d0aa02a6c43ec66b21eb
+    analysis_input_md5: 285867055749617b3d73588a61bf5fd2
   md:
     pred_file:
       name: models/tace/tece-oam-rra-1.0/2026-12-12-md-metrics.csv.gz
@@ -228,6 +234,7 @@ metrics:
     pressure_mae: 0.3358 # GPa
     pressure_wasserstein: 0.3472 # GPa
     pressure_error: 38.6425 # %
+    pressure_score: 0.6605
     n_systems: 8 # count
   phonons:
     kappa_103:

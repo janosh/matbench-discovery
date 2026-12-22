@@ -1,8 +1,7 @@
 <script lang="ts">
   import ModelCard from '#lib/model/ModelCard.svelte'
-  import GitHubActivityScatter from '#lib/plot/GitHubActivityScatter.svelte'
   import type { Label } from '#lib/types.ts'
-  import { Icon, Popover } from 'svelte-widgets'
+  import { Icon, LazyMount, Popover } from 'svelte-widgets'
   import { InfoOutline } from 'svelte-widgets/icons'
   import { ALL_METRICS, MD_METRICS, METADATA_COLS } from '#lib/labels.ts'
   import { get_nested_number, label_data_path, sort_models } from '#lib/metrics.ts'
@@ -104,8 +103,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
       min={min_models}
       max={models.length}
       bind:value={show_n_best}
-      aria-label="Number of best models to show"
-    />
+      aria-label="Number of best models to show" />
     best models
     <span>
       {#each [`asc`, `desc`] as value (value)}
@@ -119,8 +117,8 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
 
   <ul>
     {#each sort_options as prop (prop.key)}
-      {@const { key, label, description } = prop}
-      <li class:active={prop.key == sort_by.key}>
+      {const { key, label, description } = $derived(prop)}
+      <li class={{ active: prop.key == sort_by.key }}>
         {#snippet sort_button(trigger_props: Record<string, unknown> = {})}
           <button
             {...trigger_props}
@@ -130,16 +128,14 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
               // ascending for model name (alphabetical) and lower=better metrics
               order = key === `Model` || prop.better === `lower` ? `asc` : `desc`
             }}
-            style="position: relative"
-          >
+            style="position: relative">
             {@html label}
             {#if description}
               <!-- page-bg disc hides the button corner behind the glyph's cutouts. It stops
               inside the glyph's outer edge (radius 10 of 12 viewBox units), so no ring shows -->
               <span
                 aria-hidden="true"
-                style="width: 10.4pt; height: 10.4pt; position: absolute; top: -5.2pt; right: -5.2pt; background: radial-gradient(circle closest-side, var(--page-bg) 80%, transparent 81%)"
-              >
+                style="width: 10.4pt; height: 10.4pt; position: absolute; top: -5.2pt; right: -5.2pt; background: radial-gradient(circle closest-side, var(--page-bg) 80%, transparent 81%)">
                 <Icon icon={InfoOutline} />
               </span>
             {/if}
@@ -150,8 +146,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
             trigger_mode="hover"
             trap_focus={false}
             aria-label="Metric description"
-            trigger={sort_button}
-          >
+            trigger={sort_button}>
             {@html description}
           </Popover>
         {:else}
@@ -163,8 +158,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
 
   <div
     class="legend"
-    style:opacity={sort_by.key === METADATA_COLS.model_name.key ? 0 : 1}
-  >
+    style:opacity={sort_by.key === METADATA_COLS.model_name.key ? 0 : 1}>
     <span>
       {lower_is_better ? `best` : `worst`}
     </span>
@@ -177,8 +171,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
         palette_range: lower_is_better ? [1, 0] : [0, 1],
       }}
       style="min-width: 0; flex: 1"
-      bar_style="height: 14pt;"
-    />
+      bar_style="height: 14pt;" />
     <span>
       {lower_is_better ? `worst` : `best`}
     </span>
@@ -186,18 +179,16 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
 
   <ol class="models full-bleed">
     {#each models.slice(0, model_limit) as model (model.model_key)}
-      {@const { bg, text } = card_color(get_nested_number(model, sort_by_path))}
+      {const { bg, text } = $derived(card_color(get_nested_number(model, sort_by_path)))}
       <li
         animate:flip={{ duration: 400 }}
         in:fade={{ delay: 100 }}
-        out:fade={{ delay: 100 }}
-      >
+        out:fade={{ delay: 100 }}>
         <ModelCard
           {model}
           {metrics}
           sort_by={sort_by.key}
-          title_style={bg ? `background-color: ${bg}; color: ${text};` : ``}
-        />
+          title_style={bg ? `background-color: ${bg}; color: ${text};` : ``} />
       </li>
     {/each}
   </ol>
@@ -209,7 +200,11 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
     Activity across model repositories. Larger dots mean more contributors; color shows
     commits in the preceding year at the last data update.
   </p>
-  <GitHubActivityScatter github_data={github_activity_data} />
+  <LazyMount
+    label="GitHub activity plot"
+    height="600px"
+    load={() => import(`#lib/plot/GitHubActivityScatter.svelte`)}
+    props={{ github_data: github_activity_data }} />
 </section>
 
 <style>
