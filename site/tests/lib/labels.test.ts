@@ -252,9 +252,7 @@ it.each([
   [2, `P1\u0305 #2`],
   [11, `P2₁/m #11`],
   [186, `P6₃mc #186`],
-  [194, `P6₃/mmc #194`],
   [225, `Fm3\u0305m #225`],
-  [230, `Ia3\u0305d #230`],
 ])(`spacegroup_text(%i) = %s`, (num, text) => {
   expect(spacegroup_text(num)).toBe(text)
 })

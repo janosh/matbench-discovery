@@ -21,14 +21,6 @@
   const percent = (fraction: number) => format_num(fraction, `.1%`)
   const keys = Object.keys(data.models)
   const { tolerances } = sensitivity
-  const metrics = {
-    match: `Overall agreement`,
-    recover: `Recovery`,
-    preserve: `Preservation`,
-    stable: `Agreement on stable references`,
-    first: `First agreement`,
-  }
-  let metric = $state<keyof typeof metrics>(`match`)
   let symprec = $state<`1e-2` | `1e-5`>(`1e-2`)
   let precision = $derived(symprec === `1e-5` ? 1 : 0)
   let subsets = $derived(data.transitions[precision])
@@ -49,29 +41,18 @@
       .toSorted((left, right) => right.results[0].count - left.results[0].count),
   )
 
+  // The share of sampled materials whose space group matches DFT's at each tolerance.
   let series = $derived(
-    rows.map(({ model }) => {
-      const { n_stable, changed, recovered, preserved, stable_matches, first_match } =
-        model
-      const values = tolerances.map((_, idx) => {
-        if (metric === `recover`) return recovered[idx] / changed[idx]
-        if (metric === `preserve`) return preserved[idx] / (model.n - changed[idx])
-        if (metric === `stable`) return stable_matches[idx] / n_stable
-        if (metric === `first`) return first_match[idx] / model.n
-        return (recovered[idx] + preserved[idx]) / model.n
-      })
-      const never = 1 - first_match.reduce((sum, count) => sum + count, 0) / model.n
-      const size = metric === `stable` ? n_stable : model.n
-      const detail = metric === `first` ? ` · ${percent(never)} never agree` : ``
-      return {
-        x: tolerances,
-        y: values,
-        label: `${model.label} · n=${format_num(size, `,`)}${detail}${model.overlapping ? ` · ${model.overlapping} overlapping` : ``}`,
-        line_style: { color: model.color, curve: `linear` as const },
-        point_style: { fill: model.color },
-        markers: `line+points` as const,
-      }
-    }),
+    rows.map(({ model }) => ({
+      x: tolerances,
+      y: tolerances.map(
+        (_, idx) => (model.recovered[idx] + model.preserved[idx]) / model.n,
+      ),
+      label: `${model.label} · n=${format_num(model.n, `,`)}${model.overlapping ? ` · ${model.overlapping} overlapping` : ``}`,
+      line_style: { color: model.color, curve: `linear` as const },
+      point_style: { fill: model.color },
+      markers: `line+points` as const,
+    })),
   )
 </script>
 
@@ -153,20 +134,10 @@
 </small>
 
 <h3 style="text-align: center">How sensitive is agreement to tolerance?</h3>
-<div class="symmetry-controls">
-  <label>
-    Measure
-    <select bind:value={metric}>
-      {#each Object.entries(metrics) as [key, label] (key)}
-        <option value={key}>{label}</option>
-      {/each}
-    </select>
-  </label>
-</div>
 <ScatterPlot
   {series}
   x_axis={{ label: `Requested MoyoPy tolerance (Å)`, scale_type: `log` }}
-  y_axis={{ label: metrics[metric], format: `.0%`, range: [0, 1] }}
+  y_axis={{ label: `Space group matches DFT`, format: `.0%`, range: [0, 1] }}
   legend={{ style: `max-height: 34%; overflow: auto; font-size: 0.8em` }}
   style="height: 400px"
 />
@@ -174,17 +145,8 @@
   The same {format_num(sensitivity.identity.parameters.sample_size, `,`)} randomly sampled WBM
   IDs are used for each model, excluding missing predictions and cells with sites within 0.2
   Å of one another. The latter can produce ambiguous site assignments at the largest tolerance.
-  {#if metric === `first`}
-    Each material counts only at the first tested tolerance where the model and DFT agree.
-    The gap to 100% across the {tolerances.length} points is the fraction that never agree.
-    Agreement can disappear again.
-  {:else if metric === `stable`}
-    Both the initial and DFT space groups must each remain constant across all {tolerances.length}
-    tolerances.
-  {:else}
-    MoyoPy analyzes each endpoint independently at every tolerance. Changing the tolerance
-    can change the DFT label too.
-  {/if}
+  MoyoPy analyzes each endpoint independently at every tolerance. Changing the tolerance can
+  change the DFT label too.
 </p>
 
 <style>
@@ -199,7 +161,6 @@
     }
     select {
       max-width: 100%;
-      padding: 0.35em;
       display: block;
     }
   }

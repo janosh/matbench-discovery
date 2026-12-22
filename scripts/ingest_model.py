@@ -40,9 +40,9 @@ Regenerate and commit payloads in any PR that changes their format or the roster
 - Payloads hash the Python sources that computed them (ignoring comments, docstrings
   and formatting), so editing such a source also needs `--payloads-only --full-roster`.
 - Parity assets live on the GitHub release: run
-  site/scripts/generate-{energy,kappa}-parity-assets.py, then `--publish-parity`, and
-  commit both manifests. `--publish-parity` also publishes the relaxation explorer's
-  two vote assets, which scripts/site_payloads/relaxations.py writes.
+  site/scripts/generate-{energy,kappa}-parity-assets.py and
+  scripts/site_payloads/relaxations.py, then `--publish-parity`, and commit the
+  manifests.
 - Data-page payloads come from scripts/site_payloads/data_page.py instead.
 """
 
@@ -848,12 +848,12 @@ def publish_parity_assets(checks: Checklist) -> None:
     ) as exc:
         checks.fail(f"Reading published parity assets failed: {exc}")
         return
-    sources: dict[str, list[dict[str, str]]] = {}  # asset folder -> manifest entries
-    for parity_type in ("energy", "kappa"):
+    for parity_type in ("energy", "kappa", "symmetry"):
+        assets_dir = f"site/static/{parity_type}-parity/assets"
         manifest_path = f"{ROOT}/site/src/lib/parity/{parity_type}-parity-manifest.json"
         with open(manifest_path, encoding="utf-8") as file:
             manifest = json.load(file)
-        sources[f"{parity_type}-parity"] = [
+        entries = [
             manifest["base"],
             # each model maps asset kind (parity/modes) to its metadata
             *(
@@ -863,12 +863,6 @@ def publish_parity_assets(checks: Checklist) -> None:
             ),
             *manifest.get("structure_bundles", ()),
         ]
-    # the relaxation explorer's vote table and per-material votes
-    with gzip.open(f"{ROOT}/site/src/figs/relaxation-assets.json.gz") as file:
-        explorer = json.load(file)
-    sources["geo-opt"] = [explorer["summary"], explorer["votes"]]
-    for folder, entries in sources.items():
-        assets_dir = f"site/static/{folder}/assets"
         pending: list[str] = []
         conflicts: list[str] = []
         for entry in entries:
@@ -885,15 +879,17 @@ def publish_parity_assets(checks: Checklist) -> None:
                 pending.append(asset_path)
         if conflicts:
             checks.fail(
-                f"{folder} assets missing locally or conflict with "
+                f"{parity_type} parity assets missing locally or conflict with "
                 f"immutable release objects: {', '.join(conflicts)}"
             )
         elif not pending:
-            checks.ok(f"All {len(entries)} {folder} assets already published")
+            checks.ok(
+                f"All {len(entries)} {parity_type} parity assets already published"
+            )
         elif run_cmd("gh", "release", "upload", "v1.0.0", *sorted(pending)):
-            checks.ok(f"{len(pending)} assets from {assets_dir} published")
+            checks.ok(f"{len(pending)} parity assets from {assets_dir} published")
         else:
-            checks.fail(f"Publishing assets from {assets_dir} failed")
+            checks.fail(f"Publishing parity assets from {assets_dir} failed")
 
 
 def run_payload_refresh(
@@ -959,8 +955,12 @@ def refresh_model_payloads(model: Model, checks: Checklist) -> None:
         replace_yaml(active.getvalue().encode())
         rollback.callback(replace_yaml, original)
         # Every model's votes change when a model joins the roster.
-        for pattern in ("*.jsonl", "relaxation-*.json.gz"):
-            for payload in glob.iglob(f"{glob.escape(SITE_FIG_DATA)}/{pattern}"):
+        for pattern in (
+            f"{glob.escape(SITE_FIG_DATA)}/*.jsonl",
+            f"{glob.escape(SITE_FIG_DATA)}/relaxation-*.json.gz",
+            f"{glob.escape(ROOT)}/site/src/lib/parity/symmetry-parity-manifest.json",
+        ):
+            for payload in glob.iglob(pattern):
                 rollback.callback(os.replace, shutil.copy2(payload, backup), payload)
         run_payload_refresh(checks, (model,))
         if not checks.n_failed:
@@ -1045,7 +1045,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 checks.skip("Archival skipped because an eval or figure step failed")
             if not checks.n_failed:
                 refresh_model_payloads(model, checks)
-                # after the refresh, which writes the relaxation explorer's assets
+                # after the refresh, which writes the symmetry parity assets
                 if args.archive and not checks.n_failed:
                     publish_parity_assets(checks)
 

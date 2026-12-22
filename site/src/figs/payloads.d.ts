@@ -12,8 +12,7 @@
 // This file must stay import/export-free at the top level so the helper interfaces below
 // are global and the module declarations stay ambient.
 
-// The geo-opt explorer payloads share one model order: the keys of `models` name the
-// columns of every per-model array.
+// The keys of `models` name the columns of every per-model array.
 declare module '#figs/relaxation-transitions.json.gz' {
   const data: {
     models: Record<string, string>
@@ -27,27 +26,10 @@ declare module '#figs/relaxation-transitions.json.gz' {
   export default data
 }
 
-declare module '#figs/relaxation-examples.json.gz' {
-  const data: {
-    id_ranges: [batch: number, first: number, last: number][]
-    models: Record<string, string>
-    covered: number
-    examples: {
-      material_id: string
-      formula: string
-      consensus: boolean | null // null for examples linked only from the transition table
-      initial: number[]
-      dft: number[]
-      groups: number[][]
-    }[]
-  }
-  export default data
-}
-
 declare module '#figs/relaxation-blocks.json.gz' {
   // First ID, half-open byte range and SHA-256 of each deflated extXYZ member.
   type Block = [string, number, number, string]
-  const data: { wbm: Record<string, string>; initial: Block[]; relaxed: Block[] }
+  const data: { initial: Block[]; relaxed: Block[] }
   export default data
 }
 
@@ -280,12 +262,9 @@ declare module '#figs/symmetry-sensitivity.jsonl' {
     models: (KeyedModel & {
       n: number
       overlapping: number
-      n_stable: number
-      stable_matches: number[]
-      changed: number[]
+      // matches with DFT per tolerance where DFT changed or kept the starting group
       recovered: number[]
       preserved: number[]
-      first_match: number[]
     })[]
   }
   export default data

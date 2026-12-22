@@ -1,89 +1,157 @@
 <script lang="ts">
-  import data from '#figs/relaxation-examples.json.gz'
+  import {
+    covered,
+    load_symmetry_parity,
+    material_filter,
+    model_keys,
+    type SymmetryParity,
+  } from '#lib/parity/symmetry-parity.ts'
   import { MODELS } from '#lib/models.svelte.ts'
   import { spacegroup_text } from '#lib/labels.ts'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
-  import { compact_formula, FormulaText } from 'matterviz/composition'
+  import { FormulaText } from 'matterviz/composition'
   import { spacegroup_symbol_html } from 'matterviz/symmetry'
+  import { onMount } from 'svelte'
+  import { Spinner } from 'svelte-widgets'
   import { format_num } from 'svelte-widgets/format'
+  import { to_error } from 'svelte-widgets/utils'
 
-  const keys = Object.keys(data.models)
   const models = MODELS.filter(
-    (model) => model.model_key in data.models || model.metrics?.geo_opt?.index_file?.url,
+    (model) =>
+      model_keys.includes(model.model_key) || model.metrics?.geo_opt?.index_file?.url,
   ).toSorted((left, right) => left.model_name.localeCompare(right.model_name))
-  // The vote columns follow the payload order, not the alphabetized selector.
-  const active = keys.map((key) => {
+  // The vote columns follow the asset's order, not the alphabetized selector.
+  const active = model_keys.map((key) => {
     const entry = models.find((model) => model.model_key === key)
     if (!entry) throw new Error(`Missing geometry for ${key}`)
     return entry
   })
-  const votes = (groups: number[]) =>
-    [...Map.groupBy(active, (_, idx) => groups[idx])].toSorted(
-      ([, left], [, right]) => right.length - left.length,
-    )
-  function is_wbm_id(id: string) {
-    if (!/^wbm-\d-[1-9]\d*$/u.test(id)) return false
-    const [, batch, num] = id.split(`-`).map(Number)
-    return data.id_ranges.some(
-      ([group, first, last]) => group === batch && first <= num && num <= last,
-    )
-  }
+  const quorum = Math.ceil(0.9 * active.length)
+  const page_size = 50
+  const views = {
+    consensus: [
+      `Consensus vs DFT`,
+      `At both tolerances, at least 90% of models agree on a space group different from DFT.`,
+    ],
+    split: [`Split votes`, `Every covered material, the most divided votes first.`],
+    outliers: [
+      `Model outliers`,
+      `At least 90% of models find DFT’s space group, but the selected model does not.`,
+    ],
+  } as const
+  type View = keyof typeof views
+  const is_view = (value: string | null): value is View =>
+    Object.hasOwn(views, value ?? ``)
+  const columns = [`material`, `dft`, `top`, `votes`, `n_groups`] as const
+
   let material_id = $state(``)
   let model_key = $state(``)
   let symprec = $state<`1e-2` | `1e-5`>(`1e-2`)
-  let consensus = $state(true)
+  let view = $state<View>(`consensus`)
   let search = $state(``)
-  let query = $derived(search.trim().toLowerCase().replaceAll(` `, ``))
   let precision = $derived(symprec === `1e-5` ? 1 : 0)
-  let filters = $derived(`cases=${consensus ? `consensus` : `split`}&symprec=${symprec}`)
-  let example = $derived(data.examples.find((row) => row.material_id === material_id))
-  let ballot = $derived(example ? votes(example.groups[precision]) : [])
-  let model_idx = $derived(keys.indexOf(model_key))
-  let scored_groups = $derived(
-    example && model_idx >= 0
-      ? [
-          example.initial[precision],
-          example.dft[precision],
-          example.groups[precision][model_idx],
-        ]
-      : undefined,
+  let filters = $derived(`cases=${view}&symprec=${symprec}`)
+  // Each view starts on its ranking. A header click sorts by that column instead.
+  type Sort = `${(typeof columns)[number]}-${`asc` | `desc`}`
+  const ranking = (of_view: View): Sort =>
+    of_view === `split` ? `votes-asc` : `votes-desc`
+  let sort = $state<Sort>(ranking(`consensus`))
+  let sort_key = $derived(columns.find((key) => sort.startsWith(`${key}-`)) ?? `votes`)
+  let sort_descends = $derived(sort.endsWith(`-desc`))
+  // A page number belongs to one listing. Any other listing starts on its first page.
+  let listing = $derived([view, search, sort, symprec, model_key].join(` `))
+  let place = $state({ page_num: 1, listing: `` })
+  let page_num = $derived(place.listing === listing ? place.page_num : 1)
+  const turn_to = (num: number) => (place = { page_num: num, listing })
+
+  // Links into the table and to one material both need the votes, but the structures
+  // of a linked model show without waiting for them.
+  let table = $state.raw<SymmetryParity>()
+  let table_error = $state(``)
+  async function load_table() {
+    table_error = ``
+    try {
+      table = await load_symmetry_parity()
+    } catch (error) {
+      table_error = to_error(error).message
+    }
+  }
+  onMount(load_table)
+
+  // Models by the group they found for a material, most common first, the smaller
+  // number on a tie (as in the table's top vote). 0 marks a model without a result.
+  const ballot = (votes: SymmetryParity, row: number, prec: number) =>
+    [...Map.groupBy(active, (_, idx) => votes.model_group(row, prec, idx))]
+      .filter(([number]) => number)
+      .toSorted(([low, left], [high, right]) => right.length - left.length || low - high)
+
+  let outlier = $derived(
+    models.find((model) => model.model_key === model_key) ?? active[0],
   )
-  let model = $derived(models.find((entry) => entry.model_key === model_key))
-  let rows = $derived(
-    data.examples
-      .filter((row) => row.consensus === consensus)
-      .map((row) => ({ ...row, counts: votes(row.groups[precision]) }))
-      .toSorted(
-        (left, right) =>
-          (consensus ? -1 : 1) * (left.counts[0][1].length - right.counts[0][1].length),
-      ),
-  )
-  let matches = $derived(
-    rows.filter(
-      (row) =>
-        row.material_id.includes(query) ||
-        compact_formula(row.formula).toLowerCase().includes(query),
-    ),
-  )
+  // Rows of the current view in display order. Ties follow WBM order.
+  let rows = $derived.by(() => {
+    if (!table) return new Uint32Array()
+    const { dft, counts, model_group } = table
+    const outlier_idx = active.indexOf(outlier)
+    const agreed = (row: number, prec: number, on_dft: boolean) =>
+      counts[prec].votes[row] >= quorum &&
+      (counts[prec].top[row] === dft(row, prec)) === on_dft
+    const listed = Uint32Array.from(table.ids.keys()).filter((row) => {
+      if (view === `split`) return counts[0].top[row] > 0
+      if (view === `consensus`) return agreed(row, 0, false) && agreed(row, 1, false)
+      const found = model_group(row, precision, outlier_idx)
+      return agreed(row, precision, true) && found !== dft(row, precision)
+    })
+    if (sort_key === `material`) return sort_descends ? listed.toReversed() : listed
+    const value = (row: number) => {
+      if (sort_key === `dft`) return dft(row, precision)
+      if (sort_key === `top` && view === `outliers`)
+        return model_group(row, precision, outlier_idx)
+      return counts[precision][sort_key][row]
+    }
+    const sign = sort_descends ? -1 : 1
+    return listed.toSorted((left, right) => sign * (value(left) - value(right)))
+  })
+  let matches = $derived.by(() => {
+    if (!table || !search.trim()) return rows
+    const { ids, formulas } = table
+    const matching = material_filter(search)
+    return rows.filter((row) => matching(ids[row], formulas[row]))
+  })
+  let n_pages = $derived(Math.max(1, Math.ceil(matches.length / page_size)))
+  let shown_page = $derived(Math.min(page_num, n_pages))
 
   bind_url_params(
     (params) => {
       material_id = params.get(`id`) ?? ``
+      model_key = params.get(`model`) ?? ``
       symprec = params.get(`symprec`) === `1e-5` ? `1e-5` : `1e-2`
-      consensus = params.get(`cases`) !== `split`
-      model_key = params.get(`model`) || (ballot[0]?.[1][0] ?? active[0]).model_key
+      const cases = params.get(`cases`)
+      view = is_view(cases) ? cases : `consensus`
+      search = params.get(`q`) ?? ``
+      const wanted = params.get(`sort`)
+      sort =
+        columns
+          .flatMap((key): Sort[] => [`${key}-asc`, `${key}-desc`])
+          .find((option) => option === wanted) ?? ranking(view)
+      const page = Number(params.get(`page`))
+      turn_to(Number.isInteger(page) && page > 0 ? page : 1)
     },
     () => [
       [`id`, material_id, ``],
-      [`model`, material_id ? model_key : ``, ``],
+      [`model`, material_id || view === `outliers` ? model_key : ``, ``],
       [`symprec`, symprec, `1e-2`],
-      [`cases`, consensus ? `consensus` : `split`, `consensus`],
+      [`cases`, view, `consensus`],
+      // The table's place, which Back restores. Links to a material carry none.
+      [`q`, search, ``],
+      [`sort`, sort, ranking(view)],
+      [`page`, `${page_num}`, `1`],
     ],
   )
 </script>
 
 <svelte:head>
-  <title>{material_id || `Model disagreements`} · Matbench Discovery</title>
+  <title>{material_id || `Model disagreements`} • Matbench Discovery</title>
 </svelte:head>
 
 {#snippet group(number: number)}
@@ -102,23 +170,49 @@
   </label>
 {/snippet}
 
+{#snippet votes_pending()}
+  {#if table_error}
+    <p role="alert">
+      No votes: {table_error} <button onclick={load_table}>Retry</button>
+    </p>
+  {:else}
+    <Spinner text="Loading the votes on {format_num(covered, `,`)} materials…" />
+  {/if}
+{/snippet}
+
 {#if material_id}
-  <a href="/materials/geo-opt?{filters}"> ← Model disagreements </a>
+  {@const row = table?.ids.indexOf(material_id) ?? -1}
+  {@const ballots =
+    table && row >= 0 ? [ballot(table, row, 0), ballot(table, row, 1)] : []}
+  <!-- Without a model in the URL, the first of the largest group at the looser
+  tolerance, whichever one is shown: the tolerance menu must not swap the model. -->
+  {@const model = model_key
+    ? models.find((entry) => entry.model_key === model_key)
+    : (ballots[0]?.[0]?.[1][0] ?? (table || table_error ? active[0] : undefined))}
+  <a
+    href="/materials/geo-opt?{filters}{view === `outliers` ? `&model=${model_key}` : ``}"
+  >
+    ← Model disagreements
+  </a>
   <h1>
     {material_id}
-    {#if example}<FormulaText text={compact_formula(example.formula)} />{/if}
+    {#if table && row >= 0}<FormulaText text={table.formulas[row]} />{/if}
   </h1>
   <div class="controls">
     <label>
       Model
-      <select bind:value={model_key}>
+      <select bind:value={() => model?.model_key ?? ``, (key) => (model_key = key)}>
         {#each models as entry (entry.model_key)}
-          {@const idx = keys.indexOf(entry.model_key)}
+          {@const model_idx = active.indexOf(entry)}
+          {@const number =
+            table && row >= 0 && model_idx >= 0
+              ? table.model_group(row, precision, model_idx)
+              : 0}
           <option value={entry.model_key}>
-            {entry.model_name}{idx < 0
+            {entry.model_name}{model_idx < 0
               ? ` · ${entry.lifecycle}`
-              : example
-                ? ` · ${spacegroup_text(example.groups[precision][idx])}`
+              : number
+                ? ` · ${spacegroup_text(number)}`
                 : ``}
           </option>
         {/each}
@@ -126,10 +220,12 @@
     </label>
     {@render tolerance()}
   </div>
-  {#if example}
+  {#if !table}
+    {@render votes_pending()}
+  {:else if row >= 0}
     <div class="controls">
-      DFT {@render group(example.dft[precision])}
-      {#each ballot as [number, members] (number)}
+      DFT {@render group(table.dft(row, precision))}
+      {#each ballots[precision] as [number, members] (number)}
         <button
           title={members.map((entry) => entry.model_name).join(`, `)}
           aria-pressed={members.some((entry) => entry === model)}
@@ -141,13 +237,28 @@
       {/each}
     </div>
   {/if}
-  {#if !model || !is_wbm_id(material_id)}
+  {#if (table && row < 0) || (model_key && !model)}
     <p role="alert">Unknown material or model. Choose another comparison.</p>
-  {:else if !model.metrics?.geo_opt?.index_file?.url}
+  {:else if model && !model.metrics?.geo_opt?.index_file?.url}
     <p>Relaxed structures for {model.model_name} have not been published yet.</p>
-  {:else}
+  {:else if model}
     {#await import(`./RelaxationComparison.svelte`) then { default: Comparison }}
-      <Comparison {model} {material_id} symprec={Number(symprec)} {scored_groups} />
+      <Comparison
+        {model}
+        {material_id}
+        symprec={Number(symprec)}
+        scored_groups={table
+          ? [
+              table.initial(row, precision),
+              table.dft(row, precision),
+              active.includes(model)
+                ? table.model_group(row, precision, active.indexOf(model))
+                : 0,
+            ]
+          : table_error
+            ? []
+            : undefined}
+      />
     {:catch error}
       <p role="alert">{String(error)}</p>
     {/await}
@@ -156,67 +267,140 @@
   <a href="/benchmarks/geo-opt">← Geometry optimization</a>
   <h1>Model disagreements</h1>
   <p>
-    Compare the relaxed structures of {keys.length} active models with DFT. These examples come
-    from
-    {format_num(data.covered, `,`)} WBM materials with results from every model at both tolerances.
+    Compare the relaxed structures of {active.length} active models with DFT, for any of the
+    {format_num(covered, `,`)} WBM materials with results from every model at both tolerances.
   </p>
   <div class="controls">
-    <button aria-pressed={consensus} onclick={() => (consensus = true)}>
-      Consensus vs DFT
-    </button>
-    <button aria-pressed={!consensus} onclick={() => (consensus = false)}>
-      Split votes
-    </button>
+    {#each Object.entries(views) as [key, [label]] (key)}
+      <button
+        aria-pressed={view === key}
+        onclick={() => {
+          if (!is_view(key) || key === view) return
+          view = key
+          sort = ranking(key)
+        }}
+      >
+        {label}
+      </button>
+    {/each}
+    {#if view === `outliers`}
+      <label>
+        Model
+        <select bind:value={() => outlier.model_key, (key) => (model_key = key)}>
+          {#each models.filter( (model) => active.includes(model) ) as entry (entry.model_key)}
+            <option value={entry.model_key}>{entry.model_name}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
     {@render tolerance()}
   </div>
-  <p>
-    {consensus
-      ? `At each tolerance, at least 90% of models agree on a space group different from DFT. The majority group can change with tolerance.`
-      : `The list combines the 50 most divided votes at each tolerance, ranked by the votes for the most common group. Ties follow WBM order.`}
-  </p>
-  <div class="controls">
-    <input
-      type="search"
-      placeholder="Formula or WBM ID"
-      aria-label="Filter materials"
-      bind:value={search}
-    />
-    <span aria-live="polite">{matches.length} of {rows.length} materials</span>
-    {#if is_wbm_id(query)}
-      <a href="?id={query}&{filters}">Compare {query} →</a>
-    {/if}
-  </div>
-  <div style="overflow: auto; max-height: 65vh">
-    <table>
-      <thead>
-        <tr>
-          <th>Material</th><th>DFT</th><th>Top vote</th><th>Votes</th><th>Groups</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each matches as row (row.material_id)}
-          {@const [number, { length: count }] = row.counts[0]}
+  <p>{views[view][1]}</p>
+  {#if !table}
+    {@render votes_pending()}
+  {:else}
+    {@const { ids, formulas, dft, model_group } = table}
+    {@const { top, votes, tied, n_groups } = table.counts[precision]}
+    {@const typed_id = search.trim().toLowerCase()}
+    <div class="controls">
+      <input
+        type="search"
+        size="30"
+        placeholder="ID, Ni3Al or Li-Fe-O"
+        aria-label="Filter materials"
+        bind:value={search}
+      />
+      {#if ids.includes(typed_id)}
+        <a href="?id={typed_id}&{filters}">Compare {typed_id} →</a>
+      {/if}
+    </div>
+    <div class="controls">
+      <span aria-live="polite">
+        {format_num(matches.length, `,`)} of {format_num(rows.length, `,`)} materials
+      </span>
+      {#if n_pages > 1}
+        <button disabled={shown_page === 1} onclick={() => turn_to(shown_page - 1)}>
+          ‹ Previous
+        </button>
+        <label>
+          Page
+          <input
+            type="number"
+            min="1"
+            max={n_pages}
+            style="width: 5em"
+            value={shown_page}
+            onchange={({ currentTarget }) => {
+              const num = Math.trunc(currentTarget.valueAsNumber) || 1
+              turn_to(Math.min(Math.max(num, 1), n_pages))
+              currentTarget.value = `${shown_page}`
+            }}
+          />
+          of {format_num(n_pages, `,`)}
+        </label>
+        <button disabled={shown_page === n_pages} onclick={() => turn_to(shown_page + 1)}>
+          Next ›
+        </button>
+      {/if}
+    </div>
+    {#if matches.length}
+      {@const labels = [
+        `Material`,
+        `DFT`,
+        view === `outliers` ? outlier.model_name : `Top vote`,
+        `Votes`,
+        `Groups`,
+      ]}
+      <table>
+        <thead>
           <tr>
-            <td>
-              <a href="?id={row.material_id}&{filters}">
-                {row.material_id}
-              </a>
-              <span><FormulaText text={compact_formula(row.formula)} /></span>
-            </td>
-            <td>{@render group(row.dft[precision])}</td>
-            <td>
-              {@render group(number)}{row.counts[1]?.[1].length === count ? ` (tie)` : ``}
-            </td>
-            <td>
-              <meter value={count} max={keys.length} aria-label="Model agreement"></meter>
-              {count}/{keys.length}
-            </td>
-            <td>{row.counts.length}</td>
+            {#each columns as key, idx (key)}
+              {@const sorted = sort_key === key}
+              {@const order = sort_descends ? `descending` : `ascending`}
+              <th aria-sort={sorted ? order : undefined}>
+                <button
+                  onclick={() =>
+                    (sort = `${key}-${sorted && !sort_descends ? `desc` : `asc`}`)}
+                >
+                  {labels[idx]}
+                </button>
+              </th>
+            {/each}
           </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
+        </thead>
+        <tbody>
+          {#each matches.subarray((shown_page - 1) * page_size, shown_page * page_size) as row (row)}
+            <tr>
+              <td>
+                <a
+                  href="?id={ids[row]}{view === `outliers`
+                    ? `&model=${outlier.model_key}`
+                    : ``}&{filters}"
+                >
+                  {ids[row]}
+                </a>
+                <span><FormulaText text={formulas[row]} /></span>
+              </td>
+              <td>{@render group(dft(row, precision))}</td>
+              <td>
+                {#if view === `outliers`}
+                  {@render group(model_group(row, precision, active.indexOf(outlier)))}
+                {:else}
+                  {@render group(top[row])} {tied[row] ? `(tie)` : ``}
+                {/if}
+              </td>
+              <td>
+                <meter value={votes[row]} max={active.length} aria-label="Model agreement"
+                ></meter>
+                {votes[row]}/{active.length}
+              </td>
+              <td>{n_groups[row]}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+  {/if}
 {/if}
 
 <style>
@@ -231,7 +415,10 @@
   button,
   input {
     font: inherit;
-    padding: 0.35em 0.65em;
+    line-height: 1.2; /* the body's 1.5 overflows this height, pushing text off center */
+    box-sizing: border-box;
+    height: var(--sms-min-height); /* as tall as the selects beside them */
+    padding: 0 0.6em;
     border: 1px solid var(--border);
     border-radius: 0.4em;
   }
@@ -242,6 +429,7 @@
   }
   table {
     width: 100%;
+    max-height: 65vh;
     font-variant-numeric: tabular-nums;
     text-align: left;
     white-space: nowrap;
@@ -249,15 +437,25 @@
   th {
     position: sticky;
     top: 0;
+    z-index: 1; /* above the meters scrolling under it */
     background: var(--page-bg);
+  }
+  th button {
+    all: unset;
+    cursor: pointer;
+  }
+  th button:focus-visible {
+    outline: revert;
+  }
+  th[aria-sort='ascending'] button::after {
+    content: ' ▲';
+  }
+  th[aria-sort='descending'] button::after {
+    content: ' ▼';
   }
   td,
   th {
     padding: 0.55em;
-    border-bottom: 1px solid var(--border);
-  }
-  tbody tr:hover {
-    background: var(--table-odd);
   }
   meter {
     width: 4em;

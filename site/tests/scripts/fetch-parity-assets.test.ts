@@ -18,7 +18,11 @@ vi.mock(`node:timers/promises`, () => {
   return { setTimeout: wait_mock, default: { setTimeout: wait_mock } }
 })
 
-const bodies = { energy: `verified energy payload`, kappa: `verified kappa payload` }
+const bodies = {
+  energy: `verified energy payload`,
+  kappa: `verified kappa payload`,
+  symmetry: `verified symmetry payload`,
+}
 const entry_for = (body: string, prefix = `energy-parity-v1`) => {
   const sha256 = createHash(`sha256`).update(body).digest(`hex`)
   return { asset: `${prefix}-${sha256.slice(0, 16)}.json.gz`, sha256 }

@@ -1,11 +1,5 @@
 <script lang="ts">
-  import {
-    displacement_diff,
-    leaderboard_rmsd,
-    model_structure,
-    structure_text,
-    wbm_structure,
-  } from '#lib/relaxations.ts'
+  import { displacement_diff, model_structure, wbm_structure } from '#lib/relaxations.ts'
   import type { ModelData } from '#lib/types.ts'
   import {
     Structure,
@@ -13,8 +7,6 @@
     type StructureHandlerData,
     type StructureSettings,
   } from 'matterviz/structure'
-  import { STRUCT_TEXT_FORMATS } from 'matterviz/structure/export'
-  import { download } from 'svelte-widgets/browser'
   import { StructureDiff } from 'matterviz/structure-diff'
   import { analyze_structure_symmetry, spacegroup_symbol_html } from 'matterviz/symmetry'
   import { format_num } from 'svelte-widgets/format'
@@ -30,16 +22,22 @@
     material_id: string
     model: ModelData
     symprec: number
-    scored_groups: number[] | undefined
+    // of the three panels, 0 or absent where the benchmark has none. Unset while loading.
+    scored_groups?: number[]
   } = $props()
   const export_formats = [`png`, `webp`, `svg`, `poscar`, `cif_symmetrized`, `glb`, `obj`]
   // Models of one material share an orientation. Another material gets a fresh fit.
-  let camera = $derived.by((): StructureSettings => {
+  // Each viewer keeps one settings proxy and a sync writes only its camera fields: a new
+  // settings object per move made every viewer rebuild its scene (~0.5 s per drag).
+  let views = $derived.by(() => {
     void material_id
-    return {}
+    const fresh = $state(
+      [0, 1, 2].map((): StructureSettings => ({ camera_projection: `perspective` })),
+    )
+    return fresh
   })
   const sync = ({ camera_position, camera_target }: StructureHandlerData) => {
-    camera = { camera_position, camera_target }
+    for (const view of views) Object.assign(view, { camera_position, camera_target })
   }
   let names = $derived([`Initial`, `DFT`, model.model_name])
   const comparisons = {
@@ -64,7 +62,6 @@
   let loaded = $derived(
     Promise.all([references, pair?.[1] === 1 ? undefined : prediction]),
   )
-  let leaderboard = $derived(leaderboard_rmsd(material_id, model))
 </script>
 
 {#snippet failed(error: unknown, retry: () => void)}
@@ -74,18 +71,13 @@
   </p>
 {/snippet}
 
-{#snippet panel(
-  { structure, source }: { structure: AnyStructure; source: string },
-  idx: number,
-)}
-  {@const filename = `${material_id}-${idx === 2 ? model.model_key : names[idx]}`}
-  {@const extension = idx === 2 ? `jsonl` : `extxyz`}
+{#snippet panel(structure: AnyStructure, idx: number)}
   <section>
     <strong>{names[idx]}</strong>
-    <div style="min-height: 1.6em; color: var(--text-secondary)">
-      {#if scored_groups}
+    <div>
+      {#if scored_groups?.[idx]}
         {@html spacegroup_symbol_html(scored_groups[idx])} #{scored_groups[idx]}
-      {:else}
+      {:else if scored_groups}
         {#await analyze_structure_symmetry( structure, { symprec, algo: `Spglib` } ) then group}
           {@html spacegroup_symbol_html(group.number)} #{group.number}
         {:catch error}
@@ -97,57 +89,15 @@
       {structure}
       style="height: 340px; --struct-min-width: 0"
       allow_file_drop={false}
-      scene_props={{ ...camera, camera_projection: `perspective` }}
+      scene_props={views[idx]}
       on_camera_move={sync}
       on_camera_reset={sync}
       persist_settings={false}
       {export_formats}
-      export_filename={filename}
+      export_filename="{material_id}-{idx === 2 ? model.model_key : names[idx]}"
     />
-    <div class="summary">
-      <button
-        aria-label="Download {names[idx]} original {extension}"
-        onclick={() => download(source, `${filename}.${extension}`, `text/plain`)}
-      >
-        Original
-      </button>
-      {#each [`cif`, `json`, `xyz`] as const as format (format)}
-        <button
-          aria-label="Download {names[idx]} {format === `xyz`
-            ? `extXYZ`
-            : format.toUpperCase()}"
-          onclick={() =>
-            download(
-              structure_text(structure, format),
-              `${filename}.${format}`,
-              STRUCT_TEXT_FORMATS[format].mime,
-            )}
-        >
-          {format === `xyz` ? `extXYZ` : format.toUpperCase()}
-        </button>
-      {/each}
-    </div>
   </section>
 {/snippet}
-
-<div class="summary">
-  <a href="/benchmarks/geo-opt#cumulative-distribution-of-rmsd">Leaderboard RMSD</a>
-  <span>Model vs DFT · unitless</span>
-  {#await leaderboard}
-    <span>Loading…</span>
-  {:then rmsd}
-    {#if rmsd == null}
-      <strong>{rmsd === null ? `Unmatched` : `Missing prediction`} · 0 credit</strong>
-    {:else}
-      <strong title={String(rmsd)}>{format_num(rmsd, `.4~g`)}</strong>
-    {/if}
-  {:catch error}
-    <span role="alert">{to_error(error).message}</span>
-    <button onclick={() => (leaderboard = leaderboard_rmsd(material_id, model))}>
-      Retry RMSD
-    </button>
-  {/await}
-</div>
 
 <div class="summary">
   <label>
@@ -161,7 +111,7 @@
   {#if !pair}
     {#await loaded then [[, dft], predicted]}
       {#if predicted}
-        {@const diff = displacement_diff(dft.structure, predicted.structure)}
+        {@const diff = displacement_diff(dft, predicted)}
         {#if typeof diff === `string`}
           <span role="alert">{diff}</span>
         {:else}
@@ -188,8 +138,8 @@
     {@const target = pair[1] === 2 ? predicted : cells[1]}
     {#if target}
       <StructureDiff
-        reference={cells[pair[0]].structure}
-        target={target.structure}
+        reference={cells[pair[0]]}
+        {target}
         structure_props={{
           style: `height: 460px`,
           allow_file_drop: false,
@@ -229,18 +179,19 @@
 {/if}
 <p>
   {#if !pair}
-    Rotate any view to orient the others. Original downloads preserve the published extXYZ
-    frame or JSONL row. Other exports use the displayed coordinates, which may be wrapped
-    into the unit cell. CIF lists every atom in P1.
-    {#if scored_groups}
+    Rotate any view to orient the others.
+    {#if !scored_groups || scored_groups[2]}
       Space groups come from the MoyoPy benchmark analysis.
     {:else}
-      Space groups are computed in the browser with Spglib from the displayed coordinates.
+      Space groups the MoyoPy benchmark analysis lacks are computed in the browser with
+      Spglib from the displayed coordinates.
     {/if}
   {/if}
-  The leaderboard uses pymatgen’s stored structure match, normalized by the cube root of volume
-  per atom. The viewer measures the selected pair’s displacement arrows in Å, with mean drift
-  removed by default. It can show displacements even when pymatgen finds no match.
+  The displacement RMSD measures the selected pair’s displacement arrows in Å, with mean drift
+  removed by default. The
+  <a href="/benchmarks/geo-opt#cumulative-distribution-of-rmsd">leaderboard RMSD</a>
+  instead uses pymatgen’s structure match, normalized by the cube root of volume per atom, and
+  gives no credit without a match.
 </p>
 
 <style>
@@ -260,10 +211,28 @@
       grid-template-columns: minmax(0, 1fr);
     }
     section {
+      position: relative;
       border: 1px solid var(--border);
       border-radius: 0.6em;
-      padding-top: 0.7em;
-      text-align: center;
+      overflow: hidden;
+      > strong,
+      > div {
+        position: absolute;
+        left: 0.7em;
+        z-index: 1;
+        pointer-events: none;
+      }
+      > strong {
+        top: 0.5em;
+      }
+      > div {
+        top: 1.9em;
+        color: var(--text-secondary);
+        font-size: 0.9em;
+        small {
+          pointer-events: auto; /* keeps the symmetry error's tooltip */
+        }
+      }
     }
   }
 </style>

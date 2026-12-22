@@ -44,7 +44,7 @@ export async function fetch_parity_assets(
   site_dir = fileURLToPath(new URL(`..`, import.meta.url)),
 ): Promise<number> {
   const pending: { file: string; entry: Asset }[] = []
-  for (const kind of [`energy`, `kappa`]) {
+  for (const kind of [`energy`, `kappa`, `symmetry`]) {
     const manifest: Manifest = JSON.parse(
       await readFile(`${site_dir}/src/lib/parity/${kind}-parity-manifest.json`, `utf8`),
     )

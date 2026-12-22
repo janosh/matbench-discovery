@@ -443,21 +443,15 @@ def test_publish_parity_assets_once(
     }
     # publish_parity_assets uploads sorted(pending), not manifest order
     asset_names = ["asset.json.gz", "modes.json.gz", "parity.json.gz"]
-    folders = {"energy-parity": asset_names, "kappa-parity": asset_names}
+    folders = [f"{kind}-parity" for kind in ("energy", "kappa", "symmetry")]
     for folder in folders:
         manifest_path = tmp_path / f"site/src/lib/parity/{folder}-manifest.json"
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    # the relaxation explorer lists its two assets in a figure payload
-    folders["geo-opt"] = explorer_names = ["s.json.gz", "v.zip"]
-    summary, votes = (entry | {"asset": name} for name in explorer_names)
-    (tmp_path / "site/src/figs").mkdir()
-    with gzip.open(tmp_path / "site/src/figs/relaxation-assets.json.gz", "wt") as file:
-        json.dump({"summary": summary, "votes": votes}, file)
     asset_paths = [
         tmp_path / f"site/static/{folder}/assets/{name}"
-        for folder, names in folders.items()
-        for name in names
+        for folder in folders
+        for name in asset_names
     ]
     for asset_path in asset_paths:
         asset_path.parent.mkdir(parents=True, exist_ok=True)
@@ -469,9 +463,9 @@ def test_publish_parity_assets_once(
     assert run_cmd_calls == [
         (
             *("gh", "release", "upload", "v1.0.0"),
-            *(f"site/static/{folder}/assets/{name}" for name in names),
+            *(f"site/static/{folder}/assets/{name}" for name in asset_names),
         )
-        for folder, names in folders.items()
+        for folder in folders
     ]
     assert all("--clobber" not in command for command in run_cmd_calls)
 
@@ -481,9 +475,7 @@ def test_publish_parity_assets_once(
     assert ingest.main(["--publish-parity"]) == 1
     assert not run_cmd_calls
 
-    published = dict.fromkeys(
-        (*asset_names, *explorer_names), f"sha256:{entry['sha256']}"
-    )
+    published = dict.fromkeys(asset_names, f"sha256:{entry['sha256']}")
     monkeypatch.setattr(ingest, "release_asset_digests", lambda: published)
     run_cmd_calls.clear()
     assert ingest.main(["--publish-parity"]) == 0
@@ -560,8 +552,13 @@ def test_failed_payloads_keep_pending(
     monkeypatch.setattr(ingest, "SITE_FIG_DATA", str(tmp_path))
     payload = tmp_path / "figure.jsonl"
     payload.write_bytes(b"old")
-    explorer = tmp_path / "relaxation-assets.json.gz"
-    explorer.write_bytes(b"old votes")
+    # the votes manifest lives outside the figure payloads
+    monkeypatch.setattr(ingest, "ROOT", str(tmp_path))
+    manifest = tmp_path / "site/src/lib/parity/symmetry-parity-manifest.json"
+    manifest.parent.mkdir(parents=True)
+    explorer = (tmp_path / "relaxation-transitions.json.gz", manifest)
+    for old_file in explorer:
+        old_file.write_bytes(b"old votes")
     path = tmp_path / "model.yml"
     original = b"lifecycle: pending # new\ndates: {}\nmetrics: {md: 42}\n"
     path.write_bytes(original)
@@ -573,7 +570,8 @@ def test_failed_payloads_keep_pending(
         assert model.metadata["lifecycle"] == "active"
         assert model.metadata["dates"]["benchmark_added"] == TODAY
         payload.write_bytes(b"partial")
-        explorer.write_bytes(b"partial votes")
+        for old_file in explorer:
+            old_file.write_bytes(b"partial votes")
         if raises:
             raise OSError("payload failure")
         checks.fail("payload failure")
@@ -587,7 +585,7 @@ def test_failed_payloads_keep_pending(
         assert checks.n_failed == 1
     assert path.read_bytes() == original
     assert payload.read_bytes() == b"old"
-    assert explorer.read_bytes() == b"old votes"
+    assert [path.read_bytes() for path in explorer] == [b"old votes"] * 2
     assert model.metadata["lifecycle"] == "pending"
 
 

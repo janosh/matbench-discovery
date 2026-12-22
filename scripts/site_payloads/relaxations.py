@@ -1,7 +1,7 @@
-"""Small WBM range indexes and examples of space-group disagreement for the site."""
+"""WBM range indexes, space-group transitions and every model's votes for the site."""
 
 import hashlib
-import math
+import json
 import os
 import struct
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -10,10 +10,10 @@ import moyopy
 import numpy as np
 import pandas as pd
 
-from matbench_discovery import SITE_FIG_DATA
+from matbench_discovery import ROOT, SITE_FIG_DATA, atomic_output_path, file_digest
 from matbench_discovery.cli import parse_cli_args, payload_target_models
 from matbench_discovery.enums import DataFiles, Key, Model
-from matbench_discovery.site_payloads import write_json_gz
+from matbench_discovery.site_payloads import canonical_sha256, write_json_gz
 from matbench_discovery.symmetry_files import SYMPRECS, read_symmetry_file
 from matbench_discovery.wbm_symmetry import load_reference
 
@@ -23,38 +23,51 @@ WBM_FILES = (
     DataFiles.wbm_summary,
     DataFiles.wbm_symmetry,
 )
-# Each site route loads only what it renders. Both vote tables carry the model
-# order of their columns.
-PAYLOADS = {
-    "relaxation-transitions": ("models", "covered", "transitions"),
-    "relaxation-examples": ("id_ranges", "models", "covered", "examples"),
-    "relaxation-blocks": ("wbm", "initial", "relaxed"),
-}
+# Every model's space group for each material, too large to commit: published on the
+# GitHub release like the other parity assets, which their manifests name.
+ASSET_PREFIX = "symmetry-parity-wbm-v1"
+ASSET_DIR = f"{ROOT}/site/static/symmetry-parity/assets"
+MANIFEST_PATH = f"{ROOT}/site/src/lib/parity/symmetry-parity-manifest.json"
 
 
-def wbm_blocks(path: str) -> list[tuple[str, int, int, str]]:
-    """Index the raw DEFLATE streams, excluding each ZIP local header."""
+def zip_blocks(path: str) -> list[tuple[str, int, int, str]]:
+    """Index each ZIP member by the first material ID in its name, with the byte range
+    of its raw DEFLATE stream, which excludes the local header, and its SHA-256.
+    """
     blocks = []
-    with ZipFile(path) as archive, open(path, "rb") as stream:
+    with open(path, "rb") as stream, ZipFile(stream) as archive:
         for member in archive.infolist():
             if member.compress_type != ZIP_DEFLATED:
-                raise ValueError(f"Expected deflated WBM frames in {member.filename}")
+                raise ValueError(f"Expected a deflated member {member.filename}")
             stream.seek(member.header_offset + 26)
             name_len, extra_len = struct.unpack("<HH", stream.read(4))
             start = stream.seek(name_len + extra_len, os.SEEK_CUR)
             digest = hashlib.sha256(stream.read(member.compress_size)).hexdigest()
             first = member.filename.removesuffix(".extxyz").partition("--")[0]
-            blocks.append((first, start, stream.tell(), digest))
+            blocks.append((first, start, start + member.compress_size, digest))
     return blocks
 
 
-def group_votes(groups: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Return each material's modal group and vote count."""
-    counts = np.zeros((len(groups), 231), dtype=np.uint16)
-    rows = np.arange(len(groups))
-    for column in groups.T:
-        counts[rows, column] += 1
-    return counts.argmax(axis=1), counts.max(axis=1)
+def write_votes(votes: dict[str, object], **metadata: object) -> None:
+    """Write the content-named votes and the manifest naming them. Votes the manifest
+    already names keep their entry: another zlib build compresses the same content to
+    different bytes than those published. Earlier votes stay on disk, since a failed
+    ingest restores the manifest naming them.
+    """
+    base = {}
+    if os.path.isfile(MANIFEST_PATH):
+        with open(MANIFEST_PATH, encoding="utf-8") as file:
+            base = json.load(file)["base"]
+    name = f"{ASSET_PREFIX}-base-{canonical_sha256(votes)[:16]}.json.gz"
+    if base.get("asset") != name:
+        write_json_gz(path := f"{ASSET_DIR}/{name}", votes)
+        base = dict(asset=name, sha256=file_digest(path))
+    manifest = dict(asset_prefix=ASSET_PREFIX, base=base, model_assets={}, **metadata)
+    with (
+        atomic_output_path(MANIFEST_PATH) as tmp_path,
+        open(tmp_path, "w", encoding="utf-8") as file,
+    ):
+        file.write(f"{json.dumps(manifest, indent=2)}\n")
 
 
 def transitions(
@@ -66,13 +79,11 @@ def transitions(
 ) -> list[dict]:
     """Partition DFT changes by outcome, with a real example per nonempty bucket."""
     changed = initial != dft
-    orders = np.array(
-        [0]
-        + [
-            moyopy.operations_from_number(num, primitive=True).num_operations
-            for num in range(1, 231)
-        ]
-    )
+    n_ops = [
+        moyopy.operations_from_number(num, primitive=True).num_operations
+        for num in range(1, 231)
+    ]
+    orders = np.array([0, *n_ops])  # indexed by space group number
     delta = orders[dft] - orders[initial]
     masks = {
         "all": changed,
@@ -84,11 +95,8 @@ def transitions(
     }
     pairs = pd.DataFrame(dict(start=initial[changed], end=dft[changed])).value_counts()
     # equal counts rank by space-group pair, so the top 15 never depend on sort order
-    top_pairs = sorted(
-        zip(pairs.tolist(), pairs.index.tolist(), strict=True),
-        key=lambda item: (-item[0], item[1]),
-    )[:15]
-    for _, (start, end) in top_pairs:
+    ranked = pairs.sort_index().sort_values(ascending=False, kind="stable")
+    for start, end in ranked.index[:15]:
         masks[f"{start}-{end}"] = (initial == start) & (dft == end)
 
     subsets = []
@@ -101,13 +109,8 @@ def transitions(
         outcomes = []
         for hits in (recovered, retained, ~(recovered | retained)):
             counts = hits.sum(axis=0)
-            examples = selected.take(hits.argmax(axis=0))
-            outcomes.append(
-                dict(
-                    counts=counts.tolist(),
-                    examples=np.where(counts, examples, None).tolist(),
-                )
-            )
+            examples = np.where(counts, selected.take(hits.argmax(axis=0)), None)
+            outcomes.append(dict(counts=counts.tolist(), examples=examples.tolist()))
         subsets.append(dict(key=key, total=len(selected), outcomes=outcomes))
     return subsets
 
@@ -118,7 +121,7 @@ def build_explorer() -> None:
         DataFiles.wbm_summary.path,
         index_col="material_id",
         usecols=["material_id", "formula"],
-    ).formula
+    ).formula.str.replace(" ", "")
     # Some models include IDs in gaps of the WBM test set. Those rows are unscored.
     id_ranges: list[list[int]] = []
     for material_id in formula.index:
@@ -127,12 +130,7 @@ def build_explorer() -> None:
             id_ranges[-1][2] = number
         else:
             id_ranges.append([batch, number, number])
-    # Scoring precedes archival, which adds download URLs.
     models = [model for model in Model.active() if model.has_geo_opt_analysis]
-    refs = {
-        model.key: model.metrics["geo_opt"]["symprec=1e-5"]["analysis_file"]
-        for model in models
-    }
     groups = np.empty((len(formula), 2, len(models)), dtype=np.uint8)
     for idx, model in enumerate(models):
         if (path := model.geo_opt_analysis_path) is None:
@@ -149,17 +147,6 @@ def build_explorer() -> None:
     dft = np.column_stack([frame[Key.spg_num] for frame in refs_by_prec])
     stable = (initial[:, 0] == initial[:, 1]) & (dft[:, 0] == dft[:, 1])
     complete = groups.all(axis=(1, 2))
-    eligible = np.flatnonzero(complete)
-    consensus = complete.copy()
-    examples = set()
-    for precision in range(2):
-        winner, votes = group_votes(groups[:, precision])
-        consensus &= (winner != dft[:, precision]) & (
-            votes >= math.ceil(0.9 * len(refs))
-        )
-        # Retain the 50 most divided votes per tolerance, with WBM order breaking ties.
-        examples.update(eligible[np.argsort(votes[eligible], kind="stable")[:50]])
-    examples.update(np.flatnonzero(consensus))
     changes = [
         transitions(
             formula.index[complete],
@@ -170,41 +157,39 @@ def build_explorer() -> None:
         )
         for idx in range(2)
     ]
-    linked_ids = {
-        material_id
-        for subsets in changes
-        for subset in subsets
-        for outcome in subset["outcomes"]
-        for material_id in outcome["examples"]
-        if material_id
+    # Scoring precedes archival, which adds download URLs.
+    versions = {
+        model.key: model.metrics["geo_opt"]["symprec=1e-5"]["analysis_file"]["md5"]
+        for model in models
     }
-    linked = set(np.flatnonzero(formula.index.isin(linked_ids)))
-    payload = dict(
-        wbm={source.name: source.yaml[source.name]["md5"] for source in WBM_FILES},
-        id_ranges=id_ranges,
-        models={key: ref["md5"] for key, ref in refs.items()},
-        covered=int(complete.sum()),
-        transitions=changes,
-        examples=[
-            dict(
-                material_id=formula.index[idx],
-                formula=formula.iloc[idx],
-                consensus=bool(consensus[idx]) if idx in examples else None,
-                initial=initial[idx].tolist(),
-                dft=dft[idx].tolist(),
-                groups=groups[idx].tolist(),
-            )
-            for idx in sorted(examples | linked)
-        ],
-        initial=wbm_blocks(DataFiles.wbm_initial_atoms.path),
-        relaxed=wbm_blocks(DataFiles.wbm_relaxed_atoms.path),
+    covered = int(complete.sum())
+    # One string per WBM material: the starting and DFT groups, then every model's, at
+    # both tolerances, each as the character that many places after "0". "0" itself
+    # marks a model without a result.
+    votes = np.hstack([initial, dft, groups[:, 0], groups[:, 1]]).astype("<u2")
+    text = (votes + ord("0")).tobytes().decode("utf-16-le")
+    width = votes.shape[1]
+    write_votes(
+        dict(
+            id_ranges=id_ranges,
+            formulas=formula.tolist(),
+            groups=[text[idx : idx + width] for idx in range(0, len(text), width)],
+        ),
+        models=versions,
+        covered=covered,
+        sources={source.name: source.yaml[source.name]["md5"] for source in WBM_FILES},
     )
-    # written in place: only an existing payload lets write_json_gz skip a rewrite
-    # that another zlib build would encode to different bytes
-    for name, keys in PAYLOADS.items():
-        write_json_gz(
-            f"{SITE_FIG_DATA}/{name}.json.gz", {key: payload[key] for key in keys}
-        )
+    write_json_gz(
+        f"{SITE_FIG_DATA}/relaxation-transitions.json.gz",
+        dict(models=versions, covered=covered, transitions=changes),
+    )
+    write_json_gz(
+        f"{SITE_FIG_DATA}/relaxation-blocks.json.gz",
+        dict(
+            initial=zip_blocks(DataFiles.wbm_initial_atoms.path),
+            relaxed=zip_blocks(DataFiles.wbm_relaxed_atoms.path),
+        ),
+    )
 
 
 if __name__ == "__main__":

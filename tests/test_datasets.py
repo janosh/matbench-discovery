@@ -112,7 +112,7 @@ def test_ase_atoms_from_zip_with_limit(
 
 def test_grouped_wbm_frames(tmp_path: Path) -> None:
     """Preserve raw bytes and slice across a grouped member and a partial tail."""
-    from scripts.site_payloads.relaxations import wbm_blocks
+    from scripts.site_payloads.relaxations import zip_blocks
 
     dest = tmp_path / "grouped.zip"
     frames = {
@@ -131,7 +131,7 @@ def test_grouped_wbm_frames(tmp_path: Path) -> None:
         padded.extra = b"\xfe\xca\x04\x00pads"  # local headers can vary in length
         archive.writestr(padded, frames["wbm-1-3"])
     # each byte range is exactly one member's raw DEFLATE stream
-    blocks, raw = wbm_blocks(str(dest)), dest.read_bytes()
+    blocks, raw = zip_blocks(str(dest)), dest.read_bytes()
     assert [row[0] for row in blocks] == ["wbm-1-1", "wbm-1-3"]
     streams = [raw[start:stop] for _, start, stop, _ in blocks]
     assert [zlib.decompress(stream, wbits=-15) for stream in streams] == [

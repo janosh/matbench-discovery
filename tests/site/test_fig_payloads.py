@@ -13,8 +13,8 @@ import json
 import math
 import operator
 import os
+import re
 import zipfile
-from collections import Counter
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from matbench_discovery import ROOT, SITE_FIG_DATA, site_payloads
+from matbench_discovery import ROOT, SITE_FIG_DATA, file_digest, site_payloads
 from matbench_discovery.enums import DataFiles, Model, TestSubset
 from scripts.site_payloads import relaxations
 from scripts.site_payloads.kappa_103_analysis import row_flag
@@ -226,8 +226,7 @@ def check_sensitivity() -> None:
         assert sum(model["first_match"]) <= count
         assert model["first_match"][0] == model["recovered"][0] + model["preserved"][0]
         keys = ("changed", "recovered", "preserved", "stable_matches", "first_match")
-        n_tols = len(payload["tolerances"])
-        assert {key: len(model[key]) for key in keys} == dict.fromkeys(keys, n_tols)
+        assert {key: len(model[key]) for key in keys} == dict.fromkeys(keys, 5)
         for idx, changed in enumerate(model["changed"]):
             assert 0 <= model["recovered"][idx] <= changed
             assert 0 <= model["preserved"][idx] <= count - changed
@@ -277,69 +276,45 @@ def test_kappa_103_analysis_row_flag(value: object, expected: bool | None) -> No
     assert row_flag(pd.Series({"flag": value}), "flag") is expected
 
 
-def explorer_payload(directory: str = SITE_FIG_DATA) -> dict[str, Any]:
-    """Join the explorer files, whose vote tables share the model order and coverage."""
-    data: dict[str, Any] = {}
-    for name, keys in relaxations.PAYLOADS.items():
-        part = load_payload(name, directory)
-        assert tuple(part) == keys
-        assert all(data.get(key, value) == value for key, value in part.items())
-        data |= part
-    return data
-
-
 def check_relaxations() -> None:
     """Vote columns must track the model order and current data versions."""
-    data = explorer_payload()
-    assert data["wbm"] == {ref.name: ref.yaml[ref.name]["md5"] for ref in WBM_FILES}
-    ranges = data["id_ranges"]
-    assert sum(last - first + 1 for _, first, last in ranges) == 256_963
-    assert not any(batch == 1 and first <= 472 <= last for batch, first, last in ranges)
-    assert list(data["models"].items()) == [
+    with open(relaxations.MANIFEST_PATH, encoding="utf-8") as file:
+        manifest = json.load(file)
+    data = load_payload("relaxation-transitions")
+    assert manifest["sources"] == {
+        ref.name: ref.yaml[ref.name]["md5"] for ref in WBM_FILES
+    }
+    expected = [
         (model.key, model.metrics["geo_opt"]["symprec=1e-5"]["analysis_file"]["md5"])
         for model in Model.active()
         if model.has_geo_opt_analysis
     ]
+    for part in (manifest, data):
+        assert list(part["models"].items()) == expected
+        assert part["covered"] == data["covered"]
+    prefix = f"{relaxations.ASSET_PREFIX}-base"
+    asset = manifest["base"]["asset"]
+    assert re.fullmatch(rf"{prefix}-[0-9a-f]{{16}}\.json\.gz", asset)
+    assert re.fullmatch(r"[0-9a-f]{64}", manifest["base"]["sha256"])
     assert len(data["transitions"]) == 2
-    examples = data["examples"]
-    by_id = {row["material_id"]: row for row in examples}
-    assert 0 < len(by_id) == len(examples) <= data["covered"]
-    for prec, subsets in enumerate(data["transitions"]):
+    for subsets in data["transitions"]:
         totals = {subset["key"]: subset["total"] for subset in subsets}
         assert totals["stable"] + totals["sensitive"] == totals["all"]
         assert totals["more"] + totals["equal"] + totals["fewer"] == totals["all"]
         for subset in subsets:
             outcomes = subset["outcomes"]
             assert len(outcomes) == 3
-            for idx, outcome in enumerate(outcomes):
+            for outcome in outcomes:
                 assert len(outcome["counts"]) == len(data["models"])
-                for col, count in enumerate(outcome["counts"]):
-                    example = outcome["examples"][col]
-                    assert bool(count) == bool(example)
-                    if example:
-                        row = by_id[example]
-                        start, end = row["initial"][prec], row["dft"][prec]
-                        group = row["groups"][prec][col]
-                        assert start != end
-                        assert (group == end, group == start) == (idx == 0, idx == 1)
-                        if "-" in subset["key"]:
-                            assert subset["key"] == f"{start}-{end}"
+                assert [bool(count) for count in outcome["counts"]] == [
+                    bool(example) for example in outcome["examples"]
+                ]
             for counts in zip(*(row["counts"] for row in outcomes), strict=True):
                 assert sum(counts) == subset["total"]
-    for row in examples:
-        assert row["formula"]
-        assert len(row["groups"]) == 2
-        consensus = True
-        for dft, groups in zip(row["dft"], row["groups"], strict=True):
-            assert len(groups) == len(data["models"])
-            assert all(1 <= group <= 230 for group in [dft, *groups])
-            ((winner, count),) = Counter(groups).most_common(1)
-            consensus &= winner != dft and count >= 0.9 * len(groups)
-        if row["consensus"] is not None:
-            assert row["consensus"] == consensus
+    blocks = load_payload("relaxation-blocks")
     for kind in ("initial", "relaxed"):
         previous, end = (0, 0), 0
-        for first, start, stop, digest in data[kind]:
+        for first, start, stop, digest in blocks[kind]:
             key = tuple(map(int, first.split("-")[1:]))
             assert previous < key
             assert end < start < stop
@@ -359,9 +334,9 @@ def test_transition_pairs_break_ties_by_space_groups() -> None:
 
 
 def test_build_explorer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Votes, transition outcomes, examples and ID ranges of a three-model roster."""
+    """Votes, manifest, transition outcomes and ID ranges of a three-model roster."""
     ids = ["wbm-1-1", "wbm-1-2", "wbm-1-3", "wbm-1-5", "wbm-2-1"]
-    formulas = ["Fe", "FeO", "O2", "K", "KCl"]
+    formulas = ["Fe", "FeO", "O2", "K", "K1 Cl1"]
     # starting and DFT space groups per material at 1e-2, then at 1e-5 Å
     initial = [[221, 47, 221, 2, 1]] * 2
     dft = [[221, 221, 47, 2, 2], [221, 221, 2, 2, 2]]
@@ -398,25 +373,55 @@ def test_build_explorer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(Model, "active", lambda: models)
     for name, stub in dict(
         SITE_FIG_DATA=str(tmp_path),
+        ASSET_DIR=str(tmp_path),
+        MANIFEST_PATH=str(tmp_path / "manifest.json"),
         # the paired layout and its checks are covered by tests/test_symmetry.py
         read_symmetry_file=lambda key, prec, columns: frames[key, prec][list(columns)],
         load_reference=lambda: dict(enumerate(references)),
     ).items():
         monkeypatch.setattr(relaxations, name, stub)
 
+    # votes of an earlier build, which a failed ingest would go back to
+    earlier = tmp_path / f"{relaxations.ASSET_PREFIX}-base-{'0' * 16}.json.gz"
+    earlier.write_bytes(b"old")
     relaxations.build_explorer()
-    data = explorer_payload(str(tmp_path))
-    assert data["id_ranges"] == [[1, 1, 3], [1, 5, 5], [2, 1, 1]]
-    assert data["models"] == {key: key * 32 for key in groups}
-    assert data["covered"] == 4
-    assert [row[0] for row in data["initial"]] == ["wbm-1-1"]
-    # only a unanimous vote against DFT at both precisions is a consensus example
-    examples = data["examples"]
-    consensus = [(row["formula"], row["consensus"]) for row in examples]
-    assert consensus == [("Fe", False), ("FeO", False), ("O2", False), ("K", True)]
-    assert examples[2]["initial"] == [221, 221]
-    assert examples[2]["dft"] == [47, 2]
-    assert examples[2]["groups"] == [[47, 47, 47], [2, 221, 47]]
+    assert earlier.exists()
+    manifest = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
+    versions = {key: key * 32 for key in groups}
+    asset_path = tmp_path / manifest["base"]["asset"]
+    assert manifest == dict(
+        asset_prefix=relaxations.ASSET_PREFIX,
+        base=dict(asset=asset_path.name, sha256=file_digest(str(asset_path))),
+        model_assets={},
+        models=versions,
+        covered=4,
+        sources={ref.name: ref.yaml[ref.name]["md5"] for ref in WBM_FILES},
+    )
+    blocks = load_payload("relaxation-blocks", str(tmp_path))
+    assert [row[0] for row in blocks["initial"]] == ["wbm-1-1"]
+    data = load_payload("relaxation-transitions", str(tmp_path))
+    assert (data["models"], data["covered"]) == (versions, 4)
+    with gzip.open(asset_path) as file:
+        votes = json.load(file)
+    # a string per material: starting and DFT groups, then each model's, per tolerance
+    rows = [[ord(char) - ord("0") for char in row] for row in votes.pop("groups")]
+    assert rows == [
+        [221, 221, 221, 221, 221, 221, 221, 221, 221, 221],
+        [47, 47, 221, 221, 221, 47, 1, 221, 47, 1],
+        [221, 221, 47, 2, 47, 47, 47, 2, 221, 47],
+        [2, 2, 2, 2, 1, 1, 1, 1, 1, 1],
+        [1, 1, 2, 2, 2, 2, 0, 2, 2, 0],  # model c skipped wbm-2-1
+    ]
+    assert votes == dict(
+        id_ranges=[[1, 1, 3], [1, 5, 5], [2, 1, 1]],
+        formulas=["Fe", "FeO", "O2", "K", "K1Cl1"],
+    )
+    # Unchanged votes stay as published: another zlib build would compress them
+    # differently.
+    asset_path.unlink()
+    relaxations.build_explorer()
+    assert not asset_path.exists()
+    assert json.loads((tmp_path / "manifest.json").read_text("utf-8")) == manifest
     coarse, fine = ({sub["key"]: sub for sub in subs} for subs in data["transitions"])
     assert list(coarse)[:5] == ["all", "stable", "sensitive", "more", "fewer"]
     assert len(coarse) == 7  # no change kept the operation count, so no "equal"
@@ -441,7 +446,7 @@ def test_build_explorer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     for key, twin in twins.items():
         assert coarse[key] == coarse[twin] | {"key": key}
     # the same JSON from another gzip encoder is not rewritten
-    path = tmp_path / "relaxation-examples.json.gz"
+    path = tmp_path / "relaxation-transitions.json.gz"
     other = gzip.compress(gzip.decompress(path.read_bytes()), mtime=1)
     path.write_bytes(other)
     relaxations.build_explorer()
@@ -485,7 +490,7 @@ EXPECTED_PAYLOADS = {
     "element-counts-mp-vs-wbm": check_element_counts,
     "symmetry-sensitivity": check_sensitivity,
     "kappa-103-analysis": check_kappa_103_analysis,
-    **dict.fromkeys(relaxations.PAYLOADS, check_relaxations),
+    **dict.fromkeys(("relaxation-blocks", "relaxation-transitions"), check_relaxations),
 }
 
 
@@ -584,11 +589,7 @@ ROSTER_CASES = [
 ]
 
 
-@pytest.mark.parametrize(
-    ("name", "has_task_data", "hint"),
-    ROSTER_CASES,
-    ids=[case[0] for case in ROSTER_CASES],
-)
+@pytest.mark.parametrize(("name", "has_task_data", "hint"), ROSTER_CASES)
 def test_payload_covers_active_models(
     name: str, has_task_data: Callable[[Model], bool], hint: str
 ) -> None:
