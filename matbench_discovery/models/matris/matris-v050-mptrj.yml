@@ -3,7 +3,7 @@ model_key: matris-v050-mptrj
 model_version: v0.5.0
 dates:
   benchmark_added: '2025-03-13'
-  paper_published: '2025-03-13'
+  paper_published: '2026-03-02'
 lifecycle: superseded
 superseded_by: matris-10m-mp
 authors:
@@ -39,12 +39,12 @@ doi: https://doi.org/10.48550/arXiv.2603.02002
 paper: https://arxiv.org/abs/2603.02002
 docs: https://github.com/HPC-AI-Team/MatRIS
 pr_url: https://github.com/janosh/matbench-discovery/pull/293
-checkpoint_url: https://figshare.com/files/59143058
+checkpoint_url: # weights unreleased
 license:
   code: BSD-3-Clause
   code_url: https://github.com/HPC-AI-Team/MatRIS/blob/main/LICENSE
-  checkpoint: BSD-3-Clause
-  checkpoint_url: https://github.com/HPC-AI-Team/MatRIS/blob/main/LICENSE
+  checkpoint: unreleased
+  checkpoint_url:
 
 environment:
   dependencies:

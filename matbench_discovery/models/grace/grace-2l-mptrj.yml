@@ -3,7 +3,7 @@ model_key: grace-2l-mptrj
 model_version: 0.4.4
 dates:
   benchmark_added: '2024-11-21'
-  paper_published: '2024-11-21'
+  paper_published: '2024-06-03'
 lifecycle: active
 authors:
 - name: Anton Bochkarev

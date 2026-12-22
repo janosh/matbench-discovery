@@ -200,7 +200,8 @@ def test_on_linux(monkeypatch: pytest.MonkeyPatch, host_os: str, amd64: bool) ->
         ("alignn", "superseded", ingest.SKIP),  # energy-only, predates the runner
         ("alignn", "pending", ingest.FAIL),
         ("gxtnet_s_oam", "pending", ingest.SKIP),  # unreleased weights
-        ("matris_v050_mptrj", "superseded", ingest.FAIL),
+        ("matris_v050_mptrj", "superseded", ingest.SKIP),  # unreleased weights
+        ("mace_mp_0", "superseded", ingest.FAIL),  # released weights
     ],
 )
 def test_models_without_calculator(
@@ -209,6 +210,7 @@ def test_models_without_calculator(
     """Models need a calculator for the shared runners unless nobody can run them."""
     model = Model[model_name]
     monkeypatch.setitem(model.metadata, "lifecycle", lifecycle)
+    monkeypatch.delitem(ingest.CALCULATORS, model_name, raising=False)
     checks = ingest.Checklist()
     energy_only = ingest.check_submission(model, checks)
     unsupported = {

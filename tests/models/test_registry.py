@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tomllib
 from contextlib import nullcontext
-from datetime import date
+from datetime import date, timedelta
 from functools import cache
 from glob import glob
 from pathlib import PurePath, PurePosixPath
@@ -823,17 +823,31 @@ def test_published_metrics_are_consistent(model: Model) -> None:
         assert coverage["n_valid"] + n_without == coverage["n_eligible"]
 
 
+def test_paper_dates_match_arxiv_ids() -> None:
+    """A linked arXiv paper came out in the month of its ID, or up to 5 days before."""
+    for model in Model:
+        if not (
+            match := re.search(r"/(\d\d)(\d\d)\.\d+", model.metadata["paper"] or "")
+        ):
+            continue
+        year, month = 2000 + int(match[1]), int(match[2])
+        published = date.fromisoformat(model.metadata["dates"]["paper_published"])
+        # papers submitted on the last days of a month get the next month's ID
+        months = {
+            (day.year, day.month) for day in (published, published + timedelta(5))
+        }
+        assert (year, month) in months, f"{model.name}: {published} vs {match[0]}"
+
+
 def test_checkpoints_and_people_are_told_apart() -> None:
     """No two models link the same weights, and ORCID iDs are valid (their last digit
     is an ISO 7064 checksum) and belong to one person.
     """
-    # its YAML links MatRIS-10M-MP's weights, a later model with twice the parameters
-    wrong_link = {"matris_v050_mptrj"}
     model_by_checkpoint: dict[str, str] = {}
     name_by_orcid: dict[str, str] = {}
     for model in Model:
         url = model.metadata["checkpoint_url"]
-        if url and model.name not in wrong_link:
+        if url:
             assert model_by_checkpoint.setdefault(url, model.name) == model.name, url
         for person in (
             *model.metadata["authors"],

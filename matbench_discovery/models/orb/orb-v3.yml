@@ -3,7 +3,7 @@ model_key: orb-v3
 model_version: v0.5.5
 dates:
   benchmark_added: '2025-04-05'
-  paper_published: '2025-04-05'
+  paper_published: '2025-04-08'
 lifecycle: active
 authors:
 - name: Ben Rhodes
