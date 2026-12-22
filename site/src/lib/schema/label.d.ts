@@ -215,6 +215,7 @@ export interface MdMetricsLabels {
   md_vdos_error: Label1
   md_pressure_mae: Label1
   md_pressure_wasserstein: Label1
+  md_pressure_score: Label1
   md_pressure_error: Label1
   md_combined_score: Label1
   md_run_time_sec: Label1

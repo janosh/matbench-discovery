@@ -369,6 +369,7 @@ export type MdMetrics = {
   pressure_mae?: number
   pressure_wasserstein?: number
   pressure_error?: number
+  pressure_score?: number
   n_systems?: number
   reproducibility?: Reproducibility
 }

@@ -15,7 +15,7 @@ from ase.calculators.singlepoint import SinglePointCalculator
 from ase.data import atomic_masses, covalent_radii
 from ase.geometry import find_mic, get_distances
 
-from matbench_discovery import artifact_path
+from matbench_discovery import ROOT, artifact_path
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.model_yaml import update_yaml_file
@@ -23,6 +23,7 @@ from matbench_discovery.trajectory import Trajectory
 from tests.utils import patch_model_metadata
 
 PRESSURE_COLS = ("pressure_mae", "pressure_wasserstein", "pressure_error")
+PRESSURE_KEYS = (*PRESSURE_COLS, "pressure_score")
 ANGLES = np.array([0.0, 90.0, 180.0])  # coarse ADF grid with an exact sin background
 
 
@@ -1009,7 +1010,7 @@ def test_calc_md_metrics() -> None:
             "adf_error": [50.0, 10.0],
             "vdos_error": [30.0, 10.0],
             "pressure_mae": [1.0, 2.0],
-            "pressure_wasserstein": [0.5, 1.5],
+            "pressure_wasserstein": [0, 3 * md_metrics.PRESSURE_SCALE],
             "pressure_error": [40.0, 60.0],
             "run_time_sec": [100.5, 200.25],
             "load_time_sec": [3.0, 0.0],  # one process ran both systems
@@ -1041,11 +1042,23 @@ def test_calc_md_metrics() -> None:
             "adf_error": 30,
             "vdos_error": 20,
             "pressure_mae": 1.5,
-            "pressure_wasserstein": 1,
+            "pressure_wasserstein": 1.5 * md_metrics.PRESSURE_SCALE,
             "pressure_error": 50,
+            # systems score 1 and 1/4, the mean W1 alone would score 0.4
+            "pressure_score": 0.625,
             "n_systems": 2,
         }
     )
+
+    # the site quotes the scale in text
+    md_page = f"{ROOT}/site/src/routes/benchmarks/md"
+    for path, n_digits in (
+        (f"{ROOT}/site/src/lib/labels.ts", 3),
+        (f"{md_page}/+page.svelte", 3),
+        (f"{md_page}/md-metrics-design.md", 6),
+    ):
+        with open(path, encoding="utf-8") as file:
+            assert f"{md_metrics.PRESSURE_SCALE:.{n_digits}f}" in file.read(), path
 
     # partial columns work, unrecognized columns raise
     partial = md_metrics.calc_md_metrics(pd.DataFrame({"rdf_error": [10.0, 20.0]}))
@@ -1090,15 +1103,15 @@ def test_calc_md_metrics() -> None:
         ),
         # model without stress support: no pressure mean to publish (NaN would land
         # in the YAML), while non-pressure metrics stay
-        ({col: [np.nan, np.nan] for col in PRESSURE_COLS}, PRESSURE_COLS),
-        ({col: [1.0, np.nan] for col in PRESSURE_COLS}, PRESSURE_COLS),
+        ({col: [np.nan, np.nan] for col in PRESSURE_COLS}, PRESSURE_KEYS),
+        ({col: [1.0, np.nan] for col in PRESSURE_COLS}, PRESSURE_KEYS),
         (
             {
                 "pressure_mae": [1.0, 2.0],
                 "pressure_wasserstein": [0.5, np.nan],
                 "pressure_error": [40.0, 30.0],
             },
-            PRESSURE_COLS,
+            PRESSURE_KEYS,
         ),
     ],
     ids=[

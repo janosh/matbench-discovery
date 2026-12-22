@@ -175,7 +175,7 @@ it.each([
 })
 
 // descriptions quote the live default weights (rounded) and the CDS element roster size
-const { vdos_error, adf_error, pressure_wasserstein, run_time_sec } = DEFAULT_CMDS_CONFIG
+const { vdos_error, adf_error, pressure_score, run_time_sec } = DEFAULT_CMDS_CONFIG
 const { accuracy, geometry, physicality, speed } = DEFAULT_CDS_CONFIG
 it.each([
   [
@@ -183,7 +183,7 @@ it.each([
     [
       [vdos_error, `ΔvDOS (%)`],
       [adf_error, `ΔADF (%)`],
-      [pressure_wasserstein, `pressure W1 (%)`],
+      [pressure_score, `pressure score (%)`],
       [run_time_sec, `log-scaled, %)`],
     ],
   ],
@@ -218,8 +218,8 @@ it.each(Object.values(MD_METRICS))(
         ? undefined
         : `metrics.md${cost_keys.includes(label.key) ? `.cost` : ``}`
     expect(label.path).toBe(expected_path)
-    // combined_score (CMDS) is a score (higher=better); the rest are errors (lower)
-    expect(label.better).toBe(label.key === `combined_score` ? `higher` : `lower`)
+    // scores are higher=better, the rest are errors
+    expect(label.better).toBe(label.key.endsWith(`_score`) ? `higher` : `lower`)
   },
 )
 

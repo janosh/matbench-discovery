@@ -1,6 +1,5 @@
 import {
   ALL_METRICS,
-  CMDS_PRESSURE_SCALE,
   DEFAULT_CDS_WEIGHTS,
   DEFAULT_CMDS_WEIGHTS,
   MD_METRICS,
@@ -81,9 +80,9 @@ export const DEFAULT_CMDS_CONFIG = {
     description: `${MD_METRICS.md_run_time_sec.description}. Speed scores decrease on a log scale from 800 s (1) to 55,000 s (0). Models without timings get no CMDS unless the speed weight is zero`,
     weight: DEFAULT_CMDS_WEIGHTS.run_time_sec,
   },
-  pressure_wasserstein: {
-    ...MD_METRICS.md_pressure_wasserstein,
-    weight: DEFAULT_CMDS_WEIGHTS.pressure_wasserstein,
+  pressure_score: {
+    ...MD_METRICS.md_pressure_score,
+    weight: DEFAULT_CMDS_WEIGHTS.pressure_score,
   },
 } as const
 
@@ -103,8 +102,7 @@ const subscore = ({ baseline, floor, log }: ScoreScale, value: number): number =
   return Math.min(1, Math.max(0, 1 - (val - lo) / (hi - lo)))
 }
 
-// Pressure uses the mean W1 in GPa. Unlike histogram overlap, its scale cannot
-// be stretched by a single outlier. vDOS and ADF are percentage errors.
+// pressure_score is already a [0,1] mean over systems. vDOS and ADF are percentage errors.
 export function calculate_cmds(
   values: Partial<Record<keyof CmdsConfig, number>>,
   cmds_config: CmdsConfig,
@@ -116,9 +114,8 @@ export function calculate_cmds(
     let value: number | null
     if (!is_valid_score(raw)) value = null
     else if (key === `run_time_sec`) value = raw > 0 ? subscore(CMDS_SPEED, raw) : null
-    else if (key === `pressure_wasserstein`) {
-      value = CMDS_PRESSURE_SCALE / (CMDS_PRESSURE_SCALE + raw)
-    } else value = Math.max(0, 1 - raw / 100)
+    else if (key === `pressure_score`) value = raw <= 1 ? raw : null
+    else value = Math.max(0, 1 - raw / 100)
     terms.push({ weight, value })
   }
   return weighted_mean(terms)

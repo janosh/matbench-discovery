@@ -438,7 +438,7 @@ describe(`MetricsTable`, () => {
       cost,
       vdos_error: 1,
       adf_error: 1,
-      pressure_wasserstein: 1,
+      pressure_score: 1,
       combined_score: 1,
     }
     patch_model(model, { metrics: { ...model.metrics, md } })
@@ -847,7 +847,7 @@ describe(`MetricsTable`, () => {
       `ΔvDOS`, // ALL_METRICS (MD)
       `PMAE`, // ALL_METRICS (MD) - textContent doesn't keep subscript
       `PW1`, // ALL_METRICS (MD) - textContent doesn't keep subscript
-      `ΔP`, // ALL_METRICS (MD)
+      `Pscore`, // ALL_METRICS (MD) - textContent doesn't keep subscript
       `CMDS`, // ALL_METRICS (MD)
       `twall`, // ALL_METRICS (MD)
       `t/tmin`, // ALL_METRICS (MD)

@@ -163,6 +163,7 @@ definitions:
       md_vdos_error: { $ref: '#/definitions/Label' }
       md_pressure_mae: { $ref: '#/definitions/Label' }
       md_pressure_wasserstein: { $ref: '#/definitions/Label' }
+      md_pressure_score: { $ref: '#/definitions/Label' }
       md_pressure_error: { $ref: '#/definitions/Label' }
       md_combined_score: { $ref: '#/definitions/Label' }
       md_run_time_sec: { $ref: '#/definitions/Label' }
@@ -177,6 +178,7 @@ definitions:
       - md_vdos_error
       - md_pressure_mae
       - md_pressure_wasserstein
+      - md_pressure_score
       - md_pressure_error
       - md_combined_score
       - md_run_time_sec

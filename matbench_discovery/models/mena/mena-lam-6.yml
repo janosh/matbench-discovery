@@ -259,6 +259,7 @@ metrics:
     pressure_mae: 0.3433 # GPa
     pressure_wasserstein: 0.3489 # GPa
     pressure_error: 42.4106 # %
+    pressure_score: 0.6033
     n_systems: 8 # count
   diatomics:
     pred_file:

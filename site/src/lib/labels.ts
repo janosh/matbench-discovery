@@ -18,13 +18,11 @@ import type {
 
 // Default CMDS/CDS weights and the CDS element roster size live here (not in
 // combined-scores, which imports this module) so score descriptions can quote them.
-// Mean pressure standard deviation (GPa) across the eight scored reference windows.
-export const CMDS_PRESSURE_SCALE = 0.292112
 export const DEFAULT_CMDS_WEIGHTS = {
   vdos_error: 0.3,
   adf_error: 0.2,
   run_time_sec: 0.2,
-  pressure_wasserstein: 0.3,
+  pressure_score: 0.3,
 } as const
 // Preserve the established default weights used by published rankings.
 export const DEFAULT_CDS_WEIGHTS = {
@@ -35,7 +33,7 @@ export const DEFAULT_CDS_WEIGHTS = {
 } as const
 export const N_SCORED_DIATOMIC_ELEMENTS = 87
 const pct = (weight: number): string => format_num(weight, `.0%`)
-const { vdos_error, adf_error, run_time_sec, pressure_wasserstein } = DEFAULT_CMDS_WEIGHTS
+const { vdos_error, adf_error, run_time_sec, pressure_score } = DEFAULT_CMDS_WEIGHTS
 const { accuracy, geometry, speed, physicality } = DEFAULT_CDS_WEIGHTS
 
 // Plain-text label for exports, keeping sub/superscripts readable: E<sub>MAE</sub> -> E_MAE,
@@ -389,9 +387,17 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
     md_pressure_wasserstein: {
       key: `pressure_wasserstein`,
       label: `P<sub>W1</sub>`,
-      description: `Mean Wasserstein-1 distance between model and reference pressure distributions. Zero gives full credit in CMDS and ${CMDS_PRESSURE_SCALE} GPa gives half credit.`,
+      description: `Mean Wasserstein-1 distance between model and reference pressure distributions. Dominated by Ag, Au and Cu, so CMDS uses P<sub>score</sub> instead`,
       unit: `GPa`,
       format: `.2f`,
+    },
+    md_pressure_score: {
+      key: `pressure_score`,
+      label: `P<sub>score</sub>`,
+      description: `Pressure component of CMDS in [0,1] (higher is better). Each system scores 0.292 / (0.292 + W1 in GPa) from the Wasserstein-1 distance between model and reference pressure distributions, then systems are averaged so that each counts the same`,
+      range: [0, 1],
+      better: `higher`,
+      format: `.3f`,
     },
     md_pressure_error: {
       key: `pressure_error`,
@@ -399,11 +405,12 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
       description: `Pressure-distribution error: the non-overlap of the area-normalized MLIP and ab-initio pressure histograms over shared bin edges. 0% = identical distributions, 100% = disjoint. A single extreme value can widen every bin, so CMDS uses the Wasserstein distance instead.`,
       unit: `%`,
       range: [0, 100],
+      visible: false,
     },
     md_combined_score: {
       key: `combined_score`,
       label: `CMDS`,
-      description: `Combined MD score in [0,1] (higher is better). Weighted mean of ΔvDOS (${pct(vdos_error)}), ΔADF (${pct(adf_error)}), pressure W1 (${pct(pressure_wasserstein)}) and Speed (summed rollout wall time, log-scaled, ${pct(run_time_sec)}). Pressure scores ${CMDS_PRESSURE_SCALE} / (${CMDS_PRESSURE_SCALE} + W1 in GPa). ΔvDOS and ΔADF score 1 − error/100. Speed uses measured or estimated times without hardware normalization. Set its weight to zero to include untimed models.`,
+      description: `Combined MD score in [0,1] (higher is better). Weighted mean of ΔvDOS (${pct(vdos_error)}), ΔADF (${pct(adf_error)}), pressure score (${pct(pressure_score)}) and Speed (summed rollout wall time, log-scaled, ${pct(run_time_sec)}). ΔvDOS and ΔADF score 1 − error/100. Speed uses measured or estimated times without hardware normalization. Set its weight to zero to include untimed models.`,
       range: [0, 1],
       better: `higher`,
       format: `.3f`,

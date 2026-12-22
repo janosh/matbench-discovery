@@ -467,6 +467,8 @@ definitions:
   MdMetrics:
     type: object
     additionalProperties: false
+    dependencies:
+      pressure_wasserstein: [pressure_score]
     properties:
       status: *task_status
       reason: *task_reason
@@ -490,6 +492,11 @@ definitions:
         type: number
       pressure_error:
         type: number
+      # pressure component of CMDS, averages over systems so the site can't derive it
+      pressure_score:
+        type: number
+        minimum: 0
+        maximum: 1
       # NB: no combined_score -- CMDS is computed on the fly by the site (like CPS)
       # from the stored components, so it can never go stale and stays reweightable
       n_systems:

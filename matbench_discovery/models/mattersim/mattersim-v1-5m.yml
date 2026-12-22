@@ -278,6 +278,7 @@ metrics:
     pressure_mae: 0.5474 # GPa
     pressure_wasserstein: 0.5654 # GPa
     pressure_error: 56.7084 # %
+    pressure_score: 0.5292
     n_systems: 8 # count
   phonons:
     kappa_103: # https://github.com/MPA2suite/k_SRME/pull/13

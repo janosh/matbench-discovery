@@ -353,7 +353,7 @@ export const COMPARE_GROUPS: CompareGroup[] = [
         `md_combined_score`,
         `md_vdos_error`,
         `md_adf_error`,
-        `md_pressure_wasserstein`,
+        `md_pressure_score`,
       ),
       text_row(
         `md_hardware`,

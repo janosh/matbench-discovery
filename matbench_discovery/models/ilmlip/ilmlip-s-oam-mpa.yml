@@ -270,4 +270,5 @@ metrics:
     pressure_mae: 0.5805 # GPa
     pressure_wasserstein: 0.5806 # GPa
     pressure_error: 61.6781 # %
+    pressure_score: 0.4744
     n_systems: 8 # count

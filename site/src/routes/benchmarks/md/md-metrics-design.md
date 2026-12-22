@@ -14,6 +14,7 @@ Rationale for the molecular-dynamics (finite-temperature) task metrics, which sc
 | `pressure_mae`          | mean stress bias              | `abs(mean(P_ref) − mean(P_pred))` (GPa)                         | lower  |
 | `pressure_wasserstein`  | pressure distribution         | W1 between pressure distributions (GPa)                         | lower  |
 | `pressure_error` (E_P)  | pressure distribution overlap | L1 histogram non-overlap, %                                     | lower  |
+| `pressure_score`        | pressure component of CMDS    | mean over systems of `s / (s + W1)`, [0,1]                      | higher |
 | `combined_score` (CMDS) | aggregate                     | weighted mean of vdos/adf/pressure + speed subscores, [0,1]     | higher |
 
 `rdf_error` is still computed and shown on model detail pages but hidden from the leaderboard and excluded from CMDS: across the 54 active models of the December 2026 rerun it has Spearman r = 0.91 with `vdos_error`, 0.95 with `adf_error` and 0.94 with `force_rmse`, so it double-counts structural accuracy.
@@ -34,7 +35,8 @@ Rationale for the molecular-dynamics (finite-temperature) task metrics, which sc
 | `pressure_mae`         | 0.26 | 1.46  | 0.48 | 0.42          | moderate                                                            |
 | `pressure_wasserstein` | 0.28 | 1.46  | 0.49 | 0.40          | moderate                                                            |
 | `pressure_error`       | 35.0 | 81.3  | 49.7 | 0.22          | low                                                                 |
-| `combined_score`       | 0.58 | 0.83  | 0.71 | 0.08          | compressed (it is a [0,1] score)                                    |
+| `pressure_score`       | 0.32 | 0.69  | 0.56 | 0.14          | compressed (it is a [0,1] score)                                    |
+| `combined_score`       | 0.61 | 0.85  | 0.73 | 0.07          | compressed (it is a [0,1] score)                                    |
 
 Cross-metric Pearson `r`: `adf↔rdf` 0.99, `rdf↔vdos` 0.95, `adf↔force` 0.87; `pressure_error↔force` 0.77, `↔rdf` 0.65, `↔vdos` 0.70. The structural/dynamical metrics are highly correlated with each other and with force RMSE. Pressure is the most independent.
 
@@ -136,15 +138,34 @@ CMDS is a weighted mean from 0 to 1. Higher scores indicate better agreement or 
 | Component                     | Weight | Score                                                          |
 | ----------------------------- | -----: | -------------------------------------------------------------- |
 | Vibrational density of states |    30% | `1 − vdos_error / 100`                                         |
-| Pressure                      |    30% | `s / (s + pressure_wasserstein)`                               |
+| Pressure                      |    30% | `pressure_score`: mean over systems of `s / (s + W1)`          |
 | Angular distribution          |    20% | `1 − adf_error / 100`                                          |
 | Speed                         |    20% | Linear in log runtime, clamped to 1 at 800 s and 0 at 55,000 s |
 
 **Why pressure uses Wasserstein distance.** In a synthetic test with 19,001 frames, adding a 1 GPa bias to the reference gave 100% histogram error. Replacing just the first predicted pressure with 200 GPa widened the bins enough to reduce that error to 0.0053%. The Wasserstein distance (W1) increased from 1 to 1.0105 GPa. To reproduce the test, use `np.random.default_rng(42).normal(0, 0.1, 19001)` for the reference and compare both predictions with `metrics.md.calc_pressure_metrics`.
 
-**Scale.** For each of the eight reference trajectories, take the population standard deviation of pressure in its scored window. The arithmetic mean of those eight values is `s = 0.292112 GPa` (rounded to six decimal places). Average the eight model W1 distances in GPa before applying the formula. A perfect match scores 1, a mean distance of `s` scores 0.5, and larger distances continue to reduce the score. The scale stays fixed as models enter the benchmark.
+**Scale.** For each of the eight reference trajectories, take the population standard deviation of pressure in its scored window. The arithmetic mean of those eight values is `s = 0.292112 GPa` (rounded to six decimal places, `metrics.md.PRESSURE_SCALE`). A perfect match scores 1, a distance of `s` scores 0.5, and larger distances continue to reduce the score. The scale stays fixed as models enter the benchmark.
 
-**Effect on rankings.** Switching from histogram overlap to W1 at the same weights changes 50 of the 54 active ranks in the December 2026 rerun. The top three stay in order. Nequix MP moves the most, from 46th to 31st. The Spearman rank correlation is 0.950. The stored per-system metrics stay unchanged.
+**Why each system is scored before averaging.** W1 is in GPa, and Ag, Au and Cu differ from their references by 0.5–1.2 GPa where most other systems differ by less than 0.1. In a mean of W1 these three metals make up 83% of the error (sum of per-system medians) and 70% of the differences between models. Scoring first bounds what one system can cost.
+
+| system          | share of W1 | share of model differences, mean W1 | same, `pressure_score` | median bias (GPa) | models above the reference |
+| --------------- | ----------: | ----------------------------------: | ---------------------: | ----------------: | -------------------------: |
+| Au              |         37% |                                 26% |                     1% |              1.17 |                   56 of 57 |
+| Ag              |         29% |                                 24% |                     4% |              0.93 |                   57 of 57 |
+| Cu              |         17% |                                 19% |                    20% |             -0.46 |                    9 of 57 |
+| MoS2            |         10% |                                 14% |                    14% |              0.23 |                   46 of 57 |
+| LiMgAlZnSn 900K |          2% |                                  6% |                    19% |              0.03 |                   39 of 57 |
+| LiMgAlZnSn 600K |          2% |                                  7% |                    21% |              0.03 |                   39 of 57 |
+| CsSnI3          |          2% |                                  2% |                    12% |             -0.05 |                    8 of 57 |
+| TiSe2           |          1% |                                  1% |                     8% |              0.00 |                   31 of 57 |
+
+**Shared bias in Au and Ag.** 56 of 57 models put Au at a higher pressure than the reference and all 57 do so for Ag. In Au the error has no rank correlation with force RMSE (−0.04, against 0.27–0.51 for the other systems) and good and weak models share nearly the same bias. That looks like an offset between the reference's DFT setup and the models' training data, but it is unconfirmed. A missing kinetic term is ruled out: the reference pressure doesn't follow the instantaneous kinetic pressure (slope 0.01 in Au, 0.16 in Ag, 1 if it were included). In `pressure_score` Au and Ag lower every model by a similar amount and barely affect the ranking. If the references are right, the score understates a real 1 GPa error that nearly all models share.
+
+**Why one scale for all systems.** Dividing by each system's own pressure spread would tie the score to choices unrelated to accuracy: the spread shrinks as the supercell grows and includes thermostat oscillations. The low-spread systems would also score mostly noise: the two halves of the 900 K LiMgAlZnSn reference score 0.66 against each other with its own scale and 0.81 with the common one.
+
+**Limits.** The systems are balanced over the whole field, not among the best models. In the top 28 by `pressure_score`, Cu makes up 58% of the differences. The score is also noisier than one of the mean W1: ranking models by the first and the second half of their rollouts gives a Spearman correlation of 0.92 (0.62 in the top 28), against 0.98 (0.91) before. Most of that noise comes from the two LiMgAlZnSn references, which are 2–3 ps long. The halves of a model typically differ by 0.017, or 0.005 in CMDS, so small gaps between neighbors mean little.
+
+**Effect on rankings.** Compared with scoring the mean W1, 44 of 54 active CMDS ranks change (Spearman 0.982). The top two stay in order. BAM-MP-DeNS falls furthest, from 36th to 49th, and Eqnorm MPtrj rises furthest, from 40th to 34th.
 
 **Speed.** Sum rollout wall times across systems. Models without a recorded runtime have no CMDS unless the speed weight is zero. The bounds reflect the December 2026 field and stay fixed as models enter the benchmark.
 
@@ -155,11 +176,11 @@ The December 2026 rerun uses 46 measured times and 11 estimates (`cost.source: e
 - **54 idle windows.** After 150 warm-up steps, time 500 steps while other jobs report 0% GPU utilization. This covers all eight systems for GRACE-1L-OAM, GRACE-2L-MPtrj, GRACE-2L-OAM, GRACE-2L-OAM-L, M3GNet and Mena-LAM-6, plus six for GRACE-3L-OAM-L. No full idle run checks the extrapolation.
 - **18 shared windows.** Divide the projected time by 1.75 for both TACE models (no idle window long enough) and GRACE-3L-OAM-L on both LiMgAlZnSn systems (insufficient free memory on the idle GPU). These windows are separate from the full shared runs.
 - **Calibration.** Divide the idle rate by each of three shared rates on CsSnI3, Au and LiMgAlZnSn at 600 K for each control. Exclude all three GRACE-2L-OAM-L CsSnI3 windows because the first window included XLA compilation. Two gave negative rates and the third a ratio of 0.444. Retain the raw entries for inspection. Mena-LAM-6 averages 1.592021 across nine ratios and GRACE-2L-OAM-L averages 1.897176 across six. Weight the controls equally. The applied factor follows from averaging their two-decimal means (1.59 and 1.90) and rounding 1.745 half-up to 1.75. Averaging at full precision gives 1.744598. Using that instead would change TACE-OAM-L from 7,793 to 7,817 s and leave all active ranks unchanged.
-- **Spread.** The 15 retained ratios span 1.4482–2.0541. Applying those endpoints to the shared windows moves TACE-OAM-L between 6,639 and 9,417 s (12th to 17th). Both TACE estimates depend entirely on the adjustment. This range describes sensitivity only. A separate GRACE-3L-OAM-L comparison on CsSnI3 gave 4.17, well outside the control range.
+- **Spread.** The 15 retained ratios span 1.4482–2.0541. Applying those endpoints to the shared windows moves TACE-OAM-L between 6,639 and 9,417 s (13th to 17th). Both TACE estimates depend entirely on the adjustment. This range describes sensitivity only. A separate GRACE-3L-OAM-L comparison on CsSnI3 gave 4.17, well outside the control range.
 
-**Sensitivity to timing estimates.** Using raw times for every estimate changes 36 of the 54 active ranks at the default weights. TACE-OAM-L moves from 17th to 33rd (7,793 s estimated vs 33,385 s measured, CMDS 0.7130 vs 0.6442). The raw timings include contention or extra work.
+**Sensitivity to timing estimates.** Using raw times for every estimate changes 37 of the 54 active ranks at the default weights. TACE-OAM-L moves from 14th to 32nd (7,793 s estimated vs 33,385 s measured, CMDS 0.7668 vs 0.6980). The raw timings include contention or extra work.
 
-**What drives CMDS.** Pressure accounts for 88% of the average loss in the three fidelity components, vDOS for 10% and ADF for 2%. The pressure subscore explains 88% of the variance in the speed-free score. With default weights, the speed subscore explains 65% of the variance in CMDS and the pressure subscore explains 9% in separate linear fits. These figures cover the 54 active models in December 2026.
+**What drives CMDS.** Pressure accounts for 84% of the average loss in the three fidelity components, vDOS for 14% and ADF for 2%. The pressure subscore explains 90% of the variance in the speed-free score. With default weights, the speed subscore explains 58% of the variance in CMDS and the pressure subscore explains 3% in separate linear fits. These figures cover the 54 active models in December 2026.
 
 **Why use fixed scales?** In an earlier experiment with 34 models, recomputing min-max or z-score normalization after removing one model moved other models by up to four or three places, respectively. Fixed scales keep each model's score independent of the roster.
 

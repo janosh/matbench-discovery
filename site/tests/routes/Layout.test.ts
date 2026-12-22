@@ -63,7 +63,7 @@ it(`restores and shares every score's weights on model, task and comparison rout
   )
   const expected_weights = {
     CPS: { F1: 1, κ_SRME: 0, RMSD: 0 },
-    CMDS: { vdos_error: 1, adf_error: 0, run_time_sec: 0, pressure_wasserstein: 0 },
+    CMDS: { vdos_error: 1, adf_error: 0, run_time_sec: 0, pressure_score: 0 },
     CDS: { accuracy: 0, geometry: 0, speed: 1, physicality: 0 },
   }
   for (const route of [

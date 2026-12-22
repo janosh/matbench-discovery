@@ -232,6 +232,7 @@ metrics:
     pressure_mae: 0.3882 # GPa
     pressure_wasserstein: 0.4073 # GPa
     pressure_error: 45.1727 # %
+    pressure_score: 0.5976
     n_systems: 8 # count
   phonons:
     kappa_103:

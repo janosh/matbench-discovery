@@ -4,7 +4,6 @@
   import type { ModelData } from '#lib/types.ts'
   import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import {
-    CMDS_PRESSURE_SCALE,
     MD_METRICS,
     METADATA_COLS,
     scatter_axis_label,
@@ -103,11 +102,11 @@
 </p>
 <p>
   CMDS weights the vibrational density of states (30%), pressure (30%), angular
-  distribution (20%) and speed (20%). Pressure uses the mean Wasserstein distance between
-  the predicted and reference pressure distributions. A perfect match earns full credit. A
-  distance of {CMDS_PRESSURE_SCALE} GPa earns half credit. A single extreme pressure can distort
-  the histogram overlap (ΔP), so it is shown only as a diagnostic. RDF and the private energy
-  and force errors also stay outside CMDS.
+  distribution (20%) and speed (20%). Pressure scores each system by the Wasserstein
+  distance between the predicted and reference pressure distributions, then averages the
+  systems. A perfect match earns full credit and a distance of 0.292 GPa earns half. A
+  single extreme pressure can distort the histogram overlap (ΔP), so it is hidden by
+  default. RDF and the private energy and force errors also stay outside CMDS.
 </p>
 <MdNote />
 
