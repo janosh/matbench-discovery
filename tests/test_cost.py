@@ -235,6 +235,8 @@ def test_with_cost_block(
         (RUNNER_RUN, AUTHOR_COST, 2),  # hardware + run_time_sec differ
         # an estimate replaces only the measured time; other keys must still match
         (RUNNER_RUN, ESTIMATED_COST, 0),
+        # or leaves it out, e.g. for a run on a shared GPU nothing allows to estimate
+        (RUNNER_RUN, {"source": "estimated", "hardware": "NVIDIA H200"}, 0),
         (RUNNER_RUN, ESTIMATED_COST | {"hardware": "NVIDIA A100"}, 1),
         # legacy artifacts are compared on their trustworthy keys only
         ({"hardware": "NVIDIA H200"}, RUNNER_COST | {"dtype": "float32"}, 1),
