@@ -47,7 +47,7 @@ def curated_model(monkeypatch: pytest.MonkeyPatch) -> Model:
             True,
             "--shard-index is incompatible with --merge-shards",
         ),
-        ("--model emt --shard-dir shards", True, "--shard-dir needs --n-shards"),
+        ("--model emt --shard-dir shards", True, "--shard-dir needs --n-shards > 1"),
         # unlike discovery/phonons, an unsharded run writes the final artifact, so
         # --write-yaml needs no --merge-shards
         ("--model mace-mp-0 --write-yaml", False, "--write-yaml"),
@@ -66,19 +66,21 @@ def curated_model(monkeypatch: pytest.MonkeyPatch) -> Model:
     ],
 )
 def test_run_diatomics_cli_validation(
+    tmp_path: Path,
     argv_tail: str,
     is_error: bool,
     expected_text: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """run_diatomics validates inputs and resolves shared-runner models."""
-    args = argv_tail.split() if is_error else ["--print-cmd", *argv_tail.split()]
+    args = argv_tail.split()
     if is_error:
+        args += ["--out-dir", f"{tmp_path}"]
         with pytest.raises(SystemExit):
             run_diatomics.main(args)
         assert expected_text in capsys.readouterr().err
         return
-    assert run_diatomics.main(args) == 0
+    assert run_diatomics.main(["--print-cmd", *args]) == 0
     assert expected_text in capsys.readouterr().out
 
 

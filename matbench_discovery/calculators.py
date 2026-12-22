@@ -654,12 +654,13 @@ def _extract_single_model(
             os.makedirs(tmp_dir)
             with zipfile.ZipFile(archive_path) as archive:
                 archive.extractall(tmp_dir)  # drops absolute and .. member paths
+            if len(model_paths := find_models(tmp_dir)) != 1:
+                raise ValueError(
+                    f"Expected one model in {archive_path}, got {model_paths}"
+                )
             shutil.rmtree(extract_dir, ignore_errors=True)
             os.replace(tmp_dir, extract_dir)
-    model_paths = find_models(extract_dir)
-    if len(model_paths) != 1:
-        raise ValueError(f"Expected one model in {archive_path}, got {model_paths}")
-    return model_paths[0]
+        return find_models(extract_dir)[0]
 
 
 def _deepmd_freeze(device: str, checkpoint: str) -> Calculator:

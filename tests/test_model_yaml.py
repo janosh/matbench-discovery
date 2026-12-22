@@ -90,6 +90,8 @@ def test_register_geometry(tmp_path: Path) -> None:
     old = {"name": "old.jsonl.gz"}
     geo = {"pred_file": old, "notes": "kept"} | dict.fromkeys(GEO_OPT_SCORE_KEYS, 1)
     round_trip_yaml.dump({"metrics": {"geo_opt": geo}}, path)
+    text = path.read_text("utf-8").replace("notes: kept", "notes: kept # why")
+    path.write_text(text, encoding="utf-8")
     before = path.read_bytes()
     refs = {"pred_file": {"name": "new.jsonl.gz"}, "format_version": 2}
     with pytest.raises(RuntimeError, match="geometry changed"):
@@ -100,6 +102,7 @@ def test_register_geometry(tmp_path: Path) -> None:
         register_geometry(str(path), refs, expected_pred=expected_pred)
         stored = round_trip_yaml.load(path)["metrics"]["geo_opt"]
         assert stored == refs | {"notes": "kept"}
+        assert "notes: kept # why\n" in path.read_text("utf-8")
 
 
 def test_update_yaml_file_lock_survives_differing_tmpdir(

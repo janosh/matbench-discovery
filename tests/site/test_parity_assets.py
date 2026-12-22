@@ -456,9 +456,11 @@ def test_write_manifest_and_prune_assets(
         ({Key.kappa_tot_avg: [1.23456, 9]}, 1.2346),  # the first temperature's
         ({Key.kappa_tot_avg: [None]}, None),  # failed material
         ({Key.kappa_tot_rta: [[3, 6, 9, 0, 0, 0]]}, 6),  # no stored average
+        # a DataFrame fills the average that only other materials store with NaN
+        ({Key.kappa_tot_avg: np.nan, Key.kappa_tot_rta: [[3, 6, 9, 0, 0, 0]]}, 6),
     ],
 )
-def test_scalar_kappa(row: dict[Key, list[Any]], expected: float | None) -> None:
+def test_scalar_kappa(row: dict[Key, Any], expected: float | None) -> None:
     """Parity plots show the average conductivity, or none for failed materials."""
     assert kappa_assets.scalar_kappa(pd.Series(row)) == expected
 

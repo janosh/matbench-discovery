@@ -216,7 +216,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         except ValueError as exc:
             parser.error(str(exc))
         if args.shard_dir and n_shards == 1:
-            parser.error("--shard-dir needs --n-shards or --merge-shards")
+            parser.error("--shard-dir needs --n-shards > 1 or --merge-shards")
         if n_shards > max_z:
             parser.error(f"--n-shards ({n_shards}) cannot exceed {max_z=}")
         if args.write_yaml and n_shards > 1:

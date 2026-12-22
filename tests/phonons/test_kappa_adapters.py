@@ -131,7 +131,9 @@ def test_relax_stages(
 
 
 @pytest.mark.parametrize("enforce_relax_symm", [True, False])
-def test_relax_with_emt(enforce_relax_symm: bool) -> None:
+def test_relax_with_emt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enforce_relax_symm: bool
+) -> None:
     """Strained Cu relaxes under EMT keeping Fm-3m; relaxation_mode none is a no-op."""
     atoms = bulk("Cu", "fcc", a=3.61 * 1.02, cubic=True)
     if not enforce_relax_symm:
@@ -139,7 +141,9 @@ def test_relax_with_emt(enforce_relax_symm: bool) -> None:
     settings = PhononSettings(
         enforce_relax_symm=enforce_relax_symm, max_force=1e-3, max_steps=300
     )
-    result = relax_structure(atoms, EMT(), settings)
+    monkeypatch.chdir(tmp_path)
+    result = relax_structure(atoms, EMT(), settings, log_file="bare.log")
+    assert (tmp_path / "bare.log").is_file()
     if enforce_relax_symm:
         assert (result.initial_spg_num, result.final_spg_num) == (225, 225)
     assert 0 < result.n_steps < 300

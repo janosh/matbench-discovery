@@ -248,6 +248,8 @@ def test_write_jsonl_is_canonical_and_byte_deterministic(tmp_path: Path) -> None
     ]
     assert all(line == site_payloads.canonical_json(json.loads(line)) for line in lines)
     write_test_payload(path, tmp_path, models)
+    with pytest.raises(ValueError, match="payload without models"):
+        write_test_payload(path, tmp_path, [])
     with open(path, "rb") as file:
         assert file.read() == first_bytes
 

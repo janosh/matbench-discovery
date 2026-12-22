@@ -965,9 +965,13 @@ def test_extract_single_model(
     assert (updated / model_file).read_text("utf-8") == "new"
     assert sorted(os.listdir(tmp_path)) == ["cache", "model.zip"]
 
+    installed = os.listdir(tmp_path / "cache")
     for model_files in ((), (model_file, f"other/{os.path.basename(model_file)}")):
         with pytest.raises(ValueError, match="Expected one model in"):
             extract(*model_files)
+    # never installed, else a purge of the second model would make the ZIP look valid
+    new_dirs = {name for name in os.listdir(tmp_path / "cache") if "." not in name}
+    assert new_dirs <= set(installed)
 
 
 @pytest.mark.parametrize("suffix", [".zip", ".pth"])

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Final
 import ase.io
 import moyopy
 import numpy as np
+import pandas as pd
 from ase import Atoms
 from asset_helpers import (
     PARITY_MANIFEST_SCHEMA_VERSION,
@@ -52,7 +53,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     import numpy.typing as npt
-    import pandas as pd
 
 ASSET_DIR: Final = f"{ROOT}/site/static/kappa-parity/assets"
 MANIFEST_PATH: Final = f"{ROOT}/site/src/lib/parity/kappa-parity-manifest.json"
@@ -72,7 +72,7 @@ def scalar_kappa(row: pd.Series) -> float | None:
     RTA tensor for predictions that store no average. None for failed calculations.
     """
     kappa = row.get(Key.kappa_tot_avg)
-    if kappa is None:
+    if np.ndim(kappa) == 0 and pd.isna(kappa):  # DataFrames turn absent into NaN
         kappa = calc_kappa_avg(row[Key.kappa_tot_rta])
     return clean_float(np.ravel(np.asarray(kappa, dtype=float))[0], KAPPA_DECIMALS)
 

@@ -588,7 +588,7 @@ def test_yaml_cost_matches_local_artifact(model: Model) -> None:
     # measured time and deviation (the artifact keeps the measured time)
     with open(model.yaml_path, encoding="utf-8") as file:
         for line in file:
-            if "source: estimated" in line:
+            if re.search(r"source:\s*['\"]?estimated", line):
                 measured = re.search(
                     r"# measured ([\d.]+) s "
                     r"(?:on a shared GPU|with a second stress evaluation per step)$",

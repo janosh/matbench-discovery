@@ -297,6 +297,8 @@ def write_jsonl_payload(
 ) -> None:
     """Replace a full payload or splice records selected by immutable model key."""
     fresh_models: list[dict[str, Any]] = payload["models"]
+    if target_keys is None and not fresh_models:
+        raise ValueError(f"{path}: refusing to write a payload without models")
     if styled := [mod for mod in fresh_models if {"color", "visible"} & set(mod)]:
         raise ValueError(f"site styling keys color/visible in {styled}")
     fresh_base = {

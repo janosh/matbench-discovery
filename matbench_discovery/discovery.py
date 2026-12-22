@@ -362,7 +362,7 @@ def run_discovery_shard(
         dataset_id_hash=material_id_hash(dataset_material_ids),
         settings=settings,
     )
-    os.makedirs(os.path.dirname(shard_path) or ".", exist_ok=True)
+    os.makedirs(os.path.dirname(shard_path), exist_ok=True)
     with FileLock(f"{shard_path}.lock"):
         # every append ends in a newline, so cut off an interrupted one
         with open(shard_path, mode="ab+") as file:
