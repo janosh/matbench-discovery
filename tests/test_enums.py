@@ -549,6 +549,8 @@ def test_pending_file_problems(
     pred_file = {"name": "x", "url": url, "size": 9}
     metadata = {"lifecycle": lifecycle, "metrics": {"md": {"pred_file": pred_file}}}
     patch_model_metadata(monkeypatch, model, model.metadata | metadata)
+    # the registry may hold real pending submissions
+    monkeypatch.setitem(globals(), "Model", [model])
     urls = []
 
     def fake_get(url: str, **_: object) -> requests.Response:
