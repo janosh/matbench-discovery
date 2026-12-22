@@ -50,7 +50,7 @@ def si_count(count: int) -> str:
 # %% load MP element counts by occurrence to compute ratio with MPtrj
 df_mp = pd.read_csv(DataFiles.mp_energies.path, na_filter=False)
 df_mp = df_mp.set_index(Key.mat_id)
-df_wbm = load_df_wbm()
+df_wbm = load_df_wbm().query(Key.uniq_proto)
 assert sum(df_mp[Key.formula].isna() | df_mp[Key.formula].eq("")) == 0
 
 
