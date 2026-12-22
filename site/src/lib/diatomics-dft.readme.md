@@ -125,6 +125,8 @@ U: U
 
 Lanthanide `_3` PAW datasets use a valence configuration intended for trivalent environments and freeze the f-electrons in the core. They do not strictly fix an oxidation state, but that frozen-core approximation seemed risky, as it might transfer poorly to a neutral dimer (tl;dr: empirically fine, little difference between e.g. `Lu_3` and `Lu`). To be safe we nonetheless chose datasets with f-electrons in the valence: `_h` variants for Pr-Sm and Tb-Yb, and the standard `Eu`, `Gd` and `Lu` datasets. The standard `Lu` potential (`ZVAL=25`) treats its 4f¹⁴ shell explicitly and replaces the earlier `Lu_3` (`ZVAL=9`) curves. These larger valences cost more, and the heavy-lanthanide SCF branches need [occupation seeding](#occupation-seeding) to reach their ground states. For Rh, `Rh_pv` includes the 4p semicore states in the valence.
 
+For nine with open 4f shells (Pr, Nd, Pm, Sm, Tb, Dy, Ho, Er and Tm), Materials Project freezes the 4f electrons in the core, so most models learned from data with a different valence than this reference has. That likely contributes to models overbinding these dimers: PBE gives Er2 a 0.14 eV well at 4.28 Å, the median model 1.52 eV at 3.0 Å. On average over the nine, 47 of 55 models score worse than a flat curve. They stay in every metric: where independent results exist, for Er and Tm, the reference's shallow wells agree with [relativistic calculations](https://arxiv.org/abs/2107.02676) (about 0.10 eV at 4.6 Å). They also decide little, since each element's error is capped: leaving them out of the PBE comparisons keeps the ranking at a Spearman correlation of 0.996 and moves no model by more than 4 places.
+
 Important per-point settings:
 
 - `ISYM=0`: no density symmetrization.
