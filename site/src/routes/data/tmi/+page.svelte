@@ -17,22 +17,24 @@
     { eager: true, import: 'default' },
   )
   // key files by their `arity=N`/`batch=N` filename suffix
-  const elem_counts: Record<string, Record<ElementSymbol, number>> = {}
-  for (const [key, value] of Object.entries(raw_counts)) {
-    const short_key = key.split(`-`).at(-1)?.split(`.`)[0]
-    if (short_key) elem_counts[short_key] = value
-  }
-
-  const all_keys = Object.keys(elem_counts)
-  const starts_with_arity = (key: string) => key.startsWith(`arity=`)
-  const arity_keys = all_keys.filter(starts_with_arity)
-  const batch_keys = all_keys.filter((key) => key.startsWith(`batch=`))
-  const default_filter = all_keys.find(starts_with_arity) ?? all_keys[0] ?? ``
+  const elem_counts = Object.fromEntries(
+    Object.entries(raw_counts).map(([path, counts]) => [
+      path.replace(/^.*-(?<filter>[^-]+)\.json$/, `$<filter>`),
+      counts,
+    ]),
+  )
+  const filter_groups = Object.entries({
+    'number of elements': `arity=`,
+    'batch index': `batch=`,
+  }).map(([label, prefix]) => ({
+    label,
+    filters: Object.keys(elem_counts).filter((key) => key.startsWith(prefix)),
+  }))
+  const [default_filter] = filter_groups[0].filters
   let log = $state(false) // Log color scale
   let filter = $state(default_filter)
   let color_scale = $state<D3InterpolateName>(url_color_scale.default)
-  let active_counts = $derived(elem_counts[filter])
-  let normalized_bar_counts: boolean = $state(false)
+  let normalized_bar_counts = $state(false)
   const elem_count_series = $derived(
     elem_counts_bar[normalized_bar_counts ? `normalized` : `raw`].map((series) => ({
       ...series,
@@ -69,28 +71,21 @@
 <ColorScaleSelect bind:value={color_scale} aria-label="Color scale" />
 
 <form>
-  <span>
-    number of elements
-    {#each arity_keys as value (value)}
-      <label>
-        <input type="radio" name="filter" {value} bind:group={filter} />
-        <strong>{value.split(`=`).at(-1)}</strong>
-      </label>
-    {/each}
-  </span>
-  <span>
-    batch index
-    {#each batch_keys as value (value)}
-      <label>
-        <input type="radio" name="filter" {value} bind:group={filter} />
-        <strong>{value.split(`=`).at(-1)}</strong>
-      </label>
-    {/each}
-  </span>
+  {#each filter_groups as { label, filters } (label)}
+    <span>
+      {label}
+      {#each filters as value (value)}
+        <label>
+          <input type="radio" name="filter" {value} bind:group={filter} />
+          <strong>{value.split(`=`).at(-1)}</strong>
+        </label>
+      {/each}
+    </span>
+  {/each}
 </form>
 
 <PtableHeatmap
-  heatmap_values={active_counts}
+  heatmap_values={elem_counts[filter]}
   bind:log
   {color_scale}
   colorbar={{

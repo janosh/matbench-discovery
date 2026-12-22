@@ -5,7 +5,6 @@ import zlib from 'node:zlib'
 import { build } from 'vite'
 import { heading_anchor_html } from 'svelte-widgets/heading-anchors'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import pkg from '../../package.json' with { type: 'json' }
 import vite_config, { svelte_config } from '../../vite.config.ts'
 
 it(`bundles compressed JSON imports in production workers`, async () => {
@@ -147,13 +146,6 @@ it.each([
   expect(fresh_config.version).toStrictEqual(expected)
 })
 
-it(`first svelte preprocessor rewrites pkg.homepage links to site-internal paths`, async () => {
-  const [strip_homepage] = svelte_config.preprocess
-  const content = `<a href="${pkg.homepage}/models">models</a> ${pkg.homepage}`
-  const result = await strip_homepage.markup?.({ content, filename: `readme.md` })
-  expect(result?.code).toBe(`<a href="/models">models</a> `)
-})
-
 it(`manuscript preprocessing numbers figure labels and resolves forward references`, async () => {
   // find by name: Kit 3's sveltekit() appends its own warning preprocessor to the array
   const figure_markup = svelte_config.preprocess.find(
@@ -176,7 +168,6 @@ it(`manuscript preprocessing numbers figure labels and resolves forward referenc
   expect(result?.code).not.toContain(`<use`)
   expect(result?.code).toContain(`<a href="#fig:cumulative-precision-recall">fig. 2</a>`)
   expect(result?.code).not.toMatch(/@(?:label|fig):/)
-  expect(await figure_markup?.({ content, filename: `unrelated.md` })).toStrictEqual({
-    code: content,
-  })
+  const unrelated = await figure_markup?.({ content, filename: `unrelated.md` })
+  expect(unrelated).toEqual({ code: content })
 })

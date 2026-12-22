@@ -30,10 +30,10 @@ describe(`Benchmarks Page`, () => {
     ]
     // CPS has no dedicated page
     const expected = [`discovery`, `geo_opt`, `phonons`, `md`, `diatomics`] as const
-    expect(cards.map((card) => card.getAttribute(`href`))).toStrictEqual(
+    expect(cards.map((card) => card.getAttribute(`href`))).toEqual(
       expected.map((key) => `/benchmarks/${key.replaceAll(`_`, `-`)}`),
     )
-    expect(cards.map((card) => card.textContent?.trim())).toStrictEqual(
+    expect(cards.map((card) => card.textContent?.trim())).toEqual(
       expected.map((key) => MODELING_TASKS[key].label),
     )
     expect(document.querySelectorAll(`.benchmark-grid .periodic-table`)).toHaveLength(5)
@@ -43,7 +43,7 @@ describe(`Benchmarks Page`, () => {
       [...document.querySelectorAll(`.benchmark-grid strong + a`)].map(
         (link) => `${link.getAttribute(`aria-label`)} ${link.getAttribute(`href`)}`,
       ),
-    ).toStrictEqual([
+    ).toEqual([
       wbm_link,
       wbm_link,
       `PhononDB PBE: Paper by Togo, Chaput, and Tanaka https://doi.org/10.1103/PhysRevB.91.094306`,

@@ -8,10 +8,8 @@ import { strip_html } from 'svelte-widgets/utils'
 import { capitalize } from 'matterviz/labels'
 import { SPACEGROUP_NUM_TO_SYMBOL } from 'matterviz/symmetry'
 
-import type * as schema from './schema/label.d.ts'
-
-// The schema's label groups are interfaces, whose Object.values() are typed `any`
-type LabelGroup<Group> = Record<keyof Group, Label>
+// Check each label while keeping the group's literal keys
+const label_group = <Key extends string>(labels: Record<Key, Label>) => labels
 
 // Default CMDS/CDS weights and the CDS element roster size live here (not in
 // combined-scores, which imports this module) so score descriptions can quote them.
@@ -66,7 +64,7 @@ const metric_group = <Key extends string>(
     ),
   ) as Record<Key, Label>
 
-export const DISCOVERY_METRICS: LabelGroup<schema.DiscoveryMetricsLabels> = metric_group(
+export const DISCOVERY_METRICS = metric_group(
   { path: `metrics.discovery.unique_prototypes` },
   {
     Accuracy: {
@@ -115,7 +113,7 @@ export const DISCOVERY_METRICS: LabelGroup<schema.DiscoveryMetricsLabels> = metr
   },
 )
 
-export const METADATA_COLS: LabelGroup<schema.MetadataLabels> = {
+export const METADATA_COLS = label_group({
   model_name: {
     key: `Model`,
     label: `Model`,
@@ -194,13 +192,13 @@ export const METADATA_COLS: LabelGroup<schema.MetadataLabels> = {
     visible: true,
     better: undefined,
   },
-} as const
+})
 
 // Settings columns (relaxation steps, f_max) are context, not scores: fade their
 // heatmap to half opacity and keep the page text color on the lighter fill
 const HALF_HEATMAP = `--table-fill-opacity: 50%; color: var(--text-color);`
 
-export const HYPERPARAMS: LabelGroup<schema.HyperparamLabels> = {
+export const HYPERPARAMS = label_group({
   model_params: {
     key: `model_params`,
     label: `Params`,
@@ -219,7 +217,6 @@ export const HYPERPARAMS: LabelGroup<schema.HyperparamLabels> = {
     path: `hyperparams.evaluation.geo_opt`,
     description: `Max remaining force allowed on any atom in the structure for geometry optimization convergence`,
     unit: `eV/Å`,
-
     cell_style: HALF_HEATMAP,
   },
   max_steps: {
@@ -227,7 +224,6 @@ export const HYPERPARAMS: LabelGroup<schema.HyperparamLabels> = {
     label: `Steps`,
     path: `hyperparams.evaluation.geo_opt`,
     description: `Maximum number of optimization steps allowed`,
-
     cell_style: HALF_HEATMAP,
   },
   struct_optimizer: {
@@ -275,7 +271,7 @@ export const HYPERPARAMS: LabelGroup<schema.HyperparamLabels> = {
     description: `Maximum number of neighbors during graph construction`,
   },
   n_estimators: { key: `n_estimators`, label: `Estimators` },
-} as const
+})
 
 // Symbol, better direction and description of each symmetry metric.
 const symmetry_metrics = {
@@ -327,9 +323,9 @@ export const GEO_OPT_SYMMETRY_METRICS = Object.fromEntries(
       },
     ]),
   ),
-) as unknown as LabelGroup<schema.GeoOptSymmetryMetricsLabels>
+) as Record<`${keyof typeof symmetry_metrics}_${`1e-2` | `1e-5`}`, Label>
 
-export const MD_METRICS: LabelGroup<schema.MdMetricsLabels> = metric_group(
+export const MD_METRICS = metric_group(
   { path: `metrics.md`, better: `lower`, format: `.1f` },
   {
     md_energy_rmse: {
@@ -601,14 +597,7 @@ export const PHONON_METRICS = metric_group(
   },
 )
 
-type AllMetrics = typeof DISCOVERY_METRICS &
-  typeof PHONON_METRICS &
-  typeof GEO_OPT_SYMMETRY_METRICS &
-  typeof MD_METRICS &
-  typeof DIATOMICS_METRICS &
-  Record<`CPS` | `RMSD`, Label>
-
-export const ALL_METRICS: LabelGroup<AllMetrics> = {
+export const ALL_METRICS = label_group({
   CPS: {
     key: `CPS`,
     label: `CPS`,
@@ -633,24 +622,22 @@ export const ALL_METRICS: LabelGroup<AllMetrics> = {
   ...GEO_OPT_SYMMETRY_METRICS,
   ...MD_METRICS,
   ...DIATOMICS_METRICS,
-} as const
+})
 
-// Column-visibility map for task pages: hide every metric except those passed in,
+// Default column filter for task pages: hide every metric except those passed in,
 // keep all metadata columns visible. Keyed by col.key (unique per column) rather than
 // label, which repeats across tasks (MD and diatomics both have wall-time and t/t_min cols).
-// Columns absent from the map (e.g. hyperparams) default to shown via `?? true` in
-// the pages' col_filter.
-export const task_page_visible_cols = (
-  ...shown_metrics: Label[]
-): Record<string, boolean> => {
+// Other columns (e.g. hyperparams) are shown.
+export const task_page_col_filter = (...shown_metrics: Label[]) => {
   const set_all = (labels: Label[], visible: boolean) =>
-    Object.fromEntries(labels.map(({ key }) => [key, visible]))
-  return {
+    labels.map(({ key }) => [key, visible] as const)
+  const visible_cols = new Map([
     ...set_all(Object.values(ALL_METRICS), false),
     ...set_all(Object.values(METADATA_COLS), true),
-    [HYPERPARAMS.displacement_distance.key]: false, // phonons-only protocol column
+    [HYPERPARAMS.displacement_distance.key, false], // phonons-only protocol column
     ...set_all(shown_metrics, true),
-  }
+  ])
+  return (col: Label): boolean => visible_cols.get(col.key) ?? true
 }
 
 export const DISCOVERY_SET_LABELS: Record<

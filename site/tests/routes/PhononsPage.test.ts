@@ -58,9 +58,11 @@ const kappa_selected_model = (): string | null =>
 async function kappa_model_options(): Promise<HTMLElement[]> {
   doc_query<HTMLInputElement>(`.kappa-model-select input`).click()
   await tick()
-  return Array.from(
-    document.querySelectorAll<HTMLElement>(`.kappa-model-select ul[role="listbox"] > li`),
-  )
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      `.kappa-model-select ul[role="listbox"] > li`,
+    ),
+  ]
 }
 
 describe(`Phonons Task Page`, () => {
@@ -123,7 +125,7 @@ describe(`Phonons Task Page`, () => {
         )
         const reload = vi.spyOn(location, `reload`).mockImplementation(() => {})
         doc_query<HTMLButtonElement>(`.diagnostics-error button`).click()
-        expect(reload).toHaveBeenCalledOnce()
+        expect(reload).toHaveBeenCalledTimes(1)
         return
       }
 
@@ -203,7 +205,7 @@ describe(`Phonons Task Page`, () => {
     await mount_with_url(PhononsPage, `http://localhost/benchmarks/phonons`)
 
     // sort control offers alphabetical, κSRME, and date-added modes
-    expect([...kappa_sort_select().options].map((option) => option.value)).toStrictEqual([
+    expect([...kappa_sort_select().options].map((option) => option.value)).toEqual([
       `kappa`,
       `name`,
       `date`,
@@ -220,7 +222,7 @@ describe(`Phonons Task Page`, () => {
       return model?.metrics?.phonons?.kappa_103?.κ_SRME ?? Infinity
     })
     expect(srme_values.filter(Number.isFinite).length).toBeGreaterThan(1)
-    expect(srme_values).toStrictEqual(
+    expect(srme_values).toEqual(
       [...srme_values].toSorted((value_1, value_2) => value_1 - value_2),
     )
 

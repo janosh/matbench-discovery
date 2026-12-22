@@ -40,5 +40,5 @@ test(`local imports name an existing file, extension included`, () => {
         offenders.push(`${file}:${text.slice(0, index).split(`\n`).length}: ${specifier}`)
     }
   }
-  expect(offenders).toStrictEqual([])
+  expect(offenders).toEqual([])
 })

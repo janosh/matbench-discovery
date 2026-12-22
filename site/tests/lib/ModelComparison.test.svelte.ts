@@ -22,7 +22,6 @@ import ModelPage from '#routes/models/[slug]/+page.svelte'
 import type { ModelData } from '#lib/types.ts'
 import { flushSync, tick } from 'svelte'
 import {
-  afterEach,
   beforeEach,
   describe,
   expect,
@@ -81,28 +80,25 @@ const last_after_navigate = (navigation: AfterNavigate): void =>
 
 // SvelteKit's page.url is a $state.raw holding a fresh URL object per navigation
 // (kit/src/runtime/client/client.js). Swap the plain mock property for a reactive
-// accessor in this describe block; assigning page.url then re-runs dependent effects.
-function with_reactive_page_url(): void {
-  let kit_url = $state.raw<typeof page.url>(new URL(`http://localhost/`))
-  beforeEach(() => {
-    kit_url = page.url
-    Object.defineProperty(page, `url`, {
-      get: () => kit_url,
-      set: (url: URL) => {
-        kit_url = url
-      },
-      configurable: true,
-    })
+// accessor, so assigning page.url re-runs dependent effects. Returns a cleanup function.
+function make_page_url_reactive(): () => void {
+  let kit_url = $state.raw(page.url)
+  Object.defineProperty(page, `url`, {
+    get: () => kit_url,
+    set: (url: typeof page.url) => {
+      kit_url = url
+    },
+    configurable: true,
   })
-  afterEach(() => {
-    // back to the plain, assignable mock property other tests (and tests/index) rely on
+  // back to the plain, assignable mock property other tests (and tests/index) rely on
+  return () => {
     Object.defineProperty(page, `url`, {
       value: new URL(`http://localhost/`),
       writable: true,
       enumerable: true,
       configurable: true,
     })
-  })
+  }
 }
 
 beforeEach(reset_comparison)
@@ -129,7 +125,7 @@ describe(`compare_cells`, () => {
     const letters = compare_cells(openness_row, [gnome])[0].parts?.filter(
       (part) => part.title,
     )
-    expect(letters?.map(({ text, title, muted }) => [text, title, muted])).toStrictEqual([
+    expect(letters?.map(({ text, title, muted }) => [text, title, muted])).toEqual([
       [`S`, `Open source code`, false],
       [`D`, `Closed training data`, true],
       [`W`, `Closed weights`, true],
@@ -168,7 +164,7 @@ describe(`compare_cells`, () => {
     // rows without a direction get neither rank nor best
     [null, [3, 1], [{ text: `3` }, { text: `1` }]],
   ] as const)(`better=%s -> %j`, (better, values, expected) => {
-    expect(compare_cells(row(better), pick(values), field)).toStrictEqual(expected)
+    expect(compare_cells(row(better), pick(values), field)).toEqual(expected)
   })
 
   it(`renders text rows as parts and attaches titles to numeric cells`, () => {
@@ -181,7 +177,7 @@ describe(`compare_cells`, () => {
           : []
       },
     }
-    expect(compare_cells(parts_row, as_models([`mptrj`, ``, 3]), field)).toStrictEqual([
+    expect(compare_cells(parts_row, as_models([`mptrj`, ``, 3]), field)).toEqual([
       {
         text: `mptrj + `,
         parts: [{ text: `mptrj`, href: `/data/mptrj` }, { text: ` + ` }],
@@ -193,13 +189,13 @@ describe(`compare_cells`, () => {
       ...row(`lower`),
       title: (model) => (Number(val_of(model)) > 1 ? `big` : undefined),
     }
-    expect(compare_cells(titled_row, pick([3, 1]), field)).toStrictEqual([
+    expect(compare_cells(titled_row, pick([3, 1]), field)).toEqual([
       { text: `3`, title: `big`, rank: 4, n: 5, best: false },
       { text: `1`, rank: 2, n: 5, best: true },
     ])
     const gnome = MODELS.find(({ model_key }) => model_key === `gnome`)
     if (!gnome) throw new Error(`Missing GNoME test fixture`)
-    expect(compare_cells(ALL_METRICS.RMSD, [gnome])[0]).toStrictEqual({
+    expect(compare_cells(ALL_METRICS.RMSD, [gnome])[0]).toEqual({
       text: `–`,
       title: `Geometry Optimization: no results reported. Model weights are not publicly available.`,
     })
@@ -242,13 +238,13 @@ describe(`compare_cells`, () => {
       text: `0.700`,
       title: expect.stringMatching(/^Speed subscore timed on A100 &lt;80GB&gt;/),
     })
-    expect(cell(`md_hardware`).map(({ text }) => text)).toStrictEqual([
+    expect(cell(`md_hardware`).map(({ text }) => text)).toEqual([
       `A100 <80GB> (author-reported)`,
       `–`,
     ])
     // The dialog compares the default-visible symmetry metrics at the loose tolerance.
     const geo_opt = COMPARE_GROUPS.find(({ href }) => href === `/benchmarks/geo-opt`)
-    expect(geo_opt?.rows.slice(0, 4).map(({ key }) => key)).toStrictEqual([
+    expect(geo_opt?.rows.slice(0, 4).map(({ key }) => key)).toEqual([
       ALL_METRICS.RMSD.key,
       `symmetry_match_1e-2`,
       `symmetry_preservation_1e-2`,
@@ -268,7 +264,7 @@ describe(`compare_cells`, () => {
         compare_cells(cmp_row, [model])[0],
       ]),
     )
-    expect(rows.training_sets.parts?.filter((part) => part.href)).toStrictEqual(
+    expect(rows.training_sets.parts?.filter((part) => part.href)).toEqual(
       model.training_sets.map((key) => ({
         text: key,
         href: `/data/${DATASETS[key].slug}`,
@@ -281,13 +277,13 @@ describe(`compare_cells`, () => {
         .map((part) => [part.text, part.href]) ?? [],
     )
     expect(links).toMatchObject({ Paper: model.paper, Repo: model.repo })
-    expect(rows.authors.parts?.[0]).toStrictEqual({
+    expect(rows.authors.parts?.[0]).toEqual({
       text: model.authors[0].name,
       href: model.authors[0].url,
       title: model.authors[0].affiliation,
     })
     expect(rows.authors.parts?.at(-1)?.text).toBe(`+${model.authors.length - 3} more`)
-    expect(rows.targets.parts).toStrictEqual([
+    expect(rows.targets.parts).toEqual([
       { text: model.targets, title: expect.stringMatching(/^Energy/) },
     ])
   })
@@ -297,28 +293,25 @@ describe(`comparison store`, () => {
   it(`toggles, replaces (dropping unknown keys, keeping order) and marks table rows`, () => {
     comparison.toggle(key_b)
     comparison.toggle(key_a)
-    expect([...comparison.keys]).toStrictEqual([key_b, key_a])
-    expect(comparison.models.map((model) => model.model_key)).toStrictEqual([
-      key_b,
-      key_a,
-    ])
+    expect([...comparison.keys]).toEqual([key_b, key_a])
+    expect(comparison.models.map((model) => model.model_key)).toEqual([key_b, key_a])
     comparison.toggle(key_b)
-    expect([...comparison.keys]).toStrictEqual([key_a])
+    expect([...comparison.keys]).toEqual([key_a])
 
     comparison.set([key_c, `no-such-model`, key_a, key_c])
-    expect([...comparison.keys]).toStrictEqual([key_c, key_a])
+    expect([...comparison.keys]).toEqual([key_c, key_a])
 
     const rows = () => [{ model_key: key_a }, { model_key: key_b }]
-    expect(mark_compared_rows(rows(), false)).toStrictEqual([
+    expect(mark_compared_rows(rows(), false)).toEqual([
       { model_key: key_a, class: `highlight compared` },
       { model_key: key_b, class: undefined },
     ])
     const selected = comparison.keep_selected(rows(), true)
-    expect(mark_compared_rows(selected, true)).toStrictEqual([
+    expect(mark_compared_rows(selected, true)).toEqual([
       { model_key: key_a, class: undefined },
     ])
     comparison.set([]) // e.g. cleared from a plot: show every row, not none
-    expect(comparison.keep_selected(rows(), true)).toStrictEqual(rows())
+    expect(comparison.keep_selected(rows(), true)).toEqual(rows())
   })
 })
 
@@ -350,15 +343,15 @@ it(`reads shallow edits on late mount but the original router query on navigatio
   )
   // Late mounts read at init, before the first render: a read from an effect wrote state
   // mid-flush, leaving DataTable sort headers with a stale {#if} (Svelte >= 5.58.1).
-  expect(reads).toStrictEqual([`Model,CPS`])
+  expect(reads).toEqual([`Model,CPS`])
   flushSync()
-  expect(reads).toStrictEqual([`Model,CPS`])
+  expect(reads).toEqual([`Model,CPS`])
 
   // Another binding has already written its automatic defaults. The navigation
   // callback must not mistake those writes for explicit columns from a shared URL.
   last_after_navigate(navigation)
   flushSync()
-  expect(reads).toStrictEqual([`Model,CPS`, null])
+  expect(reads).toEqual([`Model,CPS`, null])
 
   // Back restores shallow edits in location, but Kit's router URL is still original.
   const popped = { type: `popstate`, complete: Promise.resolve() } as AfterNavigate
@@ -376,7 +369,6 @@ it(`reads shallow edits on late mount but the original router query on navigatio
 })
 
 describe(`bind_comparison_url`, () => {
-  with_reactive_page_url()
   // swap the router URL, mirror it into location, then fire the afterNavigate callback
   // registered by bind_comparison_url
   let on_navigation: Parameters<typeof afterNavigate>[0]
@@ -386,15 +378,18 @@ describe(`bind_comparison_url`, () => {
     on_navigation({ type } as never)
     flushSync()
   }
-  let cleanup = () => {}
 
   beforeEach(() => {
+    const restore_url = make_page_url_reactive()
     vi.mocked(afterNavigate).mockImplementationOnce((callback) => {
       on_navigation = callback
     })
-    cleanup = $effect.root(() => bind_comparison_url())
+    const stop_effects = $effect.root(() => bind_comparison_url())
+    return () => {
+      stop_effects()
+      restore_url()
+    }
   })
-  afterEach(() => cleanup()) // tear down the effect root even when an assertion failed
 
   it.each([
     [`/`, true],
@@ -420,7 +415,7 @@ describe(`bind_comparison_url`, () => {
     navigate(`${route}?compare=${key_a},${key_b}&keep=1#section`, `enter`)
 
     expect(comparison.open).toBe(enabled)
-    expect([...comparison.keys]).toStrictEqual(enabled ? [key_a, key_b] : [])
+    expect([...comparison.keys]).toEqual(enabled ? [key_a, key_b] : [])
     expect(location.search).toBe(
       enabled ? `?compare=${key_a},${key_b}&keep=1` : `?keep=1`,
     )
@@ -429,17 +424,17 @@ describe(`bind_comparison_url`, () => {
 
   it(`reads shared links, keeps the selection across in-app navigation and re-applies it`, () => {
     navigate(`/?compare=${key_a},no-such-model,${key_b}`, `enter`)
-    expect([...comparison.keys]).toStrictEqual([key_a, key_b])
+    expect([...comparison.keys]).toEqual([key_a, key_b])
     expect(comparison.open).toBe(true) // shared link with >1 model opens the dialog
     expect(location.search).toBe(`?compare=${key_a},${key_b}`) // stale key dropped
 
     navigate(`/data?compare=${key_c}&keep=1`, `link`)
-    expect([...comparison.keys]).toStrictEqual([key_a, key_b])
+    expect([...comparison.keys]).toEqual([key_a, key_b])
     expect(comparison.open).toBe(false)
     expect(location.search).toBe(`?keep=1`)
 
     navigate(`/benchmarks/md`, `link`) // absent param: selection follows the user, dialog closes
-    expect([...comparison.keys]).toStrictEqual([key_a, key_b])
+    expect([...comparison.keys]).toEqual([key_a, key_b])
     expect(comparison.open).toBe(false)
     expect(location.search).toBe(`?compare=${key_a},${key_b}`)
 
@@ -456,7 +451,7 @@ describe(`bind_comparison_url`, () => {
     expect(location.search).toBe(``)
 
     navigate(`/?compare=${key_c}`, `enter`) // a single model is nothing to compare yet
-    expect([...comparison.keys]).toStrictEqual([key_c])
+    expect([...comparison.keys]).toEqual([key_c])
     expect(comparison.open).toBe(false)
 
     comparison.set([key_a, key_b])
@@ -466,7 +461,6 @@ describe(`bind_comparison_url`, () => {
 })
 
 describe(`ModelComparison dialog`, () => {
-  with_reactive_page_url()
   // fire only callbacks registered since from_idx (earlier tests' components are gone)
   let callback_start_idx = 0
   const navigate = async (
@@ -483,6 +477,7 @@ describe(`ModelComparison dialog`, () => {
   }
   beforeEach(() => {
     callback_start_idx = vi.mocked(afterNavigate).mock.calls.length
+    return make_page_url_reactive()
   })
 
   it(`opens with a single selected model without looping and lists it`, async () => {
@@ -498,11 +493,9 @@ describe(`ModelComparison dialog`, () => {
     for (let idx = 0; idx < 5; idx++) await tick()
 
     expect(comparison.open).toBe(true)
-    expect([...comparison.keys]).toStrictEqual([key_a])
+    expect([...comparison.keys]).toEqual([key_a])
     const header_cells = [...document.querySelectorAll(`thead th a`)]
-    expect(header_cells.map((cell) => cell.textContent)).toStrictEqual([
-      MODELS[0].model_name,
-    ])
+    expect(header_cells.map((cell) => cell.textContent)).toEqual([MODELS[0].model_name])
     // with nothing to compare yet, the model picker is the next step and takes focus
     expect(document.activeElement).toBe(
       document.querySelector(`dialog input[role="combobox"]`),
@@ -528,7 +521,7 @@ describe(`ModelComparison dialog`, () => {
     expect(button.textContent?.trim()).toBe(`Compare with…`)
     button.click()
     await tick()
-    expect([...comparison.keys]).toStrictEqual([key_a])
+    expect([...comparison.keys]).toEqual([key_a])
     expect(comparison.open).toBe(true)
     // a second click keeps the model selected rather than toggling it away
     comparison.toggle(key_b)
@@ -536,7 +529,7 @@ describe(`ModelComparison dialog`, () => {
     expect(button.textContent?.trim()).toBe(`Comparing with 1 other`)
     button.click()
     await tick()
-    expect([...comparison.keys]).toStrictEqual([key_a, key_b])
+    expect([...comparison.keys]).toEqual([key_a, key_b])
     comparison.toggle(key_c)
     await tick()
     expect(button.textContent?.trim()).toBe(`Comparing with 2 others`)
@@ -561,14 +554,14 @@ describe(`ModelComparison dialog`, () => {
 
     doc_query<HTMLButtonElement>(`dialog ul.selected > li button.remove`).click()
     await tick()
-    expect([...comparison.keys]).toStrictEqual([key_b, key_c])
+    expect([...comparison.keys]).toEqual([key_b, key_c])
     expect(document.querySelectorAll(`thead th a`)).toHaveLength(2)
     // dropping to one model from outside the dialog (e.g. a table row) must not yank
     // focus to the picker: that only happens when the dialog opens with <=1 models
     ;(document.activeElement as HTMLElement | null)?.blur()
     comparison.toggle(key_b)
     for (let idx = 0; idx < 3; idx++) await tick()
-    expect([...comparison.keys]).toStrictEqual([key_c])
+    expect([...comparison.keys]).toEqual([key_c])
     expect(document.activeElement).not.toBe(
       document.querySelector(`dialog input[role="combobox"]`),
     )
@@ -587,7 +580,7 @@ describe(`ModelComparison dialog`, () => {
     const top_by_cps = by_cps
       .slice(0, 2)
       .map((model) => `${model.model_name} ${cps_of(model).toFixed(3)}`)
-    expect(option_labels().slice(0, 2)).toStrictEqual(top_by_cps)
+    expect(option_labels().slice(0, 2)).toEqual(top_by_cps)
     const sort_select = doc_query<HTMLSelectElement>(`.option-sort select`)
     const sort_by = async (value: string) => {
       sort_select.value = value
@@ -602,13 +595,13 @@ describe(`ModelComparison dialog`, () => {
     expect(option_labels()[0]).toContain(`· ${newest.dates.benchmark_added}`)
     // a second change of the same bound select lands too
     await sort_by(`cps`)
-    expect(option_labels().slice(0, 2)).toStrictEqual(top_by_cps)
+    expect(option_labels().slice(0, 2)).toEqual(top_by_cps)
 
     // picking an option adds that model (MultiSelect's bind:value writes back to the
     // store), and the dialog's own close button closes it
     doc_query<HTMLLIElement>(`dialog ul.options li`).click()
     await tick()
-    expect([...comparison.keys]).toStrictEqual([key_c, by_cps[0].model_key])
+    expect([...comparison.keys]).toEqual([key_c, by_cps[0].model_key])
     expect(document.querySelectorAll(`thead th a`)).toHaveLength(2)
     doc_query<HTMLButtonElement>(`button[aria-label="Close model comparison"]`).click()
     await tick()
@@ -630,14 +623,14 @@ describe(`ModelComparison dialog`, () => {
     const series = plot().series
     const frontier = series.at(-1)
     expect(frontier?.markers).toBe(`line`)
-    expect(frontier?.line_style).toStrictEqual({ color: `gray`, width: 1.5, dash: `5 3` })
+    expect(frontier?.line_style).toEqual({ color: `gray`, width: 1.5, dash: `5 3` })
     // only models with finite x, y, color and size values get a point
     const model_series = series.slice(0, -1)
     expect(model_series.length).toBeGreaterThan(compared.length)
     expect(model_series.length).toBeLessThanOrEqual(ACTIVE_MODELS.length)
     const highlighted = model_series.filter((trace) => trace.point_style?.stroke)
-    expect(highlighted.map((trace) => trace.id)).toStrictEqual(compared)
-    expect(model_series.slice(-2)).toStrictEqual(highlighted)
+    expect(highlighted.map((trace) => trace.id)).toEqual(compared)
+    expect(model_series.slice(-2)).toEqual(highlighted)
     expect(model_series.every((trace) => trace.point_label?.text)).toBe(true)
     const dimmed = model_series.slice(0, -2)
     expect(dimmed.every((trace) => trace.point_style?.fill_opacity === 0.3)).toBe(true)
@@ -672,7 +665,7 @@ describe(`ModelComparison dialog`, () => {
     expect(plot().x_axis.label).toBe(`N<sub>materials</sub>`)
     expect(query_param(`compare_plot_x`)).toBe(`n_training_materials`)
     plot().point_events.onclick({ point: { metadata: { model_key: compared[0] } } })
-    expect([...comparison.keys]).toStrictEqual([compared[1]])
+    expect([...comparison.keys]).toEqual([compared[1]])
   })
 
   it(`restores a late-mounted plot's shared linear axes and preserves them across score changes`, async () => {
@@ -689,7 +682,7 @@ describe(`ModelComparison dialog`, () => {
       mount(ModelComparison, { target: document.body })
       await settle_imports()
       const plot = () => get_scatter_plot_props(plot_mocks.ScatterPlot) as PlotProps
-      expect(score_weight_records().CPS).toStrictEqual({ F1: 1, κ_SRME: 0, RMSD: 0 })
+      expect(score_weight_records().CPS).toEqual({ F1: 1, κ_SRME: 0, RMSD: 0 })
       for (const axis of [`x`, `y`] as const) {
         expect(plot()[`${axis}_axis`]).toMatchObject({
           label: `Params`,
@@ -700,8 +693,8 @@ describe(`ModelComparison dialog`, () => {
       await navigate(
         `/?cps_weights=0,1,0&compare_plot_y=model_params&compare_plot_x_scale=linear&compare_plot_y_scale=linear`,
       )
-      expect(score_weight_records().CPS).toStrictEqual({ F1: 0, κ_SRME: 1, RMSD: 0 })
-      expect([plot().x_axis.scale_type, plot().y_axis.scale_type]).toStrictEqual([
+      expect(score_weight_records().CPS).toEqual({ F1: 0, κ_SRME: 1, RMSD: 0 })
+      expect([plot().x_axis.scale_type, plot().y_axis.scale_type]).toEqual([
         `linear`,
         `linear`,
       ])

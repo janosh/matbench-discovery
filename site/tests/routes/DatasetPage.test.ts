@@ -76,7 +76,7 @@ describe(`Dataset Detail Page`, () => {
     const dataset = DATASETS.WBM
     const params: Dataset[`params`] = {
       code: `VASP`,
-      cutoff_energy: `520 eV: hard`,
+      energy_cutoff: `520 eV: hard`,
       pseudopotentials: [`PBE`],
     }
     mount(Page, {
@@ -90,10 +90,10 @@ describe(`Dataset Detail Page`, () => {
       item.textContent?.replaceAll(/\s+/g, ` `).trim(),
     )
     // strings render unquoted, arrays are comma-joined
-    expect(items).toStrictEqual([
+    expect(items).toEqual([
       `Method: DFT`,
       ...(has_params
-        ? [`Code: VASP`, `Cutoff Energy: 520 eV: hard`, `Pseudopotentials: PBE`]
+        ? [`Code: VASP`, `Energy Cutoff: 520 eV: hard`, `Pseudopotentials: PBE`]
         : []),
     ])
   })

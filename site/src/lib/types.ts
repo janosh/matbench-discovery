@@ -1,6 +1,5 @@
 import type { Column } from 'matterviz/table'
 import type { IconData } from 'svelte-widgets'
-import type { Label1 as LabelType } from './schema/label.d.ts'
 import type {
   DiatomicsMetrics,
   MdMetrics,
@@ -45,7 +44,44 @@ export type ModelData = ClientModelMetadata & {
 
 export type Author = Person
 
-export type Label = LabelType & Pick<Column, `color_scale`>
+// A metric or metadata column. Omit the description when it would only restate the label.
+export type Label = Pick<Column, `color_scale`> & {
+  // Unique identifier for the metric
+  key: string
+  // Model-data field name when it differs from key (e.g. columns whose row key must be
+  // unique while reading a shared YAML field name like run_time_sec)
+  property?: string
+  // Full label for the metric
+  label: string
+  // Group header label
+  group?: string
+  // Description of the metric
+  description?: string
+  // Path to the metric in the model metadata
+  path?: string
+  // Unit of the metric
+  unit?: string
+  // Range of possible values for the metric
+  range?: [number, number]
+  // Whether the metric is visible
+  visible?: boolean
+  // d3-format string
+  format?: string
+  // Table edge the column stays pinned to while scrolling sideways
+  pin?: `left` | `right`
+  // Whether the metric is sortable
+  sortable?: boolean
+  // Sort direction: higher is better, lower is better, or null for no sorting
+  better?: `higher` | `lower` | null
+  // CSS string for cell style
+  cell_style?: string
+  // CSS string for cell style
+  style?: string
+  // Symprec value for the metric
+  symprec?: string
+  // Scale type for the metric
+  scale_type?: `log` | `linear`
+}
 
 // parts of a model whose openness the site derives from its metadata (see models.svelte.ts)
 export const OPENNESS_PARTS = {
@@ -69,7 +105,7 @@ export interface DiatomicsCurves {
 // Diatomic curves as served by benchmarks/diatomics/curves/[key].json. DFT references add
 // per-formula distance grids plus the per-point electronic state shown in plot
 // tooltips; model predictions carry energies only
-export type PageDiatomicCurve = {
+type PageDiatomicCurve = {
   energies: number[]
   distances?: number[]
   magmoms?: ([number, number] | null)[] // site-projected moments of the two atoms (μB)

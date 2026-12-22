@@ -6,7 +6,7 @@ import pkg from '#site/package.json'
 import { escape_html } from 'svelte-widgets/utils'
 import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 
-const base_url = pkg.homepage.endsWith(`/`) ? pkg.homepage : `${pkg.homepage}/`
+const base_url = `${pkg.homepage}/`
 const sorted_models = MODELS.toSorted(by_benchmark_added_desc)
 const cdata_descriptions = (xml: string): string[] =>
   [
@@ -95,12 +95,11 @@ describe(`RSS feed endpoint`, () => {
   it(`includes underscore-containing hyperparams in descriptions`, async () => {
     // regression: the filter used !key.includes('_') instead of startsWith, dropping
     // nearly every hyperparam (max_steps, struct_optimizer, ...) so the section was empty
-    const inner_underscore = (key: string) => key.includes(`_`) && !key.startsWith(`_`)
     const hyperparameter_key = MODELS.flatMap((model) =>
       Object.entries<object>({ ...model.hyperparams }).flatMap(([namespace, values]) =>
         Object.keys(values).map((key) => `${namespace}.${key}`),
       ),
-    ).find(inner_underscore)
+    ).find((key) => key.includes(`_`))
     if (!hyperparameter_key)
       throw new Error(`no model with underscore-containing hyperparams`)
 

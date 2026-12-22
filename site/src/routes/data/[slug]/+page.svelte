@@ -6,7 +6,6 @@
   import { Icon } from 'svelte-widgets'
   import {
     Calendar,
-    CalendarPlus,
     Code,
     DOI,
     Database,
@@ -39,16 +38,11 @@
       format_relative_time(dataset.date_created),
     ],
     [
-      CalendarPlus,
-      dataset.date_added ? `Added: ${format_date(dataset.date_added)}` : null,
-      format_relative_time(dataset.date_added),
-    ],
-    [
       Database,
       dataset.n_structures === null
         ? `Unknown number of structures`
         : `${format_num(dataset.n_structures, `.3~s`)} structures`,
-      dataset.n_structures == null
+      dataset.n_structures === null
         ? `Structure count not reported`
         : format_num(dataset.n_structures, `,`),
     ],
@@ -152,7 +146,7 @@
   </section>
 {/if}
 
-{#if dataset.created_by && dataset.created_by.length > 0}
+{#if dataset.created_by?.length}
   <section>
     <h2 id="authors">Authors</h2>
     <ol>
@@ -163,23 +157,13 @@
             <span style="color: var(--text-secondary)">({person.affiliation})</span>
           {/if}
           {#if person.email}
-            <a href="mailto:{person.email}" aria-label="Email">
-              <Icon icon={Email} />
-            </a>
+            <a href="mailto:{person.email}" aria-label="Email"><Icon icon={Email} /></a>
           {/if}
-          {#if person.github}
-            <a href={person.github} {...link_props} aria-label="GitHub">
-              <Icon icon={GitHub} />
-            </a>
-          {/if}
-          {#if person.orcid}
-            <a href={person.orcid} {...link_props} aria-label="ORCID">
-              <Icon icon={ORCID} />
-            </a>{/if}
-          {#if person.url}
-            <a href={person.url} {...link_props} aria-label="Website">
-              <Icon icon={Globe} />
-            </a>{/if}
+          {#each [[person.github, `GitHub`, GitHub], [person.orcid, `ORCID`, ORCID], [person.url, `Website`, Globe]] as const as [href, label, icon] (label)}
+            {#if href}
+              <a {href} {...link_props} aria-label={label}><Icon {icon} /></a>
+            {/if}
+          {/each}
         </li>
       {/each}
     </ol>

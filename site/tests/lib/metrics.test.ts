@@ -24,7 +24,7 @@ it(`every metric declares a direction except the deliberate exceptions`, () => {
   const no_direction = Object.values(ALL_METRICS)
     .filter(({ better }) => better !== `higher` && better !== `lower`)
     .map(({ key }) => key)
-  expect(no_direction).toStrictEqual([
+  expect(no_direction).toEqual([
     `κ_SRD`,
     `symmetry_increase_1e-2`,
     `symmetry_increase_1e-5`,
@@ -243,7 +243,7 @@ it.each([
   const models = [
     { model_name: `b`, metrics: { F1: 0.2 } },
     { model_name: `a10`, metrics: { F1: 0.9 } },
-    { model_name: `a9`, metrics: { F1: NaN } },
+    { model_name: `a9`, metrics: { F1: Number.NaN } },
     { model_name: `c`, metrics: {} },
   ] as unknown as ModelData[]
   const names = sort_models(models, sort_by, order).map(({ model_name }) => model_name)

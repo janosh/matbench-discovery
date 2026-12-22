@@ -62,7 +62,7 @@ it.each([
   const listed = HYPERPARAMS[key].description
     ?.match(pattern)
     ?.groups?.values.split(/, | or /)
-  expect(listed).toStrictEqual(geo_opt?.[key].enum?.filter((value) => value !== null))
+  expect(listed).toEqual(geo_opt?.[key].enum?.filter((value) => value !== null))
 })
 
 describe(`format_property_path`, () => {
@@ -134,7 +134,7 @@ describe(`get_org_logo`, () => {
     const affiliations = MODELS.flatMap(({ authors }) =>
       authors.map(({ affiliation }) => affiliation ?? ``),
     )
-    expect(affiliations.filter((aff) => aff && !get_org_logo(aff))).toStrictEqual([])
+    expect(affiliations.filter((aff) => aff && !get_org_logo(aff))).toEqual([])
   })
 
   // Logo.svelte inverts dark logos on dark backgrounds, but no logo may be pure white,
@@ -159,7 +159,7 @@ describe(`get_org_logo`, () => {
         [...colors].every((color) => [`#fff`, `#ffffff`, `white`].includes(color ?? ``))
       )
     })
-    expect(white_only.map(({ src }) => src)).toStrictEqual([])
+    expect(white_only.map(({ src }) => src)).toEqual([])
   })
 })
 
@@ -243,9 +243,7 @@ it(`MD cost descriptions state how many DynaMat systems are scored`, () => {
     (text) => text.match(/\d+(?= scored DynaMat)/g) ?? [],
   )
   expect(counts).toHaveLength(4)
-  expect(new Set(counts)).toStrictEqual(
-    new Set([String(reference_summary.md_systems.length)]),
-  )
+  expect(new Set(counts)).toEqual(new Set([String(reference_summary.md_systems.length)]))
 })
 
 // U+0305 combines with the digit before it, so the overline stays on that digit

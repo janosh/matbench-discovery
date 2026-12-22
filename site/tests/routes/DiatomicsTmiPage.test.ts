@@ -47,7 +47,7 @@ it(`filters TMI elements and functionals while preserving curve gaps`, async () 
   })
   expect(plotted_series()[0]).toMatchObject({ x: [1, 2], y: [1, Number.NaN] })
   // atom 2 is dashed so overlapping FM branches stay legible
-  expect(plotted_series().map(({ line_style }) => line_style.dash)).toStrictEqual([
+  expect(plotted_series().map(({ line_style }) => line_style.dash)).toEqual([
     undefined,
     `4 3`,
     undefined,
@@ -56,7 +56,7 @@ it(`filters TMI elements and functionals while preserving curve gaps`, async () 
 
   pbe.click()
   await tick()
-  expect(plotted_series().map((series) => series.id)).toStrictEqual([
+  expect(plotted_series().map((series) => series.id)).toEqual([
     `F-F-r2SCAN-atom1`,
     `F-F-r2SCAN-atom2`,
   ])

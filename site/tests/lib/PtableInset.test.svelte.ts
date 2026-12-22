@@ -8,25 +8,16 @@ const mock_Fe = { symbol: `Fe`, name: `Iron`, number: 26 } as ChemicalElement
 
 describe(`PtableInset.svelte`, () => {
   it.each([
-    [{ Fe: 150, O: 50 }, `Iron: 150 (75%)`],
+    [{ Fe: 150, O: 50 }, undefined, `Iron: 150 (75%)`],
+    [{ Fe: 150, O: 50 }, false, `Iron: 150`],
     // elements missing from the counts show 0 rather than undefined
-    [{ O: 50 }, `Iron: 0 (0%)`],
-  ])(`renders element name, count and share from %o`, (elem_counts, expected) => {
+    [{ O: 50 }, true, `Iron: 0 (0%)`],
+  ])(`renders %o with show_percent=%s`, (elem_counts, show_percent, expected) => {
     mount(PtableInset, {
       target: document.body,
-      props: { element: mock_Fe, elem_counts },
+      props: { element: mock_Fe, elem_counts, show_percent },
     })
     expect(doc_query(`strong`).textContent?.replaceAll(/\s+/g, ` `).trim()).toBe(expected)
-  })
-
-  it.each([undefined, false])(`shows percentage when show_percent=%s`, (show_percent) => {
-    mount(PtableInset, {
-      target: document.body,
-      props: { element: mock_Fe, elem_counts: { Fe: 50, O: 50 }, show_percent },
-    })
-    expect(document.querySelector(`strong`)?.textContent?.includes(`%`)).toBe(
-      show_percent !== false,
-    )
   })
 
   it.each<{

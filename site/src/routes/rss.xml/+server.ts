@@ -8,9 +8,6 @@ import { escape_html, strip_html } from 'svelte-widgets/utils'
 
 export const prerender = true
 
-// Ensure homepage URL ends with a slash for consistent path joining
-const base_url = pkg.homepage.endsWith(`/`) ? pkg.homepage : `${pkg.homepage}/`
-
 function format_model_for_rss(model: ModelData): string {
   const discovery = model.metrics?.discovery
   // same headline set as the leaderboard and CPS
@@ -65,7 +62,7 @@ function format_model_for_rss(model: ModelData): string {
     ${paper_published}
     <p><strong>Authors:</strong> ${authors_text}</p>
     <p>
-      <a href="${base_url}models/${model.model_key}">View model details</a>
+      <a href="${pkg.homepage}/models/${model.model_key}">View model details</a>
       ${model.paper ? `| <a href="${model.paper}">Read paper</a>` : ``}
       ${model.repo ? `| <a href="${model.repo}">View code repository</a>` : ``}
     </p>
@@ -76,7 +73,7 @@ function format_model_for_rss(model: ModelData): string {
 export function GET() {
   const sorted_models = MODELS.toSorted(by_benchmark_added_desc)
   const headers = { 'Content-Type': `application/xml` }
-  const rss_feed_url = `${base_url}rss.xml`
+  const rss_feed_url = `${pkg.homepage}/rss.xml`
 
   const xml = `
     <rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
@@ -87,7 +84,7 @@ export function GET() {
         <atom:link href="${escape_html(rss_feed_url)}" rel="self" type="application/rss+xml"/>
         ${sorted_models
           .map((model) => {
-            const model_url = `${base_url}models/${model.model_key}`
+            const model_url = `${pkg.homepage}/models/${model.model_key}`
             return `
             <item>
               <title>${escape_html(model.model_name)}</title>

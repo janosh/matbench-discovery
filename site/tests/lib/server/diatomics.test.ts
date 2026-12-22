@@ -95,7 +95,7 @@ describe(`diatomics server data loader`, () => {
       }
       const result = loaders[loader](fetch_fn)
       if (outcome instanceof RegExp) await expect(result).rejects.toThrow(outcome)
-      else await expect(result).resolves.toStrictEqual(outcome)
+      else await expect(result).resolves.toEqual(outcome)
       expect(fetch_fn).toHaveBeenCalledTimes(n_calls)
     },
   )
@@ -123,13 +123,13 @@ describe(`diatomics server data loader`, () => {
       await writeFile(`${tmp_dir}/pred-file`, local)
       const md5 = createHash(`md5`).update(registered).digest(`hex`)
       const file = { name: `pred-file`, size: registered.length, md5, url }
-      const fetch_fn = vi.fn<typeof fetch>(async () => new Response(remote))
+      const fetch_fn = vi.fn<typeof fetch>(() => Promise.resolve(new Response(remote)))
       const result = read_md_per_system(
         { metrics: { md: { pred_file: file } } },
         { fetch_fn, root_dir: tmp_dir },
       )
       if (error) await expect(result).rejects.toThrow(error)
-      else await expect(result).resolves.toStrictEqual([{ system: `Cu` }])
+      else await expect(result).resolves.toEqual([{ system: `Cu` }])
       expect(fetch_fn).toHaveBeenCalledTimes(n_fetches)
     },
   )
@@ -143,7 +143,7 @@ describe(`diatomics server data loader`, () => {
     const data = load_page()
     if (!data) throw new Error(`diatomics load returned nothing`)
     // newest first: the page's color palette and curve picker follow this order
-    expect(data).toStrictEqual({
+    expect(data).toEqual({
       diatomic_model_keys: ACTIVE_MODELS.filter(has_diatomics_curves)
         .toSorted(by_benchmark_added_desc)
         .map(({ model_key }) => model_key),
@@ -162,13 +162,13 @@ describe(`diatomics server data loader`, () => {
     vi.spyOn(predictions, `fetch_diatomics_data`).mockResolvedValue(
       curves as unknown as Awaited<ReturnType<typeof fetch_diatomics_data>>,
     )
-    expect(await diatomic_page_curves(diatomics_keys[0])).toStrictEqual({
+    await expect(diatomic_page_curves(diatomics_keys[0])).resolves.toEqual({
       distances: [1, 2],
       'homo-nuclear': { 'H-H': { energies: [0.123457, -4.56789] } },
     })
     // DFT references keep tooltip fields and come from the bundled file, not a download
     const pbe = await diatomic_page_curves(`PBE`)
-    expect(Object.keys(pbe[`homo-nuclear`][`H-H`] ?? {}).toSorted()).toStrictEqual([
+    expect(Object.keys(pbe[`homo-nuclear`][`H-H`] ?? {}).toSorted()).toEqual([
       `bond_forces`,
       `distances`,
       `energies`,

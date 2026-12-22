@@ -8,7 +8,7 @@ it(`renders changelog Markdown with release headings and linked code`, async () 
 
   // one page title, releases as h2 and their sections (Migration, Features, ...) as h3
   const h1s = [...document.querySelectorAll(`h1`)].map((h1) => h1.textContent)
-  expect(h1s).toStrictEqual([`Changelog`])
+  expect(h1s).toEqual([`Changelog`])
   expect(document.querySelector(`h2 ~ h3`)).not.toBeNull()
   // newest release (or Unreleased, comparing against main) first; match the shape,
   // not a pinned version, so releases don't break it

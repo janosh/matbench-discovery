@@ -14,11 +14,9 @@ the generated .json.gz are uploaded to the GitHub release and downloaded in CI (
 
 from __future__ import annotations
 
-import argparse
 import gzip
 import io
 import json
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 import ase.io
@@ -27,13 +25,14 @@ import numpy as np
 from ase import Atoms
 from asset_helpers import (
     PARITY_MANIFEST_SCHEMA_VERSION,
+    ModelAssets,
     clean_float,
     compact_extxyz,
+    parse_models,
     prune_unreferenced_assets,
     read_manifest,
-    resolve_models,
     retained_parity_assets,
-    write_json_gz,
+    write_asset,
     write_manifest,
 )
 from moyopy.interface import MoyoAdapter
@@ -55,13 +54,10 @@ if TYPE_CHECKING:
     import numpy.typing as npt
     import pandas as pd
 
-OUT_DIR: Final = f"{ROOT}/site/static/kappa-parity"
+ASSET_DIR: Final = f"{ROOT}/site/static/kappa-parity/assets"
 MANIFEST_PATH: Final = f"{ROOT}/site/src/lib/parity/kappa-parity-manifest.json"
 ASSET_PREFIX: Final = "kappa-parity-phonondb-v1"
-LOCAL_ASSET_BASE_URL: Final = "/kappa-parity/assets"
-# round conductivities to 0.0001 W/mK and structure positions to 0.001 A
-KAPPA_DECIMALS: Final = 4
-STRUCTURE_DECIMALS: Final = 3
+KAPPA_DECIMALS: Final = 4  # W/mK
 # phonon DOS ships as a histogram of the mesh frequencies (THz) instead of the full
 # per-q-point mesh; matterviz's Dos applies Gaussian smearing, so coarse bins suffice
 DOS_BINS: Final = 128
@@ -70,84 +66,44 @@ DOS_DENSITY_DECIMALS: Final = 4
 MODES_DECIMALS: Final = 4
 Q_POINT_DECIMALS: Final = 10
 
-KAPPA_TOT_AVG: Final = str(Key.kappa_tot_avg)
 
-
-def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    """Parse command-line options for generating kappa parity assets."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--models",
-        nargs="+",
-        default=[],
-        help=(
-            "Model enum names or canonical keys. "
-            "Defaults to active models. Models without kappa_103 predictions are "
-            "skipped."
-        ),
-    )
-    parser.add_argument("--out-dir", default=OUT_DIR)
-    parser.add_argument("--manifest", default=MANIFEST_PATH)
-    parser.add_argument("--asset-prefix", default=ASSET_PREFIX)
-    parser.add_argument("--local-asset-base-url", default=LOCAL_ASSET_BASE_URL)
-    return parser.parse_args(argv)
-
-
-def scalar_from_avg(value: npt.ArrayLike) -> float | None:
-    """Return a precomputed directionally averaged conductivity at the first temp."""
-    array = np.ravel(np.asarray(value, dtype=float))
-    return clean_float(array[0], KAPPA_DECIMALS) if array.size else None
-
-
-def scalar_from_rta(value: npt.ArrayLike) -> float | None:
-    """Directionally average an RTA conductivity at the first temperature.
-
-    calc_kappa_avg handles Voigt 6-vectors, 3x3 tensors and 3-vectors, each
-    optionally prefixed by a leading temperature axis (it warns and returns NaN, here
-    mapped to None, for malformed input).
+def scalar_kappa(row: pd.Series) -> float | None:
+    """Directionally averaged conductivity at the first temperature, computed from the
+    RTA tensor for predictions that store no average. None for failed calculations.
     """
-    kappa_avg = np.ravel(calc_kappa_avg(np.asarray(value, dtype=float)))
-    return clean_float(kappa_avg[0], KAPPA_DECIMALS) if kappa_avg.size else None
+    kappa = row.get(Key.kappa_tot_avg)
+    if kappa is None:
+        kappa = calc_kappa_avg(row[Key.kappa_tot_rta])
+    return clean_float(np.ravel(np.asarray(kappa, dtype=float))[0], KAPPA_DECIMALS)
 
 
-def row_scalar_kappa(row: pd.Series) -> float | None:
-    """Scalar conductivity from a kappa row, preferring the precomputed average."""
-    avg = row.get(KAPPA_TOT_AVG)
-    if avg is not None and (scalar := scalar_from_avg(avg)) is not None:
-        return scalar
-    rta = row.get(str(Key.kappa_tot_rta))
-    return scalar_from_rta(rta) if rta is not None else None
-
-
-def phonon_dos(row: pd.Series) -> dict[str, list[float]] | None:
-    """Histogram a kappa row's mesh phonon frequencies (THz) into a small DOS.
+def phonon_dos_by_material(df_kappa: pd.DataFrame) -> dict[str, dict[str, list[float]]]:
+    """Histogram each kappa row's mesh phonon frequencies (THz) into a small DOS,
+    leaving out materials without a usable spectrum.
 
     Frequencies carry their q-point weights on an irreducible mesh (see
     ``phonon_spectrum_data``). Densities are normalized to a peak of 1 so DFT and ML
     curves overlay sensibly.
     """
-    if (spectrum := phonon_spectrum_data(row)) is None:
-        return None
-    freqs, q_weights = spectrum
-    low, high = float(freqs.min()), float(freqs.max())
-    if high <= low:
-        return None
-    hist, edges = np.histogram(
-        freqs.ravel(),
-        bins=DOS_BINS,
-        range=(low, high),
-        weights=mode_weights_for_freqs(freqs, q_weights),
-    )
-    centers = (edges[:-1] + edges[1:]) / 2
-    peak = hist.max()
-    densities = hist / peak if peak > 0 else hist
-    return {
-        "frequencies": [round(float(freq), DOS_FREQ_DECIMALS) for freq in centers],
-        "densities": [round(float(den), DOS_DENSITY_DECIMALS) for den in densities],
-    }
+    dos_by_material = {}
+    for mat_id, row in df_kappa.iterrows():
+        if (spectrum := phonon_spectrum_data(row)) is None:
+            continue
+        hist, edges = np.histogram(
+            spectrum[0].ravel(),
+            bins=DOS_BINS,
+            weights=mode_weights_for_freqs(*spectrum),
+        )
+        centers = ((edges[:-1] + edges[1:]) / 2).tolist()
+        densities = (hist / hist.max()).tolist()
+        dos_by_material[str(mat_id)] = {
+            "frequencies": [round(freq, DOS_FREQ_DECIMALS) for freq in centers],
+            "densities": [round(den, DOS_DENSITY_DECIMALS) for den in densities],
+        }
+    return dos_by_material
 
 
-def round_nested(values: npt.ArrayLike) -> list:
+def round_nested(values: npt.ArrayLike) -> list[Any]:
     """Round a numeric array to ``MODES_DECIMALS`` and convert to nested JSON lists."""
     return np.round(np.asarray(values, dtype=float), MODES_DECIMALS).tolist()
 
@@ -215,8 +171,6 @@ def load_phonon_modes(path: str) -> dict[str, dict[str, object]]:
     seen_ids: set[str] = set()
     while records:
         record = records.pop()
-        if not isinstance(record, dict):
-            raise TypeError(f"harmonic sidecar {path} holds a non-object record")
         mat_id = str(record[str(Key.mat_id)])
         if mat_id in seen_ids:
             raise ValueError(f"duplicate material {mat_id} in harmonic sidecar {path}")
@@ -252,7 +206,7 @@ def load_reference() -> tuple[
         clean.info["material_id"] = mat_id
         buffer = io.StringIO()
         ase.io.write(buffer, clean, format="extxyz")
-        structures[mat_id] = compact_extxyz(buffer.getvalue(), STRUCTURE_DECIMALS)
+        structures[mat_id] = compact_extxyz(buffer.getvalue())
         struct = Structure.from_ase_atoms(atoms)
         meta[mat_id] = {
             "formula": struct.formula,
@@ -267,66 +221,44 @@ def load_reference() -> tuple[
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Generate base (DFT) and per-model kappa parity assets plus manifests."""
-    args = parse_args(argv)
-    manifest_path = Path(args.manifest)
-    asset_dir = Path(args.out_dir) / "assets"
-    models = resolve_models(args.models)
-    target_keys = {model.key for model in models} if args.models else set()
-
+    models, targeted = parse_models(__doc__, argv)
     df_dft, structures, meta = load_reference()
-    material_ids = [str(mat_id) for mat_id in df_dft.index]
+    material_ids = df_dft.index.tolist()
 
     base = {
         "material_ids": material_ids,
         "formulas": [meta[mid]["formula"] for mid in material_ids],
         "n_sites": [meta[mid]["n_sites"] for mid in material_ids],
         "spacegroups": [meta[mid]["spacegroup"] for mid in material_ids],
-        "kappa_dft": [row_scalar_kappa(df_dft.loc[mid]) for mid in material_ids],
+        "kappa_dft": [scalar_kappa(row) for _, row in df_dft.iterrows()],
         "structures": {mid: structures[mid] for mid in material_ids},
-        "dft_dos": {
-            mid: dos
-            for mid in material_ids
-            if (dos := phonon_dos(df_dft.loc[mid])) is not None
-        },
+        "dft_dos": phonon_dos_by_material(df_dft),
     }
 
     # a full run (no --models) regenerates everything; a partial run keeps existing
     # model assets so submitting a single model doesn't wipe the others
-    if args.models:
+    model_assets: ModelAssets = {}
+    if targeted:
         base_meta, model_assets = retained_parity_assets(
-            read_manifest(manifest_path), target_keys, base, args.asset_prefix
+            read_manifest(MANIFEST_PATH), models, base, ASSET_PREFIX
         )
     else:
-        model_assets = {}
-        base_meta = write_json_gz(asset_dir / f"{args.asset_prefix}-base.json.gz", base)
+        base_meta = write_asset(ASSET_DIR, f"{ASSET_PREFIX}-base", base)
 
     for model in models:
         kappa_path = model.kappa_103_path
         if kappa_path is None:
             print(f"Skipping {model.label}: no kappa_103 predictions")
             continue
-        df_ml = read_kappa_json(kappa_path)
-
-        kappa_ml = [
-            row_scalar_kappa(df_ml.loc[mid]) if mid in df_ml.index else None
-            for mid in material_ids
-        ]
-        if not any(value is not None for value in kappa_ml):
-            print(f"Skipping {model.label}: no usable kappa predictions")
-            continue
+        df_ml = read_kappa_json(kappa_path).loc[material_ids]
         model_payload = {
             "model_key": model.key,
-            "kappa_ml": kappa_ml,
-            "ml_dos": {
-                mid: dos
-                for mid in material_ids
-                if mid in df_ml.index
-                and (dos := phonon_dos(df_ml.loc[mid])) is not None
-            },
+            "kappa_ml": [scalar_kappa(row) for _, row in df_ml.iterrows()],
+            "ml_dos": phonon_dos_by_material(df_ml),
         }
-        asset_name = f"{args.asset_prefix}-model-{model.key}.json.gz"
+        stem = f"{ASSET_PREFIX}-model-{model.key}"
         model_assets[model.key] = {
-            "parity": write_json_gz(asset_dir / asset_name, {"model": model_payload})
+            "parity": write_asset(ASSET_DIR, stem, {"model": model_payload})
         }
 
         phonon_path = model.kappa_103_phonon_path
@@ -339,23 +271,23 @@ def main(argv: Sequence[str] | None = None) -> None:
                 f"{model.label} harmonic sidecar has unknown materials: "
                 f"{sorted(unknown)}"
             )
-        model_assets[model.key]["modes"] = write_json_gz(
-            asset_dir / f"{args.asset_prefix}-modes-{model.key}.json.gz",
+        model_assets[model.key]["modes"] = write_asset(
+            ASSET_DIR,
+            f"{ASSET_PREFIX}-modes-{model.key}",
             {"model": {"model_key": model.key, "materials": materials}},
         ) | {"source_md5": file_digest(phonon_path, "md5")}
 
     manifest = {
         "schema_version": PARITY_MANIFEST_SCHEMA_VERSION,
-        "asset_prefix": args.asset_prefix,
-        "local_asset_base_url": args.local_asset_base_url.rstrip("/"),
+        "asset_prefix": ASSET_PREFIX,
+        "local_asset_base_url": "/kappa-parity/assets",
         "row_count": len(material_ids),
         "base": base_meta,
         "model_assets": model_assets,
     }
-    write_manifest(manifest_path, manifest)
+    write_manifest(MANIFEST_PATH, manifest)
     # Commit the manifest before deleting assets referenced by its previous version.
-    for removed in prune_unreferenced_assets(asset_dir, args.asset_prefix, manifest):
-        print(f"Pruned unreferenced asset {removed}")
+    prune_unreferenced_assets(ASSET_DIR, manifest)
 
 
 if __name__ == "__main__":

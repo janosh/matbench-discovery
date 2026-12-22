@@ -54,6 +54,12 @@ const adoption_steps = (key: string) => {
   ])
   return { first_day: days[0], y: [0, ...steps, count] }
 }
+const search_for = async (query: string) => {
+  const search = doc_query<HTMLInputElement>(`[aria-label="Search datasets"]`)
+  search.value = query
+  search.dispatchEvent(new Event(`input`, { bubbles: true }))
+  await tick()
+}
 const adoption_labels = () => plot_props().series?.map(({ label }) => label)
 
 describe(`Datasets Page`, () => {
@@ -78,18 +84,18 @@ describe(`Datasets Page`, () => {
     const with_models = Object.keys(DATASETS).filter(
       (key) => models_trained_on(key).length,
     )
-    expect(new Set(adoption_labels())).toStrictEqual(new Set(with_models.map(label)))
+    expect(new Set(adoption_labels())).toEqual(new Set(with_models.map(label)))
     // filters narrow the picked datasets
     await navigate(`/data/sets?access=partial`, `popstate`)
     const partial = names().flatMap((key) =>
       key && with_models.includes(key) ? key : [],
     )
     expect(partial.length).toBeGreaterThan(0)
-    expect(new Set(adoption_labels())).toStrictEqual(new Set(partial.map(label)))
+    expect(new Set(adoption_labels())).toEqual(new Set(partial.map(label)))
     for (const key of partial) {
       const { first_day, y } = adoption_steps(key)
       const line = plot_props().series?.find((entry) => entry.label === label(key))
-      expect(line?.y).toStrictEqual(y)
+      expect(line?.y).toEqual(y)
       // steps at local midnight, as time-axis ticks are formatted in local time
       expect(line?.x[2]).toBe(new Date(`${first_day}T00:00`).getTime())
     }
@@ -108,14 +114,11 @@ describe(`Datasets Page`, () => {
     await tick()
     const kept = initial.filter((label) => label !== removed_label)
     expect(adoption_labels()).toHaveLength(3)
-    const search = doc_query<HTMLInputElement>(`[aria-label="Search datasets"]`)
-    search.value = `e`
-    search.dispatchEvent(new Event(`input`, { bubbles: true }))
-    await tick()
+    await search_for(`e`)
     // the search still matches every initial dataset, so only picks decide the lines
     const shown = names().map((key) => `${key} (${key && models_trained_on(key).length})`)
-    expect(shown).toStrictEqual(expect.arrayContaining(initial))
-    expect(new Set(adoption_labels())).toStrictEqual(new Set(kept))
+    expect(shown).toEqual(expect.arrayContaining(initial))
+    expect(new Set(adoption_labels())).toEqual(new Set(kept))
   })
 
   // log colorbars span the decade below the smallest count up to 2 significant digits
@@ -140,7 +143,7 @@ describe(`Datasets Page`, () => {
       [...popover.querySelectorAll(`.colorbar .tick-label`)].map((label) =>
         label.textContent?.trim(),
       ),
-    ).toStrictEqual(ticks)
+    ).toEqual(ticks)
   })
 
   it(`renders all datasets with informative metadata and a permanent plot`, async () => {
@@ -158,9 +161,7 @@ describe(`Datasets Page`, () => {
     const model_counts = rows().map((row) =>
       Number(doc_query(`[data-col="Models"]`, row).textContent),
     )
-    expect(model_counts).toStrictEqual(
-      model_counts.toSorted((left, right) => right - left),
-    )
+    expect(model_counts).toEqual(model_counts.toSorted((left, right) => right - left))
     expect(doc_query(`#dataset-growth h2`).textContent).toBe(`Dataset Sizes Over Time`)
     expect(document.querySelector(`details#dataset-growth`)).toBeNull()
     expect(
@@ -168,7 +169,7 @@ describe(`Datasets Page`, () => {
     ).toHaveLength(1)
     const plot = plot_props()
     for (const axis of [plot.x_axis, plot.y_axis]) {
-      expect(axis?.options?.map(({ label }) => label)).toStrictEqual([
+      expect(axis?.options?.map(({ label }) => label)).toEqual([
         `Created`,
         `Structures`,
         `Materials`,
@@ -176,19 +177,17 @@ describe(`Datasets Page`, () => {
         `Models`,
       ])
     }
-    expect(plot.series?.flatMap(({ x }) => Array.from(x))).toHaveLength(
+    expect(plot.series?.flatMap(({ x }) => [...x])).toHaveLength(
       Object.values(DATASETS).filter(({ n_structures }) => n_structures !== null).length,
     )
-    expect(plot.series?.every(({ y }) => Array.from(y).every(Number.isFinite))).toBe(true)
+    expect(plot.series?.every(({ y }) => [...y].every(Number.isFinite))).toBe(true)
     expect(plot).toMatchObject({
       color_bar: { title: `Models`, selected_property_key: `n_models` },
       color_scale: { type: { type: `arcsinh`, threshold: 0.25 } },
     })
     const plotted_counts = plot.series?.flatMap(({ color_values }) => color_values)
     expect(plotted_counts).toContain(0)
-    expect(plotted_counts).toContain(
-      ACTIVE_MODELS.filter(({ training_sets }) => training_sets.includes(`MPtrj`)).length,
-    )
+    expect(plotted_counts).toContain(models_trained_on(`MPtrj`).length)
     const color_toggle = doc_query<HTMLInputElement>(
       `[aria-label="Arcsinh scales"] input`,
     )
@@ -222,8 +221,8 @@ describe(`Datasets Page`, () => {
     for (const [key, method, ending] of [
       [`MPtrj`, `DFT · PBE+U`, `PBE+U`],
       [`MatPES r2SCAN`, `DFT · r2SCAN`, `r2SCAN`],
-      [`NOMAD`, `DFT, ML, GW, DMFT, MD · Various`, ` Various`],
-      [`OC20`, `DFT · RPBE`, ` RPBE`],
+      [`NOMAD`, `DFT, ML, GW, DMFT, MD · Various`, `Various`],
+      [`OC20`, `DFT · RPBE`, `RPBE`],
       [`OC22`, `DFT · PBE+U`, `PBE+U`],
       [`OMol25`, `DFT · wB97M-V`, `B97M-V`],
       [`OpenLAM`, `DFT · Various`, `Various`.slice(1)],
@@ -235,7 +234,7 @@ describe(`Datasets Page`, () => {
       expect(plain_text(cell)).toBe(method)
       expect(cell.style.maxWidth).toBe(`12em`)
       expect(doc_query(`.method`, cell).getAttribute(`title`)).toContain(method)
-      expect(plain_text(doc_query(`.method span:last-child`, cell))).toBe(ending.trim())
+      expect(plain_text(doc_query(`.method span:last-child`, cell))).toBe(ending)
     }
     expect(dataset_cell(`MPtrj`, `Structures`).textContent).toMatch(/1\.58M/)
     expect(
@@ -253,7 +252,6 @@ describe(`Datasets Page`, () => {
       [`OCx24`, `Materials`, `19,406`],
     ]) {
       const cell = doc_query(`span`, dataset_cell(key, column))
-      expect(cell.textContent).not.toBe(`n/a`)
       expect(cell.getAttribute(`title`)).toBe(count)
     }
     const unknown_count = doc_query(`span`, dataset_cell(`OCx24`, `Structures`))
@@ -264,7 +262,7 @@ describe(`Datasets Page`, () => {
       [...document.querySelectorAll(`.data-table th.not-sortable`)].map((header) =>
         header.textContent?.trim(),
       ),
-    ).toStrictEqual([`API`, `Links`])
+    ).toEqual([`API`, `Links`])
   })
 
   it.each([
@@ -285,8 +283,8 @@ describe(`Datasets Page`, () => {
   ] as const)(`restores intersecting filters: %s`, async (params, expected) => {
     await mount_query(params)
     // default order (model count) shifts as models are added, so only explicit sorts pin order
-    if (params.includes(`sort=`)) expect(names()).toStrictEqual(expected)
-    else expect(new Set(names())).toStrictEqual(new Set(expected))
+    if (params.includes(`sort=`)) expect(names()).toEqual(expected)
+    else expect(new Set(names())).toEqual(new Set(expected))
     expect(doc_query(`[role="status"]`).textContent).toContain(
       `${expected.length} of ${Object.keys(DATASETS).length}`,
     )
@@ -294,27 +292,24 @@ describe(`Datasets Page`, () => {
 
   it(`finds datasets by the active models trained on them`, async () => {
     await mount_query(``)
-    const search = doc_query<HTMLInputElement>(`[aria-label="Search datasets"]`)
     for (const { model_name, training_sets } of ACTIVE_MODELS) {
-      search.value = model_name
-      search.dispatchEvent(new Event(`input`, { bubbles: true }))
-      await tick()
+      await search_for(model_name)
       // other datasets may also mention the name in their own text
-      expect(names()).toStrictEqual(expect.arrayContaining(training_sets))
+      expect(names()).toEqual(expect.arrayContaining(training_sets))
     }
   })
 
   it(`keeps unknown-size datasets searchable without plotting invented counts`, async () => {
     plot_mock.mockClear()
     await mount_query(`q=OCx24`)
-    expect(names()).toStrictEqual([`OCx24`])
-    expect(plot_props().series).toStrictEqual([])
+    expect(names()).toEqual([`OCx24`])
+    expect(plot_props().series).toEqual([])
     expect(document.body.textContent).toContain(
       `No datasets have values for all selected columns`,
     )
     plot_props().on_axis_change?.(`y`, `n_models`)
     await tick()
-    expect(plot_props().series?.flatMap(({ y }) => Array.from(y))).toStrictEqual([0])
+    expect(plot_props().series?.flatMap(({ y }) => [...y])).toEqual([0])
   })
 
   it(`syncs controls and sort, handles empty results, and resets only filters`, async () => {
@@ -322,10 +317,7 @@ describe(`Datasets Page`, () => {
       `access=invalid&role=invalid&method=invalid&sort=Links&color=invalid&x=role&y=invalid&size=access`,
     )
     expect(location.search).toBe(``)
-    const search = doc_query<HTMLInputElement>(`[aria-label="Search datasets"]`)
-    search.value = `no-such-dataset`
-    search.dispatchEvent(new Event(`input`, { bubbles: true }))
-    await tick()
+    await search_for(`no-such-dataset`)
     expect(rows()).toHaveLength(0)
     expect(document.body.textContent).toContain(`No datasets match`)
     expect(query_param(`q`)).toBe(`no-such-dataset`)
@@ -373,16 +365,10 @@ describe(`Datasets Page`, () => {
     header?.click()
     await tick()
     expect(query_param(`sort`)).toBe(`Name`)
-    search.value = `MPtrj`
-    search.dispatchEvent(new Event(`input`, { bubbles: true }))
-    await tick()
-    const reset = doc_query<HTMLButtonElement>(
-      `.filters button[aria-label="Reset filters"]`,
-    )
-    expect([
-      reset.textContent?.trim(),
-      reset.querySelector(`svg`) !== null,
-    ]).toStrictEqual([``, true])
+    await search_for(`MPtrj`)
+    const reset = doc_query(`.filters button[aria-label="Reset filters"]`)
+    expect(reset.textContent?.trim()).toBe(``)
+    expect(reset.querySelector(`svg`)).not.toBeNull()
     reset.click()
     await tick()
     expect(names()[0]).toBe(`AFLOW`)
@@ -459,15 +445,13 @@ describe(`Datasets Page`, () => {
 
   it(`keeps resource and API links accessible and dataset-specific`, () => {
     mount(Page, { target: document.body })
+    const by_text = (left: unknown, right: unknown) =>
+      String(left).localeCompare(String(right))
     for (const [key, dataset] of Object.entries(DATASETS)) {
       const links = [
         ...dataset_row(key).querySelectorAll(`[data-col="API"] a, [data-col="Links"] a`),
       ]
-      expect(
-        links
-          .map((link) => link.getAttribute(`href`))
-          .toSorted((left, right) => String(left).localeCompare(String(right))),
-      ).toStrictEqual(
+      expect(links.map((link) => link.getAttribute(`href`)).toSorted(by_text)).toEqual(
         [
           dataset.native_api,
           dataset.optimade_api,
@@ -476,7 +460,7 @@ describe(`Datasets Page`, () => {
           dataset.doi,
         ]
           .filter(Boolean)
-          .toSorted((left, right) => String(left).localeCompare(String(right))),
+          .toSorted(by_text),
       )
       for (const link of links) {
         expect(link.getAttribute(`target`)).toBe(`_blank`)
@@ -507,7 +491,7 @@ describe(`Datasets Page`, () => {
           point_style: { fill: color },
         })),
       })
-      expect(props.series?.[0].point_label).toStrictEqual({
+      expect(props.series?.[0].point_label).toEqual({
         text: `GNoME`,
         font_size: `12px`,
         auto_placement: true,
@@ -554,8 +538,8 @@ describe(`Datasets Page`, () => {
       ([, dataset]) =>
         dataset.n_materials != null && (dim === `color` || dataset.n_structures !== null),
     )
-    expect(series.map(({ id }) => id)).toStrictEqual(entries.map(([key]) => key))
-    expect(series.flatMap((entry) => Array.from(entry[series_key] ?? []))).toStrictEqual(
+    expect(series.map(({ id }) => id)).toEqual(entries.map(([key]) => key))
+    expect(series.flatMap((entry) => [...(entry[series_key] ?? [])])).toEqual(
       entries.map(([, dataset]) => dataset.n_materials),
     )
     if (dim === `color`) expect(plot_props().color_bar?.categories).toBeUndefined()

@@ -60,8 +60,8 @@
       const x: number[] = []
       const energies: number[] = []
       const metadata: PointMeta[] = []
-      curve.distances.forEach((distance, idx) => {
-        if (!(distance >= x_range[0] && distance <= x_range[1])) return
+      for (const [idx, distance] of curve.distances.entries()) {
+        if (distance < x_range[0] || distance > x_range[1]) continue
         x.push(distance)
         energies.push(curve.energies[idx])
         metadata.push({
@@ -69,7 +69,7 @@
           spin_candidate: curve.spin_candidates?.[idx] ?? null,
           bond_force: curve.bond_forces?.[idx] ?? null,
         })
-      })
+      }
       const ref_energy = energies.at(-1) ?? 0
 
       return {

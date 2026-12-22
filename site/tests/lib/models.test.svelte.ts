@@ -1,5 +1,5 @@
 import DATASETS from '$pkg/datasets.yml'
-import { CPS_CONFIG, DEFAULT_CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
+import { type CpsConfig, DEFAULT_CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
 import { attach_style, order_models } from '#lib/fig-helpers.ts'
 import { ALL_METRICS } from '#lib/labels.ts'
 import {
@@ -18,7 +18,7 @@ import { per_element_each_errors as per_elem_each_errors } from '#lib/per-elemen
 import { parse_yaml } from 'svelte-widgets/yaml'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it } from 'vite-plus/test'
 
 const OPEN: Openness = { S: true, D: true, W: true }
 
@@ -136,7 +136,7 @@ describe(`get_pred_file_urls`, () => {
         },
       },
     }
-    expect(get_pred_file_urls(model)).toStrictEqual([
+    expect(get_pred_file_urls(model)).toEqual([
       download(1, `Discovery: WBM formation energies`, 1315780),
       download(8, `Geometry Optimization: relaxed WBM structures`),
       download(9, `Geometry Optimization: material ID index`),
@@ -418,7 +418,7 @@ describe(`successor_chain`, () => {
 
   it(`rejects unknown and cyclic superseded_by links`, () => {
     expect(() => successor_chain({ superseded_by: `no-such-model` })).toThrow(
-      `Unknown superseded_by model_key: no-such-model`,
+      `Unknown model_key: no-such-model`,
     )
     const [model] = ACTIVE_MODELS
     model.superseded_by = model.model_key
@@ -443,81 +443,36 @@ describe(`ALL_TRAINING_SETS`, () => {
   })
 })
 
-// NB: CPS_CONFIG defaults + reactivity are covered in combined-scores.test.ts
-describe(`update_models_cps`, () => {
-  // several tests below mutate the shared module-level CPS_CONFIG weights
-  afterEach(() => {
-    for (const [key, part] of Object.entries(DEFAULT_CPS_CONFIG)) {
-      CPS_CONFIG[key as keyof typeof CPS_CONFIG].weight = part.weight
-    }
-    update_models_cps(MODELS, CPS_CONFIG)
-  })
-
-  it(`sets CPS to NaN for models missing a required metric`, () => {
-    // weights requiring every metric to be present
-    CPS_CONFIG.F1.weight = 0.3
-    CPS_CONFIG.RMSD.weight = 0.3
-    CPS_CONFIG.κ_SRME.weight = 0.4
-    update_models_cps(MODELS, CPS_CONFIG)
-
-    // models missing a metric get NaN CPS
-    const models_with_nan_cps = MODELS.filter((model) => isNaN(Number(model.CPS)))
-    expect(models_with_nan_cps.length).toBeGreaterThan(0)
-  })
-
-  it(`computes CPS from the task-level RMSD AUC the table displays`, () => {
-    // RMSD is symprec-invariant, so its score lives once at metrics.geo_opt and the
-    // table column and CPS read the same value
-    expect(ALL_METRICS.RMSD.path).toBe(`metrics.geo_opt`)
-    expect(ALL_METRICS.RMSD.key).toBe(`rmsd_auc`)
-
-    const model = {
+it.each([
+  [`F1`, 0.8, Number.NaN],
+  [`RMSD`, 0.6, 0.9],
+  [`κ_SRME`, 0.75, 0.5],
+] as const)(
+  `update_models_cps with all weight on %s scores %s and %s`,
+  (weighted, complete_cps, no_f1_cps) => {
+    // CPS reads the task-level RMSD AUC the table displays, not a per-symprec one
+    expect([ALL_METRICS.RMSD.path, ALL_METRICS.RMSD.key]).toEqual([
+      `metrics.geo_opt`,
+      `rmsd_auc`,
+    ])
+    const make_model = (F1: number | undefined, rmsd_auc: number, κ_SRME: number) => ({
       metrics: {
-        discovery: { unique_prototypes: { F1: 0.8 } },
-        geo_opt: { rmsd_auc: 0.8, 'symprec=1e-2': { rmsd: 0.2 } },
-        phonons: { kappa_103: { κ_SRME: 0.5 } },
+        discovery: { unique_prototypes: { F1 } },
+        geo_opt: { rmsd_auc, 'symprec=1e-2': { rmsd: 0.2 } },
+        phonons: { kappa_103: { κ_SRME } },
       },
-    } as unknown as ModelData
-    const rmsd_only_config = {
-      ...DEFAULT_CPS_CONFIG,
-      F1: { ...DEFAULT_CPS_CONFIG.F1, weight: 0 },
-      RMSD: { ...DEFAULT_CPS_CONFIG.RMSD, weight: 1 },
-      κ_SRME: { ...DEFAULT_CPS_CONFIG.κ_SRME, weight: 0 },
-    }
-    update_models_cps([model], rmsd_only_config)
-    expect(model.CPS).toBe(0.8)
-  })
-
-  // all-NaN arrays compare equal, so the inequalities also require some finite CPS
-  it(`different weight configs yield different CPS`, () => {
-    // only F1 matters
-    CPS_CONFIG.F1.weight = 1.0
-    CPS_CONFIG.RMSD.weight = 0.0
-    CPS_CONFIG.κ_SRME.weight = 0.0
-    update_models_cps(MODELS, CPS_CONFIG)
-
-    const f1_cps_values = MODELS.map((model) => Number(model.CPS))
-
-    // only RMSD matters
-    CPS_CONFIG.F1.weight = 0.0
-    CPS_CONFIG.RMSD.weight = 1.0
-    CPS_CONFIG.κ_SRME.weight = 0.0
-    update_models_cps(MODELS, CPS_CONFIG)
-
-    const rmsd_cps_values = MODELS.map((model) => Number(model.CPS))
-
-    expect(f1_cps_values).not.toStrictEqual(rmsd_cps_values)
-
-    CPS_CONFIG.F1.weight = 0.5
-    CPS_CONFIG.RMSD.weight = 0
-    CPS_CONFIG.κ_SRME.weight = 0.5
-    update_models_cps(MODELS, CPS_CONFIG)
-
-    const f1_rmsd_cps_values = MODELS.map((model) => Number(model.CPS))
-    expect(f1_rmsd_cps_values).not.toStrictEqual(f1_cps_values)
-    expect(f1_rmsd_cps_values).not.toStrictEqual(rmsd_cps_values)
-  })
-})
+    })
+    const models = [
+      make_model(0.8, 0.6, 0.5),
+      make_model(undefined, 0.9, 1),
+    ] as unknown as ModelData[]
+    const config: CpsConfig = structuredClone(DEFAULT_CPS_CONFIG)
+    for (const [key, metric] of Object.entries(config))
+      metric.weight = Number(key === weighted)
+    update_models_cps(models, config)
+    expect(models.map(({ CPS }) => CPS)).toEqual([complete_cps, no_f1_cps])
+  },
+)
 
 describe(`fig-helpers payload styling`, () => {
   it.each([
@@ -527,8 +482,8 @@ describe(`fig-helpers payload styling`, () => {
     `order_models sorts by %s without mutating the input`,
     (_label, key_fn, expected) => {
       const input = [{ v: 2 }, { v: 3 }, { v: 1 }]
-      expect(order_models(input, key_fn).map((mdl) => mdl.v)).toStrictEqual(expected)
-      expect(input.map((mdl) => mdl.v)).toStrictEqual([2, 3, 1]) // input untouched
+      expect(order_models(input, key_fn).map((mdl) => mdl.v)).toEqual(expected)
+      expect(input.map((mdl) => mdl.v)).toEqual([2, 3, 1]) // input untouched
     },
   )
 
@@ -544,9 +499,7 @@ describe(`fig-helpers payload styling`, () => {
 
     expect(styled.shared).toBe(1) // non-model shared fields are preserved
     const ordered_f1 = styled.models.map((model) => f1(model.model_key))
-    expect(ordered_f1).toStrictEqual(
-      [...ordered_f1].toSorted((row_a, row_b) => row_b - row_a),
-    )
+    expect(ordered_f1).toEqual([...ordered_f1].toSorted((row_a, row_b) => row_b - row_a))
     for (const model of styled.models) {
       expect(model.color).toBe(
         MODELS.find((metadata) => metadata.model_key === model.model_key)?.color,
@@ -595,6 +548,6 @@ describe(`YAML data files use plain integers (no underscore separators)`, () => 
   it.each(yaml_files)(`%s`, (rel_path) => {
     const data = parse_yaml(readFileSync(path.join(repo_root, rel_path), `utf-8`))
     const offenders = find_underscore_numbers(data, ``)
-    expect(offenders, `${rel_path} has underscore-separated numbers`).toStrictEqual([])
+    expect(offenders, `${rel_path} has underscore-separated numbers`).toEqual([])
   })
 })

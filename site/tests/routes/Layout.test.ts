@@ -76,10 +76,10 @@ it(`restores and shares every score's weights on model, task and comparison rout
     `/`,
   ]) {
     await navigate(`${route}?${custom_query}&compare=${model.model_key}`)
-    expect(score_weight_records()).toStrictEqual(expected_weights)
+    expect(score_weight_records()).toEqual(expected_weights)
     expect(model.CPS).toBe(model.metrics.discovery?.unique_prototypes?.F1)
     expect(model.metrics.md.combined_score).toBe(
-      Math.max(0, 1 - (model.metrics.md.vdos_error ?? NaN) / 100),
+      Math.max(0, 1 - (model.metrics.md.vdos_error ?? Number.NaN) / 100),
     )
     const { diatomics } = model.metrics
     expect(diatomics.combined_score).toBe(
@@ -113,10 +113,7 @@ it(`restores and shares every score's weights on model, task and comparison rout
   // like `compare` (Kit's fresh page.state then re-runs the URL write-back).
   for (const route of [`/models`, `/`]) {
     await navigate(route)
-    expect(score_weight_records()).toStrictEqual({
-      ...expected_weights,
-      CPS: DEFAULT_CPS,
-    })
+    expect(score_weight_records()).toEqual({ ...expected_weights, CPS: DEFAULT_CPS })
   }
   // Back/forward (or entering) to a URL without params restores the defaults.
   await navigate(`/`, `popstate`)
@@ -180,13 +177,37 @@ it.each([`/data`, `/benchmarks/diatomics`])(
     await tick()
     expect(
       [...document.querySelectorAll(`.toc nav a`)].map((link) => link.textContent),
-    ).toStrictEqual([`First`, `Second`, `Third`])
+    ).toEqual([`First`, `Second`, `Third`])
     // jsdom renders the mobile TOC: no title margin, nav raised above page content
     const { fontSize, zIndex } = doc_query(`.toc nav`).style
-    expect([fontSize, zIndex]).toStrictEqual([`7pt`, `10`])
+    expect([fontSize, zIndex]).toEqual([`7pt`, `10`])
     expect(doc_query(`.toc-title`).style.margin).toBe(``)
   },
 )
+
+const open_search = () =>
+  doc_query(`button[aria-label="Search models, datasets, and pages"]`).click()
+
+// open the ⌘K menu, type a query and return the option with this label
+const menu_option = async (query: string, label: string, open = open_search) => {
+  open()
+  await tick()
+  const menu = doc_query(`dialog[aria-label="Site search"]`)
+  const input = doc_query<HTMLInputElement>(`input`, menu)
+  input.value = query
+  input.dispatchEvent(new Event(`input`, { bubbles: true }))
+  await tick()
+  const option = [...menu.querySelectorAll<HTMLElement>(`li[role="option"]`)].find(
+    (element) => element.querySelector(`.cmd-label`)?.textContent?.trim() === label,
+  )
+  if (!option) throw new Error(`No command menu option ${label} for ${query}`)
+  return option
+}
+const press_k = (modifier: KeyboardEventInit) => {
+  window.dispatchEvent(
+    new KeyboardEvent(`keydown`, { key: `k`, bubbles: true, ...modifier }),
+  )
+}
 
 it.each([
   [`/`, [`/`], `Home`, `/`],
@@ -229,7 +250,7 @@ it.each([
       [...document.querySelectorAll(`nav[data-nav] a`)].map((link) =>
         link.getAttribute(`href`),
       ),
-    ).toStrictEqual([
+    ).toEqual([
       `/`,
       `/benchmarks`,
       ...[`diatomics`, `discovery`, `geo-opt`, `md`, `phonons`].map(
@@ -249,46 +270,24 @@ it.each([
       [...document.querySelectorAll(`nav[data-nav] a[aria-current="page"]`)].map((link) =>
         link.getAttribute(`href`),
       ),
-    ).toStrictEqual(active_hrefs)
-    if (route === `/`)
-      window.dispatchEvent(new KeyboardEvent(`keydown`, { key: `k`, ctrlKey: true }))
-    else doc_query(`button[aria-label="Search models, datasets, and pages"]`).click()
-    await tick()
-    const menu = doc_query(`dialog[aria-label="Site search"]`)
-    const input = doc_query<HTMLInputElement>(`input`, menu)
-    input.value = query
-    input.dispatchEvent(new Event(`input`, { bubbles: true }))
-    await tick()
+    ).toEqual(active_hrefs)
+    const option = await menu_option(
+      query,
+      label,
+      route === `/` ? () => press_k({ ctrlKey: true }) : open_search,
+    )
     // dev has no Pagefind index: its search must come back empty, not as a load error
     await new Promise((resolve) => {
       setTimeout(resolve, 300)
     }) // past the 120 ms debounce
-    expect(menu.querySelector(`[role="alert"]`)).toBeNull()
-    const option = [...menu.querySelectorAll(`li[role="option"]`)].find(
-      (element) => element.textContent?.trim() === label,
-    )
-    if (!option) throw new Error(`No command menu option ${label} for ${query}`)
-    option.dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
+    expect(
+      document.querySelector(`dialog[aria-label="Site search"] [role="alert"]`),
+    ).toBeNull()
+    option.click()
     await tick()
     expect(goto).toHaveBeenLastCalledWith(route)
   },
 )
-
-// open the ⌘K menu, type a query and return the option with this label
-const menu_option = async (query: string, label: string) => {
-  doc_query(`button[aria-label="Search models, datasets, and pages"]`).click()
-  await tick()
-  const menu = doc_query(`dialog[aria-label="Site search"]`)
-  const input = doc_query<HTMLInputElement>(`input`, menu)
-  input.value = query
-  input.dispatchEvent(new Event(`input`, { bubbles: true }))
-  await tick()
-  const option = [...menu.querySelectorAll<HTMLElement>(`li[role="option"]`)].find(
-    (element) => element.querySelector(`.cmd-label`)?.textContent?.trim() === label,
-  )
-  if (!option) throw new Error(`No command menu option ${label} for ${query}`)
-  return option
-}
 
 it.each([
   [`dark`, `Dark mode`, `dark`],
@@ -307,34 +306,19 @@ it.each([
 )
 
 it.each([
-  [
-    `search button`,
-    () => doc_query(`button[aria-label="Search models, datasets, and pages"]`).click(),
-  ],
-  [
-    `⌘K`,
-    () =>
-      window.dispatchEvent(
-        new KeyboardEvent(`keydown`, { key: `k`, metaKey: true, bubbles: true }),
-      ),
-  ],
-])(
-  `closes the mobile nav menu when search opens via the %s`,
-  async (_desc, open_search) => {
-    await mount_with_url(Layout, `http://localhost/`)
-    const burger = doc_query(`button.burger`)
-    burger.click()
-    await tick()
-    expect(burger.getAttribute(`aria-expanded`)).toBe(`true`)
-    open_search()
-    await tick()
-    const search = doc_query<HTMLDialogElement>(`dialog[aria-label="Site search"]`)
-    expect([burger.getAttribute(`aria-expanded`), search.open]).toStrictEqual([
-      `false`,
-      true,
-    ])
-  },
-)
+  [`search button`, open_search],
+  [`⌘K`, () => press_k({ metaKey: true })],
+])(`closes the mobile nav menu when search opens via the %s`, async (_desc, open) => {
+  await mount_with_url(Layout, `http://localhost/`)
+  const burger = doc_query(`button.burger`)
+  burger.click()
+  await tick()
+  expect(burger.getAttribute(`aria-expanded`)).toBe(`true`)
+  open()
+  await tick()
+  const search = doc_query<HTMLDialogElement>(`dialog[aria-label="Site search"]`)
+  expect([burger.getAttribute(`aria-expanded`), search.open]).toEqual([`false`, true])
+})
 
 it(`offers selection commands in the command menu, disabled with nothing selected`, async () => {
   await mount_with_url(Layout, `http://localhost/`)

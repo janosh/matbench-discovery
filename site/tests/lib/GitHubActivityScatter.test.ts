@@ -18,7 +18,6 @@ const plot_mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock(`matterviz/labels`, () => ({ format_num: vi.fn(String) }))
 vi.mock(`matterviz/plot`, () => ({ ScatterPlot: plot_mocks.ScatterPlot }))
 
 type ScatterMetadata = { name?: string; model_key?: string }
@@ -54,7 +53,6 @@ describe(`GitHubActivityScatter`, () => {
         github_data: [
           create_mock_github_data({
             name: `Zero Commits`,
-            repo: `org/zero`,
             model_key: `zero-model`,
             stars: 10,
             forks: 0,
@@ -63,7 +61,6 @@ describe(`GitHubActivityScatter`, () => {
           }),
           create_mock_github_data({
             name: `Popular`,
-            repo: `org/popular`,
             stars: 999_999,
             forks: 100_000,
             commits_last_year: 10_000,
@@ -71,7 +68,6 @@ describe(`GitHubActivityScatter`, () => {
           }),
           create_mock_github_data({
             name: `Incomplete`,
-            repo: `x`,
             stars: Number.NaN,
             forks: 100,
             commits_last_year: 50,
@@ -93,14 +89,12 @@ describe(`GitHubActivityScatter`, () => {
         metadata: [
           {
             name: `Zero Commits`,
-            repo: `org/zero`,
             model_key: `zero-model`,
             commits_last_year: 0,
             contributors: 1,
           },
           {
             name: `Popular`,
-            repo: `org/popular`,
             model_key: `test-model`,
             commits_last_year: 10_000,
             contributors: 1000,

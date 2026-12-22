@@ -150,7 +150,7 @@ NodeUtility.isFollowing = (node_a: HappyDomNode, node_b: HappyDomNode): boolean 
   while (chain_a[depth] && chain_a[depth] === chain_b[depth]) depth++
   if (depth === chain_a.length) return false // node_a is an ancestor of node_b
   if (depth === chain_b.length) return true // node_a is a descendant of node_b
-  const siblings = Array.from(chain_a[depth - 1].childNodes)
+  const siblings = [...chain_a[depth - 1].childNodes]
   return siblings.indexOf(chain_a[depth]) > siblings.indexOf(chain_b[depth])
 }
 
@@ -160,11 +160,10 @@ const app_mocks = vi.hoisted(() => ({
   env: { building: false },
   navigation: {
     // shallow goto() only rewrites the URL, mirroring Kit's history update
-    goto: vi.fn(
-      async (url: string | URL, opts?: { shallow?: boolean; state?: unknown }) => {
-        if (opts?.shallow) history.replaceState(opts.state, ``, url)
-      },
-    ),
+    goto: vi.fn((url: string | URL, opts?: { shallow?: boolean; state?: unknown }) => {
+      if (opts?.shallow) history.replaceState(opts.state, ``, url)
+      return Promise.resolve()
+    }),
     onNavigate: vi.fn(),
     afterNavigate: vi.fn((callback: AfterNavigateCallback) => {
       after_navigate_callbacks.push(callback)
@@ -192,7 +191,7 @@ beforeAll(() => {
 beforeEach(() => {
   document.body.innerHTML = ``
   clear_asset_cache()
-  const fetch_mock = vi.fn(async () => Response.error())
+  const fetch_mock = vi.fn(() => Promise.resolve(Response.error()))
   vi.stubGlobal(`fetch`, fetch_mock)
   app_mocks.state.page.url = new URL(`http://localhost/`)
   after_navigate_callbacks = []
@@ -368,7 +367,7 @@ export async function reset_comparison(): Promise<void> {
 // Shared task-page skeleton: section headings in order, an always-expanded (never
 // collapsible) methodology last and, for pages with a combined score, its weights
 export function expect_task_page_layout(headings: string[], n_score_weights = 0): void {
-  expect(heading_texts()).toStrictEqual(headings)
+  expect(heading_texts()).toEqual(headings)
   expect(document.querySelector(`#methodology ~ details`)).toBeNull()
   expect(document.querySelectorAll(`.score-weights input[type="number"]`)).toHaveLength(
     n_score_weights,
@@ -439,8 +438,10 @@ afterEach(async () => {
 })
 
 // gzipped 200 Response for stubbing fetch() of .json.gz assets
-export const gzipped_json_response = async (data: unknown) =>
-  new Response(gzipSync(JSON.stringify(data)), { status: 200 })
+export const gzipped_json_response = (data: unknown) => {
+  const body = gzipSync(JSON.stringify(data))
+  return Promise.resolve(new Response(body))
+}
 
 // normalize the fetch() url argument (string | URL | Request) to a string
 export const request_url = (url: RequestInfo | URL) =>

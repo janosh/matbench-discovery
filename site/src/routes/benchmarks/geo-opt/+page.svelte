@@ -8,7 +8,7 @@
   import MetricsTable from '#lib/table/MetricsTable.svelte'
   import type { Label, ModelData } from '#lib/types.ts'
   import ModelSelect, { model_chip_style } from '#lib/ModelSelect.svelte'
-  import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
+  import { ACTIVE_MODELS, find_model, task_page_filters } from '#lib/models.svelte.ts'
   import { by_benchmark_added_desc } from '#lib'
   import { order_models } from '#lib/fig-helpers.ts'
   import {
@@ -57,39 +57,28 @@
   // desc, sym-ops by symmetry-op-diff sigma asc).
   const struct_rmsd_sorted = order_models(struct_rmsd_cdf.models, (mdl) => -mdl.auc)
   const sym_ops_sorted = order_models(sym_ops_diff.models, (mdl) => mdl.sigma)
-  const default_n_models = 5
   let plot = $state({
     x: ALL_METRICS.RMSD.key,
     y: GEO_OPT_SYMMETRY_METRICS[`symmetry_recovery_1e-2`].key,
   })
-  const model_by_key = new Map(ACTIVE_MODELS.map((model) => [model.model_key, model]))
-  const plot_label_by_key = new Map([
-    ...struct_rmsd_cdf.models.map(({ model_key, label }) => [model_key, label] as const),
-    ...sym_ops_diff.models.map(({ model_key, label }) => [model_key, label] as const),
-  ])
-
-  // plot-only models missing from ACTIVE_MODELS get a null date so they sort last
-  const undated_model = { dates: { benchmark_added: null } }
-  const model_or_undated = (key: string) => model_by_key.get(key) ?? undated_model
-
-  // newest models first; plot-only models without a benchmark date sort last
-  const selectable_options = [...plot_label_by_key]
-    .toSorted(([key_1], [key_2]) =>
-      by_benchmark_added_desc(model_or_undated(key_1), model_or_undated(key_2)),
-    )
-    .map(([key, label]) => ({
+  const plotted_rows = new Map(
+    [...struct_rmsd_cdf.models, ...sym_ops_diff.models].map((row) => [
+      row.model_key,
+      row,
+    ]),
+  )
+  // newest models first
+  const selectable_options = [...plotted_rows.values()]
+    .map(({ model_key, label }) => ({ label, model: find_model(model_key) }))
+    .toSorted((left, right) => by_benchmark_added_desc(left.model, right.model))
+    .map(({ label, model }) => ({
       label,
-      value: key,
-      style: model_chip_style(model_by_key.get(key)?.color ?? `#808080`),
+      value: model.model_key,
+      style: model_chip_style(model.color ?? `#808080`),
     }))
-
-  const default_selected_keys = selectable_options
-    .slice(0, default_n_models)
-    .map((option) => String(option.value))
-
   const model_selection = new UrlModelSelection(() => ({
     options: selectable_options,
-    defaults: default_selected_keys,
+    defaults: selectable_options.slice(0, 5).map(({ value }) => value),
   }))
   let selected_model_key_set = $derived(new Set(model_selection.values))
   let filtered_struct_rmsd_sorted = $derived(
@@ -113,6 +102,10 @@
       ({ metrics }) => metrics?.geo_opt?.[`symprec=1e-2`]?.n_structures,
     ) ?? Infinity
 </script>
+
+{#snippet empty_note()}
+  <p class="empty-note">No models selected. Pick models above to compare.</p>
+{/snippet}
 
 <GeoOptReadme>
   {#snippet task_navigation()}<TaskNavigation />{/snippet}
@@ -177,7 +170,7 @@
           style="height: 420px" />
       </div>
     {:else}
-      <p class="empty-note">No models selected. Pick models above to compare.</p>
+      {@render empty_note()}
     {/if}
   {/snippet}
   {#snippet sym_ops_diff_bar()}
@@ -192,7 +185,7 @@
             style="height: 120px" />
         </figure>
       {:else}
-        <p class="empty-note">No models selected. Pick models above to compare.</p>
+        {@render empty_note()}
       {/each}
     </div>
   {/snippet}
@@ -200,7 +193,7 @@
     {#if selected_model_key_set.size}
       <SymmetryExplorer selected={selected_model_key_set} />
     {:else}
-      <p class="empty-note">No models selected. Pick models above to compare.</p>
+      {@render empty_note()}
     {/if}
   {/snippet}
 </GeoOptReadme>

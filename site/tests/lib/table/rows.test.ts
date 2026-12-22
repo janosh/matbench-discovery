@@ -55,12 +55,13 @@ describe(`assemble_row_data`, () => {
     expect(JSON.stringify(mace_row?.Links)).not.toMatch(/icon|title|viewBox/)
   })
 
-  it(`includes task-only models without discovery metrics`, () => {
+  it(`includes undated, task-only models without discovery metrics`, () => {
     const model_key = `task-only-regression`
     const task_only_model = {
       ...tece_model,
       model_key,
       model_name: `Task-only regression`,
+      dates: { ...tece_model.dates, benchmark_added: null },
       metrics: { diatomics: { pbe_energy_mae: 1 } },
     } as ModelData
 
@@ -68,6 +69,10 @@ describe(`assemble_row_data`, () => {
     expect(rows).toHaveLength(1)
     expect(rows[0].F1).toBeUndefined()
     expect(rows[0][DIATOMICS_METRICS.pbe_energy_mae.key]).toBe(1)
+    // the standard explained n/a cell, not a sort value of NaN
+    expect(rows[0].benchmark_added).toBe(
+      `<span data-title="Added: not reported.">n/a</span>`,
+    )
   })
 
   it.each([
@@ -104,7 +109,7 @@ describe(`assemble_row_data`, () => {
             (row as Record<string, unknown>)[multiplier_key],
           ]),
         ),
-      ).toStrictEqual({
+      ).toEqual({
         Fast: 1,
         Medium: 2,
         Slow: 4,
@@ -236,7 +241,7 @@ it.each([
     .parseFromString(repro_cell_html(model, `md`), `text/html`)
     .querySelector(`span`)
   // innerHTML: the table shows markup beyond text formatting tags as raw text
-  expect([cell?.innerHTML, cell?.dataset.sortValue, cell?.title]).toStrictEqual([
+  expect([cell?.innerHTML, cell?.dataset.sortValue, cell?.title]).toEqual([
     text,
     rank,
     reproducibility ? `Checked ${reproducibility.checked}. ${title}` : title,

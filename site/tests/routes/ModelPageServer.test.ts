@@ -34,8 +34,8 @@ describe(`model-key routes`, () => {
     `resolves the canonical key with unavailable MD predictions (%s)`,
     async (name) => {
       model.metrics = { md: { pred_file: name ? { name } : undefined } }
-      expect(entries()).toStrictEqual([{ slug: `model-key` }])
-      expect(await load_model()).toStrictEqual({
+      expect(entries()).toEqual([{ slug: `model-key` }])
+      await expect(load_model()).resolves.toEqual({
         model_key: model.model_key,
         md_per_system: null,
         details,
@@ -62,7 +62,7 @@ describe(`model-key routes`, () => {
         md: { pred_file: { name: csv_path, url: `https://figshare.com/files/123` } },
       }
 
-      expect(await load_model()).toStrictEqual({
+      await expect(load_model()).resolves.toEqual({
         model_key: model.model_key,
         details,
         md_per_system: [

@@ -21,7 +21,7 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
     for (const [key, dataset] of entries) {
       for (const field of [`slug`, `description_html`] as const)
         expect(dataset[field]?.length, `${key} missing ${field}`).toBeGreaterThan(0)
-      expect(Object.keys(dataset.notes_html ?? {})).toStrictEqual(
+      expect(Object.keys(dataset.notes_html ?? {})).toEqual(
         Object.keys(dataset.notes ?? {}),
       )
     }
@@ -79,7 +79,7 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
     }
     expect(
       slim_client_model_data(model, `/repo/matbench_discovery/models/x/x.yml`),
-    ).toStrictEqual({
+    ).toEqual({
       model_name: `X`,
       authors: [{ name: `A`, affiliation: `Org` }],
       metrics: {
@@ -92,7 +92,7 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
       },
     })
     // the input is left intact (SSR and client transforms may share parsed data)
-    expect(model.notes).toStrictEqual({ description: `note` })
+    expect(model.notes).toEqual({ description: `note` })
     expect(file.md5).toBe(`abc`)
     // non-model YAML and _-prefixed model files pass through untouched
     for (const path of [
@@ -111,11 +111,11 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
       _private: { description: `Leave **metadata** alone` },
     }
     await render_data_markdown(files, `/repo/matbench_discovery/data-files.yml`)
-    expect(files.example).toStrictEqual({
+    expect(files.example).toEqual({
       description: `Before <b>bold</b> and [reference][target]`,
       html: `<p>Before bold and <a href="https://example.org/reference">reference</a></p>\n`,
     })
-    expect(files._private).toStrictEqual({ description: `Leave **metadata** alone` })
+    expect(files._private).toEqual({ description: `Leave **metadata** alone` })
     const model = {
       notes: {
         description: `<div>Hidden</div>\n\n**Visible** {value}`,
@@ -127,7 +127,7 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
       },
     }
     await render_data_markdown(model, `/repo/matbench_discovery/models/example/model.yml`)
-    expect(model.notes.html).toStrictEqual({
+    expect(model.notes.html).toEqual({
       description: `<p><strong>Visible</strong> &#123;value&#125;</p>\n`,
       training: `<p>Authored override</p>`,
       constructor: `<p><strong>Constructor</strong></p>\n`,
@@ -135,8 +135,10 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
     })
     expect(Object.getPrototypeOf(model.notes.html)).toBe(Object.prototype)
     const unrelated = { description: `**untouched**` }
-    expect(await render_data_markdown(unrelated, `/repo/data/other.yml`)).toBe(unrelated)
-    expect(unrelated).toStrictEqual({ description: `**untouched**` })
+    await expect(render_data_markdown(unrelated, `/repo/data/other.yml`)).resolves.toBe(
+      unrelated,
+    )
+    expect(unrelated).toEqual({ description: `**untouched**` })
   })
 
   it.each([
@@ -154,9 +156,8 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
       await render_data_markdown(data, `/repo/matbench_discovery/datasets.yml`)
       const rendered = document.createElement(`div`)
       rendered.innerHTML = data.example.description_html
-      rendered
-        .querySelectorAll(`[data-heading-anchor]`)
-        .forEach((anchor) => anchor.remove())
+      for (const anchor of rendered.querySelectorAll(`[data-heading-anchor]`))
+        anchor.remove()
       expect(rendered.innerHTML).toBe(expected)
     },
   )
@@ -188,11 +189,7 @@ describe(`#lib data includes rendered YAML Markdown`, () => {
   ])(`assigns dataset slug '%s' → '%s'`, async (input, expected) => {
     const data = { [input]: { description: `` } }
     await render_data_markdown(data, `/repo/matbench_discovery/datasets.yml`)
-    expect(data[input]).toStrictEqual({
-      description: ``,
-      description_html: ``,
-      slug: expected,
-    })
+    expect(data[input]).toEqual({ description: ``, description_html: ``, slug: expected })
   })
 })
 

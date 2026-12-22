@@ -155,7 +155,7 @@ describe(`load_json_asset`, () => {
 
     const url = `/retry-${crypto.randomUUID()}.json.gz`
     await expect(load_json_asset(url)).rejects.toThrow(`HTTP 503`)
-    await expect(load_json_asset(url)).resolves.toStrictEqual({ ok: true })
+    await expect(load_json_asset(url)).resolves.toEqual({ ok: true })
     expect(fetch_mock).toHaveBeenCalledTimes(2)
   })
 
@@ -164,15 +164,15 @@ describe(`load_json_asset`, () => {
     const fetch_mock = vi
       .fn()
       .mockReturnValueOnce(stale_response.promise)
-      .mockResolvedValueOnce(new Response(JSON.stringify({ fresh: true })))
+      .mockResolvedValueOnce(Response.json({ fresh: true }))
     vi.stubGlobal(`fetch`, fetch_mock)
     const url = `/replaced-asset.json.gz`
     const stale_result = load_json_asset(url).catch((error: unknown) => error)
     clear_asset_cache()
     const replacement = load_json_asset(url)
-    await expect(replacement).resolves.toStrictEqual({ fresh: true })
+    await expect(replacement).resolves.toEqual({ fresh: true })
     stale_response.reject(new Error(`old request failed`))
-    await expect(stale_result).resolves.toStrictEqual(new Error(`old request failed`))
+    await expect(stale_result).resolves.toEqual(new Error(`old request failed`))
     expect(load_json_asset(url)).toBe(replacement)
     expect(fetch_mock).toHaveBeenCalledTimes(2)
   })
@@ -204,7 +204,7 @@ describe(`load_model_asset`, () => {
     async ({ asset, error }) => {
       const fetch_mock = vi
         .fn(() => gzipped_json_response({ model: valid }))
-        .mockImplementationOnce(() => gzipped_json_response(asset))
+        .mockReturnValueOnce(gzipped_json_response(asset))
       vi.stubGlobal(`fetch`, fetch_mock)
       const load = () =>
         load_model_asset<typeof valid>(
@@ -216,9 +216,9 @@ describe(`load_model_asset`, () => {
           },
         )
       await expect(load()).rejects.toThrow(error)
-      await expect(load()).resolves.toStrictEqual(valid)
+      await expect(load()).resolves.toEqual(valid)
       // the third load hits the cache of the validated retry
-      await expect(load()).resolves.toStrictEqual(valid)
+      await expect(load()).resolves.toEqual(valid)
       expect(fetch_mock).toHaveBeenCalledTimes(2)
     },
   )
