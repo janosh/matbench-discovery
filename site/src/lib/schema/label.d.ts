@@ -1,5 +1,4 @@
 // This file is auto-generated from label-schema.yml. Do not edit directly.
-// oxlint-disable typescript/no-redundant-type-constituents
 
 /**
  * This interface was referenced by `Label`'s JSON-Schema

@@ -24,8 +24,7 @@
           <span style="white-space: nowrap">
             <Icon
               {icon}
-              style="vertical-align: -0.125em; margin-right: 0.4em"
-            />{first_word}
+              style="vertical-align: -0.125em; margin-right: 0.4em" />{first_word}
           </span>{remaining_words.length ? ` ${remaining_words.join(` `)}` : ``}
         </a>
       </h2>

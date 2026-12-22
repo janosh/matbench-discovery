@@ -51,10 +51,7 @@
   ]
   const default_sort_mode: SortMode = `kappa`
   // Axis selections also drive the model-comparison section title.
-  let plot = $state({
-    x: PHONON_METRICS.κ_SRE.key,
-    y: PHONON_METRICS.κ_SRME.key,
-  })
+  let plot = $state({ x: PHONON_METRICS.κ_SRE.key, y: PHONON_METRICS.κ_SRME.key })
   const model_keys = new Set(leaderboard_models.map((model) => model.model_key))
 
   let sort_mode = $state<SortMode>(default_sort_mode)
@@ -87,10 +84,7 @@
         date: ` (${model.dates.benchmark_added})`,
         kappa: srme == null ? `` : ` (${format_num(srme, `.3~f`)})`,
       }[sort_mode]
-      return {
-        label: `${model.model_name}${suffix}`,
-        value: model.model_key,
-      }
+      return { label: `${model.model_name}${suffix}`, value: model.model_key }
     }),
   )
 
@@ -148,8 +142,7 @@
     model_filter={has_phonon_metrics}
     col_filter={(col) => visible_cols[col.key] ?? true}
     default_sort={[{ column: PHONON_METRICS.κ_SRME.key, dir: `asc` }]}
-    {filters}
-  />
+    {filters} />
 </section>
 
 <h2 id="model-comparison" style="text-align: center">
@@ -177,8 +170,7 @@
         selected_key = model_key
       }
     },
-  }}
-/>
+  }} />
 
 <h2 id="model-inspector">Model Inspector</h2>
 {#if selected_model}
@@ -194,8 +186,7 @@
         (selected_option) => {
           if (selected_option) selected_key = String(selected_option.value)
         }
-      }
-    />
+      } />
     <select bind:value={sort_mode} aria-label="Sort models by">
       {#each sort_options as option (option.mode)}
         <option value={option.mode}>sort: {option.label}</option>
@@ -221,13 +212,11 @@
       <KappaSrmeScatter
         entry={selected_diagnostics}
         base={kappa_analysis}
-        style="height: 420px"
-      />
+        style="height: 420px" />
       <PhononFreqParity
         entry={selected_diagnostics}
         base={kappa_analysis}
-        style="height: 420px"
-      />
+        style="height: 420px" />
     </div>
   {:else if analysis_error}
     <div class="diagnostics-error" role="alert" style="overflow-wrap: anywhere">

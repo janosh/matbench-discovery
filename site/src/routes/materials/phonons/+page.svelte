@@ -74,5 +74,4 @@
   data={rows}
   {columns}
   sort={[{ column: `median_srme`, dir: `desc` }]}
-  default_num_format=".3~f"
-/>
+  default_num_format=".3~f" />

@@ -65,8 +65,7 @@
     {@const successor = successor_chain(model).at(-1)}
     <small
       title={successor ? `Replaced by ${successor.model_name}` : `Not ranked`}
-      {@attach tooltip()}
-    >
+      {@attach tooltip()}>
       {model.lifecycle}
     </small>
   {/if}
@@ -112,8 +111,7 @@
       Ensemble of {model.n_estimators}
       <span
         title="This result used a model ensemble with {model.n_estimators} members with {n_model_params} parameters each."
-        {@attach tooltip()}
-      >
+        {@attach tooltip()}>
         &nbsp;<Icon icon={InfoOutline} />
       </span>
     </span>
@@ -138,15 +136,13 @@
           trigger_mode="hover"
           trap_focus={false}
           aria-label="Metric description"
-          style="font-size: 0.7em"
-        >
+          style="font-size: 0.7em">
           {#snippet trigger(trigger_props)}
             <button
               type="button"
               class="metric-info"
               aria-label="About {strip_html(label)}"
-              {...trigger_props}
-            >
+              {...trigger_props}>
               <Icon icon={InfoOutline} />
             </button>
           {/snippet}
@@ -171,8 +167,7 @@
             href={rank_entry.metric.rank_href}
             aria-label="{strip_html(
               label,
-            )}: rank {rank_entry.rank} of {rank_entry.n_models}"
-          >
+            )}: rank {rank_entry.rank} of {rank_entry.n_models}">
             <b style:color={rank_color(rank_entry.rank, rank_entry.n_models)}>
               #{rank_entry.rank}
             </b><span>/{rank_entry.n_models}</span>

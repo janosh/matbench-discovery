@@ -124,8 +124,7 @@
         discovery_set="full_test_set"
         model_filter={has_geo_opt_metrics}
         column_labels={columns}
-        default_sort={[{ column: ALL_METRICS.RMSD.key, dir: `desc` }]}
-      />
+        default_sort={[{ column: ALL_METRICS.RMSD.key, dir: `desc` }]} />
     </section>
   {/snippet}
   {#snippet min_relaxed_structures()}
@@ -147,8 +146,7 @@
       bind:y_key={plot.y}
       color_key={METADATA_COLS.n_training_materials.key}
       show_pareto_frontier
-      style="height: 800px"
-    />
+      style="height: 800px" />
   {/snippet}
   {#snippet diagnostic_model_picker()}
     <div class="plot-controls bleed-1400">
@@ -162,8 +160,7 @@
         role="group"
         aria-label="RMSD CDF models: {filtered_struct_rmsd_sorted
           .map(({ label }) => label)
-          .join(`, `)}"
-      >
+          .join(`, `)}">
         <ScatterPlot
           series={filtered_struct_rmsd_sorted.map(({ label, auc, x, y }) => ({
             x,
@@ -177,8 +174,7 @@
             format: `.0%`,
             range: [0, 1],
           }}
-          style="height: 420px"
-        />
+          style="height: 420px" />
       </div>
     {:else}
       <p class="empty-note">No models selected. Pick models above to compare.</p>
@@ -193,8 +189,7 @@
             series={[{ x, y, label }]}
             y_axis={{ scale_type: `arcsinh` }}
             show_controls={false}
-            style="height: 120px"
-          />
+            style="height: 120px" />
         </figure>
       {:else}
         <p class="empty-note">No models selected. Pick models above to compare.</p>

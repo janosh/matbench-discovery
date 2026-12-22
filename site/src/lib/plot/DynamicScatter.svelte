@@ -389,16 +389,14 @@
         !target.closest(`dialog, input, textarea, select, [role="listbox"], [popover]`))
     if (key === `Escape` && !defaultPrevented && model_selection && on_plot)
       comparison.set([])
-  }}
-/>
+  }} />
 
 <div
   class={[`dynamic-scatter`, bleed && `bleed-1400`]}
   style="margin-block: 2em"
   bind:this={wrapper}
   bind:clientWidth={width}
-  {@attach mount_when_near}
->
+  {@attach mount_when_near}>
   <div class="controls-row">
     <div class="property-picker">
       <label for="{picker_id}-size">Marker size</label>
@@ -418,8 +416,7 @@
         }}
         li_selected_props={{
           style: `font-size: 14px; min-width: 0; max-width: 100%; overflow: hidden;`,
-        }}
-      >
+        }}>
         {#snippet children({ option: prop, type })}
           <span class:selected-label={type === `selected`}>
             {@html prop.label}
@@ -437,8 +434,7 @@
         <div
           class="log-controls"
           role="group"
-          aria-label={scale_type === `log` ? `Logarithmic scales` : `Arcsinh scales`}
-        >
+          aria-label={scale_type === `log` ? `Logarithmic scales` : `Arcsinh scales`}>
           <strong>{scale_type === `log` ? `Log Scale` : `Arcsinh`}</strong>
           {#each dims as dim (dim)}
             <label>
@@ -447,8 +443,7 @@
                 bind:checked={
                   () => scales[dim] === scale_type,
                   (checked) => (linear_keys[dim] = checked ? undefined : axis_keys[dim])
-                }
-              />
+                } />
               {dim_labels[dim]}
             </label>
           {/each}
@@ -482,8 +477,7 @@
           selected_summary: (count, total) => `${count} of ${total} ${item_name}`,
         }}
         placeholder="No {item_name}"
-        style="flex: none; width: 200px; margin: 0; font-size: 14px; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent"
-      />
+        style="flex: none; width: 200px; margin: 0; font-size: 14px; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent" />
     </div>
     {#if model_selection && comparison.keys.size}
       <button
@@ -491,8 +485,7 @@
         class="clear-highlight"
         onclick={() => comparison.set([])}
         title="Clear the highlighted models (Esc)"
-        aria-label="Clear {comparison.keys.size} highlighted models"
-      >
+        aria-label="Clear {comparison.keys.size} highlighted models">
         {comparison.keys.size} highlighted <Icon icon={Close} />
       </button>
     {/if}
@@ -578,8 +571,7 @@
           point_events?.onclick?.(payload)
         },
       }}
-      {...rest}
-    >
+      {...rest}>
       {#snippet controls_extra()}
         <label title="Toggle point labels on the plot">
           <input type="checkbox" bind:checked={show_model_labels} /> Show Labels

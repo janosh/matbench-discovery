@@ -94,8 +94,7 @@
       on_camera_reset={sync}
       persist_settings={false}
       {export_formats}
-      export_filename="{material_id}-{idx === 2 ? model.model_key : names[idx]}"
-    />
+      export_filename="{material_id}-{idx === 2 ? model.model_key : names[idx]}" />
   </section>
 {/snippet}
 
@@ -144,8 +143,7 @@
           style: `height: 460px`,
           allow_file_drop: false,
           export_formats,
-        }}
-      />
+        }} />
     {:else}
       <p>{model.model_name} has no prediction for {material_id}.</p>
     {/if}

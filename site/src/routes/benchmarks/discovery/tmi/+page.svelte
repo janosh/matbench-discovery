@@ -67,8 +67,7 @@ Discovery diagnostics that didn't make the cut into the
 
 <h2
   id="does-error-correlate-with-element-prevalence-in-training-set"
-  style="text-align: center"
->
+  style="text-align: center">
   Does error correlate with element prevalence in training set?
 </h2>
 
@@ -86,8 +85,7 @@ dependent on geometry than chemistry.
   <ModelSelect
     options={elem_prev_options}
     bind:value={elem_prev_selection.selected}
-    min_select={1}
-  />
+    min_select={1} />
 </label>
 <ScatterPlot
   series={elem_prev_models.map(({ label, color, y: error_values }) => ({
@@ -98,8 +96,7 @@ dependent on geometry than chemistry.
   }))}
   x_axis={{ label: `MP Occurrences`, range: [0, null], format: `~s` }}
   y_axis={{ label: `Error (eV/atom)` }}
-  legend={wide_legend}
->
+  legend={wide_legend}>
   {#snippet tooltip({ x_formatted, y_formatted, metadata, label })}
     <strong>{metadata?.elem}</strong> ({label})<br />
     {x_formatted} MP occurrences<br />

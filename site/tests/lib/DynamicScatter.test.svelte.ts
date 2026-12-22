@@ -468,12 +468,7 @@ it(`renders category colors and dataset links without model metadata`, async () 
     options: [
       { key: `count`, label: `Count`, description: `Structure count` },
       { key: `unreported`, label: `Unreported`, description: `No values available` },
-      {
-        key: `access`,
-        label: `Access`,
-        description: `Corpus availability`,
-        categories,
-      },
+      { key: `access`, label: `Access`, description: `Corpus availability`, categories },
     ],
     x_key: `count`,
     y_key: `count`,

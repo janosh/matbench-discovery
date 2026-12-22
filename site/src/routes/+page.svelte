@@ -221,8 +221,7 @@
       on_change={() => {
         if (shows_default_sort(sort_preset)) sort = [default_sort_for(col_preset)]
         sort_preset = col_preset
-      }}
-    />
+      }} />
   </div>
   <!-- the test-set selector only affects discovery metrics, so only show it in the
   Discovery preset where those columns are visible -->
@@ -254,15 +253,13 @@
       pagination={!table_expanded && { page_size: n_collapsed_rows }}
       bind:sort
       bind:visible_rows={table_rows}
-      {filters}
-    />
+      {filters} />
   </section>
   <button
     type="button"
     class="expand-table"
     aria-expanded={table_expanded}
-    onclick={toggle_table}
-  >
+    onclick={toggle_table}>
     <Icon icon={table_expanded ? ChevronCollapse : ChevronExpand} />
     {table_expanded ? `Show top ${n_collapsed_rows}` : `Show all models`}
   </button>
@@ -286,8 +283,7 @@
     {discovery_set}
     x_key={METADATA_COLS.benchmark_added.key}
     y_key={ALL_METRICS.CPS.key}
-    show_pareto_frontier
-  />
+    show_pareto_frontier />
 </section>
 
 <section id="about-benchmark" aria-labelledby="about-matbench-discovery">
@@ -308,8 +304,7 @@
     </a>
     built from
     <a
-      href="https://docs.materialsproject.org/methodology/materials-methodology/calculation-details"
-    >
+      href="https://docs.materialsproject.org/methodology/materials-methodology/calculation-details">
       DFT
     </a>
     reference energies.

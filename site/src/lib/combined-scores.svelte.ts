@@ -59,10 +59,7 @@ export function calculate_cps(
     // F1 and RMSD AUC are already [0,1]; invert the lower-is-better κ_SRME error.
     { weight: F1.weight, value: is_valid_score(f1, 1) ? f1 : null },
     { weight: RMSD.weight, value: is_valid_score(rmsd_auc, 1) ? rmsd_auc : null },
-    {
-      weight: κ_SRME.weight,
-      value: is_valid_score(kappa, 2) ? 1 - kappa / 2 : null,
-    },
+    { weight: κ_SRME.weight, value: is_valid_score(kappa, 2) ? 1 - kappa / 2 : null },
   ])
 }
 

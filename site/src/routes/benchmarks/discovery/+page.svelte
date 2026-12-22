@@ -66,8 +66,7 @@
     {discovery_set}
     model_filter={has_discovery_metrics}
     {filters}
-    default_sort={[{ column: labels.ALL_METRICS.F1.key, dir: `desc` }]}
-  />
+    default_sort={[{ column: labels.ALL_METRICS.F1.key, dir: `desc` }]} />
 </section>
 
 <h2 id="model-comparison" style="text-align: center">
@@ -88,8 +87,7 @@ already the y-axis here, so it wastes the color channel) -->
   bind:y_key={plot.y}
   color_key={labels.ALL_METRICS.MAE.key}
   {discovery_set}
-  style="height: 800px"
-/>
+  style="height: 800px" />
 
 <h2 id="diagnostics">Diagnostics</h2>
 <p>

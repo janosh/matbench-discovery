@@ -97,8 +97,7 @@
     {@attach add_tooltip({
       content: element ? element_tooltip(element) : formula,
       placement: `top`,
-    })}
-  >
+    })}>
     {header_text}
   </h3>
   <ScatterPlot
@@ -117,8 +116,7 @@
     }}
     legend={null}
     point_tween={no_tween}
-    line_tween={no_tween}
-  >
+    line_tween={no_tween}>
     {#snippet tooltip({ label, x, y, metadata })}
       {@const { magmoms, spin_candidate, bond_force } = metadata ?? {}}
       <strong>{label ?? ``}</strong><br />

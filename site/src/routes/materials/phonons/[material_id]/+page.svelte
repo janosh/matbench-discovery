@@ -183,8 +183,7 @@
         <small>#{material.median_srme_rank}/{material.n_ranked}</small>
         <InfoIcon
           text="Rank among all materials, from lowest (1) to highest median error"
-          label="About this rank"
-        />
+          label="About this rank" />
       {/if}
     </dd>
   </div>
@@ -226,15 +225,13 @@
     on_point_click={({ point }) => {
       const row = scored_rows[point.point_idx]
       if (row) void goto(`/models/${row.model_key}`)
-    }}
-  >
+    }}>
     {#snippet tooltip({ metadata })}
       {#if metadata}
         {@const row = metadata as KappaMaterialModelRow}
         <strong>{row.label}</strong><br />
         κ: {format_num(row.kappa_ml ?? NaN, `.3~`)} <small>W/mK</small>
-        {#if row.kappa_ratio !== null}(×{format_num(row.kappa_ratio, `.2~`)} DFT){/if}<br
-        />
+        {#if row.kappa_ratio !== null}(×{format_num(row.kappa_ratio, `.2~`)} DFT){/if}<br />
         κ<sub>SRME</sub>: {format_num(row.srme ?? NaN, `.3~`)}
         {#if row.issues}<br /><em>{row.issues}</em>{/if}
       {/if}
@@ -248,8 +245,7 @@
     data={table_rows}
     {columns}
     sort={[{ column: `srme`, dir: `asc` }]}
-    default_num_format=".3~f"
-  />
+    default_num_format=".3~f" />
 </section>
 
 <section>
@@ -263,8 +259,7 @@
     <ModelSelect
       options={dos_options}
       bind:value={dos_selected}
-      placeholder="Add models to compare"
-    />
+      placeholder="Add models to compare" />
   </div>
   {#if doses_promise}
     {#await doses_promise}
@@ -292,8 +287,7 @@
         mode="single"
         min_select={1}
         bind:value={modes_selected}
-        style="width: 24em; max-width: 100%"
-      />
+        style="width: 24em; max-width: 100%" />
     </div>
     {#if modes_promise}
       {#await modes_promise}
@@ -307,8 +301,7 @@
               filename: `${material_id}-${modes_model.model_key}`,
             }}
             style="height: 520px"
-            supercell={[2, 2, 2]}
-          />
+            supercell={[2, 2, 2]} />
         {:else}
           <p class="caption">No phonon modes stored for this material.</p>
         {/if}

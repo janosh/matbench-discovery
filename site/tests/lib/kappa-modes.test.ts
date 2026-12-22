@@ -117,10 +117,7 @@ describe(`kappa modes assets`, () => {
     }
     try {
       expect(has_kappa_modes(model_key)).toBe(true)
-      const payload: KappaModesModel = {
-        model_key,
-        materials: { 'mp-1': material() },
-      }
+      const payload: KappaModesModel = { model_key, materials: { 'mp-1': material() } }
       const fetch_mock = vi.fn(() => gzipped_json_response({ model: payload }))
       vi.stubGlobal(`fetch`, fetch_mock)
       await expect(load_kappa_modes(model_key)).resolves.toEqual(payload)

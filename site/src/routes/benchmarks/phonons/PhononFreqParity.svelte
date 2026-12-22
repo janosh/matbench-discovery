@@ -93,8 +93,7 @@
       tick_format: `.3~`,
     }}
     legend={{ layout: `horizontal`, layout_tracks: 2 }}
-    {...rest}
-  >
+    {...rest}>
     {#snippet tooltip({ x_formatted, y_formatted, metadata })}
       {#if metadata}
         {@const point = metadata as FreqParityPoint}

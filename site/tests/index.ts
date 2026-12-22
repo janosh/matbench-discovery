@@ -156,13 +156,7 @@ NodeUtility.isFollowing = (node_a: HappyDomNode, node_b: HappyDomNode): boolean 
 
 // Hoisted mocks for SvelteKit $app modules - more efficient than vi.mock at top level
 const app_mocks = vi.hoisted(() => ({
-  state: {
-    page: {
-      url: new URL(`http://localhost/`),
-      data: {},
-      state: {},
-    },
-  },
+  state: { page: { url: new URL(`http://localhost/`), data: {}, state: {} } },
   env: { building: false },
   navigation: {
     // shallow goto() only rewrites the URL, mirroring Kit's history update
@@ -186,10 +180,7 @@ beforeAll(() => {
   const animation = {
     pause: () => {},
     play: () => {},
-    effect: {
-      getComputedTiming: () => ({}),
-      getKeyframes: () => [],
-    },
+    effect: { getComputedTiming: () => ({}), getKeyframes: () => [] },
     cancel: () => {},
     currentTime: 0,
   } as unknown as Animation

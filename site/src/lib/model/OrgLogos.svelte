@@ -8,10 +8,7 @@
   let {
     org_logos = [],
     authors,
-  }: {
-    org_logos?: OrgLogo[]
-    authors: [Author, ...Author[]]
-  } = $props()
+  }: { org_logos?: OrgLogo[]; authors: [Author, ...Author[]] } = $props()
 
   // Group authors by affiliation
   let entries = $derived.by(() => {
@@ -35,8 +32,7 @@
   trap_focus={false}
   placement="left"
   aria-label="Authors and affiliations"
-  style="white-space: normal; overflow-wrap: anywhere"
->
+  style="white-space: normal; overflow-wrap: anywhere">
   {#snippet trigger(trigger_props)}
     <span class="org-preview" role="button" tabindex="0" {...trigger_props}>
       {#each org_logos as logo (logo.name)}

@@ -402,10 +402,7 @@
     download(
       JSON.stringify(
         {
-          benchmark_revision: {
-            ...BENCHMARK_REVISION,
-            development: import.meta.env.DEV,
-          },
+          benchmark_revision: { ...BENCHMARK_REVISION, development: import.meta.env.DEV },
           url: location.href,
           exported_at: new Date().toISOString(),
           discovery_set,
@@ -501,8 +498,7 @@
         informed,
       ]
         .filter(Boolean)
-        .join(`\n`)}
-    >
+        .join(`\n`)}>
       {typeof val === `number` && !is_missing(val)
         ? format_num(val, col.format ?? `.3f`)
         : `n/a`}
@@ -519,12 +515,8 @@
     <span
       data-title={[cost_annotation((row as MetricsRow).model, col as Label), informed]
         .filter(Boolean)
-        .join(`\n`) || undefined}
-    >
-      {format_metric(val, {
-        unit: (col as Label).unit,
-        format: col.format ?? `.3f`,
-      })}
+        .join(`\n`) || undefined}>
+      {format_metric(val, { unit: (col as Label).unit, format: col.format ?? `.3f` })}
     </span>
   {:else}
     {val}
@@ -536,14 +528,12 @@
   <!-- one button per row instead of an icon per resource: the menu lists only what exists -->
   <Popover
     class="links-dropdown"
-    aria-label="Links and files for {links.pred_files.name}"
-  >
+    aria-label="Links and files for {links.pred_files.name}">
     {#snippet trigger(trigger_props)}
       <button
         style="background: none; padding: 0"
         aria-label="Links and prediction files"
-        {...trigger_props}
-      >
+        {...trigger_props}>
         <Icon icon={LinkVariant} />
       </button>
     {/snippet}
@@ -651,15 +641,13 @@
   {...rest}
   oncontextmenucapture={open_menu}
   class={[`leaderboard`, rest.class]}
-  style="--table-row-num-padding-left: 0; --table-column-max-width: 14.4em;"
->
+  style="--table-row-num-padding-left: 0; --table-column-max-width: 14.4em;">
   {#snippet controls()}
     <TableControls
       bind:columns={() => columns, set_columns}
       {filters}
       models={cohort_models}
-      {visible_rows}
-    >
+      {visible_rows}>
       {#snippet leading()}
         <a href="/contribute">Submit a model</a>
         <a
@@ -667,8 +655,7 @@
           data-toolbar-optional
           style="margin-inline: 0.25em"
           title="Follow new model submissions in your RSS reader"
-          {@attach tooltip()}
-        >
+          {@attach tooltip()}>
           <Icon icon={RSS} /> RSS
         </a>
         <button
@@ -682,8 +669,7 @@
             placement: `bottom`,
             wrap: `normal`,
             style: `white-space: pre-line; --tooltip-max-width: 32rem; --tooltip-padding: 0.75em 1em`,
-          })}
-        >
+          })}>
           How to read the table
         </button>
       {/snippet}
@@ -691,14 +677,12 @@
         <ActionMenu
           aria-labelledby={export_id}
           style="font-size: 0.9em"
-          actions={export_actions}
-        >
+          actions={export_actions}>
           {#snippet trigger(props)}
             <button
               {...props}
               id={export_id}
-              style="margin-left: auto; white-space: nowrap; flex-shrink: 0"
-            >
+              style="margin-left: auto; white-space: nowrap; flex-shrink: 0">
               <Icon icon={Download} /> Export
             </button>
           {/snippet}
@@ -715,8 +699,7 @@
   trigger="none"
   dismiss={{ dismiss_on: `press` }}
   aria-label="Model row actions"
-  style="font-size: 12px; --action-menu-padding: 0; --action-menu-item-padding: 3pt 8pt; --action-menu-item-radius: 0"
-/>
+  style="font-size: 12px; --action-menu-padding: 0; --action-menu-item-padding: 3pt 8pt; --action-menu-item-radius: 0" />
 
 <style>
   /* DataTable hides its toolbar until hover; the leaderboard's filters and Compare

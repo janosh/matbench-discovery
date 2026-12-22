@@ -103,8 +103,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
       min={min_models}
       max={models.length}
       bind:value={show_n_best}
-      aria-label="Number of best models to show"
-    />
+      aria-label="Number of best models to show" />
     best models
     <span>
       {#each [`asc`, `desc`] as value (value)}
@@ -129,16 +128,14 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
               // ascending for model name (alphabetical) and lower=better metrics
               order = key === `Model` || prop.better === `lower` ? `asc` : `desc`
             }}
-            style="position: relative"
-          >
+            style="position: relative">
             {@html label}
             {#if description}
               <!-- page-bg disc hides the button corner behind the glyph's cutouts. It stops
               inside the glyph's outer edge (radius 10 of 12 viewBox units), so no ring shows -->
               <span
                 aria-hidden="true"
-                style="width: 10.4pt; height: 10.4pt; position: absolute; top: -5.2pt; right: -5.2pt; background: radial-gradient(circle closest-side, var(--page-bg) 80%, transparent 81%)"
-              >
+                style="width: 10.4pt; height: 10.4pt; position: absolute; top: -5.2pt; right: -5.2pt; background: radial-gradient(circle closest-side, var(--page-bg) 80%, transparent 81%)">
                 <Icon icon={InfoOutline} />
               </span>
             {/if}
@@ -149,8 +146,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
             trigger_mode="hover"
             trap_focus={false}
             aria-label="Metric description"
-            trigger={sort_button}
-          >
+            trigger={sort_button}>
             {@html description}
           </Popover>
         {:else}
@@ -162,8 +158,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
 
   <div
     class="legend"
-    style:opacity={sort_by.key === METADATA_COLS.model_name.key ? 0 : 1}
-  >
+    style:opacity={sort_by.key === METADATA_COLS.model_name.key ? 0 : 1}>
     <span>
       {lower_is_better ? `best` : `worst`}
     </span>
@@ -176,8 +171,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
         palette_range: lower_is_better ? [1, 0] : [0, 1],
       }}
       style="min-width: 0; flex: 1"
-      bar_style="height: 14pt;"
-    />
+      bar_style="height: 14pt;" />
     <span>
       {lower_is_better ? `worst` : `best`}
     </span>
@@ -189,14 +183,12 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
       <li
         animate:flip={{ duration: 400 }}
         in:fade={{ delay: 100 }}
-        out:fade={{ delay: 100 }}
-      >
+        out:fade={{ delay: 100 }}>
         <ModelCard
           {model}
           {metrics}
           sort_by={sort_by.key}
-          title_style={bg ? `background-color: ${bg}; color: ${text};` : ``}
-        />
+          title_style={bg ? `background-color: ${bg}; color: ${text};` : ``} />
       </li>
     {/each}
   </ol>
@@ -212,8 +204,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
     label="GitHub activity plot"
     height="600px"
     load={() => import(`#lib/plot/GitHubActivityScatter.svelte`)}
-    props={{ github_data: github_activity_data }}
-  />
+    props={{ github_data: github_activity_data }} />
 </section>
 
 <style>

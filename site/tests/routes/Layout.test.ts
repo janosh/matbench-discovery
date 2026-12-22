@@ -312,11 +312,7 @@ it.each([
     `⌘K`,
     () =>
       window.dispatchEvent(
-        new KeyboardEvent(`keydown`, {
-          key: `k`,
-          metaKey: true,
-          bubbles: true,
-        }),
+        new KeyboardEvent(`keydown`, { key: `k`, metaKey: true, bubbles: true }),
       ),
   ],
 ])(

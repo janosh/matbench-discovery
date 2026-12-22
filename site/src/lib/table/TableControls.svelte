@@ -154,8 +154,7 @@
               .map((key) => [key, `exclude`]),
           ),
           openness: { S: `require`, D: `require`, W: `require` },
-        })}
-    >
+        })}>
       Compliant models
     </button>
     {@render filter_mode_headers()}
@@ -166,8 +165,7 @@
           type="checkbox"
           aria-label="{mode} {dataset_key}"
           checked={filters.training[dataset_key] === mode}
-          onchange={() => filters.set_training(dataset_key, mode)}
-        />
+          onchange={() => filters.set_training(dataset_key, mode)} />
       {/each}
     {/each}
   </div>
@@ -187,8 +185,7 @@
           type="checkbox"
           aria-label="{openness_mode_labels[mode]} {OPENNESS_PARTS[key]}"
           checked={filters.openness[key] === mode}
-          onchange={() => filters.set_openness(key, mode)}
-        />
+          onchange={() => filters.set_openness(key, mode)} />
       {/each}
     {/each}
   </div>
@@ -210,8 +207,7 @@
           type="checkbox"
           aria-label="{mode} {label}"
           checked={filters.targets[key] === mode}
-          onchange={() => filters.set_target(key, mode)}
-        />
+          onchange={() => filters.set_target(key, mode)} />
       {/each}
     {/each}
     <span class="fs-mode">
@@ -225,8 +221,7 @@
               name="fs-mode-{uid}-{mobile ? `mobile` : `desktop`}"
               value={mode}
               checked={filters.fs_mode === mode}
-              onchange={() => (filters.fs_mode = mode)}
-            />
+              onchange={() => (filters.fs_mode = mode)} />
           </label>
         {/each}
       </span>
@@ -258,8 +253,7 @@
             placement: `top`,
             disabled: trigger_props[`aria-expanded`],
           })}
-          {...trigger_props}
-        >
+          {...trigger_props}>
           {label}
         </button>
       {/snippet}
@@ -338,8 +332,7 @@
     title={selected_count
       ? `Open the side-by-side comparison of the ${plural(selected_count, `selected model`)}`
       : `Compare the top ${N_SEED_MODELS} models side by side. Pick others by double-clicking a row or from its right-click menu`}
-    {@attach tooltip()}
-  >
+    {@attach tooltip()}>
     <Icon icon={Scale} /> Compare{selected_count ? ` (${selected_count})` : ``}
   </button>
   {#if selected_count > 0 || filters.show_selected_only}
@@ -354,8 +347,7 @@
         filters.show_selected_only = false
       }}
       title="Deselect all models (e.g. those picked in the plots)"
-      {@attach tooltip()}
-    >
+      {@attach tooltip()}>
       <Icon icon={Close} /> Clear
     </button>
   {/if}
@@ -367,8 +359,7 @@
     <Sheet
       bind:open={filter_sheet_open}
       aria-label="Model filters"
-      style="--sheet-size: min(26rem, 100vw); --sheet-content-padding: 0.75rem;"
-    >
+      style="--sheet-size: min(26rem, 100vw); --sheet-content-padding: 0.75rem;">
       {#snippet trigger(trigger_props)}
         <button class="filter-sheet-trigger" type="button" {...trigger_props}>
           <Icon icon={Filter} /> Filters{filters.n_active ? ` (${filters.n_active})` : ``}
@@ -394,8 +385,7 @@
       class="clear-filters"
       onclick={() => filters.clear()}
       title="Reset filters to this page's defaults"
-      {@attach tooltip()}
-    >
+      {@attach tooltip()}>
       <Icon icon={Close} /> Reset filters
     </button>
   {/if}
@@ -406,8 +396,7 @@
       search_text={(col) =>
         [col.id, strip_html(col.label), strip_html(col.description ?? ``), col.group]
           .filter(Boolean)
-          .join(` `)}
-    >
+          .join(` `)}>
       <!-- labels are site-authored HTML (sub/sup), as in the metrics table headers -->
       {#snippet toggle_label({ column })}{@html column.label}{/snippet}
       {#snippet description({ column })}{@html column.description}{/snippet}
@@ -416,8 +405,7 @@
           <input
             type="checkbox"
             bind:checked={filters.show_heatmap}
-            aria-label="Toggle heatmap colors"
-          />
+            aria-label="Toggle heatmap colors" />
           Show heatmap
         </label>
       {/snippet}

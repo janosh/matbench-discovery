@@ -10,5 +10,4 @@
   name={pkg.name}
   bugs_url="{pkg.repository}/issues"
   status_page_url="https://githubstatus.com"
-  logo="/favicon.svg"
-/>
+  logo="/favicon.svg" />

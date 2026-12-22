@@ -114,8 +114,7 @@
                 <a
                   href={`/materials/geo-opt?id=${id}&model=${model.model_key}&symprec=${symprec}`}
                   aria-label={`${percent(fraction)}, ${format_num(count, `,`)} of ${format_num(subset.total, `,`)}, inspect ${id}`}
-                  title={`${format_num(count, `,`)} of ${format_num(subset.total, `,`)} · Inspect ${id}`}
-                >
+                  title={`${format_num(count, `,`)} of ${format_num(subset.total, `,`)} · Inspect ${id}`}>
                   {percent(fraction)}
                 </a>
               {:else}
@@ -139,8 +138,7 @@
   x_axis={{ label: `Requested MoyoPy tolerance (Å)`, scale_type: `log` }}
   y_axis={{ label: `Space group matches DFT`, format: `.0%`, range: [0, 1] }}
   legend={{ style: `max-height: 34%; overflow: auto; font-size: 0.8em` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 <p>
   The same {format_num(sensitivity.identity.parameters.sample_size, `,`)} randomly sampled WBM
   IDs are used for each model, excluding missing predictions and cells with sites within 0.2

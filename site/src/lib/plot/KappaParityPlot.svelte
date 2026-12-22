@@ -225,8 +225,7 @@
       selected_point={selected_point_ref}
       on_point_click={({ point }) => {
         if (point.series_idx === 0) selected_idx = point.point_idx
-      }}
-    >
+      }}>
       {#snippet tooltip({ metadata })}
         {#if metadata}
           {@const point = metadata}
@@ -236,8 +235,8 @@
           <strong>{point.material_id}</strong>
           <FormulaText text={compact_formula(point.formula)} /><br />
           PBE κ: {format_num(point.kappa_dft, `.3~`)} <small>W/mK</small><br />
-          {model.model_name} κ: {format_num(point.kappa_ml, `.3~`)} <small>W/mK</small><br
-          />
+          {model.model_name} κ: {format_num(point.kappa_ml, `.3~`)}
+          <small>W/mK</small><br />
           {@const material_srme = srme_by_id?.get(point.material_id)?.srme}
           κ<sub>SRE</sub>: {format_num(point_sre(point), `.3~`)}
           {#if material_srme != null}
@@ -272,14 +271,12 @@
               <strong>
                 <a
                   href="/materials/phonons/{selected.material_id}"
-                  title="Compare all models on this material"
-                >
+                  title="Compare all models on this material">
                   {selected.material_id}
                 </a>
               </strong>
               {#if selected.formula}(<FormulaText
-                  text={compact_formula(selected.formula)}
-                />){/if}
+                  text={compact_formula(selected.formula)} />){/if}
               &mdash; PBE κ {format_num(selected.kappa_dft, `.3~`)},
               {model.model_name} κ {format_num(selected.kappa_ml, `.3~`)}
               <small>W/mK</small>, κ<sub>SRE</sub>
@@ -290,8 +287,7 @@
               type="button"
               aria-label="Close"
               title="Close"
-              onclick={() => (selected_idx = null)}
-            >
+              onclick={() => (selected_idx = null)}>
               <Icon icon={Close} />
             </button>
           </header>
@@ -303,8 +299,7 @@
                 <spectral.Dos
                   {doses}
                   style="height: 100%; min-height: 360px"
-                  padding={{ t: 20, b: 60, r: 10 }}
-                />
+                  padding={{ t: 20, b: 60, r: 10 }} />
                 {@const PhononThermalPlot = spectral.PhononThermalPlot}
                 {#each dos_entries as [label, dos], plot_idx (label)}
                   {@const divisor = spectral.density_divisor(
@@ -340,8 +335,7 @@
                       padding={{ t: 10, b: 60, l: 70, r: 70 }}
                       legend={plot_idx === dos_entries.length - 1
                         ? { style: `top: 14px; left: 76px; font-size: 0.85em` }
-                        : null}
-                    >
+                        : null}>
                       {#snippet tooltip(thermal_point)}
                         <!-- series order F, U (kJ/mol) then S, Cv (J/(K·mol)) follows matterviz's
                       PhononThermalPlot; its labels carry <sub> markup -->
@@ -385,8 +379,7 @@
                     }}
                     style="height: 520px"
                     auto_play
-                    supercell={[2, 2, 2]}
-                  />
+                    supercell={[2, 2, 2]} />
                 {:else}
                   <p class="plot-state">No phonon modes stored for this material.</p>
                 {/if}
@@ -398,8 +391,7 @@
                       if (spectral_failed) location.reload()
                       else if (parity_model)
                         modes_promise = load_modes(parity_model.model_key)
-                    }}
-                  >
+                    }}>
                     {spectral_failed ? `Reload page` : `Retry phonon modes`}
                   </button>
                   <details>

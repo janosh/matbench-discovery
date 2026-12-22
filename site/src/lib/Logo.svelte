@@ -44,8 +44,7 @@
     src={logo.src}
     alt="{logo.name} logo"
     title={show_title ? logo.name : undefined}
-    class={[`org-logo`, dark_logos.get(logo.src) && `dark`]}
-  />
+    class={[`org-logo`, dark_logos.get(logo.src) && `dark`]} />
 {/if}
 
 <style>

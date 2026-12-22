@@ -1,5 +1,4 @@
 // This file is auto-generated from model-schema.yml. Do not edit directly.
-// oxlint-disable typescript/no-redundant-type-constituents
 
 export type ModelMetadata = {
   model_name: string
@@ -336,16 +335,7 @@ export type Reproducibility = {
   /**
    * @minItems 1
    */
-  runs: [
-    {
-      label: string
-      file: FileRef
-    },
-    ...{
-      label: string
-      file: FileRef
-    }[],
-  ]
+  runs: [{ label: string; file: FileRef }, ...{ label: string; file: FileRef }[]]
   rel_changes: Record<string, number>
   repeat_rel_change?: number
 }

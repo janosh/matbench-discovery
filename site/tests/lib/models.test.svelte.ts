@@ -263,11 +263,7 @@ describe(`make_table_filters`, () => {
       if (targets) filters.targets = { ...targets }
       if (fs_mode) filters.fs_mode = fs_mode
       expect(
-        filters.matches({
-          training_sets: [],
-          openness: OPEN,
-          targets: model_targets,
-        }),
+        filters.matches({ training_sets: [], openness: OPEN, targets: model_targets }),
       ).toBe(expected)
     },
   )

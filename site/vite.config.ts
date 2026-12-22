@@ -216,17 +216,12 @@ export default {
     BENCHMARK_REVISION: JSON.stringify({
       commit: execFileSync(`git`, [`rev-parse`, `HEAD`], { encoding: `utf8` }).trim(),
       modified: Boolean(
-        execFileSync(`git`, [`status`, `--porcelain`], {
-          encoding: `utf8`,
-        }).trim(),
+        execFileSync(`git`, [`status`, `--porcelain`], { encoding: `utf8` }).trim(),
       ),
       captured_at: new Date().toISOString(),
     }),
   },
-  fmt: {
-    ...config.fmt,
-    ignorePatterns: [`src/routes/**/*.json`, `src/figs/**/*.json`],
-  },
+  fmt: { ...config.fmt, ignorePatterns: [`src/routes/**/*.json`, `src/figs/**/*.json`] },
   lint: {
     ...config.lint,
     rules: {
@@ -240,10 +235,7 @@ export default {
         `always`,
         {
           pathGroupOverrides: [`[!#.]*`, `[!#.]*/**`, `#lib`, `**/$types`].map(
-            (pattern) => ({
-              pattern,
-              action: `ignore`,
-            }),
+            (pattern) => ({ pattern, action: `ignore` }),
           ),
         },
       ],
@@ -262,9 +254,7 @@ export default {
     port: 3000,
   },
 
-  preview: {
-    port: 3000,
-  },
+  preview: { port: 3000 },
 
   test: {
     environment: `happy-dom`, // Faster than jsdom

@@ -15,8 +15,7 @@
   aria-label={label}
   title={text}
   onclick={(event) => event.currentTarget.focus()}
-  {@attach tooltip({ touch_focus: true })}
->
+  {@attach tooltip({ touch_focus: true })}>
   <Icon icon={InfoOutline} />
 </button>
 

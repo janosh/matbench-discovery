@@ -59,15 +59,13 @@
     col_filter={(col) => visible_cols[col.key] ?? true}
     default_sort={[{ column: MD_METRICS.md_combined_score.key, dir: `desc` }]}
     {filters}
-    repro_task="md"
-  />
+    repro_task="md" />
 </section>
 
 <ScoreWeights
   config={CMDS_CONFIG}
   default_config={DEFAULT_CMDS_CONFIG}
-  title_label={MD_METRICS.md_combined_score}
-/>
+  title_label={MD_METRICS.md_combined_score} />
 
 <h2 id="model-comparison" style="text-align: center">
   {@html scatter_axis_label(plot.y)} vs {@html scatter_axis_label(plot.x)}
@@ -88,8 +86,7 @@
   bind:y_key={plot.y}
   color_key={METADATA_COLS.n_training_materials.key}
   show_pareto_frontier
-  style="height: 800px"
-/>
+  style="height: 800px" />
 
 <TestSet task="md" />
 

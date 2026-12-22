@@ -54,10 +54,7 @@ type PlotProps = {
     line_style?: { color?: string; width?: number; dash?: string }
     point_label?: { text: string }
   }[]
-  x_axis: {
-    label: string
-    scale_type: string
-  }
+  x_axis: { label: string; scale_type: string }
   y_axis: { label: string; scale_type: string }
   on_axis_change: (axis: `x` | `y`, key: string) => void
   point_events: {
@@ -622,13 +619,8 @@ describe(`ModelComparison dialog`, () => {
     mount(ModelComparison, { target: document.body })
     await settle_imports()
     const plot = () => get_scatter_plot_props(plot_mocks.ScatterPlot) as PlotProps
-    expect(plot().x_axis).toMatchObject({
-      label: `Params`,
-      scale_type: `log`,
-    })
-    expect(plot().y_axis).toMatchObject({
-      label: `κ<sub>SRME</sub>`,
-    })
+    expect(plot().x_axis).toMatchObject({ label: `Params`, scale_type: `log` })
+    expect(plot().y_axis).toMatchObject({ label: `κ<sub>SRME</sub>` })
     // Keep all labels, drawing the ringed comparison models and frontier last.
     const series = plot().series
     const frontier = series.at(-1)

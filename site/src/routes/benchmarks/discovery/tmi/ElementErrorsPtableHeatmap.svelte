@@ -102,8 +102,7 @@
   bind:value={selected_models}
   options={model_options}
   max_select={4}
-  min_select={1}
-/>
+  min_select={1} />
 
 {#if selected_models.length > 1}
   <div class="split-legend">
@@ -127,8 +126,7 @@
       bind:value={cbar_max}
       min={0.01}
       max={0.7}
-      step={0.001}
-    />
+      step={0.001} />
     {cbar_max}
   </label>
   <label>
@@ -147,8 +145,7 @@
   {color_scale}
   tile_props={{ float_fmt: `.2` }}
   show_photo={false}
-  missing={{ color: `var(--ptable-missing-bg)` }}
->
+  missing={{ color: `var(--ptable-missing-bg)` }}>
   {#snippet inset({ active_element })}
     {#if active_element}
       <TableInset style="align-content: center">
@@ -170,8 +167,7 @@
           title_side="top"
           {color_scale}
           tick_labels={5}
-          style="width: 85%; margin: 0 2em"
-        />
+          style="width: 85%; margin: 0 2em" />
       </TableInset>
     {/if}
   {/snippet}

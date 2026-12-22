@@ -40,8 +40,7 @@
   bind:active_element
   show_photo={false}
   missing={{ color: `var(--ptable-missing-bg)` }}
-  {...rest}
->
+  {...rest}>
   {#snippet inset()}
     <TableInset>
       <label>
@@ -51,8 +50,7 @@
         <PtableInset
           element={active_element}
           elem_counts={heatmap_values}
-          style="height: 1.5em"
-        />
+          style="height: 1.5em" />
       {:else}
         <span style="height: 1.5em; visibility: hidden"></span>
       {/if}
@@ -62,8 +60,7 @@
         color_scale={{ ...scale, value_range: colorbar_range }}
         tick_labels={5}
         style="width: 85%; margin: 0 2em 2em"
-        {...colorbar}
-      />
+        {...colorbar} />
     </TableInset>
   {/snippet}
 </PeriodicTable>

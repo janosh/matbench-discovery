@@ -80,10 +80,7 @@ it.each([
     vi.spyOn(energy_parity, `load_energy_parity_base`).mockResolvedValue(base)
     vi.spyOn(energy_parity, `load_energy_parity_model`)
       .mockRejectedValueOnce(new Error(`HTTP 503: parity asset`))
-      .mockResolvedValue({
-        ...model,
-        model_key: first_model_key,
-      })
+      .mockResolvedValue({ ...model, model_key: first_model_key })
     mount(EnergyParityPlot, {
       target: document.body,
       props: { model: { ...plotted, model_key: first_model_key }, energy_kind: `e-form` },
@@ -302,12 +299,7 @@ describe(`energy parity data helpers`, () => {
   )
 
   it.each([
-    {
-      name: `perfect parity`,
-      x: [1, 2, 3],
-      y: [1, 2, 3],
-      expected: { mae: 0, r2: 1 },
-    },
+    { name: `perfect parity`, x: [1, 2, 3], y: [1, 2, 3], expected: { mae: 0, r2: 1 } },
     {
       name: `small residuals`,
       x: [1, 2, 3],

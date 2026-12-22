@@ -10,9 +10,7 @@
     github_data,
     color_scale = { type: `log` },
     ...rest
-  }: {
-    github_data: GitHubActivityData[]
-  } & ComponentProps<typeof ScatterPlot> = $props()
+  }: { github_data: GitHubActivityData[] } & ComponentProps<typeof ScatterPlot> = $props()
 
   const fmt = `,.0f`
   const github_metrics = {
@@ -76,16 +74,8 @@
   <ScatterPlot
     style="height: 600px"
     series={[series]}
-    x_axis={{
-      label: axes.x.label,
-      format: axes.x.format,
-      range: [0, null],
-    }}
-    y_axis={{
-      label: axes.y.label,
-      format: axes.y.format,
-      range: [0, null],
-    }}
+    x_axis={{ label: axes.x.label, format: axes.x.format, range: [0, null] }}
+    y_axis={{ label: axes.y.label, format: axes.y.format, range: [0, null] }}
     color_bar={{ title: axes.color_value.label, tick_format: `~s` }}
     {color_scale}
     label_placement_config={{ max_neighbors: { count: 3, radius: 40 } }}
@@ -95,8 +85,7 @@
         if (typeof slug === `string`) goto(`/models/${encodeURIComponent(slug)}`)
       },
     }}
-    {...rest}
-  >
+    {...rest}>
     {#snippet tooltip({ x_formatted, y_formatted, metadata })}
       {#if metadata}
         {@const { name, commits_last_year, contributors } = metadata}

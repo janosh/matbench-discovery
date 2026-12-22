@@ -226,8 +226,7 @@
   style="overflow: hidden"
   li_option_props={{ style: `padding: 0.15em 0.6em` }}
   li_group_header_props={{ style: `padding: 0.2em 0.6em` }}
-  dialog_props={{ style: `top: 15vh` }}
-/>
+  dialog_props={{ style: `top: 15vh` }} />
 <CopyButton global />
 
 <ThemeScript />
@@ -265,8 +264,7 @@
     --toc-mobile-width="min(80vw, 30em)"
     --toc-mobile-bg="var(--page-bg)"
     --toc-mobile-border="1px solid var(--border)"
-    --toc-mobile-shadow="0 0 20px var(--shadow)"
-  />
+    --toc-mobile-shadow="0 0 20px var(--shadow)" />
 {/if}
 
 <GitHubCorner href={pkg.repository} id="github-corner" />
@@ -280,8 +278,7 @@
   --nav-dropdown-link-padding="2pt 4pt"
   --nav-link-active-color="var(--link-color)"
   --nav-mobile-z-index="50"
-  --nav-toggle-btn-z-index="50"
->
+  --nav-toggle-btn-z-index="50">
   <!-- one menu item, so the 1.5em gap between nav links doesn't separate the two icons -->
   <span style="display: flex; align-items: center; gap: 0.3em">
     <button
@@ -289,8 +286,7 @@
       class="search"
       onclick={() => (search_open = true)}
       title="Search (⌘K / Ctrl+K)"
-      type="button"
-    >
+      type="button">
       <Icon icon={Search} />
     </button>
     <!-- scaled 1.5x to 1em, its 22/24-unit artwork matches the 1.25em search icon's 17.5/24 -->
@@ -300,8 +296,7 @@
 
 <main
   data-pagefind-body
-  {@attach heading_anchors({ selector: `h1, h2, h3, h4, h5, h6` })}
->
+  {@attach heading_anchors({ selector: `h1, h2, h3, h4, h5, h6` })}>
   {@render children?.()}
 </main>
 

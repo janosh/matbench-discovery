@@ -58,15 +58,10 @@ interface PayloadBase {
   schema_version: 2
   identity: {
     benchmark_inputs: ArtifactManifest[]
-    recipe: {
-      sources: (ArtifactManifest & { path: string })[]
-      sha256: string
-    }
+    recipe: { sources: (ArtifactManifest & { path: string })[]; sha256: string }
     parameters: Record<string, unknown>
   }
-  audit: {
-    runtime: { python: string; packages: Record<string, string> }
-  }
+  audit: { runtime: { python: string; packages: Record<string, string> } }
 }
 
 // Per-model payload entry. model_key is the immutable identity; label is display-only.
@@ -102,11 +97,7 @@ declare module '#figs/cumulative-precision-recall.jsonl' {
 
 declare module '#figs/roc-models.jsonl' {
   const data: PayloadBase & {
-    models: (KeyedModel & {
-      auc: number
-      fpr: number[]
-      tpr: number[]
-    })[]
+    models: (KeyedModel & { auc: number; fpr: number[]; tpr: number[] })[]
   }
   export default data
 }
@@ -114,9 +105,7 @@ declare module '#figs/roc-models.jsonl' {
 declare module '#figs/rolling-mae-vs-hull-dist.jsonl' {
   const data: PayloadBase & {
     x: number[] // shared E above hull values (eV/atom)
-    models: (KeyedModel & {
-      y: number[]
-    })[]
+    models: (KeyedModel & { y: number[] })[]
     density: XY // rolling count of test-set structures per hull-dist bin (on y2)
   }
   export default data
@@ -207,10 +196,7 @@ declare module '#figs/mp-elemental-ref-energies.json.gz' {
 
 declare module '#figs/element-counts-mp-vs-wbm.json.gz' {
   // x = element symbols sorted by count, one series per dataset (WBM, MP)
-  const data: {
-    raw: LabeledXY<string>[]
-    normalized: LabeledXY<string>[]
-  }
+  const data: { raw: LabeledXY<string>[]; normalized: LabeledXY<string>[] }
   export default data
 }
 

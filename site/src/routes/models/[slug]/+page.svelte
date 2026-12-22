@@ -254,8 +254,9 @@
         <a
           {href}
           aria-label={label}
-          style={label === `Email` ? `font-size: 1.1em; padding-right: 0.2em` : undefined}
-        >
+          style={label === `Email`
+            ? `font-size: 1.1em; padding-right: 0.2em`
+            : undefined}>
           <Icon {icon} />
         </a>
       {/if}
@@ -321,8 +322,7 @@
   <section class="links" data-pagefind-ignore {@attach tooltip()}>
     <button
       class:selected={comparing}
-      onclick={() => comparison.open_with(model.model_key)}
-    >
+      onclick={() => comparison.open_with(model.model_key)}>
       <Icon icon={Scale} />
       {#if comparing && n_others > 0}
         Comparing with {plural(n_others, `other`)}
@@ -352,8 +352,7 @@
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              style="display: block"
-            >
+              style="display: block">
               {@html name}
               {#if size}<small>({format_num(size, `.3~s`)}B)</small>{/if}
             </a>
@@ -418,8 +417,7 @@
               diagnostic_task = task
               document.getElementById(`diagnostics`)?.scrollIntoView()
             }}
-            {...trigger_props}
-          >
+            {...trigger_props}>
             <span class="metric-label">{@html metric.label}</span>
             {#if is_finite_number(value)}
               <strong>{format_num(value, metric.format ?? `.3`)}</strong>
@@ -487,8 +485,7 @@
           title={n_structures == null
             ? `Structure count not reported`
             : format_num(n_structures, `,`)}
-          {@attach tooltip()}
-        >
+          {@attach tooltip()}>
           <strong>
             {n_structures === null ? `Unknown number of` : format_num(n_structures)}
           </strong>
@@ -512,8 +509,7 @@
             href="{shown_metric.rank_href}?{leaderboard_query(
               diagnostic_task,
               model.model_key,
-            )}"
-          >
+            )}">
             Open {@html shown_metric.label} leaderboard and task details
           </a>
         </p>
@@ -522,8 +518,7 @@
         <section class="discovery-detail">
           <h2
             id="discovery-energy-and-convex-hull-diagnostics"
-            style="text-align: center"
-          >
+            style="text-align: center">
             <a href="/benchmarks/discovery">Discovery</a>: energy and convex hull
             diagnostics
           </h2>
@@ -542,16 +537,14 @@
                       energy_parity_statuses[option.value] !== `ready` &&
                       energy_parity_statuses[option.value] !== `error`) ||
                     undefined,
-                }))}
-              />
+                }))} />
             {/if}
             {#if missing_preds != undefined && DATASETS.WBM.n_structures !== null}
               <span
                 class="missing-preds"
                 {@attach tooltip({
                   content: `Out of ${format_num(DATASETS.WBM.n_structures, `,`)} WBM structures, ${format_num(missing_preds, `,`)} have missing or filtered-out discovery predictions.`,
-                })}
-              >
+                })}>
                 <Icon icon={MissingMetadata} />
                 Missing preds: {format_num(missing_preds, `,.0f`)}
                 {#if missing_preds != 0}
@@ -568,8 +561,7 @@
                 hidden={energy_parity_tab !== energy_kind}
                 {model}
                 {energy_kind}
-                onstatus={(status) => (energy_parity_statuses[energy_kind] = status)}
-              />
+                onstatus={(status) => (energy_parity_statuses[energy_kind] = status)} />
             {/if}
           {/each}
 
@@ -589,8 +581,7 @@
               bind:active_element
               tile_props={{ float_fmt: `.2f` }}
               show_photo={false}
-              missing={{ color: `var(--ptable-missing-bg)` }}
-            >
+              missing={{ color: `var(--ptable-missing-bg)` }}>
               {#snippet inset()}
                 <TableInset style="align-content: center">
                   <div style="height: 2em">
@@ -599,8 +590,7 @@
                         element={active_element}
                         elem_counts={heatmap_values}
                         show_percent={false}
-                        unit="<small style='font-weight: lighter;'>eV/atom</small>"
-                      />
+                        unit="<small style='font-weight: lighter;'>eV/atom</small>" />
                     {/if}
                   </div>
                   <ColorBar
@@ -610,8 +600,7 @@
                       scheme: color_scale,
                       value_range: [0, Math.max(0, ...Object.values(heatmap_values))],
                     }}
-                    style="width: 80%; margin: 0 2em"
-                  />
+                    style="width: 80%; margin: 0 2em" />
                 </TableInset>
               {/snippet}
             </PeriodicTable>
@@ -642,8 +631,7 @@
               data={md_rows}
               columns={md_cols}
               sort={[{ column: `system`, dir: `asc` }]}
-              default_num_format=".3~f"
-            />
+              default_num_format=".3~f" />
           </section>
         {:else}
           <p>This model has no per-system MD breakdown.</p>
@@ -727,8 +715,7 @@
       <JsonTree
         value={model.hyperparams}
         ui={{ header: false, path: false, node_actions: false, size_hints: false }}
-        default_fold_level={Infinity}
-      />
+        default_fold_level={Infinity} />
     </section>
   {/if}
 
@@ -747,8 +734,7 @@
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={detail}
-                title={detail}
-              >
+                title={detail}>
                 <span aria-hidden="true">{detail.slice(0, -10)}</span>
                 <span aria-hidden="true">{detail.slice(-10)}</span>
               </a>

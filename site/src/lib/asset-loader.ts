@@ -22,10 +22,7 @@ export interface ParityModel {
 }
 // fields shared by every parity scatter point. Type alias (not interface) so
 // point types satisfy ScatterPlot's Record<string, unknown> metadata constraint
-export type ParityPoint = {
-  material_id: string
-  formula: string
-}
+export type ParityPoint = { material_id: string; formula: string }
 
 export const clear_asset_cache = () => asset_cache.clear()
 

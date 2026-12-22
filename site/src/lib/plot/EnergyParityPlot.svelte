@@ -62,12 +62,7 @@
   const structure_popup_size = { outer_width: 500, view_width: 460, view_height: 340 }
   const parity_overlays: BinnedOverlaysConfig = {
     ref_lines: [
-      {
-        type: `diagonal`,
-        slope: 1,
-        intercept: 0,
-        style: { color: `var(--text-color)` },
-      },
+      { type: `diagonal`, slope: 1, intercept: 0, style: { color: `var(--text-color)` } },
     ],
   }
   // small gap lets the popup sit over the (data-free) axis-label padding, so it moves
@@ -243,8 +238,7 @@ title, so label the section for screen readers instead -->
     const observer = new ResizeObserver(update_popup_placement)
     observer.observe(node)
     return () => observer.disconnect()
-  }}
->
+  }}>
   {#if load_controller.status === `error`}
     <div class="plot-state" style="min-height: 0">
       <p role="alert">Could not load {model.model_name}'s energy plot.</p>
@@ -255,8 +249,7 @@ title, so label the section for screen readers instead -->
     <div class="plot-state">
       <Spinner
         text="Loading {energy_label} parity data..."
-        style={loading_spinner_style}
-      />
+        style={loading_spinner_style} />
     </div>
   {:else}
     {#snippet energy_point_label({ point_data }: EnergyParityPayload)}
@@ -278,9 +271,7 @@ title, so label the section for screen readers instead -->
       y_axis={{ label: y_label, format: `.2f` }}
       shared_xy_range
       range_padding={0.04}
-      density={{
-        color_scale: { type: `log`, scheme: `interpolateMagma` },
-      }}
+      density={{ color_scale: { type: `log`, scheme: `interpolateMagma` } }}
       color_bar={{ title: `Density` }}
       size_scale={{ radius_range: [2, 18], pick_radius: `auto` }}
       overlays={parity_overlays}
@@ -292,8 +283,7 @@ title, so label the section for screen readers instead -->
         render: energy_point_label,
         measure_text: ({ point, point_data }: EnergyParityPayload) =>
           point_data?.measure_text ?? String(point.point_id ?? ``),
-      }}
-    >
+      }}>
       {#snippet tooltip({ x, y, x_formatted, y_formatted, point_data })}
         {@html x_label}: {x_formatted} <small>eV/atom</small><br />
         {@html y_label}: {y_formatted} <small>eV/atom</small><br />
@@ -319,8 +309,7 @@ title, so label the section for screen readers instead -->
         class="popup-anchor {popup_placement.side}"
         style:left="{popup_placement.left}px"
         style:top="{popup_placement.top}px"
-        style:--popup-gap="{structure_popup_gap}px"
-      >
+        style:--popup-gap="{structure_popup_gap}px">
         {#if selected_structure && StructurePopup}
           <StructurePopup
             structure={selected_structure}
@@ -328,8 +317,7 @@ title, so label the section for screen readers instead -->
             width={structure_popup_size.view_width}
             height={structure_popup_size.view_height}
             stats={{ formula: point.formula }}
-            on_close={clear_selection}
-          >
+            on_close={clear_selection}>
             {#snippet top_left({ formula_html })}
               <strong>{point.material_id}</strong>
               {#if formula_html}
@@ -350,8 +338,7 @@ title, so label the section for screen readers instead -->
               href="/materials/geo-opt?id={point.material_id}{has_geometry
                 ? `&model=${model.model_key}`
                 : ``}"
-              style="display: block; padding: 0.4em; text-align: center"
-            >
+              style="display: block; padding: 0.4em; text-align: center">
               {has_geometry
                 ? `Compare relaxed structures`
                 : `Compare other models’ relaxations`} →
@@ -360,21 +347,18 @@ title, so label the section for screen readers instead -->
         {:else}
           <div
             class="structure-status {popup_placement.side}"
-            role={structure_error ? `alert` : undefined}
-          >
+            role={structure_error ? `alert` : undefined}>
             {#if structure_loading}
               <Spinner
                 text="Loading structure for {energy_label} point..."
-                style={loading_spinner_style}
-              />
+                style={loading_spinner_style} />
             {:else}
               <p>Could not load the structure for {point.material_id}.</p>
               <button
                 onclick={() => {
                   if (structure_module_failed) location.reload()
                   else void show_structure(point.row_idx)
-                }}
-              >
+                }}>
                 {structure_module_failed ? `Reload page` : `Retry structure`}
               </button>
               <details><summary>Asset details</summary>{structure_error}</details>

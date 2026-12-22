@@ -252,11 +252,7 @@ export const HYPERPARAMS: HyperparamLabels = {
     description: `Finite-difference atomic displacement for the κ force constants. The PhononDB-PBE reference uses 0.03 Å, so κ<sub>SRME</sub> of models run with other step sizes (e.g. 0.01 Å) is not strictly comparable`,
     unit: `Å`,
   },
-  batch_size: {
-    key: `batch_size`,
-    label: `Batch size`,
-    path: `hyperparams.training`,
-  },
+  batch_size: { key: `batch_size`, label: `Batch size`, path: `hyperparams.training` },
   epochs: {
     key: `epochs`,
     label: `Epochs`,
@@ -281,10 +277,7 @@ export const HYPERPARAMS: HyperparamLabels = {
     path: `hyperparams.architecture`,
     description: `Maximum number of neighbors during graph construction`,
   },
-  n_estimators: {
-    key: `n_estimators`,
-    label: `Estimators`,
-  },
+  n_estimators: { key: `n_estimators`, label: `Estimators` },
 } as const
 
 // Symbol, better direction and description of each symmetry metric.
@@ -615,10 +608,7 @@ type AllMetrics = DiscoveryMetricsLabels &
   GeoOptSymmetryMetricsLabels &
   MdMetricsLabels &
   Record<keyof typeof PHONON_METRICS, Label> &
-  typeof DIATOMICS_METRICS & {
-    CPS: Label
-    RMSD: Label
-  }
+  typeof DIATOMICS_METRICS & { CPS: Label; RMSD: Label }
 
 export const ALL_METRICS: AllMetrics = {
   CPS: {

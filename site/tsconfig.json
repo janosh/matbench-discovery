@@ -10,10 +10,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     // repeated as resolve.alias in vite.config.ts
-    "paths": {
-      "$root/*": ["../*"],
-      "$pkg/*": ["../matbench_discovery/*"]
-    }
+    "paths": { "$root/*": ["../*"], "$pkg/*": ["../matbench_discovery/*"] }
   },
   "include": ["src/**/*", "tests/**/*", "scripts/**/*.ts", "vite.config.ts"]
 }

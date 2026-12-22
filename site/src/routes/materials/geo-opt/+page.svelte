@@ -190,8 +190,7 @@
     ? models.find((entry) => entry.model_key === model_key)
     : (ballots[0]?.[0]?.[1][0] ?? (table || table_error ? active[0] : undefined))}
   <a
-    href="/materials/geo-opt?{filters}{view === `outliers` ? `&model=${model_key}` : ``}"
-  >
+    href="/materials/geo-opt?{filters}{view === `outliers` ? `&model=${model_key}` : ``}">
     ← Model disagreements
   </a>
   <h1>
@@ -229,8 +228,7 @@
         <button
           title={members.map((entry) => entry.model_name).join(`, `)}
           aria-pressed={members.some((entry) => entry === model)}
-          onclick={() => (model_key = members[0].model_key)}
-        >
+          onclick={() => (model_key = members[0].model_key)}>
           {@render group(number)} · {members.length}
           {members.length === 1 ? `model` : `models`}
         </button>
@@ -257,8 +255,7 @@
             ]
           : table_error
             ? []
-            : undefined}
-      />
+            : undefined} />
     {:catch error}
       <p role="alert">{String(error)}</p>
     {/await}
@@ -278,8 +275,7 @@
           if (!is_view(key) || key === view) return
           view = key
           sort = ranking(key)
-        }}
-      >
+        }}>
         {label}
       </button>
     {/each}
@@ -308,8 +304,7 @@
         size="30"
         placeholder="ID, Ni3Al or Li-Fe-O"
         aria-label="Filter materials"
-        bind:value={search}
-      />
+        bind:value={search} />
       {#if ids.includes(typed_id)}
         <a href="?id={typed_id}&{filters}">Compare {typed_id} →</a>
       {/if}
@@ -334,8 +329,7 @@
               const num = Math.trunc(currentTarget.valueAsNumber) || 1
               turn_to(Math.min(Math.max(num, 1), n_pages))
               currentTarget.value = `${shown_page}`
-            }}
-          />
+            }} />
           of {format_num(n_pages, `,`)}
         </label>
         <button disabled={shown_page === n_pages} onclick={() => turn_to(shown_page + 1)}>
@@ -360,8 +354,7 @@
               <th aria-sort={sorted ? order : undefined}>
                 <button
                   onclick={() =>
-                    (sort = `${key}-${sorted && !sort_descends ? `desc` : `asc`}`)}
-                >
+                    (sort = `${key}-${sorted && !sort_descends ? `desc` : `asc`}`)}>
                   {labels[idx]}
                 </button>
               </th>
@@ -375,8 +368,7 @@
                 <a
                   href="?id={ids[row]}{view === `outliers`
                     ? `&model=${outlier.model_key}`
-                    : ``}&{filters}"
-                >
+                    : ``}&{filters}">
                   {ids[row]}
                 </a>
                 <span><FormulaText text={formulas[row]} /></span>

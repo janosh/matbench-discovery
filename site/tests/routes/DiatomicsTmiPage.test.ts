@@ -8,9 +8,7 @@ import {
   query_param,
 } from '../index.ts'
 
-const plot_mocks = vi.hoisted(() => ({
-  ScatterPlot: vi.fn(),
-}))
+const plot_mocks = vi.hoisted(() => ({ ScatterPlot: vi.fn() }))
 
 vi.mock(`matterviz/plot`, () => ({ ScatterPlot: plot_mocks.ScatterPlot }))
 
@@ -35,11 +33,7 @@ it(`filters TMI elements and functionals while preserving curve gaps`, async () 
     `http://localhost/benchmarks/diatomics/tmi?elements=halogen`,
     {
       props: {
-        data: {
-          magmom_curves: {
-            'F-F': { PBE: magmom_curve, r2SCAN: magmom_curve },
-          },
-        },
+        data: { magmom_curves: { 'F-F': { PBE: magmom_curve, r2SCAN: magmom_curve } } },
       },
     },
   )
