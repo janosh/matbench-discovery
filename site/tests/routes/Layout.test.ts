@@ -13,6 +13,7 @@ import Layout from '#routes/+layout.svelte'
 import pkg from '#site/package.json'
 import app_html from '#site/src/app.html?raw'
 import { page } from '$app/state'
+import { existsSync } from 'node:fs'
 import { createRawSnippet, tick } from 'svelte'
 import { theme_init_script } from 'svelte-widgets/theme'
 import { expect, it, onTestFinished, vi } from 'vite-plus/test'
@@ -29,10 +30,12 @@ it(`titles a page from its load data and previews it with an absolute image URL`
   onTestFinished(() => void (page.data = {}))
   await mount_with_url(Layout, `http://localhost/materials/phonons/mp-1000`)
   expect(document.title).toBe(`mp-1000 BaTe • Phonon materials • Matbench Discovery`)
-  // crawlers don't resolve relative image URLs
-  expect(app_html).toMatch(
-    new RegExp(`property="og:image"\\s+content="${pkg.homepage}/[^"]+"`),
-  )
+  // crawlers don't resolve relative image URLs and most don't render SVGs
+  const image_url = /property="og:image"\s+content="(?<url>[^"]+)"/.exec(app_html)?.groups
+    ?.url
+  expect(image_url).toMatch(new RegExp(`^${pkg.homepage}/.+\\.png$`))
+  const image_path = image_url?.replace(pkg.homepage, `${process.cwd()}/static`) ?? ``
+  expect(existsSync(image_path), image_path).toBe(true)
 })
 
 // the dev server has no Pagefind index (vite.config.ts builds it), so search must cope
