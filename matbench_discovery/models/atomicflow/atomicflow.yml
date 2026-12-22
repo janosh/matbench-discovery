@@ -201,6 +201,9 @@ metrics:
       symmetry_increase: 0.1371
       symmetry_lateral: 0.0073
       n_structures: 256963
+      n_symmetry_changes: 50760
+      symmetry_preservation: 0.96
+      symmetry_recovery: 0.2184
     symprec=1e-5:
       n_sym_ops_mae: 5.3934
       symmetry_decrease: 0.3674
@@ -208,6 +211,9 @@ metrics:
       symmetry_increase: 0.151
       symmetry_lateral: 0.0118
       n_structures: 256963
+      n_symmetry_changes: 62520
+      symmetry_preservation: 0.561
+      symmetry_recovery: 0.1864
   phonons:
     status: not_applicable
     reason: This submission covers only direct WBM structure and energy predictions.
