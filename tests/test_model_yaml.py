@@ -130,27 +130,23 @@ metrics:
             update_yaml_file(str(test_file), path, {"data": 1})
 
 
-@pytest.mark.parametrize("expected", ["old.jsonl.gz", "other.jsonl.gz", None])
-def test_register_geometry(tmp_path: Path, expected: str | None) -> None:
+def test_register_geometry(tmp_path: Path) -> None:
     """New geometry drops every score of the old one, unless the old one moved."""
     assert {symprec_key(prec) for prec in SYMPRECS} <= set(GEO_OPT_SCORE_KEYS)
-    path = f"{tmp_path}/model.yml"
+    path = tmp_path / "model.yml"
     old = {"name": "old.jsonl.gz"}
     geo = {"pred_file": old, "notes": "kept"} | dict.fromkeys(GEO_OPT_SCORE_KEYS, 1)
-    with open(path, mode="w", encoding="utf-8") as file:
-        round_trip_yaml.dump({"metrics": {"geo_opt": geo}}, file)
-    before = Path(path).read_bytes()
+    round_trip_yaml.dump({"metrics": {"geo_opt": geo}}, path)
+    before = path.read_bytes()
     refs = {"pred_file": {"name": "new.jsonl.gz"}, "format_version": 2}
-    pred = None if expected is None else {"name": expected}
-    if expected == "other.jsonl.gz":
-        with pytest.raises(RuntimeError, match="geometry changed"):
-            register_geometry(path, refs, expected_pred=pred)
-        assert Path(path).read_bytes() == before
-        return
-    register_geometry(path, refs, expected_pred=pred)
-    with open(path, encoding="utf-8") as file:
-        stored = round_trip_yaml.load(file)["metrics"]["geo_opt"]
-    assert stored == refs | {"notes": "kept"}
+    with pytest.raises(RuntimeError, match="geometry changed"):
+        register_geometry(str(path), refs, expected_pred={"name": "other.jsonl.gz"})
+    assert path.read_bytes() == before
+    for expected_pred in (old, None):  # None registers unconditionally
+        path.write_bytes(before)
+        register_geometry(str(path), refs, expected_pred=expected_pred)
+        stored = round_trip_yaml.load(path)["metrics"]["geo_opt"]
+        assert stored == refs | {"notes": "kept"}
 
 
 def test_update_yaml_file_lock_survives_differing_tmpdir(

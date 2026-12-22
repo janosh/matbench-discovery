@@ -321,20 +321,16 @@ def test_upload_file_to_figshare_variants(
     assert uploaded == content
 
 
+STORED = {"computed_md5": "abc123", "status": "available"}
+
+
 @pytest.mark.parametrize(
     ("remote_responses", "expected_error"),
     [
-        ([{"computed_md5": "abc123", "status": "available"}], None),
-        (
-            [
-                {},
-                {"computed_md5": "abc123", "status": "ic_success"},
-                {"computed_md5": "abc123", "status": "moving_to_final"},
-                {"computed_md5": "abc123", "status": "available"},
-            ],
-            None,
-        ),
-        ([{"computed_md5": "abc123", "status": "ic_success"}], "processing"),
+        ([STORED], None),
+        # hashing finishes first, then the move out of temporary storage
+        ([{}, STORED | {"status": "moving_to_final"}, STORED], None),
+        ([STORED | {"status": "ic_success"}], "processing"),
         ([{"computed_md5": "corrupt"}], "Figshare stored"),
         ([{}, {}, {}], "processing"),
     ],

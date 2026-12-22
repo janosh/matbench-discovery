@@ -289,14 +289,9 @@ def publish_reviewed_files(
             for item in copies:
                 file_id = item["id"]
                 # Resumed uploads can reuse a draft without calling verify_upload.
-                if (
-                    not published
-                    and file_id in selected
-                    and item["status"] != "available"
-                ):
-                    raise RuntimeError(
-                        f"Figshare is still processing {name} ({file_id=})"
-                    )
+                ours = not published and file_id in selected
+                if ours and item["status"] != "available":
+                    raise RuntimeError(f"Figshare still processing {name} ({file_id=})")
                 files[file_id] = (name, item["computed_md5"], item["size"])
         return files
 

@@ -8,8 +8,7 @@ RMSD values are normalized (unitless) and NaN where no match was found. They are
 scored by metrics.geo_opt.rmsd_auc, where unmatched and missing structures score 0.
 
 Example usage:
-    uv run scripts/evals/geo_opt.py \
-        --models mace_mp_0 m3gnet
+    uv run scripts/evals/geo_opt.py --models mace_mp_0 m3gnet
     # only analyze first 10 structures (Parquet goes to a debug/ subdir, no YAML write)
     uv run scripts/evals/geo_opt.py --debug 10
     uv run scripts/evals/geo_opt.py --workers 4
@@ -20,18 +19,14 @@ import gzip
 import json
 import multiprocessing as mp
 import os
+from collections.abc import Collection
 from concurrent.futures import ProcessPoolExecutor
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pandas as pd
 from pymatgen.core import Structure
 
-from matbench_discovery import (
-    artifact_path,
-    file_digest,
-    symmetry,
-    wbm_symmetry,
-)
+from matbench_discovery import artifact_path, file_digest, symmetry, wbm_symmetry
 from matbench_discovery.cli import eval_models, eval_parser, parse_cli_args
 from matbench_discovery.enums import DataFiles, Key, Model
 from matbench_discovery.metrics import geo_opt
@@ -54,9 +49,6 @@ from matbench_discovery.symmetry_files import (
     read_symmetry_file,
     write_symmetry_file,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Collection
 
 
 def load_model_structs(geo_opt_path: str, limit: int = 0) -> dict[str, Structure]:
@@ -223,18 +215,12 @@ def analyze_model(
                     predicted, reference, distances
                 )
 
-        scores = {
-            prec: geo_opt.calc_geo_opt_metrics(
-                frame,
-                # IDs in gaps of the WBM test set are not test structures.
-                dft_analyses[prec].loc[
-                    dft_analyses[prec].index.intersection(frame.index)
-                ]
-                if debug_mode
-                else dft_analyses[prec],
-            )
-            for prec, frame in analyses.items()
-        }
+        scores = {}
+        for prec, frame in analyses.items():
+            reference = dft_analyses[prec]
+            if debug_mode:  # IDs in gaps of the WBM test set are not test structures.
+                reference = reference.loc[reference.index.intersection(frame.index)]
+            scores[prec] = geo_opt.calc_geo_opt_metrics(frame, reference)
         if not cached and (not debug_mode or write_debug):
             write_symmetry_file(analyses, path)
             print(f"Saved {model.label} analyses to {path}")

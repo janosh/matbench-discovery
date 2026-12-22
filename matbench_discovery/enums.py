@@ -397,10 +397,8 @@ class Model(StrEnum):
     def has_geo_opt_analysis(self) -> bool:
         """Whether the model has relaxed structures and their symmetry analysis."""
         geo = self.metrics.get("geo_opt") or {}
-        return bool(
-            geo.get("pred_file")
-            and (geo.get("symprec=1e-5") or {}).get("analysis_file")
-        )
+        analysis = geo.get("symprec=1e-5") or {}
+        return bool(geo.get("pred_file") and analysis.get("analysis_file"))
 
     @property
     def kappa_103_path(self) -> str | None:

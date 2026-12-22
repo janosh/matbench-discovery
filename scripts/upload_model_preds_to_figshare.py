@@ -200,9 +200,7 @@ class GeometryArchive:
         else:  # analysis-only uploads need the index, not the prediction stream
             stream = artifact_path(pred["name"])
             ids_sha256 = read_geo_opt_index(stream, size=pred.get("size"))["ids_sha256"]
-            if analyze and (
-                not pred.get("md5") or os.path.isfile(artifact_path(pred["name"]))
-            ):
+            if analyze and (not pred.get("md5") or os.path.isfile(stream)):
                 _, pred = self._local(pred)
         if analyze:
             self.analyses(pred["md5"], ids_sha256)

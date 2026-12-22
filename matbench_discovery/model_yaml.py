@@ -387,10 +387,8 @@ def register_geometry(
     expected_pred: Mapping[str, Any] | None = None,
 ) -> None:
     """Point metrics.geo_opt at new geometry refs and drop the scores of the old ones,
-    under the lock scoring holds so a rescore never mixes both.
-
-    Raises:
-        RuntimeError: If expected_pred is given and pred_file changed meanwhile.
+    under the lock scoring holds so a rescore never mixes both. Raises RuntimeError
+    if expected_pred is given and pred_file changed meanwhile.
     """
 
     def update(section: dict[str, Any]) -> dict[str, Any]:

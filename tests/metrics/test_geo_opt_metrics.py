@@ -170,13 +170,10 @@ def test_rmsd_auc_rejects_bad_input(
         geo_opt.rmsd_auc(rmsds, pd.Index(ref_ids, dtype=object))
 
 
-_GEO_REF_WITH_META = make_file_ref(
-    _GEO, url="https://figshare.com/files/1", size=7, md5="a" * 32
+# in the key order of model YAMLs, which a cached rescore must not change
+_GEO_REF_WITH_META = dict(
+    name=_GEO, md5="a" * 32, size=7, url="https://figshare.com/files/1"
 )
-# model YAMLs store name, md5, size, url: a cached rescore must not reorder them
-_GEO_REF_ON_DISK = {
-    key: _GEO_REF_WITH_META[key] for key in ("name", "md5", "size", "url")
-}
 _BLOCK = {
     Key.n_sym_ops_mae: 0.2,
     Key.symmetry_decrease: 0.3,
@@ -195,7 +192,7 @@ _BLOCK = {
     [
         (0.8, _GEO, None, True, make_file_ref(_GEO)),
         (0.0, _GEO_RENAMED, _GEO_REF_WITH_META, False, make_file_ref(_GEO_RENAMED)),
-        (0.8, _GEO, _GEO_REF_ON_DISK, False, _GEO_REF_ON_DISK),
+        (0.8, _GEO, _GEO_REF_WITH_META, False, _GEO_REF_WITH_META),
         (0.8, _GEO, _GEO_REF_WITH_META, True, make_file_ref(_GEO)),
     ],
     ids=["fresh", "renamed-file", "cached-keeps-ref", "overwritten-clears-ref"],

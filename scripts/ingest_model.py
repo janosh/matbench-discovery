@@ -41,12 +41,12 @@ Regenerate and commit payloads in any PR that changes their format or the roster
   and formatting), so editing such a source also needs `--payloads-only --full-roster`.
 - Parity assets live on the GitHub release: run
   site/scripts/generate-{energy,kappa}-parity-assets.py, then `--publish-parity`, and
-  commit both manifests.
+  commit both manifests. `--publish-parity` also publishes the relaxation explorer's
+  two vote assets, which scripts/site_payloads/relaxations.py writes.
 - Data-page payloads come from scripts/site_payloads/data_page.py instead.
 """
 
 import argparse
-import contextlib
 import datetime as dt
 import glob
 import gzip
@@ -54,7 +54,6 @@ import io
 import json
 import os
 import platform
-import posixpath
 import re
 import shlex
 import shutil
@@ -728,41 +727,33 @@ def prepare_geometry(model: Model, *, check: bool) -> int:
         verify_geo_opt_file(path)
         return os.path.getsize(path) + os.path.getsize(index_path)
     pred = geo["pred_file"]
-    directory, basename = posixpath.split(pred["name"])
-    with tempfile.TemporaryDirectory() as tmp_dir:
+    directory, _, basename = pred["name"].rpartition("/")
+    # on the artifact cache's filesystem, so installing is an atomic hard link
+    tmp_parent = None if check else os.path.dirname(path)
+    with tempfile.TemporaryDirectory(dir=tmp_parent) as tmp_dir:
         out = f"{tmp_dir}/{basename}"
         index = compact_geo_opt_file(path, out, source_url=file_ref_url(pred))
-        size = os.path.getsize(out) + os.path.getsize(geo_index_path(out))
+        files = {"pred_file": out, "index_file": geo_index_path(out)}
+        size = sum(map(os.path.getsize, files.values()))
         if check:
             return size
-        name = f"{directory}/indexed/{index['source_sha256']}/{basename}"
-        refs = {}
-        for key, src, dest in (
-            ("pred_file", out, name),
-            ("index_file", geo_index_path(out), geo_index_path(name)),
-        ):
-            target = artifact_path(dest)
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            # a concurrent ingest may install the same conversion first
-            with (
-                contextlib.suppress(FileExistsError),
-                atomic_output_path(target, overwrite=False) as tmp,
-            ):
-                shutil.copyfile(src, tmp)
-            if file_digest(target) != file_digest(src):
-                raise ValueError(f"Existing conversion {target} differs from {path}")
-            refs[key] = make_file_ref(
-                dest, size=os.path.getsize(src), md5=file_digest(src, "md5")
-            )
-
+        folder = f"{directory}/indexed/{index['source_sha256']}"
+        os.makedirs(artifact_path(folder), exist_ok=True)
+        refs: dict[str, object] = {}
+        for key, src in files.items():
+            name = f"{folder}/{os.path.basename(src)}"
+            try:
+                os.link(src, artifact_path(name))
+            except FileExistsError:  # installed by a rerun or a concurrent ingest
+                if file_digest(artifact_path(name)) != file_digest(src):
+                    raise ValueError(f"Stale conversion {name} of {path}") from None
+            md5, n_bytes = figshare.get_file_hash_and_size(src)
+            refs[key] = make_file_ref(name, size=n_bytes, md5=md5)
+        refs["format_version"] = GEO_OPT_SCHEMA
         # Scores of the original no longer describe the referenced bytes.
-        register_geometry(
-            model.yaml_path,
-            refs | {"format_version": GEO_OPT_SCHEMA},
-            expected_pred=pred,
-        )
+        register_geometry(model.yaml_path, refs, expected_pred=pred)
     vars(model).pop("metadata", None)
-    print(f"Converted {pred['name']} to {name}")
+    print(f"Converted {pred['name']} into {folder}")
     return size
 
 
@@ -772,10 +763,7 @@ def score_geo_opt(model: Model) -> dict[str, object]:
     from scripts.evals import geo_opt
 
     geo_opt.analyze_model(
-        model,
-        load_reference(),
-        debug_mode=GEO_OPT_CHECK_SIZE,
-        write_debug=False,
+        model, load_reference(), debug_mode=GEO_OPT_CHECK_SIZE, write_debug=False
     )
     return {"max_structures": GEO_OPT_CHECK_SIZE}
 
@@ -860,12 +848,12 @@ def publish_parity_assets(checks: Checklist) -> None:
     ) as exc:
         checks.fail(f"Reading published parity assets failed: {exc}")
         return
+    sources: dict[str, list[dict[str, str]]] = {}  # asset folder -> manifest entries
     for parity_type in ("energy", "kappa"):
-        assets_dir = f"site/static/{parity_type}-parity/assets"
         manifest_path = f"{ROOT}/site/src/lib/parity/{parity_type}-parity-manifest.json"
         with open(manifest_path, encoding="utf-8") as file:
             manifest = json.load(file)
-        entries = [
+        sources[f"{parity_type}-parity"] = [
             manifest["base"],
             # each model maps asset kind (parity/modes) to its metadata
             *(
@@ -875,6 +863,12 @@ def publish_parity_assets(checks: Checklist) -> None:
             ),
             *manifest.get("structure_bundles", ()),
         ]
+    # the relaxation explorer's vote table and per-material votes
+    with gzip.open(f"{ROOT}/site/src/figs/relaxation-assets.json.gz") as file:
+        explorer = json.load(file)
+    sources["geo-opt"] = [explorer["summary"], explorer["votes"]]
+    for folder, entries in sources.items():
+        assets_dir = f"site/static/{folder}/assets"
         pending: list[str] = []
         conflicts: list[str] = []
         for entry in entries:
@@ -891,17 +885,15 @@ def publish_parity_assets(checks: Checklist) -> None:
                 pending.append(asset_path)
         if conflicts:
             checks.fail(
-                f"{parity_type} parity assets missing locally or conflict with "
+                f"{folder} assets missing locally or conflict with "
                 f"immutable release objects: {', '.join(conflicts)}"
             )
         elif not pending:
-            checks.ok(
-                f"All {len(entries)} {parity_type} parity assets already published"
-            )
+            checks.ok(f"All {len(entries)} {folder} assets already published")
         elif run_cmd("gh", "release", "upload", "v1.0.0", *sorted(pending)):
-            checks.ok(f"{len(pending)} parity assets from {assets_dir} published")
+            checks.ok(f"{len(pending)} assets from {assets_dir} published")
         else:
-            checks.fail(f"Publishing parity assets from {assets_dir} failed")
+            checks.fail(f"Publishing assets from {assets_dir} failed")
 
 
 def run_payload_refresh(
@@ -966,7 +958,7 @@ def refresh_model_payloads(model: Model, checks: Checklist) -> None:
         round_trip_yaml.dump(metadata, active)
         replace_yaml(active.getvalue().encode())
         rollback.callback(replace_yaml, original)
-        # Consensus examples change when a model joins the roster.
+        # Every model's votes change when a model joins the roster.
         for pattern in ("*.jsonl", "relaxation-*.json.gz"):
             for payload in glob.iglob(f"{glob.escape(SITE_FIG_DATA)}/{pattern}"):
                 rollback.callback(os.replace, shutil.copy2(payload, backup), payload)
@@ -1049,12 +1041,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )  # fmt: skip
             if args.archive and not checks.n_failed:
                 run_archive((model,), checks)
-                if not checks.n_failed:
-                    publish_parity_assets(checks)
             elif args.archive:
                 checks.skip("Archival skipped because an eval or figure step failed")
             if not checks.n_failed:
                 refresh_model_payloads(model, checks)
+                # after the refresh, which writes the relaxation explorer's assets
+                if args.archive and not checks.n_failed:
+                    publish_parity_assets(checks)
 
     banner("SUMMARY")
     print(checks.summary())

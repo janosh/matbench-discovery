@@ -1,6 +1,5 @@
 """Tests for archiving model prediction files to Figshare without network access."""
 
-import gzip
 import hashlib
 import json
 import os
@@ -667,8 +666,6 @@ def test_failed_geometry_archive(
 def test_geometry_needs_index(geo: SimpleNamespace, case: str) -> None:
     """Unindexed geometry, even archived, is never uploaded before ingestion."""
     name = geo.ref["name"]
-    lines = b"".join(json.dumps(row).encode() + b"\n" for row in geo.records)
-    geo.source.write_bytes(gzip.compress(lines))
     write_geo(Path(MODEL.yaml_path), name, indexed=False)
     if case == "version_only":  # a version without its index file
         update_yaml_file(
@@ -703,20 +700,15 @@ def test_geometry_needs_index(geo: SimpleNamespace, case: str) -> None:
     ],
 )
 def test_geo_reject_unreviewed_draft(
-    geo: SimpleNamespace, artifact_cache: Path, change: str, error: str
+    geo: SimpleNamespace, change: str, error: str
 ) -> None:
     """Retries may publish only their own generation and must keep unrelated files."""
     if change == "new_source":
-        replacement = str(artifact_cache / "replacement-geo-opt.jsonl.gz")
-        write_geo_opt_file(replacement, [geo.record | {"revision": 2}])
-        pairs = [(replacement, str(geo.source))]
-        pairs.append((geo_index_path(replacement), geo_index_path(str(geo.source))))
 
         def swap() -> None:
             """Install a new valid generation once both files are uploaded."""
             if len(geo.uploads) == 2:
-                for src, dest in pairs:
-                    Path(dest).write_bytes(Path(src).read_bytes())
+                write_geo_opt_file(str(geo.source), [geo.record | {"revision": 2}])
 
         geo.after_upload = swap
         with pytest.raises(RuntimeError, match="Geometry file changed"):
@@ -741,8 +733,7 @@ def test_geo_reject_unreviewed_draft(
         ("overwrite", "all", "local md5"),
         ("missing_hash", "all", "Missing scored symmetry"),
         ("wrong_ids", "all", "Symmetry rows differ"),
-        ("wrong_ids_analysis", "analysis", "Symmetry rows differ"),
-        ("unsorted_analysis", "analysis", "Symmetry rows differ"),
+        ("unsorted", "analysis", "Symmetry rows differ"),
         ("no_page_index", "all", "offset index"),
         ("stale_binding", "all", "Recompute symmetry"),
         ("split_refs", "all", "one shared symmetry"),
@@ -810,12 +801,15 @@ def test_scored_symmetry_binding(
             field = f"metrics.geo_opt.{key}"
             update_yaml_file(MODEL.yaml_path, field, {"analysis_file": analysis_file})
 
-    if "ids" in change or change in {"unsorted_analysis", "no_page_index"}:
+    # foreign rows, or the geometry's own out of its index order
+    bad_ids = {
+        "wrong_ids": ["wbm-9-998", "wbm-9-999"],
+        "unsorted": ["wbm-1-10", "wbm-1-9"],
+    }
+    if change in bad_ids or change == "no_page_index":
         table = pq.read_table(path)
-        if "ids" in change:
-            table = table.set_column(0, "material_id", [["wbm-9-998", "wbm-9-999"]])
-        elif change == "unsorted_analysis":  # rows out of the geometry index order
-            table = table.set_column(0, "material_id", [["wbm-1-10", "wbm-1-9"]])
+        if change in bad_ids:
+            table = table.set_column(0, "material_id", [bad_ids[change]])
         pq.write_table(table, path, write_page_index=change != "no_page_index")
         md5, size = figshare.get_file_hash_and_size(str(path))
         bind(upload.ANALYSES, **paired | dict(md5=md5, size=size))

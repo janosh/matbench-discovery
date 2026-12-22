@@ -138,10 +138,8 @@ def _geometry(structure: dict[str, Any]) -> tuple:
 
 
 def compact_record(record: Mapping[str, Any]) -> dict[str, Any]:
-    """Return a compact prediction without mutating the submitted record.
-
-    The optimizer outputs ``energy``, ``converged`` and ``n_steps`` may be absent
-    (older releases never recorded them) but are validated when present.
+    """Return a compact prediction without mutating the submitted record. Optimizer
+    outputs (energy, converged, n_steps) are optional but validated when present.
     """
     material_id = record.get("material_id")
     try:
@@ -189,8 +187,7 @@ def expand_geo_opt_record(record: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def material_id_key(material_id: str) -> tuple[str, int]:
-    """Sort key and index range key: prefix, then the canonical numeric suffix."""
+def _id_parts(material_id: str) -> tuple[str, int]:
     prefix, sep, digits = material_id.rpartition("-")
     if sep and digits.isdecimal() and str(int(digits)) == digits:
         return prefix + sep, int(digits)
@@ -201,7 +198,7 @@ def _ranges(ids: list[str]) -> list[list[Any]]:
     ranges: list[list[Any]] = []
     following = None
     for idx, material_id in enumerate(ids):
-        prefix, number = material_id_key(material_id)
+        prefix, number = _id_parts(material_id)
         block = idx // MEMBER_ROWS
         if (prefix, number, block) == following:
             ranges[-1][2] = number
@@ -212,11 +209,8 @@ def _ranges(ids: list[str]) -> list[list[Any]]:
 
 
 def read_geo_opt_index(path: str, *, size: int | None = None) -> dict[str, Any]:
-    """Read the sidecar and check its version, member boundaries and ID ranges.
-
-    Args:
-        path: The prediction stream, which need not exist locally when size is given.
-        size: The stream's byte size, else read from path.
+    """Read the sidecar and check its version, member boundaries and ID ranges
+    against the stream's byte size, read from path unless given (for remote streams).
     """
     with gzip.open(geo_index_path(path)) as stream:
         index = _loads(stream.read())
@@ -255,13 +249,11 @@ def _validate_index(index: dict[str, Any], size: int) -> None:
 
 def geo_opt_byte_range(index: dict[str, Any], material_id: str) -> tuple[int, int]:
     """Return [start, stop) of a gzip member, for local seeks or HTTP byte ranges."""
-    prefix, number = material_id_key(material_id)
+    prefix, number = _id_parts(material_id)
     ranges = index["ranges"]
     pos = bisect_right(ranges, [prefix, number, math.inf]) - 1
-    if pos < 0:
-        raise KeyError(material_id)
     group, first, last, block = ranges[pos]
-    if prefix != group or not first <= number <= last:
+    if pos < 0 or prefix != group or not first <= number <= last:
         raise KeyError(material_id)
     return tuple(index["offsets"][block : block + 2])
 
@@ -350,19 +342,15 @@ def _records(path: str, index: dict[str, Any]) -> Iterator[dict[str, Any]]:
 def verify_geo_opt_file(path: str) -> dict[str, Any]:
     """Validate every indexed record including those outside the scoring sample."""
     index = read_geo_opt_index(path)
-    previous = ("", -1)
+    keys = []
     for row in _records(path, index):
         compact = compact_record(row)
         if expand_geo_opt_record(compact) != row:
             raise ValueError(f"{row['material_id']}: expected a compact geometry")
         _dump(row)  # disallow non-finite numbers in arbitrary additional properties
-        key = material_id_key(row["material_id"])
-        if key < previous:
-            raise ValueError(
-                f"{row['material_id']}: not in material ID order in {path}, write "
-                "submissions with write_geo_opt_file, which sorts rows"
-            )
-        previous = key
+        keys.append(_id_parts(row["material_id"]))
+    if keys != sorted(keys):
+        raise ValueError(f"{path}: not in material ID order, use write_geo_opt_file")
     return index
 
 
@@ -405,14 +393,13 @@ def write_geo_opt_file(
     every decompressed byte before use. Holds all compact rows in memory.
     """
     lines: dict[str, bytes] = {}
-    for row in records:
-        compact = compact_record(row)
-        if (material_id := compact["material_id"]) in lines:
+    for row in map(compact_record, records):
+        if (material_id := row["material_id"]) in lines:
             raise ValueError(f"Duplicate material_id {material_id!r}")
-        lines[material_id] = _dump(compact) + b"\n"
+        lines[material_id] = _dump(row) + b"\n"
     if not lines:
         raise ValueError("Empty geo-opt file")
-    ids = sorted(lines, key=material_id_key)
+    ids = sorted(lines, key=_id_parts)
     offsets = [0]
     checksums = []
     expected = hashlib.sha256()

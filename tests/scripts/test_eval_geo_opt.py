@@ -2,7 +2,6 @@
 
 import gzip
 import json
-import re
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -50,14 +49,10 @@ def write_geo_opt_file(
         for mat_id in material_ids
     ]
     if indexed:
-        optimizer = dict(energy=-1.0, converged=True, n_steps=1)
-        relaxed_structures.write_geo_opt_file(
-            str(geo_opt_path), [record | optimizer for record in records]
-        )
-        return geo_opt_path
-    with gzip.open(geo_opt_path, mode="wt", encoding="utf-8") as file:
-        for record in records:
-            file.write(f"{json.dumps(record)}\n")
+        relaxed_structures.write_geo_opt_file(str(geo_opt_path), records)
+    else:
+        with gzip.open(geo_opt_path, mode="wt", encoding="utf-8") as file:
+            file.writelines(f"{json.dumps(record)}\n" for record in records)
     return geo_opt_path
 
 
@@ -115,6 +110,7 @@ def register_geometry(
         (0, "wrong-digest"),
         (0, "unbound"),
         (0, "bad-index"),
+        (0, "unindexed"),
         (3, "fresh"),
         (3, "unregistered"),
         (3, "gap"),
@@ -124,7 +120,7 @@ def test_analyze_model_metrics_and_debug_paths(
     debug_mode: int, cache: str, artifact_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Pending submissions, debug runs and unbound or stale caches always recompute,
-    in the file's row order (ID-sorted once indexed).
+    in the file's row order: ID-sorted once indexed, which production scoring requires.
     """
     model_dir = artifact_cache / ARTIFACT_DIR
     struct = Structure(Lattice.cubic(3.0), ["Na", "Cl"], [[0] * 3, [0.5] * 3])
@@ -141,12 +137,12 @@ def test_analyze_model_metrics_and_debug_paths(
 
     pred = {"name": f"{ARTIFACT_DIR}/{source.name}"}
     section: dict[str, object] = {"pred_file": pred}
-    if not debug_mode:
+    if not debug_mode and cache != "unindexed":
         index_ref = {"name": geo_index_path(pred["name"])}
         section |= {"format_version": GEO_OPT_SCHEMA, "index_file": index_ref}
     if cache == "null-yaml":
         section["symprec=1e-2"] = None
-    elif cache in {"old-moyo", "wrong-digest", "unbound", "pending"}:
+    elif cache in {"old-moyo", "wrong-digest", "unbound", "pending", "unindexed"}:
         ref = analysis_ref(old if cache == "old-moyo" else full)
         section.update({symprec_key(prec): {"analysis_file": ref} for prec in SYMPRECS})
         if cache != "unbound":
@@ -169,14 +165,17 @@ def test_analyze_model_metrics_and_debug_paths(
         .drop(index=gap)
         for prec in SYMPRECS
     }
+    error = rf"Convert {model.label} geometry with scripts/ingest_model\.py first"
     if cache == "bad-index":  # rows no longer pair with the index the archiver checks
         index_path = geo_index_path(str(source))
         with gzip.open(index_path, "rt", encoding="utf-8") as file:
             index = json.load(file)
         with gzip.open(index_path, "wt", encoding="utf-8") as file:
             json.dump(index | {"ids_sha256": "0" * 64}, file)
+        error = "rows disagree with its geometry index"
+    if cache in {"bad-index", "unindexed"}:
         analysis_bytes = full.read_bytes()
-        with pytest.raises(ValueError, match="rows disagree with its geometry index"):
+        with pytest.raises(ValueError, match=error):
             eval_geo_opt.analyze_model(model, references)
         assert Path(model.yaml_path).read_bytes() == before
         assert full.read_bytes() == analysis_bytes
@@ -217,40 +216,31 @@ def test_analyze_model_metrics_and_debug_paths(
             assert stored[symprec_key(prec)]["analysis_file"] == analysis_ref(full)
 
 
-@pytest.mark.parametrize("case", ["published", "local", "unindexed"])
+@pytest.mark.parametrize("published", [True, False])
 def test_score_registered_files(
-    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, case: str
+    artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, published: bool
 ) -> None:
-    """A verified pair needs no geometry download and preserves published links,
-    while production scoring refuses geometry not yet converted to the indexed format.
-    """
+    """A verified pair needs no geometry download and preserves published links."""
     ids = ["wbm-1-0", "wbm-1-1"]
     model_dir = artifact_cache / ARTIFACT_DIR
     path = model_dir / ANALYSIS_FILE
     write_fake_analysis(path, ids)
     ref = analysis_ref(path)
-    if case == "published":
+    if published:
         ref["url"] = "https://figshare.com/files/1"
-    subdir = "" if case == "unindexed" else "indexed/abc/"
-    pred_name = f"{ARTIFACT_DIR}/{subdir}2026-07-01-geo-opt.jsonl.gz"
+    pred_name = f"{ARTIFACT_DIR}/indexed/abc/2026-07-01-geo-opt.jsonl.gz"
     section: dict[str, object] = {
         "pred_file": dict(name=pred_name, md5="1" * 32),
         "analysis_input_md5": "1" * 32,
+        "format_version": GEO_OPT_SCHEMA,
+        "index_file": {"name": geo_index_path(pred_name)},
         **{symprec_key(prec): {"analysis_file": ref} for prec in SYMPRECS},
     }
-    if case != "unindexed":
-        index_ref = {"name": geo_index_path(pred_name)}
-        section |= {"format_version": GEO_OPT_SCHEMA, "index_file": index_ref}
     model = register_geometry(model_dir, monkeypatch, section)
     refs = dict.fromkeys(
         SYMPRECS,
         pd.DataFrame({"spg_num": [221, 12], "init_spg_num": [12, 12]}, index=ids),
     )
-    if case == "unindexed":
-        msg = f"Convert {model.label} geometry with scripts/ingest_model.py first"
-        with pytest.raises(ValueError, match=re.escape(msg)):
-            eval_geo_opt.analyze_model(model, refs)
-        return
     with patch.object(
         eval_geo_opt, "resolve_verified_file", wraps=eval_geo_opt.resolve_verified_file
     ) as check:
