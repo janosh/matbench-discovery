@@ -34,12 +34,17 @@ import {
 } from '../index.ts'
 
 // The explorer's viewers are WebGL and its data comes from HTTP ranges.
+type ViewerProps = {
+  structure: unknown
+  scene_props: Record<string, unknown>
+  on_camera_move: (camera: Record<string, number[]>) => void
+}
 const viewer = vi.hoisted(() => ({
-  Structure: vi.fn(),
+  Structure: vi.fn<(anchor: Comment, props: ViewerProps) => void>(),
   Diff: vi.fn(),
   table: vi.fn(),
   wbm: vi.fn(),
-  prediction: vi.fn(),
+  prediction: vi.fn<(id: string, model: ModelData) => Promise<unknown>>(),
 }))
 vi.mock(`matterviz/structure`, async (import_original) => ({
   ...(await import_original<typeof MattervizStructure>()),
@@ -183,7 +188,7 @@ describe(`Geo Opt Task Page`, () => {
         ]),
         key,
       ).toEqual(
-        [`#139783`, `#5884df`, `#dc8641`].map((color, idx) => [
+        [`#139783`, `#5884df`, `#dc8641`].map((color, idx): unknown[] => [
           `background: ${color}`,
           expect.closeTo((100 * cells[idx].num) / total, 10),
         ]),
@@ -496,7 +501,7 @@ describe(`Relaxation explorer`, () => {
   beforeEach(() => {
     for (const mock of Object.values(viewer)) mock.mockReset()
     // Mark each viewer with the frame it shows.
-    viewer.Structure.mockImplementation((anchor: Comment, { structure }) => {
+    viewer.Structure.mockImplementation((anchor, { structure }) => {
       const [shown] = Object.entries(cells).find(([, entry]) => entry === structure) ?? []
       anchor.before(
         Object.assign(document.createElement(`output`), { textContent: shown }),

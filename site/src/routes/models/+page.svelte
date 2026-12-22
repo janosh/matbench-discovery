@@ -117,8 +117,8 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
 
   <ul>
     {#each sort_options as prop (prop.key)}
-      {@const { key, label, description } = prop}
-      <li class:active={prop.key == sort_by.key}>
+      {const { key, label, description } = $derived(prop)}
+      <li class={{ active: prop.key == sort_by.key }}>
         {#snippet sort_button(trigger_props: Record<string, unknown> = {})}
           <button
             {...trigger_props}
@@ -179,7 +179,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
 
   <ol class="models full-bleed">
     {#each models.slice(0, model_limit) as model (model.model_key)}
-      {@const { bg, text } = card_color(get_nested_number(model, sort_by_path))}
+      {const { bg, text } = $derived(card_color(get_nested_number(model, sort_by_path)))}
       <li
         animate:flip={{ duration: 400 }}
         in:fade={{ delay: 100 }}

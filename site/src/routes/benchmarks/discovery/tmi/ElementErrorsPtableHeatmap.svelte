@@ -152,7 +152,9 @@
         <strong class="model-errors">
           {active_element.name}: {#each selected_models as model, idx (model.value)}
             {#if idx > 0}&ensp;{/if}
-            {@const elem_error = heatmap_values[active_element.symbol]?.[idx] ?? `n/a`}
+            {const elem_error = $derived(
+              heatmap_values[active_element.symbol]?.[idx] ?? `n/a`,
+            )}
             <span>
               {#if selected_models.length > 1}{model.label}{/if}
               <b>

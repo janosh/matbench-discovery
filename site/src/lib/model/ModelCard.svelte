@@ -62,7 +62,7 @@
 <h2 id={model_key} style={title_style}>
   <a href="/models/{model_key}">{model_name}</a>
   {#if model.lifecycle !== `active`}
-    {@const successor = successor_chain(model).at(-1)}
+    {const successor = $derived(successor_chain(model).at(-1))}
     <small
       title={successor ? `Replaced by ${successor.model_name}` : `Not ranked`}
       {@attach tooltip()}>
@@ -87,7 +87,7 @@
       {#if idx > 0}
         &nbsp;+&nbsp;
       {/if}
-      {@const { text, href, title } = training_set_link(train_set_key)}
+      {const { text, href, title } = $derived(training_set_link(train_set_key))}
       <a {href} {title} {@attach tooltip()}>{text}</a>
     {/each}
   </span>
@@ -122,14 +122,14 @@
   <h3 style="margin: 0; font-weight: normal">Metrics</h3>
   <ul>
     {#each metrics as metric (metric.key)}
-      {@const { key, label, unit, description } = metric}
+      {const { key, label, unit, description } = $derived(metric)}
       <!-- resolve by the label's own data path so any metric works (symmetry metrics
       live under metrics.geo_opt.symprec=..., which a hardcoded section merge would miss) -->
-      {@const value = get_nested_number(model, label_data_path(metric))}
-      {@const has_value = is_finite_number(value)}
-      {@const rank_entry = ranks.find((entry) => entry.metric.key === key)}
-      {@const cost = has_value ? cost_annotation(model, metric) : undefined}
-      <li class:active={sort_by == key}>
+      {const value = $derived(get_nested_number(model, label_data_path(metric)))}
+      {const has_value = $derived(is_finite_number(value))}
+      {const rank_entry = $derived(ranks.find((entry) => entry.metric.key === key))}
+      {const cost = $derived(has_value ? cost_annotation(model, metric) : undefined)}
+      <li class={{ active: sort_by == key }}>
         <span class="metric-label">{@html label}</span>
         <!-- only this icon opens the explanation, so hovering the row text stays quiet -->
         <Popover
@@ -154,7 +154,7 @@
           {/if}
         </Popover>
         <strong style="margin-left: auto">
-          {#if !has_value}
+          {#if !is_finite_number(value)}
             n/a
           {:else}
             {format_metric(value, metric)}

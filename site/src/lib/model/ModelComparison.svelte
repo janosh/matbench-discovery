@@ -160,7 +160,7 @@
                 </Popover>
               </th>
               {#each cells as cell, idx (models[idx].model_key)}
-                <td class:best={cell.best} class:text={!row.better}>
+                <td class={{ best: cell.best, text: !row.better }}>
                   {#each cell.parts ?? [{ text: cell.text, title: cell.title }] as part, part_idx (part_idx)}
                     <!-- only our own numeric-cell/row titles carry HTML (<br>, <sub>) -->
                     {#if part.href}
@@ -182,7 +182,7 @@
                         {#snippet trigger(trigger_props)}<span
                             role="button"
                             tabindex="0"
-                            class:muted={part.muted}
+                            class={{ muted: part.muted }}
                             aria-label={part.muted === undefined ? undefined : part.title}
                             {...trigger_props}>
                             {part.text}

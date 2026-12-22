@@ -1270,7 +1270,7 @@ describe(`MetricsTable`, () => {
         { column: `F1`, dir: `desc` },
         { column: `model_params`, dir: `desc` },
       ],
-      columns: visible_ids.map((id) => expect.objectContaining({ id })),
+      columns: visible_ids.map((id): unknown => expect.objectContaining({ id })),
       models: exported_models.map((model) => ({
         model_key: model.model_key,
         model_version: model.model_version,
@@ -1324,7 +1324,10 @@ describe(`MetricsTable`, () => {
       exported_models.length + 1,
     )
     await choose_export(`JSON with provenance`)
-    const exported = JSON.parse((await exported_blob?.text()) ?? `null`)
+    const exported = JSON.parse((await exported_blob?.text()) ?? `null`) as {
+      filters: { selected_only: boolean }
+      models: unknown[]
+    }
     expect([exported.filters.selected_only, exported.models.length]).toEqual([
       true,
       exported_models.length,

@@ -27,7 +27,8 @@ import {
 const plot_mocks = vi.hoisted(() => ({
   ScatterPlot: vi.fn(),
   Dos: vi.fn(),
-  PhononThermalPlot: vi.fn(),
+  PhononThermalPlot:
+    vi.fn<(anchor: Node, props: { dos: { densities: number[] } }) => void>(),
   density_divisor: vi.fn(() => 2),
   spectral_loaded: vi.fn(),
 }))

@@ -237,14 +237,14 @@
 </script>
 
 {#snippet author_brief(author: Author)}
-  {@const { name, email, orcid, affiliation, url, github } = author}
-  {@const org_logo = affiliation ? get_org_logo(affiliation) : undefined}
-  {@const author_links = [
+  {const { name, email, orcid, affiliation, url, github } = $derived(author)}
+  {const org_logo = $derived(affiliation ? get_org_logo(affiliation) : undefined)}
+  {const author_links = $derived([
     [email ? `mailto:${email}` : undefined, `Email`, Email],
     [orcid, `ORCID`, ORCID],
     [url, `Website`, Globe],
     [github, `GitHub`, GitHub],
-  ] as const}
+  ] as const)}
   <span>
     <span title={affiliation}>{name}</span>
     {#if affiliation}&ensp;<small>{affiliation}</small>{/if}
@@ -268,8 +268,8 @@
   <h1 style="font-size: 2.5em; margin: 0; overflow-wrap: anywhere">{model.model_name}</h1>
 
   {#if model.lifecycle !== `active`}
-    {@const [successor, ...later] = successor_chain(model)}
-    {@const latest = later.at(-1)}
+    {const [successor, ...later] = $derived(successor_chain(model))}
+    {const latest = $derived(later.at(-1))}
     <p class="lifecycle-banner" role="note">
       This model is <strong>{model.lifecycle}</strong>{#if successor}
         {` by `}<a href="/models/{successor.model_key}">
@@ -310,7 +310,9 @@
     {/if}
 
     {#if model.pypi}
-      {@const install_cmd = `uv pip install ${new URL(model.pypi).pathname.split(`/`)[2]}`}
+      {const install_cmd = $derived(
+        `uv pip install ${new URL(model.pypi).pathname.split(`/`)[2]}`,
+      )}
       <!-- same command on every model page: keep it out of the site search index -->
       <code style="padding: 0 4pt; place-content: center" data-pagefind-ignore>
         {install_cmd}
@@ -321,7 +323,7 @@
 
   <section class="links" data-pagefind-ignore {@attach tooltip()}>
     <button
-      class:selected={comparing}
+      class={{ selected: comparing }}
       onclick={() => comparison.open_with(model.model_key)}>
       <Icon icon={Scale} />
       {#if comparing && n_others > 0}
@@ -339,7 +341,7 @@
       {/if}
     {/each}
     {#if model.metrics}
-      {@const pred_files = get_pred_file_urls(model)}
+      {const pred_files = $derived(get_pred_file_urls(model))}
       {#if pred_files.length > 0}
         <Popover aria-label="Prediction files">
           {#snippet trigger(trigger_props)}
@@ -373,7 +375,7 @@
     {/if}
     <dl class="licenses">
       {#each [`code`, `checkpoint`] as const as kind (kind)}
-        {@const license_url = model.license[`${kind}_url`]}
+        {const license_url = $derived(model.license[`${kind}_url`])}
         <div>
           <dt>{kind === `code` ? `Code` : `Checkpoint`} license</dt>
           <dd>
@@ -394,11 +396,15 @@
 
   <section class="rank-card" aria-label="Task evaluations">
     {#each task_metrics as metric (metric.key)}
-      {@const task = task_key(metric.rank_href)}
-      {@const available = has_task_results(task)}
-      {@const value = metric_value(model, metric)}
-      {@const rank_entry = ranks.find((entry) => entry.metric.key === metric.key)}
-      {@const cost = is_finite_number(value) ? cost_annotation(model, metric) : undefined}
+      {const task = $derived(task_key(metric.rank_href))}
+      {const available = $derived(has_task_results(task))}
+      {const value = $derived(metric_value(model, metric))}
+      {const rank_entry = $derived(
+        ranks.find((entry) => entry.metric.key === metric.key),
+      )}
+      {const cost = $derived(
+        is_finite_number(value) ? cost_annotation(model, metric) : undefined,
+      )}
       <Popover trigger_mode="hover" trap_focus={false} aria-label="Metric rank">
         {#snippet trigger(trigger_props)}
           <a
@@ -478,7 +484,9 @@
   <h2 id="training-set">Training set</h2>
   <section class="training-set">
     {#each model.training_sets as dataset_key (dataset_key)}
-      {@const { n_structures, name, slug, n_materials, license } = DATASETS[dataset_key]}
+      {const { n_structures, name, slug, n_materials, license } = $derived(
+        DATASETS[dataset_key],
+      )}
       <p>
         <a href="/data/{slug}">{name}</a>:
         <span
@@ -566,10 +574,12 @@
           {/each}
 
           {#if model.model_key in per_elem_each_errors}
-            {@const raw_heatmap = per_elem_each_errors[model.model_key]}
-            {@const heatmap_values = Object.fromEntries(
-              Object.entries(raw_heatmap).filter(
-                (entry): entry is [string, number] => entry[1] !== null,
+            {const raw_heatmap = $derived(per_elem_each_errors[model.model_key])}
+            {const heatmap_values = $derived(
+              Object.fromEntries(
+                Object.entries(raw_heatmap).filter(
+                  (entry): entry is [string, number] => entry[1] !== null,
+                ),
               ),
             )}
             <h3 id="per-element-convex-hull-distance-errors" class="toc-exclude">

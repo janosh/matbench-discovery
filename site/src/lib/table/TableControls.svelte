@@ -176,7 +176,7 @@
     <span class="hint">Counts apply all other filters in this view.</span>
     {@render filter_mode_headers(Object.values(openness_mode_labels))}
     {#each openness_keys as key (key)}
-      {@const { open, closed } = counts.openness[key]}
+      {const { open, closed } = $derived(counts.openness[key])}
       <span>
         <strong>{OPENNESS_PARTS[key]}</strong> ({key}) ({open} open, {closed} closed)
       </span>
@@ -287,7 +287,7 @@
   <div class="active-filters" role="group" aria-label="Active model filters">
     <span>Filters:</span>
     {#each filters.training_sets as dataset (dataset)}
-      {@const mode = filters.training[dataset]}
+      {const mode = $derived(filters.training[dataset])}
       {#if mode}
         {@render filter_chip(`${mode} ${dataset}`, () =>
           filters.set_training(dataset, mode),
@@ -295,7 +295,7 @@
       {/if}
     {/each}
     {#each openness_keys as key (key)}
-      {@const mode = filters.openness[key]}
+      {const mode = $derived(filters.openness[key])}
       {#if mode}
         {@render filter_chip(
           `${OPENNESS_PARTS[key]}: ${openness_mode_labels[mode]}`,
@@ -304,7 +304,7 @@
       {/if}
     {/each}
     {#each target_outputs as [key, label] (key)}
-      {@const mode = filters.targets[key]}
+      {const mode = $derived(filters.targets[key])}
       {#if mode}
         {@render filter_chip(`${mode} ${label}`, () => filters.set_target(key, mode))}
       {/if}

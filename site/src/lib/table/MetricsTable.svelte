@@ -477,19 +477,22 @@
 </script>
 
 {#snippet affiliation_cell({ row }: CellSnippetArgs)}
-  {@const metrics_row = row as MetricsRow}
+  {const metrics_row = $derived(row as MetricsRow)}
   <OrgLogos org_logos={metrics_row.org_logos} authors={metrics_row.authors} />
 {/snippet}
 
 {#snippet metric_cell({ row, col, val }: CellSnippetArgs)}
   <!-- scores whose test set informed the model say so in their tooltip (its name carries a †) -->
-  {@const informed = is_missing(val)
-    ? undefined
-    : test_set_informed_note((row as MetricsRow).model, col as Label)}
-  {@const coverage =
+  {const informed = $derived(
+    is_missing(val)
+      ? undefined
+      : test_set_informed_note((row as MetricsRow).model, col as Label),
+  )}
+  {const coverage = $derived(
     col.key === ALL_METRICS.pbe_vib_freq_error.key
       ? (row as MetricsRow).model.metrics?.diatomics?.pbe_vib_freq_coverage
-      : undefined}
+      : undefined,
+  )}
   <!-- the fit count only earns its width when some elements lack a valid fit -->
   {#if coverage && coverage.n_valid < coverage.n_eligible}
     <span
@@ -524,7 +527,7 @@
 {/snippet}
 
 {#snippet links_cell({ val }: CellSnippetArgs)}
-  {@const links = val as LinkData}
+  {const links = $derived(val as LinkData)}
   <!-- one button per row instead of an icon per resource: the menu lists only what exists -->
   <Popover
     class="links-dropdown"
@@ -539,7 +542,7 @@
     {/snippet}
     <ul style="list-style: none; margin: 0 0 0.5em; padding: 0">
       {#each resource_links as [key, label, icon] (key)}
-        {@const href = links[key]}
+        {const href = $derived(links[key])}
         {#if href}
           <li>
             <a {href} target="_blank" rel="noopener noreferrer">
@@ -569,9 +572,9 @@
       ? `other `
       : ``}filters{/if}
   {#if n_unselected}· {n_unselected} not selected{/if}
-  · {#if sort.length}Sorted by {#each sort as criterion, idx}{@const label = columns.find(
-        (col) => col.id === criterion.column,
-      )?.label}{#if idx}{`, then `}{/if}{#if label}{@html label}{:else}{criterion.column}{/if}
+  · {#if sort.length}Sorted by {#each sort as criterion, idx}{const label = $derived(
+        columns.find((col) => col.id === criterion.column)?.label,
+      )}{#if idx}{`, then `}{/if}{#if label}{@html label}{:else}{criterion.column}{/if}
       ({criterion.dir === `asc` ? `ascending` : `descending`}){/each}{:else}Sort order:
     see column headers{/if}
   {#if show_discovery_context}· Discovery: {DISCOVERY_SET_LABELS[discovery_set]

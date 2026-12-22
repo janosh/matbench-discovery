@@ -228,16 +228,17 @@
       }}>
       {#snippet tooltip({ metadata })}
         {#if metadata}
-          {@const point = metadata}
-          {@const system = crystal_sys(point)}
-          {@const spacegroup =
-            point.spacegroup == null ? `` : ` (SG ${point.spacegroup})`}
+          {const point = $derived(metadata)}
+          {const system = $derived(crystal_sys(point))}
+          {const spacegroup = $derived(
+            point.spacegroup == null ? `` : ` (SG ${point.spacegroup})`,
+          )}
           <strong>{point.material_id}</strong>
           <FormulaText text={compact_formula(point.formula)} /><br />
           PBE κ: {format_num(point.kappa_dft, `.3~`)} <small>W/mK</small><br />
           {model.model_name} κ: {format_num(point.kappa_ml, `.3~`)}
           <small>W/mK</small><br />
-          {@const material_srme = srme_by_id?.get(point.material_id)?.srme}
+          {const material_srme = $derived(srme_by_id?.get(point.material_id)?.srme)}
           κ<sub>SRE</sub>: {format_num(point_sre(point), `.3~`)}
           {#if material_srme != null}
             &nbsp;κ<sub>SRME</sub>: {format_num(material_srme, `.3~`)}
@@ -300,12 +301,14 @@
                   {doses}
                   style="height: 100%; min-height: 360px"
                   padding={{ t: 20, b: 60, r: 10 }} />
-                {@const PhononThermalPlot = spectral.PhononThermalPlot}
+                {const PhononThermalPlot = $derived(spectral.PhononThermalPlot)}
                 {#each dos_entries as [label, dos], plot_idx (label)}
-                  {@const divisor = spectral.density_divisor(
-                    [dos.densities],
-                    dos.frequencies,
-                    `integral`,
+                  {const divisor = $derived(
+                    spectral.density_divisor(
+                      [dos.densities],
+                      dos.frequencies,
+                      `integral`,
+                    ),
                   )}
                   <div>
                     <p class="caption">
@@ -339,8 +342,9 @@
                       {#snippet tooltip(thermal_point)}
                         <!-- series order F, U (kJ/mol) then S, Cv (J/(K·mol)) follows matterviz's
                       PhononThermalPlot; its labels carry <sub> markup -->
-                        {@const unit =
-                          thermal_point.series_idx < 2 ? `kJ/mol` : `J/(K·mol)`}
+                        {const unit = $derived(
+                          thermal_point.series_idx < 2 ? `kJ/mol` : `J/(K·mol)`,
+                        )}
                         <strong>{@html sanitize_html(thermal_point.label)}</strong><br />
                         T: {thermal_point.x_formatted} <small>K</small><br />
                         {thermal_point.y_formatted} <small>{unit}</small>
@@ -369,9 +373,9 @@
               {#await modes_promise}
                 <div class="plot-state"><Spinner text="Loading phonon modes..." /></div>
               {:then [spectral, modes_model]}
-                {@const material = modes_model.materials[selected.material_id]}
+                {const material = $derived(modes_model.materials[selected.material_id])}
                 {#if material}
-                  {@const PhononModeExplorer = spectral.PhononModeExplorer}
+                  {const PhononModeExplorer = $derived(spectral.PhononModeExplorer)}
                   <PhononModeExplorer
                     phonons={{
                       modes: build_phonon_mode_data(material),

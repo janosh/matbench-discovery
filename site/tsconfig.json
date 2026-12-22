@@ -9,6 +9,10 @@
     // svelte-check is the only Svelte-aware linter for script-only names; oxlint skips .svelte
     "noUnusedLocals": true,
     "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "allowUnreachableCode": false,
     // repeated as resolve.alias in vite.config.ts
     "paths": { "$root/*": ["../*"], "$pkg/*": ["../matbench_discovery/*"] }
   },

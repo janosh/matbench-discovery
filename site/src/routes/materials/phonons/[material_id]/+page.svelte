@@ -228,7 +228,7 @@
     }}>
     {#snippet tooltip({ metadata })}
       {#if metadata}
-        {@const row = metadata as KappaMaterialModelRow}
+        {const row = $derived(metadata as KappaMaterialModelRow)}
         <strong>{row.label}</strong><br />
         κ: {format_num(row.kappa_ml ?? NaN, `.3~`)} <small>W/mK</small>
         {#if row.kappa_ratio !== null}(×{format_num(row.kappa_ratio, `.2~`)} DFT){/if}<br />
@@ -293,7 +293,7 @@
       {#await modes_promise}
         <Spinner text="Loading phonon modes..." />
       {:then [spectral, modes_model]}
-        {@const modes = modes_model.materials[material_id]}
+        {const modes = $derived(modes_model.materials[material_id])}
         {#if modes}
           <spectral.PhononModeExplorer
             phonons={{

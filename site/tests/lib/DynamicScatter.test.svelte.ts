@@ -625,12 +625,15 @@ it(`highlights CPS records over time unless models are selected`, async () => {
   // a click restyles and reorders points but must move neither markers (axis padding reads
   // marker stroke widths) nor labels, keyed by model as clicked ones paint last
   const layout = () =>
-    Object.fromEntries(
+    new Map(
       [...document.querySelectorAll<SVGGElement>(`g[data-series-id]`)].map((group) => {
         const marker = group.querySelector(`g:has(> path.marker)`)
         const label = group.querySelector(`text.label-text`)
         const attrs = [marker?.getAttribute(`transform`), label?.getAttribute(`x`)]
-        return [group.dataset.seriesId, [...attrs, label?.getAttribute(`y`)].join(`,`)]
+        return [
+          group.dataset.seriesId,
+          [...attrs, label?.getAttribute(`y`)].join(`,`),
+        ] as const
       }),
     )
   const layout_before = layout()

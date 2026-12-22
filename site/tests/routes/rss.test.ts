@@ -97,7 +97,7 @@ describe(`RSS feed endpoint`, () => {
     // nearly every hyperparam (max_steps, struct_optimizer, ...) so the section was empty
     const inner_underscore = (key: string) => key.includes(`_`) && !key.startsWith(`_`)
     const hyperparameter_key = MODELS.flatMap((model) =>
-      Object.entries(model.hyperparams ?? {}).flatMap(([namespace, values]) =>
+      Object.entries<object>({ ...model.hyperparams }).flatMap(([namespace, values]) =>
         Object.keys(values).map((key) => `${namespace}.${key}`),
       ),
     ).find(inner_underscore)

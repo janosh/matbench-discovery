@@ -8,13 +8,10 @@ import { strip_html } from 'svelte-widgets/utils'
 import { capitalize } from 'matterviz/labels'
 import { SPACEGROUP_NUM_TO_SYMBOL } from 'matterviz/symmetry'
 
-import type {
-  DiscoveryMetricsLabels,
-  GeoOptSymmetryMetricsLabels,
-  HyperparamLabels,
-  MdMetricsLabels,
-  MetadataLabels,
-} from './schema/label.d.ts'
+import type * as schema from './schema/label.d.ts'
+
+// The schema's label groups are interfaces, whose Object.values() are typed `any`
+type LabelGroup<Group> = Record<keyof Group, Label>
 
 // Default CMDS/CDS weights and the CDS element roster size live here (not in
 // combined-scores, which imports this module) so score descriptions can quote them.
@@ -69,7 +66,7 @@ const metric_group = <Key extends string>(
     ),
   ) as Record<Key, Label>
 
-export const DISCOVERY_METRICS: DiscoveryMetricsLabels = metric_group(
+export const DISCOVERY_METRICS: LabelGroup<schema.DiscoveryMetricsLabels> = metric_group(
   { path: `metrics.discovery.unique_prototypes` },
   {
     Accuracy: {
@@ -118,7 +115,7 @@ export const DISCOVERY_METRICS: DiscoveryMetricsLabels = metric_group(
   },
 )
 
-export const METADATA_COLS: MetadataLabels = {
+export const METADATA_COLS: LabelGroup<schema.MetadataLabels> = {
   model_name: {
     key: `Model`,
     label: `Model`,
@@ -203,7 +200,7 @@ export const METADATA_COLS: MetadataLabels = {
 // heatmap to half opacity and keep the page text color on the lighter fill
 const HALF_HEATMAP = `--table-fill-opacity: 50%; color: var(--text-color);`
 
-export const HYPERPARAMS: HyperparamLabels = {
+export const HYPERPARAMS: LabelGroup<schema.HyperparamLabels> = {
   model_params: {
     key: `model_params`,
     label: `Params`,
@@ -330,9 +327,9 @@ export const GEO_OPT_SYMMETRY_METRICS = Object.fromEntries(
       },
     ]),
   ),
-) as unknown as GeoOptSymmetryMetricsLabels
+) as unknown as LabelGroup<schema.GeoOptSymmetryMetricsLabels>
 
-export const MD_METRICS: MdMetricsLabels = metric_group(
+export const MD_METRICS: LabelGroup<schema.MdMetricsLabels> = metric_group(
   { path: `metrics.md`, better: `lower`, format: `.1f` },
   {
     md_energy_rmse: {
@@ -604,13 +601,14 @@ export const PHONON_METRICS = metric_group(
   },
 )
 
-type AllMetrics = DiscoveryMetricsLabels &
-  GeoOptSymmetryMetricsLabels &
-  MdMetricsLabels &
-  Record<keyof typeof PHONON_METRICS, Label> &
-  typeof DIATOMICS_METRICS & { CPS: Label; RMSD: Label }
+type AllMetrics = typeof DISCOVERY_METRICS &
+  typeof PHONON_METRICS &
+  typeof GEO_OPT_SYMMETRY_METRICS &
+  typeof MD_METRICS &
+  typeof DIATOMICS_METRICS &
+  Record<`CPS` | `RMSD`, Label>
 
-export const ALL_METRICS: AllMetrics = {
+export const ALL_METRICS: LabelGroup<AllMetrics> = {
   CPS: {
     key: `CPS`,
     label: `CPS`,
@@ -644,13 +642,16 @@ export const ALL_METRICS: AllMetrics = {
 // the pages' col_filter.
 export const task_page_visible_cols = (
   ...shown_metrics: Label[]
-): Record<string, boolean> =>
-  Object.fromEntries([
-    ...Object.values(ALL_METRICS).map((col) => [col.key, false]),
-    ...Object.values(METADATA_COLS).map((col) => [col.key, true]),
-    [HYPERPARAMS.displacement_distance.key, false], // phonons-only protocol column
-    ...shown_metrics.map((col) => [col.key, true]),
-  ])
+): Record<string, boolean> => {
+  const set_all = (labels: Label[], visible: boolean) =>
+    Object.fromEntries(labels.map(({ key }) => [key, visible]))
+  return {
+    ...set_all(Object.values(ALL_METRICS), false),
+    ...set_all(Object.values(METADATA_COLS), true),
+    [HYPERPARAMS.displacement_distance.key]: false, // phonons-only protocol column
+    ...set_all(shown_metrics, true),
+  }
+}
 
 export const DISCOVERY_SET_LABELS: Record<
   DiscoverySet,

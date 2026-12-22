@@ -110,7 +110,7 @@
   {#if !pair}
     {#await loaded then [[, dft], predicted]}
       {#if predicted}
-        {@const diff = displacement_diff(dft, predicted)}
+        {const diff = $derived(displacement_diff(dft, predicted))}
         {#if typeof diff === `string`}
           <span role="alert">{diff}</span>
         {:else}
@@ -134,7 +134,7 @@
   {#await loaded}
     <Spinner text="Loading structures for {material_id}…" />
   {:then [cells, predicted]}
-    {@const target = pair[1] === 2 ? predicted : cells[1]}
+    {const target = $derived(pair[1] === 2 ? predicted : cells[1])}
     {#if target}
       <StructureDiff
         reference={cells[pair[0]]}

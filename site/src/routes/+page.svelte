@@ -240,7 +240,9 @@
     </p>
   {/if}
 
-  <section class="full-bleed" class:collapsed={!table_expanded} bind:this={table_section}>
+  <section
+    class={[`full-bleed`, { collapsed: !table_expanded }]}
+    bind:this={table_section}>
     <MetricsTable
       col_filter={(col) =>
         metadata_keys.has(col.key)

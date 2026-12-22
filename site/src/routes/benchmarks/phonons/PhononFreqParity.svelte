@@ -96,7 +96,7 @@
     {...rest}>
     {#snippet tooltip({ x_formatted, y_formatted, metadata })}
       {#if metadata}
-        {@const point = metadata as FreqParityPoint}
+        {const point = $derived(metadata as FreqParityPoint)}
         <strong>{point.material_id}</strong>
         <FormulaText text={compact_formula(point.formula)} /> ({point.crystal_system}, SG
         {point.spg_num})<br />

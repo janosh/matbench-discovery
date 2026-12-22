@@ -119,7 +119,7 @@ if (Object.getOwnPropertyDescriptor(Node.prototype, `nodeName`)?.get?.call({}) =
       let proto: object | null = Object.getPrototypeOf(this)
       while (proto && proto !== Node.prototype) {
         const getter = Object.getOwnPropertyDescriptor(proto, `nodeName`)?.get
-        if (getter) return getter.call(this)
+        if (getter) return getter.call(this) as string
         proto = Object.getPrototypeOf(proto)
       }
       return ``

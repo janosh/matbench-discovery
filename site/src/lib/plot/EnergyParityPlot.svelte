@@ -304,7 +304,7 @@ title, so label the section for screen readers instead -->
     </EnergyParityScatter>
 
     {#if selected_point}
-      {@const point = selected_point}
+      {const point = $derived(selected_point)}
       <div
         class="popup-anchor {popup_placement.side}"
         style:left="{popup_placement.left}px"
@@ -333,7 +333,7 @@ title, so label the section for screen readers instead -->
               MLFF - DFT error: {format_num(point.y - point.x, `+.3~`)}
               <small>eV/atom</small>
             {/snippet}
-            {@const has_geometry = model.metrics?.geo_opt?.index_file?.url}
+            {const has_geometry = $derived(model.metrics?.geo_opt?.index_file?.url)}
             <a
               href="/materials/geo-opt?id={point.material_id}{has_geometry
                 ? `&model=${model.model_key}`

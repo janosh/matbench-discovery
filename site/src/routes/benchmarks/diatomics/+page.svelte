@@ -254,7 +254,7 @@
 
 <div class="diatomics-grid bleed-1400">
   {#each diatomics_to_render as formula (formula)}
-    {@const is_visible = visible_diatomics.has(formula)}
+    {const is_visible = $derived(visible_diatomics.has(formula))}
     <div
       class={[`diatomic-plot-shell`, { 'diatomic-plot-placeholder': !is_visible }]}
       {@attach observe_plot(formula)}>

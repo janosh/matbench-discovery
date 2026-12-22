@@ -46,8 +46,8 @@
         .join(`.`),
     ).replace(`Geometry Optimization`, `Geo Opt`)
 
-  type ScatterOption = Label &
-    Record<string, unknown> & { categories?: Record<string, string> }
+  // Omit maps Label's interface to a plain object type, as MultiSelect options need
+  type ScatterOption = Omit<Label, never> & { categories?: Record<string, string> }
 
   // Resolve each axis path/date conversion once per selection, not per model.
   const label_accessor = (label: ScatterOption | undefined) => {
@@ -418,7 +418,7 @@
           style: `font-size: 14px; min-width: 0; max-width: 100%; overflow: hidden;`,
         }}>
         {#snippet children({ option: prop, type })}
-          <span class:selected-label={type === `selected`}>
+          <span class={{ 'selected-label': type === `selected` }}>
             {@html prop.label}
             <small>
               {@html format_size_option_path(label_data_path(prop))} · {model_count(prop)}
@@ -429,7 +429,9 @@
       </MultiSelect>
     </div>
     {#each scale_types as scale_type (scale_type)}
-      {@const dims = scale_dims.filter((dim) => default_scales[dim] === scale_type)}
+      {const dims = $derived(
+        scale_dims.filter((dim) => default_scales[dim] === scale_type),
+      )}
       {#if dims.length}
         <div
           class="log-controls"
@@ -596,9 +598,11 @@
             {format_value_or_num(metadata.size_value, axes.size_value.format)}<br />
           {/if}
           <!-- time or speed-weighted axes name their GPU -->
-          {@const cost = [axes.x, axes.y]
-            .map((axis) => axis && cost_annotation(metadata, axis))
-            .find(Boolean)}
+          {const cost = $derived(
+            [axes.x, axes.y]
+              .map((axis) => axis && cost_annotation(metadata, axis))
+              .find(Boolean),
+          )}
           {#if cost}<small>{cost}</small><br />{/if}
           {#if model_selection}<small>
               Click to select or deselect this model.

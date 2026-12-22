@@ -88,7 +88,7 @@
 
 <div class="legend">
   {#each Object.entries(DFT_REF_COLORS) as [functional, color] (functional)}
-    {@const visible = visible_functionals.has(functional)}
+    {const visible = $derived(visible_functionals.has(functional))}
     <button
       aria-pressed={visible}
       onclick={() =>
@@ -111,9 +111,13 @@
 <div class="diatomics-grid bleed-1400">
   {#each formulas as { formula, element } (formula)}
     <div
-      class="diatomic-plot-shell"
-      class:diatomic-plot={visible_plots.has(formula)}
-      class:diatomic-plot-placeholder={!visible_plots.has(formula)}
+      class={[
+        `diatomic-plot-shell`,
+        {
+          'diatomic-plot': visible_plots.has(formula),
+          'diatomic-plot-placeholder': !visible_plots.has(formula),
+        },
+      ]}
       {@attach observe_plot(formula)}>
       {#if visible_plots.has(formula)}
         <h2

@@ -157,7 +157,7 @@
         <tbody>
           {#each summary.md_systems as system (system.name)}
             <tr
-              class:selected={selected_system === system.name}
+              class={{ selected: selected_system === system.name }}
               tabindex="0"
               aria-expanded={selected_system === system.name}
               onclick={() => toggle_system(system.name)}
@@ -181,7 +181,9 @@
       {#await load_clip(selected_system)}
         <p>Loading {selected_system}…</p>
       {:then { clip, source, Trajectory }}
-        {@const time_fs = clip.start_fs + current_step_idx * clip.frame_interval_fs}
+        {const time_fs = $derived(
+          clip.start_fs + current_step_idx * clip.frame_interval_fs,
+        )}
         <figure class="trajectory" aria-label="{selected_system} reference trajectory">
           <Trajectory
             {source}

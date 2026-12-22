@@ -181,14 +181,17 @@
 {/snippet}
 
 {#if material_id}
-  {@const row = table?.ids.indexOf(material_id) ?? -1}
-  {@const ballots =
-    table && row >= 0 ? [ballot(table, row, 0), ballot(table, row, 1)] : []}
+  {const row = $derived(table?.ids.indexOf(material_id) ?? -1)}
+  {const ballots = $derived(
+    table && row >= 0 ? [ballot(table, row, 0), ballot(table, row, 1)] : [],
+  )}
   <!-- Without a model in the URL, the first of the largest group at the looser
   tolerance, whichever one is shown: the tolerance menu must not swap the model. -->
-  {@const model = model_key
-    ? models.find((entry) => entry.model_key === model_key)
-    : (ballots[0]?.[0]?.[1][0] ?? (table || table_error ? active[0] : undefined))}
+  {const model = $derived(
+    model_key
+      ? models.find((entry) => entry.model_key === model_key)
+      : (ballots[0]?.[0]?.[1][0] ?? (table || table_error ? active[0] : undefined)),
+  )}
   <a
     href="/materials/geo-opt?{filters}{view === `outliers` ? `&model=${model_key}` : ``}">
     ← Model disagreements
@@ -202,11 +205,12 @@
       Model
       <select bind:value={() => model?.model_key ?? ``, (key) => (model_key = key)}>
         {#each models as entry (entry.model_key)}
-          {@const model_idx = active.indexOf(entry)}
-          {@const number =
+          {const model_idx = $derived(active.indexOf(entry))}
+          {const number = $derived(
             table && row >= 0 && model_idx >= 0
               ? table.model_group(row, precision, model_idx)
-              : 0}
+              : 0,
+          )}
           <option value={entry.model_key}>
             {entry.model_name}{model_idx < 0
               ? ` · ${entry.lifecycle}`
@@ -295,9 +299,9 @@
   {#if !table}
     {@render votes_pending()}
   {:else}
-    {@const { ids, formulas, dft, model_group } = table}
-    {@const { top, votes, tied, n_groups } = table.counts[precision]}
-    {@const typed_id = search.trim().toLowerCase()}
+    {const { ids, formulas, dft, model_group } = $derived(table)}
+    {const { top, votes, tied, n_groups } = $derived(table.counts[precision])}
+    {const typed_id = $derived(search.trim().toLowerCase())}
     <div class="controls">
       <input
         type="search"
@@ -338,19 +342,19 @@
       {/if}
     </div>
     {#if matches.length}
-      {@const labels = [
+      {const labels = $derived([
         `Material`,
         `DFT`,
         view === `outliers` ? outlier.model_name : `Top vote`,
         `Votes`,
         `Groups`,
-      ]}
+      ])}
       <table>
         <thead>
           <tr>
             {#each columns as key, idx (key)}
-              {@const sorted = sort_key === key}
-              {@const order = sort_descends ? `descending` : `ascending`}
+              {const sorted = $derived(sort_key === key)}
+              {const order = $derived(sort_descends ? `descending` : `ascending`)}
               <th aria-sort={sorted ? order : undefined}>
                 <button
                   onclick={() =>

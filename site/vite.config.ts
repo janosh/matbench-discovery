@@ -85,7 +85,7 @@ export const svelte_config = {
         // Replace figure labels with 'Fig. {n}' and add to fig_index
         let code = file.content.replaceAll(
           /@label:(?<id>(?:fig|tab):[^\s]+)/g,
-          (_match, id) => {
+          (_match, id: string) => {
             if (!fig_index.includes(id)) fig_index.push(id)
             return `<strong id='${id}'>${heading_anchor_html(id)}Fig. ${fig_index.length}</strong>`
           },
@@ -95,7 +95,7 @@ export const svelte_config = {
         code = code.replaceAll(
           /@(?<id>(?<fig>fig):(?:[a-z0-9]+-?)+)/gi, // Match case-insensitive but replace case-sensitive
           // @(f|F)ig becomes '(f|F)ig. {n}'
-          (_full_str, id, fig_or_Fig) => {
+          (_full_str, id: string, fig_or_Fig: string) => {
             const id_lower = id.toLowerCase()
             let idx: number | string = fig_index.indexOf(id_lower) + 1
             if (idx === 0) {
@@ -226,6 +226,12 @@ export default {
     ...config.lint,
     rules: {
       ...config.lint.rules,
+      // values typed `any` (JSON.parse, untyped packages) need a type before use. Assigning one
+      // stays allowed, since vitest's expect.any() and friends return `any`
+      'typescript/no-unsafe-argument': `error`,
+      'typescript/no-unsafe-call': `error`,
+      'typescript/no-unsafe-member-access': `error`,
+      'typescript/no-unsafe-return': `error`,
       // Local imports name their file. ignorePackages would skip `#lib/*` too, so ignore what
       // isn't local instead, plus the bare `#lib` barrel and SvelteKit's generated `./$types`.
       // Resolving each import, the rule also flags `#lib/x.svelte` loading x.svelte.ts.

@@ -228,7 +228,7 @@ pass_filenames = false
 [[tool.prek.repos.hooks]]
 id = "svelte-check"
 name = "Svelte type check"
-entry = "bash -c 'cd site && node_modules/.bin/svelte-kit sync && node_modules/.bin/svelte-check --threshold error'"
+entry = "bash -c 'cd site && node_modules/.bin/svelte-kit sync && node_modules/.bin/svelte-check --fail-on-warnings'"
 language = "system"
 types_or = ["ts", "svelte"]
 pass_filenames = false

@@ -380,7 +380,7 @@
 {/snippet}
 
 {#snippet method_cell({ row }: CellSnippetArgs<DatasetRow>)}
-  {@const [start, end] = middle_ellipsis_parts(row.method_label)}
+  {const [start, end] = $derived(middle_ellipsis_parts(row.method_label))}
   <span
     class="method"
     title={`${row.method_label}\n${
@@ -394,7 +394,7 @@
 
 {#snippet models_cell({ row }: CellSnippetArgs<DatasetRow>)}
   {#if row.n_models}
-    {@const preview = row.model_names.slice(0, 5).join(`, `)}
+    {const preview = $derived(row.model_names.slice(0, 5).join(`, `))}
     <a
       href="/?{new URLSearchParams({ train: row.key, targets: `` })}"
       aria-label="View {row.n_models} models trained on {row.key}"
@@ -409,7 +409,7 @@
 {#snippet links_cell({ row, col }: CellSnippetArgs<DatasetRow>)}
   <span style="display: inline-flex; gap: 0.25em">
     {#each col.id === `API` ? api_links : resource_links as [link_key, title, icon] (link_key)}
-      {@const href = row[link_key]}
+      {const href = $derived(row[link_key])}
       {#if href}
         <a
           {href}
@@ -447,7 +447,7 @@
         <select aria-label={title_case(key)} bind:value={filters[key]}>
           <option value="">All ({option_counts[key].get(``)})</option>
           {#each options as value (value)}
-            {@const count = option_counts[key].get(value) ?? 0}
+            {const count = $derived(option_counts[key].get(value) ?? 0)}
             <option {value} disabled={!count && filters[key] !== value}>
               {key === `method` ? value : title_case(value)} ({count})
             </option>

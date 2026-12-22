@@ -88,7 +88,7 @@
     {...rest}>
     {#snippet tooltip({ x_formatted, y_formatted, metadata })}
       {#if metadata}
-        {@const { name, commits_last_year, contributors } = metadata}
+        {const { name, commits_last_year, contributors } = $derived(metadata)}
         <strong>{name}</strong><br />
         {axes.x.label}: {x_formatted}<br />
         {axes.y.label}: {y_formatted}<br />
