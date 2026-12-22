@@ -943,7 +943,8 @@ def test_extract_single_model(
             for name in model_files:
                 archive.writestr(name, weights)
                 archive.writestr(f"{os.path.dirname(name)}/config.json", "{}")
-        return calculators._extract_single_model(f"{archive_path}", find_models)  # noqa: SLF001
+        extracted = calculators._extract_single_model(f"{archive_path}", find_models)  # noqa: SLF001
+        return Path(extracted).as_posix()
 
     extracted = extract(model_file)
     root_dir = Path(extracted.removesuffix(f"/{model_path}"))
