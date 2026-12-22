@@ -211,7 +211,7 @@ metrics:
       κ_SRD: -0.3117
       κ_failure_rate: 0.0097
       imaginary_mode_rate: 0.0097
-      spectrum_w1: 0.2198
+      spectrum_w1: 0.2199
   md:
     pred_file:
       name: models/hyff/hyff-mat-flash-v1.5/2026-12-12-md-metrics.csv.gz

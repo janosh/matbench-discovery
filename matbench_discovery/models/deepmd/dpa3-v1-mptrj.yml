@@ -195,7 +195,7 @@ metrics:
       κ_SRD: -0.7678
       κ_failure_rate: 0.0971
       imaginary_mode_rate: 0.0971
-      spectrum_w1: 0.674
+      spectrum_w1: 0.678
       harmonic:
         phonon_file:
           name: models/deepmd/dpa3-v1-mptrj/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz

@@ -204,7 +204,7 @@ metrics:
       κ_SRD: -0.1619
       κ_failure_rate: 0.0194
       imaginary_mode_rate: 0.0194
-      spectrum_w1: 0.1564
+      spectrum_w1: 0.158
       harmonic:
         phonon_file:
           name: models/sevennet/sevennet-mf-ompa/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz

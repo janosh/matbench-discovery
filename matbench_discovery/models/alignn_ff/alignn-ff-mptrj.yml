@@ -120,7 +120,7 @@ metrics:
       κ_SRD: -1.3672
       κ_failure_rate: 0.1942
       imaginary_mode_rate: 0.1942
-      spectrum_w1: 1.5946
+      spectrum_w1: 1.5959
   discovery:
     pred_file:
       name: models/alignn_ff/alignn-ff-mptrj/2026-10-24-discovery.csv.gz

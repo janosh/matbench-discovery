@@ -231,7 +231,7 @@ metrics:
       κ_SRD: 0.022
       κ_failure_rate: 0.0291
       imaginary_mode_rate: 0.0291
-      spectrum_w1: 1.649
+      spectrum_w1: 1.6498
       harmonic:
         phonon_file:
           name: models/orb/orb-v2-mptrj/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz

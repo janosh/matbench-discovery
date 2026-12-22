@@ -244,7 +244,7 @@ metrics:
       κ_SRD: -0.2845
       κ_failure_rate: 0.0291
       imaginary_mode_rate: 0.0
-      spectrum_w1: 0.8624
+      spectrum_w1: 0.8676
       harmonic:
         phonon_file:
           name: models/mace/mace-mp-0/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz

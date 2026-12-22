@@ -178,10 +178,7 @@ def model_payload(
         )
         # exact Wasserstein-1 distance (THz) between the ML and DFT frequency
         # spectra as weighted distributions (meshes differ: full vs irreducible, so
-        # frequencies can't be paired pointwise). Older ML files store phono3py's BZ
-        # grid, whose duplicate zone-boundary points are slightly over-weighted under
-        # the uniform-weight fallback -> ~0.02 THz noise floor that isn't model error;
-        # current runs store each regular grid point once
+        # frequencies can't be paired pointwise)
         spectrum_row = rerun_spectra.get(mat_id, row_ml)
         ml_freqs = phonon_metrics.phonon_spectrum_data(spectrum_row)
         w1_dist = round(

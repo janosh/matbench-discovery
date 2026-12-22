@@ -240,7 +240,7 @@ metrics:
       κ_SRD: -1.6822
       κ_failure_rate: 0.1553
       imaginary_mode_rate: 0.1553
-      spectrum_w1: 1.8616
+      spectrum_w1: 1.8649
       harmonic:
         phonon_file:
           name: models/chgnet/chgnet-0.3.0/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz

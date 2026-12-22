@@ -258,7 +258,7 @@ metrics:
       κ_SRD: -0.4148
       κ_failure_rate: 0.0583
       imaginary_mode_rate: 0.0583
-      spectrum_w1: 1.2795
+      spectrum_w1: 1.28
       harmonic:
         phonon_file:
           name: models/bam/bam-mp-dens/harmonic/2026-10-19-phonons-kappa-103-phonons.json.gz

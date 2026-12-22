@@ -205,6 +205,63 @@ def test_mode_weights_for_freqs(
         assert_allclose(result[:n_modes], weights[0], rtol=0, atol=0)
 
 
+@pytest.mark.parametrize(
+    ("spg_num", "lattice", "mesh"),
+    [
+        (225, 2.9 * (np.ones((3, 3)) - np.eye(3)), [8, 8, 8]),
+        (186, [[3.1, 0, 0], [-1.55, 1.55 * 3**0.5, 0], [0, 0, 5.2]], [6, 6, 4]),
+    ],
+)
+def test_drop_repeated_q_points(
+    spg_num: int,
+    lattice: npt.ArrayLike,
+    mesh: list[int],
+    df_pred: pd.DataFrame,
+    df_true: pd.DataFrame,
+) -> None:
+    """Zone-boundary points that a file repeats count once, other files stay as is."""
+    from phono3py.phonon.grid import BZGrid
+
+    def frequencies(addresses: npt.NDArray[np.int64]) -> npt.NDArray[np.float64]:
+        """Two bands with the reciprocal lattice's periodicity."""
+        phases = 2 * np.pi * addresses / mesh
+        return np.stack([np.cos(phases).sum(1), np.sin(phases) @ [1, 2, 3]], axis=1)
+
+    # BZGrid takes the reciprocal basis vectors in columns
+    grid = BZGrid(mesh, lattice=np.asarray(lattice))
+    n_mesh = int(np.prod(mesh))
+    assert len(grid.addresses) > n_mesh
+    reference = pd.Series({"q_mesh": mesh, Key.init_spg_num: spg_num}, name="mp-1")
+    ir_weights = np.array([n_mesh - 1, 1])
+    expected = frequencies(np.stack(np.unravel_index(range(n_mesh), mesh), axis=1))
+    stored_freqs = frequencies(grid.addresses)
+    # materials that failed after the harmonic step have no weights
+    for stored, weights in (
+        (stored_freqs, ir_weights),
+        (stored_freqs, None),
+        (expected, ir_weights),
+    ):
+        row = pd.Series({Key.ph_freqs: stored, "weights": weights}, name="mp-1")
+        unique = np.asarray(phonon_metrics.drop_repeated_q_points(row, reference))
+        for band_idx in range(2):
+            assert_allclose(
+                np.sort(unique[:, band_idx]),
+                np.sort(expected[:, band_idx]),
+                rtol=0,
+                atol=1e-12,
+            )
+    # scoring applies it to every material
+    df_pred[Key.ph_freqs] = [stored_freqs] * len(df_pred)
+    df_true["q_mesh"] = [mesh] * len(df_true)
+    df_true[Key.init_spg_num] = spg_num
+    df_out = phonon_metrics.calc_kappa_metrics_per_material(df_pred, df_true)
+    assert df_out[Key.ph_freqs].map(len).tolist() == [n_mesh] * len(df_pred)
+
+    row[Key.ph_freqs] = frequencies(grid.addresses[:-1])
+    with pytest.raises(ValueError, match=r"mp-1: .* q-points fit neither"):
+        phonon_metrics.drop_repeated_q_points(row, reference)
+
+
 def test_mode_weights_reject_incomplete_mesh() -> None:
     """Weights standing for more mesh points than there are frequencies are invalid."""
     with pytest.raises(ValueError, match="2 weights for 4 q-points"):

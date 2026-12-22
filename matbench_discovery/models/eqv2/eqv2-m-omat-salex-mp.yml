@@ -244,7 +244,7 @@ metrics:
       κ_SRD: -0.1591
       κ_failure_rate: 0.0583
       imaginary_mode_rate: 0.0583
-      spectrum_w1: 2.3255
+      spectrum_w1: 2.3254
       harmonic:
         phonon_file:
           name: models/eqv2/eqv2-m-omat-salex-mp/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz

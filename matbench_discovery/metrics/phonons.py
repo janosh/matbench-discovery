@@ -182,6 +182,11 @@ def calc_kappa_metrics_per_material(
     """
     df_pred = df_pred.copy()
     df_pred[Key.kappa_tot_avg] = df_pred[Key.kappa_tot_rta].map(calc_kappa_avg)
+    if Key.ph_freqs in df_pred:
+        df_pred[Key.ph_freqs] = [
+            drop_repeated_q_points(row, df_true.loc[mat_id])
+            for mat_id, row in df_pred.iterrows()
+        ]
 
     true_kappa = df_true.loc[df_pred.index, Key.kappa_tot_avg]
     df_pred[Key.srd] = list(
@@ -313,6 +318,41 @@ def weighted_quantiles(
         weights=None if weights is None else weights[finite_mask],
         method="inverted_cdf",
     )
+
+
+def drop_repeated_q_points(row: pd.Series, reference: pd.Series) -> object:
+    """Phonon frequencies of a kappa row with every mesh point counted once.
+
+    Older files store frequencies on phono3py's Brillouin-zone grid, which repeats each
+    zone-boundary point for all its periodic images, up to 5% extra points. Which ones
+    depends only on the mesh and the lattice type: face-centered cubic or hexagonal
+    for every PhononDB material.
+    """
+    frequencies = row.get(Key.ph_freqs)
+    if (spectrum := phonon_spectrum_data(row)) is None:
+        return frequencies
+    ph_freqs, q_weights = spectrum
+    if q_weights is not None and len(ph_freqs) == len(q_weights):
+        return frequencies  # irreducible mesh
+    # from the reference since rows that failed after the harmonic step lack weights
+    mesh = np.asarray(reference["q_mesh"], dtype=int)
+    if len(ph_freqs) == (n_mesh := int(np.prod(mesh))):
+        return frequencies
+    from phono3py.phonon.grid import BZGrid
+
+    is_hexagonal = 168 <= reference[Key.init_spg_num] <= 194
+    lattice = (
+        [[1, 0, 0], [-0.5, 3**0.5 / 2, 0], [0, 0, 1.6]]
+        if is_hexagonal
+        else [[0, 0.5, 0.5], [0.5, 0, 0.5], [0.5, 0.5, 0]]
+    )
+    grid_map = BZGrid(mesh, lattice=lattice).gp_map  # start of each point's images
+    if len(ph_freqs) != grid_map[-1]:
+        raise ValueError(
+            f"{row.name}: {len(ph_freqs)} q-points fit neither the {n_mesh}-point "
+            f"mesh nor its zone-boundary grid of {grid_map[-1]}"
+        )
+    return ph_freqs[grid_map[:-1]]
 
 
 def mode_weights_for_freqs(

@@ -171,7 +171,7 @@ metrics:
       κ_SRD: -0.0235
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
-      spectrum_w1: 0.0952
+      spectrum_w1: 0.0975
       harmonic:
         phonon_file:
           name: models/equflash/equflash-29m-oam/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz

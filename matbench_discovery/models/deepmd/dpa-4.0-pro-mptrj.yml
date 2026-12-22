@@ -210,7 +210,7 @@ metrics:
       κ_SRD: -0.0705
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
-      spectrum_w1: 0.1348
+      spectrum_w1: 0.1334
       pred_file:
         name: models/deepmd/dpa-4.0-pro-mptrj/2026-05-14-phonons-kappa-103.json.gz
         url: https://figshare.com/files/68221315

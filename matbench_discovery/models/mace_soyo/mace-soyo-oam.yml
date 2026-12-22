@@ -115,7 +115,7 @@ metrics:
       κ_SRD: -0.0498
       κ_failure_rate: 0.0097
       imaginary_mode_rate: 0.0097
-      spectrum_w1: 0.1204
+      spectrum_w1: 0.1203
       pred_file:
         name: models/mace_soyo/mace-soyo-oam/phonon-oam/2026-10-22-phonons-kappa-103.json.gz
         url: https://figshare.com/files/72017956

@@ -292,7 +292,7 @@ metrics:
       κ_SRD: -0.38
       κ_failure_rate: 0.0291
       imaginary_mode_rate: 0.0291
-      spectrum_w1: 0.2503
+      spectrum_w1: 0.2502
       harmonic:
         phonon_file:
           name: models/mattersim/mattersim-v1-5m/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz

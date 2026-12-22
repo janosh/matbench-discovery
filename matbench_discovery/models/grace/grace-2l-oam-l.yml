@@ -215,7 +215,7 @@ metrics:
       κ_SRD: -0.0155
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
-      spectrum_w1: 0.0954
+      spectrum_w1: 0.0965
       harmonic:
         phonon_file:
           name: models/grace/grace-2l-oam-l/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
