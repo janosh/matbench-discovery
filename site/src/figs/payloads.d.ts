@@ -233,8 +233,8 @@ declare module '#figs/kappa-103-analysis.jsonl' {
       max_steps: (boolean | null)[] // relaxation hit max steps (non-converged)
       kappa_min: (number | null)[] // Agne diffuson minimum kappa from the ML spectrum (W/mK)
       below_floor: (boolean | null)[] // ML kappa below parameters.diffuson_floor_fraction x kappa_min
-      freq_w1: (number | null)[] // phonon spectrum Wasserstein-1 dist vs DFT (THz)
-      freq_w1_mean: number | null
+      freq_w1: (number | null)[] // phonon spectrum Wasserstein-1 dist vs DFT (THz), null if the model gave no phonons
+      freq_w1_mean: number // counts nulls as if all frequencies were zero
       // ML vs DFT phonon frequency quantile-quantile parity pairs (THz), 17
       // quantile levels per material concatenated over all comparable materials
       freq_pairs: { dft: number[]; ml: number[] }

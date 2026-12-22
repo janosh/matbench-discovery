@@ -95,18 +95,15 @@ describe(`Phonons Task Page`, () => {
     expect(doc_query(`.diagnostics-grid`).querySelectorAll(`div.scatter`)).toHaveLength(2)
   })
 
-  it.each([
-    [0.01912, `W₁(ω) (THz), mean 0.0191`],
-    [null, `W₁(ω) (THz)`],
-  ])(`color bar title states the mean spectrum error %s`, async (freq_w1_mean, title) => {
+  it(`color bar title states the mean spectrum error`, async () => {
     mock_element_size(800, 600)
-    const entry = { ...kappa_103_analysis.models[0], freq_w1_mean }
+    const entry = { ...kappa_103_analysis.models[0], freq_w1_mean: 0.01912 }
     mount(PhononFreqParity, {
       target: document.body,
       props: { entry, base: kappa_103_analysis },
     })
     const title_row = await vi.waitFor(() => doc_query(`.colorbar .title-row`))
-    expect(title_row.textContent.trim()).toBe(title)
+    expect(title_row.textContent.trim()).toBe(`W₁(ω) (THz), mean 0.0191`)
     // a hand-placed label here used to overlap the color bar
     expect(document.querySelector(`.metric-annotation`)).toBeNull()
   })

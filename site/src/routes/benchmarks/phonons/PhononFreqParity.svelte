@@ -89,7 +89,7 @@
     y_axis={{ label: `${entry.label} phonon freq. (THz)`, format: `.3~` }}
     shared_xy_range
     color_bar={{
-      title: `W₁(ω) (THz)${entry.freq_w1_mean === null ? `` : `, mean ${format_num(entry.freq_w1_mean, `.3~`)}`}`,
+      title: `W₁(ω) (THz), mean ${format_num(entry.freq_w1_mean, `.3~`)}`,
       tick_format: `.3~`,
     }}
     legend={{ layout: `horizontal`, layout_tracks: 2 }}

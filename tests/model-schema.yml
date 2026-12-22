@@ -220,7 +220,7 @@ definitions:
         minimum: 0
         maximum: 1
       spectrum_w1:
-        type: [number, 'null']
+        type: number
         minimum: 0
     allOf:
       # harmonic artifacts sit either beside pred_file (same run) or in harmonic

@@ -258,13 +258,16 @@ def check_kappa_103_analysis() -> None:
         ):
             if kappa is not None and floor is not None:
                 assert flag == (kappa < floor_fraction * floor)
-        # freq_pairs may be empty for models whose phonon runs all failed
+        # materials that failed in every phonon run have no freq_pairs
         pairs = model["freq_pairs"]
-        if pairs["dft"] or pairs["ml"]:
-            assert_num_list(pairs["dft"])
-            assert_num_list(pairs["ml"], length=len(pairs["dft"]))
-        else:
-            assert model["freq_w1_mean"] is None
+        n_spectra = sum(dist is not None for dist in model["freq_w1"])
+        n_pairs = n_spectra * len(payload["identity"]["parameters"]["qq_levels"])
+        for spectra in pairs.values():
+            assert_num_list(spectra, length=n_pairs)
+        # materials without a spectrum only add to the mean
+        mean_without_failures = sum(filter(None, model["freq_w1"])) / n_materials
+        excess = model["freq_w1_mean"] - mean_without_failures
+        assert excess > 0.01 if None in model["freq_w1"] else abs(excess) < 1e-4
 
 
 @pytest.mark.parametrize(

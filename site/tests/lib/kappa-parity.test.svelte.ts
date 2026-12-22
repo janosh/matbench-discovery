@@ -333,11 +333,7 @@ describe(`kappa parity data helpers`, () => {
       const imag_flags = entry.imag_modes.filter((value) => value !== null)
       const payload_imaginary_rate = imag_flags.filter(Boolean).length / imag_flags.length
       expect(payload_imaginary_rate).toBeCloseTo(metrics.imaginary_mode_rate, 4)
-      if (metrics.spectrum_w1 === null) {
-        expect(entry.freq_w1_mean).toBeNull()
-      } else {
-        expect(entry.freq_w1_mean).toBeCloseTo(metrics.spectrum_w1, 4)
-      }
+      expect(entry.freq_w1_mean).toBeCloseTo(metrics.spectrum_w1, 4)
     }
   })
 })

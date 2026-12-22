@@ -598,7 +598,7 @@ export const PHONON_METRICS = metric_group(
     },
     spectrum_w1: {
       label: `W<sub>1</sub>(ω)`,
-      description: `Mean Wasserstein-1 distance between ML and DFT phonon frequency spectra over materials with usable frequencies; robust to error compounding in κ, with an approximately 0.02 THz mesh-comparison noise floor`,
+      description: `Mean Wasserstein-1 distance between ML and DFT phonon frequency spectra. Where the conductivity run failed before giving phonons, a separate phonon run is used. If that has none either, the material counts as if the model predicted zero for every frequency. Robust to error compounding in κ, with an approximately 0.02 THz mesh-comparison noise floor`,
       unit: `THz`,
     },
   },

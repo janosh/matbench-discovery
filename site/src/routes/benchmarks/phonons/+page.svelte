@@ -132,7 +132,9 @@
   </sub>
   of 2 is not a failure. Im(ω) separately reports the fraction of materials with computed harmonic
   phonons that have imaginary modes; materials that failed before the harmonic step are left
-  out of Im(ω) and counted in κ<sub>failed</sub>.
+  out of Im(ω) and counted in κ<sub>failed</sub>. W<sub>1</sub>(ω) takes their spectra
+  from a separate phonon run or, if that failed too, scores them as if every frequency
+  were zero.
 </p>
 <p>
   Δx<sub>κ</sub> is the atomic displacement each model used to compute force constants by

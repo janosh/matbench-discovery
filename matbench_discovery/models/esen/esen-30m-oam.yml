@@ -238,7 +238,7 @@ metrics:
       κ_SRD: -0.0515
       κ_failure_rate: 0.0097
       imaginary_mode_rate: 0.0
-      spectrum_w1: 0.1392
+      spectrum_w1: 0.1386
       harmonic:
         phonon_file:
           name: models/esen/esen-30m-oam/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz

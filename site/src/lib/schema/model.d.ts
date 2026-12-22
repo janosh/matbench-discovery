@@ -223,7 +223,7 @@ export type KappaMetrics = {
   κ_SRD: number
   κ_failure_rate: number
   imaginary_mode_rate: number
-  spectrum_w1: number | null
+  spectrum_w1: number
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema

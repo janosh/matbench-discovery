@@ -9,11 +9,15 @@ Included metrics:
 - Failure rate across the PhononDB test set, and imaginary-mode rate over the
   materials with computed harmonic phonons.
 - Spectrum W1: Wasserstein-1 distance between predicted and reference phonon spectra.
+  Materials whose conductivity run gave no spectrum use the model's registered phonon
+  rerun. Without one either, they count as if all frequencies were zero.
 
 Adapted from https://github.com/MPA2suite/k_SRME/blob/6ff4c867/k_srme/benchmark.py,
 published in https://arxiv.org/abs/2408.00755.
 """
 
+import gzip
+import json
 from collections.abc import Mapping
 from typing import Any
 
@@ -199,8 +203,14 @@ def calc_kappa_metrics_per_material(
     return df_pred
 
 
-def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
-    """Evaluate complete PhononDB predictions and return aggregate metrics."""
+def calc_kappa_metrics(
+    df_predictions: pd.DataFrame, rerun_spectra: Mapping[str, pd.Series] | None = None
+) -> dict[str, float]:
+    """Evaluate complete PhononDB predictions and return aggregate metrics.
+
+    rerun_spectra (see load_rerun_spectra) only affects the spectrum W1. Conductivity
+    metrics count these materials as failed.
+    """
     from matbench_discovery.phonons import read_kappa_json
 
     df_reference = read_kappa_json(DataFiles.phonondb_pbe_103_kappa_no_nac.path)
@@ -219,10 +229,13 @@ def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
             "Cannot evaluate kappa predictions: "
             "no material has a has_imag_ph_modes flag"
         )
-    unflagged = df_metrics[df_metrics[Key.has_imag_ph_modes].isna()]
-    for material_id, row in unflagged.iterrows():
+    for material_id, row in df_metrics.iterrows():
+        if not pd.isna(row[Key.has_imag_ph_modes]):
+            # the harmonic step ran, so its frequencies may be NaN but not absent
+            if np.ndim(row.get(Key.ph_freqs)) != 2:
+                raise ValueError(f"{material_id}: missing ph_freqs of computed phonons")
         # a conductivity proves the harmonic step ran
-        if (
+        elif (
             _single_kappa(row[Key.kappa_tot_avg]) is not None
             or _finite_array(row.get(Key.ph_freqs)) is not None
         ):
@@ -236,25 +249,18 @@ def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
             f"{sorted(map(repr, set(imag_mode_flags[~is_bool])))}"
         )
     imaginary_mode_rate = float(imag_mode_flags.eq(other=True).mean())
+    spectra = rerun_spectra or {}
     spectrum_w1_values = [
-        round(distance, 4)
-        for material_id in df_reference.index
-        if (
-            distance := phonon_spectrum_w1(
-                df_metrics.loc[material_id], df_reference.loc[material_id]
-            )
-        )
-        is not None
+        round(phonon_spectrum_w1(spectra.get(mat_id, row), df_reference.loc[mat_id]), 4)
+        for mat_id, row in df_metrics.iterrows()
     ]
-    metrics: dict[str, float | None] = {
+    metrics = {
         "srme": float(df_metrics[Key.srme].mean()),
         "sre": float(df_metrics[Key.sre].mean()),
         "srd": float(df_metrics[Key.srd].mean()),
         "failure_rate": float(df_metrics[SRME_CENSORED].mean()),
         "imaginary_mode_rate": imaginary_mode_rate,
-        "spectrum_w1": (
-            float(np.mean(spectrum_w1_values)) if spectrum_w1_values else None
-        ),
+        "spectrum_w1": float(np.mean(spectrum_w1_values)),
     }
     bounds = {
         "srme": (0, KAPPA_ERROR_MAX),
@@ -262,14 +268,12 @@ def calc_kappa_metrics(df_predictions: pd.DataFrame) -> dict[str, float | None]:
         "srd": (-KAPPA_ERROR_MAX, KAPPA_ERROR_MAX),
         "failure_rate": (0, 1),
         "imaginary_mode_rate": (0, 1),
+        "spectrum_w1": (0, np.inf),
     }
     for key, (lower, upper) in bounds.items():
         value = metrics[key]
-        if value is None or not np.isfinite(value) or not lower <= value <= upper:
+        if not np.isfinite(value) or not lower <= value <= upper:
             raise ValueError(f"Invalid aggregate kappa metrics: {metrics}")
-    spectrum_w1 = metrics["spectrum_w1"]
-    if spectrum_w1 is not None and (not np.isfinite(spectrum_w1) or spectrum_w1 < 0):
-        raise ValueError(f"Invalid aggregate kappa metrics: {metrics}")
     return metrics
 
 
@@ -347,12 +351,40 @@ def phonon_spectrum_data(
     return frequencies, q_weights
 
 
-def phonon_spectrum_w1(prediction: pd.Series, reference: pd.Series) -> float | None:
-    """Return weighted Wasserstein-1 distance between two phonon spectra in THz."""
-    prediction_data = phonon_spectrum_data(prediction)
-    reference_data = phonon_spectrum_data(reference)
-    if prediction_data is None or reference_data is None:
-        return None
+def load_rerun_spectra(
+    model: Model, df_predictions: pd.DataFrame
+) -> dict[str, pd.Series]:
+    """Load spectra for materials without a usable one in the conductivity predictions
+    from the model's harmonic sidecar, which leaves out materials that failed there too.
+    """
+    missing = {
+        mat_id
+        for mat_id, row in df_predictions.iterrows()
+        if phonon_spectrum_data(row) is None
+    }
+    if not missing or (sidecar_path := model.kappa_103_phonon_path) is None:
+        return {}
+    with gzip.open(sidecar_path, mode="rt", encoding="utf-8") as file:
+        meshes = {record[Key.mat_id]: record.get("mesh") for record in json.load(file)}
+    return {
+        mat_id: pd.Series(
+            {Key.ph_freqs: mesh["frequencies"], "weights": mesh["weights"]}
+        )
+        for mat_id, mesh in meshes.items()
+        if mat_id in missing and mesh
+    }
+
+
+def phonon_spectrum_w1(prediction: pd.Series, reference: pd.Series) -> float:
+    """Return weighted Wasserstein-1 distance between two phonon spectra in THz.
+
+    A prediction without a usable spectrum is a failure and scores like one with only
+    zero frequencies, i.e. the reference's mean |frequency|. Leaving it out would reward
+    models for failing on hard materials.
+    """
+    if (reference_data := phonon_spectrum_data(reference)) is None:
+        raise ValueError(f"{reference.name}: reference has no usable phonon spectrum")
+    prediction_data = phonon_spectrum_data(prediction) or (np.zeros((1, 1)), None)
     return float(
         wasserstein_distance(
             prediction_data[0].ravel(),
@@ -574,7 +606,7 @@ def calc_kappa_srme(
 
 def write_metrics_to_yaml(
     model: Model,
-    metrics: dict[str, float | None],
+    metrics: dict[str, float],
     pred_file_path: str,
     *,
     run_metadata: Mapping[str, object] | None = None,
@@ -616,8 +648,7 @@ def write_metrics_to_yaml(
             ("imaginary_mode_rate", "imaginary_mode_rate"),
             ("spectrum_w1", "spectrum_w1"),
         ):
-            value = metrics[metric_key]
-            kappa_103[yaml_key] = None if value is None else round(value, 4)
+            kappa_103[yaml_key] = round(metrics[metric_key], 4)
 
         existing_pred_file = kappa_103.get("pred_file")
         existing_pred_name = file_ref_name(existing_pred_file)

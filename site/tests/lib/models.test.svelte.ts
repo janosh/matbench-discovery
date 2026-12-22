@@ -108,7 +108,7 @@ describe(`get_pred_file_urls`, () => {
       κ_SRD: 0,
       κ_failure_rate: 0,
       imaginary_mode_rate: 0,
-      spectrum_w1: null,
+      spectrum_w1: 0.1,
     }
     const model: ModelData = {
       ...base_model,
