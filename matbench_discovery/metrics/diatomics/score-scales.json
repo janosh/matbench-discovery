@@ -1,0 +1,10 @@
+{
+  "pbe_energy_mae": { "floor": 0, "baseline": 0.8 },
+  "pbe_force_mae": { "floor": 0, "baseline": 2 },
+  "pbe_wall_dist_mae": { "floor": 0, "baseline": 0.25 },
+  "pbe_bond_length_error": { "floor": 0, "baseline": 0.7 },
+  "pbe_well_depth_error": { "floor": 0, "baseline": 1.5 },
+  "energy_jump": { "floor": 0, "baseline": 3 },
+  "force_flips": { "floor": 1, "baseline": 3.5 },
+  "tortuosity": { "floor": 1, "baseline": 2 }
+}

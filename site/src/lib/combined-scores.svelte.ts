@@ -7,6 +7,7 @@ import {
   N_SCORED_DIATOMIC_ELEMENTS,
 } from '#lib/labels.ts'
 import type { DiatomicsMetrics, MdMetrics } from '#lib/schema/model.d.ts'
+import scales from '$pkg/metrics/diatomics/score-scales.json'
 import { untrack } from 'svelte'
 import type { Label, ModelData } from '#lib/types.ts'
 
@@ -152,16 +153,18 @@ export const update_models_cmds = (models: ModelData[], config: CmdsConfig) =>
   write_combined_scores(models, `md`, (metrics) => calculate_cmds(metrics, config))
 
 // Combined Diatomics Score (CDS): like CPS/CMDS, computed on the fly from the stored
-// per-metric errors instead of being persisted in model YAMLs, so it can never go
-// stale when the formula changes and users can reweight the pillars live.
+// per-metric errors instead of being persisted in model YAMLs, so users can reweight the
+// pillars live. The floors and baselines come from the file the Python scoring clips each
+// element's error with before averaging. An element at or past the baseline thus earns
+// nothing, like a missing one, and one exploding curve can't decide a component.
 //
 // Each component subscore = clamp(1 - (value - floor) / (baseline - floor), 0, 1),
 // with value/floor/baseline in log10 space for log: true components (run time spans
 // two orders of magnitude, 57s-4500s across models, so a linear clamp would compress
 // most of the field into the top decile; log treats 2x slower the same at any scale).
 // Baselines are frozen reference scales so scores stay stable as models are added.
-// Baselines of the PBE errors are those of a guess that ignores the elements, over the 87
-// scored pairs: no interaction at all for energy (0.82 eV) and force (2.07 eV/Å), the
+// Baselines of the PBE errors are the mean errors of a guess that ignores the elements, over
+// the 87 scored pairs: no interaction at all for energy (0.82 eV) and force (2.07 eV/Å), the
 // median PBE value for every pair for bond length (0.67 Å), well depth (1.51 eV) and wall
 // distance (0.26 Å). ML-PEG's "bad" thresholds are the same. For scale, r2SCAN differs from
 // PBE by 0.19 eV, 0.26 eV/Å, 0.13 Å, 0.42 eV and 0.026 Å.
@@ -177,21 +180,31 @@ export const update_models_cmds = (models: ModelData[], config: CmdsConfig) =>
 // Component weights sum to 1 within each pillar.
 export const CDS_COMPONENTS = {
   accuracy: [
-    { key: `pbe_energy_mae`, weight: 5 / 9, baseline: 0.8, floor: 0, log: false }, // eV
-    { key: `pbe_force_mae`, weight: 4 / 9, baseline: 2, floor: 0, log: false }, // eV/Å
+    { key: `pbe_energy_mae`, weight: 5 / 9, ...scales.pbe_energy_mae, log: false }, // eV
+    { key: `pbe_force_mae`, weight: 4 / 9, ...scales.pbe_force_mae, log: false }, // eV/Å
   ],
   geometry: [
-    { key: `pbe_wall_dist_mae`, weight: 1 / 2, baseline: 0.25, floor: 0, log: false }, // Å
-    { key: `pbe_bond_length_error`, weight: 1 / 3, baseline: 0.7, floor: 0, log: false }, // Å
-    { key: `pbe_well_depth_error`, weight: 1 / 6, baseline: 1.5, floor: 0, log: false }, // eV
+    { key: `pbe_wall_dist_mae`, weight: 1 / 2, ...scales.pbe_wall_dist_mae, log: false }, // Å
+    {
+      key: `pbe_bond_length_error`,
+      weight: 1 / 3,
+      ...scales.pbe_bond_length_error,
+      log: false,
+    }, // Å
+    {
+      key: `pbe_well_depth_error`,
+      weight: 1 / 6,
+      ...scales.pbe_well_depth_error,
+      log: false,
+    }, // eV
   ],
   speed: [
     { key: `run_time_sec`, weight: 1, baseline: 5000, floor: 50, log: true }, // s
   ],
   physicality: [
-    { key: `energy_jump`, weight: 2 / 5, baseline: 3, floor: 0, log: false }, // eV
-    { key: `force_flips`, weight: 2 / 5, baseline: 3.5, floor: 1, log: false },
-    { key: `tortuosity`, weight: 1 / 5, baseline: 2, floor: 1, log: false },
+    { key: `energy_jump`, weight: 2 / 5, ...scales.energy_jump, log: false }, // eV
+    { key: `force_flips`, weight: 2 / 5, ...scales.force_flips, log: false },
+    { key: `tortuosity`, weight: 1 / 5, ...scales.tortuosity, log: false },
   ],
 } as const
 
@@ -206,7 +219,7 @@ export const DEFAULT_CDS_CONFIG: CdsConfig = {
   accuracy: {
     key: `cds_accuracy`,
     label: `Accuracy`,
-    description: `PEC agreement with PBE: energy MAE (5/9) and force MAE (4/9) over the scored separation range. Note PBE itself is unreliable for stretched diatomics (dissociation limits, spin states), so models trained on other references may deviate here without being worse potentials`,
+    description: `PEC agreement with PBE: energy MAE (5/9) and force MAE (4/9) over the scored separation range, each element capped where it earns no credit. Note PBE itself is unreliable for stretched diatomics (dissociation limits, spin states), so models trained on other references may deviate here without being worse potentials`,
     weight: DEFAULT_CDS_WEIGHTS.accuracy,
   },
   geometry: {

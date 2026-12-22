@@ -170,7 +170,8 @@ def calc_kappa_metrics_per_material(
 
     Returns:
         df_pred with added benchmark columns:
-        - SRD: Symmetric Relative Difference between ML and DFT conductivities
+        - SRD: Symmetric Relative Difference between ML and DFT conductivities, -2 for
+          the materials whose SRME is censored
         - SRE: Absolute value of SRD
         - SRME, srme_censored, broken_symmetry: See calc_kappa_srme_per_material
         - DFT_kappa_tot_avg: Reference DFT conductivity values
@@ -187,9 +188,12 @@ def calc_kappa_metrics_per_material(
             strict=True,
         )
     )
-    df_pred[Key.sre] = df_pred[Key.srd].abs()
     df_srme = calc_kappa_srme_per_material(df_pred, df_true)
     df_pred[df_srme.columns] = df_srme
+    # Some files store a conductivity for materials whose predicted phonons are
+    # unphysical. All three metrics treat these like a failed calculation.
+    df_pred.loc[df_srme[SRME_CENSORED], Key.srd] = -KAPPA_ERROR_MAX
+    df_pred[Key.sre] = df_pred[Key.srd].abs()
     df_pred[Key.true_kappa_tot_avg] = true_kappa
 
     return df_pred
@@ -312,13 +316,17 @@ def mode_weights_for_freqs(
 ) -> np.ndarray | None:
     """Per-frequency weights for a (n_qpoints, n_modes) phonon frequency array.
 
-    q-point weights apply only when their length matches the q-point axis (irreducible
-    mesh). Otherwise, a uniform full mesh is assumed and None is returned.
+    q-point weights apply when their length matches the q-point axis (irreducible mesh).
+    Older files pair them with frequencies on the full mesh, whose points count equally:
+    None is returned. The weights count the mesh points each stands for, so any other
+    length mismatch is an error.
     """
     if q_weights is None:
         return None
     q_weights = np.ravel(np.asarray(q_weights, dtype=float))
-    if q_weights.shape != (ph_freqs.shape[0],):
+    if len(q_weights) != len(ph_freqs):
+        if len(ph_freqs) < q_weights.sum():
+            raise ValueError(f"{len(q_weights)} weights for {len(ph_freqs)} q-points")
         return None
     return np.repeat(q_weights, ph_freqs.shape[1])
 

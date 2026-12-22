@@ -128,6 +128,11 @@ def test_run_diatomics_exclusion_reasons(curated_model: Model) -> None:
         curated_model, ["He-He", "At-At", "X-X"]
     ) == CURATED_REASONS | {"X-X": "invalid or unsupported curve"}
 
+    # a rerun that produced the curve drops the curated exclusion
+    assert run_diatomics.get_excluded_formula_reasons(
+        curated_model, ["X-X"], {"He-He": {}}
+    ) == {"X-X": "invalid or unsupported curve"}
+
     # the emt debug calculator has no Model entry, hence no curated exclusions
     assert run_diatomics.get_excluded_formula_reasons("emt", ["X-X"]) == {
         "X-X": "invalid or unsupported curve"

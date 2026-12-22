@@ -159,6 +159,10 @@ def test_pbe_reference_metrics_skip_unbound_refs() -> None:
     assert np.isnan(
         calc_pbe_vib_freq_error("He", seps, flat_energies, seps, pred_energies)
     )
+    # A prediction without a well fails where PBE has one.
+    assert np.isinf(
+        calc_pbe_vib_freq_error("He", seps, pred_energies, seps, flat_energies)
+    )
 
 
 @pytest.mark.parametrize(

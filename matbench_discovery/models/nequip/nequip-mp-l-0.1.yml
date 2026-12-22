@@ -108,19 +108,19 @@ metrics:
       size: 263506
       md5: 9f9ffc68ca0071cb8b02ed3d54424308
     cost: {source: runner, hardware: NVIDIA H200, device: cuda, acceleration: [torch_aot_inductor], n_shards: 1, n_processes: 1, run_time_sec: 55.15, load_time_sec: 37.04, max_rss_gb: 1.507, max_gpu_mem_gb: 0.066}
-    pbe_wall_dist_mae: 0.1666
-    pbe_energy_mae: 0.8052
-    pbe_bond_length_error: 0.3592
-    pbe_well_depth_error: 0.8568
-    pbe_vib_freq_error: 118.2
+    pbe_wall_dist_mae: 0.1201
+    pbe_energy_mae: 0.5683
+    pbe_bond_length_error: 0.2536
+    pbe_well_depth_error: 0.6635
+    pbe_vib_freq_error: 57.78
     tortuosity: 1.026
     energy_diff_flips: 1.828
-    energy_jump: 0.2483
-    force_flips: 1.839
-    force_total_variation: 372.5
-    force_jump: 2.188
+    energy_jump: 0.2359
+    force_flips: 1.805
+    force_total_variation: 220.2
+    force_jump: 0.5711
     force_energy_mismatch: 0.0002726
-    pbe_force_mae: 1.899
+    pbe_force_mae: 1.242
     pbe_vib_freq_coverage:
       n_valid: 80
       n_eligible: 81
@@ -244,8 +244,8 @@ metrics:
         size: 10581455
         md5: 0e51cc0eeffd602a9100ada7990d18aa
       κ_SRME: 0.4659
-      κ_SRE: 0.3065
-      κ_SRD: -0.1883
+      κ_SRE: 0.3231
+      κ_SRD: -0.2049
       κ_failure_rate: 0.0777
       imaginary_mode_rate: 0.0206
       spectrum_w1: 0.2202

@@ -138,19 +138,19 @@ metrics:
       size: 246573
       md5: a6e8ed76ccce0a261ad4613bc3a30da6
     cost: {source: runner, hardware: NVIDIA H200, device: gpu, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 62.04, load_time_sec: 10.61, max_rss_gb: 5.784}
-    pbe_wall_dist_mae: 0.5497
-    pbe_energy_mae: 0.384
-    pbe_bond_length_error: 0.3902
-    pbe_well_depth_error: 0.534
-    pbe_vib_freq_error: 102.9
-    tortuosity: 1.292
+    pbe_wall_dist_mae: 0.229
+    pbe_energy_mae: 0.3749
+    pbe_bond_length_error: 0.2199
+    pbe_well_depth_error: 0.5102
+    pbe_vib_freq_error: 42.65
+    tortuosity: 1.13
     energy_diff_flips: 2.241
-    energy_jump: 0.5761
-    force_flips: 2.207
-    force_total_variation: 81.45
-    force_jump: 18.66
+    energy_jump: 0.3799
+    force_flips: 2.086
+    force_total_variation: 50.84
+    force_jump: 5.259
     force_energy_mismatch: 0.001389
-    pbe_force_mae: 0.8335
+    pbe_force_mae: 0.8241
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81

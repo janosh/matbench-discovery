@@ -1,6 +1,7 @@
 import { format_datetime } from 'svelte-widgets/table'
 import { format_num, format_power_ten } from 'svelte-widgets/format'
 import type { DiscoverySet, Label, OrgLogo, TimedTask } from '#lib/types.ts'
+import score_scales from '$pkg/metrics/diatomics/score-scales.json'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { Meta, Microsoft } from 'svelte-widgets/icons'
 import { strip_html } from 'svelte-widgets/utils'
@@ -288,52 +289,44 @@ export const HYPERPARAMS: HyperparamLabels = {
   },
 } as const
 
+// Symbol, better direction and description of each symmetry metric.
+const symmetry_metrics = {
+  symmetry_match: [
+    `Σ<sub>=</sub>`,
+    `higher`,
+    `Fraction of valid relaxations matching the DFT space group`,
+  ],
+  symmetry_preservation: [
+    `Preserved`,
+    `higher`,
+    `Fraction matching DFT when DFT kept the starting space group`,
+  ],
+  symmetry_recovery: [
+    `Recovered`,
+    `higher`,
+    `Fraction matching DFT when DFT changed the starting space group`,
+  ],
+  symmetry_decrease: [
+    `Σ<sub>↓</sub>`,
+    `lower`,
+    `Fraction with a different space group and fewer symmetry operations in the relaxed cell than DFT`,
+  ],
+  symmetry_increase: [
+    `Σ<sub>↑</sub>`,
+    null,
+    `Fraction with a different space group and more symmetry operations in the relaxed cell than DFT`,
+  ],
+} as const
+
 // Object.fromEntries loses key specificity, returning Record<string, V>.
 // Cast is unavoidable since the keys are dynamically constructed template literals.
 export const GEO_OPT_SYMMETRY_METRICS = Object.fromEntries(
-  [`1e-2`, `1e-5`]
-    .flatMap((symprec) => [
-      [
-        `symmetry_match`,
-        `Σ<sub>=</sub>`,
-        `higher`,
-        `Fraction of valid relaxations matching the DFT space group`,
-        symprec,
-      ] as const,
-      [
-        `symmetry_preservation`,
-        `Preserved`,
-        `higher`,
-        `Fraction matching DFT when DFT kept the starting space group`,
-        symprec,
-      ] as const,
-      [
-        `symmetry_recovery`,
-        `Recovered`,
-        `higher`,
-        `Fraction matching DFT when DFT changed the starting space group`,
-        symprec,
-      ] as const,
-      [
-        `symmetry_decrease`,
-        `Σ<sub>↓</sub>`,
-        `lower`,
-        `Fraction with a different space group and fewer symmetry operations in the relaxed cell than DFT`,
-        symprec,
-      ] as const,
-      [
-        `symmetry_increase`,
-        `Σ<sub>↑</sub>`,
-        null,
-        `Fraction with a different space group and more symmetry operations in the relaxed cell than DFT`,
-        symprec,
-      ] as const,
-    ])
-    .map(([metric_key, symbol, better, desc, symprec]) => [
-      `${metric_key}_${symprec}`,
+  [`1e-2`, `1e-5`].flatMap((symprec) =>
+    Object.entries(symmetry_metrics).map(([property, [symbol, better, desc]]) => [
+      `${property}_${symprec}`,
       {
-        key: `${metric_key}_${symprec}`,
-        property: metric_key,
+        key: `${property}_${symprec}`,
+        property,
         symprec,
         path: `metrics.geo_opt.symprec=${symprec}`,
         label: `${symbol} ${format_power_ten(symprec)}`,
@@ -342,9 +335,10 @@ export const GEO_OPT_SYMMETRY_METRICS = Object.fromEntries(
         format: `.1~%`,
         // The operation-count diagnostics start hidden in every table and stay out of
         // the comparison dialog. Other task pages hide the rest via their col_filter.
-        visible: metric_key !== `symmetry_decrease` && metric_key !== `symmetry_increase`,
+        visible: property !== `symmetry_decrease` && property !== `symmetry_increase`,
       },
     ]),
+  ),
 ) as unknown as GeoOptSymmetryMetricsLabels
 
 export const MD_METRICS: MdMetricsLabels = metric_group(
@@ -455,12 +449,16 @@ export const MD_METRICS: MdMetricsLabels = metric_group(
 const scored_diatomic_range = `scored range from 0.9× covalent radius to min(3.1× Alvarez vdW radius, max sampled distance)`
 const pbe_diatomic_window = `the range from the first PBE point at most 5 eV above the energy at 6 Å to the largest separation both curves reach`
 
+// A CDS metric averages errors clipped per element, so it isn't an ordinary mean.
+const capped_mean = (key: keyof typeof score_scales, unit = ``) =>
+  `Averaged over elements after capping each at ${score_scales[key].baseline}${unit}, where it earns no CDS credit, so not comparable to an ordinary mean:`
+
 export const DIATOMICS_METRICS = metric_group(
   { path: `metrics.diatomics`, better: `lower`, format: `.3~g` },
   {
     tortuosity: {
       label: `τ`,
-      description: `Mean tortuosity over ${scored_diatomic_range}, measuring extra energy variation beyond a single-well or monotonic curve`,
+      description: `${capped_mean(`tortuosity`)} tortuosity over ${scored_diatomic_range}, measuring extra energy variation beyond a single-well or monotonic curve`,
       style: `border-left: 1px solid var(--border);`,
     },
     energy_diff_flips: {
@@ -469,51 +467,51 @@ export const DIATOMICS_METRICS = metric_group(
     },
     energy_jump: {
       label: `E<sub>jump</sub>`,
-      description: `Mean energy jump at sign-flip points over ${scored_diatomic_range}`,
+      description: `${capped_mean(`energy_jump`, ` eV`)} energy jump at sign-flip points over ${scored_diatomic_range}`,
       unit: `eV`,
     },
     pbe_wall_dist_mae: {
       label: `Δr<sub>wall</sub>`,
-      description: `Mean error relative to PBE of the separation at which the repulsive wall, followed inwards from the well, first reaches 1, 5, 10, 20, 50 and 100 eV above it, where PBE reaches them. Predictions that never reach an energy, or first fall that far below the well, count as having their wall at zero separation`,
+      description: `${capped_mean(`pbe_wall_dist_mae`, ` Å`)} error relative to PBE of the separation at which the repulsive wall, followed inwards from the well, first reaches 1, 5, 10, 20, 50 and 100 eV above it, where PBE reaches them. Predictions that never reach an energy, or first fall that far below the well, count as having their wall at zero separation`,
       unit: `Å`,
     },
     pbe_energy_mae: {
-      label: `E<sub>MAE</sub>`,
-      description: `Mean absolute energy error relative to PBE over ${pbe_diatomic_window}, after aligning curves at the largest shared separation`,
+      label: `E<sub>MAE, capped</sub>`,
+      description: `${capped_mean(`pbe_energy_mae`, ` eV`)} mean absolute energy error relative to PBE over ${pbe_diatomic_window}, after aligning curves at the largest shared separation`,
       unit: `eV`,
     },
     pbe_bond_length_error: {
       label: `Δr<sub>e</sub>`,
-      description: `Equilibrium bond-length error relative to PBE from a local quadratic fit near the minimum over ${pbe_diatomic_window}, for pairs PBE binds by at least 0.05 eV`,
+      description: `${capped_mean(`pbe_bond_length_error`, ` Å`)} equilibrium bond-length error relative to PBE from a local quadratic fit near the minimum over ${pbe_diatomic_window}, for pairs PBE binds by at least 0.05 eV`,
       unit: `Å`,
     },
     pbe_well_depth_error: {
       label: `ΔD<sub>e</sub>`,
-      description: `Well-depth error relative to PBE over ${pbe_diatomic_window}, D_e = E(r_max) - E_min, for pairs PBE binds by at least 0.05 eV`,
+      description: `${capped_mean(`pbe_well_depth_error`, ` eV`)} well-depth error relative to PBE over ${pbe_diatomic_window}, D_e = E(r_max) - E_min, for pairs PBE binds by at least 0.05 eV`,
       unit: `eV`,
     },
     pbe_force_mae: {
-      label: `F<sub>MAE</sub>`,
-      description: `Mean absolute force error relative to PBE over ${pbe_diatomic_window}. Each atom contributes the error along the bond plus the absolute values of both predicted perpendicular components`,
+      label: `F<sub>MAE, capped</sub>`,
+      description: `${capped_mean(`pbe_force_mae`, ` eV/Å`)} mean absolute force error relative to PBE over ${pbe_diatomic_window}. Each atom contributes the error along the bond plus the absolute values of both predicted perpendicular components`,
       unit: `eV/Å`,
     },
     pbe_vib_freq_error: {
       label: `Δω`,
-      description: `Mean harmonic vibrational-frequency error relative to PBE over valid local quadratic fits near the minimum over ${scored_diatomic_range}. Cells with incomplete coverage show valid fits / reference-eligible elements; hover for missing or failed fits. This diagnostic does not affect CDS`,
+      description: `Median harmonic vibrational-frequency error relative to PBE over valid local quadratic fits near the minimum over ${scored_diatomic_range}. Failed fits count as infinite error. Cells with incomplete coverage show valid fits / reference-eligible elements; hover for missing or failed fits. This diagnostic does not affect CDS`,
       unit: `cm⁻¹`,
     },
     force_flips: {
       label: `F<sub>flips</sub>`,
-      description: `Mean number of force-direction flips over ${scored_diatomic_range}`,
+      description: `${capped_mean(`force_flips`)} number of force-direction flips over ${scored_diatomic_range}. A single well needs ${score_scales.force_flips.floor}, so fewer count as ${score_scales.force_flips.floor}`,
     },
     force_total_variation: {
       label: `F<sub>TV</sub>`,
-      description: `Mean total variation of forces over ${scored_diatomic_range}`,
+      description: `Median total variation of forces over ${scored_diatomic_range}`,
       unit: `eV/Å`,
     },
     force_jump: {
       label: `F<sub>jump</sub>`,
-      description: `Mean force jump at force-direction flip points over ${scored_diatomic_range}`,
+      description: `Median force jump at force-direction flip points over ${scored_diatomic_range}`,
       unit: `eV/Å`,
     },
     force_energy_mismatch: {
@@ -576,13 +574,13 @@ export const PHONON_METRICS = metric_group(
     },
     κ_SRE: {
       label: `κ<sub>SRE</sub>`,
-      description: `Symmetric relative error of total lattice thermal conductivity κ, averaged over the 103 PhononDB-PBE materials (range [0, 2])`,
+      description: `Symmetric relative error of total lattice thermal conductivity κ, averaged over the 103 PhononDB-PBE materials (range [0, 2]). Materials with imaginary modes, broken symmetry or invalid κ count as 2`,
       range: [0, 2],
     },
     κ_SRD: {
       better: undefined,
       label: `κ<sub>SRD</sub>`,
-      description: `Mean signed symmetric relative difference in total lattice thermal conductivity κ over the 103 PhononDB-PBE materials (range [-2, 2]); negative values indicate underprediction and positive values overprediction. Invalid or missing κ predictions count as zero conductivity (SRD = -2)`,
+      description: `Mean signed symmetric relative difference in total lattice thermal conductivity κ over the 103 PhononDB-PBE materials (range [-2, 2]); negative values indicate underprediction and positive values overprediction. Materials with imaginary modes, broken symmetry or invalid κ count as zero conductivity (SRD = -2)`,
       range: [-2, 2],
       color_scale: `interpolateRdBu`,
     },

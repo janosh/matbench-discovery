@@ -235,19 +235,19 @@ metrics:
       size: 244821
       md5: 1df3a8f449571660755d893e3574fadb
     cost: {source: runner, hardware: NVIDIA H20, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 454.28, load_time_sec: 6.09, max_rss_gb: 2.196, max_gpu_mem_gb: 0.08}
-    pbe_wall_dist_mae: 0.05969
-    pbe_energy_mae: 0.316
-    pbe_bond_length_error: 0.3264
-    pbe_well_depth_error: 0.4893
-    pbe_vib_freq_error: 55.01
+    pbe_wall_dist_mae: 0.0572
+    pbe_energy_mae: 0.3059
+    pbe_bond_length_error: 0.1578
+    pbe_well_depth_error: 0.479
+    pbe_vib_freq_error: 37.05
     tortuosity: 1.003
     energy_diff_flips: 1.368
-    energy_jump: 0.1212
-    force_flips: 1.379
-    force_total_variation: 236.9
-    force_jump: 28.31
+    energy_jump: 0.1193
+    force_flips: 1.397
+    force_total_variation: 118.5
+    force_jump: 0.4647
     force_energy_mismatch: 0.00471
-    pbe_force_mae: 0.5824
+    pbe_force_mae: 0.5594
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81

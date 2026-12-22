@@ -16,7 +16,7 @@ import numpy as np
 from ase.data import atomic_numbers, covalent_radii, vdw_alvarez
 from numpy.typing import ArrayLike
 
-from matbench_discovery import artifact_name
+from matbench_discovery import PKG_DIR, artifact_name
 from matbench_discovery.calculators import CalcModel
 from matbench_discovery.cost import with_cost_block
 from matbench_discovery.enums import Key, Model
@@ -83,6 +83,20 @@ DIATOMIC_METRIC_KEYS = frozenset(
         Key.pbe_force_mae,
         Key.pbe_vib_freq_error,
     )
+)
+
+# Per-element values at which a CDS metric earns full (floor) and no credit (baseline).
+# The site scores with the same file (combined-scores.svelte.ts).
+with open(f"{PKG_DIR}/metrics/diatomics/score-scales.json", encoding="utf-8") as _file:
+    SCORE_SCALES: dict[str, dict[str, float]] = json.load(_file)
+# Diagnostics outside CDS that one exploding curve can raise without limit
+MEDIAN_METRICS = frozenset(
+    {
+        Key.force_energy_mismatch,
+        Key.force_jump,
+        Key.force_total_variation,
+        Key.pbe_vib_freq_error,
+    }
 )
 
 
@@ -460,6 +474,12 @@ def score_diatomic_curves(
     excluded = {_homo_key(formula) for formula in excluded_formula_reasons}
     eligible = ref_curves.homo_nuclear.keys() - NON_MP_ELEMENTS - excluded
     metrics = calc_diatomic_metrics(ref_curves, pred_curves, interpolate=200)
+    # An exclusion is for a curve that can't be evaluated, never for a bad one.
+    scorable = sorted(
+        elem for elem in excluded if Key.pbe_energy_mae in metrics.get(elem, {})
+    )
+    if scorable and not allow_partial_rerun:
+        raise ValueError(f"{model}: excluded curves of {scorable} can be scored")
     # A curve can pass the smoothness checks but fail in the wider PBE window.
     # Count it as missing unless the reference itself failed the quality gate.
     scored = {elem: values for elem, values in metrics.items() if elem in eligible}
@@ -540,25 +560,38 @@ def calc_vib_freq_coverage(
     )
 
 
-def diatomic_metric_means(metrics: dict[str, dict[str, float]]) -> dict[str, float]:
-    """Finite per-element means per metric at 4 significant figures, in first-seen
-    metric order. All-nonfinite metrics are omitted. The force-energy mismatch is a
-    median, as it's meant to tell how a model computes forces, not if a curve explodes.
+def diatomic_metric_means(
+    metrics: dict[str, dict[str, float]], *, robust: bool = True
+) -> dict[str, float]:
+    """One value per metric over all elements, at 4 significant figures in first-seen
+    metric order. NaN means that a metric doesn't apply to an element, e.g. the bond
+    length of a pair PBE doesn't bind, infinity that the prediction fails it. Metrics
+    without a finite average are omitted.
+
+    Published (robust) values survive a few exploding curves. The mean of a CDS metric
+    clips each element to the metric's scale, so the site's subscore of the mean is the
+    mean of the elements' subscores and a broken curve costs as much as a missing one.
+    Unbounded diagnostics are medians. Reproducibility checks compare the plain means of
+    finite values, which also change when only an exploding curve does.
     """
     metric_values: dict[str, list[float]] = {}
     for elem_metrics in metrics.values():
         for metric, value in elem_metrics.items():
-            values = metric_values.setdefault(str(metric), [])
-            if value is not None and np.isfinite(value):
-                values.append(value)
-    averages = {
-        metric: np.median(values)
-        if metric == Key.force_energy_mismatch
-        else np.mean(values)
-        for metric, values in metric_values.items()
-        if values
-    }
-    return {metric: float(f"{average:.4}") for metric, average in averages.items()}
+            metric_values.setdefault(str(metric), []).append(value)
+    medians = MEDIAN_METRICS if robust else {Key.force_energy_mismatch}
+    averages: dict[str, float] = {}
+    for metric, elem_values in metric_values.items():
+        values = np.array(elem_values, dtype=float)
+        if (values < 0).any():
+            raise ValueError(f"Negative {metric}: {values.min()}")
+        if robust and (scale := SCORE_SCALES.get(metric)):
+            values = values.clip(scale["floor"], scale["baseline"])
+        values = values[~np.isnan(values) if metric in medians else np.isfinite(values)]
+        if values.size:
+            average = np.median(values) if metric in medians else np.mean(values)
+            if np.isfinite(average):
+                averages[metric] = float(f"{average:.4}")
+    return averages
 
 
 def write_metrics_to_yaml(
@@ -570,7 +603,7 @@ def write_metrics_to_yaml(
     vib_freq_coverage: VibFreqCoverage | None = None,
     replace_author_reported: bool = False,
 ) -> dict[str, DiatomicsYamlValue]:
-    """Write finite per-element means and fit coverage to metrics.diatomics and
+    """Write per-element averages and fit coverage to metrics.diatomics and
     return the written block (provenance first; absent metrics are removed).
 
     A recompute (pred_file_path=None) keeps the file ref, excluded_formula_reasons

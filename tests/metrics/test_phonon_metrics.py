@@ -184,7 +184,7 @@ def test_weighted_quantiles_rejects_invalid_weights_and_levels(
 
 @pytest.mark.parametrize(
     ("weights", "expected_len"),
-    [([1.0, 2.0, 1.0, 1.0], 12), (None, None), ([1.0, 2.0], None)],
+    [([1.0, 2.0, 1.0, 1.0], 12), (None, None), ([1.0, 3.0], None)],
 )
 def test_mode_weights_for_freqs(
     weights: list[float] | None, expected_len: int | None
@@ -201,6 +201,12 @@ def test_mode_weights_for_freqs(
         assert weights is not None
         assert len(result) == expected_len
         assert_allclose(result[:n_modes], weights[0], rtol=0, atol=0)
+
+
+def test_mode_weights_reject_incomplete_mesh() -> None:
+    """Weights standing for more mesh points than there are frequencies are invalid."""
+    with pytest.raises(ValueError, match="2 weights for 4 q-points"):
+        phonon_metrics.mode_weights_for_freqs(np.ones((4, 3)), np.array([1.0, 4.0]))
 
 
 @pytest.mark.parametrize(
@@ -295,6 +301,12 @@ def test_calc_kappa_metrics_with_different_values(
     assert_allclose(df_out[Key.srme], [2 / 3, 2 / 3], rtol=1e-12)
     assert df_out[phonon_metrics.SRME_CENSORED].tolist() == [False, False]
     assert df_out[phonon_metrics.BROKEN_SYMMETRY].tolist() == [False, False]
+
+    # A stored conductivity earns no credit if the predicted phonons are unphysical.
+    df_pred_copy[Key.has_imag_ph_modes] = [True, False]
+    df_out = phonon_metrics.calc_kappa_metrics_per_material(df_pred_copy, df_true)
+    assert_allclose(df_out[Key.srd], [-2, 2 / 3], rtol=1e-12)
+    assert_allclose(df_out[Key.sre], [2, 2 / 3], rtol=1e-12)
 
 
 @pytest.mark.parametrize(

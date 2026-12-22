@@ -120,19 +120,19 @@ metrics:
       size: 258540
       md5: a734c48d725aa8e43c54f4989bfc9ad1
     cost: {source: salvaged, hardware: NVIDIA H100 80GB HBM3, run_time_sec: 671.31}
-    pbe_wall_dist_mae: 0.2364
-    pbe_energy_mae: 0.3723
-    pbe_bond_length_error: 0.2571
-    pbe_well_depth_error: 0.5112
-    pbe_vib_freq_error: 50.73
-    tortuosity: 1.77
+    pbe_wall_dist_mae: 0.1652
+    pbe_energy_mae: 0.3365
+    pbe_bond_length_error: 0.1688
+    pbe_well_depth_error: 0.4722
+    pbe_vib_freq_error: 36.29
+    tortuosity: 1.138
     energy_diff_flips: 2.471
-    energy_jump: 2.099
-    force_flips: 2.839
-    force_total_variation: 306.5
-    force_jump: 269.7
+    energy_jump: 0.8654
+    force_flips: 2.241
+    force_total_variation: 156.8
+    force_jump: 55.05
     force_energy_mismatch: 0.01946
-    pbe_force_mae: 0.6624
+    pbe_force_mae: 0.6171
     pbe_vib_freq_coverage:
       n_valid: 81
       n_eligible: 81

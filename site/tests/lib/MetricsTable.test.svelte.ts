@@ -864,8 +864,8 @@ describe(`MetricsTable`, () => {
       `Δrwall`, // DIATOMICS_METRICS
       `Δre`, // DIATOMICS_METRICS
       `Δω`, // DIATOMICS_METRICS
-      `EMAE`, // DIATOMICS_METRICS
-      `FMAE`, // DIATOMICS_METRICS
+      `EMAE, capped`, // DIATOMICS_METRICS
+      `FMAE, capped`, // DIATOMICS_METRICS
       `τ`, // DIATOMICS_METRICS
       `CPS`, // Added in assemble_row_data
     ]

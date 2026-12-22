@@ -118,22 +118,22 @@ describe(`assemble_row_data`, () => {
 
   it.each([
     {
-      model_key: `sevennet-l3i5`,
+      model_key: `equflash-29m-oam`,
       diatomics: undefined,
-      expected_title: `Diatomics metrics exclude He-He due to exploding errors`,
+      expected_title: `Diatomics metrics exclude Ac-Ac, Pa-Pa, Th-Th, U-U due to invalid or unsupported curve`,
     },
     {
       model_key: `mixed-diatomics-exclusions`,
       diatomics: {
         excluded_formula_reasons: {
           'H-H': `unsupported "quoted" reason`,
-          'He-He': `exploding errors`,
-          'Li-Li': `exploding errors`,
+          'He-He': `invalid or unsupported curve`,
+          'Li-Li': `invalid or unsupported curve`,
         },
       },
       expected_title:
         `Diatomics metrics exclude H-H due to unsupported &quot;quoted&quot; reason; ` +
-        `He-He, Li-Li due to exploding errors`,
+        `He-He, Li-Li due to invalid or unsupported curve`,
     },
   ])(
     `renders name-marker tooltip for $model_key`,
