@@ -282,7 +282,7 @@ def main() -> int:
             "kappa_decimals": KAPPA_DECIMALS,
             "qq_levels": payload_numerics.round_list(QQ_LEVELS),
         },
-        packages=("ase", "numpy", "pandas", "phono3py", "pymatviz", "scipy"),
+        packages=("ase", "numpy", "pandas", "phono3py", "scipy"),
     )
     payload = {
         **provenance,

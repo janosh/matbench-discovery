@@ -1,3 +1,18 @@
+# /// script
+# requires-python = "==3.14.*" # phonopy 3.5 has no wheels for 3.15
+# dependencies = [
+#   "matbench-discovery",
+#   "matterviz[export]",
+# ]
+#
+# [tool.uv.sources]
+# matbench-discovery = { path = "../..", editable = true }
+#
+# [tool.uv.sources.matterviz]
+# git = "https://github.com/janosh/matterviz"
+# subdirectory = "extensions/python"
+# ///
+
 """WBM exploratory data analysis (EDA).
 Start with comparing MP and WBM elemental prevalence.
 
@@ -9,12 +24,11 @@ scripts/site_payloads/data_page.py.
 # %%
 import os
 
+import matterviz as mv
 import numpy as np
 import pandas as pd
-import pymatviz as pmv
 from IPython.display import display
 from pymatgen.core import Structure
-from pymatviz.enums import ElemCountMode
 
 from matbench_discovery import PDF_FIGS, STABILITY_THRESHOLD, WBM_DIR
 from matbench_discovery.data_page_payloads import SERIES_COLORS
@@ -34,9 +48,7 @@ df_wbm = load_df_wbm()
 
 # %% dataset -> element occurrence counts
 occu_counts = {
-    dataset: pmv.count_elements(df[Key.formula], count_mode=ElemCountMode.occurrence)
-    .dropna()
-    .astype(int)
+    dataset: mv.count_elements(df[Key.formula], "occurrence").astype(int)
     for dataset, df in (("wbm", df_wbm), ("mp", df_mp))
 }
 wbm_occu_counts, mp_occu_counts = occu_counts["wbm"], occu_counts["mp"]
@@ -64,27 +76,35 @@ for df, label, n_expected in (
 
 # %% ratio of WBM to MP counts
 normalized = True
-fig_ptable = pmv.ptable_heatmap(
-    values=(wbm_occu_counts / (len(df_wbm) if normalized else 1))
-    / (mp_occu_counts / (len(df_mp) if normalized else 1)),
-    exclude_elements=("Xe", "Th", "Pa", "U", "Np", "Pu"),
-    color_bar=dict(title="WBM/MP Element Count Ratio"),
+elem_ratios = (wbm_occu_counts / (len(df_wbm) if normalized else 1)) / (
+    mp_occu_counts / (len(df_mp) if normalized else 1)
+)
+fig_ptable = mv.periodic_table(
+    elem_ratios.drop(["Xe", "Th", "Pa", "U", "Np", "Pu"]),
+    color_bar={
+        "title": "WBM/MP Element Count Ratio",
+        "wrapper_style": "--cbar-font-size: 12pt",
+    },
 )
 img_name = "wbm-mp-ratio-element-counts-by-occurrence"
 if normalized:
     img_name += "-normalized"
-fig_ptable.to_img(f"{PDF_FIGS}/{img_name}.pdf")
+fig_ptable.to_img(f"{PDF_FIGS}/{img_name}.pdf", width=900, height=500)
 
 
 # %%
 for dataset, elem_counts in occu_counts.items():
-    fig = pmv.ptable_heatmap(
-        elem_counts.drop("Xe")[elem_counts > 1],
-        color_bar=dict(title=f"{dataset.upper()} occurrence counts"),
-        log=True,
+    fig = mv.periodic_table(
+        elem_counts[elem_counts > 1].drop("Xe", errors="ignore"),
+        color_scale={"type": "log"},
+        color_bar={
+            "title": f"{dataset.upper()} occurrence counts",
+            "wrapper_style": "--cbar-font-size: 12pt",
+        },
     )
     fig.show()
-    fig.to_img(f"{PDF_FIGS}/{dataset}-element-counts-by-occurrence-log.pdf")
+    img_path = f"{PDF_FIGS}/{dataset}-element-counts-by-occurrence-log.pdf"
+    fig.to_img(img_path, width=900, height=500)
 
 
 # %% histogram of energy distance to MP convex hull for WBM
@@ -116,7 +136,7 @@ if e_col.startswith("e_above_hull"):
 
 bar_width = bins[1] - bins[0]  # make bars touch
 # left-of-0 (stable) bars in blue, right-of-0 (unstable) bars in red
-fig = pmv.bar_plot(
+fig = mv.bar_plot(
     [
         {
             "x": x_vals,
@@ -137,12 +157,12 @@ fig = pmv.bar_plot(
             "type": "vertical",
             "x": x_pos,
             "style": {"width": 3 if x_pos == mean else 2, "dash": "6 4"},
-            "annotation": {"text": label, "position": "end", "side": "left"},
+            "annotation": {"text": label, "position": "end", "side": side},
         }
-        for x_pos, label in (
-            (mean, f"{mean = :.2f}"),
-            (mean - std, f"{mean - std = :.2f}"),
-            (mean + std, f"{mean + std = :.2f}"),
+        for x_pos, label, side in (
+            (mean, f"{mean = :.2f}", "right"),
+            (mean - std, f"{mean - std = :.2f}", "left"),
+            (mean + std, f"{mean + std = :.2f}", "right"),
         )
     ],
 )
@@ -154,7 +174,7 @@ suffix = {
     Key.e_form_raw: "e-form-uncorrected",
 }[e_col]
 img_name = f"hist-WBM-{suffix}"
-fig.to_img(f"{PDF_FIGS}/{img_name}.pdf", width=600, height=300)
+fig.to_img(f"{PDF_FIGS}/{img_name}.pdf", width=500, height=400)
 
 
 # %% find large structures that changed symmetry during relaxation
@@ -182,10 +202,10 @@ for wbm_id in df_sym_change.index:
     final_struct = Structure.from_dict(
         df_wbm_final_structs.loc[wbm_id][Key.computed_structure_entry]["structure"]
     )
-    grid = pmv.widget_grid(
+    grid = mv.widget_grid(
         {
-            f"{wbm_id}-init": pmv.structure(structure=init_struct),
-            f"{wbm_id}-final": pmv.structure(structure=final_struct),
+            f"{wbm_id}-init": mv.structure(init_struct),
+            f"{wbm_id}-final": mv.structure(final_struct),
         },
         n_cols=2,
     )

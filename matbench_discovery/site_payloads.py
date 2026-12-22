@@ -175,7 +175,7 @@ def build_discovery_payload_provenance(
             "test_subset": test_subset,
             **parameters,
         },
-        packages=("numpy", "pandas", "pymatviz", *packages),
+        packages=("numpy", "pandas", *packages),
     )
 
 

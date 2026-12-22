@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+import matterviz as mv
 import moyopy
 import numpy as np
 import pandas as pd
-import pymatviz as pmv
 from pymatgen.core import Composition
-from pymatviz.enums import ElemCountMode
 
 from matbench_discovery import payload_numerics
 from matbench_discovery.enums import Key
@@ -186,13 +185,15 @@ def build_dataset_element_counts(
         ("mp-trj", df_mp_trj[Key.formula]),
     ):
         frame = pd.DataFrame(formulas.map(compositions).tolist(), index=formulas.index)
-        for count_mode, totals in (
-            (ElemCountMode.occurrence, frame.count()),
-            (ElemCountMode.composition, frame.sum(min_count=1)),
+        if unknown := {*frame} - {*mv.formula.ELEMENTS}:
+            raise ValueError(f"{dataset} formulas contain {unknown=} elements")
+        frame = frame.reindex(columns=mv.formula.ELEMENTS)  # NaN for absent elements
+        for count_mode, series in (
+            ("occurrence", frame.count().replace(0, np.nan)),
+            ("composition", frame.sum(min_count=1)),
         ):
-            series = pmv.count_elements(totals)
             if dataset != "mp-trj":
-                series = series.astype("Int64")
+                series = series.astype("Int64")  # noqa: PLW2901
             counts[f"{dataset}-element-counts-by-{count_mode}"] = series
 
         if dataset != "wbm":
@@ -201,13 +202,13 @@ def build_dataset_element_counts(
         if not steps.between(1, 5).all():
             raise ValueError("WBM material IDs must encode steps 1 through 5")
         for batch in range(1, 6):
-            wbm_counts[f"wbm-element-counts-batch={batch}"] = pmv.count_elements(
-                frame.loc[steps == batch].sum(min_count=1).dropna()
+            wbm_counts[f"wbm-element-counts-batch={batch}"] = frame[steps == batch].sum(
+                min_count=1
             )
 
         for n_elements, df_group in frame.groupby(formulas.map(arities)):
-            wbm_counts[f"wbm-element-counts-arity={n_elements}"] = pmv.count_elements(
-                df_group.sum(min_count=1).dropna()
+            wbm_counts[f"wbm-element-counts-arity={n_elements}"] = df_group.sum(
+                min_count=1
             )
     return counts | wbm_counts
 
@@ -224,9 +225,7 @@ def build_mp_vs_wbm_element_counts(
     """
     df_counts = pd.DataFrame(index=mp_occurrence_counts.index)
     df_counts["MP"] = pd.to_numeric(mp_occurrence_counts, errors="coerce").astype(float)
-    df_counts["WBM"] = pmv.count_elements(
-        wbm_unique_formulas, count_mode=ElemCountMode.occurrence
-    )
+    df_counts["WBM"] = mv.count_elements(wbm_unique_formulas, "occurrence")
     min_count = 10  # only show elements with at least 10 structures
     df_counts = df_counts[df_counts.sum(axis=1) > min_count]
     dataset_sizes = {"WBM": len(wbm_unique_formulas), "MP": n_mp_structures}

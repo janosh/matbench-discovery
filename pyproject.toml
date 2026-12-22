@@ -30,6 +30,7 @@ dependencies = [
   "ase>=3.30",
   "filelock>=4.6.1",
   "h5py>=3.16",
+  "matterviz>=0.12.0",
   # geo-opt analysis and DFT reference filenames carry the moyo version (moyo=0.22.0
   # files are registered), so moyopy stays pinned
   "moyopy==0.22.0",
@@ -40,8 +41,6 @@ dependencies = [
   "phonopy>=3.5.1",
   "pyarrow",
   "pymatgen>=2026.10.24",
-  # strict pin on pymatviz due to https://github.com/janosh/matbench-discovery/issues/209
-  "pymatviz==0.18.0",
   # enums and data load YAML with the libyaml CSafeLoader
   "pyyaml>=6.0.5",
   "ruamel.yaml>=0.19.1",

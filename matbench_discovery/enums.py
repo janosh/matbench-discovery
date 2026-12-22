@@ -13,7 +13,7 @@ import yaml
 from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, artifact_path
 from matbench_discovery.remote.download import resolve_verified_file
 
-# axis-label unit suffix, same string as pymatviz<=0.18's (since removed) eV_per_atom
+# axis-label unit suffix
 eV_per_atom = (  # noqa: N816
     "<span style='font-size: 0.8em; font-weight: lighter;'>(eV/atom)</span>"
 )
