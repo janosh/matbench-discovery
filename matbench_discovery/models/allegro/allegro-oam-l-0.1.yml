@@ -70,7 +70,7 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.05
+      displacement_distance: 0.03
   architecture:
     graph_construction_radius: 7.0
     n_layers: 4
@@ -239,30 +239,28 @@ metrics:
   phonons:
     kappa_103:
       pred_file:
-        name: models/allegro/allegro-oam-l-0.1/2025-09-08-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/70334136
-        size: 10783908
-        md5: 55ed67d6efbc6cc459b9b1c1423c4cf8
-      κ_SRME: 0.3186
-      κ_SRE: 0.1568
-      κ_SRD: -0.0743
-      κ_failure_rate: 0.0097
-      imaginary_mode_rate: 0.0097
-      spectrum_w1: 0.186
-      harmonic:
-        phonon_file:
-          name: models/allegro/allegro-oam-l-0.1/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72368800
-          size: 11126897
-          md5: 0f3ae3d72e484fadb5ef27b65a1921fc
-        force_file:
-          name: models/allegro/allegro-oam-l-0.1/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263099
-          size: 2208426
-          md5: 3ab993a92f95d23fab3653f4b5e1bbfd
-        run_info_file:
-          name: models/allegro/allegro-oam-l-0.1/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334145
-          size: 8379
-          md5: 38dead20021a787caa49815de1849611
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 516.23, max_rss_gb: 2.485, max_gpu_mem_gb: 118.956}
+        name: models/allegro/allegro-oam-l-0.1/2026-12-22-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/72909910
+        size: 15573723
+        md5: 3ac993f91bf9259dc4ea1b1e58bf2306
+      κ_SRME: 0.3373
+      κ_SRE: 0.1776
+      κ_SRD: -0.0946
+      κ_failure_rate: 0.0194
+      imaginary_mode_rate: 0.0194
+      spectrum_w1: 0.1897
+      force_file:
+        name: models/allegro/allegro-oam-l-0.1/2026-12-22-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/72909913
+        size: 48828481
+        md5: 5e14a360c2a5ac637d51c0c39fcb242a
+      phonon_file:
+        name: models/allegro/allegro-oam-l-0.1/2026-12-22-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/72909922
+        size: 11262069
+        md5: b4c335052cc559baa3ea4508a502a808
+      run_info_file:
+        name: models/allegro/allegro-oam-l-0.1/2026-12-22-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/72909925
+        size: 5096
+        md5: 264476930c3ad2a5f5e2aa0c670b8d68

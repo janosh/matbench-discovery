@@ -70,7 +70,7 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.01 # legacy runs used 0.01 Å; the PhononDB-PBE reference uses 0.03 Å
+      displacement_distance: 0.03
   architecture:
     graph_construction_radius: 5.0
     n_layers: 5
@@ -245,31 +245,29 @@ metrics:
     n_systems: 8 # count
   phonons:
     kappa_103:
-      κ_SRME: 0.6423
+      κ_SRME: 0.5549
       pred_file:
-        name: models/hienet/hienet/2025-07-01-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221360
-        size: 8275935
-        md5: b20ce8dec71ccc87ab5770d48a14a85d
-      κ_SRE: 0.4898
-      κ_SRD: -0.4403
+        name: models/hienet/hienet/2026-12-22-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/72909898
+        size: 15698472
+        md5: dcc781576ab161592da686021325debb
+      κ_SRE: 0.4104
+      κ_SRD: -0.3422
       κ_failure_rate: 0.0291
       imaginary_mode_rate: 0.0291
-      spectrum_w1: 0.3707
-      harmonic:
-        phonon_file:
-          name: models/hienet/hienet/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72368950
-          size: 10477718
-          md5: 56ce264b595a0cfd3ca5a58780e6dd6f
-        force_file:
-          name: models/hienet/hienet/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263189
-          size: 2138063
-          md5: aa2ce4ef1b735b07b11258ad6243ef85
-        run_info_file:
-          name: models/hienet/hienet/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334499
-          size: 8054
-          md5: 92e79f3556c943ae33df49c57f8bfb75
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 513.54, max_rss_gb: 2.122, max_gpu_mem_gb: 13.818}
+      spectrum_w1: 0.3696
+      force_file:
+        name: models/hienet/hienet/2026-12-22-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/72909901
+        size: 48244940
+        md5: 2f24edb017a7082c955c10916fcfdd5a
+      phonon_file:
+        name: models/hienet/hienet/2026-12-22-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/72909904
+        size: 10843643
+        md5: a952a496d3040600f1e8e54b758981e7
+      run_info_file:
+        name: models/hienet/hienet/2026-12-22-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/72909907
+        size: 5484
+        md5: 807a2c165c05a1092638a5461930682b
