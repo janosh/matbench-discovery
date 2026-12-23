@@ -1138,6 +1138,13 @@ describe(`MetricsTable`, () => {
       await toggle_column(name)
       await tick()
     }
+    await choose_export(`CSV`)
+    const [csv_header, first_row] = (await exported_blob?.text())?.split(`\n`) ?? []
+    expect(csv_header).toContain(`Params`)
+    // raw parameter count and organization names, not display markup
+    const { model_params, org_logos } = sorted[0]
+    expect(first_row).toContain(`,${model_params},`)
+    for (const { name } of org_logos ?? []) expect(first_row).toContain(name)
     const shift_click = async (id: string): Promise<void> => {
       doc_query(`th[data-col-id="${id}"]`).dispatchEvent(
         new MouseEvent(`click`, { bubbles: true, shiftKey: true }),

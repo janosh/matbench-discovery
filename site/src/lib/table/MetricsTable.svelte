@@ -329,13 +329,24 @@
       .filter((col) => col.visible)
     const rows = visible_rows as MetricsRow[]
     if (export_format !== `json`) {
+      const text_columns = ordered_columns.filter(({ id }) => id !== `Links`)
+      const labels = text_columns.map(({ label }) => plain_label(label))
       const matrix = {
-        headers: ordered_columns.map(({ label }) => plain_label(label)),
+        // tasks share labels such as VRAM: repeated ones also name their group
+        headers: text_columns.map(({ group }, idx) =>
+          group && labels.indexOf(labels[idx]) !== labels.lastIndexOf(labels[idx])
+            ? `${labels[idx]} (${group})`
+            : labels[idx],
+        ),
         rows: rows.map((row) =>
-          // plain model names, without the *, ? and † markers (as in JSON exports)
-          ordered_columns.map(({ id, key = id }) =>
-            key === `Model` ? row.model.model_name : cell_text(row[key]),
-          ),
+          text_columns.map(({ id, key = id }) => {
+            // plain model names, without the *, ? and † markers (as in JSON exports)
+            if (key === `Model`) return row.model.model_name
+            if (key === `Org`)
+              return (row.org_logos ?? []).map(({ name }) => name).join(`; `)
+            if (key === `model_params`) return `${row.model.model_params}`
+            return cell_text(row[key])
+          }),
         ),
         numeric: [],
       }
@@ -657,7 +668,7 @@
           data-toolbar-optional
           type="button"
           onclick={(event) => event.currentTarget.focus()}
-          title={`Select a column heading to sort. Hover labels for definitions and n/a cells for missing-result explanations. Click plotted models or double-click table rows to highlight them across tables and plots. Use Compare to view them side by side.\n\nTraining Set counts distinct materials, with relaxation frames in parentheses. When only frame counts are available, those are shown instead.`}
+          title={`Select a column heading to sort. Hover labels for definitions and n/a cells for missing-result explanations. Click plotted models or double-click table rows to highlight them across tables and plots. Use Compare to view them side by side.\n\nTraining Set counts distinct materials, with relaxation frames in parentheses.`}
           {@attach tooltip({
             touch_focus: true,
             placement: `bottom`,

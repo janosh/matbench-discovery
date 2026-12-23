@@ -197,8 +197,7 @@ describe(`Phonons Task Page`, () => {
     }
     // collapse whitespace so the assertion doesn't depend on source line wrapping
     const page_text = document.body.textContent?.replaceAll(/\s+/gu, ` `)
-    expect(page_text).toContain(`not strictly comparable`)
-    expect(page_text).toContain(`prescribed value for future model submissions is 0.03 Å`)
+    expect(page_text).toContain(`Submissions must use 0.03 Å`)
   })
 
   it(`orders Compare models by κSRME and updates the model URL`, async () => {
