@@ -207,6 +207,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         list_models=args.list_models,
         archived_reasons=ARCHIVED_DISCOVERY_MODELS,
         task="discovery",
+        write_yaml=args.write_yaml,
     )
     if calc_model is None:
         return 0
@@ -266,7 +267,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
                 f"{calc_model}: merged shards hold 0 successful relaxations out of "
                 f"{len(merged_run.records):,} attempts"
             )
-        if args.write_yaml and model is not None:
+        if args.write_yaml and model:
             # official metrics must come from the model's verified protocol
             settings = merged_run.run_metadata["settings"]
             verified_settings = asdict(RelaxationSettings.from_model(model))
@@ -289,17 +290,14 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         )
         print(f"Wrote relaxed structures to {artifacts.geo_opt_file_path}")
         print(f"Wrote run provenance to {artifacts.run_info_path}")
-        if args.write_yaml:
-            if model is None:
-                print(f"Skipping YAML write: {calc_model!r} is not a Model")
-            else:
-                _write_yaml_results(
-                    model,
-                    artifacts,
-                    merged_run.run_metadata,
-                    replace_author_reported=args.replace_author_reported,
-                )
-                print(f"Updated discovery and geo-opt metadata in {model.yaml_path}")
+        if args.write_yaml and model:
+            _write_yaml_results(
+                model,
+                artifacts,
+                merged_run.run_metadata,
+                replace_author_reported=args.replace_author_reported,
+            )
+            print(f"Updated discovery and geo-opt metadata in {model.yaml_path}")
         return 0
 
     try:

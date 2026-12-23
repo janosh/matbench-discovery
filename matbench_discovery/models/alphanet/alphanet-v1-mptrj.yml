@@ -54,10 +54,11 @@ license:
 
 environment:
   dependencies:
-  - alphanet @ git+https://github.com/zmyybc/AlphaNet
+  - alphanet @ git+https://github.com/zmyybc/AlphaNet@243fe71cb96b02e934aeab13ac2b7e1a44c5c55d
   - torch==2.10.0
   - torch-geometric==2.7.0
   - torch-scatter
+  - pydantic-settings
   - numpy<2
   - ase==3.24.0
   - pymatgen==2024.6.10

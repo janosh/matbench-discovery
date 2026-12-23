@@ -481,7 +481,7 @@ def test_cli_rejects_unsafe_flag_combinations(
 ) -> None:
     """CLI rejects YAML writes outside complete merges and sharded merge runs."""
     with pytest.raises(SystemExit, match="2"):
-        discovery_runner.main(["--model", "emt", *cli_args])
+        discovery_runner.main(["--model", "mace_mp_0", *cli_args])
     assert expected_error in capsys.readouterr().err
 
 

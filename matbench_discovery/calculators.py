@@ -1478,7 +1478,8 @@ def _emt(device: str) -> Calculator:  # noqa: ARG001 - CPU only, debug model
 # later changed to a smaller (176-channel, 4-layer) architecture than the MPtrj weights.
 # The matching 243fe71 config predates the current AlphaNet config schema (its model,
 # data and train sections carry keys like pos_require_grad, force, stress that
-# AlphaConfig now rejects), so alphanet_v1_mptrj needs that era's AlphaNet code to load
+# AlphaConfig now rejects), so the YAML pins alphanet_v1_mptrj to that commit.
+# _alphanet can't run it: its AlphaNetCalculator takes a built model, not a checkpoint
 _ALPHANET_RAW = "https://raw.githubusercontent.com/zmyybc/AlphaNet"
 _ALPHANET_MPTRJ_CONFIG = (
     f"{_ALPHANET_RAW}/243fe71cb96b02e934aeab13ac2b7e1a44c5c55d/pretrained/MPtrj/mp.json"
@@ -1627,6 +1628,7 @@ def resolve_cli_calculator(
     *,
     list_models: bool = False,
     task: str,
+    write_yaml: bool = False,
     archived_reasons: Mapping[str, str] | None = None,
 ) -> CalcModel | None:
     """Shared-runner CLI preamble: print the registry or resolve --model.
@@ -1634,7 +1636,8 @@ def resolve_cli_calculator(
     Returns None after printing one name: deps line per registered calculator
     for --list-models. Otherwise resolves the model reference via
     resolve_calculator, exiting via parser.error when the model is missing,
-    archived for this task (per archived_reasons), or not registered.
+    archived for this task (per archived_reasons), or not registered, or when
+    write_yaml is set for the emt debug calculator, which has no YAML.
     """
     if list_models:
         for model_name, spec in CALCULATORS.items():
@@ -1647,11 +1650,14 @@ def resolve_cli_calculator(
     if not model_ref:
         parser.error("--model is required (or pass --list-models)")
     try:
-        return resolve_calculator(
+        model = resolve_calculator(
             model_ref, task=task, archived_reasons=archived_reasons
         )
     except ValueError as exc:
         parser.error(f"{exc}, see --list-models")
+    if write_yaml and model == "emt":
+        parser.error("--write-yaml needs a submitted model, emt has no YAML")
+    return model
 
 
 def make_calculator(

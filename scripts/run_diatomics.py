@@ -164,7 +164,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     calc_model = resolve_cli_calculator(
-        parser, args.model, list_models=args.list_models, task="diatomics"
+        parser,
+        args.model,
+        list_models=args.list_models,
+        task="diatomics",
+        write_yaml=args.write_yaml,
     )
     if calc_model is None:
         return 0
