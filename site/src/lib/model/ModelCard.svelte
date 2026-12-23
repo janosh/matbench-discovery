@@ -129,7 +129,7 @@
       {const has_value = $derived(is_finite_number(value))}
       {const rank_entry = $derived(ranks.find((entry) => entry.metric.key === key))}
       {const cost = $derived(has_value ? cost_annotation(model, metric) : undefined)}
-      <li class={{ active: sort_by == key }}>
+      <li class={{ active: sort_by === key }}>
         <span class="metric-label">{@html label}</span>
         <!-- only this icon opens the explanation, so hovering the row text stays quiet -->
         <Popover

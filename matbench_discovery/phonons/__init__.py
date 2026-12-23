@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from matbench_discovery.enums import Key
+from matbench_discovery.phonons.schema import normalize_kappa_result
 
 
 def read_kappa_json(path: str) -> pd.DataFrame:
@@ -13,16 +14,13 @@ def read_kappa_json(path: str) -> pd.DataFrame:
 
     Requires canonical field names and unique, non-empty material IDs.
     """
-    from matbench_discovery.phonons.schema import normalize_kappa_dataframe
-
-    df_kappa = pd.read_json(path)
-    if str(Key.mat_id) not in df_kappa:
-        raise ValueError(
-            "read_kappa_json requires a canonical 'material_id' column, "
-            f"got columns={list(df_kappa)!r}"
-        )
-    df_kappa = normalize_kappa_dataframe(df_kappa)
-    return df_kappa.set_index(str(Key.mat_id), verify_integrity=True)
+    rows = pd.read_json(path).to_dict(orient="records")
+    df_kappa = pd.DataFrame([normalize_kappa_result(row) for row in rows])
+    df_kappa = df_kappa.set_index(str(Key.mat_id))
+    if not df_kappa.index.is_unique:
+        duplicates = sorted(set(df_kappa.index[df_kappa.index.duplicated()]))
+        raise ValueError(f"{path} has duplicate material IDs {duplicates}")
+    return df_kappa
 
 
 # acoustic modes at gamma come out slightly negative from numerical noise (measured

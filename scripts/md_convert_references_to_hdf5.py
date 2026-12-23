@@ -55,7 +55,7 @@ def load_settings(csv_path: str) -> dict[str, tuple[float, float]]:
 
 def resolve_settings(
     system_name: str, settings: dict[str, tuple[float, float]]
-) -> tuple[float, float] | None:
+) -> tuple[float, float]:
     """(dt_fs, temperature_kelvin) for a trajectory dir name. Dir names append suffixes
     like '_Kapil' or '-Artrith_VASP' to the '<System>_<temp>K' settings key (delimiter
     '_' for most systems, '-' for a few); pick the longest delimiter-aware prefix match
@@ -67,7 +67,9 @@ def resolve_settings(
         if system_name == key
         or (system_name.startswith(key) and system_name[len(key)] in "_-")
     }
-    return matches[max(matches, key=len)] if matches else None
+    if not matches:
+        raise ValueError(f"No settings row for {system_name}")
+    return matches[max(matches, key=len)]
 
 
 def find_reference_trajectory(ref_dir: str, system_name: str) -> str:
@@ -87,8 +89,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Pack per-system extxyz references + settings CSV into one multi-group HDF5.
 
     Raises:
-        ValueError: if a system's equipartition temperature is off its target by >3x
-            (wrong settings-CSV dt_fs). --out is then left untouched.
+        ValueError: if a system has no settings row or its equipartition temperature is
+            off its target by >3x (wrong settings-CSV dt_fs). --out is left untouched.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ref-dir", required=True, help="Raw per-system extxyz dir")
@@ -116,17 +118,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # resolve settings for every system up front (cheap) so a missing CSV row fails
     # before the expensive parse and before the output file is opened
-    resolved_raw = {name: resolve_settings(name, settings) for name in system_dirs}
-    if missing := [name for name, value in resolved_raw.items() if value is None]:
-        parser.error(f"No settings row in {args.settings_csv} for {missing}")
-    resolved = {name: value for name, value in resolved_raw.items() if value}
+    resolved: dict[str, tuple[float, float]] = {
+        name: resolve_settings(name, settings) for name in system_dirs
+    }
 
     def entries() -> Iterator[tuple[str, Trajectory, float, float]]:
         """Parse one system at a time so write_reference_h5 streams it to disk and
         only the single largest trajectory is ever held in memory.
         """
-        for system_name in system_dirs:
-            dt_fs, temperature_kelvin = resolved[system_name]
+        for system_name, (dt_fs, temperature_kelvin) in resolved.items():
             src = find_reference_trajectory(args.ref_dir, system_name)
             start = time.perf_counter()
             trajectory = Trajectory.from_extxyz(src)

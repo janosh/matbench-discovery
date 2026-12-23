@@ -8,7 +8,7 @@ import os
 import time
 from dataclasses import asdict, dataclass, field, replace
 from numbers import Integral
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -54,9 +54,6 @@ DEFAULT_DRY_RUN_STRUCTURES = 4
 ARCHIVED_DISCOVERY_MODELS: dict[str, str] = dict.fromkeys(
     ("equflash_29m_oam", "equflashv2_45m_oam"),
     "batched runtime requires an unsupported --no-deps install",
-)
-ARCHIVED_DISCOVERY_MODELS["atomicflow"] = (
-    "direct five-step flow via scripts/test_atomicflow_discovery.py"
 )
 
 
@@ -258,10 +255,10 @@ def relax_atoms(
         converged = None
     elif settings.max_steps:
         filter_cls = resolve_cell_filter(settings.cell_filter)
-        relax_target = filter_cls(atoms) if filter_cls is not None else atoms
+        # Any: ASE's optimizers are annotated for Atoms only but also take a Filter
+        relax_target: Any = atoms if filter_cls is None else filter_cls(atoms)
         optimizer_cls = resolve_optimizer(settings.struct_optimizer)
-        # ASE annotates Atoms but calls __ase_optimizable__ on Atoms and Filter.
-        optimizer = optimizer_cls(cast("Atoms", relax_target), logfile=None)
+        optimizer = optimizer_cls(relax_target, logfile=None)
         converged = bool(
             optimizer.run(fmax=settings.max_force, steps=settings.max_steps)
         )
@@ -366,8 +363,7 @@ def run_discovery_shard(
         dataset_id_hash=material_id_hash(dataset_material_ids),
         settings=settings,
     )
-    if shard_parent := os.path.dirname(shard_path):
-        os.makedirs(shard_parent, exist_ok=True)
+    os.makedirs(os.path.dirname(shard_path), exist_ok=True)
     with FileLock(f"{shard_path}.lock"):
         # every append ends in a newline, so cut off an interrupted one
         with open(shard_path, mode="ab+") as file:
@@ -622,9 +618,7 @@ def write_discovery_artifacts(
     run_info_path = (
         f"{pred_file_path.removesuffix('.gz').removesuffix('.csv')}-run-info.json"
     )
-    for output_path in (pred_file_path, geo_opt_file_path, run_info_path):
-        if output_parent := os.path.dirname(output_path):
-            os.makedirs(output_parent, exist_ok=True)
+    os.makedirs(os.path.dirname(pred_file_path) or ".", exist_ok=True)
     # pandas infers gzip from the .gz suffix; index.name is already Key.mat_id
     df_predictions[[Key.e_form_pred]].to_csv(pred_file_path)
     write_geo_opt_file(geo_opt_file_path, geo_opt_rows)

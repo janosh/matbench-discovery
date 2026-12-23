@@ -131,11 +131,11 @@ definitions:
         description: Reported element count when no explicit element list is available
       elements:
         type: array
+        uniqueItems: true
         items:
-          oneOf:
-            - type: string
-            - type: integer
-        description: Chemical elements included in the dataset (either symbols or atomic numbers)
+          type: string
+          pattern: ^[A-Z][a-z]?$
+        description: Symbols of the chemical elements included in the dataset
       temperature_range:
         type: string
         pattern: ^\d+-\d+ K$ # e.g. 0-5000 K
@@ -209,10 +209,6 @@ definitions:
         type: string
         format: date
         description: Date when the dataset was created
-      date_added:
-        type: string
-        format: date
-        description: Date when the dataset was added to this collection
 
       # Computational details
       method:
@@ -224,6 +220,7 @@ definitions:
         description: Method(s) used to generate the data
       params:
         type: object
+        additionalProperties: false
         description: Parameters and methods used to generate the dataset
         properties:
           code:
@@ -250,7 +247,23 @@ definitions:
                 items:
                   $ref: '#/definitions/pseudo_potentials_enum'
             description: Pseudopotential(s) used
-        additionalProperties: true
+          energy_cutoff:
+            type: string
+            pattern: ^\d+ eV$
+            description: Plane-wave kinetic energy cutoff
+          kpoint_density:
+            type: string
+            description: k-point sampling density with its unit
+          dispersion:
+            type: string
+            description: Dispersion correction added to the functional
+          basis:
+            oneOf:
+              - type: string
+              - type: array
+                items:
+                  type: string
+            description: Atomic orbital basis set(s)
 
 # Main schema definition
 type: object

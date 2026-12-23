@@ -20,12 +20,12 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote, unquote
+from urllib.parse import quote
 
 import h5py
 import numpy as np
 
-from matbench_discovery import atomic_output_path
+from matbench_discovery import atomic_output_path, json_ready
 
 if TYPE_CHECKING:
     from phono3py import Phono3py
@@ -42,18 +42,14 @@ def _strip_forces(dataset: object) -> object:
     phono3py stores the assigned forces inside its datasets as well, which would
     duplicate the separately stored force arrays.
     """
-    if isinstance(dataset, Mapping):
+    if isinstance(dataset, dict):
         return {
-            str(key): _strip_forces(value)
+            key: _strip_forces(value)
             for key, value in dataset.items()
             if key != "forces"
         }
-    if isinstance(dataset, list | tuple):
+    if isinstance(dataset, list):
         return [_strip_forces(item) for item in dataset]
-    if isinstance(dataset, np.ndarray):
-        return dataset.tolist()
-    if isinstance(dataset, np.generic):
-        return dataset.item()
     return dataset
 
 
@@ -84,62 +80,6 @@ def add_fc3_forces(
     }
 
 
-def _write_forces(group: h5py.Group, name: str, forces: np.ndarray) -> None:
-    """Write a float32 force array with shuffle + gzip compression."""
-    forces = np.asarray(forces, dtype=float)
-    if forces.ndim != 3 or forces.shape[2] != 3 or not np.isfinite(forces).all():
-        raise ValueError(f"{name} must be finite (n_disp, n_atoms, 3), {forces.shape=}")
-    group.create_dataset(
-        name,
-        data=forces.astype(FORCE_DTYPE),
-        compression="gzip",
-        compression_opts=4,
-        shuffle=True,
-    )
-
-
-def write_force_set(group: h5py.Group, force_set: Mapping[str, Any]) -> None:
-    """Write one material's force set into an empty HDF5 group."""
-    cell_group = group.create_group("unitcell")
-    for key in _CELL_KEYS:
-        cell_group.create_dataset(key, data=np.asarray(force_set["unitcell"][key]))
-    for key in _MATRIX_KEYS:
-        group.create_dataset(key, data=np.asarray(force_set[key], dtype=float))
-    group.attrs["symprec"] = float(force_set["symprec"])
-    for order in ("fc2", "fc3"):
-        dataset, forces = force_set[f"{order}_dataset"], force_set[f"{order}_forces"]
-        if (dataset is None) != (forces is None):
-            raise ValueError(f"{order} dataset and forces must be given together")
-        if forces is None:
-            continue
-        group.attrs[f"{order}_dataset"] = json.dumps(
-            _strip_forces(dataset), sort_keys=True, allow_nan=False
-        )
-        _write_forces(group, f"{order}_forces", forces)
-    if "fc2_forces" not in group:
-        raise ValueError("A force set requires FC2 forces")
-
-
-def read_force_set(group: h5py.Group) -> dict[str, Any]:
-    """Read one material's force set (forces as float32 arrays)."""
-    return {
-        "unitcell": {key: group["unitcell"][key][()] for key in _CELL_KEYS},
-        **{key: group[key][()] for key in _MATRIX_KEYS},
-        "symprec": float(group.attrs["symprec"]),
-        **{
-            key: (
-                json.loads(group.attrs[f"{order}_dataset"])
-                if key.endswith("dataset")
-                else group[f"{order}_forces"][()]
-            )
-            if f"{order}_forces" in group
-            else None
-            for order in ("fc2", "fc3")
-            for key in (f"{order}_dataset", f"{order}_forces")
-        },
-    }
-
-
 def _stamp_file(h5_file: h5py.File) -> None:
     """Record the schema version and units on a force-set file."""
     h5_file.attrs["schema_version"] = FORCE_SET_SCHEMA_VERSION
@@ -157,8 +97,8 @@ def _check_schema(h5_file: h5py.File, path: str) -> None:
         )
 
 
-def material_group_name(material_id: str) -> str:
-    """Return the HDF5 group name of a material (IDs may contain '/')."""
+def material_file_stem(material_id: str) -> str:
+    """Return a material's HDF5 group and shard file name (IDs may contain '/')."""
     return quote(material_id, safe="-_.")
 
 
@@ -169,7 +109,36 @@ def write_force_set_file(path: str, force_set: Mapping[str, Any]) -> None:
         h5py.File(temporary_path, "w") as h5_file,
     ):
         _stamp_file(h5_file)
-        write_force_set(h5_file.create_group("material"), force_set)
+        group = h5_file.create_group("material")
+        cell_group = group.create_group("unitcell")
+        for key in _CELL_KEYS:
+            cell_group.create_dataset(key, data=force_set["unitcell"][key])
+        for key in _MATRIX_KEYS:
+            group.create_dataset(key, data=np.asarray(force_set[key], dtype=float))
+        group.attrs["symprec"] = force_set["symprec"]
+        for order in ("fc2", "fc3"):
+            if (forces := force_set[f"{order}_forces"]) is None:
+                continue
+            if (
+                forces.ndim != 3
+                or forces.shape[2] != 3
+                or not np.isfinite(forces).all()
+            ):
+                raise ValueError(
+                    f"{order}_forces must be finite (n_disp, n_atoms, 3), "
+                    f"{forces.shape=}"
+                )
+            group.attrs[f"{order}_dataset"] = json.dumps(
+                json_ready(force_set[f"{order}_dataset"], nan_to_none=False),
+                sort_keys=True,
+            )
+            group.create_dataset(
+                f"{order}_forces",
+                data=forces.astype(FORCE_DTYPE),
+                compression="gzip",
+                compression_opts=4,
+                shuffle=True,
+            )
 
 
 def merge_force_set_files(path: str, sources: Iterable[tuple[str, str]]) -> None:
@@ -182,28 +151,30 @@ def merge_force_set_files(path: str, sources: Iterable[tuple[str, str]]) -> None
         for material_id, source_path in sources:
             with h5py.File(source_path, "r") as source:
                 _check_schema(source, source_path)
-                source.copy(
-                    source["material"], merged, material_group_name(material_id)
-                )
-
-
-def material_ids(path: str) -> list[str]:
-    """Return the material IDs stored in a merged force-set file, sorted (HDF5 lists
-    groups alphabetically, not in insertion order).
-    """
-    with h5py.File(path, "r") as h5_file:
-        _check_schema(h5_file, path)
-        return sorted(unquote(name) for name in h5_file)
+                source.copy("material", merged, material_file_stem(material_id))
 
 
 def load_force_set(path: str, material_id: str) -> dict[str, Any]:
-    """Read one material's force set from a merged force-set file."""
+    """Read one material's force set (float32 forces) from a merged force-set file."""
     with h5py.File(path, "r") as h5_file:
         _check_schema(h5_file, path)
-        group_name = material_group_name(material_id)
-        if group_name not in h5_file:
+        if (group_name := material_file_stem(material_id)) not in h5_file:
             raise KeyError(f"{material_id!r} not in {path}")
-        return read_force_set(h5_file[group_name])
+        group = h5_file[group_name]
+        force_set = {
+            "unitcell": {key: group["unitcell"][key][()] for key in _CELL_KEYS},
+            **{key: group[key][()] for key in _MATRIX_KEYS},
+            "symprec": float(group.attrs["symprec"]),
+        }
+        for order in ("fc2", "fc3"):
+            stored = f"{order}_forces" in group  # no FC3 if conductivity was gated off
+            force_set[f"{order}_dataset"] = (
+                json.loads(group.attrs[f"{order}_dataset"]) if stored else None
+            )
+            force_set[f"{order}_forces"] = (
+                group[f"{order}_forces"][()] if stored else None
+            )
+        return force_set
 
 
 def load_phono3py(path: str, material_id: str) -> Phono3py:

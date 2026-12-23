@@ -75,14 +75,10 @@
       typeof value === `number` ? value : undefined,
     ) ?? 0,
   )
-  let cs_range = $derived<[number, number]>([
-    0,
-    manual_cbar_max ? cbar_max : current_data_max,
-  ])
   let color_scale = $derived({
-    scheme: `interpolateViridis`,
-    value_range: cs_range,
-  } as const)
+    scheme: `interpolateViridis` as const,
+    value_range: [0, manual_cbar_max ? cbar_max : current_data_max] as [number, number],
+  })
   let error_unit = $derived(normalized ? `normalized` : `eV/atom`)
   let cbar_title = $derived(
     `${selected_models.length === 1 ? selected_models[0].label : `Fraction-weighted MAE`} (${error_unit})`,
@@ -109,7 +105,7 @@
     {#each selected_models as model, idx (model.value)}
       <span>
         <strong>{model.label}</strong>
-        <small>({split_positions[selected_models.length]?.[idx]})</small>
+        <small>({split_positions[selected_models.length][idx]})</small>
       </span>
     {/each}
   </div>

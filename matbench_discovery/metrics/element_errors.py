@@ -16,7 +16,7 @@ MP_COUNTS_PATH = f"{SITE_FIG_DATA}/element-counts/mp-element-counts-by-occurrenc
 
 
 def load_prediction_errors(
-    models: Sequence[Model], subset: TestSubset | None = None
+    models: Sequence[Model], subset: TestSubset
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load WBM predictions and per-model formation-energy errors, unrounded like
     the leaderboard metrics (see discovery.prepare_model_predictions).
@@ -31,7 +31,7 @@ def load_prediction_errors(
 
 
 def load_hull_dist_preds(
-    models: Sequence[Model], subset: TestSubset | None = None
+    models: Sequence[Model], subset: TestSubset
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """WBM predictions plus each model's predicted distance to the hull."""
     predictions = load_wbm_preds(models=models, subset=subset)

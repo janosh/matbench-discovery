@@ -3,7 +3,7 @@ model_key: alignn
 model_version: 2023.01.10
 dates:
   benchmark_added: '2023-06-02'
-  paper_published: '2021-02-22'
+  paper_published: '2021-06-03'
 lifecycle: superseded
 superseded_by: alignn-ff-mptrj
 authors:

@@ -1,20 +1,15 @@
 """Tests for building DFT diatomic reference curves."""
 
-from __future__ import annotations
-
-from typing import Any
+import itertools
 
 import pytest
 
 from matbench_discovery.metrics.diatomics.reference import (
+    CurvePoint,
     count_dissociation_tail_jumps,
     count_magmom_discontinuities,
-    drop_collapsed_scf_points,
     merge_postprocessed_min_energy_curve,
 )
-
-CurvePoint = dict[str, Any]
-CandidatePoints = dict[int | str, list[CurvePoint]]
 
 
 def make_point(distance: float, energy: float, magmom: float = 0) -> CurvePoint:
@@ -153,7 +148,7 @@ def test_counts_magmom_discontinuities(
     ],
 )
 def test_merge_postprocessed_min_energy_curve(
-    candidate_points: CandidatePoints,
+    candidate_points: dict[int | str, list[CurvePoint]],
     expected_points: list[tuple[float, str, float]],
     expected_edits: list[tuple[object, ...]],
 ) -> None:
@@ -182,28 +177,26 @@ def test_merge_postprocessed_min_energy_curve(
 
 
 @pytest.mark.parametrize(
-    ("energies", "expected_kept", "n_dropped"),
+    ("energies", "expected_kept"),
     [
         # single collapsed interior point (Gd/r2SCAN-style -261 eV between -74 eV)
-        ([-74, -261, -74.2, -74.3], [-74, -74.2, -74.3], 1),
+        ([-74, -261, -74.2, -74.3], [-74, -74.2, -74.3]),
         # two consecutive collapsed points peel off iteratively
-        ([-74, -500, -700, -74.2], [-74, -74.2], 2),
+        ([-74, -500, -700, -74.2], [-74, -74.2]),
         # collapsed endpoint (only one neighbor)
-        ([-160, -12, -12.1, -12.2], [-12, -12.1, -12.2], 1),
+        ([-160, -12, -12.1, -12.2], [-12, -12.1, -12.2]),
         # eV-scale wells stay untouched
-        ([0, -5, -8, -5, 0], [0, -5, -8, -5, 0], 0),
+        ([0, -5, -8, -5, 0], [0, -5, -8, -5, 0]),
     ],
     ids=["interior", "consecutive", "endpoint", "physical_well"],
 )
-def test_drop_collapsed_scf_points(
-    energies: list[float], expected_kept: list[float], n_dropped: int
+def test_collapsed_scf_points(
+    energies: list[float], expected_kept: list[float]
 ) -> None:
     """Variationally collapsed SCF points are dropped per candidate branch."""
-    points = [make_point(idx + 1.0, energy) for idx, energy in enumerate(energies)]
-
-    kept, edits = drop_collapsed_scf_points(points, spin_candidate="8")
-
-    assert [point["energies"][-1] for point in kept] == expected_kept
-    assert len(edits) == n_dropped
-    assert all(edit.kind == "collapsed_scf_point" for edit in edits)
-    assert all(edit.original_spin == "8" for edit in edits)
+    points = list(itertools.starmap(make_point, enumerate(energies)))
+    merged, edits = merge_postprocessed_min_energy_curve({8: points})
+    assert [point["energies"][-1] for point in merged] == expected_kept
+    assert [(edit.kind, edit.original_spin) for edit in edits] == [
+        ("collapsed_scf_point", "8")
+    ] * (len(energies) - len(expected_kept))

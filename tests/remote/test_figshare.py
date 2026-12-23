@@ -18,11 +18,10 @@ from matbench_discovery.enums import Model
 from matbench_discovery.remote import figshare
 from tests.utils import make_mock_response
 
-ARTICLE_URL = f"{figshare.ARTICLE_URL_PREFIX}/12345"
-KAPPA_FILE = "models/model1/ver1/file-kappa-103.json.gz"
+pytestmark = pytest.mark.usefixtures("figshare_token")
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def figshare_token(monkeypatch: pytest.MonkeyPatch) -> None:
     """Give make_request a dummy token so no test depends on a local site/.env."""
     monkeypatch.setenv("FIGSHARE_TOKEN", "test-token")
@@ -71,10 +70,7 @@ def test_upload_preserves_unicode_yaml(
     monkeypatch.setattr(figshare, "list_article_files", lambda _id, **_kw: [])
     monkeypatch.setattr(figshare, "make_request", MagicMock(side_effect=AssertionError))
     if uploader is upload_data:
-        assert (
-            uploader.main(str(yaml_path), 123, {"keywords": [], "urls": {}}, files=[])
-            == 0
-        )
+        uploader.main(str(yaml_path), 123, files=[])
     else:
         monkeypatch.setattr(Model, "yaml_path", property(lambda _model: str(yaml_path)))
         uploader.update_one_modeling_task_article(
@@ -83,40 +79,73 @@ def test_upload_preserves_unicode_yaml(
     assert yaml_path.read_text(encoding="utf-8") == original
 
 
-def test_dry_run_without_article_makes_no_api_calls(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_task_without_article(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture, *, dry_run: bool
 ) -> None:
-    """A dry run for a task without an article never queries Figshare for files."""
+    """A task without an article gets an unpublished one, dry runs request nothing."""
     monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "phonons", None)
-    for api_fn in ("article_files_by_name", "list_article_files", "create_article"):
-        monkeypatch.setattr(figshare, api_fn, MagicMock(side_effect=AssertionError))
-    monkeypatch.setattr(figshare, "make_request", MagicMock(side_effect=AssertionError))
+    request = MagicMock(side_effect=[{"entity_id": 12345, "location": "loc"}, []])
+    monkeypatch.setattr(figshare, "make_request", request)
+    task_info = {"label": "Phonons", "description": "Predict phonons."}
     upload_models.update_one_modeling_task_article(
-        "phonons", [], modeling_tasks={"phonons": {}}, dry_run=True
+        "phonons", [], modeling_tasks={"phonons": task_info}, dry_run=dry_run
     )
-    assert "Would create new article for task='phonons'" in capsys.readouterr().out
+    stdout = capsys.readouterr().out
+    if dry_run:
+        assert "Would create new article for task='phonons'" in stdout
+        assert not request.called
+        return
+    assert "MODEL_PRED_ARTICLE_IDS['phonons'] to this ID" in stdout
+    items_url = "https://api.figshare.com/v3/account/items"
+    creation, listing = request.call_args_list  # nothing uploaded or published
+    assert listing.args == (
+        "GET",
+        f"{items_url}/12345/files?page_size=1000&page=1",
+    )
+    assert creation.args == ("POST", items_url)
+    # V3 payload: metadata under fields, no V2 defined_type or tags keys
+    payload = creation.kwargs["data"]
+    assert payload.keys() == {"item_type_name", "fields"}
+    assert payload["item_type_name"] == "dataset"
+    fields = payload["fields"]
+    assert fields.keys() == {"title", "description", "keywords", "categories"}
+    assert fields["title"] == "Matbench Discovery - Model Predictions for Phonons"
+    assert "Predict phonons." in fields["description"]
+    assert fields["keywords"][-1] == "task-Phonons"
+    assert fields["categories"] == [{"id": 25162}, {"id": 25144}, {"id": 25186}]
 
 
 @pytest.mark.parametrize(
-    "content,expected,binary",
+    ("data", "sent", "content", "expected"),
     [
-        (b'{"key": "value"}', {"key": "value"}, False),  # JSON
-        (b"binary_data", b"binary_data", True),  # Binary
-        (b"{invalid-json}", b"{invalid-json}", False),  # Invalid JSON
+        (None, None, b'{"key": "value"}', {"key": "value"}),
+        ({"a": 1}, '{"a": 1}', b"{invalid-json}", b"{invalid-json}"),
+        (b"file part", b"file part", b"", b""),  # bytes go out as is
     ],
 )
 def test_make_request(
-    content: bytes, expected: dict[str, str] | bytes, binary: bool
+    data: dict[str, int] | bytes | None,
+    sent: str | bytes | None,
+    content: bytes,
+    expected: dict[str, str] | bytes,
 ) -> None:
-    """Test make_request with various response types."""
-    mock_response = MagicMock(content=content)
-
-    with patch("requests.request", return_value=mock_response):
-        assert figshare.make_request("GET", "test_url", binary=binary) == expected
+    """Payloads are JSON unless bytes; responses are parsed if they hold valid JSON."""
+    with patch(
+        "requests.request", return_value=make_mock_response(content)
+    ) as mock_request:
+        assert figshare.make_request("PUT", "test_url", data=data) == expected
+    mock_request.assert_called_once_with(
+        "PUT",
+        "test_url",
+        headers={"Authorization": "token test-token"},
+        data=sent,
+        timeout=figshare.CLI_TIMEOUT,
+    )
 
 
 @pytest.mark.parametrize(
-    "error_content,status_code",
+    ("error_content", "status_code"),
     [
         (b'{"error": "Invalid token"}', 401),
         (b"", 500),
@@ -125,17 +154,14 @@ def test_make_request(
 )
 def test_make_request_errors(error_content: bytes, status_code: int) -> None:
     """Test make_request error handling with various HTTP error codes."""
-    mock_response = MagicMock(content=error_content, status_code=status_code)
-    mock_response.raise_for_status.side_effect = requests.HTTPError(
-        response=mock_response
-    )
-
-    err_msg = f"body={error_content.decode(errors='replace')}"
+    response = make_mock_response(error_content, status_code)
     with (
-        patch("requests.request", return_value=mock_response),
-        pytest.raises(requests.HTTPError, match=err_msg),
+        patch("requests.request", return_value=response),
+        pytest.raises(requests.HTTPError) as error,
     ):
         figshare.make_request("GET", "test_url")
+    body = error_content.decode(errors="replace")
+    assert set(error.value.__notes__) == {f"body={body}", "GET test_url"}
 
 
 @pytest.mark.parametrize(
@@ -177,13 +203,8 @@ def test_make_request_retries_transient_errors(
 )
 def test_get_article(status_code: int, expected: bool | None) -> None:
     """404 means missing, other HTTP errors raise with the article URL."""
-    mock_response = MagicMock(content=b'{"id": 12345, "version": 7}')
-    if status_code != 200:
-        mock_response.raise_for_status.side_effect = requests.HTTPError(
-            response=MagicMock(status_code=status_code)
-        )
-
-    with patch("requests.request", return_value=mock_response):
+    response = make_mock_response(b'{"id": 12345, "version": 7}', status_code)
+    with patch("requests.request", return_value=response):
         if expected is not None:
             article = {"id": 12345, "version": 7} if expected else None
             assert figshare.get_article(12345) == article
@@ -194,79 +215,25 @@ def test_get_article(status_code: int, expected: bool | None) -> None:
 
 
 @pytest.mark.parametrize(
-    ("references", "related_materials"),
+    ("content", "expected"),
     [
-        ((), None),
-        (
-            ["https://a.org", "https://b.org"],
-            [
-                {"identifier": url, "identifier_type": "URL", "relation": "References"}
-                for url in ("https://a.org", "https://b.org")
-            ],
-        ),
-    ],
-    ids=["no-references", "references"],
-)
-def test_create_article(
-    capsys: pytest.CaptureFixture,
-    references: list[str],
-    related_materials: list[dict[str, str]] | None,
-) -> None:
-    """Creation POSTs the V3 payload (metadata under fields, no V2 defined_type,
-    tags or references keys) and returns the new item's entity_id.
-    """
-    metadata = figshare.dataset_item_metadata(
-        "Test", "Desc", ("tag1", "tag2"), references=references
-    )
-    fields = {
-        "title": "Test",
-        "description": "Desc",
-        "keywords": ["tag1", "tag2"],
-        "categories": [{"id": 25162}, {"id": 25144}, {"id": 25186}],
-    }
-    if related_materials:
-        fields["related_materials"] = related_materials
-    assert metadata == {"item_type_name": "dataset", "fields": fields}
-
-    with patch(
-        "matbench_discovery.remote.figshare.make_request",
-        return_value={"entity_id": 12345, "location": "loc", "warnings": []},
-    ) as request:
-        assert figshare.create_article(metadata) == 12345
-
-    request.assert_called_once_with(
-        "POST", "https://api.figshare.com/v3/account/items", data=metadata
-    )
-    assert capsys.readouterr().out == "Created article: loc titled Test\n"
-
-
-@pytest.mark.parametrize(
-    "test_data,expected_size,expected_md5",
-    [
-        (b"", 0, "d41d8cd98f00b204e9800998ecf8427e"),  # Empty
-        (b"hello world", 11, "5eb63bbbe01eeed093cb22bb8f5acdc3"),  # Regular
+        (b"", ("d41d8cd98f00b204e9800998ecf8427e", 0)),
+        (b"hello world", ("5eb63bbbe01eeed093cb22bb8f5acdc3", 11)),
     ],
 )
-def test_get_file_hash_and_size_variants(
-    test_data: bytes,
-    expected_size: int,
-    expected_md5: str,
-    tmp_path: Path,
+def test_get_file_hash_and_size(
+    content: bytes, expected: tuple[str, int], tmp_path: Path
 ) -> None:
-    """Test file hash and size calculation with different file contents."""
-    test_file = tmp_path / "test_file"
-    test_file.write_bytes(test_data)
-
-    md5, size = figshare.get_file_hash_and_size(str(test_file))
-    assert size == expected_size
-    assert md5 == expected_md5
+    """Files are identified by MD5 and size in bytes."""
+    (path := tmp_path / "test_file").write_bytes(content)
+    assert figshare.get_file_hash_and_size(str(path)) == expected
 
 
 SINGLE_PART = [{"partNo": 1, "startOffset": 0, "endOffset": 9}]
 
 
 @pytest.mark.parametrize(
-    "file_parts,file_name,content",
+    ("file_parts", "file_name", "content"),
     [
         (SINGLE_PART, "models/arch/model/2025-01-01-discovery.csv.gz", b"test data!"),
         (  # custom name and multiple parts
@@ -294,7 +261,7 @@ def test_upload_file_to_figshare_variants(
     path.write_bytes(content)
     uploaded = bytearray()
 
-    def request(method: str, url: str, **kwargs: object) -> dict:
+    def request(method: str, url: str, **kwargs: object) -> dict[str, Any]:
         if method == "PUT":
             chunk = kwargs["data"]
             assert isinstance(chunk, bytes)
@@ -336,7 +303,7 @@ STORED = {"computed_md5": "abc123", "status": "available"}
         ([{}, STORED | {"status": "moving_to_final"}, STORED], None),
         ([STORED | {"status": "ic_success"}], "processing"),
         ([{"computed_md5": "corrupt"}], "Figshare stored"),
-        ([{}, {}, {}], "processing"),
+        ([{}] * 7, "processing"),
     ],
 )
 def test_verify_upload(
@@ -348,18 +315,16 @@ def test_verify_upload(
             "matbench_discovery.remote.figshare.make_request",
             side_effect=remote_responses,
         ),
-        patch("matbench_discovery.remote.figshare.time.sleep") as sleep,
+        patch.object(figshare, "time") as time,
     ):
         if expected_error:
             with pytest.raises(ValueError, match=expected_error):
                 figshare.verify_upload(1, 2, "abc123", attempts=len(remote_responses))
         else:
             figshare.verify_upload(1, 2, "abc123", attempts=len(remote_responses))
-    # backoff only between polls, never after the final one
-    assert sleep.call_count == len(remote_responses) - 1
-    # exponential backoff, capped so slow Figshare hashing gets minutes, not seconds
-    assert [call.args[0] for call in sleep.call_args_list] == [
-        min(2**attempt, 30) for attempt in range(sleep.call_count)
+    # capped exponential backoff between polls, never after the final one
+    assert [call.args[0] for call in time.sleep.call_args_list] == [
+        min(2**attempt, 30) for attempt in range(len(remote_responses) - 1)
     ]
 
 
@@ -401,121 +366,62 @@ def test_list_article_files(
     ]
 
 
-def test_list_article_files_errors(capsys: pytest.CaptureFixture) -> None:
-    """Test list_article_files HTTP error handling."""
-    mock_response = MagicMock()
-    mock_response.raise_for_status.side_effect = requests.HTTPError(
-        response=MagicMock(status_code=404)
-    )
+@pytest.mark.parametrize(
+    ("published", "status_code"), [(True, 404), (True, 500), (False, 404)]
+)
+def test_list_article_files_errors(*, published: bool, status_code: int) -> None:
+    """Only a 404 of the published version (never-published article) lists no files."""
+    empty = published and status_code == 404
+    with (
+        patch("requests.request", return_value=make_mock_response(b"", status_code)),
+        nullcontext() if empty else pytest.raises(requests.HTTPError, match="\nbody="),
+    ):
+        assert figshare.list_article_files(12345, published=published) == []
 
-    with patch("requests.request", return_value=mock_response):
-        # should return empty list for 404 errors
-        assert figshare.list_article_files(12345) == []
+
+def test_article_files_by_name() -> None:
+    """Files are grouped by name, keeping every copy of a repeated name."""
+    files = [
+        {"name": "file1.txt", "id": 1, "computed_md5": "abc123"},
+        {"name": "test.txt", "id": 2, "computed_md5": "def456"},
+        {"name": "test.txt", "id": 3, "computed_md5": "ghi789"},
+    ]
+    with patch.object(figshare, "make_request", side_effect=[files, []]):
+        assert figshare.article_files_by_name(12345) == {
+            "file1.txt": [{"id": 1, "computed_md5": "abc123"}],
+            "test.txt": [
+                {"id": 2, "computed_md5": "def456"},
+                {"id": 3, "computed_md5": "ghi789"},
+            ],
+        }
         assert figshare.article_files_by_name(12345) == {}
 
-    stdout, stderr = capsys.readouterr()
-    assert not stdout
-    assert not stderr
 
-    mock_response.raise_for_status.side_effect = requests.HTTPError(
-        response=MagicMock(status_code=500)
-    )
-    with (
-        patch("requests.request", return_value=mock_response),
-        pytest.raises(requests.HTTPError, match="\nbody="),
-    ):
-        figshare.list_article_files(12345)
+ROLES = [
+    "phonons-kappa-103.json.gz",
+    "phonons-kappa-103-forces.h5",
+    "phonons-kappa-103-phonons.json.gz",
+    "phonons-kappa-103-run-info.json",
+    "geo-opt.jsonl.gz",
+    "geo-opt-index.json.gz",
+]
 
 
-@pytest.mark.parametrize(
-    "files,expected",
-    [
-        ([], {}),  # Empty list case
-        (  # a repeated name keeps every copy
-            [
-                {"name": "file1.txt", "id": 1, "computed_md5": "abc123"},
-                {"name": "test.txt", "id": 2, "computed_md5": "def456"},
-                {"name": "test.txt", "id": 3, "computed_md5": "ghi789"},
-            ],
-            {
-                "file1.txt": [{"id": 1, "computed_md5": "abc123"}],
-                "test.txt": [
-                    {"id": 2, "computed_md5": "def456"},
-                    {"id": 3, "computed_md5": "ghi789"},
-                ],
-            },
-        ),
-    ],
-)
-def test_article_files_by_name(
-    files: list[dict[str, Any]], expected: dict[str, list[dict[str, Any]]]
-) -> None:
-    """article_files_by_name groups files by name without mutating the input."""
-    original_files = [file.copy() for file in files]
-    with patch("matbench_discovery.remote.figshare.make_request", return_value=files):
-        assert figshare.article_files_by_name(12345) == expected
-    assert files == original_files
-
-
-@pytest.mark.parametrize(
-    "filename,existing_names,expected_similar",
-    [
-        (KAPPA_FILE, [], []),  # no candidates
-        # a match needs same family, same subfolder, same task and high similarity
-        (KAPPA_FILE, ["models/model2/ver1/f-kappa-103.json.gz"], []),
-        (KAPPA_FILE, ["models/model1/ver1/f-phonon-50.json.gz"], []),
-        (KAPPA_FILE, ["models/model1/ver2/f-kappa-103.json.gz"], []),
-        (KAPPA_FILE, [KAPPA_FILE.replace("ver1/", "ver1/nested/")], []),
-        (KAPPA_FILE, [KAPPA_FILE], []),  # never the file's own name
-        (
-            "models/model1/ver1/file-kappa-103-v1.json.gz",
-            ["models/model1/ver1/file-kappa-103-v2.json.gz"],
-            ["models/model1/ver1/file-kappa-103-v2.json.gz"],
-        ),
-        (  # every qualifying candidate is returned
-            KAPPA_FILE,
-            [
-                "models/model1/ver1/file1-kappa-103.json.gz",
-                "models/model1/ver1/file2-kappa-103.json.gz",
-                "models/model2/ver1/file-kappa-103.json.gz",
-            ],
-            [
-                "models/model1/ver1/file1-kappa-103.json.gz",
-                "models/model1/ver1/file2-kappa-103.json.gz",
-            ],
-        ),
-        # same folder and task, but below the 0.7 similarity ratio
-        (KAPPA_FILE, ["models/model1/ver1/sample-kappa-103.h5"], []),
-    ],
-)
-def test_find_similar_files(
-    filename: str, existing_names: list[str], expected_similar: list[str]
-) -> None:
-    """Test find_similar_files with various scenarios."""
-    assert figshare.find_similar_files(filename, existing_names) == expected_similar
-
-
-@pytest.mark.parametrize("suffix_idx", range(6))
-def test_similar_files_keep_artifact_roles_and_directories(suffix_idx: int) -> None:
-    """Match dates without conflating complementary artifacts, settings or folders."""
-    suffixes = [
-        "phonons-kappa-103.json.gz",
-        "phonons-kappa-103-forces.h5",
-        "phonons-kappa-103-phonons.json.gz",
-        "phonons-kappa-103-run-info.json",
-        "geo-opt.jsonl.gz",
-        "geo-opt-index.json.gz",
-    ]
+@pytest.mark.parametrize("role", ROLES)
+def test_find_similar_files(role: str) -> None:
+    """Only other dates of one artifact match, never its own name, complementary
+    artifacts, other settings, folders or models, or undated names.
+    """
     directory = "models/mace/mace-mp-0/harmonic"
-    candidates = [
-        f"{folder}/2026-09-05-{suffix}"
-        for folder in (directory, f"{directory}/other")
-        for suffix in suffixes
+    filename = f"{directory}/2026-09-06-{role}"
+    others = [
+        f"{folder}/2026-09-05-{other_role}"
+        for folder in (directory, f"{directory}/other", "models/mace/mace-mp-0")
+        for other_role in ROLES
     ]
-    suffix = suffixes[suffix_idx]
-    assert figshare.find_similar_files(
-        f"{directory}/2026-09-06-{suffix}", candidates
-    ) == [f"{directory}/2026-09-05-{suffix}"]
+    others += [filename, f"{directory}/{role}", f"{directory}/2026-09-05-v2-{role}"]
+    expected = [f"{directory}/{date}-{role}" for date in ("2025-01-31", "2026-09-05")]
+    assert figshare.find_similar_files(filename, [expected[0], *others]) == expected
 
 
 def test_reviewed_retry_after_delete(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -44,6 +44,7 @@ from matbench_discovery.md import (
     rescore_md_run,
     run_md_benchmark,
 )
+from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.model_yaml import artifact_filename
 from matbench_discovery.runners import (
     add_common_runner_args,
@@ -175,8 +176,6 @@ def main() -> int:
         dry_run=args.dry_run,
         runtime=runtime,
     )
-
-    from matbench_discovery.metrics import md as md_metrics
 
     model_metrics = md_metrics.calc_md_metrics(
         df_md,

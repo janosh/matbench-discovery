@@ -8,9 +8,9 @@ import { checkbox_for, mount } from '../index.ts'
 type ElemCounts = Record<ElementSymbol, number>
 const sample_values = { H: 100, C: 250, O: 300, Fe: 150 } as ElemCounts
 
-const colorbar_ticks = (): number[] =>
-  [...document.querySelectorAll(`.colorbar .tick-label`)].map((label) =>
-    Number(label.textContent),
+const colorbar_ticks = () =>
+  [...document.querySelectorAll(`.colorbar .tick-label`)].map(
+    (label) => label.textContent,
   )
 
 describe(`PtableHeatmap.svelte`, () => {
@@ -50,7 +50,7 @@ describe(`PtableHeatmap.svelte`, () => {
     { vals: sample_values, min: 100, max: 300 },
   ])(`colorbar ticks span [$min, $max]`, ({ vals, min, max }) => {
     mount(PtableHeatmap, { target: document.body, props: { heatmap_values: vals } })
-    const ticks = colorbar_ticks()
+    const ticks = colorbar_ticks().map(Number)
     expect(Math.min(...ticks)).toBe(min)
     expect(Math.max(...ticks)).toBe(max)
   })
@@ -61,17 +61,13 @@ describe(`PtableHeatmap.svelte`, () => {
     mount(PtableHeatmap, { target: document.body, props: { heatmap_values, log: true } })
     await tick()
     // 5 ticks evenly spaced in log space between 1 and 1e4 → decades (SI-formatted labels)
-    const tick_texts = [...document.querySelectorAll(`.colorbar .tick-label`)].map(
-      (label) => label.textContent,
+    expect(colorbar_ticks()).toEqual(
+      [1, 10, 100, 1000, 10_000].map((val) => format_num(val)),
     )
-    expect(tick_texts).toEqual([1, 10, 100, 1000, 10_000].map((val) => format_num(val)))
 
     document.body.innerHTML = ``
     mount(PtableHeatmap, { target: document.body, props: { heatmap_values, log: false } })
     // linear ticks span the full finite extent, so the (niced) low end is negative
-    const linear_ticks = [...document.querySelectorAll(`.colorbar .tick-label`)].map(
-      (label) => label.textContent,
-    )
-    expect(linear_ticks[0]?.startsWith(`−`)).toBe(true)
+    expect(colorbar_ticks()[0]).toMatch(/^−/)
   })
 })

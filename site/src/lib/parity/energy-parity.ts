@@ -54,11 +54,8 @@ interface StructurePopupPlacementOptions {
   plot_left: number
   plot_width: number
   plot_height: number
-  plot_pad_left?: number
-  plot_pad_right?: number
-  popup_width?: number
-  gap?: number
-  viewport_margin?: number
+  popup_width: number
+  gap: number
 }
 
 interface EnergyParityStructureBundle {
@@ -80,15 +77,13 @@ export function structure_popup_placement({
   plot_left,
   plot_width,
   plot_height,
-  plot_pad_left = 64,
-  plot_pad_right = 24,
-  popup_width = 500,
-  gap = 16,
-  viewport_margin = 16,
+  popup_width,
+  gap,
 }: StructurePopupPlacementOptions): StructurePopupPlacement {
+  const viewport_margin = 16
   // anchors sit at the plot's data-area edges (the axis padding has no points)
-  const left_anchor = plot_pad_left
-  const right_anchor = Math.max(left_anchor, plot_width - plot_pad_right)
+  const left_anchor = 64
+  const right_anchor = Math.max(left_anchor, plot_width - 24)
   // pick the roomier side so the popup overlaps as little of the plot as possible;
   // ties go left (over the y axis), never centered over the data
   const left_space = plot_left + left_anchor
@@ -111,7 +106,7 @@ export function structure_popup_placement({
   return { side: place_right ? `right` : `left`, left, top: plot_height / 2 }
 }
 
-function assert_energy_parity_base(base: EnergyParityBase): EnergyParityBase {
+function assert_energy_parity_base(base: EnergyParityBase): void {
   const { row_count, structure_shard_size } = energy_parity_manifest
   for (const key of [
     `material_ids`,
@@ -128,7 +123,6 @@ function assert_energy_parity_base(base: EnergyParityBase): EnergyParityBase {
         `got ${base.structure_shard_size}`,
     )
   }
-  return base
 }
 
 export const load_energy_parity_base = (): Promise<EnergyParityBase> =>
@@ -229,37 +223,14 @@ interface EnergyParityStats {
 export function energy_parity_stats(series: EnergyParitySeries): EnergyParityStats {
   const { x, y } = series
   const n_points = x.length
-  if (n_points === 0) return { mae: NaN, r2: NaN }
+  if (n_points === 0) return { mae: Number.NaN, r2: Number.NaN }
 
   // fsum = compensated (full-precision) summation, so the aggregate is exact over the
   // ~256k terms; variance (Welford) gives a stable SS_tot without a separate mean pass
   const mae = fsum(x, (x_val, idx) => Math.abs(y[idx] - x_val)) / n_points
   const ss_res = fsum(x, (x_val, idx) => (y[idx] - x_val) ** 2)
   const ss_tot = (variance(x) ?? 0) * (n_points - 1) // d3 variance is sample (n-1)
-  return { mae, r2: ss_tot > 0 ? 1 - ss_res / ss_tot : NaN }
-}
-
-export function structure_shard_idx(
-  base: Pick<EnergyParityBase, `structure_shard_size`>,
-  row_idx: number,
-): number {
-  if (!Number.isInteger(row_idx) || row_idx < 0)
-    throw new Error(`Invalid row index ${row_idx}`)
-  if (!Number.isInteger(base.structure_shard_size) || base.structure_shard_size <= 0) {
-    throw new Error(`Invalid structure shard size ${base.structure_shard_size}`)
-  }
-  return Math.floor(row_idx / base.structure_shard_size)
-}
-
-export function structure_bundle_for_shard(shard_idx: number) {
-  const { row_count, structure_shard_size, structure_bundle_size, structure_bundles } =
-    energy_parity_manifest
-  const bundle =
-    shard_idx < Math.ceil(row_count / structure_shard_size)
-      ? structure_bundles[Math.floor(shard_idx / structure_bundle_size)]
-      : undefined
-  if (!bundle) throw new Error(`No structure bundle for shard ${shard_idx}`)
-  return bundle
+  return { mae, r2: ss_tot > 0 ? 1 - ss_res / ss_tot : Number.NaN }
 }
 
 export async function load_wbm_structure(
@@ -267,11 +238,14 @@ export async function load_wbm_structure(
   row_idx: number,
   material_id: string,
 ): Promise<AnyStructure> {
-  const shard_idx = structure_shard_idx(base, row_idx)
+  const { structure_bundle_size, structure_bundles } = energy_parity_manifest
+  const shard_idx = Math.floor(row_idx / base.structure_shard_size)
   const bundle = await load_json_asset<EnergyParityStructureBundle>(
-    energy_parity_asset_url(structure_bundle_for_shard(shard_idx).asset),
+    energy_parity_asset_url(
+      structure_bundles[Math.floor(shard_idx / structure_bundle_size)].asset,
+    ),
   )
-  const payload = bundle.shards?.[String(shard_idx)]?.[material_id]
+  const payload = bundle.shards[shard_idx]?.[material_id]
   if (!payload) throw new Error(`No structure found for ${material_id}`)
   if (typeof payload !== `string`) return payload
 

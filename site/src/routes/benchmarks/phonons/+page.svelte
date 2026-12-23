@@ -15,7 +15,7 @@
     HYPERPARAMS,
     PHONON_METRICS,
     scatter_axis_label,
-    task_page_visible_cols,
+    task_page_col_filter,
   } from '#lib/labels.ts'
   import { MultiSelect, Spinner } from 'svelte-widgets'
   import { onMount } from 'svelte'
@@ -23,7 +23,7 @@
   import PhononFreqParity from './PhononFreqParity.svelte'
 
   // Default column visibility: metadata, phonon metrics and the κ displacement step
-  const visible_cols = task_page_visible_cols(
+  const col_filter = task_page_col_filter(
     ...Object.values(PHONON_METRICS),
     HYPERPARAMS.displacement_distance,
   )
@@ -33,10 +33,9 @@
   const has_phonon_metrics = (model: ModelData): boolean =>
     Number.isFinite(kappa_srme(model))
   const leaderboard_models = ACTIVE_MODELS.filter(has_phonon_metrics)
-  const default_selected_key =
-    leaderboard_models.toSorted(
-      (model_1, model_2) => kappa_srme(model_1) - kappa_srme(model_2),
-    )[0]?.model_key ?? ``
+  const by_kappa_srme = (model_1: ModelData, model_2: ModelData) =>
+    kappa_srme(model_1) - kappa_srme(model_2)
+  const default_selected_key = leaderboard_models.toSorted(by_kappa_srme)[0].model_key
   let selected_key = $state(default_selected_key)
   let selected_model = $derived(
     leaderboard_models.find((model) => model.model_key === selected_key),
@@ -59,7 +58,7 @@
     SortMode,
     (model_1: ModelData, model_2: ModelData) => number
   > = {
-    kappa: (model_1, model_2) => kappa_srme(model_1) - kappa_srme(model_2),
+    kappa: by_kappa_srme,
     name: (model_1, model_2) => model_1.model_name.localeCompare(model_2.model_name),
     date: by_benchmark_added_desc,
   }
@@ -78,11 +77,10 @@
   // Model options include the value currently used for sorting (except A–Z).
   let model_options = $derived(
     sorted_models.map((model) => {
-      const srme = model.metrics?.phonons?.kappa_103?.κ_SRME
       const suffix = {
         name: ``,
         date: ` (${model.dates.benchmark_added})`,
-        kappa: srme == null ? `` : ` (${format_num(srme, `.3~f`)})`,
+        kappa: ` (${format_num(kappa_srme(model), `.3~f`)})`,
       }[sort_mode]
       return { label: `${model.model_name}${suffix}`, value: model.model_key }
     }),
@@ -140,7 +138,7 @@
 <section class="full-bleed">
   <MetricsTable
     model_filter={has_phonon_metrics}
-    col_filter={(col) => visible_cols[col.key] ?? true}
+    {col_filter}
     default_sort={[{ column: PHONON_METRICS.κ_SRME.key, dir: `asc` }]}
     {filters} />
 </section>

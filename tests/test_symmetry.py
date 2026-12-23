@@ -14,6 +14,33 @@ from matbench_discovery import symmetry, symmetry_files
 from matbench_discovery.enums import Key
 
 
+@pytest.fixture
+def cubic_struct() -> Structure:
+    """Body-centered cubic Si cell."""
+    lattice = Lattice.cubic(4.2)
+    return Structure(lattice, ["Si", "Si"], [[0, 0, 0], [0.5, 0.5, 0.5]])
+
+
+@pytest.fixture
+def tetragonal_struct() -> Structure:
+    """Tetragonal TiO2 cell."""
+    lattice = Lattice.tetragonal(a=4, c=6)
+    coords = [[0, 0, 0], [0.5, 0.5, 0], [0, 0.5, 0.5]]
+    return Structure(lattice, ["Ti", "O", "O"], coords)
+
+
+@pytest.fixture
+def monoclinic_struct() -> Structure:
+    """Monoclinic PO4 cell."""
+    lattice = Lattice.monoclinic(a=5, b=4, c=6, beta=100)
+    x1 = [0, 0, 0]
+    x2 = [0.25, 0.25, 0.25]
+    x3 = [0.75, 0.75, 0.25]
+    x4 = [0.25, 0.75, 0.75]
+    x5 = [0.75, 0.25, 0.75]
+    return Structure(lattice, ["P", "O", "O", "O", "O"], [x1, x2, x3, x4, x5])
+
+
 def test_read_write_symmetry_files(tmp_path: Path) -> None:
     """Keep ordered IDs, extra fields, nulls, signed zero and hard-to-parse floats."""
     space_groups = {1e-2: 225, 1e-5: 2}
@@ -165,6 +192,8 @@ def test_pred_vs_ref_struct_symmetry(tetragonal_struct: Structure) -> None:
         df_partial.loc[key, rms_cols].tolist()
         == df_compared.loc[key, rms_cols].tolist()
     )
+    with pytest.raises(ValueError, match=r"IDs like \['pred-only'\]"):
+        symmetry.structure_distances({"pred-only": pred_struct}, {key: pred_struct})
     # all input columns survive in order, followed by the compared ones
     diff_cols = [Key.spg_num_diff, Key.n_sym_ops_diff]
     assert list(df_compared) == [*cols_in, *diff_cols, *rms_cols]

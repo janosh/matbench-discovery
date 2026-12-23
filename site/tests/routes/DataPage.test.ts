@@ -27,7 +27,7 @@ it(`marks only frames after the inclusive scoring cutoff and resets on selection
   try {
     mount(TestSet, { target: document.body, props: { task: `md` } })
     doc_query(`td[title="bulkCu_1000K_Kapil"]`).click()
-    await vi.waitFor(() => expect(trajectory).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(trajectory).toHaveBeenCalledTimes(1))
     const [, viewer] = trajectory.mock.calls[0]
     viewer.current_step_idx = 950
     await tick()
@@ -298,7 +298,10 @@ describe(`WBM details URL state`, () => {
     async (query) => {
       await mount_with_url(WbmDetails, `http://localhost/data/wbm${query}`)
       const checkboxes = log_checkboxes()
-      expect(checkboxes.map((box) => box.checked)).toEqual(Array(3).fill(Boolean(query)))
+      expect(checkboxes).toHaveLength(3)
+      expect(checkboxes.map((box) => box.checked)).toEqual(
+        checkboxes.map(() => Boolean(query)),
+      )
       if (query) return
 
       checkboxes[1].click()

@@ -13,12 +13,13 @@ const partial = (bytes: Uint8Array<ArrayBuffer>, range = `40-${39 + bytes.length
   new Response(bytes, { status: 206, headers: { 'Content-Range': `bytes ${range}/900` } })
 // Serve HTTP ranges of an archive.
 const range_fetch = (archive: Uint8Array<ArrayBuffer>) =>
-  vi.fn(async (_url: string, { headers }: { headers: { Range: string } }) => {
+  vi.fn((_url: string, { headers }: { headers: { Range: string } }) => {
     const [start, end] = headers.Range.slice(6).split(`-`).map(Number)
-    return new Response(archive.slice(start, end + 1), {
+    const response = new Response(archive.slice(start, end + 1), {
       status: 206,
       headers: { 'Content-Range': `bytes ${start}-${end}/${archive.length}` },
     })
+    return Promise.resolve(response)
   })
 
 it(`reads the requested frame from a numeric WBM range and keeps recently used members`, async () => {
@@ -44,13 +45,13 @@ it(`reads the requested frame from a numeric WBM range and keeps recently used m
   const structure = await initial(10)
   expect(structure).toEqual(parse_xyz(frame(10)))
   expect(structure.sites[0].xyz).toEqual([0, 0, 1])
-  expect(await initial(9)).toEqual(parse_xyz(frame(9)))
+  await expect(initial(9)).resolves.toEqual(parse_xyz(frame(9)))
   await expect(initial(8)).rejects.toThrow(`Unknown WBM material`)
   expect(fetch_mock).toHaveBeenCalledTimes(1)
   // Eight members fit. Rereading the first keeps it when the ninth arrives.
   // The ninth then evicts the second, and exactly eight stay cached.
   for (const num of [11, 12, 13, 14, 15, 16, 17, 9, 18, 12, 13, 14, 15, 16, 17, 18, 9])
-    expect(await initial(num)).toEqual(parse_xyz(frame(num)))
+    await expect(initial(num)).resolves.toEqual(parse_xyz(frame(num)))
   expect(fetch_mock).toHaveBeenCalledTimes(9)
   await initial(11)
   expect(fetch_mock).toHaveBeenCalledTimes(10)
@@ -96,7 +97,7 @@ it(`rejects full or corrupt responses and retries only the indexed prediction me
   fetch_mock.mockResolvedValueOnce(await index_response())
   for (const id of [`wbm-3-6`, `wbm-3-70`, `wbm-4-7`])
     // outside every indexed range
-    expect(await model_structure(id, model), id).toBeUndefined()
+    await expect(model_structure(id, model)).resolves.toBeUndefined()
   for (const [response, message] of [
     [new Response(bytes), `HTTP 200`],
     [partial(bytes, `41-${40 + bytes.length}`), `HTTP 206`], // another range
@@ -124,8 +125,8 @@ it(`rejects full or corrupt responses and retries only the indexed prediction me
   fetch_mock.mockRejectedValueOnce(new Error(`offline`))
   await expect(model_structure(`wbm-3-7`, other)).rejects.toThrow(`offline`)
   fetch_mock.mockResolvedValueOnce(await index_response())
-  expect(await model_structure(`wbm-3-7`, other)).toEqual(cell)
-  expect(await load()).toEqual(cell)
+  await expect(model_structure(`wbm-3-7`, other)).resolves.toEqual(cell)
+  await expect(load()).resolves.toEqual(cell)
   const other_index = to_download_url(other.metrics?.geo_opt?.index_file?.url ?? ``)
   expect(fetch_mock.mock.calls).toEqual([[other_index], [other_index]])
 })

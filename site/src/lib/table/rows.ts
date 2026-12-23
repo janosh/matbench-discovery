@@ -127,6 +127,7 @@ export function assemble_row_data(
   )
   const all_metrics = filtered_models.map((model) => {
     const { license, metrics } = model
+    const { benchmark_added } = model.dates
     const targets = model.targets.replaceAll(/_(?<char>.)/g, `<sub>$<char></sub>`)
     const targets_str = `<span title="${targets_tooltips[model.targets]}">${targets}</span>`
 
@@ -199,7 +200,8 @@ export function assemble_row_data(
       [HYPERPARAMS.n_layers.key]: sortable_span(n_layers),
       Targets: targets_str,
       [METADATA_COLS.benchmark_added.key]:
-        `<span title="${model.dates.benchmark_added ? format_date(model.dates.benchmark_added) : `Unknown`}" data-sort-value="${new Date(model.dates.benchmark_added ?? ``).getTime()}">${model.dates.benchmark_added ?? `n/a`}</span>`,
+        benchmark_added &&
+        `<span title="${format_date(benchmark_added)}" data-sort-value="${new Date(benchmark_added).getTime()}">${benchmark_added}</span>`,
       Links: {
         paper: model.paper ?? model.doi,
         repo: model.repo,

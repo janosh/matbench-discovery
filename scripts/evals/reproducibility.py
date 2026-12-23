@@ -23,7 +23,6 @@ import posixpath
 
 from matbench_discovery import artifact_path, file_digest
 from matbench_discovery.cli import eval_parser, parse_cli_args
-from matbench_discovery.enums import Model
 from matbench_discovery.metrics import reproducibility as repro
 from matbench_discovery.model_yaml import (
     make_file_ref,
@@ -71,8 +70,7 @@ def main() -> int:
         parser.error(f"--run takes LABEL NAME [URL], got {args.run}")
     if len(args.repeat) == 1:
         parser.error("--repeat takes at least 2 names")
-    model: Model = args.models[0]
-    task: repro.ReproTask = args.task
+    model, task = args.models[0], args.task
     if (registered_path := getattr(model, f"{task}_path")) is None:
         raise ValueError(f"{model.name} has no registered metrics.{task}.pred_file")
 
@@ -113,7 +111,7 @@ def main() -> int:
     print(f"{model.name} {task}: {block}")
     if not args.dry_run:
         key = f"metrics.{task}.reproducibility"
-        update_yaml_file(model.yaml_path, key, block, preserve_existing=False)
+        update_yaml_file(model.yaml_path, key, lambda _section: block)
         print(f"Wrote {key} to {model.yaml_path}")
     return 0
 

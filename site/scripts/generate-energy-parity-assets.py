@@ -2,25 +2,21 @@
 
 from __future__ import annotations
 
-import argparse
 import hashlib
-import math
 from contextlib import closing
-from pathlib import Path
-from typing import TYPE_CHECKING, Final, TypeGuard
+from typing import TYPE_CHECKING, Final
 
 from asset_helpers import (
     PARITY_MANIFEST_SCHEMA_VERSION,
+    AssetMeta,
     ModelAssets,
     clean_floats,
-    clean_ints,
     compact_extxyz,
-    is_asset_metadata,
+    parse_models,
     prune_unreferenced_assets,
     read_manifest,
-    resolve_models,
     retained_parity_assets,
-    write_json_gz,
+    write_asset,
     write_manifest,
 )
 
@@ -32,82 +28,22 @@ from matbench_discovery.wbm import load_wbm_preds
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-OUT_DIR: Final = f"{ROOT}/site/static/energy-parity"
+ASSET_DIR: Final = f"{ROOT}/site/static/energy-parity/assets"
 MANIFEST_PATH: Final = f"{ROOT}/site/src/lib/parity/energy-parity-manifest.json"
 ASSET_PREFIX: Final = "energy-parity-wbm-v1"
-LOCAL_ASSET_BASE_URL: Final = "/energy-parity/assets"
 STRUCTURE_SHARD_SIZE: Final = 512
 STRUCTURE_BUNDLE_SIZE: Final = 50
 # round energies to shrink JSON payloads and speed up client-side parsing.
 # 6 decimals = 1 ueV/atom, far finer than anything the parity plots display.
 ENERGY_DECIMALS: Final = 6
-# round atomic positions to 0.001 A when re-serializing structures; the header
-# (Lattice, Properties, material_id, ...) and any extra columns are kept verbatim.
-STRUCTURE_DECIMALS: Final = 3
 
 
-def positive_int(value: str) -> int:
-    """Parse a positive integer for an argparse option."""
-    number = int(value)
-    if number <= 0:
-        raise argparse.ArgumentTypeError(f"expected a positive integer, got {value}")
-    return number
-
-
-def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    """Parse command-line options for generating energy parity assets."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--models",
-        nargs="+",
-        default=[],
-        help="Model enum names or canonical keys. Defaults to active models.",
-    )
-    parser.add_argument("--out-dir", default=OUT_DIR)
-    parser.add_argument("--manifest", default=MANIFEST_PATH)
-    parser.add_argument("--asset-prefix", default=ASSET_PREFIX)
-    parser.add_argument("--local-asset-base-url", default=LOCAL_ASSET_BASE_URL)
-    parser.add_argument("--limit-rows", type=positive_int, default=None)
-    parser.add_argument(
-        "--structure-shard-size", type=positive_int, default=STRUCTURE_SHARD_SIZE
-    )
-    parser.add_argument(
-        "--structure-bundle-size", type=positive_int, default=STRUCTURE_BUNDLE_SIZE
-    )
-    args = parser.parse_args(argv)
-    # a debug subset must never overwrite the committed manifest
-    manifest = Path(args.manifest).resolve()
-    if args.limit_rows and manifest == Path(MANIFEST_PATH).resolve():
-        parser.error("--limit-rows requires a scratch --manifest path")
-    return args
-
-
-def valid_structure_bundles(
-    bundles: object, asset_prefix: str, n_bundles: int
-) -> TypeGuard[list[dict[str, str]]]:
-    """Whether ordered structure bundle metadata is complete and valid."""
-    return (
-        isinstance(bundles, list)
-        and len(bundles) == n_bundles
-        and all(
-            is_asset_metadata(bundle, f"{asset_prefix}-structures-{idx:03d}")
-            for idx, bundle in enumerate(bundles)
-        )
-    )
-
-
-def write_structure_shards(
-    material_ids: list[str],
-    asset_dir: Path,
-    asset_prefix: str,
-    shard_size: int,
-    bundle_size: int,
-) -> list[dict[str, str]]:
+def write_structure_shards(material_ids: list[str]) -> list[AssetMeta]:
     """Write compressed structure bundles grouped by shard ranges."""
-    structure_bundles: list[dict[str, str]] = []
+    structure_bundles: list[AssetMeta] = []
     with closing(iter_wbm_extxyz(DataFiles.wbm_initial_atoms.path)) as frames:
         # WBM summary and ZIP normally have the same order. Buffer only frames
-        # encountered ahead of their requested row, keeping --limit-rows cheap.
+        # encountered ahead of their requested row.
         pending: dict[str, bytes] = {}
 
         def frame_for(material_id: str) -> bytes:
@@ -118,117 +54,86 @@ def write_structure_shards(
                     pending[frame_id] = frame
             return pending.pop(material_id)
 
-        shard_idxs = list(range(math.ceil(len(material_ids) / shard_size)))
-        for bundle_idx, bundle_start in enumerate(
-            range(0, len(shard_idxs), bundle_size)
+        shard_starts = range(0, len(material_ids), STRUCTURE_SHARD_SIZE)
+        for bundle_idx, first_shard in enumerate(
+            range(0, len(shard_starts), STRUCTURE_BUNDLE_SIZE)
         ):
-            bundle_shard_idxs = shard_idxs[bundle_start : bundle_start + bundle_size]
-            shards: dict[str, dict[str, str]] = {}
-            for shard_idx in bundle_shard_idxs:
-                start = shard_idx * shard_size
-                shards[str(shard_idx)] = {
-                    material_id: compact_extxyz(
-                        frame_for(material_id).decode(), STRUCTURE_DECIMALS
-                    )
-                    for material_id in material_ids[start : start + shard_size]
+            shards = {
+                str(start // STRUCTURE_SHARD_SIZE): {
+                    material_id: compact_extxyz(frame_for(material_id).decode())
+                    for material_id in material_ids[
+                        start : start + STRUCTURE_SHARD_SIZE
+                    ]
                 }
-            asset_name = f"{asset_prefix}-structures-{bundle_idx:03d}.json.gz"
-            structure_bundles.append(
-                write_json_gz(asset_dir / asset_name, {"shards": shards})
-            )
+                for start in shard_starts[
+                    first_shard : first_shard + STRUCTURE_BUNDLE_SIZE
+                ]
+            }
+            stem = f"{ASSET_PREFIX}-structures-{bundle_idx:03d}"
+            structure_bundles.append(write_asset(ASSET_DIR, stem, {"shards": shards}))
     return structure_bundles
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Generate base data, model prediction assets, structures, and manifests."""
-    args = parse_args(argv)
-    manifest_path = Path(args.manifest)
-    models = resolve_models(args.models)
-    df_preds = load_wbm_preds(models=models, pbar=True)
-    if args.limit_rows is not None:
-        df_preds = df_preds.head(args.limit_rows)
-
-    material_ids = df_preds[Key.mat_id].astype(str).tolist()
-    # hash material IDs in row order to detect stale asset manifests
-    material_ids_sha256 = hashlib.sha256("\n".join(material_ids).encode()).hexdigest()
-    asset_dir = Path(args.out_dir) / "assets"
-    previous_manifest = read_manifest(manifest_path)
-    target_keys = {model.key for model in models} if args.models else set()
+    models, targeted = parse_models(__doc__, argv)
+    df_preds = load_wbm_preds(models=models)
+    material_ids = df_preds[Key.mat_id].tolist()
+    previous_manifest = read_manifest(MANIFEST_PATH)
     structure_identity = {
         "schema_version": PARITY_MANIFEST_SCHEMA_VERSION,
+        "asset_prefix": ASSET_PREFIX,
         "row_count": len(material_ids),
-        "material_ids_sha256": material_ids_sha256,
-        "structure_shard_size": args.structure_shard_size,
-        "structure_bundle_size": args.structure_bundle_size,
+        # hash material IDs in row order to detect stale asset manifests
+        "material_ids_sha256": hashlib.sha256(
+            "\n".join(material_ids).encode()
+        ).hexdigest(),
+        "structure_shard_size": STRUCTURE_SHARD_SIZE,
+        "structure_bundle_size": STRUCTURE_BUNDLE_SIZE,
     }
-    previous_bundles = (
-        previous_manifest.get("structure_bundles")
-        if previous_manifest is not None
-        else None
-    )
-    n_bundles = math.ceil(
-        len(material_ids) / args.structure_shard_size / args.structure_bundle_size
-    )
-    reused_bundles = (
-        previous_bundles
-        if previous_manifest is not None
-        and previous_manifest.get("asset_prefix") == args.asset_prefix
-        and all(
-            previous_manifest.get(key) == value
-            for key, value in structure_identity.items()
-        )
-        and valid_structure_bundles(previous_bundles, args.asset_prefix, n_bundles)
-        else None
-    )
-    if args.models and reused_bundles is None:
+    if structure_identity.items() <= previous_manifest.items():
+        structure_bundles = previous_manifest["structure_bundles"]
+    elif targeted:
         raise ValueError("Parity structures changed; run a full refresh")
+    else:
+        structure_bundles = write_structure_shards(material_ids)
     base = {
         "material_ids": material_ids,
-        "formulas": df_preds[Key.formula].astype(str).tolist(),
-        "n_sites": clean_ints(df_preds[Key.n_sites]),
+        "formulas": df_preds[Key.formula].tolist(),
+        "n_sites": df_preds[Key.n_sites].astype(int).tolist(),
         "e_form_true": clean_floats(df_preds[Key.e_form_dft], ENERGY_DECIMALS),
         "each_true": clean_floats(df_preds[Key.each_true], ENERGY_DECIMALS),
-        "structure_shard_size": args.structure_shard_size,
+        "structure_shard_size": STRUCTURE_SHARD_SIZE,
     }
-    base_meta: dict[str, str] | None = None
     model_assets: ModelAssets = {}
-    if args.models:
+    if targeted:
         base_meta, model_assets = retained_parity_assets(
-            previous_manifest, target_keys, base, args.asset_prefix
+            previous_manifest, models, base, ASSET_PREFIX
         )
-    if base_meta is None:
-        base_meta = write_json_gz(asset_dir / f"{args.asset_prefix}-base.json.gz", base)
+    else:
+        base_meta = write_asset(ASSET_DIR, f"{ASSET_PREFIX}-base", base)
 
     for model in models:
-        asset_name = f"{args.asset_prefix}-model-{model.key}.json.gz"
         model_payload = {
             "model_key": model.key,
             "e_form_pred": clean_floats(df_preds[model.key], ENERGY_DECIMALS),
         }
-        meta = write_json_gz(asset_dir / asset_name, {"model": model_payload})
+        stem = f"{ASSET_PREFIX}-model-{model.key}"
         # energy models have no harmonic sidecar, so only the "parity" kind
-        model_assets[model.key] = {"parity": meta}
-
-    structure_bundles = reused_bundles or write_structure_shards(
-        material_ids,
-        asset_dir,
-        args.asset_prefix,
-        args.structure_shard_size,
-        args.structure_bundle_size,
-    )
+        model_assets[model.key] = {
+            "parity": write_asset(ASSET_DIR, stem, {"model": model_payload})
+        }
 
     manifest = {
         **structure_identity,
-        "asset_prefix": args.asset_prefix,
-        "local_asset_base_url": args.local_asset_base_url.rstrip("/"),
+        "local_asset_base_url": "/energy-parity/assets",
         "base": base_meta,
         "model_assets": model_assets,
         "structure_bundles": structure_bundles,
     }
-    write_manifest(manifest_path, manifest)
+    write_manifest(MANIFEST_PATH, manifest)
     # Commit the manifest before deleting assets referenced by its previous version.
-    for removed in prune_unreferenced_assets(asset_dir, args.asset_prefix, manifest):
-        print(f"Pruned unreferenced asset {removed}")
+    prune_unreferenced_assets(ASSET_DIR, manifest)
 
 
 if __name__ == "__main__":

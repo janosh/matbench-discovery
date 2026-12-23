@@ -6,7 +6,7 @@ import os
 import re
 from enum import StrEnum, auto, unique
 from glob import glob
-from typing import Any, Self
+from typing import Any, Self, override
 
 import yaml
 
@@ -14,16 +14,14 @@ from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, artifact_path
 from matbench_discovery.remote.download import resolve_verified_file
 
 # axis-label unit suffix
-eV_per_atom = (  # noqa: N816
-    "<span style='font-size: 0.8em; font-weight: lighter;'>(eV/atom)</span>"
-)
+EV_PER_ATOM = "<span style='font-size: 0.8em; font-weight: lighter;'>(eV/atom)</span>"
 
 
 class LabelEnum(StrEnum):
-    """StrEnum whose members carry an optional pretty label."""
+    """StrEnum whose members carry a pretty label."""
 
-    def __new__(cls, val: str, label: str | None = None) -> Self:
-        """Create a new class."""
+    def __new__(cls, val: str, label: str = "") -> Self:
+        """Create a member with value ``val``."""
         member = str.__new__(cls, val)
         member._value_ = val
         member.__dict__["label"] = label
@@ -31,7 +29,7 @@ class LabelEnum(StrEnum):
 
     @property
     def label(self) -> str:
-        """Make label read-only."""
+        """Pretty label, read-only."""
         return self.__dict__["label"]
 
 
@@ -42,15 +40,15 @@ class Key(LabelEnum):
     dft_energy = "uncorrected_energy", "DFT Energy"
     e_form_dft = (
         "e_form_per_atom_mp2020_corrected",
-        f"DFT E<sub>form</sub> {eV_per_atom}",
+        f"DFT E<sub>form</sub> {EV_PER_ATOM}",
     )
     e_form_raw = (
         "e_form_per_atom_uncorrected",
-        f"DFT raw E<sub>form</sub> {eV_per_atom}",
+        f"DFT raw E<sub>form</sub> {EV_PER_ATOM}",
     )
-    e_form_wbm = "e_form_per_atom_wbm", f"WBM E<sub>form</sub> {eV_per_atom}"
+    e_form_wbm = "e_form_per_atom_wbm", f"WBM E<sub>form</sub> {EV_PER_ATOM}"
     # prediction column of model discovery CSVs
-    e_form_pred = "e_form_per_atom", f"Predicted E<sub>form</sub> {eV_per_atom}"
+    e_form_pred = "e_form_per_atom", f"Predicted E<sub>form</sub> {EV_PER_ATOM}"
     each_true = "e_above_hull_mp2020_corrected_ppd_mp", "E<sub>MP hull dist</sub>"
     each_wbm = "e_above_hull_wbm", "E<sub>WBM hull dist</sub>"
 
@@ -122,7 +120,6 @@ class Key(LabelEnum):
     final_struct = "final_struct", "Final Structure"
     computed_structure_entry = "computed_structure_entry", "Computed Structure Entry"
     protostructure = "protostructure", "Protostructure Label"
-    dft = "dft", "DFT"
 
     # Energies, forces and other DFT outputs
     form_energy = "form_energy", "Formation Energy (eV/atom)"
@@ -166,54 +163,6 @@ class Key(LabelEnum):
     sre = "sre", "Symmetric Relative Error"
     srd = "srd", "Symmetric Relative Difference"
     srme = "srme", "Symmetric Relative Mean Error"
-
-
-@unique
-class Task(LabelEnum):
-    """Thermodynamic stability prediction task types."""
-
-    RP2RE = "RP2RE", "relaxed prototype to relaxed energy"
-    RS2RE = "RS2RE", "relaxed structure to relaxed energy"
-    S2E = "S2E", "structure to energy"
-    # S2RE is for models that learned a discrete version of PES like CGCNN+P
-    S2RE = "S2RE", "structure to relaxed energy"
-    S2EF = "S2EF", "structure to energy, force"
-    S2EFS = "S2EFS", "structure to energy, force, stress"
-    S2EFSM = "S2EFSM", "structure to energy, force, stress, magmoms"
-    IP2E = "IP2E", "initial prototype to energy"
-    IS2E = "IS2E", "initial structure to energy"
-    # IS2RE is for models that learned a discrete version of PES like CGCNN+P
-    IS2RE = "IS2RE", "initial structure to relaxed energy"
-    IS2RE_SR = (
-        "IS2RE-SR",
-        "initial structure to relaxed energy with structure relaxation",
-    )
-
-
-@unique
-class Targets(LabelEnum):
-    """Training targets: energy plus gradient-based (G) or direct (D) forces, stress."""
-
-    E = "E", "Energy"
-    EF_G = "EF_G", "EF<sub>G</sub>"  # Energy with gradient-based Forces
-    EF_D = "EF_D", "EF<sub>D</sub>"  # Energy with direct Forces
-    EFS_G = "EFS_G", "EFS<sub>G</sub>"  # gradient-based Forces and Stress
-    EFS_D = "EFS_D", "EFS<sub>D</sub>"  # direct Forces and Stress
-    EFS_GM = "EFS_GM", "EFS<sub>G</sub>M"  # gradient-based F and S plus Magmoms
-    EFS_DM = "EFS_DM", "EFS<sub>D</sub>M"  # direct F and S plus Magmoms
-    EFSH_G = "EFSH_G", "EFSH<sub>G</sub>"  # gradient-based F, S and Hessian
-
-
-@unique
-class ArchitectureType(LabelEnum):
-    """Model architecture tags (GNN, transformer, classical ML, …)."""
-
-    gnn = "gnn", "Graph Neural Network"
-    transformer = "transformer", "Transformer"
-    random_forest = "random_forest", "Random Forest"
-    fingerprint = "fingerprint", "Structural Fingerprint"
-    bayesian_optimization = "bayesian_optimization", "Bayesian Optimization"
-    unknown = "unknown", "Unknown Architecture"
 
 
 @unique
@@ -280,6 +229,7 @@ class Model(StrEnum):
         obj.__dict__["rel_path"] = rel_path
         return obj
 
+    @override
     def __repr__(self) -> str:
         """Model.<name>, without the default <Model.name: 'value'> noise."""
         return f"{type(self).__name__}.{self.name}"
@@ -295,12 +245,7 @@ class Model(StrEnum):
     def metadata(self) -> dict[str, Any]:
         """Metadata associated with the model."""
         with open(self.yaml_path, encoding="utf-8") as file:
-            data = yaml.load(file, Loader=yaml.CSafeLoader)  # libyaml, ~8x faster
-
-        if not isinstance(data, dict):
-            raise TypeError(f"{self.yaml_path!r} does not contain valid YAML metadata")
-
-        return data
+            return yaml.load(file, Loader=yaml.CSafeLoader)  # libyaml, ~8x faster
 
     @property
     def label(self) -> str:
@@ -429,7 +374,7 @@ class Model(StrEnum):
 
     @property
     def is_active(self) -> bool:
-        """Return whether the model participates in current benchmark views."""
+        """Whether the model participates in current benchmark views."""
         return self.metadata["lifecycle"] == "active"
 
     @classmethod
@@ -438,32 +383,24 @@ class Model(StrEnum):
         return tuple(model for model in cls if model.is_active)
 
     @classmethod
-    def from_ref(cls, ref: str | Self) -> Self:
-        """Resolve an enum name, normalized value, or canonical model key."""
-        if isinstance(ref, cls):
-            return ref
-        if member := cls.__members__.get(ref):
-            return member
-        # the YAML stem is the model_key (registry tests enforce it), so matching a
-        # key needs no metadata parse of every model YAML
-        for model in cls:
-            if ref == os.path.splitext(os.path.basename(model.rel_path))[0]:
-                return model
+    def from_ref(cls, ref: str) -> Self:
+        """Resolve an enum name or model_key, whatever its casing and punctuation."""
         if member := cls._missing_(ref):  # noqa: PLC2801 (cls(ref) raises on a miss)
             return member
         raise ValueError(f"{ref!r} not found in Model enum names or keys")
 
+    @override
     @classmethod
     def _missing_(cls, value: object) -> Self | None:
-        """Normalize casing and punctuation before matching enum values.
+        """Normalize casing and punctuation before matching member names, which turns
+        a model_key into its name (see _model_members).
 
         Lets CLI arguments like --models mace-mp-0 resolve to mace_mp_0.
         """
-        if isinstance(value, str):
-            converted_value = re.sub(r"[^a-z0-9]+", "_", value.casefold()).strip("_")
-            return cls._value2member_map_.get(converted_value)  # ty: ignore[invalid-explicit-return]
-
-        return None
+        if not isinstance(value, str):
+            return None
+        name = re.sub(r"[^a-z0-9]+", "_", value.casefold()).strip("_")
+        return cls.__members__.get(name)
 
 
 class DataFiles(StrEnum):
@@ -472,6 +409,7 @@ class DataFiles(StrEnum):
     Members are identified by their YAML key (auto() makes each value its name).
     """
 
+    @override
     def __repr__(self) -> str:
         """DataFiles.<name>, without the default <DataFiles.name: 'value'> noise."""
         return f"{type(self).__name__}.{self.name}"
@@ -496,24 +434,14 @@ class DataFiles(StrEnum):
 
     @functools.cached_property
     def yaml(self) -> dict[str, dict[str, str]]:
-        """YAML data associated with the file."""
-        yaml_path = f"{PKG_DIR}/data-files.yml"
-
-        with open(yaml_path, encoding="utf-8") as file:
-            yaml_data = yaml.safe_load(file)
-
-        if self.name not in yaml_data:
-            raise ValueError(f"{self.name=} not found in {yaml_path}")
-
-        return yaml_data
+        """All entries of ``data-files.yml``, keyed by member name."""
+        with open(f"{PKG_DIR}/data-files.yml", encoding="utf-8") as file:
+            return yaml.safe_load(file)
 
     @property
     def url(self) -> str:
         """URL associated with the file."""
-        url = self.yaml[self.name].get("url")
-        if url is None:
-            raise ValueError(f"{self.name!r} does not have a URL")
-        return url
+        return self.yaml[self.name]["url"]
 
     @property
     def label(self) -> str:
@@ -523,18 +451,14 @@ class DataFiles(StrEnum):
     @property
     def rel_path(self) -> str:
         """Path from the canonical ``data-files.yml`` registry entry."""
-        rel_path = self.yaml[self.name].get("path")
-        if not isinstance(rel_path, str):
-            raise TypeError(f"{self.name!r} does not have a string path")
-        return rel_path
+        return self.yaml[self.name]["path"]
 
     @property
     def path(self) -> str:
-        """Return the downloaded file only after validating its declared MD5."""
-        abs_path = f"{DEFAULT_CACHE_DIR}/{self.rel_path}"
+        """Local path of the file, downloaded if missing and MD5-checked."""
         return resolve_verified_file(
-            abs_path,
+            f"{DEFAULT_CACHE_DIR}/{self.rel_path}",
             url=self.url,
             label=self.name,
-            md5=self.yaml[self.name].get("md5"),
+            md5=self.yaml[self.name]["md5"],
         )

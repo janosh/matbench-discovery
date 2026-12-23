@@ -262,7 +262,11 @@ def _change(old: bytes, new: bytes) -> bytes:
         (_change(b"\nSn  ", b"\nSn "), "cut off or not 5 lines of 156 bytes"),
         (_change(b'pbc="T T T"', b'pbc="T T F"'), "cell or other header"),
     ],
-    ids=lambda value: "input" if isinstance(value, bytes) else value,
+    ids=[
+        *("empty", "no_last_newline", "missing_atom_line", "missing_header"),
+        *("no_momenta", "skipped_step", "no_energy", "nan_energy", "nan_momentum"),
+        *("huge_energy", "asymmetric_stress", "cell", "species", "line_width", "pbc"),
+    ],
 )
 def test_pack_rejects_unexpected_text(raw: bytes, match: str) -> None:
     """Rollouts that can't be restored raise instead of losing something."""

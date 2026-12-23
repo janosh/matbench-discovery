@@ -3,7 +3,7 @@ model_key: sevennet-mf-ompa
 model_version: v0.11.0
 dates:
   benchmark_added: '2025-03-13'
-  paper_published: '2025-03-13'
+  paper_published: '2024-09-12'
 lifecycle: superseded
 superseded_by: sevennet-omni-i12
 authors:

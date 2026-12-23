@@ -2,6 +2,7 @@
 and cross-check them against the artifacts that record them.
 """
 
+import gzip
 import json
 import math
 import os
@@ -9,6 +10,7 @@ import warnings
 from collections.abc import Mapping, Sequence
 from typing import Any, Final, TypeIs
 
+from matbench_discovery import artifact_path
 from matbench_discovery.runs import RUN_LABEL_KEYS
 
 # Where a cost block came from: measured by our current runners and recorded in the
@@ -276,9 +278,6 @@ def cost_provenance_problems(metrics: Mapping[str, object]) -> list[str]:
     legacy artifacts (no cost_source) on LEGACY_ARTIFACT_COST_KEYS only. Otherwise
     only YAML-only sources are valid, and tagged cost the YAML omits is flagged.
     """
-    import gzip
-
-    from matbench_discovery import artifact_path
     from matbench_discovery.model_yaml import file_ref_name
 
     problems: list[str] = []

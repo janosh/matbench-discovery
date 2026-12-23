@@ -3,7 +3,7 @@ model_key: allegro-oam-l-0.1
 model_version: '0.1'
 dates:
   benchmark_added: '2025-09-08'
-  paper_published: '2025-08-28'
+  paper_published: '2025-04-22'
 lifecycle: active
 authors:
 - name: Seán R. Kavanagh

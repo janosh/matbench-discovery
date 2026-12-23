@@ -22,7 +22,7 @@ authors:
 
 repo: https://github.com/divelab/AIRS/tree/main/OpenMat/HIENet
 doi: https://doi.org/10.48550/arXiv.2503.05771
-paper: https://arxiv.org/pdf/2503.05771
+paper: https://arxiv.org/abs/2503.05771
 pr_url: https://github.com/janosh/matbench-discovery/pull/268
 checkpoint_url: https://raw.githubusercontent.com/divelab/AIRS/main/OpenMat/HIENet/checkpoints/HIENet-V3.pth
 license:

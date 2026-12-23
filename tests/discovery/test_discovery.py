@@ -11,7 +11,7 @@ import shlex
 import shutil
 from functools import partial
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -33,7 +33,6 @@ from matbench_discovery.discovery import (
     MergedDiscoveryRun,
     RelaxationRecord,
     RelaxationSettings,
-    _load_wbm_entries,
     merge_discovery_shards,
     read_discovery_shard,
     relax_atoms,
@@ -115,6 +114,7 @@ WBM_ELEMENTS = dict(zip(WBM_IDS, ["In", "Cu", "Sn", "Au", "Cu"], strict=True))
 )
 def test_load_wbm_atoms(
     monkeypatch: pytest.MonkeyPatch,
+    *,
     model: CalcModel,
     dry_run: bool,
     atoms_ids: list[str],
@@ -303,10 +303,11 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
     monkeypatch.setattr(
         discovery_core, "wbm_elemental_ref_energies", wbm_elemental_ref_energies
     )
+    monkeypatch.chdir(tmp_path)  # bare filenames, as from --out-dir .
     write_discovery_artifacts(
         perfect,
-        pred_file_path=str(pred_file),
-        geo_opt_file_path=str(geo_file),
+        pred_file_path=pred_file.name,
+        geo_opt_file_path=geo_file.name,
         apply_mp2020=False,
     )
     assert pd.read_csv(pred_file).loc[0, pred_col] == -0.429143
@@ -324,10 +325,10 @@ def test_sample_wbm_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
             row = {Key.mat_id: mat_id, Key.computed_structure_entry: data}
             print(json.dumps(row), file=stream)
     with pytest.raises(KeyError, match="missing"):
-        _load_wbm_entries(["missing"])
+        discovery_core._load_wbm_entries(["missing"])  # noqa: SLF001
     with gzip.open(path, "at") as stream:
         print("unread trailing data", file=stream)
-    sample = _load_wbm_entries(["sample"])
+    sample = discovery_core._load_wbm_entries(["sample"])  # noqa: SLF001
     assert list(sample) == ["sample"]
     assert sample["sample"].energy == entry.energy
 
@@ -410,9 +411,8 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
     write_geo_opt_file(artifacts.geo_opt_file_path, [dict(row, structure=structure)])
     yaml_metrics = {"discovery": old_discovery, "geo_opt": {"symprec=1e-2": {}}}
     yaml_path.write_text(yaml.safe_dump({"metrics": yaml_metrics}), encoding="utf-8")
-    mock_model = cast(
-        "Model", SimpleNamespace(yaml_path=str(yaml_path), name="mock_model")
-    )
+    model = Model["mace_mp_0"]
+    patch_model_metadata(monkeypatch, model, yaml_path=str(yaml_path))
     run_metadata = {
         "cost_source": "runner",
         "hardware": "NVIDIA H200",
@@ -422,7 +422,7 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
         "max_rss_gb": 4.2,
         "hostnames": ["node-1"],  # audit-only fields must not leak into the YAML
     }
-    write_yaml = partial(discovery_runner._write_yaml_results, mock_model)  # noqa: SLF001
+    write_yaml = partial(discovery_runner._write_yaml_results, model)  # noqa: SLF001
 
     # outputs outside the cache's models/ dir (e.g. a custom --out-dir) never land
     # in the YAML as absolute local paths
@@ -506,6 +506,7 @@ FAILED_RECORD = RelaxationRecord(material_id="wbm-1-2", error="RuntimeError('boo
     ],
 )
 def test_merge_write_yaml_requires_verified_settings(
+    *,
     model_name: str,
     max_steps: int | None,
     records: tuple[RelaxationRecord, ...],
@@ -586,6 +587,7 @@ def test_list_models_matches_calculator_registry(
     ],
 )
 def test_dependency_isolated_command(
+    *,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
     model_name: str,
@@ -776,11 +778,13 @@ def test_emt_relaxation_smoke(monkeypatch: pytest.MonkeyPatch) -> None:
 class CustomRelaxEMT(EMT):
     """Calculator of a model that relaxes structures without following forces."""
 
+    n_updates = 2
+
     def relax(self, atoms: Atoms) -> int:
         """Shrink the cell by 2% in two updates."""
-        for _ in range(2):
+        for _ in range(self.n_updates):
             atoms.set_cell(atoms.cell * 0.99, scale_atoms=True)
-        return 2
+        return self.n_updates
 
 
 def test_custom_relaxation_shard(

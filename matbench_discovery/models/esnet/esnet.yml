@@ -3,7 +3,7 @@ model_key: esnet
 model_version: 2025.03.14
 dates:
   benchmark_added: '2025-06-20'
-  paper_published: '2025-06-20'
+  paper_published: '2025-03-25'
 lifecycle: active
 authors:
 - name: Chao Huang

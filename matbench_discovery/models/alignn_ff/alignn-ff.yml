@@ -3,7 +3,7 @@ model_key: alignn-ff
 model_version: 2023.07.01
 dates:
   benchmark_added: '2023-07-11'
-  paper_published: '2022-09-16'
+  paper_published: '2022-09-12'
 lifecycle: aborted
 authors:
   - name: Kamal Choudhary

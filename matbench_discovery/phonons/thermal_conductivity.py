@@ -6,24 +6,28 @@ https://arxiv.org/abs/2408.00755 for details. High-level orchestration lives in
 ``matbench_discovery.phonons.pipeline``.
 """
 
+from __future__ import annotations
+
 import warnings
 from collections.abc import Callable, Sequence
-from copy import deepcopy
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 import numpy as np
 from ase import Atoms
-from ase.calculators.calculator import Calculator
 from phono3py.api_phono3py import Phono3py
 from phonopy.structure.atoms import PhonopyAtoms
 
 from matbench_discovery.enums import Key
 
 if TYPE_CHECKING:
-    from phono3py.conductivity.calculators import LBTECalculator, RTACalculator
+    from ase.calculators.calculator import Calculator
+
+    from matbench_discovery.phonons.pipeline import PhononSettings
+
+type BatchForces = Callable[[list[Atoms]], np.ndarray]
 
 
-def ase_batch_forces(calculator: Calculator) -> Callable[[list[Atoms]], np.ndarray]:
+def ase_batch_forces(calculator: Calculator) -> BatchForces:
     """Return a batch evaluator calling an ASE calculator on one structure at a time."""
 
     def evaluate_batch(batch_atoms: list[Atoms]) -> np.ndarray:
@@ -36,10 +40,10 @@ def ase_batch_forces(calculator: Calculator) -> Callable[[list[Atoms]], np.ndarr
 
 def batched_displacement_forces(
     displacements: Sequence[PhonopyAtoms | None],
-    evaluate_batch: Callable[[list[Atoms]], np.ndarray],
+    evaluate_batch: BatchForces,
     *,
-    batch_size: int,
     n_atoms: int,
+    batch_size: int = 1,
     max_evaluations: int | None = None,
 ) -> np.ndarray:
     """Evaluate the non-null displaced supercells, up to max_evaluations of them, in
@@ -50,10 +54,6 @@ def batched_displacement_forces(
         np.ndarray: (len(displacements), n_atoms, 3) forces, zero for null and
             unevaluated displacements.
     """
-    if batch_size < 1 or n_atoms < 1:
-        raise ValueError("batch_size and n_atoms must be positive")
-    if max_evaluations is not None and max_evaluations < 0:
-        raise ValueError("max_evaluations must be non-negative or None")
     entries = [
         (displacement_idx, supercell)
         for displacement_idx, supercell in enumerate(displacements)
@@ -82,15 +82,33 @@ def batched_displacement_forces(
     return forces
 
 
-def calc_fc2_set(ph3: Phono3py, calculator: Calculator) -> np.ndarray:
-    """Evaluate the FC2 displacement forces and assign them to ``ph3.phonon_forces``.
-
-    Requires initializing Phono3py with an FC2 supercell matrix.
+def init_phono3py(atoms: Atoms, settings: PhononSettings) -> Phono3py:
+    """Initialize Phono3py from a PhononDB structure, whose info holds the supercell
+    matrices and q-point mesh, and generate its FC2/FC3 displacements.
     """
+    # phono3py truncates fractions and reads a wrong shape as another mesh
+    mesh = np.asarray(atoms.info["q_point_mesh"], dtype=float)
+    if mesh.shape != (3,) or not all(np.isfinite(mesh) & (mesh >= 1) & (mesh % 1 == 0)):
+        raise ValueError(f"q_point_mesh needs 3 positive integers, got {mesh}")
+    ph3 = Phono3py(
+        PhonopyAtoms(atoms.symbols, cell=atoms.cell, positions=atoms.positions),
+        supercell_matrix=atoms.info["fc3_supercell"],
+        phonon_supercell_matrix=atoms.info["fc2_supercell"],
+        primitive_matrix="auto",
+        symprec=settings.symprec,
+    )
+    ph3.mesh_numbers = mesh.astype(int)
+    ph3.generate_displacements(
+        distance=settings.displacement_distance, is_plusminus=settings.is_plusminus
+    )
+    return ph3
+
+
+def calc_fc2_set(ph3: Phono3py, calculator: Calculator) -> np.ndarray:
+    """Evaluate the FC2 displacement forces and assign them to ``ph3.phonon_forces``."""
     force_set = batched_displacement_forces(
         ph3.phonon_supercells_with_displacements,
         ase_batch_forces(calculator),
-        batch_size=1,
         n_atoms=len(ph3.phonon_supercell),
     )
     ph3.phonon_forces = force_set
@@ -98,7 +116,11 @@ def calc_fc2_set(ph3: Phono3py, calculator: Calculator) -> np.ndarray:
 
 
 def calc_fc3_set(
-    ph3: Phono3py, calculator: Calculator, *, max_evaluations: int | None = None
+    ph3: Phono3py,
+    evaluate_batch: BatchForces,
+    *,
+    batch_size: int = 1,
+    max_evaluations: int | None = None,
 ) -> np.ndarray:
     """Evaluate the FC3 displacement forces and assign them to ``ph3.forces``.
 
@@ -107,77 +129,33 @@ def calc_fc3_set(
     """
     force_set = batched_displacement_forces(
         ph3.supercells_with_displacements,
-        ase_batch_forces(calculator),
-        batch_size=1,
+        evaluate_batch,
         n_atoms=len(ph3.supercell),
+        batch_size=batch_size,
         max_evaluations=max_evaluations,
     )
     ph3.forces = force_set
     return force_set
 
 
-def init_phono3py(
-    atoms: Atoms,
-    *,
-    fc2_supercell: np.ndarray,
-    fc3_supercell: np.ndarray,
-    q_point_mesh: tuple[int, int, int] = (20, 20, 20),
-    displacement_distance: float = 0.03,
-    symprec: float = 1e-5,
-    is_plusminus: bool | Literal["auto"] = "auto",
-) -> Phono3py:
-    """Initialize Phono3py from ASE Atoms and generate its FC2/FC3 displacements.
-
-    The default displacement_distance (Å) matches the PhononDB-PBE reference force
-    sets, is_plusminus="auto" defers to phono3py. q_point_mesh must be 3 positive
-    integers: whole floats are accepted, anything else raises instead of truncating.
-    """
-    mesh = np.asarray(q_point_mesh, dtype=float)
-    if mesh.shape != (3,) or not all(np.isfinite(mesh) & (mesh >= 1) & (mesh % 1 == 0)):
-        raise ValueError(f"q_point_mesh needs 3 positive integers, got {q_point_mesh}")
-    unit_cell = PhonopyAtoms(atoms.symbols, cell=atoms.cell, positions=atoms.positions)
-    ph3 = Phono3py(
-        unitcell=unit_cell,
-        supercell_matrix=fc3_supercell,
-        phonon_supercell_matrix=fc2_supercell,
-        primitive_matrix="auto",
-        symprec=symprec,
-    )
-    ph3.mesh_numbers = mesh.astype(int).tolist()
-    ph3.generate_displacements(
-        distance=displacement_distance, is_plusminus=is_plusminus
-    )
-    return ph3
-
-
 def calc_fc2_and_freqs(
     ph3: Phono3py, calculator: Calculator
-) -> tuple[Phono3py, np.ndarray, np.ndarray]:
-    """Return ph3 with symmetrized FC2 fit to its force set from an ASE calculator,
-    that force set and the (n_bz_grid, n_bands) phonon frequencies on phono3py's BZ
-    grid.
+) -> tuple[np.ndarray, np.ndarray]:
+    """Fit ph3's symmetrized FC2 to forces from an ASE calculator. Return that force set
+    and the (n_bz_grid, n_bands) phonon frequencies on phono3py's BZ grid.
     """
-    if ph3.mesh_numbers is None:
-        raise ValueError("phono3py has no mesh_numbers to calculate phonons on")
     fc2_set = calc_fc2_set(ph3, calculator)
     ph3.produce_fc2(symmetrize_fc2=True)
     ph3.init_phph_interaction(symmetrize_fc3q=False)
     ph3.run_phonon_solver()
-    return ph3, fc2_set, ph3.get_phonon_data()[0]
+    return fc2_set, ph3.get_phonon_data()[0]
 
 
 def calc_conductivity(
-    ph3: Phono3py,
-    temperatures: Sequence[float],
-    boundary_mfp: float = 1e6,
-    mode_kappa_thresh: float = 1e-6,
-) -> tuple[Phono3py, dict[str, np.ndarray], RTACalculator | LBTECalculator]:
-    """Calculate the thermal conductivity at temperatures (K) with isotope and
-    boundary_mfp (μm) boundary scattering, warning if the total mode kappa deviates
-    from the total kappa by more than mode_kappa_thresh.
-
-    Returns:
-        tuple: (ph3, conductivity dict, phono3py conductivity calculator)
+    ph3: Phono3py, temperatures: Sequence[float]
+) -> dict[str, np.ndarray]:
+    """Calculate the thermal conductivity at temperatures (K) with isotope and boundary
+    scattering, warning if the total mode kappa deviates from the total kappa.
     """
     ph3.init_phph_interaction(symmetrize_fc3q=False)
     ph3.run_thermal_conductivity(
@@ -186,39 +164,32 @@ def calc_conductivity(
         # use MS-SMM19 (Wigner transport equation) to include both wave-like
         # coherence (kappa_c) and particle-like (kappa_p) conductivity contributions
         transport_type="MS-SMM19",
-        boundary_mfp=boundary_mfp,
+        boundary_mfp=1e6,  # μm
     )
-    if (kappa := ph3.thermal_conductivity) is None:
-        raise RuntimeError(f"thermal conductivity calculation failed for {ph3=}")
-    extra, mode_cv = kappa.get_extra_kappa_output(), kappa.mode_heat_capacities
-    if extra is None or mode_cv is None:
-        raise RuntimeError(f"missing kappa output for {ph3=}")
-
-    kappa_dict: dict[str, np.ndarray] = {
-        Key.kappa_tot_rta: deepcopy(extra["kappa_TOT_RTA"][0]),
-        Key.kappa_p_rta: deepcopy(extra["kappa_P_RTA"][0]),
-        Key.kappa_c: deepcopy(extra["kappa_C"][0]),
-        Key.mode_weights: deepcopy(kappa.grid_weights),
-        Key.q_points: deepcopy(kappa.qpoints),
-        Key.ph_freqs: deepcopy(kappa.frequencies),
-    }
-    mode_kappa_total = kappa_dict[Key.mode_kappa_tot_rta] = calc_mode_kappa_tot(
-        extra["mode_kappa_P_RTA"][0], extra["mode_kappa_C"][0], mode_cv
+    kappa = ph3.thermal_conductivity
+    extra = kappa.get_extra_kappa_output()
+    mode_kappa_total = calc_mode_kappa_tot(
+        extra["mode_kappa_P_RTA"][0],
+        extra["mode_kappa_C"][0],
+        kappa.mode_heat_capacities,
     )
-
-    sum_mode_kappa_tot = mode_kappa_total.sum(
-        axis=tuple(range(1, mode_kappa_total.ndim - 1))
-    ) / np.sum(kappa_dict[Key.mode_weights])
-
-    kappa_tot_rta = kappa_dict[Key.kappa_tot_rta]
-    if np.any(np.abs(sum_mode_kappa_tot - kappa_tot_rta) > mode_kappa_thresh):
+    kappa_tot_rta, mode_weights = extra["kappa_TOT_RTA"][0], kappa.grid_weights
+    mode_kappa_sum = mode_kappa_total.sum(axis=(1, 2)) / np.sum(mode_weights)
+    if np.any(np.abs(mode_kappa_sum - kappa_tot_rta) > 1e-6):  # W/mK
         warnings.warn(
-            f"Total mode kappa does not sum to total kappa. {sum_mode_kappa_tot=}, "
+            f"Total mode kappa does not sum to total kappa. {mode_kappa_sum=}, "
             f"{kappa_tot_rta=}",
             stacklevel=2,
         )
-
-    return ph3, kappa_dict, kappa
+    return {
+        Key.kappa_tot_rta: kappa_tot_rta,
+        Key.kappa_p_rta: extra["kappa_P_RTA"][0],
+        Key.kappa_c: extra["kappa_C"][0],
+        Key.mode_weights: mode_weights,
+        Key.q_points: kappa.qpoints,
+        Key.ph_freqs: kappa.frequencies,
+        Key.mode_kappa_tot_rta: mode_kappa_total,
+    }
 
 
 def calc_mode_kappa_tot(

@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+from contextlib import nullcontext
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, call
 
 import pytest
@@ -12,11 +14,8 @@ from matbench_discovery.enums import DataFiles
 from matbench_discovery.model_yaml import round_trip_yaml
 
 DATA_FILE = DataFiles.wbm_summary
-PYPROJECT = {"keywords": ["mlip"], "urls": {"Repo": "https://example.com"}}
-
-
 LOCAL = b"wbm summary"
-LOCAL_MD5 = hashlib.md5(LOCAL).hexdigest()  # noqa: S324
+LOCAL_MD5 = hashlib.md5(LOCAL, usedforsecurity=False).hexdigest()
 UPLOAD = ("upload", (1, DATA_FILE.rel_path, LOCAL_MD5, len(LOCAL)))
 STALE_DRAFT = [(7, "0" * 32)]  # (id, md5) of the draft's copies; 7 is published
 BAD_MD5 = "differs from its registered checksum"
@@ -37,37 +36,36 @@ def registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.mark.parametrize(
-    ("draft", "version", "dry_run", "expected_calls", "url_id"),
+    ("draft", "flags", "expected_calls", "url_id"),
     [
         # a remote copy named by rel_path with the local content is the same file
-        ([(7, LOCAL_MD5)], 1, False, [], 7),
+        ([(7, LOCAL_MD5)], {}, [], 7),
         # a changed file uploads before its old copy is deleted, then publishes
-        (STALE_DRAFT, 1, False, [UPLOAD, ("delete", 7), ("publish", 1)], 8),
-        (STALE_DRAFT, 1, True, [], None),  # dry run never uploads, publishes, writes
+        (STALE_DRAFT, {}, [UPLOAD, ("delete", 7), ("publish", 1)], 8),
+        # dry runs and too large files never upload, publish or write
+        (STALE_DRAFT, {"dry_run": True}, [], None),
+        (STALE_DRAFT, {"too_large": True}, [], None),
         # a run that failed before publishing left its upload in the draft
-        ([*STALE_DRAFT, (8, LOCAL_MD5)], 1, False, [("delete", 7), ("publish", 1)], 8),
-        # a never-published article waits for manual review, URLs unwritten
-        (STALE_DRAFT, 0, False, [UPLOAD], None),
-        # a configured article that's missing raises instead of creating a duplicate
-        (STALE_DRAFT, None, False, LookupError, None),
+        ([*STALE_DRAFT, (8, LOCAL_MD5)], {}, [("delete", 7), ("publish", 1)], 8),
+        (STALE_DRAFT, {"missing": True}, [], None),  # e.g. another account's token
     ],
-    ids=["unchanged", "upload", "dry-run", "recover-draft", "unpublished", "missing"],
+    ids=["unchanged", "upload", "dry-run", "too-large", "recover-draft", "missing"],
 )
 def test_sync_matches_remote_by_rel_path(
     registry: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    *,
     draft: list[tuple[int, str]],
-    version: int | None,
-    dry_run: bool,
-    expected_calls: list[tuple[str, object]] | type[LookupError],
+    flags: dict[str, bool],
+    expected_calls: list[tuple[str, object]],
     url_id: int | None,
 ) -> None:
     """Match each requested file once by upload name and MD5, even if repeated."""
     original = registry.read_bytes()
     calls: list[tuple[str, object]] = []
     figshare = upload_data.figshare
-    article = None if version is None else {"version": version}
+    article = None if flags.get("missing") else {"version": 1}
     monkeypatch.setattr(figshare, "get_article", lambda _id: article)
 
     def list_files(_id: int, *, published: bool = False) -> list[dict[str, object]]:
@@ -88,12 +86,10 @@ def test_sync_matches_remote_by_rel_path(
                 "size": len(LOCAL),
             }
             for file_id, md5 in copies
-            if version or not published  # nothing published yet at version 0
         ]
 
     monkeypatch.setattr(figshare, "list_article_files", list_files)
     for name, record in {
-        "create_article": lambda meta: calls.append(("create", meta)),
         "upload_file": lambda article_id, _path, file_name, *, md5, size: (
             calls.append(("upload", (article_id, file_name, md5, size))) or 8
         ),
@@ -102,16 +98,19 @@ def test_sync_matches_remote_by_rel_path(
     }.items():
         monkeypatch.setattr(figshare, name, record)
 
-    if expected_calls is LookupError:
-        with pytest.raises(LookupError, match="article_id=1 not found"):
-            upload_data.main(str(registry), 1, PYPROJECT, files=[DATA_FILE])
-        assert calls == []
-        return
-    exit_code = upload_data.main(
-        str(registry), 1, PYPROJECT, files=[DATA_FILE, DATA_FILE], dry_run=dry_run
-    )
-
-    assert exit_code == 0
+    if flags.get("too_large"):
+        monkeypatch.setattr(upload_data, "MAX_FILE_SIZE", len(LOCAL) - 1)
+    with (
+        pytest.raises(LookupError, match="article_id=1 not found")
+        if flags.get("missing")
+        else nullcontext()
+    ):
+        upload_data.main(
+            str(registry),
+            1,
+            files=[DATA_FILE, DATA_FILE],
+            dry_run=flags.get("dry_run", False),
+        )
     assert calls == expected_calls
     if url_id is None:
         assert registry.read_bytes() == original
@@ -119,8 +118,9 @@ def test_sync_matches_remote_by_rel_path(
         written = round_trip_yaml.load(registry)[DATA_FILE.name]
         assert written["md5"] == LOCAL_MD5
         assert written["url"].endswith(f"/{url_id}")
-    if dry_run:
-        assert "[dry-run] Would upload" in capsys.readouterr().out
+    stdout = capsys.readouterr().out
+    assert ("[dry-run] Would upload" in stdout) is flags.get("dry_run", False)
+    assert ("Skipping wbm/" in stdout) is flags.get("too_large", False)
 
 
 @pytest.mark.parametrize(
@@ -138,6 +138,7 @@ def test_sync_matches_remote_by_rel_path(
 def test_sync_rejects_invalid_files(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    *,
     item: DataFiles,
     description: str,
     error: type[Exception],
@@ -155,7 +156,7 @@ def test_sync_rejects_invalid_files(
     monkeypatch.delattr(upload_data.figshare, "get_article")
     files = None if match == STALE_MD5 else [item]
     with pytest.raises(error, match=match):
-        upload_data.main(str(yaml_path), 1, PYPROJECT, files=files)
+        upload_data.main(str(yaml_path), 1, files=files)
 
 
 @pytest.mark.parametrize(
@@ -173,7 +174,7 @@ def test_sync_rejects_invalid_files(
     ],
 )
 def test_cli_parses_or_rejects_args(
-    capsys: pytest.CaptureFixture[str], argv: list[str], expected: dict | str
+    capsys: pytest.CaptureFixture[str], argv: list[str], expected: dict[str, Any] | str
 ) -> None:
     """Valid args parse; typos exit with usage errors before any upload."""
     parser = upload_data.build_parser()
@@ -269,7 +270,7 @@ def test_verify_public_reference_before_registry_update(
     monkeypatch.setattr(figshare, "publish_article", publish)
     expected = {"concurrent": "Registry changed", "unrelated": "Unexpected draft"}
     with pytest.raises(RuntimeError, match=expected.get(failure, "not verified")):
-        upload_data.main(str(registry), 1, PYPROJECT, files=[DATA_FILE])
+        upload_data.main(str(registry), 1, files=[DATA_FILE])
     assert registry.read_bytes() == original + (
         b"# edited\n" if failure == "concurrent" else b""
     )

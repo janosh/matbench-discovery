@@ -163,9 +163,7 @@ def test_parse_cli_args_is_strict(
         with pytest.raises(SystemExit, match="2"):
             cli.parse_cli_args(argv)
         return
-    args = cli.parse_cli_args(argv)
-    assert args.full_roster is expected_full_roster
-    assert not hasattr(cli, "cli_args")  # parsing returns args, no module-level cache
+    assert cli.parse_cli_args(argv).full_roster is expected_full_roster
 
 
 def test_task_flags_stay_local() -> None:

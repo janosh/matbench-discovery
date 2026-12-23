@@ -49,18 +49,7 @@ distance, 300 K, `max_force=1e-4`, `max_steps=300`, and `save_forces=true`.
 It includes the required harmonic phonon sidecar with schema v4 and the HDF5
 force sidecar. The four κ artifacts are version 2 of the Figshare record.
 
-## Results
-
-| Task | Result |
-| --- | ---: |
-| Discovery F1 (full test set) | 0.872 |
-| Discovery F1 (unique prototypes) | 0.891 |
-| Geometry RMSD AUC (symprec 1e-5 analysis) | 0.7863 |
-| κ<sub>SRME</sub> | 0.296886 |
-| κ<sub>SRE</sub> | 0.191703 |
-| κ<sub>SRD</sub> | -0.066578 |
-| κ failure rate | 0.009709 |
-| Imaginary-mode rate | 0.009709 |
+Scores are in [`mobius-oam.yml`](mobius-oam.yml).
 
 Contact: Jiahui Liu, Zhongguancun Academy and Zhongguancun Institute of Artificial Intelligence,
 [liujiahui@zgci.ac.cn](mailto:liujiahui@zgci.ac.cn).

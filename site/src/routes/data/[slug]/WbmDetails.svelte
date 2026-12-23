@@ -1,24 +1,5 @@
-<script lang="ts" module>
-  import { format_num } from 'svelte-widgets/format'
-  import type { ElementSymbol } from 'matterviz'
-
-  const elem_counts = import.meta.glob<Record<ElementSymbol, number>>(
-    `/src/figs/element-counts/*-element-counts-by-{occurrence,composition}.json`,
-    { eager: true, import: 'default' },
-  )
-  const counts_path = (dataset: string, count_mode: string) =>
-    `/src/figs/element-counts/${dataset}-element-counts-by-${count_mode}.json`
-  const count_modes = [`occurrence`, `composition`]
-  // static data: check every dataset/count-mode file once instead of per selection
-  for (const count_mode of count_modes) {
-    for (const dataset of [`mp`, `mp-trj`, `wbm`]) {
-      if (!elem_counts[counts_path(dataset, count_mode)])
-        throw new Error(`No ${dataset} data for count mode ${count_mode}!`)
-    }
-  }
-</script>
-
 <script lang="ts">
+  import { format_num } from 'svelte-widgets/format'
   import DataReadme from './wbm-readme.md'
   import hist_e_form from '#figs/hist-wbm-e-form-per-atom.json.gz'
   import hist_hull_dist from '#figs/hist-wbm-hull-dist.json.gz'
@@ -38,6 +19,7 @@
     sunburst_from_labels_parents,
     Sunburst,
   } from 'matterviz/plot'
+  import type { ElementSymbol } from 'matterviz'
   import type { D3InterpolateName } from 'matterviz/colors'
   import { Icon, MultiSelect, Popover } from 'svelte-widgets'
   import { InfoOutline } from 'svelte-widgets/icons'
@@ -50,6 +32,12 @@
   import MPtrjElemCountsPtable from './MPtrjElemCountsPtable.svelte'
   import MpTrjNSitesHist from './MpTrjNSitesHist.svelte'
   import MpElementalReferenceEnergies from '../mp-elemental-reference-energies.md'
+
+  const elem_counts = import.meta.glob<Record<ElementSymbol, number>>(
+    `/src/figs/element-counts/{mp,wbm}-element-counts-by-*.json`,
+    { eager: true, import: 'default' },
+  )
+  const count_modes = [`occurrence`, `composition`]
 
   const { mean, std } = hist_hull_dist
   const hull_dist_refs = [
@@ -83,7 +71,9 @@
 
 {#snippet elements_heatmap(dataset: `mp` | `wbm`)}
   <PtableHeatmap
-    heatmap_values={elem_counts[counts_path(dataset, count_mode)]}
+    heatmap_values={elem_counts[
+      `/src/figs/element-counts/${dataset}-element-counts-by-${count_mode}.json`
+    ]}
     {color_scale}
     colorbar={{
       title: `${dataset.toUpperCase()} element counts by ${count_mode}`,

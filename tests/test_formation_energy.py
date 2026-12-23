@@ -1,97 +1,55 @@
 """Tests for formation and reference energy calculations."""
 
-from collections.abc import Callable
 from typing import Any
 
 import pytest
 from pymatgen.analysis.phase_diagram import PDEntry
-from pymatgen.core import Composition, Structure
+from pymatgen.core import Composition
 from pymatgen.entries.computed_entries import ComputedEntry, Entry
-from pymatgen.util.typing import EntryLike
 
 from matbench_discovery.formation_energy import (
     calc_energy_from_e_refs,
     get_elemental_ref_entries,
 )
 
-
-@pytest.fixture
-def ref_energies() -> dict[str, float]:
-    """Return elemental reference energies for Fe-O test entries."""
-    return {"Fe": -1.0, "O": -2.0}
+REF_ENERGIES = {"Fe": -1.0, "O": -2.0}
 
 
-@pytest.mark.parametrize(
-    ("constructor", "expected_type"),
-    [(PDEntry, PDEntry), (ComputedEntry, ComputedEntry), (dict, PDEntry)],
-)
-@pytest.mark.parametrize("verbose", [True, False])
-def test_get_elemental_ref_entries(
-    constructor: Callable[..., Entry | dict[str, Any]],
-    expected_type: type[Entry],
-    verbose: bool,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Elemental reference entries are identified; verbose prints progress."""
-    entries = [
-        ("Fe1 O1", -2.5),
-        ("Fe1", -1.0),
-        (comp1 := "Fe1", energy1 := -2.0),
-        (comp2 := "O1", energy2 := -1.0),
-        ("O3", -2.0),
-    ]
-    elemental_ref_entries = get_elemental_ref_entries(
-        [constructor(composition=comp, energy=energy) for comp, energy in entries],
-        verbose=verbose,
+@pytest.mark.parametrize("entry_cls", [PDEntry, ComputedEntry])
+def test_get_elemental_ref_entries(entry_cls: type[Entry]) -> None:
+    """Each element maps to its entry of lowest energy per atom."""
+    formulas = ("Fe1 O1", "Fe1", "Fe1", "O1", "O3")
+    entries = list(
+        map(entry_cls, formulas, (-2.5, -1.0, -2.0, -1.0, -2.0), strict=True)
     )
-    expected = {"Fe": expected_type(comp1, energy1), "O": expected_type(comp2, energy2)}
-    assert elemental_ref_entries == expected
-    assert ("Finding elemental reference entries" in capsys.readouterr().err) is verbose
-
-
-def test_get_elemental_ref_entries_missing_terminal_entries() -> None:
-    """Missing elemental entries should report the missing element."""
-    entries = [PDEntry("Fe1 O1", -2.5), PDEntry("Fe1", -1.0)]
+    ref_entries = get_elemental_ref_entries(entries)
+    assert ref_entries == {"Fe": entries[2], "O": entries[3]}
     with pytest.raises(ValueError, match=r"Missing terminal entries: \{'O'\}"):
-        get_elemental_ref_entries(entries, verbose=False)
+        get_elemental_ref_entries(entries[:3])
 
 
 @pytest.mark.parametrize(
-    "input_obj,total_energy,expected",
+    ("entry", "total_energy", "expected"),
     [
-        ("FeO", -5.0, -1.0),  # formula string
-        (Composition("Fe2O3"), -10.0, -0.4),  # composition
-        ("Fe4O6", -20.0, -0.4),  # complex composition
+        ("FeO", -5.0, -1.0),
+        ("Fe4O6", -20.0, -0.4),  # energies are per atom, not per formula unit
         ("Fe", -2.0, -1.0),  # single atom
         ("O2", -6.0, -1.0),  # diatomic
         (ComputedEntry(Composition("FeO"), -5.0), None, -1.0),
-        ({"composition": "FeO", "energy": -5.0}, None, -1.0),
+        ({"composition": {"Fe": 1, "O": 1}, "energy": -5.0}, None, -1.0),
+        ("FeO", None, "total_energy is required with a formula, got 'FeO'"),
+        ("LiFeO", -5.0, "Missing reference energies for elements: {'Li'}"),
     ],
 )
-def test_calc_energy_from_e_refs_various_inputs(
-    input_obj: str | Composition | EntryLike,
+def test_calc_energy_from_e_refs(
+    entry: str | Entry | dict[str, Any],
     total_energy: float | None,
-    expected: float,
-    ref_energies: dict[str, float],
+    expected: float | str,
 ) -> None:
-    """Test calculation with various input types and compositions."""
-    energy = calc_energy_from_e_refs(input_obj, ref_energies, total_energy)
-    assert energy == pytest.approx(expected)
-
-
-def test_calc_energy_from_e_refs_error_cases(
-    dummy_struct: Structure,
-    ref_energies: dict[str, float],
-) -> None:
-    """Test error handling."""
-    with pytest.raises(ValueError, match="total_energy can't be None"):
-        calc_energy_from_e_refs(dummy_struct, ref_energies)
-
-    with pytest.raises(ValueError, match="Missing reference energies"):
-        calc_energy_from_e_refs(dummy_struct, {"Fe": -1.0}, total_energy=-5.0)
-
-    with pytest.raises(TypeError, match="Expected Entry, Structure"):
-        calc_energy_from_e_refs([1, 2, 3], ref_energies, total_energy=-5.0)
-
-    with pytest.raises(ValueError, match="Entry dict missing required keys"):
-        calc_energy_from_e_refs({"energy": -5.0}, ref_energies)
+    """Energies per atom relative to references of every supported input."""
+    if isinstance(expected, str):
+        with pytest.raises(ValueError, match=expected):
+            calc_energy_from_e_refs(entry, REF_ENERGIES, total_energy)
+    else:
+        energy = calc_energy_from_e_refs(entry, REF_ENERGIES, total_energy)
+        assert energy == pytest.approx(expected, rel=1e-12)

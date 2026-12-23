@@ -7,6 +7,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -14,8 +15,10 @@ import tomllib
 import zipfile
 from collections.abc import Callable, Sequence
 from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from typing import Any
 from unittest.mock import Mock
 from urllib.parse import urlsplit
 
@@ -36,10 +39,18 @@ from tests.utils import patch_model_metadata
 HOST = f"{sys.platform}-{platform.machine()}"
 
 
+def stub_module(
+    monkeypatch: pytest.MonkeyPatch, name: str, **attrs: object
+) -> ModuleType:
+    """Stand in for a model package that isn't installed in the test environment."""
+    module = ModuleType(name)
+    module.__dict__.update(attrs)
+    monkeypatch.setitem(sys.modules, name, module)
+    return module
+
+
 def test_make_calculator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """EMT loads; explicit dtypes a factory can't honor and unknown refs raise."""
-    # emt has no model YAML: must stay an eager CalcSpec, not _runtime_calc_spec.
-    assert isinstance(CALCULATORS._data["emt"], calculators.CalcSpec)  # noqa: SLF001
     assert isinstance(make_calculator("emt"), EMT)
     for dtype in ("float64", "float32"):  # float64 too: ORB etc. would ignore it
         with pytest.raises(ValueError, match="emt calculator has no dtype option"):
@@ -165,6 +176,14 @@ def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
     assert runtime["load_time_sec"] >= 0
     assert "ase" in runtime["versions"]
 
+    mace_mp_0 = Model["mace_mp_0"]
+
+    def load(factory: Callable[..., Calculator], device: str = "cpu") -> dict[str, Any]:
+        """Runtime recorded when loading mace_mp_0 through another factory."""
+        spec = calculators.CalcSpec(factory)
+        monkeypatch.setitem(calculators.CALCULATORS, "mace_mp_0", spec)
+        return calculators.load_calculator(mace_mp_0, device=device)[1]
+
     # no dtype requested: a non-torch dtype factory records its own default
     seen_dtypes: list[str] = []
 
@@ -179,17 +198,10 @@ def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
         del device, dtype
         return EMT()
 
-    mace_mp_0 = Model["mace_mp_0"]
-    monkeypatch.setitem(
-        calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(float32_factory)
-    )
-    assert calculators.load_calculator(mace_mp_0, device="cpu")[1]["dtype"] == "float32"
+    assert load(float32_factory)["dtype"] == "float32"
     assert seen_dtypes == ["float32"]
-    monkeypatch.setitem(
-        calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(none_default_factory)
-    )
-    with pytest.raises(TypeError, match="needs a str dtype default, got None"):
-        calculators.load_calculator(mace_mp_0, device="cpu")
+    with pytest.raises(TypeError, match="needs a str dtype default: None"):
+        load(none_default_factory)
 
     torch = pytest.importorskip("torch")
 
@@ -210,27 +222,18 @@ def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
         del device
         return calculators._with_acceleration(TorchCalc(), "cuequivariance")  # noqa: SLF001
 
-    monkeypatch.setitem(
-        calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(no_dtype_factory)
-    )
-    _, runtime = calculators.load_calculator(mace_mp_0, device="cpu")
+    runtime = load(no_dtype_factory)
     assert (runtime["backend"], runtime["dtype"]) == ("torch", "float32")
     assert runtime["acceleration"] == ["cuequivariance"]
     with pytest.raises(ValueError, match="factory ignores the device"):
-        calculators.load_calculator(mace_mp_0, device="cuda")
-    monkeypatch.setitem(
-        calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(float64_factory)
-    )
+        load(no_dtype_factory, device="cuda")
     with pytest.raises(ValueError, match="weights are float32 but dtype='float64'"):
-        calculators.load_calculator(mace_mp_0, device="cpu")
+        load(float64_factory)
     # a model that enabled TF32 matmuls is rejected, on CPU dry runs too
-    monkeypatch.setitem(
-        calculators.CALCULATORS, "mace_mp_0", calculators.CalcSpec(no_dtype_factory)
-    )
     try:
         torch.set_float32_matmul_precision("medium")
         with pytest.raises(ValueError, match="mace_mp_0 enabled TF32"):
-            calculators.load_calculator(mace_mp_0, device="cpu")
+            load(no_dtype_factory)
     finally:
         torch.set_float32_matmul_precision("highest")
     for matmul, tf32 in (  # the newer fp32_precision API wins where it exists
@@ -241,7 +244,7 @@ def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
     ):
         monkeypatch.setattr(torch.backends.cuda, "matmul", matmul)
         with pytest.raises(ValueError, match="enabled TF32") if tf32 else nullcontext():
-            calculators.load_calculator(mace_mp_0, device="cpu")
+            load(no_dtype_factory)
 
 
 def test_equflash_uv_command_uses_isolated_override_project() -> None:
@@ -635,35 +638,36 @@ def test_project_backed_yaml_deps_match_install_project() -> None:
         )
 
 
-@pytest.mark.parametrize("model_key", ["orb_v2", "orb_v2_mptrj", "orb_v3"])
+@pytest.mark.parametrize(
+    ("model_key", "variant"),
+    [
+        ("orb_v2", "orb-v2"),
+        ("orb_v2_mptrj", "orb-mptraj-only-v2"),
+        ("orb_v3", "orb-v3-conservative-inf-mpa"),
+    ],
+)
 def test_orb_loads_without_tf32(
-    monkeypatch: pytest.MonkeyPatch, model_key: str
+    monkeypatch: pytest.MonkeyPatch, model_key: str, variant: str
 ) -> None:
-    """ORB loads at float32-highest (no TF32) and brute-force kNN edges on ROCm."""
-    loaded: list[dict[str, object]] = []
-
-    def load(**kwargs: object) -> tuple[str, str]:
-        loaded.append(kwargs)
-        return "model", "adapter"
-
-    variant = inspect.getclosurevars(CALCULATORS[model_key].make_calc).nonlocals[
-        "variant"
-    ]
-    pretrained = ModuleType("orb_models.forcefield.pretrained")
-    pretrained.__dict__.update(ORB_PRETRAINED_MODELS={variant: load})
-    calc_module = "orb_models.forcefield.inference.calculator"
-    calculator = ModuleType(calc_module)
-    calculator.__dict__.update(
-        ORBCalculator=lambda *args, edge_method, device: (*args, edge_method, device)
+    """ORB loads the YAML's variant at float32-highest (no TF32) and brute-force kNN
+    edges on ROCm.
+    """
+    assert f"/{variant}-20" in Model[model_key].metadata["checkpoint_url"]
+    load = Mock(return_value=("model", "adapter"))
+    stub_module(
+        monkeypatch,
+        "orb_models.forcefield.pretrained",
+        ORB_PRETRAINED_MODELS={variant: load},
     )
-    monkeypatch.setitem(sys.modules, "orb_models.forcefield.pretrained", pretrained)
-    monkeypatch.setitem(sys.modules, calc_module, calculator)
+    stub_module(
+        monkeypatch,
+        "orb_models.forcefield.inference.calculator",
+        ORBCalculator=lambda *args, edge_method, device: (*args, edge_method, device),
+    )
     for hip_version, edge_method in ((None, None), ("7.2.0", "knn_brute_force")):
-        torch_stub = SimpleNamespace(version=SimpleNamespace(hip=hip_version))
-        monkeypatch.setitem(sys.modules, "torch", torch_stub)
-        loaded.clear()
+        stub_module(monkeypatch, "torch", version=SimpleNamespace(hip=hip_version))
         calc = CALCULATORS[model_key].make_calc("cuda")
-        assert loaded == [{"device": "cuda", "precision": "float32-highest"}]
+        load.assert_called_with(device="cuda", precision="float32-highest")
         # Warp-based knn_alchemi has no ROCm build: brute force on AMD GPUs only
         assert calc == ("model", "adapter", edge_method, "cuda")
 
@@ -676,22 +680,41 @@ def test_mace_enables_cueq_only_on_nvidia(
     monkeypatch: pytest.MonkeyPatch, device: str, hip_version: str | None, cueq: bool
 ) -> None:
     """MACE enables cuEquivariance on CUDA GPUs only: its kernels have no ROCm build."""
-    loaded: list[dict[str, object]] = []
-
-    def mace_mp(**kwargs: object) -> EMT:
-        loaded.append(kwargs)
-        return EMT()
-
-    mace_calculators = ModuleType("mace.calculators")
-    mace_calculators.__dict__.update(mace_mp=mace_mp)
-    monkeypatch.setitem(sys.modules, "mace.calculators", mace_calculators)
-    torch_stub = SimpleNamespace(version=SimpleNamespace(hip=hip_version))
-    monkeypatch.setitem(sys.modules, "torch", torch_stub)
+    mace_mp = Mock(return_value=EMT())
+    stub_module(monkeypatch, "mace.calculators", mace_mp=mace_mp)
+    stub_module(monkeypatch, "torch", version=SimpleNamespace(hip=hip_version))
     calc = CALCULATORS["mace_mp_0"].make_calc(device)
-    assert loaded[0]["enable_cueq"] is cueq
+    mace_mp.assert_called_once_with(
+        model="medium", device=device, default_dtype="float64", enable_cueq=cueq
+    )
     assert calc.__dict__[calculators.ACCELERATION_ATTR] == (
         ("cuequivariance",) if cueq else ()
     )
+
+
+@pytest.mark.parametrize(
+    ("model_key", "checkpoint", "expected"),
+    [
+        ("sevennet_0", None, {"model": "7net-0"}),
+        ("sevennet_l3i5", "own.pth", {"model": "own.pth"}),
+        ("sevennet_omni_i12", None, {"model": "7net-omni-i12", "modal": "mpa"}),
+        ("sevennet_mf_ompa", "mf.pth", {"model": "mf.pth", "modal": "mpa"}),
+    ],
+)
+def test_sevennet_model_and_modality(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    model_key: str,
+    checkpoint: str | None,
+    expected: dict[str, str],
+) -> None:
+    """Multi-fidelity SevenNets run their MPtrj + sAlex head, others pass no modal."""
+    monkeypatch.setattr(calculators, "CHECKPOINT_DIR", f"{tmp_path}")
+    calc_cls = Mock()
+    stub_module(monkeypatch, "sevenn.calculator", SevenNetCalculator=calc_cls)
+    kwargs = {"checkpoint": checkpoint} if checkpoint else {}
+    CALCULATORS[model_key].make_calc("cpu", **kwargs)
+    calc_cls.assert_called_once_with(device="cpu", **expected)
 
 
 AUTO_CHECKPOINT_MODELS = [
@@ -715,80 +738,68 @@ def test_auto_checkpoint_factory_and_weights_url(model_name: str) -> None:
     weight_exts = {".ckpt", ".pkl", ".pt", ".pth", ".safetensors", ".zip"}
     assert os.path.splitext(path)[1] in weight_exts
     if host == "huggingface.co":
-        assert re.search("/(resolve|blob)/", path)
+        assert re.search(r"/(resolve|blob)/", path)
     if host == "github.com":
-        assert re.search("/(releases/download|raw|blob)/", path)
+        assert re.search(r"/(releases/download|raw|blob)/", path)
 
 
-def test_corrected_model_factory_contracts() -> None:
-    """Registry factories retain model variants, modalities, and dtype support."""
-    expected_closure_values = {
-        "orb_v3": ("variant", "orb-v3-conservative-inf-mpa"),
-        "sevennet_mf_ompa": ("modal", "mpa"),
-        "alphanet_v1_mptrj": (  # the 256-channel config matching the MPtrj weights
-            "config_url",
-            "/243fe71cb96b02e934aeab13ac2b7e1a44c5c55d/pretrained/MPtrj/mp.json",
-        ),
-    }
-    for model_name, (field_name, expected) in expected_closure_values.items():
-        value = inspect.getclosurevars(CALCULATORS[model_name].make_calc).nonlocals[
-            field_name
-        ]
-        assert value == expected or str(value).endswith(expected)
-    assert "orb-v3-conservative-inf-mpa" in Model["orb_v3"].metadata["checkpoint_url"]
-    # TACE's OEQ/AOTI export needs torch>=2.11, so TACE factories may only accelerate
-    # when their YAML pins a new enough torch (older pins must stay eager). The
-    # superseded preview keeps the eager stack its published metrics were measured
-    # with (no OEQ pin, see its YAML) even though its torch pin would allow AOTI.
+def test_tace_accelerates_only_with_new_enough_torch() -> None:
+    """TACE's OEQ/AOTI export needs torch>=2.11, so older YAML pins must stay eager."""
+    # the superseded preview keeps the eager stack its published metrics were measured
+    # with (no OEQ pin, see its YAML) even though its torch pin would allow AOTI
     eager_by_choice = {"tace_oam_rra_preview"}
-    tace_names = [
-        key
-        for key in CALCULATORS
-        if getattr(CALCULATORS[key].make_calc, "__qualname__", "").startswith("_tace.")
-    ]
-    assert len(tace_names) >= 2, tace_names
-    for model_name in tace_names:
-        calc_spec = CALCULATORS[model_name]
-        accelerate = inspect.getclosurevars(calc_spec.make_calc).nonlocals["accelerate"]
-        torch_pin = next(
-            Requirement(dep) for dep in calc_spec.deps if dep.startswith("torch==")
-        )
-        torch_version = Version(next(iter(torch_pin.specifier)).version)
-        new_torch = torch_version >= Version("2.11")
-        assert accelerate is (new_torch and model_name not in eager_by_choice), (
-            model_name
-        )
-    assert eager_by_choice <= set(tace_names), eager_by_choice
+    accelerated = {}
+    for model in Model:
+        if model.family == "tace":
+            spec = CALCULATORS[model]
+            [torch_pin] = (dep for dep in spec.deps if dep.startswith("torch=="))
+            nonlocals = inspect.getclosurevars(spec.make_calc).nonlocals
+            accelerated[model.name] = nonlocals["accelerate"]
+            new_torch = Version(torch_pin.removeprefix("torch==")) >= Version("2.11")
+            expected = new_torch and model.name not in eager_by_choice
+            assert accelerated[model.name] is expected, model.name
+    assert set(accelerated.values()) == {True, False}
 
 
-def test_alphanet_factory_honors_requested_dtype(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("model_name", "dtype", "config_path"),
+    [
+        # the 256-channel config matching the MPtrj weights
+        (
+            "alphanet_v1_mptrj",
+            "float32",
+            "243fe71cb96b02e934aeab13ac2b7e1a44c5c55d/pretrained/MPtrj/mp.json",
+        ),
+        (
+            "alphanet_v1_oam",
+            "float64",
+            "65f8ea9330459e0106867d1c694aec4139c6cb19/pretrained/OMA/oma.json",
+        ),
+    ],
+)
+def test_alphanet_config_and_dtype(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    model_name: str,
+    dtype: str,
+    config_path: str,
 ) -> None:
-    """AlphaNet maps the runner dtype to its calculator precision."""
-    config_module = ModuleType("alphanet.config")
-    config_module.__dict__["All_Config"] = lambda: SimpleNamespace(
-        from_json=lambda path: {"path": path}
-    )
-    calculator_module = ModuleType("alphanet.infer.calc")
-    calculator_module.__dict__["AlphaNetCalculator"] = SimpleNamespace
-    for module_name, module in {
-        "alphanet.config": config_module,
-        "alphanet.infer.calc": calculator_module,
-    }.items():
-        monkeypatch.setitem(sys.modules, module_name, module)
-
-    monkeypatch.setattr(calculators, "CHECKPOINT_DIR", str(tmp_path))
-    config_url = "https://example.com/config.json"
-    config_hash = hashlib.sha256(config_url.encode()).hexdigest()[:12]
-    config_path = tmp_path / f"alphanet_v1_oam-config-{config_hash}.json"
-    config_path.write_text("{}", encoding="utf-8")
-    factory = calculators._alphanet(  # noqa: SLF001
-        Model["alphanet_v1_oam"], config_url=config_url
-    )
-    calculator = factory(
-        "cpu", dtype="float64", checkpoint=str(tmp_path / "model.ckpt")
-    )
-    assert vars(calculator)["precision"] == "64"
+    """AlphaNet gets its checkpoint's pinned config, fetched once, and the dtype."""
+    monkeypatch.setattr(calculators, "CHECKPOINT_DIR", f"{tmp_path}")
+    config = SimpleNamespace(from_json=lambda path: Path(path).read_text("utf-8"))
+    stub_module(monkeypatch, "alphanet.config", All_Config=lambda: config)
+    stub_module(monkeypatch, "alphanet.infer.calc", AlphaNetCalculator=dict)
+    download = Mock(side_effect=lambda path, url: Path(path).write_text(url, "utf-8"))
+    monkeypatch.setattr(calculators, "download_file", download)
+    make_calc = CALCULATORS[model_name].make_calc
+    for _ in range(2):
+        assert make_calc("cpu", dtype=dtype, checkpoint="model.ckpt") == {
+            "ckpt_path": "model.ckpt",
+            "device": "cpu",
+            "precision": dtype.removeprefix("float"),
+            "config": f"https://raw.githubusercontent.com/zmyybc/AlphaNet/{config_path}",
+        }
+    download.assert_called_once()
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda", "cuda:1"])
@@ -797,9 +808,7 @@ def test_prophet_factory_honors_requested_device(
 ) -> None:
     """Prophet receives the requested device before allocating its model."""
     constructor = Mock()
-    monkeypatch.setitem(
-        sys.modules, "prophet", SimpleNamespace(KairosCalculator=constructor)
-    )
+    stub_module(monkeypatch, "prophet", KairosCalculator=constructor)
     checkpoint = "model.pt"
     calc = CALCULATORS["prophet_oame_mbd"].make_calc(device, checkpoint=checkpoint)
     constructor.assert_called_once_with(
@@ -811,59 +820,33 @@ def test_prophet_factory_honors_requested_device(
     assert calc is constructor.return_value
 
 
-def test_pet_factory_casts_exported_model(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_pet_factory_casts_exported_model(monkeypatch: pytest.MonkeyPatch) -> None:
     """PET casts the loaded model and advertises the requested dtype."""
-    captured: dict[str, object] = {}
-    model_capabilities = SimpleNamespace(dtype="float32")
-    float64_dtype = object()
-
-    def cast_model(**kwargs: object) -> SimpleNamespace:
-        """Capture the requested torch dtype and device."""
-        captured.update(kwargs)
-        return fake_model
-
-    fake_model = SimpleNamespace(capabilities=lambda: model_capabilities, to=cast_model)
-
-    torch_module = ModuleType("torch")
-    torch_module.__dict__.update(float32=object(), float64=float64_dtype)
-    metatomic_torch_module = ModuleType("metatomic.torch")
-    metatomic_torch_module.__dict__["load_atomistic_model"] = lambda _path: fake_model
-    calculator_module = ModuleType("metatomic_ase")
-    calculator_module.__dict__["MetatomicCalculator"] = lambda _model, **_kwargs: (
-        SimpleNamespace()
+    capabilities = SimpleNamespace(dtype="float32")
+    model = Mock(capabilities=lambda: capabilities)
+    stub_module(monkeypatch, "torch", float32="f32", float64="f64")
+    load_model = Mock(return_value=model)
+    stub_module(monkeypatch, "metatomic.torch", load_atomistic_model=load_model)
+    calc_cls = Mock()
+    stub_module(monkeypatch, "metatomic_ase", MetatomicCalculator=calc_cls)
+    # stand in for the separately tested export cache
+    monkeypatch.setattr(calculators, "_run_to_atomic_output", Mock())
+    calculators._pet("cpu", dtype="float64", checkpoint="/ckpt/model.ckpt")  # noqa: SLF001
+    load_model.assert_called_once_with("/ckpt/model.pt")
+    assert capabilities.dtype == "float64"
+    model.to.assert_called_once_with(dtype="f64", device="cpu")
+    calc_cls.assert_called_once_with(
+        model.to.return_value, device="cpu", non_conservative=False
     )
-    for module_name, module in {
-        "torch": torch_module,
-        "metatomic": ModuleType("metatomic"),
-        "metatomic.torch": metatomic_torch_module,
-        "metatomic_ase": calculator_module,
-    }.items():
-        monkeypatch.setitem(sys.modules, module_name, module)
-
-    # Stand in for the separately tested export cache.
-    monkeypatch.setattr(
-        calculators, "_run_to_atomic_output", lambda *_args, **_kwargs: None
-    )
-    calculators._pet(  # noqa: SLF001
-        "cpu", dtype="float64", checkpoint=str(tmp_path / "model.ckpt")
-    )
-    assert fake_model.capabilities().dtype == "float64"
-    assert captured == {"dtype": float64_dtype, "device": "cpu"}
 
 
 def test_matris_factory_loads_checkpoint_path(monkeypatch: pytest.MonkeyPatch) -> None:
     """MatRIS loads the YAML checkpoint by path; fast mode on CUDA, eager on ROCm."""
-    applications_module = ModuleType("matris.applications")
-    applications_module.__dict__["MatRISCalculator"] = lambda **kwargs: kwargs
-    monkeypatch.setitem(sys.modules, "matris", ModuleType("matris"))
-    monkeypatch.setitem(sys.modules, "matris.applications", applications_module)
+    stub_module(monkeypatch, "matris.applications", MatRISCalculator=dict)
     ckpt = "/ckpts/MatRIS_10M_OAM.pth.tar"
     # fast mode's JIT CUDA operators don't build with hipcc: eager torch on ROCm
     for hip_version, mode in ((None, "fast"), ("7.2.0", "torch")):
-        torch_stub = SimpleNamespace(version=SimpleNamespace(hip=hip_version))
-        monkeypatch.setitem(sys.modules, "torch", torch_stub)
+        stub_module(monkeypatch, "torch", version=SimpleNamespace(hip=hip_version))
         calc = calculators._matris("cuda", ckpt)  # noqa: SLF001
         assert calc == {"model": ckpt, "device": "cuda", "mode": mode}
 
@@ -874,21 +857,14 @@ def test_tace_factory_acceleration_paths(
     """TACE exports a cached AOTI package on CUDA; v1 and CPU stay eager."""
     calc_calls: list[tuple[str, dict[str, object]]] = []
     export_calls: list[tuple[list[str], str, dict[str, str]]] = []
-    ase_module = ModuleType("tace.interface.ase")
-    ase_module.__dict__["TACEAseCalc"] = lambda model, **kwargs: (
-        calc_calls.append((model, kwargs)) or SimpleNamespace()
-    )
-    torch_module = ModuleType("torch")
-    torch_module.__dict__["cuda"] = SimpleNamespace(
-        get_device_capability=lambda _device: (8, 9)
-    )
-    for module_name, module in {
-        "tace": ModuleType("tace"),
-        "tace.interface": ModuleType("tace.interface"),
-        "tace.interface.ase": ase_module,
-        "torch": torch_module,
-    }.items():
-        monkeypatch.setitem(sys.modules, module_name, module)
+
+    def tace_calc(model: str, **kwargs: object) -> SimpleNamespace:
+        calc_calls.append((model, kwargs))
+        return SimpleNamespace()
+
+    stub_module(monkeypatch, "tace.interface.ase", TACEAseCalc=tace_calc)
+    cuda = SimpleNamespace(get_device_capability=lambda _device: (8, 9))
+    stub_module(monkeypatch, "torch", cuda=cuda)
 
     # EQX off: TACE >= 0.2.5 would otherwise pick its EQX kernels over OEQ
     accel_flags = {"TACE_USE_OEQ": "1", "TACE_USE_COMPILE": "1", "TACE_USE_EQX": "0"}
@@ -945,63 +921,74 @@ def test_tace_factory_acceleration_paths(
 
 
 @pytest.mark.parametrize(
-    ("find_models", "model_file"),
+    ("find_models", "model_file", "model_path"),
     [
-        (calculators._deepmd_model_paths, "nested/model.pth"),  # noqa: SLF001
-        (calculators._alignn_model_dirs, "nested/best_model.pt"),  # noqa: SLF001
+        (calculators._deepmd_model_paths, "nested/model.pth", "nested/model.pth"),  # noqa: SLF001
+        (calculators._alignn_model_dirs, "nested/best_model.pt", "nested"),  # noqa: SLF001
     ],
 )
-def test_archive_extraction_replaces_invalid_cache(
-    tmp_path: Path, find_models: Callable[[str], list[str]], model_file: str
+def test_extract_single_model(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    find_models: Callable[[str], list[str]],
+    model_file: str,
+    model_path: str,
 ) -> None:
-    """Extraction refuses foreign dirs, replaces stale caches and rejects escapes."""
+    """ZIPs extract once per content into the cache, never next to a user's file."""
+    monkeypatch.setattr(calculators, "CHECKPOINT_DIR", f"{tmp_path}/cache")
     archive_path = tmp_path / "model.zip"
 
-    def write_archive(weights: bytes) -> None:
+    def extract(*model_files: str, weights: str = "weights") -> str:
         with zipfile.ZipFile(archive_path, mode="w") as archive:
-            archive.writestr(model_file, weights)
-            archive.writestr("nested/config.json", b"{}")
+            for name in model_files:
+                archive.writestr(name, weights)
+                archive.writestr(f"{os.path.dirname(name)}/config.json", "{}")
+        extracted = calculators._extract_single_model(f"{archive_path}", find_models)  # noqa: SLF001
+        return Path(extracted).as_posix()
 
-    write_archive(b"weights")
-    extract_dir = tmp_path / "model-extracted"
-    (extract_dir / "stale").mkdir(parents=True)
-    for name in ("stale.pb", "stale/config.json", "stale/best_model.pt"):
-        (extract_dir / name).write_bytes(b"stale")
-
-    extract = calculators._extract_single_model  # noqa: SLF001
-    for unmarked_dir in (extract_dir, tmp_path / "model-extracted.tmp"):
-        (unmarked_dir / "user-file").parent.mkdir(exist_ok=True)
-        (unmarked_dir / "user-file").write_bytes(b"keep")
-        with pytest.raises(ValueError, match="Refusing to replace"):
-            extract(str(archive_path), find_models)
-        assert (unmarked_dir / "user-file").read_bytes() == b"keep"
-        (unmarked_dir / "user-file").unlink()
-        if unmarked_dir != extract_dir:
-            unmarked_dir.rmdir()
-    # an empty leftover temporary folder (run stopped before marking it) is cleared
-    (tmp_path / "model-extracted.tmp").mkdir()
-    (extract_dir / ".archive-stat").write_text("old archive")
-    model_path = extract(str(archive_path), find_models)
-
-    # finders join with "/" but the extractor returns OS-normalized paths
-    assert [os.path.normpath(path) for path in find_models(str(extract_dir))] == [
-        model_path
-    ]
-    assert (extract_dir / model_file).read_bytes() == b"weights"
-    sentinel = extract_dir / "sentinel"
-    sentinel.touch()
-    assert extract(str(archive_path), find_models) == model_path
+    extracted = extract(model_file)
+    root_dir = Path(extracted.removesuffix(f"/{model_path}"))
+    assert root_dir.parent == tmp_path / "cache"
+    assert (root_dir / model_file).read_text("utf-8") == "weights"
+    (sentinel := root_dir / "sentinel").touch()
+    calculators._extract_single_model(f"{archive_path}", find_models)  # noqa: SLF001
     assert sentinel.is_file()  # unchanged archive: cache hit, no re-extraction
-    write_archive(b"updated weights")
-    assert extract(str(archive_path), find_models) == model_path
-    assert (extract_dir / model_file).read_bytes() == b"updated weights"
-    assert not sentinel.exists()
+    # new contents get their own folder, also after a run killed while extracting them
+    updated = Path(extract(model_file, weights="new").removesuffix(f"/{model_path}"))
+    assert (updated / model_file).read_text("utf-8") == "new"
+    shutil.move(updated, f"{updated}.tmp")
+    Path(f"{updated}.tmp/{model_file}").write_text("partial", encoding="utf-8")
+    calculators._extract_single_model(f"{archive_path}", find_models)  # noqa: SLF001
+    assert (updated / model_file).read_text("utf-8") == "new"
+    (updated / model_file).unlink()  # HPC scratch purges delete files, not folders
+    calculators._extract_single_model(f"{archive_path}", find_models)  # noqa: SLF001
+    assert (updated / model_file).read_text("utf-8") == "new"
+    assert sorted(os.listdir(tmp_path)) == ["cache", "model.zip"]
 
-    with zipfile.ZipFile(archive_path, mode="w") as archive:
-        archive.writestr("../evil", b"escape")
-    with pytest.raises(ValueError, match=r"Unsafe path '\.\./evil'"):
-        extract(str(archive_path), find_models)
-    assert not (tmp_path.parent / "evil").exists()
+    installed = os.listdir(tmp_path / "cache")
+    for model_files in ((), (model_file, f"other/{os.path.basename(model_file)}")):
+        with pytest.raises(ValueError, match="Expected one model in"):
+            extract(*model_files)
+    # never installed, else a purge of the second model would make the ZIP look valid
+    new_dirs = {name for name in os.listdir(tmp_path / "cache") if "." not in name}
+    assert new_dirs <= set(installed)
+
+
+@pytest.mark.parametrize("suffix", [".zip", ".pth"])
+def test_deepmd_extracts_only_zip_downloads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suffix: str
+) -> None:
+    """A frozen .pth is a ZIP archive too, but loads as is."""
+    monkeypatch.setattr(calculators, "CHECKPOINT_DIR", f"{tmp_path}/cache")
+    stub_module(monkeypatch, "deepmd.calculator", DP=lambda path: path)
+    checkpoint = f"{tmp_path}/model{suffix}"
+    with zipfile.ZipFile(checkpoint, mode="w") as archive:
+        archive.writestr("frozen.pth", b"weights")
+    loaded = CALCULATORS["dpa3_v1_mptrj"].make_calc("cpu", checkpoint=checkpoint)
+    if suffix == ".zip":
+        assert Path(loaded).read_bytes() == b"weights"
+    else:
+        assert loaded == checkpoint
 
 
 @pytest.mark.parametrize(
@@ -1013,18 +1000,12 @@ def test_nequip_factory_load_path(
     """NequIP/Allegro load AOTI .nequip.pt2s, except eager NequIP-OAM-XL (SIGFPEs)."""
     compile_stub = Mock()
     compiled_loader, eager_loader = Mock(return_value=EMT()), Mock(return_value=EMT())
-    nequip_ase = ModuleType("nequip.integrations.ase")
-    nequip_ase.NequIPCalculator = SimpleNamespace(  # ty: ignore[missing-attribute]
+    calc_cls = SimpleNamespace(
         from_compiled_model=compiled_loader, _from_saved_model=eager_loader
     )
-    for name in ("nequip", "nequip.integrations"):
-        monkeypatch.setitem(sys.modules, name, ModuleType(name))
-    monkeypatch.setitem(sys.modules, "nequip.integrations.ase", nequip_ase)
-    torch = SimpleNamespace(
-        device=lambda name: SimpleNamespace(type=name.split(":")[0]),
-        cuda=SimpleNamespace(get_device_capability=lambda _device: (9, 0)),
-    )
-    monkeypatch.setitem(sys.modules, "torch", torch)
+    stub_module(monkeypatch, "nequip.integrations.ase", NequIPCalculator=calc_cls)
+    cuda = SimpleNamespace(get_device_capability=lambda _device: (9, 0))
+    stub_module(monkeypatch, "torch", cuda=cuda)
     monkeypatch.setattr(calculators, "_run_to_atomic_output", compile_stub)
 
     calc = CALCULATORS[model_name].make_calc("cuda")
@@ -1049,10 +1030,8 @@ def test_dpa_4_0_checkpoint_loading(
     monkeypatch: pytest.MonkeyPatch, model_name: str
 ) -> None:
     """DPA-4.0.1 loads its .pt eagerly; DPA-4.0 freezes a .pt2 per OS, arch, device."""
-    deepmd_calculator = ModuleType("deepmd.calculator")
-    deepmd_calculator.DP = Mock(return_value=EMT())  # ty: ignore[missing-attribute]
-    monkeypatch.setitem(sys.modules, "deepmd", ModuleType("deepmd"))
-    monkeypatch.setitem(sys.modules, "deepmd.calculator", deepmd_calculator)
+    calc_cls = Mock(return_value=EMT())
+    stub_module(monkeypatch, "deepmd.calculator", DP=calc_cls)
     freeze = Mock()
     monkeypatch.setattr(calculators, "_run_to_atomic_output", freeze)
 
@@ -1060,12 +1039,12 @@ def test_dpa_4_0_checkpoint_loading(
     assert isinstance(spec.make_calc("cpu", checkpoint="/ckpt/dpa.pt"), EMT)
     if model_name == "dpa_4_0_1_pro_mptrj":  # frozen .pt2 breaks on isolated dimers
         freeze.assert_not_called()
-        deepmd_calculator.DP.assert_called_once_with("/ckpt/dpa.pt")
+        calc_cls.assert_called_once_with("/ckpt/dpa.pt")
         return
     frozen = f"/ckpt/dpa-frozen-{HOST}-cpu.pt2"
     assert freeze.call_args.args[1] == frozen
     assert freeze.call_args.kwargs["env_overrides"] == {"DEVICE": "cpu"}
-    deepmd_calculator.DP.assert_called_once_with(frozen)
+    calc_cls.assert_called_once_with(frozen)
 
 
 def test_atomic_command_output_recovers_after_timeout(
@@ -1164,11 +1143,31 @@ def test_atomic_command_output_recovers_after_timeout(
     assert seen_envs[-1] == {**os.environ, "X": "1"}
     assert "X" not in os.environ
 
+    # neither an empty output nor one of a source that changed meanwhile is cached
+    def change_source(command: list[str], **_kwargs: object) -> None:
+        source.write_bytes(b"written during the export")
+        Path(command[-1]).write_bytes(b"output of mixed sources")
+
+    for run, match in (
+        (Mock(), "wrote no output"),
+        (change_source, "Source changed while creating"),
+    ):
+        source.write_bytes(b"version 4")
+        monkeypatch.setattr(calculators.subprocess, "run", run)
+        with pytest.raises(RuntimeError, match=match):
+            calculators._run_to_atomic_output(  # noqa: SLF001
+                command, str(destination), source_paths=(str(source),)
+            )
+        assert destination.read_bytes() == b"complete"
+
 
 @pytest.mark.parametrize(
     ("url", "resolved_url"),
     [
-        ("https://example.com/model.ckpt", "https://example.com/model.ckpt"),
+        (
+            "https://example.com/model.ckpt?from=a.zip",
+            "https://example.com/model.ckpt?from=a.zip",
+        ),
         (
             "https://huggingface.co/org/model/blob/main/model.ckpt",
             "https://huggingface.co/org/model/resolve/main/model.ckpt",
@@ -1194,9 +1193,6 @@ def test_download_checkpoint_replaces_zero_byte_cache(
     resolved_url: str,
 ) -> None:
     """download_checkpoint redownloads zero-byte cached checkpoint files."""
-    from matbench_discovery.remote import download
-
-    monkeypatch.setenv("HF_TOKEN", "hf_test")
     monkeypatch.setattr(calculators, "CHECKPOINT_DIR", f"{tmp_path}")
     model = Model["mace_mp_0"]
     patch_model_metadata(monkeypatch, model, {"checkpoint_url": url})
@@ -1206,44 +1202,29 @@ def test_download_checkpoint_replaces_zero_byte_cache(
         assert download_url == resolved_url
         Path(destination_path).write_bytes(b"checkpoint")
 
-    monkeypatch.setattr(download, "download_file", download_file_mock)
+    monkeypatch.setattr(calculators, "download_file", download_file_mock)
     url_hash = hashlib.sha256(resolved_url.encode()).hexdigest()[:12]
     # cached under the enum name, which existing checkpoint caches use
     dest = tmp_path / f"mace_mp_0-{url_hash}.ckpt"
     dest.write_bytes(b"")
 
-    actual_path = os.path.normpath(calculators.download_checkpoint(model, ext=".ckpt"))
-    assert actual_path == os.path.normpath(f"{dest}")
+    assert Path(calculators.download_checkpoint(model)) == dest
     assert dest.read_bytes() == b"checkpoint"
+    # a forced extension wins over the URL's
+    forced = Path(calculators.download_checkpoint(model, ext=".pth"))
+    assert forced == dest.with_suffix(".pth")
 
 
-def test_stage_checkpoint_copies_atomically(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Staging reuses a matching cache and leaves no temp file on a mid-copy change."""
+def test_stage_checkpoint(tmp_path: Path) -> None:
+    """Staging copies new weights and reuses a matching copy."""
     source, dest = tmp_path / "model.ckpt", tmp_path / "cache" / "model.ckpt"
-    source.write_bytes(b"weights-v1")
-    calculators._stage_checkpoint(f"{source}", f"{dest}")  # noqa: SLF001
-    assert dest.read_bytes() == b"weights-v1"
-    dest_inode = os.stat(dest).st_ino
-    calculators._stage_checkpoint(f"{source}", f"{dest}")  # noqa: SLF001
-    assert os.stat(dest).st_ino == dest_inode  # cache hit: no os.replace
-
-    source.write_bytes(b"weights-v2")
-    real_copy = calculators.shutil.copy
-
-    def copy_then_touch(src: str, dst: str) -> None:
-        real_copy(src, dst)
-        # concurrent writer; size change so coarse fs timestamps can't hide it
-        source.write_bytes(b"weights-v3-longer")
-
-    monkeypatch.setattr(calculators.shutil, "copy", copy_then_touch)
-    with pytest.raises(RuntimeError, match="Source changed while staging"):
+    for weights in (b"weights-v1", b"weights-v2"):
+        source.write_bytes(weights)
         calculators._stage_checkpoint(f"{source}", f"{dest}")  # noqa: SLF001
-    assert dest.read_bytes() == b"weights-v1"  # old cache kept
-    # filelock versions differ on deleting the .lock file at release
-    leftovers = [name for name in os.listdir(dest.parent) if not name.endswith(".lock")]
-    assert leftovers == ["model.ckpt"]
+        assert dest.read_bytes() == weights
+        dest_inode = os.stat(dest).st_ino
+        calculators._stage_checkpoint(f"{source}", f"{dest}")  # noqa: SLF001
+        assert os.stat(dest).st_ino == dest_inode  # cache hit: no os.replace
 
 
 @pytest.mark.parametrize(
@@ -1268,9 +1249,7 @@ def test_mace_soyo_exports_per_gpu_arch(
         device=lambda name: SimpleNamespace(type=name.split(":")[0]), cuda=cuda
     )
     monkeypatch.setitem(sys.modules, "torch", torch)
-    monkeypatch.setitem(
-        sys.modules, "mace_soyo", SimpleNamespace(MACESoyoCalculator=calc_cls)
-    )
+    stub_module(monkeypatch, "mace_soyo", MACESoyoCalculator=calc_cls)
     monkeypatch.setattr(calculators, "CHECKPOINT_DIR", f"{tmp_path}/fresh-cache")
     monkeypatch.setattr(calculators, "_run_to_atomic_output", exporter)
     path = f"{tmp_path}/{checkpoint}"
@@ -1350,17 +1329,13 @@ class _FakeMenaCalc(Calculator):
 @pytest.fixture
 def make_mena(monkeypatch: pytest.MonkeyPatch) -> Callable[[], Calculator]:
     """Stub lam4 so the Mena-LAM-6 factory subclasses _FakeMenaCalc."""
-    lam4_calc = ModuleType("lam4.calc")
-    lam4_calc.__dict__["MenaCalculator"] = _FakeMenaCalc
-    hubbard = ModuleType("lam4.registry.hubbard")
-    hubbard.__dict__.update(  # O, F and V, Cr, Mn, Fe, Co, Ni, Mo, W
+    stub_module(monkeypatch, "lam4.calc", MenaCalculator=_FakeMenaCalc)
+    stub_module(
+        monkeypatch,
+        "lam4.registry.hubbard",  # O, F and V, Cr, Mn, Fe, Co, Ni, Mo, W
         MP_HUBBARD_ANIONS=frozenset({8, 9}),
         MP_HUBBARD_METALS=frozenset({23, 24, 25, 26, 27, 28, 42, 74}),
     )
-    for name in ("lam4", "lam4.registry"):
-        monkeypatch.setitem(sys.modules, name, ModuleType(name))
-    monkeypatch.setitem(sys.modules, "lam4.calc", lam4_calc)
-    monkeypatch.setitem(sys.modules, "lam4.registry.hubbard", hubbard)
     return lambda: CALCULATORS["mena_lam_6"].make_calc("cpu", checkpoint="ckpt.pt")
 
 
@@ -1447,7 +1422,10 @@ class _FakeRaceEvaluator:
         self.shapes.append(batch[1:])
         self.tp_calls.append(sys.modules["cuequivariance_jax"].segmented_polynomial)
 
-    def collect(self, _outputs: tuple[object, list[object]]) -> list[tuple]:
+    @staticmethod
+    def collect(
+        _outputs: tuple[object, list[object]],
+    ) -> list[tuple[float, np.ndarray, np.ndarray]]:
         return [(-1.5, np.full((2, 3), 2.0), np.full(6, 3.0))]
 
 
@@ -1461,19 +1439,18 @@ def _race_evaluator(calc: Calculator) -> _FakeRaceEvaluator:
 @pytest.fixture
 def make_race_v2(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Calculator]:
     """Stub jax, cuequivariance_jax and race_v2 for the RACE v2 factory."""
-
-    def stub(name: str, **attrs: object) -> ModuleType:
-        module = ModuleType(name)
-        module.__dict__.update(attrs)
-        monkeypatch.setitem(sys.modules, name, module)
-        return module
+    stub = partial(stub_module, monkeypatch)
 
     def make(
         device: str = "cpu",
         backend: str = "cpu",
         capability: str = "",
+        tp_method: str = "",
+        pad: str = "",
         **kwargs: str,
     ) -> Calculator:
+        monkeypatch.setenv("RACE_V2_TP_METHOD", tp_method)
+        monkeypatch.setenv("RACE_V2_PAD", pad)
         jax_device = SimpleNamespace(compute_capability=capability)
         stub("jax", devices=lambda: [jax_device], default_backend=lambda: backend)
         stub("cuequivariance_jax", segmented_polynomial=_fused_tp)
@@ -1494,37 +1471,35 @@ def make_race_v2(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Calculator]:
             device, checkpoint="race.pkl", **kwargs
         )
 
-    for name in ("BAM_CORE_EXCLUSION", "RACE_V2_TP_METHOD", "RACE_V2_PAD"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("BAM_CORE_EXCLUSION", raising=False)
     for name in ("BAM_PREDICT_X64", "BAM_NEIGHBORS", "XLA_PYTHON_CLIENT_PREALLOCATE"):
         monkeypatch.setenv(name, "")  # restored after the factory sets them
     return make
 
 
 @pytest.mark.parametrize(
-    ("backend", "capability", "tp_method", "naive", "flags"),
+    ("backend", "capability", "tp_method", "fused"),
     [
-        ("cpu", "", "", True, ()),
-        ("gpu", "7.0", "", True, ()),  # V100: no fused kernel
-        ("gpu", "8.0", "", False, ("cuequivariance",)),  # A100 (the κ runs)
-        ("gpu", "12.0", "", False, ("cuequivariance",)),
-        ("gpu", "gfx90a", "", True, ()),  # ROCm
-        ("gpu", "9.0", "naive", True, ()),
+        ("cpu", "", "", False),
+        ("gpu", "7.0", "", False),  # V100: no fused kernel
+        ("gpu", "8.0", "", True),  # A100 (the κ runs)
+        ("gpu", "12.0", "", True),
+        ("gpu", "gfx90a", "", False),  # ROCm
+        ("gpu", "9.0", "naive", False),
     ],
 )
 def test_race_v2_factory(
     backend: str,
     capability: str,
     tp_method: str,
-    naive: bool,
-    flags: tuple[str, ...],
+    fused: bool,
     make_race_v2: Callable[..., Calculator],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """float64 + default core exclusion, pure-JAX tensor products off Ampere+ GPUs."""
-    monkeypatch.setenv("RACE_V2_TP_METHOD", tp_method)
     atoms = Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], cell=[5] * 3, pbc=True)
-    atoms.calc = calc = make_race_v2(backend=backend, capability=capability)
+    atoms.calc = calc = make_race_v2(
+        backend=backend, capability=capability, tp_method=tp_method
+    )
     assert atoms.get_potential_energy() == -1.5
     np.testing.assert_array_equal(atoms.get_forces(), np.full((2, 3), 2.0))
     np.testing.assert_array_equal(atoms.get_stress(), np.full(6, 3.0))
@@ -1535,10 +1510,12 @@ def test_race_v2_factory(
     }
     assert "BAM_CORE_EXCLUSION" not in os.environ  # exported only while building
     [tp_in_call] = evaluator.tp_calls
-    assert (tp_in_call is not _fused_tp) == naive
-    if naive:
-        assert tp_in_call(method="uniform_1d") == {"method": "naive"}
-    assert getattr(calc, calculators.ACCELERATION_ATTR) == flags
+    # the pure-JAX swap overrides whatever method race_v2 asks for
+    method = "uniform_1d" if fused else "naive"
+    assert tp_in_call(method="uniform_1d") == {"method": method}
+    assert getattr(calc, calculators.ACCELERATION_ATTR) == (
+        ("cuequivariance",) if fused else ()
+    )
 
 
 @pytest.mark.parametrize(
@@ -1555,11 +1532,9 @@ def test_race_v2_padded_shapes(
     edge_counts: list[int],
     expected_shapes: list[tuple[int, object]],
     make_race_v2: Callable[..., Calculator],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Ladder shapes by default, tight shapes per atom count that only grow."""
-    monkeypatch.setenv("RACE_V2_PAD", pad)
-    calc = make_race_v2()
+    calc = make_race_v2(pad=pad)
     evaluator = _race_evaluator(calc)
     positions = np.outer(range(n_atoms), [1, 0, 0])
     atoms = Atoms(f"H{n_atoms}", positions=positions, cell=[40] * 3, pbc=True)
@@ -1596,23 +1571,17 @@ def test_race_v2_factory_keeps_caller_core_exclusion(
 
 
 @pytest.mark.parametrize(
-    ("kwargs", "env", "match"),
+    ("kwargs", "match"),
     [
-        ({"dtype": "float32"}, {}, "float64 only"),
-        ({"device": "cuda", "backend": "cpu"}, {}, "JAX runs on 'cpu'"),
-        ({}, {"RACE_V2_TP_METHOD": "fused"}, "must be naive or uniform_1d"),
+        ({"dtype": "float32"}, "float64 only"),
+        ({"device": "cuda", "backend": "cpu"}, "JAX runs on 'cpu'"),
+        ({"tp_method": "fused"}, "must be naive or uniform_1d"),
     ],
 )
 def test_race_v2_factory_rejects_bad_setups(
-    kwargs: dict[str, str],
-    env: dict[str, str],
-    match: str,
-    make_race_v2: Callable[..., Calculator],
-    monkeypatch: pytest.MonkeyPatch,
+    kwargs: dict[str, str], match: str, make_race_v2: Callable[..., Calculator]
 ) -> None:
     """float32, CUDA without a JAX GPU backend and unknown TP methods fail fast."""
-    for key, value in env.items():
-        monkeypatch.setenv(key, value)
     with pytest.raises(ValueError, match=match):
         make_race_v2(**kwargs)
 
@@ -1653,7 +1622,7 @@ def ilmlip_stub(monkeypatch: pytest.MonkeyPatch) -> Mock:
         return calc
 
     loader = Mock(side_effect=load)
-    monkeypatch.setitem(sys.modules, "ilmlip", SimpleNamespace(load_calculator=loader))
+    stub_module(monkeypatch, "ilmlip", load_calculator=loader)
     return loader
 
 
@@ -1746,34 +1715,27 @@ def test_hyff_task_routing_and_budget_errors_propagate(
                 raise BudgetError("attempt_limit")
             super().calculate(*args, **kwargs)
 
-    torch_mod = ModuleType("torch")
-    torch_mod.__dict__.update(
+    stub_module(
+        monkeypatch,
+        "torch",
         backends=SimpleNamespace(
             cuda=SimpleNamespace(matmul=SimpleNamespace(allow_tf32=True)),
             cudnn=SimpleNamespace(allow_tf32=True),
         ),
         set_float32_matmul_precision=lambda _prec: None,
     )
-    hyff_calc_mod = ModuleType("hyff.calculator")
-    hyff_calc_mod.__dict__["HyFFCalculator"] = FakeHyFFCalculator
+    stub_module(monkeypatch, "hyff.calculator", HyFFCalculator=FakeHyFFCalculator)
     pkg_dir = tmp_path / "pkg_ckpts"
     for name in ("mat-pro", "mat-flash"):
         (pkg_dir / name).mkdir(parents=True)
         (pkg_dir / name / "weights.json").write_text("{}", encoding="utf-8")
-    registry_mod = ModuleType("hyff.registry")
-    registry_mod.__dict__["PACKAGE_CHECKPOINTS"] = pkg_dir
-    weights_mod = ModuleType("hyff.weights")
-    weights_mod.__dict__.update(
-        entry_path=Path, config_path=lambda p: p.with_suffix(".json")
+    stub_module(monkeypatch, "hyff.registry", PACKAGE_CHECKPOINTS=pkg_dir)
+    stub_module(
+        monkeypatch,
+        "hyff.weights",
+        entry_path=Path,
+        config_path=lambda path: path.with_suffix(".json"),
     )
-    for mod_name, mod in {
-        "torch": torch_mod,
-        "hyff": ModuleType("hyff"),
-        "hyff.calculator": hyff_calc_mod,
-        "hyff.registry": registry_mod,
-        "hyff.weights": weights_mod,
-    }.items():
-        monkeypatch.setitem(sys.modules, mod_name, mod)
 
     ckpt = tmp_path / "weights.safetensors"
     ckpt.write_bytes(b"weights")

@@ -1,6 +1,4 @@
-# exclude generated files and HTML auxiliaries from GitHub language statistics
+# exclude generated files from GitHub language statistics
 site/src/figs/**/* linguist-generated
-site/src/app.css linguist-generated
-*.html linguist-detectable=false
 *.py text eol=lf
 *.jsonl text eol=lf

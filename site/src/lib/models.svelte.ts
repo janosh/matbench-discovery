@@ -130,29 +130,34 @@ export const MODELS = $state(
 // Leaderboards and other benchmark views.
 export const ACTIVE_MODELS = MODELS.slice(0, active_entries.length)
 
+export const find_model = (key: string): ModelData => {
+  const model = MODELS.find(({ model_key }) => model_key === key)
+  if (!model) throw new Error(`Unknown model_key: ${key}`)
+  return model
+}
+
 // Models replacing a superseded one, following superseded_by links to the newest
 // (e.g. DPA3-v1 -> DPA3-v2 -> DPA-3.1 -> ...). Empty when nothing replaces it.
 export function successor_chain(model: Pick<ModelData, `superseded_by`>): ModelData[] {
   const chain: ModelData[] = []
-  let key = model.superseded_by
-  while (key) {
-    const successor = MODELS.find(({ model_key }) => model_key === key)
-    if (!successor) throw new Error(`Unknown superseded_by model_key: ${key}`)
-    if (chain.includes(successor)) throw new Error(`superseded_by cycle at ${key}`)
+  let current: Pick<ModelData, `superseded_by`> = model
+  while (current.superseded_by) {
+    const successor = find_model(current.superseded_by)
+    if (chain.includes(successor))
+      throw new Error(`superseded_by cycle at ${successor.model_key}`)
     chain.push(successor)
-    key = successor.superseded_by
+    current = successor
   }
   return chain
 }
 
 export function update_models_cps(models: ModelData[], cps_config: CpsConfig) {
-  models.forEach((model) => {
+  for (const model of models) {
     const f1 = model.metrics?.discovery?.unique_prototypes?.F1
     const rmsd_auc = model.metrics?.geo_opt?.rmsd_auc
     const kappa = model.metrics?.phonons?.kappa_103?.κ_SRME
-
     model.CPS = calculate_cps(f1, rmsd_auc, kappa, cps_config) ?? Number.NaN
-  })
+  }
 }
 
 update_models_cps(MODELS, CPS_CONFIG)

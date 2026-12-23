@@ -18,7 +18,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final, Literal, cast
+from typing import Any, Final, Literal
 
 import ase
 import ase.io
@@ -33,16 +33,17 @@ from ase.calculators.calculator import (
 )
 from ase.calculators.singlepoint import SinglePointCalculator
 from ase.constraints import FixCom
+from ase.md import velocitydistribution
 from ase.md.md import MolecularDynamics
 from ase.md.nose_hoover_chain import NoseHooverChainNVT
 from ase.md.nvtberendsen import NVTBerendsen
-from ase.md.velocitydistribution import MaxwellBoltzmannDistribution, Stationary
 from packaging.version import Version
 from tqdm import tqdm
 
 from matbench_discovery import atomic_output_path, atomic_write_json, today
 from matbench_discovery.calculators import CalcModel, model_key_of
 from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
+from matbench_discovery.enums import DataFiles
 from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.runs import (
     check_resume_labels,
@@ -81,13 +82,6 @@ RECORD_INTERVAL: Final = 1
 # trajectory arrays (guarded by per-group TRAJECTORY_SCHEMA_VERSION) plus its
 # saved-frame interval (dt_fs) and target temperature as group attrs. Self-describing
 # -> no separate settings CSV or system-name matching.
-
-
-def default_md_reference_path() -> str:
-    """Path to the auto-downloaded DynaMat v1.0 reference HDF5."""
-    from matbench_discovery.enums import DataFiles
-
-    return DataFiles.dynamat_v1_0_md_trajectories.path
 
 
 def _read_reference_group(
@@ -151,12 +145,7 @@ def list_reference_systems(path: str) -> list[str]:
     metrics.md.DROPPED_REFERENCE_SYSTEMS.
     """
     with h5py.File(path, "r") as file:
-        return sorted(
-            name
-            for name in file
-            if isinstance(file[name], h5py.Group)
-            and name not in md_metrics.DROPPED_REFERENCE_SYSTEMS
-        )
+        return sorted(set(file) - md_metrics.DROPPED_REFERENCE_SYSTEMS)
 
 
 def read_reference_trajectory(
@@ -172,14 +161,6 @@ def read_reference_trajectory(
                 f"{system_name!r} not in reference {path!r}; e.g. {sorted(file)[:5]}"
             )
         return _read_reference_group(file[system_name], slice(max_frames))
-
-
-def read_trajectory(file_path: str, *, index: str = ":") -> list[Atoms]:
-    """Frames of an ASE-readable (optionally compressed) trajectory file. ``index``
-    is an ASE slice string, e.g. ':' for all frames or ':64' for the first 64.
-    """
-    frames = ase.io.read(file_path, index=index)
-    return [frames] if isinstance(frames, Atoms) else list(frames)
 
 
 @dataclass(frozen=True)
@@ -205,7 +186,6 @@ def run_nvt_md(
     *,
     params: NvtParams,
     n_steps: int,
-    progress_interval: int = 1_000,
     progress_label: str = "MD rollout",
 ) -> list[Atoms]:
     """Run one NVT MD simulation and return recorded frames.
@@ -220,8 +200,6 @@ def run_nvt_md(
         calculator: ASE calculator providing energies, forces and ideally stress.
         params: Temperature, time step, thermostat, recording cadence and seed.
         n_steps: Number of MD steps.
-        progress_interval: Update the progress bar every this many steps (useful for
-            monitoring long rollouts in batch job logs). 0 disables the progress bar.
         progress_label: Description shown beside the progress bar.
 
     Returns:
@@ -236,13 +214,7 @@ def run_nvt_md(
         lambda: frames.append(_snapshot_frame(atoms, dynamics.nsteps)),
         interval=params.record_interval,
     )
-    _run_dynamics_with_progress(
-        dynamics,
-        n_steps=n_steps,
-        interval=progress_interval,
-        label=progress_label,
-    )
-
+    _run_dynamics_with_progress(dynamics, n_steps=n_steps, label=progress_label)
     return frames
 
 
@@ -309,12 +281,12 @@ def _thermalized_nvt_dynamics(
     if records_stress and "stress" in calculator.implemented_properties:
         calculator = _StressWithForces(calculator)
     atoms.calc = calculator
-    MaxwellBoltzmannDistribution(
+    velocitydistribution.thermalize_momenta(  # ase>=3.29, so after the check above
         atoms,
         temperature_K=params.temperature_kelvin,
         rng=np.random.default_rng(params.seed),
     )
-    Stationary(atoms)
+    velocitydistribution.Stationary(atoms)
     atoms.set_constraint(FixCom())
     timestep = params.time_step_fs * units.fs
     time_scale = params.thermostat_time_scale_fs * units.fs
@@ -339,7 +311,8 @@ def _thermalized_nvt_dynamics(
 
 def _snapshot_frame(atoms: Atoms, md_step: int) -> Atoms:
     """Copy of the current state with energy/forces/(stress) + velocities attached.
-    Raises FloatingPointError once the rollout diverged: no later step can recover.
+    Raises FloatingPointError on non-finite values, which no later step can recover
+    from (or, for stress, no pressure metric can score).
     """
     # FixCom projects forces by mass. Store the calculator's forces and keep
     # integration constraints off the snapshot so readers don't project them again.
@@ -347,14 +320,14 @@ def _snapshot_frame(atoms: Atoms, md_step: int) -> Atoms:
         "energy": atoms.get_potential_energy(),
         "forces": atoms.get_forces(apply_constraint=False),
     }
+    with contextlib.suppress(PropertyNotImplementedError):
+        results["stress"] = atoms.get_stress(voigt=True)
     state = (*results.values(), atoms.positions, atoms.get_momenta())
     if not all(np.isfinite(values).all() for values in state):
         raise FloatingPointError(
-            "MD diverged: non-finite energy, forces, positions or momenta at "
+            "MD diverged: non-finite energy, forces, stress, positions or momenta at "
             f"{md_step=}"
         )
-    with contextlib.suppress(PropertyNotImplementedError):
-        results["stress"] = atoms.get_stress(voigt=True)
     frame = atoms.copy()
     frame.set_constraint()
     frame.info["md_step"] = md_step
@@ -363,14 +336,9 @@ def _snapshot_frame(atoms: Atoms, md_step: int) -> Atoms:
 
 
 def _run_dynamics_with_progress(
-    dynamics: MolecularDynamics, *, n_steps: int, interval: int, label: str
+    dynamics: MolecularDynamics, *, n_steps: int, label: str
 ) -> None:
-    """Run remaining MD steps with a tqdm progress bar (0 interval disables it)."""
-    remaining_steps = n_steps - dynamics.nsteps
-    if interval <= 0:
-        dynamics.run(remaining_steps)
-        return
-
+    """Run remaining MD steps with a tqdm progress bar, for batch job logs."""
     with tqdm(
         total=n_steps,
         initial=dynamics.nsteps,
@@ -385,8 +353,8 @@ def _run_dynamics_with_progress(
             if (step_delta := dynamics.nsteps - pbar.n) > 0:
                 pbar.update(step_delta)
 
-        dynamics.attach(update_progress, interval=interval)
-        dynamics.run(remaining_steps)
+        dynamics.attach(update_progress, interval=1000)
+        dynamics.run(n_steps - dynamics.nsteps)
         update_progress()
 
 
@@ -416,7 +384,7 @@ def run_info_path(traj_path: str) -> str:
     return f"{traj_path.removesuffix('.extxyz')}-run-info.json"
 
 
-def read_run_info(traj_path: str) -> dict[str, object]:
+def read_run_info(traj_path: str) -> dict[str, Any]:
     """Load a rollout's run-info sidecar, or an empty dict when absent. A corrupt
     sidecar raises: silently dropping it would publish the rollout without its cost
     provenance or reuse it without a parameter check.
@@ -426,12 +394,9 @@ def read_run_info(traj_path: str) -> dict[str, object]:
         return {}
     with open(path, encoding="utf-8") as file:
         try:
-            run_info = json.load(file)
+            return json.load(file)
         except json.JSONDecodeError as exc:
             raise ValueError(f"Corrupt MD run-info sidecar {path}: {exc}") from exc
-    if not isinstance(run_info, dict):
-        raise TypeError(f"MD run-info sidecar {path} must hold a JSON object")
-    return run_info
 
 
 def run_info_row(run_info: Mapping[str, object]) -> dict[str, float | int | str]:
@@ -451,36 +416,43 @@ def run_info_row(run_info: Mapping[str, object]) -> dict[str, float | int | str]
 def _atomic_savez(path: str, **arrays: NpzValue) -> None:
     """Write an NPZ file through a temp path, then atomically promote it."""
     with atomic_output_path(path) as tmp_path, open(tmp_path, "wb") as file:
-        np.savez(file, **cast("dict[str, Any]", arrays))
+        np.savez(file, **arrays)
 
 
 def _dynamics_state(dynamics: MolecularDynamics) -> dict[str, np.ndarray]:
     """The integrator's mutable state arrays: positions q and momenta p, plus the
-    Nose-Hoover thermostat's eta and p_eta. Raises if ASE renamed the attributes.
+    Nose-Hoover thermostat's eta and p_eta (AttributeError if ASE renames them).
     """
     if not isinstance(dynamics, NoseHooverChainNVT):  # Berendsen: atoms hold it all
         return {"q": dynamics.atoms.get_positions(), "p": dynamics.atoms.get_momenta()}
-    try:
-        thermostat = dynamics._thermostat  # noqa: SLF001
-        state = {
-            "q": dynamics._q,  # noqa: SLF001
-            "p": dynamics._p,  # noqa: SLF001
-            "eta": thermostat._eta,  # noqa: SLF001
-            "p_eta": thermostat._p_eta,  # noqa: SLF001
-        }
-    except AttributeError as exc:
-        raise RuntimeError(
-            f"ASE {ase.__version__} NoseHooverChainNVT state attributes changed "
-            f"({exc}); MD checkpoint/resume needs updating"
-        ) from exc
-    return state
+    thermostat = dynamics._thermostat  # noqa: SLF001
+    return {
+        "q": dynamics._q,  # noqa: SLF001
+        "p": dynamics._p,  # noqa: SLF001
+        "eta": thermostat._eta,  # noqa: SLF001
+        "p_eta": thermostat._p_eta,  # noqa: SLF001
+    }
+
+
+def _checkpoint_identity(atoms: Atoms, params: NvtParams) -> dict[str, NpzValue]:
+    """What a checkpoint must share with the run of ``params`` from ``atoms`` that
+    resumes it. Schema first: other schemas may lack the other keys.
+    """
+    return {
+        "schema": CHECKPOINT_SCHEMA_VERSION,
+        **dataclasses.asdict(params),
+        "initial_positions": atoms.get_positions(),
+        "symbols": np.array(atoms.get_chemical_symbols()),
+        "cell": atoms.cell.array,
+        "pbc": atoms.pbc,
+    }
 
 
 def _load_checkpoint(
-    ckpt_path: str, *, atoms: Atoms, params: NvtParams, n_steps: int
+    ckpt_path: str, *, identity: Mapping[str, NpzValue], n_steps: int
 ) -> tuple[dict[str, np.ndarray], list[dict[str, Any]]] | None:
     """Load a checkpoint with its sessions' cost units if present, uncorrupted and
-    schema/parameter-matched; else None (so the caller recomputes from scratch rather
+    of this run (``identity``); else None (so the caller recomputes from scratch rather
     than resuming a stale/foreign state). A read error (e.g. no permission) raises: it
     says nothing about the checkpoint, so it must not discard the rollout.
     """
@@ -493,45 +465,12 @@ def _load_checkpoint(
         print(f"  ignoring corrupt checkpoint {ckpt_path}: {exc}")
         return None
 
-    target_frames = n_steps // params.record_interval + 1
-    try:
-        schema = int(ckpt["schema"])
-    except KeyError, TypeError, ValueError:
-        print(f"  ignoring checkpoint {ckpt_path}: missing/corrupt schema metadata")
+    if ckpt["nsteps"] > n_steps or not all(
+        np.array_equal(ckpt[key], value) for key, value in identity.items()
+    ):
+        print(f"  ignoring checkpoint {ckpt_path}: schema or parameters mismatch")
         return None
-    if schema != CHECKPOINT_SCHEMA_VERSION:
-        print(f"  ignoring checkpoint {ckpt_path}: schema mismatch")
-        return None
-
-    try:
-        sessions = json.loads(str(ckpt["sessions"]))
-        stored = NvtParams(
-            **{
-                field.name: ckpt[field.name].item()
-                for field in dataclasses.fields(params)
-            }
-        )
-        nsteps = int(ckpt["nsteps"])
-        n_frames = int(ckpt["n_frames"])
-        consistent = (
-            stored == params
-            and 0 <= nsteps <= n_steps
-            and 1 <= n_frames <= target_frames
-            and isinstance(sessions, list)
-            and len(sessions) > 0
-            and all(isinstance(session, dict) for session in sessions)
-            and nsteps == (n_frames - 1) * params.record_interval
-            and list(ckpt["symbols"]) == atoms.get_chemical_symbols()
-            and np.array_equal(ckpt["initial_positions"], atoms.positions)
-            and np.array_equal(ckpt["cell"], atoms.cell.array)
-            and np.array_equal(ckpt["pbc"], atoms.pbc)
-        )
-    except KeyError, TypeError, ValueError:  # JSONDecodeError is a ValueError
-        consistent = False
-    if not consistent:
-        print(f"  ignoring checkpoint {ckpt_path}: parameters mismatch")
-        return None
-    return ckpt, sessions
+    return ckpt, json.loads(str(ckpt["sessions"]))
 
 
 def _restore_dynamics_state(
@@ -558,7 +497,6 @@ def run_nvt_md_resumable(
     out_path: str,
     params: NvtParams,
     n_steps: int,
-    progress_interval: int = 1_000,
     progress_label: str = "MD rollout",
     checkpoint_every_n_frames: int = 20,
     runtime: Mapping[str, Any],
@@ -590,20 +528,16 @@ def run_nvt_md_resumable(
     part_path = f"{out_path.removesuffix('.extxyz')}.part.extxyz"
     ckpt_path = f"{out_path}.ckpt.npz"
     target_frames = n_steps // params.record_interval + 1
-    if checkpoint_every_n_frames < 1:
-        raise ValueError(
-            f"{checkpoint_every_n_frames=} must be positive for MD checkpointing"
-        )
 
     # attribute peak VRAM to this rollout even when one process runs several systems
     reset_gpu_peak_memory(runtime)
     # thermalized setup, the step-zero evaluation (incl. lazy compilation) and a
     # resume's checkpoint read are rollout cost: the model loader's timer has stopped
     session_start = time.perf_counter()
-    initial_positions = atoms.get_positions()
+    identity = _checkpoint_identity(atoms, params)
     atoms, dynamics = _thermalized_nvt_dynamics(atoms, calculator, params)
 
-    loaded = _load_checkpoint(ckpt_path, atoms=atoms, params=params, n_steps=n_steps)
+    loaded = _load_checkpoint(ckpt_path, identity=identity, n_steps=n_steps)
     frames_written = part_bytes = 0
     sessions: list[dict[str, Any]] = []  # cost units of earlier (timed-out) sessions
     if loaded is not None:
@@ -651,31 +585,21 @@ def run_nvt_md_resumable(
         if frames_written % checkpoint_every_n_frames == 0:
             _atomic_savez(
                 ckpt_path,
-                schema=CHECKPOINT_SCHEMA_VERSION,
+                **identity,
                 nsteps=dynamics.nsteps,
                 n_frames=frames_written,
                 part_bytes=part_bytes,
                 **_dynamics_state(dynamics),
-                **dataclasses.asdict(params),
-                initial_positions=initial_positions,
-                symbols=np.array(dynamics.atoms.get_chemical_symbols()),
-                cell=dynamics.atoms.cell.array,
-                pbc=dynamics.atoms.pbc,
                 # so a killed session's cost still counts after resume
                 sessions=json.dumps([*sessions, session_unit()]),
             )
 
     dynamics.attach(record_and_checkpoint, interval=params.record_interval)
-    _run_dynamics_with_progress(
-        dynamics,
-        n_steps=n_steps,
-        interval=progress_interval,
-        label=progress_label,
-    )
+    _run_dynamics_with_progress(dynamics, n_steps=n_steps, label=progress_label)
 
     final_unit = session_unit()  # reading the trajectory back is no rollout cost
 
-    frames = read_trajectory(part_path)
+    frames = ase.io.read(part_path, index=":")
     md_steps = [frame.info["md_step"] for frame in frames]
     if md_steps != list(range(0, n_steps + 1, params.record_interval)):
         raise RuntimeError(
@@ -724,7 +648,7 @@ def validate_pred_trajectory(
     initial positions, cell and pbc of ``ref_atoms`` and finite positions and
     velocities.
     """
-    run_info = cast("dict[str, Any]", read_run_info(path))
+    run_info = read_run_info(path)
     recorded_params = run_info.get("nvt_params")
     if recorded_params != (expected_params := dataclasses.asdict(params)):
         print(f"  rejecting {path}: run with {recorded_params} != {expected_params}")
@@ -742,7 +666,7 @@ def validate_pred_trajectory(
         return None
     record_interval = params.record_interval
     try:
-        frames = read_trajectory(path)
+        frames = ase.io.read(path, index=":")
     except (OSError, ValueError, IndexError, StopIteration) as exc:
         print(f"  rejecting {path}: unreadable ({exc})")
         return None
@@ -810,8 +734,6 @@ def _load_system_rollout(
     ref_trajectory, ref_time_step_fs, temperature_kelvin = read_reference_trajectory(
         ref_file, system_name, max_frames=64 if duration_fs is None else None
     )
-    if system_name not in REFERENCE_THERMOSTATS:
-        raise ValueError(f"No reference thermostat for {system_name!r}")
     thermostat, time_scale_fs = REFERENCE_THERMOSTATS[system_name]
     md_metrics.check_reference_dt(
         ref_trajectory[:256],
@@ -872,7 +794,7 @@ def _system_row(
         row |= run_info_row(read_run_info(pred_traj_path))
     return row | md_metrics.evaluate_md_system(
         ref_trajectory,
-        pred_frames,  # evaluate_md_system coerces the Atoms list to a Trajectory
+        Trajectory.from_ase(pred_frames),
         ref_time_step_fs=params.time_step_fs,
         pred_time_step_fs=params.time_step_fs * params.record_interval,
         progress_label=progress_label,
@@ -930,9 +852,7 @@ def run_md_benchmark(
     """
     if runtime.get("model_key") != model_key_of(model):
         raise ValueError(f"Expected {model} runtime from load_calculator(task='md')")
-    if ref_file is None:
-        ref_file = default_md_reference_path()
-
+    ref_file = ref_file or DataFiles.dynamat_v1_0_md_trajectories.path
     all_systems = list_reference_systems(ref_file)
     if dropped := sorted(set(systems or ()) & md_metrics.DROPPED_REFERENCE_SYSTEMS):
         raise ValueError(
@@ -1122,29 +1042,24 @@ def rescore_md_run(
     many systems at once in separate processes (identical rows: each system is
     scored independently), each holding one system's rollout and reference in memory.
     """
-    if workers < 1:
-        raise ValueError(f"{workers=} must be >= 1")
-    if ref_file is None:
-        ref_file = default_md_reference_path()
+    ref_file = ref_file or DataFiles.dynamat_v1_0_md_trajectories.path
     ref_systems = set(list_reference_systems(ref_file))
     csv_frames: dict[str, pd.DataFrame] = {}
-    for csv_path in find_md_metric_csvs(out_dir, model):
-        df_csv = pd.read_csv(csv_path, index_col="system")
-        is_dropped = df_csv.index.isin(list(md_metrics.DROPPED_REFERENCE_SYSTEMS))
-        if (df_old := df_csv[~is_dropped]).empty:
-            continue
-        if not df_csv.index.is_unique:
-            raise ValueError(f"{csv_path} has duplicate system rows")
-        if unknown := sorted(set(df_old.index) - ref_systems):
-            raise ValueError(f"{csv_path} rows {unknown} not in reference {ref_file!r}")
-        csv_frames[csv_path] = df_csv
-
     # each system's first CSV: a system in several (a --systems shard and a full run
     # reusing its rollout) is scored once
     system_csvs: dict[str, str] = {}
-    for csv_path, df_csv in csv_frames.items():
+    for csv_path in find_md_metric_csvs(out_dir, model):
+        df_csv = pd.read_csv(csv_path, index_col="system")
+        names = set(df_csv.index) - md_metrics.DROPPED_REFERENCE_SYSTEMS
+        if not names:
+            continue
+        if not df_csv.index.is_unique:
+            raise ValueError(f"{csv_path} has duplicate system rows")
+        if unknown := sorted(names - ref_systems):
+            raise ValueError(f"{csv_path} rows {unknown} not in reference {ref_file!r}")
+        csv_frames[csv_path] = df_csv
         for system_name in df_csv.index:
-            if system_name not in md_metrics.DROPPED_REFERENCE_SYSTEMS:
+            if system_name in names:
                 system_csvs.setdefault(system_name, csv_path)
     score = functools.partial(
         _rescore_system,

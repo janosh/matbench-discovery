@@ -17,7 +17,6 @@ def analyze_symmetry(
     *,
     pbar: bool | dict[str, Any] = True,
     symprec: float = 1e-2,
-    angle_tolerance: float | None = None,
 ) -> pd.DataFrame:
     """Compile DataFrame of high-level symmetry information for a dictionary of
     structures.
@@ -25,11 +24,9 @@ def analyze_symmetry(
     Args:
         structures (dict[str, Structure | Atoms]): Map of material IDs to pymatgen
             Structures or ASE Atoms objects
-        pbar (bool | dict[str, Any], optional): Whether to show progress bar. Defaults
-            to True.
+        pbar (bool | dict[str, Any], optional): Whether to show a progress bar, or its
+            tqdm options. Defaults to True.
         symprec (float, optional): Symmetry precision of moyopy in Å. Defaults to 1e-2.
-        angle_tolerance (float, optional): Angle tolerance of moyopy (in radians unlike
-            spglib which uses degrees!). Defaults to None.
 
     Returns:
         pd.DataFrame: DataFrame containing symmetry information for each structure.
@@ -55,7 +52,6 @@ def analyze_symmetry(
             sym_data = moyopy.MoyoDataset(
                 MoyoAdapter.from_py_obj(struct),
                 symprec=symprec,
-                angle_tolerance=angle_tolerance,
                 setting=spglib_setting,
             )
         except Exception as exc:  # name the failing structure, then re-raise
@@ -73,7 +69,7 @@ def analyze_symmetry(
             Key.n_sym_ops: sym_ops.num_operations,
             Key.hall_symbol: hall_symbol_entry.hall_symbol,
             Key.symprec: symprec,
-            Key.angle_tolerance: angle_tolerance,
+            Key.angle_tolerance: None,  # column of the published Parquet files
         }
 
     df_sym = pd.DataFrame(results).T
@@ -87,13 +83,7 @@ def pred_vs_ref_struct_symmetry(
     df_rms: pd.DataFrame,
 ) -> pd.DataFrame:
     """Compare predicted and reference symmetry, joining precomputed distances by ID."""
-    if df_sym_ref.index.name != Key.mat_id:
-        raise ValueError(f"{df_sym_ref.index.name=} must be {Key.mat_id!s}")
-    if df_sym_pred.index.name != Key.mat_id:
-        raise ValueError(f"{df_sym_pred.index.name=} must be {Key.mat_id!s}")
-
     df_result = df_sym_pred.copy()
-
     df_result[Key.spg_num_diff] = df_sym_pred[Key.spg_num] - df_sym_ref[Key.spg_num]
     df_result[Key.n_sym_ops_diff] = (
         df_sym_pred[Key.n_sym_ops] - df_sym_ref[Key.n_sym_ops]
@@ -113,10 +103,9 @@ def structure_distances(
     # scale=False and stol=1 are important for getting accurate distance of atomic
     # positions from DFT-relaxed positions. details in https://github.com/janosh/matbench-discovery/issues/230
     structure_matcher = StructureMatcher(stol=1.0, scale=False)
-    ref_ids, pred_ids = set(ref_structs), set(pred_structs)
-    shared_ids = sorted(ref_ids & pred_ids)
-    if len(shared_ids) == 0:
-        raise ValueError(f"No shared IDs between:\n{pred_ids=}\n{ref_ids=}")
+    shared_ids = sorted(ref_structs.keys() & pred_structs.keys())
+    if not shared_ids:
+        raise ValueError(f"No reference structure for IDs like {[*pred_structs][:3]}")
 
     pbar_kwargs = pbar if isinstance(pbar, dict) else {"disable": not pbar}
     iterator = tqdm(

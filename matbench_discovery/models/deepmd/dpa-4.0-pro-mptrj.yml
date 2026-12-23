@@ -3,7 +3,7 @@ model_key: dpa-4.0-pro-mptrj
 model_version: v2026.05.20
 dates:
   benchmark_added: '2026-05-20'
-  paper_published: '2026-05-20'
+  paper_published: '2026-06-01'
 lifecycle: superseded
 superseded_by: dpa-4.0.1-pro-mptrj
 authors:

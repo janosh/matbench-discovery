@@ -9,7 +9,6 @@ import path from 'node:path'
 // tests/<name>.yml JSON schemas and the src/lib/schema/<file_name>.d.ts each one compiles to
 export const schema_types = {
   'dataset-schema': { type_name: `DatasetRecord`, file_name: `dataset` },
-  'label-schema': { type_name: `Label`, file_name: `label` },
   'model-schema': { type_name: `ModelMetadata`, file_name: `model` },
 } as const
 export type SchemaName = keyof typeof schema_types

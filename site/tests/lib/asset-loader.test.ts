@@ -164,7 +164,7 @@ describe(`load_json_asset`, () => {
     const fetch_mock = vi
       .fn()
       .mockReturnValueOnce(stale_response.promise)
-      .mockResolvedValueOnce(new Response(JSON.stringify({ fresh: true })))
+      .mockResolvedValueOnce(Response.json({ fresh: true }))
     vi.stubGlobal(`fetch`, fetch_mock)
     const url = `/replaced-asset.json.gz`
     const stale_result = load_json_asset(url).catch((error: unknown) => error)
@@ -204,7 +204,7 @@ describe(`load_model_asset`, () => {
     async ({ asset, error }) => {
       const fetch_mock = vi
         .fn(() => gzipped_json_response({ model: valid }))
-        .mockImplementationOnce(() => gzipped_json_response(asset))
+        .mockReturnValueOnce(gzipped_json_response(asset))
       vi.stubGlobal(`fetch`, fetch_mock)
       const load = () =>
         load_model_asset<typeof valid>(

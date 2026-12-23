@@ -16,8 +16,7 @@ import traceback
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
-from typing import IO, TYPE_CHECKING, Any, Literal
-from urllib.parse import quote
+from typing import IO, TYPE_CHECKING, Any, Literal, get_args
 
 import pandas as pd
 from filelock import FileLock
@@ -33,16 +32,16 @@ from matbench_discovery import (
 from matbench_discovery.calculators import CalcModel, model_key_of
 from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
 from matbench_discovery.enums import DataFiles, Key, Model
-from matbench_discovery.phonons import check_imaginary_freqs, force_sets
-from matbench_discovery.phonons.adapters import (
-    StandardPhononAdapter,
-    get_phonon_adapter,
+from matbench_discovery.phonons import (
+    check_imaginary_freqs,
+    force_sets,
+    harmonic,
+    relax,
 )
+from matbench_discovery.phonons import thermal_conductivity as ltc
+from matbench_discovery.phonons.adapters import PhononAdapter, get_phonon_adapter
 from matbench_discovery.phonons.schema import normalize_kappa_result
-from matbench_discovery.relaxation import (
-    resolve_cell_filter,
-    resolve_optimizer,
-)
+from matbench_discovery.relaxation import resolve_cell_filter, resolve_optimizer
 from matbench_discovery.runs import (
     check_resume_labels,
     material_id_from_atoms,
@@ -65,13 +64,6 @@ PHONON_MANIFEST_SCHEMA_VERSION = 6
 PHONONDB_N_STRUCTURES = 103
 PHONON_MANIFEST_FILE = "manifest.json"
 KAPPA_RECORD_DIR = "records"
-# per-material sidecar folders inside a shard dir, keyed by the KappaRecord field that
-# stores the shard-relative path
-SidecarAttribute = Literal["force_file", "phonon_file"]
-SIDECAR_DIRS: dict[SidecarAttribute, str] = {
-    "force_file": "forces",
-    "phonon_file": "phonons",
-}
 DRY_RUN_MAX_FC3_EVALUATIONS = 8
 KAPPA_PROTOCOL = "phonondb-v1"
 
@@ -104,65 +96,41 @@ class PhononSettings:
 
     def __post_init__(self) -> None:
         """Canonicalize names and reject physically or structurally invalid values."""
-        for field_name in (
-            "displacement_distance",
-            "max_force",
-            "symprec",
-            "relax_symprec",
-        ):
-            value = getattr(self, field_name)
+        for name in ("displacement_distance", "max_force", "symprec", "relax_symprec"):
+            value = getattr(self, name)
             if (
                 isinstance(value, bool)
                 or not isinstance(value, int | float)
-                or not math.isfinite(value)
-                or value <= 0
+                or not 0 < value < math.inf
             ):
-                raise ValueError(
-                    f"{field_name} must be positive and finite, got {value}"
-                )
-        for field_name, minimum, requirement in (
-            ("max_steps", 0, "a non-negative integer"),
-            ("batch_size", 1, "a positive integer"),
+                raise ValueError(f"{name} must be positive and finite, got {value}")
+        for name, minimum in (
+            ("max_steps", 0),
+            ("batch_size", 1),
+            ("max_atoms_per_batch", 1),
         ):
-            value = getattr(self, field_name)
+            value = getattr(self, name)
+            if name == "max_atoms_per_batch" and value is None:
+                continue
             if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
-                raise ValueError(f"{field_name} must be {requirement}, got {value}")
-        if self.max_atoms_per_batch is not None and (
-            isinstance(self.max_atoms_per_batch, bool)
-            or not isinstance(self.max_atoms_per_batch, int)
-            or self.max_atoms_per_batch < 1
-        ):
-            raise ValueError(
-                "max_atoms_per_batch must be a positive integer or null, got "
-                f"{self.max_atoms_per_batch}"
-            )
-        if any(isinstance(temperature, bool) for temperature in self.temperatures):
-            raise TypeError("temperatures must contain numbers, not booleans")
-        temperatures = tuple(float(temperature) for temperature in self.temperatures)
-        if not temperatures or any(
-            not math.isfinite(temperature) or temperature <= 0
-            for temperature in temperatures
-        ):
-            raise ValueError(
-                f"temperatures must contain positive finite values, got {temperatures}"
-            )
+                raise ValueError(f"{name} must be an integer >= {minimum}, got {value}")
+        temperatures = tuple(map(float, self.temperatures))
         if temperatures != (300.0,):
             raise ValueError(
                 f"{KAPPA_PROTOCOL} requires temperatures=(300,), got {temperatures}"
             )
-        if self.relaxation_mode not in {"single-stage", "two-stage", "none"}:
+        if self.relaxation_mode not in (modes := get_args(RelaxationMode)):
             raise ValueError(
-                "relaxation_mode must be one of single-stage, two-stage, none; "
-                f"got {self.relaxation_mode!r}"
+                f"relaxation_mode must be one of {modes}, got {self.relaxation_mode!r}"
             )
-        for field_name in (
+        for name in (
             "enforce_relax_symm",
             "conductivity_broken_symm",
             "save_forces",
             "harmonic_only",
         ):
-            if not isinstance(getattr(self, field_name), bool):
-                raise TypeError(f"{field_name} must be a boolean")
+            if not isinstance(getattr(self, name), bool):
+                raise TypeError(f"{name} must be a boolean")
         if not (isinstance(self.is_plusminus, bool) or self.is_plusminus == "auto"):
             raise TypeError("is_plusminus must be a boolean or 'auto'")
 
@@ -177,7 +145,7 @@ class PhononSettings:
             raise ValueError(f"batch_size is unsupported by {adapter_name}")
         if self.max_atoms_per_batch is None:
             return
-        if adapter_name != "equflash":
+        if adapter_name not in {"atomicflow", "equflash"}:
             raise ValueError(f"max_atoms_per_batch is unsupported by {adapter_name}")
         if self.batch_size != 1:
             raise ValueError(
@@ -185,36 +153,23 @@ class PhononSettings:
             )
 
     @classmethod
-    def from_mapping(cls, data: Mapping[str, Any]) -> PhononSettings:
-        """Construct settings from a versioned protocol and sparse overrides."""
-        overrides = dict(data)
-        protocol = overrides.pop("protocol", None)
-        if protocol != KAPPA_PROTOCOL:
+    def from_model(cls, model: Model) -> PhononSettings:
+        """Load a model's versioned ``hyperparams.evaluation.phonons`` protocol."""
+        evaluation = (model.metadata.get("hyperparams") or {}).get("evaluation") or {}
+        if not (overrides := dict(evaluation.get("phonons") or {})):
+            raise ValueError(
+                f"{model.name} has no verified hyperparams.evaluation.phonons settings"
+            )
+        if (protocol := overrides.pop("protocol", None)) != KAPPA_PROTOCOL:
             raise ValueError(
                 f"hyperparams.evaluation.phonons protocol must be {KAPPA_PROTOCOL!r}, "
                 f"got {protocol!r}"
             )
         return cls(**overrides)
 
-    @classmethod
-    def from_model(cls, model: Model) -> PhononSettings:
-        """Load a model's versioned ``hyperparams.evaluation.phonons`` protocol."""
-        hyperparams = model.metadata.get("hyperparams")
-        if not isinstance(hyperparams, dict):
-            raise TypeError(f"{model.name} hyperparams must be a mapping")
-        evaluation = hyperparams.get("evaluation")
-        if not isinstance(evaluation, dict):
-            raise TypeError(f"{model.name} hyperparams.evaluation must be a mapping")
-        kappa_data = evaluation.get("phonons")
-        if not isinstance(kappa_data, dict):
-            raise TypeError(
-                f"{model.name} has no verified hyperparams.evaluation.phonons settings"
-            )
-        return cls.from_mapping(kappa_data)
-
     @property
     def digest(self) -> str:
-        """Return a deterministic SHA-256 hash of the protocol settings."""
+        """Deterministic SHA-256 hash of the protocol settings."""
         payload = json.dumps(
             json_ready(asdict(self)),
             sort_keys=True,
@@ -258,9 +213,6 @@ class PhononRunManifest:
                 f"Unsupported phonon manifest schema {schema_version}, "
                 f"expected {PHONON_MANIFEST_SCHEMA_VERSION}"
             )
-        settings_data = data.get("settings")
-        if not isinstance(settings_data, dict):
-            raise TypeError("Phonon manifest settings must be a mapping")
         manifest = cls(
             model_key=str(data["model_key"]),
             dataset_path=str(data["dataset_path"]),
@@ -271,7 +223,7 @@ class PhononRunManifest:
             assignments=tuple(
                 tuple(map(str, assignment)) for assignment in data["assignments"]
             ),
-            settings=PhononSettings(**settings_data),
+            settings=PhononSettings(**data["settings"]),
             settings_hash=str(data["settings_hash"]),
             adapter_name=str(data["adapter_name"]),
             source_hash=str(data["source_hash"]),
@@ -340,15 +292,11 @@ class KappaRecord:
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> KappaRecord:
         """Hydrate and validate one gzip record."""
-        result = data.get("result")
-        metadata = data.get("run_metadata")
-        if not isinstance(result, dict) or not isinstance(metadata, dict):
-            raise TypeError("Kappa record result and run_metadata must be mappings")
         record = cls(
             material_id=str(data["material_id"]),
-            result=normalize_kappa_result(result),
+            result=normalize_kappa_result(data["result"]),
             error=_optional_str(data.get("error")),
-            run_metadata=dict(metadata),
+            run_metadata=dict(data["run_metadata"]),
             force_file=_optional_str(data.get("force_file")),
             phonon_file=_optional_str(data.get("phonon_file")),
             schema_version=int(data["schema_version"]),
@@ -385,7 +333,6 @@ class KappaArtifacts:
     force_file_path: str | None
     phonon_file_path: str
     predictions: pd.DataFrame
-    n_failed: int
 
 
 def checkpoint_digest(checkpoint: str | None) -> str | None:
@@ -416,45 +363,30 @@ def checkpoint_digest(checkpoint: str | None) -> str | None:
     return digest
 
 
-def kappa_source_paths(adapter: StandardPhononAdapter, model: CalcModel) -> set[str]:
+def kappa_source_paths(model: CalcModel) -> set[str]:
     """Resolve every source file whose bytes define a kappa run's outputs.
 
     Any module that shapes predictions or sidecars belongs here: one that is missing
     leaves the digest unmoved across an edit, so a resume keeps stale outputs.
     """
     from matbench_discovery import calculators, cost, phonons, relaxation, runs
-    from matbench_discovery.phonons import harmonic, schema, thermal_conductivity
+    from matbench_discovery.phonons import adapters, schema
 
-    source_paths = {
-        os.path.realpath(relaxation.__file__),
-        os.path.realpath(__file__),
-        os.path.realpath(calculators.__file__),
-        # imported inside harmonic_phonons, so the adapter MRO loop below misses it
-        os.path.realpath(harmonic.__file__),
-        os.path.realpath(runs.__file__),
-        os.path.realpath(cost.__file__),
-        os.path.realpath(phonons.__file__),
-        os.path.realpath(force_sets.__file__),
-        os.path.realpath(schema.__file__),
-        os.path.realpath(thermal_conductivity.__file__),
-        os.path.realpath(f"{ROOT}/scripts/run_phonons.py"),
-    }
+    modules = (
+        *(adapters, calculators, cost, force_sets, harmonic, ltc),
+        *(phonons, relax, relaxation, runs, schema),
+    )
+    paths = {__file__, f"{ROOT}/scripts/run_phonons.py"}
+    paths |= {str(module.__file__) for module in modules}
     if (calc_spec := calculators.CALCULATORS.get(model)) and calc_spec.project:
-        source_paths.add(os.path.realpath(f"{ROOT}/{calc_spec.project}/pyproject.toml"))
-    for adapter_class in type(adapter).mro():
-        if (module := sys.modules.get(adapter_class.__module__)) and (
-            module_file := getattr(module, "__file__", None)
-        ):
-            source_paths.add(os.path.realpath(module_file))
-    return source_paths
+        paths.add(f"{ROOT}/{calc_spec.project}/pyproject.toml")
+    return set(map(os.path.realpath, paths))
 
 
-def kappa_source_digest(adapter: StandardPhononAdapter, model: CalcModel) -> str:
+def kappa_source_digest(model: CalcModel) -> str:
     """Hash shared runner, pipeline, calculator, schema, and adapter source files."""
     source_hasher = hashlib.sha256()
-    for source_path in sorted(kappa_source_paths(adapter, model)):
-        if not os.path.isfile(source_path):
-            raise FileNotFoundError(f"Kappa source file not found: {source_path}")
+    for source_path in sorted(kappa_source_paths(model)):
         source_hasher.update(os.path.basename(source_path).encode())
         with open(source_path, mode="rb") as file:
             source_hasher.update(file.read())
@@ -503,7 +435,6 @@ def build_phonon_manifest(
     atoms_by_id: Mapping[str, Atoms],
     dataset_path: str,
     settings: PhononSettings,
-    adapter: StandardPhononAdapter,
     n_shards: int,
     dtype: str | None,
     device: str,
@@ -512,8 +443,12 @@ def build_phonon_manifest(
 ) -> PhononRunManifest:
     """Build the deterministic immutable manifest expected by every shard."""
     material_ids = tuple(atoms_by_id)
-    assignments = tuple(map(tuple, partition_material_ids(atoms_by_id, n_shards)))
-    effective_settings = dry_run_settings(settings) if dry_run else settings
+    if dry_run:  # cap relaxation and force-sidecar work
+        settings = replace(
+            settings,
+            max_steps=min(settings.max_steps, 2),
+            save_forces=settings.harmonic_only,
+        )
     manifest = PhononRunManifest(
         model_key=model_key_of(model),
         dataset_path=os.path.abspath(dataset_path),
@@ -521,11 +456,11 @@ def build_phonon_manifest(
         material_ids=material_ids,
         material_id_hash=material_id_hash(material_ids),
         n_shards=n_shards,
-        assignments=assignments,
-        settings=effective_settings,
-        settings_hash=effective_settings.digest,
-        adapter_name=adapter.name,
-        source_hash=kappa_source_digest(adapter, model),
+        assignments=tuple(map(tuple, partition_material_ids(atoms_by_id, n_shards))),
+        settings=settings,
+        settings_hash=settings.digest,
+        adapter_name=get_phonon_adapter(model).name,
+        source_hash=kappa_source_digest(model),
         checkpoint_hash=checkpoint_digest(checkpoint),
         dtype=dtype,
         device=device,
@@ -562,47 +497,19 @@ def ensure_phonon_manifest(
 def read_phonon_manifest(path: str) -> PhononRunManifest:
     """Read and validate one immutable phonon run manifest."""
     with open(path, encoding="utf-8") as file:
-        data = json.load(file)
-    if not isinstance(data, dict):
-        raise TypeError(f"Phonon manifest {path} must contain a mapping")
-    return PhononRunManifest.from_dict(data)
-
-
-def record_filename(material_id: str) -> str:
-    """Return a reversible filesystem-safe filename for one material ID."""
-    return f"{quote(material_id, safe='-_.')}.json.gz"
+        return PhononRunManifest.from_dict(json.load(file))
 
 
 def record_path(shard_dir: str, material_id: str) -> str:
     """Return the durable record path for one material."""
-    return f"{shard_dir}/{KAPPA_RECORD_DIR}/{record_filename(material_id)}"
+    stem = force_sets.material_file_stem(material_id)
+    return f"{shard_dir}/{KAPPA_RECORD_DIR}/{stem}.json.gz"
 
 
 def read_kappa_record(path: str) -> KappaRecord:
     """Read and validate one atomic gzip material record."""
     with gzip.open(path, mode="rt", encoding="utf-8") as file:
-        data = json.load(file)
-    if not isinstance(data, dict):
-        raise TypeError(f"Kappa record {path} must contain a mapping")
-    return KappaRecord.from_dict(data)
-
-
-def should_calc_conductivity(
-    *,
-    has_imaginary_modes: bool,
-    broken_symmetry: bool,
-    settings: PhononSettings,
-) -> bool:
-    """Gate conductivity on a dynamically stable, symmetry-preserving relaxation.
-
-    Imaginary modes mean the harmonic reference is unstable, so BTE conductivity is
-    not physically well-defined and the material scores the maximum SRME penalty.
-    """
-    return (
-        not settings.harmonic_only
-        and not has_imaginary_modes
-        and (settings.conductivity_broken_symm or not broken_symmetry)
-    )
+        return KappaRecord.from_dict(json.load(file))
 
 
 def calc_kappa_for_structure(
@@ -610,7 +517,7 @@ def calc_kappa_for_structure(
     atoms: Atoms,
     calculator: Calculator,
     settings: PhononSettings,
-    adapter: StandardPhononAdapter,
+    adapter: PhononAdapter,
     log_file: str | None = None,
     max_fc3_evaluations: int | None = None,
 ) -> KappaComputation:
@@ -629,25 +536,22 @@ def calc_kappa_for_structure(
     error: str | None = None
     error_stage = "Relax"
     try:
-        relaxation = adapter.relax(atoms, calculator, settings, log_file=log_file)
-        atoms = relaxation.atoms
+        relaxation = relax.relax_structure(
+            atoms, calculator, settings, log_file=log_file
+        )
+        broken_symmetry = relaxation.initial_spg_num != relaxation.final_spg_num
         result |= {
             str(Key.init_spg_num): relaxation.initial_spg_num,
             str(Key.final_spg_num): relaxation.final_spg_num,
             "max_stress": relaxation.max_stress,
             "reached_max_steps": relaxation.reached_max_steps,
             "n_steps": relaxation.n_steps,
-            "broken_symmetry": (relaxation.initial_spg_num != relaxation.final_spg_num),
+            "broken_symmetry": broken_symmetry,
             "redirected_to_symmetry": relaxation.redirected_to_symmetry,
         }
         error_stage = "ForceConstant"
-        phono3py = adapter.init_phono3py(atoms, settings)
-        phono3py, fc2_set, frequencies = adapter.calc_fc2(
-            phono3py, calculator, settings
-        )
-        grid = phono3py.grid
-        if grid is None:
-            raise ValueError("FC2 frequencies require an initialized phonon grid")
+        phono3py = ltc.init_phono3py(relaxation.atoms, settings)
+        fc2_set, frequencies = ltc.calc_fc2_and_freqs(phono3py, calculator)
         has_imaginary_modes = check_imaginary_freqs(frequencies)
         result |= {
             str(Key.has_imag_ph_modes): has_imaginary_modes,
@@ -656,14 +560,14 @@ def calc_kappa_for_structure(
             # NaN there); grg2bzg selects each regular-grid point once (Gamma stays
             # first), the uniform-weight equivalent of the weighted irreducible grid
             # that conductivity rows overwrite this with
-            str(Key.ph_freqs): frequencies[grid.grg2bzg],
+            str(Key.ph_freqs): frequencies[phono3py.grid.grg2bzg],
         }
         if settings.save_forces:
             forces = force_sets.force_set_from_phono3py(phono3py, fc2_set)
         # Harmonic analysis owns its failures: normalization treats result.errors as
         # conductivity failures, so placing a sidecar error there destroys valid kappa.
         try:
-            phonons = adapter.harmonic_phonons(phono3py, settings)
+            phonons = harmonic.harmonic_data_from_phono3py(phono3py)
             result["phonon_errors"] = phonons["errors"]
         except Exception as exc:  # noqa: BLE001 - sidecar is optional, kappa is not
             result["phonon_errors"] = {
@@ -672,26 +576,23 @@ def calc_kappa_for_structure(
                     "traceback": traceback.format_exc(),
                 }
             }
-        if should_calc_conductivity(
-            has_imaginary_modes=has_imaginary_modes,
-            broken_symmetry=bool(result["broken_symmetry"]),
-            settings=settings,
+        # imaginary modes mean the harmonic reference is unstable, so BTE conductivity
+        # is not physically well-defined and the material scores the maximum SRME
+        if (
+            settings.harmonic_only
+            or has_imaginary_modes
+            or (broken_symmetry and not settings.conductivity_broken_symm)
         ):
+            result["conductivity_skipped"] = True
+        else:
             fc3_set = adapter.calc_fc3(
-                phono3py, calculator, settings, max_evaluations=max_fc3_evaluations
+                phono3py, calculator, settings, max_fc3_evaluations
             )
             if forces is not None:
                 forces = force_sets.add_fc3_forces(forces, phono3py, fc3_set)
             phono3py.produce_fc3(symmetrize_fc3r=True)
             error_stage = "Conductivity"
-            from matbench_discovery.phonons import thermal_conductivity as ltc
-
-            _phono3py, kappa_data, _conductivity = ltc.calc_conductivity(
-                phono3py, temperatures=settings.temperatures
-            )
-            result.update(kappa_data)
-        else:
-            result["conductivity_skipped"] = True
+            result |= ltc.calc_conductivity(phono3py, settings.temperatures)
     except Exception as exc:  # noqa: BLE001 - every material failure is persisted
         error = f"{error_stage}Error: {type(exc).__name__}: {exc}"
         result["errors"].append(error)
@@ -699,25 +600,6 @@ def calc_kappa_for_structure(
     return KappaComputation(
         normalize_kappa_result(result), forces, error, phonons=phonons
     )
-
-
-def _write_sidecar(
-    shard_dir: str,
-    attribute: SidecarAttribute,
-    material_id: str,
-    data: Mapping[str, Any] | None,
-) -> str | None:
-    """Write one per-material sidecar and return its shard-relative path (or None)."""
-    if data is None:
-        return None
-    if attribute == "force_file":
-        file_name = f"{force_sets.material_group_name(material_id)}.h5"
-        relative_path = f"{SIDECAR_DIRS[attribute]}/{file_name}"
-        force_sets.write_force_set_file(f"{shard_dir}/{relative_path}", data)
-    else:
-        relative_path = f"{SIDECAR_DIRS[attribute]}/{record_filename(material_id)}"
-        atomic_write_json(f"{shard_dir}/{relative_path}", data)
-    return relative_path
 
 
 def run_kappa_shard(
@@ -730,7 +612,6 @@ def run_kappa_shard(
     shard_index: int,
     n_shards: int,
     settings: PhononSettings,
-    adapter: StandardPhononAdapter | None = None,
     checkpoint: str | None = None,
     dtype: str | None = "float64",
     device: str = "cpu",
@@ -745,13 +626,11 @@ def run_kappa_shard(
     retries) and the process's model load if it is the process's first computed
     material (cost.LOAD_ALREADY_CHARGED).
     """
-    adapter = adapter or get_phonon_adapter(model)
     manifest = build_phonon_manifest(
         model=model,
         atoms_by_id=atoms_by_id,
         dataset_path=dataset_path,
         settings=settings,
-        adapter=adapter,
         n_shards=n_shards,
         dtype=dtype,
         device=device,
@@ -759,14 +638,11 @@ def run_kappa_shard(
         dry_run=dry_run,
     )
     settings = manifest.settings
-    ensure_phonon_manifest(shard_dir, manifest)
     if not 0 <= shard_index < n_shards:
-        raise ValueError(
-            f"shard_index must be in [0, {n_shards - 1}], got {shard_index}"
-        )
-
-    for sub_dir in (KAPPA_RECORD_DIR, *SIDECAR_DIRS.values()):
-        os.makedirs(f"{shard_dir}/{sub_dir}", exist_ok=True)
+        raise ValueError(f"{shard_index=} must be in [0, {n_shards - 1}]")
+    ensure_phonon_manifest(shard_dir, manifest)
+    os.makedirs(f"{shard_dir}/{KAPPA_RECORD_DIR}", exist_ok=True)
+    adapter = get_phonon_adapter(model)
     calculator = adapter.prepare_calculator(calculator, settings)
     assigned_ids = manifest.assignments[shard_index]
     runtime = {**runtime, **_manifest_provenance(manifest)}
@@ -780,21 +656,16 @@ def run_kappa_shard(
             )
             if existing_record is not None:
                 validate_record_provenance(existing_record, manifest)
-                force_exists = (
-                    existing_record.force_file is not None
-                    and os.path.isfile(f"{shard_dir}/{existing_record.force_file}")
-                )
-                phonon_exists = (
-                    existing_record.phonon_file is not None
-                    and os.path.isfile(f"{shard_dir}/{existing_record.phonon_file}")
-                )
-                failed = existing_record.error is not None or bool(
-                    existing_record.result.get("phonon_errors")
-                )
-                complete = phonon_exists and (not settings.save_forces or force_exists)
-                if not failed and complete:
-                    continue
-                if failed and not retry_failures:
+                if existing_record.error or existing_record.result.get("phonon_errors"):
+                    if not retry_failures:
+                        continue
+                elif all(
+                    sidecar and os.path.isfile(f"{shard_dir}/{sidecar}")
+                    for sidecar in (
+                        existing_record.phonon_file,
+                        *([existing_record.force_file] if settings.save_forces else []),
+                    )
+                ):
                     continue
             if not labels_checked:  # first pending material
                 # earlier records (incl. retried ones) must share this run's labels
@@ -804,6 +675,7 @@ def run_kappa_shard(
                         check_resume_labels(previous, runtime, other_path)
                 labels_checked = True
 
+            stem = force_sets.material_file_stem(material_id)
             reset_gpu_peak_memory(runtime)
             start_time = time.perf_counter()
             computation = calc_kappa_for_structure(
@@ -811,9 +683,7 @@ def run_kappa_shard(
                 calculator=calculator,
                 settings=settings,
                 adapter=adapter,
-                log_file=(
-                    f"{shard_dir}/relaxations/{quote(material_id, safe='-_.')}.log"
-                ),
+                log_file=f"{shard_dir}/relaxations/{stem}.log",
                 max_fc3_evaluations=(
                     DRY_RUN_MAX_FC3_EVALUATIONS if manifest.dry_run else None
                 ),
@@ -838,17 +708,22 @@ def run_kappa_shard(
             if existing_record is not None:
                 metadata["retry_count"] = previous.get("retry_count", 0) + 1
             runtime = {**runtime, **LOAD_ALREADY_CHARGED}
+            force_file = phonon_file = None  # sidecar paths relative to shard_dir
+            if computation.forces is not None:
+                force_file = f"forces/{stem}.h5"
+                force_sets.write_force_set_file(
+                    f"{shard_dir}/{force_file}", computation.forces
+                )
+            if computation.phonons is not None:
+                phonon_file = f"phonons/{stem}.json.gz"
+                atomic_write_json(f"{shard_dir}/{phonon_file}", computation.phonons)
             record = KappaRecord(
                 material_id=material_id,
                 result=computation.result,
                 error=computation.error,
                 run_metadata=metadata,
-                force_file=_write_sidecar(
-                    shard_dir, "force_file", material_id, computation.forces
-                ),
-                phonon_file=_write_sidecar(
-                    shard_dir, "phonon_file", material_id, computation.phonons
-                ),
+                force_file=force_file,
+                phonon_file=phonon_file,
             )
             atomic_write_json(output_path, asdict(record))
 
@@ -891,36 +766,11 @@ def validate_record_provenance(
         )
 
 
-def _validate_sidecars(
-    records: Sequence[KappaRecord], *, shard_dir: str, attribute: SidecarAttribute
-) -> None:
-    """Require every successful record's sidecar to exist inside its shard folder."""
-    sidecar_root = os.path.realpath(f"{shard_dir}/{SIDECAR_DIRS[attribute]}")
-    for record in records:
-        relative_path: str | None = getattr(record, attribute)
-        if record.error is None and relative_path is None:
-            if attribute == "phonon_file" and record.result.get("phonon_errors"):
-                continue
-            raise ValueError(
-                f"Successful record {record.material_id!r} is missing {attribute}"
-            )
-        if relative_path is None:
-            continue
-        source_path = os.path.realpath(f"{shard_dir}/{relative_path}")
-        if os.path.commonpath(
-            (sidecar_root, source_path)
-        ) != sidecar_root or not os.path.isfile(source_path):
-            raise ValueError(
-                f"Invalid {attribute} sidecar for {record.material_id}: {source_path}"
-            )
-
-
 def merge_kappa_shards(
     shard_dir: str,
     *,
     model: CalcModel,
     expected_material_ids: Sequence[str] | None = None,
-    require_103: bool = False,
 ) -> MergedKappaRun:
     """Strictly merge complete records, rejecting missing, extra, or mixed runs."""
     manifest = read_phonon_manifest(f"{shard_dir}/{PHONON_MANIFEST_FILE}")
@@ -929,19 +779,10 @@ def merge_kappa_shards(
             f"Manifest model {manifest.model_key!r} does not match {model_key!r}"
         )
 
-    if expected_material_ids is None:
-        expected_material_ids = manifest.material_ids
-    expected_ids = tuple(map(str, expected_material_ids))
-    if len(expected_ids) != len(set(expected_ids)):
-        raise ValueError("Expected kappa material IDs contain duplicates")
-    if expected_ids != manifest.material_ids:
+    expected_ids = manifest.material_ids
+    if expected_material_ids and tuple(expected_material_ids) != expected_ids:
         raise ValueError(
             "Expected kappa material IDs do not exactly match the manifest"
-        )
-    if require_103 and len(expected_ids) != PHONONDB_N_STRUCTURES:
-        raise ValueError(
-            f"A complete kappa merge requires {PHONONDB_N_STRUCTURES} IDs, "
-            f"got {len(expected_ids)}"
         )
 
     expected_paths = {
@@ -971,10 +812,18 @@ def merge_kappa_shards(
                 f"{expected_id!r}"
             )
         validate_record_provenance(record, manifest)
-
-    _validate_sidecars(records, shard_dir=shard_dir, attribute="phonon_file")
-    if manifest.settings.save_forces:
-        _validate_sidecars(records, shard_dir=shard_dir, attribute="force_file")
+        may_lack = {  # sidecars a record may do without
+            "phonon_file": record.error or record.result.get("phonon_errors"),
+            "force_file": record.error or not manifest.settings.save_forces,
+        }
+        for key, sidecar in (
+            ("phonon_file", record.phonon_file),
+            ("force_file", record.force_file),
+        ):
+            if sidecar is None and may_lack[key]:
+                continue
+            if sidecar is None or not os.path.isfile(f"{shard_dir}/{sidecar}"):
+                raise ValueError(f"{expected_id}: missing {key} sidecar {sidecar}")
 
     run_metadata: dict[str, Any] = {
         **merge_audit_metadata(
@@ -1008,28 +857,20 @@ def write_kappa_artifacts(
     ``{stem}-phonons.json.gz`` and, when forces were saved, ``{stem}-forces.h5``
     (phonons.force_sets).
     """
-    artifact_stem = (
-        pred_file_path.removesuffix(".json.gz")
-        if pred_file_path.endswith(".json.gz")
-        else os.path.splitext(pred_file_path)[0]
-    )
+    shard_dir = merged_run.shard_dir
+    shard_root = f"{os.path.realpath(shard_dir)}{os.sep}"
+    if os.path.realpath(pred_file_path).startswith(shard_root):
+        raise ValueError(
+            f"Refusing to write final artifact inside shard directory: {pred_file_path}"
+        )
+    artifact_stem = pred_file_path.removesuffix(".json.gz")
     run_info_path = f"{artifact_stem}-run-info.json"
-    candidate_force_path = (
+    force_file_path = (
         f"{artifact_stem}-forces.h5"
         if merged_run.manifest.settings.save_forces
         else None
     )
     phonon_file_path = f"{artifact_stem}-phonons.json.gz"
-    shard_dir = os.path.realpath(merged_run.shard_dir)
-    for path in (pred_file_path, run_info_path, candidate_force_path, phonon_file_path):
-        if path is None:
-            continue
-        artifact_path = os.path.realpath(path)
-        if os.path.commonpath((shard_dir, artifact_path)) == shard_dir:
-            raise ValueError(
-                f"Refusing to write final artifact inside shard directory: "
-                f"{artifact_path}"
-            )
 
     rows = [record.result for record in merged_run.records]
     atomic_write_json(pred_file_path, rows)
@@ -1042,28 +883,25 @@ def write_kappa_artifacts(
         },
     )
 
-    if candidate_force_path is not None:
+    if force_file_path is not None:
         force_sets.merge_force_set_files(
-            candidate_force_path,
+            force_file_path,
             (
-                (record.material_id, f"{merged_run.shard_dir}/{record.force_file}")
+                (record.material_id, f"{shard_dir}/{record.force_file}")
                 for record in merged_run.records
                 if record.force_file is not None
             ),
         )
     stream_phonon_artifact(
-        phonon_file_path, records=merged_run.records, shard_dir=merged_run.shard_dir
+        phonon_file_path, records=merged_run.records, shard_dir=shard_dir
     )
 
-    df_predictions = pd.DataFrame(rows)
-    df_predictions = df_predictions.set_index(str(Key.mat_id), drop=False)
     return KappaArtifacts(
         pred_file_path=pred_file_path,
         run_info_path=run_info_path,
-        force_file_path=candidate_force_path,
+        force_file_path=force_file_path,
         phonon_file_path=phonon_file_path,
-        predictions=df_predictions,
-        n_failed=sum(record.error is not None for record in merged_run.records),
+        predictions=pd.DataFrame(rows).set_index(str(Key.mat_id), drop=False),
     )
 
 
@@ -1107,10 +945,6 @@ def stream_phonon_artifact(
                 f"{shard_dir}/{relative_path}", mode="rt", encoding="utf-8"
             ) as source_file:
                 sidecar_data = json.load(source_file)
-            if not isinstance(sidecar_data, dict):
-                raise TypeError(
-                    f"phonon_file sidecar for {record.material_id} must be a dict"
-                )
             yield {**sidecar_data, str(Key.mat_id): record.material_id}
 
     # no file name or mtime in the gzip header and fixed newlines: the same content
@@ -1124,12 +958,3 @@ def stream_phonon_artifact(
         io.TextIOWrapper(gz_file, encoding="utf-8", newline="\n") as output_file,
     ):
         write_json_records(output_file, sidecar_payloads())
-
-
-def dry_run_settings(settings: PhononSettings) -> PhononSettings:
-    """Cap relaxation and force-sidecar work for a one-structure smoke test."""
-    return replace(
-        settings,
-        max_steps=min(settings.max_steps, 2),
-        save_forces=settings.harmonic_only,
-    )

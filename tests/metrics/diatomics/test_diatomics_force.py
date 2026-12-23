@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from matbench_discovery.metrics import diatomics
-from matbench_discovery.metrics.diatomics import DiatomicCurves
 
 
 def x_forces(first_atom_x: list[float] | np.ndarray) -> np.ndarray:
@@ -22,78 +21,50 @@ STEP = [1.0] * 20 + [-1.0] * 20
 
 
 @pytest.mark.parametrize(
-    ("metric_fn", "first_atom_x", "kwargs", "expected"),
+    ("metric_fn", "first_atom_x", "expected"),
     [
-        (diatomics.calc_force_flips, OSCILLATING, {}, 3),
-        (diatomics.calc_force_flips, STEP, {}, 1),
-        # sub-threshold forces count as zero, so only a stricter threshold sees them
-        (diatomics.calc_force_flips, [0.005, -0.005, 1, -1], {}, 1),
-        (diatomics.calc_force_flips, [0.005, -0.005, 1, -1], {"threshold": 1e-3}, 3),
+        (diatomics.calc_force_flips, OSCILLATING, 3),
+        (diatomics.calc_force_flips, STEP, 1),
+        # forces below 0.01 eV/Å count as zero
+        (diatomics.calc_force_flips, [0.005, -0.005, 1, -1], 1),
+        (diatomics.calc_force_flips, [0.01, -0.01, 1, -1], 3),
         # |1| + |-3| + |4| + |-5|
-        (diatomics.calc_force_total_variation, OSCILLATING, {}, 13),
-        (diatomics.calc_force_total_variation, np.linspace(-1, 1, 40), {}, 2),
+        (diatomics.calc_force_total_variation, OSCILLATING, 13),
+        (diatomics.calc_force_total_variation, np.linspace(-1, 1, 40), 2),
         # all 3 diffs flip: (|1|+|3|) + (|3|+|4|) + (|4|+|5|)
-        (diatomics.calc_force_jump, OSCILLATING, {}, 20),
-        (diatomics.calc_force_jump, [1.0, 2.0, 3.0, 4.0, 5.0], {}, 0),
+        (diatomics.calc_force_jump, OSCILLATING, 20),
+        (diatomics.calc_force_jump, [1.0, 2.0, 3.0, 4.0, 5.0], 0),
     ],
 )
 def test_force_smoothness_metrics(
     metric_fn: Callable[..., float],
     first_atom_x: list[float] | np.ndarray,
-    kwargs: dict[str, float],
     expected: float,
 ) -> None:
     """Force flips, total variation and jump on hand-computed curves."""
     seps = np.linspace(5, 1, len(first_atom_x))
-    assert metric_fn(seps, x_forces(first_atom_x), **kwargs) == pytest.approx(
-        expected, abs=1e-12
-    )
-
-
-def test_force_mae(
-    pred_ref_diatomic_curves: tuple[DiatomicCurves, DiatomicCurves],
-) -> None:
-    """Force MAE on a shared grid and interpolation across mismatched grids."""
-    ref_curves, pred_curves = pred_ref_diatomic_curves
-    ref_curve, pred_curve = ref_curves.homo_nuclear["H"], pred_curves.homo_nuclear["H"]
-    x_ref, f_ref = ref_curve.distances, ref_curve.forces
-    x_pred, f_pred = pred_curve.distances, pred_curve.forces
-
-    mae = diatomics.calc_force_mae(x_ref, f_ref, x_pred, f_pred)
-    # same 80 errors summed in reverse (sorted) order: pairwise-summation bound
-    # ~log2(80) ~ 7 f64 eps
-    along_bond = np.abs(f_ref[..., 0] - f_pred[..., 0])
-    off_axis = np.abs(f_pred[..., 1]) + np.abs(f_pred[..., 2])
-    assert mae == pytest.approx(np.mean(along_bond + off_axis), rel=1.6e-15, abs=0)
-
-    x_pred_modified = x_pred * 1.05  # 5% different spacing
-    with pytest.raises(
-        ValueError, match="Reference and predicted distances must be same"
-    ):
-        diatomics.calc_force_mae(
-            x_ref, f_ref, x_pred_modified, f_pred, interpolate=False
-        )
-
-    # default and custom interpolation grids sample the same overlap consistently
-    mae_interp = diatomics.calc_force_mae(
-        x_ref, f_ref, x_pred_modified, f_pred, interpolate=True
-    )
-    mae_custom_interp = diatomics.calc_force_mae(
-        x_ref, f_ref, x_pred_modified, f_pred, interpolate=50
-    )
-    assert abs(mae_interp - mae_custom_interp) < 0.5
+    assert metric_fn(seps, x_forces(first_atom_x)) == pytest.approx(expected, abs=1e-12)
 
 
 def test_force_mae_components() -> None:
     """A 1 eV/Å along-bond error scores 1, not 1/3, and off-axis forces add to it."""
-    seps = np.linspace(1, 5, 7)
-    f_ref = x_forces(np.arange(3.0, -4.0, -1.0))  # integers: exact differences
-    f_pred = x_forces(np.arange(4.0, -3.0, -1.0))
-    assert diatomics.calc_force_mae(seps, f_ref, seps, f_pred) == 1
+    # different grids compare the linear forces on the distances both cover
+    seps_ref, seps_pred = np.linspace(1, 5, 7), np.linspace(1.5, 6, 11)
+    f_ref, f_pred = x_forces(3 - seps_ref), x_forces(4 - seps_pred)
+
+    def mae() -> float:
+        return diatomics.calc_force_mae(seps_ref, f_ref, seps_pred, f_pred)
+
+    assert mae() == pytest.approx(1, rel=1e-14)
     f_ref[..., 1:] = 8  # off-axis forces of the reference are noise
-    assert diatomics.calc_force_mae(seps, f_ref, seps, f_pred) == 1
+    assert mae() == pytest.approx(1, rel=1e-14)
     f_pred[..., 1:] = [0.25, -0.5]  # symmetry-breaking non-equivariant model forces
-    assert diatomics.calc_force_mae(seps, f_ref, seps, f_pred) == 1.75
+    assert mae() == pytest.approx(1.75, rel=1e-14)
+    # both atoms count, and errors of opposite sign don't cancel
+    f_ref, f_pred = np.zeros((7, 2, 3)), np.zeros((11, 2, 3))
+    f_pred[:, 0, 0], f_pred[:, 1, 0] = seps_pred - 3, 2
+    expected = (np.abs(np.linspace(1.5, 5, 200) - 3).mean() + 2) / 2
+    assert mae() == pytest.approx(expected, rel=1e-14)
 
 
 @pytest.mark.parametrize("shape", [(3,), (1, 3), (2, 1), (2, 4)])
@@ -101,9 +72,7 @@ def test_force_mae_rejects_malformed_dimers(shape: tuple[int, ...]) -> None:
     """Interpolation must not broadcast one atom's forces over both atoms."""
     seps = np.arange(1, 4)
     with pytest.raises(ValueError, match=r"need shape \(n_distances, 2, 3\)"):
-        diatomics.calc_force_mae(
-            seps, x_forces(seps), seps, np.zeros((3, *shape)), interpolate=200
-        )
+        diatomics.calc_force_mae(seps, x_forces(seps), seps, np.zeros((3, *shape)))
 
 
 def test_force_energy_mismatch() -> None:
@@ -129,17 +98,6 @@ def test_force_energy_mismatch() -> None:
     assert mismatch(jump, force) == pytest.approx(0.5, abs=1e-2)
 
 
-def test_force_mae_interpolation_uses_shared_distance_range() -> None:
-    """Interpolation should compare force curves on their overlapping input domain."""
-    x_ref = np.array([2.0, 3.0, 4.0])
-    x_pred = np.array([2.1, 3.1, 4.1])
-
-    mae = diatomics.calc_force_mae(
-        x_ref, x_forces(x_ref), x_pred, x_forces(x_pred), interpolate=20
-    )
-    assert mae == pytest.approx(0)
-
-
 @pytest.mark.parametrize(
     "x_pred",
     [np.array([4.0, 5.0, 6.0]), np.array([3.0, 4.0, 5.0])],
@@ -151,4 +109,4 @@ def test_force_mae_interpolation_rejects_unusable_overlap(x_pred: np.ndarray) ->
     forces = np.zeros((3, 2, 3))
 
     with pytest.raises(ValueError, match="no overlap"):
-        diatomics.calc_force_mae(x_ref, forces, x_pred, forces, interpolate=True)
+        diatomics.calc_force_mae(x_ref, forces, x_pred, forces)

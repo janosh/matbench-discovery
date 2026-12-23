@@ -21,13 +21,13 @@ __date__ = "2022-10-31"
 
 
 # %%
-data_name = "mp"
+data_name = os.getenv("DATA_NAME", "mp")  # or "wbm"
 data_path = {
     "wbm": DataFiles.wbm_initial_structures.path,
     "mp": DataFiles.mp_computed_structure_entries.path,
 }[data_name]
 
-input_col = Key.init_struct  # or Key.final_struct
+input_col = Key.init_struct
 job_name = f"{today}-voronoi-features-{data_name}"
 out_dir = os.getenv("SBATCH_OUTPUT", artifact_path(f"models/voronoi_rf/{job_name}"))
 slurm_array_task_count = 50
@@ -48,20 +48,15 @@ if os.path.isfile(out_path):
 print(f"{data_path=}")
 # WBM files are JSON Lines, the MP computed structure entries one JSON document
 df_in = pd.read_json(data_path, lines=data_name == "wbm").set_index(Key.mat_id)
-if slurm_array_task_count > 1:
-    # 1-based array task IDs; split row indices since np.array_split(df) breaks on
-    # pandas 3 (DataFrame.swapaxes was removed)
-    task_rows = np.array_split(np.arange(len(df_in)), slurm_array_task_count)
-    df_in = df_in.iloc[task_rows[slurm_array_task_id - 1]]
+# 1-based array task IDs; split row indices since np.array_split(df) breaks on
+# pandas 3 (DataFrame.swapaxes was removed)
+task_rows = np.array_split(np.arange(len(df_in)), slurm_array_task_count)
+df_in = df_in.iloc[task_rows[slurm_array_task_id - 1]]
 
 if data_name == "mp":  # extract structure dicts from ComputedStructureEntry
     struct_dicts = [cse["structure"] for cse in df_in.entry]
-elif data_name == "wbm" and input_col == Key.final_struct:
-    struct_dicts = [cse["structure"] for cse in df_in[Key.computed_structure_entry]]
-elif data_name == "wbm" and input_col == Key.init_struct:
-    struct_dicts = df_in[Key.init_struct]
 else:
-    raise ValueError(f"Invalid {data_name=}, {input_col=} combo")
+    struct_dicts = df_in[input_col]
 
 df_in[input_col] = [
     Structure.from_dict(dct) for dct in tqdm(struct_dicts, disable=None)

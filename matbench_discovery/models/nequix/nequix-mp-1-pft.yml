@@ -3,7 +3,7 @@ model_key: nequix-mp-1-pft
 model_version: '0.1.0'
 dates:
   benchmark_added: '2026-01-08'
-  paper_published: '2026-01-08'
+  paper_published: '2026-01-12'
 lifecycle: active
 authors:
 - name: Teddy Koker

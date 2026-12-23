@@ -15,7 +15,7 @@ from sklearn.metrics import r2_score
 from sklearn.pipeline import Pipeline
 
 from matbench_discovery import artifact_path, today
-from matbench_discovery.enums import DataFiles, Key, Task
+from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.wbm import load_df_wbm
 
 __author__ = "Janosh Riebesell"
@@ -24,7 +24,7 @@ __date__ = "2022-11-26"
 
 # %%
 data_dir = artifact_path("models/voronoi_rf")  # featurizer outputs + runs
-task_type = Task.IS2RE
+task_type = "IS2RE"
 print(f"{task_type=}")
 
 out_dir = f"{data_dir}/{today}-train-test"

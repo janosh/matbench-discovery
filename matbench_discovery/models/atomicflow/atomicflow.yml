@@ -1,9 +1,9 @@
-model_name: AtomicFlow
+model_name: AtomicFlow-F
 model_key: atomicflow
 model_version: 1.0.0
 dates:
-  benchmark_added: '2026-12-14'
-  paper_published: null
+  benchmark_added: '2026-12-23'
+  paper_published:
 lifecycle: pending
 
 authors:
@@ -27,199 +27,256 @@ trained_by:
   email: thsu0407@gmail.com
   github: https://github.com/SuthPhy2Ai
 
-repo: https://github.com/SuthPhy2Ai/AtomicFlow
-doi: null
-paper: null
-pr_url: null
-# Direct download (checkpoint): https://api.figshare.com/v3/file/download/72590194
-checkpoint_url: https://ndownloader.figshare.com/files/72590194
-docs: https://doi.org/10.6084/m9.figshare.35321887.v2
-
+repo: https://github.com/SuthPhy2Ai/AtomicFlow-F
+doi:
+paper:
+pr_url: https://github.com/janosh/matbench-discovery/pull/434
+checkpoint_url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/v1.0.0/autonomous_champion.pt
+docs: https://github.com/SuthPhy2Ai/AtomicFlow-F/blob/07defe29c09b2836a1b8d11f15966b8a07bf36f5/docs/DATASETS.md
 license:
   code: MIT
-  code_url: https://github.com/SuthPhy2Ai/AtomicFlow/blob/main/LICENSE
+  code_url: https://github.com/SuthPhy2Ai/AtomicFlow-F/blob/main/LICENSE
   checkpoint: CC-BY-4.0
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
 environment:
   dependencies:
+  - atomicflow-f @ git+https://github.com/SuthPhy2Ai/AtomicFlow-F@07defe29c09b2836a1b8d11f15966b8a07bf36f5
   - torch==2.15.0
   - e3nn==0.6.0
-  - numpy==2.5.4
-  - scipy==1.18.1
-  - ase==3.29.0
-  - pandas==3.1.1
-  python_version: '3.12'
+  python_version: '3.14'
 
 architecture_types: [gnn]
 train_task: S2EFS
 test_task: IS2RE-SR
-targets: E
+targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex, ELEMENTA]
 model_params: 62248732
 size: 62M
 fine_tune: true
-# The current AtomicFlow checkpoint is undertrained. We will upload an updated
-# report after further training and reassess test-set influence for that checkpoint.
 test_set_informed:
 - tasks: [discovery]
   source: code
-  reason: The V3.6 macro adapter targeted a subset of WBM false negatives identified in earlier development.
-  url: https://github.com/SuthPhy2Ai/AtomicFlow/blob/e47a28e992349503a4cd8e9583901b2560be0662/prophet_flow/models/v36_duallora_cascade.py#L10
+  reason: WBM evaluation of V3.5 informed the V3.6 dual-LoRA design and later architecture iterations.
+  url: https://github.com/SuthPhy2Ai/AtomicFlow-F/blob/07defe29c09b2836a1b8d11f15966b8a07bf36f5/docs/DATASETS.md#L118
 - tasks: [phonons]
   source: code
-  reason: The V5.3 loss design addresses V5.2 anharmonic errors on salts including NaF and AgBr in the phonon benchmark.
-  url: https://github.com/SuthPhy2Ai/AtomicFlow/blob/3aeaf76e86a7559a3b2e17f7f254e41602607a07/prophet_flow/losses/v53_anharmonic_5pt_loss.py#L3-L17
-
-training_cost:
-  entries:
-  - hardware: NVIDIA RTX PRO 6000 Blackwell
-    count: 2
-    hours_per_device: 29.5
-  reason: >
-    4-stage progressive decoupled training (10L Seq-ASVD energy trunk + 2-step macro flow +
-    3-step Riemannian micro flow) on 2x NVIDIA RTX PRO 6000 Blackwell GPUs.
+  reason: Earlier PhononDB-103 error analyses informed the five-point anharmonic loss and trunk continuation.
+  url: https://github.com/SuthPhy2Ai/AtomicFlow-F/blob/07defe29c09b2836a1b8d11f15966b8a07bf36f5/docs/DATASETS.md#L119
 
 hyperparams:
   evaluation:
     geo_opt:
       struct_optimizer: custom
+    phonons:
+      protocol: phonondb-v1
+      displacement_distance: 0.03
+      max_atoms_per_batch: 1024
   architecture:
     graph_construction_radius: 7.0
     n_layers: 10
   training:
     optimizer: AdamW
-    batch_size: 48
   upstream_config:
-    paradigm: force_free_quotient_manifold_riemannian_flow
-    zero_teacher_at_inference: true
-    force_driven_relaxation_steps: 0
     macro_flow_steps: 2
     micro_flow_steps: 3
-    energy_readout_passes: 1
-    total_forward_passes: 6
-    autograd_passes_at_inference: 0
-    checkpoint_sha256: d93fe76dc29f0dd73d280ca65dff1b0cbbdd469cde6a4f449400abaf93daf902
+    force_driven_relaxation_steps: 0
+    checkpoint_sha256: acc46b2b81800ad85eeda98c9a098673f84081d588c2d2208459809dc6a3aa9b
 
 notes:
   description: |
-    AtomicFlow predicts a relaxed structure with two macro and three micro
-    updates followed by an energy readout. The model shares a ten-layer
-    equivariant trunk across these steps.
+    AtomicFlow-F (V5.3c) combines a five-step flow for WBM with an energy
+    model that provides conservative forces and stress by differentiation.
   training: |
-    The current AtomicFlow checkpoint is undertrained, so these results are
-    preliminary. We will upload an updated report after further training.
-    The authors report fine-tuning the Prophet-OAME-MBD energy trunk and
-    training the flow on relaxation trajectories, transmuted structures and
-    filtered MPtrj frames. The disclosures cover earlier design decisions
-    described in the code. The authors report no use of benchmark scores
-    to select the December 14 checkpoint.
+    Prophet-OAME-MBD generated offline relaxation trajectories. The training
+    manifest includes 65,212 transmuted trajectories from 57,233 parent
+    crystals. Of these trajectories, 50,485 derive from Alexandria and
+    14,727 from Materials Project. The non-MPtrj and synthetic pools had
+    zero WBM formula hits. The separate MPtrj audit reports prototype matches.
   evaluation: |
-    AtomicFlow predicts the final WBM structure directly through two macro
-    and three micro flow updates. All five updates are force-free. They use
-    no force or stress feedback, autograd or geometry optimizer such as FIRE.
-    After the fifth update, a single forward pass evaluates the energy and
-    also produces auxiliary force and stress predictions. The WBM script
-    discards these auxiliary outputs. Discovery and geometry optimization
-    use the same final structure.
-    Each geometry reports n_steps=5 and converged=null because the model
-    uses a fixed step count without a force threshold. This corrects the v1
-    completion flag and preserves all energies and structures.
-    Matbench Discovery 1.4.0 scores the archived
-    four-decimal formation energies and masks two full-set outliers.
+    Two macro and three micro flow updates change the coordinates and cell.
+    All five steps remain force-free. No optimizer or force threshold is
+    used, so n_steps is 5 and converged is null. A terminal energy readout
+    on that structure supplies the discovery prediction. Phonons, MD and
+    diatomics use the conservative ASE calculator.
   reproducibility: |
-    The checkpoint, predictions, run record and report are archived at
-    https://doi.org/10.6084/m9.figshare.35321887.v2. The reproduction script
-    uses AtomicFlow commit b933cf55faea806a4fe592e3de23026d4dbe99e6 with
-    its bundled Prophet code and the Matbench Discovery MP2020 writer.
-    Run uv run scripts/test_atomicflow_discovery.py --dry-run for a sample.
-    The environment above describes the original GPU run. The script
-    declares its own dependencies for Python 3.14.
+    The full WBM run uses the pinned five-step batched evaluator and the
+    unified checkpoint. Matbench applies MP2020 corrections to the WBM
+    entries using predicted structures and raw energies. The shared
+    phonon and diatomic runners use the same checkpoint. Each run record
+    identifies the software used for inference.
 
 metrics:
   discovery:
     pred_file:
-      name: models/atomicflow/atomicflow/2026-12-14-discovery.csv.gz
-      # Direct download (discovery predictions): https://api.figshare.com/v3/file/download/72590185
-      url: https://figshare.com/files/72590185
-      size: 1324404
-      md5: 7626d4cb99740090089cdd10b9cbb0f3
+      name: models/atomicflow/atomicflow/2026-12-23-discovery.csv.gz
+      size: 1653852
+      md5: 95288fbfc624eeb127d735a233171da2
+      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-discovery.csv.gz
     run_info_file:
-      name: models/atomicflow/atomicflow/2026-12-14-discovery-run-info.json
-      # Direct download (run metadata): https://api.figshare.com/v3/file/download/72590188
-      url: https://figshare.com/files/72590188
-      size: 1179
-      md5: dc5541555615ee0c9cc5d15f9cdb3585
-    cost:
-      source: author_reported
-      hardware: NVIDIA RTX PRO 6000 Blackwell
-      device: cuda
-      dtype: float32
-      n_shards: 2
-      n_processes: 2
-      run_time_sec: 1670.26
+      name: models/atomicflow/atomicflow/2026-12-23-discovery-run-info.json
+      size: 1587
+      md5: 332a172f464b24a025a2c6b631646c25
+      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-discovery-run-info.json
     full_test_set:
-      F1: 0.901 # fraction
-      DAF: 5.553 # dimensionless
-      Precision: 0.922 # fraction
-      Recall: 0.88 # fraction
-      Accuracy: 0.968 # fraction
-      TP: 37567 # count
-      FP: 3157 # count
-      TN: 211118 # count
-      FN: 5121 # count
+      F1: 0.903 # fraction
+      DAF: 5.556 # dimensionless
+      Precision: 0.923 # fraction
+      Recall: 0.884 # fraction
+      Accuracy: 0.969 # fraction
+      TP: 37751 # count
+      FP: 3152 # count
+      TN: 211123 # count
+      FN: 4937 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.071 # eV/atom
-      R2: 0.845 # dimensionless
+      R2: 0.846 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.92 # fraction
-      DAF: 6.188 # dimensionless
-      Precision: 0.942 # fraction
-      Recall: 0.9 # fraction
-      Accuracy: 0.976 # fraction
-      TP: 29517 # count
-      FP: 1817 # count
-      TN: 180866 # count
-      FN: 3288 # count
+      F1: 0.922 # fraction
+      DAF: 6.192 # dimensionless
+      Precision: 0.943 # fraction
+      Recall: 0.903 # fraction
+      Accuracy: 0.977 # fraction
+      TP: 29620 # count
+      FP: 1803 # count
+      TN: 180880 # count
+      FN: 3185 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.071 # eV/atom
       R2: 0.852 # dimensionless
       missing_preds: 0 # count
+    cost:
+      source: author_reported
+      hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition
+      device: cuda
+      dtype: float32
+      n_shards: 1
+      n_processes: 1
+      run_time_sec: 1669.213
+      max_rss_gb: 4.4224
+      max_gpu_mem_gb: 2.546
   geo_opt:
     pred_file:
-      name: models/atomicflow/atomicflow/2026-12-14-geo-opt.jsonl.gz
-      # Direct download (corrected v2 geometries): https://api.figshare.com/v3/file/download/72597775
-      url: https://figshare.com/files/72597775
-      size: 155231592
-      md5: 3c8260909fbaa5bbc3b498dd8750ef3f
-    rmsd_auc: 0.7397
+      name: models/atomicflow/atomicflow/2026-12-23-geo-opt.jsonl.gz
+      size: 78657925
+      md5: 5225f292260738240f4523a8a4ddd4e2
+      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-geo-opt.jsonl.gz
+    index_file:
+      name: models/atomicflow/atomicflow/2026-12-23-geo-opt-index.json.gz
+      size: 53635
+      md5: 4c3931699ecbaafe324b8952dfc037a2
+      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-geo-opt-index.json.gz
+    format_version: 2
+    analysis_input_md5: 5225f292260738240f4523a8a4ddd4e2
+    rmsd_auc: 0.7415 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.8737
-      symmetry_decrease: 0.0421
-      symmetry_match: 0.8135
-      symmetry_increase: 0.1371
-      symmetry_lateral: 0.0073
-      n_structures: 256963
-      n_symmetry_changes: 50760
-      symmetry_preservation: 0.96
-      symmetry_recovery: 0.2184
+      n_sym_ops_mae: 1.8725 # dimensionless
+      symmetry_decrease: 0.0412 # fraction
+      symmetry_match: 0.8135 # fraction
+      symmetry_increase: 0.138 # fraction
+      symmetry_lateral: 0.0073 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9588 # fraction
+      symmetry_recovery: 0.2233 # fraction
+      analysis_file:
+        name: models/atomicflow/atomicflow/2026-12-23-geo-opt-moyo=0.22.0.parquet
+        size: 7155034
+        md5: 1b35a2be7612eb87c46e88d72999fdb4
+        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-geo-opt-moyo.0.22.0.parquet
     symprec=1e-5:
-      n_sym_ops_mae: 5.3934
-      symmetry_decrease: 0.3674
-      symmetry_match: 0.4698
-      symmetry_increase: 0.151
-      symmetry_lateral: 0.0118
-      n_structures: 256963
-      n_symmetry_changes: 62520
-      symmetry_preservation: 0.561
-      symmetry_recovery: 0.1864
+      n_sym_ops_mae: 5.6202 # dimensionless
+      symmetry_decrease: 0.3894 # fraction
+      symmetry_match: 0.4526 # fraction
+      symmetry_increase: 0.1462 # fraction
+      symmetry_lateral: 0.0118 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.5359 # fraction
+      symmetry_recovery: 0.1935 # fraction
+      analysis_file:
+        name: models/atomicflow/atomicflow/2026-12-23-geo-opt-moyo=0.22.0.parquet
+        size: 7155034
+        md5: 1b35a2be7612eb87c46e88d72999fdb4
+        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-geo-opt-moyo.0.22.0.parquet
   phonons:
-    status: not_applicable
-    reason: This submission covers only direct WBM structure and energy predictions.
-  diatomics:
-    status: not_applicable
-    reason: This submission covers only direct WBM structure and energy predictions.
+    kappa_103:
+      pred_file:
+        name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103.json.gz
+        size: 15633284
+        md5: dd5b11268b6b97c65a5a900ba6c8bb6f
+        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-phonons-kappa-103.json.gz
+      phonon_file:
+        name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103-phonons.json.gz
+        size: 10574054
+        md5: d63c3178e8d968e257d63e16c293836c
+        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-phonons-kappa-103-phonons.json.gz
+      force_file:
+        name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103-forces.h5
+        size: 48906839
+        md5: 4a44fa0257ccd7e141a4defa29d6f4aa
+        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-phonons-kappa-103-forces.h5
+      run_info_file:
+        name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103-run-info.json
+        size: 7086
+        md5: 65239274ab4d5aa9271805583cf8dcd8
+        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-phonons-kappa-103-run-info.json
+      cost:
+        source: runner
+        hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition
+        device: cuda
+        dtype: float32
+        acceleration: []
+        n_shards: 1
+        n_processes: 2
+        run_time_sec: 9982.22
+        load_time_sec: 34.97
+        max_rss_gb: 4.25
+        max_gpu_mem_gb: 23.699
+      κ_SRME: 0.0876
+      κ_SRE: 0.0403
+      κ_SRD: 0.003
+      κ_failure_rate: 0.0
+      imaginary_mode_rate: 0.0
+      spectrum_w1: 0.03
   md:
-    status: not_applicable
-    reason: This submission covers only direct WBM structure and energy predictions.
+    pred_file:
+      name: models/atomicflow/atomicflow/2026-12-22-md-metrics.csv.gz
+      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/v1.0.0/2026-12-22-md-metrics.csv.gz
+      size: 1107
+      md5: 325cb4a1f39e0b4098bec5b2c9ff834e
+    cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 5, run_time_sec: 47555.81, load_time_sec: 125.89, max_rss_gb: 6.035, max_gpu_mem_gb: 6.5}
+    rdf_error: 2.5127 # %
+    adf_error: 1.0737 # %
+    vdos_error: 5.0074 # %
+    pressure_mae: 0.1823 # GPa
+    pressure_wasserstein: 0.1966 # GPa
+    pressure_error: 26.5824 # %
+    pressure_score: 0.746
+    n_systems: 8 # count
+  diatomics:
+    pred_file:
+      name: models/atomicflow/atomicflow/2026-12-23-diatomics.json.gz
+      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-diatomics.json.gz
+      size: 254986
+      md5: 85d3e4948eabad1fa73fbfa6ee65a628
+    cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1708.45, load_time_sec: 18.32, max_rss_gb: 3.989, max_gpu_mem_gb: 0.593}
+    pbe_wall_dist_mae: 0.1272
+    pbe_energy_mae: 0.2482
+    pbe_bond_length_error: 0.106
+    pbe_well_depth_error: 0.4028
+    pbe_vib_freq_error: 22.73
+    tortuosity: 1.078
+    energy_diff_flips: 1.989
+    energy_jump: 0.3996
+    force_flips: 1.713
+    force_total_variation: 99.96
+    force_jump: 1.577
+    force_energy_mismatch: 0.004431
+    pbe_force_mae: 0.5163
+    pbe_vib_freq_coverage:
+      n_valid: 81
+      n_eligible: 81
+      failed_elements: []
+      missing_elements: []

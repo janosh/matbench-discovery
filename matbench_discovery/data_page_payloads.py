@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from collections import Counter
+from typing import TYPE_CHECKING, Any
 
 import matterviz as mv
 import moyopy
@@ -14,7 +15,7 @@ from matbench_discovery import payload_numerics
 from matbench_discovery.enums import Key
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
 
     from pymatgen.analysis.phase_diagram import Entry
 
@@ -66,43 +67,26 @@ def build_mp_elemental_ref_energies(
     }
 
 
-def _spacegroup_sunburst_data(
-    spacegroups: Sequence[int] | pd.Series,
-) -> dict[str, Any]:
-    """Build Plotly-compatible flat sunburst arrays without creating a figure."""
-    grouped_counts: dict[str, list[tuple[int, int]]] = {}
-    for spg_num, count in pd.Series(spacegroups).value_counts().sort_index().items():
-        spg_num_int = int(cast("int", spg_num))
-        crystal_system = moyopy.SpaceGroupType(spg_num_int).crystal_system.lower()
-        grouped_counts.setdefault(crystal_system, []).append((spg_num_int, int(count)))
+def build_spacegroup_sunburst(protostructures: pd.Series) -> dict[str, list[Any]]:
+    """Build Plotly-compatible flat sunburst arrays of the space groups in
+    protostructure labels, grouped by crystal system.
+    """
+    spacegroups = protostructures.str.split("_").str[2].astype(int)
+    grouped_counts: dict[str, dict[int, int]] = {}
+    for spg_num, count in sorted(Counter(spacegroups.tolist()).items()):
+        crystal_system = moyopy.SpaceGroupType(spg_num).crystal_system.lower()
+        grouped_counts.setdefault(crystal_system, {})[spg_num] = count
 
-    labels: list[str] = []
-    parents: list[str] = []
-    values: list[int] = []
-    ids: list[str] = []
-    for crystal_system, system_counts in sorted(grouped_counts.items()):
-        labels.append(crystal_system)
-        parents.append("")
-        values.append(sum(count for _spg_num, count in system_counts))
-        ids.append(crystal_system)
-        for spg_num, count in system_counts:
-            label = str(spg_num)
-            labels.append(label)
-            parents.append(crystal_system)
-            values.append(count)
-            ids.append(f"{crystal_system}/{label}")
-    return {"labels": labels, "parents": parents, "values": values, "ids": ids}
-
-
-def build_spacegroup_sunbursts(
-    mp_spacegroups: Sequence[int] | pd.Series,
-    wbm_spacegroups: Sequence[int] | pd.Series,
-) -> dict[str, Any]:
-    """Build MP and WBM space-group sunburst payloads."""
-    return {
-        "mp": _spacegroup_sunburst_data(mp_spacegroups),
-        "wbm": _spacegroup_sunburst_data(wbm_spacegroups),
-    }
+    # one (label, parent, value, id) node per crystal system, then per space group in it
+    nodes: list[tuple[str, str, int, str]] = []
+    for crystal_system, counts in sorted(grouped_counts.items()):
+        nodes.append((crystal_system, "", sum(counts.values()), crystal_system))
+        nodes += [
+            (str(spg_num), crystal_system, count, f"{crystal_system}/{spg_num}")
+            for spg_num, count in counts.items()
+        ]
+    columns = map(list, zip(*nodes, strict=True))
+    return dict(zip(("labels", "parents", "values", "ids"), columns, strict=True))
 
 
 def build_arity_hist(

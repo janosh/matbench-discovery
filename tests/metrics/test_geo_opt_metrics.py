@@ -17,7 +17,7 @@ _GEO = "models/alignn/alignn/2026-07-01-geo-opt-moyo=0.4.2.parquet"
 _GEO_RENAMED = "models/alignn/alignn/2026-07-02-geo-opt-moyo=0.4.2.parquet"
 
 
-# order of the expected tuples in test_calc_geo_opt_metrics_parametrized
+# order of the expected tuples in test_calc_geo_opt_metrics
 SYM_METRIC_KEYS = (
     Key.symmetry_decrease,
     Key.symmetry_match,
@@ -53,7 +53,7 @@ SYM_METRIC_KEYS = (
 @pytest.mark.parametrize(
     ("rmsd_dtype", "sym_dtype"), [("float64", "float64"), ("Float64", "Int64")]
 )
-def test_calc_geo_opt_metrics_parametrized(
+def test_calc_geo_opt_metrics(
     spg_diffs: list[float],
     n_sym_ops_diffs: list[float],
     expected: tuple[float, ...],
@@ -203,6 +203,7 @@ def test_write_geo_opt_metrics_to_yaml(
     existing_ref: dict[str, object] | None,
     regenerated: bool,
     want_ref: dict[str, object],
+    *,
     artifact_cache: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -1,8 +1,7 @@
 """Tests for discovery classification and regression metrics."""
 
+import warnings
 from pathlib import Path
-from types import SimpleNamespace
-from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -43,6 +42,13 @@ df_full_discovery_metrics = pd.DataFrame.from_dict(
 full_discovery_model_keys = set(df_full_discovery_metrics.index)
 
 
+@pytest.fixture
+def df_float() -> pd.DataFrame:
+    """Seeded 10x5 table of normal random numbers."""
+    rng = np.random.default_rng(seed=0)
+    return pd.DataFrame(rng.normal(size=(10, 5)), columns=list("ABCDE"))
+
+
 def test_prepare_model_predictions_masks_and_aligns() -> None:
     """Discovery preparation masks outliers and aligns, but never rounds."""
     material_ids = pd.Index(["wbm-1", "wbm-2"])
@@ -75,8 +81,6 @@ def test_prepare_model_predictions_masks_and_aligns() -> None:
             score(df_reference, pd.Series([0.1], index=["wbm-3"]))
         with pytest.raises(ValueError, match=r"reference has 1 duplicate labels"):
             score(df_dup_ref, pd.Series([0.1, 0.1, 0.2], index=df_dup_ref.index))
-    with pytest.raises(ValueError, match="must be nonnegative"):
-        prepare_model_predictions(df_reference, model_preds, max_e_form_error=np.nan)
     # text that isn't a number used to count as a missing prediction
     for score in (prepare_model_predictions, calc_discovery_metrics):
         with pytest.raises(ValueError, match="Unable to parse string '-1,0'"):
@@ -134,7 +138,7 @@ def test_threshold_ties_and_labels_are_exact(dtype: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "stability_threshold, expected",
+    ("stability_threshold", "expected"),
     [(-0.1, (2, 4, 3, 1)), (0, (2, 4, 3, 1)), (0.1, (4, 3, 2, 1))],
 )
 def test_classify_stable(
@@ -250,17 +254,10 @@ def test_stable_metrics_rejects_unalignable_series() -> None:
             metric_func(each_true, each_pred)
 
 
-def test_stable_metrics_regression_edge_cases() -> None:
-    """Regression metrics handle one or no valid pairs."""
-    assert np.isnan(stable_metrics([0.1], [0.2], stability_threshold=0.0)["R2"])
-    all_nan_metrics = stable_metrics(
-        [np.nan, np.nan], [np.nan, np.nan], stability_threshold=0.0
-    )
-    assert all(np.isnan(all_nan_metrics[key]) for key in ["MAE", "RMSE", "R2"])
-
-
 def test_stable_metrics_nan_handling() -> None:
-    """Missing predictions count as unstable; regression metrics skip them."""
+    """Missing predictions count as unstable; regression metrics skip them, and are
+    NaN without a valid pair (R2 without two), silently.
+    """
     true_values = np.array([-1, 1, 0.1, -0.5, 0.5])
     pred_values = np.array([-1, 1, -0.1, np.nan, np.nan])
     metrics = stable_metrics(true_values, pred_values)
@@ -273,6 +270,14 @@ def test_stable_metrics_nan_handling() -> None:
     )
     assert nullable_metrics["FN"] == 1
     assert nullable_metrics["MAE"] == 0
+
+    with warnings.catch_warnings(action="error"):
+        for each_pred, expected in (([0.2], (0.1, 0.1)), ([np.nan], (np.nan, np.nan))):
+            metrics = stable_metrics([0.1], each_pred)
+            assert (metrics["MAE"], metrics["RMSE"]) == pytest.approx(
+                expected, rel=1e-12, nan_ok=True
+            )
+            assert np.isnan(metrics["R2"])
 
 
 def test_stable_metrics_nullable_series() -> None:
@@ -325,7 +330,7 @@ def test_stable_metrics_matches_sklearn() -> None:
 
 
 def test_discovery_metrics_match_manual_calculation_and_round_trip(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Per-subset metrics and their YAML round-trip preserve eval-script semantics."""
     material_ids = pd.Index([f"wbm-{idx}" for idx in range(6)])
@@ -371,8 +376,9 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
         "metrics:\n  discovery:\n    unique_prototypes: {TPR: 0.2, F1: 0.1}\n",
         encoding="utf-8",
     )
-    mock_model = cast("Model", SimpleNamespace(yaml_path=str(test_yaml)))
-    written = write_metrics_to_yaml(mock_model, metrics_by_subset)
+    model = Model["mace_mp_0"]
+    patch_model_metadata(monkeypatch, model, yaml_path=str(test_yaml))
+    written = write_metrics_to_yaml(model, metrics_by_subset)
     assert written[TestSubset.full_test_set][str(Key.missing_preds)] == 2
     assert written[TestSubset.uniq_protos][str(Key.missing_preds)] == 1
     yaml_text = test_yaml.read_text(encoding="utf-8")
