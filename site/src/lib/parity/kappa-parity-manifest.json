@@ -50,6 +50,17 @@
         "sha256": "b2df2bd94423ecb75e2947a3ecc88ad7ead990598df9b8866ee657f7801f801c"
       }
     },
+    "atomicflow": {
+      "modes": {
+        "asset": "kappa-parity-phonondb-v1-modes-atomicflow-e5c657a7850ca2c5.json.gz",
+        "sha256": "18b4ec6372595e361c48635df0851718bcac8384c261a00153107f75023e5e5e",
+        "source_md5": "d63c3178e8d968e257d63e16c293836c"
+      },
+      "parity": {
+        "asset": "kappa-parity-phonondb-v1-model-atomicflow-3f8995a0a1bc9f2e.json.gz",
+        "sha256": "5f8c666557485f9b9c3b86a5f8ede99d61ead23f618f593884da50edafde6895"
+      }
+    },
     "bam-mp-dens": {
       "modes": {
         "asset": "kappa-parity-phonondb-v1-modes-bam-mp-dens-9d632863d5cd557a.json.gz",

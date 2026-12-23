@@ -433,30 +433,50 @@ describe(`Relaxation explorer`, () => {
   const cast = (first: number, n_first: number, rest: number, last = rest) =>
     model_keys.map((_, idx) => (idx === model_idx ? last : idx < n_first ? first : rest))
   const all = model_keys.length
+  const half = Math.floor(all / 2)
+  const min_consensus = Math.ceil(0.9 * all)
+  // Two equal halves. With an odd number of models, the last finds a third group.
+  const tie = (first: number, rest: number) => cast(first, half, rest, all % 2 ? 3 : rest)
   // ID, formula, starting and DFT groups, then every model's group, each per tolerance
   type Row = [string, string, number[], number[], ...number[][]]
   const rows: Row[] = [
     // The last model's group and both reference groups depend on the tolerance and
     // its group differs from the first model's: reading another model's column or
     // the other tolerance shows.
-    [`wbm-1-1`, `Ac6U2`, [221, 225], [47, 2], cast(47, all, 47, 10), cast(2, 29, 1, 5)],
+    [`wbm-1-1`, `Ac6U2`, [221, 225], [47, 2], cast(47, all, 47, 10), cast(2, half, 1, 5)],
     // At least 90% agree on a group other than DFT's at both tolerances.
-    [`wbm-1-2`, `Ac1Th3`, [221, 221], [221, 221], cast(225, 55, 221), cast(225, 53, 221)],
+    [
+      `wbm-1-2`,
+      `Ac1Th3`,
+      [221, 221],
+      [221, 221],
+      cast(225, min_consensus + 2, 221),
+      cast(225, min_consensus, 221),
+    ],
     [`wbm-1-3`, `Ag3Au1`, [12, 12], [12, 12], cast(225, all, 225), cast(225, all, 225)],
     // The largest group is led by another model at each tolerance, never the first.
     [`wbm-1-4`, `Ag2Ba1La1`, [1, 1], [12, 12], cast(12, 5, 13), cast(3, 10, 4)],
     // A tie goes to the smaller group number, here the one seen later.
-    [`wbm-1-5`, `Ag2Ba1Na1`, [2, 2], [2, 2], cast(2, 29, 1), cast(2, 29, 1)],
+    [`wbm-1-5`, `Ag2Ba1Na1`, [2, 2], [2, 2], tie(2, 1), tie(2, 1)],
     // Not covered: the last model has no result.
     [`wbm-1-6`, `Ag2Bi1K1`, [3, 3], [5, 5], cast(5, all, 5, 0), cast(5, all, 5, 0)],
     // No consensus against DFT: unanimous with DFT, against it at the loose tolerance
     // only, and one vote short of 90% at the loose tolerance.
     [`wbm-1-7`, `Ag2Br1Cs1`, [5, 5], [9, 9], cast(9, all, 9), cast(9, all, 9)],
-    [`wbm-1-8`, `Ag2Br1K1`, [5, 5], [9, 9], cast(10, 55, 9), cast(9, all, 9)],
-    [`wbm-1-9`, `Ag2Br1Na1`, [5, 5], [9, 9], cast(10, 52, 9), cast(10, 55, 9)],
+    [`wbm-1-8`, `Ag2Br1K1`, [5, 5], [9, 9], cast(10, all - 1, 9), cast(9, all, 9)],
+    [
+      `wbm-1-9`,
+      `Ag2Br1Na1`,
+      [5, 5],
+      [9, 9],
+      cast(10, min_consensus - 1, 9),
+      cast(10, min_consensus + 2, 9),
+    ],
     // enough materials for a second page, some tied at the loose tolerance only
     ...Array.from({ length: 55 }, (_, idx): Row => {
-      const groups = [cast(7, 29 + (idx % 20), 8), cast(7, 31 + (idx % 19), 9)]
+      const extra = idx % 20
+      const loose = extra ? cast(7, half + extra, 8) : tie(7, 8)
+      const groups = [loose, cast(7, half + 2 + (idx % 19), 9)]
       return [`wbm-1-${idx + 10}`, `Li${idx + 2}O1`, [7, 7], [7, 8], ...groups]
     }),
   ]
@@ -473,7 +493,7 @@ describe(`Relaxation explorer`, () => {
     covered(row) &&
     row.groups.every((groups, idx) => {
       const [[number, members]] = votes(groups)
-      return number !== row.dft[idx] && members.length >= Math.ceil(0.9 * all)
+      return number !== row.dft[idx] && members.length >= min_consensus
     })
   // The asset's rows follow its ID ranges. The last one, after a gap, has no result.
   const base: SymmetryBase = {

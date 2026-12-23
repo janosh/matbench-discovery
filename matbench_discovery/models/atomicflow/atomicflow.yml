@@ -4,7 +4,7 @@ model_version: 1.0.0
 dates:
   benchmark_added: '2026-12-23'
   paper_published:
-lifecycle: pending
+lifecycle: active
 
 authors:
 - name: Tianhao Su
@@ -122,12 +122,12 @@ metrics:
       name: models/atomicflow/atomicflow/2026-12-17-discovery.csv.gz
       size: 1646993
       md5: 08eafdec1458c1b7752bbdb4e04225e8
-      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-discovery.csv.gz
+      url: https://figshare.com/files/72954079
     run_info_file:
       name: models/atomicflow/atomicflow/2026-12-17-discovery-run-info.json
       size: 3745
       md5: 07b04c4a8a47b1207a9abdadb73df056
-      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-discovery-run-info.json
+      url: https://figshare.com/files/72954082
     full_test_set:
       F1: 0.912 # fraction
       DAF: 5.431 # dimensionless
@@ -161,12 +161,12 @@ metrics:
       name: models/atomicflow/atomicflow/2026-12-17-geo-opt.jsonl.gz
       size: 89144855
       md5: c5c053850a0dabf4b2743b5440e4d4ac
-      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-geo-opt.jsonl.gz
+      url: https://figshare.com/files/72954088
     index_file:
       name: models/atomicflow/atomicflow/2026-12-17-geo-opt-index.json.gz
       size: 53732
       md5: 485b5c4cf0c2eae413efa5da1b9490b1
-      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-geo-opt-index.json.gz
+      url: https://figshare.com/files/72954100
     format_version: 2
     analysis_input_md5: c5c053850a0dabf4b2743b5440e4d4ac
     rmsd_auc: 0.8107 # fraction
@@ -182,9 +182,9 @@ metrics:
       symmetry_recovery: 0.3036 # fraction
       analysis_file:
         name: models/atomicflow/atomicflow/2026-12-17-geo-opt-moyo=0.22.0.parquet
-        size: 6334256
-        md5: 7ac15f3e75d44d94f66b4f07448af090
-        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-geo-opt-moyo.0.22.0.parquet
+        size: 7237408
+        md5: 792bd5e9f9532b605cde06c3a11da421
+        url: https://figshare.com/files/72954103
     symprec=1e-5:
       n_sym_ops_mae: 5.0505 # dimensionless
       symmetry_decrease: 0.267 # fraction
@@ -197,31 +197,31 @@ metrics:
       symmetry_recovery: 0.185 # fraction
       analysis_file:
         name: models/atomicflow/atomicflow/2026-12-17-geo-opt-moyo=0.22.0.parquet
-        size: 6334256
-        md5: 7ac15f3e75d44d94f66b4f07448af090
-        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-geo-opt-moyo.0.22.0.parquet
+        size: 7237408
+        md5: 792bd5e9f9532b605cde06c3a11da421
+        url: https://figshare.com/files/72954103
   phonons:
     kappa_103:
       pred_file:
         name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103.json.gz
         size: 15633284
         md5: dd5b11268b6b97c65a5a900ba6c8bb6f
-        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/72954106
       phonon_file:
         name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103-phonons.json.gz
         size: 10574054
         md5: d63c3178e8d968e257d63e16c293836c
-        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/72954109
       force_file:
         name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103-forces.h5
         size: 48906839
         md5: 4a44fa0257ccd7e141a4defa29d6f4aa
-        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/72954115
       run_info_file:
         name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103-run-info.json
         size: 7086
         md5: 65239274ab4d5aa9271805583cf8dcd8
-        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/72954121
       cost:
         source: runner
         hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition
@@ -243,7 +243,7 @@ metrics:
   md:
     pred_file:
       name: models/atomicflow/atomicflow/2026-12-22-md-metrics.csv.gz
-      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/v1.0.0/2026-12-22-md-metrics.csv.gz
+      url: https://figshare.com/files/72954145
       size: 1107
       md5: 325cb4a1f39e0b4098bec5b2c9ff834e
     cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 5, run_time_sec: 47555.81, load_time_sec: 125.89, max_rss_gb: 6.035, max_gpu_mem_gb: 6.5}
@@ -258,7 +258,7 @@ metrics:
   diatomics:
     pred_file:
       name: models/atomicflow/atomicflow/2026-12-23-diatomics.json.gz
-      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-diatomics.json.gz
+      url: https://figshare.com/files/72954142
       size: 254986
       md5: 85d3e4948eabad1fa73fbfa6ee65a628
     cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1708.45, load_time_sec: 18.32, max_rss_gb: 3.989, max_gpu_mem_gb: 0.593}
