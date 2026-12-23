@@ -787,6 +787,18 @@ class CustomRelaxEMT(EMT):
         return self.n_updates
 
 
+@pytest.mark.parametrize("converged", [True, False])
+def test_custom_relaxation_convergence(
+    monkeypatch: pytest.MonkeyPatch, converged: bool
+) -> None:
+    """Preserve both threshold and step-limit outcomes from a custom optimizer."""
+    monkeypatch.setattr(CustomRelaxEMT, "relax", lambda *_: (8, converged))
+    settings = RelaxationSettings(None, None, "custom", None)
+    record = relax_atoms(bulk_atoms("wbm-cu"), CustomRelaxEMT(), settings)
+    assert record.n_steps == 8
+    assert record.converged is converged
+
+
 def test_custom_relaxation_shard(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

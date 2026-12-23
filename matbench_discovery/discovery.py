@@ -120,7 +120,7 @@ class RelaxationRecord:
     ``run_time_sec`` is the attempt's wall time and ``max_rss_gb``/``max_gpu_mem_gb``
     the segment's running memory peaks after it (RSS includes loading WBM), so a
     later-killed segment's cost still counts after resuming. ``converged`` is None for
-    custom relaxations, which have no force threshold.
+    custom relaxations that report only a step count.
     """
 
     material_id: str
@@ -251,8 +251,12 @@ def relax_atoms(
     n_steps, converged = 0, False
     if settings.struct_optimizer == CUSTOM_OPTIMIZER:
         relaxer: Any = calculator  # ASE's Calculator type has no relax method
-        n_steps = relaxer.relax(atoms)
-        converged = None
+        result = relaxer.relax(atoms)
+        # A custom optimizer with a stopping criterion can report convergence.
+        if isinstance(result, tuple):
+            n_steps, converged = result
+        else:
+            n_steps, converged = result, None
     elif settings.max_steps:
         filter_cls = resolve_cell_filter(settings.cell_filter)
         # Any: ASE's optimizers are annotated for Atoms only but also take a Filter

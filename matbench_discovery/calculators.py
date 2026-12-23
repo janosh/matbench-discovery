@@ -481,16 +481,36 @@ def _mace(checkpoint: str) -> Callable[[str, str], Calculator]:
 
 
 def _atomicflow(device: str, checkpoint: str) -> Calculator:
-    """Load the conservative calculator with its five-step WBM relaxation."""
+    """Warm-start ASE FIRE with five force-free AtomicFlow updates."""
     import torch
+    from ase.filters import FrechetCellFilter
+    from ase.optimize import FIRE
     from prophet_flow.calculator import AtomicFlowCalculator
 
     class AtomicFlow(AtomicFlowCalculator):
-        """Reuse the loaded cascade for direct WBM relaxation and conservative EFS."""
+        """Use the same checkpoint for flow and conservative refinement."""
+
+        def relax(self, atoms: Atoms) -> tuple[int, bool]:
+            """Count flow updates and FIRE steps, testing the filtered forces."""
+            flow_steps = self._warm_start(atoms)
+            target = FrechetCellFilter(atoms)
+            optimizer = FIRE(target, maxstep=0.20, logfile=None)
+            max_steps = 100
+            for step in range(max_steps + 1):
+                forces = target.get_forces()
+                fmax = float(np.linalg.norm(forces, axis=1).max())
+                if not np.isfinite(fmax):
+                    raise ValueError("Non-finite AtomicFlow filtered forces")
+                if fmax <= 0.02:
+                    return flow_steps + step, True
+                if step == max_steps:
+                    break
+                optimizer.step()
+            return flow_steps + max_steps, False
 
         @torch.no_grad()
-        def relax(self, atoms: Atoms) -> int:
-            """Update cell and positions in place and retain the terminal energy."""
+        def _warm_start(self, atoms: Atoms) -> int:
+            """Update the lattice and positions before differentiating the PES."""
             if self.cascade is None:
                 raise ValueError("Relaxation requires the full AtomicFlow checkpoint")
             if not atoms.pbc.all() or atoms.cell.rank != 3 or not len(atoms):
@@ -523,10 +543,6 @@ def _atomicflow(device: str, checkpoint: str) -> Calculator:
                 raise ValueError("Non-finite AtomicFlow prediction")
             atoms.set_cell(final_cell)
             atoms.set_scaled_positions(final_frac)
-            # The discovery runner requests energy immediately after relax(). A later
-            # force or stress query still calls the conservative ASE implementation.
-            self.atoms = atoms.copy()
-            self.results = {"energy": energy, "free_energy": energy}
             return int(self.cascade.macro_steps + self.cascade.micro_steps)
 
     return AtomicFlow(checkpoint_path=checkpoint, device=device)

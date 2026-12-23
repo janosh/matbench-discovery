@@ -55,6 +55,10 @@ model_params: 62248732
 size: 62M
 fine_tune: true
 test_set_informed:
+- tasks: [discovery, geo_opt]
+  source: code
+  reason: Comparing full WBM discovery and geometry scores informed the choice of flow followed by FIRE over five-step flow alone.
+  url: https://github.com/SuthPhy2Ai/AtomicFlow-F/blob/07defe29c09b2836a1b8d11f15966b8a07bf36f5/results/optional_discussion_self_fire/official_cps_summary.json
 - tasks: [discovery]
   source: code
   reason: WBM evaluation of V3.5 informed the V3.6 dual-LoRA design and later architecture iterations.
@@ -80,7 +84,11 @@ hyperparams:
   upstream_config:
     macro_flow_steps: 2
     micro_flow_steps: 3
-    force_driven_relaxation_steps: 0
+    refinement_optimizer: FIRE
+    refinement_cell_filter: FrechetCellFilter
+    max_fire_steps: 100
+    fire_maxstep: 0.2
+    fire_fmax: 0.02
     checkpoint_sha256: acc46b2b81800ad85eeda98c9a098673f84081d588c2d2208459809dc6a3aa9b
 
 notes:
@@ -94,112 +102,102 @@ notes:
     14,727 from Materials Project. The non-MPtrj and synthetic pools had
     zero WBM formula hits. The separate MPtrj audit reports prototype matches.
   evaluation: |
-    Two macro and three micro flow updates change the coordinates and cell.
-    All five steps remain force-free. No optimizer or force threshold is
-    used, so n_steps is 5 and converged is null. A terminal energy readout
-    on that structure supplies the discovery prediction. Phonons, MD and
-    diatomics use the conservative ASE calculator.
+    Two macro and three micro force-free updates initialize ASE FIRE.
+    The same checkpoint supplies conservative forces and stress through
+    FrechetCellFilter. FIRE stops at a maximum filtered force of 0.02 eV/Å
+    or 100 iterations. Step counts include the five flow updates.
+    Of 256,963 structures, 253,668 converged and 3,295 reached the cap.
   reproducibility: |
-    The full WBM run uses the pinned five-step batched evaluator and the
-    unified checkpoint. Matbench applies MP2020 corrections to the WBM
-    entries using predicted structures and raw energies. The shared
-    phonon and diatomic runners use the same checkpoint. Each run record
-    identifies the software used for inference.
+    The archived December 17 run used an internal implementation. Exact
+    worker builds were not recorded. The run record lists versions for
+    the public MP2020 export and a 512-structure single-point check.
+    All six-decimal formation energies matched the archived predictions.
+    The original five-step baseline remains in release matbench-v5.3c-1.
 
 metrics:
   discovery:
     pred_file:
-      name: models/atomicflow/atomicflow/2026-12-23-discovery.csv.gz
-      size: 1653852
-      md5: 95288fbfc624eeb127d735a233171da2
-      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-discovery.csv.gz
+      name: models/atomicflow/atomicflow/2026-12-17-discovery.csv.gz
+      size: 1646993
+      md5: 08eafdec1458c1b7752bbdb4e04225e8
+      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-discovery.csv.gz
     run_info_file:
-      name: models/atomicflow/atomicflow/2026-12-23-discovery-run-info.json
-      size: 1587
-      md5: 332a172f464b24a025a2c6b631646c25
-      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-discovery-run-info.json
+      name: models/atomicflow/atomicflow/2026-12-17-discovery-run-info.json
+      size: 3745
+      md5: 07b04c4a8a47b1207a9abdadb73df056
+      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-discovery-run-info.json
     full_test_set:
-      F1: 0.903 # fraction
-      DAF: 5.556 # dimensionless
-      Precision: 0.923 # fraction
-      Recall: 0.884 # fraction
-      Accuracy: 0.969 # fraction
-      TP: 37751 # count
-      FP: 3152 # count
-      TN: 211123 # count
-      FN: 4937 # count
-      MAE: 0.02 # eV/atom
-      RMSE: 0.071 # eV/atom
-      R2: 0.846 # dimensionless
+      F1: 0.912 # fraction
+      DAF: 5.431 # dimensionless
+      Precision: 0.902 # fraction
+      Recall: 0.923 # fraction
+      Accuracy: 0.971 # fraction
+      TP: 39397 # count
+      FP: 4266 # count
+      TN: 210009 # count
+      FN: 3291 # count
+      MAE: 0.018 # eV/atom
+      RMSE: 0.067 # eV/atom
+      R2: 0.861 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.922 # fraction
-      DAF: 6.192 # dimensionless
-      Precision: 0.943 # fraction
-      Recall: 0.903 # fraction
-      Accuracy: 0.977 # fraction
-      TP: 29620 # count
-      FP: 1803 # count
-      TN: 180880 # count
-      FN: 3185 # count
-      MAE: 0.02 # eV/atom
-      RMSE: 0.071 # eV/atom
-      R2: 0.852 # dimensionless
+      F1: 0.931 # fraction
+      DAF: 6.08 # dimensionless
+      Precision: 0.926 # fraction
+      Recall: 0.937 # fraction
+      Accuracy: 0.979 # fraction
+      TP: 30725 # count
+      FP: 2470 # count
+      TN: 180213 # count
+      FN: 2080 # count
+      MAE: 0.018 # eV/atom
+      RMSE: 0.067 # eV/atom
+      R2: 0.866 # dimensionless
       missing_preds: 0 # count
-    cost:
-      source: author_reported
-      hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition
-      device: cuda
-      dtype: float32
-      n_shards: 1
-      n_processes: 1
-      run_time_sec: 1669.213
-      max_rss_gb: 4.4224
-      max_gpu_mem_gb: 2.546
   geo_opt:
     pred_file:
-      name: models/atomicflow/atomicflow/2026-12-23-geo-opt.jsonl.gz
-      size: 78657925
-      md5: 5225f292260738240f4523a8a4ddd4e2
-      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-geo-opt.jsonl.gz
+      name: models/atomicflow/atomicflow/2026-12-17-geo-opt.jsonl.gz
+      size: 89144855
+      md5: c5c053850a0dabf4b2743b5440e4d4ac
+      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-geo-opt.jsonl.gz
     index_file:
-      name: models/atomicflow/atomicflow/2026-12-23-geo-opt-index.json.gz
-      size: 53635
-      md5: 4c3931699ecbaafe324b8952dfc037a2
-      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-geo-opt-index.json.gz
+      name: models/atomicflow/atomicflow/2026-12-17-geo-opt-index.json.gz
+      size: 53732
+      md5: 485b5c4cf0c2eae413efa5da1b9490b1
+      url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-geo-opt-index.json.gz
     format_version: 2
-    analysis_input_md5: 5225f292260738240f4523a8a4ddd4e2
-    rmsd_auc: 0.7415 # fraction
+    analysis_input_md5: c5c053850a0dabf4b2743b5440e4d4ac
+    rmsd_auc: 0.8107 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.8725 # dimensionless
-      symmetry_decrease: 0.0412 # fraction
-      symmetry_match: 0.8135 # fraction
-      symmetry_increase: 0.138 # fraction
-      symmetry_lateral: 0.0073 # fraction
+      n_sym_ops_mae: 1.8329 # dimensionless
+      symmetry_decrease: 0.0435 # fraction
+      symmetry_match: 0.8149 # fraction
+      symmetry_increase: 0.134 # fraction
+      symmetry_lateral: 0.0076 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9588 # fraction
-      symmetry_recovery: 0.2233 # fraction
+      symmetry_preservation: 0.9407 # fraction
+      symmetry_recovery: 0.3036 # fraction
       analysis_file:
-        name: models/atomicflow/atomicflow/2026-12-23-geo-opt-moyo=0.22.0.parquet
-        size: 7155034
-        md5: 1b35a2be7612eb87c46e88d72999fdb4
-        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-geo-opt-moyo.0.22.0.parquet
+        name: models/atomicflow/atomicflow/2026-12-17-geo-opt-moyo=0.22.0.parquet
+        size: 6334256
+        md5: 7ac15f3e75d44d94f66b4f07448af090
+        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-geo-opt-moyo.0.22.0.parquet
     symprec=1e-5:
-      n_sym_ops_mae: 5.6202 # dimensionless
-      symmetry_decrease: 0.3894 # fraction
-      symmetry_match: 0.4526 # fraction
-      symmetry_increase: 0.1462 # fraction
-      symmetry_lateral: 0.0118 # fraction
+      n_sym_ops_mae: 5.0505 # dimensionless
+      symmetry_decrease: 0.267 # fraction
+      symmetry_match: 0.5092 # fraction
+      symmetry_increase: 0.2126 # fraction
+      symmetry_lateral: 0.0112 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.5359 # fraction
-      symmetry_recovery: 0.1935 # fraction
+      symmetry_preservation: 0.6135 # fraction
+      symmetry_recovery: 0.185 # fraction
       analysis_file:
-        name: models/atomicflow/atomicflow/2026-12-23-geo-opt-moyo=0.22.0.parquet
-        size: 7155034
-        md5: 1b35a2be7612eb87c46e88d72999fdb4
-        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-1/2026-12-23-geo-opt-moyo.0.22.0.parquet
+        name: models/atomicflow/atomicflow/2026-12-17-geo-opt-moyo=0.22.0.parquet
+        size: 6334256
+        md5: 7ac15f3e75d44d94f66b4f07448af090
+        url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/matbench-v5.3c-fire-1/2026-12-17-geo-opt-moyo.0.22.0.parquet
   phonons:
     kappa_103:
       pred_file:
