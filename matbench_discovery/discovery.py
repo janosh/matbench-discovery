@@ -558,6 +558,10 @@ def write_discovery_artifacts(
     apply_mp2020=False is for models trained on MP2020-corrected targets (YAML
     mp2020_corrected_targets): their predicted energies already include corrections,
     so WBM entries are neither loaded nor corrected and corrected_energy = energy.
+
+    Corrections use the model's relaxed structure, not DFT's: O-O distances decide
+    between the oxide, peroxide and superoxide corrections, and a real screening
+    campaign has no DFT structure.
     """
     from matbench_discovery.formation_energy import calc_energy_from_e_refs
     from matbench_discovery.metrics.discovery import ENERGY_DECIMALS
@@ -590,7 +594,7 @@ def write_discovery_artifacts(
         corrected_energy = record.energy
         if apply_mp2020:
             entry = entries[record.material_id]
-            entry._energy = record.energy  # noqa: SLF001 - legacy join semantics
+            entry._energy = record.energy  # noqa: SLF001
             entry._structure = Structure.from_dict(record.structure)  # noqa: SLF001
             processed_entry = compatibility.process_entry(entry, clean=True)
             if processed_entry is None:

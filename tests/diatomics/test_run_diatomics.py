@@ -40,6 +40,8 @@ def curated_model(monkeypatch: pytest.MonkeyPatch) -> Model:
         ("--model emt --max-dist 0.1", True, DIST_ERROR),
         ("--model emt --min-dist 2 --max-dist 1", True, DIST_ERROR),
         ("--model mace-mp-0 --write-yaml --max-z 2", True, "--write-yaml requires"),
+        ("--model mace-mp-0 --write-yaml --max-dist 4", True, "default --max-dist"),
+        ("--model mace-mp-0 --write-yaml --checkpoint a", True, "default --checkpoint"),
         ("--model emt --max-z 0", True, "--max-z must be a positive integer"),
         ("--model emt --n-points 1", True, "--n-points must be >= 2"),
         (

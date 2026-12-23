@@ -145,12 +145,16 @@ def test_pbe_pair_counts(end: int) -> None:
         assert sum(np.isfinite(values[key]) for values in metrics.values()) == 81
 
 
-def test_missing_common_grid_points() -> None:
+@pytest.mark.parametrize(
+    ("low", "high", "message"),
+    [(0.7, 3.5, "grid has gaps"), (5.9, 7, r"curves end at 5\.900 Å, not 6\.000 Å")],
+)
+def test_missing_common_grid_points(low: float, high: float, message: str) -> None:
     """Reject missing samples even when removed from the declared grid too."""
     distances = np.linspace(0.1, 6, 119)
     reference = h_curves(distances)
-    pred = h_curves(distances[(distances < 0.7) | (distances > 3.5)])
-    with pytest.raises(ValueError, match="grid has gaps"):
+    pred = h_curves(distances[(distances < low + 1e-6) | (distances > high)])
+    with pytest.raises(ValueError, match=message):
         diatomics.score_diatomic_curves("emt", reference, pred)
 
 

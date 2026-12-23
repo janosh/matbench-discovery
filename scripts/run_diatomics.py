@@ -176,8 +176,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--min-dist and --max-dist must be positive with max > min")
     if args.max_z < 1:
         parser.error("--max-z must be a positive integer")
-    if args.write_yaml and args.max_z != 92:
-        parser.error("--write-yaml requires --max-z 92")
+    if args.write_yaml:
+        for dest in ("max_z", "min_dist", "max_dist", "n_points", "checkpoint"):
+            if getattr(args, dest) != (default := parser.get_default(dest)):
+                flag = f"--{dest.replace('_', '-')}"
+                parser.error(f"--write-yaml requires the default {flag} ({default})")
     if args.n_points < 2:
         parser.error("--n-points must be >= 2 (a curve needs at least 2 points)")
     # an unsharded run writes the final artifact, so it may --write-yaml unmerged

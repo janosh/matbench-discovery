@@ -365,6 +365,52 @@ def test_direct_prediction_has_no_force_convergence(
     assert row["n_steps"] == 5
 
 
+def test_mp2020_correction_uses_model_relaxed_structure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A DFT peroxide that a model relaxes into an oxide gets the oxide correction."""
+
+    def na2o2(o_o_dist: float) -> Structure:
+        """Na2O2 cell with the given O-O distance in A."""
+        coords = [[0, 0, 0], [5, 5, 5], [2, 2, 2], [2, 2, 2 + o_o_dist]]
+        lattice = Lattice.cubic(10)
+        return Structure(
+            lattice, ["Na", "Na", "O", "O"], coords, coords_are_cartesian=True
+        )
+
+    dft_peroxide, model_oxide = na2o2(1.5), na2o2(4)
+    compatibility = MaterialsProject2020Compatibility(check_potcar=False)
+
+    def corrected(structure: Structure) -> float:
+        """MP2020-corrected energy of a -10 eV entry with this structure."""
+        entry = ComputedStructureEntry(structure, -10, parameters={"run_type": "GGA"})
+        processed = compatibility.process_entry(entry, clean=True)
+        assert processed is not None
+        return processed.energy
+
+    assert corrected(model_oxide) != pytest.approx(corrected(dft_peroxide), abs=0.1)
+    dft_entry = ComputedStructureEntry(dft_peroxide, -9, parameters={"run_type": "GGA"})
+    for name, value in {
+        "load_df_wbm": pd.DataFrame({Key.formula: {"wbm-1-1": "Na2 O2"}}),
+        "_load_wbm_entries": {"wbm-1-1": dft_entry},
+        "wbm_elemental_ref_energies": {"Na": -1.0, "O": -5.0},
+        "MaterialsProject2020Compatibility": compatibility,
+    }.items():
+        monkeypatch.setattr(discovery_core, name, lambda *_args, value=value: value)
+    record = RelaxationRecord(
+        material_id="wbm-1-1", structure=model_oxide.as_dict(), energy=-10
+    )
+    artifacts = write_discovery_artifacts(
+        MergedDiscoveryRun(records=(record,), run_metadata={}),
+        pred_file_path=f"{tmp_path}/preds.csv.gz",
+        geo_opt_file_path=f"{tmp_path}/geo.jsonl.gz",
+        apply_mp2020=True,
+    )
+    assert artifacts.predictions.loc["wbm-1-1", "corrected_energy"] == pytest.approx(
+        corrected(model_oxide)
+    )
+
+
 def test_write_yaml_results_masks_outliers_and_updates_yaml(
     artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, dummy_struct: Structure
 ) -> None:

@@ -43,9 +43,10 @@ environment:
   - numpy==2.1.3
   python_version: '3.12'
 architecture_types: [gnn]
-train_task: S2EF
+train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
+mp2020_corrected_targets: true
 training_sets: [MPtrj]
 model_params: 15346704
 hyperparams:
