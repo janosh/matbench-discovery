@@ -1,8 +1,8 @@
 {
   "asset_prefix": "symmetry-parity-wbm-v1",
   "base": {
-    "asset": "symmetry-parity-wbm-v1-base-988f98ba64209233.json.gz",
-    "sha256": "4e624ff64b96bc25cd3c516535e150c8907a2e704951154af18dffa4583825e2"
+    "asset": "symmetry-parity-wbm-v1-base-3c3bc054bcf88819.json.gz",
+    "sha256": "d91bb1f54e62b99944263761b87682cc56265c240450ea0e7f5401e975f130fa"
   },
   "model_assets": {},
   "models": {
@@ -10,6 +10,7 @@
     "allegro-mp-l-0.1": "3302882c32a945c38448e672fc69b508",
     "allegro-oam-l-0.1": "2e0dd56f2cf5aaa50f231987747928c4",
     "alphanet-v1-oam": "132fdcec1990541e7e9b80cb314ed158",
+    "atomicflow": "792bd5e9f9532b605cde06c3a11da421",
     "bam-mp-dens": "26e009c67ac146a9ed7a7c5827fb1f9d",
     "bowsr": "8d7c81f1aa8594f39e39beb6d642b5c2",
     "chgnet-0.3.0": "086fe3f75f008a0fe84bc4e99b53d257",

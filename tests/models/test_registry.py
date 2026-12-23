@@ -438,21 +438,38 @@ def test_no_per_model_scripts() -> None:
     }
 
 
-@pytest.mark.parametrize("task", ["diatomics", "discovery", "md", "phonons"])
-def test_shared_runners_reject_write_yaml_dry_run(
+@pytest.mark.parametrize(
+    ("task", "model", "error"),
+    [
+        *(
+            (task, "mace_mp_0", "--write-yaml is incompatible with --dry-run")
+            for task in ("diatomics", "discovery", "md", "phonons")
+        ),
+        *(
+            (task, "emt", "emt has no YAML")
+            for task in ("diatomics", "discovery", "md")
+        ),
+        ("phonons", "emt", "see --list-models"),  # rejects emt in every mode
+    ],
+)
+def test_shared_runners_reject_unusable_write_yaml(
     task: str,
+    model: str,
+    error: str,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Shared runners reject --write-yaml with --dry-run."""
+    """Shared runners reject --write-yaml with --dry-run or the emt debug model."""
     runner = import_repo_script(f"run_{task}", f"scripts/run_{task}.py")
-    argv = ["--model", "emt", "--write-yaml", "--dry-run"]
+    argv = ["--model", model, "--write-yaml"]
+    if model != "emt":
+        argv.append("--dry-run")
     if task in {"discovery", "phonons"}:
         argv.append("--merge-shards")  # their YAML writes are merge-only
     monkeypatch.setattr(sys, "argv", [f"run_{task}", *argv])
     with pytest.raises(SystemExit, match="2"):
         runner.main()
-    assert "--write-yaml is incompatible with --dry-run" in capsys.readouterr().err
+    assert error in capsys.readouterr().err
 
 
 def test_runnable_models_have_complete_shared_settings() -> None:

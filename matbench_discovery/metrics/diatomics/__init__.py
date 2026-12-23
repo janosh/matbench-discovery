@@ -66,6 +66,9 @@ NON_MP_ELEMENTS = frozenset({"Po", "At", "Rn", "Fr", "Ra"})
 DIATOMIC_WALL_R_MIN_FACTOR = 0.8
 # The widest interval on the runner's 119-point geometric grid is 0.205 Å.
 MAX_GRID_STEP = 0.21
+# Curves may end this far (Å) before the reference does. Energies are aligned at the
+# last point, so a missing tail would change the scores.
+MAX_MISSING_TAIL = 0.05
 
 # Per-element values at which a CDS metric earns full (floor) and no credit (baseline).
 # The site scores with the same file (combined-scores.svelte.ts).
@@ -404,6 +407,12 @@ def score_diatomic_curves(
     # the same coverage as a complete run.
     if not allow_partial_rerun and (missing := eligible - scored.keys()):
         raise ValueError(f"{model}: missing diatomic curves for {sorted(missing)}")
+    ref_end = max(ref_curves.homo_nuclear[elem].distances.max() for elem in scored)
+    pred_end = min(pred_curves.homo_nuclear[elem].distances.max() for elem in scored)
+    if pred_end < ref_end - MAX_MISSING_TAIL:
+        raise ValueError(
+            f"{model}: curves end at {pred_end:.3f} Å, not {ref_end:.3f} Å"
+        )
     return scored
 
 

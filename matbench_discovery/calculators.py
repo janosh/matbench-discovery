@@ -480,6 +480,74 @@ def _mace(checkpoint: str) -> Callable[[str, str], Calculator]:
     return make_calc
 
 
+def _atomicflow(device: str, checkpoint: str) -> Calculator:
+    """Warm-start ASE FIRE with five force-free AtomicFlow updates."""
+    import torch
+    from ase.filters import FrechetCellFilter
+    from ase.optimize import FIRE
+    from prophet_flow.calculator import AtomicFlowCalculator
+
+    class AtomicFlow(AtomicFlowCalculator):
+        """Use the same checkpoint for flow and conservative refinement."""
+
+        def relax(self, atoms: Atoms) -> tuple[int, bool]:
+            """Count flow updates and FIRE steps, testing the filtered forces."""
+            flow_steps = self._warm_start(atoms)
+            target = FrechetCellFilter(atoms)
+            optimizer = FIRE(target, maxstep=0.20, logfile=None)
+            max_steps = 100
+            for step in range(max_steps + 1):
+                forces = target.get_forces()
+                fmax = float(np.linalg.norm(forces, axis=1).max())
+                if not np.isfinite(fmax):
+                    raise ValueError("Non-finite AtomicFlow filtered forces")
+                if fmax <= 0.02:
+                    return flow_steps + step, True
+                if step == max_steps:
+                    break
+                optimizer.step()
+            return flow_steps + max_steps, False
+
+        @torch.no_grad()
+        def _warm_start(self, atoms: Atoms) -> int:
+            """Update the lattice and positions before differentiating the PES."""
+            if self.cascade is None:
+                raise ValueError("Relaxation requires the full AtomicFlow checkpoint")
+            if not atoms.pbc.all() or atoms.cell.rank != 3 or not len(atoms):
+                raise ValueError("AtomicFlow relaxation requires a periodic 3D crystal")
+            numbers = atoms.get_atomic_numbers()
+            cell = atoms.cell.array.astype(np.float32)
+            frac = atoms.get_scaled_positions().astype(np.float32) % 1.0
+            species = self.pes_model.map_atomic_numbers(
+                torch.as_tensor(numbers, device=self.device)
+            )
+            result = self.cascade.relax_and_readout_batch(
+                species=species,
+                frac_coords=torch.as_tensor(frac, device=self.device),
+                cell=torch.as_tensor(cell[None], device=self.device),
+                batch=torch.zeros(len(atoms), dtype=torch.long, device=self.device),
+                enable_dft_corrector=None,
+            )
+            if result["teacher_calls"] or result["teacher_fire_steps"]:
+                raise RuntimeError(
+                    "Unexpected teacher use during AtomicFlow relaxation"
+                )
+            final_cell = result["cell_relaxed"][0].cpu().numpy()
+            final_frac = result["frac_relaxed"].cpu().numpy().astype(float) % 1.0
+            energy = float(result["raw_energy_eV"].item())
+            if not (
+                np.isfinite(final_cell).all()
+                and np.isfinite(final_frac).all()
+                and np.isfinite(energy)
+            ):
+                raise ValueError("Non-finite AtomicFlow prediction")
+            atoms.set_cell(final_cell)
+            atoms.set_scaled_positions(final_frac)
+            return int(self.cascade.macro_steps + self.cascade.micro_steps)
+
+    return AtomicFlow(checkpoint_path=checkpoint, device=device)
+
+
 def _rune_mobius(device: str, checkpoint: str) -> Calculator:
     """Load RUNE's Möbius calculator from its public inference checkpoint."""
     from rune.mobius.plugin import build_calculator
@@ -1410,7 +1478,8 @@ def _emt(device: str) -> Calculator:  # noqa: ARG001 - CPU only, debug model
 # later changed to a smaller (176-channel, 4-layer) architecture than the MPtrj weights.
 # The matching 243fe71 config predates the current AlphaNet config schema (its model,
 # data and train sections carry keys like pos_require_grad, force, stress that
-# AlphaConfig now rejects), so alphanet_v1_mptrj needs that era's AlphaNet code to load
+# AlphaConfig now rejects), so the YAML pins alphanet_v1_mptrj to that commit.
+# _alphanet can't run it: its AlphaNetCalculator takes a built model, not a checkpoint
 _ALPHANET_RAW = "https://raw.githubusercontent.com/zmyybc/AlphaNet"
 _ALPHANET_MPTRJ_CONFIG = (
     f"{_ALPHANET_RAW}/243fe71cb96b02e934aeab13ac2b7e1a44c5c55d/pretrained/MPtrj/mp.json"
@@ -1422,6 +1491,7 @@ _ALPHANET_OAM_CONFIG = (
 
 CALCULATORS: _CalcRegistry = _CalcRegistry(
     {
+        "atomicflow": _checkpoint_spec(_atomicflow, ext=".pt"),
         "mace_soyo_mptrj": _checkpoint_spec(_mace_soyo("mptraj"), ext=".pth"),
         "mace_soyo_oam": _checkpoint_spec(_mace_soyo("salexmp"), ext=".pth"),
         "mace_mp_0": _runtime_calc_spec(_mace("medium")),
@@ -1558,6 +1628,7 @@ def resolve_cli_calculator(
     *,
     list_models: bool = False,
     task: str,
+    write_yaml: bool = False,
     archived_reasons: Mapping[str, str] | None = None,
 ) -> CalcModel | None:
     """Shared-runner CLI preamble: print the registry or resolve --model.
@@ -1565,7 +1636,8 @@ def resolve_cli_calculator(
     Returns None after printing one name: deps line per registered calculator
     for --list-models. Otherwise resolves the model reference via
     resolve_calculator, exiting via parser.error when the model is missing,
-    archived for this task (per archived_reasons), or not registered.
+    archived for this task (per archived_reasons), or not registered, or when
+    write_yaml is set for the emt debug calculator, which has no YAML.
     """
     if list_models:
         for model_name, spec in CALCULATORS.items():
@@ -1578,11 +1650,14 @@ def resolve_cli_calculator(
     if not model_ref:
         parser.error("--model is required (or pass --list-models)")
     try:
-        return resolve_calculator(
+        model = resolve_calculator(
             model_ref, task=task, archived_reasons=archived_reasons
         )
     except ValueError as exc:
         parser.error(f"{exc}, see --list-models")
+    if write_yaml and model == "emt":
+        parser.error("--write-yaml needs a submitted model, emt has no YAML")
+    return model
 
 
 def make_calculator(

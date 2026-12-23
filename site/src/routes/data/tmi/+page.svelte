@@ -38,7 +38,9 @@
   const elem_count_series = $derived(
     elem_counts_bar[normalized_bar_counts ? `normalized` : `raw`].map((series) => ({
       ...series,
-      color: series.label === `WBM` ? series_blue : series_red,
+      ...(series.label === `WBM`
+        ? { label: `WBM unique prototypes`, color: series_blue }
+        : { color: series_red }),
     })),
   )
 
@@ -63,9 +65,9 @@
 <h2 id="wbm-element-counts-for">WBM Element Counts for <code>{filter}</code></h2>
 
 <p>
-  Filter WBM element counts by composition <strong>arity</strong> (how many elements in
-  the formula) or <strong>batch index</strong> (which iteration of elemental substitution the
-  structure was generated in).
+  Filter WBM element counts (number of atoms) by composition <strong>arity</strong> (how
+  many elements in the formula) or <strong>batch index</strong> (which iteration of elemental
+  substitution the structure was generated in).
 </p>
 
 <ColorScaleSelect bind:value={color_scale} aria-label="Color scale" />

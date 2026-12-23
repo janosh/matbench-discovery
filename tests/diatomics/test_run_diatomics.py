@@ -2,6 +2,7 @@
 
 import gzip
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -40,6 +41,8 @@ def curated_model(monkeypatch: pytest.MonkeyPatch) -> Model:
         ("--model emt --max-dist 0.1", True, DIST_ERROR),
         ("--model emt --min-dist 2 --max-dist 1", True, DIST_ERROR),
         ("--model mace-mp-0 --write-yaml --max-z 2", True, "--write-yaml requires"),
+        ("--model mace-mp-0 --write-yaml --max-dist 4", True, "default --max-dist"),
+        ("--model mace-mp-0 --write-yaml --checkpoint a", True, "default --checkpoint"),
         ("--model emt --max-z 0", True, "--max-z must be a positive integer"),
         ("--model emt --n-points 1", True, "--n-points must be >= 2"),
         (
@@ -147,6 +150,7 @@ def write_diatomics_shard(
     z_value: int,
     curves: dict[str, dict[str, list[float] | list[list[list[float]]]]],
     run_metadata: dict[str, object] | None = None,
+    distances: Sequence[float] = tuple(np.geomspace(0.1, 6, 10)),  # as in dry runs
 ) -> None:
     """Write a minimal run_diatomics shard (one package env unless overridden)."""
     shard_dir.mkdir(parents=True, exist_ok=True)
@@ -154,7 +158,7 @@ def write_diatomics_shard(
     shard_data = {
         "homo-nuclear": curves,
         "hetero-nuclear": {},
-        "distances": [1.0, 2.0],
+        "distances": distances,
     }
     metadata = {"versions": {"ase": "3.29.0"}, "n_processes": 1}  # one per file
     shard_data["run_metadata"] = metadata | (run_metadata or {})
@@ -205,7 +209,7 @@ def test_run_diatomics_merge_shards_exclusion_gate(
     }
     write_diatomics_shard(shard_dir, 1, curves)
     write_diatomics_shard(shard_dir, 2, {}, run_metadata=second_shard_metadata)
-    cli = f"--model {model_name} --merge-shards --max-z 2"
+    cli = f"--model {model_name} --merge-shards --max-z 2 --n-points 10"
     if dry_run:  # --dry-run forces max-z 3, so Li-Li must be present too
         write_diatomics_shard(shard_dir, 3, {"Li-Li": curves["H-H"]})
         # a real run's shards from the same day must be left alone
@@ -233,6 +237,36 @@ def test_run_diatomics_merge_shards_exclusion_gate(
         assert merged_metadata["n_processes"] == (3 if dry_run else 2)
 
 
+@pytest.mark.parametrize(
+    ("grid", "metadata", "message"),
+    [
+        ((0.1, 5.8, 119), {"checkpoint": None}, "requested distance grid"),
+        ((0.1, 6.0, 118), {"checkpoint": None}, "requested distance grid"),
+        ((0.1, 6.0, 119), {"checkpoint": "tuned.pt"}, "used tuned.pt"),
+        ((0.1, 6.0, 119), {}, "used unrecorded"),
+        # default shards get past both checks
+        ((0.1, 6.0, 119), {"checkpoint": None}, "Missing curves in shards"),
+    ],
+)
+def test_merge_rejects_unofficial_shards(
+    grid: tuple[float, float, int],
+    metadata: dict[str, object],
+    message: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--write-yaml registers only shards from the default grid and checkpoint."""
+    distances = np.geomspace(*grid).tolist()
+    for z_value in range(1, 93):
+        shard_dir = tmp_path / f"{run_diatomics.today}-diatomics-shards"
+        write_diatomics_shard(shard_dir, z_value, {}, metadata, distances)
+    cli = f"--model {CURATED_MODEL.name} --merge-shards --write-yaml"
+    with pytest.raises(SystemExit):
+        run_diatomics.main([*cli.split(), "--out-dir", str(tmp_path)])
+    assert message in capsys.readouterr().err
+    assert not list(tmp_path.glob("*.json.gz"))
+
+
 @pytest.mark.parametrize("shard_args", [(), ("--n-shards", "2", "--shard-index", "0")])
 def test_run_diatomics_fails_without_curves(
     shard_args: tuple[str, ...],
@@ -251,7 +285,7 @@ def test_run_diatomics_fails_without_curves(
 def test_retry_empty_shard(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, has_prediction: bool
 ) -> None:
-    """An empty retry may replace an empty shard but never a successful one."""
+    """An empty retry may replace only an empty shard; shards record --checkpoint."""
     shard_dir = tmp_path / f"{run_diatomics.today}-diatomics-shards"
     write_diatomics_shard(shard_dir, 1, {"H-H": {}} if has_prediction else {})
     path = shard_dir / "Z001-diatomics.json.gz"
@@ -260,13 +294,17 @@ def test_retry_empty_shard(
     monkeypatch.setattr(run_diatomics, "predict_curves", Mock(side_effect=predictions))
     args = ["--model", "emt", "--out-dir", str(tmp_path)]
     args += ["--n-shards", "2", "--shard-index", "0", "--max-z", "3"]
+    emt = run_diatomics.load_calculator("emt")  # which takes no checkpoint itself
+    monkeypatch.setattr(run_diatomics, "load_calculator", Mock(return_value=emt))
+    args += ["--checkpoint", "tuned.pt"]
     if has_prediction:
         with pytest.raises(FileExistsError, match="Refusing to empty"):
             run_diatomics.main(args)
         assert path.read_bytes() == previous
     else:
         assert run_diatomics.main(args) == 0
-        assert (shard_dir / "Z003-diatomics.json.gz").is_file()
+        with gzip.open(shard_dir / "Z003-diatomics.json.gz", mode="rt") as file:
+            assert json.load(file)["run_metadata"]["checkpoint"] == "tuned.pt"
 
 
 def test_partial_run_preserves_predictions(

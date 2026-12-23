@@ -129,11 +129,9 @@
   were zero.
 </p>
 <p>
-  Δx<sub>κ</sub> is the atomic displacement each model used to compute force constants by
-  finite differences. The PhononDB-PBE reference uses 0.03 Å. A few submissions were run
-  with 0.01 Å and one with 0.05 Å; finite-difference third-order force constants depend on
-  the step size, so their κ<sub>SRME</sub> is not strictly comparable with models run at 0.03
-  Å. The prescribed value for future model submissions is 0.03 Å.
+  Δx<sub>κ</sub> is the atomic displacement each model used to compute force constants by finite
+  differences. Submissions must use 0.03 Å like the PhononDB-PBE reference, since third-order
+  force constants depend on the step size. All active models do.
 </p>
 <section class="full-bleed">
   <MetricsTable

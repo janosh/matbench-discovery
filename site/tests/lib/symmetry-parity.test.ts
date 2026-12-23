@@ -17,6 +17,10 @@ const encode = (refs: number[], loose: number[], strict: number[]) =>
   String.fromCodePoint(...[...refs, ...loose, ...strict].map((num) => 48 + num))
 const cast = (first: number, n_first: number, rest: number) =>
   model_keys.map((_, idx) => (idx < n_first ? first : rest))
+// Two equal halves. With an odd number of models, the last finds a third group.
+const half = Math.floor(n_models / 2)
+const tie = (first: number, rest: number) =>
+  model_keys.map((_, idx) => (idx < half ? first : idx < 2 * half ? rest : 9))
 const base = {
   id_ranges: [
     [1, 1, 2],
@@ -25,7 +29,7 @@ const base = {
   formulas: [`Fe1`, `Fe1O1`, `K1`],
   groups: [
     encode([1, 2, 3, 230], cast(230, 1, 9), cast(5, n_models, 5)),
-    encode([4, 4, 4, 4], cast(8, n_models / 2, 6), cast(6, n_models / 2, 8)),
+    encode([4, 4, 4, 4], tie(8, 6), tie(6, 8)),
     // the first model has no result at the loose tolerance
     encode([7, 7, 7, 7], cast(0, 1, 7), cast(7, n_models, 7)),
   ],
@@ -46,7 +50,6 @@ it(`reads every model's group and counts the votes at each tolerance`, async () 
   expect(table.model_group(0, 1, 0)).toBe(5)
   expect(table.model_group(2, 0, 0)).toBe(0)
   // The smaller group wins a tie in either order. A missing result leaves no votes.
-  const half = n_models / 2
   expect(
     table.counts.map((counts) =>
       Object.fromEntries(Object.entries(counts).map(([key, nums]) => [key, [...nums]])),
@@ -56,9 +59,14 @@ it(`reads every model's group and counts the votes at each tolerance`, async () 
       top: [9, 6, 0],
       votes: [n_models - 1, half, 0],
       tied: [0, 1, 0],
-      n_groups: [2, 2, 0],
+      n_groups: [2, 2 + (n_models % 2), 0],
     },
-    { top: [5, 6, 0], votes: [n_models, half, 0], tied: [0, 1, 0], n_groups: [1, 2, 0] },
+    {
+      top: [5, 6, 0],
+      votes: [n_models, half, 0],
+      tied: [0, 1, 0],
+      n_groups: [1, 2 + (n_models % 2), 0],
+    },
   ])
 })
 

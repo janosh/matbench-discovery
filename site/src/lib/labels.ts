@@ -575,7 +575,7 @@ export const PHONON_METRICS = metric_group(
       label: `κ<sub>SRD</sub>`,
       description: `Mean signed symmetric relative difference in total lattice thermal conductivity κ over the 103 PhononDB-PBE materials (range [-2, 2]); negative values indicate underprediction and positive values overprediction. Materials with imaginary modes, broken symmetry or invalid κ count as zero conductivity (SRD = -2)`,
       range: [-2, 2],
-      color_scale: `interpolateRdBu`,
+      color_scale: { scheme: `interpolateRdBu`, value_range: [-2, 2] }, // white at 0
     },
     κ_failure_rate: {
       label: `κ<sub>failed</sub>`,
@@ -759,6 +759,7 @@ const org_logos = {
   'Kairos Materials': `/logos/kairos-materials.svg`,
   'LG AI Research': `/logos/lg-ai-research.svg`,
   'Massachusetts Institute of Technology': `/logos/massachusetts-institute-of-technology.svg`,
+  'Materials Genome Institute, Shanghai University': `/logos/mgi.svg`,
   'Microsoft Research': Microsoft,
   'MIR Group, Harvard University': `/logos/materials-intelligence-research-group-harvard-university.svg`,
   'Mirror Physics': `/logos/mirror-physics.svg`,

@@ -1,0 +1,282 @@
+model_name: AtomicFlow-F
+model_key: atomicflow
+model_version: 1.0.0
+dates:
+  benchmark_added: '2026-12-23'
+  paper_published:
+lifecycle: active
+
+authors:
+- name: Tianhao Su
+  affiliation: Materials Genome Institute, Shanghai University
+  email: thsu0407@gmail.com
+  github: https://github.com/SuthPhy2Ai
+  corresponding: false
+- name: Musen Li
+  affiliation: Materials Genome Institute, Shanghai University
+- name: Zeyun Gao
+  affiliation: Materials Genome Institute, Shanghai University
+- name: Jie Xiong
+  affiliation: Materials Genome Institute, Shanghai University
+- name: Shunbo Hu
+  affiliation: Materials Genome Institute, Shanghai University
+- name: Tong-Yi Zhang
+  affiliation: Materials Genome Institute, Shanghai University
+
+trained_by:
+- name: Tianhao Su
+  affiliation: Materials Genome Institute, Shanghai University
+  email: thsu0407@gmail.com
+  github: https://github.com/SuthPhy2Ai
+
+repo: https://github.com/SuthPhy2Ai/AtomicFlow-F
+doi:
+paper:
+pr_url: https://github.com/janosh/matbench-discovery/pull/434
+checkpoint_url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/v1.0.0/autonomous_champion.pt
+docs: https://github.com/SuthPhy2Ai/AtomicFlow-F/blob/07defe29c09b2836a1b8d11f15966b8a07bf36f5/docs/DATASETS.md
+license:
+  code: MIT
+  code_url: https://github.com/SuthPhy2Ai/AtomicFlow-F/blob/main/LICENSE
+  checkpoint: CC-BY-4.0
+  checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
+
+environment:
+  dependencies:
+  - atomicflow-f @ git+https://github.com/SuthPhy2Ai/AtomicFlow-F@07defe29c09b2836a1b8d11f15966b8a07bf36f5
+  - torch==2.15.0
+  - e3nn==0.6.0
+  python_version: '3.14'
+
+architecture_types: [gnn]
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: EFS_G
+training_sets: [MPtrj, OMat24, sAlex, ELEMENTA]
+model_params: 62248732
+size: 62M
+fine_tune: true
+test_set_informed:
+- tasks: [discovery, geo_opt]
+  source: code
+  reason: Comparing full WBM discovery and geometry scores informed the choice of flow followed by FIRE over five-step flow alone.
+  url: https://github.com/SuthPhy2Ai/AtomicFlow-F/blob/07defe29c09b2836a1b8d11f15966b8a07bf36f5/results/optional_discussion_self_fire/official_cps_summary.json
+- tasks: [discovery]
+  source: code
+  reason: WBM evaluation of V3.5 informed the V3.6 dual-LoRA design and later architecture iterations.
+  url: https://github.com/SuthPhy2Ai/AtomicFlow-F/blob/07defe29c09b2836a1b8d11f15966b8a07bf36f5/docs/DATASETS.md#L118
+- tasks: [phonons]
+  source: code
+  reason: Earlier PhononDB-103 error analyses informed the five-point anharmonic loss and trunk continuation.
+  url: https://github.com/SuthPhy2Ai/AtomicFlow-F/blob/07defe29c09b2836a1b8d11f15966b8a07bf36f5/docs/DATASETS.md#L119
+
+hyperparams:
+  evaluation:
+    geo_opt:
+      struct_optimizer: custom
+    phonons:
+      protocol: phonondb-v1
+      displacement_distance: 0.03
+      max_atoms_per_batch: 1024
+  architecture:
+    graph_construction_radius: 7.0
+    n_layers: 10
+  training:
+    optimizer: AdamW
+  upstream_config:
+    macro_flow_steps: 2
+    micro_flow_steps: 3
+    refinement_optimizer: FIRE
+    refinement_cell_filter: FrechetCellFilter
+    max_fire_steps: 100
+    fire_maxstep: 0.2
+    fire_fmax: 0.02
+    checkpoint_sha256: acc46b2b81800ad85eeda98c9a098673f84081d588c2d2208459809dc6a3aa9b
+
+notes:
+  description: |
+    AtomicFlow-F (V5.3c) combines a five-step flow for WBM with an energy
+    model that provides conservative forces and stress by differentiation.
+  training: |
+    Prophet-OAME-MBD generated offline relaxation trajectories. The training
+    manifest includes 65,212 transmuted trajectories from 57,233 parent
+    crystals. Of these trajectories, 50,485 derive from Alexandria and
+    14,727 from Materials Project. The non-MPtrj and synthetic pools had
+    zero WBM formula hits. The separate MPtrj audit reports prototype matches.
+  evaluation: |
+    Two macro and three micro force-free updates initialize ASE FIRE.
+    The same checkpoint supplies conservative forces and stress through
+    FrechetCellFilter. FIRE stops at a maximum filtered force of 0.02 eV/Å
+    or 100 iterations. Step counts include the five flow updates.
+    Of 256,963 structures, 253,668 converged and 3,295 reached the cap.
+  reproducibility: |
+    The archived December 17 run used an internal implementation. Exact
+    worker builds were not recorded. The run record lists versions for
+    the public MP2020 export and a 512-structure single-point check.
+    All six-decimal formation energies matched the archived predictions.
+    The original five-step baseline remains in release matbench-v5.3c-1.
+
+metrics:
+  discovery:
+    pred_file:
+      name: models/atomicflow/atomicflow/2026-12-17-discovery.csv.gz
+      size: 1646993
+      md5: 08eafdec1458c1b7752bbdb4e04225e8
+      url: https://figshare.com/files/72954079
+    run_info_file:
+      name: models/atomicflow/atomicflow/2026-12-17-discovery-run-info.json
+      size: 3745
+      md5: 07b04c4a8a47b1207a9abdadb73df056
+      url: https://figshare.com/files/72954082
+    full_test_set:
+      F1: 0.912 # fraction
+      DAF: 5.431 # dimensionless
+      Precision: 0.902 # fraction
+      Recall: 0.923 # fraction
+      Accuracy: 0.971 # fraction
+      TP: 39397 # count
+      FP: 4266 # count
+      TN: 210009 # count
+      FN: 3291 # count
+      MAE: 0.018 # eV/atom
+      RMSE: 0.067 # eV/atom
+      R2: 0.861 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.931 # fraction
+      DAF: 6.08 # dimensionless
+      Precision: 0.926 # fraction
+      Recall: 0.937 # fraction
+      Accuracy: 0.979 # fraction
+      TP: 30725 # count
+      FP: 2470 # count
+      TN: 180213 # count
+      FN: 2080 # count
+      MAE: 0.018 # eV/atom
+      RMSE: 0.067 # eV/atom
+      R2: 0.866 # dimensionless
+      missing_preds: 0 # count
+  geo_opt:
+    pred_file:
+      name: models/atomicflow/atomicflow/2026-12-17-geo-opt.jsonl.gz
+      size: 89144855
+      md5: c5c053850a0dabf4b2743b5440e4d4ac
+      url: https://figshare.com/files/72954088
+    index_file:
+      name: models/atomicflow/atomicflow/2026-12-17-geo-opt-index.json.gz
+      size: 53732
+      md5: 485b5c4cf0c2eae413efa5da1b9490b1
+      url: https://figshare.com/files/72954100
+    format_version: 2
+    analysis_input_md5: c5c053850a0dabf4b2743b5440e4d4ac
+    rmsd_auc: 0.8107 # fraction
+    symprec=1e-2:
+      n_sym_ops_mae: 1.8329 # dimensionless
+      symmetry_decrease: 0.0435 # fraction
+      symmetry_match: 0.8149 # fraction
+      symmetry_increase: 0.134 # fraction
+      symmetry_lateral: 0.0076 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9407 # fraction
+      symmetry_recovery: 0.3036 # fraction
+      analysis_file:
+        name: models/atomicflow/atomicflow/2026-12-17-geo-opt-moyo=0.22.0.parquet
+        size: 7237408
+        md5: 792bd5e9f9532b605cde06c3a11da421
+        url: https://figshare.com/files/72954103
+    symprec=1e-5:
+      n_sym_ops_mae: 5.0505 # dimensionless
+      symmetry_decrease: 0.267 # fraction
+      symmetry_match: 0.5092 # fraction
+      symmetry_increase: 0.2126 # fraction
+      symmetry_lateral: 0.0112 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.6135 # fraction
+      symmetry_recovery: 0.185 # fraction
+      analysis_file:
+        name: models/atomicflow/atomicflow/2026-12-17-geo-opt-moyo=0.22.0.parquet
+        size: 7237408
+        md5: 792bd5e9f9532b605cde06c3a11da421
+        url: https://figshare.com/files/72954103
+  phonons:
+    kappa_103:
+      pred_file:
+        name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103.json.gz
+        size: 15633284
+        md5: dd5b11268b6b97c65a5a900ba6c8bb6f
+        url: https://figshare.com/files/72954106
+      phonon_file:
+        name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103-phonons.json.gz
+        size: 10574054
+        md5: d63c3178e8d968e257d63e16c293836c
+        url: https://figshare.com/files/72954109
+      force_file:
+        name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103-forces.h5
+        size: 48906839
+        md5: 4a44fa0257ccd7e141a4defa29d6f4aa
+        url: https://figshare.com/files/72954115
+      run_info_file:
+        name: models/atomicflow/atomicflow/2026-12-23-phonons-kappa-103-run-info.json
+        size: 7086
+        md5: 65239274ab4d5aa9271805583cf8dcd8
+        url: https://figshare.com/files/72954121
+      cost:
+        source: runner
+        hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition
+        device: cuda
+        dtype: float32
+        acceleration: []
+        n_shards: 1
+        n_processes: 2
+        run_time_sec: 9982.22
+        load_time_sec: 34.97
+        max_rss_gb: 4.25
+        max_gpu_mem_gb: 23.699
+      κ_SRME: 0.0876
+      κ_SRE: 0.0403
+      κ_SRD: 0.003
+      κ_failure_rate: 0.0
+      imaginary_mode_rate: 0.0
+      spectrum_w1: 0.03
+  md:
+    pred_file:
+      name: models/atomicflow/atomicflow/2026-12-22-md-metrics.csv.gz
+      url: https://figshare.com/files/72954145
+      size: 1107
+      md5: 325cb4a1f39e0b4098bec5b2c9ff834e
+    cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 5, run_time_sec: 47555.81, load_time_sec: 125.89, max_rss_gb: 6.035, max_gpu_mem_gb: 6.5}
+    rdf_error: 2.5127 # %
+    adf_error: 1.0737 # %
+    vdos_error: 5.0074 # %
+    pressure_mae: 0.1823 # GPa
+    pressure_wasserstein: 0.1966 # GPa
+    pressure_error: 26.5824 # %
+    pressure_score: 0.746
+    n_systems: 8 # count
+  diatomics:
+    pred_file:
+      name: models/atomicflow/atomicflow/2026-12-23-diatomics.json.gz
+      url: https://figshare.com/files/72954142
+      size: 254986
+      md5: 85d3e4948eabad1fa73fbfa6ee65a628
+    cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1708.45, load_time_sec: 18.32, max_rss_gb: 3.989, max_gpu_mem_gb: 0.593}
+    pbe_wall_dist_mae: 0.1272
+    pbe_energy_mae: 0.2482
+    pbe_bond_length_error: 0.106
+    pbe_well_depth_error: 0.4028
+    pbe_vib_freq_error: 22.73
+    tortuosity: 1.078
+    energy_diff_flips: 1.989
+    energy_jump: 0.3996
+    force_flips: 1.713
+    force_total_variation: 99.96
+    force_jump: 1.577
+    force_energy_mismatch: 0.004431
+    pbe_force_mae: 0.5163
+    pbe_vib_freq_coverage:
+      n_valid: 81
+      n_eligible: 81
+      failed_elements: []
+      missing_elements: []
