@@ -145,7 +145,7 @@ class PhononSettings:
             raise ValueError(f"batch_size is unsupported by {adapter_name}")
         if self.max_atoms_per_batch is None:
             return
-        if adapter_name != "equflash":
+        if adapter_name not in {"atomicflow", "equflash"}:
             raise ValueError(f"max_atoms_per_batch is unsupported by {adapter_name}")
         if self.batch_size != 1:
             raise ValueError(

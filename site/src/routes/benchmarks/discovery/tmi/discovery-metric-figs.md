@@ -177,7 +177,7 @@ show_controls={false}
 style="height: 600px"
 />
 
-> @label:fig:box-hull-dist-errors Box plot of interquartile ranges (IQR) of hull distance errors for each model. Whiskers extend to the 5th and 95th percentiles; the horizontal line inside each box marks the median. BOWSR has the largest median error (-0.058 eV/atom), Voronoi RF the highest IQR. Most medians are negative, i.e. biased towards predicting stability. Six models have a positive median, the largest being MEGNet (0.017), ESNet (0.011) and CGCNN (0.007): their errors are biased towards predicting thermodynamic instability, so they predict fewer stable materials (see cumulative precision/recall in @fig:cumulative-precision-recall).
+> @label:fig:box-hull-dist-errors Box plot of interquartile ranges (IQR) of hull distance errors for each model. Whiskers extend to the 5th and 95th percentiles; the horizontal line inside each box marks the median. BOWSR has the largest median error (-0.058 eV/atom), Voronoi RF the highest IQR. Most medians are negative, i.e. biased towards predicting stability. The largest positive medians are those of MEGNet (0.017), ESNet (0.011) and CGCNN (0.007): their errors are biased towards predicting thermodynamic instability, so they predict fewer stable materials (see cumulative precision/recall in @fig:cumulative-precision-recall).
 
 ## Cumulative Precision and Recall
 
@@ -209,7 +209,7 @@ style="height: 600px"
 
 <PlotLegend series_data={cum_pr_legend} draggable={false} filterable={false} style={wide_legend.style} />
 
-> @label:fig:cumulative-precision-recall Model precision and recall for thermodynamic stability classification as a function of the number of materials ranked from most to least stable by each model. The best current UIPs exceed 99% precision over their first 1k materials. This simulates discovery campaigns of different sizes, since a typical campaign ranks hypothetical materials by model-predicted hull distance from most to least stable and validates the most stable predictions first. A higher fraction of correct stable predictions means higher precision; fewer overlooked stable materials mean higher recall. Models perform better or worse depending on campaign length. UIPs offer significantly higher precision on shorter campaigns of ~20k or fewer validated materials (about 0.97 for the best after ~22k vs 0.33–0.46 for Voronoi RF and BOWSR) as they are less prone to false positive predictions among highly stable materials.
+> @label:fig:cumulative-precision-recall Model precision and recall for thermodynamic stability classification as a function of the number of materials ranked from most to least stable by each model. The best current UIPs exceed 99% precision over their first 1k materials. This simulates discovery campaigns of different sizes, since a typical campaign ranks hypothetical materials by model-predicted hull distance from most to least stable and validates the most stable predictions first. A higher fraction of correct stable predictions means higher precision; fewer overlooked stable materials mean higher recall. Models perform better or worse depending on campaign length. UIPs offer significantly higher precision on shorter campaigns of ~20k or fewer validated materials (about 0.97 for the best after ~22k vs 0.33–0.45 for Voronoi RF and BOWSR) as they are less prone to false positive predictions among highly stable materials.
 
 ## Receiver Operating Characteristic (ROC) Curve
 

@@ -97,7 +97,11 @@ def main() -> int:
     args = parser.parse_args()
 
     calc_model = resolve_cli_calculator(
-        parser, args.model, list_models=args.list_models, task="md"
+        parser,
+        args.model,
+        list_models=args.list_models,
+        task="md",
+        write_yaml=args.write_yaml,
     )
     if calc_model is None:
         return 0
@@ -188,10 +192,7 @@ def main() -> int:
     for key, val in model_metrics.items():
         print(f"  {key}: {val:.4f}" if isinstance(val, float) else f"  {key}: {val}")
 
-    if args.write_yaml:
-        if model is None:  # debug models like emt have no YAML to write to
-            print(f"Skipping metrics.md write: {calc_model!r} is not a Model")
-            return 0
+    if args.write_yaml and model:
         md_metrics.register_md_predictions(
             model,
             df_md,

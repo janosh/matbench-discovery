@@ -37,6 +37,12 @@
         "sha256": "bdf6ebe8a5edd137b33e62e95a2e4c02d0ee802c4df1373a4da4b23d1568bbc7"
       }
     },
+    "atomicflow": {
+      "parity": {
+        "asset": "energy-parity-wbm-v1-model-atomicflow-61626a5039d34671.json.gz",
+        "sha256": "9725a45471af490f2b9b32e6f0e4b512068be115520bb5ac0310a29fa6362947"
+      }
+    },
     "bam-mp-dens": {
       "parity": {
         "asset": "energy-parity-wbm-v1-model-bam-mp-dens-1c590b295ad69d5d.json.gz",
@@ -189,8 +195,8 @@
     },
     "grace-3l-oam-l": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-grace-3l-oam-l-2952119737542459.json.gz",
-        "sha256": "f2d9150aad6754aed1c225c6bec863b5b65b18eef8bef46e3ff94d89d4483777"
+        "asset": "energy-parity-wbm-v1-model-grace-3l-oam-l-56635d9efe8a7695.json.gz",
+        "sha256": "4970e5521243a5f120079dfb806183129dee247c270588d1a6ee9eddab7390e9"
       }
     },
     "gxtnet-s-oam": {

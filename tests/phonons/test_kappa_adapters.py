@@ -170,6 +170,7 @@ def test_relax_with_emt(
     [
         ("emt", "standard"),
         ("mace_mp_0", "standard"),
+        ("atomicflow", "atomicflow"),
         ("pet_oam_xl_1_0_0", "pet"),
         ("equflash_29m_oam", "equflash"),
         ("eqv2_s_dens_mp", "fairchem"),
@@ -253,3 +254,27 @@ def test_equflash_fc3_batches_graphs(
     expected = np.repeat([1.0, 0, 3, 4, 0], 6).reshape(5, 2, 3)
     np.testing.assert_array_equal(force_set, expected)
     assert phono3py.forces is force_set
+
+
+def test_atomicflow_fc3_batches() -> None:
+    """Respect the atom budget, empty displacements and the evaluation limit."""
+    pytest.importorskip("torch")
+    ph3: Any = SimpleNamespace(
+        supercell=Atoms("HH"),
+        supercells_with_displacements=[
+            displaced_h2(1),
+            None,
+            displaced_h2(3),
+            displaced_h2(4),
+            displaced_h2(5),
+        ],
+    )
+    predict = Mock(side_effect=lambda batch: np.stack([a.positions for a in batch]))
+    calc: Any = SimpleNamespace(predict_forces_batch=predict)
+    adapter = get_phonon_adapter(Model["atomicflow"])
+    settings = PhononSettings(max_atoms_per_batch=5)
+    settings.validate_for_adapter(adapter.name)
+    forces = adapter.calc_fc3(ph3, calc, settings, 3)
+    assert [len(call.args[0]) for call in predict.call_args_list] == [2, 1]
+    assert ph3.forces is forces
+    np.testing.assert_allclose(forces.ravel(), np.repeat([1.0, 0, 3, 4, 0], 6))

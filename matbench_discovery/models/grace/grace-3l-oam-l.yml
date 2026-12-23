@@ -37,7 +37,7 @@ environment:
   dependencies: ['tensorpotential==0.6.2.2', 'tensorflow==2.21.0']
   python_version: '3.13'
 architecture_types: [gnn]
-train_task: S2EF
+train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
@@ -66,67 +66,130 @@ hyperparams:
 metrics:
   diatomics:
     pred_file:
-      name: models/grace/grace-3l-oam-l/2026-07-02-diatomics.json.gz
-      url: https://figshare.com/files/66505406
-      size: 245294
-      md5: f999e2b581b11570a76dfd8b945e4c53
-    cost: {source: author_reported, hardware: NVIDIA H200 NVL, run_time_sec: 88.88}
-    pbe_wall_dist_mae: 0.07867
-    pbe_energy_mae: 0.5392
-    pbe_bond_length_error: 0.2369
-    pbe_well_depth_error: 0.718
-    pbe_vib_freq_error: 35.87
-    tortuosity: 1.046
-    energy_diff_flips: 3.184
-    energy_jump: 0.4152
+      name: models/grace/grace-3l-oam-l/2026-12-23-diatomics.json.gz
+      url: https://figshare.com/files/72953062
+      size: 253893
+      md5: de017677dfdde142893e3b7689378842
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 107.37, load_time_sec: 24.58, max_rss_gb: 2.255, max_gpu_mem_gb: 0.543}
+    pbe_wall_dist_mae: 0.2436
+    pbe_energy_mae: 0.7971
+    pbe_bond_length_error: 0.6914
+    pbe_well_depth_error: 1.138
+    tortuosity: 1.105
+    energy_diff_flips: 3.54
+    energy_jump: 1.27
     force_flips: 2.741
-    force_total_variation: 121.5
-    force_jump: 1.672
-    force_energy_mismatch: 0.01146
-    pbe_force_mae: 0.8727
+    force_total_variation: 124.8
+    force_jump: 2.826
+    force_energy_mismatch: 1.919
+    pbe_force_mae: 0.8772
     pbe_vib_freq_coverage:
-      n_valid: 76
+      n_valid: 12
       n_eligible: 81
       failed_elements:
+      - Ac
+      - Ag
+      - Al
+      - Au
+      - Ba
+      - Be
+      - Bi
+      - Ca
       - Cd
+      - Ce
+      - Co
+      - Cr
       - Cs
+      - Cu
+      - Dy
+      - Er
+      - Eu
+      - Fe
+      - Ga
+      - Gd
+      - Ge
+      - Hf
+      - Ho
+      - I
+      - In
+      - Ir
       - K
+      - La
+      - Li
+      - Lu
+      - Mg
+      - Mn
+      - Mo
+      - Na
+      - Nb
+      - Nd
+      - Ni
+      - Os
+      - Pa
+      - Pb
+      - Pd
+      - Pm
+      - Pr
+      - Pt
       - Rb
+      - Re
+      - Rh
+      - Ru
+      - Sb
+      - Sc
+      - Si
+      - Sm
+      - Sn
       - Sr
+      - Ta
+      - Tb
+      - Tc
+      - Te
+      - Th
+      - Ti
+      - Tl
+      - Tm
+      - U
+      - V
+      - W
+      - Y
+      - Yb
+      - Zn
+      - Zr
       missing_elements: []
   discovery:
     pred_file:
-      name: models/grace/grace-3l-oam-l/2026-11-19-discovery.csv.gz
-      url: https://figshare.com/files/71653789
-      size: 2882111
-      md5: dc28c5a853e7e55ea384bbfd637f8087
+      name: models/grace/grace-3l-oam-l/2026-12-23-discovery.csv.gz
+      size: 2880252
+      md5: 4e2620c3178becdacbbe73edc3052e3d
+      url: https://figshare.com/files/72953059
     full_test_set:
       F1: 0.907 # fraction
-      DAF: 5.414 # dimensionless
-      Precision: 0.899 # fraction
+      DAF: 5.416 # dimensionless
+      Precision: 0.9 # fraction
       Recall: 0.914 # fraction
       Accuracy: 0.969 # fraction
-      TP: 39014 # count
-      FP: 4366 # count
-      TN: 209909 # count
-      FN: 3674 # count
-      MAE: 0.018 # eV/atom
+      TP: 39011 # count
+      FP: 4350 # count
+      TN: 209925 # count
+      FN: 3677 # count
+      MAE: 0.017 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.869 # dimensionless
+      R2: 0.871 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.925 # fraction
-      DAF: 6.061 # dimensionless
+      DAF: 6.063 # dimensionless
       Precision: 0.923 # fraction
       Recall: 0.927 # fraction
       Accuracy: 0.977 # fraction
-      TP: 30401 # count
-      FP: 2548 # count
-      TN: 180135 # count
-      FN: 2404 # count
+      TP: 30398 # count
+      FP: 2533 # count
+      TN: 180150 # count
+      FN: 2407 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.876 # dimensionless
+      R2: 0.877 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

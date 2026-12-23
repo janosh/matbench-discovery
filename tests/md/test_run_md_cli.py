@@ -33,10 +33,10 @@ def fake_load_calculator(
     return EMT(), {"hardware": "CPU (test)"}
 
 
-def test_run_md_cli_write_yaml_skips_non_submission_model(
+def test_run_md_cli_forwards_private_ref_and_runtime(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """`--write-yaml` for debug model emt must skip YAML write gracefully."""
+    """The benchmark gets the private reference from the env and the runtime."""
     # avoid the real calculator + rollout pipeline; return metrics calc_md_metrics reads
     captured_kwargs: dict[str, object] = {}
 
@@ -48,9 +48,9 @@ def test_run_md_cli_write_yaml_skips_non_submission_model(
     monkeypatch.setattr(RUN_MD, "load_calculator", fake_load_calculator)
     monkeypatch.setattr(RUN_MD, "run_md_benchmark", fake_run_md_benchmark)
     monkeypatch.setenv("MBD_MD_PRIVATE_REF_FILE", "/private/ref.h5")
-    monkeypatch.setattr(sys, "argv", ["run_md", "--model", "emt", "--write-yaml"])
+    monkeypatch.setattr(sys, "argv", ["run_md", "--model", "emt"])
 
-    assert RUN_MD.main() == 0  # would raise ValueError without the non-enum guard
+    assert RUN_MD.main() == 0
     assert captured_kwargs["private_ref_file"] == "/private/ref.h5"
     assert captured_kwargs["runtime"] == {"hardware": "CPU (test)"}
 

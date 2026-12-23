@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import time
@@ -119,7 +120,7 @@ class RelaxationRecord:
     ``run_time_sec`` is the attempt's wall time and ``max_rss_gb``/``max_gpu_mem_gb``
     the segment's running memory peaks after it (RSS includes loading WBM), so a
     later-killed segment's cost still counts after resuming. ``converged`` is None for
-    custom relaxations, which have no force threshold.
+    custom relaxations that report only a step count.
     """
 
     material_id: str
@@ -250,8 +251,12 @@ def relax_atoms(
     n_steps, converged = 0, False
     if settings.struct_optimizer == CUSTOM_OPTIMIZER:
         relaxer: Any = calculator  # ASE's Calculator type has no relax method
-        n_steps = relaxer.relax(atoms)
-        converged = None
+        result = relaxer.relax(atoms)
+        # A custom optimizer with a stopping criterion can report convergence.
+        if isinstance(result, tuple):
+            n_steps, converged = result
+        else:
+            n_steps, converged = result, None
     elif settings.max_steps:
         filter_cls = resolve_cell_filter(settings.cell_filter)
         # Any: ASE's optimizers are annotated for Atoms only but also take a Filter
@@ -515,9 +520,25 @@ def merge_discovery_shards(
 
 def _load_wbm_entries(material_ids: Sequence[str]) -> dict[str, ComputedStructureEntry]:
     """Load WBM entries by material ID, subsetting before expensive CSE hydration."""
-    df_wbm_cse = pd.read_json(
-        DataFiles.wbm_computed_structure_entries.path, lines=True
-    ).set_index(Key.mat_id)
+    path = DataFiles.wbm_computed_structure_entries.path
+    # Dry runs and small samples need only a few rows of the 256k-entry archive.
+    if len(material_ids) <= 1000:
+        remaining = set(material_ids)
+        sample = {}
+        with gzip.open(path, "rb") as stream:
+            for line in stream:
+                row = json.loads(line)
+                if (mat_id := row[Key.mat_id]) in remaining:
+                    sample[mat_id] = ComputedStructureEntry.from_dict(
+                        row[Key.computed_structure_entry]
+                    )
+                    remaining.remove(mat_id)
+                if not remaining:
+                    break
+        if remaining:
+            raise KeyError(f"Missing WBM entries: {sorted(remaining)}")
+        return sample
+    df_wbm_cse = pd.read_json(path, lines=True).set_index(Key.mat_id)
     entries = df_wbm_cse.loc[list(material_ids), Key.computed_structure_entry]
     return {
         material_id: ComputedStructureEntry.from_dict(entry)
@@ -537,6 +558,10 @@ def write_discovery_artifacts(
     apply_mp2020=False is for models trained on MP2020-corrected targets (YAML
     mp2020_corrected_targets): their predicted energies already include corrections,
     so WBM entries are neither loaded nor corrected and corrected_energy = energy.
+
+    Corrections use the model's relaxed structure, not DFT's: O-O distances decide
+    between the oxide, peroxide and superoxide corrections, and a real screening
+    campaign has no DFT structure.
     """
     from matbench_discovery.formation_energy import calc_energy_from_e_refs
     from matbench_discovery.metrics.discovery import ENERGY_DECIMALS
@@ -569,7 +594,7 @@ def write_discovery_artifacts(
         corrected_energy = record.energy
         if apply_mp2020:
             entry = entries[record.material_id]
-            entry._energy = record.energy  # noqa: SLF001 - legacy join semantics
+            entry._energy = record.energy  # noqa: SLF001
             entry._structure = Structure.from_dict(record.structure)  # noqa: SLF001
             processed_entry = compatibility.process_entry(entry, clean=True)
             if processed_entry is None:

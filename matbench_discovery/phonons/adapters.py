@@ -67,6 +67,27 @@ def rotationally_symmetrized(
     )
 
 
+def atomicflow_fc3(
+    phono3py: Phono3py,
+    calculator: Calculator,
+    settings: PhononSettings,
+    max_evaluations: int | None,
+) -> np.ndarray:
+    """Batch displaced supercells while reusing the frozen trunk weights."""
+    import torch
+
+    batch_size = settings.batch_size
+    if settings.max_atoms_per_batch is not None:
+        batch_size = max(settings.max_atoms_per_batch // len(phono3py.supercell), 1)
+    with torch.inference_mode(mode=False), torch.nn.utils.parametrize.cached():
+        return ltc.calc_fc3_set(
+            phono3py,
+            calculator.predict_forces_batch,
+            batch_size=batch_size,
+            max_evaluations=max_evaluations,
+        )
+
+
 def equflash_fc3(
     phono3py: Phono3py,
     calculator: Calculator,
@@ -98,6 +119,8 @@ def equflash_fc3(
 
 def get_phonon_adapter(model: CalcModel) -> PhononAdapter:
     """Return a model family's adapter, the plain ASE one unless listed here."""
+    if model == "atomicflow":
+        return PhononAdapter("atomicflow", calc_fc3=atomicflow_fc3)
     if model == "pet_oam_xl_1_0_0":
         return PhononAdapter("pet", prepare_calculator=rotationally_symmetrized)
     if model.startswith("equflash"):

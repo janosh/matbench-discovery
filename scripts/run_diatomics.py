@@ -164,7 +164,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     calc_model = resolve_cli_calculator(
-        parser, args.model, list_models=args.list_models, task="diatomics"
+        parser,
+        args.model,
+        list_models=args.list_models,
+        task="diatomics",
+        write_yaml=args.write_yaml,
     )
     if calc_model is None:
         return 0
@@ -172,8 +176,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--min-dist and --max-dist must be positive with max > min")
     if args.max_z < 1:
         parser.error("--max-z must be a positive integer")
-    if args.write_yaml and args.max_z != 92:
-        parser.error("--write-yaml requires --max-z 92")
+    if args.write_yaml:
+        for dest in ("max_z", "min_dist", "max_dist", "n_points", "checkpoint"):
+            if getattr(args, dest) != (default := parser.get_default(dest)):
+                flag = f"--{dest.replace('_', '-')}"
+                parser.error(f"--write-yaml requires the default {flag} ({default})")
     if args.n_points < 2:
         parser.error("--n-points must be >= 2 (a curve needs at least 2 points)")
     # an unsharded run writes the final artifact, so it may --write-yaml unmerged
@@ -268,12 +275,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             with gzip.open(shard_path, mode="rt") as file:
                 shard = json.load(file)
             shard_distances = shard["distances"]
-            if shard_path == shard_paths[0]:
-                distances = np.asarray(shard_distances)
-            elif shard_distances != distances.tolist():
-                parser.error(f"Inconsistent distances in {shard_path}")
+            # tolerance: geomspace may round differently on the machine that merges
+            if len(shard_distances) != n_points or not np.allclose(
+                shard_distances, distances, rtol=1e-12, atol=0
+            ):
+                parser.error(f"{shard_path} doesn't use the requested distance grid")
+            metadata = shard["run_metadata"]
+            checkpoint = metadata.get("checkpoint", "unrecorded")
+            if args.write_yaml and checkpoint is not None:
+                parser.error(
+                    "--write-yaml requires shards from the default checkpoint, "
+                    f"{shard_path} used {checkpoint}"
+                )
             curves.update(shard.get(HOMO_NUCLEAR_KEY, {}))
-            shard_metadata.append(shard.get("run_metadata", {}))
+            shard_metadata.append(metadata)
         # Only YAML-curated exclusions count at merge, never a shard's own claims.
         exclusion_reasons = get_excluded_formula_reasons(calc_model, curves=curves)
         symbols = set(chemical_symbols[1 : max_z + 1]) - diatomics.NON_MP_ELEMENTS
@@ -307,6 +322,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 **runtime,
                 "run_time_sec": run_time_sec,
                 "n_shards": n_shards,
+                "checkpoint": args.checkpoint,  # None if default
                 # peak memory covers calculator load + sweep so far (one process)
                 **memory_peaks(runtime, calculator, succeeded=bool(curves)),
                 "completed_at": datetime.now(UTC).isoformat(),

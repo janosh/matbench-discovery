@@ -10,6 +10,7 @@ import os
 import shlex
 import shutil
 from functools import partial
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -41,7 +42,11 @@ from matbench_discovery.discovery import (
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.formation_energy import calc_energy_from_e_refs
 from matbench_discovery.model_yaml import make_file_ref
-from matbench_discovery.relaxed_structures import geo_index_path, write_geo_opt_file
+from matbench_discovery.relaxed_structures import (
+    geo_index_path,
+    read_geo_opt_record,
+    write_geo_opt_file,
+)
 from matbench_discovery.runners import ISOLATED_ENV_VAR
 from matbench_discovery.runs import (
     material_id_hash,
@@ -308,6 +313,104 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
     assert pd.read_csv(pred_file).loc[0, pred_col] == -0.429143
 
 
+def test_sample_wbm_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip unrelated entries, stop after the sample, and reject missing IDs."""
+    path = tmp_path / "entries.jsonl.gz"
+    files = SimpleNamespace(wbm_computed_structure_entries=SimpleNamespace(path=path))
+    monkeypatch.setattr(discovery_core, "DataFiles", files)
+    structure = Structure(Lattice.cubic(3.6), ["Cu"], [[0, 0, 0]])
+    entry = ComputedStructureEntry(structure, -3.5)
+    with gzip.open(path, "wt") as stream:
+        for mat_id, data in (("skip", {}), ("sample", entry.as_dict())):
+            row = {Key.mat_id: mat_id, Key.computed_structure_entry: data}
+            print(json.dumps(row), file=stream)
+    with pytest.raises(KeyError, match="missing"):
+        discovery_core._load_wbm_entries(["missing"])  # noqa: SLF001
+    with gzip.open(path, "at") as stream:
+        print("unread trailing data", file=stream)
+    sample = discovery_core._load_wbm_entries(["sample"])  # noqa: SLF001
+    assert list(sample) == ["sample"]
+    assert sample["sample"].energy == entry.energy
+
+
+def test_direct_prediction_has_no_force_convergence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fixed-step predictions retain an unknown force status through serialization."""
+    structure = Structure(Lattice.cubic(3.6), ["Cu"], [[0, 0, 0]])
+    record = RelaxationRecord(
+        material_id="wbm-1-1",
+        energy=-3.5,
+        structure=structure.as_dict(),
+        converged=None,
+        n_steps=5,
+    )
+    summary = pd.DataFrame({Key.formula: ["Cu"]}, index=[record.material_id])
+    monkeypatch.setattr(discovery_core, "load_df_wbm", lambda: summary)
+    monkeypatch.setattr(
+        discovery_core, "wbm_elemental_ref_energies", lambda: {"Cu": -3.0}
+    )
+    run = MergedDiscoveryRun(records=(record,), run_metadata={})
+    geo_path = tmp_path / "geo.jsonl.gz"
+    write_discovery_artifacts(
+        run,
+        pred_file_path=str(tmp_path / "discovery.csv.gz"),
+        geo_opt_file_path=str(geo_path),
+        apply_mp2020=False,
+    )
+    with gzip.open(geo_path, "rt") as file:
+        row = json.load(file)
+    assert read_geo_opt_record(str(geo_path), record.material_id) == row
+    assert row["converged"] is None
+    assert row["n_steps"] == 5
+
+
+def test_mp2020_correction_uses_model_relaxed_structure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A DFT peroxide that a model relaxes into an oxide gets the oxide correction."""
+
+    def na2o2(o_o_dist: float) -> Structure:
+        """Na2O2 cell with the given O-O distance in A."""
+        coords = [[0, 0, 0], [5, 5, 5], [2, 2, 2], [2, 2, 2 + o_o_dist]]
+        lattice = Lattice.cubic(10)
+        return Structure(
+            lattice, ["Na", "Na", "O", "O"], coords, coords_are_cartesian=True
+        )
+
+    dft_peroxide, model_oxide = na2o2(1.5), na2o2(4)
+    compatibility = MaterialsProject2020Compatibility(check_potcar=False)
+
+    def corrected(structure: Structure) -> float:
+        """MP2020-corrected energy of a -10 eV entry with this structure."""
+        entry = ComputedStructureEntry(structure, -10, parameters={"run_type": "GGA"})
+        processed = compatibility.process_entry(entry, clean=True)
+        assert processed is not None
+        return processed.energy
+
+    assert corrected(model_oxide) != pytest.approx(corrected(dft_peroxide), abs=0.1)
+    dft_entry = ComputedStructureEntry(dft_peroxide, -9, parameters={"run_type": "GGA"})
+    for name, value in {
+        "load_df_wbm": pd.DataFrame({Key.formula: {"wbm-1-1": "Na2 O2"}}),
+        "_load_wbm_entries": {"wbm-1-1": dft_entry},
+        "wbm_elemental_ref_energies": {"Na": -1.0, "O": -5.0},
+        "MaterialsProject2020Compatibility": compatibility,
+    }.items():
+        monkeypatch.setattr(discovery_core, name, lambda *_args, value=value: value)
+    record = RelaxationRecord(
+        material_id="wbm-1-1", structure=model_oxide.as_dict(), energy=-10
+    )
+    artifacts = write_discovery_artifacts(
+        MergedDiscoveryRun(records=(record,), run_metadata={}),
+        pred_file_path=f"{tmp_path}/preds.csv.gz",
+        geo_opt_file_path=f"{tmp_path}/geo.jsonl.gz",
+        apply_mp2020=True,
+    )
+    assert artifacts.predictions.loc["wbm-1-1", "corrected_energy"] == pytest.approx(
+        corrected(model_oxide)
+    )
+
+
 def test_write_yaml_results_masks_outliers_and_updates_yaml(
     artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, dummy_struct: Structure
 ) -> None:
@@ -424,7 +527,7 @@ def test_cli_rejects_unsafe_flag_combinations(
 ) -> None:
     """CLI rejects YAML writes outside complete merges and sharded merge runs."""
     with pytest.raises(SystemExit, match="2"):
-        discovery_runner.main(["--model", "emt", *cli_args])
+        discovery_runner.main(["--model", "mace_mp_0", *cli_args])
     assert expected_error in capsys.readouterr().err
 
 
@@ -728,6 +831,18 @@ class CustomRelaxEMT(EMT):
         for _ in range(self.n_updates):
             atoms.set_cell(atoms.cell * 0.99, scale_atoms=True)
         return self.n_updates
+
+
+@pytest.mark.parametrize("converged", [True, False])
+def test_custom_relaxation_convergence(
+    monkeypatch: pytest.MonkeyPatch, converged: bool
+) -> None:
+    """Preserve both threshold and step-limit outcomes from a custom optimizer."""
+    monkeypatch.setattr(CustomRelaxEMT, "relax", lambda *_: (8, converged))
+    settings = RelaxationSettings(None, None, "custom", None)
+    record = relax_atoms(bulk_atoms("wbm-cu"), CustomRelaxEMT(), settings)
+    assert record.n_steps == 8
+    assert record.converged is converged
 
 
 def test_custom_relaxation_shard(
