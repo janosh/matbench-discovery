@@ -71,13 +71,13 @@ test_set_informed:
 - tasks: [discovery, geo_opt, phonons, diatomics, md]
   source: authors
   reason: The submitted checkpoint, its training recipe and the relaxation settings were chosen among variants after scoring them on the five benchmark tasks.
-  url: https://github.com/simgibeom/matbench-discovery/blob/066cfd3671efaf5f5c12c03ee2b82498b29159ea/matbench_discovery/models/bam_v2/readme.md
+  url: https://github.com/simgibeom/matbench-discovery/blob/c878174d5cdffbbd82b2820571a33d29e5e1b924/matbench_discovery/models/bam_v2/readme.md
   location: readme.md, section Test-set disclosure
   quote: We chose the submitted checkpoint, its training recipe and the relaxation settings among several variants after scoring them on the five benchmark tasks.
 - tasks: [discovery, geo_opt, phonons]
   source: authors
   reason: κ-103 results informed the architecture and the settings of the phonon fine-tuning stage.
-  url: https://github.com/simgibeom/matbench-discovery/blob/066cfd3671efaf5f5c12c03ee2b82498b29159ea/matbench_discovery/models/bam_v2/readme.md
+  url: https://github.com/simgibeom/matbench-discovery/blob/c878174d5cdffbbd82b2820571a33d29e5e1b924/matbench_discovery/models/bam_v2/readme.md
   location: readme.md, section Test-set disclosure
   quote: κ-103 results also informed the architecture and the settings of the phonon fine-tuning stage.
 - tasks: [discovery, geo_opt, phonons, diatomics, md]
