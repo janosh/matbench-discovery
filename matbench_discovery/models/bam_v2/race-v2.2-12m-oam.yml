@@ -142,7 +142,8 @@ notes:
     constants were trained on in this stage, not energies.
   evaluation: |
     All five tasks were run with the public BAM_V2 release named in environment (commit c1873e0, fused cuEquivariance
-    kernel) in float64 on NVIDIA GH200 120GB, one process per GPU on 4 GPUs. The core exclusion was on in every task.
+    kernel) in float64 on NVIDIA GH200 120GB. The core exclusion was on in every task. Diatomics ran as one process; the other
+    tasks used one process per GPU on 4 GPUs.
 
     Discovery and geometry optimization (2026-12-24): the package's batched FIRE + FrechetCellFilter
     (race_v2.inference.relax_wbm), fmax 0.02 eV/Å, at most 500 steps; artifacts written with
@@ -151,8 +152,8 @@ notes:
     Thermal conductivity (2026-12-24): scripts/run_phonons.py with the registered calculator, 4 shards, merged with
     --merge-shards --write-yaml.
 
-    Diatomics (2026-12-24) and molecular dynamics (2026-12-24): scripts/run_diatomics.py and scripts/run_md.py (4 processes)
-    with the registered calculator and RACE_V2_PAD=tight (edge arrays padded to the structure size + 6 %, cost
+    Diatomics (2026-12-24) and molecular dynamics (2026-12-24): scripts/run_diatomics.py (one process) and
+    scripts/run_md.py (4 processes) with the registered calculator and RACE_V2_PAD=tight (edge arrays padded to the structure size + 6 %, cost
     label tight_padding).
   reproducibility: |
     SHA-256 of the weights file (config and EMA parameters only): e0a24fc226e8cf2234fab58291c88d0f94fe551356b359a1a128b3dc04e474e5.
