@@ -4,8 +4,7 @@ model_version: '2.1'
 dates:
   benchmark_added: '2026-11-27'
   paper_published:
-lifecycle: superseded
-superseded_by: race-v2.2-12m-oam
+lifecycle: active
 authors:
 - name: Gi Beom Sim
   affiliation: Department of Energy Science, Sungkyunkwan University
