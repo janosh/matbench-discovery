@@ -448,6 +448,9 @@ def test_no_dead_links(url_session: requests.Session) -> None:
         pytest.skip("a dead link must not block a release")
     if event == "pull_request":  # GitHub checks out a merge commit into the base
         links = added_links(git("diff", "HEAD^1"))
+        # test_links_into_repo_exist checks these: files the PR moves aren't on main yet
+        own_files = "https://github.com/janosh/matbench-discovery/blob/main/"
+        links = {link for link in links if not link.startswith(own_files)}
     else:
         links = web_links(git("grep", "-hE", "https?://|==[0-9]"))
     links.discard(f"{FIGSHARE_DOWNLOADS}/")  # a prefix in the site's code
