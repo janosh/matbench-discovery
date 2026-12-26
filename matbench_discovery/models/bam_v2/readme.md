@@ -18,7 +18,7 @@ step. hyperparams.training describes stage 3. Each stage starts from the EMA wei
 last epoch of each stage is used.
 
 Phonon data and test sets: the 78 κ-103 materials that are in the MDR database (same mp-ids) and 88 further
-structures with the reduced formula of a κ-103 material were removed; 8,792 structures remain, all of them Materials Project structures. Only force
+structures with the reduced formula of a κ-103 material were removed; 9,792 structures remain, all of them Materials Project structures. Only force
 constants were trained on in this stage, not energies.
 
 ## Inference and benchmark runs
