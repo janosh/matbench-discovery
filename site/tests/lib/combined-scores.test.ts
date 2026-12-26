@@ -278,7 +278,7 @@ it.each([
     expected: 0.5,
   },
 ])(
-  `writes metrics.$task.combined_score and deletes it when components are missing`,
+  `writes metrics.$task.combined_score and unsets it when components are missing`,
   ({ task, update, complete, incomplete, expected }) => {
     // run time lives in the task's cost block
     const { run_time_sec, ...rest } = complete
@@ -290,9 +290,8 @@ it.each([
     update(models)
     const scored = models[0].metrics?.[task] as { combined_score?: number }
     expect(scored.combined_score).toBeCloseTo(expected, 10)
-    // incomplete components: stale score removed, not overwritten with NaN (a NaN
-    // field would count as present in scatter model counts and export as 'NaN')
-    expect(models[1].metrics?.[task]).not.toHaveProperty(`combined_score`)
+    // incomplete components: stale score unset
+    expect(models[1].metrics?.[task]).toHaveProperty(`combined_score`, undefined)
     expect(models[2].metrics?.[task]).toBeUndefined()
   },
 )

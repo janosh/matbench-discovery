@@ -7,9 +7,10 @@
   import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import type { ModelData } from '#lib/types.ts'
   import { to_error } from 'svelte-widgets/utils'
-  import { load_kappa_analysis, type KappaAnalysis } from '#lib/parity/kappa-parity.ts'
+  import { load_kappa_analysis } from '#lib/parity/kappa-parity.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import KappaParityPlot from '#lib/plot/KappaParityPlot.svelte'
+  import LazyHydrate from '#lib/plot/LazyHydrate.svelte'
   import { string_from_param } from 'svelte-widgets/browser'
   import {
     HYPERPARAMS,
@@ -18,7 +19,6 @@
     task_page_col_filter,
   } from '#lib/labels.ts'
   import { MultiSelect, Spinner } from 'svelte-widgets'
-  import { onMount } from 'svelte'
   import KappaSrmeScatter from './KappaSrmeScatter.svelte'
   import PhononFreqParity from './PhononFreqParity.svelte'
 
@@ -63,17 +63,6 @@
     date: by_benchmark_added_desc,
   }
   let sorted_models = $derived(leaderboard_models.toSorted(sort_compare[sort_mode]))
-  let kappa_analysis = $state.raw<KappaAnalysis>()
-  let analysis_error = $state(``)
-  onMount(() => {
-    load_kappa_analysis()
-      .then((analysis) => (kappa_analysis = analysis))
-      .catch((error: unknown) => (analysis_error = to_error(error).message))
-  })
-  // per-material diagnostics (SRME scatter + frequency parity) for the selected model
-  let selected_diagnostics = $derived(
-    kappa_analysis?.models.find((entry) => entry.model_key === selected_key),
-  )
   // Model options include the value currently used for sorting (except A–Z).
   let model_options = $derived(
     sorted_models.map((model) => {
@@ -190,8 +179,8 @@
     </select>
   </label>
 
-  <KappaParityPlot model={selected_model} />
-  {#if kappa_analysis && selected_diagnostics}
+  <LazyHydrate>
+    <KappaParityPlot model={selected_model} />
     <h3 style="text-align: center; margin-top: 1.5em">
       Per-material κ<sub>SRME</sub> and phonon spectrum parity
     </h3>
@@ -204,30 +193,27 @@
       browse the
       <a href="/materials/phonons">per-material results</a>.
     </p>
-    <div class="diagnostics-grid bleed-1400">
-      <KappaSrmeScatter
-        entry={selected_diagnostics}
-        base={kappa_analysis}
-        style="height: 420px" />
-      <PhononFreqParity
-        entry={selected_diagnostics}
-        base={kappa_analysis}
-        style="height: 420px" />
-    </div>
-  {:else if analysis_error}
-    <div class="diagnostics-error" role="alert" style="overflow-wrap: anywhere">
-      <p>Could not load per-material phonon diagnostics.</p>
-      <button onclick={() => location.reload()}>Reload page</button>
-      <details><summary>Asset details</summary>{analysis_error}</details>
-    </div>
-  {:else if kappa_analysis}
-    <!-- analysis loaded but has no entry for this model: don't spin forever -->
-    <p style="text-align: center; color: var(--text-color-muted)">
-      No per-material phonon diagnostics available for {selected_model.model_name}.
-    </p>
-  {:else}
-    <Spinner text="Loading per-material phonon diagnostics..." />
-  {/if}
+    {#await load_kappa_analysis(selected_key)}
+      <div class="diagnostics-grid bleed-1400">
+        {#each [`κ`, `phonon spectrum`] as label (label)}
+          <div class="plot-state" style="height: 420px">
+            <Spinner text="Loading {label} errors..." />
+          </div>
+        {/each}
+      </div>
+    {:then analysis}
+      <div class="diagnostics-grid bleed-1400">
+        <KappaSrmeScatter entry={analysis.model} base={analysis} style="height: 420px" />
+        <PhononFreqParity entry={analysis.model} base={analysis} style="height: 420px" />
+      </div>
+    {:catch error}
+      <div class="diagnostics-error" role="alert" style="overflow-wrap: anywhere">
+        <p>Could not load per-material phonon diagnostics.</p>
+        <button onclick={() => location.reload()}>Reload page</button>
+        <details><summary>Asset details</summary>{to_error(error).message}</details>
+      </div>
+    {/await}
+  </LazyHydrate>
 {/if}
 
 <TestSet task="phonons" />

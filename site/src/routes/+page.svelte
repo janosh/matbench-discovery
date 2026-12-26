@@ -75,7 +75,7 @@
   }))
 
   let col_preset = $state<ColPreset>(default_col_preset)
-  let preset_metric_keys = $derived(
+  const preset_metric_keys = $derived(
     new Set([...headline_metric_keys, ...col_presets[col_preset].map((col) => col.key)]),
   )
   let discovery_set: DiscoverySet = $state(`unique_prototypes`)
@@ -183,8 +183,6 @@
     // previous preset's default
     if (sort_url_entry(`sort`, sort, [])[1] !== params.get(`sort`))
       sort = [default_sort_for(next_preset)]
-    // Reapply the preset even when only its columns were customized.
-    preset_metric_keys = new Set(preset_metric_keys)
   }
 
   // Each task view includes only models with its headline metric.
@@ -204,7 +202,7 @@
 </script>
 
 <h1 id="matbench-discovery">
-  <img src="/favicon.svg" alt="Matbench Discovery Logo" width="60" />
+  <img src="/favicon.svg" alt="Matbench Discovery Logo" width="60" height="60" />
   Matbench Discovery
 </h1>
 

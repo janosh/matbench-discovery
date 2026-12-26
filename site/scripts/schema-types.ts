@@ -17,36 +17,45 @@ const site_dir = path.resolve(import.meta.dirname, `..`)
 export const schema_yml_path = (name: SchemaName) =>
   path.resolve(site_dir, `../tests/${name}.yml`)
 
-// Compile tests/<name>.yml to formatted TypeScript declarations and rewrite its
-// src/lib/schema/*.d.ts unless up to date (or dry_run). Returns whether it was stale.
-export async function sync_schema_types(name: SchemaName, dry_run = false) {
-  const { type_name, file_name } = schema_types[name]
-  const yml_path = schema_yml_path(name)
-  const schema = parse_yaml(fs.readFileSync(yml_path, `utf-8`)) as JSONSchema4
-  const compiled = await json_to_ts(schema, type_name, {
-    // mirrors make_config()'s shared fmt options; vp fmt below has the final say
-    style: { semi: false, singleQuote: true, printWidth: 90 },
-    bannerComment: `// This file is auto-generated from ${name}.yml. Do not edit directly.`,
-    cwd: path.dirname(yml_path), // for $ref resolution between *-schema.yml files
-    unreachableDefinitions: true,
-  })
+// Compile tests/<name>.yml schemas to formatted TypeScript declarations and rewrite the
+// src/lib/schema/*.d.ts that changed (none if dry_run). Returns the names of stale ones.
+export async function sync_schema_types(names: SchemaName[], dry_run = false) {
   // Rewrite json-schema-to-typescript index signatures (`{ [k: string]: T }`) into
   // `Record<string, T>` via the consistent-indexed-object-style autofix, then format,
   // in a temp directory so unchanged output never touches watched files
-  const vp_cmd = path.resolve(site_dir, `node_modules/.bin/vp`)
   const temp_dir = fs.mkdtempSync(path.join(os.tmpdir(), `mbd-schema-`))
-  const temp_file = path.join(temp_dir, `${file_name}.d.ts`)
+  const file_names = names.map((name) => `${schema_types[name].file_name}.d.ts`)
+  const temp_files = file_names.map((file_name) => path.join(temp_dir, file_name))
+  // Starting vp takes most of the time, so pass it all files at once. It resolves its
+  // workspace from cwd, so pin it to site/ for callers anywhere
+  const vp = (...args: string[]) =>
+    execFileSync(
+      path.resolve(site_dir, `node_modules/.bin/vp`),
+      [...args, ...temp_files],
+      { cwd: site_dir },
+    )
   try {
-    fs.writeFileSync(temp_file, compiled)
-    // vp resolves its workspace from cwd, so pin it to site/ for callers anywhere
-    execFileSync(vp_cmd, [`lint`, `--fix`, temp_file], { cwd: site_dir })
-    execFileSync(vp_cmd, [`fmt`, `--write`, temp_file], { cwd: site_dir })
-    const generated = fs.readFileSync(temp_file, `utf8`)
-    const dts_file = path.resolve(site_dir, `src/lib/schema/${file_name}.d.ts`)
-    const stale =
-      !fs.existsSync(dts_file) || fs.readFileSync(dts_file, `utf8`) !== generated
-    if (stale && !dry_run) fs.writeFileSync(dts_file, generated)
-    return stale
+    for (const [idx, name] of names.entries()) {
+      const yml_path = schema_yml_path(name)
+      const schema = parse_yaml(fs.readFileSync(yml_path, `utf-8`)) as JSONSchema4
+      const compiled = await json_to_ts(schema, schema_types[name].type_name, {
+        format: false, // vp fmt does it below
+        bannerComment: `// This file is auto-generated from ${name}.yml. Do not edit directly.`,
+        cwd: path.dirname(yml_path), // for $ref resolution between *-schema.yml files
+        unreachableDefinitions: true,
+      })
+      fs.writeFileSync(temp_files[idx], compiled)
+    }
+    vp(`lint`, `--fix`)
+    vp(`fmt`, `--write`)
+    return names.filter((_name, idx) => {
+      const generated = fs.readFileSync(temp_files[idx], `utf8`)
+      const dts_file = path.resolve(site_dir, `src/lib/schema`, file_names[idx])
+      const stale =
+        !fs.existsSync(dts_file) || fs.readFileSync(dts_file, `utf8`) !== generated
+      if (stale && !dry_run) fs.writeFileSync(dts_file, generated)
+      return stale
+    })
   } finally {
     fs.rmSync(temp_dir, { recursive: true, force: true })
   }
@@ -57,13 +66,10 @@ export async function sync_schema_types(name: SchemaName, dry_run = false) {
 // environment the $ref parser resolves cross-file refs as URLs and fails.
 if (import.meta.main) {
   const check = process.argv.includes(`--check`)
-  const stale: string[] = []
-  for (const name of Object.keys(schema_types) as SchemaName[]) {
-    if (await sync_schema_types(name, check)) stale.push(`${name}.yml`)
-  }
+  const stale = await sync_schema_types(Object.keys(schema_types) as SchemaName[], check)
   if (check && stale.length) {
     console.error(
-      `Stale schema types for ${stale.join(`, `)} (run node scripts/schema-types.ts)`,
+      `Stale schema types for ${stale.map((name) => `${name}.yml`).join(`, `)} (run node scripts/schema-types.ts)`,
     )
     process.exit(1)
   }

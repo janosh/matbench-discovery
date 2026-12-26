@@ -444,7 +444,7 @@ describe(`ALL_TRAINING_SETS`, () => {
 })
 
 it.each([
-  [`F1`, 0.8, Number.NaN],
+  [`F1`, 0.8, undefined],
   [`RMSD`, 0.6, 0.9],
   [`κ_SRME`, 0.75, 0.5],
 ] as const)(

@@ -5,7 +5,6 @@
   import hist_hull_dist from '#figs/hist-wbm-hull-dist.json.gz'
   import arity_hist from '#figs/mp-vs-mp-trj-vs-wbm-arity-hist.json.gz'
   import sunbursts from '#figs/spacegroup-sunbursts.json.gz'
-  import PtableHeatmap from '#lib/PtableHeatmap.svelte'
   import {
     dashed,
     floating_label,
@@ -13,30 +12,22 @@
     series_blue,
     series_red,
   } from '#lib/fig-helpers.ts'
-  import {
-    ColorScaleSelect,
-    BarPlot,
-    sunburst_from_labels_parents,
-    Sunburst,
-  } from 'matterviz/plot'
-  import type { ElementSymbol } from 'matterviz'
+  import { ColorScaleSelect, sunburst_from_labels_parents } from 'matterviz/plot'
   import type { D3InterpolateName } from 'matterviz/colors'
-  import { Icon, MultiSelect, Popover } from 'svelte-widgets'
+  import { Icon, LazyMount, MultiSelect, Popover } from 'svelte-widgets'
   import { InfoOutline } from 'svelte-widgets/icons'
-  import { bind_url_params, url_color_scale } from '#lib/url-state.svelte.ts'
+  import { url_color_scale } from '#lib/url-color-scale.ts'
+  import { bind_url_params } from '#lib/url-state.svelte.ts'
   import {
     bool_from_param,
     bool_url_entry,
     string_from_param,
   } from 'svelte-widgets/browser'
-  import MPtrjElemCountsPtable from './MPtrjElemCountsPtable.svelte'
-  import MpTrjNSitesHist from './MpTrjNSitesHist.svelte'
-  import MpElementalReferenceEnergies from '../mp-elemental-reference-energies.md'
+  import ElemCountsPtable from '../ElemCountsPtable.svelte'
+  import MpTrjNSitesHist from '../MpTrjNSitesHist.svelte'
+  import LazyBarPlot from '#lib/plot/LazyBarPlot.svelte'
+  import MpElementalReferenceEnergies from '../../mp-elemental-reference-energies.md'
 
-  const elem_counts = import.meta.glob<Record<ElementSymbol, number>>(
-    `/src/figs/element-counts/{mp,wbm}-element-counts-by-*.json`,
-    { eager: true, import: 'default' },
-  )
   const count_modes = [`occurrence`, `composition`]
 
   const { mean, std } = hist_hull_dist
@@ -69,22 +60,11 @@
   ])
 </script>
 
-{#snippet elements_heatmap(dataset: `mp` | `wbm`)}
-  <PtableHeatmap
-    heatmap_values={elem_counts[
-      `/src/figs/element-counts/${dataset}-element-counts-by-${count_mode}.json`
-    ]}
-    {color_scale}
-    colorbar={{
-      title: `${dataset.toUpperCase()} element counts by ${count_mode}`,
-      title_style: `font-size: 1.3em;`,
-    }}
-    bind:log={log_scale} />
-{/snippet}
-
 <DataReadme>
   {#snippet hist_e_form_per_atom()}
-    <BarPlot
+    <LazyBarPlot
+      label="WBM formation energy distribution"
+      height="320px"
       series={[{ ...hist_e_form, color: series_blue }]}
       x_axis={{ label: `WBM uncorrected formation energy (eV/atom)` }}
       y_axis={{ label: `Number of Structures`, scale_type: `arcsinh` }}
@@ -126,31 +106,26 @@
       {/snippet}
     </MultiSelect>
     <ColorScaleSelect bind:value={color_scale} aria-label="Color scale" />
-    {@render elements_heatmap(`wbm`)}
+    <ElemCountsPtable dataset="wbm" {count_mode} {color_scale} bind:log={log_scale} />
   {/snippet}
 
   {#snippet mp_elements_heatmap()}
-    {@render elements_heatmap(`mp`)}
+    <ElemCountsPtable dataset="mp" {count_mode} {color_scale} bind:log={log_scale} />
   {/snippet}
 
   {#snippet mp_trj_elements_heatmap()}
-    <MPtrjElemCountsPtable {count_mode} bind:log={log_scale} {color_scale} />
+    <ElemCountsPtable dataset="mp-trj" {count_mode} {color_scale} bind:log={log_scale} />
   {/snippet}
 
   {#snippet hist_wbm_hull_dist()}
-    <BarPlot
-      series={[
-        {
-          ...hist_hull_dist.stable,
-          bar_width: hist_hull_dist.bar_width,
-          color: series_blue,
-        },
-        {
-          ...hist_hull_dist.unstable,
-          bar_width: hist_hull_dist.bar_width,
-          color: series_red,
-        },
-      ]}
+    <LazyBarPlot
+      label="WBM hull distance distribution"
+      height="320px"
+      series={([`stable`, `unstable`] as const).map((key, idx) => ({
+        ...hist_hull_dist[key],
+        bar_width: hist_hull_dist.bar_width,
+        color: [series_blue, series_red][idx],
+      }))}
       x_axis={{ label: `WBM energy above MP convex hull (eV/atom)` }}
       y_axis={{ label: `Number of Structures`, format: `~s` }}
       ref_lines={hull_dist_refs}
@@ -162,11 +137,16 @@
   {#snippet spacegroup_sunbursts()}
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2em">
       {#each [sunbursts.mp, sunbursts.wbm] as { labels, parents, values, ids }}
-        <Sunburst
-          data={sunburst_from_labels_parents(labels, parents, values, { ids })}
-          value_mode="total"
-          show_controls={false}
-          style="height: 420px" />
+        <LazyMount
+          label="Space group sunburst"
+          height="420px"
+          load={() => import(`./sunburst.ts`)}
+          props={{
+            data: sunburst_from_labels_parents(labels, parents, values, { ids }),
+            value_mode: `total` as const,
+            show_controls: false,
+            style: `height: 420px`,
+          }} />
       {/each}
     </div>
   {/snippet}
@@ -180,7 +160,9 @@
 
 <MpElementalReferenceEnergies />
 
-<BarPlot
+<LazyBarPlot
+  label="Distribution of elements per structure"
+  height="320px"
   series={arity_hist.datasets.map((series) => ({ ...series, bar_width: 0.85 }))}
   mode="grouped"
   x_axis={{ label: `Number of Elements in Formula`, ticks: arity_hist.datasets[0].x }}

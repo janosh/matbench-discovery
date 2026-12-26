@@ -3,8 +3,8 @@
   // axis; shared by the WBM and MPtrj dataset pages
   import mp_trj_hists from '#figs/mp-trj-hists.json.gz'
   import { dashed, series_blue } from '#lib/fig-helpers.ts'
+  import LazyBarPlot from '#lib/plot/LazyBarPlot.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import { BarPlot } from 'matterviz/plot'
 
   let { style = `height: 320px` }: { style?: string } = $props()
 
@@ -25,7 +25,9 @@
   }
 </script>
 
-<BarPlot
+<LazyBarPlot
+  label="MPtrj sites per structure"
+  height="320px"
   series={[
     { ...n_sites, label: `Number of Structures`, color: series_blue },
     {
@@ -49,14 +51,16 @@
   show_controls={false}
   class="n-sites-hist"
   {style}>
-  <BarPlot
-    series={[{ ...tail, label: `Structures`, color: series_blue }]}
-    x_axis={{ label: `Sites (> ${tail_start}, ${format_num(tail_share, `.1%`)})` }}
-    y_axis={{ scale_type: `log`, format: `~s` }}
-    show_controls={false}
-    class="n-sites-inset"
-    style="--barplot-min-height: 0; position: absolute; top: 17%; right: 4.5em; width: 45%; height: 40%; background: var(--page-bg); border: 1px solid var(--border-color, rgba(128, 128, 128, 0.3)); border-radius: 4px" />
-</BarPlot>
+  {#await import(`#lib/plot/bar-plot.ts`) then { default: BarPlot }}
+    <BarPlot
+      series={[{ ...tail, label: `Structures`, color: series_blue }]}
+      x_axis={{ label: `Sites (> ${tail_start}, ${format_num(tail_share, `.1%`)})` }}
+      y_axis={{ scale_type: `log`, format: `~s` }}
+      show_controls={false}
+      class="n-sites-inset"
+      style="--barplot-min-height: 0; position: absolute; top: 17%; right: 4.5em; width: 45%; height: 40%; background: var(--page-bg); border: 1px solid var(--border-color, rgba(128, 128, 128, 0.3)); border-radius: 4px" />
+  {/await}
+</LazyBarPlot>
 
 <style>
   /* beats the dataset page's shared axis-title size */

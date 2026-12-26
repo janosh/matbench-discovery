@@ -1,9 +1,5 @@
 // This file is auto-generated from dataset-schema.yml. Do not edit directly.
 
-/**
- * This interface was referenced by `DatasetRecord`'s JSON-Schema
- * via the `definition` "http_url".
- */
 export type HttpUrl = string
 /**
  * License type:
@@ -22,9 +18,6 @@ export type HttpUrl = string
  * - PolyForm-Noncommercial-1.0.0: PolyForm Noncommercial License 1.0.0
  * - unreleased: No license since not released
  *
- *
- * This interface was referenced by `DatasetRecord`'s JSON-Schema
- * via the `definition` "license_enum".
  */
 export type LicenseEnum =
   | 'MIT'
@@ -43,16 +36,10 @@ export type LicenseEnum =
   | 'unreleased'
 /**
  * Computational or experimental method used to generate the data
- *
- * This interface was referenced by `DatasetRecord`'s JSON-Schema
- * via the `definition` "method_enum".
  */
 export type MethodEnum = 'DFT' | 'experiment' | 'ML' | 'GW' | 'DMFT' | 'MD'
 /**
  * DFT code used for calculations
- *
- * This interface was referenced by `DatasetRecord`'s JSON-Schema
- * via the `definition` "dft_code_enum".
  */
 export type DftCodeEnum =
   | 'VASP'
@@ -66,9 +53,6 @@ export type DftCodeEnum =
   | 'Various'
 /**
  * Exchange-correlation functional used in DFT calculations
- *
- * This interface was referenced by `DatasetRecord`'s JSON-Schema
- * via the `definition` "functional_enum".
  */
 export type FunctionalEnum =
   | 'PBE'
@@ -91,17 +75,10 @@ export type FunctionalEnum =
   | 'Various'
 /**
  * Pseudopotentials used in DFT calculations
- *
- * This interface was referenced by `DatasetRecord`'s JSON-Schema
- * via the `definition` "pseudo_potentials_enum".
  */
 export type PseudoPotentialsEnum = 'PBE' | 'PBE_52' | 'PBE_54' | 'PBE_64' | 'Various'
 
 export type DatasetRecord = Record<string, Dataset>
-/**
- * This interface was referenced by `DatasetRecord`'s JSON-Schema
- * via the `definition` "person".
- */
 export interface Person {
   name: string
   affiliation?: string
@@ -111,10 +88,6 @@ export interface Person {
   github?: string
   corresponding?: boolean
 }
-/**
- * This interface was referenced by `DatasetRecord`'s JSON-Schema
- * via the `definition` "dataset".
- */
 export interface Dataset {
   /**
    * Full name of the dataset
@@ -183,15 +156,15 @@ export interface Dataset {
   /**
    * Primary URL for the dataset
    */
-  url: string
+  url: HttpUrl
   /**
    * URL to download the dataset
    */
-  download_url?: string
+  download_url?: HttpUrl
   /**
    * DOI reference for the dataset
    */
-  doi: string
+  doi: HttpUrl
   /**
    * Other datasets this dataset contains or is derived from
    */
@@ -209,7 +182,7 @@ export interface Dataset {
    */
   static?: boolean
   /**
-   * Whether the dataset is allowed for compliant model submissions
+   * Whether the dataset is MP-anchored, i.e. counts for the leaderboard's "Compliant models" filter
    */
   compliant?: boolean
   /**
@@ -224,21 +197,7 @@ export interface Dataset {
   /**
    * License under which the dataset is published
    */
-  license:
-    | 'MIT'
-    | 'Apache-2.0'
-    | 'CC-BY-4.0'
-    | 'CC0-1.0'
-    | 'CC-BY-SA-4.0'
-    | 'CC-BY-NC-4.0'
-    | 'CC-BY-NC-SA-4.0'
-    | 'GPL-3.0'
-    | 'BSD-3-Clause'
-    | 'LGPL-3.0'
-    | 'Meta Research'
-    | 'ASL'
-    | 'PolyForm-Noncommercial-1.0.0'
-    | 'unreleased'
+  license: LicenseEnum
   /**
    * URL to the OPTIMADE API endpoint or null if none
    */

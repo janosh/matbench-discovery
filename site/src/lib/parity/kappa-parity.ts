@@ -13,13 +13,14 @@ import { is_finite_number } from 'matterviz/utils'
 
 export type KappaAnalysis = typeof kappa_analysis_data
 
-let analysis_promise: Promise<KappaAnalysis> | undefined
+// One model's part of the κ-103 analysis
+export type KappaModelAnalysis = Pick<
+  KappaAnalysis,
+  `material_ids` | `formulas` | `spg_nums` | `kappa_dft`
+> & { model: KappaAnalysis[`models`][number] }
 
-// Lazily load and cache the shared κ-103 per-material analysis payload.
-export const load_kappa_analysis = (): Promise<KappaAnalysis> =>
-  (analysis_promise ??= import(`#figs/kappa-103-analysis.jsonl`).then(
-    (module) => module.default,
-  ))
+export const load_kappa_analysis = (model_key: string): Promise<KappaModelAnalysis> =>
+  load_json_asset(`/benchmarks/phonons/analysis/${encodeURIComponent(model_key)}.json`)
 
 interface KappaSrme {
   srme: number | null
@@ -29,20 +30,14 @@ interface KappaSrme {
 // Map material IDs to one model's per-material κ_SRME.
 export async function load_kappa_srme_map(
   model_key: string,
-): Promise<Map<string, KappaSrme> | undefined> {
-  const analysis = await load_kappa_analysis()
-  const model_analysis = analysis.models.find(
-    (model_data) => model_data.model_key === model_key,
-  )
-  if (!model_analysis) return undefined
+): Promise<Map<string, KappaSrme>> {
+  const { material_ids, model } = await load_kappa_analysis(model_key)
   return new Map(
-    analysis.material_ids.map((material_id, idx) => [
+    material_ids.map((material_id, idx) => [
       material_id,
       {
-        srme: model_analysis.srme[idx],
-        failure: model_analysis.srme_censored[idx]
-          ? kappa_issues(model_analysis, idx)
-          : ``,
+        srme: model.srme[idx],
+        failure: model.srme_censored[idx] ? kappa_issues(model, idx) : ``,
       },
     ]),
   )

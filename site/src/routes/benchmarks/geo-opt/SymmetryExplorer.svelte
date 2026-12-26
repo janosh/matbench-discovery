@@ -132,7 +132,9 @@
   Stable means that each of the initial and DFT groups is unchanged across both tolerances.
 </small>
 
-<h3 style="text-align: center">How sensitive is agreement to tolerance?</h3>
+<h3 style="text-align: center; margin-top: 2em">
+  How sensitive is agreement to tolerance?
+</h3>
 <ScatterPlot
   {series}
   x_axis={{ label: `Requested MoyoPy tolerance (Å)`, scale_type: `log` }}

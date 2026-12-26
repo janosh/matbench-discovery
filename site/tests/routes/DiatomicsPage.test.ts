@@ -42,7 +42,11 @@ const curve = {
     'F-F': { energies: [0] },
   },
 }
-const page_data = { diatomic_model_keys: model_keys, reference_names: [`PBE`, `r2SCAN`] }
+const page_data = {
+  diatomic_model_keys: model_keys,
+  reference_names: [`PBE`, `r2SCAN`],
+  formulas: [`H-H`, `He-He`, `O-O`, `F-F`],
+}
 const curve_url = (key: string) => `/benchmarks/diatomics/curves/${key}.json`
 
 // serve curves/<key>.json for every key except `failing_keys` (HTTP 503)

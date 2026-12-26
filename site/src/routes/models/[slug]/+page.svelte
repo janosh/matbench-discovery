@@ -8,7 +8,6 @@
   import DATASETS from '$pkg/datasets.yml'
   import MODELING_TASKS from '$pkg/modeling-tasks.yml'
   import { model_metric_ranks, rank_color, RANKED_METRICS } from '#lib/rankings.ts'
-  import PtableInset from '#lib/PtableInset.svelte'
   import {
     architecture_labels,
     cost_annotation,
@@ -21,10 +20,7 @@
     targets_tooltips,
   } from '#lib/metrics.ts'
   import { is_finite_number } from 'matterviz/utils'
-  import { has_energy_parity_model } from '#lib/parity/energy-parity.ts'
   import { has_kappa_parity_model } from '#lib/parity/kappa-parity.ts'
-  import EnergyParityPlot from '#lib/plot/EnergyParityPlot.svelte'
-  import KappaParityPlot from '#lib/plot/KappaParityPlot.svelte'
   import {
     ACTIVE_MODELS,
     get_pred_file_urls,
@@ -33,8 +29,7 @@
   } from '#lib/models.svelte.ts'
   import { error } from '@sveltejs/kit'
   import pkg from '#site/package.json'
-  import type { ChemicalElement } from 'matterviz'
-  import { ButtonGroup, CopyButton, Icon, Popover } from 'svelte-widgets'
+  import { CopyButton, Icon, LazyMount, Popover } from 'svelte-widgets'
   import {
     Article,
     Calendar,
@@ -49,7 +44,6 @@
     ORCID,
     GitHub,
     Graph,
-    MissingMetadata,
     NeuralNetwork,
     PullRequest,
     PyPI,
@@ -58,17 +52,10 @@
   } from 'svelte-widgets/icons'
   import { format_relative_time, get_org_logo, MD_METRICS } from '#lib/labels.ts'
   import { humanize, plural } from 'matterviz/labels'
-  import { HeatmapTable } from 'matterviz/table'
-  import { ColorBar } from 'matterviz/plot'
-  import { PeriodicTable, TableInset } from 'matterviz/periodic-table'
-  import type { D3InterpolateName } from 'matterviz/colors'
   import { tooltip } from 'svelte-widgets/attachments'
-  import { SvelteSet } from 'svelte/reactivity'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
-  import type { LoadStatus } from '#lib/asset-loader.ts'
   import { parse_dependency_spec } from '#lib/environment.ts'
-  import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.ts'
   import type { PageData } from './$types'
 
   type ModelInfoItem = readonly [label: string, value: string, notation?: string]
@@ -104,27 +91,6 @@
     md_col_defs.filter((col) => md_rows.some((row) => col.id in row)),
   )
 
-  // static: this page has no color-scale picker (see /benchmarks/discovery/tmi for one)
-  const color_scale: D3InterpolateName = `interpolateViridis`
-  let active_element: ChemicalElement | null = $state(null)
-  // energy-parity tab bar: only the active plot is visible; a tab's plot mounts on
-  // first activation and stays mounted (hidden) after, so toggling never reloads
-  const energy_parity_options = [
-    { value: `e-form`, label: `ML vs DFT Formation Energies` },
-    { value: `each`, label: `ML vs DFT Convex Hull Distance` },
-  ] as const
-  type EnergyTab = (typeof energy_parity_options)[number][`value`]
-  const default_energy_tab = energy_parity_options[0].value
-  const energy_tab_values = new Set<EnergyTab>(
-    energy_parity_options.map((option) => option.value),
-  )
-  let energy_parity_tab = $state<EnergyTab>(default_energy_tab)
-  const mounted_energy_tabs = new SvelteSet<EnergyTab>([default_energy_tab])
-  // per-tab load status, reported by each EnergyParityPlot (drives button spinners)
-  let energy_parity_statuses = $state<Partial<Record<EnergyTab, LoadStatus>>>({})
-  $effect(() => {
-    mounted_energy_tabs.add(energy_parity_tab)
-  })
   let model = $derived(
     MODELS.find(({ model_key }) => model_key === data.model_key) ??
       error(404, `Model "${data.model_key}" not found`),
@@ -138,18 +104,9 @@
   let diagnostic_task = $state(``)
   bind_url_params(
     (params) => {
-      energy_parity_tab = string_from_param(
-        params,
-        `energy_tab`,
-        default_energy_tab,
-        energy_tab_values,
-      )
       diagnostic_task = string_from_param(params, `diagnostic`, ``, diagnostic_values)
     },
-    () => [
-      [`energy_tab`, energy_parity_tab, default_energy_tab],
-      [`diagnostic`, diagnostic_task, ``],
-    ],
+    () => [[`diagnostic`, diagnostic_task, ``]],
   )
   const has_task_results = (task: string) => {
     const results = get_nested_value(model, `metrics.${task.replaceAll(`-`, `_`)}`)
@@ -232,8 +189,6 @@
       [`Evaluation`, discovery_task_tooltips[model.test_task], model.test_task],
     ],
   })
-
-  let missing_preds = $derived(model.metrics?.discovery?.full_test_set?.missing_preds)
 </script>
 
 {#snippet author_brief(author: Author)}
@@ -541,98 +496,21 @@
             <a href="/benchmarks/discovery">Discovery</a>: energy and convex hull
             diagnostics
           </h2>
-          <!-- segmented tab bar controls the parity plot; the active button shows a
-          spinner while its plot's data is still loading -->
-          <div class="energy-parity-controls">
-            {#if has_energy_parity_model(model.model_key)}
-              <ButtonGroup
-                class="energy-parity-tabs"
-                bind:value={energy_parity_tab}
-                label="Energy parity diagnostics"
-                options={energy_parity_options.map((option) => ({
-                  ...option,
-                  loading:
-                    (energy_parity_tab === option.value &&
-                      energy_parity_statuses[option.value] !== `ready` &&
-                      energy_parity_statuses[option.value] !== `error`) ||
-                    undefined,
-                }))} />
-            {/if}
-            {#if missing_preds != undefined && DATASETS.WBM.n_structures !== null}
-              <span
-                class="missing-preds"
-                {@attach tooltip({
-                  content: `Out of ${format_num(DATASETS.WBM.n_structures, `,`)} WBM structures, ${format_num(missing_preds, `,`)} have missing or filtered-out discovery predictions.`,
-                })}>
-                <Icon icon={MissingMetadata} />
-                Missing preds: {format_num(missing_preds, `,.0f`)}
-                {#if missing_preds != 0}
-                  <small>
-                    ({format_num(missing_preds / DATASETS.WBM.n_structures, `.3~%`)})
-                  </small>
-                {/if}
-              </span>
-            {/if}
-          </div>
-          {#if has_energy_parity_model(model.model_key)}
-            {#each mounted_energy_tabs as energy_kind (energy_kind)}
-              <EnergyParityPlot
-                hidden={energy_parity_tab !== energy_kind}
-                {model}
-                {energy_kind}
-                onstatus={(status) => (energy_parity_statuses[energy_kind] = status)} />
-            {/each}
-          {/if}
-
-          {#if model.model_key in per_elem_each_errors}
-            {const raw_heatmap = $derived(per_elem_each_errors[model.model_key])}
-            {const heatmap_values = $derived(
-              Object.fromEntries(
-                Object.entries(raw_heatmap).filter(
-                  (entry): entry is [string, number] => entry[1] !== null,
-                ),
-              ),
-            )}
-            <h3 id="per-element-convex-hull-distance-errors" class="toc-exclude">
-              Per-element convex hull distance errors
-            </h3>
-            <PeriodicTable
-              {heatmap_values}
-              color_scale={{ scheme: color_scale, value_range: [0, null] }}
-              bind:active_element
-              tile_props={{ float_fmt: `.2f` }}
-              show_photo={false}
-              missing={{ color: `var(--ptable-missing-bg)` }}>
-              {#snippet inset()}
-                <TableInset style="align-content: center">
-                  <div style="height: 2em">
-                    {#if active_element}
-                      <PtableInset
-                        element={active_element}
-                        elem_counts={heatmap_values}
-                        show_percent={false}
-                        unit="<small style='font-weight: lighter;'>eV/atom</small>" />
-                    {/if}
-                  </div>
-                  <ColorBar
-                    title="Fraction-weighted mean |E<sub>ML,hull</sub> - E<sub>DFT,hull</sub>| (eV/atom)"
-                    title_side="top"
-                    color_scale={{
-                      scheme: color_scale,
-                      value_range: [0, Math.max(0, ...Object.values(heatmap_values))],
-                    }}
-                    style="width: 80%; margin: 0 2em" />
-                </TableInset>
-              {/snippet}
-            </PeriodicTable>
-          {/if}
+          <LazyMount
+            label="Energy parity and per-element errors"
+            height="60em"
+            load={() => import(`#lib/model/DiscoveryDiagnostics.svelte`)}
+            props={{ model }} />
         </section>
       {:else if diagnostic_task === `geo-opt`}
         <h2>Geometry optimization</h2>
         <p>Relaxed-structure agreement with the WBM DFT references.</p>
       {:else if diagnostic_task === `phonons`}
         {#if has_kappa_parity_model(model.model_key)}
-          <KappaParityPlot {model} />
+          <LazyMount
+            label="Per-material phonon parity"
+            load={() => import(`#lib/plot/KappaParityPlot.svelte`)}
+            props={{ model }} />
         {:else}
           <p>This model has no per-material phonon parity plot.</p>
         {/if}
@@ -648,11 +526,15 @@
               definitions). Reveals which chemistries a model struggles with, which the leaderboard's
               cross-system means hide.
             </p>
-            <HeatmapTable
-              data={md_rows}
-              columns={md_cols}
-              sort={[{ column: `system`, dir: `asc` }]}
-              default_num_format=".3~f" />
+            {#await import(`./heatmap-table.ts`) then { default: HeatmapTable }}
+              <HeatmapTable
+                data={md_rows}
+                columns={md_cols}
+                sort={[{ column: `system`, dir: `asc` }]}
+                default_num_format=".3~f" />
+            {:catch error}
+              <p>Failed to load the table: {error.message}</p>
+            {/await}
           </section>
         {:else}
           <p>This model has no per-system MD breakdown.</p>
@@ -954,39 +836,6 @@
         flex: none;
       }
     }
-  }
-  /* Compact fused parity tabs sit directly above the plot. */
-  .energy-parity-controls {
-    display: flex;
-    flex-wrap: wrap;
-    place-content: center;
-    align-items: center;
-    gap: 1em;
-    margin: 0.5em auto;
-  }
-  .missing-preds {
-    color: var(--text-secondary);
-    font-size: 0.8em;
-    font-weight: lighter;
-  }
-  /* segmented energy-parity tabs: fused borders, pill ends, active on top */
-  :global(.energy-parity-tabs.button-group) {
-    --btn-group-gap: 0;
-    --btn-group-btn-padding: 2px 12px;
-    --btn-group-btn-radius: 0;
-  }
-  :global(.energy-parity-tabs.button-group .options > button + button) {
-    margin-left: -0.5px;
-  }
-  :global(.energy-parity-tabs.button-group .options > button[aria-checked='true']) {
-    position: relative;
-    z-index: 1;
-  }
-  :global(.energy-parity-tabs.button-group .options > button:first-child) {
-    border-radius: 9999px 0 0 9999px;
-  }
-  :global(.energy-parity-tabs.button-group .options > button:last-child) {
-    border-radius: 0 9999px 9999px 0;
   }
   :is(.meta-info, .links) {
     display: flex;

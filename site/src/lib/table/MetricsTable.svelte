@@ -176,8 +176,10 @@
   const n_unselected = $derived(
     cohort_models.length - hidden.energy_only - hidden.other - metrics_data.length,
   )
-  const mobile = new MediaQuery(`(max-width: 600px)`)
+  const mobile_query = new MediaQuery(`(max-width: 600px)`)
   let mounted = $state(false)
+  // Hydrate the server's full table first. A boolean, so mounting on desktop rerenders nothing.
+  const mobile = $derived(mounted && mobile_query.current)
   onMount(() => {
     mounted = true
   })
@@ -204,8 +206,7 @@
   ])
   const default_visible_ids = $derived.by(() => {
     const visible = column_defaults.filter((col) => col.visible)
-    // Match the server's full table for hydration before applying the mobile view.
-    if (!mounted || !mobile.current) return visible.map((col) => col.id)
+    if (!mobile) return visible.map((col) => col.id)
     const primary = sort[0]?.column
     const metrics = new Set(
       visible.filter((col) => col.better && col.id !== primary).slice(0, 2),
@@ -261,7 +262,7 @@
         `columns`,
         custom_visible
           ? custom_visible.join(`,`) || `none`
-          : mobile.current
+          : mobile
             ? default_visible_ids.join(`,`)
             : ``,
       ],

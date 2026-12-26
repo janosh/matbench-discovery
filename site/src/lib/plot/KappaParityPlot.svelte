@@ -183,7 +183,7 @@
       <details><summary>Asset details</summary>{load_controller.error_message}</details>
     </div>
   {:else if load_controller.status !== `ready` || !parity}
-    <div class="plot-state">
+    <div class="plot-state" style="height: 480px">
       <Spinner text="Loading κ parity data..." />
     </div>
   {:else}

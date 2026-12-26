@@ -7,6 +7,7 @@ import {
   kappa_parity_asset_url,
   load_kappa_parity_base,
   load_kappa_parity_model,
+  load_kappa_srme_map,
 } from '#lib/parity/kappa-parity.ts'
 import type { KappaParityBase, KappaParityModel } from '#lib/parity/kappa-parity.ts'
 import * as kappa_parity from '#lib/parity/kappa-parity.ts'
@@ -134,7 +135,7 @@ it(`shows SRE for models without per-material SRME, then restores the SRME pick`
   vi.spyOn(kappa_parity, `load_kappa_parity_base`).mockResolvedValue(base)
   vi.spyOn(kappa_parity, `load_kappa_parity_model`).mockResolvedValue(model)
   vi.spyOn(kappa_parity, `load_kappa_srme_map`)
-    .mockResolvedValueOnce(undefined) // first model: no analysis entry
+    .mockRejectedValueOnce(new Error(`analysis is down`)) // first model
     .mockResolvedValue(new Map([[`mp-1`, { srme: 2, failure: `imaginary modes` }]]))
   const [first_key, second_key] = Object.keys(kappa_parity_manifest.model_assets)
   if (!second_key) throw new Error(`kappa parity manifest needs two model assets`)
@@ -169,7 +170,7 @@ it.each([`analysis`, `spectral`])(
     vi.spyOn(kappa_parity, `load_kappa_parity_model`).mockResolvedValue(model)
     const srme_load = vi
       .spyOn(kappa_parity, `load_kappa_srme_map`)
-      .mockResolvedValue(undefined)
+      .mockResolvedValue(new Map())
     if (module === `analysis`) srme_load.mockRejectedValue(failure)
     else {
       vi.doMock(`matterviz/spectral`, () => {
@@ -272,11 +273,20 @@ describe(`kappa parity data helpers`, () => {
       [kappa_parity_asset_url(kappa_model_asset(first_model_key))]: {
         model: valid_model,
       },
+      [`/benchmarks/phonons/analysis/${first_model_key}.json`]: {
+        ...kappa_103_analysis,
+        model: kappa_103_analysis.models[0],
+      },
     })
 
     await expect(load_kappa_parity_base()).resolves.toEqual(valid_base)
     await expect(load_kappa_parity_model(first_model_key)).resolves.toEqual(valid_model)
-    expect(fetch_mock).toHaveBeenCalledTimes(2)
+    const srme_map = await load_kappa_srme_map(first_model_key)
+    expect([...srme_map.keys()]).toEqual(kappa_103_analysis.material_ids)
+    expect([...srme_map.values()].map(({ srme }) => srme)).toEqual(
+      kappa_103_analysis.models[0].srme,
+    )
+    expect(fetch_mock).toHaveBeenCalledTimes(3)
   })
 
   it.each([

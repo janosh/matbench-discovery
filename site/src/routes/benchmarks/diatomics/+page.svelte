@@ -19,6 +19,7 @@
   } from '#lib/labels.ts'
   import DiatomicCurve from '#lib/plot/DiatomicCurve.svelte'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
+  import LazyHydrate from '#lib/plot/LazyHydrate.svelte'
   import ScoreWeights from '#lib/ScoreWeights.svelte'
   import { UrlModelSelection } from '#lib/model-selection.svelte.ts'
   import DiatomicsNote from './diatomics-note.md'
@@ -94,7 +95,6 @@
     defaults: default_selected_keys,
   }))
   let selected_model_keys = $derived(model_selection.values)
-  $effect(() => curve_cache.request(selected_model_keys))
   let failed_keys = $derived(
     selected_model_keys.filter((key) => curve_cache.errors.has(key)),
   )
@@ -106,15 +106,14 @@
   const visible_diatomics = new SvelteSet<string>()
   const observe_plot = make_plot_observer(visible_diatomics)
   let diatomics_to_render = $derived(
-    // Only render diatomics where at least one model has data
+    // Only diatomics where at least one model has data, or might once all curves are in
     element_data
       .filter(element_group.includes)
       .map(({ symbol }) => `${symbol}-${symbol}`)
       .filter((formula) =>
-        selected_model_keys.some(
-          (model_key) =>
-            curve_cache.curves.get(model_key)?.[`homo-nuclear`][formula]?.energies.length,
-        ),
+        pending_keys.length
+          ? data.formulas.includes(formula)
+          : curves_for_formula(formula).length,
       ),
   )
 
@@ -230,34 +229,37 @@
   <ModelSelect options={selectable_options} bind:value={model_selection.selected} />
 </div>
 
-{#if failed_keys.length}
-  <div class="curve-status" role="alert">
-    Could not load curves for {failed_keys.map(label_for).join(`, `)}.
-  </div>
-{/if}
-{#if pending_keys.length}
-  <div class="curve-status">
-    <Spinner text="Loading curves for {pending_keys.map(label_for).join(`, `)}..." />
-  </div>
-{/if}
-
-<div class="diatomics-grid bleed-1400">
-  {#each diatomics_to_render as formula (formula)}
-    {const is_visible = $derived(visible_diatomics.has(formula))}
-    <div
-      class={[`diatomic-plot-shell`, { 'diatomic-plot-placeholder': !is_visible }]}
-      {@attach observe_plot(formula)}>
-      {#if is_visible}
-        <DiatomicCurve
-          {formula}
-          curves={curves_for_formula(formula)}
-          style="height: 300px" />
-      {:else}
-        <h3 class="diatomic-plot-title">{formula}</h3>
-      {/if}
+<LazyHydrate>
+  {#if failed_keys.length}
+    <div class="curve-status" role="alert">
+      Could not load curves for {failed_keys.map(label_for).join(`, `)}.
     </div>
-  {/each}
-</div>
+  {/if}
+  {#if pending_keys.length}
+    <div class="curve-status">
+      <Spinner text="Loading curves for {pending_keys.map(label_for).join(`, `)}..." />
+    </div>
+  {/if}
+
+  <div
+    class="diatomics-grid bleed-1400"
+    {@attach () => curve_cache.request(selected_model_keys)}>
+    {#each diatomics_to_render as formula (formula)}
+      {const curves = $derived(
+        visible_diatomics.has(formula) ? curves_for_formula(formula) : [],
+      )}
+      <div
+        class={[`diatomic-plot-shell`, { 'diatomic-plot-placeholder': !curves.length }]}
+        {@attach observe_plot(formula)}>
+        {#if curves.length}
+          <DiatomicCurve {formula} {curves} style="height: 300px" />
+        {:else}
+          <h3 class="diatomic-plot-title">{formula}</h3>
+        {/if}
+      </div>
+    {/each}
+  </div>
+</LazyHydrate>
 
 <h2 id="methodology">Methodology</h2>
 <DiatomicsNote />

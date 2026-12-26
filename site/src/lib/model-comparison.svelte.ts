@@ -110,7 +110,8 @@ export function bind_comparison_url(): void {
       if (param !== null) comparison.set(param.split(`,`))
       // a shared link opens the dialog; in-app navigation (e.g. a model link inside the
       // dialog) closes it
-      comparison.open = param !== null && type === `enter` && comparison.keys.size > 1
+      if (type !== `enter`) comparison.open = false
+      else if (param !== null) comparison.open = comparison.keys.size > 1
     },
     // The page.url read also re-syncs same-path navigations that drop the query.
     () => [[`compare`, supports_comparison() ? [...comparison.keys].join(`,`) : ``]],

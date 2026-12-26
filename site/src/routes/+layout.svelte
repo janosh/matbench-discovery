@@ -1,24 +1,18 @@
 <script lang="ts">
-  import { dev } from '$app/env'
-  import { afterNavigate, goto } from '$app/navigation'
+  import { afterNavigate } from '$app/navigation'
   import { page } from '$app/state'
-  import DATASETS from '$pkg/datasets.yml'
-  import { title_case } from '#lib/labels.ts'
-  import { bind_score_weights, MODELS } from '#lib/models.svelte.ts'
-  import { bind_comparison_url, comparison } from '#lib/model-comparison.svelte.ts'
-  import { to_error } from 'svelte-widgets/utils'
+  import { bind_url_params } from '#lib/url-state.svelte.ts'
+  import { slug_to_title } from 'svelte-widgets/utils'
   import CopyButton from 'svelte-widgets/CopyButton.svelte'
   import Footer from 'svelte-widgets/Footer.svelte'
   import GitHubCorner from 'svelte-widgets/GitHubCorner.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
   import Nav from 'svelte-widgets/Nav.svelte'
-  import PageSearch from 'svelte-widgets/PageSearch.svelte'
   import ThemeScript from 'svelte-widgets/ThemeScript.svelte'
   import ThemeToggle from 'svelte-widgets/ThemeToggle.svelte'
   import Toc from 'svelte-widgets/Toc.svelte'
-  import type { CmdAction, FooterLink } from 'svelte-widgets'
-  import { apply_theme_mode } from 'svelte-widgets'
-  import { command_groups } from '#lib/commands.svelte.ts'
+  import type { FooterLink } from 'svelte-widgets'
+  import { run_hotkeys } from 'svelte-widgets/shortcuts'
   import { Email, GitHub, History, RSS, Search } from 'svelte-widgets/icons'
   import MODELING_TASKS from '$pkg/modeling-tasks.yml'
   import pkg from '#site/package.json'
@@ -34,22 +28,27 @@
   let toc_desktop = $state(true)
   let search_open = $state(false)
   let nav_open = $state(false) // the mobile menu
+  let tools = $state.raw<Promise<typeof import('#lib/ModelTools.svelte')>>()
+  const load_tools = () => void (tools ??= import(`#lib/ModelTools.svelte`))
   // search (button or ⌘K) closes the mobile menu, else it stays open behind the dialog
   $effect(() => {
-    if (search_open) nav_open = false
+    if (!search_open) return
+    nav_open = false
+    load_tools()
   })
-  bind_comparison_url()
-  bind_score_weights()
-  // Reveal the leaderboard hidden by app.html on loads with query params, once the pages'
-  // afterNavigate URL reads have rendered (tick), so no frame shows unfiltered content.
+  // records navigations for components that bind URL params only after them, e.g. ModelTools
+  bind_url_params(
+    () => {},
+    () => [],
+  )
+  const score_routes = /^\/(?:models(?:\/.+)?|benchmarks\/[^/]+)?$/
   afterNavigate(() => {
-    void tick().then(() => document.documentElement.classList.remove(`url-pending`))
-  })
-  // Load on first use, then retain the dialog's axis/picker state across reopenings.
-  let comparison_module =
-    $state.raw<Promise<typeof import('#lib/model/ModelComparison.svelte')>>()
-  $effect(() => {
-    if (comparison.open) comparison_module ??= import(`#lib/model/ModelComparison.svelte`)
+    if (location.search || score_routes.test(location.pathname)) load_tools()
+    // Reveal the content hidden by app.html on loads with query params, once all URL reads
+    // have rendered (tick), so no frame shows unfiltered content.
+    void Promise.allSettled([tools])
+      .then(tick)
+      .then(() => document.documentElement.classList.remove(`url-pending`))
   })
   // `100vw` includes a classic (non-overlay) scrollbar, so app.css's full-bleed sections, sized to
   // `--page-width`, would overhang the page by it and scroll horizontally: measure it instead
@@ -106,7 +105,6 @@
   const base_description = `Matbench Discovery - ${pkg.description}`
   const descriptions: Record<string, string> = {
     '/': base_description,
-    '/data': `Benchmark test sets have moved to the benchmark task pages.`,
     '/data/sets': `Explore datasets, access terms, licenses, and model training data.`,
     '/data/tmi': `Additional chemical-diversity analysis of the WBM test set.`,
     '/contribute': `Steps for contributing a new model to the benchmark.`,
@@ -135,94 +133,37 @@
   )
   const page_routes = Object.keys(import.meta.glob(`./**/+page.svelte`))
     .map((path) => path.slice(1, -`/+page.svelte`.length) || `/`)
-    .filter((route) => !route.includes(`[`) && route !== `/data`)
-  // readable label for routes without a hand-picked one, e.g. /data -> Data
+    .filter((route) => !/[[(]/.test(route)) // search lists model and dataset pages by name
+  // readable label for routes without a hand-picked one, e.g. /models -> Models
   const route_label = (route: string): string =>
-    page_labels[route] ?? route.split(`/`).filter(Boolean).map(title_case).join(` · `)
-  const link_action = (
-    href: string,
-    label: string,
-    group: string,
-    ...keywords: string[]
-  ): CmdAction => ({
-    id: href,
-    label,
-    group,
-    keywords: [href, ...keywords],
-    action: () => goto(href),
-  })
-  const actions: CmdAction[] = [
-    ...page_routes.map((route) => link_action(route, route_label(route), `Pages`)),
-    ...MODELS.map(({ model_key, model_name }) =>
-      link_action(`/models/${model_key}`, model_name, `Models`),
-    ),
-    ...Object.entries(DATASETS).map(([key, { name, slug }]) =>
-      link_action(`/data/${slug}`, name, `Datasets`, key),
-    ),
-    // color mode commands, same as ThemeToggle
-    ...(
-      [
-        [`light`, `Light mode`, [`day`, `bright`]],
-        [`dark`, `Dark mode`, [`night`]],
-        [`system`, `Auto mode (follow system)`, [`os`, `default`]],
-      ] as const
-    ).map(([mode, label, keywords]) => ({
-      id: `theme-${mode}`,
-      label,
-      group: `Color mode`,
-      keywords: [...keywords, `theme`, `color scheme`, `appearance`],
-      action: () => apply_theme_mode(mode),
-    })),
-  ]
-  const n_selected = $derived(comparison.keys.size)
-  const selection_actions: CmdAction[] = $derived([
-    {
-      id: `compare-selected`,
-      label: `Compare selected models`,
-      group: `Selection`,
-      badge: n_selected ? `${n_selected}` : undefined,
-      disabled: !n_selected,
-      keywords: [`side by side`, `comparison`],
-      action: () => (comparison.open = true),
-    },
-    {
-      id: `clear-selection`,
-      label: `Clear model selection`,
-      group: `Selection`,
-      disabled: !n_selected,
-      keywords: [`deselect`, `reset`, `unselect`, `highlight`],
-      action: () => comparison.set([]),
-    },
-  ])
-  // command-menu actions are keyed by URL, so they double as readable page titles
-  const page_titles = new Map(actions.map(({ id, label }) => [id, label]))
+    page_labels[route] ?? route.split(`/`).filter(Boolean).map(slug_to_title).join(` · `)
   let title = $derived(
     url === `/`
       ? ``
-      : `${page.data.title ?? page_titles.get(url) ?? route_label(url)} • `,
+      : `${page.data.title ?? page.data.dataset?.name ?? route_label(url)} • `,
   )
-  const no_pagefind_index = async () => ({ search: async () => ({ results: [] }) })
 </script>
 
-<!-- models, datasets and pages match locally; full page text comes from the Pagefind index that
-     vite.config.ts builds after prerendering. Dev has no index, so it searches an empty one
-     instead of showing a load error under the local matches -->
-<PageSearch
-  fallback_actions={[
-    ...actions,
-    ...selection_actions,
-    ...[...command_groups.values()].flat(),
-  ]}
-  load_pagefind={dev ? no_pagefind_index : undefined}
-  bind:open={search_open}
-  navigate={(url) => goto(url)}
-  strip_html_suffix
-  labels={{ search_placeholder: `Search models, datasets, and page text…` }}
-  input_props={{ style: `padding: 0.3em 0.6em` }}
-  style="overflow: hidden"
-  li_option_props={{ style: `padding: 0.15em 0.6em` }}
-  li_group_header_props={{ style: `padding: 0.2em 0.6em` }}
-  dialog_props={{ style: `top: 15vh` }} />
+<!-- PageSearch only handles ⌘K itself once loaded -->
+<svelte:window
+  onkeydown={(event) => {
+    const handler = () => (search_open = true)
+    const bindings = [{ keys: [`meta+k`, `ctrl+k`], handler, disabled: search_open }]
+    run_hotkeys(event, bindings, { modal_owner: document.body })
+  }} />
+
+{#await tools then module}
+  {#if module}
+    <module.default
+      bind:search_open
+      pages={page_routes.map((href) => ({ href, label: route_label(href) }))} />
+  {/if}
+{:catch}
+  <p role="alert" style="text-align: center">
+    Could not load search and model comparison.
+    <button onclick={() => location.reload()}>Reload page</button>
+  </p>
+{/await}
 <CopyButton global />
 
 <ThemeScript />
@@ -281,6 +222,7 @@
       aria-label="Search models, datasets, and pages"
       class="search"
       onclick={() => (search_open = true)}
+      onpointerenter={load_tools}
       title="Search (⌘K / Ctrl+K)"
       type="button">
       <Icon icon={Search} />
@@ -295,19 +237,6 @@
   {@attach heading_anchors({ selector: `h1, h2, h3, h4, h5, h6` })}>
   {@render children?.()}
 </main>
-
-{#await comparison_module then module}
-  {#if module}<module.default />{/if}
-{:catch error}
-  {#if comparison.open}
-    <div style="padding: 1rem; text-align: center">
-      <p role="alert">Could not load model comparison.</p>
-      <button onclick={() => location.reload()}>Reload comparison</button>
-      <button onclick={() => (comparison.open = false)}>Dismiss</button>
-      <details><summary>Asset details</summary>{to_error(error).message}</details>
-    </div>
-  {/if}
-{/await}
 
 <Footer links={footer_links} id="site-footer" style="--footer-bg: var(--nav-bg)">
   <img src="/favicon.svg" alt="Logo" width="30" style="vertical-align: middle" />

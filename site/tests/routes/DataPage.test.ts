@@ -1,11 +1,10 @@
 import Page from '#routes/data/data-files-direct-download.md'
-import DataRoute from '#routes/data/+page.svelte'
-import WbmDetails from '#routes/data/[slug]/WbmDetails.svelte'
+import { GET } from '#routes/data/+server.ts'
+import WbmPage from '#routes/data/(details)/wbm/+page.svelte'
 import data_files from '$pkg/data-files.yml'
 import TestSet from '#lib/benchmark/TestSet.svelte'
 import { benchmarks } from '#lib/benchmark/data.ts'
 import clips from '#figs/md-reference-clips.json'
-import { goto } from '$app/navigation'
 import { element_data } from 'matterviz/element'
 import { tick } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -15,6 +14,7 @@ import {
   mount,
   mount_with_url,
   query_param,
+  settle_imports,
 } from '../index.ts'
 
 it(`marks only frames after the inclusive scoring cutoff and resets on selection`, async () => {
@@ -59,17 +59,21 @@ it.each([
   [`#toString`, `/benchmarks#toString`],
   [`#__proto__`, `/benchmarks#__proto__`],
 ])(`redirects the former data page %s to %s`, async (hash, destination) => {
-  await mount_with_url(DataRoute, `http://localhost/data?cps_weights=1,0,0${hash}`)
-  const target = new URL(destination, `http://localhost`)
-  target.search = `?cps_weights=1,0,0`
-  expect(vi.mocked(goto)).toHaveBeenCalledWith(
-    `${target.pathname}${target.search}${target.hash}`,
-    { replace: true },
-  )
-  expect(document.head.querySelectorAll(`link[rel="canonical"]`)).toHaveLength(1)
-  expect(doc_query(`link[rel="canonical"]`).getAttribute(`href`)).toBe(
+  const response = GET()
+  expect(response.headers.get(`Content-Type`)).toBe(`text/html`)
+  const page = new DOMParser().parseFromString(await response.text(), `text/html`)
+  const [origin, search, replace] = [`http://localhost`, `?cps_weights=1,0,0`, vi.fn()]
+  // oxlint-disable-next-line typescript/no-implied-eval -- runs the page's inline script
+  const redirect = new Function(`location`, doc_query(`script`, page).textContent)
+  Reflect.apply(redirect, null, [{ hash, origin, search, replace }])
+  const target = new URL(destination, origin)
+  target.search = search
+  expect(replace.mock.calls).toEqual([[target.href]])
+  expect(doc_query(`link[rel="canonical"]`, page).getAttribute(`href`)).toBe(
     `https://matbench-discovery.materialsproject.org/benchmarks`,
   )
+  // without JavaScript, a link leads on
+  expect(doc_query(`a`, page).getAttribute(`href`)).toBe(`/benchmarks`)
 })
 
 it.each([
@@ -83,7 +87,7 @@ it.each([
   async (task, symbol, count, n_elements, eda) => {
     mock_element_size(600, 300)
     mount(TestSet, { target: document.body, props: { task } })
-    await tick()
+    await settle_imports()
     const { dataset } = benchmarks[task]
     const section = doc_query(`section[aria-labelledby="test-set"]`)
     expect(doc_query(`h2`, section).textContent).toBe(`Test set: ${dataset.name}`)
@@ -245,69 +249,64 @@ describe(`WBM details URL state`, () => {
 
   it.each([
     [``, `occurrence`],
-    [`?count_mode=composition&color_scale=interpolatePlasma`, `composition`],
+    [`?count_mode=composition&color_scale=interpolatePlasma&log=1`, `composition`],
     [`?count_mode=bogus`, `occurrence`], // invalid value falls back to default
-  ])(`restores count mode from URL %s`, async (query, expected_mode) => {
-    await mount_with_url(WbmDetails, `http://localhost/data/wbm${query}`)
+  ])(
+    `restores count mode, color scale and log toggle from URL %s`,
+    async (query, expected_mode) => {
+      await mount_with_url(WbmPage, `http://localhost/data/wbm${query}`)
 
-    expect(document.querySelectorAll(`.sunburst`)).toHaveLength(2)
-    expect(count_mode_text()).toContain(expected_mode)
-    expect(document.querySelector(`.periodic-table .colorbar`)).not.toBeNull()
-    expect(query_param(`color_scale`)).toBe(new URLSearchParams(query).get(`color_scale`))
-    const scale_picker = doc_query(`.multiselect:has(input[aria-label="Color scale"])`)
-    const expected_scale = (
-      new URLSearchParams(query).get(`color_scale`) ?? `interpolateViridis`
-    ).replace(`interpolate`, ``)
-    expect(doc_query(`ul.selected`, scale_picker).textContent).toContain(expected_scale)
-    if (query) return // URL restore only; the interactions below run once
-
-    doc_query(`input[aria-label="Color scale"]`).focus()
-    await tick()
-    const cividis_option = [
-      ...scale_picker.querySelectorAll<HTMLElement>(`ul.options li[aria-posinset]`),
-    ].find((option) => option.textContent?.includes(`Cividis`))
-    if (!cividis_option) throw new Error(`Missing Cividis option`)
-    expect(cividis_option.querySelector(`.colorbar`)).not.toBeNull()
-    cividis_option.click()
-    await tick()
-    expect(query_param(`color_scale`)).toBe(`interpolateCividis`)
-
-    const picker = doc_query(`.multiselect:has(#count-mode)`)
-    expect(picker.querySelector(`button[title^="Remove"]`)).toBeNull()
-    doc_query(`#count-mode`).click()
-    await tick()
-    const option = [...picker.querySelectorAll<HTMLElement>(`li[role="option"]`)].find(
-      (element) => element.textContent?.includes(`composition`),
-    )
-    if (!option) throw new Error(`Missing count mode composition`)
-    option.click()
-    await tick()
-    expect(count_mode_text()).toContain(`composition`)
-    expect(count_mode_text()).not.toContain(`occurrence`)
-    expect(query_param(`count_mode`)).toBe(`composition`)
-    expect(picker.querySelectorAll(`ul.selected > li`)).toHaveLength(1)
-  })
-
-  const log_checkboxes = (): HTMLInputElement[] => [
-    ...document.querySelectorAll<HTMLInputElement>(`.table-inset input[type="checkbox"]`),
-  ]
-
-  // the three element-count heatmaps share one log toggle (two-way bound), also in the URL
-  it.each([``, `?log=1`])(
-    `shares the log toggle across heatmaps via URL %j`,
-    async (query) => {
-      await mount_with_url(WbmDetails, `http://localhost/data/wbm${query}`)
-      const checkboxes = log_checkboxes()
-      expect(checkboxes).toHaveLength(3)
-      expect(checkboxes.map((box) => box.checked)).toEqual(
-        checkboxes.map(() => Boolean(query)),
+      expect(document.querySelectorAll(`.sunburst`)).toHaveLength(2)
+      expect(count_mode_text()).toContain(expected_mode)
+      expect(document.querySelector(`.periodic-table .colorbar`)).not.toBeNull()
+      expect(query_param(`color_scale`)).toBe(
+        new URLSearchParams(query).get(`color_scale`),
       )
-      if (query) return
+      const scale_picker = doc_query(`.multiselect:has(input[aria-label="Color scale"])`)
+      const expected_scale = (
+        new URLSearchParams(query).get(`color_scale`) ?? `interpolateViridis`
+      ).replace(`interpolate`, ``)
+      expect(doc_query(`ul.selected`, scale_picker).textContent).toContain(expected_scale)
+      // the three element-count heatmaps share one log toggle
+      const log_boxes = [
+        ...document.querySelectorAll<HTMLInputElement>(
+          `.table-inset input[type="checkbox"]`,
+        ),
+      ]
+      const log = query.includes(`log=1`)
+      expect(log_boxes.map((box) => box.checked)).toEqual([log, log, log])
+      if (query) return // URL restore only; the interactions below run once
 
-      checkboxes[1].click()
+      log_boxes[1].click()
       await tick()
-      expect(checkboxes.map((box) => box.checked)).toEqual([true, true, true])
+      expect(log_boxes.map((box) => box.checked)).toEqual([true, true, true])
       expect(query_param(`log`)).toBe(`1`)
+
+      doc_query(`input[aria-label="Color scale"]`).focus()
+      await tick()
+      const cividis_option = [
+        ...scale_picker.querySelectorAll<HTMLElement>(`ul.options li[aria-posinset]`),
+      ].find((option) => option.textContent?.includes(`Cividis`))
+      if (!cividis_option) throw new Error(`Missing Cividis option`)
+      expect(cividis_option.querySelector(`.colorbar`)).not.toBeNull()
+      cividis_option.click()
+      await tick()
+      expect(query_param(`color_scale`)).toBe(`interpolateCividis`)
+
+      const picker = doc_query(`.multiselect:has(#count-mode)`)
+      expect(picker.querySelector(`button[title^="Remove"]`)).toBeNull()
+      doc_query(`#count-mode`).click()
+      await tick()
+      const option = [...picker.querySelectorAll<HTMLElement>(`li[role="option"]`)].find(
+        (element) => element.textContent?.includes(`composition`),
+      )
+      if (!option) throw new Error(`Missing count mode composition`)
+      option.click()
+      await tick()
+      expect(count_mode_text()).toContain(`composition`)
+      expect(count_mode_text()).not.toContain(`occurrence`)
+      expect(query_param(`count_mode`)).toBe(`composition`)
+      expect(picker.querySelectorAll(`ul.selected > li`)).toHaveLength(1)
     },
   )
 })

@@ -21,11 +21,9 @@
   } from 'svelte-widgets/icons'
   import pkg from '#site/package.json'
   import { tooltip } from 'svelte-widgets/attachments'
-  import type { PageData } from './$types'
-  import MPtrjTargetDistros from './MPtrjTargetDistros.svelte'
-  import WbmDetails from './WbmDetails.svelte'
+  import type { LayoutProps } from './$types'
 
-  let { data }: { data: PageData } = $props()
+  let { data, children }: LayoutProps = $props()
   let dataset = $derived(data.dataset)
   const link_props = { target: `_blank`, rel: `noopener noreferrer` }
   const source_url = `${pkg.repository}/blob/main/matbench_discovery/datasets.yml`
@@ -171,11 +169,7 @@
 {/if}
 
 <div class="dataset-figs">
-  {#if dataset.slug === `mptrj`}
-    <MPtrjTargetDistros />
-  {:else if dataset.slug === `wbm`}
-    <WbmDetails />
-  {/if}
+  {@render children()}
 </div>
 
 <p>

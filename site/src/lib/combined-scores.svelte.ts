@@ -7,7 +7,6 @@ import {
 } from '#lib/labels.ts'
 import type { DiatomicsMetrics, MdMetrics } from '#lib/schema/model.d.ts'
 import scales from '$pkg/metrics/diatomics/score-scales.json'
-import { untrack } from 'svelte'
 import type { Label, ModelData } from '#lib/types.ts'
 
 export const DEFAULT_CPS_CONFIG = {
@@ -120,8 +119,7 @@ export function calculate_cmds(
 
 // Recompute a task's on-the-fly combined_score into every model's
 // metrics[task].combined_score, the shared path all consumers (tables, scatter plots,
-// URL params) read. Delete rather than write NaN when components are missing: a NaN
-// field still counts as "present" in scatter model counts and exports literally in CSVs.
+// URL params) read. Undefined when components are missing.
 function write_combined_scores(
   models: ModelData[],
   task: `md` | `diatomics`,
@@ -132,14 +130,9 @@ function write_combined_scores(
   for (const model of models) {
     const metrics = model.metrics?.[task]
     if (!metrics) continue
-    // run time lives in the task's cost block; untracked since this effect writes metrics
-    const values = untrack(() => ({
-      ...metrics,
-      run_time_sec: metrics.cost?.run_time_sec,
-    }))
-    const value = score(values)
-    if (value === null) Reflect.deleteProperty(metrics, `combined_score`)
-    else Object.assign(metrics, { combined_score: value })
+    // run time lives in the task's cost block
+    const value = score({ ...metrics, run_time_sec: metrics.cost?.run_time_sec })
+    Object.assign(metrics, { combined_score: value ?? undefined })
   }
 }
 

@@ -12,7 +12,6 @@
   import mptrj from '#figs/element-counts/mp-trj-element-counts-by-occurrence.json'
   import wbm from '#figs/element-counts/wbm-element-counts-by-occurrence.json'
   import { n_elements } from '#lib/benchmark/data.ts'
-  import ElementHeatmap from '#lib/benchmark/ElementHeatmap.svelte'
   import DATASETS from '$pkg/datasets.yml'
   import { arr_to_str } from '#lib'
   import { title_case } from '#lib/labels.ts'
@@ -21,7 +20,6 @@
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import pkg from '#site/package.json'
-  import { ScatterPlot } from 'matterviz/plot'
   import type { Column } from 'matterviz/table'
   import { HeatmapTable } from 'matterviz/table'
   import { Icon, MultiSelect, Popover } from 'svelte-widgets'
@@ -340,7 +338,7 @@
       trigger_mode="hover"
       trap_focus={false}
       aria-label="{row.key} element counts"
-      style="width: min(42rem, 90vw); max-width: 90vw; color: var(--text-color); font-weight: normal; white-space: normal">
+      style="width: min(42rem, 90vw); max-width: 90vw; min-height: min(25rem, 55vw); color: var(--text-color); font-weight: normal; white-space: normal">
       {#snippet trigger(props)}
         <button
           type="button"
@@ -352,12 +350,16 @@
         </button>
       {/snippet}
       <strong>{row.key} · structures containing each element</strong>
-      <ElementHeatmap
-        dataset={{
-          id: row.key,
-          element_counts: row.element_counts,
-          count_unit: `Structures`,
-        }} />
+      {#await import(`#lib/benchmark/ElementHeatmap.svelte`) then { default: Heatmap }}
+        <Heatmap
+          dataset={{
+            id: row.key,
+            element_counts: row.element_counts,
+            count_unit: `Structures`,
+          }} />
+      {:catch}
+        <p role="alert">Could not load the element counts.</p>
+      {/await}
     </Popover>
   {:else}
     {row.n_elements ?? `n/a`}
@@ -498,17 +500,21 @@
       min_select={1}
       aria-label="Training datasets"
       style="width: 100%; max-width: 100%; margin-bottom: 1em" />
-    <ScatterPlot
-      series={adoption}
-      x_axis={{
-        label: `Added to Matbench`,
-        scale_type: `time`,
-        format: `%b %y`,
-        ticks: 5,
-      }}
-      y_axis={{ label: `Active models`, integer: true, range: [0, null] }}
-      legend={null}
-      style="height: 360px" />
+    {#await import(`#lib/plot/scatter-plot.ts`) then { default: ScatterPlot }}
+      <ScatterPlot
+        series={adoption}
+        x_axis={{
+          label: `Added to Matbench`,
+          scale_type: `time`,
+          format: `%b %y`,
+          ticks: 5,
+        }}
+        y_axis={{ label: `Active models`, integer: true, range: [0, null] }}
+        legend={null}
+        style="height: 360px" />
+    {:catch}
+      <p role="alert">Could not load the plot.</p>
+    {/await}
   {/if}
 </details>
 

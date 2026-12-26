@@ -2,27 +2,15 @@
   import mp_trj_hists from '#figs/mp-trj-hists.json.gz'
   import data_files from '$pkg/data-files.yml'
   import { series_blue } from '#lib/fig-helpers.ts'
-  import { BarPlot } from 'matterviz/plot'
-  import MPtrjElemCountsPtable from './MPtrjElemCountsPtable.svelte'
-  import MpTrjNSitesHist from './MpTrjNSitesHist.svelte'
+  import LazyBarPlot from '#lib/plot/LazyBarPlot.svelte'
+  import ElemCountsPtable from '../ElemCountsPtable.svelte'
+  import MpTrjNSitesHist from '../MpTrjNSitesHist.svelte'
 
-  // per-target presentation: title, x label, and whether the count axis needs
-  // arcsinh compression (log-like but keeps a valid 0 baseline for bars)
   const targets = [
-    {
-      key: `e-form`,
-      title: `Formation Energy`,
-      x_label: `E<sub>form</sub> (eV/atom)`,
-      arcsinh: false,
-    },
-    { key: `forces`, title: `Forces`, x_label: `|Forces| (eV/Å)`, arcsinh: true },
-    { key: `stresses`, title: `Stresses`, x_label: `1/3 Tr(σ) (eV/Å³)`, arcsinh: true },
-    {
-      key: `magmoms`,
-      title: `Magnetic Moments`,
-      x_label: `Magmoms (μ<sub>B</sub>)`,
-      arcsinh: true,
-    },
+    [`e-form`, `Formation Energy`, `E<sub>form</sub> (eV/atom)`],
+    [`forces`, `Forces`, `|Forces| (eV/Å)`],
+    [`stresses`, `Stresses`, `1/3 Tr(σ) (eV/Å³)`],
+    [`magmoms`, `Magnetic Moments`, `Magmoms (μ<sub>B</sub>)`],
   ] as const
 </script>
 
@@ -30,15 +18,18 @@
 {@html data_files.mp_trj_original.html}
 
 <ul>
-  {#each targets as { key, title, x_label, arcsinh } (key)}
+  {#each targets as [key, title, x_label] (key)}
     <li>
       <h3>{title}</h3>
-      <BarPlot
+      <LazyBarPlot
+        label="{title} distribution"
+        height="300px"
         series={[{ ...mp_trj_hists[key], color: series_blue }]}
         x_axis={{ label: x_label }}
         y_axis={{
           label: `Number of Structures`,
-          ...(arcsinh ? { scale_type: `arcsinh` as const } : {}),
+          // log-like for long tails, but keeps a valid 0 baseline for bars
+          scale_type: key === `e-form` ? `linear` : `arcsinh`,
         }}
         show_controls={false}
         style="height: 300px; width: 100%; max-width: 700px" />
@@ -46,13 +37,13 @@
   {/each}
   <li>
     <h3 id="number-of-sites">Number of Sites</h3>
-    <MpTrjNSitesHist style="height: 300px; width: 100%; max-width: 700px" />
+    <MpTrjNSitesHist style="height: 320px; width: 100%; max-width: 700px" />
   </li>
 </ul>
 
 <h2 id="elemental-prevalence">Elemental Prevalence</h2>
 
-<MPtrjElemCountsPtable />
+<ElemCountsPtable dataset="mp-trj" />
 
 <style>
   h2 {

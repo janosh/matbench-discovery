@@ -55,20 +55,17 @@ interface ArtifactManifest {
 }
 
 interface PayloadBase {
-  schema_version: 2
   identity: {
     benchmark_inputs: ArtifactManifest[]
     recipe: { sources: (ArtifactManifest & { path: string })[]; sha256: string }
     parameters: Record<string, unknown>
   }
-  audit: { runtime: { python: string; packages: Record<string, string> } }
 }
 
 // Per-model payload entry. model_key is the immutable identity; label is display-only.
 interface KeyedModel {
   model_key: string
   label: string
-  input_artifacts: ArtifactManifest[]
   color: string | undefined
 }
 
@@ -104,9 +101,10 @@ declare module '#figs/roc-models.jsonl' {
 
 declare module '#figs/rolling-mae-vs-hull-dist.jsonl' {
   const data: PayloadBase & {
+    identity: { parameters: { rolling_window: number } }
     x: number[] // shared E above hull values (eV/atom)
     models: (KeyedModel & { y: number[] })[]
-    density: XY // rolling count of test-set structures per hull-dist bin (on y2)
+    density: XY // rolling count of test-set structures per hull-dist bin
   }
   export default data
 }

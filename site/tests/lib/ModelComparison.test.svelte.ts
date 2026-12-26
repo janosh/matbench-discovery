@@ -511,6 +511,7 @@ describe(`ModelComparison dialog`, () => {
       target: document.body,
       props: {
         data: {
+          title: MODELS[0].model_name,
           model_key: key_a,
           md_per_system: null,
           details: {

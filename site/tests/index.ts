@@ -18,6 +18,10 @@ type AfterNavigateCallback = (navigation: unknown) => void
 
 const after_navigate_callbacks = new Set<AfterNavigateCallback>()
 
+// The first import of a lazily loaded component can take longer than waitFor's default 1 s
+const { waitFor: wait_for } = vi
+vi.waitFor = (callback, options) => wait_for(callback, options ?? { timeout: 10_000 })
+
 // MatchMedia mock for Svelte MediaQuery - needed for svelte-widgets
 Object.defineProperty(globalThis, `matchMedia`, {
   writable: true,
@@ -204,7 +208,7 @@ beforeEach(() => {
 // Svelte's mount() returns a live instance whose effects/subscriptions/listeners keep
 // running until unmount(); clearing document.body.innerHTML only detaches the DOM. Without
 // this, mounts leak across the file, accumulating effects that slow later renders until
-// synchronous tests hit the 5s default timeout on CI. Track instances and unmount below.
+// synchronous tests time out on CI. Track instances and unmount below.
 // Re-export with Svelte's generic mount signature so call sites retain prop type-checking.
 const mounted_components: ReturnType<typeof svelte_mount>[] = []
 const tracked_mount = (
@@ -345,6 +349,21 @@ export const heading_texts = (selector = `h2`): (string | undefined)[] =>
 export function mock_element_size(width: number, height: number): void {
   vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(width)
   vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockReturnValue(height)
+}
+
+// Hold back intersections until reveal(), which then reports every target as on screen
+export function hold_intersections(): () => void {
+  const { observe } = IntersectionObserver.prototype
+  const held: (() => void)[] = []
+  const spy = vi
+    .spyOn(IntersectionObserver.prototype, `observe`)
+    .mockImplementation(function hold(this: IntersectionObserver, target) {
+      held.push(() => observe.call(this, target))
+    })
+  return () => {
+    spy.mockRestore()
+    for (const fire of held) fire()
+  }
 }
 
 // find a checkbox by the text of its wrapping <label> (e.g. table-control toggles)

@@ -111,6 +111,7 @@ body {
     background-color 0.2s;
 }
 main {
+  overflow-wrap: break-word; /* long links and paths would widen the page on phones */
   padding: 3rex;
   flex: 1;
   container-type: inline-size;
@@ -173,7 +174,6 @@ a:hover {
   color: var(--link-hover);
 }
 code {
-  overflow-wrap: break-word;
   padding: 1pt 3pt;
   border-radius: 2pt;
   background-color: var(--code-bg);

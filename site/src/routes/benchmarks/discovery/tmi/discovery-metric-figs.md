@@ -6,13 +6,11 @@ import { format_num } from 'svelte-widgets/format'
   import roc from '#figs/roc-models.jsonl'
   import rolling_mae from '#figs/rolling-mae-vs-hull-dist.jsonl'
   import ModelSelect from '#lib/ModelSelect.svelte'
+  import LazyHydrate from '#lib/plot/LazyHydrate.svelte'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
-  import { dashed, labeled_vline, model_mae, order_models, wide_legend } from '#lib/fig-helpers.ts'
+  import { dashed, labeled_vline, model_mae, order_models, static_legend } from '#lib/fig-helpers.ts'
   import { BarPlot, BoxPlot, PlotLegend, ScatterPlot } from 'matterviz/plot'
   import type { DataSeries, FillRegion, LegendItem } from 'matterviz/plot'
-  import { MediaQuery } from 'svelte/reactivity'
-
-  const narrow_screen = new MediaQuery(`(max-width: 600px)`)
 
   // payload models arrive pre-styled (stable MODELS colors + discovery-F1-desc leaderboard
   // order) from the json_payload plugin. cumulative P/R keeps that default order; the rest
@@ -41,6 +39,8 @@ import { format_num } from 'svelte-widgets/format'
     (mdl, idx) => ({ ...mdl, visible: idx < 6 }),
   )
 
+  const legend_row = `display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin-bottom: 1em`
+
   // each model's cumulative precision/recall line plus a dot marking the end of its
   // stable-prediction ranking (= its total count of predicted-stable materials)
   const cumulative_series = (key: `precision` | `recall`): DataSeries[] =>
@@ -50,7 +50,7 @@ import { format_num } from 'svelte-widgets/format'
         y: key === `precision` ? precision : recall,
         label,
         markers: `line` as const,
-        line_style: { stroke: color },
+        line_style: { color },
       },
       {
         x: [end[0]],
@@ -76,7 +76,7 @@ import { format_num } from 'svelte-widgets/format'
     y: tpr,
     label: `${label} · AUC=${format_num(auc, `.2f`)}`,
     markers: `line` as const,
-    line_style: { stroke: color },
+    line_style: { color },
   }))
 
   // densify the 3-vertex triangle outline (y = |x|) so spline interpolation of the
@@ -91,14 +91,14 @@ import { format_num } from 'svelte-widgets/format'
       id: `triangle`,
       label: `MAE > |E<sub>hull dist</sub>|`,
       markers: `line` as const,
-      line_style: { stroke: `red`, stroke_width: 1.5 },
+      line_style: { color: `red`, width: 1.5 },
     },
     ...rolling_styled.map(({ label, color, y, visible }) => ({
       x: rolling_mae.x,
       y,
       label,
       markers: `line` as const,
-      line_style: { stroke: color },
+      line_style: { color },
       visible: visible ?? true,
     })),
   ]
@@ -111,7 +111,7 @@ import { format_num } from 'svelte-widgets/format'
       id: `density`,
       label: `Density`,
       markers: `line` as const,
-      line_style: { stroke: `rgba(0, 150, 200, 1)` },
+      line_style: { color: `rgba(0, 150, 200, 1)` },
     },
   ]
   const density_fill: FillRegion[] = [{
@@ -167,20 +167,23 @@ import { format_num } from 'svelte-widgets/format'
 
 ## Box Plot of Hull Distance Errors
 
+<LazyHydrate>
 <BoxPlot
 series={box_styled.map(({ label, color, quantiles }) => ({ label, color, y: quantiles }))}
 whisker_mode="minmax"
 y_axis={{ label: `Error in E<sub>hull dist</sub> (eV/atom)`, format: `.3` }}
-x_axis={{ tick: { label: { rotation: 90 } } }}
-padding={{ b: 144 }}
+x_axis={{ tick_label: { rotation: 90 } }}
+padding={{ b: 164 }}
 show_controls={false}
 style="height: 600px"
 />
+</LazyHydrate>
 
 > @label:fig:box-hull-dist-errors Box plot of interquartile ranges (IQR) of hull distance errors for each model. Whiskers extend to the 5th and 95th percentiles; the horizontal line inside each box marks the median. BOWSR has the largest median error (-0.058 eV/atom), Voronoi RF the highest IQR. Most medians are negative, i.e. biased towards predicting stability. The largest positive medians are those of MEGNet (0.017), ESNet (0.011) and CGCNN (0.007): their errors are biased towards predicting thermodynamic instability, so they predict fewer stable materials (see cumulative precision/recall in @fig:cumulative-precision-recall).
 
 ## Cumulative Precision and Recall
 
+<LazyHydrate>
 <div class="fig-grid two-col">
   <figure>
     <figcaption>Precision</figcaption>
@@ -206,16 +209,17 @@ style="height: 600px"
     />
   </figure>
 </div>
+<PlotLegend series_data={cum_pr_legend} {...static_legend} style={legend_row} />
+</LazyHydrate>
 
-<PlotLegend series_data={cum_pr_legend} draggable={false} filterable={false} style={wide_legend.style} />
-
-> @label:fig:cumulative-precision-recall Model precision and recall for thermodynamic stability classification as a function of the number of materials ranked from most to least stable by each model. The best current UIPs exceed 99% precision over their first 1k materials. This simulates discovery campaigns of different sizes, since a typical campaign ranks hypothetical materials by model-predicted hull distance from most to least stable and validates the most stable predictions first. A higher fraction of correct stable predictions means higher precision; fewer overlooked stable materials mean higher recall. Models perform better or worse depending on campaign length. UIPs offer significantly higher precision on shorter campaigns of ~20k or fewer validated materials (about 0.97 for the best after ~22k vs 0.33–0.45 for Voronoi RF and BOWSR) as they are less prone to false positive predictions among highly stable materials.
+> @label:fig:cumulative-precision-recall Model precision and recall for thermodynamic stability classification as a function of the number of materials ranked from most to least stable by each model. The best current UIPs exceed 99% precision over their first 1k materials. This simulates discovery campaigns of different sizes, since a typical campaign ranks hypothetical materials by model-predicted hull distance from most to least stable and validates the most stable predictions first. A higher fraction of correct stable predictions means higher precision; fewer overlooked stable materials mean higher recall. Models perform better or worse depending on campaign length. UIPs offer significantly higher precision on shorter campaigns of ~20k or fewer validated materials (about 0.97 for the best after ~22k vs 0.32–0.45 for Voronoi RF and BOWSR) as they are less prone to false positive predictions among highly stable materials.
 
 ## Receiver Operating Characteristic (ROC) Curve
 
+<LazyHydrate>
 <ScatterPlot
 series={roc_series}
-legend={wide_legend}
+legend={static_legend}
 x_axis={{ label: `False Positive Rate`, range: [0, 1.05] }}
 y_axis={{ label: `True Positive Rate`, range: [0, 1.05] }}
 ref_lines={[{ type: `diagonal`, slope: 1, intercept: 0, style: { ...dashed, color: `gray` } }]}
@@ -223,11 +227,13 @@ point_tween={{ duration: 0 }}
 line_tween={{ duration: 0 }}
 style="height: 700px"
 />
+</LazyHydrate>
 
 > @label:fig:roc-models Receiver operating characteristic (ROC) curve for each model. TPR/FPR = true/false positive rate. FPR ($x$ axis) is the fraction of unstable structures classified as stable; TPR ($y$ axis) the fraction of stable structures classified as stable. The dashed diagonal is a random classifier.
 
 ## Rolling MAE vs Hull Distance
 
+<LazyHydrate>
 <div class="rolling-mae">
   <ScatterPlot
     series={density_series}
@@ -243,7 +249,7 @@ style="height: 700px"
   <ScatterPlot
     series={rolling_mae_series}
     fill_regions={[...peril_region, window_box]}
-    legend={wide_legend}
+    legend={{ ...static_legend, style: `--plot-legend-max-height: 30%` }}
     x_axis={{ label: `E<sub>above MP hull</sub> (eV/atom)`, range: [-0.2, 0.2] }}
     y_axis={{ label: `Rolling MAE (eV/atom)`, range: [0, 0.1] }}
     padding={mae_pad}
@@ -252,25 +258,22 @@ style="height: 700px"
     style="height: 700px"
   />
 </div>
+</LazyHydrate>
 
 > @label:fig:rolling-mae-vs-hull-dist-models Universal potentials are more reliable classifiers because they exit the red triangle earliest. Lines show the rolling MAE on the WBM test set as a function of the energy to the convex hull of the MP training set (lower is better). Inside the large red 'triangle of peril', models are most likely to misclassify structures: while a model's rolling MAE stays inside the triangle, its mean error exceeds the distance to the convex hull, so if its error for a given prediction points towards the stability threshold at $E$<sub>above MP hull</sub> = 0, the average error flips the stability classification from true positive/negative to false negative/positive. The gray box at the top left shows the width of the rolling window (0.04 eV/atom) over which prediction errors are averaged, stepped every 0.005 eV/atom.
 
 ## Distribution of Model-Predicted Hull Distance
 
+<LazyHydrate>
 <div class="histogram-selector">
   <label for="histogram-models">Models</label>
   <ModelSelect id="histogram-models" options={hist_options} bind:value={hist_selected} min_select={1} />
 </div>
-
 <PlotLegend
 series_data={clf_legend}
-layout="horizontal"
-layout_tracks={narrow_screen.current ? 2 : 4}
-draggable={false}
-filterable={false}
-style="margin: 0 auto 1em"
+{...static_legend}
+style={legend_row}
 />
-
 <div class="fig-grid histogram-panels">
   {#each hist_models as model (model.model_key)}
   <figure>
@@ -293,6 +296,7 @@ style="margin: 0 auto 1em"
   </figure>
   {/each}
 </div>
+</LazyHydrate>
 
 > @label:fig:hist-clf-pred-hull-dist-models Predicted hull distance colored by stability classification. The four highest-F1 models are selected by default; choose models to compare in descending F1 order. Orange and salmon bands show false negatives and false positives. False positives can lead to wasted DFT relaxations or synthesis attempts; false negatives represent missed stable materials. All panels use the same axes.
 
