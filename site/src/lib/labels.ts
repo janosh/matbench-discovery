@@ -757,6 +757,7 @@ const org_logos = {
   'Institute of Computing Technology, Chinese Academy of Science, Beijing': `/logos/institute-of-computing-technology-chinese-academy-of-sciences-beijing.svg`,
   'Johns Hopkins University': `/logos/johns-hopkins-university.svg`,
   'Kairos Materials': `/logos/kairos-materials.svg`,
+  'Korea Institute of Science and Technology Information': `/logos/korea-institute-of-science-and-technology-information.svg`,
   'LG AI Research': `/logos/lg-ai-research.svg`,
   'Massachusetts Institute of Technology': `/logos/massachusetts-institute-of-technology.svg`,
   'Materials Genome Institute, Shanghai University': `/logos/mgi.svg`,
