@@ -8,7 +8,13 @@ import MaterialPage from '#routes/materials/phonons/[material_id]/+page.svelte'
 import { spacegroup_symbol_html } from 'matterviz/symmetry'
 import { flushSync } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { doc_query, heading_texts, mount, selected_chips } from '../index.ts'
+import {
+  doc_query,
+  heading_texts,
+  mount,
+  selected_chips,
+  settle_imports,
+} from '../index.ts'
 
 // asset loads never settle: the test checks what the page requests, not the plots
 const { loads, pending } = vi.hoisted(() => ({
@@ -63,7 +69,7 @@ describe(`material page`, () => {
     [`mp-24093`, true],
   ])(
     `%s: hollow-marker note shown only when a model failed (%s)`,
-    (material_id, has_failures) => {
+    async (material_id, has_failures) => {
       const material = kappa_material(kappa_analysis, material_id)
       mount(MaterialPage, {
         target: document.body,
@@ -93,6 +99,7 @@ describe(`material page`, () => {
       expect(rank_icon).toBeInstanceOf(HTMLButtonElement)
       expect(rank_icon.previousElementSibling?.hasAttribute(`title`)).toBe(false)
       rank_icon.focus()
+      await settle_imports() // tooltips load on first use
       const tooltip_id = rank_icon.getAttribute(`aria-describedby`)
       expect(doc_query(`[role="tooltip"]#${tooltip_id}`).textContent).toContain(
         `Rank among all materials`,
