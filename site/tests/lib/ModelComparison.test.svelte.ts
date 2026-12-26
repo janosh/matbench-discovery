@@ -74,6 +74,8 @@ const row = (better: `lower` | `higher` | null): CompareRow => ({
   better,
   value: val_of,
 })
+// afterNavigate needs a component. For a binding outside one, tests fire its callback themselves.
+const skip_registration = () => vi.mocked(afterNavigate).mockImplementationOnce(() => {})
 // fire the most recently registered afterNavigate callback
 const last_after_navigate = (navigation: AfterNavigate): void =>
   vi.mocked(afterNavigate).mock.calls.at(-1)?.[0](navigation)
@@ -317,6 +319,7 @@ describe(`comparison store`, () => {
 
 it(`reads shallow edits on late mount but the original router query on navigation`, () => {
   const navigation = { type: `link` } as AfterNavigate
+  skip_registration()
   onTestFinished(
     $effect.root(() => {
       bind_url_params(
@@ -331,6 +334,7 @@ it(`reads shallow edits on late mount but the original router query on navigatio
   expect(page.url.search).toBe(``)
 
   const reads: (string | null)[] = []
+  skip_registration()
   onTestFinished(
     $effect.root(() => {
       bind_url_params(
@@ -669,6 +673,7 @@ describe(`ModelComparison dialog`, () => {
   })
 
   it(`restores a late-mounted plot's shared linear axes and preserves them across score changes`, async () => {
+    skip_registration()
     const cleanup = $effect.root(() => bind_score_weights())
     try {
       await navigate(
@@ -678,7 +683,7 @@ describe(`ModelComparison dialog`, () => {
       comparison.open = true
       // Kit registers late components for future navigations without replaying the
       // initial event. Suppress tracked_mount's eager replay to match that lifecycle.
-      vi.mocked(afterNavigate).mockImplementationOnce(() => {})
+      skip_registration()
       mount(ModelComparison, { target: document.body })
       await settle_imports()
       const plot = () => get_scatter_plot_props(plot_mocks.ScatterPlot) as PlotProps

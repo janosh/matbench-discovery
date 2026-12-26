@@ -4,7 +4,7 @@ import type { Reproducibility } from '#lib/schema/model.d.ts'
 import type { ModelData } from '#lib/types.ts'
 import type { AfterNavigate } from '$app/navigation'
 import NodeUtility from 'happy-dom/lib/nodes/node/NodeUtility.js'
-import { mount as svelte_mount, tick, unmount } from 'svelte'
+import { mount as svelte_mount, onMount, tick, unmount } from 'svelte'
 import {
   afterEach,
   beforeAll,
@@ -16,7 +16,7 @@ import {
 
 type AfterNavigateCallback = (navigation: unknown) => void
 
-let after_navigate_callbacks: AfterNavigateCallback[] = []
+const after_navigate_callbacks = new Set<AfterNavigateCallback>()
 
 // MatchMedia mock for Svelte MediaQuery - needed for svelte-widgets
 Object.defineProperty(globalThis, `matchMedia`, {
@@ -165,8 +165,12 @@ const app_mocks = vi.hoisted(() => ({
       return Promise.resolve()
     }),
     onNavigate: vi.fn(),
+    // like Kit's: children mount before their parent, and unmounting unregisters
     afterNavigate: vi.fn((callback: AfterNavigateCallback) => {
-      after_navigate_callbacks.push(callback)
+      onMount(() => {
+        after_navigate_callbacks.add(callback)
+        return () => after_navigate_callbacks.delete(callback)
+      })
     }),
   },
 }))
@@ -194,7 +198,6 @@ beforeEach(() => {
   const fetch_mock = vi.fn(() => Promise.resolve(Response.error()))
   vi.stubGlobal(`fetch`, fetch_mock)
   app_mocks.state.page.url = new URL(`http://localhost/`)
-  after_navigate_callbacks = []
   history.replaceState(null, ``, `/`)
 })
 
@@ -207,16 +210,12 @@ const mounted_components: ReturnType<typeof svelte_mount>[] = []
 const tracked_mount = (
   ...args: Parameters<typeof svelte_mount>
 ): ReturnType<typeof svelte_mount> => {
-  const callback_start_idx = after_navigate_callbacks.length
+  const mounted_before = new Set(after_navigate_callbacks)
   const instance = svelte_mount(...args)
   mounted_components.push(instance)
   queueMicrotask(() => {
-    // Kit registers callbacks on mount, so child components' run before their parent's
-    for (const callback of after_navigate_callbacks
-      .slice(callback_start_idx)
-      .toReversed()) {
+    for (const callback of after_navigate_callbacks.difference(mounted_before))
       callback({ type: `enter`, from: null, to: app_mocks.state.page.url })
-    }
   })
   return instance
 }
@@ -258,7 +257,7 @@ export async function navigate(
     ``,
     `${destination.pathname}${destination.search}${destination.hash}`,
   )
-  for (const [callback] of app_mocks.navigation.afterNavigate.mock.calls.toReversed())
+  for (const callback of after_navigate_callbacks)
     callback({ type, from: null, to: { url: destination } })
   await tick()
 }
