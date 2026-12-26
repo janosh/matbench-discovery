@@ -1,8 +1,8 @@
 {
   "asset_prefix": "symmetry-parity-wbm-v1",
   "base": {
-    "asset": "symmetry-parity-wbm-v1-base-3c3bc054bcf88819.json.gz",
-    "sha256": "d91bb1f54e62b99944263761b87682cc56265c240450ea0e7f5401e975f130fa"
+    "asset": "symmetry-parity-wbm-v1-base-710ea07a2c8ddaae.json.gz",
+    "sha256": "28ae82d19a417714a515dd8c6da1071bca3b79c7c173ae5b91e2ad73923a9412"
   },
   "model_assets": {},
   "models": {
@@ -60,7 +60,7 @@
     "orb-v3": "daedf873e409a594cd50727537a0d32a",
     "pet-oam-xl-1.0.0": "2d888375a0b1e854dbe609299d5c3f43",
     "prophet-oame-mbd": "1d4a92adfaf4f0534cf6026510a2025a",
-    "race-v2.1-9m-oam-replay": "303da99e8639ddc89bedf22fa1aa45d6",
+    "race-v2.2-12m-oam": "494dfe7f403921961b1cd522c58ca8e8",
     "sevennet-l3i5": "5cc358fa2ca249fdd34c0c922ee82db0",
     "sevennet-omni-i12": "a46157017645414416d17182b718d00a",
     "tace-oam-l": "ce325436043da7761695cde2105406b6",

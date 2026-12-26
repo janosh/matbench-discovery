@@ -574,15 +574,15 @@
         "sha256": "b775924ca84711da04040e363a143d69fab344c471805c81b9b185bb43dc59f1"
       }
     },
-    "race-v2.1-9m-oam-replay": {
+    "race-v2.2-12m-oam": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-race-v2.1-9m-oam-replay-1d9dc3b22b308aa0.json.gz",
-        "sha256": "2f753f4eb81231805fda18e21f1b2d21cb31ec245ad7fa9b425f29581d18f27e",
-        "source_md5": "390b4fd9eec4609770bf091af63e1bdf"
+        "asset": "kappa-parity-phonondb-v1-modes-race-v2.2-12m-oam-ffc0d13ed2c2ee91.json.gz",
+        "sha256": "1d65ac5327b2a6aa8df3c50fd575376edc13e04015109417b7f633a54dd2cf94",
+        "source_md5": "49dacd2f2e114908cbbaba775368c832"
       },
       "parity": {
-        "asset": "kappa-parity-phonondb-v1-model-race-v2.1-9m-oam-replay-a6b90cc56f3aa9c1.json.gz",
-        "sha256": "0281786b5f942079a17a6c59457207abce046c26b393b3f1dbe3753afe6a4b9e"
+        "asset": "kappa-parity-phonondb-v1-model-race-v2.2-12m-oam-2f4fc5f6491787b9.json.gz",
+        "sha256": "717c07699d9bcc0c45a2a8ec26108ce4d9368b155bd0ad3db3d6bff3096629d7"
       }
     },
     "sevennet-l3i5": {
