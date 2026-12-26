@@ -35,11 +35,11 @@ Set `MBD_CACHE_DIR` to move the cache of downloads and runner outputs. Submittin
 
 To add a model to the leaderboard, open a model-submission pull request to the [`main` branch][repo] as described in [Step 5](#step-5-open-a-pr-to-the-matbench-discovery-repo). The PR must include 3 items:
 
-1. Your model's predictions, shared through cloud storage (we recommend [Figshare](https://figshare.com)) with stable direct-download links in your model YAML. Each artifact lives under `$MBD_CACHE_DIR/models/<family>/<model_key>/` (the shared runner puts harmonic-only reruns in a `harmonic/` subdirectory) and follows the canonical filename grammar:
+1. Your model's predictions, shared through cloud storage (we recommend [Figshare](https://figshare.com)) with stable direct-download links in your model YAML. Each artifact follows the canonical filename grammar:
 
    - **Geometry optimization** uses `<yyyy-mm-dd>-geo-opt.jsonl.gz`. Each [JSON Lines](https://jsonlines.org) record needs a unique WBM `material_id` and a pymatgen `structure` dictionary and should include finite `energy` in eV per cell, `converged` and `n_steps`, which the shared runner always writes. Set `converged` to `null` for custom relaxations without an optimizer threshold and `n_steps` to `null` if unavailable. Rows from older releases lack some of these fields; values that are present are validated, and a `computed_structure_entry` requires a matching `energy`. The shared runner writes indexed files automatically. [Geometry and reference formats](#geometry-and-reference-formats) explains the index and paired symmetry analysis.
    - discovery: `<yyyy-mm-dd>-discovery.csv.gz`: compressed CSV with `material_id` and final `e_form_per_atom` columns. Run provenance goes in `<yyyy-mm-dd>-discovery-run-info.json` (YAML key `run_info_file`).
-   - phonons: `<yyyy-mm-dd>-phonons-kappa-103.json.gz`: predictions for exactly the 103 PhononDB material IDs, using canonical fields `material_id`, `init_spg_num`, `final_spg_num`, `has_imag_ph_modes`, and `ph_freqs` (q-points by modes, in THz). Materials that failed before phonons were computed have neither of the last two. Scoring rejects files with only one of them. Conductivities go in `kappa_tot_rta` (3x3 or Voigt tensor in W/mK at 300 K only, null if the calculation failed). Each one also needs `mode_weights` and `mode_kappa_tot_rta` (or its directional average `mode_kappa_tot_avg`) on the reference's irreducible q-points. Their sum over modes divided by the sum of `mode_weights` must equal the total. Scoring raises otherwise. Legacy spellings such as `mp_id`, `spg_num`, and `frequencies` are rejected on load, not converted. The shared runner also writes `-phonons.json.gz` (YAML key `phonon_file`, required for every phonon submission and must be schema v4, which the shared phonons runner writes): unrounded compact FC2 (primitive-atom rows, which phonopy expands losslessly) with cell bases and masses, weighted mesh spectra, seekpath bands with eigenvectors at segment endpoints, tetrahedron DOS, thermal properties, and the unit of every numeric field in `units`. Restore schema v4 records with `matbench_discovery.phonons.harmonic.phonopy_from_harmonic_data(record)` to evaluate new metrics without MLIP force calls. Each harmonic analysis reports its own `errors`, which also appear as `phonon_errors` in predictions and never invalidate successful conductivity. Resume skips recorded failures unless `--retry-failures` is passed. The site displays modes for successful band paths. The runner also writes the raw FC2/FC3 finite-displacement force sets to `-forces.h5` (YAML key `force_file`, ~45 MB for a full run, ~2-3 MB for a harmonic-only FC2 run): per material the relaxed unit cell, supercell and primitive matrices, phono3py displacement datasets and float32 forces. Refit force constants from them without MLIP calls via `ph3 = matbench_discovery.phonons.force_sets.load_phono3py(path, material_id)`, then `ph3.produce_fc2()` / `ph3.produce_fc3()`. Set `save_forces: false` in the kappa hyperparams to skip it. Run provenance goes in `-run-info.json`.
+   - phonons: `<yyyy-mm-dd>-phonons-kappa-103.json.gz`: predictions for exactly the 103 PhononDB material IDs, using canonical fields `material_id`, `init_spg_num`, `final_spg_num`, `has_imag_ph_modes`, and `ph_freqs` (q-points by modes, in THz). Materials that failed before phonons were computed have neither of the last two. Scoring rejects files with only one of them. Conductivities go in `kappa_tot_rta` (3x3 or Voigt tensor in W/mK at 300 K only, null if the calculation failed). Each one also needs `mode_weights` and `mode_kappa_tot_rta` (or its directional average `mode_kappa_tot_avg`) on the reference's irreducible q-points. Their sum over modes divided by the sum of `mode_weights` must equal the total. Scoring raises otherwise. Legacy spellings such as `mp_id`, `spg_num`, and `frequencies` are rejected on load, not converted. The shared runner also writes `-phonons.json.gz` (YAML key `phonon_file`, schema v4, required for every phonon submission): unrounded compact FC2 (primitive-atom rows, which phonopy expands losslessly) with cell bases and masses, weighted mesh spectra, seekpath bands with eigenvectors at segment endpoints, tetrahedron DOS, thermal properties, and the unit of every numeric field in `units`. Restore its records with `matbench_discovery.phonons.harmonic.phonopy_from_harmonic_data(record)` to evaluate new metrics without MLIP force calls. Each harmonic analysis reports its own `errors`, which also appear as `phonon_errors` in predictions and never invalidate successful conductivity. Resume skips recorded failures unless `--retry-failures` is passed. The site displays modes for successful band paths. The runner also writes the raw FC2/FC3 finite-displacement force sets to `-forces.h5` (YAML key `force_file`, ~50 MB for a full run, ~2-3 MB for a harmonic-only FC2 run): per material the relaxed unit cell, supercell and primitive matrices, phono3py displacement datasets and float32 forces. Refit force constants from them without MLIP calls via `ph3 = matbench_discovery.phonons.force_sets.load_phono3py(path, material_id)`, then `ph3.produce_fc2()` / `ph3.produce_fc3()`. Set `save_forces: false` under `hyperparams.evaluation.phonons` to skip it. Run provenance goes in `-run-info.json`.
    - molecular dynamics: `<yyyy-mm-dd>-md-metrics.csv.gz`.
    - diatomics: `<yyyy-mm-dd>-diatomics.json.gz`.
 
@@ -57,19 +57,19 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
    The same shape is used for `index_file`, `analysis_file`, `force_file`, `phonon_file`, and `run_info_file`.
 
-   Artifact `name`s resolve relative to the cache dir: the shared runners write their outputs to `$MBD_CACHE_DIR/models/<family>/<model_key>/` (default `~/.cache/matbench-discovery/models/...`), except that the MD runner keeps its rollouts and per-system metrics in `<family>/<yyyy-mm-dd>-md-nvt/`. The runners live in the repo's `scripts/`, so run them from a clone. `--out-dir` overrides this, but `--write-yaml` requires outputs inside `$MBD_CACHE_DIR/models/`. Until you upload them (Step 3), these files are the only copy of your predictions, so don't point `MBD_CACHE_DIR` at purgeable scratch storage or clear the cache before uploading. Clones from before model files moved into the package keep old artifacts in a repo-root `models/` folder: move them once with `rsync -a --remove-source-files models/ "${MBD_CACHE_DIR:-$HOME/.cache/matbench-discovery}/models/"`.
+   Artifact `name`s resolve relative to the cache dir `$MBD_CACHE_DIR` (default `~/.cache/matbench-discovery`), where the shared runners write them. Harmonic-only phonon reruns go in a `harmonic/` subdirectory of the model's folder, and the MD runner keeps its rollouts and per-system metrics in `models/<family>/<yyyy-mm-dd>-md-nvt/`. The runners live in the repo's `scripts/`, so run them from a clone. `--out-dir` overrides the output folder, but `--write-yaml` requires outputs inside `$MBD_CACHE_DIR/models/`. Until you upload them (Step 3), these files are the only copy of your predictions, so don't point `MBD_CACHE_DIR` at purgeable scratch storage or clear the cache before uploading. Clones from before model files moved into the package keep old artifacts in a repo-root `models/` folder: move them once with `rsync -a --remove-source-files models/ "${MBD_CACHE_DIR:-$HOME/.cache/matbench-discovery}/models/"`.
 
    Optionally, also share full relaxation trajectories (per-step energies, forces and stresses): they help diagnose relaxations that failed or went haywire.
 
 2. Reproducible inference code. If your model exposes an ASE calculator, register its constructor in [`matbench_discovery/calculators.py`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/calculators.py) and declare its isolated `uv` dependencies in YAML `environment`. The shared runners run on Python 3.14 with `matbench-discovery`'s own `ase`, `numpy`, `pymatgen`, `phonopy`, etc., so they install only your model-specific packages from `environment.dependencies` (e.g. your package, `torch`, PyG wheels) and treat `python_version` and pins of packages `matbench-discovery` already depends on as submission provenance. Your calculator stack must therefore resolve on Python 3.14 alongside those versions (`scripts/ingest_model.py` checks this). The shared runners [`scripts/run_discovery.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_discovery.py), [`scripts/run_phonons.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_phonons.py), [`scripts/run_md.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_md.py), and [`scripts/run_diatomics.py`](https://github.com/janosh/matbench-discovery/blob/main/scripts/run_diatomics.py) are the only entry points for calculator-backed models: don't add per-model forks or join scripts. Calculator integration belongs in the same model PR, where CI tests it.
 
-   Models that relax structures with their own procedure instead of an ASE optimizer set `struct_optimizer: custom` (see item 3) and give their ASE calculator a `relax(atoms)` method. It updates positions and cell in place and returns the number of steps; the shared discovery runner then takes the energy from the same calculator. Discuss models without an ASE calculator before opening the PR. If the model was trained specifically for this benchmark, include `train_<model_key>.py` or a family-level `train_<family>.py`.
+   Models that relax structures with their own procedure instead of an ASE optimizer set `struct_optimizer: custom` (see item 3) and give their ASE calculator a `relax(atoms)` method. It updates positions and cell in place and returns the number of steps, or `(n_steps, converged)` if it has its own stopping criterion; the shared discovery runner then takes the energy from the same calculator. Discuss models without an ASE calculator before opening the PR. If the model was trained specifically for this benchmark, include `train_<model_key>.py` or a family-level `train_<family>.py`.
 
    Custom `test_<model_key>_<task>.py` scripts must declare their dependencies as [PEP 723 inline metadata](https://docs.astral.sh/uv/guides/scripts/#declaring-script-dependencies) so `uv run test_<model_key>_<task>.py` reproduces them, and should download and cache their checkpoint on first run (e.g. under `~/.cache/<model_key>/`).
 
 3. `matbench_discovery/models/<family>/<model_key>.yml`: records the model's identity, release, provenance, environment, training data and artifacts, validated by [`tests/model-schema.yml`](https://github.com/janosh/matbench-discovery/blob/main/tests/model-schema.yml). Copy a recent model YAML (e.g. [`orb-v3.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/models/orb/orb-v3.yml)) and adapt it. Fields that often go wrong:
 
-   - `lifecycle: pending`: ingestion sets it `active`.
+   - `lifecycle: pending`: CI then validates the model without requiring site payloads. Ingestion adds them and sets it `active`.
    - `model_key`: lowercase kebab-case, also the URL slug; the parent folder `<family>/` is lowercase snake_case.
    - `checkpoint_url`: a direct download link, while `license.checkpoint_url` points to the checkpoint's license.
    - `environment.dependencies`: your model-specific packages (see item 2).
@@ -105,7 +105,7 @@ git checkout -b <model_key>
 
 ### Step 2: Commit model metadata and task-specific code to the repo
 
-Create the model family folder (it ships inside the Python package so `pip install matbench-discovery` sees every model; prediction artifacts go to the cache dir, not the repo)
+Create the model family folder (it ships inside the Python package so `pip install matbench-discovery` sees every model)
 
 ```sh
 mkdir -p matbench_discovery/models/<family>
@@ -131,7 +131,7 @@ $MBD_CACHE_DIR  # default ~/.cache/matbench-discovery, not committed
 
 You may include other supporting files such as metadata and model features (below 10MB total to keep `git clone` fast) if they are needed to run the model or reproduce your results. Upload larger files to [Figshare](https://figshare.com) or similar and link them in your PR description.
 
-Calculator-backed models (item 2) then need only the shared runners: `--dry-run` smoke-tests the isolated environment before a full run. Model-specific phonon batching or relaxation belongs in a typed adapter under `matbench_discovery/phonons/adapters.py`, not a forked executable.
+Calculator-backed models (item 2) then need only the shared runners: `--dry-run` smoke-tests the isolated environment before a full run. Model-specific phonon batching or relaxation belongs in a typed adapter in `matbench_discovery/phonons/adapters.py`.
 
 ```sh
 uv run scripts/run_<task>.py --model <model_key> --dry-run  # task: discovery, phonons, md or diatomics
@@ -180,7 +180,7 @@ For WBM atom ZIPs, use `matbench_discovery.datasets.ase_atoms_from_zip(path, lim
 
 #### Inference cost provenance
 
-Each task section (`metrics.discovery`, `metrics.diatomics`, `metrics.md`, `metrics.phonons.kappa_103` and its `harmonic` rerun) may hold one `cost` mapping for the run that produced its artifact. The shared runners write it on `--write-yaml`; don't edit it by hand, since recomputes re-derive it from the artifact.
+Each task section (`metrics.discovery`, `metrics.diatomics`, `metrics.md`, `metrics.phonons.kappa_103` and its `harmonic` rerun) may hold one `cost` mapping for the run that produced its artifact. The shared runners write it on `--write-yaml` and recomputes re-derive it from the artifact, so don't edit it by hand.
 
 ```yaml
 cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float64, acceleration: [cuequivariance], n_shards: 8, n_processes: 9, run_time_sec: 540.47, load_time_sec: 96.0, max_rss_gb: 4.632, max_gpu_mem_gb: 2.729}
@@ -188,13 +188,13 @@ cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float64, acce
 
 `source` is `runner` (recorded in the artifact), `salvaged` (our earlier cluster runs), `author_reported` (your own hardware; must match the artifact if it records a cost) or `estimated` (modeled from a timed run that deviated from the protocol, e.g. on a shared GPU; a YAML comment gives the measured time and deviation). `hardware` uses `torch.cuda.get_device_name` spelling or `CPU (<arch>)`. `run_time_sec` is steady-state compute summed over units and `load_time_sec` model load/compile summed over processes; memory fields are peaks.
 
-The `Model` enum is built at import from every model YAML's `model_key`, so a new YAML is all a submission needs. Submit with `lifecycle: pending`: CI validates the model without requiring site payloads, and ingestion sets it `active` when it adds them. Models with `lifecycle: aborted` are omitted; `Model.active()` selects those with `lifecycle: active`.
+The `Model` enum is built at import from every model YAML's `model_key`, so a new YAML is all a submission needs. Models with `lifecycle: aborted` are omitted; `Model.active()` selects those with `lifecycle: active`.
 
 > **Warning:** don't include a `filter_bad_preds.py` script or equivalent. That filtering stage was a historical flaw in the evaluation; OOM outlier predictions are now handled internally and consistently.
 
 ### Step 3: Upload results files to Figshare (or similar)
 
-Upload the canonical prediction artifacts for each submitted task to [Figshare](https://figshare.com) (or any cloud storage with stable direct-download links) and record their URLs in the corresponding `pred_file.url`, `index_file.url`, `analysis_file.url`, `force_file.url`, `phonon_file.url`, or `run_info_file.url` keys. Automated ingestion downloads these URLs, so they must resolve without authentication. During ingestion we archive copies to the project's Figshare articles and update those URLs (optionally adding `size`/`md5`).
+Upload the canonical prediction artifacts for each submitted task to [Figshare](https://figshare.com) (or any cloud storage with stable direct-download links) and record each one's URL in the `url` key of its YAML entry (item 1 above). Automated ingestion downloads these URLs, so they must resolve without authentication. During ingestion we archive copies to the project's Figshare articles and update those URLs (optionally adding `size`/`md5`).
 
 ### Step 4: Validate your submission
 
@@ -210,14 +210,14 @@ It will:
 1. **Check PR requirements**: model metadata, predictions for every task (see item 1 above), prediction URLs, a `test_set_informed` answer, shared-runner registration and dry runs, and run provenance: the package versions your run-info files recorded must satisfy your YAML `environment.dependencies` pins (except packages `matbench-discovery` itself installs), agree across tasks and include no dirty builds (versions ending in `.dYYYYMMDD`, `+dYYYYMMDD` or `.dirty`, built from uncommitted changes). If anything fails, it stops here and lists every failed item.
 2. **Score your predictions in memory**: discovery, phonons, MD and diatomics metrics as the leaderboard computes them, and the geo-opt symmetry analysis on up to 1,000 relaxed structures from the verified file. The file integrity check covers every row.
 
-`--check` writes nothing to the repo: no metrics, `lifecycle` change, parity assets or site payloads. Keep `lifecycle: pending`; those come from the maintainer's ingestion run below.
+`--check` writes nothing to the repo: metrics, parity assets, site payloads and the `lifecycle` change come from the maintainer's ingestion run below.
 
 ### Step 5: Open a PR to the [Matbench Discovery repo][repo]
 
 Commit and push your files on a branch called `<model_key>`:
 
 ```sh
-git add matbench_discovery/models/<family> matbench_discovery/calculators.py  # prediction artifacts live in $MBD_CACHE_DIR, outside the repo
+git add matbench_discovery/models/<family> matbench_discovery/calculators.py
 git commit -m 'add <model_key> to Matbench Discovery leaderboard'
 git push -u origin <model_key>
 ```

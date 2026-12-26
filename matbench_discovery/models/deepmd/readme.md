@@ -6,7 +6,7 @@ DPA3, DPA4 and DPA4C are interatomic potentials implemented in [DeePMD-kit](http
 
 ### Model
 
-- DPA-3.1-3M-FT：model pretrained on the `OpenLAM` datasest (using DPA-3.1-3M from [DPA3-paper](https://arxiv.org/abs/2506.01686)), and finetuned with `MPtraj` & `Sub-Alex` datasets.
+- DPA-3.1-3M-FT：model pretrained on the `OpenLAM` dataset (using DPA-3.1-3M from [DPA3-paper](https://arxiv.org/abs/2506.01686)), and finetuned with `MPtraj` & `Sub-Alex` datasets.
 
   ```bash
   wget https://figshare.com/files/55141895

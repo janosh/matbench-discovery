@@ -90,7 +90,7 @@ class PhononSettings:
     batch_size: int = 1
     max_atoms_per_batch: int | None = None
     relaxation_mode: RelaxationMode = "single-stage"
-    # raw FC2/FC3 force sets as an HDF5 sidecar (phonons.force_sets), ~42 MB/model
+    # raw FC2/FC3 force sets as an HDF5 sidecar (phonons.force_sets), ~50 MB/model
     save_forces: bool = True
     harmonic_only: bool = False
 

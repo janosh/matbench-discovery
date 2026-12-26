@@ -6,7 +6,7 @@ All models described here are available for use via our Python package, [`orb-mo
 
 ## Models
 
-The benchmark submission contains two models. These models are architecturally identical and use the same training procedure, but differ in the training data used to train them.
+The ORB v2 submission contains two models. These models are architecturally identical and use the same training procedure, but differ in the training data used to train them.
 
 _Note: The models in the benchmark submissions are not trained with the D3 dispersion correction. If you are interested in models with integrated D3 corrections, please see [`orb-models`]._
 

@@ -509,7 +509,6 @@ definitions:
         then:
           required: [note]
 
-  # Define license types from dataset schema
   license_enum:
     type: string
     enum:
@@ -635,15 +634,17 @@ definitions:
           type: string
         description: >-
           Provenance dependency specs shown on the site. Without ``project``,
-          these are also installed via ``uv run --with``. With ``project``, the
+          these are also installed via ``uv run --with``, except packages that
+          matbench-discovery itself depends on. With ``project``, the
           project's pyproject.toml owns install resolution and these pins are
           display-only (keep them aligned with that project).
       python_version:
         type: string
         pattern: '^[0-9]+\.[0-9]+$'
         description: >
-          Python version pin for the isolated uv runner (e.g. '3.12'). Use 3.11
-          only when a dependency stack requires it (e.g. older torch wheels).
+          Python version of the submission (e.g. '3.12'), kept as provenance:
+          the shared runners use Python 3.14. Only TensorFlow models run on this
+          version, in a separate worker interpreter.
       find_links:
         type: array
         items:

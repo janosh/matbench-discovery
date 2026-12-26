@@ -140,4 +140,3 @@ _private_reference_data:
 
 _links: |
   [`ComputedStructureEntries`]: https://github.com/materialsproject/pymatgen/blob/v2023.5.10/pymatgen/entries/computed_entries.py#L579-L722
-  [mbd-figshare]: https://figshare.com/articles/dataset/22715158
