@@ -15,6 +15,7 @@ import {
 import { parse_dependency_spec } from '#lib/environment.ts'
 import { get_org_logo } from '#lib/labels.ts'
 import { comparison } from '#lib/model-comparison.svelte.ts'
+import * as energy_parity from '#lib/parity/energy-parity.ts'
 import { model_metric_ranks, RANKED_METRICS } from '#lib/rankings.ts'
 import { UNANSWERED_NOTE } from '#lib/table/rows.ts'
 import {
@@ -655,6 +656,12 @@ describe(`Model Detail Page`, () => {
 
   it(`lazy-mounts energy parity plots and observes their size`, async () => {
     const observe = vi.spyOn(ResizeObserver.prototype, `observe`)
+    const download = Promise.withResolvers<null>() // the spinners stay until it ends
+    for (const name of [`load_energy_parity_base`, `load_energy_parity_model`] as const)
+      vi.spyOn(energy_parity, name).mockImplementation(async () => {
+        await download.promise
+        throw new Error(`offline`)
+      })
     mount_page()
     await tick()
     doc_query<HTMLAnchorElement>(
@@ -681,6 +688,7 @@ describe(`Model Detail Page`, () => {
     expect(observe).toHaveBeenCalledWith(
       document.querySelector(`section.energy-parity-plot`),
     )
+    download.resolve(null)
     await vi.waitFor(() => {
       expect(document.querySelector(`.energy-parity-tabs .spinner`)).toBeNull()
     })
