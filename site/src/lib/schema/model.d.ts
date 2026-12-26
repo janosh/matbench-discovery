@@ -170,7 +170,7 @@ export interface Person {
  */
 export interface Environment {
   /**
-   * Provenance dependency specs shown on the site. Without ``project``, these are also installed via ``uv run --with``, except packages that matbench-discovery itself depends on. With ``project``, the project's pyproject.toml owns install resolution and these pins are display-only (keep them aligned with that project).
+   * Provenance dependency specs shown on the site. Without ``project``, these are also installed via ``uv run --with``, except packages that matbench-discovery itself depends on (which TensorFlow workers do install). With ``project``, the project's pyproject.toml owns install resolution and these pins are display-only (keep them aligned with that project).
    *
    * @minItems 1
    */

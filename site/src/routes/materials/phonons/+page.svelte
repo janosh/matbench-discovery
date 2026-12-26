@@ -3,12 +3,13 @@
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { spacegroup_symbol_html } from 'matterviz/symmetry'
   import type { CellSnippetArgs } from 'svelte-widgets/table'
+  import { escape_html } from 'svelte-widgets/utils'
   import type { PageData } from './$types'
 
   let { data }: { data: PageData } = $props()
 
   const model_link = (model: { model_key: string; label: string } | null): string =>
-    model ? `<a href="/models/${model.model_key}">${model.label}</a>` : `n/a`
+    model ? `<a href="/models/${model.model_key}">${escape_html(model.label)}</a>` : `n/a`
 
   let rows = $derived(
     data.materials.map((material) => ({

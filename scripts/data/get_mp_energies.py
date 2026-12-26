@@ -134,6 +134,7 @@ fig = mv.scatter_plot(
             "label": label,
             "markers": "points",
             "point_ids": df_mp.index[mask].tolist(),
+            "metadata": df_mp.loc[mask, [Key.formula, e_form_key]],  # on hover
         }
         for label, mask in (("on line", ~mask_above_line), ("above", mask_above_line))
     ],

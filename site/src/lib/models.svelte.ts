@@ -131,6 +131,7 @@ function add_score(target: object | null | undefined, key: string): void {
   if (!target) return
   let score = $state<number>()
   Object.defineProperty(target, key, {
+    configurable: true, // hot reloads define it again
     enumerable: key === `CPS`, // so an unscored task doesn't look like it has results
     get: () => score,
     set: (value: number | undefined) => {

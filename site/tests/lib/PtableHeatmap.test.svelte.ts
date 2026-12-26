@@ -43,13 +43,14 @@ describe(`PtableHeatmap.svelte`, () => {
   })
 
   it.each([
-    [`Fe`, `Iron: 150 (18.8%)`],
-    [`He`, `Helium: 0 (0%)`], // missing from the counts
-  ] as const)(`shows count and share of the active element %s`, (symbol, expected) => {
+    [`Fe`, sample_values, `Iron: 150 (18.8%)`],
+    [`He`, sample_values, `Helium: 0 (0%)`], // missing from the counts
+    [`He`, {} as ElemCounts, `Helium: 0 (0%)`], // no counts at all
+  ] as const)(`shows count and share of %s in %o`, (symbol, heatmap_values, expected) => {
     const active_element = element_data.find((elem) => elem.symbol === symbol)
     mount(PtableHeatmap, {
       target: document.body,
-      props: { heatmap_values: sample_values, active_element },
+      props: { heatmap_values, active_element },
     })
     expect(doc_query(`strong`).textContent.replaceAll(/\s+/g, ` `).trim()).toBe(expected)
   })

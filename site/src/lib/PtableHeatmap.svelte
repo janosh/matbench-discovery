@@ -50,7 +50,7 @@
         {#if active_element}
           {const value = $derived(heatmap_values[active_element.symbol] ?? 0)}
           {active_element.name}: {format_num(value)}
-          ({format_num(value / sum(Object.values(heatmap_values)), `.3~p`)})
+          ({format_num(value / (sum(Object.values(heatmap_values)) || 1), `.3~p`)})
         {/if}
       </strong>
       <ColorBar

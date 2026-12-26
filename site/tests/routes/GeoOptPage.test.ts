@@ -538,9 +538,11 @@ describe(`Relaxation explorer`, () => {
       )
     })
     // the whole asset or one of the small files cut from it
-    viewer.table.mockImplementation((url) =>
-      Promise.resolve(files.get(url.replace(`/materials/geo-opt/`, ``)) ?? base),
-    )
+    viewer.table.mockImplementation((url) => {
+      const [, file] = url.split(`/materials/geo-opt/`)
+      const table = file ? files.get(file) : base
+      return table ? Promise.resolve(table) : Promise.reject(new Error(`HTTP 404`))
+    })
     viewer.wbm.mockImplementation((_id, kind: keyof typeof cells) =>
       Promise.resolve(cells[kind]),
     )

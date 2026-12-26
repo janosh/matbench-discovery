@@ -21,7 +21,9 @@
     const start = async () => {
       // hand keyboard focus on from the prerendered nodes to those replacing them
       const focusable = () => [
-        ...box.querySelectorAll<HTMLElement>(`a, button, input, select`),
+        ...box.querySelectorAll<HTMLElement>(
+          `a, button, input, select, textarea, summary, [tabindex]`,
+        ),
       ]
       const focused_idx = focusable().indexOf(document.activeElement as HTMLElement)
       live = true
