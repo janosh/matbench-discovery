@@ -28,21 +28,23 @@ classifiers = [
 requires-python = ">=3.14"
 dependencies = [
   "ase>=3.30",
-  "filelock>=4.6.1",
+  "filelock>=4.7",
   "h5py>=3.16",
   "matterviz>=0.12.0",
   # geo-opt analysis and DFT reference filenames carry the moyo version (moyo=0.22.0
   # files are registered), so moyopy stays pinned
   "moyopy==0.22.0",
   "numpy>=2.5.5,<3",
+  "packaging>=26.4",
   "pandas>=3.1.2,<4",
   # phono3py 4.0 removed the MS-SMM19 RTA method used for Wigner transport
   "phono3py==3.31.1",
   "phonopy>=3.5.1",
   "pyarrow",
   "pymatgen>=2026.10.24",
-  # enums and data load YAML with the libyaml CSafeLoader
+  # enums loads the registry YAMLs with the libyaml CSafeLoader
   "pyyaml>=6.0.5",
+  "requests>=2.34.2",
   "ruamel.yaml>=0.19.1",
   "scikit-learn>=1.10",
   "scipy>=1.18.1",
@@ -60,7 +62,7 @@ Package = "https://pypi.org/project/matbench-discovery"
 test = ["pytest-cov>=7.1", "pytest>=9.2", "jsonschema>=4.26"]
 
 [build-system]
-requires = ["uv_build>=0.13.16"]
+requires = ["uv_build>=0.14"]
 build-backend = "uv_build"
 
 [tool.uv]
@@ -125,7 +127,6 @@ pydocstyle.convention = "google"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 strict = true
-pythonpath = ["."]
 # deprecated calls in this repo's own code fail, those inside dependencies don't
 filterwarnings = [
   "ignore",
@@ -166,10 +167,7 @@ Ono = "Ono"
 Noe = "Noe"
 aimd = "aimd" # ab-initio molecular dynamics
 ba = "ba" # Chemical element: Barium
-Commun = "Commun" # Journal: Commun, Comput
-Comput = "Comput"
-Formate = "Formate" # Chemistry: formate(s)
-Formates = "Formates"
+Formate = "Formate" # Chemistry
 nd = "nd" # Chemical element: Neodymium
 matris = "matris" # Model name (lowercase entries also cover MatRIS, MATRIS_*)
 mena = "mena" # Model name
@@ -240,7 +238,7 @@ pass_filenames = false
 
 [[tool.prek.repos]]
 repo = "https://github.com/rvben/rumdl-pre-commit"
-rev = "v0.4.3"
+rev = "v0.4.4"
 hooks = [
   # MD013: line too long
   # MD033: no inline HTML

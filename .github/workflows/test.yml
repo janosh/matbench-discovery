@@ -40,7 +40,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v10.2.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.14"
 
@@ -112,28 +112,24 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.2.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.14"
 
-      # scripts/evals/discovery.py downloads every non-pending model's WBM predictions
-      # plus the MP/WBM inputs, several GB on a cold cache. Phonon scoring is left out:
-      # its 0.7 GB of predictions per key would evict the other caches.
-      - name: Cache model prediction + analysis files
+      # Phonon scoring is left out: its 0.7 GB of predictions per key would evict the
+      # other caches.
+      - name: Cache model predictions and WBM summary
         uses: actions/cache@v6
         with:
           path: |
             ~/.cache/matbench-discovery/models
-            ~/.cache/matbench-discovery/mp
             ~/.cache/matbench-discovery/wbm
           key: model-preds-${{ hashFiles('matbench_discovery/models/**/*.yml') }}
           restore-keys: model-preds-
 
       - name: Run discovery, MD and diatomics eval scripts
-        run: |
-          uv run --with-editable . scripts/evals/discovery.py
-          uv run --with-editable . scripts/evals/md.py
-          uv run --with-editable . scripts/evals/diatomics.py
+        run: >-
+          parallel uv run --with-editable . scripts/evals/{}.py ::: discovery md diatomics
 
       - name: Fail if recomputed metrics differ from the committed YAMLs
         run: git diff --exit-code -- matbench_discovery/models/
