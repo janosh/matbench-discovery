@@ -503,6 +503,7 @@ describe(`Landing Page URL state`, () => {
   it.each([
     [`http://localhost/?preset=MD&sort=-F1`, `F1`, `descending`],
     [`http://localhost/?preset=MD&sort=combined_score`, `CMDS`, `ascending`],
+    [`http://localhost/?preset=MD`, `CMDS`, `descending`], // the preset's own default
   ] as const)(
     `preserves URL sort when restoring a column preset`,
     async (url, sorted_column, aria_sort) => {

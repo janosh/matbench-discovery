@@ -151,9 +151,12 @@
 
   let plot_data = $derived(
     filtered_models.flatMap((model) => {
-      const values = axis_accessors.map((accessor) => accessor(model))
-      if (!values.every(is_finite_number)) return []
-      const [x, y, color_value, size_value] = values
+      const [x, y, color_value, size_value] = axis_accessors.map((accessor) => {
+        const value = accessor(model)
+        return is_finite_number(value) ? value : null
+      })
+      // points without a color value are drawn gray
+      if (x === null || y === null || size_value === null) return []
       const { name: model_name, key: model_key, href } = get_identity(model)
       const benchmark_added = get_nested_value(model, `dates.benchmark_added`)
       const days_ago =
@@ -314,7 +317,7 @@
           // uniform circles: color and size already encode data, and cycling 7 shapes
           // across 30+ models distinguished nothing while adding visual noise
           point_style: {
-            fill: color_entries?.[color_value]?.[1],
+            fill: color_value === null ? `gray` : color_entries?.[color_value]?.[1],
             symbol_type: `Circle` as const,
             ...(dimmed
               ? { fill_opacity: 0.3, stroke_opacity: frontier ? 0.3 : 1 }

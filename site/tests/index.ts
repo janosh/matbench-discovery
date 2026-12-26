@@ -211,7 +211,10 @@ const tracked_mount = (
   const instance = svelte_mount(...args)
   mounted_components.push(instance)
   queueMicrotask(() => {
-    for (const callback of after_navigate_callbacks.slice(callback_start_idx)) {
+    // Kit registers callbacks on mount, so child components' run before their parent's
+    for (const callback of after_navigate_callbacks
+      .slice(callback_start_idx)
+      .toReversed()) {
       callback({ type: `enter`, from: null, to: app_mocks.state.page.url })
     }
   })
@@ -255,7 +258,7 @@ export async function navigate(
     ``,
     `${destination.pathname}${destination.search}${destination.hash}`,
   )
-  for (const [callback] of app_mocks.navigation.afterNavigate.mock.calls)
+  for (const [callback] of app_mocks.navigation.afterNavigate.mock.calls.toReversed())
     callback({ type, from: null, to: { url: destination } })
   await tick()
 }

@@ -179,6 +179,8 @@
     sort_preset = next_preset
     discovery_set = string_from_param(params, `set`, `unique_prototypes`, valid_sets)
     col_preset = next_preset
+    // the table read its sort param first, against the previous preset's default
+    if (!params.has(`sort`)) sort = [default_sort_for(next_preset)]
     // Reapply the preset even when only its columns were customized.
     preset_metric_keys = new Set(preset_metric_keys)
   }

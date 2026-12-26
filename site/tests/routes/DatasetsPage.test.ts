@@ -534,13 +534,13 @@ describe(`Datasets Page`, () => {
     } else await choose_scatter_property(label, `Materials`)
     expect(query_param(dim)).toBe(`n_materials`)
     const series = plot_props().series ?? []
+    // a missing color grays a point out, a missing axis or size value drops it
     const entries = Object.entries(DATASETS).filter(
-      ([, dataset]) =>
-        dataset.n_materials != null && (dim === `color` || dataset.n_structures !== null),
+      ([, dataset]) => dim === `color` || dataset.n_materials != null,
     )
     expect(series.map(({ id }) => id)).toEqual(entries.map(([key]) => key))
     expect(series.flatMap((entry) => [...(entry[series_key] ?? [])])).toEqual(
-      entries.map(([, dataset]) => dataset.n_materials),
+      entries.map(([, dataset]) => dataset.n_materials ?? null),
     )
     if (dim === `color`) expect(plot_props().color_bar?.categories).toBeUndefined()
 
