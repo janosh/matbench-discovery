@@ -47,6 +47,7 @@ docs: https://github.com/myung-group/BAM_V2/tree/main
 pr_url: https://github.com/janosh/matbench-discovery/pull/441
 # weights-only file: config and EMA parameters of the training checkpoint (arrays bit-identical)
 checkpoint_url: https://github.com/myung-group/BAM_V2/releases/download/race-v2.2/race-v2.2-12m-oam-weights.pkl
+checkpoint_sha256: e0a24fc226e8cf2234fab58291c88d0f94fe551356b359a1a128b3dc04e474e5
 license:
   code: MIT
   code_url: https://github.com/myung-group/BAM_V2/blob/main/LICENSE

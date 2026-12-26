@@ -958,6 +958,10 @@ properties:
     $ref: '#/definitions/nullable_http_url'
   checkpoint_url:
     $ref: '#/definitions/nullable_http_url'
+  checkpoint_sha256:
+    type: string
+    pattern: '^[0-9a-f]{64}$'
+    description: SHA-256 of the file at checkpoint_url, checked before the shared runners load it.
   license:
     type: object
     additionalProperties: false

@@ -71,7 +71,7 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
    - `lifecycle: pending`: CI then validates the model without requiring site payloads. Ingestion adds them and sets it `active`.
    - `model_key`: lowercase kebab-case, also the URL slug; the parent folder `<family>/` is lowercase snake_case.
-   - `checkpoint_url`: a direct download link, while `license.checkpoint_url` points to the checkpoint's license.
+   - `checkpoint_url`: a direct download link, while `license.checkpoint_url` points to the checkpoint's license. Add the file's `checkpoint_sha256` so that the shared runners reject any other weights.
    - `environment.dependencies`: your model-specific packages (see item 2).
    - `training_sets`: keys from [`datasets.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/datasets.yml) in registry order. The site derives openness from these and `license`: source code and weights count as open unless `license.code`/`license.checkpoint` is `unreleased` (gated downloads anyone can request count as open), training data only when every training set has `access: public`.
    - `mp2020_corrected_targets: true`: only if your training energies already include MP2020 anion and +U corrections (as CHGNet's do). The discovery runner then scores your predicted energies as-is instead of correcting them again. Training on MPtrj alone doesn't decide this: most MPtrj models learn uncorrected energies. Corrections always use the structure your model relaxed, never the DFT one: its O–O distances decide whether a compound gets the oxide, peroxide or superoxide correction. `run_discovery.py` does this for you, so it only matters if you make the prediction file yourself.

@@ -77,7 +77,8 @@ def download_checkpoint(model: Model, ext: str | None = None) -> str:
     """Download a model's weights from its YAML checkpoint_url to a local cache
     and return the path. Normalizes HuggingFace /blob/ to /resolve/ and
     sciebo share links to direct downloads; figshare URLs are handled by
-    download_file. Cached after the first call.
+    download_file. Cached after the first call. Raises if the file, new or cached,
+    doesn't match the YAML's checkpoint_sha256.
 
     Args:
         model: Model whose YAML carries checkpoint_url. Its enum name prefixes the
@@ -110,6 +111,11 @@ def download_checkpoint(model: Model, ext: str | None = None) -> str:
     if not _is_non_empty_file(dest):
         raise RuntimeError(
             f"Empty checkpoint for {model} downloaded from {url} to {dest}"
+        )
+    sha256 = model.metadata.get("checkpoint_sha256")
+    if sha256 and (actual := file_digest(dest)) != sha256:
+        raise ValueError(
+            f"{dest} has SHA-256 {actual}, but {model}'s YAML has {sha256}"
         )
     return dest
 

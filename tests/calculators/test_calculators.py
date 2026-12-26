@@ -1192,7 +1192,9 @@ def test_download_checkpoint_replaces_zero_byte_cache(
     url: str,
     resolved_url: str,
 ) -> None:
-    """download_checkpoint redownloads zero-byte cached checkpoint files."""
+    """download_checkpoint redownloads zero-byte cached checkpoint files and raises on
+    weights that don't match the YAML's checksum.
+    """
     monkeypatch.setattr(calculators, "CHECKPOINT_DIR", f"{tmp_path}")
     model = Model["mace_mp_0"]
     patch_model_metadata(monkeypatch, model, {"checkpoint_url": url})
@@ -1213,6 +1215,18 @@ def test_download_checkpoint_replaces_zero_byte_cache(
     # a forced extension wins over the URL's
     forced = Path(calculators.download_checkpoint(model, ext=".pth"))
     assert forced == dest.with_suffix(".pth")
+
+    sha256 = hashlib.sha256(b"checkpoint").hexdigest()
+    metadata = {"checkpoint_url": url, "checkpoint_sha256": sha256}
+    patch_model_metadata(monkeypatch, model, metadata)
+    assert Path(calculators.download_checkpoint(model)) == dest
+    dest.write_bytes(b"other cached weights")
+    with pytest.raises(ValueError, match=r"has SHA-256 \w+, but .* YAML has"):
+        calculators.download_checkpoint(model)
+    dest.write_bytes(b"")  # downloaded again, but not the published weights either
+    patch_model_metadata(monkeypatch, model, metadata | {"checkpoint_sha256": "0" * 64})
+    with pytest.raises(ValueError, match=f"has SHA-256 {sha256}, but"):
+        calculators.download_checkpoint(model)
 
 
 def test_stage_checkpoint(tmp_path: Path) -> None:

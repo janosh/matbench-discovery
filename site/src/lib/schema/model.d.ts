@@ -88,6 +88,10 @@ export interface ModelMetadata {
   pypi?: NullableHttpUrl
   pr_url: NullableHttpUrl
   checkpoint_url: NullableHttpUrl
+  /**
+   * SHA-256 of the file at checkpoint_url, checked before the shared runners load it.
+   */
+  checkpoint_sha256?: string
   license: {
     /**
      * License for the model code
