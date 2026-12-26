@@ -23,9 +23,8 @@ PR as one commit. It validates the submission, converts unindexed relaxed struct
 to the indexed format (pointing the YAML at the conversion), runs all evals, archives
 the prediction files to the project's Figshare articles (rewriting the YAML URLs),
 publishes the parity assets to the GitHub release, regenerates every site payload and
-sets `lifecycle: active`. `--archive` needs a Figshare token in `$FIGSHARE_TOKEN` or a
-`figshare_token=` line in site/.env; `--publish-parity` needs `gh` with release write
-access.
+sets `lifecycle: active`. `--archive` needs a Figshare token in `$FIGSHARE_TOKEN` (see
+AGENTS.md), `--publish-parity` needs `gh` with release write access.
 
 Bulk maintenance (backfills, rescoring, re-archiving several models): every archive run
 publishes a new version of each task article it changes, and Figshare caps the versions

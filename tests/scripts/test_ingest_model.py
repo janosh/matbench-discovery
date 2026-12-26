@@ -336,7 +336,6 @@ def test_cli_rejects_invalid_args(
 ) -> None:
     """Unknown, missing, or unauthenticated CLI arguments fail validation."""
     monkeypatch.delenv("FIGSHARE_TOKEN", raising=False)
-    monkeypatch.setattr(ingest.figshare, "ENV_PATH", "/nonexistent/.env")
     with pytest.raises(SystemExit, match="2"):
         ingest.main(argv)
     assert expected_error in capsys.readouterr().err

@@ -23,31 +23,22 @@ pytestmark = pytest.mark.usefixtures("figshare_token")
 
 @pytest.fixture
 def figshare_token(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Give make_request a dummy token so no test depends on a local site/.env."""
+    """Give make_request a dummy token so no test depends on a real one."""
     monkeypatch.setenv("FIGSHARE_TOKEN", "test-token")
 
 
 @pytest.mark.parametrize(
-    ("env_token", "env_file", "expected"),
-    [
-        ("from-env", "figshare_token=from-file\n", "from-env"),
-        ("", "OTHER=1\r\nfigshare_token=crlf-token\r\nNEXT=2\r\n", "crlf-token"),
-        ("", "figshare_token=\n", None),
-        ("", "", None),
-    ],
+    ("env_token", "expected"),
+    [("from-env", "from-env"), ("from-env\r\n", "from-env"), (" ", None), ("", None)],
 )
 def test_load_figshare_token(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    env_token: str,
-    env_file: str,
-    expected: str | None,
+    monkeypatch: pytest.MonkeyPatch, env_token: str, expected: str | None
 ) -> None:
-    """Token comes from the env var, else a figshare_token= line; missing raises."""
+    """Token comes from the env var, stripped of whitespace; missing raises."""
     monkeypatch.setenv("FIGSHARE_TOKEN", env_token)
-    (env_path := tmp_path / ".env").write_bytes(env_file.encode())
-    monkeypatch.setattr(figshare, "ENV_PATH", str(env_path))
-    with nullcontext() if expected else pytest.raises(ValueError, match="<token>"):
+    with (
+        nullcontext() if expected else pytest.raises(ValueError, match="FIGSHARE_TOKEN")
+    ):
         assert figshare.load_figshare_token() == expected
 
 
