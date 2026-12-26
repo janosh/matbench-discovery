@@ -186,7 +186,7 @@ default_install_hook_types = ["pre-commit", "commit-msg"]
 
 [[tool.prek.repos]]
 repo = "https://github.com/astral-sh/ruff-pre-commit"
-rev = "v0.17.7"
+rev = "v0.17.8"
 hooks = [
   { id = "ruff-check", args = ["--fix"] },
   { id = "ruff-format" },
@@ -194,16 +194,9 @@ hooks = [
 
 [[tool.prek.repos]]
 repo = "https://github.com/astral-sh/ty-pre-commit"
-rev = "v1.4.0"
+rev = "v1.5.0"
 hooks = [
   { id = "ty" },
-]
-
-[[tool.prek.repos]]
-repo = "https://github.com/janosh/format-ipy-cells"
-rev = "v0.1.11"
-hooks = [
-  { id = "format-ipy-cells" },
 ]
 
 [[tool.prek.repos]]
@@ -247,7 +240,7 @@ pass_filenames = false
 
 [[tool.prek.repos]]
 repo = "https://github.com/rvben/rumdl-pre-commit"
-rev = "v0.4.2"
+rev = "v0.4.3"
 hooks = [
   # MD013: line too long
   # MD033: no inline HTML
