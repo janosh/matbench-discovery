@@ -28,7 +28,7 @@ repo: https://github.com/JasonGibsonUfl/Augmented_CGCNN
 doi: https://doi.org/10.1038/s41524-022-00891-8
 paper: https://arxiv.org/abs/2202.13947
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
-checkpoint_url: https://api.wandb.ai/files/janosh/matbench-discovery/tx6cepg6/checkpoint.pth
+checkpoint_url: https://figshare.com/files/73035694
 license:
   code: MIT
   code_url: https://github.com/CompRhys/aviary/blob/3238fb415/LICENSE
@@ -49,7 +49,6 @@ test_task: IS2RE
 targets: E
 training_sets: [MP 2022]
 model_params: 128450
-n_estimators: 10
 hyperparams:
   architecture:
     graph_construction_radius: 5.0

@@ -48,9 +48,9 @@ pr_url: https://github.com/janosh/matbench-discovery/pull/255
 checkpoint_url: https://figshare.com/files/53851139
 license:
   code: GPL-3.0
-  code_url: https://github.com/zmyybc/AlphaNet/blob/main/LICENSE
+  code_url: https://github.com/zmyybc/AlphaNet/blob/621bc5f38/LICENSE
   checkpoint: GPL-3.0
-  checkpoint_url: https://github.com/zmyybc/AlphaNet/blob/main/LICENSE
+  checkpoint_url: https://github.com/zmyybc/AlphaNet/blob/621bc5f38/LICENSE
 
 environment:
   dependencies:
