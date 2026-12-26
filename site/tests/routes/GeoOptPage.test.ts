@@ -705,6 +705,16 @@ describe(`Relaxation explorer`, () => {
     // At the stricter tolerance the others do not find DFT's group.
     await choose(tolerance, 1)
     expect(shown_ids()).toEqual([])
+    // An old link to a since superseded model, which has no votes, shows the default one.
+    const retired = MODELS.find(
+      ({ model_key: key, metrics }) =>
+        !model_keys.includes(key) && metrics?.geo_opt?.index_file?.url,
+    )
+    if (!retired) throw new Error(`no superseded model has structures`)
+    await navigate(
+      `http://localhost/materials/geo-opt?cases=outliers&model=${retired.model_key}`,
+    )
+    expect(doc_query<HTMLSelectElement>(`.controls select`).value).toBe(model_keys[0])
   })
 
   it(`reports a failed table download and retries it`, async () => {

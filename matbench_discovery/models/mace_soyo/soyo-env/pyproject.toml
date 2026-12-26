@@ -1,6 +1,6 @@
 # mace-soyo pins ase==3.29.0, whose NoseHooverChainNVT ignores the fixed center of mass
-# and so runs MD at 3N/(3N-3) of the target temperature; the overrides lift it to 3.30, and its
-# exact pyyaml and tqdm pins to the versions matbench-discovery needs
+# and so runs MD at 3N/(3N-3) of the target temperature. The overrides replace that pin, and its
+# exact pyyaml and tqdm pins, which are older than matbench-discovery allows.
 [project]
 name = "matbench-discovery-mace-soyo"
 version = "0"

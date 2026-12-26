@@ -86,7 +86,7 @@
       .toSorted(([low, left], [high, right]) => right.length - left.length || low - high)
 
   let outlier = $derived(
-    models.find((model) => model.model_key === model_key) ?? active[0],
+    active.find((model) => model.model_key === model_key) ?? active[0],
   )
   // Rows of the current view in display order. Ties follow WBM order.
   let rows = $derived.by(() => {
