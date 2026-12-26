@@ -503,11 +503,15 @@ describe(`Landing Page URL state`, () => {
   it.each([
     [`http://localhost/?preset=MD&sort=-F1`, `F1`, `descending`],
     [`http://localhost/?preset=MD&sort=combined_score`, `CMDS`, `ascending`],
-    [`http://localhost/?preset=MD`, `CMDS`, `descending`], // the preset's own default
+    [`http://localhost/?preset=MD&sort=-CPS`, `CPS`, `descending`],
+    // missing or invalid: the preset's own default
+    [`http://localhost/?preset=MD`, `CMDS`, `descending`],
+    [`http://localhost/?preset=MD&sort=bogus`, `CMDS`, `descending`],
   ] as const)(
     `preserves URL sort when restoring a column preset`,
     async (url, sorted_column, aria_sort) => {
-      await mount_with_url(Page, url)
+      await mount_with_url(Page, `http://localhost/`)
+      await navigate(url)
 
       expect(header_text()).toContain(`vDOS`)
       expect_sort(sorted_column, aria_sort)

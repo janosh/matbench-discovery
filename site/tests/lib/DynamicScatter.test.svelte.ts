@@ -511,6 +511,10 @@ it(`renders category colors and dataset links without model metadata`, async () 
   expect(doc_query(`.colorbar .property-select`).textContent).toContain(`Unreported`)
   await choose_scatter_property(`Color`, `Access`)
   expect(markers().map(marker_color)).toEqual(category_fills)
+  // the tooltip explains why a point is gray
+  markers()[2].dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
+  await tick()
+  expect(doc_query(`.plot-tooltip`).textContent).toMatch(/Access:\s+n\/a/)
 })
 
 it(`shares model picks across plots and table rows while preserving point callbacks`, async () => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { RowData, TableSort } from 'svelte-widgets/table'
+  import { sort_url_entry, type RowData, type TableSort } from 'svelte-widgets/table'
   import { comparison } from '#lib/model-comparison.svelte.ts'
   import DiscoverySetToggle from '#lib/DiscoverySetToggle.svelte'
   import MetricsTable from '#lib/table/MetricsTable.svelte'
@@ -179,8 +179,10 @@
     sort_preset = next_preset
     discovery_set = string_from_param(params, `set`, `unique_prototypes`, valid_sets)
     col_preset = next_preset
-    // the table read its sort param first, against the previous preset's default
-    if (!params.has(`sort`)) sort = [default_sort_for(next_preset)]
+    // the table read its sort param first and replaced a missing or invalid one with the
+    // previous preset's default
+    if (sort_url_entry(`sort`, sort, [])[1] !== params.get(`sort`))
+      sort = [default_sort_for(next_preset)]
     // Reapply the preset even when only its columns were customized.
     preset_metric_keys = new Set(preset_metric_keys)
   }

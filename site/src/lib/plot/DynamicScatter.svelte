@@ -581,11 +581,15 @@
           {#if axes.x?.key === `benchmark_added` && metadata.days_ago}
             <small>({metadata.days_ago})</small>{/if}<br />
           {@html axes.y?.label}: {y_formatted}<br />
-          {#if is_finite_number(metadata.color_value) && ![`model_params`, `benchmark_added`].includes(axes.color_value?.key ?? ``)}
-            {@html axes.color_value?.label}:
-            {color_entries
-              ? title_case(color_entries[metadata.color_value][0])
-              : format_value_or_num(metadata.color_value, axes.color_value?.format)}<br />
+          {#if ![`model_params`, `benchmark_added`].includes(axes.color_value.key)}
+            {@html axes.color_value.label}:
+            {#if !is_finite_number(metadata.color_value)}
+              n/a
+            {:else}
+              {color_entries
+                ? title_case(color_entries[metadata.color_value][0])
+                : format_value_or_num(metadata.color_value, axes.color_value.format)}
+            {/if}<br />
           {/if}
           {#if is_finite_number(metadata.size_value)}
             {@html axes.size_value.label}:
