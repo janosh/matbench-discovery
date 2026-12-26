@@ -1,9 +1,10 @@
+import cum_pr from '#figs/cumulative-precision-recall.jsonl'
 import elem_prev from '#figs/element-prevalence-vs-error.jsonl'
 import hist_clf from '#figs/hist-clf-pred-hull-dist.jsonl'
 import DiscoveryTmiPage from '#routes/benchmarks/discovery/tmi/+page.svelte'
 import { tick } from 'svelte'
 import { describe, expect, it } from 'vite-plus/test'
-import { doc_query, mount_with_url, query_param } from '../index.ts'
+import { doc_query, mock_element_size, mount_with_url, query_param } from '../index.ts'
 
 const ranked_histograms = hist_clf.models.toSorted((left, right) => right.f1 - left.f1)
 const histogram_titles = () =>
@@ -70,6 +71,21 @@ describe(`Discovery TMI Page`, () => {
     expect(histogram_titles()).toEqual([histogram_title(kept)])
     expect(query_param(`hist_models`)).toBe(kept.model_key)
     expect(query_param(`models`)).toBe(elem_model.model_key)
+  })
+
+  it(`colors lines like their legend entries and names every model below the box plot`, async () => {
+    mock_element_size(1200, 600)
+    await mount_with_url(DiscoveryTmiPage, `http://localhost/benchmarks/discovery/tmi`)
+    const strokes = [...document.querySelectorAll(`.two-col .scatter path`)].map((path) =>
+      path.getAttribute(`stroke`),
+    )
+    const names = [...document.querySelectorAll(`.box-plot text`)].map((text) =>
+      text.textContent?.trim(),
+    )
+    for (const { color, label } of cum_pr.models) {
+      expect(strokes).toContain(color)
+      expect(names).toContain(label)
+    }
   })
 
   it(`restores more than four histograms, ordered by F1`, async () => {

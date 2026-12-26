@@ -737,7 +737,8 @@ CATEGORY_LABELS.hyperparams = `Hyperparams`
 export const title_case = (str: string) =>
   str.replaceAll(`_`, ` `).split(` `).map(capitalize).join(` `)
 
-// Affiliation substrings mapped to static files or bundled icons.
+// Affiliation substrings mapped to static files or bundled icons. Add mostly light files to
+// light_logos below too.
 const org_logos = {
   'Aberystwyth University': `/logos/aberystwyth-university.svg`,
   'AI for Science Institute, Beijing': `/logos/beijing-ai-for-science-institute.svg`,
@@ -757,6 +758,7 @@ const org_logos = {
   'Institute of Computing Technology, Chinese Academy of Science, Beijing': `/logos/institute-of-computing-technology-chinese-academy-of-sciences-beijing.svg`,
   'Johns Hopkins University': `/logos/johns-hopkins-university.svg`,
   'Kairos Materials': `/logos/kairos-materials.svg`,
+  'Korea Institute of Science and Technology Information': `/logos/korea-institute-of-science-and-technology-information.svg`,
   'LG AI Research': `/logos/lg-ai-research.svg`,
   'Massachusetts Institute of Technology': `/logos/massachusetts-institute-of-technology.svg`,
   'Materials Genome Institute, Shanghai University': `/logos/mgi.svg`,
@@ -796,18 +798,21 @@ const org_logos = {
   'University of Oxford': `/logos/university-of-oxford.svg`,
 } as const
 
-// Whether RGBA pixels are dark: mean luminance of the opaque ones below 0.5, where
-// `invert(0.9)` (c -> 0.9 - 0.8c) starts brightening them
-export const is_dark = (pixels: ArrayLike<number>): boolean => {
-  let [luminance, n_opaque] = [0, 0]
-  for (let idx = 0; idx < pixels.length; idx += 4) {
-    if (pixels[idx + 3] < 128) continue
-    luminance +=
-      0.2126 * pixels[idx] + 0.7152 * pixels[idx + 1] + 0.0722 * pixels[idx + 2]
-    n_opaque++
-  }
-  return n_opaque > 0 && luminance / n_opaque / 255 < 0.5
-}
+// Logos whose opaque pixels have a mean luminance above 0.5. Logo.svelte inverts all others
+// in dark mode, where they'd vanish.
+export const light_logos: ReadonlySet<string> = new Set([
+  `/logos/beijing-information-science-and-technology-university.svg`,
+  `/logos/cornell-university.svg`,
+  `/logos/deep-principle.svg`,
+  `/logos/incheon-national-university.svg`,
+  `/logos/interdisciplinary-centre-for-advanced-materials-simulation-bochum.svg`,
+  `/logos/lg-ai-research.svg`,
+  `/logos/massachusetts-institute-of-technology.svg`,
+  `/logos/northwestern-university.svg`,
+  `/logos/texas-a-and-m-university.svg`,
+  `/logos/uc-san-diego.svg`,
+  `/logos/university-of-texas-austin.svg`,
+])
 
 export function get_org_logo(affiliation: string): OrgLogo | undefined {
   const affiliation_lower = affiliation.toLowerCase()

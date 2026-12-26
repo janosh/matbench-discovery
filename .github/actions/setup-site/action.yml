@@ -24,8 +24,8 @@ runs:
       working-directory: site
       # pnpm settings go in pnpm_config_* env vars, not CLI flags: git dependencies
       # (matterviz) run a nested `pnpm install` in their own dir to prepare, which
-      # ignores CLI flags and would refuse to build svelte-widgets (pnpm 11
-      # ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED)
+      # ignores CLI flags and would refuse to build svelte-widgets
+      # (ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED)
       env:
         pnpm_config_dangerously_allow_all_builds: true
         pnpm_config_block_exotic_subdeps: false

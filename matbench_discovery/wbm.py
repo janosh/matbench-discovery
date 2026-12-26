@@ -75,12 +75,13 @@ def align_to_index(
             raise ValueError(f"{name} has {len(dupes):,} duplicate labels: {dupes[:5]}")
     if values.index.equals(index):
         return values
-    if len(unknown := values.index.difference(index)):
+    if len(unknown := values.index[index.get_indexer(values.index) < 0]):
         raise ValueError(
             f"{label} has {len(unknown):,} labels not in the reference: "
             f"{unknown[:5].tolist()}"
         )
-    if not allow_missing and len(missing := index.difference(values.index)):
+    if not allow_missing and len(values) < len(index):
+        missing = index.difference(values.index)
         raise ValueError(
             f"{label} lacks {len(missing):,} reference labels: {missing[:5].tolist()}"
         )

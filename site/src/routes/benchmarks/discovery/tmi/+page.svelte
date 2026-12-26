@@ -1,8 +1,9 @@
 <script lang="ts">
   import elem_prev from '#figs/element-prevalence-vs-error.jsonl'
   import ModelSelect from '#lib/ModelSelect.svelte'
-  import { wide_legend } from '#lib/fig-helpers.ts'
+  import { static_legend } from '#lib/fig-helpers.ts'
   import { UrlModelSelection } from '#lib/model-selection.svelte.ts'
+  import LazyHydrate from '#lib/plot/LazyHydrate.svelte'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { ScatterPlot } from 'matterviz/plot'
   import DiscoveryMetricFigs from './discovery-metric-figs.md'
@@ -76,21 +77,23 @@ is all over the place as a function of elemental training set prevalence. Could 
 error is dominated by the least abundant element in composition or the model errors are more
 dependent on geometry than chemistry.
 
-<label>
-  Models
-  <ModelSelect
-    options={elem_prev_options}
-    bind:value={elem_prev_selection.selected}
-    min_select={1} />
-</label>
-<ScatterPlot
-  series={elem_prev_series}
-  x_axis={{ label: `MP Occurrences`, range: [0, null], format: `~s` }}
-  y_axis={{ label: `Error (eV/atom)` }}
-  legend={wide_legend}>
-  {#snippet tooltip({ x_formatted, y_formatted, metadata, label })}
-    <strong>{metadata?.elem}</strong> ({label})<br />
-    {x_formatted} MP occurrences<br />
-    error: {y_formatted} eV/atom
-  {/snippet}
-</ScatterPlot>
+<LazyHydrate>
+  <label>
+    Models
+    <ModelSelect
+      options={elem_prev_options}
+      bind:value={elem_prev_selection.selected}
+      min_select={1} />
+  </label>
+  <ScatterPlot
+    series={elem_prev_series}
+    x_axis={{ label: `MP Occurrences`, range: [0, null], format: `~s` }}
+    y_axis={{ label: `Error (eV/atom)` }}
+    legend={static_legend}>
+    {#snippet tooltip({ x_formatted, y_formatted, metadata, label })}
+      <strong>{metadata?.elem}</strong> ({label})<br />
+      {x_formatted} MP occurrences<br />
+      error: {y_formatted} eV/atom
+    {/snippet}
+  </ScatterPlot>
+</LazyHydrate>

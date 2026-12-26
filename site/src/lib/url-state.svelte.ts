@@ -1,25 +1,10 @@
 import { afterNavigate, goto, onNavigate, type AfterNavigate } from '$app/navigation'
 import { page } from '$app/state'
 import { untrack } from 'svelte'
-import { is_d3_interpolate_name, type D3InterpolateName } from 'matterviz/colors'
 import {
   sync_url_params as write_changed_url,
   type UrlParamEntry,
 } from 'svelte-widgets/browser'
-
-// color_scale param: valid d3 interpolate names, defaulting to Viridis
-export const url_color_scale = {
-  default: `interpolateViridis` as D3InterpolateName,
-  read: (params: URLSearchParams): D3InterpolateName => {
-    const value = params.get(`color_scale`) ?? ``
-    return is_d3_interpolate_name(value) ? value : url_color_scale.default
-  },
-  entry: (value: D3InterpolateName): UrlParamEntry => [
-    `color_scale`,
-    value,
-    url_color_scale.default,
-  ],
-}
 
 // Shallow goto() awaits route resolution before writing history, so bindings syncing in
 // the same flush would each build on a `location` that earlier writes haven't reached yet
@@ -62,7 +47,8 @@ export function bind_url_params(
       new URLSearchParams(page.url.search),
   ) => {
     last_navigation = navigation
-    read_params(params, navigation)
+    // components start with their defaults, which reading an empty query would only set again
+    if (params.size || url_ready) read_params(params, navigation)
     url_ready = true
   }
   // Skip shallow goto()s: they are this module's own URL writes (sync_url_params).

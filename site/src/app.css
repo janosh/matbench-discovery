@@ -66,7 +66,6 @@
   --sms-text-color: var(--text-color);
   --sms-max-width: 23em;
   --sms-focus-border: 1px solid var(--link-color);
-  --sms-active-color: cornflowerblue;
   /* hovered/keyboard-active options: a tint, so checked checkboxes stay visible on them */
   --sms-li-active-bg: color-mix(in srgb, cornflowerblue 25%, transparent);
   --sms-selected-bg: light-dark(
@@ -111,6 +110,7 @@ body {
     background-color 0.2s;
 }
 main {
+  overflow-wrap: break-word; /* long links and paths would widen the page on phones */
   padding: 3rex;
   flex: 1;
   container-type: inline-size;
@@ -149,9 +149,6 @@ button:hover {
 .control-tab button {
   font-size: inherit;
 }
-div.multiselect button {
-  background: transparent;
-}
 div.multiselect ul {
   padding: 0;
 }
@@ -173,7 +170,6 @@ a:hover {
   color: var(--link-hover);
 }
 code {
-  overflow-wrap: break-word;
   padding: 1pt 3pt;
   border-radius: 2pt;
   background-color: var(--code-bg);
@@ -188,7 +184,6 @@ pre {
   background-color: var(--pre-bg);
   overflow-x: auto;
   padding: 6pt 8pt;
-  margin: 1em auto;
 }
 ul {
   padding-left: 1em;
@@ -300,7 +295,6 @@ select {
   line-height: 1.3;
   color: var(--text-color);
   appearance: none;
-  box-sizing: border-box;
   height: var(--sms-min-height);
   padding: 0 1.4em 0 0.5em;
   border: 1px solid var(--border);
@@ -334,7 +328,6 @@ kbd {
   --margin: 50px;
   position: relative;
   width: var(--page-width);
-  max-inline-size: none;
   left: 50%;
   margin-left: calc(var(--page-width) / -2);
   box-sizing: border-box;

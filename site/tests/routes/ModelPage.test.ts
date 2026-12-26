@@ -15,6 +15,7 @@ import {
 import { parse_dependency_spec } from '#lib/environment.ts'
 import { get_org_logo } from '#lib/labels.ts'
 import { comparison } from '#lib/model-comparison.svelte.ts'
+import * as energy_parity from '#lib/parity/energy-parity.ts'
 import { model_metric_ranks, RANKED_METRICS } from '#lib/rankings.ts'
 import { UNANSWERED_NOTE } from '#lib/table/rows.ts'
 import {
@@ -40,6 +41,7 @@ import {
   mount_with_url,
   patch_model,
   query_param,
+  settle_imports,
 } from '../index.ts'
 
 const test_model = MODELS.find((model) =>
@@ -59,6 +61,7 @@ const fixture_data = (
 ): PageData => {
   patch_model(model_by_key(model.model_key), model)
   return {
+    title: model.model_name,
     model_key: model.model_key,
     md_per_system,
     details: { ...model_details(model.model_key), ...details },
@@ -97,6 +100,7 @@ describe(`Model Detail Page`, () => {
     const data: PageData = JSON.parse(serialized)
     // only the detail-page fields stripped from client bundles ride along with the key
     expect(data).toEqual({
+      title: score_model.model_name,
       model_key: score_model.model_key,
       md_per_system: null,
       details: model_details(score_model.model_key),
@@ -177,7 +181,7 @@ describe(`Model Detail Page`, () => {
     doc_query<HTMLAnchorElement>(
       `.rank-card a[href="?diagnostic=discovery#diagnostics"]`,
     ).click()
-    await tick()
+    await settle_imports()
 
     expect(document.querySelector(`h1`)?.textContent).toBe(test_model.model_name)
     // upstream tags rarely match the free-form version, so links only use registered URLs
@@ -652,15 +656,22 @@ describe(`Model Detail Page`, () => {
 
   it(`lazy-mounts energy parity plots and observes their size`, async () => {
     const observe = vi.spyOn(ResizeObserver.prototype, `observe`)
+    const download = Promise.withResolvers<null>() // the spinners stay until it ends
+    for (const name of [`load_energy_parity_base`, `load_energy_parity_model`] as const)
+      vi.spyOn(energy_parity, name).mockImplementation(async () => {
+        await download.promise
+        throw new Error(`offline`)
+      })
     mount_page()
     await tick()
     doc_query<HTMLAnchorElement>(
       `.rank-card a[href="?diagnostic=discovery#diagnostics"]`,
     ).click()
-    await tick()
 
     // only the default tab's plot mounts on load; toggling mounts the other for good
-    expect(document.querySelectorAll(`section.energy-parity-plot`)).toHaveLength(1)
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll(`section.energy-parity-plot`)).toHaveLength(1),
+    )
     const tab_buttons = document.querySelectorAll<HTMLButtonElement>(
       `.energy-parity-tabs button`,
     )
@@ -677,6 +688,7 @@ describe(`Model Detail Page`, () => {
     expect(observe).toHaveBeenCalledWith(
       document.querySelector(`section.energy-parity-plot`),
     )
+    download.resolve(null)
     await vi.waitFor(() => {
       expect(document.querySelector(`.energy-parity-tabs .spinner`)).toBeNull()
     })

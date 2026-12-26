@@ -154,10 +154,7 @@
     field-sizing: content;
     min-width: 2ch;
     padding: 0;
-    border: 0;
-    outline: none;
     background: transparent;
-    color: var(--text-color);
     font: inherit;
     font-variant-numeric: tabular-nums;
     text-align: right;

@@ -37,6 +37,7 @@ it(`filters TMI elements and functionals while preserving curve gaps`, async () 
       },
     },
   )
+  await vi.waitFor(() => expect(plot_mocks.ScatterPlot).toHaveBeenCalled())
 
   expect(button_for(`Halogens`).getAttribute(`aria-checked`)).toBe(`true`)
   const pbe = button_for(`PBE`, `.legend button`)

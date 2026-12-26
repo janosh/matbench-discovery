@@ -1,38 +1,10 @@
-<script lang="ts" module>
-  import { is_dark } from '#lib/labels.ts'
-  import { SvelteMap } from 'svelte/reactivity'
-
-  // Dark logos invert in dark mode. Measured once per src by the browser: decode() also
-  // waits for SVGs Firefox reports with naturalWidth 0, and a fixed square canvas doesn't
-  // depend on the intrinsic size
-  const dark_logos = new SvelteMap<string, boolean>()
-  const classify = async (src: string) => {
-    if (dark_logos.has(src)) return
-    dark_logos.set(src, false)
-    const img = new Image()
-    img.src = src
-    try {
-      await img.decode()
-    } catch {
-      return // a broken logo shows its alt text, nothing to classify
-    }
-    const ctx = new OffscreenCanvas(64, 64).getContext(`2d`)
-    if (!ctx) return
-    ctx.drawImage(img, 0, 0, 64, 64)
-    dark_logos.set(src, is_dark(ctx.getImageData(0, 0, 64, 64).data))
-  }
-</script>
-
 <script lang="ts">
   import type { OrgLogo } from '#lib/types.ts'
+  import { light_logos } from '#lib/labels.ts'
   import { Icon } from 'svelte-widgets'
 
   // Suppress native titles when a parent supplies a richer tooltip.
   let { logo, show_title = true }: { logo: OrgLogo; show_title?: boolean } = $props()
-
-  $effect(() => {
-    if (logo.src) void classify(logo.src)
-  })
 </script>
 
 {#if logo.icon}
@@ -44,7 +16,9 @@
     src={logo.src}
     alt="{logo.name} logo"
     title={show_title ? logo.name : undefined}
-    class={[`org-logo`, dark_logos.get(logo.src) && `dark`]} />
+    decoding="async"
+    loading="lazy"
+    class={[`org-logo`, !light_logos.has(logo.src) && `dark`]} />
 {/if}
 
 <style>

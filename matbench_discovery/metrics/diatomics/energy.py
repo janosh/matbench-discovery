@@ -23,18 +23,18 @@ def _validate_diatomic_curve(
         raise ValueError(f"{len(xs_arr)=} != {len(ys_arr)=}")
     if len(xs_arr) < 2:
         raise ValueError(f"Input must have at least 2 points, got {len(xs_arr)=}")
-    n_x_nan, n_y_nan = int(np.isnan(xs_arr).sum()), int(np.isnan(ys_arr).sum())
-    if n_x_nan or n_y_nan:
-        raise ValueError(f"Input contains NaN values: {n_x_nan=}, {n_y_nan=}")
-    n_x_inf, n_y_inf = int(np.isinf(xs_arr).sum()), int(np.isinf(ys_arr).sum())
-    if n_x_inf or n_y_inf:
+    if not (np.isfinite(xs_arr).all() and np.isfinite(ys_arr).all()):
+        n_x_nan, n_y_nan = int(np.isnan(xs_arr).sum()), int(np.isnan(ys_arr).sum())
+        if n_x_nan or n_y_nan:
+            raise ValueError(f"Input contains NaN values: {n_x_nan=}, {n_y_nan=}")
+        n_x_inf, n_y_inf = int(np.isinf(xs_arr).sum()), int(np.isinf(ys_arr).sum())
         raise ValueError(f"Input contains infinite values: {n_x_inf=}, {n_y_inf=}")
-    n_unique = len(np.unique(xs_arr))
-    if n_unique != len(xs_arr):
-        raise ValueError(f"xs contains {len(xs_arr) - n_unique} duplicates")
 
     sort_idx = np.argsort(xs_arr)
-    return xs_arr[sort_idx], ys_arr[sort_idx]
+    xs_sorted = xs_arr[sort_idx]
+    if n_duplicates := np.count_nonzero(xs_sorted[1:] == xs_sorted[:-1]):
+        raise ValueError(f"xs contains {n_duplicates} duplicates")
+    return xs_sorted, ys_arr[sort_idx]
 
 
 def _interp_curve(seps_new: np.ndarray, seps: np.ndarray, ys: np.ndarray) -> np.ndarray:

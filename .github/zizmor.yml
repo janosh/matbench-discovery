@@ -1,5 +1,5 @@
 rules:
-  # actions float on major tags so they pick up releases; hash pins would freeze them
+  # actions float on major tags where they have them (setup-uv doesn't) to pick up releases; hash pins would freeze them
   unpinned-uses:
     disable: true
   # unnamed jobs report their ID as the check name, which branch rules require

@@ -2,7 +2,8 @@ import type { Author, OrgLogo } from '#lib/types.ts'
 import { Meta, NeuralNetwork } from 'svelte-widgets/icons'
 import OrgLogos from '#lib/model/OrgLogos.svelte'
 import Logo from '#lib/Logo.svelte'
-import { is_dark } from '#lib/labels.ts'
+import { light_logos } from '#lib/labels.ts'
+import { readdirSync, readFileSync } from 'node:fs'
 import { flushSync, type ComponentProps } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { doc_query, mount } from '../index.ts'
@@ -95,43 +96,33 @@ describe(`OrgLogos.svelte`, () => {
     )
   })
 
-  const rgba = (...pixels: number[][]) => pixels.flat()
-  it.each([
-    [`black`, rgba([0, 0, 0, 255]), true],
-    [`white`, rgba([255, 255, 255, 255]), false],
-    [`transparent only`, rgba([0, 0, 0, 0]), false],
-    [`ignores transparent pixels`, rgba([255, 255, 255, 255], [0, 0, 0, 100]), false],
-    [`mean below 0.5`, rgba([0, 0, 0, 255], [0, 0, 0, 255], [255, 255, 255, 255]), true],
-    [`mid grey just above 0.5`, rgba([130, 130, 130, 255]), false],
-  ])(`is_dark: %s`, (_label, pixels, expected) => {
-    expect(is_dark(pixels)).toBe(expected)
-  })
-
-  it(`classifies each logo src once and marks only dark ones`, async () => {
-    const decode = vi.spyOn(HTMLImageElement.prototype, `decode`).mockResolvedValue()
-    let drawn_src = ``
-    vi.stubGlobal(
-      `OffscreenCanvas`,
-      class {
-        getContext = () => ({
-          drawImage: (img: HTMLImageElement) => (drawn_src = img.src),
-          getImageData: () => ({
-            data: drawn_src.includes(`black`)
-              ? rgba([0, 0, 0, 255])
-              : rgba([255, 255, 255, 255]),
-          }),
-        })
-      },
-    )
-    const [black, white] = [`/logos/black.svg`, `/logos/white.svg`]
-    for (const src of [black, black, white]) {
+  it(`inverts all but the listed light logos from the first render`, () => {
+    const files = new Set(readdirSync(`static/logos`).map((file) => `/logos/${file}`))
+    expect([...light_logos].filter((src) => !files.has(src))).toEqual([])
+    for (const src of files)
       mount(Logo, { target: document.body, props: { logo: { name: src, src } } })
-    }
-    flushSync()
-    await vi.waitFor(() => expect(document.querySelectorAll(`img.dark`)).toHaveLength(2))
-    expect(decode).toHaveBeenCalledTimes(2) // once per src, not per instance
-    expect(
-      document.querySelector(`img[src="${white}"]`)?.classList.contains(`dark`),
-    ).toBe(false)
+    const dark = [...document.querySelectorAll(`img.dark`)].map((img) =>
+      img.getAttribute(`src`),
+    )
+    expect(dark).toEqual([...files].filter((src) => !light_logos.has(src)))
+    const files_with = (matches: (svg: string) => boolean | undefined) =>
+      [...files].filter((src) => matches(readFileSync(`static${src}`, `utf8`)))
+    // drawn in currentColor or without any fill, i.e. black in an <img>
+    const black = files_with(
+      (svg) =>
+        !/<image|(?:fill|stroke|stop-color)\s*[:=]\s*"?(?:#|white)|(?:fill|stroke)="[a-z]+\(/i.test(
+          svg,
+        ),
+    )
+    expect(black.length).toBeGreaterThan(5)
+    expect(dark).toEqual(expect.arrayContaining(black))
+    // no color has an RGB channel below half (logos of mixed colors need a look)
+    const light = files_with((svg) =>
+      svg
+        .match(/#(?:[\da-f]{3}){1,2}\b|\bwhite\b/gi)
+        ?.every((color) => /^(?:#[89a-f]{3}|#(?:[89a-f][\da-f]){3}|white)$/i.test(color)),
+    )
+    expect(light.length).toBeGreaterThan(2)
+    expect([...light_logos]).toEqual(expect.arrayContaining(light))
   })
 })

@@ -77,7 +77,8 @@ def download_checkpoint(model: Model, ext: str | None = None) -> str:
     """Download a model's weights from its YAML checkpoint_url to a local cache
     and return the path. Normalizes HuggingFace /blob/ to /resolve/ and
     sciebo share links to direct downloads; figshare URLs are handled by
-    download_file. Cached after the first call.
+    download_file. Cached after the first call. Raises if the file, new or cached,
+    doesn't match the YAML's checkpoint_sha256.
 
     Args:
         model: Model whose YAML carries checkpoint_url. Its enum name prefixes the
@@ -110,6 +111,11 @@ def download_checkpoint(model: Model, ext: str | None = None) -> str:
     if not _is_non_empty_file(dest):
         raise RuntimeError(
             f"Empty checkpoint for {model} downloaded from {url} to {dest}"
+        )
+    sha256 = model.metadata.get("checkpoint_sha256")
+    if sha256 and (actual := file_digest(dest)) != sha256:
+        raise ValueError(
+            f"{dest} has SHA-256 {actual}, but {model}'s YAML has {sha256}"
         )
     return dest
 
@@ -1558,6 +1564,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "bam_mp_core": _checkpoint_spec(_bam, ext=".pkl"),
         "bam_mp_dens": _checkpoint_spec(_bam, ext=".pkl"),
         "race_v2_1_9m_oam_replay": _checkpoint_spec(_race_v2, ext=".pkl"),
+        "race_v2_2_12m_oam": _checkpoint_spec(_race_v2, ext=".pkl"),
         # figshare URLs have no extension, but DP picks its backend by it
         "dpa_3_1_mptrj": _checkpoint_spec(_deepmd, ext=".pth"),
         "dpa_3_1_3m_ft": _checkpoint_spec(_deepmd, ext=".pth"),

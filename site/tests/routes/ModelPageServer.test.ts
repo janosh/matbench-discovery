@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 
-const model: Pick<ModelData, `model_key` | `metrics`> = vi.hoisted(() => ({
+const model: Pick<ModelData, `model_key` | `model_name` | `metrics`> = vi.hoisted(() => ({
   model_key: `model-key`,
+  model_name: `Model name`,
 }))
 // detail-page fields stripped from client bundles reach the page via load data
 const details: ModelDetails = vi.hoisted(() => ({
@@ -36,6 +37,7 @@ describe(`model-key routes`, () => {
       model.metrics = { md: { pred_file: name ? { name } : undefined } }
       expect(entries()).toEqual([{ slug: `model-key` }])
       await expect(load_model()).resolves.toEqual({
+        title: model.model_name,
         model_key: model.model_key,
         md_per_system: null,
         details,
@@ -63,6 +65,7 @@ describe(`model-key routes`, () => {
       }
 
       await expect(load_model()).resolves.toEqual({
+        title: model.model_name,
         model_key: model.model_key,
         details,
         md_per_system: [

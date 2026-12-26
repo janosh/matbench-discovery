@@ -2,7 +2,7 @@ import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import BenchmarksPage from '#routes/benchmarks/+page.svelte'
 import { handle } from '#site/src/hooks.server.ts'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { doc_query, mount } from '../index.ts'
+import { doc_query, mount, settle_imports } from '../index.ts'
 
 describe(`Benchmarks Page`, () => {
   it.each([``, `?cps_weights=1,0,0`])(
@@ -21,8 +21,9 @@ describe(`Benchmarks Page`, () => {
     },
   )
 
-  it(`merges tasks and datasets with distinct links to results and test sets`, () => {
+  it(`merges tasks and datasets with distinct links to results and test sets`, async () => {
     mount(BenchmarksPage, { target: document.body })
+    await settle_imports()
 
     expect(doc_query(`h1`).textContent).toBe(`Benchmarks`)
     const cards = [

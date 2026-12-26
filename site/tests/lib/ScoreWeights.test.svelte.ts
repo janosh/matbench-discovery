@@ -8,7 +8,7 @@ import {
 import { ALL_METRICS, MD_METRICS } from '#lib/labels.ts'
 import { flushSync } from 'svelte'
 import { describe, expect, it } from 'vite-plus/test'
-import { doc_query, mount } from '../index.ts'
+import { doc_query, mount, settle_imports } from '../index.ts'
 
 // text of the tooltip an open trigger points to via aria-describedby
 const tooltip_text = (trigger: HTMLElement) =>
@@ -25,7 +25,7 @@ describe(`ScoreWeights`, () => {
     ],
   ] as const)(
     `edits, normalizes and resets configuration %#`,
-    (default_config, title_label, percentages) => {
+    async (default_config, title_label, percentages) => {
       const config = $state(structuredClone(default_config))
       mount(ScoreWeights, {
         target: document.body,
@@ -63,16 +63,17 @@ describe(`ScoreWeights`, () => {
       ]).toEqual([`BUTTON`, `button`, null])
       // a tap opens the tooltip (touch_focus), and the click focuses the icon itself since
       // Safari doesn't focus buttons on tap. A mouse press opens nothing (hover does that).
-      const press = (pointer_type: string) => {
+      const press = async (pointer_type: string) => {
         const event_init = { pointerType: pointer_type, bubbles: true }
         info.dispatchEvent(new PointerEvent(`pointerdown`, event_init))
         info.click()
+        await settle_imports() // tooltips load on first use
         const text = info.hasAttribute(`aria-describedby`) ? tooltip_text(info) : null
         info.blur()
         return text
       }
-      expect(press(`mouse`)).toBeNull()
-      expect(press(`touch`)).toBe(title_label.description)
+      await expect(press(`mouse`)).resolves.toBeNull()
+      await expect(press(`touch`)).resolves.toBe(title_label.description)
       // each weight chip explains its metric on its own icon, not over the input
       const chips = [...document.querySelectorAll(`.score-weights .chip`)]
       expect(

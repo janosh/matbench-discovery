@@ -110,7 +110,6 @@ class Key(LabelEnum):
     mat_id = "material_id", "Material ID"
     task_id = "task_id", "Task ID"
     formula = "formula", "Formula"
-    arity = "arity", "Arity"
     n_sites = "n_sites", "Number of Sites"
     n_structures = "n_structures", "Number of Structures"
     atom_nums = "atom_nums", "Atomic Numbers"
@@ -181,11 +180,12 @@ MODEL_KEY_PATTERN = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
 MODELS_DIR = f"{PKG_DIR}/models"
 
 
-def _model_members() -> dict[str, tuple[auto, str]]:
+def _model_members() -> dict[str, tuple[auto, str, dict[str, Any]]]:
     """Map each non-aborted model YAML's enum name (its model_key with - and . as _)
-    to its path relative to MODELS_DIR, rejecting invalid or colliding keys.
+    to its path relative to MODELS_DIR and its content, rejecting invalid or colliding
+    keys.
     """
-    members: dict[str, tuple[auto, str]] = {}
+    members: dict[str, tuple[auto, str, dict[str, Any]]] = {}
     key_owners: dict[str, str] = {}
     for yaml_path in sorted(glob(f"{MODELS_DIR}/[!_]*/[!_]*.yml")):
         with open(yaml_path, encoding="utf-8") as file:
@@ -205,7 +205,7 @@ def _model_members() -> dict[str, tuple[auto, str]]:
         if not name.isidentifier() or keyword.iskeyword(name) or name in members:
             raise ValueError(f"{yaml_path} has invalid or duplicate enum name {name!r}")
         rel_path = os.path.relpath(yaml_path, MODELS_DIR).replace("\\", "/")
-        members[name] = auto(), rel_path
+        members[name] = auto(), rel_path, metadata
     return dict(sorted(members.items()))  # name order, as the members were written
 
 
@@ -216,9 +216,9 @@ class Model(StrEnum):
     lifecycle, metrics, hyperparams, package versions, links, and submission details.
     """
 
-    def __new__(cls, val: str, rel_path: str) -> Self:
+    def __new__(cls, val: str, rel_path: str, metadata: dict[str, Any]) -> Self:
         """Create a member identified by ``val`` and holding its YAML path relative to
-        MODELS_DIR.
+        MODELS_DIR and that file's content.
         """
         # pass val to str.__new__ so the member's underlying string content is its
         # value. Without it, every member is the empty string "", so str.__eq__ and
@@ -226,7 +226,7 @@ class Model(StrEnum):
         # hash to 0, silently collapsing any set/dict/`in` use of members.
         obj = str.__new__(cls, val)
         obj._value_ = val
-        obj.__dict__["rel_path"] = rel_path
+        obj.__dict__.update(rel_path=rel_path, metadata=metadata)
         return obj
 
     @override
@@ -241,9 +241,11 @@ class Model(StrEnum):
         """YAML path relative to MODELS_DIR."""
         return self.__dict__["rel_path"]
 
-    @functools.cached_property  # cache to avoid re-reading same file multiple times
+    @functools.cached_property
     def metadata(self) -> dict[str, Any]:
-        """Metadata associated with the model."""
+        """Metadata associated with the model, as of import: pop it from the member's
+        __dict__ to read a changed YAML file again.
+        """
         with open(self.yaml_path, encoding="utf-8") as file:
             return yaml.load(file, Loader=yaml.CSafeLoader)  # libyaml, ~8x faster
 

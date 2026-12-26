@@ -40,7 +40,7 @@ license:
   checkpoint_url: https://github.com/orbital-materials/orb-models/blob/637a98d49/LICENSE
 
 environment:
-  dependencies: ['orb-models==0.7.0']
+  dependencies: ['orb-models==0.7.0', 'torch==2.15.0']
   python_version: '3.12'
 architecture_types: [transformer]
 train_task: S2EFS

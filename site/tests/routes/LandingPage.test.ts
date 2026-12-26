@@ -322,61 +322,41 @@ describe(`Landing Page`, () => {
     })
   })
 
-  // Each non-default task preset reveals one of its signature columns.
-  it.each([
-    [`Phonons`, [`κSRE`, `κSRME`, `κSRD`, `κfailed`, `Im(ω)`, `W1(ω)`], []], // all six phonon metrics
-    // the symmetry columns the task page shows, without its hidden Σ↑ / Σ↓ diagnostics
-    [`Geo Opt`, [`Σ= 10-2`, `Preserved 10-5`, `Recovered 10-2`], [`Σ↑`, `Σ↓`]],
-    [`MD`, [`vDOS`], []], // vDOS err (RDF is hidden from leaderboards as redundant)
-    [`Diatomics`, [`Ejump`], []],
-  ])(
-    `%s preset reveals task metrics and keeps headline metrics`,
-    async (preset, signature_columns, hidden_columns) => {
-      expect(header_text()).not.toContain(signature_columns[0])
-
-      await select_preset(preset)
-      const headers = header_text()
-      for (const signature_column of signature_columns) {
-        expect(headers).toContain(signature_column)
-      }
-      for (const hidden_column of hidden_columns) {
-        expect(headers).not.toContain(hidden_column)
-      }
-      for (const headline of [`CPS`, `F1`, `RMSD`, `CMDS`, `CDS`]) {
-        expect(headers).toContain(headline)
-      }
-    },
-  )
-
-  it(`shows a concise beta note only when the MD task is selected`, async () => {
-    expect(document.querySelector(`.task-note`)).toBeNull()
-    await select_preset(`MD`)
-    const note = doc_query(`.task-note`)
-    expect(note.textContent).toContain(`MD is in beta.`)
-    expect(note.textContent).toContain(`preliminary and may change`)
-    expect(doc_query(`a`, note).getAttribute(`href`)).toBe(`/benchmarks/md`)
-    await select_preset(`Discovery`)
-    expect(document.querySelector(`.task-note`)).toBeNull()
-  })
-
-  it(`toggles the discovery set and hides it outside Discovery`, async () => {
-    expect(header_text()).toMatch(/F1.*DAF.*Prec/)
-    expect(header_text()).not.toContain(`Recall`)
-
+  it(`presets reveal task metrics beside the headline ones, their notes and controls`, async () => {
     const test_set_shown = () =>
       [...document.querySelectorAll(`.button-group`)].some((toggle) =>
         toggle.textContent?.includes(`Full Test Set`),
       )
+    expect(header_text()).toMatch(/F1.*DAF.*Prec/)
+    expect(header_text()).not.toContain(`Recall`)
     const [full_test_button] = toggle_buttons(`Full Test Set`)
-    expect(test_set_shown()).toBe(true)
     expect(pressed_toggle(`Full Test Set`)).toBe(`Unique Prototypes`)
-
     full_test_button.click()
     await tick()
     expect(pressed_toggle(`Full Test Set`)).toBe(`Full Test Set`)
 
-    await select_preset(`MD`)
-    expect(test_set_shown()).toBe(false)
+    for (const [preset, signature_columns, hidden_columns] of [
+      [`Phonons`, [`κSRE`, `κSRME`, `κSRD`, `κfailed`, `Im(ω)`, `W1(ω)`], []], // all six phonon metrics
+      // the symmetry columns the task page shows, without its hidden Σ↑ / Σ↓ diagnostics
+      [`Geo Opt`, [`Σ= 10-2`, `Preserved 10-5`, `Recovered 10-2`], [`Σ↑`, `Σ↓`]],
+      [`MD`, [`vDOS`], []], // vDOS err (RDF is hidden from leaderboards as redundant)
+      [`Diatomics`, [`Ejump`], []],
+      [`Discovery`, [`DAF`], []],
+    ] as const) {
+      expect(header_text(), preset).not.toContain(signature_columns[0])
+      await select_preset(preset)
+      const headers = header_text()
+      for (const column of [...signature_columns, `CPS`, `F1`, `RMSD`, `CMDS`, `CDS`])
+        expect(headers, preset).toContain(column)
+      for (const column of hidden_columns) expect(headers, preset).not.toContain(column)
+      expect(test_set_shown(), preset).toBe(preset === `Discovery`)
+      const note = document.querySelector(`.task-note`)
+      if (preset === `MD`) {
+        expect(note?.textContent).toContain(`MD is in beta.`)
+        expect(note?.textContent).toContain(`preliminary and may change`)
+        expect(note?.querySelector(`a`)?.getAttribute(`href`)).toBe(`/benchmarks/md`)
+      } else expect(note, preset).toBeNull()
+    }
   })
 
   it.each([`click`, `Enter`, ` `])(
@@ -500,31 +480,35 @@ describe(`Landing Page URL state`, () => {
     }
   })
 
-  it.each([
-    [`http://localhost/?preset=MD&sort=-F1`, `F1`, `descending`],
-    [`http://localhost/?preset=MD&sort=combined_score`, `CMDS`, `ascending`],
-  ] as const)(
-    `preserves URL sort when restoring a column preset`,
-    async (url, sorted_column, aria_sort) => {
-      await mount_with_url(Page, url)
-
+  it(`preserves URL sort when restoring a column preset`, async () => {
+    await mount_with_url(Page, `http://localhost/`)
+    for (const [query, sorted_column, aria_sort] of [
+      [`&sort=-F1`, `F1`, `descending`],
+      [`&sort=combined_score`, `CMDS`, `ascending`],
+      [`&sort=-CPS`, `CPS`, `descending`],
+      // missing or invalid: the preset's own default
+      [``, `CMDS`, `descending`],
+      [`&sort=-CPS`, `CPS`, `descending`],
+      [`&sort=bogus`, `CMDS`, `descending`],
+    ] as const) {
+      await navigate(`/?preset=MD${query}`)
       expect(header_text()).toContain(`vDOS`)
       expect_sort(sorted_column, aria_sort)
-    },
-  )
+    }
+  })
 
-  it.each([
-    [`Discovery`, `CPS`, `descending`],
-    [`Geo Opt`, `RMSD AUC`, `descending`],
-    [`Phonons`, `κSRME`, `ascending`],
-    [`MD`, `CMDS`, `descending`],
-    [`Diatomics`, `CDS`, `descending`],
-  ] as const)(
-    `canonicalizes %s URLs and preserves sorting after customizing columns`,
-    async (preset, sorted_column, direction) => {
-      await mount_with_url(Page, `http://localhost/?preset=MD&sort=-combined_score`)
-
-      expect(location.search).toBe(`?preset=MD`)
+  it(`canonicalizes preset URLs and preserves sorting after customizing columns`, async () => {
+    const start = `/?preset=MD&sort=-combined_score`
+    await mount_with_url(Page, `http://localhost${start}`)
+    expect(location.search).toBe(`?preset=MD`)
+    for (const [preset, sorted_column, direction] of [
+      [`Discovery`, `CPS`, `descending`],
+      [`Geo Opt`, `RMSD AUC`, `descending`],
+      [`Phonons`, `κSRME`, `ascending`],
+      [`MD`, `CMDS`, `descending`],
+      [`Diatomics`, `CDS`, `descending`],
+    ] as const) {
+      await navigate(start, `popstate`)
       expect_sort(`CMDS`, `descending`)
 
       preset_button(preset).click()
@@ -554,8 +538,8 @@ describe(`Landing Page URL state`, () => {
         custom_headers,
       )
       expect(document.querySelectorAll(`tbody tr`)).toHaveLength(cohort_size)
-    },
-  )
+    }
+  })
 
   it(`drops unknown URL sort columns instead of rendering them`, async () => {
     const unknown_metric = `<b>unknown metric</b>`

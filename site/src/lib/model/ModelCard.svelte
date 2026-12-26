@@ -245,7 +245,6 @@
     font-size: 0.8em;
     color: inherit;
     background: none;
-    cursor: pointer;
     opacity: 0.6;
     &:is(:hover, :focus-visible) {
       opacity: 1;

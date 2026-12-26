@@ -1,28 +1,79 @@
 # BAM-V2-Athena-OAM
 
-BAM-V2-Athena-OAM (internal name RACE-V2.1-9M-OAM-Replay) is an equivariant interatomic potential of the RACE v2.1 architecture in [BAM_V2](https://github.com/myung-group/BAM_V2/tree/c1873e0fe14cacb69775fdb54ccb281269fc82d8) (commit `c1873e0`, the pinned release). It predicts energy, forces and stress; forces and stress are derivatives of the energy.
+BAM-V2-Athena-OAM (`race-v2.2-12m-oam`, internal name RACE-V2.2-12M-OAM) is an equivariant interatomic potential of the RACE v2.2 architecture in [BAM_V2](https://github.com/myung-group/BAM_V2/tree/c1873e0fe14cacb69775fdb54ccb281269fc82d8) (commit `c1873e0`). It predicts energy, forces and stress; forces and stress are derivatives of the energy. It supersedes `race-v2.1-9m-oam-replay` (RACE v2.1, 9.0M parameters), which had the same display name.
 
 ## Architecture
+
+- Layer-wise equivariant cluster expansion: 5 layers, spherical harmonics up to l = 6 on the edges, node features up to l = 4 with 128 channels, cutoff 6.0 Å, 89 species, 11.8M parameters (one model, no ensemble)
+- Bilinear layer update, 64-channel bottleneck of the edge tensor product, C4 cutoff envelope, UFF pair repulsion
+
+## Training
+
+Three stages with the SOAP optimizer and 5,000 steps per epoch: (1) OMat24 pretraining from scratch, 70 epochs (about 5 passes over the data), Huber loss; (2) fine-tuning on
+MPtrj ×8 + sAlex ×1 + a replay of 5.6M OMat24 structures (forces and stress only), 8 epochs,
+MAE loss (energy per atom, norm of the force error per atom, stress per component;
+weights 20, 20, 5); (3) 6 epochs of the same mix and loss plus an MAE loss (weight 150) on supercell force
+constants of the MDR phonon database (Alexandria PBE recalculation), one Hessian step after every second normal
+step. hyperparams.training describes stage 3. Each stage starts from the EMA weights of the previous one; the
+last epoch of each stage is used.
+
+Phonon data and test sets: the 78 κ-103 materials that are in the MDR database (same mp-ids) and 88 further
+structures with the reduced formula of a κ-103 material were removed; 9,792 structures remain, all of them Materials Project structures. Only force
+constants were trained on in this stage, not energies.
+
+## Inference and benchmark runs
+
+- float64 and core exclusion on in every task. Core exclusion (no parameters): below the shortest distance of an element pair in the training data (capped at half the sum of the covalent radii) the learned edges are switched off and replaced by ZBL.
+
+All five tasks were run with the public BAM_V2 release named in environment (commit c1873e0, fused cuEquivariance
+kernel) in float64 on NVIDIA GH200 120GB. The core exclusion was on in every task. Diatomics ran as one process; the other
+tasks used one process per GPU on 4 GPUs.
+
+Discovery and geometry optimization (2026-12-24): the package's batched FIRE + FrechetCellFilter
+(race_v2.inference.relax_wbm), fmax 0.02 eV/Å, at most 500 steps; artifacts written with
+matbench_discovery.discovery.write_discovery_artifacts (cost author_reported).
+
+Thermal conductivity (2026-12-24): scripts/run_phonons.py with the registered calculator, 4 shards, merged with
+--merge-shards --write-yaml.
+
+Diatomics (2026-12-24) and molecular dynamics (2026-12-24): scripts/run_diatomics.py (one process) and
+scripts/run_md.py (4 processes) with the registered calculator and RACE_V2_PAD=tight (edge arrays padded to the structure size + 6 %, cost
+label tight_padding).
+
+## Test-set disclosure
+
+- We chose the submitted checkpoint, its training recipe and the relaxation settings among several variants after scoring them on the five benchmark tasks.
+- κ-103 results also informed the architecture and the settings of the phonon fine-tuning stage.
+- The fine-tuning keeps the OMat24 replay design of RACE-V2.1-Replay, which we had preferred to RACE-V2.1 because of its scores on the full benchmark (#421).
+- The core exclusion dates from the diatomic curves of our earlier RACE v2.0, which diverged at short range (#421).
+
+---
+
+## Superseded entry `race-v2.1-9m-oam-replay` (text of the readme before this submission)
+
+BAM-V2-Athena-OAM (internal name RACE-V2.1-9M-OAM-Replay) is an equivariant interatomic potential of the RACE v2.1 architecture in [BAM_V2](https://github.com/myung-group/BAM_V2/tree/c1873e0fe14cacb69775fdb54ccb281269fc82d8) (commit `c1873e0`, the pinned release). It predicts energy, forces and stress; forces and stress are derivatives of the energy.
+
+### Architecture
 
 - Layer-wise equivariant cluster expansion with per-layer energy strata: 5 layers, `max_ell=3`, 128 channels, cutoff 7.0 Å, 89 species, 9.0M parameters (a single model, not an ensemble)
 - Changes with respect to RACE v2.0: bilinear layer update, 64-channel bottleneck of the edge tensor product, low-rank linear maps, C4 cutoff envelope `(1 − (r/r_c)^4)^5`
 - Physical priors: UFF repulsion and element shell-radius channels
 
-## Training data and schedule
+### Training data and schedule
 
 - OMat24 pretraining from scratch (2 data epochs)
 - Fine-tuning on MPtrj ×8 + sAlex ×1 (6.2 data epochs)
 - Replay stage: about 1 data epoch on the fine-tuning stream plus 5.6M OMat24 structures (20 % of the mix, forces and stress only)
 - The submitted checkpoint is the last epoch of this schedule (no epoch was selected on a benchmark score). RACE-V2.1-Replay was submitted instead of RACE-V2.1 because it scored better, after both had been evaluated on the full benchmark, so every task is flagged as test-set informed. Configs: `configs/race_v2.1_oam/` in the repository.
 
-## Inference
+### Inference
 
 - The model was trained with the JAX code (`race_v2`), and every benchmark run uses that JAX model: the registered calculator wraps `race_v2.inference.relax_batched.RaceEvaluator`, the evaluator of the authors' relaxations, MD and diatomic curves (float64 inputs). A PyTorch port (`race_v2_torch`) is in the same repository but was not used here.
 - float64 for every task (the thermal conductivity needs it).
 - Core exclusion (no parameters, fixed before the evaluation): below the shortest distance of an element pair in the training data (capped at half the sum of the covalent radii) the learned edges are switched off with a C4 switch of width 0.1 Å and replaced by ZBL. No atom pair of the WBM initial structures, the relaxed WBM structures or the PhononDB structures is inside this range (smallest d − r_in: 0.36 Å initial, 0.41 Å model-relaxed, 0.40 Å DFT-relaxed, 0.96 Å PhononDB), so it changes nothing at those geometries and acts on the diatomic curves. On for κ, MD and diatomics; off for discovery and geometry optimization.
 - On GPUs with compute capability ≥ 8.0 the edge tensor products and the symmetric contraction use the fused cuEquivariance CUDA kernel; older GPUs (V100) run the same polynomials in pure JAX (`RACE_V2_TP_METHOD=naive`). The two agree to rounding, but the pure-JAX path needs more than 32 GB of GPU memory for the κ supercells of dense cells, so κ was computed on A100.
 
-## Benchmark runs
+### Benchmark runs
 
 | Task | How it was run |
 | --- | --- |

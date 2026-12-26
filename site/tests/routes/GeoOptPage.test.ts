@@ -7,7 +7,11 @@ import { ACTIVE_MODELS, make_table_filters, MODELS } from '#lib/models.svelte.ts
 import { GEO_OPT_SYMMETRY_METRICS, HYPERPARAMS, spacegroup_text } from '#lib/labels.ts'
 import type * as Relaxations from '#lib/relaxations.ts'
 import type * as AssetLoader from '#lib/asset-loader.ts'
-import { model_keys, type SymmetryBase } from '#lib/parity/symmetry-parity.ts'
+import {
+  model_keys,
+  split_votes,
+  type SymmetryBase,
+} from '#lib/parity/symmetry-parity.ts'
 import type { ModelData } from '#lib/types.ts'
 import { tick } from 'svelte'
 import GeoOptPage from '#routes/benchmarks/geo-opt/+page.svelte'
@@ -42,7 +46,7 @@ type ViewerProps = {
 const viewer = vi.hoisted(() => ({
   Structure: vi.fn<(anchor: Comment, props: ViewerProps) => void>(),
   Diff: vi.fn(),
-  table: vi.fn(),
+  table: vi.fn<(url: string) => Promise<SymmetryBase>>(),
   wbm: vi.fn(),
   prediction: vi.fn<(id: string, model: ModelData) => Promise<unknown>>(),
 }))
@@ -509,6 +513,7 @@ describe(`Relaxation explorer`, () => {
       `0`.repeat(4 + 2 * all),
     ],
   }
+  const files = split_votes(base)
   const [example] = examples
   const { material_id } = example
   const detail_url = `http://localhost/materials/geo-opt?id=${material_id}&model=${model_key}&symprec=1e-5`
@@ -516,7 +521,12 @@ describe(`Relaxation explorer`, () => {
   beforeAll(() => import(`#routes/materials/geo-opt/RelaxationComparison.svelte`), 60_000)
   const viewers = (num: number) =>
     vi.waitFor(() => expect(viewer.Structure).toHaveBeenCalledTimes(num), 5000)
-  const alerts = () => [...document.querySelectorAll(`[role="alert"]`)].map(text_of)
+  // Texts of matching elements, space groups by number alone
+  const texts = (selector: string) =>
+    [...document.querySelectorAll(selector)].map((node) =>
+      text_of(node).replace(/^.* #/u, `#`),
+    )
+  const alerts = () => texts(`[role="alert"]`)
 
   beforeEach(() => {
     for (const mock of Object.values(viewer)) mock.mockReset()
@@ -527,7 +537,12 @@ describe(`Relaxation explorer`, () => {
         Object.assign(document.createElement(`output`), { textContent: shown }),
       )
     })
-    viewer.table.mockResolvedValue(base)
+    // the whole asset or one of the small files cut from it
+    viewer.table.mockImplementation((url) => {
+      const [, file] = url.split(`/materials/geo-opt/`)
+      const table = file ? files.get(file) : base
+      return table ? Promise.resolve(table) : Promise.reject(new Error(`HTTP 404`))
+    })
     viewer.wbm.mockImplementation((_id, kind: keyof typeof cells) =>
       Promise.resolve(cells[kind]),
     )
@@ -536,7 +551,7 @@ describe(`Relaxation explorer`, () => {
 
   const ballot_shown = () => vi.waitFor(() => doc_query(`.controls + .controls`))
   const table = () => vi.waitFor(() => doc_query(`tbody`))
-  const shown_ids = () => [...document.querySelectorAll(`tbody a`)].map(text_of)
+  const shown_ids = () => texts(`tbody a`)
   const top_votes = (precision: number) => (row: Example) =>
     votes(row.groups[precision])[0][1].length
 
@@ -579,11 +594,6 @@ describe(`Relaxation explorer`, () => {
         ]
       }),
     )
-    // The tied material, second by WBM order, shows the smaller group number.
-    if (cases === `split`)
-      expect(text_of(doc_query(`tbody tr:nth-child(2) td:nth-child(3)`))).toMatch(
-        /#1 \(tie\)$/u,
-      )
   })
 
   it(`pages through every covered material and sorts by a clicked column`, async () => {
@@ -684,14 +694,12 @@ describe(`Relaxation explorer`, () => {
     model.dispatchEvent(new Event(`change`))
     await tick()
     expect(query_param(`model`)).toBe(model_key)
-    expect(
-      [...document.querySelectorAll(`thead th`)].map((header) => text_of(header))[2],
-    ).toBe(name(model_key))
+    expect(texts(`thead th`)[2]).toBe(name(model_key))
     expect(shown_ids()).toEqual([material_id])
     expect(doc_query(`tbody a`).getAttribute(`href`)).toBe(
       `?id=${material_id}&model=${model_key}&cases=outliers&symprec=1e-2`,
     )
-    expect(text_of(doc_query(`tbody td:nth-child(3)`))).toMatch(/#10$/u)
+    expect(texts(`tbody td:nth-child(3)`)).toEqual([`#10`])
     // A material's page links back to the same model's list.
     await navigate(
       `http://localhost/materials/geo-opt${doc_query(`tbody a`).getAttribute(`href`)}`,
@@ -705,15 +713,53 @@ describe(`Relaxation explorer`, () => {
     // At the stricter tolerance the others do not find DFT's group.
     await choose(tolerance, 1)
     expect(shown_ids()).toEqual([])
+    // An old link to a since superseded model, which has no votes, shows the default one.
+    const retired = MODELS.find(
+      ({ model_key: key, metrics }) =>
+        !model_keys.includes(key) && metrics?.geo_opt?.index_file?.url,
+    )
+    if (!retired) throw new Error(`no superseded model has structures`)
+    await navigate(
+      `http://localhost/materials/geo-opt?cases=outliers&model=${retired.model_key}`,
+    )
+    expect(doc_query<HTMLSelectElement>(`.controls select`).value).toBe(model_keys[0])
   })
 
-  it(`reports a failed table download and retries it`, async () => {
+  it(`downloads only the votes it shows, offers a retry and ignores late ones`, async () => {
     viewer.table.mockRejectedValueOnce(new Error(`HTTP 503`))
     await mount_with_url(ExplorerPage, `http://localhost/materials/geo-opt`)
     await vi.waitFor(() => expect(alerts()).toEqual([`No votes: HTTP 503 Retry`]))
     await click(`Retry`)
     await table()
     expect(alerts()).toEqual([])
+    await navigate(`/materials/geo-opt?id=${shown_ids()[0]}`) // has its votes already
+    await ballot_shown()
+    viewer.table.mockRejectedValueOnce(new Error(`HTTP 404`))
+    await navigate(`/materials/geo-opt?id=wbm-2-70000`)
+    await vi.waitFor(() => expect(alerts()[0]).toMatch(/^Unknown material/u))
+    const late = Promise.withResolvers<SymmetryBase>()
+    viewer.table.mockReturnValueOnce(late.promise)
+    await navigate(`/materials/geo-opt?id=wbm-1-10`)
+    await navigate(detail_url)
+    await ballot_shown()
+    late.resolve({ id_ranges: [], formulas: [], groups: [] })
+    await tick()
+    expect(text_of(doc_query(`h1`))).toBe(`${material_id} ${example.formula}`)
+    // The whole asset, once there, serves every view.
+    await navigate(`/materials/geo-opt?cases=split`)
+    await table()
+    await navigate(`/materials/geo-opt`)
+    expect(shown_ids()).toHaveLength(2)
+    expect(
+      viewer.table.mock.calls.map(([url]) => url.split(/.*\/|-[\da-f]{16}/u)[1]),
+    ).toEqual([
+      `consensus`,
+      `consensus`,
+      `wbm-2-70`,
+      `wbm-1`,
+      `wbm-`,
+      `symmetry-parity-wbm-v1-base`,
+    ])
   })
 
   it(`finds materials by ID, formula or chemical system and links any WBM ID`, async () => {
@@ -727,7 +773,7 @@ describe(`Relaxation explorer`, () => {
       [`Ac-`, []], // still being typed
       [` WBM-1-6 `, [60, 61, 62, 63, 64].map((num) => `wbm-1-${num}`), `wbm-1-6`],
       [`wbm-1-67`, [], `wbm-1-67`], // a WBM ID without results
-      [`wbm-1-66`, []], // in the gap
+      [`wbm-6-1`, []], // WBM has five batches
     ] as [string, string[], string?][]) {
       await type(search, query)
       expect(shown_ids().toSorted(), query).toEqual(ids)
@@ -929,16 +975,10 @@ describe(`Relaxation explorer`, () => {
     viewer.table.mockReturnValue(download.promise)
     await mount_with_url(ExplorerPage, detail_url)
     await viewers(3)
-    const group_texts = () =>
-      [...document.querySelectorAll(`section > div:first-of-type`)].map(text_of)
-    expect(group_texts()).toEqual([``, ``, ``])
+    expect(texts(`section > div:first-of-type`)).toEqual([``, ``, ``])
     download.resolve(base)
     await ballot_shown()
-    expect(group_texts().map((text) => text.replace(/^.* #/u, `#`))).toEqual([
-      `#225`,
-      `#2`,
-      `#5`,
-    ])
+    expect(texts(`section > div:first-of-type`)).toEqual([`#225`, `#2`, `#5`])
     expect(analyze).not.toHaveBeenCalled()
     expect(viewer.Structure).toHaveBeenCalledTimes(3)
   })
@@ -965,11 +1005,9 @@ describe(`Relaxation explorer`, () => {
       )
       expect(text_of(doc_query(`h1`))).toBe(failed ? skipped : `${skipped} ${formula}`)
       // The ballot counts only the models with a result.
-      expect(
-        [...document.querySelectorAll(`.controls + .controls button`)].map((button) =>
-          text_of(button).replace(/^.* #/u, `#`),
-        ),
-      ).toEqual(failed ? [] : [`#5 · ${model_keys.length - 1} models`])
+      expect(texts(`.controls + .controls button`)).toEqual(
+        failed ? [] : [`#5 · ${model_keys.length - 1} models`],
+      )
       const select = doc_query<HTMLSelectElement>(`.controls select`)
       expect(text_of(select.selectedOptions[0])).toBe(name(model_key))
       await vi.waitFor(() =>
@@ -978,11 +1016,9 @@ describe(`Relaxation explorer`, () => {
         ),
       )
       await vi.waitFor(() =>
-        expect(
-          [...document.querySelectorAll(`section > div:first-of-type`)].map((group) =>
-            text_of(group).replace(/^.* #/u, `#`),
-          ),
-        ).toEqual(failed ? [shown[0], shown[0], shown[0]] : shown),
+        expect(texts(`section > div:first-of-type`)).toEqual(
+          failed ? [shown[0], shown[0], shown[0]] : shown,
+        ),
       )
       expect(new Set(analyze.mock.calls.map(([structure]) => structure))).toEqual(
         new Set(failed ? Object.values(cells) : [cells.predicted]),

@@ -53,15 +53,8 @@ export const dashed = { dash: `4`, width: 1 }
 export const series_blue = `#636efa`
 export const series_red = `#ef553b`
 
-// Long legends (many series) overlap the data when floated inside the plot, so render them
-// as a full-width row of content-sized items below it. flex-wrap sizes each item to its
-// label and wraps, avoiding the cross-column overlap a fixed-width grid causes. matterviz
-// auto-places a wide legend in a reserved bottom margin.
-export const wide_legend: LegendConfig = {
-  draggable: false,
-  filterable: false, // hide the search input; the legend is a static reference
-  style: `width: 100%; display: flex; flex-wrap: balance; justify-content: center; gap: 2px 14px;`,
-}
+// Static legend (no search input): matterviz moves it out of the plot if it covers too much
+export const static_legend: LegendConfig = { draggable: false, filterable: false }
 
 // full-span y=x parity diagonal; a diagonal ref line is clipped to the axis range
 // (unlike a 2-point data series, it always reaches both plot corners)

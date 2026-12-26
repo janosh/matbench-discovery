@@ -37,7 +37,7 @@ const base = {
 
 it(`reads every model's group and counts the votes at each tolerance`, async () => {
   const routes = stub_json_routes({ [url]: base })
-  const table = await load_symmetry_parity()
+  const table = await load_symmetry_parity(`all`)
   expect(routes).toHaveBeenCalledTimes(1)
   expect(table.ids).toEqual([`wbm-1-1`, `wbm-1-2`, `wbm-2-7`])
   expect([0, 1].map((prec) => [table.initial(0, prec), table.dft(0, prec)])).toEqual([
@@ -75,7 +75,7 @@ test.each([
   [{ id_ranges: [[1, 1, 2]] }, `Invalid symmetry formulas: expected 2 rows, got 3`],
 ])(`rejects misaligned columns %#`, async (patch, message) => {
   stub_json_routes({ [url]: { ...base, ...patch } })
-  await expect(load_symmetry_parity()).rejects.toThrow(message)
+  await expect(load_symmetry_parity(`all`)).rejects.toThrow(message)
 })
 
 test.each([

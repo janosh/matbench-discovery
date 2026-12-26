@@ -27,7 +27,6 @@
     font: inherit;
     color: inherit;
     background: none;
-    cursor: pointer;
     &:hover {
       background: none;
     }

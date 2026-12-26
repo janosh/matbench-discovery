@@ -98,18 +98,30 @@ export const tint_element_groups = (node: HTMLElement): void => {
   }
 }
 
-// Attachment factory tracking which plot keys are near the viewport (render only those)
-export const make_plot_observer =
-  (visible: SvelteSet<string>) => (key: string) => (node: HTMLElement) => {
+// Attachment factory tracking which plot keys are near the viewport (render only those).
+// Adds one per frame, since drawing a screenful at once blocks input for up to a second.
+export const make_plot_observer = (visible: SvelteSet<string>) => {
+  let last_added: Promise<unknown> = Promise.resolve()
+  return (key: string) => (node: HTMLElement) => {
+    let is_near = false
     const track = (is_visible: boolean) => {
-      visible[is_visible ? `add` : `delete`](key)
+      is_near = is_visible
+      if (!is_near) visible.delete(key)
+      else {
+        last_added = last_added.then(async () => {
+          if (!is_near) return // scrolled past
+          await new Promise((resolve) => void requestAnimationFrame(resolve))
+          if (is_near) visible.add(key)
+        })
+      }
     }
     const stop = in_view(track, { root_margin: `300px 0px` })(node)
     return () => {
       stop() // first, so a queued callback can't re-add the key
-      visible.delete(key)
+      track(false)
     }
   }
+}
 
 // === Curves served by curves/[key].json ===
 // Fetches each selected model's curves once; plots react as files arrive. A failed key

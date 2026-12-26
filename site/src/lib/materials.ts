@@ -1,6 +1,6 @@
 // Per-material views of the κ-103 analysis payload: one row per model for a single
-// phononDB material, plus cross-model summaries for the /materials index. Pure
-// functions so prerender loaders can slice the 1 MB payload down to what a page needs.
+// phononDB material, plus cross-model summaries for /materials/phonons. Prerender loaders
+// use them to cut the 1.4 MB payload down to what a page needs.
 import type { KappaAnalysis } from '#lib/parity/kappa-parity.ts'
 import { median } from 'd3-array'
 import { is_finite_number } from 'matterviz/utils'
@@ -14,7 +14,6 @@ export type KappaMaterialModelRow = {
   srme_censored: boolean
   freq_w1: number | null
   issues: string // kappa_issues
-  kappa_min: number | null
 }
 
 type KappaMaterialSummary = {
@@ -38,11 +37,6 @@ type KappaMaterial = KappaMaterialSummary & {
   prev_id: string | null
   next_id: string | null
 }
-
-// null SRME (no prediction) sorts after every scored model
-const by_srme = (row_a: KappaMaterialModelRow, row_b: KappaMaterialModelRow): number =>
-  (row_a.srme ?? Infinity) - (row_b.srme ?? Infinity) ||
-  row_a.label.localeCompare(row_b.label)
 
 // Why a model's κ_SRME for one material was censored or is uncertain, empty if neither.
 // Scored predictions always know their symmetry (kappa_103_analysis.py).
@@ -76,57 +70,53 @@ function model_rows(analysis: KappaAnalysis, idx: number): KappaMaterialModelRow
         srme_censored: model.srme_censored[idx] === true,
         freq_w1: model.freq_w1[idx],
         issues: kappa_issues(model, idx),
-        kappa_min: model.kappa_min[idx],
       }
     })
-    .toSorted(by_srme)
+    .toSorted(
+      (row_a, row_b) =>
+        // null SRME (no prediction) sorts after every scored model
+        (row_a.srme ?? Infinity) - (row_b.srme ?? Infinity) ||
+        row_a.label.localeCompare(row_b.label),
+    )
 }
 
-function summarize(
+export const kappa_material_summaries = (
   analysis: KappaAnalysis,
-  idx: number,
-  rows: KappaMaterialModelRow[],
-): KappaMaterialSummary {
-  const scored = rows.filter((row) => is_finite_number(row.srme))
-  const extreme = (row: KappaMaterialModelRow | undefined) =>
-    row && is_finite_number(row.srme)
-      ? { model_key: row.model_key, label: row.label, srme: row.srme }
-      : null
-  return {
-    material_id: analysis.material_ids[idx],
-    formula: analysis.formulas[idx],
-    spg_num: analysis.spg_nums[idx],
-    kappa_dft: analysis.kappa_dft[idx],
-    n_models: rows.filter((row) => row.srme !== null || row.kappa_ml !== null).length,
-    n_censored: rows.filter((row) => row.srme_censored).length,
-    median_srme: median(scored.flatMap((row) => row.srme ?? [])) ?? null,
-    median_kappa_ratio: median(rows.flatMap((row) => row.kappa_ratio ?? [])) ?? null,
-    best: extreme(scored[0]),
-    worst: extreme(scored.at(-1)),
-  }
-}
-
-function material_idx(analysis: KappaAnalysis, material_id: string): number {
-  const idx = analysis.material_ids.indexOf(material_id)
-  if (idx === -1) throw new Error(`Material ${material_id} not in the κ-103 analysis`)
-  return idx
-}
+): KappaMaterialSummary[] =>
+  analysis.material_ids.map((material_id, idx) => {
+    const rows = model_rows(analysis, idx)
+    const scored = rows.filter((row) => is_finite_number(row.srme))
+    const extreme = (row: KappaMaterialModelRow | undefined) =>
+      row && is_finite_number(row.srme)
+        ? { model_key: row.model_key, label: row.label, srme: row.srme }
+        : null
+    return {
+      material_id,
+      formula: analysis.formulas[idx],
+      spg_num: analysis.spg_nums[idx],
+      kappa_dft: analysis.kappa_dft[idx],
+      n_models: rows.filter((row) => row.srme !== null || row.kappa_ml !== null).length,
+      n_censored: rows.filter((row) => row.srme_censored).length,
+      median_srme: median(scored.flatMap((row) => row.srme ?? [])) ?? null,
+      median_kappa_ratio: median(rows.flatMap((row) => row.kappa_ratio ?? [])) ?? null,
+      best: extreme(scored[0]),
+      worst: extreme(scored.at(-1)),
+    }
+  })
 
 export function kappa_material(
   analysis: KappaAnalysis,
   material_id: string,
 ): KappaMaterial {
-  const idx = material_idx(analysis, material_id)
-  const rows = model_rows(analysis, idx)
   const { material_ids } = analysis
-  const summary = summarize(analysis, idx, rows)
-  const medians = kappa_material_summaries(analysis).flatMap(
-    ({ median_srme }) => median_srme ?? [],
-  )
-  const { median_srme } = summary
+  const idx = material_ids.indexOf(material_id)
+  if (idx === -1) throw new Error(`Material ${material_id} not in the κ-103 analysis`)
+  const summaries = kappa_material_summaries(analysis)
+  const medians = summaries.flatMap(({ median_srme }) => median_srme ?? [])
+  const { median_srme } = summaries[idx]
   return {
-    ...summary,
-    rows,
+    ...summaries[idx],
+    rows: model_rows(analysis, idx),
     median_srme_rank:
       median_srme === null
         ? null
@@ -136,10 +126,3 @@ export function kappa_material(
     next_id: material_ids[idx + 1] ?? null,
   }
 }
-
-export const kappa_material_summaries = (
-  analysis: KappaAnalysis,
-): KappaMaterialSummary[] =>
-  analysis.material_ids.map((_material_id, idx) =>
-    summarize(analysis, idx, model_rows(analysis, idx)),
-  )

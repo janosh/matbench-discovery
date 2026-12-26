@@ -5,7 +5,8 @@
   import type { ElementSymbol } from 'matterviz'
   import { ColorScaleSelect, BarPlot } from 'matterviz/plot'
   import type { D3InterpolateName } from 'matterviz/colors'
-  import { bind_url_params, url_color_scale } from '#lib/url-state.svelte.ts'
+  import { url_color_scale } from '#lib/url-color-scale.ts'
+  import { bind_url_params } from '#lib/url-state.svelte.ts'
   import {
     bool_from_param,
     bool_url_entry,
@@ -120,7 +121,8 @@
   }
   form {
     display: flex;
-    gap: 5cqw;
+    flex-wrap: wrap;
+    gap: 1ex 5cqw;
     place-content: center;
     span {
       display: flex;

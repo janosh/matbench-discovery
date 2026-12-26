@@ -58,7 +58,7 @@ license:
 environment:
   dependencies:
   - bam-torch @ git+https://github.com/myung-group/BAM-torch@4ab70b0c7a954a827c9ac6ac4e8793411be5c45c
-  - torch>=2.5.1
+  - torch==2.15.0
   - e3nn==0.6.0
   - ase>=3.26.0
   - pymatgen>=2025.10.7

@@ -183,8 +183,6 @@
       gap: 1ex;
     }
     label + small {
-      max-width: 60em;
-      margin: 0 auto;
       text-align: center;
     }
   }

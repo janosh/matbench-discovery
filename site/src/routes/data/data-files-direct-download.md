@@ -22,12 +22,7 @@ Each task’s test-set section links its public inputs and explains reference av
 <ol class="data-files-list" style="overflow-wrap: anywhere">
 {#each Object.entries(data_files).filter(([key]) => !key.startsWith(`_`)) as [key, { url, path, html }]}
     <li style="margin-top: 1ex;">
-    <strong><code>{key}</code></strong>
-    {#if url}
-      (<a href={url}>{path}</a>)
-    {:else}
-      (<code>{path}</code>, not yet published)
-    {/if}<br />
+    <strong><code>{key}</code></strong> (<a href={url}>{path}</a>)<br />
     {@html html}
     </li>
 {/each}

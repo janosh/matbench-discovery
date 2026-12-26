@@ -3,7 +3,7 @@ model_key: equflash-29m-oam
 model_version: v2025.06.23
 dates:
   benchmark_added: '2025-06-23'
-  paper_published: '2025-10-06'
+  paper_published:
 lifecycle: active
 authors:
 - name: Hyuntae Cho
@@ -29,7 +29,7 @@ authors:
 
 repo: https://github.com/SamsungDS/GGNN
 doi:
-paper: https://proceedings.mlr.press/v267/lee25l.html
+paper:
 pr_url: https://github.com/janosh/matbench-discovery/pull/269
 checkpoint_url: https://figshare.com/ndownloader/files/65435004
 license:
@@ -75,7 +75,7 @@ hyperparams:
     envelope: XPLOR(cutoff_on=5.5)
 notes:
   description: |
-    EquFlash is an E(3)-equivariant model based on the SevenNet-0 architecture, with tensor products accelerated by FlashTP.
+    EquFlash is an E(3)-equivariant model based on the SevenNet-0 architecture, with tensor products accelerated by [FlashTP](https://proceedings.mlr.press/v267/lee25l.html).
     FlashTP achieves up to 41.6× and 60.8× kernel speedups over e3nn and NVIDIA cuEquivariance, respectively, while reducing memory usage by 6×.
     Leveraging these gains, we scaled EquFlash to a larger capacity than the original SevenNet-0.
   training: EquFlash, a scaled-up model derived from SevenNet-0 and accelerated with FlashTP, was pretrained on OMat24 and finetuned on MPtrj and sAlex.

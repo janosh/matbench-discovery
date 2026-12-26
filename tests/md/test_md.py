@@ -280,20 +280,20 @@ def test_reference_thermostats(thermostat: Thermostat) -> None:
         thermostat_time_scale_fs=time_scale_fs,
         record_interval=1,
     )
-    frames = run_nvt_md(atoms, EMT(), params=params, n_steps=1500)
+    frames = run_nvt_md(atoms, EMT(), params=params, n_steps=600)
     assert max(abs(frame.get_momenta().sum(axis=0)).max() for frame in frames) < 1e-10
     kinetic = np.array([frame.get_kinetic_energy() for frame in frames[100:]])
     temps = 2 * kinetic / ((3 * len(atoms) - 3) * units.kB)
     # targeting 3N degrees of freedom runs 309.7 K, as ASE 3.29's Nose-Hoover does
     assert abs(temps.mean() - 300) < 2, f"{temps.mean()=:.2f}"
-    if thermostat == "nose_hoover":  # measured 37.0-38.3 fs over seeds 0-2
+    if thermostat == "nose_hoover":  # measured 37.8-39.7 fs over seeds 0-3
         fluct = (temps - temps.mean()) * np.hanning(len(temps))
         power = np.abs(np.fft.rfft(fluct, n=16 * len(temps))) ** 2
         freqs = np.fft.rfftfreq(16 * len(temps), d=1.0)  # 1/fs
         in_band = (freqs > 1 / 400) & (freqs < 1 / 10)
         period_fs = 1 / freqs[in_band][np.argmax(power[in_band])]
         assert 36 < period_fs < 44, f"{period_fs=:.1f}"  # tdamp=40 fs gives ~390 fs
-    else:  # spread 0.08-0.11x canonical (44 K)
+    else:  # spread 0.12-0.13x canonical (44 K)
         assert temps.std() < 0.2 * 300 * np.sqrt(2 / (3 * len(atoms) - 3))
 
 

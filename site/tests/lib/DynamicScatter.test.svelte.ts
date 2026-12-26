@@ -4,10 +4,11 @@ import { ALL_METRICS, HYPERPARAMS, MD_METRICS, METADATA_COLS } from '#lib/labels
 import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
 import { get_d3_interpolator } from 'matterviz/colors'
 import { type ComponentProps, tick } from 'svelte'
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import {
   choose_scatter_property,
   doc_query,
+  hold_intersections,
   mock_element_size,
   mount,
   mount_with_url,
@@ -58,38 +59,7 @@ beforeEach(async () => {
 afterEach(reset_comparison)
 
 it(`mounts the plot only once it nears the viewport`, async () => {
-  // hold back intersections until reveal(), then report every target on screen
-  let revealed = false
-  const held: (() => void)[] = []
-  const reveal = () => {
-    revealed = true
-    for (const fire of held.splice(0)) fire()
-  }
-  vi.stubGlobal(
-    `IntersectionObserver`,
-    class implements IntersectionObserver {
-      readonly root = null
-      readonly rootMargin = `0px`
-      readonly thresholds = [0]
-      readonly scrollMargin = `0px`
-      constructor(private readonly callback: IntersectionObserverCallback) {}
-      takeRecords = (): IntersectionObserverEntry[] => []
-      observe = (target: Element) => {
-        const fire = () =>
-          this.callback(
-            [{ isIntersecting: true, target } as IntersectionObserverEntry],
-            this,
-          )
-        if (revealed) fire()
-        else held.push(fire)
-      }
-      unobserve = () => {}
-      disconnect = () => {}
-    },
-  )
-  onTestFinished(() => {
-    vi.unstubAllGlobals()
-  })
+  const reveal = hold_intersections()
   await mount_scatter({ x_key: HYPERPARAMS.model_params.key })
   // controls render at once; a same-height placeholder stands in for the plot
   expect(document.querySelector(`.property-picker`)).not.toBeNull()
@@ -483,7 +453,7 @@ it(`renders category colors and dataset links without model metadata`, async () 
   })
   await settle_imports()
   const category_markers = markers()
-  expect(category_markers).toHaveLength(2)
+  expect(category_markers).toHaveLength(3) // all but the one without a count
   expect(doc_query(`.property-picker .selected-label small`).textContent).toMatch(
     /3\s+models/,
   )
@@ -491,9 +461,7 @@ it(`renders category colors and dataset links without model metadata`, async () 
   expect(doc_query(`.colorbar .property-select`).textContent).toContain(`Access`)
   expect(doc_query(`.colorbar-wrapper`).getAttribute(`role`)).toBe(`group`)
   expect(document.querySelector(`.colorbar .bar`)).toBeNull()
-  for (const [idx, color] of Object.values(categories).entries()) {
-    expect(category_fills[idx]).toBe(color)
-  }
+  expect(category_fills).toEqual([...Object.values(categories), `gray`])
   category_markers[1].dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
   expect(goto).toHaveBeenCalledWith(`/data/partial-set`)
   await choose_scatter_property(`Color`, `Count`)
@@ -506,13 +474,17 @@ it(`renders category colors and dataset links without model metadata`, async () 
   )
   await tick()
   await choose_scatter_property(`Color`, `Access`)
-  expect(markers()).toHaveLength(2)
+  expect(markers().map(marker_color)).toEqual(category_fills)
   await choose_scatter_property(`Color`, `Unreported`)
-  expect(markers()).toHaveLength(0)
+  expect(markers().map(marker_color)).toEqual([`gray`, `gray`, `gray`])
   expect(document.querySelector(`.colorbar .bar`)).toBeNull()
   expect(doc_query(`.colorbar .property-select`).textContent).toContain(`Unreported`)
   await choose_scatter_property(`Color`, `Access`)
   expect(markers().map(marker_color)).toEqual(category_fills)
+  // the tooltip explains why a point is gray
+  markers()[2].dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
+  await tick()
+  expect(doc_query(`.plot-tooltip`).textContent).toMatch(/Access:\s+n\/a/)
 })
 
 it(`shares model picks across plots and table rows while preserving point callbacks`, async () => {

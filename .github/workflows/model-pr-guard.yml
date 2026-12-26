@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2 # the base commit, to check only the links a PR adds
 
-      - uses: astral-sh/setup-uv@v10.2.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.14"
 

@@ -3,30 +3,27 @@
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { spacegroup_symbol_html } from 'matterviz/symmetry'
   import type { CellSnippetArgs } from 'svelte-widgets/table'
+  import { escape_html } from 'svelte-widgets/utils'
   import type { PageData } from './$types'
 
   let { data }: { data: PageData } = $props()
 
   const model_link = (model: { model_key: string; label: string } | null): string =>
-    model ? `<a href="/models/${model.model_key}">${model.label}</a>` : `n/a`
+    model ? `<a href="/models/${model.model_key}">${escape_html(model.label)}</a>` : `n/a`
 
   let rows = $derived(
     data.materials.map((material) => ({
+      ...material,
       Material: `<a href="/materials/phonons/${material.material_id}">${material.material_id}</a>`,
-      Formula: material.formula,
       Spacegroup: `${spacegroup_symbol_html(material.spg_num)} (${material.spg_num})`,
-      kappa_dft: material.kappa_dft,
-      median_srme: material.median_srme,
-      median_kappa_ratio: material.median_kappa_ratio,
-      n_censored: material.n_censored,
       Best: model_link(material.best),
       Worst: model_link(material.worst),
     })),
   )
   const columns: Column<(typeof rows)[number]>[] = [
-    { id: `Material`, label: `Material`, pin: `left` },
-    { id: `Formula`, label: `Formula`, cell: formula_cell },
-    { id: `Spacegroup`, label: `Spacegroup` },
+    { id: `Material`, label: `Material`, pin: `left`, cell: html_cell },
+    { id: `formula`, label: `Formula`, cell: formula_cell },
+    { id: `Spacegroup`, label: `Spacegroup`, cell: html_cell },
     {
       id: `kappa_dft`,
       label: `PBE κ<sub>L</sub>`,
@@ -53,13 +50,18 @@
       better: `lower`,
       description: `Models whose κ_SRME was censored to 2 (imaginary modes, broken symmetry or failed κ)`,
     },
-    { id: `Best`, label: `Best model`, description: `Lowest κ_SRME on this material` },
-    { id: `Worst`, label: `Worst model`, description: `Highest κ_SRME on this material` },
+    { id: `Best`, label: `Best model`, cell: html_cell, description: `Lowest κ_SRME` },
+    { id: `Worst`, label: `Worst model`, cell: html_cell, description: `Highest κ_SRME` },
   ]
 </script>
 
+<!-- HTML cells without a snippet get sanitized, which is slow for this many links -->
+{#snippet html_cell({ row, col }: CellSnippetArgs<(typeof rows)[number]>)}
+  {@html row[col.id as keyof typeof row]}
+{/snippet}
+
 {#snippet formula_cell({ row }: CellSnippetArgs<(typeof rows)[number]>)}
-  <FormulaText text={compact_formula(row.Formula)} />
+  <FormulaText text={compact_formula(row.formula)} />
 {/snippet}
 
 <h1>Phonon materials</h1>

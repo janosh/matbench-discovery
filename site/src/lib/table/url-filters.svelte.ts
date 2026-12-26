@@ -189,12 +189,7 @@ export class UrlTableFilters {
   set_openness = (key: OpennessPart, mode: TrainFilterMode): void =>
     toggle_mode(this.openness, key, mode)
 
-  clear = (): void => {
-    this.training = {}
-    this.openness = {}
-    this.targets = { ...this.default_targets }
-    this.fs_mode = `any`
-  }
+  clear = (): void => this.apply({ training: {}, openness: {} })
 
   // replace every constraint at once (e.g. the "Compliant models" preset)
   apply = ({

@@ -9,6 +9,7 @@ import {
   DEFAULT_CPS_CONFIG,
 } from '#lib/combined-scores.svelte.ts'
 import { comparison } from '#lib/model-comparison.svelte.ts'
+import { RANKED_METRICS } from '#lib/rankings.ts'
 import Layout from '#routes/+layout.svelte'
 import pkg from '#site/package.json'
 import app_html from '#site/src/app.html?raw'
@@ -23,6 +24,7 @@ import {
   navigate,
   query_param,
   reset_comparison,
+  settle_imports,
 } from '../index.ts'
 
 it(`titles a page from its load data and previews it with an absolute image URL`, async () => {
@@ -41,12 +43,41 @@ it(`titles a page from its load data and previews it with an absolute image URL`
 // the dev server has no Pagefind index (vite.config.ts builds it), so search must cope
 vi.mock(`$app/env`, () => ({ building: false, dev: true }))
 
-it(`reveals main hidden by app.html on query-param loads after the first navigation`, async () => {
-  const root = document.documentElement
-  root.classList.add(`url-pending`) // set by app.html's inline script
-  onTestFinished(() => root.classList.remove(`url-pending`))
-  await mount_with_url(Layout, `http://localhost/?openness=S`) // fires the enter navigation
-  expect(root.classList.contains(`url-pending`)).toBe(false)
+it.each([false, true])(
+  `reveals main hidden by app.html on query-param loads (ModelTools fails to load: %s)`,
+  async (fails) => {
+    if (fails)
+      vi.doMock(`#lib/ModelTools.svelte`, () => Promise.reject(new Error(`offline`)))
+    const root = document.documentElement
+    root.classList.add(`url-pending`) // set by app.html's inline script
+    onTestFinished(() => {
+      vi.doUnmock(`#lib/ModelTools.svelte`)
+      root.classList.remove(`url-pending`)
+    })
+    await mount_with_url(Layout, `http://localhost/?openness=S`) // fires the enter navigation
+    await vi.waitFor(() => expect(root.classList.contains(`url-pending`)).toBe(false))
+    const alert = document.querySelector(`[role="alert"]`)?.textContent ?? ``
+    expect(alert.includes(`Could not load search and model comparison`)).toBe(fails)
+  },
+)
+
+it.each([
+  ...RANKED_METRICS.map(({ rank_href }) => rank_href),
+  `/models?columns=F1`,
+  `/models/${MODELS[0].model_key}`,
+  `/contribute?cps_weights=1,0,0`,
+  `/contribute`,
+])(`loads model data on %s only if the page or its URL uses it`, async (route) => {
+  onTestFinished(reset_comparison)
+  onTestFinished(() => void Object.assign(CPS_CONFIG.RMSD, DEFAULT_CPS_CONFIG.RMSD))
+  // changes made before the code has loaded last
+  comparison.open_with(MODELS[0].model_key)
+  CPS_CONFIG.RMSD.weight = 0
+  await mount_with_url(Layout, `http://localhost${route}`)
+  await settle_imports()
+  expect(CPS_CONFIG.RMSD.weight).toBe(0)
+  const dialog = document.querySelector(`dialog[aria-label="Model comparison"]`)
+  expect(dialog !== null).toBe(route !== `/contribute`)
 })
 
 it(`restores and shares every score's weights on model, task and comparison routes`, async () => {
@@ -123,9 +154,6 @@ it(`restores and shares every score's weights on model, task and comparison rout
 it(`loads comparison on demand and retains its controls between openings`, async () => {
   await reset_comparison()
   onTestFinished(reset_comparison)
-  // Warm the lazily imported module: its cold transform alone can exceed the 5s waitFor
-  // below under full-suite load. The layout still imports it only once opened.
-  await import(`#lib/model/ModelComparison.svelte`)
   await mount_with_url(Layout, `http://localhost/`)
   expect(
     doc_query(`footer a[href="${pkg.repository}/blob/main/license"]`).textContent,
@@ -134,9 +162,8 @@ it(`loads comparison on demand and retains its controls between openings`, async
   expect(doc_query(`#site-footer`).tagName).toBe(`FOOTER`)
   expect(document.querySelector(`dialog[aria-label="Model comparison"]`)).toBeNull()
   comparison.open_with(MODELS[0].model_key)
-  const dialog = await vi.waitFor(
-    () => doc_query<HTMLDialogElement>(`dialog[aria-label="Model comparison"]`),
-    { timeout: 5000 },
+  const dialog = await vi.waitFor(() =>
+    doc_query<HTMLDialogElement>(`dialog[aria-label="Model comparison"]`),
   )
   const select = doc_query<HTMLSelectElement>(`select`, dialog)
   select.value = `added`
@@ -191,7 +218,7 @@ const open_search = () =>
 // open the ⌘K menu, type a query and return the option with this label
 const menu_option = async (query: string, label: string, open = open_search) => {
   open()
-  await tick()
+  await settle_imports() // the menu loads on first use
   const menu = doc_query(`dialog[aria-label="Site search"]`)
   const input = doc_query<HTMLInputElement>(`input`, menu)
   input.value = query
@@ -236,6 +263,10 @@ it.each([
 ] as const)(
   `labels the active navigation and opens %s from the command menu`,
   async (route, active_hrefs, label, query) => {
+    // model and dataset pages are named by their load data
+    if (route.startsWith(`/models/`)) page.data = { title: label }
+    if (route === `/data/${DATASETS.WBM.slug}`) page.data = { dataset: DATASETS.WBM }
+    onTestFinished(() => void (page.data = {}))
     await mount_with_url(Layout, `http://localhost${route}`)
     // titles use the readable page label, not the raw URL path
     expect(document.title).toBe(
@@ -315,7 +346,7 @@ it.each([
   await tick()
   expect(burger.getAttribute(`aria-expanded`)).toBe(`true`)
   open()
-  await tick()
+  await settle_imports()
   const search = doc_query<HTMLDialogElement>(`dialog[aria-label="Site search"]`)
   expect([burger.getAttribute(`aria-expanded`), search.open]).toEqual([`false`, true])
 })

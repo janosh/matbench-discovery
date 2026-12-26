@@ -1,0 +1,346 @@
+model_name: BAM-V2-Athena-OAM
+model_key: race-v2.2-12m-oam
+model_version: '2.2'
+dates:
+  benchmark_added: '2026-12-26'
+  paper_published:
+lifecycle: active
+authors:
+- name: Gi Beom Sim
+  affiliation: Department of Energy Science, Sungkyunkwan University
+  email: gbsim@skku.edu
+  corresponding: true
+- name: Hyun Gyu Park
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Won Woong Choi
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Seungwon Kim
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Kwanghyeon Jo
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Jooyeon Song
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Wonho Lee
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Tae Hyeon Park
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Soohaeng Yoo Willow
+  affiliation: Department of Energy Science, Sungkyunkwan University
+- name: Oh-Kyoung Kwon
+  affiliation: Supercomputing Application Support Center, Korea Institute of Science and Technology Information, Daejeon 34141, Republic of Korea
+- name: Jung Woo Park
+  affiliation: Supercomputing Application Support Center, Korea Institute of Science and Technology Information, Daejeon 34141, Republic of Korea
+- name: Ji-Hoon Kang
+  affiliation: Supercomputing Application Support Center, Korea Institute of Science and Technology Information, Daejeon 34141, Republic of Korea
+- name: Chang Woo Myung
+  affiliation: Department of Energy Science, Sungkyunkwan University
+  email: cwmyung@skku.edu
+trained_by:
+- name: Gi Beom Sim
+  affiliation: Department of Energy Science, Sungkyunkwan University
+  email: gbsim@skku.edu
+
+repo: https://github.com/myung-group/BAM_V2
+doi:
+paper:
+docs: https://github.com/myung-group/BAM_V2/tree/main
+pr_url: https://github.com/janosh/matbench-discovery/pull/441
+# weights-only file: config and EMA parameters of the training checkpoint (arrays bit-identical)
+checkpoint_url: https://github.com/myung-group/BAM_V2/releases/download/race-v2.2/race-v2.2-12m-oam-weights.pkl
+checkpoint_sha256: e0a24fc226e8cf2234fab58291c88d0f94fe551356b359a1a128b3dc04e474e5
+license:
+  code: MIT
+  code_url: https://github.com/myung-group/BAM_V2/blob/main/LICENSE
+  checkpoint: MIT
+  checkpoint_url: https://github.com/myung-group/BAM_V2/blob/main/LICENSE
+
+environment:
+  python_version: '3.14'
+  dependencies:
+  - bam-v2 @ git+https://github.com/myung-group/BAM_V2@c1873e0fe14cacb69775fdb54ccb281269fc82d8
+  - jax[cuda13]==0.12.1
+  - flax==0.12.12
+  - optax
+  - jraph
+  - e3nn-jax==0.21.0
+  - vesin==0.6.3
+  # fused CUDA kernel of the edge tensor product and the symmetric contraction (GPUs of compute capability >= 8.0)
+  - cuequivariance==0.14.0
+  - cuequivariance-jax==0.14.0
+  - cuequivariance-ops-jax-cu13==0.14.0
+architecture_types: [gnn]
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: EFSH_G
+training_sets: [MPtrj, OMat24, sAlex, MDR Phonon PBE]
+fine_tune: true
+test_set_informed:
+- tasks: [discovery, geo_opt, phonons, diatomics, md]
+  source: authors
+  reason: The submitted checkpoint, its training recipe and the relaxation settings were chosen among variants after scoring them on the five benchmark tasks.
+  url: https://github.com/simgibeom/matbench-discovery/blob/c878174d5cdffbbd82b2820571a33d29e5e1b924/matbench_discovery/models/bam_v2/readme.md
+  location: readme.md, section Test-set disclosure
+  quote: We chose the submitted checkpoint, its training recipe and the relaxation settings among several variants after scoring them on the five benchmark tasks.
+- tasks: [discovery, geo_opt, phonons]
+  source: authors
+  reason: κ-103 results informed the architecture and the settings of the phonon fine-tuning stage.
+  url: https://github.com/simgibeom/matbench-discovery/blob/c878174d5cdffbbd82b2820571a33d29e5e1b924/matbench_discovery/models/bam_v2/readme.md
+  location: readme.md, section Test-set disclosure
+  quote: κ-103 results also informed the architecture and the settings of the phonon fine-tuning stage.
+- tasks: [discovery, geo_opt, phonons, diatomics, md]
+  source: authors
+  reason: The fine-tuning keeps the OMat24 replay design of RACE-V2.1-Replay, which had been preferred to RACE-V2.1 because it scored better on the full benchmark.
+  url: https://github.com/janosh/matbench-discovery/pull/421#issuecomment-7244987702
+  quote: RACE-V2.1 and RACE-V2.1-Replay were both evaluated on the full benchmark and we submitted Replay because it scored better.
+- tasks: [diatomics]
+  source: authors
+  reason: The core exclusion was added after the diatomic curves of the earlier RACE v2.0 diverged at short range.
+  url: https://github.com/janosh/matbench-discovery/pull/421/commits/876a3a2b4fe7533e4e736b14b2649132875db6a7
+  location: submitted model card, notes.disclosure
+  quote: was added after the diatomic curves of the earlier RACE v2.0 model diverged at short range for noble-gas dimers
+model_params: 11817725
+hyperparams:
+  evaluation:
+    dtype: float64
+    geo_opt:
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
+      max_force: 0.02
+      max_steps: 500
+    phonons:
+      protocol: phonondb-v1
+      displacement_distance: 0.03
+      max_force: 1.0e-4
+      max_steps: 300
+      symprec: 1.0e-5
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
+  architecture:
+    graph_construction_radius: 6.0
+    max_neighbors:
+    n_layers: 5
+    channels: 128x0e+128x1o+128x2e+128x3o+128x4e
+    l_max: 6
+  training:
+    learning_rate: 0.002
+    epochs: 6
+    loss: MAE energy, L2MAE force, MAE stress, MAE hessian
+    loss_weights: {energy: 20, force: 20, stress: 5, hessian: 150}
+    gradient_clip: 5000 norm
+    ema_decay: 0.999
+notes:
+  description: |
+    Layer-wise equivariant cluster expansion (RACE v2.2): 5 layers, spherical harmonics up to l = 6 on the edges, node
+    features up to l = 4 with 128 channels, cutoff 6 Å, 11.8M parameters, one model (no ensemble). Bilinear layer
+    update, 64-channel bottleneck in the edge tensor product, C4 cutoff envelope, UFF pair repulsion. Forces and
+    stress are derivatives of the energy. Core exclusion (no parameters): inside a pair radius (the shortest distance of
+    the element pair in the training data, at most half the sum of the covalent radii) the learned edges are switched off and replaced by ZBL. Supersedes race-v2.1-9m-oam-replay.
+  training: |
+    Three stages with the SOAP optimizer and 5,000 steps per epoch: (1) OMat24 pretraining from scratch, 70 epochs (about 5 passes over the data), Huber loss; (2) fine-tuning on
+    MPtrj ×8 + sAlex ×1 + a replay of 5.6M OMat24 structures (forces and stress only), 8 epochs,
+    MAE loss (energy per atom, norm of the force error per atom, stress per component;
+    weights 20, 20, 5); (3) 6 epochs of the same mix and loss plus an MAE loss (weight 150) on supercell force
+    constants of the MDR phonon database (Alexandria PBE recalculation), one Hessian step after every second normal
+    step. hyperparams.training describes stage 3. Each stage starts from the EMA weights of the previous one; the
+    last epoch of each stage is used.
+
+    Phonon data and test sets: the 78 κ-103 materials that are in the MDR database (same mp-ids) and 88 further
+    structures with the reduced formula of a κ-103 material were removed; 9,792 structures remain, all of them Materials Project structures. Only force
+    constants were trained on in this stage, not energies.
+  evaluation: |
+    All five tasks were run with the public BAM_V2 release named in environment (commit c1873e0, fused cuEquivariance
+    kernel) in float64 on NVIDIA GH200 120GB. The core exclusion was on in every task. Diatomics ran as one process; the other
+    tasks used one process per GPU on 4 GPUs.
+
+    Discovery and geometry optimization (2026-12-24): the package's batched FIRE + FrechetCellFilter
+    (race_v2.inference.relax_wbm), fmax 0.02 eV/Å, at most 500 steps; artifacts written with
+    matbench_discovery.discovery.write_discovery_artifacts (cost author_reported).
+
+    Thermal conductivity (2026-12-24): scripts/run_phonons.py with the registered calculator, 4 shards, merged with
+    --merge-shards --write-yaml.
+
+    Diatomics (2026-12-24) and molecular dynamics (2026-12-24): scripts/run_diatomics.py (one process) and
+    scripts/run_md.py (4 processes) with the registered calculator and RACE_V2_PAD=tight (edge arrays padded to the structure size + 6 %, cost
+    label tight_padding).
+
+    The registered molecular dynamics results are the maintainers' rerun (2026-12-26) with the same code, settings and
+    seed on NVIDIA A100-SXM4-40GB. The authors' run is kept in metrics.md.reproducibility.
+  reproducibility: |
+    SHA-256 of the weights file (config and EMA parameters only): e0a24fc226e8cf2234fab58291c88d0f94fe551356b359a1a128b3dc04e474e5.
+  limitations: |
+    Dimer curves are inaccurate just above the core-exclusion radius, where the learned edges are on and the training
+    data has no such distances, most visibly for noble-gas dimers.
+metrics:
+  phonons:
+    kappa_103:
+      κ_SRME: 0.1096
+      κ_SRE: 0.064
+      κ_SRD: -0.0311
+      κ_failure_rate: 0.0097
+      imaginary_mode_rate: 0.0097
+      spectrum_w1: 0.0531
+      pred_file:
+        name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73037068
+        size: 15602218
+        md5: acb83974c1225444b4dfff711900fedc
+      phonon_file:
+        name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73037074
+        size: 10622304
+        md5: 49dacd2f2e114908cbbaba775368c832
+      force_file:
+        name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73037077
+        size: 48033605
+        md5: 3ec7e0d1d36afef960cb31edb4712642
+      run_info_file:
+        name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73037080
+        size: 5435
+        md5: 3855a4daaea306f29574f062e0ec3f2c
+      cost: {source: runner, hardware: NVIDIA GH200 120GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_shards: 4, n_processes: 4, run_time_sec: 5376.2, load_time_sec: 68.19, max_rss_gb: 12.352}
+  diatomics:
+    pred_file:
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-diatomics.json.gz
+      url: https://figshare.com/files/73037083
+      size: 264744
+      md5: 0f9da292048d8533fa08f391c3411924
+    cost: {source: runner, hardware: NVIDIA GH200 120GB, device: gpu, dtype: float64, acceleration: [cuequivariance, tight_padding], n_shards: 1, n_processes: 1, run_time_sec: 120.31, load_time_sec: 11.98, max_rss_gb: 6.1}
+    pbe_wall_dist_mae: 0.06812
+    pbe_energy_mae: 0.4415
+    pbe_bond_length_error: 0.1786
+    pbe_well_depth_error: 0.5062
+    pbe_vib_freq_error: 36.09
+    tortuosity: 1.062
+    energy_diff_flips: 2.609
+    energy_jump: 0.5271
+    force_flips: 2.437
+    force_total_variation: 90.25
+    force_jump: 7.204
+    force_energy_mismatch: 0.1066
+    pbe_force_mae: 0.6856
+    pbe_vib_freq_coverage:
+      n_valid: 80
+      n_eligible: 81
+      failed_elements:
+      - Yb
+      missing_elements: []
+  discovery:
+    pred_file:
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-discovery.csv.gz
+      url: https://figshare.com/files/73037050
+      size: 1647049
+      md5: 4e0c2d87e20c064033401e9d255cdabb
+    run_info_file:
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-discovery-run-info.json
+      url: https://figshare.com/files/73037053
+      size: 1077
+      md5: a24ffb30e03ac1be520fbe9dd2cada83
+    cost: {source: author_reported, hardware: NVIDIA GH200 120GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_shards: 4, n_processes: 4, run_time_sec: 13128}
+    full_test_set:
+      F1: 0.908 # fraction
+      DAF: 5.383 # dimensionless
+      Precision: 0.894 # fraction
+      Recall: 0.921 # fraction
+      Accuracy: 0.969 # fraction
+      TP: 39333 # count
+      FP: 4648 # count
+      TN: 209627 # count
+      FN: 3355 # count
+      MAE: 0.017 # eV/atom
+      RMSE: 0.064 # eV/atom
+      R2: 0.872 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.928 # fraction
+      DAF: 6.044 # dimensionless
+      Precision: 0.92 # fraction
+      Recall: 0.935 # fraction
+      Accuracy: 0.978 # fraction
+      TP: 30689 # count
+      FP: 2666 # count
+      TN: 180017 # count
+      FN: 2116 # count
+      MAE: 0.017 # eV/atom
+      RMSE: 0.064 # eV/atom
+      R2: 0.879 # dimensionless
+      missing_preds: 0 # count
+  geo_opt:
+    pred_file:
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-geo-opt.jsonl.gz
+      url: https://figshare.com/files/73037056
+      size: 83050937
+      md5: f90916b8a499d7d91f94fa6e4086f2c3
+    format_version: 2
+    index_file:
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-geo-opt-index.json.gz
+      url: https://figshare.com/files/73037059
+      size: 53685
+      md5: 5169c3766edc056081035edd44739cee
+    analysis_input_md5: f90916b8a499d7d91f94fa6e4086f2c3
+    rmsd_auc: 0.82 # fraction
+    symprec=1e-2:
+      n_sym_ops_mae: 1.6909 # dimensionless
+      symmetry_decrease: 0.0455 # fraction
+      symmetry_match: 0.8215 # fraction
+      symmetry_increase: 0.1258 # fraction
+      symmetry_lateral: 0.0072 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.957 # fraction
+      symmetry_recovery: 0.271 # fraction
+      analysis_file:
+        name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-geo-opt-moyo=0.22.0.parquet
+        size: 7030069
+        md5: 494dfe7f403921961b1cd522c58ca8e8
+        url: https://figshare.com/files/73037062
+    symprec=1e-5:
+      n_sym_ops_mae: 1.9969 # dimensionless
+      symmetry_decrease: 0.032 # fraction
+      symmetry_match: 0.7151 # fraction
+      symmetry_increase: 0.2485 # fraction
+      symmetry_lateral: 0.0045 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8926 # fraction
+      symmetry_recovery: 0.1629 # fraction
+      analysis_file:
+        name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-geo-opt-moyo=0.22.0.parquet
+        size: 7030069
+        md5: 494dfe7f403921961b1cd522c58ca8e8
+        url: https://figshare.com/files/73037062
+  md:
+    pred_file:
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-26-md-metrics.csv.gz
+      url: https://figshare.com/files/73043170
+      size: 1063
+      md5: 9435f5eb61f74d3c1314c47b1c27ccc1
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance, tight_padding], n_processes: 2, run_time_sec: 10454.98, load_time_sec: 75.5, max_rss_gb: 7.856}
+    rdf_error: 2.4296 # %
+    adf_error: 1.0852 # %
+    vdos_error: 4.1499 # %
+    pressure_mae: 0.2449 # GPa
+    pressure_wasserstein: 0.2535 # GPa
+    pressure_error: 34.5032 # %
+    pressure_score: 0.6936
+    n_systems: 8 # count
+    reproducibility:
+      checked: '2026-12-26'
+      status: inconclusive
+      note: Energy and force errors were not scored, so there is no verdict. The authors' run on a GH200 gave the same scores within run-to-run noise (vDOS error 4.12%, ADF error 1.10%, pressure score 0.693) in 5296 s.
+      tolerance: 0.001
+      runs:
+      - label: authors' run (2026-12-24, 4 processes on GH200, 5295.72 s)
+        file:
+          name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-md-metrics.csv.gz
+          url: https://figshare.com/files/73037086
+          size: 1054
+          md5: 9b0daced9b2926a144f27b6671bef508
+      rel_changes:
+        rdf_error: 0.00221
+        adf_error: 0.0152
+        vdos_error: 0.00603
+        pressure_mae: 0.0112
+        pressure_wasserstein: 0.00989
+        pressure_error: 0.00672

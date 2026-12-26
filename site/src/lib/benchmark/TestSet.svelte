@@ -6,9 +6,9 @@
   import hull_dist from '#figs/hist-wbm-hull-dist.json.gz'
   import spacegroups from '#figs/spacegroup-sunbursts.json.gz'
   import ElementHeatmap from './ElementHeatmap.svelte'
-  import { BarPlot, Histogram } from 'matterviz/plot'
+  import LazyBarPlot from '#lib/plot/LazyBarPlot.svelte'
   import { format_formula_html } from 'matterviz/composition'
-  import { Icon } from 'svelte-widgets'
+  import { Icon, LazyMount } from 'svelte-widgets'
   import type { Snippet } from 'svelte'
 
   let { task, children }: { task: BenchmarkTask; children?: Snippet } = $props()
@@ -88,7 +88,9 @@
 
   {#if task === `discovery`}
     <figure aria-label="WBM reference hull-distance distribution">
-      <BarPlot
+      <LazyBarPlot
+        label="hull-distance distribution"
+        height="300px"
         series={[
           {
             ...hull_dist.stable,
@@ -116,7 +118,9 @@
     <div class="distributions">
       {#each structure_distributions as { title, axis_label, scale_type, ...series } (title)}
         <figure aria-label={title}>
-          <BarPlot
+          <LazyBarPlot
+            label={title}
+            height="300px"
             series={[series]}
             x_axis={{ label: axis_label }}
             y_axis={{ label: `Structures`, format: `~s`, scale_type }}
@@ -127,13 +131,21 @@
     </div>
   {:else if task === `phonons`}
     <figure aria-label="PhononDB reference conductivity distribution">
-      <Histogram
-        series={[{ values: summary.phonondb_kappa }]}
-        bins={30}
-        x_axis={{ label: `DFT thermal conductivity at 300 K (W/m/K)`, scale_type: `log` }}
-        y_axis={{ label: `Structures` }}
-        show_controls={false}
-        style="height: 300px" />
+      <LazyMount
+        label="conductivity distribution"
+        height="300px"
+        load={() => import(`#lib/plot/histogram.ts`)}
+        props={{
+          series: [{ values: summary.phonondb_kappa }],
+          bins: 30,
+          x_axis: {
+            label: `DFT thermal conductivity at 300 K (W/m/K)`,
+            scale_type: `log` as const,
+          },
+          y_axis: { label: `Structures` },
+          show_controls: false,
+          style: `height: 300px`,
+        }} />
       <figcaption>
         Direction-averaged reference conductivity, with logarithmic bins to show the range
         across materials.
@@ -253,7 +265,6 @@
   table {
     display: table;
     width: 100%;
-    border-collapse: collapse;
     font-size: 0.9em;
   }
   th,

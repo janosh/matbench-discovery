@@ -10,10 +10,9 @@ from typing import Any, Final
 import requests
 from tqdm import tqdm
 
-from matbench_discovery import ROOT, file_digest
+from matbench_discovery import file_digest
 from matbench_discovery.remote import download
 
-ENV_PATH: Final[str] = f"{ROOT}/site/.env"
 # V3 API: "articles" are "items" and item metadata is nested under "fields"
 BASE_URL: Final[str] = "https://api.figshare.com/v3"
 CLI_TIMEOUT: Final = 30
@@ -48,20 +47,12 @@ CATEGORIES: Final[dict[int, str]] = {
 
 
 def load_figshare_token() -> str:
-    """Return the Figshare API token from $FIGSHARE_TOKEN or a figshare_token= line
-    in site/.env, read per request so importing this module never needs one.
+    """Return the Figshare API token from $FIGSHARE_TOKEN, read per request so
+    importing this module never needs one.
     """
-    token = os.getenv("FIGSHARE_TOKEN", "")
-    if not token and os.path.isfile(ENV_PATH):
-        with open(ENV_PATH, encoding="utf-8") as file:
-            match = re.search(r"^figshare_token=(.*)$", file.read(), flags=re.MULTILINE)
-        token = match[1] if match else ""
-    if token := token.strip():
+    if token := os.getenv("FIGSHARE_TOKEN", "").strip():
         return token
-    raise ValueError(
-        "No Figshare API token: set FIGSHARE_TOKEN or add a figshare_token=<token> "
-        f"line to {ENV_PATH}"
-    )
+    raise ValueError("No Figshare API token: set FIGSHARE_TOKEN")
 
 
 def make_request(

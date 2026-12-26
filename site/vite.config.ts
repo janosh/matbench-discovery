@@ -25,7 +25,7 @@ import {
 process.env.TSRS_LINT_RUN_EXTERNAL_CODE = `1`
 
 // adapter-static, then a Pagefind full-text index of every prerendered page (code blocks
-// included, e.g. install commands) in build/pagefind for PageSearch in +layout.svelte
+// included, e.g. install commands) in build/pagefind for PageSearch in ModelTools.svelte
 const static_adapter_with_search = (): Adapter => {
   const static_adapter = adapter()
   return {
@@ -54,6 +54,9 @@ const static_adapter_with_search = (): Adapter => {
 // sveltekit() plugin options: svelte compiler settings plus kit options (adapter, version)
 export const svelte_config = {
   extensions: [`.svelte`, `.md`],
+  // Pages use up to 40 stylesheets, most around 1 kB. Without a request for each, they
+  // paint 20-50 ms sooner.
+  inlineStyleThreshold: 10_000,
 
   preprocess: [
     markdown(
@@ -114,9 +117,10 @@ export const svelte_config = {
 // Load committed data payloads as parsed ES modules. Figure payloads in site/src/figs
 // are typed per payload in src/figs/payloads.d.ts. Two formats: <name>.json.gz
 // (static, gzipped) and <name>.jsonl (multi-model, one model per line + a {"_base": {...}} line,
-// reassembled with _base.derived flattened beside its identity/audit metadata).
+// reassembled with _base.derived flattened beside its identity, without provenance_keys).
 // Both embed as JSON.parse('...') (cheap V8 parse; @__PURE__ drops unused payloads).
-// .jsonl goes through attach_style (#lib/fig-helpers.js) so pages import pre-styled models.
+// .jsonl goes through attach_style (#lib/fig-helpers.ts) so pages import pre-styled models.
+const provenance_keys = new Set([`audit`, `schema_version`, `input_artifacts`]) // unused by the site
 const json_payload_plugin = (): Plugin => ({
   name: `json-payload`,
   load(id) {
@@ -144,7 +148,9 @@ const json_payload_plugin = (): Plugin => ({
           Object.assign(base, metadata, derived)
         } else models.push(entry)
       }
-      const json = JSON.stringify({ ...base, models })
+      const json = JSON.stringify({ ...base, models }, (key, value: unknown) =>
+        provenance_keys.has(key) ? undefined : value,
+      )
       const code = `import { attach_style } from '#lib/fig-helpers.ts';
 export default /* @__PURE__ */ attach_style(JSON.parse(${JSON.stringify(json)}))`
       return { code, map: null }
@@ -175,23 +181,21 @@ const site_yaml_plugin = (): Plugin => {
 // Tests consume the committed declarations; tests/scripts/schema-types.test.ts fails
 // when they are stale.
 function yaml_schema_to_typescript_plugin(): Plugin {
-  const sync = (name: SchemaName) =>
-    sync_schema_types(name).catch((error: unknown) =>
-      console.error(`Error processing schema file ${name}.yml:`, error),
+  const names = Object.keys(schema_types) as SchemaName[]
+  // always all of them, since dataset-schema.yml $refs definitions in model-schema.yml
+  const sync = () =>
+    sync_schema_types(names).catch((error: unknown) =>
+      console.error(`Error generating types from tests/*-schema.yml:`, error),
     )
   return {
     name: `yaml-schema-to-typescript`,
     apply: (_config, { command }) => command === `serve` && !process.env.VITEST,
     configureServer(server) {
-      const names = Object.keys(schema_types) as SchemaName[]
-      const by_path = new Map(names.map((name) => [schema_yml_path(name), name]))
-      for (const [schema_file, name] of by_path) {
-        void sync(name)
-        server.watcher.add(schema_file)
-      }
+      const schema_paths = names.map(schema_yml_path)
+      void sync()
+      server.watcher.add(schema_paths)
       server.watcher.on(`change`, (changed_file) => {
-        const name = by_path.get(changed_file)
-        if (name) void sync(name)
+        if (schema_paths.includes(changed_file)) void sync()
       })
     },
   }
@@ -201,6 +205,9 @@ const config = make_config()
 // Vite's bundle loader does not provide import.meta.resolve for the inline Svelte config.
 const matterviz_dist = path.dirname(createRequire(import.meta.url).resolve(`matterviz`))
 const three_compat = path.resolve(matterviz_dist, `scene/three-compat.js`)
+
+// Every page needs the root layout's static imports: one chunk instead of ~20 small ones
+const layout_chunk = { name: `core`, test: /src\/routes\/\+layout\.svelte$/ }
 
 export default {
   ...config, // shared lint/fmt/build
@@ -258,6 +265,13 @@ export default {
     json_payload_plugin(),
   ],
   worker: { plugins: () => [json_payload_plugin()] },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: { output: { codeSplitting: { groups: [layout_chunk] } } },
+      },
+    },
+  },
 
   server: {
     fs: { allow: [`../..`] }, // Needed to import from $root

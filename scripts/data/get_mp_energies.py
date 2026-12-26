@@ -24,7 +24,6 @@ import os
 
 import matterviz as mv
 import pandas as pd
-import plotly.express as px
 from pymatgen.analysis.prototypes import get_protostructure_label_from_moyopy
 from pymatgen.core import Element, Structure
 from tqdm import tqdm
@@ -127,14 +126,22 @@ fig.show()
 mask_above_line = df_mp.energy_above_hull - df_mp[e_decomp_enth_key].clip(0) > 0.1
 n_above_line = sum(mask_above_line)
 # most points lie on line y=x for x > 0 and y = 0 for x < 0.
-fig = px.scatter(
-    df_mp.reset_index(),
-    x=e_decomp_enth_key,
-    y="energy_above_hull",
-    color=mask_above_line.to_numpy(),
-    hover_data=[Key.mat_id, Key.formula, e_form_key],
-    title=f"{n_above_line:,} / {len(df_mp):,} = {n_above_line / len(df_mp):.1%} "
-    f"MP materials with<br>energy_above_hull - {e_decomp_enth_key}.clip(0) > 0.1",
+fig = mv.scatter_plot(
+    [
+        {
+            "x": df_mp[e_decomp_enth_key][mask],
+            "y": df_mp.energy_above_hull[mask],
+            "label": label,
+            "markers": "points",
+            "point_ids": df_mp.index[mask].tolist(),
+            "metadata": df_mp.loc[mask, [Key.formula, e_form_key]],  # on hover
+        }
+        for label, mask in (("on line", ~mask_above_line), ("above", mask_above_line))
+    ],
+    x_axis={"label": e_decomp_enth_key},
+    y_axis={"label": "energy_above_hull"},
+    annotation=f"{n_above_line:,} / {len(df_mp):,} = {n_above_line / len(df_mp):.1%} "
+    f"MP materials with energy_above_hull - {e_decomp_enth_key}.clip(0) > 0.1",
 )
 fig.show()
 

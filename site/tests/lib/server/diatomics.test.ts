@@ -139,8 +139,8 @@ describe(`diatomics server data loader`, () => {
     ({ model_key }) => model_key,
   )
 
-  it(`page load returns model keys only, no curves`, () => {
-    const data = load_page()
+  it(`page load returns model keys and formulas only, no curves`, async () => {
+    const data = await load_page()
     if (!data) throw new Error(`diatomics load returned nothing`)
     // newest first: the page's color palette and curve picker follow this order
     expect(data).toEqual({
@@ -148,6 +148,7 @@ describe(`diatomics server data loader`, () => {
         .toSorted(by_benchmark_added_desc)
         .map(({ model_key }) => model_key),
       reference_names: [`PBE`, `r2SCAN`],
+      formulas: expect.arrayContaining([`H-H`, `U-U`]),
     })
   })
 

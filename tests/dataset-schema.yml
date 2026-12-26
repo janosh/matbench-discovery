@@ -175,7 +175,7 @@ definitions:
         description: Whether the dataset is a static release or dynamically updated
       compliant:
         type: boolean
-        description: Whether the dataset is allowed for compliant model submissions
+        description: Whether the dataset is MP-anchored, i.e. counts for the leaderboard's "Compliant models" filter
       test_overlap:
         type: array
         items:

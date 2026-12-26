@@ -28,7 +28,8 @@ repo: https://github.com/JasonGibsonUfl/Augmented_CGCNN
 doi: https://doi.org/10.1038/s41524-022-00891-8
 paper: https://arxiv.org/abs/2202.13947
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
-checkpoint_url: https://api.wandb.ai/files/janosh/matbench-discovery/tx6cepg6/checkpoint.pth
+# a single checkpoint, while the predictions average 10 models
+checkpoint_url: https://figshare.com/files/73035694
 license:
   code: MIT
   code_url: https://github.com/CompRhys/aviary/blob/3238fb415/LICENSE

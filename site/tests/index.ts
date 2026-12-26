@@ -4,7 +4,7 @@ import type { Reproducibility } from '#lib/schema/model.d.ts'
 import type { ModelData } from '#lib/types.ts'
 import type { AfterNavigate } from '$app/navigation'
 import NodeUtility from 'happy-dom/lib/nodes/node/NodeUtility.js'
-import { mount as svelte_mount, tick, unmount } from 'svelte'
+import { mount as svelte_mount, onMount, tick, unmount } from 'svelte'
 import {
   afterEach,
   beforeAll,
@@ -16,7 +16,11 @@ import {
 
 type AfterNavigateCallback = (navigation: unknown) => void
 
-let after_navigate_callbacks: AfterNavigateCallback[] = []
+const after_navigate_callbacks = new Set<AfterNavigateCallback>()
+
+// The first import of a lazily loaded component can take longer than waitFor's default 1 s
+const { waitFor: wait_for } = vi
+vi.waitFor = (callback, options) => wait_for(callback, options ?? { timeout: 10_000 })
 
 // MatchMedia mock for Svelte MediaQuery - needed for svelte-widgets
 Object.defineProperty(globalThis, `matchMedia`, {
@@ -165,8 +169,12 @@ const app_mocks = vi.hoisted(() => ({
       return Promise.resolve()
     }),
     onNavigate: vi.fn(),
+    // like Kit's: children mount before their parent, and unmounting unregisters
     afterNavigate: vi.fn((callback: AfterNavigateCallback) => {
-      after_navigate_callbacks.push(callback)
+      onMount(() => {
+        after_navigate_callbacks.add(callback)
+        return () => after_navigate_callbacks.delete(callback)
+      })
     }),
   },
 }))
@@ -194,26 +202,24 @@ beforeEach(() => {
   const fetch_mock = vi.fn(() => Promise.resolve(Response.error()))
   vi.stubGlobal(`fetch`, fetch_mock)
   app_mocks.state.page.url = new URL(`http://localhost/`)
-  after_navigate_callbacks = []
   history.replaceState(null, ``, `/`)
 })
 
 // Svelte's mount() returns a live instance whose effects/subscriptions/listeners keep
 // running until unmount(); clearing document.body.innerHTML only detaches the DOM. Without
 // this, mounts leak across the file, accumulating effects that slow later renders until
-// synchronous tests hit the 5s default timeout on CI. Track instances and unmount below.
+// synchronous tests time out on CI. Track instances and unmount below.
 // Re-export with Svelte's generic mount signature so call sites retain prop type-checking.
 const mounted_components: ReturnType<typeof svelte_mount>[] = []
 const tracked_mount = (
   ...args: Parameters<typeof svelte_mount>
 ): ReturnType<typeof svelte_mount> => {
-  const callback_start_idx = after_navigate_callbacks.length
+  const mounted_before = new Set(after_navigate_callbacks)
   const instance = svelte_mount(...args)
   mounted_components.push(instance)
   queueMicrotask(() => {
-    for (const callback of after_navigate_callbacks.slice(callback_start_idx)) {
+    for (const callback of after_navigate_callbacks.difference(mounted_before))
       callback({ type: `enter`, from: null, to: app_mocks.state.page.url })
-    }
   })
   return instance
 }
@@ -255,7 +261,7 @@ export async function navigate(
     ``,
     `${destination.pathname}${destination.search}${destination.hash}`,
   )
-  for (const [callback] of app_mocks.navigation.afterNavigate.mock.calls)
+  for (const callback of after_navigate_callbacks)
     callback({ type, from: null, to: { url: destination } })
   await tick()
 }
@@ -343,6 +349,21 @@ export const heading_texts = (selector = `h2`): (string | undefined)[] =>
 export function mock_element_size(width: number, height: number): void {
   vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(width)
   vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockReturnValue(height)
+}
+
+// Hold back intersections until reveal(), which then reports every target as on screen
+export function hold_intersections(): () => void {
+  const { observe } = IntersectionObserver.prototype
+  const held: (() => void)[] = []
+  const spy = vi
+    .spyOn(IntersectionObserver.prototype, `observe`)
+    .mockImplementation(function hold(this: IntersectionObserver, target) {
+      held.push(() => observe.call(this, target))
+    })
+  return () => {
+    spy.mockRestore()
+    for (const fire of held) fire()
+  }
 }
 
 // find a checkbox by the text of its wrapping <label> (e.g. table-control toggles)

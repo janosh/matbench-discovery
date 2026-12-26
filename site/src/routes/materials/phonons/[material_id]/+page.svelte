@@ -3,12 +3,6 @@
   import { goto } from '$app/navigation'
   import type { KappaMaterialModelRow } from '#lib/materials.ts'
   import {
-    as_phonon_dos,
-    has_kappa_parity_model,
-    load_kappa_parity_base,
-    load_kappa_parity_model,
-  } from '#lib/parity/kappa-parity.ts'
-  import {
     build_phonon_mode_data,
     has_kappa_modes,
     load_kappa_modes,
@@ -17,11 +11,11 @@
   import InfoIcon from '#lib/InfoIcon.svelte'
   import ModelSelect from '#lib/ModelSelect.svelte'
   import { compact_formula, FormulaText } from 'matterviz/composition'
-  import { ScatterPlot, type DataSeries } from 'matterviz/plot'
-  import type { PhononDos } from 'matterviz/spectral'
+  import type { DataSeries } from 'matterviz/plot'
   import { spacegroup_symbol_html, spacegroup_to_crystal_sys } from 'matterviz/symmetry'
   import { HeatmapTable, type Column } from 'matterviz/table'
-  import { MultiSelect, Spinner } from 'svelte-widgets'
+  import { LazyMount, MultiSelect, Spinner } from 'svelte-widgets'
+  import type { CellSnippetArgs } from 'svelte-widgets/table'
   import { to_error } from 'svelte-widgets/utils'
   import type { PageData } from './$types'
 
@@ -38,17 +32,17 @@
         row.kappa_ml !== null && row.kappa_ml > 0 && row.srme !== null,
     ),
   )
-  // models whose κ lies within a factor 2, ±30% and ±10% of the DFT value
-  const within_dft = [
-    (ratio: number) => ratio >= 0.5 && ratio <= 2,
-    (ratio: number) => Math.abs(ratio - 1) <= 0.3,
-    (ratio: number) => Math.abs(ratio - 1) <= 0.1,
-  ]
+  // how many models' κ lies within a factor 2, ±30% and ±10% of the DFT value
   let n_within = $derived(
-    within_dft.map(
-      (within) =>
+    [
+      [0.5, 2],
+      [0.7, 1.3],
+      [0.9, 1.1],
+    ].map(
+      ([low, high]) =>
         material.rows.filter(
-          ({ kappa_ratio }) => kappa_ratio !== null && within(kappa_ratio),
+          ({ kappa_ratio }) =>
+            kappa_ratio !== null && kappa_ratio >= low && kappa_ratio <= high,
         ).length,
     ),
   )
@@ -75,18 +69,8 @@
   })
 
   // === per-model table ===
-  let table_rows = $derived(
-    material.rows.map((row) => ({
-      Model: `<a href="/models/${row.model_key}">${row.label}</a>`,
-      kappa_ml: row.kappa_ml,
-      kappa_ratio: row.kappa_ratio,
-      srme: row.srme,
-      freq_w1: row.freq_w1,
-      Issues: row.issues,
-    })),
-  )
-  const columns: Column<(typeof table_rows)[number]>[] = [
-    { id: `Model`, label: `Model`, pin: `left` },
+  const columns: Column<KappaMaterialModelRow>[] = [
+    { id: `label`, label: `Model`, pin: `left`, cell: model_cell },
     {
       id: `srme`,
       label: `κ<sub>SRME</sub>`,
@@ -113,55 +97,44 @@
       better: `lower`,
       description: `Wasserstein-1 distance between ML and DFT phonon frequency spectra (THz)`,
     },
-    { id: `Issues`, label: `Issues` },
+    { id: `issues`, label: `Issues` },
   ]
 
-  // === phonon DOS overlay (assets load on demand: ~60 kB per model) ===
+  // === phonon DOS overlay ===
   const model_option = ({ label, model_key }: KappaMaterialModelRow) => ({
     label,
     value: model_key,
   })
   let dos_options = $derived(
-    material.rows
-      .filter((row) => has_kappa_parity_model(row.model_key))
-      .map(model_option),
+    material.rows.filter((row) => row.model_key in data.doses).map(model_option),
   )
   // default: this material's best and worst scored model, so the spread shows at once
   let dos_selected = $derived.by(() => {
     const keys = new Set([material.best?.model_key, material.worst?.model_key])
     return dos_options.filter(({ value }) => keys.has(value))
   })
-  const load_spectral = () => import(`matterviz/spectral`)
-  // assets are client fetches: prerender must not start them (SSR evaluates {#await})
-  const browser = !import.meta.env.SSR
-  const load_doses = async (options: typeof dos_options) => {
-    const [spectral, base, ...models] = await Promise.all([
-      load_spectral(),
-      load_kappa_parity_base(),
-      ...options.map(({ value }) => load_kappa_parity_model(value)),
-    ])
-    const doses: Record<string, PhononDos> = {}
-    const dft = as_phonon_dos(base.dft_dos[material_id])
-    if (dft) doses[`DFT (PBE)`] = dft
-    for (const [idx, model] of models.entries()) {
-      const dos = as_phonon_dos(model.ml_dos[material_id])
-      if (dos) doses[options[idx].label] = dos
-    }
-    return { spectral, doses }
-  }
-  let doses_promise = $derived(browser ? load_doses(dos_selected) : null)
+  let doses = $derived({
+    ...(data.dft_dos && { 'DFT (PBE)': data.dft_dos }),
+    ...Object.fromEntries(
+      dos_selected.map(({ label, value }) => [label, data.doses[value]]),
+    ),
+  })
 
-  // === phonon band structure + modes (~1 MB per model; defaults to the best model) ===
+  // === phonon band structure + modes (defaults to the best model) ===
   let modes_options = $derived(
     material.rows.filter((row) => has_kappa_modes(row.model_key)).map(model_option),
   )
   let modes_selected = $derived(modes_options[0] ?? null)
-  let modes_promise = $derived(
-    browser &&
-      modes_selected &&
-      Promise.all([load_spectral(), load_kappa_modes(modes_selected.value)]),
-  )
+  // Any model but the best one loads the asset with all its materials (~1 MB).
+  const load_modes = async (model_key: string) =>
+    model_key === modes_options[0].value
+      ? data.modes
+      : (await load_kappa_modes(model_key)).materials[material_id]
 </script>
+
+{#snippet model_cell({ row }: CellSnippetArgs<KappaMaterialModelRow>)}
+  <a href="/models/{row.model_key}">{row.label}</a>
+{/snippet}
 
 <h1><FormulaText text={compact_formula(formula)} /> <small>{material_id}</small></h1>
 
@@ -210,38 +183,44 @@
     cancellation, with some modes conducting too much heat and others too little. Click a point
     to open the model.
   </p>
-  <ScatterPlot
-    {series}
-    style="height: 420px"
-    ref_lines={kappa_dft ? [labeled_vline(kappa_dft, `PBE κ`)] : []}
-    x_axis={{
-      label: `Predicted κ<sub>L</sub> (W/mK)`,
-      scale_type: `log`,
-      format: `~s`,
-      range: kappa_range,
-    }}
-    y_axis={{ label: `κ<sub>SRME</sub>`, range: [0, 2.05], format: `.1f` }}
-    on_point_click={({ point }) => {
-      const row = scored_rows[point.point_idx]
-      if (row) void goto(`/models/${row.model_key}`)
-    }}>
-    {#snippet tooltip({ metadata })}
-      {#if metadata}
-        {const row = $derived(metadata as (typeof scored_rows)[number])}
-        <strong>{row.label}</strong><br />
-        κ: {format_num(row.kappa_ml, `.3~`)} <small>W/mK</small>
-        {#if row.kappa_ratio !== null}(×{format_num(row.kappa_ratio, `.2~`)} DFT){/if}<br />
-        κ<sub>SRME</sub>: {format_num(row.srme, `.3~`)}
-        {#if row.issues}<br /><em>{row.issues}</em>{/if}
-      {/if}
-    {/snippet}
-  </ScatterPlot>
+  <LazyMount label="κ vs error plot" height="420px">
+    {#await import(`#lib/plot/scatter-plot.ts`) then { default: ScatterPlot }}
+      <ScatterPlot
+        {series}
+        style="height: 420px"
+        ref_lines={kappa_dft ? [labeled_vline(kappa_dft, `PBE κ`)] : []}
+        x_axis={{
+          label: `Predicted κ<sub>L</sub> (W/mK)`,
+          scale_type: `log`,
+          format: `~s`,
+          range: kappa_range,
+        }}
+        y_axis={{ label: `κ<sub>SRME</sub>`, range: [0, 2.05], format: `.1f` }}
+        on_point_click={({ point }) => {
+          const row = scored_rows[point.point_idx]
+          if (row) void goto(`/models/${row.model_key}`)
+        }}>
+        {#snippet tooltip({ metadata })}
+          {#if metadata}
+            {const row = $derived(metadata as (typeof scored_rows)[number])}
+            <strong>{row.label}</strong><br />
+            κ: {format_num(row.kappa_ml, `.3~`)} <small>W/mK</small>
+            {#if row.kappa_ratio !== null}(×{format_num(row.kappa_ratio, `.2~`)} DFT){/if}<br />
+            κ<sub>SRME</sub>: {format_num(row.srme, `.3~`)}
+            {#if row.issues}<br /><em>{row.issues}</em>{/if}
+          {/if}
+        {/snippet}
+      </ScatterPlot>
+    {:catch error}
+      <p class="caption" role="alert">{String(error)}</p>
+    {/await}
+  </LazyMount>
 </section>
 
 <section>
   <h2>All models</h2>
   <HeatmapTable
-    data={table_rows}
+    data={material.rows}
     {columns}
     sort={[{ column: `srme`, dir: `asc` }]}
     default_num_format=".3~f" />
@@ -260,21 +239,11 @@
       bind:value={dos_selected}
       placeholder="Add models to compare" />
   </div>
-  {#if doses_promise}
-    {#await doses_promise}
-      <Spinner text="Loading phonon DOS..." />
-    {:then { spectral, doses }}
-      {#if Object.keys(doses).length}
-        <spectral.Dos {doses} style="height: 400px" padding={{ t: 20, b: 60, r: 10 }} />
-      {:else}
-        <p class="caption">No phonon DOS stored for this material.</p>
-      {/if}
-    {:catch error}
-      <p class="caption" role="alert">
-        Could not load phonon data: {to_error(error).message}
-      </p>
-    {/await}
-  {/if}
+  <LazyMount
+    label="phonon DOS"
+    height="400px"
+    load={async () => ({ default: (await import(`matterviz/spectral`)).Dos })}
+    props={{ doses, style: `height: 400px`, padding: { t: 20, b: 60, r: 10 } }} />
 </section>
 
 {#if modes_options.length}
@@ -288,27 +257,29 @@
         bind:value={modes_selected}
         style="width: 24em; max-width: 100%" />
     </div>
-    {#if modes_promise}
-      {#await modes_promise}
-        <Spinner text="Loading phonon modes..." />
-      {:then [spectral, modes_model]}
-        {const modes = $derived(modes_model.materials[material_id])}
-        {#if modes}
-          <spectral.PhononModeExplorer
-            phonons={{
-              modes: build_phonon_mode_data(modes),
-              filename: `${material_id}-${modes_model.model_key}`,
-            }}
-            style="height: 520px"
-            supercell={[2, 2, 2]} />
-        {:else}
-          <p class="caption">No phonon modes stored for this material.</p>
-        {/if}
-      {:catch error}
-        <p class="caption" role="alert">
-          Could not load phonon modes: {to_error(error).message}
-        </p>
-      {/await}
+    {#if modes_selected}
+      {const model_key = $derived(modes_selected.value)}
+      <LazyMount label="phonon modes" height="520px">
+        {#await Promise.all([import(`matterviz/spectral`), load_modes(model_key)])}
+          <Spinner data-lazy-placeholder text="Loading phonon modes..." />
+        {:then [spectral, modes]}
+          {#if modes}
+            <spectral.PhononModeExplorer
+              phonons={{
+                modes: build_phonon_mode_data(modes),
+                filename: `${material_id}-${model_key}`,
+              }}
+              style="height: 520px"
+              supercell={[2, 2, 2]} />
+          {:else}
+            <p class="caption">No phonon modes stored for this material.</p>
+          {/if}
+        {:catch error}
+          <p class="caption" role="alert">
+            Could not load phonon modes: {to_error(error).message}
+          </p>
+        {/await}
+      </LazyMount>
     {/if}
   </section>
 {/if}

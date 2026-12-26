@@ -1,11 +1,11 @@
 <script lang="ts">
-  import PtableInset from '#lib/PtableInset.svelte'
-  import { extent } from 'd3-array'
+  import { extent, sum } from 'd3-array'
   import type { ChemicalElement, ElementSymbol } from 'matterviz'
   import { ColorBar } from 'matterviz/plot'
   import { PeriodicTable, TableInset } from 'matterviz/periodic-table'
   import type { D3InterpolateName } from 'matterviz/colors'
   import type { ComponentProps } from 'svelte'
+  import { format_num } from 'svelte-widgets/format'
 
   let {
     heatmap_values,
@@ -46,14 +46,13 @@
       <label>
         Log color scale<input type="checkbox" bind:checked={log} />
       </label>
-      {#if active_element}
-        <PtableInset
-          element={active_element}
-          elem_counts={heatmap_values}
-          style="height: 1.5em" />
-      {:else}
-        <span style="height: 1.5em; visibility: hidden"></span>
-      {/if}
+      <strong style="height: 1.5em; text-align: center">
+        {#if active_element}
+          {const value = $derived(heatmap_values[active_element.symbol] ?? 0)}
+          {active_element.name}: {format_num(value)}
+          ({format_num(value / (sum(Object.values(heatmap_values)) || 1), `.3~p`)})
+        {/if}
+      </strong>
       <ColorBar
         title="Count"
         title_side="top"

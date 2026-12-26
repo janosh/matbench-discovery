@@ -225,14 +225,8 @@ export function assemble_row_data(
     return row
   })
 
-  // Sort by combined performance score (descending)
-  return all_metrics.toSorted((row1, row2) => {
-    const score1 = row1.CPS ?? Number.NaN
-    const score2 = row2.CPS ?? Number.NaN
-    // NaN scores sort to the bottom
-    if (Number.isNaN(score1)) return Number.isNaN(score2) ? 0 : 1
-    return Number.isNaN(score2) ? -1 : score2 - score1
-  })
+  // Sort by combined performance score (descending), unscored models last
+  return all_metrics.toSorted((row1, row2) => (row2.CPS ?? -1) - (row1.CPS ?? -1))
 }
 
 // === Reproducibility ===

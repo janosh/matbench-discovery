@@ -367,10 +367,10 @@
         "sha256": "7f2641030d2559e15514a9c51ca9f7f8499a07407918148df51bf370acb7d7c5"
       }
     },
-    "race-v2.1-9m-oam-replay": {
+    "race-v2.2-12m-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-race-v2.1-9m-oam-replay-e6a4efdbf4b04b01.json.gz",
-        "sha256": "b3bc5605fc054a0e8a2e4ec34a20b7da6d7e7ca8a977d0bcd94b5c1551299f68"
+        "asset": "energy-parity-wbm-v1-model-race-v2.2-12m-oam-f8beda7ce06baebe.json.gz",
+        "sha256": "c2248bce097623abf2bc8c2503428320dec4f6cfd496610242dd7f125521bc57"
       }
     },
     "sevennet-l3i5": {

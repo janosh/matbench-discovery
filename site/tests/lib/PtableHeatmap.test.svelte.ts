@@ -1,9 +1,9 @@
 import { format_num } from 'svelte-widgets/format'
 import PtableHeatmap from '#lib/PtableHeatmap.svelte'
-import type { ElementSymbol } from 'matterviz/element'
+import { element_data, type ElementSymbol } from 'matterviz/element'
 import { tick } from 'svelte'
 import { describe, expect, it } from 'vite-plus/test'
-import { checkbox_for, mount } from '../index.ts'
+import { checkbox_for, doc_query, mount } from '../index.ts'
 
 type ElemCounts = Record<ElementSymbol, number>
 const sample_values = { H: 100, C: 250, O: 300, Fe: 150 } as ElemCounts
@@ -40,6 +40,19 @@ describe(`PtableHeatmap.svelte`, () => {
       props: { heatmap_values: sample_values, log: true },
     })
     expect(checkbox_for(`Log color scale`).checked).toBe(true)
+  })
+
+  it.each([
+    [`Fe`, sample_values, `Iron: 150 (18.8%)`],
+    [`He`, sample_values, `Helium: 0 (0%)`], // missing from the counts
+    [`He`, {} as ElemCounts, `Helium: 0 (0%)`], // no counts at all
+  ] as const)(`shows count and share of %s in %o`, (symbol, heatmap_values, expected) => {
+    const active_element = element_data.find((elem) => elem.symbol === symbol)
+    mount(PtableHeatmap, {
+      target: document.body,
+      props: { heatmap_values, active_element },
+    })
+    expect(doc_query(`strong`).textContent.replaceAll(/\s+/g, ` `).trim()).toBe(expected)
   })
 
   // colorbar range spans the finite data extent; without the 0 fallback, empty → -Infinity

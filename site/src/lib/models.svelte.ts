@@ -106,7 +106,6 @@ function to_model_data(
     },
     dirname: key.split(`/`).at(-2) ?? ``,
     color: MODEL_COLORS[index % MODEL_COLORS.length],
-    CPS: Number.NaN,
     n_estimators: metadata.n_estimators ?? 1,
     n_training_materials: sizes.total_materials,
     n_training_structures: sizes.total_structures,
@@ -121,12 +120,31 @@ function to_model_data(
 const metadata_entries = Object.entries(MODEL_METADATA_PATHS)
 const active_entries = metadata_entries.filter(([, meta]) => meta.lifecycle === `active`)
 // Active first keeps color indices stable; inactive stay in MODELS for /models/[slug].
-export const MODELS = $state(
-  [
-    ...active_entries,
-    ...metadata_entries.filter(([, meta]) => meta.lifecycle !== `active`),
-  ].map(to_model_data),
-)
+export const MODELS: ModelData[] = [
+  ...active_entries,
+  ...metadata_entries.filter(([, meta]) => meta.lifecycle !== `active`),
+].map(to_model_data)
+
+// Live reweighting only changes the combined scores, so only they are reactive: reads through
+// a deep $state proxy over all model metadata took half of the /models page's startup time
+function add_score(target: object | null | undefined, key: string): void {
+  if (!target) return
+  let score = $state<number>()
+  Object.defineProperty(target, key, {
+    configurable: true, // hot reloads define it again
+    enumerable: key === `CPS`, // so an unscored task doesn't look like it has results
+    get: () => score,
+    set: (value: number | undefined) => {
+      score = value
+    },
+  })
+}
+for (const model of MODELS) {
+  add_score(model, `CPS`)
+  add_score(model.metrics?.md, `combined_score`)
+  add_score(model.metrics?.diatomics, `combined_score`)
+}
+
 // Leaderboards and other benchmark views.
 export const ACTIVE_MODELS = MODELS.slice(0, active_entries.length)
 
@@ -156,19 +174,18 @@ export function update_models_cps(models: ModelData[], cps_config: CpsConfig) {
     const f1 = model.metrics?.discovery?.unique_prototypes?.F1
     const rmsd_auc = model.metrics?.geo_opt?.rmsd_auc
     const kappa = model.metrics?.phonons?.kappa_103?.κ_SRME
-    model.CPS = calculate_cps(f1, rmsd_auc, kappa, cps_config) ?? Number.NaN
+    model.CPS = calculate_cps(f1, rmsd_auc, kappa, cps_config) ?? undefined
   }
 }
 
-update_models_cps(MODELS, CPS_CONFIG)
-
-// Calculate initial CMDS (combined MD score) for all models. Computed on the fly
-// (never stored in model YAMLs) so it tracks the current formula and live reweighting.
-update_models_cmds(MODELS, CMDS_CONFIG)
-
-// Calculate initial CDS (combined diatomics score) for all models, same on-the-fly
-// semantics as CPS/CMDS
-update_models_cds(MODELS, CDS_CONFIG)
+// Combined scores are computed on the fly (never stored in model YAMLs) so they track the
+// current formulas and live reweighting
+const update_scores = () => {
+  update_models_cps(MODELS, CPS_CONFIG)
+  update_models_cmds(MODELS, CMDS_CONFIG)
+  update_models_cds(MODELS, CDS_CONFIG)
+}
+update_scores()
 
 type WeightConfig = Record<string, { weight: number }>
 const score_configs: Record<string, { config: WeightConfig; defaults: WeightConfig }> = {
@@ -192,16 +209,15 @@ export const score_weight_records = (): Record<string, Record<string, number>> =
 const weight_list = (config: WeightConfig, defaults: WeightConfig): number[] =>
   Object.keys(defaults).map((name) => config[name].weight)
 
-// Mounted once in the root layout so model pages and comparisons restore scores
+// Mounted once in ModelTools.svelte so model pages and comparisons restore scores
 // without depending on a task's weight-adjustment chart being present. In-app links
-// without a weights param keep the current weights; entry and back/forward reset them.
+// without a weights param keep the current weights; back/forward resets them.
 export function bind_score_weights(): void {
   bind_url_params(
     (params, { type }) => {
-      const reset_missing = type === `enter` || type === `popstate`
       for (const [score, { config, defaults }] of Object.entries(score_configs)) {
         const key = `${score.toLowerCase()}_weights`
-        if (params.get(key) === null && !reset_missing) continue
+        if (params.get(key) === null && type !== `popstate`) continue
         const weights = numbers_from_param(params, key, weight_list(defaults, defaults), {
           normalize: true,
         })
@@ -218,11 +234,7 @@ export function bind_score_weights(): void {
         ),
       ),
   )
-  $effect(() => {
-    update_models_cps(MODELS, CPS_CONFIG)
-    update_models_cmds(MODELS, CMDS_CONFIG)
-    update_models_cds(MODELS, CDS_CONFIG)
-  })
+  $effect(update_scores)
 }
 
 // All dataset keys used by at least one model's training_sets, in datasets.yml

@@ -14,6 +14,7 @@ export const load: PageServerLoad = async ({ params }) => {
     error(404, `Model "${params.slug}" not found`)
   }
   return {
+    title: model.model_name,
     model_key: model.model_key,
     md_per_system: await read_md_per_system(model),
     details: model_details(model.model_key),

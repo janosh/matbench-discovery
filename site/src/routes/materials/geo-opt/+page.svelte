@@ -1,9 +1,11 @@
 <script lang="ts">
   import {
     covered,
+    count_votes,
     load_symmetry_parity,
     material_filter,
     model_keys,
+    votes_part,
     type SymmetryParity,
   } from '#lib/parity/symmetry-parity.ts'
   import { MODELS } from '#lib/models.svelte.ts'
@@ -11,7 +13,7 @@
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { FormulaText } from 'matterviz/composition'
   import { spacegroup_symbol_html } from 'matterviz/symmetry'
-  import { onMount } from 'svelte'
+  import { untrack } from 'svelte'
   import { Spinner } from 'svelte-widgets'
   import { format_num } from 'svelte-widgets/format'
   import { to_error } from 'svelte-widgets/utils'
@@ -26,7 +28,6 @@
     if (!entry) throw new Error(`Missing geometry for ${key}`)
     return entry
   })
-  const quorum = Math.ceil(0.9 * active.length)
   const page_size = 50
   const views = {
     consensus: [
@@ -66,17 +67,29 @@
 
   // Links into the table and to one material both need the votes, but the structures
   // of a linked model show without waiting for them.
+  let part = $derived(
+    material_id ? votes_part(material_id) : view === `consensus` ? view : `all`,
+  )
   let table = $state.raw<SymmetryParity>()
   let table_error = $state(``)
+  let loaded_part = ``
+  const no_votes = { id_ranges: [], formulas: [], groups: [] }
   async function load_table() {
-    table_error = ``
+    const wanted = part
+    if ([`all`, wanted].includes(loaded_part)) return // `all` has every material
+    if (material_id && untrack(() => table?.ids.includes(material_id))) return
+    ;[table, table_error, loaded_part] = [undefined, ``, ``]
     try {
-      table = await load_symmetry_parity()
+      const loaded = await load_symmetry_parity(wanted)
+      if (wanted === part) [table, loaded_part] = [loaded, wanted]
     } catch (error) {
-      table_error = to_error(error).message
+      if (wanted !== part) return
+      const { message } = to_error(error)
+      // no file has an ID like this: an empty table makes the material unknown
+      if (material_id && message.endsWith(`HTTP 404`)) table = count_votes(no_votes)
+      else table_error = message
     }
   }
-  onMount(load_table)
 
   // Models by the group they found for a material, most common first, the smaller
   // number on a tie (as in the table's top vote). 0 marks a model without a result.
@@ -86,16 +99,13 @@
       .toSorted(([low, left], [high, right]) => right.length - left.length || low - high)
 
   let outlier = $derived(
-    models.find((model) => model.model_key === model_key) ?? active[0],
+    active.find((model) => model.model_key === model_key) ?? active[0],
   )
   // Rows of the current view in display order. Ties follow WBM order.
   let rows = $derived.by(() => {
     if (!table) return new Uint32Array()
-    const { dft, counts, model_group } = table
+    const { dft, counts, model_group, agreed } = table
     const outlier_idx = active.indexOf(outlier)
-    const agreed = (row: number, prec: number, on_dft: boolean) =>
-      counts[prec].votes[row] >= quorum &&
-      (counts[prec].top[row] === dft(row, prec)) === on_dft
     const listed = Uint32Array.from(table.ids.keys()).filter((row) => {
       if (view === `split`) return counts[0].top[row] > 0
       if (view === `consensus`) return agreed(row, 0, false) && agreed(row, 1, false)
@@ -148,6 +158,7 @@
       [`page`, `${page_num}`, `1`],
     ],
   )
+  $effect(() => void load_table()) // after the URL has set the view or material
 </script>
 
 <svelte:head>
@@ -176,7 +187,7 @@
       No votes: {table_error} <button onclick={load_table}>Retry</button>
     </p>
   {:else}
-    <Spinner text="Loading the votes on {format_num(covered, `,`)} materials…" />
+    <Spinner text="Loading votes…" />
   {/if}
 {/snippet}
 
@@ -309,7 +320,7 @@
         placeholder="ID, Ni3Al or Li-Fe-O"
         aria-label="Filter materials"
         bind:value={search} />
-      {#if ids.includes(typed_id)}
+      {#if /^wbm-[1-5]-\d+$/u.test(typed_id)}
         <a href="?id={typed_id}&{filters}">Compare {typed_id} →</a>
       {/if}
     </div>

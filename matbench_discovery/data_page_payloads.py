@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from collections import Counter
 from typing import TYPE_CHECKING, Any
 
@@ -96,7 +97,7 @@ def build_arity_hist(
 ) -> dict[str, Any]:
     """Build normalized MP, MPtrj, and WBM compositional-arity histograms."""
     arity_fractions = {
-        label: formulas.map(Composition).map(len).value_counts().sort_index()
+        label: formulas.map(_element_amounts).map(len).value_counts().sort_index()
         / len(formulas)
         for label, formulas in (
             ("MP", mp_formulas),
@@ -144,6 +145,26 @@ def build_mp_trj_hist(df_mp_trj: pd.DataFrame) -> dict[str, Any]:
     }
 
 
+@functools.cache
+def _element_amounts(formula: str) -> dict[str, float]:
+    """Amount of each element in a formula, parsed once for all builders."""
+    return Composition(formula).as_dict()
+
+
+def _count_elements(formulas: pd.Series, name: str) -> pd.DataFrame:
+    """Occurrences and summed amounts of each element in formulas, NaN if absent."""
+    rows = [
+        (element, n_rows, n_rows * amount)
+        for formula, n_rows in formulas.value_counts(dropna=False).items()
+        for element, amount in _element_amounts(str(formula)).items()
+    ]
+    counts = pd.DataFrame(rows, columns=["element", "occurrence", "composition"])
+    counts = counts.groupby("element").sum().astype(float)
+    if unknown := {*counts.index} - {*mv.formula.ELEMENTS}:
+        raise ValueError(f"{name} formulas contain {unknown=} elements")
+    return counts.reindex(mv.formula.ELEMENTS)
+
+
 def build_dataset_element_counts(
     df_mp: pd.DataFrame,
     df_wbm: pd.DataFrame,
@@ -151,50 +172,22 @@ def build_dataset_element_counts(
 ) -> dict[str, pd.Series]:
     """Build every route-local periodic-table element-count series."""
     counts: dict[str, pd.Series] = {}
-    wbm_counts: dict[str, pd.Series] = {}
-    # Parse each distinct formula once, then reuse numeric rows for count modes,
-    # batches, and arities instead of rebuilding compositions for every grouping.
-    wbm_formulas = set(df_wbm[Key.formula])
-    compositions: dict[str, dict[str, float]] = {}
-    arities: dict[str, int] = {}
-    for formula in pd.concat(
-        [df_mp[Key.formula], df_wbm[Key.formula], df_mp_trj[Key.formula]]
-    ).unique():
-        composition = Composition(formula, allow_negative=formula not in wbm_formulas)
-        compositions[formula] = composition.element_composition.as_dict()
-        arities[formula] = len(composition)
-    for dataset, formulas in (
-        ("wbm", df_wbm[Key.formula]),
-        ("mp", df_mp[Key.formula]),
-        ("mp-trj", df_mp_trj[Key.formula]),
-    ):
-        frame = pd.DataFrame(formulas.map(compositions).tolist(), index=formulas.index)
-        if unknown := {*frame} - {*mv.formula.ELEMENTS}:
-            raise ValueError(f"{dataset} formulas contain {unknown=} elements")
-        frame = frame.reindex(columns=mv.formula.ELEMENTS)  # NaN for absent elements
-        for count_mode, series in (
-            ("occurrence", frame.count().replace(0, np.nan)),
-            ("composition", frame.sum(min_count=1)),
-        ):
+    for dataset, df in (("wbm", df_wbm), ("mp", df_mp), ("mp-trj", df_mp_trj)):
+        for count_mode, series in _count_elements(df[Key.formula], dataset).items():
             if dataset != "mp-trj":
                 series = series.astype("Int64")  # noqa: PLW2901
             counts[f"{dataset}-element-counts-by-{count_mode}"] = series
 
-        if dataset != "wbm":
-            continue
-        steps = df_wbm.index.to_series().str.split("-").str[1].astype(int)
-        if not steps.between(1, 5).all():
-            raise ValueError("WBM material IDs must encode steps 1 through 5")
-        for batch in range(1, 6):
-            wbm_counts[f"wbm-element-counts-batch={batch}"] = frame[steps == batch].sum(
-                min_count=1
-            )
-
-        for n_elements, df_group in frame.groupby(formulas.map(arities)):
-            wbm_counts[f"wbm-element-counts-arity={n_elements}"] = df_group.sum(
-                min_count=1
-            )
-    return counts | wbm_counts
+    batches = df_wbm.index.to_series().str.split("-").str[1].astype(int)
+    if not batches.between(1, 5).all():
+        raise ValueError("WBM material IDs must encode steps 1 through 5")
+    arities = df_wbm[Key.formula].map(_element_amounts).map(len)
+    for group_name, groups in (("batch", batches), ("arity", arities)):
+        for group, formulas in df_wbm[Key.formula].groupby(groups):
+            counts[f"wbm-element-counts-{group_name}={group}"] = _count_elements(
+                formulas, "wbm"
+            )["composition"]
+    return counts
 
 
 def build_mp_vs_wbm_element_counts(
@@ -209,7 +202,7 @@ def build_mp_vs_wbm_element_counts(
     """
     df_counts = pd.DataFrame(index=mp_occurrence_counts.index)
     df_counts["MP"] = pd.to_numeric(mp_occurrence_counts, errors="coerce").astype(float)
-    df_counts["WBM"] = mv.count_elements(wbm_unique_formulas, "occurrence")
+    df_counts["WBM"] = _count_elements(wbm_unique_formulas, "wbm")["occurrence"]
     min_count = 10  # only show elements with at least 10 structures
     df_counts = df_counts[df_counts.sum(axis=1) > min_count]
     dataset_sizes = {"WBM": len(wbm_unique_formulas), "MP": n_mp_structures}

@@ -24,7 +24,8 @@ CELL_FILTERS: dict[str, type[Filter]] = {
     "ExpCellFilter": ExpCellFilter,
 }
 # struct_optimizer of models that relax structures with their own procedure: their
-# calculator's relax(atoms) method updates atoms in place and returns the step count
+# calculator's relax(atoms) method updates atoms in place and returns the step count or
+# (step count, converged)
 CUSTOM_OPTIMIZER = "custom"
 # cell-filter name for a fixed cell, so CLI args (strings) can request one
 NO_CELL_FILTER = "none"

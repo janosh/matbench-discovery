@@ -45,6 +45,7 @@ environment:
   dependencies:
   - prophet-mlip @ git+https://github.com/kairosmaterial/prophet.git@62bc2769fa83214fd564c7df263ee254e73fc6e9
   - openequivariance>=0.6.8; platform_system == "Linux"
+  - torch==2.15.0
   - phono3py==3.30.0
   - moyopy>=0.12
   python_version: '3.14'

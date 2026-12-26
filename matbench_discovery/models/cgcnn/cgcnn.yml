@@ -23,7 +23,7 @@ repo: https://github.com/CompRhys/aviary
 doi: https://doi.org/10.1103/PhysRevLett.120.145301
 paper: https://arxiv.org/abs/1710.10324
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
-checkpoint_url: https://api.wandb.ai/files/janosh/matbench-discovery/cvrqqjf1/checkpoint.pth
+checkpoint_url: https://figshare.com/files/73035772
 license:
   code: MIT
   code_url: https://github.com/CompRhys/aviary/blob/3238fb415/LICENSE

@@ -2,6 +2,7 @@ import kappa_103_analysis from '#figs/kappa-103-analysis.jsonl'
 import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
 import type * as KappaParity from '#lib/parity/kappa-parity.ts'
 import PhononsPage from '#routes/benchmarks/phonons/+page.svelte'
+import { GET, entries } from '#routes/benchmarks/phonons/analysis/[key].json/+server.ts'
 import PhononFreqParity from '#routes/benchmarks/phonons/PhononFreqParity.svelte'
 import { tick } from 'svelte'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -20,23 +21,25 @@ import {
   settle_imports,
 } from '../index.ts'
 
-// per-test override of the analysis payload's model list (null = real payload)
-const analysis_mock = vi.hoisted(() => ({ models: null as unknown[] | null, error: `` }))
+const get_analysis = async (key: string) => {
+  const response = await GET({ params: { key } } as Parameters<typeof GET>[0])
+  return (await response.json()) as KappaParity.KappaModelAnalysis
+}
+
+const analysis_mock = vi.hoisted(() => ({ gate: Promise.resolve(0), error: `` }))
 vi.mock(`#lib/parity/kappa-parity.ts`, async (import_original) => {
   const actual = await import_original<typeof KappaParity>()
   return {
     ...actual,
-    load_kappa_analysis: async () => {
+    load_kappa_analysis: async (key: string) => {
       if (analysis_mock.error) throw new Error(analysis_mock.error)
-      const analysis = await actual.load_kappa_analysis()
-      return analysis_mock.models
-        ? { ...analysis, models: analysis_mock.models }
-        : analysis
+      await analysis_mock.gate
+      return get_analysis(key)
     },
   }
 })
 afterEach(() => {
-  analysis_mock.models = null
+  analysis_mock.gate = Promise.resolve(0)
   analysis_mock.error = ``
 })
 
@@ -68,7 +71,7 @@ async function kappa_model_options(): Promise<HTMLElement[]> {
 describe(`Phonons Task Page`, () => {
   it(`renders the task narrative, scatter, and diagnostics`, async () => {
     mount(PhononsPage, { target: document.body })
-    await settle_imports() // the scatter, on screen via the IntersectionObserver stub
+    await settle_imports()
 
     expect(doc_query(`h1`).textContent).toContain(`MLFF Phonon Modeling Metrics`)
     expect(document.body.textContent).toContain(`cancellation can hide errors`)
@@ -90,9 +93,8 @@ describe(`Phonons Task Page`, () => {
     expect(scatter.getAttribute(`style`)).toContain(`height: 800px`)
 
     // SRME-vs-kappa scatter and frequency parity plot side by side.
-    await vi.waitFor(
-      () => expect(document.querySelector(`.diagnostics-grid`)).not.toBeNull(),
-      { timeout: 10_000 },
+    await vi.waitFor(() =>
+      expect(document.querySelector(`.diagnostics-grid`)).not.toBeNull(),
     )
     expect(doc_query(`.diagnostics-grid`).querySelectorAll(`div.scatter`)).toHaveLength(2)
   })
@@ -110,37 +112,18 @@ describe(`Phonons Task Page`, () => {
     expect(document.querySelector(`.metric-annotation`)).toBeNull()
   })
 
-  // a leaderboard model absent from kappa-103-analysis.jsonl used to leave the spinner up forever
-  it.each([false, true])(
-    `distinguishes missing diagnostics from module failure (%s)`,
-    async (failed) => {
-      analysis_mock.models = []
-      if (failed) analysis_mock.error = `Failed to load /assets/analysis.js: HTTP 503`
-      mount(PhononsPage, { target: document.body })
-      if (failed) {
-        await vi.waitFor(() =>
-          expect(doc_query(`.diagnostics-error details`).textContent).toContain(
-            analysis_mock.error,
-          ),
-        )
-        const reload = vi.spyOn(location, `reload`).mockImplementation(() => {})
-        doc_query<HTMLButtonElement>(`.diagnostics-error button`).click()
-        expect(reload).toHaveBeenCalledTimes(1)
-        return
-      }
-
-      await vi.waitFor(() =>
-        expect(document.body.textContent).toContain(
-          `No per-material phonon diagnostics available for`,
-        ),
-      )
-      expect(document.body.textContent).not.toContain(
-        `Loading per-material phonon diagnostics`,
-      )
-      expect(document.querySelector(`.diagnostics-grid`)).toBeNull()
-      expect(document.querySelector(`.diagnostics-error`)).toBeNull()
-    },
-  )
+  it(`offers a page reload if the per-material diagnostics fail to load`, async () => {
+    analysis_mock.error = `Failed to load /assets/analysis.js: HTTP 503`
+    mount(PhononsPage, { target: document.body })
+    await vi.waitFor(() =>
+      expect(doc_query(`.diagnostics-error details`).textContent).toContain(
+        analysis_mock.error,
+      ),
+    )
+    const reload = vi.spyOn(location, `reload`).mockImplementation(() => {})
+    doc_query<HTMLButtonElement>(`.diagnostics-error button`).click()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
 
   it(`shows only phonon leaderboard columns and rows with phonon metrics`, () => {
     mount(PhononsPage, { target: document.body })
@@ -201,6 +184,7 @@ describe(`Phonons Task Page`, () => {
   })
 
   it(`orders Compare models by κSRME and updates the model URL`, async () => {
+    mock_element_size(800, 600)
     await mount_with_url(PhononsPage, `http://localhost/benchmarks/phonons`)
 
     // sort control offers alphabetical, κSRME, and date-added modes
@@ -234,11 +218,32 @@ describe(`Phonons Task Page`, () => {
     )
     if (!target_option)
       throw new Error(`No kappa option found for ${target_model.model_name}`)
+    const grid_text = () => doc_query(`.diagnostics-grid`).textContent
+    await vi.waitFor(() => expect(grid_text()).toContain(`phonon freq. (THz)`))
+    const { promise, resolve } = Promise.withResolvers<number>()
+    analysis_mock.gate = promise
     target_option.click()
     await tick()
 
     expect(kappa_selected_model()).toContain(target_model.model_name)
     expect(query_param(`model`)).toBe(target_model.model_key)
+    // the previous model's plots are gone while the new ones load
+    expect(grid_text()).not.toContain(`phonon freq. (THz)`)
+    resolve(0)
+    await vi.waitFor(() =>
+      expect(grid_text()).toContain(`${target_model.model_name} phonon freq. (THz)`),
+    )
+  })
+
+  it(`serves an analysis for every leaderboard model`, async () => {
+    const keys = (await entries()).map(({ key }) => key)
+    expect(new Set(keys)).toEqual(
+      new Set(phonon_leaderboard_models.map(({ model_key }) => model_key)),
+    )
+    for (const key of keys) {
+      const { model } = await get_analysis(key)
+      expect(model.model_key).toBe(key)
+    }
   })
 
   it.each([`name`, `constructor`])(

@@ -69,7 +69,7 @@ describe(`Datasets Page`, () => {
     expect(details.open).toBe(false)
     plot_mock.mockClear()
     doc_query(`summary`, details).click()
-    await tick()
+    await settle_imports()
     const { series } = plot_props()
     expect(series).toHaveLength(4)
     expect(doc_query(`ul.selected > li`, details).getAttribute(`style`)).toContain(
@@ -105,7 +105,7 @@ describe(`Datasets Page`, () => {
     await mount_query(``)
     const details = doc_query<HTMLDetailsElement>(`#dataset-adoption`)
     doc_query(`summary`, details).click()
-    await tick()
+    await settle_imports()
     const initial = adoption_labels() ?? []
     expect(initial).toHaveLength(4)
     const removed = doc_query(`ul.selected > li`, details)
@@ -136,9 +136,10 @@ describe(`Datasets Page`, () => {
     await vi.waitFor(() => expect(button.getAttribute(`aria-expanded`)).toBe(`true`))
     const popover = doc_query(`[id="${button.getAttribute(`aria-controls`)}"]`)
     expect(popover.textContent).toContain(`${key} · structures containing each element`)
-    expect(doc_query(`[data-element-symbol="O"] .value`, popover).textContent).toBe(
-      o_count,
+    const oxygen = await vi.waitFor(() =>
+      doc_query(`[data-element-symbol="O"] .value`, popover),
     )
+    expect(oxygen.textContent).toBe(o_count)
     expect(
       [...popover.querySelectorAll(`.colorbar .tick-label`)].map((label) =>
         label.textContent?.trim(),
@@ -534,13 +535,13 @@ describe(`Datasets Page`, () => {
     } else await choose_scatter_property(label, `Materials`)
     expect(query_param(dim)).toBe(`n_materials`)
     const series = plot_props().series ?? []
+    // a missing color grays a point out, a missing axis or size value drops it
     const entries = Object.entries(DATASETS).filter(
-      ([, dataset]) =>
-        dataset.n_materials != null && (dim === `color` || dataset.n_structures !== null),
+      ([, dataset]) => dim === `color` || dataset.n_materials != null,
     )
     expect(series.map(({ id }) => id)).toEqual(entries.map(([key]) => key))
     expect(series.flatMap((entry) => [...(entry[series_key] ?? [])])).toEqual(
-      entries.map(([, dataset]) => dataset.n_materials),
+      entries.map(([, dataset]) => dataset.n_materials ?? null),
     )
     if (dim === `color`) expect(plot_props().color_bar?.categories).toBeUndefined()
 

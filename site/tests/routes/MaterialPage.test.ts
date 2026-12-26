@@ -2,60 +2,67 @@ import kappa_analysis from '#figs/kappa-103-analysis.jsonl'
 import { kappa_material } from '#lib/materials.ts'
 import { has_kappa_modes } from '#lib/parity/kappa-modes.ts'
 import type * as KappaModes from '#lib/parity/kappa-modes.ts'
-import type * as KappaParity from '#lib/parity/kappa-parity.ts'
-import { has_kappa_parity_model } from '#lib/parity/kappa-parity.ts'
 import MaterialPage from '#routes/materials/phonons/[material_id]/+page.svelte'
 import { spacegroup_symbol_html } from 'matterviz/symmetry'
 import { flushSync } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { doc_query, heading_texts, mount, selected_chips } from '../index.ts'
+import { doc_query, mount, selected_chips, settle_imports } from '../index.ts'
 
-// asset loads never settle: the test checks what the page requests, not the plots
-const { loads, pending } = vi.hoisted(() => ({
-  loads: { parity: [] as string[], modes: [] as string[] },
-  pending: () => new Promise<never>(() => {}),
+// The plots draw on a canvas or WebGL: the test checks what the page passes them.
+const plots = vi.hoisted(() => ({
+  Dos: vi.fn<(anchor: Comment, props: { doses: object }) => void>(),
+  PhononModeExplorer: vi.fn<(anchor: Comment, props: { phonons: object }) => void>(),
 }))
-vi.mock(`#lib/parity/kappa-parity.ts`, async (import_original) => ({
-  ...(await import_original<typeof KappaParity>()),
-  load_kappa_parity_base: pending,
-  load_kappa_parity_model: (model_key: string) => {
-    loads.parity.push(model_key)
-    return pending()
-  },
-}))
+vi.mock(`matterviz/spectral`, () => plots)
 vi.mock(`#lib/parity/kappa-modes.ts`, async (import_original) => ({
   ...(await import_original<typeof KappaModes>()),
-  load_kappa_modes: (model_key: string) => {
-    loads.modes.push(model_key)
-    return pending()
-  },
+  build_phonon_mode_data: (modes: unknown) => modes,
+  load_kappa_modes: (model_key: string) => Promise.reject(new Error(model_key)),
 }))
+const modes = {} as KappaModes.KappaModesMaterial
+
+const mount_page = (material_id: string) => {
+  const material = kappa_material(kappa_analysis, material_id)
+  const dos = { type: `phonon` as const, frequencies: [1, 2], densities: [0, 1] }
+  // The last model has no DOS.
+  const with_dos = material.rows.slice(0, -1).map(({ model_key }) => [model_key, dos])
+  const doses = Object.fromEntries(with_dos)
+  const data = { material, title: ``, dft_dos: dos, doses, modes }
+  mount(MaterialPage, { target: document.body, props: { data } })
+  return material
+}
 
 describe(`material page`, () => {
-  it(`compares all models and loads the DOS and band structure of the right ones`, () => {
-    const material = kappa_material(kappa_analysis, `mp-1184046`)
+  it(`compares all models and shows the DOS and band structure of the right ones`, async () => {
+    const material = mount_page(`mp-1184046`)
     const { best, worst, rows } = material
     if (!best || !worst) throw new Error(`fixture material has no scored models`)
-    mount(MaterialPage, {
-      target: document.body,
-      props: { data: { material, title: `` } },
-    })
-
-    expect(document.querySelectorAll(`tbody tr`)).toHaveLength(rows.length)
+    expect(
+      [...document.querySelectorAll(`tbody a`)].map((link) => link.getAttribute(`href`)),
+    ).toEqual(rows.map(({ model_key }) => `/models/${model_key}`))
     // space group as HTML symbol plus number (spacegroup_symbol_html is null when unknown)
     const spg_html = spacegroup_symbol_html(material.spg_num)
     expect(spg_html).toMatch(/<sub>|<span/)
     expect(document.body.innerHTML).toContain(`${spg_html} (${material.spg_num}), `)
-    expect(heading_texts()).not.toContain(`PBE reference structure`)
-    // DOS defaults to the best and worst scored model that has a parity asset
-    const dos_defaults = [best, worst]
-      .filter(({ model_key }) => has_kappa_parity_model(model_key))
-      .map(({ label }) => label)
-    expect(selected_chips(`.dos-models`)).toEqual(dos_defaults)
-    expect(loads.parity).toEqual([best, worst].map(({ model_key }) => model_key))
-    // the band structure loads up front, for the best-ranked model with a modes asset
-    const first_with_modes = rows.find(({ model_key }) => has_kappa_modes(model_key))
-    expect(loads.modes).toEqual([first_with_modes?.model_key])
+    // DOS defaults to the best and worst scored model, here one without a DOS
+    expect(worst.model_key).toBe(rows.at(-1)?.model_key)
+    expect(selected_chips(`.dos-models`)).toEqual([best.label])
+    // the band structure to the best-ranked model with a modes asset, which the page holds
+    const [first, second] = rows.filter(({ model_key }) => has_kappa_modes(model_key))
+    await vi.waitFor(() => expect(plots.PhononModeExplorer).toHaveBeenCalled())
+    expect(Object.keys(plots.Dos.mock.calls[0][1].doses)).toEqual([
+      `DFT (PBE)`,
+      best.label,
+    ])
+    expect(plots.PhononModeExplorer.mock.calls[0][1].phonons).toEqual({
+      modes,
+      filename: `mp-1184046-${first.model_key}`,
+    })
+    // Another model's modes are downloaded.
+    doc_query(`section:last-of-type ul.options li:not(.selected)`).click()
+    await vi.waitFor(() =>
+      expect(doc_query(`[role="alert"]`).textContent).toContain(second.model_key),
+    )
   })
 
   it.each([
@@ -63,12 +70,8 @@ describe(`material page`, () => {
     [`mp-24093`, true],
   ])(
     `%s: hollow-marker note shown only when a model failed (%s)`,
-    (material_id, has_failures) => {
-      const material = kappa_material(kappa_analysis, material_id)
-      mount(MaterialPage, {
-        target: document.body,
-        props: { data: { material, title: `` } },
-      })
+    async (material_id, has_failures) => {
+      const material = mount_page(material_id)
       expect(doc_query(`tbody`).textContent?.includes(`imaginary modes`)).toBe(
         has_failures,
       )
@@ -93,6 +96,7 @@ describe(`material page`, () => {
       expect(rank_icon).toBeInstanceOf(HTMLButtonElement)
       expect(rank_icon.previousElementSibling?.hasAttribute(`title`)).toBe(false)
       rank_icon.focus()
+      await settle_imports() // tooltips load on first use
       const tooltip_id = rank_icon.getAttribute(`aria-describedby`)
       expect(doc_query(`[role="tooltip"]#${tooltip_id}`).textContent).toContain(
         `Rank among all materials`,

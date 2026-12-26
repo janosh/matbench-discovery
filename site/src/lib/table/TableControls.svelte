@@ -456,8 +456,6 @@
   }
   button.filter-menu-trigger {
     padding: 1pt 6pt;
-    border-radius: 4px;
-    background: var(--btn-bg);
     &[aria-expanded='true'] {
       background: color-mix(in srgb, var(--link-color) 25%, transparent);
     }

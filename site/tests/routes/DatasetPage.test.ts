@@ -1,9 +1,20 @@
 import DATASETS from '$pkg/datasets.yml'
 import type { Dataset } from '#lib/types.ts'
-import Page from '#routes/data/[slug]/+page.svelte'
+import Layout from '#routes/data/(details)/+layout.svelte'
+import MPtrjPage from '#routes/data/(details)/mptrj/+page.svelte'
+import WbmPage from '#routes/data/(details)/wbm/+page.svelte'
 import pkg from '#site/package.json'
+import { createRawSnippet } from 'svelte'
 import { describe, expect, it } from 'vite-plus/test'
-import { doc_query, mount } from '../index.ts'
+import { doc_query, mount, settle_imports } from '../index.ts'
+
+const mount_layout = (dataset: Dataset) => {
+  const children = createRawSnippet(() => ({ render: () => `<b>figures</b>` }))
+  mount(Layout, {
+    target: document.body,
+    props: { data: { dataset }, params: {}, children },
+  })
+}
 
 describe(`Dataset Detail Page`, () => {
   // Cover optional metadata, versioned datasets, and minimal entries.
@@ -20,7 +31,7 @@ describe(`Dataset Detail Page`, () => {
     `WBM`,
   ])(`renders %s dataset correctly`, (dataset_key) => {
     const dataset = DATASETS[dataset_key]
-    mount(Page, { target: document.body, props: { data: { dataset } } })
+    mount_layout(dataset)
 
     expect(document.querySelector(`h1`)?.textContent).toBe(dataset.name)
     expect(document.querySelectorAll(`h1`)).toHaveLength(1)
@@ -48,17 +59,7 @@ describe(`Dataset Detail Page`, () => {
         `a[href="${pkg.repository}/blob/main/matbench_discovery/datasets.yml"]`,
       ),
     ).toHaveLength(2)
-    if (dataset_key === `MPtrj`) {
-      expect(doc_query(`#target-distributions`).textContent).toBe(`Target Distributions`)
-      for (const count of [`1,580,395`, `7,944,833`, `49,295,660`, `14,223,555`]) {
-        expect(document.body.textContent).toContain(count)
-      }
-    }
-    if (dataset_key === `WBM`) {
-      expect(document.body.textContent).toContain(`WBM Benchmark Details`)
-      expect(document.body.textContent).toContain(`Downloading WBM data`)
-      expect(document.body.textContent).toContain(`df_wbm.shape == (256_963, 18)`)
-    }
+    expect(doc_query(`.dataset-figs`).textContent).toBe(`figures`)
     if (dataset_key === `ELEMENTA`) {
       const description = doc_query(`.description`)
       expect(description.textContent).toContain(
@@ -79,12 +80,7 @@ describe(`Dataset Detail Page`, () => {
       energy_cutoff: `520 eV: hard`,
       pseudopotentials: [`PBE`],
     }
-    mount(Page, {
-      target: document.body,
-      props: {
-        data: { dataset: { ...dataset, params: has_params ? params : undefined } },
-      },
-    })
+    mount_layout({ ...dataset, params: has_params ? params : undefined })
 
     const items = [...doc_query(`.method-info`).querySelectorAll(`li`)].map((item) =>
       item.textContent?.replaceAll(/\s+/g, ` `).trim(),
@@ -96,5 +92,29 @@ describe(`Dataset Detail Page`, () => {
         ? [`Code: VASP`, `Energy Cutoff: 520 eV: hard`, `Pseudopotentials: PBE`]
         : []),
     ])
+  })
+
+  it.each([
+    [
+      `MPtrj`,
+      MPtrjPage,
+      [6, 0, 0, 1],
+      [`Target Distributions`, `1,580,395`, `7,944,833`, `49,295,660`, `14,223,555`],
+    ],
+    [
+      `WBM`,
+      WbmPage,
+      [5, 2, 1, 3],
+      [`WBM Benchmark Details`, `Downloading WBM data`, `df_wbm.shape == (256_963, 18)`],
+    ],
+  ])(`%s page adds its own figures`, async (_name, Page, figure_counts, texts) => {
+    mount(Page, { target: document.body })
+    await settle_imports()
+    expect(
+      [`.bar-plot`, `.sunburst`, `.scatter`, `.periodic-table`].map(
+        (selector) => document.querySelectorAll(selector).length,
+      ),
+    ).toEqual(figure_counts)
+    for (const text of texts) expect(document.body.textContent).toContain(text)
   })
 })

@@ -20,6 +20,7 @@
   } from '#lib/labels.ts'
   import { UrlModelSelection } from '#lib/model-selection.svelte.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
+  import LazyHydrate from '#lib/plot/LazyHydrate.svelte'
   import { min } from 'd3-array'
   import { BarPlot, ScatterPlot } from 'matterviz/plot'
   import GeoOptReadme from './geo-opt-readme.md'
@@ -148,50 +149,54 @@
   {/snippet}
   {#snippet struct_rmsd_cdf_models()}
     {#if filtered_struct_rmsd_sorted.length > 0}
-      <div
-        class="rmsd-cdf"
-        role="group"
-        aria-label="RMSD CDF models: {filtered_struct_rmsd_sorted
-          .map(({ label }) => label)
-          .join(`, `)}">
-        <ScatterPlot
-          series={filtered_struct_rmsd_sorted.map(({ label, auc, x, y }) => ({
-            x,
-            y,
-            label: `${label} · AUC=${auc}`,
-            markers: `line` as const,
-          }))}
-          x_axis={{ label: `RMSD (unitless)`, range: [0, 0.05] }}
-          y_axis={{
-            label: `Fraction of all WBM structures`,
-            format: `.0%`,
-            range: [0, 1],
-          }}
-          style="height: 420px" />
-      </div>
+      <LazyHydrate>
+        <div
+          class="rmsd-cdf"
+          role="group"
+          aria-label="RMSD CDF models: {filtered_struct_rmsd_sorted
+            .map(({ label }) => label)
+            .join(`, `)}">
+          <ScatterPlot
+            series={filtered_struct_rmsd_sorted.map(({ label, auc, x, y }) => ({
+              x,
+              y,
+              label: `${label} · AUC=${auc}`,
+              markers: `line` as const,
+            }))}
+            x_axis={{ label: `RMSD (unitless)`, range: [0, 0.05] }}
+            y_axis={{
+              label: `Fraction of all WBM structures`,
+              format: `.0%`,
+              range: [0, 1],
+            }}
+            style="height: 420px" />
+        </div>
+      </LazyHydrate>
     {:else}
       {@render empty_note()}
     {/if}
   {/snippet}
   {#snippet sym_ops_diff_bar()}
-    <div class="sym-ops-list bleed-1400">
-      {#each filtered_sym_ops_sorted as { label, sigma, x, y } (label)}
-        <figure>
-          <figcaption>{label} (σ={sigma})</figcaption>
-          <BarPlot
-            series={[{ x, y, label }]}
-            y_axis={{ scale_type: `arcsinh` }}
-            show_controls={false}
-            style="height: 120px" />
-        </figure>
-      {:else}
-        {@render empty_note()}
-      {/each}
-    </div>
+    <LazyHydrate>
+      <div class="sym-ops-list bleed-1400">
+        {#each filtered_sym_ops_sorted as { label, sigma, x, y } (label)}
+          <figure>
+            <figcaption>{label} (σ={sigma})</figcaption>
+            <BarPlot
+              series={[{ x, y, label }]}
+              y_axis={{ scale_type: `arcsinh` }}
+              show_controls={false}
+              style="height: 120px" />
+          </figure>
+        {:else}
+          {@render empty_note()}
+        {/each}
+      </div>
+    </LazyHydrate>
   {/snippet}
   {#snippet symmetry_explorer()}
     {#if selected_model_key_set.size}
-      <SymmetryExplorer selected={selected_model_key_set} />
+      <LazyHydrate><SymmetryExplorer selected={selected_model_key_set} /></LazyHydrate>
     {:else}
       {@render empty_note()}
     {/if}

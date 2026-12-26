@@ -5,6 +5,9 @@ on:
   release:
     types: [published]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.release.id || github.run_id }}
+
 permissions: {}
 
 jobs:
@@ -15,9 +18,18 @@ jobs:
 
   release:
     needs: tests
+    runs-on: ubuntu-latest
+    environment: pypi # named by the PyPI trusted publisher, along with this file
     permissions:
       contents: read
-    uses: janosh/workflows/.github/workflows/pypi-publish.yml@main
-    # PyPI trusted publishing doesn't support reusable workflows, so pass PYPI_TOKEN; the
-    # called workflow doesn't declare it under workflow_call.secrets, so it must be inherited
-    secrets: inherit # zizmor: ignore[secrets-inherit]
+      id-token: write # exchanged for a short-lived PyPI upload token
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - run: uv build
+
+      - run: uv publish --trusted-publishing always

@@ -200,13 +200,11 @@ for wbm_id in df_sym_change.index:
     final_struct = Structure.from_dict(
         df_wbm_final_structs.loc[wbm_id][Key.computed_structure_entry]["structure"]
     )
-    grid = mv.widget_grid(
-        {
-            f"{wbm_id}-init": mv.structure(init_struct),
-            f"{wbm_id}-final": mv.structure(final_struct),
-        },
-        n_cols=2,
-    )
+    viewers = {
+        f"{wbm_id}-init": mv.structure(init_struct),
+        f"{wbm_id}-final": mv.structure(final_struct),
+    }
+    grid = mv.widget_grid(viewers, n_cols=2)
     display(grid)
 
 
