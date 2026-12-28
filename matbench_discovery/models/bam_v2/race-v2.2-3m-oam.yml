@@ -44,7 +44,7 @@ repo: https://github.com/myung-group/BAM_V2
 doi:
 paper:
 docs: https://github.com/myung-group/BAM_V2/tree/main
-pr_url: # PLACEHOLDER: set once the PR exists
+pr_url: https://github.com/janosh/matbench-discovery/pull/442
 # weights-only file: config and EMA parameters of the training checkpoint (arrays bit-identical)
 checkpoint_url: https://github.com/myung-group/BAM_V2/releases/download/race-v2.2/BAM-V2-Hermes-OAM-weights.pkl
 checkpoint_sha256: c6f9103058e73aca25130f964080cecf6f34397822308491bbb575660509cd0b
