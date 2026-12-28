@@ -9,17 +9,21 @@ BAM-V2-Athena-OAM (`race-v2.2-12m-oam`, internal name RACE-V2.2-12M-OAM) is an e
 
 ## Training
 
-Three stages with the SOAP optimizer and 5,000 steps per epoch: (1) OMat24 pretraining from scratch, 70 epochs (about 5 passes over the data), Huber loss; (2) fine-tuning on
-MPtrj ×8 + sAlex ×1 + a replay of 5.6M OMat24 structures (forces and stress only), 8 epochs,
-MAE loss (energy per atom, norm of the force error per atom, stress per component;
-weights 20, 20, 5); (3) 6 epochs of the same mix and loss plus an MAE loss (weight 150) on supercell force
-constants of the MDR phonon database (Alexandria PBE recalculation), one Hessian step after every second normal
-step. hyperparams.training describes stage 3. Each stage starts from the EMA weights of the previous one; the
-last epoch of each stage is used.
+Three stages with the SOAP optimizer. Schedules are counted in optimizer steps; the passes over the data (real
+epochs) are given for each stage: (1) OMat24 pretraining from scratch, 350,000 steps (about 5 epochs of OMat24), Huber
+loss; (2) fine-tuning on MPtrj ×8 + sAlex ×1 + a replay of 5.6M OMat24 structures (forces and stress only), 40,000
+steps (about 1 epoch of this mix, i.e. 8 epochs of MPtrj and 1 of sAlex and of the replay), MAE loss (energy per
+atom, norm of the force error per atom, stress per component; weights 20, 20, 5); (3) 30,000 steps of the same mix
+and loss (about 0.8 epoch of the mix, i.e. 6 epochs of MPtrj) plus 15,000 steps with an MAE loss (weight 150) on
+supercell force constants of the MDR phonon database (Alexandria PBE recalculation), one such step after every
+second normal step. hyperparams.training describes stage 3; its epochs entry counts units of 5,000 normal steps,
+about one epoch of MPtrj each. Each stage starts from the EMA weights of the previous one; the final weights of
+each stage are used.
 
-Phonon data and test sets: the 78 κ-103 materials that are in the MDR database (same mp-ids) and 88 further
-structures with the reduced formula of a κ-103 material were removed; 9,792 structures remain, all of them Materials Project structures. Only force
-constants were trained on in this stage, not energies.
+Phonon data and test sets: of the 9,958 structures of the MDR database, the 78 κ-103 materials (same mp-ids) were
+removed and 1,000 were held out (not trained on). Of the other 8,880, the 88 structures with the reduced formula of
+a κ-103 material were also removed; 8,792 structures were trained on, all of them Materials Project structures.
+Only force constants were trained on in this stage, not energies.
 
 ## Inference and benchmark runs
 
@@ -43,6 +47,54 @@ label tight_padding).
 ## Test-set disclosure
 
 - We chose the submitted checkpoint, its training recipe and the relaxation settings among several variants after scoring them on the five benchmark tasks.
+- κ-103 results also informed the architecture and the settings of the phonon fine-tuning stage.
+- The fine-tuning keeps the OMat24 replay design of RACE-V2.1-Replay, which we had preferred to RACE-V2.1 because of its scores on the full benchmark (#421).
+- The core exclusion dates from the diatomic curves of our earlier RACE v2.0, which diverged at short range (#421).
+
+## BAM-V2-Hermes-OAM
+
+BAM-V2-Hermes-OAM (`race-v2.2-3m-oam`, internal name RACE-V2.2-3M-OAM) is the small model of the same architecture, code (commit `c1873e0`) and training data: 2 layers, spherical harmonics up to l = 3 on the edges, node features up to l = 3 with 128 channels, cutoff 6.0 Å, 2.6M parameters (one model, no ensemble). It does not replace an entry.
+
+### Training
+
+Three stages with the SOAP optimizer. Schedules are counted in optimizer steps; the passes over the data (real
+epochs) are given for each stage: (1) OMat24 pretraining from scratch, 280,000 steps (about 4 epochs of OMat24), Huber
+loss; (2) fine-tuning on MPtrj ×8 + sAlex ×1 + a replay of 5.6M OMat24 structures (forces and stress only), 40,000
+steps (about 1 epoch of this mix, i.e. 8 epochs of MPtrj and 1 of sAlex and of the replay), MAE loss (energy per
+atom, norm of the force error per atom, stress per component; weights 20, 20, 5); (3) 60,000 steps of the same mix
+and loss (about 1.5 epochs of the mix, i.e. 12 epochs of MPtrj) plus 30,000 steps with an MAE loss (weight 150) on
+supercell force constants of the MDR phonon database (Alexandria PBE recalculation), one such step after every
+second normal step. hyperparams.training describes stage 3; its epochs entry counts units of 5,000 normal steps,
+about one epoch of MPtrj each. Each stage starts from the EMA weights of the previous one; the final weights of
+each stage are used.
+
+Phonon data and test sets: of the 9,958 structures of the MDR database, the 78 κ-103 materials (same mp-ids) were
+removed and 1,000 were held out (not trained on). Of the other 8,880, the 88 structures with the reduced formula of
+a κ-103 material were also removed; 8,792 structures were trained on, all of them Materials Project structures.
+Only force constants were trained on in this stage, not energies.
+
+### Inference and benchmark runs
+
+- float64 and core exclusion on in every task, as described above.
+
+All five tasks were run with the public BAM_V2 release named in environment (commit c1873e0, fused cuEquivariance
+kernel) in float64 on NVIDIA GH200 120GB. The core exclusion was on in every task. Diatomics ran as one process; the other
+tasks used one process per GPU on 4 GPUs.
+
+Discovery and geometry optimization (2026-12-28): the package's batched FIRE + FrechetCellFilter
+(race_v2.inference.relax_wbm), fmax 0.02 eV/Å, at most 500 steps; artifacts written with
+matbench_discovery.discovery.write_discovery_artifacts (cost author_reported).
+
+Thermal conductivity (2026-12-28): scripts/run_phonons.py with the registered calculator, 4 shards, merged with
+--merge-shards --write-yaml.
+
+Diatomics (2026-12-28) and molecular dynamics (2026-12-28): scripts/run_diatomics.py (one process) and
+scripts/run_md.py (4 processes) with the registered calculator and RACE_V2_PAD=tight (edge arrays padded to the structure size + 6 %, cost
+label tight_padding).
+
+### Test-set disclosure
+
+- We chose the submitted checkpoint, its training recipe and the relaxation settings among several variants after scoring them on the benchmark.
 - κ-103 results also informed the architecture and the settings of the phonon fine-tuning stage.
 - The fine-tuning keeps the OMat24 replay design of RACE-V2.1-Replay, which we had preferred to RACE-V2.1 because of its scores on the full benchmark (#421).
 - The core exclusion dates from the diatomic curves of our earlier RACE v2.0, which diverged at short range (#421).
