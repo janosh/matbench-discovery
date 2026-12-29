@@ -2,6 +2,7 @@
 
 # ruff: noqa: SLF001
 
+import os
 import platform
 import sys
 from collections.abc import Callable
@@ -164,19 +165,19 @@ def test_deepmd_strict_fp32_export_and_guards(
         SimpleNamespace(cuda=SimpleNamespace(matmul=matmul), cudnn=cudnn),
         raising=False,
     )
-    strict_keys = (
-        "NVIDIA_TF32_OVERRIDE",
-        "TORCH_ALLOW_TF32_CUBLAS_OVERRIDE",
-        "DP_TF32_INFER",
-        "DP_AMP_INFER",
-        "DP_CUTILE_INFER",
-        "DP_CUTE_INFER",
-        "DP_TRITON_INFER",
-        "DP_CUDA_INFER",
-    )
-    for key in strict_keys:
+    expected_env = {
+        "NVIDIA_TF32_OVERRIDE": "0",
+        "TORCH_ALLOW_TF32_CUBLAS_OVERRIDE": "0",
+        "DP_TF32_INFER": "0",
+        "DP_AMP_INFER": "0",
+        "DP_CUTILE_INFER": "0",
+        "DP_CUTE_INFER": "0",
+        "DP_TRITON_INFER": lvls[0],
+        "DP_CUDA_INFER": lvls[1],
+    }
+    for key in expected_env:
         monkeypatch.setenv(key, "")
-        monkeypatch.delenv(key, raising=False)
+        monkeypatch.delenv(key)
 
     for env_key, env_val, match in (
         ("DP_AMP_INFER", "1", "DP_AMP_INFER=0"),
@@ -188,21 +189,41 @@ def test_deepmd_strict_fp32_export_and_guards(
             factory("cuda", fake_deepmd.checkpoint)
         monkeypatch.delenv(env_key, raising=False)
     fake_deepmd.exporter.assert_not_called()
+    assert matmul.fp32_precision == cudnn.fp32_precision == "tf32"
+    assert os.environ.keys().isdisjoint(expected_env)
 
+    fake_deepmd.calc_cls.return_value.dp.deep_eval._device = fake_device("cuda:0")
     factory("cuda", fake_deepmd.checkpoint)
+    assert os.environ.keys().isdisjoint(expected_env)
     assert matmul.fp32_precision == "ieee"
     assert cudnn.fp32_precision == "ieee"
     (command, frozen), kwargs = fake_deepmd.exporter.call_args
     assert command == [*cmd_prefix, "-c", fake_deepmd.checkpoint, "-o", "{output}"]
     host = f"{sys.platform}-{platform.machine()}"
     assert frozen.endswith(suffix.format(host=host))
-    assert kwargs["env_overrides"]["DP_TF32_INFER"] == "0"
-    assert kwargs["env_overrides"]["DP_AMP_INFER"] == "0"
-    assert kwargs["env_overrides"]["DP_TRITON_INFER"] == lvls[0]
-    assert kwargs["env_overrides"]["DP_CUDA_INFER"] == lvls[1]
+    assert kwargs["env_overrides"] == expected_env
     fake_deepmd.calc_cls.assert_called_once_with(frozen, **dp_kwargs)
 
     fake_deepmd.exporter.reset_mock()
-    factory("cuda", "validated.pt2")
+    assert factory("cuda", "validated.pt2") is fake_deepmd.calc_cls.return_value
+    assert os.environ.keys().isdisjoint(expected_env)
     fake_deepmd.exporter.assert_not_called()
     fake_deepmd.calc_cls.assert_called_with("validated.pt2", **dp_kwargs)
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [calculators._DPA45_GRAPH, calculators._DPA40_STRICT_GRAPH],
+    ids=["dpa45", "dpa40_strict"],
+)
+def test_deepmd_strict_fp32_rejects_cpu_archive_on_cuda(
+    fake_deepmd: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    factory: Callable[..., object],
+) -> None:
+    """A CPU archive overrides DeePMD's default device even on a CUDA host."""
+    monkeypatch.delenv("DP_TF32_INFER", raising=False)
+    fake_deepmd.calc_cls.return_value.dp.deep_eval._device = fake_device("cpu")
+    with pytest.raises(ValueError, match="loaded on cpu, but cuda was requested"):
+        factory("cuda", "cpu.pt2")
+    fake_deepmd.exporter.assert_not_called()

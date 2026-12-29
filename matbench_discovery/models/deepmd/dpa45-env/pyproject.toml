@@ -40,6 +40,7 @@ DP_ENABLE_PYTORCH = "1"
 DP_ENABLE_PADDLE = "0"
 DP_VARIANT = "cuda"
 CMAKE_BUILD_PARALLEL_LEVEL = "8"
+TORCH_CUDA_ARCH_LIST = "8.0;9.0;10.0;12.0"
 
 [tool.uv.config-settings-package.deepmd-kit]
 "cmake.define.CMAKE_CUDA_ARCHITECTURES" = "80;90;100;120"

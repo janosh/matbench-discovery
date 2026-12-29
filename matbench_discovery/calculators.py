@@ -835,28 +835,8 @@ def _deepmd_strict_fp32_graph(
             raise ValueError(f"{cache_prefix} requires DP_AMP_INFER=0")
         if os.environ.get("DP_TF32_INFER", "0") != "0":
             raise ValueError(f"{cache_prefix} requires DP_TF32_INFER=0")
-        strict_env = {
-            "NVIDIA_TF32_OVERRIDE": "0",
-            "TORCH_ALLOW_TF32_CUBLAS_OVERRIDE": "0",
-            "DP_TF32_INFER": "0",
-            "DP_AMP_INFER": "0",
-            "DP_CUTILE_INFER": "0",
-            "DP_CUTE_INFER": "0",
-        }
-        os.environ.update(strict_env)
 
         import torch
-
-        if hasattr(torch.backends.cuda.matmul, "fp32_precision") and hasattr(
-            torch.backends.cudnn, "fp32_precision"
-        ):
-            torch.backends.cuda.matmul.fp32_precision = "ieee"
-            torch.backends.cudnn.fp32_precision = "ieee"
-        else:
-            torch.set_float32_matmul_precision("highest")
-            torch.backends.cuda.matmul.allow_tf32 = False
-            torch.backends.cudnn.allow_tf32 = False
-
         from deepmd.calculator import DP
         from deepmd.pt_expt.utils.env import DEVICE
 
@@ -867,44 +847,71 @@ def _deepmd_strict_fp32_graph(
                 "cpu with DEVICE=cpu, or pick one GPU with CUDA_VISIBLE_DEVICES and "
                 "request cuda."
             )
-        if checkpoint.endswith(".pt2"):
-            return DP(checkpoint, **dp_kwargs)
+        if not checkpoint.endswith(".pt2"):
+            on_gpu = target.type == "cuda"
+            triton_lvl = (
+                os.environ.get("DP_TRITON_INFER", default_triton_lvl) if on_gpu else "0"
+            )
+            cuda_lvl = (
+                os.environ.get("DP_CUDA_INFER", default_cuda_lvl) if on_gpu else "0"
+            )
+            if on_gpu and int(triton_lvl) > 2:
+                raise ValueError("Use DP_TRITON_INFER <= 2 to avoid fp16x3 split GEMMs")
 
-        on_gpu = target.type == "cuda"
-        triton_lvl = (
-            os.environ.get("DP_TRITON_INFER", default_triton_lvl) if on_gpu else "0"
-        )
-        cuda_lvl = os.environ.get("DP_CUDA_INFER", default_cuda_lvl) if on_gpu else "0"
-        if on_gpu and int(triton_lvl) > 2:
-            raise ValueError("Use DP_TRITON_INFER <= 2 to avoid fp16x3 split GEMMs")
+            # The freeze subprocess bakes the kernel choices into the graph.
+            kernel_env = {
+                "NVIDIA_TF32_OVERRIDE": "0",
+                "TORCH_ALLOW_TF32_CUBLAS_OVERRIDE": "0",
+                "DP_TF32_INFER": "0",
+                "DP_AMP_INFER": "0",
+                "DP_CUTILE_INFER": "0",
+                "DP_CUTE_INFER": "0",
+                "DP_TRITON_INFER": triton_lvl,
+                "DP_CUDA_INFER": cuda_lvl,
+            }
+            if not on_gpu:
+                kernel_env["DEVICE"] = "cpu"
 
-        kernel_env = strict_env | {
-            "DP_TRITON_INFER": triton_lvl,
-            "DP_CUDA_INFER": cuda_lvl,
-        }
-        if not on_gpu:
-            kernel_env["DEVICE"] = "cpu"
+            gpu = torch.cuda.get_device_name(target) if on_gpu else "cpu"
+            gpu = re.sub(r"[^\w.-]+", "-", gpu).strip("-")
+            digest = file_digest(checkpoint)
+            frozen = (
+                f"{CHECKPOINT_DIR}/{cache_prefix}-{digest[:16]}-{backend[2:]}-"
+                f"{sys.platform}-{platform.machine()}-{gpu}-"
+                f"t{triton_lvl}-c{cuda_lvl}-a0-tf32off.pt2"
+            )
+            _run_to_atomic_output(
+                [
+                    *("dp", backend, "freeze", *extra_freeze_args),
+                    *("-c", checkpoint, "-o", "{output}"),
+                ],
+                frozen,
+                source_paths=(checkpoint,),
+                tool_packages=("deepmd-kit", "torch", "triton"),
+                env_overrides=kernel_env,
+                timeout_sec=3 * 60 * 60,
+            )
+            checkpoint = frozen
 
-        gpu = torch.cuda.get_device_name(target) if on_gpu else "cpu"
-        gpu = re.sub(r"[^\w.-]+", "-", gpu).strip("-")
-        digest = file_digest(checkpoint)
-        frozen = (
-            f"{CHECKPOINT_DIR}/{cache_prefix}-{digest[:16]}-{backend[2:]}-"
-            f"{sys.platform}-{platform.machine()}-{gpu}-"
-            f"t{triton_lvl}-c{cuda_lvl}-a0-tf32off.pt2"
-        )
-        _run_to_atomic_output(
-            [
-                *("dp", backend, "freeze", *extra_freeze_args),
-                *("-c", checkpoint, "-o", "{output}"),
-            ],
-            frozen,
-            source_paths=(checkpoint,),
-            tool_packages=("deepmd-kit", "torch", "triton"),
-            env_overrides=kernel_env,
-            timeout_sec=3 * 60 * 60,
-        )
-        return DP(frozen, **dp_kwargs)
+        # DeepEval reads AOTI_DEVICE_KEY and can select CPU even with CUDA visible.
+        calc = DP(checkpoint, **dp_kwargs)
+        actual = calc.dp.deep_eval._device  # noqa: SLF001
+        if actual.type != target.type:
+            raise ValueError(
+                f"DeePMD .pt2 loaded on {actual.type}, but {device} was requested"
+            )
+
+        # Keep IEEE precision for inference and load_calculator's runtime check.
+        if hasattr(torch.backends.cuda.matmul, "fp32_precision") and hasattr(
+            torch.backends.cudnn, "fp32_precision"
+        ):
+            torch.backends.cuda.matmul.fp32_precision = "ieee"
+            torch.backends.cudnn.fp32_precision = "ieee"
+        else:
+            torch.set_float32_matmul_precision("highest")
+            torch.backends.cuda.matmul.allow_tf32 = False
+            torch.backends.cudnn.allow_tf32 = False
+        return calc
 
     return make_calc
 
