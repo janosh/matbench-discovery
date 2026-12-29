@@ -49,7 +49,7 @@ label tight_padding).
 
 ## BAM-V2-Zeus-OAM
 
-BAM-V2-Zeus-OAM (`race-v2.2-19m-oam`, internal name RACE-V2.2-19M-OAM) is the large model of the same architecture, code (commit `c1873e0`) and training data: 5 layers, spherical harmonics up to l = 8 on the edges, node features up to l = 6 with 128 channels, cutoff 6.0 Å, 19.4M parameters (one model, no ensemble). It does not replace an entry.
+BAM-V2-Zeus-OAM (`race-v2.2-19m-oam`, internal name RACE-V2.2-19M-OAM) is the large model of the same architecture and code (commit `c1873e0`), trained on the same datasets: 5 layers, spherical harmonics up to l = 8 on the edges, node features up to l = 6 with 128 channels, cutoff 6.0 Å, 19.4M parameters (one model, no ensemble). It does not replace an entry.
 
 ### Training
 
