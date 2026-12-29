@@ -7,20 +7,20 @@ dates:
 lifecycle: pending
 authors:
 - name: Ziyan Chen
-  affiliation: FieldQuantum
+  affiliation: FieldQuantum; Institute of Physics, Chinese Academy of Sciences
   email: chenziyan@fieldquanta.com
   corresponding: true
 - name: Ruicong Mao
-  affiliation: FieldQuantum
+  affiliation: FieldQuantum; Tsinghua University
   email: maoruicong@fieldquanta.com
   corresponding: true
 - name: Leshi Zhao
-  affiliation: FieldQuantum
+  affiliation: FieldQuantum; Peking University
 repo: https://github.com/FieldQuantum/FieldSense
 doi:
 paper:
 docs: https://github.com/FieldQuantum/FieldSense/blob/93e601849f3e22fff475fec58f72ec281b3171a8/STATEMENT.md
-pr_url:
+pr_url: https://github.com/janosh/matbench-discovery/pull/444
 checkpoint_url: https://huggingface.co/FieldQuantum/FieldSense/resolve/57531c49aec3b9c7c5733557d1665ff2153c5883/fsmodel-130m-v0.5.pt
 checkpoint_sha256: 9beda9d77eae9cd7be1740005c30e42917c96f4d5c27ea07a5d3076ea6e59551
 license:
