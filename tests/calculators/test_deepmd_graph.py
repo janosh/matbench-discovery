@@ -128,3 +128,81 @@ def test_deepmd_graph_device_guard(
     assert fake_deepmd.exporter.call_args.args[1].endswith(suffix)
     if requested == "cpu":
         fake_deepmd.cuda.get_device_name.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (
+            calculators._DPA45_GRAPH,
+            ["dp", "--pt-expt", "freeze", "--single-rank"],
+            "-pt-expt-{host}-NVIDIA-A800-SXM4-t2-c2-a0-tf32off.pt2",
+            ("2", "2"),
+            {"neighbor_graph_method": "auto"},
+        ),
+        (
+            calculators._DPA40_STRICT_GRAPH,
+            ["dp", "--pt", "freeze"],
+            "-pt-{host}-NVIDIA-A800-SXM4-t1-c1-a0-tf32off.pt2",
+            ("1", "1"),
+            {"nlist_backend": "native"},
+        ),
+    ],
+)
+def test_deepmd_strict_fp32_export_and_guards(
+    fake_deepmd: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    case: tuple[Callable[..., object], list[str], str, tuple[str, str], dict[str, str]],
+) -> None:
+    """Strict-FP32 factories disable TF32/AMP, enforce env guards, and cache `.pt2`."""
+    factory, cmd_prefix, suffix, lvls, dp_kwargs = case
+    matmul = SimpleNamespace(fp32_precision="tf32")
+    cudnn = SimpleNamespace(fp32_precision="tf32")
+    monkeypatch.setattr(
+        sys.modules["torch"],
+        "backends",
+        SimpleNamespace(cuda=SimpleNamespace(matmul=matmul), cudnn=cudnn),
+        raising=False,
+    )
+    strict_keys = (
+        "NVIDIA_TF32_OVERRIDE",
+        "TORCH_ALLOW_TF32_CUBLAS_OVERRIDE",
+        "DP_TF32_INFER",
+        "DP_AMP_INFER",
+        "DP_CUTILE_INFER",
+        "DP_CUTE_INFER",
+        "DP_TRITON_INFER",
+        "DP_CUDA_INFER",
+    )
+    for key in strict_keys:
+        monkeypatch.setenv(key, "")
+        monkeypatch.delenv(key, raising=False)
+
+    for env_key, env_val, match in (
+        ("DP_AMP_INFER", "1", "DP_AMP_INFER=0"),
+        ("DP_TF32_INFER", "1", "DP_TF32_INFER=0"),
+        ("DP_TRITON_INFER", "3", "DP_TRITON_INFER <= 2"),
+    ):
+        monkeypatch.setenv(env_key, env_val)
+        with pytest.raises(ValueError, match=match):
+            factory("cuda", fake_deepmd.checkpoint)
+        monkeypatch.delenv(env_key, raising=False)
+    fake_deepmd.exporter.assert_not_called()
+
+    factory("cuda", fake_deepmd.checkpoint)
+    assert matmul.fp32_precision == "ieee"
+    assert cudnn.fp32_precision == "ieee"
+    (command, frozen), kwargs = fake_deepmd.exporter.call_args
+    assert command == [*cmd_prefix, "-c", fake_deepmd.checkpoint, "-o", "{output}"]
+    host = f"{sys.platform}-{platform.machine()}"
+    assert frozen.endswith(suffix.format(host=host))
+    assert kwargs["env_overrides"]["DP_TF32_INFER"] == "0"
+    assert kwargs["env_overrides"]["DP_AMP_INFER"] == "0"
+    assert kwargs["env_overrides"]["DP_TRITON_INFER"] == lvls[0]
+    assert kwargs["env_overrides"]["DP_CUDA_INFER"] == lvls[1]
+    fake_deepmd.calc_cls.assert_called_once_with(frozen, **dp_kwargs)
+
+    fake_deepmd.exporter.reset_mock()
+    factory("cuda", "validated.pt2")
+    fake_deepmd.exporter.assert_not_called()
+    fake_deepmd.calc_cls.assert_called_with("validated.pt2", **dp_kwargs)

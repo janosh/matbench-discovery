@@ -818,6 +818,114 @@ _DPA4_GRAPH = _deepmd_graph("--pt", nlist_backend="native")
 _DPA4C_GRAPH = _deepmd_graph("--pt-expt", neighbor_graph_method="cell")
 
 
+def _deepmd_strict_fp32_graph(
+    backend: str,
+    *,
+    extra_freeze_args: tuple[str, ...] = (),
+    default_triton_lvl: str = "2",
+    default_cuda_lvl: str = "2",
+    cache_prefix: str = "dpa45",
+    **dp_kwargs: object,
+) -> Callable[..., Calculator]:
+    """Export DeePMD-kit `.pt` -> `.pt2` once per GPU/policy in strict FP32."""
+
+    def make_calc(device: str, checkpoint: str) -> Calculator:
+        """Disable TF32/AMP, freeze `.pt` -> `.pt2` once per policy, and load DP."""
+        if os.environ.get("DP_AMP_INFER", "0") != "0":
+            raise ValueError(f"{cache_prefix} requires DP_AMP_INFER=0")
+        if os.environ.get("DP_TF32_INFER", "0") != "0":
+            raise ValueError(f"{cache_prefix} requires DP_TF32_INFER=0")
+        strict_env = {
+            "NVIDIA_TF32_OVERRIDE": "0",
+            "TORCH_ALLOW_TF32_CUBLAS_OVERRIDE": "0",
+            "DP_TF32_INFER": "0",
+            "DP_AMP_INFER": "0",
+            "DP_CUTILE_INFER": "0",
+            "DP_CUTE_INFER": "0",
+        }
+        os.environ.update(strict_env)
+
+        import torch
+
+        if hasattr(torch.backends.cuda.matmul, "fp32_precision") and hasattr(
+            torch.backends.cudnn, "fp32_precision"
+        ):
+            torch.backends.cuda.matmul.fp32_precision = "ieee"
+            torch.backends.cudnn.fp32_precision = "ieee"
+        else:
+            torch.set_float32_matmul_precision("highest")
+            torch.backends.cuda.matmul.allow_tf32 = False
+            torch.backends.cudnn.allow_tf32 = False
+
+        from deepmd.calculator import DP
+        from deepmd.pt_expt.utils.env import DEVICE
+
+        target = torch.device(device)
+        if (target.type, target.index or 0) != (DEVICE.type, DEVICE.index or 0):
+            raise ValueError(
+                f"DeePMD initialized on {DEVICE}, but {device} was requested. Request "
+                "cpu with DEVICE=cpu, or pick one GPU with CUDA_VISIBLE_DEVICES and "
+                "request cuda."
+            )
+        if checkpoint.endswith(".pt2"):
+            return DP(checkpoint, **dp_kwargs)
+
+        on_gpu = target.type == "cuda"
+        triton_lvl = (
+            os.environ.get("DP_TRITON_INFER", default_triton_lvl) if on_gpu else "0"
+        )
+        cuda_lvl = os.environ.get("DP_CUDA_INFER", default_cuda_lvl) if on_gpu else "0"
+        if on_gpu and int(triton_lvl) > 2:
+            raise ValueError("Use DP_TRITON_INFER <= 2 to avoid fp16x3 split GEMMs")
+
+        kernel_env = strict_env | {
+            "DP_TRITON_INFER": triton_lvl,
+            "DP_CUDA_INFER": cuda_lvl,
+        }
+        if not on_gpu:
+            kernel_env["DEVICE"] = "cpu"
+
+        gpu = torch.cuda.get_device_name(target) if on_gpu else "cpu"
+        gpu = re.sub(r"[^\w.-]+", "-", gpu).strip("-")
+        digest = file_digest(checkpoint)
+        frozen = (
+            f"{CHECKPOINT_DIR}/{cache_prefix}-{digest[:16]}-{backend[2:]}-"
+            f"{sys.platform}-{platform.machine()}-{gpu}-"
+            f"t{triton_lvl}-c{cuda_lvl}-a0-tf32off.pt2"
+        )
+        _run_to_atomic_output(
+            [
+                *("dp", backend, "freeze", *extra_freeze_args),
+                *("-c", checkpoint, "-o", "{output}"),
+            ],
+            frozen,
+            source_paths=(checkpoint,),
+            tool_packages=("deepmd-kit", "torch", "triton"),
+            env_overrides=kernel_env,
+            timeout_sec=3 * 60 * 60,
+        )
+        return DP(frozen, **dp_kwargs)
+
+    return make_calc
+
+
+_DPA45_GRAPH = _deepmd_strict_fp32_graph(
+    "--pt-expt",
+    extra_freeze_args=("--single-rank",),
+    default_triton_lvl="2",
+    default_cuda_lvl="2",
+    cache_prefix="dpa45",
+    neighbor_graph_method="auto",
+)
+_DPA40_STRICT_GRAPH = _deepmd_strict_fp32_graph(
+    "--pt",
+    default_triton_lvl="1",
+    default_cuda_lvl="1",
+    cache_prefix="dpa40",
+    nlist_backend="native",
+)
+
+
 def _tace(model: Model, *, accelerate: bool = True) -> Callable[..., Calculator]:
     """TACE from a checkpoint, AOTI-exported per GPU arch unless accelerate=False."""
 
@@ -1578,10 +1686,15 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         # _deepmd_freeze) shape-guards nall != nloc, failing on ghost-free isolated
         # dimers (NB its 2026-09-05 kappa harmonic run used the frozen .pt2)
         "dpa_4_0_1_pro_mptrj": _checkpoint_spec(_deepmd, ext=".pt"),
+        "dpa_4_0_1_pro_physmuon_mptrj": _checkpoint_spec(
+            _DPA40_STRICT_GRAPH, ext=".pt"
+        ),
         "dpa_4_1_air_oam": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
         "dpa_4_1_max_oam": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
         "dpa_4_1_max_oam_pft": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
         "dpa_4_1c_air_oam": _checkpoint_spec(_DPA4C_GRAPH, ext=".pt"),
+        "dpa_4_5_plus_physmuon_mptrj": _checkpoint_spec(_DPA45_GRAPH, ext=".pt"),
+        "dpa_4_5_pro_physmuon_oam": _checkpoint_spec(_DPA45_GRAPH, ext=".pt"),
         "equflash_29m_oam": _checkpoint_spec(_equflash, ext=".pt"),
         "equflashv2_45m_oam": _checkpoint_spec(_equflash, ext=".pt"),
         "mena_lam_6": _checkpoint_spec(_mena_lam6, ext=".pt"),
