@@ -68,8 +68,9 @@ weights of the previous one; the final weights of each stage are used.
 
 Phonon data and test sets: of the 9,958 structures of the MDR database, the 78 κ-103 materials (same mp-ids) were
 removed and 1,000 were held out (not trained on). Of the other 8,880, the 88 structures with the reduced formula of
-a κ-103 material were also removed; 8,792 structures were trained on, all of them Materials Project structures.
-Only force constants were trained on in this stage, not energies.
+a κ-103 material were also removed, and the 25 supercells with more than 16,384 edges were left out to fit GPU
+memory; 8,767 structures were trained on, all of them Materials Project structures. Only force constants were
+trained on in this stage, not energies.
 
 ### Inference and benchmark runs
 
