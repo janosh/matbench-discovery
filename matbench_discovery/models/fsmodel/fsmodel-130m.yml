@@ -14,6 +14,8 @@ authors:
   affiliation: FieldQuantum; Tsinghua University
   email: maoruicong@fieldquanta.com
   corresponding: true
+- name: Shouxin Zhou
+  affiliation: FieldQuantum; Sichuan University
 - name: Leshi Zhao
   affiliation: FieldQuantum; Peking University
 repo: https://github.com/FieldQuantum/FieldSense
