@@ -1565,6 +1565,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "bam_mp_dens": _checkpoint_spec(_bam, ext=".pkl"),
         "race_v2_1_9m_oam_replay": _checkpoint_spec(_race_v2, ext=".pkl"),
         "race_v2_2_12m_oam": _checkpoint_spec(_race_v2, ext=".pkl"),
+        "race_v2_2_19m_oam": _checkpoint_spec(_race_v2, ext=".pkl"),
         # figshare URLs have no extension, but DP picks its backend by it
         "dpa_3_1_mptrj": _checkpoint_spec(_deepmd, ext=".pth"),
         "dpa_3_1_3m_ft": _checkpoint_spec(_deepmd, ext=".pth"),
