@@ -43,7 +43,7 @@ test_set_informed:
 - tasks: [discovery, geo_opt, phonons]
   source: authors
   reason: >-
-    Fine-tuning hyperparameters were chosen using results on a 5% WBM subset and PhononDB κ-103.
+    Fine-tuning hyperparameters were chosen using results on a WBM subset and PhononDB κ-103.
   url: https://github.com/FieldQuantum/FieldSense/blob/93e601849f3e22fff475fec58f72ec281b3171a8/STATEMENT.md
   location: Benchmark use (Matbench Discovery)
   quote: >-
