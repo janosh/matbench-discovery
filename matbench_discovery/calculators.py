@@ -827,7 +827,10 @@ def _deepmd_strict_fp32_graph(
     cache_prefix: str = "dpa45",
     **dp_kwargs: object,
 ) -> Callable[..., Calculator]:
-    """Export DeePMD-kit `.pt` -> `.pt2` once per GPU/policy in strict FP32."""
+    """Export registered models' pinned `.pt` weights locally in strict FP32.
+
+    Callers supplying a precompiled `.pt2` must ensure it was exported in strict FP32.
+    """
 
     def make_calc(device: str, checkpoint: str) -> Calculator:
         """Disable TF32/AMP, freeze `.pt` -> `.pt2` once per policy, and load DP."""
@@ -841,14 +844,15 @@ def _deepmd_strict_fp32_graph(
         from deepmd.pt_expt.utils.env import DEVICE
 
         target = torch.device(device)
-        if (target.type, target.index or 0) != (DEVICE.type, DEVICE.index or 0):
+        target_index = target.index or 0
+        on_gpu = target.type == "cuda"
+        if (target.type, target_index) != (DEVICE.type, DEVICE.index or 0):
             raise ValueError(
                 f"DeePMD initialized on {DEVICE}, but {device} was requested. Request "
                 "cpu with DEVICE=cpu, or pick one GPU with CUDA_VISIBLE_DEVICES and "
                 "request cuda."
             )
         if not checkpoint.endswith(".pt2"):
-            on_gpu = target.type == "cuda"
             triton_lvl = (
                 os.environ.get("DP_TRITON_INFER", default_triton_lvl) if on_gpu else "0"
             )
@@ -872,7 +876,7 @@ def _deepmd_strict_fp32_graph(
             if not on_gpu:
                 kernel_env["DEVICE"] = "cpu"
 
-            gpu = torch.cuda.get_device_name(target) if on_gpu else "cpu"
+            gpu = torch.cuda.get_device_name(target_index) if on_gpu else "cpu"
             gpu = re.sub(r"[^\w.-]+", "-", gpu).strip("-")
             digest = file_digest(checkpoint)
             frozen = (
@@ -893,24 +897,32 @@ def _deepmd_strict_fp32_graph(
             )
             checkpoint = frozen
 
-        # DeepEval reads AOTI_DEVICE_KEY and can select CPU even with CUDA visible.
-        calc = DP(checkpoint, **dp_kwargs)
-        actual = calc.dp.deep_eval._device  # noqa: SLF001
-        if actual.type != target.type:
-            raise ValueError(
-                f"DeePMD .pt2 loaded on {actual.type}, but {device} was requested"
-            )
+        # AOTI loads on the current GPU unless the archive itself selects CPU.
+        with torch.cuda.device(target_index) if on_gpu else contextlib.nullcontext():
+            calc = DP(checkpoint, **dp_kwargs)
+            actual = calc.dp.deep_eval._device  # noqa: SLF001
+            if (actual.type, actual.index or 0) != (target.type, target_index):
+                mismatch = ValueError(
+                    f"DeePMD .pt2 loaded on {actual}, but {device} was requested"
+                )
+                close = getattr(calc.dp, "close", None)
+                if callable(close):
+                    try:
+                        close()
+                    except Exception as exc:
+                        raise mismatch from exc
+                raise mismatch
 
-        # Keep IEEE precision for inference and load_calculator's runtime check.
+        # Synchronize legacy TF32 flags before setting per-backend IEEE precision.
+        torch.set_float32_matmul_precision("highest")
+        torch.backends.cudnn.allow_tf32 = False
         if hasattr(torch.backends.cuda.matmul, "fp32_precision") and hasattr(
             torch.backends.cudnn, "fp32_precision"
         ):
             torch.backends.cuda.matmul.fp32_precision = "ieee"
             torch.backends.cudnn.fp32_precision = "ieee"
         else:
-            torch.set_float32_matmul_precision("highest")
             torch.backends.cuda.matmul.allow_tf32 = False
-            torch.backends.cudnn.allow_tf32 = False
         return calc
 
     return make_calc

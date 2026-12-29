@@ -5,9 +5,11 @@
 import os
 import platform
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from typing import override
 from unittest.mock import Mock
 
 import pytest
@@ -15,19 +17,27 @@ import pytest
 from matbench_discovery import calculators
 
 
-def fake_device(name: str) -> SimpleNamespace:
-    """Mimic torch.device: 'cuda' has index None, 'cuda:1' index 1."""
-    dev_type, _, index = name.partition(":")
-    return SimpleNamespace(type=dev_type, index=int(index) if index else None)
+class FakeDevice:
+    """Mimic torch.device, including its string representation in error messages."""
+
+    def __init__(self, name: str) -> None:
+        """Keep the index unset for bare device names such as `cuda`."""
+        self.type, _, index = name.partition(":")
+        self.index = int(index) if index else None
+
+    @override
+    def __str__(self) -> str:
+        """Include an explicit device index, even for GPU zero."""
+        return self.type if self.index is None else f"{self.type}:{self.index}"
 
 
 @pytest.fixture
 def fake_deepmd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Stub torch and DeePMD (imported on cuda:0) so export policy runs on CPU."""
     cuda = SimpleNamespace(get_device_name=Mock(return_value="NVIDIA A800 (SXM4)"))
-    env = SimpleNamespace(DEVICE=fake_device("cuda:0"))
+    env = SimpleNamespace(DEVICE=FakeDevice("cuda:0"))
     calc_cls, exporter = Mock(), Mock()
-    torch = SimpleNamespace(device=fake_device, cuda=cuda)
+    torch = SimpleNamespace(device=FakeDevice, cuda=cuda)
     monkeypatch.setitem(sys.modules, "torch", torch)
     monkeypatch.setitem(sys.modules, "deepmd.calculator", SimpleNamespace(DP=calc_cls))
     monkeypatch.setitem(sys.modules, "deepmd.pt_expt.utils.env", env)
@@ -43,6 +53,7 @@ def fake_deepmd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamesp
         exporter=exporter,
         cuda=cuda,
         env=env,
+        torch=torch,
     )
 
 
@@ -52,6 +63,7 @@ def fake_deepmd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamesp
         (calculators._DPA4_GRAPH, "--pt", {"nlist_backend": "native"}),
         (calculators._DPA4C_GRAPH, "--pt-expt", {"neighbor_graph_method": "cell"}),
     ],
+    ids=["dpa4", "dpa4c"],
 )
 def test_deepmd_graph_export_and_load(
     fake_deepmd: SimpleNamespace,
@@ -118,7 +130,7 @@ def test_deepmd_graph_device_guard(
     fake_deepmd: SimpleNamespace, requested: str, imported: str, suffix: str | None
 ) -> None:
     """Matching devices export (CPU without GPU kernels); mismatches never run."""
-    fake_deepmd.env.DEVICE = fake_device(imported)
+    fake_deepmd.env.DEVICE = FakeDevice(imported)
     if suffix is None:
         with pytest.raises(ValueError, match="DeePMD initialized on"):
             calculators._DPA4_GRAPH(requested, fake_deepmd.checkpoint)
@@ -129,6 +141,45 @@ def test_deepmd_graph_device_guard(
     assert fake_deepmd.exporter.call_args.args[1].endswith(suffix)
     if requested == "cpu":
         fake_deepmd.cuda.get_device_name.assert_not_called()
+
+
+@pytest.fixture
+def strict_deepmd(
+    fake_deepmd: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> SimpleNamespace:
+    """Track the current GPU during DP construction and every precision write."""
+    monkeypatch.delenv("DP_TF32_INFER", raising=False)
+    cuda = fake_deepmd.cuda
+    cuda.current = 2
+
+    @contextmanager
+    def select_device(index: int) -> Generator[None]:
+        previous = cuda.current
+        cuda.current = index
+        try:
+            yield
+        finally:
+            cuda.current = previous
+
+    cuda.device = Mock(side_effect=select_device)
+    writes: list[tuple[str, object]] = []
+
+    class Backend(SimpleNamespace):
+        @override
+        def __setattr__(self, key: str, value: object) -> None:
+            writes.append((f"{self.name}.{key}", value))
+            super().__setattr__(key, value)
+
+    matmul = Backend(name="matmul", fp32_precision="tf32", allow_tf32=True)
+    cudnn = Backend(name="cudnn", fp32_precision="tf32", allow_tf32=True)
+    fake_deepmd.torch.backends = SimpleNamespace(
+        cuda=SimpleNamespace(matmul=matmul), cudnn=cudnn
+    )
+    fake_deepmd.torch.set_float32_matmul_precision = lambda value: writes.append(
+        ("set_float32_matmul_precision", value)
+    )
+    fake_deepmd.writes = writes
+    return fake_deepmd
 
 
 @pytest.mark.parametrize(
@@ -149,22 +200,16 @@ def test_deepmd_graph_device_guard(
             {"nlist_backend": "native"},
         ),
     ],
+    ids=["dpa45", "dpa40_strict"],
 )
 def test_deepmd_strict_fp32_export_and_guards(
-    fake_deepmd: SimpleNamespace,
+    strict_deepmd: SimpleNamespace,
     monkeypatch: pytest.MonkeyPatch,
     case: tuple[Callable[..., object], list[str], str, tuple[str, str], dict[str, str]],
 ) -> None:
     """Strict-FP32 factories disable TF32/AMP, enforce env guards, and cache `.pt2`."""
     factory, cmd_prefix, suffix, lvls, dp_kwargs = case
-    matmul = SimpleNamespace(fp32_precision="tf32")
-    cudnn = SimpleNamespace(fp32_precision="tf32")
-    monkeypatch.setattr(
-        sys.modules["torch"],
-        "backends",
-        SimpleNamespace(cuda=SimpleNamespace(matmul=matmul), cudnn=cudnn),
-        raising=False,
-    )
+    dp = strict_deepmd
     expected_env = {
         "NVIDIA_TF32_OVERRIDE": "0",
         "TORCH_ALLOW_TF32_CUBLAS_OVERRIDE": "0",
@@ -186,29 +231,40 @@ def test_deepmd_strict_fp32_export_and_guards(
     ):
         monkeypatch.setenv(env_key, env_val)
         with pytest.raises(ValueError, match=match):
-            factory("cuda", fake_deepmd.checkpoint)
+            factory("cuda", dp.checkpoint)
         monkeypatch.delenv(env_key, raising=False)
-    fake_deepmd.exporter.assert_not_called()
-    assert matmul.fp32_precision == cudnn.fp32_precision == "tf32"
+    with pytest.raises(ValueError, match="initialized on cuda:0, but cuda:1"):
+        factory("cuda:1", "wrong-rank.pt2")
+    dp.exporter.assert_not_called()
+    dp.calc_cls.assert_not_called()
+    dp.cuda.device.assert_not_called()
+    assert dp.writes == []
     assert os.environ.keys().isdisjoint(expected_env)
 
-    fake_deepmd.calc_cls.return_value.dp.deep_eval._device = fake_device("cuda:0")
-    factory("cuda", fake_deepmd.checkpoint)
+    dp.calc_cls.return_value.dp.deep_eval._device = FakeDevice("cuda:0")
+    factory("cuda", dp.checkpoint)
     assert os.environ.keys().isdisjoint(expected_env)
-    assert matmul.fp32_precision == "ieee"
-    assert cudnn.fp32_precision == "ieee"
-    (command, frozen), kwargs = fake_deepmd.exporter.call_args
-    assert command == [*cmd_prefix, "-c", fake_deepmd.checkpoint, "-o", "{output}"]
+    dp.cuda.get_device_name.assert_called_once_with(0)
+    dp.cuda.device.assert_called_once_with(0)
+    assert dp.cuda.current == 2
+    assert dp.writes == [
+        ("set_float32_matmul_precision", "highest"),
+        ("cudnn.allow_tf32", False),
+        ("matmul.fp32_precision", "ieee"),
+        ("cudnn.fp32_precision", "ieee"),
+    ]
+    (command, frozen), kwargs = dp.exporter.call_args
+    assert command == [*cmd_prefix, "-c", dp.checkpoint, "-o", "{output}"]
     host = f"{sys.platform}-{platform.machine()}"
     assert frozen.endswith(suffix.format(host=host))
     assert kwargs["env_overrides"] == expected_env
-    fake_deepmd.calc_cls.assert_called_once_with(frozen, **dp_kwargs)
+    dp.calc_cls.assert_called_once_with(frozen, **dp_kwargs)
 
-    fake_deepmd.exporter.reset_mock()
-    assert factory("cuda", "validated.pt2") is fake_deepmd.calc_cls.return_value
+    dp.exporter.reset_mock()
+    assert factory("cuda", "validated.pt2") is dp.calc_cls.return_value
     assert os.environ.keys().isdisjoint(expected_env)
-    fake_deepmd.exporter.assert_not_called()
-    fake_deepmd.calc_cls.assert_called_with("validated.pt2", **dp_kwargs)
+    dp.exporter.assert_not_called()
+    dp.calc_cls.assert_called_with("validated.pt2", **dp_kwargs)
 
 
 @pytest.mark.parametrize(
@@ -216,14 +272,91 @@ def test_deepmd_strict_fp32_export_and_guards(
     [calculators._DPA45_GRAPH, calculators._DPA40_STRICT_GRAPH],
     ids=["dpa45", "dpa40_strict"],
 )
-def test_deepmd_strict_fp32_rejects_cpu_archive_on_cuda(
-    fake_deepmd: SimpleNamespace,
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("requested", "actual"), [("cuda", "cpu"), ("cuda:0", "cuda:1")]
+)
+def test_deepmd_strict_fp32_rejects_wrong_device(
+    strict_deepmd: SimpleNamespace,
     factory: Callable[..., object],
+    requested: str,
+    actual: str,
 ) -> None:
-    """A CPU archive overrides DeePMD's default device even on a CUDA host."""
-    monkeypatch.delenv("DP_TF32_INFER", raising=False)
-    fake_deepmd.calc_cls.return_value.dp.deep_eval._device = fake_device("cpu")
-    with pytest.raises(ValueError, match="loaded on cpu, but cuda was requested"):
-        factory("cuda", "cpu.pt2")
-    fake_deepmd.exporter.assert_not_called()
+    """Reject a CPU archive or another GPU without leaking DP or changing precision."""
+    dp = strict_deepmd
+    loaded = dp.calc_cls.return_value.dp
+    loaded.deep_eval._device = FakeDevice(actual)
+    with pytest.raises(
+        ValueError, match=f"loaded on {actual}, but {requested} was requested"
+    ):
+        factory(requested, "wrong.pt2")
+    loaded.close.assert_called_once_with()
+    dp.exporter.assert_not_called()
+    assert dp.cuda.current == 2
+    assert dp.writes == []
+
+
+def test_deepmd_strict_fp32_cleanup_error(strict_deepmd: SimpleNamespace) -> None:
+    """Keep the device mismatch visible even if closing the evaluator fails."""
+    dp = strict_deepmd
+    loaded = dp.calc_cls.return_value.dp
+    loaded.deep_eval._device = FakeDevice("cuda:1")
+    failure = RuntimeError("close failed")
+    loaded.close.side_effect = failure
+    with pytest.raises(ValueError, match="loaded on cuda:1, but cuda:0") as exc:
+        calculators._DPA45_GRAPH("cuda:0", "wrong.pt2")
+    assert exc.value.__cause__ is failure
+    assert dp.cuda.current == 2
+    assert dp.writes == []
+
+
+@pytest.mark.parametrize(("requested", "index"), [("cuda", 0), ("cuda:1", 1)])
+def test_deepmd_strict_fp32_cuda_context(
+    strict_deepmd: SimpleNamespace, requested: str, index: int
+) -> None:
+    """Load on the requested GPU and restore the previous GPU even if DP raises."""
+    dp = strict_deepmd
+    dp.env.DEVICE = FakeDevice(f"cuda:{index}")
+    calc = dp.calc_cls.return_value
+    calc.dp.deep_eval._device = dp.env.DEVICE
+
+    def load(checkpoint: str, **_kwargs: object) -> Mock:
+        assert dp.cuda.current == index
+        assert dp.writes == []
+        if checkpoint == "broken.pt2":
+            raise RuntimeError("load failed")
+        return calc
+
+    dp.calc_cls.side_effect = load
+    with pytest.raises(RuntimeError, match="load failed"):
+        calculators._DPA45_GRAPH(requested, "broken.pt2")
+    dp.cuda.device.assert_called_once_with(index)
+    assert dp.cuda.current == 2
+    assert dp.writes == []
+
+    dp.cuda.device.reset_mock()
+    assert calculators._DPA45_GRAPH(requested, "valid.pt2") is calc
+    dp.cuda.device.assert_called_once_with(index)
+    assert dp.cuda.current == 2
+    calc.dp.close.assert_not_called()
+
+
+def test_deepmd_strict_fp32_cpu_legacy_precision(
+    strict_deepmd: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CPU export and load require no CUDA context, including on older torch."""
+    dp = strict_deepmd
+    dp.env.DEVICE = FakeDevice("cpu")
+    dp.calc_cls.return_value.dp.deep_eval._device = dp.env.DEVICE
+    del dp.torch.backends.cuda.matmul.fp32_precision
+    del dp.torch.backends.cudnn.fp32_precision
+    monkeypatch.setenv("TORCH_ALLOW_TF32_CUBLAS_OVERRIDE", "1")
+    calculators._DPA45_GRAPH("cpu", dp.checkpoint)
+    dp.cuda.device.assert_not_called()
+    dp.cuda.get_device_name.assert_not_called()
+    assert dp.exporter.call_args.kwargs["env_overrides"]["DEVICE"] == "cpu"
+    assert os.environ["TORCH_ALLOW_TF32_CUBLAS_OVERRIDE"] == "1"
+    assert dp.writes == [
+        ("set_float32_matmul_precision", "highest"),
+        ("cudnn.allow_tf32", False),
+        ("matmul.allow_tf32", False),
+    ]
