@@ -43,7 +43,7 @@ repo: https://github.com/zmyybc/AlphaNet
 doi: https://doi.org/10.1038/s41524-025-01817-w
 paper: https://www.nature.com/articles/s41524-025-01817-w
 docs: https://github.com/zmyybc/AlphaNet
-pr_url: null
+pr_url: https://github.com/janosh/matbench-discovery/pull/446
 checkpoint_url: https://github.com/zmyybc/AlphaNet/releases/download/v0.2.2/alphanet-mptrj-salex.safetensors
 checkpoint_sha256: a9c9a8203134ebad4961f0b59f665ef0e3ddc8a8a19d77405d6e4bf30f61c4aa
 license:
