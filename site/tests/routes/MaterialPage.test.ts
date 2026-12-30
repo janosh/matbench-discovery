@@ -21,8 +21,15 @@ vi.mock(`#lib/parity/kappa-modes.ts`, async (import_original) => ({
 }))
 const modes = {} as KappaModes.KappaModesMaterial
 
-const mount_page = (material_id: string) => {
+const mount_page = (material_id: string, issues?: string) => {
   const material = kappa_material(kappa_analysis, material_id)
+  // Which models fail changes with their runs: set the best one's issues, clear the rest.
+  if (issues !== undefined) {
+    material.rows = material.rows.map((row, idx) => {
+      const row_issues = idx === 0 ? issues : ``
+      return { ...row, issues: row_issues, srme_censored: row_issues !== `` }
+    })
+  }
   const dos = { type: `phonon` as const, frequencies: [1, 2], densities: [0, 1] }
   // The last model has no DOS.
   const with_dos = material.rows.slice(0, -1).map(({ model_key }) => [model_key, dos])
@@ -66,12 +73,12 @@ describe(`material page`, () => {
   })
 
   it.each([
-    [`mp-1184046`, false],
-    [`mp-24093`, true],
+    [``, false],
+    [`imaginary modes`, true],
   ])(
-    `%s: hollow-marker note shown only when a model failed (%s)`,
-    async (material_id, has_failures) => {
-      const material = mount_page(material_id)
+    `hollow-marker note shown only when a model failed (%s)`,
+    async (issues, has_failures) => {
+      const material = mount_page(`mp-24093`, issues)
       expect(doc_query(`tbody`).textContent?.includes(`imaginary modes`)).toBe(
         has_failures,
       )

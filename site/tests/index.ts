@@ -96,7 +96,8 @@ Object.assign(HTMLSelectElement.prototype, {
 })
 
 // happy-dom's IntersectionObserver never reports: treat every observed target as on
-// screen so viewport-gated content (e.g. per-element diatomic plots) renders
+// screen so viewport-gated content (e.g. per-element diatomic plots) renders. Report it off
+// screen first in the same batch, as browsers do after a jump while the page is busy
 globalThis.IntersectionObserver = class IntersectionObserver {
   readonly root = null
   readonly rootMargin = `0px`
@@ -104,7 +105,8 @@ globalThis.IntersectionObserver = class IntersectionObserver {
   readonly scrollMargin = `0px`
   constructor(private readonly callback: IntersectionObserverCallback) {}
   observe(target: Element): void {
-    this.callback([{ isIntersecting: true, target } as IntersectionObserverEntry], this)
+    const entries = [false, true].map((isIntersecting) => ({ isIntersecting, target }))
+    this.callback(entries as IntersectionObserverEntry[], this)
   }
   unobserve(): void {}
   disconnect(): void {}

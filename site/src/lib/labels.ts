@@ -1,6 +1,6 @@
 import { format_datetime } from 'svelte-widgets/table'
 import { format_num, format_power_ten } from 'svelte-widgets/format'
-import type { DiscoverySet, Label, OrgLogo, TimedTask } from '#lib/types.ts'
+import type { DiscoverySet, Label, OrgLogo, RerunTask } from '#lib/types.ts'
 import score_scales from '$pkg/metrics/diatomics/score-scales.json'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { Meta, Microsoft } from 'svelte-widgets/icons'
@@ -109,6 +109,26 @@ export const DISCOVERY_METRICS = metric_group(
       description: `Root Mean Squared Error`,
       unit: `eV/atom`,
       better: `lower`,
+    },
+    discovery_run_time_sec: {
+      path: `metrics.discovery.cost`,
+      property: `run_time_sec`,
+      label: `t<sub>wall</sub>`,
+      description: `GPU time to relax all 256,963 WBM structures one at a time, excluding model loading. Extrapolated from 1,000 sampled structures on one NVIDIA A100. Hover for the GPU and timing source. Times are not normalized across hardware`,
+      unit: `s`,
+      better: `lower`,
+      format: `.3~s`,
+      scale_type: `log`,
+    },
+    discovery_max_gpu_mem_gb: {
+      path: `metrics.discovery.cost`,
+      property: `max_gpu_mem_gb`,
+      label: `VRAM`,
+      description: `Peak GPU memory (torch CUDA allocator high-water mark) while relaxing WBM structures, including the 10 largest. Blank for JAX models`,
+      unit: `GB`,
+      better: `lower`,
+      format: `.3~g`,
+      visible: false,
     },
   },
 )
@@ -230,7 +250,7 @@ export const HYPERPARAMS = label_group({
     key: `Optimizer`,
     label: `Optimizer`,
     path: `hyperparams.evaluation.geo_opt`,
-    description: `Structure optimizer used for relaxation (FIRE, BFGS, LBFGS, GOQN or custom), custom being the model's own procedure`,
+    description: `Structure optimizer used for relaxation (FIRE, BFGS, LBFGS, PreconLBFGS, GOQN or custom), custom being the model's own procedure`,
   },
   cell_filter: {
     key: `Cell filter`,
@@ -405,7 +425,7 @@ export const MD_METRICS = metric_group(
       path: `metrics.md.cost`,
       property: `run_time_sec`,
       label: `t<sub>wall</sub>`,
-      description: `Measured or estimated wall time for all 8 scored DynaMat rollouts (20 ps NVT each). Full runs include lazy compilation. Estimates from short timing windows exclude warm-up. All times exclude model loading and scoring. Hover for the GPU and timing source. Times are not normalized across hardware`,
+      description: `Measured or estimated wall time for all 8 scored DynaMat rollouts (20 ps NVT each). Includes lazy compilation, excludes model loading and scoring. Some slow models are extrapolated from the first 20% of each rollout. Hover for the GPU and timing source. Times are not normalized across hardware`,
       unit: `s`,
       format: `.3~s`,
     },
@@ -659,7 +679,7 @@ export const DISCOVERY_SET_LABELS: Record<
 } as const
 
 // Reproducible column, added only on its task's page (MetricsTable repro_task)
-const repro_col = (task: TimedTask): Label => ({
+const repro_col = (task: RerunTask): Label => ({
   key: `${task}_reproducible`,
   label: `Reproducible`,
   description: `Whether a rerun reproduced the registered scores within 0.1% under the scoring rules on the check date${task === `md` ? ` (judged on frame-wise energy/force errors; chaotic trajectory metrics are excluded)` : ``}. Hover a cell for details`,

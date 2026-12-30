@@ -143,7 +143,7 @@
     </span>
     <button
       style="grid-column: 1 / -1; justify-self: start"
-      title="Open source, data and weights models trained exclusively on MP-anchored datasets (the former compliant leaderboard cohort)"
+      title="Models with open training data trained exclusively on MP-anchored datasets (the former compliant leaderboard cohort)"
       {@attach tooltip()}
       onclick={() =>
         filters.apply({
@@ -152,7 +152,7 @@
               .filter((key) => !DATASETS[key]?.compliant)
               .map((key) => [key, `exclude`]),
           ),
-          openness: { S: `require`, D: `require`, W: `require` },
+          openness: { D: `require` },
         })}>
       Compliant models
     </button>
@@ -174,7 +174,7 @@
   <div class="filter-content train-grid">
     <span class="hint">Counts apply all other filters in this view.</span>
     {@render filter_mode_headers(Object.values(openness_mode_labels))}
-    {#each openness_keys as key (key)}
+    {#each openness_keys.filter( (part) => models.some(({ openness }) => !openness[part]) ) as key (key)}
       {const { open, closed } = $derived(counts.openness[key])}
       <span>
         <strong>{OPENNESS_PARTS[key]}</strong> ({key}) ({open} open, {closed} closed)

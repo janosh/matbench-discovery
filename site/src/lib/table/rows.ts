@@ -27,7 +27,7 @@ import {
 } from '#lib/metrics.ts'
 import { get_pred_file_urls } from '#lib/models.svelte.ts'
 import type { Reproducibility } from '#lib/schema/model.d.ts'
-import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
+import type { DiscoverySet, Label, ModelData, RerunTask } from '#lib/types.ts'
 
 // Row assembly and cell HTML for the leaderboard MetricsTable
 
@@ -238,7 +238,7 @@ const REPRO_CELLS: Record<Reproducibility[`status`], [number, string]> = {
   inconclusive: [1, `var(--text-secondary)`],
   drifted: [2, `var(--warning)`],
 }
-export function repro_cell_html(model: ModelData, task: TimedTask): string {
+export function repro_cell_html(model: ModelData, task: RerunTask): string {
   const repro = model.metrics?.[task]?.reproducibility
   if (!repro) {
     return `<span title="No rerun check yet" data-sort-value="3" style="color: var(--text-secondary)">not checked</span>`

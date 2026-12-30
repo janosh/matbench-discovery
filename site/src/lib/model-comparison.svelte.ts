@@ -192,6 +192,7 @@ export const COST_ROWS: CompareRow[] = [
   { ...METADATA_COLS.n_training_materials, better: `lower` },
   { ...METADATA_COLS.n_training_structures, better: `lower` },
   { ...METADATA_COLS.training_gpu_hours, title: training_cost_title },
+  { ...ALL_METRICS.discovery_run_time_sec, label: `Discovery speed` },
   { ...ALL_METRICS.md_run_time_sec, label: `MD speed` },
   { ...ALL_METRICS.md_max_gpu_mem_gb, label: `MD VRAM` },
   { ...ALL_METRICS.diatomics_run_time_sec, label: `Diatomics speed` },
@@ -328,13 +329,13 @@ export const COMPARE_GROUPS: CompareGroup[] = [
       text_row(
         `relaxation`,
         `Relaxation`,
-        `ASE optimizer, force threshold and step limit used to relax structures`,
+        `ASE optimizer, force and stress thresholds and step limit used to relax structures`,
         ({ hyperparams }) => {
-          const { struct_optimizer, max_force, max_steps } =
+          const { struct_optimizer, max_force, max_stress, max_steps } =
             hyperparams?.evaluation?.geo_opt ?? {}
           return text_part(
             max_force
-              ? `${struct_optimizer} · f_max ${max_force} eV/Å · ${max_steps} steps`
+              ? `${struct_optimizer} · f_max ${max_force} eV/Å${max_stress ? ` · σ_max ${max_stress} GPa` : ``} · ${max_steps} steps`
               : struct_optimizer,
           )
         },

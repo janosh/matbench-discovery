@@ -15,8 +15,8 @@ export type OrgLogo =
 
 type ScoredMetrics<Metrics> = Metrics & { combined_score?: number }
 
-// tasks with per-model run cost (GPU, wall time) and rerun checks (reproducibility)
-export type TimedTask = `diatomics` | `md`
+// tasks with per-model rerun checks (reproducibility)
+export type RerunTask = `diatomics` | `md`
 
 // Model YAML fields stripped from client bundles (scripts/markdown-data.ts
 // slim_client_model_data): only the model page shows them, via $lib/server/model-details

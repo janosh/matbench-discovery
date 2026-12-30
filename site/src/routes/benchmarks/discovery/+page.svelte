@@ -13,7 +13,7 @@
   const default_discovery_set: DiscoverySet = `unique_prototypes`
   // Axis selections also drive the model-comparison section title.
   let plot = $state({
-    x: labels.HYPERPARAMS.model_params.key,
+    x: labels.ALL_METRICS.discovery_run_time_sec.key,
     y: labels.ALL_METRICS.F1.key,
   })
   const discovery_sets = new Set<DiscoverySet>(DISCOVERY_SETS)
@@ -74,8 +74,10 @@
 </h2>
 
 <p>
-  Use the axis/color/size selectors to compare models across any pair of metrics and
-  metadata. The default view plots F1 against model size, colored by energy MAE.
+  This defaults to a cost-vs-accuracy Pareto: the estimated GPU time each model needs to
+  relax the whole test set against its F1, colored by energy MAE. Models on the dashed
+  line are the most accurate for their speed. Untimed models, including all energy-only
+  ones, appear when you switch the x-axis to another property such as model size.
 </p>
 
 <!-- color by energy MAE: an orthogonal 3rd axis (the default color is F1, which is
@@ -86,6 +88,7 @@ already the y-axis here, so it wastes the color channel) -->
   bind:x_key={plot.x}
   bind:y_key={plot.y}
   color_key={labels.ALL_METRICS.MAE.key}
+  show_pareto_frontier
   {discovery_set}
   style="height: 800px" />
 

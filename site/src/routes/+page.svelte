@@ -27,9 +27,13 @@
   import { tick, untrack } from 'svelte'
   import { register_commands } from '#lib/commands.svelte.ts'
 
-  // landing hid TPR; keep its Recall replacement supplementary too
+  // discovery columns shown only on the task's own page
   const supplementary_hidden = new Set(
-    [DISCOVERY_METRICS.Recall, DISCOVERY_METRICS.RMSE].map((metric) => metric.key),
+    [
+      DISCOVERY_METRICS.Recall,
+      DISCOVERY_METRICS.RMSE,
+      DISCOVERY_METRICS.discovery_run_time_sec,
+    ].map((metric) => metric.key),
   )
   const metadata_keys = new Set([
     ...Object.values(METADATA_COLS).map((col) => col.key),
@@ -287,6 +291,22 @@
     {discovery_set}
     x_key={METADATA_COLS.benchmark_added.key}
     y_key={ALL_METRICS.CPS.key}
+    show_pareto_frontier />
+</section>
+
+<section class="plot-section" aria-labelledby="cps-pareto-front">
+  <h2 id="cps-pareto-front">CPS Pareto Front (Overall Score vs Model Cost)</h2>
+  <p>
+    Estimated GPU time to relax the <a href="/benchmarks/discovery">discovery</a> test set.
+    Models on the dashed line have the best score for their speed. Untimed models are not shown.
+  </p>
+  <DynamicScatter
+    models={ACTIVE_MODELS}
+    model_filter={filters.matches}
+    {discovery_set}
+    x_key={DISCOVERY_METRICS.discovery_run_time_sec.key}
+    y_key={ALL_METRICS.CPS.key}
+    url_prefix="cost"
     show_pareto_frontier />
 </section>
 

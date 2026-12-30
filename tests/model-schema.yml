@@ -85,7 +85,7 @@ definitions:
     properties:
       source:
         type: string
-        enum: [runner, salvaged, author_reported, estimated]
+        enum: [runner, salvaged, author_reported, retimed, estimated]
       hardware:
         type: string
         minLength: 1
@@ -100,7 +100,7 @@ definitions:
         uniqueItems: true
         items:
           type: string
-          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding, hyff_compiled]
+          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, gxtnet_kernels, tight_padding, hyff_compiled]
       n_shards: &positive_int
         type: integer
         minimum: 1
@@ -113,6 +113,8 @@ definitions:
         minimum: 0
       max_rss_gb: *positive_number
       max_gpu_mem_gb: *positive_number
+    if: { properties: { source: { const: retimed } } }
+    then: { required: [run_time_sec] }
 
   HarmonicRun:
     type: object
@@ -147,7 +149,7 @@ definitions:
           type: number
           enum: [300]
       struct_optimizer:
-        # relaxation.OPTIMIZERS names
+        # relaxation.OPTIMIZERS names, but PreconLBFGS needs a max_stress
         type: string
         enum: [FIRE, BFGS, LBFGS, GOQN]
       cell_filter:
@@ -182,8 +184,6 @@ definitions:
       relaxation_mode:
         type: string
         enum: [single-stage, two-stage, none]
-      save_forces:
-        type: boolean
     required: [protocol]
 
   KappaMetrics:
@@ -434,6 +434,8 @@ definitions:
       status: *task_status
       reason: *task_reason
       pred_file:
+        $ref: '#/definitions/nullable_file_ref'
+      rollout_file: # trajectories packed by scripts/md_pack_rollouts.py
         $ref: '#/definitions/nullable_file_ref'
       cost:
         $ref: '#/definitions/Cost'
@@ -721,6 +723,10 @@ definitions:
                 type: number
                 exclusiveMinimum: 0
                 description: Geometry-optimization force convergence threshold in eV/Å.
+              max_stress:
+                type: number
+                exclusiveMinimum: 0
+                description: Convergence threshold of the largest stress component in GPa. Without it, max_force also applies to the cell filter's forces.
               max_steps:
                 type: integer
                 minimum: 0
@@ -728,7 +734,7 @@ definitions:
                 # relaxation.OPTIMIZERS names, or custom if the calculator's relax method
                 # updates structures without an ASE optimizer (explained in notes.evaluation)
                 type: string
-                enum: [FIRE, BFGS, LBFGS, GOQN, custom]
+                enum: [FIRE, BFGS, LBFGS, PreconLBFGS, GOQN, custom]
               cell_filter:
                 # relaxation.CELL_FILTERS names, or none/null for a fixed cell
                 type: [string, 'null']
@@ -736,7 +742,7 @@ definitions:
             # ASE optimizers need all settings, custom ones have none
             if: { properties: { struct_optimizer: { const: custom } } }
             then:
-              properties: { max_force: false, max_steps: false, cell_filter: false }
+              properties: { max_force: false, max_stress: false, max_steps: false, cell_filter: false }
             else: { required: [max_force, max_steps, cell_filter] }
           phonons:
             $ref: '#/definitions/PhononSettings'
@@ -1064,6 +1070,17 @@ allOf:
       required: [superseded_by]
     else:
       not: { required: [superseded_by] }
+  - if: # others must be able to run every model on the leaderboard
+      properties:
+        lifecycle: { enum: [pending, active] }
+    then:
+      properties:
+        repo: { type: string }
+        checkpoint_url: { type: string }
+        license:
+          properties:
+            code: { not: { const: unreleased } }
+            checkpoint: { not: { const: unreleased } }
   - if: # deprecated and aborted models may lack a recorded relaxation protocol
       properties:
         test_task: { const: IS2RE-SR }

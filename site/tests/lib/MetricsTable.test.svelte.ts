@@ -285,19 +285,16 @@ describe(`MetricsTable`, () => {
   })
 
   it(`explains every n/a cell and displays the reason on hover`, async () => {
-    const pending_model = ACTIVE_MODELS.find(
-      ({ model_key }) => model_key === `equflash-29m-oam`,
-    )
-    if (!pending_model?.metrics) throw new Error(`Missing EquFlash test metrics`)
-    const { metrics } = pending_model
+    const key = `equflash-29m-oam`
+    const metrics = ACTIVE_MODELS.find(({ model_key }) => model_key === key)?.metrics
+    if (!metrics) throw new Error(`Missing ${key} test metrics`)
     const previous_md = metrics.md
     metrics.md = undefined
     onTestFinished(() => {
       metrics.md = previous_md
     })
     mount_table({
-      model_filter: (model: ModelData) =>
-        [`cgcnn`, `equflash-29m-oam`, `gxtnet-s-oam`].includes(model.model_key),
+      model_filter: (model: ModelData) => [`cgcnn`, key].includes(model.model_key),
       filters: all_targets_filters(),
       col_filter: () => true,
     })
@@ -312,16 +309,11 @@ describe(`MetricsTable`, () => {
       expect(trigger.getAttribute(`data-title`)?.length).toBeGreaterThan(15)
     }
     const unsupported = doc_query(`a[href="/models/cgcnn"]`).closest(`tr`)
-    const pending = doc_query(`a[href="/models/equflash-29m-oam"]`).closest(`tr`)
+    const pending = doc_query(`a[href="/models/${key}"]`).closest(`tr`)
     if (!unsupported || !pending) throw new Error(`Missing model rows`)
     expect(
       doc_query(`td[data-col="RMSD AUC"] [data-title]`, unsupported).dataset.title,
     ).toContain(`requires forces`)
-    const gxtnet = doc_query(`a[href="/models/gxtnet-s-oam"]`).closest(`tr`)
-    if (!gxtnet) throw new Error(`Missing GXTNet row`)
-    expect(doc_query(`td[data-col="CMDS"] [data-title]`, gxtnet).dataset.title).toContain(
-      `Model weights are not publicly available.`,
-    )
     const pending_cell = doc_query(`td[data-col="CMDS"]`, pending)
     expect(pending_cell.getAttribute(`data-sort-value`)).toBeNull()
     const trigger = doc_query(`[data-title]`, pending_cell)
@@ -473,11 +465,11 @@ describe(`MetricsTable`, () => {
     expect(rows_with_energy - rows_without_energy).toBe(n_energy_only)
     expect(ranking_context()).not.toContain(`energy-only`)
     // other constraints are counted separately from the forces requirement
-    filters.openness = { W: `require` }
+    filters.openness = { D: `require` }
     await tick()
-    const n_closed = ACTIVE_MODELS.length - row_models().length
-    expect(n_closed).toBeGreaterThan(0)
-    expect(ranking_context()).toContain(`· ${n_closed} hidden by filters`)
+    const n_hidden = ACTIVE_MODELS.length - row_models().length
+    expect(n_hidden).toBeGreaterThan(0)
+    expect(ranking_context()).toContain(`· ${n_hidden} hidden by filters`)
   })
 
   it(`reactively filters models and displays an empty state when none match`, async () => {
@@ -751,6 +743,7 @@ describe(`MetricsTable`, () => {
       `MAE`,
       `R2`,
       `RMSE`,
+      `twall`,
       `κSRME`,
       `κSRE`,
       `κSRD`,
