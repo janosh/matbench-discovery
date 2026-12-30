@@ -34,6 +34,7 @@ doi:
 paper:
 pr_url: https://github.com/janosh/matbench-discovery/pull/434
 checkpoint_url: https://github.com/SuthPhy2Ai/AtomicFlow-F/releases/download/v1.0.0/autonomous_champion.pt
+checkpoint_sha256: acc46b2b81800ad85eeda98c9a098673f84081d588c2d2208459809dc6a3aa9b
 docs: https://github.com/SuthPhy2Ai/AtomicFlow-F/blob/07defe29c09b2836a1b8d11f15966b8a07bf36f5/docs/DATASETS.md
 license:
   code: MIT
@@ -46,6 +47,7 @@ environment:
   - atomicflow-f @ git+https://github.com/SuthPhy2Ai/AtomicFlow-F@07defe29c09b2836a1b8d11f15966b8a07bf36f5
   - torch==2.15.0
   - e3nn==0.6.0
+  - openequivariance==0.8.3
   python_version: '3.14'
 
 architecture_types: [gnn]
@@ -128,6 +130,7 @@ metrics:
       size: 3745
       md5: 07b04c4a8a47b1207a9abdadb73df056
       url: https://figshare.com/files/72954082
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 1, run_time_sec: 1635778, load_time_sec: 25.01, max_rss_gb: 3.706, max_gpu_mem_gb: 2.146} # extrapolated from 1,000 sampled structures (±1.4%)
     full_test_set:
       F1: 0.912 # fraction
       DAF: 5.431 # dimensionless
@@ -246,7 +249,7 @@ metrics:
       url: https://figshare.com/files/72954145
       size: 1107
       md5: 325cb4a1f39e0b4098bec5b2c9ff834e
-    cost: {source: runner, hardware: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 5, run_time_sec: 47555.81, load_time_sec: 125.89, max_rss_gb: 6.035, max_gpu_mem_gb: 6.5}
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], run_time_sec: 55644} # extrapolated from the first 4,000 of 20,000 steps
     rdf_error: 2.5127 # %
     adf_error: 1.0737 # %
     vdos_error: 5.0074 # %

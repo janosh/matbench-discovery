@@ -37,7 +37,8 @@ doi: https://doi.org/10.48550/arXiv.2302.14231
 paper: https://arxiv.org/abs/2302.14231
 pypi: https://pypi.org/project/chgnet
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
-checkpoint_url: https://github.com/CederGroupHub/chgnet/raw/refs/heads/main/chgnet/pretrained/0.3.0/chgnet_0.3.0_e29f68s314m37.pth.tar
+checkpoint_url: https://github.com/CederGroupHub/chgnet/raw/6815748caa4b46cfed0e6220982748a72821b3a2/chgnet/pretrained/0.3.0/chgnet_0.3.0_e29f68s314m37.pth.tar
+checkpoint_sha256: d14ab7c0f093efe64b60a7bcd540bca10e74fb7f46c86108a079af60524659d1
 license:
   code: BSD-3-Clause
   code_url: https://github.com/CederGroupHub/chgnet/blob/d55f185199f/LICENSE
@@ -63,10 +64,11 @@ model_params: 412525
 hyperparams:
   evaluation:
     geo_opt:
-      struct_optimizer: FIRE
-      cell_filter: FrechetCellFilter
+      max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      max_force: 0.05
+      struct_optimizer: PreconLBFGS
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
@@ -135,89 +137,100 @@ metrics:
       rel_changes: {}
   discovery:
     pred_file:
-      name: models/chgnet/chgnet-0.3.0/2026-11-19-discovery.csv.gz
-      url: https://figshare.com/files/71653801
-      size: 1322638
-      md5: 3944fdbf7d1b041aae6ea811011008cc
+      name: models/chgnet/chgnet-0.3.0/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73136977
+      size: 1646552
+      md5: 1af6384cd9c1122f489a6c4e1a7e027b
+    run_info_file:
+      name: models/chgnet/chgnet-0.3.0/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73136980
+      size: 1300
+      md5: db3ab46d969949362778e4009f059599
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 165692, load_time_sec: 3.94, max_rss_gb: 2.161, max_gpu_mem_gb: 0.934} # extrapolated from 1,000 sampled structures (±0.8%)
     full_test_set:
-      F1: 0.61 # fraction
-      DAF: 3.104 # dimensionless
-      Precision: 0.516 # fraction
-      Recall: 0.748 # fraction
-      Accuracy: 0.841 # fraction
-      TP: 31926 # count
-      FP: 29985 # count
-      TN: 184290 # count
-      FN: 10762 # count
-      MAE: 0.061 # eV/atom
-      RMSE: 0.1 # eV/atom
-      R2: 0.691 # dimensionless
+      F1: 0.607 # fraction
+      DAF: 3.05 # dimensionless
+      Precision: 0.507 # fraction
+      Recall: 0.756 # fraction
+      Accuracy: 0.837 # fraction
+      TP: 32289 # count
+      FP: 31437 # count
+      TN: 182838 # count
+      FN: 10399 # count
+      MAE: 0.062 # eV/atom
+      RMSE: 0.101 # eV/atom
+      R2: 0.687 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.611 # fraction
-      DAF: 3.36 # dimensionless
-      Precision: 0.511 # fraction
-      Recall: 0.76 # fraction
-      Accuracy: 0.853 # fraction
-      TP: 24920 # count
-      FP: 23801 # count
-      TN: 158882 # count
-      FN: 7885 # count
-      MAE: 0.063 # eV/atom
+      F1: 0.607 # fraction
+      DAF: 3.298 # dimensionless
+      Precision: 0.502 # fraction
+      Recall: 0.768 # fraction
+      Accuracy: 0.849 # fraction
+      TP: 25193 # count
+      FP: 24988 # count
+      TN: 157695 # count
+      FN: 7612 # count
+      MAE: 0.065 # eV/atom
       RMSE: 0.103 # eV/atom
-      R2: 0.69 # dimensionless
+      R2: 0.685 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/chgnet/chgnet-0.3.0/indexed/08d77355f94884c119475558f784eb10b7a5d45d6475636cde78e7d21bf0c874/2023-12-21-geo-opt.jsonl.gz
-      md5: f65f5297179d04420ca1d260160e6de8
-      size: 67873317
-      url: https://figshare.com/files/72655153
-    rmsd_auc: 0.616 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 3.0856 # dimensionless
-      symmetry_decrease: 0.224 # fraction
-      symmetry_match: 0.6062 # fraction
-      symmetry_increase: 0.1601 # fraction
-      symmetry_lateral: 0.0097 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.7566 # fraction
-      symmetry_recovery: 0.1384 # fraction
-      analysis_file:
-        name: models/chgnet/chgnet-0.3.0/2023-12-21-geo-opt-moyo=0.22.0.parquet
-        md5: 086fe3f75f008a0fe84bc4e99b53d257
-        size: 6617014
-        url: https://figshare.com/files/72696280
+      name: models/chgnet/chgnet-0.3.0/2026-12-28-geo-opt.jsonl.gz
+      md5: 5020bd2e928b844253386a760610c86e
+      size: 109179310
+      url: https://figshare.com/files/73157305
+    index_file:
+      name: models/chgnet/chgnet-0.3.0/2026-12-28-geo-opt-index.json.gz
+      md5: 9ed10676d18cc87f9b6b78ac79e26b3d
+      size: 53763
+      url: https://figshare.com/files/73157449
+    format_version: 2
+    analysis_input_md5: 5020bd2e928b844253386a760610c86e
+    rmsd_auc: 0.606 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 2.0184 # dimensionless
-      symmetry_decrease: 0.0922 # fraction
-      symmetry_match: 0.7921 # fraction
-      symmetry_increase: 0.1076 # fraction
-      symmetry_lateral: 0.0081 # fraction
+      n_sym_ops_mae: 1.9323 # dimensionless
+      symmetry_decrease: 0.0772 # fraction
+      symmetry_match: 0.7941 # fraction
+      symmetry_increase: 0.1202 # fraction
+      symmetry_lateral: 0.0085 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9492 # fraction
-      symmetry_recovery: 0.1536 # fraction
+      symmetry_preservation: 0.9347 # fraction
+      symmetry_recovery: 0.223 # fraction
       analysis_file:
-        name: models/chgnet/chgnet-0.3.0/2023-12-21-geo-opt-moyo=0.22.0.parquet
-        md5: 086fe3f75f008a0fe84bc4e99b53d257
-        size: 6617014
-        url: https://figshare.com/files/72696280
-    index_file:
-      name: models/chgnet/chgnet-0.3.0/indexed/08d77355f94884c119475558f784eb10b7a5d45d6475636cde78e7d21bf0c874/2023-12-21-geo-opt-index.json.gz
-      md5: 21b068fd82970deed6ab9ce189f309ee
-      size: 53723
-      url: https://figshare.com/files/72655537
-    format_version: 2
-    analysis_input_md5: f65f5297179d04420ca1d260160e6de8
+        name: models/chgnet/chgnet-0.3.0/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7280777
+        md5: 8b9eb84196a54e3cf6ce85e97e219018
+        url: https://figshare.com/files/73157593
+    symprec=1e-5:
+      n_sym_ops_mae: 3.81 # dimensionless
+      symmetry_decrease: 0.3518 # fraction
+      symmetry_match: 0.5111 # fraction
+      symmetry_increase: 0.1253 # fraction
+      symmetry_lateral: 0.0118 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.6221 # fraction
+      symmetry_recovery: 0.1656 # fraction
+      analysis_file:
+        name: models/chgnet/chgnet-0.3.0/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7280777
+        md5: 8b9eb84196a54e3cf6ce85e97e219018
+        url: https://figshare.com/files/73157593
   md:
     pred_file:
       name: models/chgnet/chgnet-0.3.0/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514642
       size: 1207
       md5: 43cb60bee155eca0a820fd727bb7cd2f
-    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 15780.56, load_time_sec: 14.2, max_rss_gb: 6.896, max_gpu_mem_gb: 3.159}
+    rollout_file:
+      name: models/chgnet/chgnet-0.3.0/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638536
+      size: 111646720
+      md5: 2a8af35bfcdc3e1e26c3d39d8602a8df
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 12, run_time_sec: 19691.67, load_time_sec: 52.97, max_rss_gb: 1.768, max_gpu_mem_gb: 2.929}
     energy_rmse: 2.5901 # meV/atom
     force_rmse: 165.4339 # meV/Å
     rdf_error: 12.0742 # %
@@ -230,31 +243,30 @@ metrics:
     n_systems: 8 # count
   phonons:
     kappa_103:
-      κ_SRME: 1.7167
+      κ_SRME: 1.7168
       pred_file:
-        name: models/chgnet/chgnet-0.3.0/2024-11-09-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221282
-        size: 7065297
-        md5: 2b1010560355d8c1be2dc060bf309784
+        name: models/chgnet/chgnet-0.3.0/2026-12-27-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73053958
+        size: 16306229
+        md5: fe55f2cfff20d68482d350e6b3bf039a
       κ_SRE: 1.6959
-      κ_SRD: -1.6822
+      κ_SRD: -1.6823
       κ_failure_rate: 0.1553
       imaginary_mode_rate: 0.1553
       spectrum_w1: 1.8649
-      harmonic:
-        phonon_file:
-          name: models/chgnet/chgnet-0.3.0/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72368815
-          size: 10934286
-          md5: 0ca81037b529217b5d2b8a6e04d33c25
-        force_file:
-          name: models/chgnet/chgnet-0.3.0/harmonic/2026-12-06-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/72368818
-          size: 2056189
-          md5: c69ff5366fb82f259dec5c34aa2dc09a
-        run_info_file:
-          name: models/chgnet/chgnet-0.3.0/harmonic/2026-12-06-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/72368821
-          size: 5170
-          md5: cac9af201b443f712ae8f4391ad37af2
-        cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 834.68, load_time_sec: 15.64, max_rss_gb: 24.097}
+      phonon_file:
+        name: models/chgnet/chgnet-0.3.0/2026-12-27-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73053961
+        size: 10865623
+        md5: 46c989b10ce036f0596d4e95221676e5
+      force_file:
+        name: models/chgnet/chgnet-0.3.0/2026-12-27-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73053964
+        size: 41339004
+        md5: 3bbe0dde3a421b2d474e3ed1d1a32b28
+      run_info_file:
+        name: models/chgnet/chgnet-0.3.0/2026-12-27-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73053967
+        size: 5343
+        md5: fbd734cdf63de6d46742a61eeaa690e6
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 6354.82, load_time_sec: 90.66, max_rss_gb: 2.444, max_gpu_mem_gb: 17.338}  # other runs shared the GPU, so the wall time is an upper bound

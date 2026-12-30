@@ -210,7 +210,12 @@ metrics:
       url: https://figshare.com/files/72514792
       size: 1254
       md5: fa86851b289fbc65e410ddcad25716cd
-    cost: {source: estimated, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 11, run_time_sec: 77097, load_time_sec: 293.65, max_rss_gb: 2.885, max_gpu_mem_gb: 18.571} # measured 108580 s on a shared GPU
+    rollout_file:
+      name: models/tace/tace-oam-rra-preview/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638782
+      size: 43622400
+      md5: 854358e119d4ab494cf4c7d9a044dde7
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], run_time_sec: 72587} # extrapolated from the first 4,000 of 20,000 steps
     energy_rmse: 0.3863 # meV/atom
     force_rmse: 36.2231 # meV/Å
     rdf_error: 2.1747 # %

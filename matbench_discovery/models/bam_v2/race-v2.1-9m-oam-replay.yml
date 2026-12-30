@@ -247,6 +247,11 @@ metrics:
       url: https://figshare.com/files/72514780
       size: 1206
       md5: 63fd05e3611bab33f6d542ebf04dda89
+    rollout_file:
+      name: models/bam_v2/race-v2.1-9m-oam-replay/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638770
+      size: 37519360
+      md5: cfb307bca5cdf9393f3ec8b1c4b99562
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_processes: 2, run_time_sec: 5609.44, load_time_sec: 34.86, max_rss_gb: 8.887}
     energy_rmse: 0.4221 # meV/atom
     force_rmse: 33.9861 # meV/Å

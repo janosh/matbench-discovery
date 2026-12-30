@@ -24,7 +24,8 @@ repo: https://github.com/divelab/AIRS/tree/main/OpenMat/HIENet
 doi: https://doi.org/10.48550/arXiv.2503.05771
 paper: https://arxiv.org/abs/2503.05771
 pr_url: https://github.com/janosh/matbench-discovery/pull/268
-checkpoint_url: https://raw.githubusercontent.com/divelab/AIRS/main/OpenMat/HIENet/checkpoints/HIENet-V3.pth
+checkpoint_url: https://raw.githubusercontent.com/divelab/AIRS/be6b4775f0f9356e24a33dda83eca9423f59a37d/OpenMat/HIENet/checkpoints/HIENet-V3.pth
+checkpoint_sha256: e964b9c4ff6560c6e9c3b8b621976cae9e6005917460cba45643b2b91dd41bea
 license:
   code: GPL-3.0
   code_url: https://github.com/divelab/AIRS/blob/main/OpenMat/HIENet/LICENSE
@@ -64,9 +65,10 @@ training_cost:
 hyperparams:
   evaluation:
     geo_opt:
-      max_force: 0.05
+      max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -150,88 +152,99 @@ metrics:
       rel_changes: {}
   discovery:
     pred_file:
-      name: models/hienet/hienet/2025-07-01-discovery.csv.gz
-      url: https://figshare.com/files/66646133
-      size: 1322880
-      md5: 50525b716267ba5e4396a6be01d83dc1
+      name: models/hienet/hienet/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137091
+      size: 1648834
+      md5: ac60e4abffb69493f6b4c757531e95b7
+    run_info_file:
+      name: models/hienet/hienet/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137094
+      size: 2139
+      md5: c77f923853c5fd6c447058e2b8443e5d
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 533624, load_time_sec: 7.29, max_rss_gb: 2.177, max_gpu_mem_gb: 1.436} # extrapolated from 1,000 sampled structures (±6.9%)
     full_test_set:
-      F1: 0.768 # fraction
-      DAF: 4.48 # dimensionless
-      Precision: 0.744 # fraction
-      Recall: 0.794 # fraction
-      Accuracy: 0.92 # fraction
-      TP: 33886 # count
-      FP: 11645 # count
-      TN: 202630 # count
-      FN: 8802 # count
+      F1: 0.765 # fraction
+      DAF: 4.424 # dimensionless
+      Precision: 0.735 # fraction
+      Recall: 0.798 # fraction
+      Accuracy: 0.919 # fraction
+      TP: 34078 # count
+      FP: 12288 # count
+      TN: 201987 # count
+      FN: 8610 # count
       MAE: 0.039 # eV/atom
-      RMSE: 0.082 # eV/atom
-      R2: 0.795 # dimensionless
+      RMSE: 0.081 # eV/atom
+      R2: 0.796 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.779 # fraction
-      DAF: 4.949 # dimensionless
-      Precision: 0.753 # fraction
-      Recall: 0.807 # fraction
-      Accuracy: 0.93 # fraction
-      TP: 26479 # count
-      FP: 8663 # count
-      TN: 174020 # count
-      FN: 6326 # count
-      MAE: 0.04 # eV/atom
+      F1: 0.777 # fraction
+      DAF: 4.901 # dimensionless
+      Precision: 0.746 # fraction
+      Recall: 0.811 # fraction
+      Accuracy: 0.929 # fraction
+      TP: 26607 # count
+      FP: 9053 # count
+      TN: 173630 # count
+      FN: 6198 # count
+      MAE: 0.041 # eV/atom
       RMSE: 0.083 # eV/atom
-      R2: 0.798 # dimensionless
+      R2: 0.799 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/hienet/hienet/indexed/df2dc7f78a22248b108518e55dd0e98c496228edd2d64dce329d8431356b9482/2025-07-01-geo-opt.jsonl.gz
-      md5: 15758e2d2cb23a08db990ec5bd103546
-      size: 66347091
-      url: https://figshare.com/files/72833593
-    rmsd_auc: 0.6937 # fraction
+      name: models/hienet/hienet/2026-12-28-geo-opt.jsonl.gz
+      md5: 99600daa8ec0f6b838f7bab9b9d18ee6
+      size: 89295611
+      url: https://figshare.com/files/73157833
+    index_file:
+      name: models/hienet/hienet/2026-12-28-geo-opt-index.json.gz
+      md5: afc470f973e95f2d3c5d4b8ee575edfc
+      size: 53709
+      url: https://figshare.com/files/73157824
+    format_version: 2
+    analysis_input_md5: 99600daa8ec0f6b838f7bab9b9d18ee6
+    rmsd_auc: 0.6904 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.8759 # dimensionless
-      symmetry_decrease: 0.0755 # fraction
-      symmetry_match: 0.8002 # fraction
-      symmetry_increase: 0.1163 # fraction
-      symmetry_lateral: 0.008 # fraction
+      n_sym_ops_mae: 1.8056 # dimensionless
+      symmetry_decrease: 0.0571 # fraction
+      symmetry_match: 0.8053 # fraction
+      symmetry_increase: 0.1294 # fraction
+      symmetry_lateral: 0.0083 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9539 # fraction
-      symmetry_recovery: 0.176 # fraction
+      symmetry_preservation: 0.948 # fraction
+      symmetry_recovery: 0.2256 # fraction
       analysis_file:
-        name: models/hienet/hienet/2025-07-01-geo-opt-moyo=0.22.0.parquet
-        md5: 57be92977b37b570ece6301d67ea724d
-        size: 6501963
-        url: https://figshare.com/files/72833596
+        name: models/hienet/hienet/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7360733
+        md5: 2b5a1cc676b5adb8a930e60d168a195b
+        url: https://figshare.com/files/73157830
     symprec=1e-5:
-      n_sym_ops_mae: 2.6206 # dimensionless
-      symmetry_decrease: 0.3493 # fraction
-      symmetry_match: 0.4521 # fraction
-      symmetry_increase: 0.1532 # fraction
-      symmetry_lateral: 0.0454 # fraction
+      n_sym_ops_mae: 3.0009 # dimensionless
+      symmetry_decrease: 0.385 # fraction
+      symmetry_match: 0.4377 # fraction
+      symmetry_increase: 0.1377 # fraction
+      symmetry_lateral: 0.0396 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.5432 # fraction
-      symmetry_recovery: 0.1689 # fraction
+      symmetry_preservation: 0.5261 # fraction
+      symmetry_recovery: 0.1625 # fraction
       analysis_file:
-        name: models/hienet/hienet/2025-07-01-geo-opt-moyo=0.22.0.parquet
-        md5: 57be92977b37b570ece6301d67ea724d
-        size: 6501963
-        url: https://figshare.com/files/72833596
-    index_file:
-      name: models/hienet/hienet/indexed/df2dc7f78a22248b108518e55dd0e98c496228edd2d64dce329d8431356b9482/2025-07-01-geo-opt-index.json.gz
-      md5: 63f4845e4aa81b21cc70f4d5e07aa8f2
-      size: 53672
-      url: https://figshare.com/files/72833599
-    format_version: 2
-    analysis_input_md5: 15758e2d2cb23a08db990ec5bd103546
+        name: models/hienet/hienet/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7360733
+        md5: 2b5a1cc676b5adb8a930e60d168a195b
+        url: https://figshare.com/files/73157830
   md:
     pred_file:
       name: models/hienet/hienet/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514705
       size: 1210
       md5: c97d617742e3d4b2195bc8cc452bd822
+    rollout_file:
+      name: models/hienet/hienet/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638620
+      size: 91351040
+      md5: 8ab0f72fadb054497c3b2d04f60d3cea
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 4, run_time_sec: 13033.03, load_time_sec: 49.03, max_rss_gb: 2.949, max_gpu_mem_gb: 3.786}
     energy_rmse: 1.0615 # meV/atom
     force_rmse: 90.0963 # meV/Å

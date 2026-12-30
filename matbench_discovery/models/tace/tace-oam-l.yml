@@ -33,7 +33,8 @@ doi: https://doi.org/10.57967/hf/7458
 paper: https://arxiv.org/abs/2509.14961
 docs: https://tace.readthedocs.io/en/latest/index.html
 pr_url: https://github.com/janosh/matbench-discovery/pull/321
-checkpoint_url: https://huggingface.co/xvzemin/tace-foundations/resolve/main/TACE-OAM-L.pt
+checkpoint_url: https://huggingface.co/xvzemin/tace-foundations/resolve/aa4a36a9f6a4d68d3090c0b568a7d42b8b4ef7d9/TACE-OAM-L.pt
+checkpoint_sha256: 448ff14c92d0fe29b8f038e98ffad02bccfc77012d85cc29cc2e7a7a8b1e4a5a
 license:
   code: MIT
   code_url: https://github.com/xvzemin/tace/blob/main/LICENSE.md
@@ -63,8 +64,9 @@ hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -136,89 +138,100 @@ metrics:
       rel_changes: {}
   discovery:
     pred_file:
-      name: models/tace/tace-oam-l/2026-04-09-discovery.csv.gz
-      url: https://figshare.com/files/66646247
-      size: 1648063
-      md5: deecc3cbb9f2695f5e5ce1763e216ba6
+      name: models/tace/tace-oam-l/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137337
+      size: 1646660
+      md5: 34b8837b3c6a22b285e37ef5873235c9
+    run_info_file:
+      name: models/tace/tace-oam-l/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137340
+      size: 1342
+      md5: 37f2c490a06d448251ef4baaa3b42530
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 88594, load_time_sec: 13.74, max_rss_gb: 2.501, max_gpu_mem_gb: 1.187} # extrapolated from 1,000 sampled structures (±1.0%)
     full_test_set:
       F1: 0.896 # fraction
-      DAF: 5.284 # dimensionless
+      DAF: 5.285 # dimensionless
       Precision: 0.878 # fraction
       Recall: 0.915 # fraction
       Accuracy: 0.965 # fraction
-      TP: 39077 # count
-      FP: 5438 # count
-      TN: 208837 # count
-      FN: 3611 # count
+      TP: 39039 # count
+      FP: 5430 # count
+      TN: 208845 # count
+      FN: 3649 # count
       MAE: 0.019 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.867 # dimensionless
-      missing_preds: 3 # count
+      RMSE: 0.065 # eV/atom
+      R2: 0.868 # dimensionless
+      missing_preds: 2 # count
     unique_prototypes:
       F1: 0.916 # fraction
-      DAF: 5.938 # dimensionless
-      Precision: 0.904 # fraction
+      DAF: 5.943 # dimensionless
+      Precision: 0.905 # fraction
       Recall: 0.928 # fraction
       Accuracy: 0.974 # fraction
-      TP: 30432 # count
-      FP: 3231 # count
-      TN: 179452 # count
-      FN: 2373 # count
+      TP: 30430 # count
+      FP: 3205 # count
+      TN: 179478 # count
+      FN: 2375 # count
       MAE: 0.019 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.873 # dimensionless
-      missing_preds: 1 # count
+      RMSE: 0.065 # eV/atom
+      R2: 0.875 # dimensionless
+      missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/tace/tace-oam-l/indexed/d34fc6437695827965dbd5fc2632b5d5a79a98a343e02c9765b1ef90e1143d6a/2026-04-09-geo-opt.jsonl.gz
-      md5: a1359f9f3e1fa72a486ae903c3916dbc
-      size: 52661282
-      url: https://figshare.com/files/72833806
-    rmsd_auc: 0.8089 # fraction
+      name: models/tace/tace-oam-l/2026-12-28-geo-opt.jsonl.gz
+      md5: 6d73789e3cdf2f8c0d412e216e56b5df
+      size: 87292779
+      url: https://figshare.com/files/73158169
+    index_file:
+      name: models/tace/tace-oam-l/2026-12-28-geo-opt-index.json.gz
+      md5: 1dc9694aebcb842d1b8076c6ee65afb1
+      size: 53735
+      url: https://figshare.com/files/73158160
+    format_version: 2
+    analysis_input_md5: 6d73789e3cdf2f8c0d412e216e56b5df
+    rmsd_auc: 0.8081 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7039 # dimensionless
-      symmetry_decrease: 0.0479 # fraction
-      symmetry_match: 0.8188 # fraction
-      symmetry_increase: 0.1259 # fraction
-      symmetry_lateral: 0.0073 # fraction
+      n_sym_ops_mae: 1.6649 # dimensionless
+      symmetry_decrease: 0.035 # fraction
+      symmetry_match: 0.8226 # fraction
+      symmetry_increase: 0.1347 # fraction
+      symmetry_lateral: 0.0077 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9546 # fraction
-      symmetry_recovery: 0.2673 # fraction
+      symmetry_preservation: 0.9538 # fraction
+      symmetry_recovery: 0.2898 # fraction
       analysis_file:
-        name: models/tace/tace-oam-l/2026-04-09-geo-opt-moyo=0.22.0.parquet
-        md5: ce325436043da7761695cde2105406b6
-        size: 6553026
-        url: https://figshare.com/files/72833809
+        name: models/tace/tace-oam-l/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7265271
+        md5: 33045f9807e296d04952f1e73da17b67
+        url: https://figshare.com/files/73158163
     symprec=1e-5:
-      n_sym_ops_mae: 2.1322 # dimensionless
-      symmetry_decrease: 0.0603 # fraction
-      symmetry_match: 0.6922 # fraction
-      symmetry_increase: 0.2415 # fraction
-      symmetry_lateral: 0.006 # fraction
+      n_sym_ops_mae: 2.0231 # dimensionless
+      symmetry_decrease: 0.0721 # fraction
+      symmetry_match: 0.7084 # fraction
+      symmetry_increase: 0.2133 # fraction
+      symmetry_lateral: 0.0062 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.8617 # fraction
-      symmetry_recovery: 0.1652 # fraction
+      symmetry_preservation: 0.8871 # fraction
+      symmetry_recovery: 0.1527 # fraction
       analysis_file:
-        name: models/tace/tace-oam-l/2026-04-09-geo-opt-moyo=0.22.0.parquet
-        md5: ce325436043da7761695cde2105406b6
-        size: 6553026
-        url: https://figshare.com/files/72833809
-    index_file:
-      name: models/tace/tace-oam-l/indexed/d34fc6437695827965dbd5fc2632b5d5a79a98a343e02c9765b1ef90e1143d6a/2026-04-09-geo-opt-index.json.gz
-      md5: 60bebe1364048e7f9dc2933f7e1b4cc6
-      size: 53599
-      url: https://figshare.com/files/72833812
-    format_version: 2
-    analysis_input_md5: a1359f9f3e1fa72a486ae903c3916dbc
+        name: models/tace/tace-oam-l/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7265271
+        md5: 33045f9807e296d04952f1e73da17b67
+        url: https://figshare.com/files/73158163
   md:
     pred_file:
       name: models/tace/tace-oam-l/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514789
       size: 1261
       md5: d540247d88d541970c8eb250b4640f5b
-    cost: {source: estimated, hardware: NVIDIA A100-PCIE-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 8, run_time_sec: 7793, load_time_sec: 196.13, max_rss_gb: 2.865, max_gpu_mem_gb: 4.31} # measured 33385 s on a shared GPU
+    rollout_file:
+      name: models/tace/tace-oam-l/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638779
+      size: 40529920
+      md5: 5c84a57ebf5e1f4cb63f09fe2cd63264
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 8, run_time_sec: 8302.24, load_time_sec: 121.22, max_rss_gb: 2.397, max_gpu_mem_gb: 4.31}
     energy_rmse: 0.4372 # meV/atom
     force_rmse: 38.4098 # meV/Å
     rdf_error: 2.3877 # %
@@ -232,30 +245,29 @@ metrics:
   phonons:
     kappa_103:
       pred_file:
-        name: models/tace/tace-oam-l/2026-04-09-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221414
-        size: 8215801
-        md5: bdc03cb8c58df9a76698454a75869050
+        name: models/tace/tace-oam-l/2026-12-27-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73054111
+        size: 15549751
+        md5: cd1fb1d26255ccb3500a49f6160d9724
       κ_SRME: 0.126
       κ_SRE: 0.0502
-      κ_SRD: -0.0054
+      κ_SRD: -0.0056
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
-      spectrum_w1: 0.0626
-      harmonic:
-        phonon_file:
-          name: models/tace/tace-oam-l/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72369100
-          size: 10563689
-          md5: 46951f92c1dfd5742d05fd4a67c4fb57
-        force_file:
-          name: models/tace/tace-oam-l/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263303
-          size: 2177716
-          md5: ca3a55f25e00c071c2822cd9519ba4da
-        run_info_file:
-          name: models/tace/tace-oam-l/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334700
-          size: 8542
-          md5: 7c38e2e7f86e44be9093f141fb6bf101
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 391.29, max_rss_gb: 2.448, max_gpu_mem_gb: 10.775}
+      spectrum_w1: 0.0627
+      phonon_file:
+        name: models/tace/tace-oam-l/2026-12-27-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73054114
+        size: 10584163
+        md5: 2b62d7fcf2dfafe8f80de1492831c094
+      force_file:
+        name: models/tace/tace-oam-l/2026-12-27-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73054117
+        size: 49006067
+        md5: cc8aa71eac3957c9af7832e8192e35de
+      run_info_file:
+        name: models/tace/tace-oam-l/2026-12-27-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73054120
+        size: 5356
+        md5: d536ad4decba2071468d6b87ecea97b1
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_shards: 8, n_processes: 8, run_time_sec: 5896.63, load_time_sec: 491.38, max_rss_gb: 2.678, max_gpu_mem_gb: 11.384}  # other runs shared the GPU, so the wall time is an upper bound

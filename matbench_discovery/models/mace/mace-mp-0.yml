@@ -38,6 +38,7 @@ paper: https://arxiv.org/abs/2401.00096
 pypi: https://pypi.org/project/mace-torch
 pr_url: https://github.com/janosh/matbench-discovery/pull/48
 checkpoint_url: https://github.com/ACEsuit/mace-foundations/releases/download/mace_mp_0/2023-12-03-mace-128-L1_epoch-199.model
+checkpoint_sha256: 01bfe22100139f424713cf921144e5509cbe353d67aa9fa1be9c6e1e0ed35845
 license:
   code: MIT
   code_url: https://github.com/ACEsuit/mace/blob/b0fa4ef7c/LICENSE.md
@@ -64,9 +65,10 @@ model_params: 4688656
 hyperparams:
   evaluation:
     geo_opt:
-      max_force: 0.05
+      max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -139,89 +141,100 @@ metrics:
       repeat_rel_change: 0.0
   discovery:
     pred_file:
-      name: models/mace/mace-mp-0/2026-11-19-discovery.csv.gz
-      url: https://figshare.com/files/71653786
-      size: 1324336
-      md5: 3bfe7826a613684a92a7dd28643cac9f
+      name: models/mace/mace-mp-0/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137139
+      size: 1646792
+      md5: 327f1d2d82b6a672a4a0cbcb27d3ff9e
+    run_info_file:
+      name: models/mace/mace-mp-0/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137142
+      size: 1347
+      md5: f9939dae7ac2a69564e6a10117813177
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [cuequivariance], n_processes: 1, run_time_sec: 150293, load_time_sec: 13.10, max_rss_gb: 4.464, max_gpu_mem_gb: 0.262} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
-      F1: 0.665 # fraction
-      DAF: 3.469 # dimensionless
-      Precision: 0.576 # fraction
-      Recall: 0.786 # fraction
-      Accuracy: 0.868 # fraction
-      TP: 33559 # count
-      FP: 24679 # count
-      TN: 189596 # count
-      FN: 9129 # count
+      F1: 0.663 # fraction
+      DAF: 3.434 # dimensionless
+      Precision: 0.57 # fraction
+      Recall: 0.792 # fraction
+      Accuracy: 0.866 # fraction
+      TP: 33801 # count
+      FP: 25456 # count
+      TN: 188819 # count
+      FN: 8887 # count
       MAE: 0.055 # eV/atom
-      RMSE: 0.099 # eV/atom
-      R2: 0.699 # dimensionless
-      missing_preds: 38 # count
+      RMSE: 0.098 # eV/atom
+      R2: 0.703 # dimensionless
+      missing_preds: 48 # count
     unique_prototypes:
-      F1: 0.668 # fraction
-      DAF: 3.777 # dimensionless
-      Precision: 0.575 # fraction
-      Recall: 0.797 # fraction
-      Accuracy: 0.879 # fraction
-      TP: 26139 # count
-      FP: 19321 # count
-      TN: 163362 # count
-      FN: 6666 # count
+      F1: 0.666 # fraction
+      DAF: 3.739 # dimensionless
+      Precision: 0.569 # fraction
+      Recall: 0.803 # fraction
+      Accuracy: 0.877 # fraction
+      TP: 26328 # count
+      FP: 19926 # count
+      TN: 162757 # count
+      FN: 6477 # count
       MAE: 0.057 # eV/atom
-      RMSE: 0.101 # eV/atom
-      R2: 0.698 # dimensionless
-      missing_preds: 34 # count
+      RMSE: 0.1 # eV/atom
+      R2: 0.703 # dimensionless
+      missing_preds: 44 # count
   geo_opt:
     pred_file:
-      name: models/mace/mace-mp-0/indexed/fb1c92b95c3a839b7bdbb54f6167bd347ed3f270e0e1cf6baa55ec7a4f64ac7f/2023-12-11-geo-opt.jsonl.gz
-      md5: 1c84e658bf1b880e4b5e61cb3dbd4a9f
-      size: 49514533
-      url: https://figshare.com/files/72655801
-    rmsd_auc: 0.6422 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 1.8427 # dimensionless
-      symmetry_decrease: 0.034 # fraction
-      symmetry_match: 0.7369 # fraction
-      symmetry_increase: 0.2249 # fraction
-      symmetry_lateral: 0.0041 # fraction
-      n_structures: 256957 # count
-      n_symmetry_changes: 62518 # count
-      symmetry_preservation: 0.9309 # fraction
-      symmetry_recovery: 0.1337 # fraction
-      analysis_file:
-        name: models/mace/mace-mp-0/2023-12-11-geo-opt-moyo=0.22.0.parquet
-        md5: 4acf9727762d95050539d5b84b251821
-        size: 6336962
-        url: https://figshare.com/files/72696373
-    symprec=1e-2:
-      n_sym_ops_mae: 1.8498 # dimensionless
-      symmetry_decrease: 0.0608 # fraction
-      symmetry_match: 0.811 # fraction
-      symmetry_increase: 0.1211 # fraction
-      symmetry_lateral: 0.0071 # fraction
-      n_structures: 256957 # count
-      n_symmetry_changes: 50757 # count
-      symmetry_preservation: 0.9665 # fraction
-      symmetry_recovery: 0.1793 # fraction
-      analysis_file:
-        name: models/mace/mace-mp-0/2023-12-11-geo-opt-moyo=0.22.0.parquet
-        md5: 4acf9727762d95050539d5b84b251821
-        size: 6336962
-        url: https://figshare.com/files/72696373
+      name: models/mace/mace-mp-0/2026-12-28-geo-opt.jsonl.gz
+      md5: a13a3cc9fe263274abb303bfd5aced4d
+      size: 84272068
+      url: https://figshare.com/files/73157920
     index_file:
-      name: models/mace/mace-mp-0/indexed/fb1c92b95c3a839b7bdbb54f6167bd347ed3f270e0e1cf6baa55ec7a4f64ac7f/2023-12-11-geo-opt-index.json.gz
-      md5: 5d8a1c42b0dfdfe52f2c19484ffc5034
-      size: 53677
-      url: https://figshare.com/files/72663847
+      name: models/mace/mace-mp-0/2026-12-28-geo-opt-index.json.gz
+      md5: e3513ccb84c51c43db1e515c3b8d5956
+      size: 53656
+      url: https://figshare.com/files/73157905
     format_version: 2
-    analysis_input_md5: 1c84e658bf1b880e4b5e61cb3dbd4a9f
+    analysis_input_md5: a13a3cc9fe263274abb303bfd5aced4d
+    rmsd_auc: 0.6337 # fraction
+    symprec=1e-2:
+      n_sym_ops_mae: 1.852 # dimensionless
+      symmetry_decrease: 0.0433 # fraction
+      symmetry_match: 0.8104 # fraction
+      symmetry_increase: 0.1385 # fraction
+      symmetry_lateral: 0.0078 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9466 # fraction
+      symmetry_recovery: 0.2572 # fraction
+      analysis_file:
+        name: models/mace/mace-mp-0/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7159520
+        md5: 9c1a5768ba56f12d7fe0e4099e8b1f9d
+        url: https://figshare.com/files/73157911
+    symprec=1e-5:
+      n_sym_ops_mae: 1.9218 # dimensionless
+      symmetry_decrease: 0.0626 # fraction
+      symmetry_match: 0.7232 # fraction
+      symmetry_increase: 0.2086 # fraction
+      symmetry_lateral: 0.0056 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.9101 # fraction
+      symmetry_recovery: 0.1417 # fraction
+      analysis_file:
+        name: models/mace/mace-mp-0/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7159520
+        md5: 9c1a5768ba56f12d7fe0e4099e8b1f9d
+        url: https://figshare.com/files/73157911
   md:
     pred_file:
       name: models/mace/mace-mp-0/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514726
       size: 1177
       md5: 8466daadd2308f4007437f279e395ceb
-    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float64, acceleration: [], n_processes: 1, run_time_sec: 4496.64, load_time_sec: 35.24, max_rss_gb: 5.259, max_gpu_mem_gb: 3.843}
+    rollout_file:
+      name: models/mace/mace-mp-0/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638641
+      size: 45578240
+      md5: 02b4b28b85ba549e2d98fa8e3477fc8b
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [cuequivariance], n_processes: 8, run_time_sec: 6968.06, load_time_sec: 110.71, max_rss_gb: 4.462, max_gpu_mem_gb: 0.727}
     energy_rmse: 1.6705 # meV/atom
     force_rmse: 123.7816 # meV/Å
     rdf_error: 7.2687 # %
@@ -234,31 +247,30 @@ metrics:
     n_systems: 8 # count
   phonons:
     kappa_103:
-      κ_SRME: 0.6823
+      κ_SRME: 0.6407
       pred_file:
-        name: models/mace/mace-mp-0/2024-11-09-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221366
-        size: 7161700
-        md5: 1b1183ac171cdb53c5a8b4b78ed6e3fa
-      κ_SRE: 0.471
-      κ_SRD: -0.2845
-      κ_failure_rate: 0.0291
+        name: models/mace/mace-mp-0/2026-12-27-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73053982
+        size: 15586751
+        md5: 5210758e12a54f448aba5e5f5dedd586
+      κ_SRE: 0.4236
+      κ_SRD: -0.2313
+      κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
       spectrum_w1: 0.8676
-      harmonic:
-        phonon_file:
-          name: models/mace/mace-mp-0/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72368971
-          size: 11342516
-          md5: fe226f0e8e43bd8562a71925569e1391
-        force_file:
-          name: models/mace/mace-mp-0/harmonic/2026-12-06-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/72368974
-          size: 1919800
-          md5: 2082ded6a23e4f7ab3061287378f51fb
-        run_info_file:
-          name: models/mace/mace-mp-0/harmonic/2026-12-06-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/72368977
-          size: 5303
-          md5: 70743b022b4864d001ff40e2a4ee931f
-        cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float64, acceleration: [cuequivariance], n_shards: 1, n_processes: 2, run_time_sec: 1135.77, load_time_sec: 86.98, max_rss_gb: 4.267, max_gpu_mem_gb: 2.419}
+      phonon_file:
+        name: models/mace/mace-mp-0/2026-12-27-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73053985
+        size: 11316432
+        md5: 819c84d8b487a156106f2c51d404a70a
+      force_file:
+        name: models/mace/mace-mp-0/2026-12-27-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73053988
+        size: 48293526
+        md5: 09b7efed10143645eff6a025ef58de0f
+      run_info_file:
+        name: models/mace/mace-mp-0/2026-12-27-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73053991
+        size: 5358
+        md5: 97e7e86249f15065405fbd976dc38867
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float64, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 6117.37, load_time_sec: 209.13, max_rss_gb: 2.786, max_gpu_mem_gb: 11.471}  # other runs shared the GPU, so the wall time is an upper bound

@@ -30,7 +30,11 @@ from matbench_discovery.enums import (
 )
 from matbench_discovery.md import REFERENCE_THERMOSTATS
 from matbench_discovery.model_yaml import iter_file_refs, validate_artifact_path
-from scripts.ingest_model import TASK_BACKFILL, missing_task_preds
+from scripts.ingest_model import (
+    TASK_BACKFILL,
+    missing_raw_files,
+    missing_task_preds,
+)
 from tests.utils import import_repo_script
 
 with open(f"{ROOT}/tests/model-schema.yml", encoding="utf-8") as file:
@@ -187,7 +191,7 @@ def test_datasets_yaml_matches_python_registry() -> None:
 
 def test_relaxation_schema_matches_relaxation() -> None:
     """Both schemas' struct_optimizer and cell_filter enums accept exactly what
-    relaxation resolves.
+    relaxation resolves, except PreconLBFGS for phonons, which have no max_stress.
     """
     from matbench_discovery.relaxation import (
         CELL_FILTERS,
@@ -200,7 +204,7 @@ def test_relaxation_schema_matches_relaxation() -> None:
     phonons = MODEL_SCHEMA["definitions"]["PhononSettings"]
     for schema, optimizers in (
         (geo_opt, {*OPTIMIZERS, CUSTOM_OPTIMIZER}),
-        (phonons, set(OPTIMIZERS)),
+        (phonons, OPTIMIZERS.keys() - {"PreconLBFGS"}),
     ):
         assert set(schema["properties"]["struct_optimizer"]["enum"]) == optimizers
         schema_values = schema["properties"]["cell_filter"]["enum"]
@@ -252,6 +256,27 @@ def test_relaxing_models_state_their_settings(
     # a custom relaxation must be described, ASE settings speak for themselves
     described = "custom" not in str(evaluation)
     assert validator.is_valid(metadata | {"notes": {}}) is (valid and described)
+
+
+@pytest.mark.parametrize(
+    "unreleased",
+    [
+        {"repo": None},
+        {"checkpoint_url": None},
+        {"license": {"code": "unreleased", "checkpoint": "MIT"}},
+        {"license": {"code": "MIT", "checkpoint": "unreleased"}},
+    ],
+)
+def test_leaderboard_models_are_public(unreleased: dict[str, Any]) -> None:
+    """Submissions and active models need public code and weights, others don't."""
+    validator = Draft7Validator(MODEL_SCHEMA)
+    metadata = Model["mace_mp_0"].metadata | unreleased
+    for lifecycle, valid in (
+        ("pending", False),
+        ("active", False),
+        ("deprecated", True),
+    ):
+        assert validator.is_valid(metadata | {"lifecycle": lifecycle}) is valid
 
 
 @pytest.mark.parametrize(
@@ -380,7 +405,7 @@ def test_model_registry_identity() -> None:
         for path in glob(f"{MODELS_DIR}/[!_]*/")
     }
     # Families intentionally without an active Model enum entry.
-    inactive_only_families = {"alignn", "gnome"}
+    inactive_only_families = {"alignn", "gnome", "gxtnet"}
     assert active_families | inactive_only_families == model_dir_families
     assert active_families.isdisjoint(inactive_only_families)
 
@@ -538,13 +563,15 @@ def test_active_models_complete_every_task() -> None:
 
 def test_submissions_follow_the_rules() -> None:
     """Pending submissions, and the YAML that contributing.md has them copy, cover every
-    task and answer test_set_informed.
+    task and answer test_set_informed. Submissions also need raw files to rescore from.
     """
     with open(f"{ROOT}/contributing.md", encoding="utf-8") as file:
         [example] = re.findall(
             r"Copy a recent model YAML \(e\.g\. \[`(.+?)\.yml`\]", file.read()
         )
     for model in Model:
+        missing = missing_raw_files(model)
+        assert not missing, f"{model.name} lacks {missing}: see contributing.md"
         if model.metadata["lifecycle"] == "pending" or model.key == example:
             assert not missing_task_preds(model), f"{model.name} lacks predictions"
             informed = model.metadata.get("test_set_informed")
@@ -572,13 +599,12 @@ def test_active_model_metadata_policy(model: Model) -> None:
 
 
 def test_active_discovery_models_have_runners() -> None:
-    """Active models with forces and released weights run in the shared runner."""
+    """Active models with forces run in the shared runner."""
     missing = {
         model.name
         for model in Model.active()
         if model.metrics.get("discovery", {}).get("pred_file")
         and model.metadata["targets"] != "E"
-        and model.metadata["license"]["checkpoint"] != "unreleased"
         and model.name not in CALCULATORS
     }
     assert not missing, f"discovery results but no shared runner: {missing}"
@@ -600,21 +626,21 @@ def test_yaml_cost_matches_local_artifact(model: Model) -> None:
     """YAML cost blocks equal their local artifact's recorded cost (no downloads)."""
     problems = cost_provenance_problems(model.metrics)
     assert not problems, f"{model.name} YAML cost vs artifact:\n" + "\n".join(problems)
-    # an estimated cost models the protocol's run time from a run that deviated from
-    # it, or leaves it out if nothing allows an estimate. Its YAML comment records the
-    # measured time and deviation (the artifact keeps the measured time)
+    # an estimated cost's YAML comment names the timed part it extrapolates from, or
+    # the measured time if a run on a shared GPU allows no estimate
     with open(model.yaml_path, encoding="utf-8") as file:
         for line in file:
-            if re.search(r"source:\s*['\"]?estimated", line):
-                measured = re.search(
-                    r"# measured ([\d.]+) s "
-                    r"(?:on a shared GPU|with a second stress evaluation per step)$",
-                    line.rstrip(),
-                )
-                assert measured, f"{model.name}: estimated cost lacks its measured time"
-                # fails on a cost split over lines, which could hide its run time
-                cost = yaml.safe_load(line)["cost"]
-                assert cost.get("run_time_sec", 0) < float(measured[1]), line
+            if not re.search(r"source:\s*['\"]?estimated", line):
+                continue
+            timed = re.search(
+                r"# extrapolated from (1,000 sampled structures \(±\d+(\.\d)?%\)"
+                r"|the first 4,000 of 20,000 steps)$",
+                line,
+            )
+            assert timed or re.search(r"# measured [\d.]+ s on a shared GPU$", line)
+            # fails on a cost split over lines, which could hide its run time
+            cost = yaml.safe_load(line)["cost"]
+            assert ("run_time_sec" in cost) is bool(timed), line
 
 
 def definition_errors(definition: str, instance: dict[str, Any]) -> list[str]:
@@ -661,6 +687,8 @@ RUNNER_COST = (
         (RUNNER_COST, True),
         ({"source": "author_reported", "hardware": "NVIDIA A100"}, True),
         ({"source": "estimated", "hardware": "NVIDIA A100", "run_time_sec": 1.0}, True),
+        ({"source": "retimed", "hardware": "NVIDIA A100", "run_time_sec": 1.0}, True),
+        ({"source": "retimed", "hardware": "NVIDIA A100"}, False),
         ({"source": "guessed", "hardware": "NVIDIA H200"}, False),
         # measured cost needs its tag and hardware
         ({"hardware": "NVIDIA H200", "run_time_sec": 1.0}, False),

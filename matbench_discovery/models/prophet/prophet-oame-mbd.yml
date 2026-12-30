@@ -35,6 +35,7 @@ paper: https://www.kairosmaterials.com/papers/Prophet.pdf
 docs: https://github.com/kairosmaterial/prophet
 pr_url: https://github.com/janosh/matbench-discovery/pull/397
 checkpoint_url: https://huggingface.co/kairosmaterial/prophet/resolve/f9a54df874ba52b8b35e7d3f7f348b46e0135563/prophet-oame-mbd.pt
+checkpoint_sha256: 28b21122f4c6c1a7c5fe9bac8a0182edf9d24a7a65a72a9ca80b8d12d4620514
 license:
   code: MIT
   code_url: https://github.com/kairosmaterial/prophet/blob/main/LICENSE
@@ -65,8 +66,9 @@ hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -127,95 +129,117 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/prophet/prophet-oame-mbd/2026-09-03-discovery.csv.gz
-      size: 3093641
-      md5: d0c5052a8911f4386305af963900ae86
-      url: https://figshare.com/files/68516800
+      name: models/prophet/prophet-oame-mbd/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137271
+      size: 1646763
+      md5: 9b902c9132e15eee36084e1aaee44e8c
+    run_info_file:
+      name: models/prophet/prophet-oame-mbd/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137274
+      size: 2030
+      md5: a068ff8eb4978a331f94054565afb6a4
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [prophet_kernels], n_processes: 1, run_time_sec: 965245, load_time_sec: 12.94, max_rss_gb: 2.921, max_gpu_mem_gb: 2.652} # extrapolated from 1,000 sampled structures (±0.6%)
     full_test_set:
-      F1: 0.915 # fraction
-      DAF: 5.458 # dimensionless
+      F1: 0.916 # fraction
+      DAF: 5.461 # dimensionless
       Precision: 0.907 # fraction
       Recall: 0.924 # fraction
       Accuracy: 0.972 # fraction
-      TP: 39432 # count
-      FP: 4057 # count
-      TN: 210218 # count
-      FN: 3256 # count
-      MAE: 0.017 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.867 # dimensionless
-      missing_preds: 2 # count
-    unique_prototypes:
-      F1: 0.933 # fraction
-      DAF: 6.108 # dimensionless
-      Precision: 0.93 # fraction
-      Recall: 0.937 # fraction
-      Accuracy: 0.98 # fraction
-      TP: 30730 # count
-      FP: 2320 # count
-      TN: 180363 # count
-      FN: 2075 # count
+      TP: 39455 # count
+      FP: 4036 # count
+      TN: 210239 # count
+      FN: 3233 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.874 # dimensionless
+      R2: 0.87 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.934 # fraction
+      DAF: 6.117 # dimensionless
+      Precision: 0.931 # fraction
+      Recall: 0.938 # fraction
+      Accuracy: 0.98 # fraction
+      TP: 30755 # count
+      FP: 2271 # count
+      TN: 180412 # count
+      FN: 2050 # count
+      MAE: 0.017 # eV/atom
+      RMSE: 0.065 # eV/atom
+      R2: 0.877 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/prophet/prophet-oame-mbd/indexed/5c53061f5efe131399e198cc03947bf3164e962786e96d370af73a5faefc4291/2026-09-03-geo-opt.jsonl.gz
-      md5: d21487fdf22d833bdf7996e7cea6193a
-      size: 58340330
-      url: https://figshare.com/files/72833731
-    rmsd_auc: 0.8147 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 3.1322 # dimensionless
-      symmetry_decrease: 0.1783 # fraction
-      symmetry_match: 0.6071 # fraction
-      symmetry_increase: 0.2051 # fraction
-      symmetry_lateral: 0.0095 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.7485 # fraction
-      symmetry_recovery: 0.1675 # fraction
-      analysis_file:
-        name: models/prophet/prophet-oame-mbd/2026-09-03-geo-opt-moyo=0.22.0.parquet
-        md5: 1d4a92adfaf4f0534cf6026510a2025a
-        size: 6683412
-        url: https://figshare.com/files/72833734
+      name: models/prophet/prophet-oame-mbd/2026-12-28-geo-opt.jsonl.gz
+      md5: d3da03d8f082b5aa6f4170557a486d68
+      size: 89076769
+      url: https://figshare.com/files/73158133
+    index_file:
+      name: models/prophet/prophet-oame-mbd/2026-12-28-geo-opt-index.json.gz
+      md5: 366772d353ee2f65b562a3c64b5d3992
+      size: 53641
+      url: https://figshare.com/files/73158112
+    format_version: 2
+    analysis_input_md5: d3da03d8f082b5aa6f4170557a486d68
+    rmsd_auc: 0.8167 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7731 # dimensionless
-      symmetry_decrease: 0.0559 # fraction
-      symmetry_match: 0.8148 # fraction
-      symmetry_increase: 0.1222 # fraction
-      symmetry_lateral: 0.0071 # fraction
+      n_sym_ops_mae: 1.7085 # dimensionless
+      symmetry_decrease: 0.0432 # fraction
+      symmetry_match: 0.8189 # fraction
+      symmetry_increase: 0.1304 # fraction
+      symmetry_lateral: 0.0075 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9509 # fraction
-      symmetry_recovery: 0.2623 # fraction
+      symmetry_preservation: 0.9505 # fraction
+      symmetry_recovery: 0.2843 # fraction
       analysis_file:
-        name: models/prophet/prophet-oame-mbd/2026-09-03-geo-opt-moyo=0.22.0.parquet
-        md5: 1d4a92adfaf4f0534cf6026510a2025a
-        size: 6683412
-        url: https://figshare.com/files/72833734
-    index_file:
-      name: models/prophet/prophet-oame-mbd/indexed/5c53061f5efe131399e198cc03947bf3164e962786e96d370af73a5faefc4291/2026-09-03-geo-opt-index.json.gz
-      md5: 6cb552703ca417506193fb1261103a46
-      size: 53574
-      url: https://figshare.com/files/72833737
-    format_version: 2
-    analysis_input_md5: d21487fdf22d833bdf7996e7cea6193a
+        name: models/prophet/prophet-oame-mbd/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7412792
+        md5: f2454e5e92075cb1215f7289a920896b
+        url: https://figshare.com/files/73158130
+    symprec=1e-5:
+      n_sym_ops_mae: 4.098 # dimensionless
+      symmetry_decrease: 0.3149 # fraction
+      symmetry_match: 0.5213 # fraction
+      symmetry_increase: 0.1518 # fraction
+      symmetry_lateral: 0.012 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.6334 # fraction
+      symmetry_recovery: 0.1724 # fraction
+      analysis_file:
+        name: models/prophet/prophet-oame-mbd/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7412792
+        md5: f2454e5e92075cb1215f7289a920896b
+        url: https://figshare.com/files/73158130
   phonons:
     kappa_103:
       pred_file:
-        name: models/prophet/prophet-oame-mbd/2026-09-07-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68516806
-        size: 8400872
-        md5: f986422aa02d82e9bf4bc32be1132608
-      κ_SRME: 0.0648
-      κ_SRE: 0.0283
-      κ_SRD: -0.0008
+        name: models/prophet/prophet-oame-mbd/2026-12-27-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73054075
+        size: 15673227
+        md5: a081a7bcb1d6f004bb95ec66d53cfffc
+      κ_SRME: 0.0651
+      κ_SRE: 0.0287
+      κ_SRD: -0.0006
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
       spectrum_w1: 0.0191
+      phonon_file:
+        name: models/prophet/prophet-oame-mbd/2026-12-27-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73054078
+        size: 10550060
+        md5: 5c97b76d36221fcb69c880031bcc6684
+      force_file:
+        name: models/prophet/prophet-oame-mbd/2026-12-27-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73054081
+        size: 48715556
+        md5: 4606527c65c88412f1ae404aed68ca64
+      run_info_file:
+        name: models/prophet/prophet-oame-mbd/2026-12-27-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73054084
+        size: 5394
+        md5: 07f5efc5c319abc1a84343285e3e8303
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [prophet_kernels], n_shards: 8, n_processes: 9, run_time_sec: 22039.76, load_time_sec: 167.12, max_rss_gb: 3.131, max_gpu_mem_gb: 27.601}  # other runs shared the GPU, so the wall time is an upper bound
   diatomics:
     pred_file:
       name: models/prophet/prophet-oame-mbd/2026-10-19-diatomics.json.gz
@@ -260,7 +284,12 @@ metrics:
       url: https://figshare.com/files/72514777
       size: 1240
       md5: a985ee64100e6711967892e4054f0564
-    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [prophet_kernels], n_processes: 6, run_time_sec: 46921.13, load_time_sec: 126.76, max_rss_gb: 6.443, max_gpu_mem_gb: 8.018}
+    rollout_file:
+      name: models/prophet/prophet-oame-mbd/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638764
+      size: 49715200
+      md5: 825f4cf260c819f7991f537ea32be3f3
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [prophet_kernels], run_time_sec: 61945} # extrapolated from the first 4,000 of 20,000 steps
     energy_rmse: 0.4887 # meV/atom
     force_rmse: 40.9176 # meV/Å
     rdf_error: 2.4758 # %

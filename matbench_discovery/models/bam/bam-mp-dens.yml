@@ -48,6 +48,7 @@ paper: # no paper for the DeNS variant
 docs: https://github.com/myung-group/BAM-torch/tree/BAM_DeNS/examples/bam-mp-dens
 pr_url: https://github.com/janosh/matbench-discovery/pull/401
 checkpoint_url: https://figshare.com/files/70285206
+checkpoint_sha256: b04fbc9e246e2a6c1b18a8f38a7a81bf443f977b71ad2519a2d072c77ea333a3
 license:
   code: MIT
   code_url: https://github.com/myung-group/BAM-torch/blob/BAM_DeNS/LICENSE
@@ -79,10 +80,11 @@ training_cost:
 hyperparams:
   evaluation:
     geo_opt:
-      struct_optimizer: FIRE
-      cell_filter: FrechetCellFilter
-      max_force: 0.05
+      max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
+      struct_optimizer: PreconLBFGS
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
@@ -119,7 +121,12 @@ metrics:
       url: https://figshare.com/files/72514639
       size: 1194
       md5: 73fc401f685b4140f0afb6509880c775
-    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 9633.0, load_time_sec: 19.6, max_rss_gb: 7.206, max_gpu_mem_gb: 9.032}
+    rollout_file:
+      name: models/bam/bam-mp-dens/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638533
+      size: 39987200
+      md5: ddb4a2187ab6ffabe851f1b15c26cd07
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 11535.83, load_time_sec: 67.2, max_rss_gb: 2.014, max_gpu_mem_gb: 8.897}
     energy_rmse: 1.4825 # meV/atom
     force_rmse: 146.2433 # meV/Å
     rdf_error: 4.959 # %
@@ -169,83 +176,88 @@ metrics:
       rel_changes: {}
   discovery:
     pred_file:
-      name: models/bam/bam-mp-dens/2026-11-19-discovery.csv.gz
-      url: https://figshare.com/files/71653828
-      size: 1440567
-      md5: 9b83f83c17b3e3c9b2a3840e21e7c21c
-    cost: {source: author_reported, hardware: NVIDIA A100 40GB, run_time_sec: 467344}
+      name: models/bam/bam-mp-dens/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73136944
+      size: 1647081
+      md5: d8bf2367296d799f703a7fcb2e677626
+    run_info_file:
+      name: models/bam/bam-mp-dens/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73136956
+      size: 1331
+      md5: 6f9c7c5db04d5d6aed6378411f1d57cb
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 214937, load_time_sec: 8.46, max_rss_gb: 2.503, max_gpu_mem_gb: 2.862} # extrapolated from 1,000 sampled structures (±0.6%)
     full_test_set:
-      F1: 0.748 # fraction
-      DAF: 4.16 # dimensionless
-      Precision: 0.691 # fraction
-      Recall: 0.815 # fraction
-      Accuracy: 0.909 # fraction
-      TP: 34798 # count
-      FP: 15554 # count
-      TN: 198721 # count
-      FN: 7890 # count
-      MAE: 0.041 # eV/atom
-      RMSE: 0.082 # eV/atom
-      R2: 0.794 # dimensionless
+      F1: 0.745 # fraction
+      DAF: 4.098 # dimensionless
+      Precision: 0.681 # fraction
+      Recall: 0.823 # fraction
+      Accuracy: 0.906 # fraction
+      TP: 35116 # count
+      FP: 16461 # count
+      TN: 197814 # count
+      FN: 7572 # count
+      MAE: 0.042 # eV/atom
+      RMSE: 0.083 # eV/atom
+      R2: 0.79 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.759 # fraction
-      DAF: 4.613 # dimensionless
-      Precision: 0.702 # fraction
-      Recall: 0.826 # fraction
-      Accuracy: 0.92 # fraction
-      TP: 27093 # count
-      FP: 11483 # count
-      TN: 171200 # count
-      FN: 5712 # count
+      F1: 0.756 # fraction
+      DAF: 4.544 # dimensionless
+      Precision: 0.692 # fraction
+      Recall: 0.832 # fraction
+      Accuracy: 0.918 # fraction
+      TP: 27308 # count
+      FP: 12165 # count
+      TN: 170518 # count
+      FN: 5497 # count
       MAE: 0.043 # eV/atom
-      RMSE: 0.083 # eV/atom
-      R2: 0.798 # dimensionless
+      RMSE: 0.084 # eV/atom
+      R2: 0.793 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/bam/bam-mp-dens/indexed/95ecc44208781a7335f01d49af3b45e301bfe038d71a5bcdf14695ee0678f333/2026-10-12-geo-opt.jsonl.gz
-      md5: eae48651be0cb7fbbf79c779cbc62828
-      size: 51910788
-      url: https://figshare.com/files/72833281
-    rmsd_auc: 0.6807 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 1.9173 # dimensionless
-      symmetry_decrease: 0.063 # fraction
-      symmetry_match: 0.7242 # fraction
-      symmetry_increase: 0.2076 # fraction
-      symmetry_lateral: 0.0052 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.9266 # fraction
-      symmetry_recovery: 0.0946 # fraction
-      analysis_file:
-        name: models/bam/bam-mp-dens/2026-10-12-geo-opt-moyo=0.22.0.parquet
-        md5: 26e009c67ac146a9ed7a7c5827fb1f9d
-        size: 6389834
-        url: https://figshare.com/files/72833296
+      name: models/bam/bam-mp-dens/2026-12-28-geo-opt.jsonl.gz
+      md5: 2b40d7caf374d5b00f441db939b48685
+      size: 88453389
+      url: https://figshare.com/files/73157272
+    index_file:
+      name: models/bam/bam-mp-dens/2026-12-28-geo-opt-index.json.gz
+      md5: 4cb2edca0ebf61ec2175618189538ab5
+      size: 53734
+      url: https://figshare.com/files/73157281
+    format_version: 2
+    analysis_input_md5: 2b40d7caf374d5b00f441db939b48685
+    rmsd_auc: 0.6798 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.8649 # dimensionless
-      symmetry_decrease: 0.0623 # fraction
-      symmetry_match: 0.8101 # fraction
-      symmetry_increase: 0.1207 # fraction
-      symmetry_lateral: 0.007 # fraction
+      n_sym_ops_mae: 1.8352 # dimensionless
+      symmetry_decrease: 0.0474 # fraction
+      symmetry_match: 0.8098 # fraction
+      symmetry_increase: 0.1348 # fraction
+      symmetry_lateral: 0.008 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9659 # fraction
-      symmetry_recovery: 0.177 # fraction
+      symmetry_preservation: 0.9488 # fraction
+      symmetry_recovery: 0.2451 # fraction
       analysis_file:
-        name: models/bam/bam-mp-dens/2026-10-12-geo-opt-moyo=0.22.0.parquet
-        md5: 26e009c67ac146a9ed7a7c5827fb1f9d
-        size: 6389834
-        url: https://figshare.com/files/72833296
-    index_file:
-      name: models/bam/bam-mp-dens/indexed/95ecc44208781a7335f01d49af3b45e301bfe038d71a5bcdf14695ee0678f333/2026-10-12-geo-opt-index.json.gz
-      md5: d702c4346175c60ede050b7d6833bbd6
-      size: 53585
-      url: https://figshare.com/files/72833299
-    format_version: 2
-    analysis_input_md5: eae48651be0cb7fbbf79c779cbc62828
+        name: models/bam/bam-mp-dens/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7230004
+        md5: d926d9aaeac6e418fa10c7b031576e68
+        url: https://figshare.com/files/73157290
+    symprec=1e-5:
+      n_sym_ops_mae: 2.1705 # dimensionless
+      symmetry_decrease: 0.1101 # fraction
+      symmetry_match: 0.6913 # fraction
+      symmetry_increase: 0.1917 # fraction
+      symmetry_lateral: 0.007 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.878 # fraction
+      symmetry_recovery: 0.1104 # fraction
+      analysis_file:
+        name: models/bam/bam-mp-dens/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7230004
+        md5: d926d9aaeac6e418fa10c7b031576e68
+        url: https://figshare.com/files/73157290
   phonons:
     kappa_103:
       pred_file:

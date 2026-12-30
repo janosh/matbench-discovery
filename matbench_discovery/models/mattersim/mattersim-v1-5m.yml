@@ -79,7 +79,8 @@ repo: https://github.com/microsoft/mattersim
 doi: https://doi.org/10.48550/arXiv.2405.04967
 paper: https://arxiv.org/abs/2405.04967
 pr_url: https://github.com/janosh/matbench-discovery/pull/178
-checkpoint_url: https://github.com/microsoft/mattersim/raw/refs/heads/main/pretrained_models/mattersim-v1.0.0-5M.pth
+checkpoint_url: https://github.com/microsoft/mattersim/raw/5cc5ea92534d7141939225a84fd098ee56083458/pretrained_models/mattersim-v1.0.0-5M.pth
+checkpoint_sha256: e3df9fa708725e3d453140646c7d1838324b347a3d1214cf1440522146f872b5
 license:
   code: MIT
   code_url: https://github.com/microsoft/mattersim/blob/d0a52e64fc/LICENSE.txt
@@ -103,10 +104,11 @@ model_params: 4549142
 hyperparams:
   evaluation:
     geo_opt:
-      struct_optimizer: FIRE
-      cell_filter: ExpCellFilter
-      max_steps: 500
       max_force: 0.02
+      max_stress: 0.1
+      max_steps: 500
+      struct_optimizer: PreconLBFGS
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
@@ -187,88 +189,99 @@ metrics:
         force_energy_mismatch: 0.00112
   discovery:
     pred_file:
-      name: models/mattersim/mattersim-v1-5m/2024-12-16-discovery.csv.gz
-      url: https://figshare.com/files/66646208
-      size: 2894333
-      md5: 3779100dfaa5b2f733464006287ed9e0
+      name: models/mattersim/mattersim-v1-5m/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137175
+      size: 1646392
+      md5: bd722721f74c782e63340199f1109a51
+    run_info_file:
+      name: models/mattersim/mattersim-v1-5m/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137178
+      size: 1694
+      md5: 623e20498bb5b685b0b71141a13a2840
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 131360, load_time_sec: 8.59, max_rss_gb: 2.392, max_gpu_mem_gb: 0.833} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.847 # fraction
-      DAF: 5.292 # dimensionless
+      DAF: 5.291 # dimensionless
       Precision: 0.879 # fraction
-      Recall: 0.818 # fraction
+      Recall: 0.817 # fraction
       Accuracy: 0.951 # fraction
-      TP: 34898 # count
+      TP: 34863 # count
       FP: 4799 # count
       TN: 209476 # count
-      FN: 7790 # count
-      MAE: 0.023 # eV/atom
-      RMSE: 0.068 # eV/atom
-      R2: 0.859 # dimensionless
-      missing_preds: 2 # count
-    unique_prototypes:
-      F1: 0.868 # fraction
-      DAF: 5.89 # dimensionless
-      Precision: 0.897 # fraction
-      Recall: 0.841 # fraction
-      Accuracy: 0.961 # fraction
-      TP: 27577 # count
-      FP: 3177 # count
-      TN: 179506 # count
-      FN: 5228 # count
+      FN: 7825 # count
       MAE: 0.023 # eV/atom
       RMSE: 0.067 # eV/atom
-      R2: 0.868 # dimensionless
+      R2: 0.862 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.867 # fraction
+      DAF: 5.892 # dimensionless
+      Precision: 0.897 # fraction
+      Recall: 0.84 # fraction
+      Accuracy: 0.961 # fraction
+      TP: 27548 # count
+      FP: 3166 # count
+      TN: 179517 # count
+      FN: 5257 # count
+      MAE: 0.023 # eV/atom
+      RMSE: 0.066 # eV/atom
+      R2: 0.87 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/mattersim/mattersim-v1-5m/indexed/d5bac5c2dae73fd44e2b4d187de1c390668c566006ab36fb6286a9a96f4f7716/2024-12-19-geo-opt.jsonl.gz
-      md5: e9e1a95403187c78a5b4f7e786a1a7ed
-      size: 101645824
-      url: https://figshare.com/files/72656110
-    rmsd_auc: 0.7411 # fraction
+      name: models/mattersim/mattersim-v1-5m/2026-12-28-geo-opt.jsonl.gz
+      md5: e0006642829a729c2072f77bee9bfadc
+      size: 88663801
+      url: https://figshare.com/files/73157986
+    index_file:
+      name: models/mattersim/mattersim-v1-5m/2026-12-28-geo-opt-index.json.gz
+      md5: e6707172ec718b837c411438e4364642
+      size: 53741
+      url: https://figshare.com/files/73157977
+    format_version: 2
+    analysis_input_md5: e0006642829a729c2072f77bee9bfadc
+    rmsd_auc: 0.7406 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.745 # dimensionless
-      symmetry_decrease: 0.0524 # fraction
-      symmetry_match: 0.8148 # fraction
-      symmetry_increase: 0.1254 # fraction
-      symmetry_lateral: 0.0074 # fraction
+      n_sym_ops_mae: 1.7211 # dimensionless
+      symmetry_decrease: 0.0405 # fraction
+      symmetry_match: 0.8167 # fraction
+      symmetry_increase: 0.1352 # fraction
+      symmetry_lateral: 0.0077 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9554 # fraction
-      symmetry_recovery: 0.2439 # fraction
+      symmetry_preservation: 0.9522 # fraction
+      symmetry_recovery: 0.2662 # fraction
       analysis_file:
-        name: models/mattersim/mattersim-v1-5m/2024-12-19-geo-opt-moyo=0.22.0.parquet
-        md5: 64a6dda3727bbf0241b7ea43df775c34
-        size: 6535628
-        url: https://figshare.com/files/72696400
+        name: models/mattersim/mattersim-v1-5m/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7302304
+        md5: d0eab8af3bbe3a7f2be550eeec797ce6
+        url: https://figshare.com/files/73157989
     symprec=1e-5:
-      n_sym_ops_mae: 2.1407 # dimensionless
-      symmetry_decrease: 0.0754 # fraction
-      symmetry_match: 0.6874 # fraction
-      symmetry_increase: 0.2305 # fraction
-      symmetry_lateral: 0.0066 # fraction
+      n_sym_ops_mae: 2.4268 # dimensionless
+      symmetry_decrease: 0.1503 # fraction
+      symmetry_match: 0.6504 # fraction
+      symmetry_increase: 0.1898 # fraction
+      symmetry_lateral: 0.0095 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.8564 # fraction
-      symmetry_recovery: 0.1618 # fraction
+      symmetry_preservation: 0.8081 # fraction
+      symmetry_recovery: 0.16 # fraction
       analysis_file:
-        name: models/mattersim/mattersim-v1-5m/2024-12-19-geo-opt-moyo=0.22.0.parquet
-        md5: 64a6dda3727bbf0241b7ea43df775c34
-        size: 6535628
-        url: https://figshare.com/files/72696400
-    index_file:
-      name: models/mattersim/mattersim-v1-5m/indexed/d5bac5c2dae73fd44e2b4d187de1c390668c566006ab36fb6286a9a96f4f7716/2024-12-19-geo-opt-index.json.gz
-      md5: 8f623afedc0b70dcd7db597f8f82d689
-      size: 53808
-      url: https://figshare.com/files/72663865
-    format_version: 2
-    analysis_input_md5: e9e1a95403187c78a5b4f7e786a1a7ed
+        name: models/mattersim/mattersim-v1-5m/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7302304
+        md5: d0eab8af3bbe3a7f2be550eeec797ce6
+        url: https://figshare.com/files/73157989
   md:
     pred_file:
       name: models/mattersim/mattersim-v1-5m/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514744
       size: 1207
       md5: cd842f1c3ecf986712599c35f14d18b9
+    rollout_file:
+      name: models/mattersim/mattersim-v1-5m/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638686
+      size: 40591360
+      md5: d312e9d8980767053b3962cddae21038
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 2, run_time_sec: 7239.5, load_time_sec: 29.14, max_rss_gb: 4.284, max_gpu_mem_gb: 2.05}
     energy_rmse: 0.9757 # meV/atom
     force_rmse: 67.7773 # meV/Å
@@ -282,31 +295,30 @@ metrics:
     n_systems: 8 # count
   phonons:
     kappa_103: # https://github.com/MPA2suite/k_SRME/pull/13
-      κ_SRME: 0.5745 # dimensionless
+      κ_SRME: 0.5745
       pred_file:
-        name: models/mattersim/mattersim-v1-5m/2024-12-09-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221381
-        size: 7568689
-        md5: 5fe27958e76f3a31fb2047d983f434d5
-      κ_SRE: 0.4126
+        name: models/mattersim/mattersim-v1-5m/2026-12-28-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73066879
+        size: 15554213
+        md5: 3f351f325df8beeea2806f7e162c2a55
+      κ_SRE: 0.4125
       κ_SRD: -0.38
       κ_failure_rate: 0.0291
       imaginary_mode_rate: 0.0291
-      spectrum_w1: 0.2502
-      harmonic:
-        phonon_file:
-          name: models/mattersim/mattersim-v1-5m/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72369001
-          size: 10747742
-          md5: 0a1b048d6ab5f84128b62b9a32066eb0
-        force_file:
-          name: models/mattersim/mattersim-v1-5m/harmonic/2026-12-06-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/72369007
-          size: 2110869
-          md5: 5e708cac83591bfc8c4460ef5e04074c
-        run_info_file:
-          name: models/mattersim/mattersim-v1-5m/harmonic/2026-12-06-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/72369010
-          size: 5242
-          md5: a9d25a7d4451e9eb8687fb8c2c8c5387
-        cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 4, n_processes: 5, run_time_sec: 940.29, load_time_sec: 120.94, max_rss_gb: 1.785, max_gpu_mem_gb: 8.734}
+      spectrum_w1: 0.2503
+      phonon_file:
+        name: models/mattersim/mattersim-v1-5m/2026-12-28-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73066882
+        size: 10741400
+        md5: f0d8183bcc42bb4c96009f7c62c886c6
+      force_file:
+        name: models/mattersim/mattersim-v1-5m/2026-12-28-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73066888
+        size: 46735892
+        md5: d60e056e28691985d1d177302395f1db
+      run_info_file:
+        name: models/mattersim/mattersim-v1-5m/2026-12-28-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73066909
+        size: 5228
+        md5: 0229d06b7680e35d09537e79d843bae8
+      cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 9, run_time_sec: 19123.83, load_time_sec: 200.02, max_rss_gb: 1.822, max_gpu_mem_gb: 8.734}  # other runs shared the GPU, so the wall time is an upper bound

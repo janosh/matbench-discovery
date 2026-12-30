@@ -247,6 +247,11 @@ metrics:
       url: https://figshare.com/files/72514645
       size: 1226
       md5: 2246a6b402ad61d798f8d88b677482aa
+    rollout_file:
+      name: models/deepmd/dpa-3.1-3m-ft/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638539
+      size: 53176320
+      md5: 0098ddb353e5b9289569a8af16889a69
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 22319.91, load_time_sec: 74.86, max_rss_gb: 5.449, max_gpu_mem_gb: 5.669}
     energy_rmse: 0.6702 # meV/atom
     force_rmse: 53.2287 # meV/Å

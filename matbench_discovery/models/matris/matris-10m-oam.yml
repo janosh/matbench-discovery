@@ -35,6 +35,7 @@ paper: https://arxiv.org/abs/2603.02002
 doi: https://doi.org/10.48550/arXiv.2603.02002
 pr_url: https://github.com/janosh/matbench-discovery/pull/293
 checkpoint_url: https://figshare.com/files/59142728
+checkpoint_sha256: c033abc53601a74f10d9b7fec0f658220c013c3b11d4d405f1d32136d4c2b067
 license:
   code: BSD-3-Clause
   code_url: https://github.com/HPC-AI-Team/MatRIS/blob/main/LICENSE
@@ -72,8 +73,9 @@ hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -141,89 +143,100 @@ metrics:
       rel_changes: {}
   discovery:
     pred_file:
-      name: models/matris/matris-10m-oam/2025-10-29-discovery.csv.gz
-      url: https://figshare.com/files/66646226
-      size: 1317288
-      md5: bbbb50212f3c5acbd305aacbaf420bc3
+      name: models/matris/matris-10m-oam/2026-12-29-discovery.csv.gz
+      url: https://figshare.com/files/73137169
+      size: 1648042
+      md5: 3baff0d2079c0679d338ea705d6e7ca5
+    run_info_file:
+      name: models/matris/matris-10m-oam/2026-12-29-discovery-run-info.json
+      url: https://figshare.com/files/73137172
+      size: 1742
+      md5: 2b9300be7519a89acd65d91fa7d133bd
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 516134, load_time_sec: 3.67, max_rss_gb: 2.971, max_gpu_mem_gb: 8.76} # extrapolated from 1,000 sampled structures (±10.1%)
     full_test_set:
-      F1: 0.91 # fraction
-      DAF: 5.454 # dimensionless
-      Precision: 0.906 # fraction
-      Recall: 0.914 # fraction
-      Accuracy: 0.97 # fraction
-      TP: 38996 # count
-      FP: 4043 # count
-      TN: 210232 # count
-      FN: 3692 # count
+      F1: 0.908 # fraction
+      DAF: 5.458 # dimensionless
+      Precision: 0.907 # fraction
+      Recall: 0.909 # fraction
+      Accuracy: 0.969 # fraction
+      TP: 38808 # count
+      FP: 3993 # count
+      TN: 210282 # count
+      FN: 3880 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.869 # dimensionless
+      R2: 0.87 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.927 # fraction
-      DAF: 6.081 # dimensionless
-      Precision: 0.926 # fraction
-      Recall: 0.928 # fraction
-      Accuracy: 0.978 # fraction
-      TP: 30435 # count
-      FP: 2443 # count
-      TN: 180240 # count
-      FN: 2370 # count
+      F1: 0.926 # fraction
+      DAF: 6.096 # dimensionless
+      Precision: 0.928 # fraction
+      Recall: 0.924 # fraction
+      Accuracy: 0.977 # fraction
+      TP: 30307 # count
+      FP: 2352 # count
+      TN: 180331 # count
+      FN: 2498 # count
       MAE: 0.018 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.876 # dimensionless
+      RMSE: 0.064 # eV/atom
+      R2: 0.878 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/matris/matris-10m-oam/indexed/b2f1500efdd07c03ad055bce468cfab9392107357569efd5fd39cf533b703b40/2025-10-29-geo-opt.jsonl.gz
-      md5: b8482e105b516f3fe2616a93366c2dff
-      size: 64279778
-      url: https://figshare.com/files/72833641
-    rmsd_auc: 0.8118 # fraction
+      name: models/matris/matris-10m-oam/2026-12-29-geo-opt.jsonl.gz
+      md5: 673cecb5e5194815a9a55ea4e2574541
+      size: 88679778
+      url: https://figshare.com/files/73157974
+    index_file:
+      name: models/matris/matris-10m-oam/2026-12-29-geo-opt-index.json.gz
+      md5: bb0895a0e44d478b033074101e801516
+      size: 53714
+      url: https://figshare.com/files/73157968
+    format_version: 2
+    analysis_input_md5: 673cecb5e5194815a9a55ea4e2574541
+    rmsd_auc: 0.8029 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7319 # dimensionless
-      symmetry_decrease: 0.0547 # fraction
-      symmetry_match: 0.8153 # fraction
-      symmetry_increase: 0.1227 # fraction
-      symmetry_lateral: 0.0072 # fraction
+      n_sym_ops_mae: 1.6776 # dimensionless
+      symmetry_decrease: 0.0415 # fraction
+      symmetry_match: 0.8206 # fraction
+      symmetry_increase: 0.1307 # fraction
+      symmetry_lateral: 0.0071 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9507 # fraction
-      symmetry_recovery: 0.2652 # fraction
+      symmetry_preservation: 0.9575 # fraction
+      symmetry_recovery: 0.2648 # fraction
       analysis_file:
-        name: models/matris/matris-10m-oam/2025-10-29-geo-opt-moyo=0.22.0.parquet
-        md5: db98a7d02ef9ae02022319f530d5a632
-        size: 6695316
-        url: https://figshare.com/files/72833644
+        name: models/matris/matris-10m-oam/2026-12-29-geo-opt-moyo=0.22.0.parquet
+        size: 7298160
+        md5: 6c788344bcfc226dedde377d9f391c92
+        url: https://figshare.com/files/73157971
     symprec=1e-5:
-      n_sym_ops_mae: 3.0673 # dimensionless
-      symmetry_decrease: 0.195 # fraction
-      symmetry_match: 0.5955 # fraction
-      symmetry_increase: 0.1996 # fraction
-      symmetry_lateral: 0.0099 # fraction
+      n_sym_ops_mae: 2.2027 # dimensionless
+      symmetry_decrease: 0.1002 # fraction
+      symmetry_match: 0.6907 # fraction
+      symmetry_increase: 0.2015 # fraction
+      symmetry_lateral: 0.0076 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.7278 # fraction
-      symmetry_recovery: 0.1841 # fraction
+      symmetry_preservation: 0.8646 # fraction
+      symmetry_recovery: 0.1501 # fraction
       analysis_file:
-        name: models/matris/matris-10m-oam/2025-10-29-geo-opt-moyo=0.22.0.parquet
-        md5: db98a7d02ef9ae02022319f530d5a632
-        size: 6695316
-        url: https://figshare.com/files/72833644
-    index_file:
-      name: models/matris/matris-10m-oam/indexed/b2f1500efdd07c03ad055bce468cfab9392107357569efd5fd39cf533b703b40/2025-10-29-geo-opt-index.json.gz
-      md5: 7e98a7e1a079dfed1821999bc7de5da5
-      size: 53664
-      url: https://figshare.com/files/72833647
-    format_version: 2
-    analysis_input_md5: b8482e105b516f3fe2616a93366c2dff
+        name: models/matris/matris-10m-oam/2026-12-29-geo-opt-moyo=0.22.0.parquet
+        size: 7298160
+        md5: 6c788344bcfc226dedde377d9f391c92
+        url: https://figshare.com/files/73157971
   md:
     pred_file:
       name: models/matris/matris-10m-oam/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514741
       size: 1237
       md5: 1d7e7da6f9d380cf92376aa7f096a95c
-    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_processes: 5, run_time_sec: 43418.58, load_time_sec: 43.49, max_rss_gb: 5.956, max_gpu_mem_gb: 26.033}
+    rollout_file:
+      name: models/matris/matris-10m-oam/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638677
+      size: 89200640
+      md5: 8503bd5b86a2bf918b0dd3345218c75c
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], run_time_sec: 17890} # extrapolated from the first 4,000 of 20,000 steps
     energy_rmse: 0.5176 # meV/atom
     force_rmse: 44.9508 # meV/Å
     rdf_error: 2.4209 # %
@@ -236,31 +249,30 @@ metrics:
     n_systems: 8 # count
   phonons:
     kappa_103:
-      κ_SRME: 0.2183
-      κ_SRE: 0.1181
-      κ_SRD: -0.0479
+      κ_SRME: 0.2191
+      κ_SRE: 0.1179
+      κ_SRD: -0.0482
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
       spectrum_w1: 0.0842
       pred_file:
-        name: models/matris/matris-10m-oam/2025-10-29-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221375
-        size: 8398832
-        md5: 79b060c2e413a6431dce61eb53011bc8
-      harmonic:
-        phonon_file:
-          name: models/matris/matris-10m-oam/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72368998
-          size: 10606356
-          md5: 38284ec9962636e25d2f8b84ede0e741
-        force_file:
-          name: models/matris/matris-10m-oam/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263246
-          size: 2139295
-          md5: 6897519017c13a1fa7df3c5910ea94f5
-        run_info_file:
-          name: models/matris/matris-10m-oam/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334544
-          size: 7656
-          md5: f1b55d79d3b34ab7ccf91f25488f759f
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 1148.37, max_rss_gb: 2.273, max_gpu_mem_gb: 88.598}
+        name: models/matris/matris-10m-oam/2026-12-30-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73136884
+        size: 15673839
+        md5: 940af2d1b5605c1fbab7078db8e88afb
+      phonon_file:
+        name: models/matris/matris-10m-oam/2026-12-30-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73136887
+        size: 10617497
+        md5: 1963f09c95b7ec5e0f304715ccac61a8
+      force_file:
+        name: models/matris/matris-10m-oam/2026-12-30-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73136890
+        size: 48180301
+        md5: 7101855bc4ba6762ece1ea4701cddec0
+      run_info_file:
+        name: models/matris/matris-10m-oam/2026-12-30-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73136896
+        size: 5250
+        md5: 5b91a172fba86759bb90bb65c37a5976
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 16436.2, load_time_sec: 57.38, max_rss_gb: 3.932, max_gpu_mem_gb: 59.776}

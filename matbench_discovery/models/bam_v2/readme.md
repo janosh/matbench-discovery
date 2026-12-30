@@ -25,13 +25,12 @@ constants were trained on in this stage, not energies.
 
 - float64 and core exclusion on in every task. Core exclusion (no parameters): below the shortest distance of an element pair in the training data (capped at half the sum of the covalent radii) the learned edges are switched off and replaced by ZBL.
 
-All five tasks were run with the public BAM_V2 release named in environment (commit c1873e0, fused cuEquivariance
+The authors ran all five tasks with the public BAM_V2 release named in environment (commit c1873e0, fused cuEquivariance
 kernel) in float64 on NVIDIA GH200 120GB. The core exclusion was on in every task. Diatomics ran as one process; the other
 tasks used one process per GPU on 4 GPUs.
 
-Discovery and geometry optimization (2026-12-24): the package's batched FIRE + FrechetCellFilter
-(race_v2.inference.relax_wbm), fmax 0.02 eV/Å, at most 500 steps; artifacts written with
-matbench_discovery.discovery.write_discovery_artifacts (cost author_reported).
+Discovery and geometry optimization (2026-12-28): maintainers' rerun with scripts/run_discovery.py and the
+registered calculator on NVIDIA A100-SXM4-40GB.
 
 Thermal conductivity (2026-12-24): scripts/run_phonons.py with the registered calculator, 4 shards, merged with
 --merge-shards --write-yaml.

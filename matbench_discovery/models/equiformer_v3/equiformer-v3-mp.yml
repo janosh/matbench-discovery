@@ -39,6 +39,7 @@ paper: https://arxiv.org/abs/2604.09130
 docs: https://github.com/atomicarchitects/equiformer_v3
 pr_url: https://github.com/janosh/matbench-discovery/pull/320
 checkpoint_url: https://huggingface.co/mirror-physics/equiformer_v3/resolve/48620073bd84259c23d6803fcd37058fedf2f0fc/checkpoint/mptrj_gradient.pt
+checkpoint_sha256: 59c6c23573a3b05b347662f473209d1bb1ccb5b85f6624a8f87072e7c397addf
 license:
   code: MIT
   code_url: https://github.com/atomicarchitects/equiformer_v3
@@ -69,8 +70,9 @@ hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -102,95 +104,117 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/equiformer_v3/equiformer-v3-mp/2026-04-07-discovery.csv.gz
-      url: https://figshare.com/files/66646223
-      size: 1554589
-      md5: d165d1a3ca4ece89e41785c152d937e5
+      name: models/equiformer_v3/equiformer-v3-mp/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137025
+      size: 1646147
+      md5: 97169e04003666509d630f0dfd726206
+    run_info_file:
+      name: models/equiformer_v3/equiformer-v3-mp/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137028
+      size: 1948
+      md5: 19062474b0d2709c9c997109afdad1e0
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 356050, load_time_sec: 23.13, max_rss_gb: 2.505, max_gpu_mem_gb: 10.607} # extrapolated from 1,000 sampled structures (±0.5%)
     full_test_set:
       F1: 0.851 # fraction
-      DAF: 4.917 # dimensionless
+      DAF: 4.916 # dimensionless
       Precision: 0.817 # fraction
-      Recall: 0.888 # fraction
+      Recall: 0.889 # fraction
       Accuracy: 0.948 # fraction
-      TP: 37914 # count
-      FP: 8499 # count
-      TN: 205776 # count
-      FN: 4774 # count
+      TP: 37934 # count
+      FP: 8515 # count
+      TN: 205760 # count
+      FN: 4754 # count
       MAE: 0.027 # eV/atom
-      RMSE: 0.072 # eV/atom
-      R2: 0.841 # dimensionless
+      RMSE: 0.071 # eV/atom
+      R2: 0.844 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.867 # fraction
-      DAF: 5.509 # dimensionless
+      F1: 0.868 # fraction
+      DAF: 5.512 # dimensionless
       Precision: 0.839 # fraction
-      Recall: 0.898 # fraction
+      Recall: 0.899 # fraction
       Accuracy: 0.958 # fraction
-      TP: 29461 # count
-      FP: 5668 # count
-      TN: 177015 # count
-      FN: 3344 # count
+      TP: 29498 # count
+      FP: 5656 # count
+      TN: 177027 # count
+      FN: 3307 # count
       MAE: 0.028 # eV/atom
-      RMSE: 0.073 # eV/atom
-      R2: 0.845 # dimensionless
+      RMSE: 0.072 # eV/atom
+      R2: 0.849 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/equiformer_v3/equiformer-v3-mp/indexed/9978aee0bcbc2e536559214cb11b3549d398ff77aa86199cab224037ffc03988/2026-04-07-geo-opt.jsonl.gz
-      md5: 7b1dac4aa4820325d237edbe46a28345
-      size: 67455735
-      url: https://figshare.com/files/72833446
-    rmsd_auc: 0.759 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 3.3332 # dimensionless
-      symmetry_decrease: 0.4223 # fraction
-      symmetry_match: 0.3919 # fraction
-      symmetry_increase: 0.1308 # fraction
-      symmetry_lateral: 0.055 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.4575 # fraction
-      symmetry_recovery: 0.1881 # fraction
-      analysis_file:
-        name: models/equiformer_v3/equiformer-v3-mp/2026-04-07-geo-opt-moyo=0.22.0.parquet
-        md5: 6395ad49c3cbc90cf7feee99f4426f15
-        size: 6849637
-        url: https://figshare.com/files/72833449
+      name: models/equiformer_v3/equiformer-v3-mp/2026-12-28-geo-opt.jsonl.gz
+      md5: 26f89e081d103dba3de637e3b0c3bdff
+      size: 89454234
+      url: https://figshare.com/files/73157686
+    index_file:
+      name: models/equiformer_v3/equiformer-v3-mp/2026-12-28-geo-opt-index.json.gz
+      md5: bf88eeff6f963b3fc509900bbec408ae
+      size: 53741
+      url: https://figshare.com/files/73157674
+    format_version: 2
+    analysis_input_md5: 26f89e081d103dba3de637e3b0c3bdff
+    rmsd_auc: 0.7603 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 2.4066 # dimensionless
-      symmetry_decrease: 0.2301 # fraction
-      symmetry_match: 0.6413 # fraction
-      symmetry_increase: 0.1022 # fraction
-      symmetry_lateral: 0.0264 # fraction
+      n_sym_ops_mae: 2.3332 # dimensionless
+      symmetry_decrease: 0.2128 # fraction
+      symmetry_match: 0.6504 # fraction
+      symmetry_increase: 0.1096 # fraction
+      symmetry_lateral: 0.0272 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.7503 # fraction
-      symmetry_recovery: 0.1986 # fraction
+      symmetry_preservation: 0.7559 # fraction
+      symmetry_recovery: 0.2221 # fraction
       analysis_file:
-        name: models/equiformer_v3/equiformer-v3-mp/2026-04-07-geo-opt-moyo=0.22.0.parquet
-        md5: 6395ad49c3cbc90cf7feee99f4426f15
-        size: 6849637
-        url: https://figshare.com/files/72833449
-    index_file:
-      name: models/equiformer_v3/equiformer-v3-mp/indexed/9978aee0bcbc2e536559214cb11b3549d398ff77aa86199cab224037ffc03988/2026-04-07-geo-opt-index.json.gz
-      md5: 1f68fefc279b249895b60e556fb6bd53
-      size: 53668
-      url: https://figshare.com/files/72833452
-    format_version: 2
-    analysis_input_md5: 7b1dac4aa4820325d237edbe46a28345
+        name: models/equiformer_v3/equiformer-v3-mp/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7528633
+        md5: 409c08b5fdff9c73aaa3c1ea8e79c9eb
+        url: https://figshare.com/files/73157680
+    symprec=1e-5:
+      n_sym_ops_mae: 3.5204 # dimensionless
+      symmetry_decrease: 0.4545 # fraction
+      symmetry_match: 0.3859 # fraction
+      symmetry_increase: 0.1104 # fraction
+      symmetry_lateral: 0.0491 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.4535 # fraction
+      symmetry_recovery: 0.1759 # fraction
+      analysis_file:
+        name: models/equiformer_v3/equiformer-v3-mp/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7528633
+        md5: 409c08b5fdff9c73aaa3c1ea8e79c9eb
+        url: https://figshare.com/files/73157680
   phonons:
     kappa_103:
       pred_file:
-        name: models/equiformer_v3/equiformer-v3-mp/2026-04-07-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221327
-        size: 8211923
-        md5: 75b68ea353eec6450afef1ae388c65c7
+        name: models/equiformer_v3/equiformer-v3-mp/2026-12-29-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73136740
+        size: 15556764
+        md5: 5034add5af50528d29a691f505606e98
       κ_SRME: 0.2753
       κ_SRE: 0.1136
-      κ_SRD: 0.0276
+      κ_SRD: 0.0277
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
       spectrum_w1: 0.1931
+      phonon_file:
+        name: models/equiformer_v3/equiformer-v3-mp/2026-12-29-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73136767
+        size: 10671456
+        md5: 0b38f8cfb682feb428fe3929c33c0d3a
+      force_file:
+        name: models/equiformer_v3/equiformer-v3-mp/2026-12-29-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73136770
+        size: 49309795
+        md5: 1ae9e6c2d32fd931261f45819b7efc44
+      run_info_file:
+        name: models/equiformer_v3/equiformer-v3-mp/2026-12-29-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73136779
+        size: 5352
+        md5: 481221c25179770658718d2935de1c28
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 17512.08, load_time_sec: 256.89, max_rss_gb: 3.11, max_gpu_mem_gb: 106.455}
   diatomics:
     pred_file:
       name: models/equiformer_v3/equiformer-v3-mp/2026-10-19-diatomics.json.gz
@@ -234,6 +258,11 @@ metrics:
       url: https://figshare.com/files/72514672
       size: 1253
       md5: f8daa13f9244db93028fc873b3a6de5c
+    rollout_file:
+      name: models/equiformer_v3/equiformer-v3-mp/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638566
+      size: 41349120
+      md5: 42d268773a0802cbcfc91a40ad9a63a8
     cost: {source: runner, hardware: NVIDIA A100-SXM4-80GB, device: cuda, dtype: float32, acceleration: [], n_processes: 11, run_time_sec: 54377.72, load_time_sec: 321.9, max_rss_gb: 4.44, max_gpu_mem_gb: 34.95}
     energy_rmse: 0.6618 # meV/atom
     force_rmse: 52.0643 # meV/Å

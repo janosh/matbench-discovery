@@ -7,6 +7,7 @@ dates:
 lifecycle: active
 repo: https://github.com/PrincessHakuryu/MACE-SOYO
 checkpoint_url: https://github.com/PrincessHakuryu/MACE-SOYO/releases/download/v0.1/mace_soyo_mptraj.pth
+checkpoint_sha256: d726daf370a92d280b75c72ca8a1551007946e00eb75a2fed6200547cd0a7de3
 doi:
 paper:
 pr_url: https://github.com/janosh/matbench-discovery/pull/408
@@ -63,8 +64,9 @@ hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -109,83 +111,88 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/mace_soyo/mace-soyo-mptrj/2026-10-19-discovery.csv.gz
-      url: https://figshare.com/files/72017968
-      size: 1316605
-      md5: 2696b18477437cfae3cb6fe35ac38c6c
-    cost: {source: author_reported, hardware: NVIDIA GeForce RTX 4090, run_time_sec: 146560.24, max_rss_gb: 5.118, max_gpu_mem_gb: 0.262}
+      name: models/mace_soyo/mace-soyo-mptrj/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137151
+      size: 1646589
+      md5: 4b9e3dc75d39c6a1f36fd06b8f193385
+    run_info_file:
+      name: models/mace_soyo/mace-soyo-mptrj/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137154
+      size: 1312
+      md5: bc1b0a7ae7cbf6003941c133372cc405
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [cuequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 75343, load_time_sec: 30.42, max_rss_gb: 4.33, max_gpu_mem_gb: 0.262} # extrapolated from 1,000 sampled structures (±0.5%)
     full_test_set:
       F1: 0.77 # fraction
-      DAF: 4.35 # dimensionless
-      Precision: 0.723 # fraction
+      DAF: 4.349 # dimensionless
+      Precision: 0.722 # fraction
       Recall: 0.825 # fraction
       Accuracy: 0.918 # fraction
-      TP: 35219 # count
-      FP: 13512 # count
-      TN: 200763 # count
-      FN: 7469 # count
+      TP: 35203 # count
+      FP: 13525 # count
+      TN: 200750 # count
+      FN: 7485 # count
       MAE: 0.039 # eV/atom
-      RMSE: 0.081 # eV/atom
-      R2: 0.8 # dimensionless
+      RMSE: 0.08 # eV/atom
+      R2: 0.802 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.779 # fraction
-      DAF: 4.81 # dimensionless
+      DAF: 4.809 # dimensionless
       Precision: 0.732 # fraction
       Recall: 0.832 # fraction
       Accuracy: 0.928 # fraction
-      TP: 27303 # count
-      FP: 9984 # count
-      TN: 172699 # count
-      FN: 5502 # count
+      TP: 27309 # count
+      FP: 9991 # count
+      TN: 172692 # count
+      FN: 5496 # count
       MAE: 0.041 # eV/atom
-      RMSE: 0.082 # eV/atom
-      R2: 0.803 # dimensionless
+      RMSE: 0.081 # eV/atom
+      R2: 0.805 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/mace_soyo/mace-soyo-mptrj/indexed/ac8c423c42199061237d8f0cca927291a2250fe376a3193504222df0787fa277/2026-10-19-geo-opt.jsonl.gz
-      md5: 0be5658ff1b386c1a64abfcf4a4d5c31
-      size: 54115113
-      url: https://figshare.com/files/72655813
-    rmsd_auc: 0.6938 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 2.0331 # dimensionless
-      symmetry_decrease: 0.0629 # fraction
-      symmetry_match: 0.6982 # fraction
-      symmetry_increase: 0.2327 # fraction
-      symmetry_lateral: 0.0061 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.8705 # fraction
-      symmetry_recovery: 0.1627 # fraction
-      analysis_file:
-        name: models/mace_soyo/mace-soyo-mptrj/2026-10-19-geo-opt-moyo=0.22.0.parquet
-        md5: 65096313b3d5e54128777f644dad2985
-        size: 6509157
-        url: https://figshare.com/files/72696385
+      name: models/mace_soyo/mace-soyo-mptrj/2026-12-28-geo-opt.jsonl.gz
+      md5: 30fa6b4c7adf58e4183a4a9628715e92
+      size: 88601658
+      url: https://figshare.com/files/73157941
+    index_file:
+      name: models/mace_soyo/mace-soyo-mptrj/2026-12-28-geo-opt-index.json.gz
+      md5: 5c3732a648da668eb2cad1a0bb4e3055
+      size: 53654
+      url: https://figshare.com/files/73157929
+    format_version: 2
+    analysis_input_md5: 30fa6b4c7adf58e4183a4a9628715e92
+    rmsd_auc: 0.6926 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.8004 # dimensionless
-      symmetry_decrease: 0.056 # fraction
-      symmetry_match: 0.8121 # fraction
-      symmetry_increase: 0.1246 # fraction
-      symmetry_lateral: 0.0073 # fraction
+      n_sym_ops_mae: 1.7657 # dimensionless
+      symmetry_decrease: 0.043 # fraction
+      symmetry_match: 0.8145 # fraction
+      symmetry_increase: 0.1347 # fraction
+      symmetry_lateral: 0.0077 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9523 # fraction
-      symmetry_recovery: 0.2427 # fraction
+      symmetry_preservation: 0.9497 # fraction
+      symmetry_recovery: 0.2656 # fraction
       analysis_file:
-        name: models/mace_soyo/mace-soyo-mptrj/2026-10-19-geo-opt-moyo=0.22.0.parquet
-        md5: 65096313b3d5e54128777f644dad2985
-        size: 6509157
-        url: https://figshare.com/files/72696385
-    index_file:
-      name: models/mace_soyo/mace-soyo-mptrj/indexed/ac8c423c42199061237d8f0cca927291a2250fe376a3193504222df0787fa277/2026-10-19-geo-opt-index.json.gz
-      md5: 55e638ae346d12a0b7178de076d7d1ee
-      size: 53547
-      url: https://figshare.com/files/72663808
-    format_version: 2
-    analysis_input_md5: 0be5658ff1b386c1a64abfcf4a4d5c31
+        name: models/mace_soyo/mace-soyo-mptrj/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7245474
+        md5: a41b3dff139bdb59fc6c8af389550977
+        url: https://figshare.com/files/73157935
+    symprec=1e-5:
+      n_sym_ops_mae: 2.1797 # dimensionless
+      symmetry_decrease: 0.1132 # fraction
+      symmetry_match: 0.6805 # fraction
+      symmetry_increase: 0.1979 # fraction
+      symmetry_lateral: 0.0084 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.851 # fraction
+      symmetry_recovery: 0.1504 # fraction
+      analysis_file:
+        name: models/mace_soyo/mace-soyo-mptrj/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7245474
+        md5: a41b3dff139bdb59fc6c8af389550977
+        url: https://figshare.com/files/73157935
   phonons:
     kappa_103:
       κ_SRME: 0.3496
@@ -221,7 +228,12 @@ metrics:
       url: https://figshare.com/files/72514732
       size: 1239
       md5: 8f652bcd2bafb7d6293ec713d2177587
-    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [cuequivariance, torch_aot_inductor], n_processes: 8, run_time_sec: 3329.97, load_time_sec: 439.04, max_rss_gb: 4.386, max_gpu_mem_gb: 0.717}
+    rollout_file:
+      name: models/mace_soyo/mace-soyo-mptrj/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638647
+      size: 40683520
+      md5: c3e5ef11853c375350a180642e5fc1c6
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [cuequivariance, torch_aot_inductor], n_processes: 8, run_time_sec: 2482.27, load_time_sec: 222.43, max_rss_gb: 3.926, max_gpu_mem_gb: 0.717}
     energy_rmse: 1.0324 # meV/atom
     force_rmse: 80.8991 # meV/Å
     rdf_error: 3.0121 # %
