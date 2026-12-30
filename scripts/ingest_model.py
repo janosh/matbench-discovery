@@ -123,6 +123,7 @@ from scripts.evals import diatomics as eval_diatomics
 from scripts.evals import discovery as eval_discovery
 from scripts.evals import md as eval_md
 from scripts.evals import phonons as eval_phonons
+from scripts.md_pack_rollouts import cut, read_head
 
 LINUX_IMAGE = "python:3.14-trixie"  # has gcc for source builds
 
@@ -346,15 +347,28 @@ def check_raw_files(model: Model, checks: Checklist) -> None:
     with checks.guard(label):
         if tar_path := model.md_rollout_path:
             with tarfile.open(tar_path) as tar:
-                names = {os.path.basename(info.name) for info in tar if info.size}
+                contents = {
+                    os.path.basename(info.name): file.read()
+                    for info in tar
+                    if info.size and (file := tar.extractfile(info))
+                }
+            for name, content in contents.items():
+                try:
+                    if name.endswith("-run-info.json"):
+                        json.loads(content)
+                    elif name.endswith(".extxyz.mdz"):
+                        meta, _, _, head_size = read_head(content)
+                        cut(content[head_size:], [*map(sum, meta["sizes"]["chunks"])])
+                except Exception as exc:
+                    raise ValueError(f"unreadable {name}") from exc
             missing_files = {
                 f"{system}-nvt-{model.name}{suffix}"
                 for system in REFERENCE_THERMOSTATS
                 for suffix in (".extxyz.mdz", "-run-info.json")
-            } - names
+            } - contents.keys()
             if not any(
                 f"-{model.name}-md-metrics" in name and name.endswith(".csv.gz")
-                for name in names
+                for name in contents
             ):
                 missing_files.add("metrics CSV")
             if missing_files:

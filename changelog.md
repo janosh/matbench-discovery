@@ -60,7 +60,7 @@ Discovery scores were recomputed for 82 models, diatomic scores for 59 and phono
 ### Other
 
 - `scripts/evals/geo_opt.py` loads only the DFT structures an analysis needs, inside its workers: a 1,000-structure check drops from 77 s to 20 s, and a fully cached run from 50 s and 9.1 GB to 1.7 s and 0.4 GB.
-- New submissions must register complete raw files for every task, not only scores: relaxed structures with their index, force sets and harmonic phonons, packed MD trajectories (`rollout_file`) and diatomic curves. `scripts/ingest_model.py --check` fails without them.
+- New submissions must register complete raw files for every task they run, not only scores: relaxed structures with their index, force sets and harmonic phonons, packed MD trajectories (`rollout_file`) and diatomic curves. `scripts/ingest_model.py --check` fails without them.
 - New cost sources for models whose scored run shared its GPU or used another one: `retimed` is a separate full run on a dedicated GPU, `estimated` is extrapolated from part of such a run, as a YAML comment explains. Recomputing or rescoring the same run keeps both.
 - The leaderboard’s model count includes models hidden by “show only selected”. Relative speed columns use the fastest model left after selection. The MD and geometry optimization tables exclude status-only entries.
 - The offline test suite no longer contacts Figshare.

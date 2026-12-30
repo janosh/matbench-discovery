@@ -32,7 +32,15 @@ from matbench_discovery.phonons.force_sets import (
     write_force_set_file,
 )
 from matbench_discovery.relaxed_structures import geo_index_path, write_geo_opt_file
-from tests.utils import make_force_set, make_harmonic_record, patch_model_metadata
+from scripts.md_pack_rollouts import pack
+from tests.utils import (
+    make_force_set,
+    make_harmonic_record,
+    noise_rollout,
+    patch_model_metadata,
+)
+
+PACKED_ROLLOUT = pack(io.BytesIO(noise_rollout(2)), time_step_fs=1)[0]
 
 
 def msgs(checks: ingest.Checklist, status: str) -> list[str]:
@@ -1379,6 +1387,7 @@ def test_kappa_requires_v4_harmonic_sidecar(
         ("pending", "fc3", "no FC3 forces for mp-1"),
         ("pending", "harmonic", "no harmonic phonons for ['mp-2']"),
         ("pending", "other model's CSV", "no ['metrics CSV']"),
+        ("pending", "cut off", "unreadable bulkAg_600K_Kapil-nvt-mace_mpa_0.extxyz"),
         *(
             ("pending", name, f"no ['{name}']")
             for name in (
@@ -1464,9 +1473,14 @@ def test_submissions_need_raw_files(
         members.append(f"2026-01-02-{owner}-md-metrics.csv.gz")
     with tarfile.open(folder / names["md.rollout_file"], "w") as tar:
         for name in members:
+            content = PACKED_ROLLOUT if name.endswith(".mdz") else b"{}"
+            if name == broken:
+                content = b""  # empty members don't count
+            elif broken == "cut off" and name.startswith("bulkAg"):
+                content = content[:-1]
             info = tarfile.TarInfo(name)
-            info.size = int(name != broken)  # empty members don't count
-            tar.addfile(info, io.BytesIO(b"x"))
+            info.size = len(content)
+            tar.addfile(info, io.BytesIO(content))
 
     checks = ingest.Checklist()
     ingest.check_submission(model, checks)

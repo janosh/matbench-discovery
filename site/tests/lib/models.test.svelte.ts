@@ -153,6 +153,11 @@ describe(`get_pred_file_urls`, () => {
       download(4, `Phonons: harmonic band structures and DOS`),
       download(5, `Phonons: harmonic FC2 HDF5 force sets`),
     ])
+    // a full run registers its harmonic phonons next to the conductivities
+    const kappa_103 = { ...kappa_scores, phonon_file: file(4) }
+    expect(
+      get_pred_file_urls({ ...base_model, metrics: { phonons: { kappa_103 } } }),
+    ).toEqual([download(4, `Phonons: harmonic band structures and DOS`)])
   })
 })
 
