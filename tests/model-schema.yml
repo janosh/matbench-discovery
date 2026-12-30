@@ -743,7 +743,13 @@ definitions:
             if: { properties: { struct_optimizer: { const: custom } } }
             then:
               properties: { max_force: false, max_stress: false, max_steps: false, cell_filter: false }
-            else: { required: [max_force, max_steps, cell_filter] }
+            else:
+              required: [max_force, max_steps, cell_filter]
+              if:
+                properties:
+                  struct_optimizer: { const: PreconLBFGS }
+                  cell_filter: { enum: [FrechetCellFilter, ExpCellFilter] }
+              then: { required: [max_stress] }
           phonons:
             $ref: '#/definitions/PhononSettings'
           md:

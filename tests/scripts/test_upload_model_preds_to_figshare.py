@@ -406,7 +406,7 @@ def test_archived_rollouts_stay_in_their_article(
     monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "md", 2)
     name = f"{os.path.dirname(PRED_REL)}/2026-12-12-md-rollouts.tar"
     archived = listing({name: 7}, md5=archived_md5)
-    archive.listings = {(figshare.MD_ROLLOUTS_ARTICLE_ID, False): archived}
+    archive.listings = {(figshare.MD_ROLLOUTS_ARTICLE_ID, True): archived}
     url = f"{figshare.DOWNLOAD_URL_PREFIX}/7"
     ref = {"name": name, "url": url, "size": 8, "md5": ARTIFACT_MD5}
     ref.pop(missing, None)

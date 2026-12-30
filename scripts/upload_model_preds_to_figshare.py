@@ -260,7 +260,9 @@ def update_one_modeling_task_article(
     print(f"Found {len(article_files)} existing file names:")
     rollouts_id = figshare.MD_ROLLOUTS_ARTICLE_ID
     archived_rollouts = (
-        figshare.article_files_by_name(rollouts_id) if task == "md" else {}
+        figshare.article_files_by_name(rollouts_id, published=True)
+        if task == "md"
+        else {}
     )
     # a forced re-upload replaces the copies archived before this run, not its own
     replaced_ids = (

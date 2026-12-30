@@ -211,6 +211,14 @@ def test_relaxation_schema_matches_relaxation() -> None:
         assert set(schema_values) == {*CELL_FILTERS, NO_CELL_FILTER, None}
 
 
+PRECON_NO_STRESS = {
+    "struct_optimizer": "PreconLBFGS",
+    "cell_filter": "FrechetCellFilter",
+    "max_force": 0.02,
+    "max_steps": 500,
+}
+
+
 @pytest.mark.parametrize(
     ("test_task", "lifecycle", "evaluation", "valid"),
     [
@@ -232,6 +240,20 @@ def test_relaxation_schema_matches_relaxation() -> None:
             "active",
             {"geo_opt": {"struct_optimizer": "FIRE", "max_steps": 5}},
             False,
+        ),
+        # PreconLBFGS needs a stress limit if the cell relaxes
+        ("IS2RE-SR", "active", {"geo_opt": PRECON_NO_STRESS}, False),
+        (
+            "IS2RE-SR",
+            "active",
+            {"geo_opt": PRECON_NO_STRESS | {"max_stress": 0.1}},
+            True,
+        ),
+        (
+            "IS2RE-SR",
+            "active",
+            {"geo_opt": PRECON_NO_STRESS | {"cell_filter": None}},
+            True,
         ),
         (
             "IS2RE-SR",
