@@ -963,10 +963,12 @@ def write_metrics_to_yaml(
             block["pred_file"] = make_file_ref(artifact_name(pred_file_path))
         elif "pred_file" in existing:
             block["pred_file"] = existing["pred_file"]
+        if "rollout_file" in existing and (pred_file_path is None or same_run):
+            block["rollout_file"] = existing["rollout_file"]
         block = with_cost_block(
             block | scores,
             artifact_cost,
-            after="pred_file",
+            after=next(reversed(block), "pred_file"),
             existing=existing,
             same_artifact=pred_file_path is None or same_run,
             context=f"{model.name} metrics.md",
@@ -977,8 +979,6 @@ def write_metrics_to_yaml(
         # registering a new CSV invalidates it
         if pred_file_path is None and "reproducibility" in existing:
             block["reproducibility"] = existing["reproducibility"]
-        if "rollout_file" in existing and (pred_file_path is None or same_run):
-            block["rollout_file"] = existing["rollout_file"]
         return commented_map_with_units(block, METRIC_UNITS)
 
     return update_yaml_file(model.yaml_path, "metrics.md", replace_metrics)["metrics"][

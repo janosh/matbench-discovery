@@ -901,3 +901,5 @@ def test_write_metrics_to_yaml(
             )
         md = yaml.safe_load(yaml_path.read_text())["metrics"]["md"]
         assert refs.keys() & md.keys() | {md["cost"]["source"]} - {"runner"} == kept
+        file_keys = ["pred_file", *({"rollout_file"} & kept), "cost"]
+        assert list(md)[: len(file_keys)] == file_keys
