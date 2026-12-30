@@ -46,6 +46,7 @@ ARTIFACT_SUFFIXES: Final[dict[str, str]] = {
     "phonons_kappa_103_phonons": "phonons-kappa-103-phonons.json.gz",
     "phonons_kappa_103_run_info": "phonons-kappa-103-run-info.json",
     "md_metrics": "md-metrics.csv.gz",
+    "md_rollouts": "md-rollouts.tar",
     "diatomics": "diatomics.json.gz",
 }
 
@@ -58,6 +59,7 @@ _FILE_REF_KEYS: Final = frozenset(
         "force_file",
         "phonon_file",
         "run_info_file",
+        "rollout_file",
         "file",
     }
 )

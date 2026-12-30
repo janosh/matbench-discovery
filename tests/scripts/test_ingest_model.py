@@ -3,9 +3,11 @@
 import datetime as dt
 import gzip
 import hashlib
+import io
 import json
 import os
 import subprocess
+import tarfile
 import zlib
 from importlib import import_module
 from pathlib import Path
@@ -20,9 +22,17 @@ import scripts.ingest_model as ingest
 from matbench_discovery import artifact_path, file_digest, json_ready
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.enums import Model
-from matbench_discovery.model_yaml import kappa_sidecar_section, round_trip_yaml
+from matbench_discovery.md import REFERENCE_THERMOSTATS
+from matbench_discovery.model_yaml import (
+    artifact_filename,
+    round_trip_yaml,
+)
+from matbench_discovery.phonons.force_sets import (
+    merge_force_set_files,
+    write_force_set_file,
+)
 from matbench_discovery.relaxed_structures import geo_index_path, write_geo_opt_file
-from tests.utils import make_harmonic_record, patch_model_metadata
+from tests.utils import make_force_set, make_harmonic_record, patch_model_metadata
 
 
 def msgs(checks: ingest.Checklist, status: str) -> list[str]:
@@ -199,7 +209,7 @@ def test_on_linux(monkeypatch: pytest.MonkeyPatch, host_os: str, amd64: bool) ->
     [
         ("alignn", "superseded", ingest.SKIP),  # energy-only, predates the runner
         ("alignn", "pending", ingest.FAIL),
-        ("gxtnet_s_oam", "pending", ingest.SKIP),  # unreleased weights
+        ("gxtnet_s_oam", "deprecated", ingest.SKIP),  # unreleased weights
         ("matris_v050_mptrj", "superseded", ingest.SKIP),  # unreleased weights
         ("mace_mp_0", "superseded", ingest.FAIL),  # released weights
     ],
@@ -298,6 +308,7 @@ def test_bad_discovery_metadata_fails_checklist(
     model = Model["mace_mpa_0"]
     discovery = model.metadata["metrics"]["discovery"]
     monkeypatch.setitem(discovery, key, value)
+    monkeypatch.delitem(discovery, "run_info_file")
     checks = ingest.Checklist()
     ingest.check_submission(model, checks)
     assert any(
@@ -480,7 +491,7 @@ TODAY = dt.datetime.now(dt.UTC).date().isoformat()
     [
         ("pending  # copied from the template", "", "active", TODAY),
         ("pending", "  benchmark_added:\n", "active", TODAY),
-        ("pending", "  benchmark_added: '2026-01-02'\n", "active", "2026-01-02"),
+        ("pending", "  benchmark_added: '2026-01-02'\n", "active", TODAY),
         ("superseded", "  benchmark_added:\n", "superseded", None),
     ],
 )
@@ -812,38 +823,40 @@ def test_score_in_memory(
         ingest.prepare_geometry(model, check=False)
     assert round_trip_yaml.load(yaml_file) == data
 
+    # new submissions need the energies, to rescore them with other corrections
+    monkeypatch.setattr(Model, "geo_opt_path", str(source))
+    del row["energy"]
+    source.write_bytes(gzip.compress(json.dumps(row).encode()))
+    assert ingest.prepare_geometry(model, check=True)
+    monkeypatch.setitem(model.metadata, "lifecycle", "pending")
+    row["structure"] = {"properties": {"energy": 1.0}}  # is not where it belongs
+    source.write_bytes(gzip.compress(json.dumps(row).encode()))
+    with pytest.raises(ValueError, match=r"1 rows of .+ lack energy"):
+        ingest.prepare_geometry(model, check=False)
+
 
 @pytest.mark.usefixtures("no_artifact_reads")
 @pytest.mark.parametrize(
-    ("model_name", "task", "section", "checkpoint", "expected"),
+    ("model_name", "task", "section", "expected"),
     [
-        ("mace_mpa_0", "md", None, None, (ingest.FAIL, "md.pred_file) missing", True)),
+        ("mace_mpa_0", "md", None, (ingest.FAIL, "md.pred_file) missing", True)),
         # diatomics used to be optional although CI requires it
-        ("mace_mpa_0", "diatomics", None, None, (ingest.FAIL, "missing in", True)),
+        ("mace_mpa_0", "diatomics", None, (ingest.FAIL, "missing in", True)),
         (
             "mace_mpa_0",
             "md",
             {"status": "not_available", "reason": "NVT unstable"},
-            None,
             (ingest.SKIP, "md.pred_file) not required: NVT unstable", False),
-        ),
-        (
-            "mace_mpa_0",
-            "md",
-            None,
-            "unreleased",
-            (ingest.SKIP, "not required: unreleased weights", False),
         ),
         # pending submissions can't waive a task without a reason
         (
             "mace_mpa_0",
             "md",
             {"status": "not_available"},
-            None,
             (ingest.FAIL, "not_available requires a reason", False),
         ),
         # missing like CI sees it, but a TASK_BACKFILL gap
-        ("mobius_oam", "md", "keep", None, (ingest.SKIP, "missing: known gap", True)),
+        ("mobius_oam", "md", "keep", (ingest.SKIP, "missing: known gap", True)),
     ],
 )
 def test_check_submission_requires_every_task(
@@ -852,7 +865,6 @@ def test_check_submission_requires_every_task(
     model_name: str,
     task: str,
     section: dict[str, str] | str | None,
-    checkpoint: str | None,
     expected: tuple[str, str, bool],
 ) -> None:
     """Ingestion holds submissions to the every-task rule CI applies to active ones."""
@@ -861,8 +873,6 @@ def test_check_submission_requires_every_task(
         monkeypatch.delitem(model.metadata["metrics"], task)
     elif section != "keep":
         monkeypatch.setitem(model.metadata["metrics"], task, section)
-    if checkpoint:
-        monkeypatch.setitem(model.metadata["license"], "checkpoint", checkpoint)
     if isinstance(section, dict) and "reason" not in section:
         monkeypatch.setitem(model.metadata, "lifecycle", "pending")
     checks = ingest.Checklist()
@@ -876,6 +886,38 @@ def test_check_submission_requires_every_task(
     assert task_msgs[0][0] == expected[0]
     assert expected[1] in task_msgs[0][1]
     assert (task in ingest.missing_task_preds(model)) is expected[2]
+
+
+@pytest.mark.usefixtures("no_artifact_reads")
+@pytest.mark.parametrize(
+    ("changes", "lifecycle", "expected"),
+    [
+        ({"repo": None}, "pending", "repo: code and weights must be public"),
+        ({"checkpoint_url": None}, "active", "checkpoint_url: code and weights"),
+        (
+            {"license": {"code": "MIT", "checkpoint": "unreleased"}},
+            "pending",
+            "license.checkpoint: code and weights",
+        ),
+        ({"checkpoint_url": None}, "deprecated", None),
+        ({}, "pending", None),
+    ],
+)
+def test_submissions_need_public_code_and_weights(
+    monkeypatch: pytest.MonkeyPatch,
+    changes: dict[str, Any],
+    lifecycle: str,
+    expected: str | None,
+) -> None:
+    """The checklist names what isn't public about a submission or active model."""
+    model = Model["mace_mpa_0"]
+    for key, value in (changes | {"lifecycle": lifecycle}).items():
+        monkeypatch.setitem(model.metadata, key, value)
+    checks = ingest.Checklist()
+    ingest.check_submission(model, checks)
+    failures = [msg for msg in msgs(checks, ingest.FAIL) if "must be public" in msg]
+    assert len(failures) == (expected is not None), failures
+    assert (expected or "") in "".join(failures)
 
 
 @pytest.mark.usefixtures("no_artifact_reads")
@@ -1211,9 +1253,7 @@ def test_check_submission_survives_malformed_artifacts(
     ("lifecycle", "refs", "sidecar", "expected"),
     [
         ("active", {"phonon_file": URL_REF}, [], ("ok", "found in YAML", False)),
-        ("pending", {}, [], ("fail", "required in", False)),
-        ("exempt", {}, [], ("skip", "run predates sidecars", False)),
-        ("pending", {"force_file": URL_REF}, [], ("fail", "required in", False)),
+        ("active", {}, [], ("fail", "required in", False)),
         # records override a valid v4 one (thermal curves, standard units), None
         # drops a key
         ("pending", {"phonon_file": URL_REF}, [{}, {}], ("ok", "v4 (2)", True)),
@@ -1273,11 +1313,7 @@ def test_kappa_requires_v4_harmonic_sidecar(
 ) -> None:
     """Kappa needs a phonon_file; pending sidecars need v4, thermal curves and units."""
     model = Model["mace_mpa_0"]
-    if lifecycle == "exempt":
-        monkeypatch.setattr(ingest, "SIDECAR_EXEMPT_MODELS", {model.key})
-    monkeypatch.setitem(
-        model.metadata, "lifecycle", "active" if lifecycle == "exempt" else lifecycle
-    )
+    monkeypatch.setitem(model.metadata, "lifecycle", lifecycle)
     kappa_103 = model.metadata["metrics"]["phonons"]["kappa_103"]
     for key in ("phonon_file", "force_file", "harmonic"):
         monkeypatch.delitem(kappa_103, key, raising=False)
@@ -1325,15 +1361,118 @@ def test_kappa_requires_v4_harmonic_sidecar(
     assert reads == ([artifact_path(SIDECAR_NAME)] if expected[2] else [])
 
 
-def test_sidecar_exempt_models_lack_phonon_file() -> None:
-    """Exemptions cover only active kappa runs without phonon_file."""
-    for key in ingest.SIDECAR_EXEMPT_MODELS:
-        model = Model.from_ref(key)
-        assert model.is_active, key
-        sidecars = kappa_sidecar_section(model.metrics)
-        assert sidecars.get("pred_file"), key  # a kappa run exists
-        # a rerun that adds a phonon_file must also drop its exemption
-        assert "phonon_file" not in sidecars, key
+@pytest.mark.usefixtures("no_artifact_reads")
+@pytest.mark.parametrize(
+    ("lifecycle", "broken", "expected"),
+    [
+        ("pending", None, None),
+        ("active", "md.rollout_file", None),  # older models lack some
+        ("merged", "md.rollout_file", "md.rollout_file missing or of the wrong type"),
+        ("pending", "no MD", None),
+        *(
+            ("pending", path, f"{path} missing or of the wrong type")
+            for path in ingest.RAW_FILES
+        ),
+        ("pending", "wrong type", "md.rollout_file missing or of the wrong type"),
+        ("pending", "mp-2", "'mp-2' not in"),
+        ("pending", "fc2", "no FC2 forces for mp-2"),
+        ("pending", "fc3", "no FC3 forces for mp-1"),
+        ("pending", "harmonic", "no harmonic phonons for ['mp-2']"),
+        ("pending", "other model's CSV", "no ['metrics CSV']"),
+        *(
+            ("pending", name, f"no ['{name}']")
+            for name in (
+                "bulkAg_600K_Kapil-nvt-mace_mpa_0.extxyz.mdz",
+                "bulkAg_600K_Kapil-nvt-mace_mpa_0-run-info.json",
+                "metrics CSV",
+            )
+        ),
+    ],
+)
+def test_submissions_need_raw_files(
+    monkeypatch: pytest.MonkeyPatch,
+    artifact_cache: Path,
+    lifecycle: str,
+    broken: str | None,
+    expected: str | None,
+) -> None:
+    """Submissions come with the force sets of all materials that have phonons, the
+    harmonic phonons and all MD trajectories.
+    """
+    model = Model["mace_mpa_0"]
+    metrics = model.metadata["metrics"]
+    if lifecycle == "merged":  # the rule outlives the pending state
+        monkeypatch.setitem(
+            model.metadata["dates"], "benchmark_added", ingest.RAW_FILES_SINCE
+        )
+        lifecycle = "active"
+    monkeypatch.setitem(model.metadata, "lifecycle", lifecycle)
+    monkeypatch.delitem(metrics["phonons"]["kappa_103"], "harmonic", raising=False)
+    folder = artifact_cache / model.artifact_dir
+    folder.mkdir(parents=True)
+    names = {
+        path: artifact_filename("2026-01-02", role)
+        for path, role in (
+            *ingest.RAW_FILES.items(),
+            ("phonons.kappa_103.pred_file", "phonons_kappa_103"),
+        )
+    }
+    if broken == "wrong type":
+        names["md.rollout_file"] = artifact_filename("2026-01-02", "md_metrics")
+    for path, name in names.items():
+        section = metrics["md"] if "md" in path else metrics["phonons"]["kappa_103"]
+        ref = {"name": f"{model.artifact_dir}/{name}"}
+        monkeypatch.setitem(
+            section, path.rsplit(".", 1)[1], None if path == broken else ref
+        )
+
+    if broken == "no MD":
+        status = {"status": "not_available", "reason": "too slow"}
+        monkeypatch.setitem(metrics, "md", status)
+
+    # mp-2 has imaginary modes, so no FC3 forces, and mp-3 no phonons
+    kappa = {"mp-1": np.eye(3), "mp-2": None, "mp-3": None}
+    rows = [
+        {"material_id": mat_id, "kappa_tot_rta": val, "ph_freqs": [[1.0]]}
+        for mat_id, val in kappa.items()
+    ]
+    del rows[2]["ph_freqs"]
+    with gzip.open(folder / names["phonons.kappa_103.pred_file"], "wt") as file:
+        json.dump(json_ready(rows), file)
+    shards = {mat_id: f"{artifact_cache}/{mat_id}.h5" for mat_id in ("mp-1", "mp-2")}
+    for mat_id, shard in shards.items():
+        missing = ["fc3"] if mat_id == "mp-2" or broken == "fc3" else []
+        if mat_id == "mp-2" and broken == "fc2":
+            missing.append("fc2")
+        no_forces = {f"{order}_forces": None for order in missing}
+        write_force_set_file(shard, make_force_set(1) | no_forces)
+    harmonic = [{"material_id": mat_id} for mat_id in shards]
+    phonon_path = folder / names["phonons.kappa_103.phonon_file"]
+    with gzip.open(phonon_path, "wt") as file:
+        json.dump(harmonic[:1] if broken == "harmonic" else harmonic, file)
+    shards.pop(broken, None)
+    merge_force_set_files(
+        f"{folder}/{names['phonons.kappa_103.force_file']}", list(shards.items())
+    )
+    members = [
+        f"{system}-nvt-{model.name}{suffix}"
+        for system in REFERENCE_THERMOSTATS
+        for suffix in (".extxyz.mdz", "-run-info.json")
+    ]
+    if broken != "metrics CSV":
+        owner = "orb_v3" if broken == "other model's CSV" else model.name
+        members.append(f"2026-01-02-{owner}-md-metrics.csv.gz")
+    with tarfile.open(folder / names["md.rollout_file"], "w") as tar:
+        for name in members:
+            info = tarfile.TarInfo(name)
+            info.size = int(name != broken)  # empty members don't count
+            tar.addfile(info, io.BytesIO(b"x"))
+
+    checks = ingest.Checklist()
+    ingest.check_submission(model, checks)
+    failures = [msg for msg in msgs(checks, ingest.FAIL) if "test_set" not in msg]
+    assert len(failures) == (expected is not None), failures
+    assert (expected or "") in "".join(failures)
 
 
 NO_REF, NOT_CACHED = "no run_info_file", "not cached"

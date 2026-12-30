@@ -902,6 +902,15 @@ def register_md_predictions(
     """Keep the old CSV if the YAML rejects a new run, e.g. a protected cost."""
     if "rollout_duration_fs" not in df_md:
         raise ValueError(f"{pred_file}: missing rollout_duration_fs, rescore the run")
+    try:
+        old_csv = model.md_path
+    except FileNotFoundError:  # never uploaded and gone, so nothing to compare with
+        old_csv = None
+    # a rescore keeps each rollout's load time
+    same_run = False
+    if "load_time_sec" in df_md and old_csv:
+        old_times = pd.read_csv(old_csv, index_col=0).get("load_time_sec", pd.Series())
+        same_run = df_md["load_time_sec"].to_dict() == old_times.to_dict()
     out_csv = artifact_path(pred_file)
     # Omit timestamp and file name so recombining identical rows needs no upload.
     with atomic_output_path(out_csv) as tmp_csv:
@@ -911,6 +920,7 @@ def register_md_predictions(
             model,
             metrics,
             pred_file_path=out_csv,
+            same_run=same_run,
             replace_author_reported=replace_author_reported,
         )
 
@@ -920,6 +930,7 @@ def write_metrics_to_yaml(
     metrics: Mapping[str, object],
     pred_file_path: str | None = None,
     *,
+    same_run: bool = False,
     replace_author_reported: bool = False,
 ) -> dict[str, Any]:
     """Write model-level MD metrics from calc_md_metrics to the metrics.md section
@@ -927,7 +938,9 @@ def write_metrics_to_yaml(
 
     The ``cost`` mapping comes atomically from the ``metrics`` cost keys via
     cost.with_cost_block. ``pred_file_path=None`` recomputes the registered CSV
-    (keeping its file ref), a path registers a new CSV. Returns the written section.
+    (keeping its file ref), a path registers a new CSV. ``same_run`` marks a new CSV
+    as a rescore of the registered rollouts: these and a cost timed in a separate run
+    still belong to it. Returns the written section.
     """
     artifact_cost = {key: val for key, val in metrics.items() if key in MD_COST_COLS}
     scores: dict[str, Any] = {}
@@ -955,7 +968,7 @@ def write_metrics_to_yaml(
             artifact_cost,
             after="pred_file",
             existing=existing,
-            same_artifact=pred_file_path is None,
+            same_artifact=pred_file_path is None or same_run,
             context=f"{model.name} metrics.md",
             replace_author_reported=replace_author_reported,
         )
@@ -964,6 +977,8 @@ def write_metrics_to_yaml(
         # registering a new CSV invalidates it
         if pred_file_path is None and "reproducibility" in existing:
             block["reproducibility"] = existing["reproducibility"]
+        if "rollout_file" in existing and (pred_file_path is None or same_run):
+            block["rollout_file"] = existing["rollout_file"]
         return commented_map_with_units(block, METRIC_UNITS)
 
     return update_yaml_file(model.yaml_path, "metrics.md", replace_metrics)["metrics"][

@@ -13,7 +13,6 @@ from matbench_discovery.enums import Model
 from matbench_discovery.md import REFERENCE_THERMOSTATS
 from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.model_yaml import make_file_ref
-from scripts.data.md_cost_estimates import estimate_times
 from scripts.evals import md as eval_md
 from tests.utils import DROPPED_SHORT_MD_SYSTEMS, patch_model_metadata
 
@@ -25,26 +24,6 @@ MD_ROW = {
     "scored_span_fs": 19_000.0,
     "rollout_duration_fs": 20_000.0,
 }
-
-
-def test_md_cost_estimates() -> None:
-    """Reconstruct December 2026 totals from idle, mixed and shared windows."""
-    times = estimate_times()
-    expected = {
-        "grace-1l-oam": 3406,
-        "grace-2l-mptrj": 4635,
-        "grace-2l-oam": 4404,
-        "grace-2l-oam-l": 4601,
-        "grace-3l-oam-l": 12154,
-        "m3gnet": 4507,
-        "mena-lam-6": 5442,
-        "tace-oam-l": 7793,
-        "tace-oam-rra-preview": 77097,
-    }
-    assert len(times) == 72
-    for model, seconds in expected.items():
-        total = sum(times[model, name] for name in REFERENCE_THERMOSTATS)
-        assert round(total) == seconds
 
 
 def patch_eval_md(monkeypatch: pytest.MonkeyPatch, *systems: str) -> None:

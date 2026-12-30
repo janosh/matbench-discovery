@@ -331,7 +331,11 @@ def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
     """Active models' files are in project Figshare articles with matching size/md5."""
     # checked from public file listings, no downloads
     hosted: dict[str, dict[str, Any]] = {}
-    for article_id in filter(None, figshare.MODEL_PRED_ARTICLE_IDS.values()):
+    article_ids = (
+        *figshare.MODEL_PRED_ARTICLE_IDS.values(),
+        figshare.MD_ROLLOUTS_ARTICLE_ID,
+    )
+    for article_id in filter(None, article_ids):
         for page in range(1, 100):
             response = url_session.get(
                 f"https://api.figshare.com/v3/items/{article_id}/files",

@@ -365,9 +365,21 @@ class Model(StrEnum):
         )
 
     @property
+    def kappa_103_force_path(self) -> str | None:
+        """FC2 and FC3 force sets (HDF5), downloading when a URL is present."""
+        return self._metric_pred_path(
+            "phonons", nested_key="kappa_103", file_key="force_file"
+        )
+
+    @property
     def md_path(self) -> str | None:
         """MD prediction path, downloading when a URL is present."""
         return self._metric_pred_path("md")
+
+    @property
+    def md_rollout_path(self) -> str | None:
+        """Packed MD trajectories (tar), downloading when a URL is present."""
+        return self._metric_pred_path("md", file_key="rollout_file")
 
     @property
     def diatomics_path(self) -> str | None:

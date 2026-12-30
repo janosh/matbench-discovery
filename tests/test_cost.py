@@ -125,23 +125,28 @@ def test_merge_audit_metadata(
 def test_merge_audit_metadata_mixed_labels_drop_cost(
     changed: dict[str, object],
 ) -> None:
-    """Mixed labels drop the cost (warning); mixed (worker) versions raise if strict."""
+    """Mixed labels drop the cost; mixed versions or weights raise if strict."""
     labels = {"cost_source": "runner", "hardware": "H200", "acceleration": ["cueq"]}
-    versions = {"versions": {"numpy": "1"}, "worker_versions": {"tensorflow": "2"}}
-    unit = labels | versions | {"n_shards": 1, "run_time_sec": 1.0}
+    identity = {
+        "versions": {"numpy": "1"},
+        "worker_versions": {"tensorflow": "2"},
+        "checkpoint_sha256": "a",
+    }
+    unit = labels | identity | {"n_shards": 1, "run_time_sec": 1.0}
     assert cost.merge_audit_metadata([unit] * 2, strict=True) == unit | {
         "run_time_sec": 2.0
     }
     with pytest.warns(UserWarning, match="Dropping the whole cost block"):
         merged = cost.merge_audit_metadata([unit, unit | changed], strict=True)
-    assert merged == versions
+    assert merged == identity
     no_worker = {key: val for key, val in unit.items() if key != "worker_versions"}
     for key, other in (
         ("versions", unit | {"versions": {"numpy": "2"}}),
         ("worker_versions", unit | {"worker_versions": {"tensorflow": "3"}}),
         ("worker_versions", no_worker),  # a unit that didn't record its worker
+        ("checkpoint_sha256", unit | {"checkpoint_sha256": "b"}),
     ):
-        with pytest.raises(ValueError, match=f"mixed or missing package {key}"):
+        with pytest.raises(ValueError, match=f"mixed or missing {key}"):
             cost.merge_audit_metadata([unit, other], strict=True)
 
 
@@ -150,6 +155,7 @@ RUNNER_RUN = {"cost_source": "runner", "hardware": "NVIDIA H200", "run_time_sec"
 RUNNER_COST = {"source": "runner", "hardware": "NVIDIA H200", "run_time_sec": 5.0}
 AUTHOR_COST = {"source": "author_reported", "hardware": "NVIDIA A100"}
 ESTIMATED_COST = {"source": "estimated", "hardware": "NVIDIA H200", "run_time_sec": 3.0}
+RETIMED_COST = ESTIMATED_COST | {"source": "retimed"}
 
 
 @pytest.mark.parametrize(
@@ -184,9 +190,9 @@ ESTIMATED_COST = {"source": "estimated", "hardware": "NVIDIA H200", "run_time_se
         # ... and dropped (warning) for a new artifact without cost
         (AUTHOR_COST, {}, False, False, "refusing to replace author_reported"),
         (AUTHOR_COST, {}, False, True, "dropping author_reported cost"),
-        # an estimate replaces its artifact's measured time on recompute, but not a
-        # new artifact's
+        # a separate run's cost replaces its artifact's on recompute, not a new one's
         (ESTIMATED_COST, RUNNER_RUN, True, False, ESTIMATED_COST),
+        (RETIMED_COST, RUNNER_RUN, True, False, RETIMED_COST),
         (ESTIMATED_COST, RUNNER_RUN, False, False, RUNNER_COST),
         # a runner-tagged artifact overrides a salvaged tag on recompute
         ({"source": "salvaged", "hardware": "x"}, RUNNER_RUN, True, False, RUNNER_COST),
@@ -247,11 +253,9 @@ def test_with_cost_block(
         # author-run artifacts must match too, but their curated tag is not compared
         (RUNNER_RUN, RUNNER_COST | {"source": "author_reported"}, 0),
         (RUNNER_RUN, AUTHOR_COST, 2),  # hardware + run_time_sec differ
-        # an estimate replaces only the measured time; other keys must still match
-        (RUNNER_RUN, ESTIMATED_COST, 0),
-        # or leaves it out, e.g. for a run on a shared GPU nothing allows to estimate
-        (RUNNER_RUN, {"source": "estimated", "hardware": "NVIDIA H200"}, 0),
-        (RUNNER_RUN, ESTIMATED_COST | {"hardware": "NVIDIA A100"}, 1),
+        # costs of a separate run describe other hardware, times and memory
+        (RUNNER_RUN, ESTIMATED_COST | {"hardware": "NVIDIA A100"}, 0),
+        (RUNNER_RUN, RETIMED_COST, 0),
         # legacy artifacts are compared on their trustworthy keys only
         ({"hardware": "NVIDIA H200"}, RUNNER_COST | {"dtype": "float32"}, 1),
         (
@@ -269,14 +273,14 @@ def test_cost_provenance_problems(
 ) -> None:
     """YAML cost mappings must equal their artifact's recorded cost."""
     # run_metadata=None: a run-info without run_metadata
-    rel_path = "models/x/y/2026-01-01-discovery-run-info.json"
+    rel_path = "models/x/y/2026-01-01-diatomics.json"
     (artifact_cache / rel_path).parent.mkdir(parents=True)
     run_info = (
         {"method": "x"} if run_metadata is None else {"run_metadata": run_metadata}
     )
     (artifact_cache / rel_path).write_text(json.dumps(run_info))
-    section = {"run_info_file": {"name": rel_path}} | (
-        {"cost": yaml_cost} if yaml_cost else {}
+    file_ref, costs = {"name": rel_path}, {"cost": yaml_cost} if yaml_cost else {}
+    problems = cost.cost_provenance_problems(
+        {"diatomics": {"pred_file": file_ref} | costs}
     )
-    problems = cost.cost_provenance_problems({"discovery": section})
     assert len(problems) == n_problems, problems
