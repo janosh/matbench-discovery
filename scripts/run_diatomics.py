@@ -298,7 +298,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         z_values = all_z_values[shard_index::n_shards]
         calculator, runtime = load_calculator(
-            calc_model, device=args.device, dtype=args.dtype, checkpoint=args.checkpoint
+            calc_model,
+            device=args.device,
+            dtype=args.dtype,
+            checkpoint=args.checkpoint,
+            task="diatomics",
         )
         hardware = runtime["hardware"]
         print(

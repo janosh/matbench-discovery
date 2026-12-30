@@ -1042,10 +1042,7 @@ def _alphanet_e7(
         sticky_stress=True,
     )
     calc.model.requires_grad_(requires_grad=False)
-    flags = ["triton"] if fast else []
-    if graph:
-        flags.append("cuda_graph")
-    return _with_acceleration(calc, *flags)
+    return calc
 
 
 def _pet(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
