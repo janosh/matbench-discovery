@@ -212,11 +212,14 @@ def update_one_modeling_task_article(
     *,
     modeling_tasks: dict[str, dict[str, str]],
     dry_run: bool = False,
-    file_type: Literal["all", "analysis", "force", "phonon", "pred"] = "all",
+    file_type: Literal["all", "analysis", "force", "phonon", "pred", "rollout"] = "all",
     force_reupload: bool = False,
     interactive: bool = True,
+    draft: bool = False,
 ) -> None:
-    """Update or create a Figshare article for a modeling task."""
+    """Update or create a Figshare article for a modeling task. With draft, uploads
+    stay unpublished: their URLs go live once a run without it publishes the article.
+    """
     if (task_info := modeling_tasks.get(task)) is None:
         raise KeyError(
             f"Missing task metadata for {task!r}. "
@@ -255,6 +258,10 @@ def update_one_modeling_task_article(
     # dry runs without an article use placeholder ID 0, which has no files to list
     article_files = figshare.article_files_by_name(article_id) if article_id else {}
     print(f"Found {len(article_files)} existing file names:")
+    rollouts_id = figshare.MD_ROLLOUTS_ARTICLE_ID
+    archived_rollouts = (
+        figshare.article_files_by_name(rollouts_id) if task == "md" else {}
+    )
     # a forced re-upload replaces the copies archived before this run, not its own
     replaced_ids = (
         {copy["id"] for copies in article_files.values() for copy in copies}
@@ -263,7 +270,7 @@ def update_one_modeling_task_article(
     )
 
     # model YAML -> (ref path, ref as uploaded, url/size/md5), written only after a
-    # successful publish
+    # successful publish (or draft upload)
     ref_updates: dict[
         str, list[tuple[tuple[str | int, ...], dict[str, Any], dict[str, Any]]]
     ] = {}
@@ -277,6 +284,14 @@ def update_one_modeling_task_article(
     deleted_files: dict[str, list[int]] = {}
     selected: dict[int, figshare.FileIdentity] = {}
 
+    # geo_opt replaces published files only on publishing, unpublished ones right away
+    published = (
+        figshare.article_files_by_name(article_id, published=True)
+        if draft and task == "geo_opt"
+        else {}
+    )
+    published_ids = {copy["id"] for copies in published.values() for copy in copies}
+
     def delete_copies(filename: str, keep: dict[str, Any] | None = None) -> None:
         """Delete the draft's copies of filename except keep: a name identifies one
         file, so a replaced or duplicate copy never stays next to the current one.
@@ -285,7 +300,9 @@ def update_one_modeling_task_article(
             if copy is keep:
                 article_files[filename] = [keep]
             else:  # dry runs only report what they would delete
-                if not dry_run and task != "geo_opt":
+                if not dry_run and (
+                    task != "geo_opt" or (draft and copy["id"] not in published_ids)
+                ):
                     figshare.delete_file(article_id, copy["id"])
                 deleted_files.setdefault(filename, []).append(copy["id"])
 
@@ -336,7 +353,8 @@ def update_one_modeling_task_article(
             by_md5 = {
                 copy["computed_md5"]: copy
                 for copy in sorted(
-                    article_files.get(filename, []),
+                    article_files.get(filename, [])
+                    + archived_rollouts.get(filename, []),
                     key=lambda copy: (str(copy["id"]) == ref_id, copy["id"]),
                 )
                 if copy["id"] not in replaced_ids and copy["computed_md5"]
@@ -434,7 +452,9 @@ def update_one_modeling_task_article(
     for yaml_path, archive in geometries.items():
         with file_lock(yaml_path), open(yaml_path, encoding="utf-8") as file:
             archive.check_refs(round_trip_yaml.load(file)["metrics"][task])
-    if task == "geo_opt":
+    if draft:
+        print(f"Left all changes in the draft of {article_url}, not published")
+    elif task == "geo_opt":
         replaced = {file_id for ids in deleted_files.values() for file_id in ids}
         figshare.publish_reviewed_files(article_id, selected, replaced)
     else:
@@ -498,6 +518,14 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         help="Print what would be uploaded, deleted and written without doing it.",
     )
     parser.add_argument(
+        "--draft",
+        action="store_true",
+        help="Upload and write the file URLs, but leave the articles unpublished. Run "
+        "again without it, with every drafted model, to publish one version per "
+        "article. Until then, any other run without it on the same article publishes "
+        "the draft, too.",
+    )
+    parser.add_argument(
         "--tasks",
         nargs="+",
         help="Space-separated list of modeling tasks to update. Defaults to all tasks. "
@@ -506,9 +534,9 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--file-type",
-        choices=["all", "analysis", "force", "phonon", "pred"],
+        choices=["all", "analysis", "force", "phonon", "pred", "rollout"],
         default="all",
-        help="Type of files to upload: analysis, force, phonon, pred or all (default)",
+        help="Type of files to upload: analysis, force, phonon, pred, rollout or all",
     )
     parser.add_argument(
         "--force-reupload",
@@ -550,6 +578,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
                 file_type=args.file_type,
                 force_reupload=args.force_reupload,
                 interactive=not args.no_interactive,
+                draft=args.draft,
             )
         except Exception as exc:  # name the failing task, then re-raise
             exc.add_note(f"Upload failed for {task=}")

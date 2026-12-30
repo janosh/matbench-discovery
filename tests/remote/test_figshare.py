@@ -108,16 +108,18 @@ def test_task_without_article(
 
 
 @pytest.mark.parametrize(
-    ("data", "sent", "content", "expected"),
+    ("data", "sent", "timeout", "content", "expected"),
     [
-        (None, None, b'{"key": "value"}', {"key": "value"}),
-        ({"a": 1}, '{"a": 1}', b"{invalid-json}", b"{invalid-json}"),
-        (b"file part", b"file part", b"", b""),  # bytes go out as is
+        (None, None, 30, b'{"key": "value"}', {"key": "value"}),
+        ({"a": 1}, '{"a": 1}', 30, b"{invalid-json}", b"{invalid-json}"),
+        # bytes go out as is, with time for a slow connection to send them
+        (b"file part", b"file part", 600, b"", b""),
     ],
 )
 def test_make_request(
     data: dict[str, int] | bytes | None,
     sent: str | bytes | None,
+    timeout: int,
     content: bytes,
     expected: dict[str, str] | bytes,
 ) -> None:
@@ -131,7 +133,7 @@ def test_make_request(
         "test_url",
         headers={"Authorization": "token test-token"},
         data=sent,
-        timeout=figshare.CLI_TIMEOUT,
+        timeout=timeout,
     )
 
 
