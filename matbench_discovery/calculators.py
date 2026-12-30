@@ -1041,7 +1041,7 @@ def _alphanet_e7(
         reuse_neighbors=task != "diatomics",
         sticky_stress=True,
     )
-    calc.model.requires_grad_(False)
+    calc.model.requires_grad_(requires_grad=False)
     flags = ["triton"] if fast else []
     if graph:
         flags.append("cuda_graph")
