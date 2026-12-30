@@ -135,6 +135,8 @@ class PhononSettings:
             raise TypeError("is_plusminus must be a boolean or 'auto'")
 
         resolve_optimizer(self.struct_optimizer)  # raises if unknown
+        if self.struct_optimizer == "PreconLBFGS":
+            raise ValueError("PreconLBFGS needs max_stress, which phonon runs lack")
         if resolve_cell_filter(self.cell_filter) is None:
             object.__setattr__(self, "cell_filter", None)
         object.__setattr__(self, "temperatures", temperatures)

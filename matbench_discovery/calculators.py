@@ -551,7 +551,9 @@ def _atomicflow(device: str, checkpoint: str) -> Calculator:
             atoms.set_scaled_positions(final_frac)
             return int(self.cascade.macro_steps + self.cascade.micro_steps)
 
-    return AtomicFlow(checkpoint_path=checkpoint, device=device)
+    calc = AtomicFlow(checkpoint_path=checkpoint, device=device)
+    # falls back to 2x slower e3nn tensor products on ROCm and without the package
+    return _with_acceleration(calc, *(("openequivariance",) if calc.use_kernel else ()))
 
 
 def _rune_mobius(device: str, checkpoint: str) -> Calculator:
@@ -1724,8 +1726,9 @@ def load_calculator(
 ) -> tuple[Calculator, dict[str, Any]]:
     """make_calculator() plus the per-process run provenance every task runner
     records with its costs: where the model actually runs (runs.detect_runtime),
-    acceleration flags, the factory call's wall time (lazy JIT warm-up stays in the
-    tasks' steady-state run time), package versions and host/Slurm identity.
+    acceleration flags, the wall time to load the model, including a checksum of its
+    weights (lazy JIT warm-up stays in the tasks' steady-state run time), package
+    versions and host/Slurm identity.
 
     Raises:
         ValueError: If a torch model's weights are not on the requested device type
@@ -1741,13 +1744,10 @@ def load_calculator(
             raise TypeError(f"{model} factory needs a str dtype default: {default!r}")
         dtype = default
     load_start = time.perf_counter()
-    if task == "md":
-        checkpoint = resolve_checkpoint(model, checkpoint)
+    checkpoint = resolve_checkpoint(model, checkpoint)
     # Verify the same file was loaded that we hashed. Package-managed weights
     # without a checkpoint path are identified by the model and package versions.
-    weights = None
-    if task == "md" and checkpoint:
-        weights = _file_state(checkpoint), file_digest(checkpoint)
+    weights = (_file_state(checkpoint), file_digest(checkpoint)) if checkpoint else None
     calculator = make_calculator(
         model, device=device, dtype=dtype, checkpoint=checkpoint, task=task
     )

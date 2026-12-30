@@ -38,6 +38,26 @@ def import_repo_script(module_name: str, rel_path: str) -> ModuleType:
     return module
 
 
+def make_force_set(n_atoms: int) -> dict[str, Any]:
+    """Return a valid force set with constant FC2 (2) and FC3 (3) forces."""
+    return {
+        "unitcell": {
+            "cell": np.eye(3),
+            "scaled_positions": np.zeros((n_atoms, 3)),
+            "numbers": np.ones(n_atoms, dtype=int),
+            "masses": np.ones(n_atoms),
+        },
+        "supercell_matrix": np.eye(3),
+        "phonon_supercell_matrix": np.eye(3),
+        "primitive_matrix": np.eye(3),
+        "symprec": 1e-5,
+        "fc2_dataset": {"natom": n_atoms, "first_atoms": []},
+        "fc2_forces": np.full((1, n_atoms, 3), 2),
+        "fc3_dataset": {"natom": n_atoms, "first_atoms": []},
+        "fc3_forces": np.full((1, n_atoms, 3), 3),
+    }
+
+
 def make_harmonic_record(
     n_atoms: int = 2, material_id: str = "material-1"
 ) -> dict[str, Any]:

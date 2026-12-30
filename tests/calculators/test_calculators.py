@@ -142,8 +142,11 @@ def test_resolve_calculator_rejects(
         )
 
 
-def test_md_checkpoint_digest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Reuse follows checkpoint contents even when the filename stays the same."""
+@pytest.mark.parametrize("task", ["md", None])
+def test_checkpoint_digest(
+    task: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every task records the contents of the weights it loads, not their filename."""
 
     def factory(device: str, checkpoint: str) -> EMT:
         assert device == "cpu"
@@ -157,12 +160,12 @@ def test_md_checkpoint_digest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     replace = False
     for content in (b"first", b"second"):
         path.write_bytes(content)
-        _, runtime = calculators.load_calculator("emt", task="md", checkpoint=str(path))
-        assert runtime["model_key"] == "emt"
+        _, runtime = calculators.load_calculator("emt", task=task, checkpoint=str(path))
+        assert runtime.get("model_key") == ("emt" if task == "md" else None)
         assert runtime["checkpoint_sha256"] == hashlib.sha256(content).hexdigest()
     replace = True
     with pytest.raises(RuntimeError, match="Checkpoint changed during load"):
-        calculators.load_calculator("emt", task="md", checkpoint=str(path))
+        calculators.load_calculator("emt", task=task, checkpoint=str(path))
 
 
 def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -849,6 +852,26 @@ def test_matris_factory_loads_checkpoint_path(monkeypatch: pytest.MonkeyPatch) -
         stub_module(monkeypatch, "torch", version=SimpleNamespace(hip=hip_version))
         calc = calculators._matris("cuda", ckpt)  # noqa: SLF001
         assert calc == {"model": ckpt, "device": "cuda", "mode": mode}
+
+
+@pytest.mark.parametrize("use_kernel", [True, False])
+def test_atomicflow_records_its_kernels(
+    use_kernel: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cost labels name AtomicFlow's optional kernels only when it uses them."""
+
+    def init(self: SimpleNamespace, **kwargs: str) -> None:
+        self.kwargs, self.use_kernel = kwargs, use_kernel
+
+    calc_cls = type("AtomicFlowCalculator", (), {"__init__": init})
+    stub_module(monkeypatch, "torch", no_grad=lambda: lambda func: func)
+    stub_module(monkeypatch, "prophet_flow.calculator", AtomicFlowCalculator=calc_cls)
+    calc = calculators._atomicflow("cuda", "model.pt")  # noqa: SLF001
+    assert vars(calc) == {
+        "kwargs": {"checkpoint_path": "model.pt", "device": "cuda"},
+        "use_kernel": use_kernel,
+        calculators.ACCELERATION_ATTR: ("openequivariance",) if use_kernel else (),
+    }
 
 
 def test_tace_factory_acceleration_paths(
