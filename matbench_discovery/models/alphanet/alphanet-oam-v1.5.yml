@@ -1,0 +1,328 @@
+model_name: AlphaNet-OAM-v1.5
+model_key: alphanet-oam-v1.5
+model_version: v0.2.2
+dates:
+  benchmark_added: null
+  paper_published: '2025-11-17'
+lifecycle: pending
+authors:
+- name: Bangchen Yin
+  affiliation: Tsinghua University
+  email: yinbc24@mails.tsinghua.edu.cn
+- name: Jiaao Wang
+  email: wangjiaao0720@utexas.edu
+  affiliation: University of Texas at Austin
+  corresponding: true
+- name: Weitao Du
+  affiliation: DAMO Academy, Alibaba Inc
+  email: duweitao.dwt@alibaba-inc.com
+- name: Yuanqi Du
+  affiliation: Cornell University
+  email: yd392@cornell.edu
+  corresponding: true
+- name: Chenru Duan
+  affiliation: Deep Principle, Inc
+  email: duanchenru@deepprinciple.com
+  corresponding: true
+- name: Carla P. Gomes
+  affiliation: Cornell University
+  email: gomes@cs.cornell.edu
+- name: Graeme Henkelman
+  corresponding: true
+  affiliation: The University of Texas at Austin
+  email: henkelman@utexas.edu
+- name: Hai Xiao
+  affiliation: Tsinghua University
+  email: haixiao@tsinghua.edu.cn
+  corresponding: true
+trained_by:
+- name: Bangchen Yin
+  affiliation: Tsinghua University
+  email: yinbc24@mails.tsinghua.edu.cn
+repo: https://github.com/zmyybc/AlphaNet
+doi: https://doi.org/10.1038/s41524-025-01817-w
+paper: https://www.nature.com/articles/s41524-025-01817-w
+docs: https://github.com/zmyybc/AlphaNet
+pr_url: null
+checkpoint_url: https://github.com/zmyybc/AlphaNet/releases/download/v0.2.2/alphanet-mptrj-salex.safetensors
+checkpoint_sha256: a9c9a8203134ebad4961f0b59f665ef0e3ddc8a8a19d77405d6e4bf30f61c4aa
+license:
+  code: GPL-3.0
+  code_url: https://github.com/zmyybc/AlphaNet/blob/d8e29ecc193776c1c57bf42f548a01975f4a64fc/LICENSE
+  checkpoint: CC-BY-4.0
+  checkpoint_url: https://github.com/zmyybc/AlphaNet/blob/9709badf069846bddd757f8616deaa2489b31540/docs/WEIGHTS_LICENSE.md
+environment:
+  python_version: '3.12'
+  dependencies:
+  - alphanet @ git+https://github.com/zmyybc/AlphaNet@d8e29ecc193776c1c57bf42f548a01975f4a64fc
+  - torch==2.15.0
+  - torch-geometric==2.7.0
+  - matscipy==1.3.1
+  - pydantic==2.14.4
+  - safetensors==0.8.0
+  - triton==3.9.0
+architecture_types:
+- gnn
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: EFS_G
+training_sets:
+- MPtrj
+- OMat24
+- sAlex
+fine_tune: true
+model_params: 4836615
+test_set_informed: []
+hyperparams:
+  evaluation:
+    dtype: float32
+    tf32: false
+    geo_opt:
+      max_force: 0.05
+      max_steps: 500
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
+    phonons:
+      protocol: phonondb-v1
+      displacement_distance: 0.03
+      temperatures:
+      - 300.0
+      max_force: 0.0001
+      max_steps: 300
+      symprec: 1.0e-05
+      relax_symprec: 0.01
+      enforce_relax_symm: true
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
+      save_forces: true
+    md:
+      calc_mode: FP32, fused Triton and CUDA graphs, stress with forces
+  architecture:
+    graph_construction_radius: 5.0
+    n_layers: 4
+    channels: 176
+    radial_basis: 8 Bessel
+  training:
+    optimizer: AdamW
+    learning_rate: 0.0001
+    epochs: 4
+    loss: MAE energy, MAE force, MAE stress
+    loss_weights:
+      energy: 4.0
+      force: 100.0
+      stress: 10.0
+  upstream_config:
+    head: 16
+    cinf: true
+    smooth_cutoff: true
+    smooth_angle: false
+    phase_width: 0.5
+    normalized_fte: true
+    moment_strength: 0.02
+    moment_l3: 0.02
+    moment_l4: 0.02
+    apply_zbl: false
+notes:
+  description: Four-layer AlphaNet with local equivariant frames, site-local normalization and second-, third-
+    and fourth-order moments, as described in the cited paper. This release fixes a smoothness defect present
+    in earlier versions, simplifies the model, and adds fused kernel optimizations that reduce inference time
+    and peak memory.
+  training: We found that training on MPtrj for too long degrades the model's generalization to other tasks.
+    The model was therefore trained for two epochs on OMat24, then fine-tuned for two epochs on MPtrj, sAlex
+    and OMat24 force and stress labels combined in equal proportion by data volume into a single epoch. The
+    resulting checkpoint is the one we consider better in practical use, although it scores lower on WBM than
+    the previous version.
+  evaluation: WBM used batched FIRE in FrechetCellFilter coordinates, FP32 fused Triton kernels and CUDA graphs
+    on NVIDIA A100 GPUs. MP2020 corrections used the predicted geometries. PhononDB used FP64, symmetry-constrained
+    relaxation, batched displacement forces and MS-SMM19 at 300 K. DynaMat uses the eight scored systems and
+    20 ps NVT trajectories. Diatomic curves use the 119-point geometric grid from 0.1 to 6 Å.
+  reproducibility: The safetensors file embeds the architecture configuration. The inference release is AlphaNet
+    v0.2.2, revision d8e29ecc193776c1c57bf42f548a01975f4a64fc. The checkpoint SHA-256 is a9c9a8203134ebad4961f0b59f665ef0e3ddc8a8a19d77405d6e4bf30f61c4aa.
+metrics:
+  discovery:
+    pred_file:
+      name: models/alphanet/alphanet-oam-v1.5/2026-12-30-discovery.csv.gz
+      size: 1650304
+      md5: 9c6170d8fed5ad4c196d07952febb25b
+      url: https://huggingface.co/datasets/yinbc/alphanet-oam-v1.5-matbench-discovery/resolve/a5200d949a62e1c4d6e319231031851c1df8c25e/models/alphanet/alphanet-oam-v1.5/2026-12-30-discovery.csv.gz
+    run_info_file:
+      name: models/alphanet/alphanet-oam-v1.5/2026-12-30-discovery-run-info.json
+      size: 1590
+      md5: d53b1a80d59d288b2acbd166fdc49a4e
+      url: https://huggingface.co/datasets/yinbc/alphanet-oam-v1.5-matbench-discovery/resolve/a5200d949a62e1c4d6e319231031851c1df8c25e/models/alphanet/alphanet-oam-v1.5/2026-12-30-discovery-run-info.json
+    full_test_set:
+      Accuracy: 0.941
+      DAF: 5.029
+      F1: 0.818
+      FN: 8514
+      FP: 6732
+      MAE: 0.027
+      Precision: 0.835
+      R2: 0.854
+      RMSE: 0.069
+      Recall: 0.801
+      TN: 207543
+      TP: 34174
+      missing_preds: 2
+    unique_prototypes:
+      Accuracy: 0.951
+      DAF: 5.616
+      F1: 0.834
+      FN: 6115
+      FP: 4527
+      MAE: 0.028
+      Precision: 0.855
+      R2: 0.861
+      RMSE: 0.069
+      Recall: 0.814
+      TN: 178156
+      TP: 26690
+      missing_preds: 0
+    cost:
+      source: author_reported
+      hardware: NVIDIA A100-SXM4-80GB
+      device: cuda
+      dtype: float32
+      acceleration: []
+      n_shards: 3
+      n_processes: 3
+      run_time_sec: 7231.75
+  geo_opt:
+    pred_file:
+      name: models/alphanet/alphanet-oam-v1.5/2026-12-30-geo-opt.jsonl.gz
+      size: 85899640
+      md5: b02d93f65fdcce31f4fe711c5bf16a7b
+      url: https://huggingface.co/datasets/yinbc/alphanet-oam-v1.5-matbench-discovery/resolve/a5200d949a62e1c4d6e319231031851c1df8c25e/models/alphanet/alphanet-oam-v1.5/2026-12-30-geo-opt.jsonl.gz
+    index_file:
+      name: models/alphanet/alphanet-oam-v1.5/2026-12-30-geo-opt-index.json.gz
+      size: 53708
+      md5: 6cc2f1606087b85e01604c27b4dcf9b9
+      url: https://huggingface.co/datasets/yinbc/alphanet-oam-v1.5-matbench-discovery/resolve/a5200d949a62e1c4d6e319231031851c1df8c25e/models/alphanet/alphanet-oam-v1.5/2026-12-30-geo-opt-index.json.gz
+    format_version: 2
+    analysis_input_md5: b02d93f65fdcce31f4fe711c5bf16a7b
+    rmsd_auc: 0.7326
+    symprec=1e-2:
+      n_structures: 256963
+      n_sym_ops_mae: 1.8125
+      n_symmetry_changes: 50760
+      symmetry_decrease: 0.0551
+      symmetry_increase: 0.1243
+      symmetry_lateral: 0.0071
+      symmetry_match: 0.8135
+      symmetry_preservation: 0.9666
+      symmetry_recovery: 0.1914
+      analysis_file: &id001
+        name: models/alphanet/alphanet-oam-v1.5/2026-12-30-geo-opt-moyo=0.22.0.parquet
+        size: 7205618
+        md5: 89ed2d65988786dd2197557701fc0334
+        url: https://huggingface.co/datasets/yinbc/alphanet-oam-v1.5-matbench-discovery/resolve/a5200d949a62e1c4d6e319231031851c1df8c25e/models/alphanet/alphanet-oam-v1.5/2026-12-30-geo-opt-moyo=0.22.0.parquet
+    symprec=1e-5:
+      n_structures: 256963
+      n_sym_ops_mae: 1.9195
+      n_symmetry_changes: 62520
+      symmetry_decrease: 0.0409
+      symmetry_increase: 0.2297
+      symmetry_lateral: 0.0046
+      symmetry_match: 0.7247
+      symmetry_preservation: 0.9128
+      symmetry_recovery: 0.14
+      analysis_file: *id001
+  phonons:
+    kappa_103:
+      pred_file:
+        name: models/alphanet/alphanet-oam-v1.5/2026-12-30-phonons-kappa-103.json.gz
+        size: 15771117
+        md5: ed44c74a37374509dcef290d59e7d457
+        url: https://huggingface.co/datasets/yinbc/alphanet-oam-v1.5-matbench-discovery/resolve/a5200d949a62e1c4d6e319231031851c1df8c25e/models/alphanet/alphanet-oam-v1.5/2026-12-30-phonons-kappa-103.json.gz
+      phonon_file:
+        name: models/alphanet/alphanet-oam-v1.5/2026-12-30-phonons-kappa-103-phonons.json.gz
+        size: 10657439
+        md5: 30c0ad878b49156440aee263a5153baa
+        url: https://huggingface.co/datasets/yinbc/alphanet-oam-v1.5-matbench-discovery/resolve/a5200d949a62e1c4d6e319231031851c1df8c25e/models/alphanet/alphanet-oam-v1.5/2026-12-30-phonons-kappa-103-phonons.json.gz
+      force_file:
+        name: models/alphanet/alphanet-oam-v1.5/2026-12-30-phonons-kappa-103-forces.h5
+        size: 47950104
+        md5: 27d7b6902de755d5757c9cd0c5cb03cc
+        url: https://huggingface.co/datasets/yinbc/alphanet-oam-v1.5-matbench-discovery/resolve/a5200d949a62e1c4d6e319231031851c1df8c25e/models/alphanet/alphanet-oam-v1.5/2026-12-30-phonons-kappa-103-forces.h5
+      run_info_file:
+        name: models/alphanet/alphanet-oam-v1.5/2026-12-30-phonons-kappa-103-run-info.json
+        size: 5079
+        md5: 3828244591552006a20c85b744bfe388
+        url: https://huggingface.co/datasets/yinbc/alphanet-oam-v1.5-matbench-discovery/resolve/a5200d949a62e1c4d6e319231031851c1df8c25e/models/alphanet/alphanet-oam-v1.5/2026-12-30-phonons-kappa-103-run-info.json
+      κ_SRME: 0.4599
+      κ_SRE: 0.2884
+      κ_SRD: -0.1463
+      κ_failure_rate: 0.0194
+      imaginary_mode_rate: 0.0194
+      spectrum_w1: 0.1993
+      cost:
+        source: author_reported
+        hardware: NVIDIA A100-SXM4-80GB
+        device: cuda
+        dtype: float64
+        acceleration: []
+        n_shards: 3
+        n_processes: 3
+        run_time_sec: 44583.71
+        load_time_sec: 0.96
+  diatomics:
+    pred_file:
+      name: models/alphanet/alphanet-oam-v1.5/2026-12-30-diatomics.json.gz
+      size: 240476
+      md5: 569135b14b4965bbd4c0ed975c54dbc7
+      url: https://huggingface.co/datasets/yinbc/alphanet-oam-v1.5-matbench-discovery/resolve/a5200d949a62e1c4d6e319231031851c1df8c25e/models/alphanet/alphanet-oam-v1.5/2026-12-30-diatomics.json.gz
+    energy_diff_flips: 2.103
+    energy_jump: 0.1972
+    force_energy_mismatch: 0.03889
+    force_flips: 1.92
+    force_jump: 3.223
+    force_total_variation: 110.6
+    pbe_bond_length_error: 0.2006
+    pbe_energy_mae: 0.4106
+    pbe_force_mae: 0.5859
+    pbe_vib_freq_coverage:
+      failed_elements: []
+      missing_elements: []
+      n_eligible: 81
+      n_valid: 81
+    pbe_vib_freq_error: 42.6
+    pbe_wall_dist_mae: 0.06002
+    pbe_well_depth_error: 0.6223
+    tortuosity: 1.013
+    cost:
+      source: author_reported
+      hardware: NVIDIA A100-SXM4-80GB
+      device: cuda
+      dtype: float32
+      acceleration: []
+      n_shards: 3
+      n_processes: 3
+      run_time_sec: 1186.73
+      load_time_sec: 6.81
+      max_rss_gb: 1.833
+      max_gpu_mem_gb: 0.029
+  md:
+    pred_file:
+      name: models/alphanet/alphanet-oam-v1.5/2026-12-30-md-metrics.csv.gz
+      size: 1048
+      md5: e8fe6f543d4cdad002b8264b0127e2c8
+      url: https://huggingface.co/datasets/yinbc/alphanet-oam-v1.5-matbench-discovery/resolve/a5200d949a62e1c4d6e319231031851c1df8c25e/models/alphanet/alphanet-oam-v1.5/2026-12-30-md-metrics.csv.gz
+    rdf_error: 2.9539
+    adf_error: 1.9721
+    vdos_error: 4.1114
+    pressure_mae: 0.3509
+    pressure_wasserstein: 0.3511
+    pressure_error: 52.1687
+    pressure_score: 0.5749
+    n_systems: 8
+    cost:
+      source: runner
+      hardware: NVIDIA A100-SXM4-80GB
+      device: cuda
+      dtype: float32
+      acceleration: []
+      n_processes: 8
+      run_time_sec: 3822.61
+      load_time_sec: 20.49
+      max_rss_gb: 1.981
+      max_gpu_mem_gb: 1.316
