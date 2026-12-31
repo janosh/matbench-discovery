@@ -552,7 +552,10 @@ globalThis.ResizeObserver = class ResizeObserver {
   observe(target: Element): void {
     const { clientWidth: width, clientHeight: height } = target
     const contentRect = new DOMRectReadOnly(0, 0, width, height)
-    this.callback([{ target, contentRect } as ResizeObserverEntry], this)
+    // browsers never call back from within observe(), and Svelte 5.63.1+ relies on that
+    queueMicrotask(() =>
+      this.callback([{ target, contentRect } as ResizeObserverEntry], this),
+    )
   }
   unobserve() {}
   disconnect() {}
