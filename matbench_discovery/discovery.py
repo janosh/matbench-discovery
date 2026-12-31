@@ -196,7 +196,11 @@ class ShardSegment:
             "max_rss_gb": records[-1].max_rss_gb,
             "max_gpu_mem_gb": records[-1].max_gpu_mem_gb,
             "gpu_mem_in_use_gb": max(
-                (rec.gpu_mem_in_use_gb for rec in records if rec.gpu_mem_in_use_gb),
+                (
+                    rec.gpu_mem_in_use_gb
+                    for rec in records
+                    if rec.gpu_mem_in_use_gb is not None
+                ),
                 default=None,
             ),
         }

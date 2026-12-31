@@ -291,12 +291,17 @@ def cost_provenance_problems(metrics: Mapping[str, object]) -> list[str]:
     SEPARATE_RUN_COSTS describe another run and are not compared), legacy artifacts
     (no cost_source) on LEGACY_ARTIFACT_COST_KEYS only. Otherwise only YAML-only
     sources are valid, and tagged cost the YAML omits is flagged. Times of separate
-    runs need the discovery section's timing_file, which records those runs.
+    runs need the discovery section's timing_file, which holds the same cost blocks.
     """
     from matbench_discovery.model_yaml import file_ref_name
 
     problems: list[str] = []
     discovery: Any = metrics.get("discovery") or {}
+    timing_name = file_ref_name(discovery.get("timing_file"))
+    timed_costs: list[dict[str, object]] | None = None
+    if timing_name and os.path.isfile(timing_path := artifact_path(timing_name)):
+        with gzip.open(timing_path, mode="rt", encoding="utf-8") as file:
+            timed_costs = [run["cost"] for run in json.load(file)["runs"]]
     for section_path, ref_key in COST_SECTIONS.items():
         section: Any = metrics
         for key in section_path.split("."):
@@ -308,9 +313,11 @@ def cost_provenance_problems(metrics: Mapping[str, object]) -> list[str]:
         if (
             yaml_cost.get("source") in SEPARATE_RUN_COSTS
             and "run_time_sec" in yaml_cost
-            and file_ref_name(discovery.get("timing_file")) is None
         ):
-            problems.append(f"{section_path}: {yaml_cost} without a timing_file")
+            if timing_name is None:
+                problems.append(f"{section_path}: {yaml_cost} without a timing_file")
+            elif timed_costs is not None and yaml_cost not in timed_costs:
+                problems.append(f"{section_path}: {yaml_cost} not in {timing_name}")
         ref_name = file_ref_name(section.get(ref_key))
         if ref_name is None or not os.path.isfile(
             local_path := artifact_path(ref_name)

@@ -1,5 +1,6 @@
 """Tests for merging run metadata into YAML cost blocks and checking them."""
 
+import gzip
 import json
 import warnings
 from functools import partial
@@ -101,10 +102,11 @@ from matbench_discovery import cost
                 {"packages": {"tqdm": "4.2", "ase": "3"}, "cpu": "EPYC"},
                 {"packages": {"tqdm": "4.1", "ase": "3"}, "cpu": "Xeon"},
                 {"env_vars": {"OMP_NUM_THREADS": "8"}, "cpu": "Xeon"},
+                {"env_vars": {"OMP_NUM_THREADS": "4"}, "cpu": "Xeon"},
             ],
             {
                 "packages": {"ase": "3", "tqdm": "4.1, 4.2"},
-                "env_vars": {"OMP_NUM_THREADS": "8"},
+                "env_vars": {"OMP_NUM_THREADS": "4, 8"},
                 "cpus": ["EPYC", "Xeon"],
             },
             None,
@@ -308,3 +310,12 @@ def test_cost_provenance_problems(
             if task == "discovery":
                 metrics = {task: section | timed}
             assert not cost.cost_provenance_problems(metrics)
+            # the file, if cached, must hold the same cost
+            timing_path = artifact_cache / timed["timing_file"]["name"]
+            for timed_cost, n_missing in ((yaml_cost, 0), (RUNNER_COST, 1)):
+                with gzip.open(timing_path, mode="wt", encoding="utf-8") as file:
+                    json.dump({"runs": [{"cost": timed_cost}]}, file)
+                problems = cost.cost_provenance_problems(metrics)
+                assert len(problems) == n_missing, problems
+                assert all(timing_path.name in problem for problem in problems)
+            timing_path.unlink()
