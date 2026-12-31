@@ -902,6 +902,15 @@ def register_md_predictions(
     """Keep the old CSV if the YAML rejects a new run, e.g. a protected cost."""
     if "rollout_duration_fs" not in df_md:
         raise ValueError(f"{pred_file}: missing rollout_duration_fs, rescore the run")
+    try:
+        old_csv = model.md_path
+    except FileNotFoundError:  # never uploaded and gone, so nothing to compare with
+        old_csv = None
+    # a rescore keeps each rollout's run and load time
+    same_run, times = False, ["run_time_sec", "load_time_sec"]
+    if old_csv and {*times} <= {*df_md}:
+        old_times = pd.read_csv(old_csv, index_col=0).reindex(columns=times)
+        same_run = df_md[times].to_dict() == old_times.to_dict()
     out_csv = artifact_path(pred_file)
     # Omit timestamp and file name so recombining identical rows needs no upload.
     with atomic_output_path(out_csv) as tmp_csv:
@@ -911,6 +920,7 @@ def register_md_predictions(
             model,
             metrics,
             pred_file_path=out_csv,
+            same_run=same_run,
             replace_author_reported=replace_author_reported,
         )
 
@@ -920,6 +930,7 @@ def write_metrics_to_yaml(
     metrics: Mapping[str, object],
     pred_file_path: str | None = None,
     *,
+    same_run: bool = False,
     replace_author_reported: bool = False,
 ) -> dict[str, Any]:
     """Write model-level MD metrics from calc_md_metrics to the metrics.md section
@@ -927,7 +938,9 @@ def write_metrics_to_yaml(
 
     The ``cost`` mapping comes atomically from the ``metrics`` cost keys via
     cost.with_cost_block. ``pred_file_path=None`` recomputes the registered CSV
-    (keeping its file ref), a path registers a new CSV. Returns the written section.
+    (keeping its file ref), a path registers a new CSV. ``same_run`` marks a new CSV
+    as a rescore of the registered rollouts: these and a cost timed in a separate run
+    still belong to it. Returns the written section.
     """
     artifact_cost = {key: val for key, val in metrics.items() if key in MD_COST_COLS}
     scores: dict[str, Any] = {}
@@ -950,12 +963,14 @@ def write_metrics_to_yaml(
             block["pred_file"] = make_file_ref(artifact_name(pred_file_path))
         elif "pred_file" in existing:
             block["pred_file"] = existing["pred_file"]
+        if "rollout_file" in existing and (pred_file_path is None or same_run):
+            block["rollout_file"] = existing["rollout_file"]
         block = with_cost_block(
             block | scores,
             artifact_cost,
-            after="pred_file",
+            after=next(reversed(block), "pred_file"),
             existing=existing,
-            same_artifact=pred_file_path is None,
+            same_artifact=pred_file_path is None or same_run,
             context=f"{model.name} metrics.md",
             replace_author_reported=replace_author_reported,
         )

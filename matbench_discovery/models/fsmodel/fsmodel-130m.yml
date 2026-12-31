@@ -93,7 +93,6 @@ hyperparams:
       relax_symprec: 0.01
       symprec: 1.0e-05
       conductivity_broken_symm: false
-      save_forces: true
     dtype: float32
     tf32: false
     test_time_augmentation_points: 12

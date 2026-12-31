@@ -67,6 +67,9 @@ build-backend = "uv_build"
 
 [tool.uv]
 managed = false # stop uv run from creating a uv.lock
+# Nequix imports this package, though openequivariance bundles the same kernels by now.
+# It compiles against jax's headers without declaring it
+extra-build-dependencies = { openequivariance-extjax = ["jax"] }
 
 [tool.uv.build-backend]
 module-name = "matbench_discovery"

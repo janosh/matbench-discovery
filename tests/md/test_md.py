@@ -888,7 +888,8 @@ def test_run_md_benchmark(
     run_info_file = out_dir / "bulkCu_300K_test-nvt-emt-run-info.json"
     run_info = json.loads(run_info_file.read_text())
     # audit-only provenance stays in the sidecar (not copied into CSV rows)
-    assert {"nvt_params", "completed_at", "hostname", "versions"} <= set(run_info)
+    audit_keys = {"nvt_params", "completed_at", "hostname", "versions"}
+    assert audit_keys | {"packages", "source_digests"} <= set(run_info)
     # the reference's dt and REFERENCE_THERMOSTATS entry set the protocol; 5 fs at
     # 0.25 fs dt is 20 steps, 21 frames
     assert run_info["nvt_params"] == {

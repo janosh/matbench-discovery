@@ -1,6 +1,7 @@
 import { comparison, row_model_key } from '#lib/model-comparison.svelte.ts'
 import Page from '#routes/+page.svelte'
 import { command_groups } from '#lib/commands.svelte.ts'
+import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
 import { flushSync, tick, unmount } from 'svelte'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
@@ -210,14 +211,31 @@ describe(`Landing Page`, () => {
       `Org`,
     ])
     await vi.waitFor(() =>
-      expect(document.querySelectorAll(`div.scatter`)).toHaveLength(1),
+      expect(document.querySelectorAll(`div.scatter`)).toHaveLength(2),
     )
 
     const plots = [...document.querySelectorAll(`.plot-section`)]
     expect(plots.map((section) => section.getAttribute(`aria-labelledby`))).toEqual([
       `cps-progress-over-time`,
+      `cps-pareto-front`,
     ])
-    expect(plots[0].nextElementSibling?.id).toBe(`about-benchmark`)
+    expect(plots[1].textContent).toContain(`Pareto frontier`)
+    // the "Show" picker lists the plotted models, so only timed ones here
+    const plotted_keys = (section: Element) =>
+      [...section.querySelectorAll(`input`)]
+        .map(({ value }) => value)
+        .filter((value) => value.includes(`"m3gnet"`))
+        .flatMap((value) => JSON.parse(value) as { key: string }[])
+        .map(({ key }) => key)
+        .toSorted()
+    const timed_models = ACTIVE_MODELS.filter(
+      ({ metrics }) => metrics?.discovery?.cost?.run_time_sec,
+    )
+    expect(plotted_keys(plots[1])).toEqual(
+      timed_models.map(({ model_key }) => model_key).toSorted(),
+    )
+    expect(plotted_keys(plots[0]).length).toBeGreaterThan(timed_models.length)
+    expect(plots[1].nextElementSibling?.id).toBe(`about-benchmark`)
     expect(document.querySelector(`#github-activity`)).toBeNull()
     expect(document.querySelectorAll(`a[href="/benchmarks"]`)).toHaveLength(1)
     expect(document.querySelectorAll(`a[href="/contribute"]`)).toHaveLength(1)
@@ -567,7 +585,7 @@ describe(`Landing Page URL state`, () => {
     expect(location.search).not.toContain(`heatmap=`)
     expect(cps_cell.style.getPropertyValue(`--cell-bg`)).not.toBe(``)
 
-    const filtered_query = `?train=MPtrj&openness=S&targets=S&set=full_test_set&preset=MD&heatmap=0`
+    const filtered_query = `?train=MPtrj&openness=D&targets=S&set=full_test_set&preset=MD&heatmap=0`
     // Revisit the same preset as well as a different one after customizing columns.
     for (const query of [filtered_query, filtered_query, ``]) {
       await toggle_column()
@@ -581,7 +599,7 @@ describe(`Landing Page URL state`, () => {
       for (const [menu, box] of [
         [`Training data`, `require MPtrj`],
         [`Targets`, `require stress`],
-        [`Openness`, `open source code`],
+        [`Openness`, `open training data`],
       ]) {
         const panel = await open_filter_menu(menu)
         expect(doc_query<HTMLInputElement>(`[aria-label="${box}"]`, panel).checked).toBe(

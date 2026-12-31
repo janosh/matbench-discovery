@@ -139,7 +139,8 @@ def _geometry(structure: dict[str, Any]) -> tuple[Any, list[Any]]:
 
 def compact_record(record: Mapping[str, Any]) -> dict[str, Any]:
     """Return a compact prediction without mutating the submitted record. Optimizer
-    outputs (energy, converged, n_steps) are optional but validated when present.
+    outputs (energy, converged, n_steps, run_time_sec) are optional but validated
+    when present.
     """
     material_id = record.get("material_id")
     try:
@@ -152,6 +153,8 @@ def compact_record(record: Mapping[str, Any]) -> dict[str, Any]:
             raise ValueError("invalid converged")
         if steps is not None and (type(steps) is not int or steps < 0):
             raise ValueError("invalid n_steps")
+        if not _number(run_time := record.get("run_time_sec", 0)) or run_time < 0:
+            raise ValueError("invalid run_time_sec")
         structure = _compact_structure(record["structure"])
         # Exercise the scoring decoder for every row, past the debug subset.
         Structure.from_dict(structure)

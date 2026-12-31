@@ -38,7 +38,8 @@ paper: https://arxiv.org/abs/2410.12771
 docs: https://huggingface.co/facebook/OMAT24#model-checkpoints
 pypi: https://pypi.org/project/fairchem-core
 pr_url: https://github.com/janosh/matbench-discovery/pull/146
-checkpoint_url: https://huggingface.co/fairchem/OMAT24/resolve/main/eqV2_dens_31M_mp.pt
+checkpoint_url: https://huggingface.co/fairchem/OMAT24/resolve/8a5a78c7ba7b250a17e85fe85943c4608499d895/eqV2_dens_31M_mp.pt
+checkpoint_sha256: 71b42b761233971bb809fa1b34950ae2334a4b7d30503b114c7f56f745f1ae5c
 license:
   code: MIT
   code_url: https://github.com/FAIR-Chem/fairchem/blob/aa160789e1/LICENSE.md
@@ -62,8 +63,9 @@ hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -146,88 +148,104 @@ metrics:
       rel_changes: {}
   discovery:
     pred_file:
-      name: models/eqv2/eqv2-s-dens-mp/2024-10-18-discovery.csv.gz
-      url: https://figshare.com/files/66646139
-      size: 1326011
-      md5: e8da37c6c7f3fa3f7cec666d2d0d8706
+      name: models/eqv2/eqv2-s-dens-mp/2026-12-30-discovery.csv.gz
+      url: https://figshare.com/files/73137043
+      size: 1654247
+      md5: c92e88c624d96d1108cba9aee41abee5
+    run_info_file:
+      name: models/eqv2/eqv2-s-dens-mp/2026-12-30-discovery-run-info.json
+      url: https://figshare.com/files/73137046
+      size: 1882
+      md5: 5a64c2425b5e57e1239b88e2194da704
+    timing_file:
+      name: models/eqv2/eqv2-s-dens-mp/2026-12-31-timings.json.gz
+      size: 20763
+      md5: 65c73277e8c4076ca4cda61fba79cb66
+      url: https://figshare.com/files/73181983
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 650830, load_time_sec: 19.61, max_rss_gb: 2.319, max_gpu_mem_gb: 4.613} # extrapolated from 1,000 sampled structures (±1.1%)
     full_test_set:
-      F1: 0.797 # fraction
-      DAF: 4.459 # dimensionless
-      Precision: 0.741 # fraction
-      Recall: 0.864 # fraction
-      Accuracy: 0.927 # fraction
-      TP: 36867 # count
-      FP: 12906 # count
-      TN: 201369 # count
-      FN: 5821 # count
+      F1: 0.795 # fraction
+      DAF: 4.448 # dimensionless
+      Precision: 0.739 # fraction
+      Recall: 0.861 # fraction
+      Accuracy: 0.926 # fraction
+      TP: 36756 # count
+      FP: 12992 # count
+      TN: 201283 # count
+      FN: 5932 # count
       MAE: 0.035 # eV/atom
-      RMSE: 0.083 # eV/atom
-      R2: 0.789 # dimensionless
-      missing_preds: 351 # count
-    unique_prototypes:
-      F1: 0.818 # fraction
-      DAF: 5.059 # dimensionless
-      Precision: 0.77 # fraction
-      Recall: 0.872 # fraction
-      Accuracy: 0.941 # fraction
-      TP: 28596 # count
-      FP: 8532 # count
-      TN: 174151 # count
-      FN: 4209 # count
-      MAE: 0.036 # eV/atom
       RMSE: 0.084 # eV/atom
-      R2: 0.793 # dimensionless
-      missing_preds: 309 # count
+      R2: 0.785 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.816 # fraction
+      DAF: 5.045 # dimensionless
+      Precision: 0.768 # fraction
+      Recall: 0.87 # fraction
+      Accuracy: 0.94 # fraction
+      TP: 28530 # count
+      FP: 8615 # count
+      TN: 174068 # count
+      FN: 4275 # count
+      MAE: 0.036 # eV/atom
+      RMSE: 0.085 # eV/atom
+      R2: 0.789 # dimensionless
+      missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/eqv2/eqv2-s-dens-mp/indexed/df04d71359e5d4478f2064b269c417f1c4012bebad1b79b38b9b7d3f8e4762e1/2024-10-18-geo-opt.jsonl.gz
-      md5: b18e3a9abd6e8161611e2e925035edd8
-      size: 130813307
-      url: https://figshare.com/files/72833488
-    rmsd_auc: 0.7357 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 10.1045 # dimensionless
-      symmetry_decrease: 0.8671 # fraction
-      symmetry_match: 0.1321 # fraction
-      symmetry_increase: 0.0006 # fraction
-      symmetry_lateral: 0.0002 # fraction
-      n_structures: 256614 # count
-      n_symmetry_changes: 62379 # count
-      symmetry_preservation: 0.1146 # fraction
-      symmetry_recovery: 0.1866 # fraction
-      analysis_file:
-        name: models/eqv2/eqv2-s-dens-mp/2024-10-18-geo-opt-moyo=0.22.0.parquet
-        md5: 80bcfdc044fc570ad2c808ac478423ca
-        size: 5742032
-        url: https://figshare.com/files/72833491
-    symprec=1e-2:
-      n_sym_ops_mae: 3.7393 # dimensionless
-      symmetry_decrease: 0.3722 # fraction
-      symmetry_match: 0.5398 # fraction
-      symmetry_increase: 0.0653 # fraction
-      symmetry_lateral: 0.0228 # fraction
-      n_structures: 256614 # count
-      n_symmetry_changes: 50696 # count
-      symmetry_preservation: 0.65 # fraction
-      symmetry_recovery: 0.0918 # fraction
-      analysis_file:
-        name: models/eqv2/eqv2-s-dens-mp/2024-10-18-geo-opt-moyo=0.22.0.parquet
-        md5: 80bcfdc044fc570ad2c808ac478423ca
-        size: 5742032
-        url: https://figshare.com/files/72833491
+      name: models/eqv2/eqv2-s-dens-mp/2026-12-30-geo-opt.jsonl.gz
+      md5: 0b09206e75d52eeeb82907e1f4f22841
+      size: 91349200
+      url: https://figshare.com/files/73157716
     index_file:
-      name: models/eqv2/eqv2-s-dens-mp/indexed/df04d71359e5d4478f2064b269c417f1c4012bebad1b79b38b9b7d3f8e4762e1/2024-10-18-geo-opt-index.json.gz
-      md5: 3f5ac808ee9994ebedf06ba7dc7156cb
-      size: 53903
-      url: https://figshare.com/files/72833494
+      name: models/eqv2/eqv2-s-dens-mp/2026-12-30-geo-opt-index.json.gz
+      md5: 8e8cd26a4f461d017053168a6498fa33
+      size: 53683
+      url: https://figshare.com/files/73157710
     format_version: 2
-    analysis_input_md5: b18e3a9abd6e8161611e2e925035edd8
+    analysis_input_md5: 0b09206e75d52eeeb82907e1f4f22841
+    rmsd_auc: 0.718 # fraction
+    symprec=1e-2:
+      n_sym_ops_mae: 2.5655 # dimensionless
+      symmetry_decrease: 0.2229 # fraction
+      symmetry_match: 0.6732 # fraction
+      symmetry_increase: 0.0853 # fraction
+      symmetry_lateral: 0.0186 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.8171 # fraction
+      symmetry_recovery: 0.0887 # fraction
+      analysis_file:
+        name: models/eqv2/eqv2-s-dens-mp/2026-12-30-geo-opt-moyo=0.22.0.parquet
+        size: 6939081
+        md5: a2b4ed9685a46b05385ff67feaa7b94b
+        url: https://figshare.com/files/73157713
+    symprec=1e-5:
+      n_sym_ops_mae: 8.7597 # dimensionless
+      symmetry_decrease: 0.8177 # fraction
+      symmetry_match: 0.1643 # fraction
+      symmetry_increase: 0.0145 # fraction
+      symmetry_lateral: 0.0035 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.1606 # fraction
+      symmetry_recovery: 0.1758 # fraction
+      analysis_file:
+        name: models/eqv2/eqv2-s-dens-mp/2026-12-30-geo-opt-moyo=0.22.0.parquet
+        size: 6939081
+        md5: a2b4ed9685a46b05385ff67feaa7b94b
+        url: https://figshare.com/files/73157713
   md:
     pred_file:
       name: models/eqv2/eqv2-s-dens-mp/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514681
       size: 1213
       md5: 2518aa639b10fe6e7d1be7010fe4d2d5
+    rollout_file:
+      name: models/eqv2/eqv2-s-dens-mp/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638581
+      size: 110520320
+      md5: db7766645a75186eb746ccefa7c20e0b
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 6, run_time_sec: 20707.82, load_time_sec: 147.96, max_rss_gb: 4.053, max_gpu_mem_gb: 22.063}
     energy_rmse: 6.7003 # meV/atom
     force_rmse: 108.3376 # meV/Å
@@ -241,31 +259,30 @@ metrics:
     n_systems: 8 # count
   phonons:
     kappa_103:
-      κ_SRME: 1.6763 # eqV2 S without denoising (no DeNS) achieves slightly worse κ_SRME=1.772
+      κ_SRME: 1.6671 # eqV2 S without denoising (no DeNS) achieves slightly worse κ_SRME=1.772
       pred_file:
-        name: models/eqv2/eqv2-s-dens-mp/2024-11-08-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221336
-        size: 7377596
-        md5: 6fe9e96e4c09b9380819f0824603a672
-      κ_SRE: 1.3866
-      κ_SRD: 0.1419
-      κ_failure_rate: 0.0194
-      imaginary_mode_rate: 0.0194
-      spectrum_w1: 1.2869
-      harmonic:
-        phonon_file:
-          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72368893
-          size: 10793671
-          md5: a30a60297b99b8d6c9ef6d32c2a5ad10
-        force_file:
-          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-12-06-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/72368896
-          size: 2224030
-          md5: 59a7f9ba1ac2a357894e81f1269ae1fc
-        run_info_file:
-          name: models/eqv2/eqv2-s-dens-mp/harmonic/2026-12-06-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/72368899
-          size: 5202
-          md5: 0160b2bf49b096398c2ab91d21a0ef96
-        cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 2331.83, load_time_sec: 31.06, max_rss_gb: 1.829, max_gpu_mem_gb: 28.758}
+        name: models/eqv2/eqv2-s-dens-mp/2026-12-28-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73066999
+        size: 15341564
+        md5: a978d5fa343f003d3d41ddb9bca8e823
+      κ_SRE: 1.3486
+      κ_SRD: 0.1999
+      κ_failure_rate: 0.0
+      imaginary_mode_rate: 0.0
+      spectrum_w1: 1.304
+      phonon_file:
+        name: models/eqv2/eqv2-s-dens-mp/2026-12-28-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73067002
+        size: 10779193
+        md5: 67ac4811339c0abd55a0cf810c2782c0
+      force_file:
+        name: models/eqv2/eqv2-s-dens-mp/2026-12-28-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73067005
+        size: 49640966
+        md5: 91646cf446a8abb120b295aa039ef40f
+      run_info_file:
+        name: models/eqv2/eqv2-s-dens-mp/2026-12-28-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73067011
+        size: 5249
+        md5: b1babafcdd07e6440af52cebd8a10e14
+      cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 9, run_time_sec: 24524.35, load_time_sec: 291.18, max_rss_gb: 1.913, max_gpu_mem_gb: 28.761}  # other runs shared the GPU, so the wall time is an upper bound

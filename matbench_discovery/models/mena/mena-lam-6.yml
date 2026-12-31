@@ -21,7 +21,8 @@ paper: https://github.com/iatecoding/mena-lab/blob/main/docs/Mena-LAM-Technical-
 docs: https://github.com/iatecoding/mena-lab#readme
 pypi:
 pr_url: https://github.com/janosh/matbench-discovery/pull/420
-checkpoint_url: https://huggingface.co/iatecoding/Mena-LAM-6/resolve/main/mena-lam6-v1.pt
+checkpoint_url: https://huggingface.co/iatecoding/Mena-LAM-6/resolve/586b449f9520b65d41d2b69531c8dd667308f0ce/mena-lam6-v1.pt
+checkpoint_sha256: 3662302cab3a8689efeee36d75bb5dffbe92914342916fbb33e498fac2577a85
 license:
   code: Apache-2.0
   code_url: https://github.com/iatecoding/mena-lab/blob/main/LICENSE
@@ -79,12 +80,20 @@ training_cost:
   - hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition
     count: 1
     hours_per_device: 48.5
+replaced_costs:
+- task: discovery
+  reason: Without torch.compile and, in MD, without reusing neighbor lists between steps. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 115685, load_time_sec: 11.98, max_rss_gb: 2.338, max_gpu_mem_gb: 0.086} # extrapolated from 1,000 sampled structures (±0.4%)
+- task: md
+  reason: Without torch.compile and, in MD, without reusing neighbor lists between steps.
+  cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 5062.49, load_time_sec: 78.42, max_rss_gb: 1.742, max_gpu_mem_gb: 0.306}
 hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -122,99 +131,104 @@ notes:
     cooldown.
     DynaMat MD did not inform design choices. The submitted checkpoint is the final training step.
   evaluation: |
-    **Discovery:** WBM relaxations used the author's batched GPU-resident FP64 FIRE + FrechetCellFilter engine (fmax 0.02 eV/A, max 500 steps, IEEE FP32 model with Dual-CSR CUDA kernels) on one RTX PRO 6000 Blackwell, exported with matbench_discovery.discovery.write_discovery_artifacts, so the 278.23 s run_time_sec is not comparable to serial ASE runner times. Against serial ASE FIRE(FrechetCellFilter) on 50 random WBM structures (seed 42), 49/50 step counts match exactly, with median |dE|/atom 5.7e-8 eV (max 1.7e-5) and median |dV|/V 1.5e-8 (max 1.8e-4).
+    **Discovery:** Maintainer rerun in December 2026 with the shared runner and the registered calculator in FP32.
 
     **Phonons:** phono3py 3.30.0 / phonopy 3.5.1 (displacement 0.03 A) in IEEE FP32 with Dual-CSR CUDA kernels on one RTX PRO 6000 Blackwell GPU.
 
-    **MD:** Maintainer rerun in December 2026 with the shared runner and the registered calculator in FP32, without the torch.compile, CUDA-graph and Verlet-skin acceleration of the submitted run, so MD run times are not comparable to the author-reported ones of the other tasks.
+    **MD:** Maintainer rerun in December 2026 with the shared runner and the registered calculator in FP32, without torch.compile. The run time comes from separate rollouts with torch.compile and a 0.6 A neighbor-list skin, which change forces by at most 2e-6 eV/A on three test cells. The submitted run used the authors' own MD engine, which is faster still.
 
     **Diatomics:** Official 92 x 119 homonuclear diatomic grid, one dimer per ASE call on one RTX PRO 6000 Blackwell GPU in IEEE FP32 with Dual-CSR and CUDA graphs.
 
 metrics:
   discovery:
     pred_file:
-      name: models/mena/mena-lam-6/2026-11-22-discovery.csv.gz
-      url: https://figshare.com/files/71982958
-      size: 1315755
-      md5: ad391f212db9e22a785b324bd28c9080
+      name: models/mena/mena-lam-6/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137181
+      size: 1645664
+      md5: 4e7ad864b8ab12401a83174c8bb34d5b
     run_info_file:
-      name: models/mena/mena-lam-6/2026-11-22-discovery-run-info.json
-      url: https://figshare.com/files/72030316
-      size: 434
-      md5: 2c357b5bdf1b796a25780855fac19b0f
-    cost: {source: author_reported, hardware: NVIDIA RTX PRO 6000 Blackwell Server Edition, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 278.23, load_time_sec: 1.76, max_rss_gb: 2.935, max_gpu_mem_gb: 2.256}
+      name: models/mena/mena-lam-6/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137184
+      size: 1293
+      md5: 4cb424d5b87055e31e951c6f4976ab21
+    timing_file:
+      name: models/mena/mena-lam-6/2026-12-31-timings.json.gz
+      size: 40388
+      md5: ddbc8b461a471acb2508601b72b13577
+      url: https://figshare.com/files/73182052
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [mena_compiled], n_processes: 1, run_time_sec: 58886, load_time_sec: 13.38, max_rss_gb: 2.628, max_gpu_mem_gb: 0.086} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.892 # fraction
-      DAF: 5.345 # dimensionless
+      DAF: 5.348 # dimensionless
       Precision: 0.888 # fraction
       Recall: 0.896 # fraction
       Accuracy: 0.964 # fraction
-      TP: 38232 # count
-      FP: 4824 # count
-      TN: 209451 # count
-      FN: 4456 # count
+      TP: 38246 # count
+      FP: 4805 # count
+      TN: 209470 # count
+      FN: 4442 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.869 # dimensionless
+      R2: 0.871 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.909 # fraction
-      DAF: 5.98 # dimensionless
-      Precision: 0.91 # fraction
-      Recall: 0.908 # fraction
-      Accuracy: 0.972 # fraction
-      TP: 29797 # count
-      FP: 2936 # count
-      TN: 179747 # count
-      FN: 3008 # count
-      MAE: 0.02 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.875 # dimensionless
+      F1: 0.91 # fraction
+      DAF: 5.986 # dimensionless
+      Precision: 0.911 # fraction
+      Recall: 0.909 # fraction
+      Accuracy: 0.973 # fraction
+      TP: 29834 # count
+      FP: 2903 # count
+      TN: 179780 # count
+      FN: 2971 # count
+      MAE: 0.019 # eV/atom
+      RMSE: 0.064 # eV/atom
+      R2: 0.878 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/mena/mena-lam-6/indexed/17e2f9bcb8f92ab074266b6938dacbe8ce4cf1ef40f7dce69d1131015d8be4db/2026-11-22-geo-opt.jsonl.gz
-      md5: 799edc6a101a053af9a312535b8c5d8c
-      size: 52920974
-      url: https://figshare.com/files/72656119
+      name: models/mena/mena-lam-6/2026-12-28-geo-opt.jsonl.gz
+      md5: 12ca5616c909ac0a404f27060babc4d1
+      size: 89676035
+      url: https://figshare.com/files/73157998
+    index_file:
+      name: models/mena/mena-lam-6/2026-12-28-geo-opt-index.json.gz
+      md5: 4f7769a310f79ea0905c61d4a3f95824
+      size: 53796
+      url: https://figshare.com/files/73157983
+    format_version: 2
+    analysis_input_md5: 12ca5616c909ac0a404f27060babc4d1
+    rmsd_auc: 0.7906 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.6969 # dimensionless
-      symmetry_decrease: 0.0478 # fraction
-      symmetry_match: 0.8189 # fraction
-      symmetry_increase: 0.126 # fraction
-      symmetry_lateral: 0.0072 # fraction
+      n_sym_ops_mae: 1.6681 # dimensionless
+      symmetry_decrease: 0.0366 # fraction
+      symmetry_match: 0.8209 # fraction
+      symmetry_increase: 0.1348 # fraction
+      symmetry_lateral: 0.0077 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9559 # fraction
-      symmetry_recovery: 0.2625 # fraction
+      symmetry_preservation: 0.9528 # fraction
+      symmetry_recovery: 0.2853 # fraction
       analysis_file:
-        name: models/mena/mena-lam-6/2026-11-22-geo-opt-moyo=0.22.0.parquet
-        md5: 7d1ee2f629b1e8637ce70a44916f011c
-        size: 6550857
-        url: https://figshare.com/files/72696403
+        name: models/mena/mena-lam-6/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7329364
+        md5: a8476086bce398d981c45df161db8123
+        url: https://figshare.com/files/73157992
     symprec=1e-5:
-      n_sym_ops_mae: 2.1481 # dimensionless
-      symmetry_decrease: 0.0637 # fraction
-      symmetry_match: 0.6915 # fraction
-      symmetry_increase: 0.2389 # fraction
-      symmetry_lateral: 0.0059 # fraction
+      n_sym_ops_mae: 2.4036 # dimensionless
+      symmetry_decrease: 0.1291 # fraction
+      symmetry_match: 0.6635 # fraction
+      symmetry_increase: 0.1989 # fraction
+      symmetry_lateral: 0.0085 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.8612 # fraction
-      symmetry_recovery: 0.1639 # fraction
+      symmetry_preservation: 0.8246 # fraction
+      symmetry_recovery: 0.1627 # fraction
       analysis_file:
-        name: models/mena/mena-lam-6/2026-11-22-geo-opt-moyo=0.22.0.parquet
-        md5: 7d1ee2f629b1e8637ce70a44916f011c
-        size: 6550857
-        url: https://figshare.com/files/72696403
-    rmsd_auc: 0.7891 # fraction
-    index_file:
-      name: models/mena/mena-lam-6/indexed/17e2f9bcb8f92ab074266b6938dacbe8ce4cf1ef40f7dce69d1131015d8be4db/2026-11-22-geo-opt-index.json.gz
-      md5: c209f6b22acfbbd5261a42a37b7c3a11
-      size: 53590
-      url: https://figshare.com/files/72663829
-    format_version: 2
-    analysis_input_md5: 799edc6a101a053af9a312535b8c5d8c
+        name: models/mena/mena-lam-6/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7329364
+        md5: a8476086bce398d981c45df161db8123
+        url: https://figshare.com/files/73157992
   phonons:
     kappa_103:
       pred_file:
@@ -250,7 +264,12 @@ metrics:
       url: https://figshare.com/files/72514747
       size: 1237
       md5: 343ddd1cbe08a090642c7329fd066aa1
-    cost: {source: estimated, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 5442, load_time_sec: 735.58, max_rss_gb: 2.786, max_gpu_mem_gb: 0.306} # measured 8062 s on a shared GPU
+    rollout_file:
+      name: models/mena/mena-lam-6/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638689
+      size: 44943360
+      md5: 12cf01fced09d228b2d696bb20f4db96
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [mena_compiled], n_processes: 8, run_time_sec: 3284.97, load_time_sec: 55.9, max_rss_gb: 2.027, max_gpu_mem_gb: 0.36}
     energy_rmse: 0.6044 # meV/atom
     force_rmse: 50.165 # meV/Å
     rdf_error: 2.438 # %

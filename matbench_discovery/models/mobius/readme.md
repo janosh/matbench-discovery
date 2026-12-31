@@ -40,9 +40,8 @@ and the inference checkpoint is released under
 
 ## Benchmark protocol
 
-The discovery and geometry-optimization artifacts were generated with Matbench
-Discovery commit `7a7a941` using float32 inference, FIRE with
-`FrechetCellFilter`, `max_force=0.02` eV/Å, and at most 500 optimization steps.
+The discovery and geometry-optimization artifacts come from the maintainers' rerun
+in December 2026 with the shared runner and float32 inference.
 The replacement κ run uses current main commit
 `6d587c184cdb4a4865dc0b15b04a5e6d77ed464f`, a 0.03 Å finite-displacement
 distance, 300 K, `max_force=1e-4`, `max_steps=300`, and `save_forces=true`.

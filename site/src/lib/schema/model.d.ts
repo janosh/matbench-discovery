@@ -150,6 +150,18 @@ export interface ModelMetadata {
     diatomics?: DiatomicsMetrics
     md?: MdMetrics
   }
+  /**
+   * Earlier inference costs measured with slower settings, kept for comparison with the current metrics.<task>.cost.
+   *
+   */
+  replaced_costs?: {
+    task: 'discovery' | 'md' | 'diatomics' | 'phonons'
+    /**
+     * What made this run slower than the current one.
+     */
+    reason: string
+    cost: Cost
+  }[]
 }
 export interface Dates {
   benchmark_added: string | null
@@ -237,8 +249,12 @@ export interface Hyperparams {
        * Geometry-optimization force convergence threshold in eV/Å.
        */
       max_force?: number
+      /**
+       * Convergence threshold of the largest stress component in GPa. Without it, max_force also applies to the cell filter's forces.
+       */
+      max_stress?: number
       max_steps?: number
-      struct_optimizer: 'FIRE' | 'BFGS' | 'LBFGS' | 'GOQN' | 'custom'
+      struct_optimizer: 'FIRE' | 'BFGS' | 'LBFGS' | 'PreconLBFGS' | 'GOQN' | 'custom'
       cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
     }
     phonons?: PhononSettings
@@ -388,7 +404,6 @@ export interface PhononSettings {
   batch_size?: number
   max_atoms_per_batch?: number | null
   relaxation_mode?: 'single-stage' | 'two-stage' | 'none'
-  save_forces?: boolean
 }
 export interface Notes {
   /**
@@ -482,7 +497,7 @@ export interface HarmonicRun {
   cost?: Cost
 }
 export interface Cost {
-  source: 'runner' | 'salvaged' | 'author_reported' | 'estimated'
+  source: 'runner' | 'salvaged' | 'author_reported' | 'retimed' | 'estimated'
   hardware: string
   device?: 'cuda' | 'cpu' | 'gpu' | 'mps'
   dtype?: 'float64' | 'float32' | 'bfloat16' | 'float16'
@@ -491,8 +506,13 @@ export interface Cost {
     | 'openequivariance'
     | 'torch_aot_inductor'
     | 'prophet_kernels'
+    | 'gxtnet_kernels'
     | 'tight_padding'
     | 'hyff_compiled'
+    | 'mena_compiled'
+    | 'tace_kernels'
+    | 'allegro_triton'
+    | 'torch_compile'
   )[]
   n_shards?: number
   n_processes?: number
@@ -548,6 +568,10 @@ export interface DiscoveryMetrics {
   reason?: string | null
   pred_file?: NullableFileRef
   run_info_file?: NullableFileRef
+  /**
+   * Records the separate timing runs behind this model's retimed and estimated costs in every task, including replaced_costs (see contributing.md).
+   */
+  timing_file?: FileRef
   cost?: Cost
   full_test_set?: DiscoveryMetricsSet
   unique_prototypes?: DiscoveryMetricsSet
@@ -617,6 +641,7 @@ export interface MdMetrics {
   status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
   reason?: string | null
   pred_file?: NullableFileRef
+  rollout_file?: NullableFileRef
   cost?: Cost
   energy_rmse?: number
   force_rmse?: number

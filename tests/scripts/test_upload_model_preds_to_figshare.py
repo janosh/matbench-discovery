@@ -35,12 +35,12 @@ FORCE_REL = "models/arch/model/2026-11-09-phonons-kappa-103-forces.h5"
 # reproducibility.runs[0].file: an older run's file, so similarly named to FORCE_REL
 REPRO_REL = "models/arch/model/2026-11-08-phonons-kappa-103-forces.h5"
 SIMILAR_REL = "models/arch/model/2026-06-01-geo-opt.jsonl.gz"  # no ref names it
-TASKS = {"geo_opt": {}, "discovery": {}}
+TASKS = {"geo_opt": {}, "discovery": {}, "md": {}}
 ARTIFACT = b"artifact"  # every local or fetched file's (declared) content
 ARTIFACT_MD5 = hashlib.md5(ARTIFACT, usedforsecurity=False).hexdigest()
 SUBMITTER_URL = "https://example.com/geo-opt.jsonl.gz"
 EXISTING_IDS = {PRED_REL: 5, ANALYSIS_REL: 6, REPRO_REL: 7, FORCE_REL: 8}
-FileType = Literal["all", "analysis", "force", "phonon", "pred"]
+FileType = Literal["all", "analysis", "force", "phonon", "pred", "rollout"]
 figshare = upload.figshare
 
 
@@ -139,6 +139,7 @@ def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleName
         metrics: dict[str, Any],
         local: dict[str, bytes],
         file_type: FileType = "all",
+        task: str = "discovery",
         **flags: bool,
     ) -> None:
         """Write the local files and YAML, then archive."""
@@ -147,9 +148,9 @@ def archive(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleName
             (artifact_cache / rel_path).write_bytes(content)
         os.makedirs(os.path.dirname(yaml_path), exist_ok=True)
         with open(yaml_path, mode="w", encoding="utf-8") as file:
-            round_trip_yaml.dump({"metrics": {"discovery": metrics}}, file)
+            round_trip_yaml.dump({"metrics": {task: metrics}}, file)
         upload.update_one_modeling_task_article(
-            "discovery", [MODEL], modeling_tasks=TASKS, file_type=file_type, **flags
+            task, [MODEL], modeling_tasks=TASKS, file_type=file_type, **flags
         )
 
     env.run, env.written, env.yaml_path = run, written, yaml_path
@@ -217,6 +218,7 @@ def test_main_parses_exclusions(monkeypatch: pytest.MonkeyPatch) -> None:
         # dry runs delete nothing, forced re-uploads replace every copy
         ("all", "duplicate", dict(dry_run=True)),
         ("all", "duplicate", dict(force_reupload=True)),
+        ("all", None, dict(draft=True)),
     ],
 )
 def test_upload_writes_file_refs_back_to_yaml(
@@ -277,7 +279,8 @@ def test_upload_writes_file_refs_back_to_yaml(
     )
     # unchanged published files only get their URL recorded, so nothing to publish
     to_publish = uploaded or listed in {"draft", "reuploaded", "duplicate"}
-    assert archive.published == ([2] if to_publish and not dry_run else [])
+    held = dry_run or flags.get("draft", False)
+    assert archive.published == ([2] if to_publish and not held else [])
     assert written["symprec=1e-2"]["n_sym_ops_mae"] == 0.1  # sibling metrics survive
     with open(archive.yaml_path, encoding="utf-8") as file:  # and concurrent edits
         assert ("notes" in round_trip_yaml.load(file)) == bool(archive.uploads)
@@ -389,6 +392,31 @@ def test_archive_resolves_refs_by_declared_md5(
         url = f"{figshare.DOWNLOAD_URL_PREFIX}/{file_id}"
         pred_ref |= dict(url=url, size=8, md5=ARTIFACT_MD5)
     assert archive.written()["pred_file"] == pred_ref
+
+
+@pytest.mark.parametrize("archived_md5", [ARTIFACT_MD5, "old"])
+@pytest.mark.parametrize("missing", ["", "url", "md5"])
+def test_archived_rollouts_stay_in_their_article(
+    missing: str,
+    archived_md5: str,
+    archive: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only trajectories that differ from the archived ones go to the MD article."""
+    monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "md", 2)
+    name = f"{os.path.dirname(PRED_REL)}/2026-12-12-md-rollouts.tar"
+    archived = listing({name: 7}, md5=archived_md5)
+    archive.listings = {(figshare.MD_ROLLOUTS_ARTICLE_ID, True): archived}
+    url = f"{figshare.DOWNLOAD_URL_PREFIX}/7"
+    ref = {"name": name, "url": url, "size": 8, "md5": ARTIFACT_MD5}
+    ref.pop(missing, None)
+    archive.run({"rollout_file": ref}, {name: ARTIFACT}, task="md")
+    is_new = archived_md5 != ARTIFACT_MD5
+    assert archive.uploads == ([(2, name)] if is_new else [])
+    assert archive.deletes == []
+    with open(archive.yaml_path, encoding="utf-8") as file:
+        written = round_trip_yaml.load(file)["metrics"]["md"]["rollout_file"]
+    assert (written["url"] == url, written["md5"]) == (not is_new, ARTIFACT_MD5)
 
 
 @pytest.mark.parametrize(
@@ -531,11 +559,16 @@ def geo(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespac
         env.uploads.append(name)
         file_id = 100 + len(env.uploads)
         env.draft[name] = [
-            dict(id=file_id, computed_md5=md5, size=size, status="available")
+            *env.draft.get(name, []),
+            dict(id=file_id, computed_md5=md5, size=size, status="available"),
         ]
         if env.after_upload:
             env.after_upload()
         return file_id
+
+    def delete_file(_article_id: int, file_id: int) -> None:
+        for name, copies in list(env.draft.items()):
+            env.draft[name] = [copy for copy in copies if copy["id"] != file_id]
 
     def publish(_article_id: int) -> None:
         env.public = dict(env.draft)
@@ -550,6 +583,7 @@ def geo(artifact_cache: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespac
         lambda _id, published=False: dict(env.public if published else env.draft),
     )
     monkeypatch.setattr(figshare, "upload_file", upload_file)
+    monkeypatch.setattr(figshare, "delete_file", delete_file)
     monkeypatch.setattr(figshare, "publish_article", publish)
 
     add_model(MODEL)
@@ -578,6 +612,23 @@ def verify_geo_files(geo: SimpleNamespace, model: Model = MODEL) -> None:
         assert geo.public[ref["name"]][0]["computed_md5"] == ref["md5"]
 
 
+def test_geo_draft_corrections(geo: SimpleNamespace) -> None:
+    """Drafting a file twice keeps the published copy until the last one replaces it."""
+    geo.run()
+    name = geo.ref["name"]
+    [first] = geo.public[name]
+    for revision in (2, 3):
+        write_geo_opt_file(str(geo.source), [geo.record | {"revision": revision}])
+        write_geo(Path(MODEL.yaml_path), name)
+        geo.run(draft=True)
+        assert geo.public[name] == [first]
+        assert first in geo.draft[name]
+        assert len(geo.draft[name]) == 2
+    geo.run()
+    verify_geo_files(geo)
+    assert len(geo.public[name]) == 1
+
+
 def test_geo_failure_retry(
     geo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -603,6 +654,10 @@ def test_geo_failure_retry(
     assert len(geo.uploads) == 4
     assert read_geo(second) == prior
     verify_geo_files(geo)  # the first YAML already names its published copies
+    geo.public = {}
+    geo.run(draft=True)  # reuses the uploads and writes their URLs, but publishes none
+    assert (len(geo.uploads), geo.public) == (4, {})
+    assert "url" in read_geo(second)["pred_file"]
     geo.run()
     assert len(geo.uploads) == 4
     for model in (MODEL, second):
