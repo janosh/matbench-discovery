@@ -24,6 +24,7 @@ doi: https://doi.org/10.1103/PhysRevLett.120.145301
 paper: https://arxiv.org/abs/1710.10324
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
 checkpoint_url: https://figshare.com/files/73035772
+checkpoint_sha256: df64d3126677ef18ead548a845873ba278d34ae2bc6a7b99b9ed86713f4b580b
 license:
   code: MIT
   code_url: https://github.com/CompRhys/aviary/blob/3238fb415/LICENSE

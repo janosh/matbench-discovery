@@ -219,20 +219,14 @@ describe(`TableControls`, () => {
     )
     filters.set_openness(`D`, `exclude`)
     await tick()
-    // the D count ignores its own closed-data filter, S and W counts apply it
+    // the D count ignores its own closed-data filter
     await expect(panel_text(`Openness`)).resolves.toContain(
       `training data (D) (1 open, 0 closed)`,
-    )
-    await expect(panel_text(`Openness`)).resolves.toContain(
-      `source code (S) (0 open, 0 closed)`,
     )
     // without dataset filters, F-capable a, b and c remain; c alone has closed data
     filters.set_training(`MPtrj`, `require`)
     filters.set_training(`OMat24`, `exclude`)
     await tick()
-    await expect(panel_text(`Openness`)).resolves.toContain(
-      `source code (S) (1 open, 0 closed)`,
-    )
     await expect(panel_text(`Openness`)).resolves.toContain(
       `training data (D) (2 open, 1 closed)`,
     )
@@ -320,8 +314,8 @@ describe(`TableControls`, () => {
       compliant_btn.click()
       await tick()
 
-      expect(filters.openness).toStrictEqual({ S: `require`, D: `require`, W: `require` })
-      // the preset selects fully open models trained only on MP-anchored data
+      expect(filters.openness).toStrictEqual({ D: `require` })
+      // the preset selects models trained only on open, MP-anchored data
       const targets = `EFS_G`
       const filter_model = (training_sets: string[], openness: Openness) => ({
         training_sets,
@@ -330,7 +324,7 @@ describe(`TableControls`, () => {
       })
       expect(filters.matches(filter_model([`MPtrj`, `MP 2022`], OPEN))).toBe(true)
       expect(filters.matches(filter_model([`MPtrj`, `OMat24`], OPEN))).toBe(false)
-      expect(filters.matches(filter_model([`MPtrj`], { ...OPEN, W: false }))).toBe(false)
+      expect(filters.matches(filter_model([`MPtrj`], { ...OPEN, D: false }))).toBe(false)
       // Derived filter entries must follow in-place updates and deletion immediately.
       filters.set_target(`F`, `exclude`)
       expect(filters.matches(filter_model([`MPtrj`], OPEN))).toBe(false)
@@ -349,29 +343,28 @@ describe(`TableControls`, () => {
       if (!input) throw new Error(`${label} checkbox not found`)
       return input
     }
-    expect(dropdown.querySelectorAll(`input`)).toHaveLength(6) // S/D/W x open/closed
+    // active models all have public code and weights, so only training data can differ
+    expect(dropdown.querySelectorAll(`input`)).toHaveLength(2)
     // row labels are bold, their (letter) (counts) suffix is not
     expect([...dropdown.querySelectorAll(`strong`)].map((el) => el.textContent)).toEqual([
-      `source code`,
       `training data`,
-      `weights`,
     ])
     const click = async (label: string) => {
       box(label).click()
       await tick()
     }
 
-    await click(`closed weights`)
-    expect(filters.openness).toStrictEqual({ W: `exclude` })
+    await click(`closed training data`)
+    expect(filters.openness).toStrictEqual({ D: `exclude` })
     expect(filter_menu_trigger(`Openness`).textContent).toContain(`Openness (1)`)
     expect(filters.matches({ training_sets: [], openness: OPEN, targets: `EF_G` })).toBe(
       false,
     )
     // switching modes moves the check, clicking the active mode clears it
-    await click(`open weights`)
-    expect(filters.openness).toStrictEqual({ W: `require` })
-    expect(box(`closed weights`).checked).toBe(false)
-    await click(`open weights`)
+    await click(`open training data`)
+    expect(filters.openness).toStrictEqual({ D: `require` })
+    expect(box(`closed training data`).checked).toBe(false)
+    await click(`open training data`)
     expect(filters.openness).toStrictEqual({})
     expect(filter_menu_trigger(`Openness`).textContent?.trim()).toBe(`Openness`)
   })

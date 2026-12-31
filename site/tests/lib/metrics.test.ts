@@ -190,6 +190,13 @@ describe(`missing_metric_reason`, () => {
       false,
     ],
     [ALL_METRICS.CPS, {}, `requires forces`, true, `E`],
+    [
+      ALL_METRICS.discovery_run_time_sec,
+      { discovery: { unique_prototypes: { F1: 0.6 } } },
+      `Optimization requires forces; this model predicts only energies.`,
+      false,
+      `E`,
+    ],
     [ALL_METRICS.CPS, {}, `no results reported`, true],
   ] as const)(
     `explains missing results (%#)`,
@@ -252,17 +259,18 @@ it.each([
 
 describe(`cost and reproducibility`, () => {
   const cost = { source: `salvaged`, hardware: `NVIDIA H200`, run_time_sec: 1e4 }
-  const timed = { metrics: { md: { cost }, diatomics: { cost } } }
+  const timed = { metrics: { md: { cost }, diatomics: { cost }, discovery: { cost } } }
   const tag = `NVIDIA H200 (earlier cluster run), not normalized across hardware`
   it.each([
     [MD_METRICS.md_run_time_sec, timed, `Timed on ${tag}`],
+    [ALL_METRICS.discovery_run_time_sec, timed, `Timed on ${tag}`],
     [DIATOMICS_METRICS.diatomics_max_rss_gb, timed, `Timed on ${tag}`],
     [MD_METRICS.md_combined_score, timed, `Speed subscore timed on ${tag}`],
     [DIATOMICS_METRICS.diatomics_combined_score, timed, `Speed subscore timed on ${tag}`],
     [
       MD_METRICS.md_run_time_sec,
       { metrics: { md: { cost: { ...cost, source: `estimated`, hardware: `A100` } } } },
-      `Timed on A100 (estimated protocol time), not normalized across hardware`,
+      `Timed on A100 (extrapolated from a shorter run), not normalized across hardware`,
     ],
     [MD_METRICS.md_run_time_sec, { metrics: { md: {} } }, undefined],
     [ALL_METRICS.CPS, timed, undefined],

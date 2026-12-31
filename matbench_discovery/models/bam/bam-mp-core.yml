@@ -259,6 +259,11 @@ metrics:
       url: https://figshare.com/files/72514636
       size: 1213
       md5: 937fad093ee7ce028d84b2a72831d4c7
+    rollout_file:
+      name: models/bam/bam-mp-core/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638530
+      size: 42997760
+      md5: 23858e1cc0d696594577fd1e1a1ccf05
     cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 19286.62, load_time_sec: 22.49, max_rss_gb: 8.16, max_gpu_mem_gb: 14.06}
     energy_rmse: 1.2721 # meV/atom
     force_rmse: 91.6888 # meV/Å

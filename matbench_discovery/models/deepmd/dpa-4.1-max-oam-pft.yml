@@ -42,6 +42,7 @@ paper: https://arxiv.org/abs/2606.02419
 docs: https://github.com/deepmodeling/deepmd-kit
 pr_url: https://github.com/janosh/matbench-discovery/pull/404
 checkpoint_url: https://ndownloader.figshare.com/files/70836393
+checkpoint_sha256: 75ce8364556b955bdec8036370db3c89e5325b561501f438d0bb1ee7ba306faf
 license:
   code: LGPL-3.0
   code_url: https://github.com/deepmodeling/deepmd-kit/blob/master/LICENSE
@@ -90,9 +91,10 @@ training_cost:
 hyperparams:
   evaluation:
     geo_opt:
-      struct_optimizer: FIRE
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -134,82 +136,93 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-27-discovery.csv.gz
-      url: https://figshare.com/files/72017902
-      size: 1315880
-      md5: 5b512c60ef4817efcecdbb90a11bf07a
+      name: models/deepmd/dpa-4.1-max-oam-pft/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137001
+      size: 1646013
+      md5: eda41ae791ea8a15a6625f30f4b70df9
+    run_info_file:
+      name: models/deepmd/dpa-4.1-max-oam-pft/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137010
+      size: 1843
+      md5: 40f9f303f12a150ae0dde2dfdcfb3838
+    timing_file:
+      name: models/deepmd/dpa-4.1-max-oam-pft/2026-12-31-timings.json.gz
+      size: 20084
+      md5: 546129bc1cb8533af4dc31ebdd486838
+      url: https://figshare.com/files/73181965
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 147095, load_time_sec: 20.34, max_rss_gb: 2.748, max_gpu_mem_gb: 6.961} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.922 # fraction
-      DAF: 5.479 # dimensionless
+      DAF: 5.48 # dimensionless
       Precision: 0.91 # fraction
       Recall: 0.933 # fraction
       Accuracy: 0.974 # fraction
-      TP: 39833 # count
-      FP: 3927 # count
-      TN: 210348 # count
-      FN: 2855 # count
+      TP: 39848 # count
+      FP: 3920 # count
+      TN: 210355 # count
+      FN: 2840 # count
       MAE: 0.016 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.871 # dimensionless
+      RMSE: 0.064 # eV/atom
+      R2: 0.873 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.94 # fraction
-      DAF: 6.128 # dimensionless
-      Precision: 0.933 # fraction
-      Recall: 0.948 # fraction
+      F1: 0.941 # fraction
+      DAF: 6.133 # dimensionless
+      Precision: 0.934 # fraction
+      Recall: 0.949 # fraction
       Accuracy: 0.982 # fraction
-      TP: 31097 # count
-      FP: 2234 # count
-      TN: 180449 # count
-      FN: 1708 # count
+      TP: 31120 # count
+      FP: 2213 # count
+      TN: 180470 # count
+      FN: 1685 # count
       MAE: 0.016 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.877 # dimensionless
+      RMSE: 0.064 # eV/atom
+      R2: 0.88 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/deepmd/dpa-4.1-max-oam-pft/indexed/de39565fb063344f7bae5ceaa7d733e7d7b0bddfa3bac1f0d8347a1cdad2b974/2026-10-27-geo-opt.jsonl.gz
-      md5: f6d08b068ac46e15ff51b2306f5904c0
-      size: 54324998
-      url: https://figshare.com/files/72655174
-    rmsd_auc: 0.8338 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 2.7774 # dimensionless
-      symmetry_decrease: 0.3573 # fraction
-      symmetry_match: 0.4287 # fraction
-      symmetry_increase: 0.1614 # fraction
-      symmetry_lateral: 0.0526 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.5069 # fraction
-      symmetry_recovery: 0.1856 # fraction
-      analysis_file:
-        name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-27-geo-opt-moyo=0.22.0.parquet
-        md5: 242d2cd3574b6d267d950d71aebee8a3
-        size: 6730616
-        url: https://figshare.com/files/72697249
+      name: models/deepmd/dpa-4.1-max-oam-pft/2026-12-28-geo-opt.jsonl.gz
+      md5: fc63ddf965312d6eb6d86fcb5dd07d7a
+      size: 88618534
+      url: https://figshare.com/files/73157635
+    index_file:
+      name: models/deepmd/dpa-4.1-max-oam-pft/2026-12-28-geo-opt-index.json.gz
+      md5: 8efba9d6d222b0494dd1efd34c73f40d
+      size: 53647
+      url: https://figshare.com/files/73157623
+    format_version: 2
+    analysis_input_md5: fc63ddf965312d6eb6d86fcb5dd07d7a
+    rmsd_auc: 0.838 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.9423 # dimensionless
-      symmetry_decrease: 0.1231 # fraction
-      symmetry_match: 0.7489 # fraction
-      symmetry_increase: 0.1135 # fraction
-      symmetry_lateral: 0.0145 # fraction
+      n_sym_ops_mae: 1.8625 # dimensionless
+      symmetry_decrease: 0.1047 # fraction
+      symmetry_match: 0.7579 # fraction
+      symmetry_increase: 0.1224 # fraction
+      symmetry_lateral: 0.015 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.8718 # fraction
-      symmetry_recovery: 0.2499 # fraction
+      symmetry_preservation: 0.8764 # fraction
+      symmetry_recovery: 0.2764 # fraction
       analysis_file:
-        name: models/deepmd/dpa-4.1-max-oam-pft/2026-10-27-geo-opt-moyo=0.22.0.parquet
-        md5: 242d2cd3574b6d267d950d71aebee8a3
-        size: 6730616
-        url: https://figshare.com/files/72697249
-    index_file:
-      name: models/deepmd/dpa-4.1-max-oam-pft/indexed/de39565fb063344f7bae5ceaa7d733e7d7b0bddfa3bac1f0d8347a1cdad2b974/2026-10-27-geo-opt-index.json.gz
-      md5: 88b91b317c0de83cee372aac8fdfbf55
-      size: 53597
-      url: https://figshare.com/files/72656002
-    format_version: 2
-    analysis_input_md5: f6d08b068ac46e15ff51b2306f5904c0
+        name: models/deepmd/dpa-4.1-max-oam-pft/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7511269
+        md5: 939e45986ebe6ce27f79fefb1f44de61
+        url: https://figshare.com/files/73157629
+    symprec=1e-5:
+      n_sym_ops_mae: 2.8546 # dimensionless
+      symmetry_decrease: 0.3838 # fraction
+      symmetry_match: 0.4283 # fraction
+      symmetry_increase: 0.1398 # fraction
+      symmetry_lateral: 0.0481 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.5101 # fraction
+      symmetry_recovery: 0.174 # fraction
+      analysis_file:
+        name: models/deepmd/dpa-4.1-max-oam-pft/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7511269
+        md5: 939e45986ebe6ce27f79fefb1f44de61
+        url: https://figshare.com/files/73157629
   phonons:
     kappa_103:
       κ_SRME: 0.0806
@@ -245,6 +258,11 @@ metrics:
       url: https://figshare.com/files/72514657
       size: 1245
       md5: 2177ab03c07c3e6febdd2b99b4d9686f
+    rollout_file:
+      name: models/deepmd/dpa-4.1-max-oam-pft/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638551
+      size: 38133760
+      md5: 617a489458533c65376569a4140e5e4e
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 15, run_time_sec: 77670.0, load_time_sec: 13158.85, max_rss_gb: 4.842, max_gpu_mem_gb: 22.25}
     energy_rmse: 0.3021 # meV/atom
     force_rmse: 27.8352 # meV/Å

@@ -22,6 +22,7 @@ doi: https://doi.org/10.6084/m9.figshare.33111509
 paper:
 pr_url: https://github.com/janosh/matbench-discovery/pull/387
 checkpoint_url: https://figshare.com/files/67085774 # https://doi.org/10.6084/m9.figshare.33111509
+checkpoint_sha256: d3f539968849b9644caa02cc6c45bc70e180e4f7d363a1e4f4a1ea0269a50414
 license:
   code: MIT
   code_url: https://github.com/submerged-in-matrix/gnome-repro-structural/blob/main/README.md

@@ -33,7 +33,8 @@ paper: https://arxiv.org/abs/2502.12147
 docs: https://huggingface.co/facebook/OMAT24#model-checkpoints
 pypi: https://pypi.org/project/fairchem-core
 pr_url: https://github.com/janosh/matbench-discovery/pull/226
-checkpoint_url: https://huggingface.co/fairchem/OMAT24/resolve/main/esen_30m_mptrj.pt
+checkpoint_url: https://huggingface.co/fairchem/OMAT24/resolve/8a5a78c7ba7b250a17e85fe85943c4608499d895/esen_30m_mptrj.pt
+checkpoint_sha256: f44aecdfbdb74575f8861c08ee6aa86939cce4571e73ac508666190cb67f064b
 license:
   code: MIT
   code_url: https://github.com/FAIR-Chem/fairchem/blob/aa160789e1/LICENSE.md
@@ -58,8 +59,9 @@ hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -130,88 +132,104 @@ metrics:
       rel_changes: {}
   discovery:
     pred_file:
-      name: models/esen/esen-30m-mp/2025-03-17-discovery.csv.gz
-      url: https://figshare.com/files/66646343
-      size: 1316973
-      md5: 11c30079072c928109cb826be9af3671
+      name: models/esen/esen-30m-mp/2026-12-29-discovery.csv.gz
+      url: https://figshare.com/files/73137049
+      size: 1646584
+      md5: f7f864c09427a11874e3715ecff532c9
+    run_info_file:
+      name: models/esen/esen-30m-mp/2026-12-29-discovery-run-info.json
+      url: https://figshare.com/files/73137052
+      size: 1802
+      md5: 03e2780a0129f0a913b4d4fa2a1694e2
+    timing_file:
+      name: models/esen/esen-30m-mp/2026-12-31-timings.json.gz
+      size: 20281
+      md5: bc847b37e7ae2170dba41b0610a07fc6
+      url: https://figshare.com/files/73181986
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 383811, load_time_sec: 19.74, max_rss_gb: 2.367, max_gpu_mem_gb: 8.375} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
       F1: 0.822 # fraction
-      DAF: 4.748 # dimensionless
-      Precision: 0.789 # fraction
+      DAF: 4.743 # dimensionless
+      Precision: 0.788 # fraction
       Recall: 0.859 # fraction
       Accuracy: 0.938 # fraction
-      TP: 36654 # count
-      FP: 9820 # count
-      TN: 204455 # count
-      FN: 6034 # count
-      MAE: 0.032 # eV/atom
+      TP: 36655 # count
+      FP: 9861 # count
+      TN: 204414 # count
+      FN: 6033 # count
+      MAE: 0.031 # eV/atom
       RMSE: 0.076 # eV/atom
-      R2: 0.823 # dimensionless
+      R2: 0.824 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.836 # fraction
-      DAF: 5.29 # dimensionless
+      DAF: 5.289 # dimensionless
       Precision: 0.805 # fraction
       Recall: 0.869 # fraction
       Accuracy: 0.948 # fraction
-      TP: 28504 # count
-      FP: 6889 # count
-      TN: 175794 # count
-      FN: 4301 # count
-      MAE: 0.033 # eV/atom
-      RMSE: 0.077 # eV/atom
-      R2: 0.827 # dimensionless
+      TP: 28517 # count
+      FP: 6902 # count
+      TN: 175781 # count
+      FN: 4288 # count
+      MAE: 0.032 # eV/atom
+      RMSE: 0.076 # eV/atom
+      R2: 0.828 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/esen/esen-30m-mp/indexed/d88b35f49313a5cc548a81652eee2d622cb702409d6e632b282af3f5e4493fad/2025-03-17-geo-opt.jsonl.gz
-      md5: f338dd52c2c763d5688a17c5183f3816
-      size: 125208460
-      url: https://figshare.com/files/72833503
-    rmsd_auc: 0.7322 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 3.3143 # dimensionless
-      symmetry_decrease: 0.4281 # fraction
-      symmetry_match: 0.3859 # fraction
-      symmetry_increase: 0.1282 # fraction
-      symmetry_lateral: 0.0578 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.4499 # fraction
-      symmetry_recovery: 0.1869 # fraction
-      analysis_file:
-        name: models/esen/esen-30m-mp/2025-03-17-geo-opt-moyo=0.22.0.parquet
-        md5: 55fe83233883ae880a7ef64bec99c8e8
-        size: 6841018
-        url: https://figshare.com/files/72833530
+      name: models/esen/esen-30m-mp/2026-12-29-geo-opt.jsonl.gz
+      md5: ed5d9d4b46a3758f84b79e78d2a29257
+      size: 89533503
+      url: https://figshare.com/files/73157725
+    index_file:
+      name: models/esen/esen-30m-mp/2026-12-29-geo-opt-index.json.gz
+      md5: 7471670b3c7e15082a516bc294c6f280
+      size: 53743
+      url: https://figshare.com/files/73157719
+    format_version: 2
+    analysis_input_md5: ed5d9d4b46a3758f84b79e78d2a29257
+    rmsd_auc: 0.7321 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 2.5209 # dimensionless
-      symmetry_decrease: 0.2604 # fraction
-      symmetry_match: 0.6106 # fraction
-      symmetry_increase: 0.098 # fraction
-      symmetry_lateral: 0.0311 # fraction
+      n_sym_ops_mae: 2.4969 # dimensionless
+      symmetry_decrease: 0.249 # fraction
+      symmetry_match: 0.6149 # fraction
+      symmetry_increase: 0.104 # fraction
+      symmetry_lateral: 0.0321 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.7172 # fraction
-      symmetry_recovery: 0.1772 # fraction
+      symmetry_preservation: 0.7177 # fraction
+      symmetry_recovery: 0.1977 # fraction
       analysis_file:
-        name: models/esen/esen-30m-mp/2025-03-17-geo-opt-moyo=0.22.0.parquet
-        md5: 55fe83233883ae880a7ef64bec99c8e8
-        size: 6841018
-        url: https://figshare.com/files/72833530
-    index_file:
-      name: models/esen/esen-30m-mp/indexed/d88b35f49313a5cc548a81652eee2d622cb702409d6e632b282af3f5e4493fad/2025-03-17-geo-opt-index.json.gz
-      md5: 33fcc6da954fc7c6812bfa2e81a7f335
-      size: 53921
-      url: https://figshare.com/files/72833533
-    format_version: 2
-    analysis_input_md5: f338dd52c2c763d5688a17c5183f3816
+        name: models/esen/esen-30m-mp/2026-12-29-geo-opt-moyo=0.22.0.parquet
+        size: 7516573
+        md5: 7490b1d0ecea301087405b1243295c89
+        url: https://figshare.com/files/73157722
+    symprec=1e-5:
+      n_sym_ops_mae: 3.6119 # dimensionless
+      symmetry_decrease: 0.4667 # fraction
+      symmetry_match: 0.375 # fraction
+      symmetry_increase: 0.1078 # fraction
+      symmetry_lateral: 0.0505 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.4392 # fraction
+      symmetry_recovery: 0.1754 # fraction
+      analysis_file:
+        name: models/esen/esen-30m-mp/2026-12-29-geo-opt-moyo=0.22.0.parquet
+        size: 7516573
+        md5: 7490b1d0ecea301087405b1243295c89
+        url: https://figshare.com/files/73157722
   md:
     pred_file:
       name: models/esen/esen-30m-mp/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514684
       size: 1227
       md5: 83da0e40d6b084219322f301ef233094
+    rollout_file:
+      name: models/esen/esen-30m-mp/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638584
+      size: 52766720
+      md5: 97ddfdb09e1d956efc090581d8073811
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 55597.55, load_time_sec: 140.44, max_rss_gb: 3.639, max_gpu_mem_gb: 25.415}
     energy_rmse: 0.8421 # meV/atom
     force_rmse: 59.4694 # meV/Å
@@ -225,31 +243,30 @@ metrics:
     n_systems: 8 # count
   phonons:
     kappa_103:
-      κ_SRME: 0.3398
+      κ_SRME: 0.3213
       pred_file:
-        name: models/esen/esen-30m-mp/2025-03-18-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221339
-        size: 8162193
-        md5: af3a6a82011e8715cac28ceebe656d45
-      κ_SRE: 0.1854
-      κ_SRD: -0.1126
-      κ_failure_rate: 0.0194
-      imaginary_mode_rate: 0.0098
+        name: models/esen/esen-30m-mp/2026-12-29-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73136800
+        size: 15633663
+        md5: 020ccb0adbb8aa874d752d89ebef1c79
+      κ_SRE: 0.1668
+      κ_SRD: -0.0938
+      κ_failure_rate: 0.0097
+      imaginary_mode_rate: 0.0097
       spectrum_w1: 0.147
-      harmonic:
-        phonon_file:
-          name: models/esen/esen-30m-mp/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72368902
-          size: 10577109
-          md5: 2243ff7e8f34766652f80c83cf41b459
-        force_file:
-          name: models/esen/esen-30m-mp/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263162
-          size: 2239086
-          md5: 849667872dcce45c1a037785ab871d35
-        run_info_file:
-          name: models/esen/esen-30m-mp/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334433
-          size: 8216
-          md5: 78653dea527079944181c486b562b36c
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 690.4, max_rss_gb: 2.494, max_gpu_mem_gb: 90.589}
+      phonon_file:
+        name: models/esen/esen-30m-mp/2026-12-29-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73136803
+        size: 10626653
+        md5: 5d66a1a5cd308a9bae3a7ab2bf1d624c
+      force_file:
+        name: models/esen/esen-30m-mp/2026-12-29-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73136806
+        size: 49307525
+        md5: 11ef743e11a9bddc1ea1c81e9a5655c1
+      run_info_file:
+        name: models/esen/esen-30m-mp/2026-12-29-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73136809
+        size: 5351
+        md5: 6b55bd3f2bd0667287f774a3d508bc32
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 18625.65, load_time_sec: 261.96, max_rss_gb: 2.94, max_gpu_mem_gb: 90.791}

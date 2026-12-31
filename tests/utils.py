@@ -1,14 +1,18 @@
 """Shared helpers for repository script and pipeline tests."""
 
 import importlib.util
+import io
 import sys
 from collections.abc import Mapping
 from types import ModuleType
 from typing import Any
 
+import ase.io
 import numpy as np
 import pytest
 import requests
+from ase import Atoms
+from ase.calculators.singlepoint import SinglePointCalculator
 
 from matbench_discovery import ROOT
 from matbench_discovery.enums import Model
@@ -36,6 +40,52 @@ def import_repo_script(module_name: str, rel_path: str) -> ModuleType:
         sys.modules.pop(module_name, None)
         raise
     return module
+
+
+def make_force_set(n_atoms: int) -> dict[str, Any]:
+    """Return a valid force set of one displacement with constant FC2 (2) and FC3 (3)
+    forces.
+    """
+    first_atoms = [{"number": 0, "displacement": [0.03, 0, 0], "second_atoms": []}]
+    return {
+        "unitcell": {
+            "cell": np.eye(3),
+            "scaled_positions": np.outer(np.arange(n_atoms) / n_atoms, np.ones(3)),
+            "numbers": np.ones(n_atoms, dtype=int),
+            "masses": np.ones(n_atoms),
+        },
+        "supercell_matrix": np.eye(3),
+        "phonon_supercell_matrix": np.eye(3),
+        "primitive_matrix": np.eye(3),
+        "symprec": 1e-5,
+        "fc2_dataset": {"natom": n_atoms, "first_atoms": first_atoms},
+        "fc2_forces": np.full((1, n_atoms, 3), 2),
+        "fc3_dataset": {"natom": n_atoms, "first_atoms": first_atoms},
+        "fc3_forces": np.full((1, n_atoms, 3), 3),
+    }
+
+
+def noise_rollout(n_frames: int = 5, *, scale: float = 1) -> bytes:
+    """Text of a short extxyz rollout written like md._snapshot_frame frames."""
+    rng = np.random.default_rng(0)
+    buffer = io.StringIO()
+    for step in range(n_frames):
+        atoms = Atoms(
+            "CsSnI3",
+            positions=rng.uniform(0, 6 * scale, (5, 3)),
+            cell=[6.1, 6.2, 6.3],
+            pbc=True,
+        )
+        momenta = rng.normal(size=(5, 3))
+        momenta[0, 0] = -1e-10  # prints as -0.00000000
+        atoms.set_momenta(momenta)
+        forces = scale * rng.normal(size=(5, 3))
+        atoms.calc = SinglePointCalculator(
+            atoms, energy=-12.3 * step, forces=forces, stress=rng.normal(size=6)
+        )
+        atoms.info["md_step"] = step
+        ase.io.write(buffer, atoms, format="extxyz")
+    return buffer.getvalue().encode()
 
 
 def make_harmonic_record(

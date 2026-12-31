@@ -16,6 +16,7 @@ docs: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/AI4Science/hyff/
 doi:
 pr_url: https://github.com/janosh/matbench-discovery/pull/425
 checkpoint_url: https://github.com/Tencent-Hunyuan/Hyra-results/releases/download/hyff-v0.2.0/hyff-mat-flash-weights.safetensors
+checkpoint_sha256: ce1f1481eeb35a642e8d48689b83c91a359b607e94758da523365dda036e3881
 license:
   code: Apache-2.0
   code_url: https://github.com/Tencent-Hunyuan/Hyra-results/blob/main/LICENSE
@@ -49,12 +50,17 @@ test_set_informed:
   location: submitted model card, notes.disclosure
   quote: WBM discovery and geometry results and PhononDB conductivity results informed the selection of the released checkpoint.
 model_params: 2972534
+replaced_costs:
+- task: discovery
+  reason: Evaluated the model again for every property ASE asked for. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 286374, load_time_sec: 3.88, max_rss_gb: 2.577, max_gpu_mem_gb: 0.071} # extrapolated from 1,000 sampled structures (±0.5%)
 hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     dtype: float32
     tf32: false
@@ -71,7 +77,6 @@ hyperparams:
       relax_symprec: 0.01
       symprec: 1.0e-05
       conductivity_broken_symm: false
-      save_forces: true
   architecture:
     graph_construction_radius: 6.0
     max_neighbors:
@@ -109,116 +114,143 @@ notes:
     AI4Science/hyff/docs/pft_splits/ in Hyra-results), so no κ-103 harmonic phonons
     were seen in training.
   evaluation: >-
-    All 256,963 WBM structures were relaxed in strict FP32 (TF32 disabled) with FIRE and FrechetCellFilter,
-    a force threshold of 0.02 eV/Å and at most 500 steps. Thermal conductivity used 0.03 Å displacements
-    at 300 K; one of the 103 materials has an imaginary mode, and both conductivity predictions and the
+    Relaxations use HyFF's eager engine, and MD its faster compiled one, which one process can use for at most two systems.
+    Thermal conductivity used 0.03 Å displacements at 300 K in strict FP32 (TF32 disabled); one of the 103 materials has an imaginary mode, and both conductivity predictions and the
     schema-v4 harmonic phonon sidecar come from the same strict-FP32 phono3py run. Homonuclear diatomic
     curves (H–U, 92 pairs) were evaluated with the shared runner on NVIDIA H20 GPUs in eager strict FP32.
-    MD was rerun by the maintainers in December 2026 with the shared runner.
+    Discovery, geometry optimization, thermal conductivity
+    and MD were rerun by the maintainers in December 2026 with the shared runners.
 metrics:
   discovery:
     pred_file:
-      name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-discovery.csv.gz
-      size: 1315596
-      md5: 3d7eecfd5c128927844c5343064a00b8
-      url: https://figshare.com/files/72134197
+      name: models/hyff/hyff-mat-flash-v1.5/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137097
+      size: 1645802
+      md5: a161e2493557ca604367b2014f468e3d
+    run_info_file:
+      name: models/hyff/hyff-mat-flash-v1.5/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137100
+      size: 1939
+      md5: 693af94a312be19df2d9c9c6a48ca640
+    timing_file:
+      name: models/hyff/hyff-mat-flash-v1.5/2026-12-31-timings.json.gz
+      size: 37129
+      md5: 50fdf3b2ed2b81ba7a142958aae4cf82
+      url: https://figshare.com/files/73182010
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 154456, load_time_sec: 3.46, max_rss_gb: 2.606, max_gpu_mem_gb: 0.071} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
-      F1: 0.825 # fraction
-      DAF: 4.774 # dimensionless
-      Precision: 0.793 # fraction
-      Recall: 0.859 # fraction
+      F1: 0.824 # fraction
+      DAF: 4.77 # dimensionless
+      Precision: 0.792 # fraction
+      Recall: 0.858 # fraction
       Accuracy: 0.939 # fraction
-      TP: 36681 # count
-      FP: 9574 # count
-      TN: 204701 # count
-      FN: 6007 # count
+      TP: 36643 # count
+      FP: 9601 # count
+      TN: 204674 # count
+      FN: 6045 # count
       MAE: 0.027 # eV/atom
-      RMSE: 0.069 # eV/atom
-      R2: 0.855 # dimensionless
+      RMSE: 0.068 # eV/atom
+      R2: 0.858 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.843 # fraction
-      DAF: 5.366 # dimensionless
-      Precision: 0.817 # fraction
+      F1: 0.842 # fraction
+      DAF: 5.362 # dimensionless
+      Precision: 0.816 # fraction
       Recall: 0.87 # fraction
-      Accuracy: 0.951 # fraction
-      TP: 28540 # count
-      FP: 6400 # count
-      TN: 176283 # count
-      FN: 4265 # count
+      Accuracy: 0.95 # fraction
+      TP: 28529 # count
+      FP: 6421 # count
+      TN: 176262 # count
+      FN: 4276 # count
       MAE: 0.028 # eV/atom
-      RMSE: 0.069 # eV/atom
-      R2: 0.86 # dimensionless
+      RMSE: 0.068 # eV/atom
+      R2: 0.864 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/hyff/hyff-mat-flash-v1.5/indexed/4b1fa8ffe7fbb9ef0ad4fb2e47aaaf20be482b6578fb289b85f8d5148b549da9/2026-11-29-geo-opt.jsonl.gz
-      md5: 0719b4fee80e54e76dd38ea69f075e65
-      size: 53332340
-      url: https://figshare.com/files/72655414
-    rmsd_auc: 0.731 # fraction
+      name: models/hyff/hyff-mat-flash-v1.5/2026-12-28-geo-opt.jsonl.gz
+      md5: 8366ae8514bf5d1f04af1c57d9aba8a2
+      size: 88576083
+      url: https://figshare.com/files/73157842
+    index_file:
+      name: models/hyff/hyff-mat-flash-v1.5/2026-12-28-geo-opt-index.json.gz
+      md5: 2646e57fc6c63a5be14360d4f9bb7d16
+      size: 53719
+      url: https://figshare.com/files/73157836
+    format_version: 2
+    analysis_input_md5: 8366ae8514bf5d1f04af1c57d9aba8a2
+    rmsd_auc: 0.7316 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7502 # dimensionless
-      symmetry_decrease: 0.0505 # fraction
-      symmetry_match: 0.8148 # fraction
-      symmetry_increase: 0.1272 # fraction
-      symmetry_lateral: 0.0075 # fraction
+      n_sym_ops_mae: 1.7232 # dimensionless
+      symmetry_decrease: 0.0384 # fraction
+      symmetry_match: 0.8166 # fraction
+      symmetry_increase: 0.1372 # fraction
+      symmetry_lateral: 0.0078 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9527 # fraction
-      symmetry_recovery: 0.2548 # fraction
+      symmetry_preservation: 0.949 # fraction
+      symmetry_recovery: 0.2785 # fraction
       analysis_file:
-        name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-geo-opt-moyo=0.22.0.parquet
-        md5: 21bfb6c0333dcad779a35a2f43873e2a
-        size: 6492572
-        url: https://figshare.com/files/72696358
+        name: models/hyff/hyff-mat-flash-v1.5/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7257005
+        md5: 55eb5e5518431bcb89b877ac5744db1c
+        url: https://figshare.com/files/73157839
     symprec=1e-5:
-      n_sym_ops_mae: 2.0816 # dimensionless
-      symmetry_decrease: 0.0579 # fraction
-      symmetry_match: 0.6969 # fraction
-      symmetry_increase: 0.2393 # fraction
-      symmetry_lateral: 0.0059 # fraction
+      n_sym_ops_mae: 2.2351 # dimensionless
+      symmetry_decrease: 0.1076 # fraction
+      symmetry_match: 0.6808 # fraction
+      symmetry_increase: 0.2038 # fraction
+      symmetry_lateral: 0.0078 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.8685 # fraction
-      symmetry_recovery: 0.1632 # fraction
+      symmetry_preservation: 0.8498 # fraction
+      symmetry_recovery: 0.1553 # fraction
       analysis_file:
-        name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-geo-opt-moyo=0.22.0.parquet
-        md5: 21bfb6c0333dcad779a35a2f43873e2a
-        size: 6492572
-        url: https://figshare.com/files/72696358
-    index_file:
-      name: models/hyff/hyff-mat-flash-v1.5/indexed/4b1fa8ffe7fbb9ef0ad4fb2e47aaaf20be482b6578fb289b85f8d5148b549da9/2026-11-29-geo-opt-index.json.gz
-      md5: 3148f0cdb54aece07f88da83a95fedf4
-      size: 53589
-      url: https://figshare.com/files/72663826
-    format_version: 2
-    analysis_input_md5: 0719b4fee80e54e76dd38ea69f075e65
+        name: models/hyff/hyff-mat-flash-v1.5/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7257005
+        md5: 55eb5e5518431bcb89b877ac5744db1c
+        url: https://figshare.com/files/73157839
   phonons:
     kappa_103:
       pred_file:
-        name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-phonons-kappa-103.json.gz
-        size: 17433002
-        md5: 757056c642babbbd1474d98630985304
-        url: https://figshare.com/files/72134266
+        name: models/hyff/hyff-mat-flash-v1.5/2026-12-28-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73067014
+        size: 15528106
+        md5: 227d8a27ded55f06e1ea1bc113c63ac7
       phonon_file:
-        name: models/hyff/hyff-mat-flash-v1.5/2026-11-29-phonons-kappa-103-phonons.json.gz
-        size: 10740038
-        md5: 087587e64fdf95523a52c3074e593ac4
-        url: https://figshare.com/files/72368953
-      κ_SRME: 0.5135
+        name: models/hyff/hyff-mat-flash-v1.5/2026-12-28-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73067017
+        size: 10794118
+        md5: 7d7de8e1fb90984ef8001e72a167f979
+      κ_SRME: 0.5133
       κ_SRE: 0.3567
-      κ_SRD: -0.3117
+      κ_SRD: -0.3115
       κ_failure_rate: 0.0097
       imaginary_mode_rate: 0.0097
       spectrum_w1: 0.2199
+      force_file:
+        name: models/hyff/hyff-mat-flash-v1.5/2026-12-28-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73067023
+        size: 48277535
+        md5: 918b2081c35d0726a865557cea1b8b46
+      run_info_file:
+        name: models/hyff/hyff-mat-flash-v1.5/2026-12-28-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73067026
+        size: 5341
+        md5: 8ee0a4ddfe3b8ef3ee3a7a25a78bf5d9
+      cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 17149.32, load_time_sec: 66.63, max_rss_gb: 2.007, max_gpu_mem_gb: 0.617}  # other runs shared the GPU, so the wall time is an upper bound
   md:
     pred_file:
       name: models/hyff/hyff-mat-flash-v1.5/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514708
       size: 1208
       md5: 05b32ff2674f08b54364023ee6f2acd2
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [hyff_compiled], n_processes: 8, run_time_sec: 1441, load_time_sec: 40.03, max_rss_gb: 3.615, max_gpu_mem_gb: 0.166} # measured 1755 s with a second stress evaluation per step
+    rollout_file:
+      name: models/hyff/hyff-mat-flash-v1.5/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638623
+      size: 49018880
+      md5: 6a77edfc5916bf2373c20f35c498508b
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [hyff_compiled], n_processes: 10, run_time_sec: 1043.92, load_time_sec: 37.81, max_rss_gb: 2.086, max_gpu_mem_gb: 0.166}
     energy_rmse: 0.7893 # meV/atom
     force_rmse: 57.7315 # meV/Å
     rdf_error: 2.2587 # %

@@ -48,7 +48,7 @@
     MODELS,
     score_weight_records,
   } from '#lib/models.svelte.ts'
-  import type { DiscoverySet, Label, ModelData, TimedTask } from '#lib/types.ts'
+  import type { DiscoverySet, Label, ModelData, RerunTask } from '#lib/types.ts'
   import type { Column } from 'matterviz/table'
   import { HeatmapTable } from 'matterviz/table'
   import { is_finite_number } from 'matterviz/utils'
@@ -145,7 +145,7 @@
     sort?: TableSort[]
     column_preset?: string
     // task page whose rerun checks get a Reproducible column
-    repro_task?: TimedTask
+    repro_task?: RerunTask
     pagination?: Pagination
     // rows left after search/filters in the table's displayed order (all pages), bound
     // from HeatmapTable so export and comparison seeding follow what the table shows

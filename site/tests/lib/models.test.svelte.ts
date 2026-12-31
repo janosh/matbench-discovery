@@ -134,6 +134,7 @@ describe(`get_pred_file_urls`, () => {
             },
           },
         },
+        md: { pred_file: file(10), rollout_file: file(11, 45_000_000) },
       },
     }
     expect(get_pred_file_urls(model)).toEqual([
@@ -145,11 +146,18 @@ describe(`get_pred_file_urls`, () => {
         `Geometry Optimization: symmetry analysis at symprec=${precisions}`,
         1349063,
       ),
+      download(10, `Molecular Dynamics: per-system metrics`),
+      download(11, `Molecular Dynamics: compact trajectories`, 45_000_000),
       download(2, `Phonons: κ-103 thermal conductivities and frequencies`),
       download(3, `Phonons: κ-103 FC2/FC3 HDF5 force sets`, 49427958),
       download(4, `Phonons: harmonic band structures and DOS`),
       download(5, `Phonons: harmonic FC2 HDF5 force sets`),
     ])
+    // a full run registers its harmonic phonons next to the conductivities
+    const kappa_103 = { ...kappa_scores, phonon_file: file(4) }
+    expect(
+      get_pred_file_urls({ ...base_model, metrics: { phonons: { kappa_103 } } }),
+    ).toEqual([download(4, `Phonons: harmonic band structures and DOS`)])
   })
 })
 

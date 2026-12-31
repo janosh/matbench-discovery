@@ -135,6 +135,8 @@ class PhononSettings:
             raise TypeError("is_plusminus must be a boolean or 'auto'")
 
         resolve_optimizer(self.struct_optimizer)  # raises if unknown
+        if self.struct_optimizer == "PreconLBFGS":
+            raise ValueError("PreconLBFGS needs max_stress, which phonon runs lack")
         if resolve_cell_filter(self.cell_filter) is None:
             object.__setattr__(self, "cell_filter", None)
         object.__setattr__(self, "temperatures", temperatures)
@@ -879,6 +881,10 @@ def write_kappa_artifacts(
         run_info_path,
         {
             "run_metadata": merged_run.run_metadata,
+            "run_times_sec": {
+                record.material_id: record.run_metadata["run_time_sec"]
+                for record in merged_run.records
+            },
             "manifest": asdict(merged_run.manifest),
         },
     )

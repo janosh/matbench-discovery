@@ -29,6 +29,7 @@ paper: https://arxiv.org/abs/2508.17936
 docs: https://gracemaker.readthedocs.io/en/latest/gracemaker/foundation
 pr_url: https://github.com/janosh/matbench-discovery/pull/283
 checkpoint_url: https://ruhr-uni-bochum.sciebo.de/s/s6YrAAk9aTjQBd8
+checkpoint_sha256: e39211acfdd033426988e22169c9e2016b9ab3095dd75f59f823b003250c25e3 # the runners load tensorpotential's float32 export of these float64 weights
 license:
   code: ASL
   code_url: https://github.com/ICAMS/grace-tensorpotential/blob/3f614c8ae6/LICENSE.md
@@ -52,9 +53,10 @@ model_params: 26394284
 hyperparams:
   evaluation:
     geo_opt:
-      max_force: 0.03
+      max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -110,89 +112,105 @@ metrics:
       missing_elements: []
   discovery:
     pred_file:
-      name: models/grace/grace-2l-oam-l/2025-09-09-discovery.csv.gz
-      url: https://figshare.com/files/66646115
-      size: 1657157
-      md5: e94f216dba2133d3d778703edc0843df
+      name: models/grace/grace-2l-oam-l/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137079
+      size: 1645649
+      md5: 13ccf05e8232839603a1b89c591179c7
+    run_info_file:
+      name: models/grace/grace-2l-oam-l/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137082
+      size: 1398
+      md5: 116c6296a587b610840dd01508ce5a01
+    timing_file:
+      name: models/grace/grace-2l-oam-l/2026-12-31-timings.json.gz
+      size: 20905
+      md5: b23c41111b8d069104078868ce730f45
+      url: https://figshare.com/files/73182001
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 34895, load_time_sec: 21.35, max_rss_gb: 2.969, max_gpu_mem_gb: 0.455} # extrapolated from 1,000 sampled structures, incl. compilation (±0.3%)
     full_test_set:
-      F1: 0.869 # fraction
-      DAF: 5.251 # dimensionless
-      Precision: 0.872 # fraction
-      Recall: 0.866 # fraction
+      F1: 0.87 # fraction
+      DAF: 5.226 # dimensionless
+      Precision: 0.868 # fraction
+      Recall: 0.873 # fraction
       Accuracy: 0.957 # fraction
-      TP: 36982 # count
-      FP: 5409 # count
-      TN: 208866 # count
-      FN: 5706 # count
+      TP: 37257 # count
+      FP: 5661 # count
+      TN: 208614 # count
+      FN: 5431 # count
       MAE: 0.021 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.861 # dimensionless
-      missing_preds: 7 # count
+      RMSE: 0.066 # eV/atom
+      R2: 0.864 # dimensionless
+      missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.889 # fraction
-      DAF: 5.879 # dimensionless
-      Precision: 0.895 # fraction
-      Recall: 0.884 # fraction
+      F1: 0.89 # fraction
+      DAF: 5.854 # dimensionless
+      Precision: 0.891 # fraction
+      Recall: 0.889 # fraction
       Accuracy: 0.967 # fraction
-      TP: 28987 # count
-      FP: 3399 # count
-      TN: 179284 # count
-      FN: 3818 # count
-      MAE: 0.022 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.868 # dimensionless
-      missing_preds: 5 # count
+      TP: 29178 # count
+      FP: 3563 # count
+      TN: 179120 # count
+      FN: 3627 # count
+      MAE: 0.021 # eV/atom
+      RMSE: 0.066 # eV/atom
+      R2: 0.871 # dimensionless
+      missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/grace/grace-2l-oam-l/indexed/95d791d65dc1dc8a944789369e39e3972648da9de442862d757d087eb75e38d6/2025-09-09-geo-opt.jsonl.gz
-      md5: cb0641771161e0d510e1a715bb857881
-      size: 60662003
-      url: https://figshare.com/files/72833569
-    rmsd_auc: 0.7845 # fraction
-    symprec=1e-2:
-      n_sym_ops_mae: 1.7369 # dimensionless
-      symmetry_decrease: 0.0537 # fraction
-      symmetry_match: 0.8167 # fraction
-      symmetry_increase: 0.1226 # fraction
-      symmetry_lateral: 0.0071 # fraction
-      n_structures: 256958 # count
-      n_symmetry_changes: 50759 # count
-      symmetry_preservation: 0.9682 # fraction
-      symmetry_recovery: 0.201 # fraction
-      analysis_file:
-        name: models/grace/grace-2l-oam-l/2025-09-09-geo-opt-moyo=0.22.0.parquet
-        md5: ae09412ccb5ed33f872f999b84856016
-        size: 6442481
-        url: https://figshare.com/files/72833572
-    symprec=1e-5:
-      n_sym_ops_mae: 1.8198 # dimensionless
-      symmetry_decrease: 0.0539 # fraction
-      symmetry_match: 0.7343 # fraction
-      symmetry_increase: 0.2067 # fraction
-      symmetry_lateral: 0.0051 # fraction
-      n_structures: 256958 # count
-      n_symmetry_changes: 62519 # count
-      symmetry_preservation: 0.9216 # fraction
-      symmetry_recovery: 0.1517 # fraction
-      analysis_file:
-        name: models/grace/grace-2l-oam-l/2025-09-09-geo-opt-moyo=0.22.0.parquet
-        md5: ae09412ccb5ed33f872f999b84856016
-        size: 6442481
-        url: https://figshare.com/files/72833572
+      name: models/grace/grace-2l-oam-l/2026-12-28-geo-opt.jsonl.gz
+      md5: e75846521e4e1af1e260dce3a6787bfe
+      size: 87336251
+      url: https://figshare.com/files/73157791
     index_file:
-      name: models/grace/grace-2l-oam-l/indexed/95d791d65dc1dc8a944789369e39e3972648da9de442862d757d087eb75e38d6/2025-09-09-geo-opt-index.json.gz
-      md5: c2115c8c36312a6ec192c301161f16ee
-      size: 53714
-      url: https://figshare.com/files/72833575
+      name: models/grace/grace-2l-oam-l/2026-12-28-geo-opt-index.json.gz
+      md5: e7fcbed3b344bfd549445f633ae6d52c
+      size: 53661
+      url: https://figshare.com/files/73157782
     format_version: 2
-    analysis_input_md5: cb0641771161e0d510e1a715bb857881
+    analysis_input_md5: e75846521e4e1af1e260dce3a6787bfe
+    rmsd_auc: 0.7924 # fraction
+    symprec=1e-2:
+      n_sym_ops_mae: 1.6921 # dimensionless
+      symmetry_decrease: 0.0341 # fraction
+      symmetry_match: 0.8207 # fraction
+      symmetry_increase: 0.1375 # fraction
+      symmetry_lateral: 0.0077 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9522 # fraction
+      symmetry_recovery: 0.2865 # fraction
+      analysis_file:
+        name: models/grace/grace-2l-oam-l/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7263011
+        md5: 2991b2dd0c308993c5617de46ea3766a
+        url: https://figshare.com/files/73157779
+    symprec=1e-5:
+      n_sym_ops_mae: 2.0367 # dimensionless
+      symmetry_decrease: 0.0737 # fraction
+      symmetry_match: 0.7063 # fraction
+      symmetry_increase: 0.2138 # fraction
+      symmetry_lateral: 0.0062 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8847 # fraction
+      symmetry_recovery: 0.1513 # fraction
+      analysis_file:
+        name: models/grace/grace-2l-oam-l/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7263011
+        md5: 2991b2dd0c308993c5617de46ea3766a
+        url: https://figshare.com/files/73157779
   md:
     pred_file:
       name: models/grace/grace-2l-oam-l/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514699
       size: 1203
       md5: bc2123072a80185aec79778dec81146c
-    cost: {source: estimated, hardware: NVIDIA A100-PCIE-40GB, device: cuda, acceleration: [], n_processes: 8, run_time_sec: 4601, load_time_sec: 232.59, max_rss_gb: 3.477, max_gpu_mem_gb: 0.929} # measured 11110 s on a shared GPU
+    rollout_file:
+      name: models/grace/grace-2l-oam-l/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638602
+      size: 39424000
+      md5: 74a135f2039545a37e67503c70256853
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 8, run_time_sec: 4435.12, load_time_sec: 124.67, max_rss_gb: 2.412, max_gpu_mem_gb: 0.929}
     energy_rmse: 0.4639 # meV/atom
     force_rmse: 37.4043 # meV/Å
     rdf_error: 1.9685 # %
@@ -205,31 +223,30 @@ metrics:
     n_systems: 8 # count
   phonons:
     kappa_103:
-      κ_SRME: 0.1688
+      κ_SRME: 0.1686
       pred_file:
-        name: models/grace/grace-2l-oam-l/2025-09-09-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221354
-        size: 7622396
-        md5: 67d29f82d1dd240394b94ed64401aab2
-      κ_SRE: 0.064
-      κ_SRD: -0.0155
+        name: models/grace/grace-2l-oam-l/2026-12-28-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73066840
+        size: 15357409
+        md5: eb6fb2756c9f9bf86633cd278d60dd3b
+      κ_SRE: 0.0642
+      κ_SRD: -0.0156
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
       spectrum_w1: 0.0965
-      harmonic:
-        phonon_file:
-          name: models/grace/grace-2l-oam-l/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72368941
-          size: 10768852
-          md5: bc696a990468a343643b5383225187b8
-        force_file:
-          name: models/grace/grace-2l-oam-l/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263183
-          size: 2216087
-          md5: 3a881b5db6377de36ed24825827257ef
-        run_info_file:
-          name: models/grace/grace-2l-oam-l/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334481
-          size: 8072
-          md5: 96c5d2ea9509e654e828fedb2cd00f56
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 760.29, max_rss_gb: 8.23}
+      phonon_file:
+        name: models/grace/grace-2l-oam-l/2026-12-28-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73066858
+        size: 10808252
+        md5: 7e1fd55ae573e0a56301abf71997575b
+      force_file:
+        name: models/grace/grace-2l-oam-l/2026-12-28-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73066861
+        size: 49060923
+        md5: 2e119bda44251c3d01786ea2ff89733c
+      run_info_file:
+        name: models/grace/grace-2l-oam-l/2026-12-28-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73066864
+        size: 5328
+        md5: 53a221497572f984b1cff227f11c69e9
+      cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 17874.9, load_time_sec: 316.97, max_rss_gb: 2.532, max_gpu_mem_gb: 1.548}  # other runs shared the GPU, so the wall time is an upper bound

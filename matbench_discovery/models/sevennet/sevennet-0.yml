@@ -43,6 +43,7 @@ license:
 environment:
   dependencies:
   - sevenn==0.13.0
+  - openequivariance==0.8.3
   - torch==2.10.0
   - torch-geometric==2.7.0
   - ase==3.22.1

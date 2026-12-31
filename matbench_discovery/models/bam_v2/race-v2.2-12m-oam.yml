@@ -103,10 +103,11 @@ hyperparams:
   evaluation:
     dtype: float64
     geo_opt:
-      struct_optimizer: FIRE
-      cell_filter: FrechetCellFilter
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
+      struct_optimizer: PreconLBFGS
+      cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
@@ -152,13 +153,12 @@ notes:
     a κ-103 material were also removed; 8,792 structures were trained on, all of them Materials Project structures.
     Only force constants were trained on in this stage, not energies.
   evaluation: |
-    All five tasks were run with the public BAM_V2 release named in environment (commit c1873e0, fused cuEquivariance
+    The authors ran all five tasks with the public BAM_V2 release named in environment (commit c1873e0, fused cuEquivariance
     kernel) in float64 on NVIDIA GH200 120GB. The core exclusion was on in every task. Diatomics ran as one process; the other
     tasks used one process per GPU on 4 GPUs.
 
-    Discovery and geometry optimization (2026-12-24): the package's batched FIRE + FrechetCellFilter
-    (race_v2.inference.relax_wbm), fmax 0.02 eV/Å, at most 500 steps; artifacts written with
-    matbench_discovery.discovery.write_discovery_artifacts (cost author_reported).
+    Discovery and geometry optimization (2026-12-28): maintainers' rerun with scripts/run_discovery.py and the
+    registered calculator on NVIDIA A100-SXM4-40GB.
 
     Thermal conductivity (2026-12-24): scripts/run_phonons.py with the registered calculator, 4 shards, merged with
     --merge-shards --write-yaml.
@@ -232,95 +232,105 @@ metrics:
       missing_elements: []
   discovery:
     pred_file:
-      name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-discovery.csv.gz
-      url: https://figshare.com/files/73037050
-      size: 1647049
-      md5: 4e0c2d87e20c064033401e9d255cdabb
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137277
+      size: 1645747
+      md5: da985fe085758a0a82994e08a30660d0
     run_info_file:
-      name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-discovery-run-info.json
-      url: https://figshare.com/files/73037053
-      size: 1077
-      md5: a24ffb30e03ac1be520fbe9dd2cada83
-    cost: {source: author_reported, hardware: NVIDIA GH200 120GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_shards: 4, n_processes: 4, run_time_sec: 13128}
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137280
+      size: 1506
+      md5: fcad10934d49a3baec1c1a1cd13bc4e1
+    timing_file:
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-31-timings.json.gz
+      size: 21085
+      md5: 047fefe55dac5bbba44fa6710ee6ffd7
+      url: https://figshare.com/files/73182088
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance, tight_padding], n_processes: 1, run_time_sec: 46570, load_time_sec: 17.0, max_rss_gb: 8.103} # extrapolated from 1,000 sampled structures, incl. compilation (±0.4%)
     full_test_set:
       F1: 0.908 # fraction
       DAF: 5.383 # dimensionless
       Precision: 0.894 # fraction
       Recall: 0.921 # fraction
       Accuracy: 0.969 # fraction
-      TP: 39333 # count
-      FP: 4648 # count
-      TN: 209627 # count
-      FN: 3355 # count
+      TP: 39332 # count
+      FP: 4652 # count
+      TN: 209623 # count
+      FN: 3356 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.064 # eV/atom
-      R2: 0.872 # dimensionless
+      R2: 0.873 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.928 # fraction
-      DAF: 6.044 # dimensionless
+      DAF: 6.045 # dimensionless
       Precision: 0.92 # fraction
-      Recall: 0.935 # fraction
+      Recall: 0.936 # fraction
       Accuracy: 0.978 # fraction
-      TP: 30689 # count
-      FP: 2666 # count
-      TN: 180017 # count
-      FN: 2116 # count
+      TP: 30712 # count
+      FP: 2663 # count
+      TN: 180020 # count
+      FN: 2093 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.064 # eV/atom
-      R2: 0.879 # dimensionless
+      R2: 0.88 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-geo-opt.jsonl.gz
-      url: https://figshare.com/files/73037056
-      size: 83050937
-      md5: f90916b8a499d7d91f94fa6e4086f2c3
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-28-geo-opt.jsonl.gz
+      md5: 90973e461196106f7a79103a150bc944
+      size: 84079077
+      url: https://figshare.com/files/73157596
     format_version: 2
     index_file:
-      name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-geo-opt-index.json.gz
-      url: https://figshare.com/files/73037059
-      size: 53685
-      md5: 5169c3766edc056081035edd44739cee
-    analysis_input_md5: f90916b8a499d7d91f94fa6e4086f2c3
-    rmsd_auc: 0.82 # fraction
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-28-geo-opt-index.json.gz
+      md5: 3783683eb4cb08f892523f3378076001
+      size: 53658
+      url: https://figshare.com/files/73157578
+    analysis_input_md5: 90973e461196106f7a79103a150bc944
+    rmsd_auc: 0.8205 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.6909 # dimensionless
-      symmetry_decrease: 0.0455 # fraction
-      symmetry_match: 0.8215 # fraction
-      symmetry_increase: 0.1258 # fraction
-      symmetry_lateral: 0.0072 # fraction
+      n_sym_ops_mae: 1.6515 # dimensionless
+      symmetry_decrease: 0.0332 # fraction
+      symmetry_match: 0.8241 # fraction
+      symmetry_increase: 0.135 # fraction
+      symmetry_lateral: 0.0077 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.957 # fraction
-      symmetry_recovery: 0.271 # fraction
+      symmetry_preservation: 0.9538 # fraction
+      symmetry_recovery: 0.2972 # fraction
       analysis_file:
-        name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-geo-opt-moyo=0.22.0.parquet
-        size: 7030069
-        md5: 494dfe7f403921961b1cd522c58ca8e8
-        url: https://figshare.com/files/73037062
+        name: models/bam_v2/race-v2.2-12m-oam/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7258425
+        md5: 35b425ee936b69c333605f0a4b5fe070
+        url: https://figshare.com/files/73157575
     symprec=1e-5:
-      n_sym_ops_mae: 1.9969 # dimensionless
-      symmetry_decrease: 0.032 # fraction
-      symmetry_match: 0.7151 # fraction
-      symmetry_increase: 0.2485 # fraction
-      symmetry_lateral: 0.0045 # fraction
+      n_sym_ops_mae: 1.9516 # dimensionless
+      symmetry_decrease: 0.0553 # fraction
+      symmetry_match: 0.7231 # fraction
+      symmetry_increase: 0.2165 # fraction
+      symmetry_lateral: 0.0051 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.8926 # fraction
-      symmetry_recovery: 0.1629 # fraction
+      symmetry_preservation: 0.9053 # fraction
+      symmetry_recovery: 0.1564 # fraction
       analysis_file:
-        name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-geo-opt-moyo=0.22.0.parquet
-        size: 7030069
-        md5: 494dfe7f403921961b1cd522c58ca8e8
-        url: https://figshare.com/files/73037062
+        name: models/bam_v2/race-v2.2-12m-oam/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7258425
+        md5: 35b425ee936b69c333605f0a4b5fe070
+        url: https://figshare.com/files/73157575
   md:
     pred_file:
       name: models/bam_v2/race-v2.2-12m-oam/2026-12-26-md-metrics.csv.gz
       url: https://figshare.com/files/73043170
       size: 1063
       md5: 9435f5eb61f74d3c1314c47b1c27ccc1
-    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance, tight_padding], n_processes: 2, run_time_sec: 10454.98, load_time_sec: 75.5, max_rss_gb: 7.856}
+    rollout_file:
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-26-md-rollouts.tar
+      size: 30730240
+      md5: 57e1b9bc3ef03b62f42fac21390d6360
+      url: https://figshare.com/files/73136899
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance, tight_padding], n_processes: 10, run_time_sec: 8798.88, load_time_sec: 166.49, max_rss_gb: 7.679}
     rdf_error: 2.4296 # %
     adf_error: 1.0852 # %
     vdos_error: 4.1499 # %

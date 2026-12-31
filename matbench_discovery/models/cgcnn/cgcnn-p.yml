@@ -30,6 +30,7 @@ paper: https://arxiv.org/abs/2202.13947
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
 # a single checkpoint, while the predictions average 10 models
 checkpoint_url: https://figshare.com/files/73035694
+checkpoint_sha256: 02b95ba90012f2034f503f7ab08b5e33b2d14a49205be8eecc228ec708364157
 license:
   code: MIT
   code_url: https://github.com/CompRhys/aviary/blob/3238fb415/LICENSE
