@@ -101,7 +101,7 @@ notes:
   training: |
     Single training run on MPtrj with specified parameters.
   evaluation: |
-    Runs without OpenEquivariance, which the NequIP version that packaged this model didn't support yet. NequIP-OAM-L, with the same architecture, is 2.3x faster in relaxations and 2.5x in MD with it.
+    Runs without OpenEquivariance, which the NequIP version that packaged this model didn't support yet. NequIP-OAM-L, with the same architecture, got 2.3x faster in relaxations and 2.5x in MD when it was turned on (its earlier times are under `replaced_costs`).
 
 metrics:
   diatomics:
