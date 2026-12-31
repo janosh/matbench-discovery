@@ -17,6 +17,7 @@ import {
   mount_with_url,
   push_model,
   query_param,
+  settle_imports,
   sorted_header,
 } from '../index.ts'
 
@@ -46,8 +47,9 @@ const toggle_labels = (): (string | undefined)[] =>
 describe(`Discovery Task Page`, () => {
   beforeEach(() => plot_mocks.ScatterPlot.mockClear())
 
-  it(`renders page structure, discovery columns, and scatter`, () => {
+  it(`renders page structure, discovery columns, and scatter`, async () => {
     mount(DiscoveryPage, { target: document.body })
+    await settle_imports()
 
     expect(document.querySelector(`h1`)?.textContent).toContain(
       `Crystal Stability Prediction`,
@@ -57,7 +59,7 @@ describe(`Discovery Task Page`, () => {
     const headers = [...doc_query(`section.full-bleed table`).querySelectorAll(`th`)].map(
       header_name,
     )
-    for (const col of [`Model`, `F1`, `DAF`, `Links`, `Added`]) {
+    for (const col of [`Model`, `F1`, `DAF`, `twall`, `Links`, `Added`]) {
       expect(headers).toContain(col)
     }
     expect(sorted_header()?.textContent).toContain(`F1`)
@@ -70,11 +72,25 @@ describe(`Discovery Task Page`, () => {
 
     expect_task_page_layout([
       `Leaderboard`,
-      `F1 vs Params`,
+      `F1 vs twall`,
       `Diagnostics`,
       `Test set: WBM`,
       `Methodology`,
     ])
+    // every timed model is plotted, with the frontier from the fastest to the best on top
+    const { series = [], x_axis } = comparison_scatter_props()
+    const timed = ACTIVE_MODELS.filter(
+      ({ metrics }) => metrics?.discovery?.cost?.run_time_sec,
+    )
+    expect(series).toHaveLength(timed.length + 1)
+    const frontier = series.find(({ label }) => label === `Pareto frontier`)
+    const times = timed.map(({ metrics }) => metrics?.discovery?.cost?.run_time_sec ?? 0)
+    const scores = timed.map(
+      ({ metrics }) => metrics?.discovery?.unique_prototypes?.F1 ?? 0,
+    )
+    expect(frontier?.x[0]).toBe(Math.min(...times))
+    expect([...(frontier?.y ?? [])].at(-1)).toBe(Math.max(...scores))
+    expect(x_axis?.scale_type).toBe(`log`)
     expect(doc_query(`#methodology + h3`).closest(`details`)).toBeNull()
     expect(document.body.textContent).toContain(`Convex Hull Construction`)
   })
@@ -88,6 +104,7 @@ describe(`Discovery Task Page`, () => {
         typeof discovery.unique_prototypes?.F1 === `number` &&
         typeof discovery.full_test_set?.F1 === `number` &&
         discovery.unique_prototypes?.F1 !== discovery.full_test_set?.F1 &&
+        discovery.cost?.run_time_sec !== undefined &&
         default_filters.matches(model)
       )
     })

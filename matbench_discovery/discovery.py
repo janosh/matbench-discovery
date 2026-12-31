@@ -26,8 +26,10 @@ from matbench_discovery.datasets import ase_atoms_from_zip
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.relaxation import (
     CUSTOM_OPTIMIZER,
+    NO_CELL_FILTER,
     resolve_cell_filter,
     resolve_optimizer,
+    run_optimizer,
 )
 from matbench_discovery.relaxed_structures import write_geo_opt_file
 from matbench_discovery.runs import (
@@ -49,7 +51,8 @@ if TYPE_CHECKING:
 # schema 2: segment_start events (process runtime), records with run time + memory
 # v3: header model_key holds the hyphenated YAML model_key, not the Model enum name;
 # settings.struct_optimizer was ase_optimizer
-DISCOVERY_SHARD_SCHEMA_VERSION = 3
+# v4: settings gained max_stress
+DISCOVERY_SHARD_SCHEMA_VERSION = 4
 DEFAULT_DRY_RUN_STRUCTURES = 4
 ARCHIVED_DISCOVERY_MODELS: dict[str, str] = dict.fromkeys(
     ("equflash_29m_oam", "equflashv2_45m_oam"),
@@ -65,11 +68,18 @@ class RelaxationSettings:
     max_steps: int | None = 500
     struct_optimizer: str = "FIRE"
     cell_filter: str | None = "FrechetCellFilter"
+    max_stress: float | None = None  # GPa, None if max_force also covers the cell
 
     def __post_init__(self) -> None:
         """Validate settings and canonicalize the cell-filter name."""
         if self.struct_optimizer == CUSTOM_OPTIMIZER:
-            if (self.max_force, self.max_steps, self.cell_filter) != (None, None, None):
+            ase_settings = (
+                self.max_force,
+                self.max_steps,
+                self.cell_filter,
+                self.max_stress,
+            )
+            if any(setting is not None for setting in ase_settings):
                 raise ValueError(f"custom relaxations take no ASE settings, got {self}")
             return
         if self.max_force is None or not 0 < self.max_force < np.inf:
@@ -81,6 +91,21 @@ class RelaxationSettings:
         resolve_optimizer(self.struct_optimizer)  # raises if unknown
         if resolve_cell_filter(self.cell_filter) is None:
             object.__setattr__(self, "cell_filter", None)
+        if self.max_stress is not None and (
+            not 0 < self.max_stress < np.inf or self.cell_filter is None
+        ):
+            raise ValueError(
+                "max_stress must be positive and finite and needs a cell filter, "
+                f"got {self}"
+            )
+        # ASE's PreconLBFGS compares stress in eV/Å³ to max_force: 0.05 accepts 8 GPa,
+        # https://gitlab.com/ase/ase/-/work_items/2079
+        if (
+            self.struct_optimizer == "PreconLBFGS"
+            and self.cell_filter
+            and self.max_stress is None
+        ):
+            raise ValueError("PreconLBFGS with a cell filter needs max_stress")
 
     @classmethod
     def from_model(
@@ -107,7 +132,9 @@ class RelaxationSettings:
                 raise ValueError(f"{model} relaxation is custom, got {changes}")
             return cls(None, None, CUSTOM_OPTIMIZER, None)
         settings = geo_opt | changes
-        if missing := asdict(cls()).keys() - settings.keys():
+        if changes.get("cell_filter") == NO_CELL_FILTER:  # a fixed cell has no stress
+            settings["max_stress"] = changes.get("max_stress")
+        if missing := asdict(cls()).keys() - settings.keys() - {"max_stress"}:
             raise ValueError(f"{model} YAML lacks evaluation.geo_opt {sorted(missing)}")
         return cls(**settings)
 
@@ -117,8 +144,8 @@ class RelaxationRecord:
     """One attempted WBM relaxation, including failures for complete coverage.
 
     The defaults describe a failed attempt; successful relaxations set them all.
-    ``run_time_sec`` is the attempt's wall time and ``max_rss_gb``/``max_gpu_mem_gb``
-    the segment's running memory peaks after it (RSS includes loading WBM), so a
+    ``run_time_sec`` is the attempt's wall time and the memory fields the segment's
+    peaks up to it (runs.memory_peaks, RSS includes loading WBM), so a
     later-killed segment's cost still counts after resuming. ``converged`` is None for
     custom relaxations that report only a step count.
     """
@@ -132,6 +159,7 @@ class RelaxationRecord:
     run_time_sec: float = 0.0
     max_rss_gb: float | None = None
     max_gpu_mem_gb: float | None = None
+    gpu_mem_in_use_gb: float | None = None
 
 
 @dataclass(frozen=True)
@@ -167,6 +195,14 @@ class ShardSegment:
             "run_time_sec": sum(rec.run_time_sec for rec in records),
             "max_rss_gb": records[-1].max_rss_gb,
             "max_gpu_mem_gb": records[-1].max_gpu_mem_gb,
+            "gpu_mem_in_use_gb": max(
+                (
+                    rec.gpu_mem_in_use_gb
+                    for rec in records
+                    if rec.gpu_mem_in_use_gb is not None
+                ),
+                default=None,
+            ),
         }
 
 
@@ -257,14 +293,18 @@ def relax_atoms(
             n_steps, converged = result
         else:
             n_steps, converged = result, None
-    elif settings.max_steps:
+    elif settings.max_steps and settings.max_force:
         filter_cls = resolve_cell_filter(settings.cell_filter)
         # Any: ASE's optimizers are annotated for Atoms only but also take a Filter
         relax_target: Any = atoms if filter_cls is None else filter_cls(atoms)
         optimizer_cls = resolve_optimizer(settings.struct_optimizer)
         optimizer = optimizer_cls(relax_target, logfile=None)
-        converged = bool(
-            optimizer.run(fmax=settings.max_force, steps=settings.max_steps)
+        converged = run_optimizer(
+            optimizer,
+            atoms,
+            max_force=settings.max_force,
+            max_stress=settings.max_stress,
+            max_steps=settings.max_steps,
         )
         n_steps = optimizer.get_number_of_steps()
 
@@ -614,6 +654,7 @@ def write_discovery_artifacts(
                 "energy": record.energy,
                 "converged": record.converged,
                 "n_steps": record.n_steps,
+                "run_time_sec": record.run_time_sec,
             }
         )
 

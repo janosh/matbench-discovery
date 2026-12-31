@@ -870,12 +870,41 @@ def test_write_metrics_to_yaml(
             model, {**legacy_cost, "rdf_error": 3.0, "n_systems": 17}
         )
 
-    # a recompute keeps the reproducibility verdict, registering a new CSV drops it
+    # a recompute keeps the reproducibility verdict, trajectories and a cost timed in a
+    # separate run, a rescore (same times) the last two, another run none of them
     repro = {"status": "reproduced", "rel_changes": {"rdf_error": 0.0}}
-    update_yaml_file(str(yaml_path), "metrics.md", {"reproducibility": repro})
-    scores = {"rdf_error": 3.0, "n_systems": 17}
-    assert md_metrics.write_metrics_to_yaml(model, scores)["reproducibility"] == repro
-    written = md_metrics.write_metrics_to_yaml(
-        model, scores, pred_file_path=artifact_path(path)
-    )
-    assert "reproducibility" not in written
+    refs = {"rollout_file": {"name": "x"}, "reproducibility": repro}
+    scores = cost | {"rdf_error": 3.0, "n_systems": 17}
+    times = {"run_time_sec": [90.5, 80.0], "load_time_sec": [7.5, 0.0]}
+    df_md = pd.DataFrame({"rollout_duration_fs": 1.0, **times})
+    yaml_path.write_text("model_name: test\nmetrics: {}\n", encoding="utf-8")
+    for changed, recompute, old_csv_gone, kept in (
+        ({}, True, False, {*refs, "retimed"}),
+        ({}, False, False, {"rollout_file", "retimed"}),
+        ({"load_time_sec": [8.0, 0.0]}, False, False, set()),
+        ({"run_time_sec": [90.5, 81.0]}, False, False, set()),
+        ({}, False, True, set()),  # can't tell whether it's the same run
+    ):
+        md_metrics.register_md_predictions(
+            model, df_md, scores, path, replace_author_reported=False
+        )
+        update_yaml_file(str(yaml_path), "metrics.md", refs)
+        retimed = {"source": "retimed", "run_time_sec": 4000.0}
+        update_yaml_file(str(yaml_path), "metrics.md.cost", retimed)
+        vars(model).pop("metadata", None)  # read the registered file from the YAML
+        if recompute:
+            md_metrics.write_metrics_to_yaml(model, scores)
+        else:
+            if old_csv_gone:
+                Path(artifact_path(path)).unlink()
+            md_metrics.register_md_predictions(
+                model,
+                df_md.assign(**changed),
+                scores,
+                path,
+                replace_author_reported=False,
+            )
+        md = yaml.safe_load(yaml_path.read_text())["metrics"]["md"]
+        assert refs.keys() & md.keys() | {md["cost"]["source"]} - {"runner"} == kept
+        file_keys = ["pred_file", *({"rollout_file"} & kept), "cost"]
+        assert list(md)[: len(file_keys)] == file_keys

@@ -243,6 +243,9 @@ def main(raw_args: Sequence[str] | None = None) -> int:
             settings = replace(settings, harmonic_only=True, save_forces=True)
     except (TypeError, ValueError) as exc:
         parser.error(f"{exc}, see --list-models")
+    full_run = (model.metrics.get("phonons") or {}).get("kappa_103") or {}
+    if args.harmonic_only and args.write_yaml and full_run.get("force_file"):
+        parser.error(f"{model} has a full run's force sets, which this would replace")
 
     command = CALCULATORS[model].uv_run_cmd(
         "scripts/run_phonons.py", *print_cmd_args(args, model)

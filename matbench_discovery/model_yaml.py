@@ -46,7 +46,9 @@ ARTIFACT_SUFFIXES: Final[dict[str, str]] = {
     "phonons_kappa_103_phonons": "phonons-kappa-103-phonons.json.gz",
     "phonons_kappa_103_run_info": "phonons-kappa-103-run-info.json",
     "md_metrics": "md-metrics.csv.gz",
+    "md_rollouts": "md-rollouts.tar",
     "diatomics": "diatomics.json.gz",
+    "timings": "timings.json.gz",
 }
 
 # ``file`` is a reproducibility run's artifact (metrics.<task>.reproducibility.runs)
@@ -58,6 +60,8 @@ _FILE_REF_KEYS: Final = frozenset(
         "force_file",
         "phonon_file",
         "run_info_file",
+        "timing_file",
+        "rollout_file",
         "file",
     }
 )

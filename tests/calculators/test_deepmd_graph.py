@@ -59,7 +59,8 @@ def test_deepmd_graph_export_and_load(
     options: dict[str, str],
 ) -> None:
     """Each architecture exports with its CLI and loads with its neighbor builder."""
-    factory("cuda", fake_deepmd.checkpoint)
+    calc = factory("cuda", fake_deepmd.checkpoint)
+    assert vars(calc)[calculators.ACCELERATION_ATTR] == ("torch_aot_inductor",)
     (command, frozen), kwargs = fake_deepmd.exporter.call_args
     checkpoint = fake_deepmd.checkpoint
     assert command == ["dp", backend, "freeze", "-c", checkpoint, "-o", "{output}"]
@@ -75,7 +76,8 @@ def test_deepmd_graph_export_and_load(
 
     # an existing .pt2 skips export
     fake_deepmd.exporter.reset_mock()
-    factory("cuda", "validated.pt2")
+    calc = factory("cuda", "validated.pt2")
+    assert vars(calc)[calculators.ACCELERATION_ATTR] == ("torch_aot_inductor",)
     fake_deepmd.exporter.assert_not_called()
     fake_deepmd.calc_cls.assert_called_with("validated.pt2", **options)
 

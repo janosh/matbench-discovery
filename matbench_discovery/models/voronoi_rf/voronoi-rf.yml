@@ -26,6 +26,7 @@ paper: https://doi.org/10.1103/PhysRevB.96.024104
 pypi: https://pypi.org/project/scikit-learn
 pr_url: https://github.com/janosh/matbench-discovery/commit/f28cc6d
 checkpoint_url: https://figshare.com/files/73035778
+checkpoint_sha256: e9c970c0856623847e8b830718a90d5e3ea8b5e09b0cf8c451d7240c3eada40d
 license:
   code: MIT
   code_url: https://github.com/janosh/matbench-discovery/blob/7c0b089e7/license

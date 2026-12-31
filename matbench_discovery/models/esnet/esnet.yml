@@ -25,6 +25,7 @@ doi: https://doi.org/10.21203/rs.3.rs-5979703/v1
 paper: https://www.researchsquare.com/article/rs-5979703/v1
 pr_url: https://github.com/janosh/matbench-discovery/pull/254
 checkpoint_url: https://figshare.com/files/55540055
+checkpoint_sha256: bfa231c194a7fcc861961ec86bf9e083e962e2feb82862d1e9fa9ef20168e555
 license:
   code: Apache-2.0
   code_url: https://github.com/zzz-sl/ESNet/blob/main/LICENSE

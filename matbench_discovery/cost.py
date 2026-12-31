@@ -15,12 +15,14 @@ from matbench_discovery.runs import RUN_LABEL_KEYS
 
 # Where a cost block came from: measured by our current runners and recorded in the
 # artifact (runner), our earlier runs predating that provenance, e.g. Slurm-log
-# salvage or load-inclusive times (salvaged), the model authors, or modeled from
-# a deviating timed run, e.g. on a shared GPU (estimated, kept over the
-# artifact's cost; has no run_time_sec if nothing allows an estimate)
-COST_SOURCES: Final = ("runner", "salvaged", "author_reported", "estimated")
+# salvage or load-inclusive times (salvaged), the model authors, or another run than
+# the artifact's, which shared its GPU or used an uncommon one: a full rerun on a
+# dedicated GPU (retimed) or an extrapolation from part of one (estimated, without
+# run_time_sec if nothing allows it). The last two are kept over the artifact's cost
+SEPARATE_RUN_COSTS: Final = ("retimed", "estimated")
 # tags valid without artifact-recorded cost (YAML-only numbers)
-YAML_ONLY_COST_SOURCES: Final = ("salvaged", "author_reported", "estimated")
+YAML_ONLY_COST_SOURCES: Final = ("salvaged", "author_reported", *SEPARATE_RUN_COSTS)
+COST_SOURCES: Final = ("runner", *YAML_ONLY_COST_SOURCES)
 # the YAML `cost: {...}` mapping next to a task artifact, in canonical order. Flat
 # artifact run metadata spells its source key cost_source
 COST_KEYS: Final = (
@@ -33,7 +35,9 @@ LEGACY_ARTIFACT_COST_KEYS: Final = (
     *("hardware", "n_shards", "run_time_sec", "max_rss_gb", "max_gpu_mem_gb"),
 )
 # only published when hardware is uniform + complete
-GPU_DEPENDENT_COST_KEYS: Final = ("run_time_sec", "load_time_sec", "max_gpu_mem_gb")
+GPU_DEPENDENT_COST_KEYS: Final = (
+    *("run_time_sec", "load_time_sec", "max_gpu_mem_gb", "gpu_mem_in_use_gb"),
+)
 # runtime overrides once a process's model load is charged to one of its units
 # (rollout, element file, material): merges sum load time and process counts
 LOAD_ALREADY_CHARGED: Final = {"load_time_sec": 0.0, "n_processes": 0}
@@ -77,22 +81,19 @@ def merge_audit_metadata(
 
     Raises:
         ValueError: If strict and the units' package ``versions`` (or, when any unit
-            ran a model worker, ``worker_versions``) differ or are missing (not one
-            reproducible prediction set).
+            has them, ``worker_versions`` or ``checkpoint_sha256``) differ or are
+            missing (not one reproducible prediction set).
     """
-    merged: dict[str, object] = {}
-    for version_key in ("versions", "worker_versions"):
-        versions = [unit.get(version_key) for unit in units]
-        if version_key == "worker_versions" and not any(versions):
-            continue  # no unit ran a model worker
-        if all(isinstance(value, dict) for value in versions) and (
-            uniform_versions := _uniform_label(versions)
-        ):
-            merged[version_key] = uniform_versions
+    identity: dict[str, object] = {}
+    for key in ("versions", "worker_versions", "checkpoint_sha256"):
+        values = [unit.get(key) for unit in units]
+        if key != "versions" and not any(values):
+            continue  # no unit ran a model worker or loaded a checkpoint file
+        if value := _uniform_label(values):
+            identity[key] = value
         elif strict:
-            raise ValueError(
-                f"Run units contain mixed or missing package {version_key}"
-            )
+            raise ValueError(f"Run units contain mixed or missing {key}")
+    merged = dict(identity)
 
     dropped: list[str] = []
     for label_key in ("cost_source", *RUN_LABEL_KEYS, "n_shards"):
@@ -103,11 +104,10 @@ def merge_audit_metadata(
             distinct = sorted({json.dumps(value, default=str) for value in values})
             dropped.append(f"mixed or partial {label_key} {distinct}")
     if labels_mixed := bool(dropped):
-        merged = {
-            key: merged[key] for key in ("versions", "worker_versions") if key in merged
-        }
+        merged = identity
     numeric_keys = ("run_time_sec", "load_time_sec", "n_processes")
-    for key in () if labels_mixed else (*numeric_keys, "max_rss_gb", "max_gpu_mem_gb"):
+    peak_keys = ("max_rss_gb", "max_gpu_mem_gb", "gpu_mem_in_use_gb")
+    for key in () if labels_mixed else (*numeric_keys, *peak_keys):
         values = [value for unit in units if _is_finite_number(value := unit.get(key))]
         if len(values) not in {0, len(units)}:
             dropped.append(f"partial {key} ({len(values)}/{len(units)} units)")
@@ -126,11 +126,25 @@ def merge_audit_metadata(
         str(unit["completed_at"]) for unit in units if unit.get("completed_at")
     ]:
         merged["completed_at"] = max(completed_at)
-    for source_key in ("hostname", "slurm_job_id", "slurm_array_task_id"):
+    for source_key in (
+        *("hostname", "slurm_job_id", "slurm_array_task_id"),
+        *("git_commit", "source_digest", "cpu", "gpu_driver"),
+    ):
         if values := sorted(
             {str(unit[source_key]) for unit in units if unit.get(source_key)}
         ):
             merged[f"{source_key}s"] = values
+    # unlike `versions`, unrelated packages may differ between units: keep every value
+    for key in ("packages", "worker_packages", "env_vars"):
+        found: dict[str, set[str]] = {}
+        for unit in units:
+            entries: Any = unit.get(key) or {}
+            for name, value in entries.items():
+                found.setdefault(name, set()).add(value)
+        if found:
+            merged[key] = {
+                name: ", ".join(sorted(found[name])) for name in sorted(found)
+            }
     return merged
 
 
@@ -169,8 +183,8 @@ def with_cost_block(
        (``same_artifact``) keeps the YAML's curated ``source`` (an author-run
        artifact stays author_reported); registering a new artifact over an
        author_reported cost needs ``replace_author_reported``.
-       An estimated cost is kept instead: it replaces the artifact's measured time.
-    2. Otherwise a YAML-only cost (author_reported/salvaged/estimated) is kept when
+       A SEPARATE_RUN_COSTS cost is kept instead.
+    2. Otherwise a YAML_ONLY_COST_SOURCES cost is kept when
        recomputing the same artifact and dropped (with a warning) for a new one; a
        runner cost is dropped for a new artifact but an error on recompute.
 
@@ -222,7 +236,7 @@ def _resolve_cost(
             f"with artifact cost {new_block}; pass replace_author_reported=True to "
             "confirm"
         )
-    if existing_source == "estimated" and same_artifact:
+    if existing_source in SEPARATE_RUN_COSTS and same_artifact:
         return {"cost": existing.get("cost")}
     if not new_block.keys() >= PUBLISHABLE_COST_KEYS:
         if existing_source in YAML_ONLY_COST_SOURCES and same_artifact:
@@ -274,13 +288,20 @@ def cost_provenance_problems(metrics: Mapping[str, object]) -> list[str]:
     artifact's recorded cost (aggregated MD CSV, else ``run_metadata``) when that
     exists locally in the cache dir (never downloaded). Publishable artifact cost
     must match key for key (numbers to 1e-6; an author_reported source is curated,
-    an estimated one also replaces run_time_sec),
-    legacy artifacts (no cost_source) on LEGACY_ARTIFACT_COST_KEYS only. Otherwise
-    only YAML-only sources are valid, and tagged cost the YAML omits is flagged.
+    SEPARATE_RUN_COSTS describe another run and are not compared), legacy artifacts
+    (no cost_source) on LEGACY_ARTIFACT_COST_KEYS only. Otherwise only YAML-only
+    sources are valid, and tagged cost the YAML omits is flagged. Times of separate
+    runs need the discovery section's timing_file, which holds the same cost blocks.
     """
     from matbench_discovery.model_yaml import file_ref_name
 
     problems: list[str] = []
+    discovery: Any = metrics.get("discovery") or {}
+    timing_name = file_ref_name(discovery.get("timing_file"))
+    timed_costs: list[dict[str, object]] | None = None
+    if timing_name and os.path.isfile(timing_path := artifact_path(timing_name)):
+        with gzip.open(timing_path, mode="rt", encoding="utf-8") as file:
+            timed_costs = [run["cost"] for run in json.load(file)["runs"]]
     for section_path, ref_key in COST_SECTIONS.items():
         section: Any = metrics
         for key in section_path.split("."):
@@ -289,6 +310,14 @@ def cost_provenance_problems(metrics: Mapping[str, object]) -> list[str]:
             continue
         yaml_cost = dict(section.get("cost") or {})
         yaml_only = yaml_cost.get("source") in YAML_ONLY_COST_SOURCES
+        if (
+            yaml_cost.get("source") in SEPARATE_RUN_COSTS
+            and "run_time_sec" in yaml_cost
+        ):
+            if timing_name is None:
+                problems.append(f"{section_path}: {yaml_cost} without a timing_file")
+            elif timed_costs is not None and yaml_cost not in timed_costs:
+                problems.append(f"{section_path}: {yaml_cost} not in {timing_name}")
         ref_name = file_ref_name(section.get(ref_key))
         if ref_name is None or not os.path.isfile(
             local_path := artifact_path(ref_name)
@@ -322,12 +351,12 @@ def cost_provenance_problems(metrics: Mapping[str, object]) -> list[str]:
             if "source" in artifact_cost:
                 problems.append(f"{section_path}: unregistered cost {artifact_cost}")
             continue
+        if yaml_cost["source"] in SEPARATE_RUN_COSTS:
+            continue
         legacy = "source" not in artifact_cost
         for key in LEGACY_ARTIFACT_COST_KEYS if legacy else COST_KEYS:
             if key == "source" and yaml_cost["source"] == "author_reported":
                 continue  # author-run artifact: the YAML tag is curated
-            if key in {"source", "run_time_sec"} and yaml_cost["source"] == "estimated":
-                continue  # the estimate replaces the measured time, nothing else
             yaml_val, artifact_val = yaml_cost.get(key), artifact_cost.get(key)
             if _is_finite_number(yaml_val) and _is_finite_number(artifact_val):
                 if math.isclose(yaml_val, artifact_val, rel_tol=0, abs_tol=1e-6):

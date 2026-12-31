@@ -24,6 +24,7 @@ paper: https://arxiv.org/abs/2104.10242
 pypi: https://pypi.org/project/maml
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
 checkpoint_url: https://github.com/materialsvirtuallab/maml/raw/43619d4fb/maml/apps/bowsr/model/model_files/megnet/formation_energy.hdf5
+checkpoint_sha256: 51de7e372f9fdbd10a519c3fd3cbf6fcd1039cc58e092c85b0f4fef49964f57b
 license:
   code: BSD-3-Clause
   code_url: https://github.com/materialsvirtuallab/maml/blob/50c61ea45f/LICENSE

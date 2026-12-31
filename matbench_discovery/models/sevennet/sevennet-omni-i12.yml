@@ -44,6 +44,7 @@ docs: https://figshare.com/articles/dataset/31054558
 pypi: https://pypi.org/project/sevenn
 pr_url: https://github.com/janosh/matbench-discovery/pull/305
 checkpoint_url: https://figshare.com/files/60977863
+checkpoint_sha256: 771543388f360d2762e09f62de685bfb85e9f637a06575f2545f03974d6f0522
 license:
   code: MIT
   code_url: https://github.com/MDIL-SNU/SevenNet/blob/main/LICENSE
@@ -53,6 +54,7 @@ license:
 environment:
   dependencies:
   - sevenn==0.13.0
+  - openequivariance==0.8.3
   - torch==2.15.0
   - torch-geometric==2.8.1
   - ase==3.23.0
@@ -77,12 +79,20 @@ training_cost:
   - hardware: NVIDIA H200
     count: 8
     hours_per_device: 800.0
+replaced_costs:
+- task: discovery
+  reason: Without the OpenEquivariance kernels. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 631048, load_time_sec: 11.56, max_rss_gb: 2.341, max_gpu_mem_gb: 5.949} # extrapolated from 1,000 sampled structures (±0.4%)
+- task: md
+  reason: Without the OpenEquivariance kernels.
+  cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 10, run_time_sec: 48199.68, load_time_sec: 208.79, max_rss_gb: 4.237, max_gpu_mem_gb: 17.524}
 hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
-      max_steps: 800
-      struct_optimizer: FIRE
+      max_stress: 0.1
+      max_steps: 500
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -171,89 +181,105 @@ metrics:
         force_energy_mismatch: 0.000232
   discovery:
     pred_file:
-      name: models/sevennet/sevennet-omni-i12/2026-01-12-discovery.csv.gz
-      url: https://figshare.com/files/66646316
-      size: 1338289
-      md5: 8de869237eeb3cff00e30339233170ec
+      name: models/sevennet/sevennet-omni-i12/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137292
+      size: 1646221
+      md5: 69b2353a2ee973bedc9aebb3ce2fda40
+    run_info_file:
+      name: models/sevennet/sevennet-omni-i12/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137301
+      size: 1402
+      md5: 2a5128f2edcab37a0d2fb7b119166f62
+    timing_file:
+      name: models/sevennet/sevennet-omni-i12/2026-12-31-timings.json.gz
+      size: 40176
+      md5: 78b41726cbd3a922d4ed374ddebcd748
+      url: https://figshare.com/files/73182094
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 1, run_time_sec: 246287, load_time_sec: 18.24, max_rss_gb: 2.502, max_gpu_mem_gb: 1.225} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.894 # fraction
-      DAF: 5.372 # dimensionless
-      Precision: 0.892 # fraction
+      DAF: 5.375 # dimensionless
+      Precision: 0.893 # fraction
       Recall: 0.895 # fraction
       Accuracy: 0.965 # fraction
-      TP: 38211 # count
-      FP: 4608 # count
-      TN: 209667 # count
-      FN: 4477 # count
+      TP: 38221 # count
+      FP: 4582 # count
+      TN: 209693 # count
+      FN: 4467 # count
       MAE: 0.019 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.867 # dimensionless
+      RMSE: 0.065 # eV/atom
+      R2: 0.87 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.911 # fraction
-      DAF: 5.991 # dimensionless
-      Precision: 0.912 # fraction
-      Recall: 0.91 # fraction
+      F1: 0.912 # fraction
+      DAF: 5.997 # dimensionless
+      Precision: 0.913 # fraction
+      Recall: 0.911 # fraction
       Accuracy: 0.973 # fraction
-      TP: 29842 # count
-      FP: 2879 # count
-      TN: 179804 # count
-      FN: 2963 # count
-      MAE: 0.02 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.873 # dimensionless
+      TP: 29872 # count
+      FP: 2848 # count
+      TN: 179835 # count
+      FN: 2933 # count
+      MAE: 0.019 # eV/atom
+      RMSE: 0.065 # eV/atom
+      R2: 0.876 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/sevennet/sevennet-omni-i12/indexed/d9fb77f3416a5114849c1a35a1608715a18396c3ed171c37dad811309280969f/2026-01-12-geo-opt.jsonl.gz
-      md5: c0742e937d9c7dcd7aec330cbedc4444
-      size: 51333526
-      url: https://figshare.com/files/72833797
-    rmsd_auc: 0.7952 # fraction
+      name: models/sevennet/sevennet-omni-i12/2026-12-28-geo-opt.jsonl.gz
+      md5: 957d02f11d62f4ef07f169ee2d24ed33
+      size: 88293129
+      url: https://figshare.com/files/73158157
+    index_file:
+      name: models/sevennet/sevennet-omni-i12/2026-12-28-geo-opt-index.json.gz
+      md5: 41c0ddca5ad9e3011c03e9eaacb1c857
+      size: 53712
+      url: https://figshare.com/files/73158148
+    format_version: 2
+    analysis_input_md5: 957d02f11d62f4ef07f169ee2d24ed33
+    rmsd_auc: 0.7954 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7096 # dimensionless
-      symmetry_decrease: 0.0469 # fraction
-      symmetry_match: 0.8187 # fraction
-      symmetry_increase: 0.1272 # fraction
-      symmetry_lateral: 0.0072 # fraction
+      n_sym_ops_mae: 1.6772 # dimensionless
+      symmetry_decrease: 0.0352 # fraction
+      symmetry_match: 0.8206 # fraction
+      symmetry_increase: 0.1364 # fraction
+      symmetry_lateral: 0.0078 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9553 # fraction
-      symmetry_recovery: 0.2636 # fraction
+      symmetry_preservation: 0.9519 # fraction
+      symmetry_recovery: 0.2874 # fraction
       analysis_file:
-        name: models/sevennet/sevennet-omni-i12/2026-01-12-geo-opt-moyo=0.22.0.parquet
-        md5: a46157017645414416d17182b718d00a
-        size: 6518064
-        url: https://figshare.com/files/72833800
+        name: models/sevennet/sevennet-omni-i12/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7264714
+        md5: 0b92af48195a61c5b625aa749f0da83e
+        url: https://figshare.com/files/73158154
     symprec=1e-5:
-      n_sym_ops_mae: 2.029 # dimensionless
-      symmetry_decrease: 0.0439 # fraction
-      symmetry_match: 0.7056 # fraction
-      symmetry_increase: 0.2454 # fraction
-      symmetry_lateral: 0.0051 # fraction
+      n_sym_ops_mae: 2.0938 # dimensionless
+      symmetry_decrease: 0.0824 # fraction
+      symmetry_match: 0.6997 # fraction
+      symmetry_increase: 0.2114 # fraction
+      symmetry_lateral: 0.0065 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.88 # fraction
-      symmetry_recovery: 0.1632 # fraction
+      symmetry_preservation: 0.875 # fraction
+      symmetry_recovery: 0.1544 # fraction
       analysis_file:
-        name: models/sevennet/sevennet-omni-i12/2026-01-12-geo-opt-moyo=0.22.0.parquet
-        md5: a46157017645414416d17182b718d00a
-        size: 6518064
-        url: https://figshare.com/files/72833800
-    index_file:
-      name: models/sevennet/sevennet-omni-i12/indexed/d9fb77f3416a5114849c1a35a1608715a18396c3ed171c37dad811309280969f/2026-01-12-geo-opt-index.json.gz
-      md5: 86bf5170808e219f722efa6165ec747c
-      size: 53617
-      url: https://figshare.com/files/72833803
-    format_version: 2
-    analysis_input_md5: c0742e937d9c7dcd7aec330cbedc4444
+        name: models/sevennet/sevennet-omni-i12/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7264714
+        md5: 0b92af48195a61c5b625aa749f0da83e
+        url: https://figshare.com/files/73158154
   md:
     pred_file:
       name: models/sevennet/sevennet-omni-i12/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514786
       size: 1244
       md5: 01f34217e435724aaaf2e8c72731eabe
-    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 10, run_time_sec: 48199.68, load_time_sec: 208.79, max_rss_gb: 4.237, max_gpu_mem_gb: 17.524}
+    rollout_file:
+      name: models/sevennet/sevennet-omni-i12/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638776
+      size: 43233280
+      md5: 0bcf52dee3c588c4697efff8832dba4f
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 8, run_time_sec: 14532.3, load_time_sec: 92.99, max_rss_gb: 1.9, max_gpu_mem_gb: 3.138}
     energy_rmse: 0.4894 # meV/atom
     force_rmse: 40.5425 # meV/Å
     rdf_error: 2.2669 # %
@@ -267,30 +293,29 @@ metrics:
   phonons:
     kappa_103:
       pred_file:
-        name: models/sevennet/sevennet-omni-i12/2026-01-12-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221411
-        size: 8201624
-        md5: ad9da6920825c6c962dae317786b291f
+        name: models/sevennet/sevennet-omni-i12/2026-12-27-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73054099
+        size: 15592907
+        md5: 70b11e647c59cafe42c524109cf75361
       κ_SRME: 0.1917
       κ_SRE: 0.0963
       κ_SRD: -0.045
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
       spectrum_w1: 0.1102
-      harmonic:
-        phonon_file:
-          name: models/sevennet/sevennet-omni-i12/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72369097
-          size: 10599822
-          md5: 52c349a0d5f3f9abe46d0691f92a27b1
-        force_file:
-          name: models/sevennet/sevennet-omni-i12/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263300
-          size: 2147122
-          md5: cd95bfde0d1391563177742abd8fd8e8
-        run_info_file:
-          name: models/sevennet/sevennet-omni-i12/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334685
-          size: 8028
-          md5: c9c73b0bdee0d4eb0a5bd27d4b3d2c0e
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 782.36, max_rss_gb: 2.498, max_gpu_mem_gb: 59.756}
+      phonon_file:
+        name: models/sevennet/sevennet-omni-i12/2026-12-27-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73054102
+        size: 10594394
+        md5: da42f513d5ccb8ad6aed4c932e976c87
+      force_file:
+        name: models/sevennet/sevennet-omni-i12/2026-12-27-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73054105
+        size: 48217803
+        md5: 990117557a6331c4c81f7a51800a8d89
+      run_info_file:
+        name: models/sevennet/sevennet-omni-i12/2026-12-27-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73054108
+        size: 5349
+        md5: f2b87292ec8f40d957a02b9d7f2698f4
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 14401.94, load_time_sec: 207.98, max_rss_gb: 2.515, max_gpu_mem_gb: 59.958}  # other runs shared the GPU, so the wall time is an upper bound

@@ -295,9 +295,13 @@ export function get_pred_file_urls(
     ],
     [`${MODELING_TASKS.diatomics.label}: energy and force curves`, diatomics?.pred_file],
     [`${MODELING_TASKS.md.label}: per-system metrics`, md?.pred_file],
+    [`${MODELING_TASKS.md.label}: compact trajectories`, md?.rollout_file],
     [`${ph.label}: κ-103 thermal conductivities and frequencies`, kappa?.pred_file],
     [`${ph.label}: κ-103 FC2/FC3 HDF5 force sets`, kappa?.force_file],
-    [`${ph.label}: harmonic band structures and DOS`, kappa?.harmonic?.phonon_file],
+    [
+      `${ph.label}: harmonic band structures and DOS`,
+      kappa?.harmonic?.phonon_file ?? kappa?.phonon_file,
+    ],
     [`${ph.label}: harmonic FC2 HDF5 force sets`, kappa?.harmonic?.force_file],
   ] as const
   return files.flatMap(([name, file]) =>

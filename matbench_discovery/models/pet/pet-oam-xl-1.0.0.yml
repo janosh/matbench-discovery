@@ -23,7 +23,8 @@ doi: https://doi.org/10.1038/s41467-025-65662-7
 paper: https://www.nature.com/articles/s41467-025-65662-7
 docs: https://github.com/lab-cosmo/upet
 pr_url: https://github.com/janosh/matbench-discovery/pull/303
-checkpoint_url: https://huggingface.co/lab-cosmo/upet/resolve/main/models/pet-oam-xl-v1.0.0.ckpt
+checkpoint_url: https://huggingface.co/lab-cosmo/upet/resolve/b97bebf0b793719509d1fa1ab3954862172bfa06/models/pet-oam-xl-v1.0.0.ckpt
+checkpoint_sha256: c3a67cd019969dfd4dcabe9574682fe035f861d3f1c10190989b36c983699409
 license:
   checkpoint: BSD-3-Clause
   code: BSD-3-Clause
@@ -47,8 +48,9 @@ hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -144,88 +146,104 @@ metrics:
         force_energy_mismatch: 0.000737
   discovery:
     pred_file:
-      name: models/pet/pet-oam-xl-1.0.0/2026-01-10-discovery.csv.gz
-      url: https://figshare.com/files/66646256
-      size: 1315508
-      md5: 0e7d1c2f73118eadd33dc777ab48eb0a
+      name: models/pet/pet-oam-xl-1.0.0/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137265
+      size: 1647308
+      md5: 639014ad8ba182dbdcef9ff7aafb9025
+    run_info_file:
+      name: models/pet/pet-oam-xl-1.0.0/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137268
+      size: 1793
+      md5: ad928dbc088c34519a194f6beaf818e3
+    timing_file:
+      name: models/pet/pet-oam-xl-1.0.0/2026-12-31-timings.json.gz
+      size: 20020
+      md5: 94ddafb823dfc7c05e048377e3579ba4
+      url: https://figshare.com/files/73182082
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [], n_processes: 1, run_time_sec: 171953, load_time_sec: 25.23, max_rss_gb: 4.835, max_gpu_mem_gb: 11.547} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
-      F1: 0.911 # fraction
-      DAF: 5.482 # dimensionless
-      Precision: 0.911 # fraction
-      Recall: 0.911 # fraction
+      F1: 0.909 # fraction
+      DAF: 5.456 # dimensionless
+      Precision: 0.906 # fraction
+      Recall: 0.912 # fraction
       Accuracy: 0.97 # fraction
-      TP: 38879 # count
-      FP: 3814 # count
-      TN: 210461 # count
-      FN: 3809 # count
-      MAE: 0.017 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.864 # dimensionless
+      TP: 38950 # count
+      FP: 4026 # count
+      TN: 210249 # count
+      FN: 3738 # count
+      MAE: 0.019 # eV/atom
+      RMSE: 0.07 # eV/atom
+      R2: 0.848 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.93 # fraction
-      DAF: 6.113 # dimensionless
-      Precision: 0.931 # fraction
-      Recall: 0.93 # fraction
-      Accuracy: 0.979 # fraction
-      TP: 30495 # count
-      FP: 2276 # count
-      TN: 180407 # count
-      FN: 2310 # count
-      MAE: 0.018 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.869 # dimensionless
+      F1: 0.929 # fraction
+      DAF: 6.084 # dimensionless
+      Precision: 0.926 # fraction
+      Recall: 0.932 # fraction
+      Accuracy: 0.978 # fraction
+      TP: 30560 # count
+      FP: 2433 # count
+      TN: 180250 # count
+      FN: 2245 # count
+      MAE: 0.019 # eV/atom
+      RMSE: 0.071 # eV/atom
+      R2: 0.851 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/pet/pet-oam-xl-1.0.0/indexed/054d37ca5541f27f37ee1fe319d83debb0a84ba78923d242c5b816bcdbc64c16/2026-01-10-geo-opt.jsonl.gz
-      md5: b5515bdbc23fbca7a2b59358bd5240d8
-      size: 73089239
-      url: https://figshare.com/files/72663745
-    rmsd_auc: 0.8261 # fraction
+      name: models/pet/pet-oam-xl-1.0.0/2026-12-28-geo-opt.jsonl.gz
+      md5: 74987b339e31b28edc35a9302fb21b3e
+      size: 91237083
+      url: https://figshare.com/files/73158106
+    index_file:
+      name: models/pet/pet-oam-xl-1.0.0/2026-12-28-geo-opt-index.json.gz
+      md5: d777015c5acff4d6c84543e7fafdfab2
+      size: 53724
+      url: https://figshare.com/files/73158109
+    format_version: 2
+    analysis_input_md5: 74987b339e31b28edc35a9302fb21b3e
+    rmsd_auc: 0.8178 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.8236 # dimensionless
-      symmetry_decrease: 0.0667 # fraction
-      symmetry_match: 0.807 # fraction
-      symmetry_increase: 0.1184 # fraction
-      symmetry_lateral: 0.0079 # fraction
+      n_sym_ops_mae: 2.6046 # dimensionless
+      symmetry_decrease: 0.1597 # fraction
+      symmetry_match: 0.7278 # fraction
+      symmetry_increase: 0.1016 # fraction
+      symmetry_lateral: 0.011 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9397 # fraction
-      symmetry_recovery: 0.2681 # fraction
+      symmetry_preservation: 0.8357 # fraction
+      symmetry_recovery: 0.2896 # fraction
       analysis_file:
-        name: models/pet/pet-oam-xl-1.0.0/2026-01-10-geo-opt-moyo=0.22.0.parquet
-        md5: 2d888375a0b1e854dbe609299d5c3f43
-        size: 5652935
-        url: https://figshare.com/files/72696445
+        name: models/pet/pet-oam-xl-1.0.0/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 6182150
+        md5: ab0f6691718ef8ad66e9c53c1ffa44bc
+        url: https://figshare.com/files/73158103
     symprec=1e-5:
-      n_sym_ops_mae: 10.1235 # dimensionless
-      symmetry_decrease: 0.8668 # fraction
-      symmetry_match: 0.1308 # fraction
-      symmetry_increase: 0.0009 # fraction
-      symmetry_lateral: 0.0015 # fraction
+      n_sym_ops_mae: 10.1786 # dimensionless
+      symmetry_decrease: 0.8695 # fraction
+      symmetry_match: 0.1301 # fraction
+      symmetry_increase: 0.0001 # fraction
+      symmetry_lateral: 0.0003 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.1127 # fraction
-      symmetry_recovery: 0.187 # fraction
+      symmetry_preservation: 0.1117 # fraction
+      symmetry_recovery: 0.1871 # fraction
       analysis_file:
-        name: models/pet/pet-oam-xl-1.0.0/2026-01-10-geo-opt-moyo=0.22.0.parquet
-        md5: 2d888375a0b1e854dbe609299d5c3f43
-        size: 5652935
-        url: https://figshare.com/files/72696445
-    index_file:
-      name: models/pet/pet-oam-xl-1.0.0/indexed/054d37ca5541f27f37ee1fe319d83debb0a84ba78923d242c5b816bcdbc64c16/2026-01-10-geo-opt-index.json.gz
-      md5: 5ab09e0f78a20ce1f0e62e55e22ccbb3
-      size: 53657
-      url: https://figshare.com/files/72663844
-    format_version: 2
-    analysis_input_md5: b5515bdbc23fbca7a2b59358bd5240d8
+        name: models/pet/pet-oam-xl-1.0.0/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 6182150
+        md5: ab0f6691718ef8ad66e9c53c1ffa44bc
+        url: https://figshare.com/files/73158103
   md:
     pred_file:
       name: models/pet/pet-oam-xl-1.0.0/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514774
       size: 1226
       md5: b152ad3c85d97079f9c87ebfdb1790b2
+    rollout_file:
+      name: models/pet/pet-oam-xl-1.0.0/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638734
+      size: 69478400
+      md5: dec49e09166078b1ef479d64d4dea410
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [], n_processes: 7, run_time_sec: 54463.14, load_time_sec: 138.3, max_rss_gb: 4.438, max_gpu_mem_gb: 35.221}
     energy_rmse: 0.3588 # meV/atom
     force_rmse: 32.4342 # meV/Å
@@ -240,30 +258,29 @@ metrics:
   phonons:
     kappa_103:
       pred_file:
-        name: models/pet/pet-oam-xl-1.0.0/2026-01-10-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221399
-        size: 8175326
-        md5: 961875bead3e948a020f620c69024125
-      κ_SRME: 0.1192
+        name: models/pet/pet-oam-xl-1.0.0/2026-12-29-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73136824
+        size: 15577509
+        md5: d3b864ae2ea48f59646bc1747ab65903
+      κ_SRME: 0.1191
       κ_SRE: 0.0603
-      κ_SRD: -0.0306
+      κ_SRD: -0.0307
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
       spectrum_w1: 0.0911
-      harmonic:
-        phonon_file:
-          name: models/pet/pet-oam-xl-1.0.0/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72369064
-          size: 10637920
-          md5: 30a7db2d3c7261cec1dfea5b42e6989b
-        force_file:
-          name: models/pet/pet-oam-xl-1.0.0/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263285
-          size: 3200836
-          md5: 1716d2ce3e8bea8f9cd91b6ac46cb6cc
-        run_info_file:
-          name: models/pet/pet-oam-xl-1.0.0/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334655
-          size: 8313
-          md5: d43da7df2a511b77e1f341bce53ca694
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 10304.23, max_rss_gb: 4.206, max_gpu_mem_gb: 40.149}
+      phonon_file:
+        name: models/pet/pet-oam-xl-1.0.0/2026-12-29-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73136842
+        size: 10632228
+        md5: 15ae6edbe80a6f683fbac15ec242e0cc
+      force_file:
+        name: models/pet/pet-oam-xl-1.0.0/2026-12-29-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73136845
+        size: 86827135
+        md5: d6d9f9d07fad8802554e85a40be2241a
+      run_info_file:
+        name: models/pet/pet-oam-xl-1.0.0/2026-12-29-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73136881
+        size: 5536
+        md5: 676f6feffb00b7bda23b416a3a305bbe
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float64, acceleration: [], n_shards: 32, n_processes: 32, run_time_sec: 268189.23, load_time_sec: 725.01, max_rss_gb: 4.895, max_gpu_mem_gb: 40.898}
