@@ -297,8 +297,10 @@
 <section class="plot-section" aria-labelledby="cps-pareto-front">
   <h2 id="cps-pareto-front">CPS Pareto Front (Overall Score vs Model Cost)</h2>
   <p>
-    Estimated GPU time to relax the <a href="/benchmarks/discovery">discovery</a> test set.
-    Models on the dashed line have the best score for their speed. Untimed models are not shown.
+    Estimated wall time on one A100 to relax the <a href="/benchmarks/discovery">
+      discovery
+    </a> test set. Models on the dashed line have the best score for their speed. Untimed models
+    are not shown.
   </p>
   <DynamicScatter
     models={ACTIVE_MODELS}

@@ -311,7 +311,8 @@ def missing_raw_files(model: Model) -> list[str]:
     for path, role in RAW_FILES.items() if needs_raw_files(model) else ():
         task, *_, key = path.split(".")
         files = task_files(model, task)
-        name = file_ref_name(files.get(key)) or ""
+        sidecars = kappa_sidecar_section(model.metrics) if task == "phonons" else files
+        name = file_ref_name(sidecars.get(key)) or ""
         if files.get("pred_file") and not name.endswith(f"-{ARTIFACT_SUFFIXES[role]}"):
             missing.append(path)
     return missing

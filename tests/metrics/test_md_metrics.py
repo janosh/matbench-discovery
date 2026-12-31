@@ -871,17 +871,19 @@ def test_write_metrics_to_yaml(
         )
 
     # a recompute keeps the reproducibility verdict, trajectories and a cost timed in a
-    # separate run, a rescore (same load times) the last two, another run none of them
+    # separate run, a rescore (same times) the last two, another run none of them
     repro = {"status": "reproduced", "rel_changes": {"rdf_error": 0.0}}
     refs = {"rollout_file": {"name": "x"}, "reproducibility": repro}
     scores = cost | {"rdf_error": 3.0, "n_systems": 17}
-    df_md = pd.DataFrame({"rollout_duration_fs": 1.0, "load_time_sec": [7.5, 5.0]})
+    times = {"run_time_sec": [90.5, 80.0], "load_time_sec": [7.5, 0.0]}
+    df_md = pd.DataFrame({"rollout_duration_fs": 1.0, **times})
     yaml_path.write_text("model_name: test\nmetrics: {}\n", encoding="utf-8")
-    for first_load_time, recompute, old_csv_gone, kept in (
-        (7.5, True, False, {*refs, "retimed"}),
-        (7.5, False, False, {"rollout_file", "retimed"}),
-        (8.0, False, False, set()),
-        (7.5, False, True, set()),  # can't tell whether it's the same run
+    for changed, recompute, old_csv_gone, kept in (
+        ({}, True, False, {*refs, "retimed"}),
+        ({}, False, False, {"rollout_file", "retimed"}),
+        ({"load_time_sec": [8.0, 0.0]}, False, False, set()),
+        ({"run_time_sec": [90.5, 81.0]}, False, False, set()),
+        ({}, False, True, set()),  # can't tell whether it's the same run
     ):
         md_metrics.register_md_predictions(
             model, df_md, scores, path, replace_author_reported=False
@@ -895,9 +897,12 @@ def test_write_metrics_to_yaml(
         else:
             if old_csv_gone:
                 Path(artifact_path(path)).unlink()
-            df_new = df_md.replace({"load_time_sec": 7.5}, first_load_time)
             md_metrics.register_md_predictions(
-                model, df_new, scores, path, replace_author_reported=False
+                model,
+                df_md.assign(**changed),
+                scores,
+                path,
+                replace_author_reported=False,
             )
         md = yaml.safe_load(yaml_path.read_text())["metrics"]["md"]
         assert refs.keys() & md.keys() | {md["cost"]["source"]} - {"runner"} == kept

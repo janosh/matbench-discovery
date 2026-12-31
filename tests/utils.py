@@ -43,11 +43,14 @@ def import_repo_script(module_name: str, rel_path: str) -> ModuleType:
 
 
 def make_force_set(n_atoms: int) -> dict[str, Any]:
-    """Return a valid force set with constant FC2 (2) and FC3 (3) forces."""
+    """Return a valid force set of one displacement with constant FC2 (2) and FC3 (3)
+    forces.
+    """
+    first_atoms = [{"number": 0, "displacement": [0.03, 0, 0], "second_atoms": []}]
     return {
         "unitcell": {
             "cell": np.eye(3),
-            "scaled_positions": np.zeros((n_atoms, 3)),
+            "scaled_positions": np.outer(np.arange(n_atoms) / n_atoms, np.ones(3)),
             "numbers": np.ones(n_atoms, dtype=int),
             "masses": np.ones(n_atoms),
         },
@@ -55,9 +58,9 @@ def make_force_set(n_atoms: int) -> dict[str, Any]:
         "phonon_supercell_matrix": np.eye(3),
         "primitive_matrix": np.eye(3),
         "symprec": 1e-5,
-        "fc2_dataset": {"natom": n_atoms, "first_atoms": []},
+        "fc2_dataset": {"natom": n_atoms, "first_atoms": first_atoms},
         "fc2_forces": np.full((1, n_atoms, 3), 2),
-        "fc3_dataset": {"natom": n_atoms, "first_atoms": []},
+        "fc3_dataset": {"natom": n_atoms, "first_atoms": first_atoms},
         "fc3_forces": np.full((1, n_atoms, 3), 3),
     }
 

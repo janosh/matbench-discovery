@@ -74,7 +74,7 @@
 </h2>
 
 <p>
-  This defaults to a cost-vs-accuracy Pareto: the estimated GPU time each model needs to
+  This defaults to a cost-vs-accuracy Pareto: the estimated wall time each model needs to
   relax the whole test set against its F1, colored by energy MAE. Models on the dashed
   line are the most accurate for their speed. Untimed models, including all energy-only
   ones, appear when you switch the x-axis to another property such as model size.

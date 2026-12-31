@@ -906,11 +906,11 @@ def register_md_predictions(
         old_csv = model.md_path
     except FileNotFoundError:  # never uploaded and gone, so nothing to compare with
         old_csv = None
-    # a rescore keeps each rollout's load time
-    same_run = False
-    if "load_time_sec" in df_md and old_csv:
-        old_times = pd.read_csv(old_csv, index_col=0).get("load_time_sec", pd.Series())
-        same_run = df_md["load_time_sec"].to_dict() == old_times.to_dict()
+    # a rescore keeps each rollout's run and load time
+    same_run, times = False, ["run_time_sec", "load_time_sec"]
+    if old_csv and {*times} <= {*df_md}:
+        old_times = pd.read_csv(old_csv, index_col=0).reindex(columns=times)
+        same_run = df_md[times].to_dict() == old_times.to_dict()
     out_csv = artifact_path(pred_file)
     # Omit timestamp and file name so recombining identical rows needs no upload.
     with atomic_output_path(out_csv) as tmp_csv:

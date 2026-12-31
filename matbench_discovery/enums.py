@@ -352,24 +352,25 @@ class Model(StrEnum):
         """Phonon kappa_103 prediction path, downloading when a URL is present."""
         return self._metric_pred_path("phonons", nested_key="kappa_103")
 
-    @property
-    def kappa_103_phonon_path(self) -> str | None:
-        """Harmonic phonon sidecar (FC2, band path, eigenvectors, DOS) from
-        ``kappa_103.harmonic`` for a harmonic-only rerun, else from ``kappa_103``,
-        downloading when a URL is present.
+    def _kappa_103_sidecar_path(self, file_key: str) -> str | None:
+        """A κ run's sidecar from ``kappa_103.harmonic`` for a harmonic-only rerun,
+        else from ``kappa_103``, downloading when a URL is present.
         """
         kappa_103 = (self.metrics.get("phonons") or {}).get("kappa_103") or {}
         nested_key = "kappa_103.harmonic" if kappa_103.get("harmonic") else "kappa_103"
         return self._metric_pred_path(
-            "phonons", nested_key=nested_key, file_key="phonon_file"
+            "phonons", nested_key=nested_key, file_key=file_key
         )
 
     @property
+    def kappa_103_phonon_path(self) -> str | None:
+        """Harmonic phonon sidecar (FC2, band path, eigenvectors, DOS)."""
+        return self._kappa_103_sidecar_path("phonon_file")
+
+    @property
     def kappa_103_force_path(self) -> str | None:
-        """FC2 and FC3 force sets (HDF5), downloading when a URL is present."""
-        return self._metric_pred_path(
-            "phonons", nested_key="kappa_103", file_key="force_file"
-        )
+        """FC2 and, unless the rerun was harmonic-only, FC3 force sets (HDF5)."""
+        return self._kappa_103_sidecar_path("force_file")
 
     @property
     def md_path(self) -> str | None:

@@ -114,7 +114,7 @@ export const DISCOVERY_METRICS = metric_group(
       path: `metrics.discovery.cost`,
       property: `run_time_sec`,
       label: `t<sub>wall</sub>`,
-      description: `GPU time to relax all 256,963 WBM structures one at a time, excluding model loading. Extrapolated from 1,000 sampled structures on one NVIDIA A100. Hover for the GPU and timing source. Times are not normalized across hardware`,
+      description: `Wall time to relax all 256,963 WBM structures one at a time, excluding model loading. Extrapolated from 1,000 sampled structures on one NVIDIA A100. Hover for the GPU and timing source. Times are not normalized across hardware`,
       unit: `s`,
       better: `lower`,
       format: `.3~s`,

@@ -273,14 +273,16 @@ def test_cost_provenance_problems(
 ) -> None:
     """YAML cost mappings must equal their artifact's recorded cost."""
     # run_metadata=None: a run-info without run_metadata
-    rel_path = "models/x/y/2026-01-01-diatomics.json"
-    (artifact_cache / rel_path).parent.mkdir(parents=True)
     run_info = (
         {"method": "x"} if run_metadata is None else {"run_metadata": run_metadata}
     )
-    (artifact_cache / rel_path).write_text(json.dumps(run_info))
-    file_ref, costs = {"name": rel_path}, {"cost": yaml_cost} if yaml_cost else {}
-    problems = cost.cost_provenance_problems(
-        {"diatomics": {"pred_file": file_ref} | costs}
-    )
-    assert len(problems) == n_problems, problems
+    costs = {"cost": yaml_cost} if yaml_cost else {}
+    (artifact_cache / "models/x/y").mkdir(parents=True)
+    for task, ref_key, suffix in (
+        ("diatomics", "pred_file", "diatomics"),
+        ("discovery", "run_info_file", "discovery-run-info"),
+    ):
+        file_ref = {"name": f"models/x/y/2026-01-01-{suffix}.json"}
+        (artifact_cache / file_ref["name"]).write_text(json.dumps(run_info))
+        problems = cost.cost_provenance_problems({task: {ref_key: file_ref} | costs})
+        assert len(problems) == n_problems, problems
