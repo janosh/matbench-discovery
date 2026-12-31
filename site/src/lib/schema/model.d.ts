@@ -150,6 +150,18 @@ export interface ModelMetadata {
     diatomics?: DiatomicsMetrics
     md?: MdMetrics
   }
+  /**
+   * Earlier inference costs measured with slower settings, kept for comparison with the current metrics.<task>.cost.
+   *
+   */
+  replaced_costs?: {
+    task: 'discovery' | 'md' | 'diatomics' | 'phonons'
+    /**
+     * What made this run slower than the current one.
+     */
+    reason: string
+    cost: Cost
+  }[]
 }
 export interface Dates {
   benchmark_added: string | null

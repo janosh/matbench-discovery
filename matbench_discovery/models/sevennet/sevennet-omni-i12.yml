@@ -79,6 +79,13 @@ training_cost:
   - hardware: NVIDIA H200
     count: 8
     hours_per_device: 800.0
+replaced_costs:
+- task: discovery
+  reason: Without the OpenEquivariance kernels.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 631048, load_time_sec: 11.56, max_rss_gb: 2.341, max_gpu_mem_gb: 5.949} # extrapolated from 1,000 sampled structures (±0.4%)
+- task: md
+  reason: Without the OpenEquivariance kernels.
+  cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 10, run_time_sec: 48199.68, load_time_sec: 208.79, max_rss_gb: 4.237, max_gpu_mem_gb: 17.524}
 hyperparams:
   evaluation:
     geo_opt:

@@ -56,6 +56,13 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj]
 model_params: 1171144
+replaced_costs:
+- task: discovery
+  reason: Without the OpenEquivariance kernels.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 263720, load_time_sec: 8.04, max_rss_gb: 2.198, max_gpu_mem_gb: 1.168} # extrapolated from 1,000 sampled structures (±0.4%)
+- task: md
+  reason: Without the OpenEquivariance kernels.
+  cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 5, run_time_sec: 13501.89, load_time_sec: 63.76, max_rss_gb: 2.934, max_gpu_mem_gb: 3.16}
 hyperparams:
   evaluation:
     geo_opt:

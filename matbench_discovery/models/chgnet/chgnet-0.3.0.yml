@@ -61,6 +61,13 @@ targets: EFS_GM
 mp2020_corrected_targets: true
 training_sets: [MPtrj]
 model_params: 412525
+replaced_costs:
+- task: discovery
+  reason: With CHGNet's Python graph builder instead of its compiled one.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 165692, load_time_sec: 3.94, max_rss_gb: 2.161, max_gpu_mem_gb: 0.934} # extrapolated from 1,000 sampled structures (±0.8%)
+- task: md
+  reason: With CHGNet's Python graph builder instead of its compiled one.
+  cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 12, run_time_sec: 19691.67, load_time_sec: 52.97, max_rss_gb: 1.768, max_gpu_mem_gb: 2.929}
 hyperparams:
   evaluation:
     geo_opt:

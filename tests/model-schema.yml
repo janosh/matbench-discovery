@@ -1066,6 +1066,25 @@ properties:
         $ref: '#/definitions/DiatomicsMetrics'
       md:
         $ref: '#/definitions/MdMetrics'
+  replaced_costs:
+    type: array
+    description: >
+      Earlier inference costs measured with slower settings, kept for comparison with the
+      current metrics.<task>.cost.
+    items:
+      type: object
+      additionalProperties: false
+      required: [task, reason, cost]
+      properties:
+        task:
+          type: string
+          enum: [discovery, md, diatomics, phonons]
+        reason:
+          type: string
+          minLength: 1
+          description: What made this run slower than the current one.
+        cost:
+          $ref: '#/definitions/Cost'
 
 allOf:
   - if:
