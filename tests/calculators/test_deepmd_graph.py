@@ -74,6 +74,13 @@ def test_deepmd_graph_export_and_load(
     assert kwargs["timeout_sec"] == 3 * 60 * 60
     fake_deepmd.calc_cls.assert_called_once_with(frozen, **options)
 
+    # an existing .pt2 skips export
+    fake_deepmd.exporter.reset_mock()
+    calc = factory("cuda", "validated.pt2")
+    assert vars(calc)[calculators.ACCELERATION_ATTR] == ("torch_aot_inductor",)
+    fake_deepmd.exporter.assert_not_called()
+    fake_deepmd.calc_cls.assert_called_with("validated.pt2", **options)
+
 
 def test_deepmd_graph_cache_key_tracks_inputs(
     fake_deepmd: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

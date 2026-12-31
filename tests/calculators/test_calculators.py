@@ -980,7 +980,9 @@ def test_tace_factory_acceleration_paths(
     checkpoint = str(tmp_path / "model.pt")
     Path(checkpoint).write_bytes(b"checkpoint")
 
-    def load(key: str, device: str = "cuda") -> tuple[str, ...]:
+    def load(
+        key: str, checkpoint: str = checkpoint, device: str = "cuda"
+    ) -> tuple[str, ...]:
         """Labels of the enabled acceleration paths."""
         calc = make_calculator(
             Model[key], device=device, checkpoint=checkpoint, task=task
@@ -1007,10 +1009,14 @@ def test_tace_factory_acceleration_paths(
     }
     assert calc_calls == [(compiled, accelerated)]
 
-    # both eager paths (v1, CPU) skip the export
+    # a pre-compiled .pt2 and both eager paths (v1, CPU) skip the export
+    packaged = str(tmp_path / "ready.pt2")
+    Path(packaged).write_bytes(b"package")
+    assert load("tace_oam_l", packaged) == (kernels, "torch_aot_inductor")
     assert load("tace_v1_oam_m") == load("tace_oam_l", device="cpu") == ()
     assert len(export_calls) == 1
     assert calc_calls[1:] == [
+        (packaged, accelerated),
         (checkpoint, {"device": "cuda"}),
         (checkpoint, {"device": "cpu"}),
     ]
@@ -1175,6 +1181,11 @@ def test_dpa_4_0_checkpoint_loading(
     assert freeze.call_args.args[1] == frozen
     assert freeze.call_args.kwargs["env_overrides"] == {"DEVICE": "cpu"}
     calc_cls.assert_called_once_with(frozen)
+    # an existing .pt2 skips the freeze
+    calc = spec.make_calc("cpu", checkpoint="/ckpt/frozen.pt2")
+    assert vars(calc)[calculators.ACCELERATION_ATTR] == ("torch_aot_inductor",)
+    freeze.assert_called_once()
+    calc_cls.assert_called_with("/ckpt/frozen.pt2")
 
 
 def test_atomic_command_output_recovers_after_timeout(

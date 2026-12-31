@@ -817,6 +817,8 @@ def _deepmd_freeze(device: str, checkpoint: str) -> Calculator:
     """Freeze a DeePMD training checkpoint (state dict) and load the frozen model."""
     from deepmd.calculator import DP
 
+    if checkpoint.endswith(".pt2"):  # already exported
+        return _with_acceleration(DP(checkpoint), "torch_aot_inductor")
     # deepmd 3.2's pt backend freezes to a torch-export .pt2 (not TorchScript .pth)
     # holding AOTInductor code for the device DeePMD picks from $DEVICE
     frozen = f"{os.path.splitext(checkpoint)[0]}-frozen-{_native_target(device)}.pt2"
@@ -858,6 +860,9 @@ def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calcul
                 "cpu with DEVICE=cpu, or pick one GPU with CUDA_VISIBLE_DEVICES and "
                 "request cuda."
             )
+        if checkpoint.endswith(".pt2"):  # already exported
+            calc = DP(checkpoint, **neighbor_options)
+            return _with_acceleration(calc, "torch_aot_inductor")
         # exports bake in GPU-tuned kernels and inference precision, so key by both
         on_gpu = target.type == "cuda"
         kernel_env = {
@@ -909,42 +914,44 @@ def _tace(
         eqx = eqx_md and task == "md" and torch.version.hip is None
         kernels = "eqx" if eqx else "oeq"
 
-        # Rebuild the cached package when the source or toolchain changes. The exported
-        # graph is compute-capability specific.
-        target = _native_target(device)
-        compiled = f"{CHECKPOINT_DIR}/{model.name}-{target}-{kernels}-aoti.pt2"
-        _run_to_atomic_output(
-            [
-                sys.executable,
-                "-m",
-                "tace.scripts.export_eval",
-                "-m",
-                checkpoint,
-                "-o",
-                "{output}",
-                "--backend",
-                "aoti",
-                "--device",
-                device,
-            ],
-            compiled,
-            source_paths=(checkpoint,),
-            tool_packages=("tace", "torch", "openequivariance"),
-            # the export script only reads acceleration flags from the env, while
-            # TACEAseCalc takes them as kwargs. Keep them out of our own process:
-            # TACE never unsets them, which would silently accelerate later calcs.
-            # EQX (the default since TACE 0.2.5) outranks OEQ and NVRTC-compiles
-            # against the host CUDA toolkit: name both explicitly.
-            env_overrides={
-                "TACE_USE_OEQ": f"{int(not eqx)}",
-                "TACE_USE_COMPILE": "1",
-                "TACE_USE_EQX": f"{int(eqx)}",
-                # not in the cache recipe, so the user's settings must not reach it
-                **dict.fromkeys(
-                    ("TACE_USE_LUNA", "TACE_USE_CUE", "TACE_MEMORY_FIRST"), "0"
-                ),
-            },
-        )
+        compiled = checkpoint
+        if not checkpoint.endswith(".pt2"):  # else already exported
+            # Rebuild the cached package when the source or toolchain changes. The
+            # exported graph is compute-capability specific.
+            target = _native_target(device)
+            compiled = f"{CHECKPOINT_DIR}/{model.name}-{target}-{kernels}-aoti.pt2"
+            _run_to_atomic_output(
+                [
+                    sys.executable,
+                    "-m",
+                    "tace.scripts.export_eval",
+                    "-m",
+                    checkpoint,
+                    "-o",
+                    "{output}",
+                    "--backend",
+                    "aoti",
+                    "--device",
+                    device,
+                ],
+                compiled,
+                source_paths=(checkpoint,),
+                tool_packages=("tace", "torch", "openequivariance"),
+                # the export script only reads acceleration flags from the env, while
+                # TACEAseCalc takes them as kwargs. Keep them out of our own process:
+                # TACE never unsets them, which would silently accelerate later calcs.
+                # EQX (the default since TACE 0.2.5) outranks OEQ and NVRTC-compiles
+                # against the host CUDA toolkit: name both explicitly.
+                env_overrides={
+                    "TACE_USE_OEQ": f"{int(not eqx)}",
+                    "TACE_USE_COMPILE": "1",
+                    "TACE_USE_EQX": f"{int(eqx)}",
+                    # not in the cache recipe, so the user's settings must not reach it
+                    **dict.fromkeys(
+                        ("TACE_USE_LUNA", "TACE_USE_CUE", "TACE_MEMORY_FIRST"), "0"
+                    ),
+                },
+            )
         calc = TACEAseCalc(
             compiled,
             device=device,
