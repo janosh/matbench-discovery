@@ -655,7 +655,8 @@ def test_yaml_cost_matches_local_artifact(model: Model) -> None:
             if not re.search(r"source:\s*['\"]?estimated", line):
                 continue
             timed = re.search(
-                r"# extrapolated from (1,000 sampled structures \(±\d+(\.\d)?%\)"
+                r"# extrapolated from (1,000 sampled structures"
+                r"(, incl\. compilation)? \(±\d+(\.\d)?%\)"
                 r"|the first 4,000 of 20,000 steps)$",
                 line,
             )

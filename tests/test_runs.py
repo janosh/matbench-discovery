@@ -135,6 +135,7 @@ def test_run_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
     """Runs record code, packages and tuning variables, but nothing private."""
     for key, value in {
         "OMP_NUM_THREADS": "8",
+        "TACE_USE_CUE": "1",
         "TF_FORCE_GPU_ALLOW_GROWTH": "true",
         "TORCH_HOME": "/home/me/torch",
         "TORCH_EXTENSIONS_DIR": r"C:\Users\me",
@@ -177,7 +178,7 @@ def test_run_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
     assert found == {"git": "1.0", "conda": "1.0", "twice": "2.0"}
     assert None not in environment["packages"]
     env_vars = environment["env_vars"]
-    assert env_vars["OMP_NUM_THREADS"] == "8"
+    assert (env_vars["OMP_NUM_THREADS"], env_vars["TACE_USE_CUE"]) == ("8", "1")
     assert env_vars["TF_FORCE_GPU_ALLOW_GROWTH"] == "true"
     assert env_vars["XLA_FLAGS"] == "--xla_gpu_autotune_level=0"
     assert "secret" not in env_vars.values()

@@ -948,14 +948,15 @@ def test_cell_filter_computes_forces_once(monkeypatch: pytest.MonkeyPatch) -> No
         for scale in (1, 1 + 1e-9):
             atoms.positions[0] += step
             atoms.cell *= scale
-            for constrain in (True, True, False):
+            for constrain in (True, True, False, True):
                 forces = cached.get_forces(apply_constraint=constrain)
                 expected = reference.get_forces(apply_constraint=constrain)
                 np.testing.assert_array_equal(forces, expected)
                 np.testing.assert_array_equal(cached.stress, reference.stress)
                 forces[:] = 0
     atoms.pbc = False
-    np.testing.assert_array_equal(cached.get_forces(), reference.get_forces())
+    expected = reference.get_forces(apply_constraint=True)
+    np.testing.assert_array_equal(cached.get_forces(apply_constraint=True), expected)
 
 
 @pytest.mark.parametrize("n_atoms", [1, 2])
@@ -967,8 +968,9 @@ def test_precon_lbfgs_relaxes_cell(n_atoms: int) -> None:
     # then the largest force
     atoms.rattle(0.1, seed=32)
     atoms.calc = EMT()
-    precon = ExpPreconLBFGS(atoms).precon
-    assert isinstance(precon, Exp if n_atoms > 1 else IdentityPrecon)
+    optimizer = ExpPreconLBFGS(atoms)
+    assert isinstance(optimizer.precon, Exp if n_atoms > 1 else IdentityPrecon)
+    assert optimizer.maxstep == 0.2
     capped = dataclasses.replace(PRECON_RELAXATION, max_steps=2)
     record = relax_atoms(atoms, EnergyOnlyEMT(), capped)
     assert (record.converged, record.n_steps) == (False, 2)

@@ -31,7 +31,8 @@ TUNING_ENV_PREFIXES: Final = (
     *("OMP_", "MKL_", "OPENBLAS_", "CUDA_", "HIP_", "ROCR_", "XLA_", "JAX_"),
     *("TORCH_", "PYTORCH_", "TF_ENABLE_", "TF_FORCE_", "TF_GPU_", "TF_XLA_"),
     "NVIDIA_TF32_OVERRIDE",
-    *("BAM_", "DP_", "RACE_V2_"),
+    *("BAM_", "DP_", "EQX_", "HYFF_", "LAM4_", "MACE_", "RACE_V2_", "SEVENNET_"),
+    "TACE_",
 )
 
 

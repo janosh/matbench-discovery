@@ -944,7 +944,7 @@ def test_tace_factory_acceleration_paths(
     on NVIDIA GPUs and OEQ ones otherwise; v1 and CPU stay eager.
     """
     calc_calls: list[tuple[str, dict[str, object]]] = []
-    export_calls: list[tuple[list[str], str, dict[str, str]]] = []
+    export_calls: list[tuple[list[str], str, dict[str, str], set[str]]] = []
 
     def tace_calc(model: str, **kwargs: object) -> SimpleNamespace:
         calc_calls.append((model, kwargs))
@@ -960,6 +960,7 @@ def test_tace_factory_acceleration_paths(
         "TACE_USE_OEQ": "0" if eqx else "1",
         "TACE_USE_COMPILE": "1",
         "TACE_USE_EQX": "1" if eqx else "0",
+        **dict.fromkeys(("TACE_USE_LUNA", "TACE_USE_CUE", "TACE_MEMORY_FIRST"), "0"),
     }
     for flag in accel_flags:
         monkeypatch.delenv(flag, raising=False)
@@ -968,7 +969,12 @@ def test_tace_factory_acceleration_paths(
         calculators,
         "_run_to_atomic_output",
         lambda command, dest, **kwargs: export_calls.append(
-            (list(command), dest, dict(kwargs["env_overrides"]))
+            (
+                list(command),
+                dest,
+                dict(kwargs["env_overrides"]),
+                {*kwargs["tool_packages"]},
+            )
         ),
     )
     checkpoint = str(tmp_path / "model.pt")
@@ -985,7 +991,8 @@ def test_tace_factory_acceleration_paths(
     assert load("tace_oam_l") == (kernels, "torch_aot_inductor")
     suffix = "eqx" if eqx else "oeq"
     compiled = f"{tmp_path}/tace_oam_l-{HOST}-cuda-sm89-{suffix}-aoti.pt2"
-    command, dest, env_overrides = export_calls[0]
+    command, dest, env_overrides, tool_packages = export_calls[0]
+    assert "torch" in tool_packages
     assert command[:3] == [sys.executable, "-m", "tace.scripts.export_eval"]
     assert command[-4:] == ["--backend", "aoti", "--device", "cuda"]
     assert (dest, env_overrides) == (compiled, accel_flags)
@@ -1157,11 +1164,13 @@ def test_dpa_4_0_checkpoint_loading(
     monkeypatch.setattr(calculators, "_run_to_atomic_output", freeze)
 
     spec = CALCULATORS[model_name]
-    assert isinstance(spec.make_calc("cpu", checkpoint="/ckpt/dpa.pt"), EMT)
+    calc = spec.make_calc("cpu", checkpoint="/ckpt/dpa.pt")
+    assert isinstance(calc, EMT)
     if model_name == "dpa_4_0_1_pro_mptrj":  # frozen .pt2 breaks on isolated dimers
         freeze.assert_not_called()
         calc_cls.assert_called_once_with("/ckpt/dpa.pt")
         return
+    assert vars(calc)[calculators.ACCELERATION_ATTR] == ("torch_aot_inductor",)
     frozen = f"/ckpt/dpa-frozen-{HOST}-cpu.pt2"
     assert freeze.call_args.args[1] == frozen
     assert freeze.call_args.kwargs["env_overrides"] == {"DEVICE": "cpu"}
@@ -1419,7 +1428,7 @@ class _FakeMenaCalc(Calculator):
         "stress",
     ]
     from_checkpoint_kwargs: dict[str, object] = {}  # noqa: RUF012
-    csr_status = compile_status = "on"
+    csr_status = compile_status = _compile_mode = "on"
 
     def __init__(self) -> None:
         """Track seen u_flags and the charge of the last evaluation."""
@@ -1466,6 +1475,11 @@ class _FakeMenaCalc(Calculator):
 def make_mena(monkeypatch: pytest.MonkeyPatch) -> Callable[[], Calculator]:
     """Stub lam4 so the Mena-LAM-6 factory subclasses _FakeMenaCalc."""
     stub_module(monkeypatch, "lam4.calc", MenaCalculator=_FakeMenaCalc)
+    stub_module(
+        monkeypatch,
+        "lam4.calc.runtime",
+        setup_calc_compile=lambda calc, mode: setattr(calc, "compile_status", mode),
+    )
     # as on a machine that can build the fused kernels on its first GPU only
     cuda_ext = SimpleNamespace(cuda_ext_enabled=lambda dev: dev == "cuda")
     cuda_ext._EXT_FAILED = {}  # noqa: SLF001
@@ -1515,23 +1529,36 @@ def test_mena_lam6_factory_honors_device_and_task(
 
 
 @pytest.mark.usefixtures("make_mena")
-@pytest.mark.parametrize("cause", ["csr_status", "compile_status", "kernels"])
-def test_mena_lam6_raises_on_fallback(cause: str) -> None:
-    """A slower path that lam4 only warns about fails the calculation on CUDA."""
+@pytest.mark.parametrize(
+    ("cause", "reason", "recovers"),
+    [
+        ("csr_status", "AssertionError", False),
+        ("compile_status", "parity", False),
+        ("compile_status", "OutOfMemoryError", True),
+        ("kernels", "libcudart.so.12 missing", False),
+    ],
+)
+def test_mena_lam6_raises_on_fallback(cause: str, reason: str, recovers: bool) -> None:
+    """A slower path that lam4 only warns about fails the calculation on CUDA, and later
+    ones too unless the compiled model merely hit an error.
+    """
     atoms = Atoms("Si")
     for device in ("cpu", "cuda"):
         atoms.calc = CALCULATORS["mena_lam_6"].make_calc(device, checkpoint="ckpt.pt")
         if cause == "kernels":
             failed = sys.modules["lam4.kernels"].cuda_ext._EXT_FAILED  # noqa: SLF001
-            failed["lam4_cuda_csr"] = "libcudart.so.12 missing"
+            failed["lam4_cuda_csr"] = reason
         else:
-            setattr(atoms.calc, cause, "fallback: parity")
+            setattr(atoms.calc, cause, f"fallback: {reason}")
         if device == "cpu":
             assert atoms.get_potential_energy() == -1
         else:
-            with pytest.raises(RuntimeError, match=r"fell back.*(parity|libcudart)"):
-                atoms.get_potential_energy()
-            assert atoms.calc.results == {}
+            for _ in range(1 if recovers else 2):
+                with pytest.raises(RuntimeError, match=rf"fell back.*{reason}"):
+                    atoms.get_potential_energy()
+                assert atoms.calc.results == {}
+            if recovers:
+                assert atoms.get_potential_energy() == -1
 
 
 @pytest.mark.parametrize(
@@ -1882,6 +1909,7 @@ class ForgetfulEMT(EMT):
         properties: Sequence[str] = ("energy",),
         system_changes: Sequence[str] = tuple(all_changes),
     ) -> None:
+        assert self.results == {}  # none of an earlier structure's may be left
         super().calculate(atoms, properties, system_changes)
         self.n_evals, self.atoms = self.n_evals + 1, None
         self.results = {key: self.results[key] for key in properties}

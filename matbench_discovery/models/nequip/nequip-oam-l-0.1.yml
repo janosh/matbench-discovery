@@ -255,7 +255,7 @@ metrics:
       url: https://figshare.com/files/72638695
       size: 37662720
       md5: 9c02d94c8c2fa0c84e9e0e80368e9eba
-    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 8, run_time_sec: 2464.34, load_time_sec: 71.38, max_rss_gb: 1.408, max_gpu_mem_gb: 11.03}
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 8, run_time_sec: 2464.34, load_time_sec: 71.38, max_rss_gb: 1.408, max_gpu_mem_gb: 11.03} # a step needs 0.8 GB, the rest is memory the compiled model leaks over 20,000 steps
     energy_rmse: 0.4932 # meV/atom
     force_rmse: 38.8778 # meV/Å
     rdf_error: 2.3709 # %

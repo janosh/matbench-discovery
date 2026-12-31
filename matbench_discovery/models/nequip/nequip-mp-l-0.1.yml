@@ -100,6 +100,8 @@ notes:
   description: Large 'compliant' NequIP foundation potential; see <https://www.nequip.net/models/mir-group/NequIP-MP-L:0.1> for details and <https://arxiv.org/abs/2504.16068> for model/training infrastructure.
   training: |
     Single training run on MPtrj with specified parameters.
+  evaluation: |
+    Runs without OpenEquivariance, which the NequIP version that packaged this model didn't support yet. NequIP-OAM-L, with the same architecture, is 2.3x faster in relaxations and 2.5x in MD with it.
 
 metrics:
   diatomics:

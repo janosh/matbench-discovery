@@ -89,7 +89,7 @@ training_cost:
 replaced_costs:
 - task: discovery
   reason: Without the OpenEquivariance kernels. The cell filter's forces were also recomputed up to five times per step.
-  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [], n_processes: 1, run_time_sec: 62886, load_time_sec: 9.89, max_rss_gb: 5.023} # extrapolated from 1,000 sampled structures (±1.1%)
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [], n_processes: 1, run_time_sec: 62886, load_time_sec: 9.89, max_rss_gb: 5.023} # extrapolated from 1,000 sampled structures, incl. compilation (±1.1%)
 - task: md
   reason: Without the OpenEquivariance kernels.
   cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [], n_processes: 1, run_time_sec: 4381.25, load_time_sec: 10.51, max_rss_gb: 6.386}
@@ -198,7 +198,7 @@ metrics:
       size: 41180
       md5: 8b14e2d04bc2831fa5519a1902271f9f
       url: https://figshare.com/files/73182070
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [openequivariance], n_processes: 1, run_time_sec: 30321, load_time_sec: 10.7, max_rss_gb: 5.113} # extrapolated from 1,000 sampled structures (±2.2%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [openequivariance], n_processes: 1, run_time_sec: 30321, load_time_sec: 10.7, max_rss_gb: 5.113} # extrapolated from 1,000 sampled structures, incl. compilation (±2.2%)
     full_test_set:
       F1: 0.741 # fraction
       DAF: 4.055 # dimensionless

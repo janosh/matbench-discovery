@@ -114,6 +114,7 @@ notes:
     AI4Science/hyff/docs/pft_splits/ in Hyra-results), so no κ-103 harmonic phonons
     were seen in training.
   evaluation: >-
+    Relaxations use HyFF's eager engine, and MD its faster compiled one, which one process can use for at most two systems.
     Thermal conductivity used 0.03 Å displacements at 300 K in strict FP32 (TF32 disabled); one of the 103 materials has an imaginary mode, and both conductivity predictions and the
     schema-v4 harmonic phonon sidecar come from the same strict-FP32 phono3py run. Homonuclear diatomic
     curves (H–U, 92 pairs) were evaluated with the shared runner on NVIDIA H20 GPUs in eager strict FP32.

@@ -112,6 +112,7 @@ notes:
     AI4Science/hyff/docs/pft_splits/ in Hyra-results), so no κ-103 harmonic phonons
     were seen in training.
   evaluation: >-
+    Relaxations use HyFF's eager engine, and MD its faster compiled one, which one process can use for at most two systems.
     Thermal conductivity used a single relaxation stage, 0.03 Å displacements and 300 K in strict FP32
     (TF32 disabled); all 103 materials completed without failures or imaginary modes,
     and both conductivity predictions and the schema-v4 harmonic phonon sidecar come from the same strict-FP32

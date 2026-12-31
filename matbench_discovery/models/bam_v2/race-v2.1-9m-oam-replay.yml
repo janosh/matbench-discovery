@@ -130,7 +130,7 @@ notes:
     registered calculator's RACE_V2_PAD=tight mode matches that padding.
 
     Discovery and geometry optimization (2026-11-22): relaxed with a batched FIRE + FrechetCellFilter of the authors
-    (fmax 0.05 eV/Å, at most 500 steps: the shared runner's settings), converted with
+    (fmax 0.05 eV/Å, at most 500 steps: the shared runner's settings at the time), converted with
     matbench_discovery.discovery.write_discovery_artifacts.
 
     Thermal conductivity (2026-11-26/27): the shared runner models/run_kappa.py (8 shards, merged with --merge-shards)

@@ -817,8 +817,6 @@ def _deepmd_freeze(device: str, checkpoint: str) -> Calculator:
     """Freeze a DeePMD training checkpoint (state dict) and load the frozen model."""
     from deepmd.calculator import DP
 
-    if checkpoint.endswith(".pt2"):
-        return DP(checkpoint)
     # deepmd 3.2's pt backend freezes to a torch-export .pt2 (not TorchScript .pth)
     # holding AOTInductor code for the device DeePMD picks from $DEVICE
     frozen = f"{os.path.splitext(checkpoint)[0]}-frozen-{_native_target(device)}.pt2"
@@ -829,7 +827,7 @@ def _deepmd_freeze(device: str, checkpoint: str) -> Calculator:
         tool_packages=("deepmd-kit", "torch"),
         env_overrides={"DEVICE": device},
     )
-    return DP(frozen)
+    return _with_acceleration(DP(frozen), "torch_aot_inductor")
 
 
 def _alignn(device: str, checkpoint: str) -> Calculator:
@@ -860,8 +858,6 @@ def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calcul
                 "cpu with DEVICE=cpu, or pick one GPU with CUDA_VISIBLE_DEVICES and "
                 "request cuda."
             )
-        if checkpoint.endswith(".pt2"):
-            return DP(checkpoint, **neighbor_options)
         # exports bake in GPU-tuned kernels and inference precision, so key by both
         on_gpu = target.type == "cuda"
         kernel_env = {
@@ -884,7 +880,7 @@ def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calcul
             env_overrides=kernel_env,
             timeout_sec=3 * 60 * 60,  # first-use kernel tuning of large DPA4 models
         )
-        return DP(frozen, **neighbor_options)
+        return _with_acceleration(DP(frozen, **neighbor_options), "torch_aot_inductor")
 
     return make_calc
 
@@ -913,8 +909,8 @@ def _tace(
         eqx = eqx_md and task == "md" and torch.version.hip is None
         kernels = "eqx" if eqx else "oeq"
 
-        # Cache the package outside benchmark timing and rebuild it when the source
-        # or toolchain changes. The exported graph is compute-capability specific.
+        # Rebuild the cached package when the source or toolchain changes. The exported
+        # graph is compute-capability specific.
         target = _native_target(device)
         compiled = f"{CHECKPOINT_DIR}/{model.name}-{target}-{kernels}-aoti.pt2"
         _run_to_atomic_output(
@@ -943,6 +939,10 @@ def _tace(
                 "TACE_USE_OEQ": f"{int(not eqx)}",
                 "TACE_USE_COMPILE": "1",
                 "TACE_USE_EQX": f"{int(eqx)}",
+                # not in the cache recipe, so the user's settings must not reach it
+                **dict.fromkeys(
+                    ("TACE_USE_LUNA", "TACE_USE_CUE", "TACE_MEMORY_FIRST"), "0"
+                ),
             },
         )
         calc = TACEAseCalc(
@@ -989,7 +989,9 @@ def _nequip(model: Model) -> Callable[[str], Calculator]:
         registry = f"nequip.net:{url.split('nequip.net/models/')[-1]}"
         # OpenEquivariance is 2-5x faster than e3nn, Allegro's Triton kernel 1.1x faster
         # than its default. Both need an NVIDIA GPU (ROCm torch also reports "cuda").
-        # NequIP-MP-L's package predates them.
+        # NequIP-MP-L's package predates them. With OpenEquivariance every evaluation
+        # leaves 1-2.6 kB of GPU memory per atom allocated (nequip 0.19.2, torch 2.15),
+        # so relax all of WBM in several processes.
         modifier = label = None
         if device.startswith("cuda") and torch.version.hip is None:
             if model.name.startswith("nequip_oam"):
@@ -1288,6 +1290,7 @@ def _mena_lam6(device: str, checkpoint: str, task: str | None = None) -> Calcula
     these fails at run time and continues with a slower path, which raises here.
     """
     from lam4.calc import MenaCalculator
+    from lam4.calc.runtime import setup_calc_compile
     from lam4.kernels import cuda_ext
     from lam4.registry.hubbard import MP_HUBBARD_ANIONS, MP_HUBBARD_METALS
 
@@ -1316,6 +1319,10 @@ def _mena_lam6(device: str, checkpoint: str, task: str | None = None) -> Calcula
             status = f"{self.csr_status}, {self.compile_status}"
             if compiled and (failed or "fallback" in status):
                 self.results = {}
+                # an error in the compiled model, e.g. running out of memory, says
+                # nothing about later structures, unlike missing or inaccurate kernels
+                if not (failed or "parity" in status or "fallback" in self.csr_status):
+                    setup_calc_compile(self, mode=self._compile_mode)
                 raise RuntimeError(
                     f"lam4 fell back to slower kernels: {status} {failed}"
                 )
@@ -1836,8 +1843,9 @@ def load_calculator(
     """make_calculator() plus the per-process run provenance every task runner
     records with its costs: where the model actually runs (runs.detect_runtime),
     acceleration flags, the wall time to load the model, including a checksum of its
-    weights (lazy JIT warm-up stays in the tasks' steady-state run time), package
-    versions, host/Slurm identity and the rest of runs.run_environment.
+    weights and the export of compiled kernels that aren't cached yet (lazy JIT warm-up
+    stays in the tasks' steady-state run time), package versions, host/Slurm identity
+    and the rest of runs.run_environment.
 
     Raises:
         ValueError: If a torch model's weights are not on the requested device type
