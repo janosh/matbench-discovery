@@ -906,25 +906,23 @@ def _prophet(device: str, checkpoint: str) -> Calculator:
     return _with_acceleration(calc, *(("prophet_kernels",) if use_kernel else ()))
 
 
-def _nequip(model: Model, *, compile_aoti: bool = True) -> Callable[[str], Calculator]:
-    """NequIP/Allegro calculator from the model's nequip.net registry entry.
-
-    compile_aoti=False evaluates the saved model eagerly (no nequip-compile), for
-    models whose AOTI package crashes: no torch release ships a CUDA c-shim for
-    aten._linalg_det, and NequIP-OAM-XL's proxy-executor fallback dies with SIGFPE.
-    """
+def _nequip(model: Model) -> Callable[[str], Calculator]:
+    """NequIP/Allegro calculator from the model's nequip.net registry entry."""
 
     def make_calc(device: str) -> Calculator:
-        """Load the registry model eagerly or from its cached AOTI compilation."""
+        """Load the registry model from its cached AOTI compilation."""
+        import torch
         from nequip.integrations.ase import NequIPCalculator
 
         url = model.metadata["checkpoint_url"]
         registry = f"nequip.net:{url.split('nequip.net/models/')[-1]}"
-        if not compile_aoti:
-            # private nequip API, but the only eager loader for saved/registry models
-            return NequIPCalculator._from_saved_model(  # noqa: SLF001
-                registry, device=device, compile_mode="eager"
-            )
+        # 2-5x faster than e3nn, but the wheels are CUDA-only (ROCm torch also reports
+        # "cuda"), NequIP-MP-L's package predates them and Allegro has no such layers
+        enable_oeq = (
+            model.name.startswith("nequip_oam")
+            and device == "cuda"
+            and torch.version.hip is None
+        )
         # nequip-compile fetches the registry model and compiles it (needs a GPU) to a
         # .nequip.pt2 that from_compiled_model loads. aotinductor because torch>=2.10
         # dropped TorchScript compilation and older torch's TorchScript breaks on
@@ -934,23 +932,20 @@ def _nequip(model: Model, *, compile_aoti: bool = True) -> Callable[[str], Calcu
         compiled = f"{CHECKPOINT_DIR}/{model.name}-{_native_target(device)}.nequip.pt2"
         _run_to_atomic_output(
             [
-                "nequip-compile",
-                registry,
-                "{output}",
-                "--mode",
-                "aotinductor",
-                "--device",
-                device,
-                "--target",
-                "ase",
+                *("nequip-compile", registry, "{output}", "--mode", "aotinductor"),
+                *("--device", device, "--target", "ase"),
+                *(("--modifiers", "enable_OpenEquivariance") if enable_oeq else ()),
             ],
             compiled,
-            tool_packages=("nequip", "torch"),
+            tool_packages=("nequip", "torch", "openequivariance"),
         )
+        if enable_oeq:
+            import openequivariance  # noqa: F401 - registers the package's custom ops
         calc = NequIPCalculator.from_compiled_model(
             compile_path=compiled, device=device
         )
-        return _with_acceleration(calc, "torch_aot_inductor")
+        kernels = ("openequivariance",) if enable_oeq else ()
+        return _with_acceleration(calc, *kernels, "torch_aot_inductor")
 
     return make_calc
 
@@ -981,14 +976,17 @@ def _nequix(model: Model) -> Callable[..., Calculator]:
         checkpoint: str,
     ) -> Calculator:
         """Stage checkpoint and load it with the JAX Nequix calculator."""
+        from jax.extend.backend import get_backend
         from nequix.calculator import NequixCalculator
 
         # NequixCalculator auto-downloads by name via figshare (WAF can serve 0 bytes);
         # stage our checkpoint and pass model_path so it loads ours directly.
-        # use_kernel=False avoids the openequivariance extension (installed separately)
         dest = os.path.expanduser(f"~/.cache/nequix/{model.name}.nqx")
         _stage_checkpoint(checkpoint, dest)
-        return NequixCalculator(model_path=dest, backend="jax", use_kernel=False)
+        # OpenEquivariance's JAX extension is built for CUDA: CPU and ROCm use e3nn-jax
+        enable_oeq = get_backend().platform_version.startswith("cuda")
+        calc = NequixCalculator(model_path=dest, backend="jax", use_kernel=enable_oeq)
+        return _with_acceleration(calc, *(("openequivariance",) if enable_oeq else ()))
 
     return make_calc
 
@@ -1560,10 +1558,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "prophet_oame_mbd": _checkpoint_spec(_prophet, ext=".pt"),
         "nequip_mp_l_0_1": _named_spec(_nequip),
         "nequip_oam_l_0_1": _named_spec(_nequip),
-        # eager: its AOTI package SIGFPEs in the aten._linalg_det proxy fallback
-        "nequip_oam_xl_0_1": _named_spec(
-            functools.partial(_nequip, compile_aoti=False)
-        ),
+        "nequip_oam_xl_0_1": _named_spec(_nequip),
         "allegro_mp_l_0_1": _named_spec(_nequip),
         "allegro_oam_l_0_1": _named_spec(_nequip),
         "matris_10m_oam": _checkpoint_spec(_matris),

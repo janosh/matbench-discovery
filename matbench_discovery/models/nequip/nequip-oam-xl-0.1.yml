@@ -47,7 +47,7 @@ license:
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
 environment:
-  dependencies: ['nequip==0.19.2', 'torch==2.15.0']
+  dependencies: ['nequip==0.19.2', 'openequivariance==0.8.3', 'torch==2.15.0']
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -62,6 +62,13 @@ training_cost:
   - hardware: NVIDIA H100
     count: 8
     hours_per_device: 300.0
+replaced_costs:
+- task: discovery
+  reason: Evaluated eagerly, without AOT Inductor compilation and the OpenEquivariance kernels.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [], n_processes: 1, run_time_sec: 395083, load_time_sec: 12.85, max_rss_gb: 2.3, max_gpu_mem_gb: 3.372} # extrapolated from 1,000 sampled structures (±0.4%)
+- task: md
+  reason: Evaluated eagerly, without AOT Inductor compilation and the OpenEquivariance kernels.
+  cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [], n_processes: 7, run_time_sec: 38112.26, load_time_sec: 95.58, max_rss_gb: 3.36, max_gpu_mem_gb: 9.833}
 hyperparams:
   evaluation:
     geo_opt:
@@ -154,7 +161,7 @@ metrics:
       url: https://figshare.com/files/73137232
       size: 1439
       md5: 52a9a23f341e2dfbabb2acfe0c2a593f
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [], n_processes: 1, run_time_sec: 395083, load_time_sec: 12.85, max_rss_gb: 2.3, max_gpu_mem_gb: 3.372} # extrapolated from 1,000 sampled structures (±0.4%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 54675, load_time_sec: 9.07, max_rss_gb: 2.151, max_gpu_mem_gb: 0.692} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
       F1: 0.891 # fraction
       DAF: 5.28 # dimensionless
@@ -238,7 +245,7 @@ metrics:
       url: https://figshare.com/files/72638698
       size: 37693440
       md5: 04db4769c8e7127f11d88de1b128c9b5
-    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [], n_processes: 7, run_time_sec: 38112.26, load_time_sec: 95.58, max_rss_gb: 3.36, max_gpu_mem_gb: 9.833}
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 9, run_time_sec: 4790.15, load_time_sec: 75.86, max_rss_gb: 1.595, max_gpu_mem_gb: 28.683}
     energy_rmse: 0.4207 # meV/atom
     force_rmse: 34.0517 # meV/Å
     rdf_error: 2.2527 # %

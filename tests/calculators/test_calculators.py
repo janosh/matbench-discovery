@@ -1055,37 +1055,64 @@ def test_deepmd_extracts_only_zip_downloads(
 
 
 @pytest.mark.parametrize(
-    ("model_name", "eager"), [("nequip_oam_l_0_1", False), ("nequip_oam_xl_0_1", True)]
+    ("model_name", "hip_version", "use_oeq"),
+    [
+        ("nequip_oam_l_0_1", None, True),
+        ("nequip_oam_xl_0_1", None, True),
+        ("nequip_oam_xl_0_1", "7.2.0", False),
+        ("nequip_mp_l_0_1", None, False),
+        ("allegro_oam_l_0_1", None, False),
+    ],
 )
-def test_nequip_factory_load_path(
-    model_name: str, eager: bool, monkeypatch: pytest.MonkeyPatch
+def test_nequip_compiles_with_its_fastest_kernels(
+    model_name: str,
+    hip_version: str | None,
+    use_oeq: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """NequIP/Allegro load AOTI .nequip.pt2s, except eager NequIP-OAM-XL (SIGFPEs)."""
-    compile_stub = Mock()
-    compiled_loader, eager_loader = Mock(return_value=EMT()), Mock(return_value=EMT())
-    calc_cls = SimpleNamespace(
-        from_compiled_model=compiled_loader, _from_saved_model=eager_loader
-    )
+    """NequIP/Allegro load AOTI .nequip.pt2s, NequIP-OAM on NVIDIA GPUs with OEQ."""
+    compile_stub, loader = Mock(), Mock(return_value=EMT())
+    calc_cls = SimpleNamespace(from_compiled_model=loader)
     stub_module(monkeypatch, "nequip.integrations.ase", NequIPCalculator=calc_cls)
     cuda = SimpleNamespace(get_device_capability=lambda _device: (9, 0))
-    stub_module(monkeypatch, "torch", cuda=cuda)
+    torch_version = SimpleNamespace(hip=hip_version)
+    stub_module(monkeypatch, "torch", cuda=cuda, version=torch_version)
+    # fails to import unless stubbed, so other models must not need it
+    monkeypatch.setitem(sys.modules, "openequivariance", None)
+    if use_oeq:
+        stub_module(monkeypatch, "openequivariance")
     monkeypatch.setattr(calculators, "_run_to_atomic_output", compile_stub)
 
     calc = CALCULATORS[model_name].make_calc("cuda")
-    if eager:
-        compile_stub.assert_not_called()
-        (registry,), kwargs = eager_loader.call_args
-        assert registry.startswith("nequip.net:mir-group/")
-        assert kwargs == {"device": "cuda", "compile_mode": "eager"}
-        assert not hasattr(calc, calculators.ACCELERATION_ATTR)
-        return
     (command, output_path), compile_kwargs = compile_stub.call_args
+    assert command[1].startswith("nequip.net:mir-group/")
     assert command[command.index("--mode") + 1] == "aotinductor"
+    assert ("enable_OpenEquivariance" in command) is use_oeq
     # AOTI kernels are arch- and torch-specific, so both key the cached package
     assert output_path.endswith(f"{model_name}-{HOST}-cuda-sm90.nequip.pt2")
-    assert compile_kwargs["tool_packages"] == ("nequip", "torch")
-    compiled_loader.assert_called_once_with(compile_path=output_path, device="cuda")
-    assert getattr(calc, calculators.ACCELERATION_ATTR) == ("torch_aot_inductor",)
+    assert compile_kwargs["tool_packages"] == ("nequip", "torch", "openequivariance")
+    loader.assert_called_once_with(compile_path=output_path, device="cuda")
+    expected = (*(("openequivariance",) if use_oeq else ()), "torch_aot_inductor")
+    assert getattr(calc, calculators.ACCELERATION_ATTR) == expected
+
+
+@pytest.mark.parametrize(
+    ("platform_version", "use_oeq"),
+    [("cuda 12090", True), ("rocm 60400", False), ("cpu", False)],
+)
+def test_nequix_uses_cuda_kernels(
+    monkeypatch: pytest.MonkeyPatch, platform_version: str, use_oeq: bool
+) -> None:
+    """Nequix runs and labels its OpenEquivariance kernels on NVIDIA GPUs only."""
+    calc_cls = Mock()
+    stub_module(monkeypatch, "nequix.calculator", NequixCalculator=calc_cls)
+    backend = SimpleNamespace(platform_version=platform_version)
+    stub_module(monkeypatch, "jax.extend.backend", get_backend=lambda: backend)
+    monkeypatch.setattr(calculators, "_stage_checkpoint", Mock())
+    calc = CALCULATORS["nequix_mp_1"].make_calc("cuda", checkpoint="/ckpt/nequix.nqx")
+    assert calc_cls.call_args.kwargs["use_kernel"] is use_oeq
+    expected_label = ("openequivariance",) if use_oeq else ()
+    assert vars(calc)[calculators.ACCELERATION_ATTR] == expected_label
 
 
 @pytest.mark.parametrize("model_name", ["dpa_4_0_1_pro_mptrj", "dpa_4_0_pro_mptrj"])

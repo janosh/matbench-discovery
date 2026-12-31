@@ -56,6 +56,8 @@ environment:
   - e3nn-jax
   - jraph==0.0.6.dev0
   - equinox
+  - openequivariance==0.8.3
+  - openequivariance-extjax==0.8.0; platform_system == "Linux"
   - optax==0.2.9
   - ase==3.24.0
   - tqdm==4.67.1
@@ -84,6 +86,13 @@ training_cost:
   - hardware: NVIDIA A100
     count: 1
     hours_per_device: 140.0
+replaced_costs:
+- task: discovery
+  reason: Without the OpenEquivariance kernels.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [], n_processes: 1, run_time_sec: 62886, load_time_sec: 9.89, max_rss_gb: 5.023} # extrapolated from 1,000 sampled structures (±1.1%)
+- task: md
+  reason: Without the OpenEquivariance kernels.
+  cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [], n_processes: 1, run_time_sec: 4381.25, load_time_sec: 10.51, max_rss_gb: 6.386}
 hyperparams:
   evaluation:
     geo_opt:
@@ -184,7 +193,7 @@ metrics:
       url: https://figshare.com/files/73137244
       size: 1399
       md5: e7ae9ccc53350017410f68d34ef43e2e
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [], n_processes: 1, run_time_sec: 62886, load_time_sec: 9.89, max_rss_gb: 5.023} # extrapolated from 1,000 sampled structures (±1.1%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [openequivariance], n_processes: 1, run_time_sec: 54354, load_time_sec: 8.02, max_rss_gb: 5.067} # extrapolated from 1,000 sampled structures (±0.8%)
     full_test_set:
       F1: 0.741 # fraction
       DAF: 4.055 # dimensionless
@@ -268,7 +277,7 @@ metrics:
       url: https://figshare.com/files/72638713
       size: 39024640
       md5: 0404c782c95991068adc0c79e622f506
-    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [], n_processes: 1, run_time_sec: 4381.25, load_time_sec: 10.51, max_rss_gb: 6.386}
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [openequivariance], n_processes: 8, run_time_sec: 2401.95, load_time_sec: 66.16, max_rss_gb: 4.03}
     energy_rmse: 1.1831 # meV/atom
     force_rmse: 99.1172 # meV/Å
     rdf_error: 4.5783 # %
