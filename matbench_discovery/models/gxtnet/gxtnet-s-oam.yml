@@ -5,7 +5,7 @@ model_version: 1.0.0
 dates:
   benchmark_added: '2026-12-01'
   paper_published:
-lifecycle: active
+lifecycle: deprecated # weights are not public
 authors:
 - name: Hongjun Yang
   affiliation: LG AI Research
@@ -103,6 +103,9 @@ notes:
   evaluation: |
     Shared runners at upstream 6d587c1. Discovery, geo-opt (float32) and kappa (float64) on 8x NVIDIA L40S;
     diatomics on one NVIDIA H200 with float32 + torch.compile + CUDA-graph replay.
+    MD (seed 0) on NVIDIA A100-SXM4-40GB with the shared runner at upstream e9db784 (2026-12-13), float32 with TF32 off: AOTInductor
+    package with our own fused float32 GPU kernels, neighbor list rebuilt at every step, no Verlet skin, no CUDA graph. The MD run
+    used ase 3.30.0, moyopy 0.22.0 and matbench-discovery 1.4.0 instead of the versions pinned above.
   reproducibility: |
     **Checkpoint SHA-256:** 5f3f5ef665c1a402e21dfc2fee4c54a6b077d3b4de55a095b5655be5dc49dc12
 
@@ -248,5 +251,22 @@ metrics:
       failed_elements: []
       missing_elements: []
   md:
-    status: not_available
-    reason: Scores predate the current MD protocol; unreleased weights prevent a rerun.
+    pred_file:
+      name: models/gxtnet/gxtnet-s-oam/2026-12-29-md-metrics.csv.gz
+      url: https://figshare.com/files/73133836
+      size: 1071
+      md5: ca43f4469cedd0a58903deb014ad2ab6
+    rollout_file:
+      name: models/gxtnet/gxtnet-s-oam/2026-12-29-md-rollouts.tar
+      url: https://figshare.com/files/73133803
+      size: 32501760
+      md5: 6fc0e970544c9a62d49e5f70974093d0
+    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [torch_aot_inductor], n_processes: 8, run_time_sec: 1907.82, load_time_sec: 376.55, max_rss_gb: 1.39, max_gpu_mem_gb: 0.539}
+    rdf_error: 2.1608 # %
+    adf_error: 0.9043 # %
+    vdos_error: 5.5605 # %
+    pressure_mae: 0.3013 # GPa
+    pressure_wasserstein: 0.308 # GPa
+    pressure_error: 36.6472 # %
+    pressure_score: 0.634
+    n_systems: 8 # count

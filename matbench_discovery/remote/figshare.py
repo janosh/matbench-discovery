@@ -37,6 +37,8 @@ MODEL_PRED_ARTICLE_IDS: Final[dict[str, int | None]] = {
     "diatomics": 28437344,
     "md": 32815880,
 }
+# MD trajectories archived in one go in Dec 2026; later ones are in the "md" article
+MD_ROLLOUTS_ARTICLE_ID: Final = 35342122
 
 # category IDs (same in V2 and V3) at https://api.figshare.com/v3/categories
 CATEGORIES: Final[dict[int, str]] = {
@@ -86,8 +88,11 @@ def make_request(
     delays = iter(download.HTTP_RETRY_DELAYS)
     while True:
         try:
+            # sending a file part must fit in the timeout: Figshare keeps a part locked
+            # after a timeout and rejects its retry with a 409
+            timeout = 600 if isinstance(data, bytes) else CLI_TIMEOUT
             response = requests.request(
-                method, url, headers=headers, data=payload, timeout=CLI_TIMEOUT
+                method, url, headers=headers, data=payload, timeout=timeout
             )
             response.raise_for_status()
             break

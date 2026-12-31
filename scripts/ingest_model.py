@@ -57,12 +57,14 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import traceback
 from collections import Counter, defaultdict
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from functools import partialmethod
+from typing import Any
 
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.specifiers import SpecifierSet
@@ -84,8 +86,10 @@ from matbench_discovery.calculators import (
 from matbench_discovery.cost import COST_SECTIONS, cost_provenance_problems
 from matbench_discovery.discovery import ARCHIVED_DISCOVERY_MODELS
 from matbench_discovery.enums import Key, Model, TestSubset
+from matbench_discovery.md import REFERENCE_THERMOSTATS
 from matbench_discovery.metrics.diatomics import diatomic_metric_means
 from matbench_discovery.model_yaml import (
+    ARTIFACT_SUFFIXES,
     FORCE_TASKS,
     file_lock,
     file_ref_name,
@@ -98,6 +102,8 @@ from matbench_discovery.model_yaml import (
     task_coverage,
     validate_artifact_path,
 )
+from matbench_discovery.phonons import read_kappa_json
+from matbench_discovery.phonons.force_sets import load_force_set
 from matbench_discovery.phonons.harmonic import (
     HARMONIC_SCHEMA_VERSION,
     HARMONIC_UNITS,
@@ -117,6 +123,7 @@ from scripts.evals import diatomics as eval_diatomics
 from scripts.evals import discovery as eval_discovery
 from scripts.evals import md as eval_md
 from scripts.evals import phonons as eval_phonons
+from scripts.md_pack_rollouts import cut, read_head
 
 LINUX_IMAGE = "python:3.14-trixie"  # has gcc for source builds
 
@@ -159,6 +166,15 @@ COVERED_STATUSES = frozenset({"complete", "partial"})
 TASKS = ("discovery", *sorted(FORCE_TASKS))
 # declared task statuses (metrics.<task>.status + reason) exempt from submitting it
 EXEMPT_STATUSES = frozenset({"not_applicable", "not_available"})
+# files needed next to a pred_file to rescore a changed metric without rerunning the
+# model, and their ARTIFACT_SUFFIXES role. The other tasks' pred_files hold every
+# energy, structure or curve
+RAW_FILES = {
+    "phonons.kappa_103.force_file": "phonons_kappa_103_forces",
+    "phonons.kappa_103.phonon_file": "phonons_kappa_103_phonons",
+    "md.rollout_file": "md_rollouts",
+}
+RAW_FILES_SINCE = "2026-12-27"  # models added earlier may lack some
 # known gaps of active models; backfill with scripts/run_<task>.py
 TASK_BACKFILL = frozenset(
     {
@@ -173,11 +189,6 @@ TASK_BACKFILL = frozenset(
 # versioneer +2.g1a2b3c.dirty
 DIRTY_BUILD = re.compile(r"[+.](d\d{8}|dirty)$")
 GEO_OPT_CHECK_SIZE = 1_000  # relaxed structures --check analyzes (all are parsed)
-# phonons runs from before harmonic sidecars without a phonon_file; a run_phonons.py
-# --harmonic-only rerun would add theirs
-SIDECAR_EXEMPT_MODELS = frozenset(
-    {"equiformer-v3-mp", "equiformer-v3-oam", "prophet-oame-mbd"}
-)
 # each entry is the `uv run` argument string for one payload script
 PAYLOAD_SCRIPTS = (
     "scripts/site_payloads/roc_models.py",
@@ -268,29 +279,102 @@ def uv_run_args(args: str) -> tuple[str, ...]:
     return ("uv", "run", "--with-editable", ".", *args.split())
 
 
-def task_pred_file(model: Model, task: str) -> object:
-    """A task's prediction file ref (phonons nest theirs under kappa_103), or None."""
-    preds = model.metrics.get(task) or {}
-    if task == "phonons":
-        preds = preds.get("kappa_103") or {}
-    return preds.get("pred_file")
+def task_files(model: Model, task: str) -> dict[str, Any]:
+    """The section with a task's file refs (phonons nest theirs under kappa_103)."""
+    section = model.metrics.get(task) or {}
+    return (section.get("kappa_103") or {}) if task == "phonons" else section
 
 
 def missing_task_preds(model: Model) -> list[str]:
     """TASKS the model lacks predictions for although it must submit them: every
     task not declared not_applicable or not_available (metrics.<task>.status with a
-    reason), unless its weights are unreleased, since then nobody else can run the
-    rest. CI holds active models to the same rule (tests/models/test_registry.py),
+    reason). CI holds active models to the same rule (tests/models/test_registry.py),
     allowing only the known gaps in TASK_BACKFILL.
     """
-    if model.metadata["license"]["checkpoint"] == "unreleased":
-        return []
     return [
         task
         for task in TASKS
         if task_coverage(model.metadata, task)[0] not in EXEMPT_STATUSES
-        and not task_pred_file(model, task)
+        and not task_files(model, task).get("pred_file")
     ]
+
+
+def needs_raw_files(model: Model) -> bool:
+    """Whether RAW_FILES are required: of submissions, also once they are merged."""
+    added = model.metadata["dates"]["benchmark_added"] or ""
+    return model.metadata["lifecycle"] == "pending" or added >= RAW_FILES_SINCE
+
+
+def missing_raw_files(model: Model) -> list[str]:
+    """RAW_FILES that a submission's predictions come without, or of another type."""
+    missing = []
+    for path, role in RAW_FILES.items() if needs_raw_files(model) else ():
+        task, *_, key = path.split(".")
+        files = task_files(model, task)
+        sidecars = kappa_sidecar_section(model.metrics) if task == "phonons" else files
+        name = file_ref_name(sidecars.get(key)) or ""
+        if files.get("pred_file") and not name.endswith(f"-{ARTIFACT_SUFFIXES[role]}"):
+            missing.append(path)
+    return missing
+
+
+def check_raw_files(model: Model, checks: Checklist) -> None:
+    """Check that a submission's force sets and harmonic phonons cover all materials
+    with phonons, and its MD archive what run_md.py --rescore reads for each system.
+    """
+    label = "Force sets and harmonic phonons (phonons.kappa_103)"
+    with checks.guard(label):
+        if (
+            (force_path := model.kappa_103_force_path)
+            and (phonon_path := model.kappa_103_phonon_path)
+            and model.kappa_103_path
+        ):
+            with gzip.open(phonon_path, mode="rt", encoding="utf-8") as file:
+                harmonic_ids = {record["material_id"] for record in json.load(file)}
+            df_kappa = read_kappa_json(model.kappa_103_path)
+            df_kappa = df_kappa.dropna(subset="ph_freqs")
+            has_kappa = df_kappa["kappa_tot_rta"].notna()
+            if missing := sorted(set(df_kappa.index) - harmonic_ids):
+                raise ValueError(f"no harmonic phonons for {missing}")
+            for material_id in df_kappa.index:  # raises if it's not in the file
+                forces = load_force_set(force_path, material_id)
+                orders = ("fc2", "fc3") if has_kappa[material_id] else ("fc2",)
+                for order in orders:
+                    if forces[f"{order}_forces"] is None:
+                        raise ValueError(f"no {order.upper()} forces for {material_id}")
+            checks.ok(f"{label} cover all {len(df_kappa)} materials with phonons")
+
+    label = "MD trajectories (md.rollout_file)"
+    with checks.guard(label):
+        if tar_path := model.md_rollout_path:
+            with tarfile.open(tar_path) as tar:
+                contents = {
+                    os.path.basename(info.name): file.read()
+                    for info in tar
+                    if info.size and (file := tar.extractfile(info))
+                }
+            for name, content in contents.items():
+                try:
+                    if name.endswith("-run-info.json"):
+                        json.loads(content)
+                    elif name.endswith(".extxyz.mdz"):
+                        meta, _, _, head_size = read_head(content)
+                        cut(content[head_size:], [*map(sum, meta["sizes"]["chunks"])])
+                except Exception as exc:
+                    raise ValueError(f"unreadable {name}") from exc
+            missing_files = {
+                f"{system}-nvt-{model.name}{suffix}"
+                for system in REFERENCE_THERMOSTATS
+                for suffix in (".extxyz.mdz", "-run-info.json")
+            } - contents.keys()
+            if not any(
+                f"-{model.name}-md-metrics" in name and name.endswith(".csv.gz")
+                for name in contents
+            ):
+                missing_files.add("metrics CSV")
+            if missing_files:
+                raise ValueError(f"no {sorted(missing_files)}: see md_pack_rollouts.py")
+            checks.ok(f"{label} cover all {len(REFERENCE_THERMOSTATS)} systems")
 
 
 def check_run_provenance(model: Model, checks: Checklist) -> None:
@@ -424,16 +508,12 @@ def check_run_provenance(model: Model, checks: Checklist) -> None:
 def check_harmonic_sidecar(model: Model, checks: Checklist) -> None:
     """Require the schema-v4 harmonic sidecar the shared phonons runner writes as
     ``phonon_file`` (FC2 for new phonon metrics without rerunning the model, band
-    modes for the site). Of the active models only SIDECAR_EXEMPT_MODELS may lack it.
-    A pending submission's sidecar (downloaded if archived) is read to check its
-    schema.
+    modes for the site). A pending submission's sidecar (downloaded if archived) is
+    read to check its schema.
     """
     label = "Harmonic phonon sidecar (phonons.kappa_103.phonon_file)"
     if not kappa_sidecar_section(model.metrics).get("phonon_file"):
-        if model.key in SIDECAR_EXEMPT_MODELS:
-            checks.skip(f"{label} missing: run predates sidecars, rerun to add it")
-        else:
-            checks.fail(f"{label} required in {model.yaml_path}")
+        checks.fail(f"{label} required in {model.yaml_path}")
         return
     if model.metadata["lifecycle"] != "pending":
         checks.ok(f"{label} found in YAML")
@@ -546,6 +626,19 @@ def check_submission(model: Model, checks: Checklist) -> bool:
     energy_only = metadata.get("targets") == "E"
     if checks.n_failed:  # don't read artifacts from invalid paths
         return energy_only
+    if metadata["lifecycle"] in {"pending", "active"}:
+        closed = [key for key in ("repo", "checkpoint_url") if not metadata.get(key)]
+        closed += [
+            f"license.{key}"
+            for key in ("code", "checkpoint")
+            if metadata["license"][key] == "unreleased"
+        ]
+        if closed:  # the schema says the same less clearly
+            checks.fail(
+                f"{', '.join(closed)}: code and weights must be public under licenses "
+                "that allow research use (see contributing.md)"
+            )
+
     discovery = metrics_by_task.get("discovery")
     if isinstance(discovery, dict) and file_ref_url(discovery.get("pred_file")):
         checks.ok("Prediction file URL found in YAML (discovery.pred_file.url)")
@@ -557,7 +650,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
         status, reason = task_coverage(metadata, task)
         section = "phonons.kappa_103" if task == "phonons" else task
         label = f"{task} predictions ({section}.pred_file)"
-        if task_pred_file(model, task):
+        if task_files(model, task).get("pred_file"):
             checks.ok(f"{label} found in YAML")
         elif (model.name, task) in TASK_BACKFILL:
             checks.skip(f"{label} missing: known gap, backfill with run_{task}.py")
@@ -566,13 +659,10 @@ def check_submission(model: Model, checks: Checklist) -> bool:
                 f"{label} missing in {yaml_path}: submit every task, or declare "
                 f"metrics.{task}.status not_applicable/not_available with a reason"
             )
-        elif status in EXEMPT_STATUSES:
-            if not reason and metadata["lifecycle"] == "pending":
-                checks.fail(f"{label}: {status} requires a reason")
-            else:
-                checks.skip(f"{label} not required: {reason or status}")
+        elif not reason and metadata["lifecycle"] == "pending":
+            checks.fail(f"{label}: {status} requires a reason")
         else:
-            checks.skip(f"{label} not required: unreleased weights")
+            checks.skip(f"{label} not required: {reason or status}")
 
     if metadata["lifecycle"] == "pending":
         if isinstance(metadata.get("test_set_informed"), list):
@@ -584,6 +674,13 @@ def check_submission(model: Model, checks: Checklist) -> bool:
             )
         with checks.guard("Run provenance"):
             check_run_provenance(model, checks)
+    if missing := missing_raw_files(model):
+        checks.fail(
+            f"{', '.join(missing)} missing or of the wrong type: rescoring needs them "
+            "(see contributing.md)"
+        )
+    elif metadata["lifecycle"] == "pending":
+        check_raw_files(model, checks)
 
     # Check costs after resolving run-info, including on an initially cold cache.
     with checks.guard("Cost provenance: unreadable artifact"):
@@ -592,7 +689,7 @@ def check_submission(model: Model, checks: Checklist) -> bool:
                 checks.fail(f"Cost provenance: metrics.{problem}")
         else:
             checks.ok(
-                "Cost blocks match their local artifacts (or are author_reported)"
+                "Cost blocks match their local artifacts (or were timed separately)"
             )
 
     phonons_available = task_coverage(metadata, "phonons")[0] in COVERED_STATUSES
@@ -708,6 +805,10 @@ def prepare_geometry(model: Model, *, check: bool) -> int:
     """
     if (path := model.geo_opt_path) is None:
         raise ValueError(f"{model.label} has no metrics.geo_opt.pred_file")
+    if needs_raw_files(model):
+        with gzip.open(path) as file:  # compact_record checks the values
+            if n_missing := sum("energy" not in json.loads(line) for line in file):
+                raise ValueError(f"{n_missing} rows of {path} lack energy")
     geo = model.metrics["geo_opt"]
     # geo_opt_index_path also downloads and checks the sidecar; the walrus narrows it.
     if geo_index_ref(geo) and (index_path := model.geo_opt_index_path):
@@ -785,7 +886,7 @@ def score_in_memory(model: Model, checks: Checklist) -> None:
     banner("STEP 2: Scoring predictions in memory (writes nothing to the repo)")
     for task, scorer in CHECK_SCORERS.items():
         with checks.guard(f"{task} scoring failed"):
-            if not task_pred_file(model, task):
+            if not task_files(model, task).get("pred_file"):
                 continue  # missing and required already failed the checklist
             shown = (
                 f"{key}={value:.4g}" if isinstance(value, float) else f"{key}={value}"
@@ -928,9 +1029,9 @@ def refresh_model_payloads(model: Model, checks: Checklist) -> None:
             run_payload_refresh(checks, (model,))
             return
         metadata["lifecycle"] = "active"
-        dates = metadata["dates"]
-        if not dates.get("benchmark_added"):
-            dates["benchmark_added"] = dt.datetime.now(dt.UTC).date().isoformat()
+        # also replaces a date copied from another model's YAML
+        today = dt.datetime.now(dt.UTC).date().isoformat()
+        metadata["dates"]["benchmark_added"] = today
         active = io.StringIO()
         round_trip_yaml.dump(metadata, active)
         replace_yaml(active.getvalue().encode())
@@ -1005,7 +1106,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # a YAML that violates the schema (e.g. `license: MIT`) can break any check
         with checks.guard("PR checklist"):
             energy_only = check_submission(model, checks)
-            if not checks.n_failed and task_pred_file(model, "geo_opt"):
+            if not checks.n_failed and task_files(model, "geo_opt").get("pred_file"):
                 size = prepare_geometry(model, check=args.check)
                 checks.ok(f"Indexed geometry ready ({size / 1e6:.1f} MB)")
         if args.check and not checks.n_failed:

@@ -170,7 +170,7 @@ def analyze_model(
         cached = (
             not debug_mode
             and not overwrite
-            and model.metadata["lifecycle"] in {"active", "superseded"}
+            and model.metadata["lifecycle"] != "pending"
             and _reuse_analysis(metrics, analysis_name, geo_md5)
         )
         if cached:

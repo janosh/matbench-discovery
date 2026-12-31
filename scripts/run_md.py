@@ -16,6 +16,7 @@ Model dependency trees conflict, so the script relaunches itself in the model's 
         uv run scripts/run_md.py --model orb_v3
 
     # one slurm array task per system: --systems "${SYSTEMS[$SLURM_ARRAY_TASK_ID]}"
+    # (faster for MACE-MP: compiled, it pads every system to the largest one so far)
 
     # CPU-only, no calculator: rescore a finished run directory's per-system CSVs
     # from its stored rollouts after a scoring change (MD_SCORING_PROTOCOL bump)
@@ -58,7 +59,8 @@ def main() -> int:
     parser = add_common_runner_args(
         argparse.ArgumentParser(description=__doc__),
         dry_run_help="Smoke test: 1 system, a few MD steps, capped reference slice",
-        out_dir_help="Defaults to $MBD_CACHE_DIR/models/<family>/<today>-md-nvt",
+        out_dir_help="Defaults to $MBD_CACHE_DIR/models/<family>/<today>-md-nvt/"
+        "<model>",
     )
     parser.add_argument(
         "--ref-file",
@@ -164,7 +166,10 @@ def main() -> int:
     # family gives the arch subdir (orb_v3 -> models/orb)
     model = None if calc_model == "emt" else calc_model
     arch_dir = model.family if model else calc_model
-    out_dir = args.out_dir or artifact_path(f"models/{arch_dir}/{today}-md-nvt")
+    # md_pack_rollouts.py packs <run_dir>/<model>/ folders
+    out_dir = args.out_dir or artifact_path(
+        f"models/{arch_dir}/{today}-md-nvt/{calc_model}"
+    )
 
     calculator, runtime = load_calculator(
         calc_model, device=args.device, dtype=args.dtype, task="md"

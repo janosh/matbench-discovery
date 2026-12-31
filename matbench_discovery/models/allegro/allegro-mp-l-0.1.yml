@@ -47,7 +47,7 @@ license:
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
 environment:
-  dependencies: ['nequip==0.19.2', 'nequip-allegro==0.8.3', 'torch==2.15.0']
+  dependencies: ['nequip==0.19.3', 'nequip-allegro==0.8.3', 'torch==2.15.0']
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -61,12 +61,20 @@ training_cost:
   - hardware: NVIDIA H100
     count: 8
     hours_per_device: 50.0
+replaced_costs:
+- task: discovery
+  reason: Without the Triton kernel. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 1, run_time_sec: 64226, load_time_sec: 12.53, max_rss_gb: 1.963, max_gpu_mem_gb: 1.645} # extrapolated from 1,000 sampled structures (±0.3%)
+- task: md
+  reason: Without the Triton kernel.
+  cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 12, run_time_sec: 16648.6, load_time_sec: 152.19, max_rss_gb: 1.367, max_gpu_mem_gb: 4.943}
 hyperparams:
   evaluation:
     geo_opt:
-      max_force: 0.05
+      max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: GOQN
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -141,89 +149,105 @@ metrics:
       rel_changes: {}
   discovery:
     pred_file:
-      name: models/allegro/allegro-mp-l-0.1/2025-09-08-discovery.csv.gz
-      url: https://figshare.com/files/66646325
-      size: 1661321
-      md5: fa28d2d661ff30f993a179466c90bdf1
+      name: models/allegro/allegro-mp-l-0.1/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73136926
+      size: 1646789
+      md5: 484836fabd1ae04eb749c75184416019
+    run_info_file:
+      name: models/allegro/allegro-mp-l-0.1/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73136929
+      size: 1268
+      md5: a158164563eb832073b74e842e220dac
+    timing_file:
+      name: models/allegro/allegro-mp-l-0.1/2026-12-31-timings.json.gz
+      size: 42128
+      md5: 4d9da2bcae6462a708a8e78ac1d5ea3b
+      url: https://figshare.com/files/73181938
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [allegro_triton, torch_aot_inductor], n_processes: 1, run_time_sec: 33383, load_time_sec: 6.98, max_rss_gb: 1.979, max_gpu_mem_gb: 1.125} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
       F1: 0.742 # fraction
-      DAF: 4.087 # dimensionless
-      Precision: 0.679 # fraction
-      Recall: 0.819 # fraction
-      Accuracy: 0.906 # fraction
-      TP: 34968 # count
-      FP: 16536 # count
-      TN: 197739 # count
-      FN: 7720 # count
+      DAF: 4.066 # dimensionless
+      Precision: 0.675 # fraction
+      Recall: 0.824 # fraction
+      Accuracy: 0.905 # fraction
+      TP: 35183 # count
+      FP: 16908 # count
+      TN: 197367 # count
+      FN: 7505 # count
       MAE: 0.042 # eV/atom
-      RMSE: 0.085 # eV/atom
-      R2: 0.779 # dimensionless
+      RMSE: 0.084 # eV/atom
+      R2: 0.78 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.753 # fraction
-      DAF: 4.524 # dimensionless
-      Precision: 0.689 # fraction
-      Recall: 0.83 # fraction
+      DAF: 4.502 # dimensionless
+      Precision: 0.685 # fraction
+      Recall: 0.835 # fraction
       Accuracy: 0.917 # fraction
-      TP: 27235 # count
-      FP: 12313 # count
-      TN: 170370 # count
-      FN: 5570 # count
+      TP: 27387 # count
+      FP: 12569 # count
+      TN: 170114 # count
+      FN: 5418 # count
       MAE: 0.044 # eV/atom
       RMSE: 0.086 # eV/atom
-      R2: 0.782 # dimensionless
+      R2: 0.783 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/allegro/allegro-mp-l-0.1/indexed/c6714fcc5a05c9de17f2c9beb4d04b4067dde95d6e7ccc5ed1035da7909f4a29/2025-09-08-geo-opt.jsonl.gz
-      md5: 06d7f44cd2f0ea05206f646a360800a7
-      size: 51164988
-      url: https://figshare.com/files/72833251
+      name: models/allegro/allegro-mp-l-0.1/2026-12-28-geo-opt.jsonl.gz
+      md5: dd5ec592678140529a4104a51674388c
+      size: 87324045
+      url: https://figshare.com/files/73156792
+    index_file:
+      name: models/allegro/allegro-mp-l-0.1/2026-12-28-geo-opt-index.json.gz
+      md5: bb38adb1b5ee7697419ebf5f6c5117e4
+      size: 53643
+      url: https://figshare.com/files/73157194
+    format_version: 2
+    analysis_input_md5: dd5ec592678140529a4104a51674388c
     rmsd_auc: 0.7026 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 1.9022 # dimensionless
-      symmetry_decrease: 0.0712 # fraction
-      symmetry_match: 0.7211 # fraction
-      symmetry_increase: 0.2015 # fraction
-      symmetry_lateral: 0.0062 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.9062 # fraction
-      symmetry_recovery: 0.1454 # fraction
-      analysis_file:
-        name: models/allegro/allegro-mp-l-0.1/2025-09-08-geo-opt-moyo=0.22.0.parquet
-        md5: 3302882c32a945c38448e672fc69b508
-        size: 6431040
-        url: https://figshare.com/files/72833254
     symprec=1e-2:
-      n_sym_ops_mae: 1.7918 # dimensionless
-      symmetry_decrease: 0.0573 # fraction
-      symmetry_match: 0.8125 # fraction
-      symmetry_increase: 0.123 # fraction
-      symmetry_lateral: 0.0072 # fraction
+      n_sym_ops_mae: 1.7725 # dimensionless
+      symmetry_decrease: 0.0388 # fraction
+      symmetry_match: 0.8136 # fraction
+      symmetry_increase: 0.1397 # fraction
+      symmetry_lateral: 0.0079 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9653 # fraction
-      symmetry_recovery: 0.1915 # fraction
+      symmetry_preservation: 0.9486 # fraction
+      symmetry_recovery: 0.265 # fraction
       analysis_file:
-        name: models/allegro/allegro-mp-l-0.1/2025-09-08-geo-opt-moyo=0.22.0.parquet
-        md5: 3302882c32a945c38448e672fc69b508
-        size: 6431040
-        url: https://figshare.com/files/72833254
-    index_file:
-      name: models/allegro/allegro-mp-l-0.1/indexed/c6714fcc5a05c9de17f2c9beb4d04b4067dde95d6e7ccc5ed1035da7909f4a29/2025-09-08-geo-opt-index.json.gz
-      md5: 77bcf25f66214efe5dace67fccb2f27e
-      size: 53586
-      url: https://figshare.com/files/72833257
-    format_version: 2
-    analysis_input_md5: 06d7f44cd2f0ea05206f646a360800a7
+        name: models/allegro/allegro-mp-l-0.1/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7212170
+        md5: 5843a5bde958e652c76b66e59ee82afe
+        url: https://figshare.com/files/73157200
+    symprec=1e-5:
+      n_sym_ops_mae: 2.0427 # dimensionless
+      symmetry_decrease: 0.0721 # fraction
+      symmetry_match: 0.708 # fraction
+      symmetry_increase: 0.2139 # fraction
+      symmetry_lateral: 0.0061 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8887 # fraction
+      symmetry_recovery: 0.1459 # fraction
+      analysis_file:
+        name: models/allegro/allegro-mp-l-0.1/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7212170
+        md5: 5843a5bde958e652c76b66e59ee82afe
+        url: https://figshare.com/files/73157200
   md:
     pred_file:
       name: models/allegro/allegro-mp-l-0.1/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514627
       size: 1210
       md5: d58b97caec6ae16996002f8607a5eaa6
-    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, acceleration: [torch_aot_inductor], n_processes: 1, run_time_sec: 9486.75, load_time_sec: 41.62, max_rss_gb: 5.998, max_gpu_mem_gb: 5.066}
+    rollout_file:
+      name: models/allegro/allegro-mp-l-0.1/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638524
+      size: 47329280
+      md5: 6ebb1bbe2948eae39146b86e18f449d1
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [allegro_triton, torch_aot_inductor], n_processes: 11, run_time_sec: 14711.48, load_time_sec: 159.08, max_rss_gb: 1.367, max_gpu_mem_gb: 3.328}
     energy_rmse: 0.9151 # meV/atom
     force_rmse: 72.9136 # meV/Å
     rdf_error: 2.5433 # %
@@ -237,30 +261,29 @@ metrics:
   phonons:
     kappa_103:
       pred_file:
-        name: models/allegro/allegro-mp-l-0.1/2025-09-08-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/70334118
-        size: 10867066
-        md5: bf29271bd238a0dc8ca5279010a02d97
-      κ_SRME: 0.5039
-      κ_SRE: 0.2582
-      κ_SRD: -0.0494
+        name: models/allegro/allegro-mp-l-0.1/2026-12-27-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73053931
+        size: 15706058
+        md5: 92f1107a1145a85ad82b3ea9171c34e5
+      κ_SRME: 0.5037
+      κ_SRE: 0.2577
+      κ_SRD: -0.0496
       κ_failure_rate: 0.0194
       imaginary_mode_rate: 0.0194
       spectrum_w1: 0.3761
-      harmonic:
-        phonon_file:
-          name: models/allegro/allegro-mp-l-0.1/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72368797
-          size: 11590766
-          md5: 2404053637bcc8e869acf76500b258ff
-        force_file:
-          name: models/allegro/allegro-mp-l-0.1/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263096
-          size: 2214849
-          md5: cd8c01e4fd0c3d4429c52a3f2a04d6ca
-        run_info_file:
-          name: models/allegro/allegro-mp-l-0.1/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334133
-          size: 8396
-          md5: c673f77b473b5ecbd43f58a2184af8d6
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 575.8, max_rss_gb: 2.529, max_gpu_mem_gb: 146.332}
+      phonon_file:
+        name: models/allegro/allegro-mp-l-0.1/2026-12-27-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73053934
+        size: 11667196
+        md5: e1cb13e3e7c95e15fd19e6cf9392f2b6
+      force_file:
+        name: models/allegro/allegro-mp-l-0.1/2026-12-27-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73053937
+        size: 48965424
+        md5: 87e01905330ead351d78cb5495c3b84b
+      run_info_file:
+        name: models/allegro/allegro-mp-l-0.1/2026-12-27-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73053940
+        size: 5373
+        md5: a3c79d84b82db2ce6ea7c27f531f2e1e
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, acceleration: [torch_aot_inductor], n_shards: 8, n_processes: 8, run_time_sec: 5806.16, load_time_sec: 264.97, max_rss_gb: 2.169, max_gpu_mem_gb: 17.931}  # other runs shared the GPU, so the wall time is an upper bound

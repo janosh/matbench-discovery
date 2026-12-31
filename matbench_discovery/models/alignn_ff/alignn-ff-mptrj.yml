@@ -26,6 +26,7 @@ pypi: https://pypi.org/project/alignn
 pr_url: https://github.com/janosh/matbench-discovery/pull/409
 # alignn_ff_mptrj.zip in figshare item doi:10.6084/m9.figshare.34846446
 checkpoint_url: https://figshare.com/files/70840341
+checkpoint_sha256: 728d160de3c0489e7e1fb595fb0cf24532b61be8185188a29263c756694d8065
 license:
   code: MIT
   code_url: https://github.com/atomgptlab/alignn/blob/main/LICENSE.rst
@@ -68,12 +69,18 @@ training_cost:
     hours_per_device: 187.9
   reason: Elapsed time of the training job on 8 single-GPU nodes (Slurm).
 
+replaced_costs:
+- task: discovery
+  reason: Evaluated the model again for every property ASE asked for. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 1323427, load_time_sec: 8.49, max_rss_gb: 2.198, max_gpu_mem_gb: 2.188} # extrapolated from 1,000 sampled structures (±3.7%)
+
 hyperparams:
   evaluation:
     geo_opt:
-      max_force: 0.05
+      max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -137,80 +144,90 @@ metrics:
         md5: c132e61189b8cac768ec1567451c3246
   discovery:
     pred_file:
-      name: models/alignn_ff/alignn-ff-mptrj/2026-10-24-discovery.csv.gz
-      url: https://figshare.com/files/70944999
-      size: 1323687
-      md5: 31835d3f2892507aa10e5cc46ef22baa
-    cost: {source: author_reported, hardware: NVIDIA GB10, run_time_sec: 3066916.97, max_rss_gb: 2.268, max_gpu_mem_gb: 2.329}
+      name: models/alignn_ff/alignn-ff-mptrj/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73136920
+      size: 1652345
+      md5: 43d34d924d33a2f55166ee528fde04b5
+    run_info_file:
+      name: models/alignn_ff/alignn-ff-mptrj/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73136923
+      size: 1928
+      md5: 71a1091df55eccac0efba07b0b114870
+    timing_file:
+      name: models/alignn_ff/alignn-ff-mptrj/2026-12-31-timings.json.gz
+      size: 37481
+      md5: ce0486a9e2d0478f9660e65e9a8ff395
+      url: https://figshare.com/files/73181935
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 223232, load_time_sec: 8.73, max_rss_gb: 2.208, max_gpu_mem_gb: 2.187} # extrapolated from 1,000 sampled structures (±1.1%)
     full_test_set:
-      F1: 0.694 # fraction
-      DAF: 3.772 # dimensionless
-      Precision: 0.627 # fraction
-      Recall: 0.778 # fraction
-      Accuracy: 0.886 # fraction
-      TP: 33204 # count
-      FP: 19781 # count
-      TN: 194494 # count
-      FN: 9484 # count
+      F1: 0.691 # fraction
+      DAF: 3.686 # dimensionless
+      Precision: 0.612 # fraction
+      Recall: 0.792 # fraction
+      Accuracy: 0.882 # fraction
+      TP: 33793 # count
+      FP: 21393 # count
+      TN: 192882 # count
+      FN: 8895 # count
       MAE: 0.05 # eV/atom
-      RMSE: 0.092 # eV/atom
-      R2: 0.741 # dimensionless
+      RMSE: 0.093 # eV/atom
+      R2: 0.733 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.699 # fraction
-      DAF: 4.117 # dimensionless
-      Precision: 0.627 # fraction
-      Recall: 0.789 # fraction
-      Accuracy: 0.896 # fraction
-      TP: 25884 # count
-      FP: 15411 # count
-      TN: 167272 # count
-      FN: 6921 # count
-      MAE: 0.052 # eV/atom
-      RMSE: 0.094 # eV/atom
-      R2: 0.741 # dimensionless
+      F1: 0.695 # fraction
+      DAF: 4.027 # dimensionless
+      Precision: 0.613 # fraction
+      Recall: 0.802 # fraction
+      Accuracy: 0.893 # fraction
+      TP: 26296 # count
+      FP: 16597 # count
+      TN: 166086 # count
+      FN: 6509 # count
+      MAE: 0.053 # eV/atom
+      RMSE: 0.095 # eV/atom
+      R2: 0.735 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/alignn_ff/alignn-ff-mptrj/indexed/f500165630203d23769084187bc3d4780696a5f3b4ebdab8c92f78a029d238d6/2026-10-24-geo-opt.jsonl.gz
-      md5: b39fbf33ae360344ff4ed6d6aa9a6ff1
-      size: 55717971
-      url: https://figshare.com/files/72655120
-    rmsd_auc: 0.6457 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 3.4092 # dimensionless
-      symmetry_decrease: 0.2366 # fraction
-      symmetry_match: 0.586 # fraction
-      symmetry_increase: 0.1669 # fraction
-      symmetry_lateral: 0.0105 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.7253 # fraction
-      symmetry_recovery: 0.1529 # fraction
-      analysis_file:
-        name: models/alignn_ff/alignn-ff-mptrj/2026-10-24-geo-opt-moyo=0.22.0.parquet
-        md5: 3e41cccac81185dbc491594e16d852a5
-        size: 6567333
-        url: https://figshare.com/files/72696232
+      name: models/alignn_ff/alignn-ff-mptrj/2026-12-28-geo-opt.jsonl.gz
+      md5: ae860fd30a58682977eff99b8460fd1f
+      size: 89398848
+      url: https://figshare.com/files/73156678
+    index_file:
+      name: models/alignn_ff/alignn-ff-mptrj/2026-12-28-geo-opt-index.json.gz
+      md5: dab3367bdd837262c1bba552d214457e
+      size: 53751
+      url: https://figshare.com/files/73156696
+    format_version: 2
+    analysis_input_md5: ae860fd30a58682977eff99b8460fd1f
+    rmsd_auc: 0.6411 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.9805 # dimensionless
-      symmetry_decrease: 0.0893 # fraction
-      symmetry_match: 0.7967 # fraction
-      symmetry_increase: 0.1072 # fraction
-      symmetry_lateral: 0.0069 # fraction
+      n_sym_ops_mae: 1.9003 # dimensionless
+      symmetry_decrease: 0.0745 # fraction
+      symmetry_match: 0.8023 # fraction
+      symmetry_increase: 0.116 # fraction
+      symmetry_lateral: 0.0072 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9552 # fraction
-      symmetry_recovery: 0.1525 # fraction
+      symmetry_preservation: 0.9595 # fraction
+      symmetry_recovery: 0.1641 # fraction
       analysis_file:
-        name: models/alignn_ff/alignn-ff-mptrj/2026-10-24-geo-opt-moyo=0.22.0.parquet
-        md5: 3e41cccac81185dbc491594e16d852a5
-        size: 6567333
-        url: https://figshare.com/files/72696232
-    index_file:
-      name: models/alignn_ff/alignn-ff-mptrj/indexed/f500165630203d23769084187bc3d4780696a5f3b4ebdab8c92f78a029d238d6/2026-10-24-geo-opt-index.json.gz
-      md5: 8be468ae63bdbb6025931247aef6c0e6
-      size: 53650
-      url: https://figshare.com/files/72655360
-    format_version: 2
-    analysis_input_md5: b39fbf33ae360344ff4ed6d6aa9a6ff1
+        name: models/alignn_ff/alignn-ff-mptrj/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7340514
+        md5: 34197cb0069970dcfcf1895b5c87975a
+        url: https://figshare.com/files/73156708
+    symprec=1e-5:
+      n_sym_ops_mae: 4.4627 # dimensionless
+      symmetry_decrease: 0.3915 # fraction
+      symmetry_match: 0.4762 # fraction
+      symmetry_increase: 0.12 # fraction
+      symmetry_lateral: 0.0123 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.5707 # fraction
+      symmetry_recovery: 0.1821 # fraction
+      analysis_file:
+        name: models/alignn_ff/alignn-ff-mptrj/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7340514
+        md5: 34197cb0069970dcfcf1895b5c87975a
+        url: https://figshare.com/files/73156708

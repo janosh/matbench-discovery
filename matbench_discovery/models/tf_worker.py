@@ -115,7 +115,8 @@ else:
 
 versions = {"python": sys.version.split()[0]}
 for dist in importlib.metadata.distributions():  # first wins, like importlib's lookup
-    versions.setdefault(dist.metadata["Name"], dist.version)
+    if dist.name:  # None for broken installs
+        versions.setdefault(dist.name, dist.version)
 send(ready | {"versions": versions})
 for line in sys.stdin:
     atoms = Atoms(**json.loads(line))  # keys: numbers, positions, cell, pbc

@@ -298,7 +298,7 @@ def _encode_chunk(
     ]
 
 
-def _cut(data: bytes, sizes: list[int]) -> list[bytes]:
+def cut(data: bytes, sizes: list[int]) -> list[bytes]:
     """Consecutive parts of data with these sizes."""
     if sum(sizes) != len(data):
         raise ValueError(f"expected {sum(sizes)} bytes, got {len(data)}")
@@ -319,7 +319,7 @@ def read_chunk(
     start = chunk_idx * meta["chunk_frames"]
     n_frames = min(meta["chunk_frames"], meta["n_frames"] - start)
     streams = dict(
-        zip(CHUNK_STREAMS, _cut(data, meta["sizes"]["chunks"][chunk_idx]), strict=True)
+        zip(CHUNK_STREAMS, cut(data, meta["sizes"]["chunks"][chunk_idx]), strict=True)
     )
     forces, scales, momenta, pos = (
         decode_series(
@@ -344,7 +344,7 @@ def read_head(blob: bytes) -> tuple[dict[str, Any], np.ndarray, np.ndarray, int]
         raise ValueError(f"format version {version}, expected {FORMAT_VERSION}")
     sizes = [meta["sizes"][key] for key in ("thermo", "preview")]
     head_size = start + sum(sizes)
-    streams = _cut(blob[start:head_size], sizes)
+    streams = cut(blob[start:head_size], sizes)
     thermo, preview = (
         decode_diffs(stream, n_cols, meta[key]["order"]) * meta[key]["quanta"]
         for key, stream, n_cols in zip(
@@ -427,7 +427,7 @@ def unpack(blob: bytes) -> Iterator[bytes]:
     atom_lines = "".join(
         f"{symbol:<2}{' %16.8f' * N_COLS}\n" for symbol in meta["species"]
     )
-    data = _cut(blob[head_size:], [sum(sizes) for sizes in meta["sizes"]["chunks"]])
+    data = cut(blob[head_size:], [sum(sizes) for sizes in meta["sizes"]["chunks"]])
     chunks = (read_chunk(meta, idx, part) for idx, part in enumerate(data))
     frames = chain.from_iterable(
         zip(chunk["pos"], chunk["momenta"], chunk["forces"], strict=True)
