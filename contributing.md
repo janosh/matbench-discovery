@@ -189,6 +189,10 @@ cost: {source: runner, hardware: NVIDIA H200, device: cuda, dtype: float64, acce
 
 `source` is `runner` (recorded in the artifact), `salvaged` (our earlier cluster runs), `author_reported` (your own hardware; must match the artifact if it records a cost), `retimed` (a separate full run on a dedicated GPU, because the artifact's run shared its GPU or used an uncommon one) or `estimated` (extrapolated from part of such a run; a YAML comment names the timed part). `hardware` uses `torch.cuda.get_device_name` spelling or `CPU (<arch>)`. `run_time_sec` is steady-state compute summed over units and `load_time_sec` model load/compile summed over processes; memory fields are peaks.
 
+So that times can be reproduced and recomputed for another protocol, the shared runners also record in each artifact's run metadata the benchmark's commit and source digest, the CPU, the GPU driver, all installed packages (except from local folders or over SSH), environment variables that tune kernels, threads and allocators (without paths) and, for torch models, all memory in use on the GPU (`gpu_mem_in_use_gb`). Single times are kept per relaxed structure (in the geometry file), per material with phonons (in the run info) and per MD system.
+
+`retimed` and `estimated` costs describe other runs than the artifact's. `metrics.discovery.timing_file` records those for all tasks of a model: a gzipped JSON file with one entry in `runs` per cost, also for `replaced_costs`. Each holds the `cost`, the code (a commit of this repository and a patch), settings, versions, processes, and in `units` the time, step and atom count of every structure or MD system. Its `about` explains the fields.
+
 The `Model` enum is built at import from every model YAML's `model_key`, so a new YAML is all a submission needs. Models with `lifecycle: aborted` are omitted; `Model.active()` selects those with `lifecycle: active`.
 
 > **Warning:** don't include a `filter_bad_preds.py` script or equivalent. That filtering stage was a historical flaw in the evaluation; OOM outlier predictions are now handled internally and consistently.

@@ -62,7 +62,7 @@ class CachedFrechetCellFilter(FrechetCellFilter):
 
     @override
     def get_forces(self, **kwargs: object) -> np.ndarray:
-        arrays = self.atoms.positions, self.atoms.cell.array
+        arrays = self.atoms.positions, self.atoms.cell.array, self.atoms.pbc
         key = (*(array.tobytes() for array in arrays), *kwargs.items())
         if self._cached is None or self._cached[0] != key:
             self._cached = key, super().get_forces(**kwargs)

@@ -129,6 +129,11 @@ metrics:
       url: https://figshare.com/files/73137112
       size: 1347
       md5: 9f9db98692f7afb0f42520e9b8ebb3e5
+    timing_file:
+      name: models/ilmlip/ilmlip-s-oam-mpa/2026-12-31-timings.json.gz
+      size: 20169
+      md5: 2aa728f1a24f15ac76e36707f09b3489
+      url: https://figshare.com/files/73182016
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_processes: 1, run_time_sec: 21585, load_time_sec: 11.04, max_rss_gb: 6.141} # extrapolated from 1,000 sampled structures (±1.7%)
     full_test_set:
       F1: 0.777 # fraction

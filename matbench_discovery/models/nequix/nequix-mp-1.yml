@@ -166,6 +166,11 @@ metrics:
       url: https://figshare.com/files/73137238
       size: 1394
       md5: 9ea091ccad0990c35a21c516cd67921e
+    timing_file:
+      name: models/nequix/nequix-mp-1/2026-12-31-timings.json.gz
+      size: 41205
+      md5: b3bffa5c46a2d809d80dca3b5e5193cb
+      url: https://figshare.com/files/73182067
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [openequivariance], n_processes: 1, run_time_sec: 30498, load_time_sec: 10.78, max_rss_gb: 5.071} # extrapolated from 1,000 sampled structures (±1.1%)
     full_test_set:
       F1: 0.744 # fraction

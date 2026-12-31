@@ -49,7 +49,11 @@ from packaging.utils import canonicalize_name
 from matbench_discovery import DEFAULT_CACHE_DIR, ROOT, atomic_output_path, file_digest
 from matbench_discovery.enums import MODELS_DIR, Model
 from matbench_discovery.remote.download import download_file
-from matbench_discovery.runs import detect_runtime, package_versions
+from matbench_discovery.runs import (
+    detect_runtime,
+    package_versions,
+    run_environment,
+)
 
 # a registered model, or the YAML-less CPU EMT calculator runners use for smoke tests
 type CalcModel = Model | Literal["emt"]
@@ -909,41 +913,38 @@ def _tace(
         eqx = eqx_md and task == "md" and torch.version.hip is None
         kernels = "eqx" if eqx else "oeq"
 
-        # A user-supplied .pt2 is already deployable. Otherwise export from scratch.
         # Cache the package outside benchmark timing and rebuild it when the source
         # or toolchain changes. The exported graph is compute-capability specific.
-        compiled = checkpoint
-        if not checkpoint.endswith(".pt2"):
-            target = _native_target(device)
-            compiled = f"{CHECKPOINT_DIR}/{model.name}-{target}-{kernels}-aoti.pt2"
-            _run_to_atomic_output(
-                [
-                    sys.executable,
-                    "-m",
-                    "tace.scripts.export_eval",
-                    "-m",
-                    checkpoint,
-                    "-o",
-                    "{output}",
-                    "--backend",
-                    "aoti",
-                    "--device",
-                    device,
-                ],
-                compiled,
-                source_paths=(checkpoint,),
-                tool_packages=("tace", "torch", "openequivariance"),
-                # the export script only reads acceleration flags from the env, while
-                # TACEAseCalc takes them as kwargs. Keep them out of our own process:
-                # TACE never unsets them, which would silently accelerate later calcs.
-                # EQX (the default since TACE 0.2.5) outranks OEQ and NVRTC-compiles
-                # against the host CUDA toolkit: name both explicitly.
-                env_overrides={
-                    "TACE_USE_OEQ": f"{int(not eqx)}",
-                    "TACE_USE_COMPILE": "1",
-                    "TACE_USE_EQX": f"{int(eqx)}",
-                },
-            )
+        target = _native_target(device)
+        compiled = f"{CHECKPOINT_DIR}/{model.name}-{target}-{kernels}-aoti.pt2"
+        _run_to_atomic_output(
+            [
+                sys.executable,
+                "-m",
+                "tace.scripts.export_eval",
+                "-m",
+                checkpoint,
+                "-o",
+                "{output}",
+                "--backend",
+                "aoti",
+                "--device",
+                device,
+            ],
+            compiled,
+            source_paths=(checkpoint,),
+            tool_packages=("tace", "torch", "openequivariance"),
+            # the export script only reads acceleration flags from the env, while
+            # TACEAseCalc takes them as kwargs. Keep them out of our own process:
+            # TACE never unsets them, which would silently accelerate later calcs.
+            # EQX (the default since TACE 0.2.5) outranks OEQ and NVRTC-compiles
+            # against the host CUDA toolkit: name both explicitly.
+            env_overrides={
+                "TACE_USE_OEQ": f"{int(not eqx)}",
+                "TACE_USE_COMPILE": "1",
+                "TACE_USE_EQX": f"{int(eqx)}",
+            },
+        )
         calc = TACEAseCalc(
             compiled,
             device=device,
@@ -1156,7 +1157,8 @@ class WorkerCalculator(Calculator):
     """Energy, forces and stress from a model served by a worker process in its own
     interpreter, one JSON line per structure each way (see _tf_worker_spec).
     ``versions`` holds the worker's Python and ``packages`` versions (a respawned
-    worker must match them), ``worker_gpu`` its GPU's name (None on CPU),
+    worker must match them), ``all_versions`` those of everything installed there,
+    ``worker_gpu`` its GPU's name (None on CPU),
     ``max_rss`` and ``max_gpu_mem`` the peak raw ru_maxrss (KiB on Linux, bytes on
     macOS) and VRAM (bytes) its worker processes reported (None where they report none).
     """
@@ -1170,6 +1172,7 @@ class WorkerCalculator(Calculator):
         self.max_rss: int | None = None
         self.max_gpu_mem: int | None = None
         self.worker_gpu: str | None = None
+        self.all_versions: dict[str, str] = {}
         self.restart_error: RuntimeError | None = None
         self.worker, self.versions = self._start()
 
@@ -1203,6 +1206,7 @@ class WorkerCalculator(Calculator):
                 f"model worker failed to start (exit {exit_code}): {exc!r}"[:2000]
             ) from None
         self._track_memory(ready)
+        self.all_versions = ready["versions"]
         self.worker_gpu = ready.get("gpu")
         return worker, versions
 
@@ -1833,7 +1837,7 @@ def load_calculator(
     records with its costs: where the model actually runs (runs.detect_runtime),
     acceleration flags, the wall time to load the model, including a checksum of its
     weights (lazy JIT warm-up stays in the tasks' steady-state run time), package
-    versions and host/Slurm identity.
+    versions, host/Slurm identity and the rest of runs.run_environment.
 
     Raises:
         ValueError: If a torch model's weights are not on the requested device type
@@ -1897,6 +1901,7 @@ def load_calculator(
         "load_time_sec": load_time_sec,
         "n_processes": 1,
         "hostname": socket.gethostname(),
+        **run_environment(),
     }
     for env_key in ("SLURM_JOB_ID", "SLURM_ARRAY_TASK_ID"):
         if env_value := os.getenv(env_key):
@@ -1912,6 +1917,7 @@ def load_calculator(
     )
     if isinstance(calculator, WorkerCalculator):  # the model's own environment
         runtime["worker_versions"] = calculator.versions
+        runtime["worker_packages"] = calculator.all_versions
     print(
         f"Loaded {model} on {runtime['hardware']} ({runtime['device']}, "
         f"{runtime.get('dtype', 'dtype n/a')}) in {load_time_sec} s"

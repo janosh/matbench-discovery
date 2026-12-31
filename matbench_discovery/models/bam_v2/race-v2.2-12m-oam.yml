@@ -237,6 +237,11 @@ metrics:
       url: https://figshare.com/files/73137280
       size: 1506
       md5: fcad10934d49a3baec1c1a1cd13bc4e1
+    timing_file:
+      name: models/bam_v2/race-v2.2-12m-oam/2026-12-31-timings.json.gz
+      size: 21085
+      md5: 047fefe55dac5bbba44fa6710ee6ffd7
+      url: https://figshare.com/files/73182088
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance, tight_padding], n_processes: 1, run_time_sec: 46570, load_time_sec: 17.0, max_rss_gb: 8.103} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
       F1: 0.908 # fraction

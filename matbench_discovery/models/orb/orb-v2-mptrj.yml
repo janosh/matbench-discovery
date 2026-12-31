@@ -137,6 +137,11 @@ metrics:
       url: https://figshare.com/files/73137256
       size: 1274
       md5: c0602debf33c208779a12d59ba8b5b94
+    timing_file:
+      name: models/orb/orb-v2-mptrj/2026-12-31-timings.json.gz
+      size: 21268
+      md5: 39210bf3315550f7790025262de867eb
+      url: https://figshare.com/files/73182076
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 155845, load_time_sec: 10.31, max_rss_gb: 2.522, max_gpu_mem_gb: 0.127} # extrapolated from 1,000 sampled structures (±2.6%)
     full_test_set:
       F1: 0.756 # fraction

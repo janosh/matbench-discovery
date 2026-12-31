@@ -761,6 +761,11 @@ def test_resumable_shards_strict_merge_and_artifacts(
     artifacts = write_kappa_artifacts(merged_run, pred_file_path=pred_path)
     assert len(artifacts.predictions) == len(atoms_by_id)
     assert artifacts.force_file_path == f"{stem}-forces.h5"
+    with open(artifacts.run_info_path, encoding="utf-8") as file:
+        run_times = json.load(file)["run_times_sec"]
+    assert list(run_times) == list(atoms_by_id)
+    total = run_metadata["run_time_sec"]  # rounded to 10 ms
+    assert sum(run_times.values()) == pytest.approx(total, abs=0.005)
     with gzip.open(artifacts.pred_file_path, mode="rt", encoding="utf-8") as file:
         prediction_rows = json.load(file)
     assert all("fc2_forces" not in row for row in prediction_rows)

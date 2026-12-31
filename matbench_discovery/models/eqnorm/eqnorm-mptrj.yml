@@ -163,6 +163,11 @@ metrics:
       url: https://figshare.com/files/73137022
       size: 1405
       md5: 760460f3340e059a84dca7eff73239d2
+    timing_file:
+      name: models/eqnorm/eqnorm-mptrj/2026-12-31-timings.json.gz
+      size: 20156
+      md5: e1b194fb2ebd9cbe6034082923a3a1f6
+      url: https://figshare.com/files/73181971
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 263077, load_time_sec: 10.83, max_rss_gb: 2.208, max_gpu_mem_gb: 1.013} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.78 # fraction

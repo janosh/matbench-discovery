@@ -1,6 +1,9 @@
-"""Tests for runtime detection, memory peaks and resume-label checks."""
+"""Tests for runtime detection, memory peaks, environments and resume checks."""
 
+import json
+import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -9,10 +12,12 @@ import pytest
 from matbench_discovery import runs
 
 
-def fake_jax(*device_specs: tuple[str, str]) -> SimpleNamespace:
+def fake_jax(
+    *device_specs: tuple[str, str], stats: dict[str, int] | None = None
+) -> SimpleNamespace:
     """Stub jax module exposing devices as (platform, device_kind) pairs."""
     devices = [
-        SimpleNamespace(platform=platform, device_kind=kind)
+        SimpleNamespace(platform=platform, device_kind=kind, memory_stats=lambda: stats)
         for platform, kind in device_specs
     ]
     return SimpleNamespace(devices=lambda: devices)
@@ -82,8 +87,10 @@ def test_memory_peaks(
         is_available=lambda: True,
         max_memory_allocated=allocated,
         reset_peak_memory_stats=reset,
+        mem_get_info=lambda _device: (30e9, 40e9),
     )
-    with patch.dict(sys.modules, torch=SimpleNamespace(cuda=cuda)):
+    no_counts = fake_jax(("gpu", "NVIDIA H100"))  # as with JAX's platform allocator
+    with patch.dict(sys.modules, torch=SimpleNamespace(cuda=cuda), jax=no_counts):
         runs.reset_gpu_peak_memory(runtime)
         mem = runs.memory_peaks(runtime, None, succeeded=False)
         # a worker run must get the worker calculator, else its RSS goes unrecorded
@@ -95,6 +102,8 @@ def test_memory_peaks(
         else:
             assert runs.memory_peaks(runtime, None, succeeded=True) == mem
     assert mem.get("max_gpu_mem_gb") == expected_gpu_gb
+    in_use = None if expected_gpu_gb is None else 10.0  # total minus free
+    assert mem.get("gpu_mem_in_use_gb") == in_use
     if expected_gpu_gb is None:
         reset.assert_not_called()
     else:
@@ -111,6 +120,84 @@ def test_memory_peaks(
     if sys.platform != "win32":  # Windows lacks the resource module
         # a pytest process peaks at 10s-1000s of MB: KiB/bytes mix-ups land outside
         assert 0.01 < mem["max_rss_gb"] < 64
+
+
+def test_memory_peaks_reads_jax_allocator() -> None:
+    """JAX runs report their own GPU's peak, not the CPU device's."""
+    jax = fake_jax(("gpu", "NVIDIA H100"), stats={"peak_bytes_in_use": 2_500_000_000})
+    jax.devices().insert(0, SimpleNamespace(platform="cpu"))
+    with patch.dict(sys.modules, jax=jax):
+        runtime = {"backend": "jax", "device": "gpu"}
+        assert runs.memory_peaks(runtime, None, succeeded=True)["max_gpu_mem_gb"] == 2.5
+
+
+def test_run_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Runs record code, packages and tuning variables, but nothing private."""
+    for key, value in {
+        "OMP_NUM_THREADS": "8",
+        "TF_FORCE_GPU_ALLOW_GROWTH": "true",
+        "TORCH_HOME": "/home/me/torch",
+        "TORCH_EXTENSIONS_DIR": r"C:\Users\me",
+        "XLA_FLAGS": "--xla_gpu_autotune_level=0 --xla_dump_to=/home/me",
+        "TF_TOKEN_app_terraform_io": "secret",
+        "NVIDIA_API_KEY": "secret",
+    }.items():
+        monkeypatch.setenv(key, value)
+    # (site dir, package, version, direct_url.json's url, installer)
+    for site_dir, name, version, url, installer in (
+        ("first", "folder", "1.0", "file:///home/me/private", "uv"),
+        ("first", "ssh", "1.0", "ssh://git@github.com/me/private", "uv"),
+        ("first", "git", "1.0", "https://github.com/me/public", "uv"),
+        ("first", "conda", "1.0", "file:///home/conda/feedstock", "conda"),
+        ("first", "twice", "2.0", None, "pip"),
+        ("second", "twice", "1.0", None, "pip"),
+        ("first", "", "", None, "pip"),  # as pip leaves after a failed uninstall
+    ):
+        dist_info = tmp_path / site_dir / f"{name}-{version}.dist-info"
+        dist_info.mkdir(parents=True)
+        (dist_info / "INSTALLER").write_text(f"{installer}\n")
+        if name:
+            metadata = f"Name: {name}\nVersion: {version}\n"
+            (dist_info / "METADATA").write_text(metadata)
+        if url:
+            (dist_info / "direct_url.json").write_text(json.dumps({"url": url}))
+    monkeypatch.syspath_prepend(tmp_path / "second")
+    monkeypatch.syspath_prepend(tmp_path / "first")
+    pkg_dir = tmp_path / "matbench_discovery"
+    (pkg_dir / "models" / "x").mkdir(parents=True)
+    module = pkg_dir / "runs.py"
+    module.write_text("one = 1\n")
+    monkeypatch.setattr(runs, "PKG_DIR", str(pkg_dir))
+    monkeypatch.setattr(runs, "ROOT", str(tmp_path))
+    environment = runs.run_environment()
+    assert "git_commit" not in environment  # a copy, not a checkout
+    assert environment["packages"]["pytest"] == pytest.__version__
+    ours = {"folder", "ssh", "git", "conda", "twice"} & environment["packages"].keys()
+    found = {name: environment["packages"][name] for name in ours}
+    assert found == {"git": "1.0", "conda": "1.0", "twice": "2.0"}
+    assert None not in environment["packages"]
+    env_vars = environment["env_vars"]
+    assert env_vars["OMP_NUM_THREADS"] == "8"
+    assert env_vars["TF_FORCE_GPU_ALLOW_GROWTH"] == "true"
+    assert env_vars["XLA_FLAGS"] == "--xla_gpu_autotune_level=0"
+    assert "secret" not in env_vars.values()
+    assert {"TORCH_HOME", "TORCH_EXTENSIONS_DIR"}.isdisjoint(env_vars)
+
+    git = ("git", "-C", str(tmp_path), "-c", "user.name=me", "-c", "user.email=me@x.y")
+    for args in (("init", "-q"), ("add", "."), ("commit", "-qm", "x"), ("tag", "v1")):
+        subprocess.run([*git, *args], check=True)
+    # submitters' scripts next to the model YAMLs don't change what runs
+    (pkg_dir / "models" / "x" / "train.py").write_text("")
+    committed = runs.run_environment()
+    assert committed["source_digest"] == environment["source_digest"]
+    assert len(committed["git_commit"]) == 40
+    # but the workers' scripts in models/ do
+    (pkg_dir / "models" / "worker.py").write_text("")
+    assert runs.source_digest() != environment["source_digest"]
+    module.write_text("one = 2\n")
+    edited = runs.run_environment()
+    assert edited["source_digest"] != environment["source_digest"]
+    assert edited["git_commit"] == f"{committed['git_commit']}-dirty"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows lacks resource module")

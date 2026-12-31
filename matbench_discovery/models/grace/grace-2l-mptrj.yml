@@ -109,6 +109,11 @@ metrics:
       url: https://figshare.com/files/73137070
       size: 1421
       md5: 3a384b7fa146e3f80a0a32dff20883b9
+    timing_file:
+      name: models/grace/grace-2l-mptrj/2026-12-31-timings.json.gz
+      size: 20713
+      md5: b5e0196cdf38525d4df85d7ea9b56198
+      url: https://figshare.com/files/73181995
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 35905, load_time_sec: 14.67, max_rss_gb: 2.203, max_gpu_mem_gb: 0.427} # extrapolated from 1,000 sampled structures (±0.2%)
     full_test_set:
       F1: 0.682 # fraction

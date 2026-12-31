@@ -154,6 +154,11 @@ metrics:
       url: https://figshare.com/files/73137166
       size: 1848
       md5: 0052dc5a28f00ef54615ba5dbdf48524
+    timing_file:
+      name: models/matris/matris-10m-mp/2026-12-31-timings.json.gz
+      size: 22049
+      md5: 2df521689d0eb5b309d72e016590ceec
+      url: https://figshare.com/files/73182043
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 842138, load_time_sec: 3.33, max_rss_gb: 2.985, max_gpu_mem_gb: 8.76} # extrapolated from 1,000 sampled structures (±4.4%)
     full_test_set:
       F1: 0.835 # fraction
@@ -238,7 +243,7 @@ metrics:
       url: https://figshare.com/files/72638680
       size: 106557440
       md5: c47ef0b5818ac3b7275cb5313565bffd
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], run_time_sec: 17871} # extrapolated from the first 4,000 of 20,000 steps
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], run_time_sec: 17871, max_rss_gb: 2.355, max_gpu_mem_gb: 12.811} # extrapolated from the first 4,000 of 20,000 steps
     energy_rmse: 0.7905 # meV/atom
     force_rmse: 63.3226 # meV/Å
     rdf_error: 2.8008 # %

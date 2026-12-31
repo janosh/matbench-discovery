@@ -433,6 +433,8 @@ def test_tf_worker_protocol_errors_crash_and_startup(
     monkeypatch.setitem(calculators.CALCULATORS, "m3gnet", spec)
     _, runtime = calculators.load_calculator(Model["m3gnet"], device="cpu")
     assert runtime["worker_versions"] == calc.versions
+    assert {"pytest", "ase"} <= runtime["worker_packages"].keys()  # all installed
+    assert runtime["packages"]["pytest"] == pytest.__version__
     np.testing.assert_array_equal(atoms.get_forces(), [[0.1] * 3] * 3)
     np.testing.assert_allclose(atoms.get_stress(), [1.0] * 6, rtol=1e-15)  # GPa->eV/A^3
     for symbol, match in (
@@ -972,9 +974,7 @@ def test_tace_factory_acceleration_paths(
     checkpoint = str(tmp_path / "model.pt")
     Path(checkpoint).write_bytes(b"checkpoint")
 
-    def load(
-        key: str, checkpoint: str = checkpoint, device: str = "cuda"
-    ) -> tuple[str, ...]:
+    def load(key: str, device: str = "cuda") -> tuple[str, ...]:
         """Labels of the enabled acceleration paths."""
         calc = make_calculator(
             Model[key], device=device, checkpoint=checkpoint, task=task
@@ -1000,14 +1000,10 @@ def test_tace_factory_acceleration_paths(
     }
     assert calc_calls == [(compiled, accelerated)]
 
-    # a pre-compiled .pt2 and both eager paths (v1, CPU) skip the export
-    packaged = str(tmp_path / "ready.pt2")
-    Path(packaged).write_bytes(b"package")
-    assert load("tace_oam_l", packaged) == (kernels, "torch_aot_inductor")
+    # both eager paths (v1, CPU) skip the export
     assert load("tace_v1_oam_m") == load("tace_oam_l", device="cpu") == ()
     assert len(export_calls) == 1
     assert calc_calls[1:] == [
-        (packaged, accelerated),
         (checkpoint, {"device": "cuda"}),
         (checkpoint, {"device": "cpu"}),
     ]

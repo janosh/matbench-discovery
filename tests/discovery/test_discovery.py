@@ -178,6 +178,7 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         energy=raw_energy,
         converged=True,
         n_steps=4,
+        run_time_sec=1.5,
     )
     merged_run = MergedDiscoveryRun(
         records=(
@@ -264,6 +265,7 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         (geo,) = map(json.loads, stream)
     compact = geo.pop("structure")
     assert geo.pop("converged") is True
+    assert geo.pop("run_time_sec") == 1.5
     assert geo == dict(material_id=material_id, energy=raw_energy, n_steps=4)
     assert compact["@class"] == "Structure"
     matrix = structure.lattice.matrix.tolist()
@@ -937,7 +939,8 @@ def test_cell_filter_computes_forces_once(monkeypatch: pytest.MonkeyPatch) -> No
     assert relax_atoms(atoms, EMT(), PRECON_RELAXATION) == record
     assert len(seen) > 4 * n_structures
 
-    # moving only atoms or only the cell invalidates them, writing to them does not
+    # moving only atoms or only the cell invalidates them, as does another
+    # periodicity, writing to them does not
     atoms.calc = EMT()
     atoms.set_constraint(FixAtoms([0]))
     cached, reference = CachedFrechetCellFilter(atoms), FrechetCellFilter(atoms)
@@ -951,6 +954,8 @@ def test_cell_filter_computes_forces_once(monkeypatch: pytest.MonkeyPatch) -> No
                 np.testing.assert_array_equal(forces, expected)
                 np.testing.assert_array_equal(cached.stress, reference.stress)
                 forces[:] = 0
+    atoms.pbc = False
+    np.testing.assert_array_equal(cached.get_forces(), reference.get_forces())
 
 
 @pytest.mark.parametrize("n_atoms", [1, 2])

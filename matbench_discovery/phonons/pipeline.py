@@ -881,6 +881,10 @@ def write_kappa_artifacts(
         run_info_path,
         {
             "run_metadata": merged_run.run_metadata,
+            "run_times_sec": {
+                record.material_id: record.run_metadata["run_time_sec"]
+                for record in merged_run.records
+            },
             "manifest": asdict(merged_run.manifest),
         },
     )

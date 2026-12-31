@@ -144,8 +144,8 @@ class RelaxationRecord:
     """One attempted WBM relaxation, including failures for complete coverage.
 
     The defaults describe a failed attempt; successful relaxations set them all.
-    ``run_time_sec`` is the attempt's wall time and ``max_rss_gb``/``max_gpu_mem_gb``
-    the segment's running memory peaks after it (RSS includes loading WBM), so a
+    ``run_time_sec`` is the attempt's wall time and the memory fields the segment's
+    peaks up to it (runs.memory_peaks, RSS includes loading WBM), so a
     later-killed segment's cost still counts after resuming. ``converged`` is None for
     custom relaxations that report only a step count.
     """
@@ -159,6 +159,7 @@ class RelaxationRecord:
     run_time_sec: float = 0.0
     max_rss_gb: float | None = None
     max_gpu_mem_gb: float | None = None
+    gpu_mem_in_use_gb: float | None = None
 
 
 @dataclass(frozen=True)
@@ -194,6 +195,10 @@ class ShardSegment:
             "run_time_sec": sum(rec.run_time_sec for rec in records),
             "max_rss_gb": records[-1].max_rss_gb,
             "max_gpu_mem_gb": records[-1].max_gpu_mem_gb,
+            "gpu_mem_in_use_gb": max(
+                (rec.gpu_mem_in_use_gb for rec in records if rec.gpu_mem_in_use_gb),
+                default=None,
+            ),
         }
 
 
@@ -645,6 +650,7 @@ def write_discovery_artifacts(
                 "energy": record.energy,
                 "converged": record.converged,
                 "n_steps": record.n_steps,
+                "run_time_sec": record.run_time_sec,
             }
         )
 

@@ -145,6 +145,11 @@ metrics:
       url: https://figshare.com/files/73137058
       size: 1623
       md5: 0d90cb482405d85cef6819999047b17c
+    timing_file:
+      name: models/esen/esen-30m-oam/2026-12-31-timings.json.gz
+      size: 20338
+      md5: 9a29d49cce4cebe7eec5dfa2d630b98c
+      url: https://figshare.com/files/73181989
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 363736, load_time_sec: 19.73, max_rss_gb: 2.543, max_gpu_mem_gb: 8.379} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
       F1: 0.91 # fraction

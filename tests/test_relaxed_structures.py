@@ -125,6 +125,8 @@ DROP = object()  # delete the key at path instead of setting it
         (("structure", "sites", 1, "xyz", 1), STRUCTURE[1].coords[1] + 8e-7, "xyz"),
         (("n_steps",), -1, "n_steps"),
         (("n_steps",), True, "n_steps"),
+        (("run_time_sec",), -1, "run_time_sec"),
+        (("run_time_sec",), "1", "run_time_sec"),
         (("converged",), 1, "converged"),
         (("energy",), float("inf"), "invalid energy"),
         (("energy",), None, "invalid energy"),

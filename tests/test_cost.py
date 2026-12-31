@@ -96,6 +96,19 @@ from matbench_discovery import cost
             },
             None,
         ),
+        (  # unlike versions, packages and tuning variables may differ: all are kept
+            [
+                {"packages": {"tqdm": "4.2", "ase": "3"}, "cpu": "EPYC"},
+                {"packages": {"tqdm": "4.1", "ase": "3"}, "cpu": "Xeon"},
+                {"env_vars": {"OMP_NUM_THREADS": "8"}, "cpu": "Xeon"},
+            ],
+            {
+                "packages": {"ase": "3", "tqdm": "4.1, 4.2"},
+                "env_vars": {"OMP_NUM_THREADS": "8"},
+                "cpus": ["EPYC", "Xeon"],
+            },
+            None,
+        ),
     ],
 )
 def test_merge_audit_metadata(
@@ -284,5 +297,14 @@ def test_cost_provenance_problems(
     ):
         file_ref = {"name": f"models/x/y/2026-01-01-{suffix}.json"}
         (artifact_cache / file_ref["name"]).write_text(json.dumps(run_info))
-        problems = cost.cost_provenance_problems({task: {ref_key: file_ref} | costs})
-        assert len(problems) == n_problems, problems
+        section: dict[str, object] = {ref_key: file_ref} | costs
+        timed_apart = yaml_cost.get("source") in cost.SEPARATE_RUN_COSTS
+        problems = cost.cost_provenance_problems({task: section})
+        assert len(problems) == n_problems + timed_apart, problems
+        if timed_apart:
+            assert problems[0].endswith("without a timing_file")
+            timed = {"timing_file": {"name": "models/x/y/2026-01-01-timings.json.gz"}}
+            metrics = {task: section, "discovery": timed}
+            if task == "discovery":
+                metrics = {task: section | timed}
+            assert not cost.cost_provenance_problems(metrics)

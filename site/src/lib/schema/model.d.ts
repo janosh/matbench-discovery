@@ -568,6 +568,10 @@ export interface DiscoveryMetrics {
   reason?: string | null
   pred_file?: NullableFileRef
   run_info_file?: NullableFileRef
+  /**
+   * Records the separate timing runs behind this model's retimed and estimated costs in every task, including replaced_costs (see contributing.md).
+   */
+  timing_file?: FileRef
   cost?: Cost
   full_test_set?: DiscoveryMetricsSet
   unique_prototypes?: DiscoveryMetricsSet

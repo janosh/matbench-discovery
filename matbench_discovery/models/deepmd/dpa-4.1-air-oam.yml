@@ -128,6 +128,11 @@ metrics:
       url: https://figshare.com/files/73136992
       size: 1840
       md5: 1a36c85bbb95868fd9b01933c0b1249d
+    timing_file:
+      name: models/deepmd/dpa-4.1-air-oam/2026-12-31-timings.json.gz
+      size: 19582
+      md5: 10c28786c22142276ba84aa3b4e69524
+      url: https://figshare.com/files/73181959
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 40302, load_time_sec: 21.69, max_rss_gb: 2.133, max_gpu_mem_gb: 0.401} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
       F1: 0.909 # fraction

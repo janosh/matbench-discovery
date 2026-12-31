@@ -371,6 +371,11 @@ definitions:
         $ref: '#/definitions/nullable_file_ref'
       run_info_file:
         $ref: '#/definitions/nullable_file_ref'
+      timing_file:
+        description: >-
+          Records the separate timing runs behind this model's retimed and estimated costs
+          in every task, including replaced_costs (see contributing.md).
+        $ref: '#/definitions/FileRef'
       cost:
         $ref: '#/definitions/Cost'
       full_test_set:

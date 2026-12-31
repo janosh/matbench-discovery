@@ -185,6 +185,11 @@ metrics:
       url: https://figshare.com/files/73136956
       size: 1331
       md5: 6f9c7c5db04d5d6aed6378411f1d57cb
+    timing_file:
+      name: models/bam/bam-mp-dens/2026-12-31-timings.json.gz
+      size: 21272
+      md5: f00d34c0387d2f93790f321b20ea0e85
+      url: https://figshare.com/files/73181950
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 1, run_time_sec: 174500, load_time_sec: 8.56, max_rss_gb: 2.509, max_gpu_mem_gb: 2.862} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.745 # fraction

@@ -96,6 +96,11 @@ metrics:
       url: https://figshare.com/files/73137136
       size: 1306
       md5: f3df0a12ac5b9327b7f29d5be2e5a0db
+    timing_file:
+      name: models/m3gnet/m3gnet/2026-12-31-timings.json.gz
+      size: 20921
+      md5: 4a1e3f5365cb5974e59340f0ac6f123a
+      url: https://figshare.com/files/73182025
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 53883, load_time_sec: 14.0, max_rss_gb: 2.61, max_gpu_mem_gb: 0.104} # extrapolated from 1,000 sampled structures (±0.8%)
     full_test_set:
       F1: 0.565 # fraction

@@ -130,6 +130,11 @@ metrics:
       url: https://figshare.com/files/73137106
       size: 2260
       md5: 3be894b18fbc35d02171a2fab5fd4af2
+    timing_file:
+      name: models/hyff/hyff-mat-pro-v1.5/2026-12-31-timings.json.gz
+      size: 37567
+      md5: eb4f39e892d5e68cb08afea08af27141
+      url: https://figshare.com/files/73182013
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 373886, load_time_sec: 3.36, max_rss_gb: 2.626, max_gpu_mem_gb: 0.981} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.922 # fraction

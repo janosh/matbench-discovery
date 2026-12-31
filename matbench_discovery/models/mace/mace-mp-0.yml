@@ -158,6 +158,11 @@ metrics:
       url: https://figshare.com/files/73137142
       size: 1347
       md5: f9939dae7ac2a69564e6a10117813177
+    timing_file:
+      name: models/mace/mace-mp-0/2026-12-31-timings.json.gz
+      size: 42014
+      md5: bcee8cddf33b075bafaf7ef492db1beb
+      url: https://figshare.com/files/73182028
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [openequivariance], n_processes: 1, run_time_sec: 87368, load_time_sec: 15.44, max_rss_gb: 3.095, max_gpu_mem_gb: 0.439} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.663 # fraction

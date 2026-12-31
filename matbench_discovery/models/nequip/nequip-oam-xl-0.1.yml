@@ -161,6 +161,11 @@ metrics:
       url: https://figshare.com/files/73137232
       size: 1439
       md5: 52a9a23f341e2dfbabb2acfe0c2a593f
+    timing_file:
+      name: models/nequip/nequip-oam-xl-0.1/2026-12-31-timings.json.gz
+      size: 41131
+      md5: 20ea6449c63718fb3f9be5b322a3036c
+      url: https://figshare.com/files/73182064
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 30806, load_time_sec: 9.79, max_rss_gb: 2.172, max_gpu_mem_gb: 0.692} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.891 # fraction

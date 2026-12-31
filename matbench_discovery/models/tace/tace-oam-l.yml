@@ -155,6 +155,11 @@ metrics:
       url: https://figshare.com/files/73137340
       size: 1342
       md5: 37f2c490a06d448251ef4baaa3b42530
+    timing_file:
+      name: models/tace/tace-oam-l/2026-12-31-timings.json.gz
+      size: 42063
+      md5: a5d630656437bae07ca8a93a89c4d64a
+      url: https://figshare.com/files/73182097
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 61150, load_time_sec: 16.0, max_rss_gb: 2.929, max_gpu_mem_gb: 1.187} # extrapolated from 1,000 sampled structures (±0.9%)
     full_test_set:
       F1: 0.896 # fraction

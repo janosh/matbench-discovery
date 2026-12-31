@@ -130,6 +130,11 @@ metrics:
       size: 3745
       md5: 07b04c4a8a47b1207a9abdadb73df056
       url: https://figshare.com/files/72954082
+    timing_file:
+      name: models/atomicflow/atomicflow/2026-12-31-timings.json.gz
+      size: 19683
+      md5: 6368b3ec95f2dd687878b58f32d65f91
+      url: https://figshare.com/files/73181947
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 1, run_time_sec: 1635778, load_time_sec: 25.01, max_rss_gb: 3.706, max_gpu_mem_gb: 2.146} # extrapolated from 1,000 sampled structures (±1.4%)
     full_test_set:
       F1: 0.912 # fraction
@@ -249,7 +254,7 @@ metrics:
       url: https://figshare.com/files/72954145
       size: 1107
       md5: 325cb4a1f39e0b4098bec5b2c9ff834e
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], run_time_sec: 55644} # extrapolated from the first 4,000 of 20,000 steps
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], run_time_sec: 55644, max_rss_gb: 3.374, max_gpu_mem_gb: 6.475} # extrapolated from the first 4,000 of 20,000 steps
     rdf_error: 2.5127 # %
     adf_error: 1.0737 # %
     vdos_error: 5.0074 # %

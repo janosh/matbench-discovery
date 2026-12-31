@@ -132,6 +132,11 @@ metrics:
       url: https://figshare.com/files/66646238
       size: 1648904
       md5: 35baa72d394b562b890b25de4d8dcda0
+    timing_file:
+      name: models/tace/tace-oam-rra-preview/2026-12-31-timings.json.gz
+      size: 1701
+      md5: 3c0779db7cd09bd4fb4bbb98963155d4
+      url: https://figshare.com/files/73182100
     full_test_set:
       F1: 0.916 # fraction
       DAF: 5.479 # dimensionless
@@ -215,7 +220,7 @@ metrics:
       url: https://figshare.com/files/72638782
       size: 43622400
       md5: 854358e119d4ab494cf4c7d9a044dde7
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], run_time_sec: 72587} # extrapolated from the first 4,000 of 20,000 steps
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], run_time_sec: 72587, max_rss_gb: 1.829, max_gpu_mem_gb: 18.571} # extrapolated from the first 4,000 of 20,000 steps
     energy_rmse: 0.3863 # meV/atom
     force_rmse: 36.2231 # meV/Å
     rdf_error: 2.1747 # %

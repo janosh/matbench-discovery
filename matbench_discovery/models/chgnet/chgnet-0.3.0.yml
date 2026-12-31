@@ -153,6 +153,11 @@ metrics:
       url: https://figshare.com/files/73136980
       size: 1300
       md5: db3ab46d969949362778e4009f059599
+    timing_file:
+      name: models/chgnet/chgnet-0.3.0/2026-12-31-timings.json.gz
+      size: 41086
+      md5: ccfeb3007fc3f64813bafd8585c01dc9
+      url: https://figshare.com/files/73181953
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 125885, load_time_sec: 8.23, max_rss_gb: 2.148, max_gpu_mem_gb: 0.934} # extrapolated from 1,000 sampled structures (±1.5%)
     full_test_set:
       F1: 0.607 # fraction

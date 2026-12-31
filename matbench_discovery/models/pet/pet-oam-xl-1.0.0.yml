@@ -155,6 +155,11 @@ metrics:
       url: https://figshare.com/files/73137268
       size: 1793
       md5: ad928dbc088c34519a194f6beaf818e3
+    timing_file:
+      name: models/pet/pet-oam-xl-1.0.0/2026-12-31-timings.json.gz
+      size: 20020
+      md5: 94ddafb823dfc7c05e048377e3579ba4
+      url: https://figshare.com/files/73182082
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [], n_processes: 1, run_time_sec: 171953, load_time_sec: 25.23, max_rss_gb: 4.835, max_gpu_mem_gb: 11.547} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
       F1: 0.909 # fraction

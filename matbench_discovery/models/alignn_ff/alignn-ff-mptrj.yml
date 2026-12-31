@@ -153,6 +153,11 @@ metrics:
       url: https://figshare.com/files/73136923
       size: 1928
       md5: 71a1091df55eccac0efba07b0b114870
+    timing_file:
+      name: models/alignn_ff/alignn-ff-mptrj/2026-12-31-timings.json.gz
+      size: 37481
+      md5: ce0486a9e2d0478f9660e65e9a8ff395
+      url: https://figshare.com/files/73181935
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 223232, load_time_sec: 8.73, max_rss_gb: 2.208, max_gpu_mem_gb: 2.187} # extrapolated from 1,000 sampled structures (±1.1%)
     full_test_set:
       F1: 0.691 # fraction

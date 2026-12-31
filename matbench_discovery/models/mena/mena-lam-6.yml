@@ -151,6 +151,11 @@ metrics:
       url: https://figshare.com/files/73137184
       size: 1293
       md5: 4cb424d5b87055e31e951c6f4976ab21
+    timing_file:
+      name: models/mena/mena-lam-6/2026-12-31-timings.json.gz
+      size: 40388
+      md5: ddbc8b461a471acb2508601b72b13577
+      url: https://figshare.com/files/73182052
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [mena_compiled], n_processes: 1, run_time_sec: 58886, load_time_sec: 13.38, max_rss_gb: 2.628, max_gpu_mem_gb: 0.086} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.892 # fraction

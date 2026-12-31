@@ -160,6 +160,11 @@ metrics:
       url: https://figshare.com/files/73136935
       size: 1377
       md5: 3c1d897752a81d1621329ee9840468b2
+    timing_file:
+      name: models/allegro/allegro-oam-l-0.1/2026-12-31-timings.json.gz
+      size: 40528
+      md5: a50af4824d459cc7c6a778f7d4ec3d35
+      url: https://figshare.com/files/73181941
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [allegro_triton, torch_aot_inductor], n_processes: 1, run_time_sec: 29584, load_time_sec: 11.81, max_rss_gb: 1.938, max_gpu_mem_gb: 1.043} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.874 # fraction
