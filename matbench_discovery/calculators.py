@@ -475,7 +475,7 @@ def _mace(checkpoint: str) -> Callable[[str, str], Calculator]:
         from mace.calculators import mace_mp
 
         # cuequivariance-ops kernels are CUDA-only; ROCm torch also reports "cuda"
-        enable_cueq = device == "cuda" and torch.version.hip is None
+        enable_cueq = device.startswith("cuda") and torch.version.hip is None
         calc = mace_mp(
             model=checkpoint,
             device=device,
@@ -662,7 +662,7 @@ def _sevennet_checkpoint(
 
     # raises without openequivariance, whose wheels are CUDA-only (ROCm torch also
     # reports "cuda"); 2-3x faster in MD than e3nn and 1.5x than cuEquivariance
-    enable_oeq = device == "cuda" and torch.version.hip is None
+    enable_oeq = device.startswith("cuda") and torch.version.hip is None
     calc = SevenNetCalculator(
         model=checkpoint,
         device=device,
@@ -920,7 +920,7 @@ def _nequip(model: Model) -> Callable[[str], Calculator]:
         # "cuda"), NequIP-MP-L's package predates them and Allegro has no such layers
         enable_oeq = (
             model.name.startswith("nequip_oam")
-            and device == "cuda"
+            and device.startswith("cuda")
             and torch.version.hip is None
         )
         # nequip-compile fetches the registry model and compiles it (needs a GPU) to a

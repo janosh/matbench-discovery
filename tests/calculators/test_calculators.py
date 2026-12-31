@@ -678,7 +678,7 @@ def test_orb_loads_without_tf32(
 
 @pytest.mark.parametrize(
     ("device", "hip_version", "cueq"),
-    [("cuda", None, True), ("cuda", "7.2.0", False), ("cpu", None, False)],
+    [("cuda:1", None, True), ("cuda", "7.2.0", False), ("cpu", None, False)],
 )
 def test_mace_enables_cueq_only_on_nvidia(
     monkeypatch: pytest.MonkeyPatch, device: str, hip_version: str | None, cueq: bool
@@ -696,7 +696,7 @@ def test_mace_enables_cueq_only_on_nvidia(
     )
 
 
-@pytest.mark.parametrize("device", ["cpu", "cuda", "rocm"])
+@pytest.mark.parametrize("device", ["cpu", "cuda", "cuda:1", "rocm"])
 @pytest.mark.parametrize(
     ("model_key", "expected"),
     [
@@ -721,11 +721,11 @@ def test_sevennet_modality_and_kernels(
     stub_module(monkeypatch, "sevenn.calculator", SevenNetCalculator=calc_cls)
     hip = "6.4" if device == "rocm" else None  # ROCm torch calls its device "cuda" too
     stub_module(monkeypatch, "torch", version=SimpleNamespace(hip=hip))
-    torch_device = "cpu" if device == "cpu" else "cuda"
+    torch_device = "cuda" if device == "rocm" else device
     model = expected["model"]
     kwargs = {"checkpoint": model} if model.endswith(".pth") else {}
     calc = CALCULATORS[model_key].make_calc(torch_device, **kwargs)
-    use_oeq = device == "cuda"
+    use_oeq = device.startswith("cuda")
     calc_cls.assert_called_once_with(
         device=torch_device, enable_oeq=use_oeq, **expected
     )
@@ -1083,7 +1083,7 @@ def test_nequip_compiles_with_its_fastest_kernels(
         stub_module(monkeypatch, "openequivariance")
     monkeypatch.setattr(calculators, "_run_to_atomic_output", compile_stub)
 
-    calc = CALCULATORS[model_name].make_calc("cuda")
+    calc = CALCULATORS[model_name].make_calc("cuda:1")
     (command, output_path), compile_kwargs = compile_stub.call_args
     assert command[1].startswith("nequip.net:mir-group/")
     assert command[command.index("--mode") + 1] == "aotinductor"
@@ -1091,7 +1091,7 @@ def test_nequip_compiles_with_its_fastest_kernels(
     # AOTI kernels are arch- and torch-specific, so both key the cached package
     assert output_path.endswith(f"{model_name}-{HOST}-cuda-sm90.nequip.pt2")
     assert compile_kwargs["tool_packages"] == ("nequip", "torch", "openequivariance")
-    loader.assert_called_once_with(compile_path=output_path, device="cuda")
+    loader.assert_called_once_with(compile_path=output_path, device="cuda:1")
     expected = (*(("openequivariance",) if use_oeq else ()), "torch_aot_inductor")
     assert getattr(calc, calculators.ACCELERATION_ATTR) == expected
 
