@@ -126,7 +126,7 @@ metrics:
       url: https://figshare.com/files/72638533
       size: 39987200
       md5: ddb4a2187ab6ffabe851f1b15c26cd07
-    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 11535.83, load_time_sec: 67.2, max_rss_gb: 2.014, max_gpu_mem_gb: 8.897}
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 8, run_time_sec: 11535.83, load_time_sec: 67.2, max_rss_gb: 2.014, max_gpu_mem_gb: 8.897}
     energy_rmse: 1.4825 # meV/atom
     force_rmse: 146.2433 # meV/Å
     rdf_error: 4.959 # %
@@ -185,7 +185,7 @@ metrics:
       url: https://figshare.com/files/73136956
       size: 1331
       md5: 6f9c7c5db04d5d6aed6378411f1d57cb
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 214937, load_time_sec: 8.46, max_rss_gb: 2.503, max_gpu_mem_gb: 2.862} # extrapolated from 1,000 sampled structures (±0.6%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 1, run_time_sec: 214937, load_time_sec: 8.46, max_rss_gb: 2.503, max_gpu_mem_gb: 2.862} # extrapolated from 1,000 sampled structures (±0.6%)
     full_test_set:
       F1: 0.745 # fraction
       DAF: 4.098 # dimensionless

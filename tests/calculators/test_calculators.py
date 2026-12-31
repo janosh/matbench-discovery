@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import tomllib
+import warnings
 import zipfile
 from collections.abc import Callable, Sequence
 from contextlib import nullcontext
@@ -695,29 +696,68 @@ def test_mace_enables_cueq_only_on_nvidia(
     )
 
 
+@pytest.mark.parametrize("device", ["cpu", "cuda", "rocm"])
 @pytest.mark.parametrize(
-    ("model_key", "checkpoint", "expected"),
+    ("model_key", "expected"),
     [
-        ("sevennet_0", None, {"model": "7net-0"}),
-        ("sevennet_l3i5", "own.pth", {"model": "own.pth"}),
-        ("sevennet_omni_i12", None, {"model": "7net-omni-i12", "modal": "mpa"}),
-        ("sevennet_mf_ompa", "mf.pth", {"model": "mf.pth", "modal": "mpa"}),
+        ("sevennet_0", {"model": "7net-0"}),
+        ("sevennet_l3i5", {"model": "own.pth"}),
+        ("sevennet_omni_i12", {"model": "7net-omni-i12", "modal": "mpa"}),
+        ("sevennet_mf_ompa", {"model": "mf.pth", "modal": "mpa"}),
     ],
 )
-def test_sevennet_model_and_modality(
+def test_sevennet_modality_and_kernels(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     model_key: str,
-    checkpoint: str | None,
     expected: dict[str, str],
+    device: str,
 ) -> None:
-    """Multi-fidelity SevenNets run their MPtrj + sAlex head, others pass no modal."""
+    """Multi-fidelity SevenNets run their MPtrj + sAlex head, others pass no modal, and
+    only NVIDIA GPUs use the CUDA-only OpenEquivariance kernels.
+    """
     monkeypatch.setattr(calculators, "CHECKPOINT_DIR", f"{tmp_path}")
     calc_cls = Mock()
     stub_module(monkeypatch, "sevenn.calculator", SevenNetCalculator=calc_cls)
-    kwargs = {"checkpoint": checkpoint} if checkpoint else {}
-    CALCULATORS[model_key].make_calc("cpu", **kwargs)
-    calc_cls.assert_called_once_with(device="cpu", **expected)
+    hip = "6.4" if device == "rocm" else None  # ROCm torch calls its device "cuda" too
+    stub_module(monkeypatch, "torch", version=SimpleNamespace(hip=hip))
+    torch_device = "cpu" if device == "cpu" else "cuda"
+    model = expected["model"]
+    kwargs = {"checkpoint": model} if model.endswith(".pth") else {}
+    calc = CALCULATORS[model_key].make_calc(torch_device, **kwargs)
+    use_oeq = device == "cuda"
+    calc_cls.assert_called_once_with(
+        device=torch_device, enable_oeq=use_oeq, **expected
+    )
+    expected_label = ("openequivariance",) if use_oeq else ()
+    assert vars(calc)[calculators.ACCELERATION_ATTR] == expected_label
+
+
+def test_chgnet_needs_compiled_graph_builder(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CHGNet's warning that it falls back to its slow graph builder is an error."""
+
+    def make_calc(use_device: str) -> None:
+        """Warn like chgnet's CrystalGraphConverter without its C extension."""
+        msg = f"`fast` algorithm is not available, using `legacy` on {use_device}"
+        warnings.warn(msg, UserWarning, stacklevel=1)
+
+    stub_module(monkeypatch, "chgnet.model.dynamics", CHGNetCalculator=make_calc)
+    with pytest.raises(UserWarning, match="`fast` algorithm is not available"):
+        CALCULATORS["chgnet_0_3_0"].make_calc("cpu")
+
+
+@pytest.mark.parametrize("package", ["openequivariance", "e3nn"])
+def test_bam_records_its_kernels(monkeypatch: pytest.MonkeyPatch, package: str) -> None:
+    """BAM picks its tensor-product backend itself, the label follows the modules."""
+    layer = type("TensorProduct", (), {"__module__": f"{package}.nn"})()
+    calc = SimpleNamespace(model=SimpleNamespace(modules=lambda: [object(), layer]))
+    stub_module(
+        monkeypatch, "bam_torch.tase.base_calculator", RACECalculator=lambda **_: calc
+    )
+    CALCULATORS["bam_mp_dens"].make_calc("cuda", checkpoint="ckpt.pkl")
+    assert vars(calc)[calculators.ACCELERATION_ATTR] == (
+        ("openequivariance",) if package == "openequivariance" else ()
+    )
 
 
 AUTO_CHECKPOINT_MODELS = [
@@ -1321,6 +1361,7 @@ class _FakeMenaCalc(Calculator):
         "stress",
     ]
     from_checkpoint_kwargs: dict[str, object] = {}  # noqa: RUF012
+    csr_status = compile_status = "on"
 
     def __init__(self) -> None:
         """Track seen u_flags and the charge of the last evaluation."""
@@ -1367,6 +1408,10 @@ class _FakeMenaCalc(Calculator):
 def make_mena(monkeypatch: pytest.MonkeyPatch) -> Callable[[], Calculator]:
     """Stub lam4 so the Mena-LAM-6 factory subclasses _FakeMenaCalc."""
     stub_module(monkeypatch, "lam4.calc", MenaCalculator=_FakeMenaCalc)
+    # as on a machine that can build the fused kernels on its first GPU only
+    cuda_ext = SimpleNamespace(cuda_ext_enabled=lambda dev: dev == "cuda")
+    cuda_ext._EXT_FAILED = {}  # noqa: SLF001
+    stub_module(monkeypatch, "lam4.kernels", cuda_ext=cuda_ext)
     stub_module(
         monkeypatch,
         "lam4.registry.hubbard",  # O, F and V, Cr, Mn, Fe, Co, Ni, Mo, W
@@ -1377,10 +1422,23 @@ def make_mena(monkeypatch: pytest.MonkeyPatch) -> Callable[[], Calculator]:
 
 
 @pytest.mark.usefixtures("make_mena")
-@pytest.mark.parametrize("device", ["cpu", "cuda", "cuda:1"])
-def test_mena_lam6_factory_honors_requested_device(device: str) -> None:
-    """Mena-LAM-6 loads its checkpoint in strict FP32 with lot='mp' on the device."""
-    calc = CALCULATORS["mena_lam_6"].make_calc(device, checkpoint="mena-lam6-v1.pt")
+@pytest.mark.parametrize(
+    ("device", "task", "compiled", "skin"),
+    [
+        ("cpu", "md", False, 0),
+        ("cuda", "md", True, 0.6),
+        ("cuda", "discovery", True, 0),  # changing cells never reuse a neighbor list
+        ("cuda:1", "md", False, 0),  # no fused kernels
+    ],
+)
+def test_mena_lam6_factory_honors_device_and_task(
+    device: str, task: str, compiled: bool, skin: float
+) -> None:
+    """Mena-LAM-6 loads its checkpoint in strict FP32 with lot='mp' on the device and
+    compiles where its fused kernels are available.
+    """
+    make_calc = CALCULATORS["mena_lam_6"].make_calc
+    calc = make_calc(device, checkpoint="mena-lam6-v1.pt", task=task)
     assert isinstance(calc, _FakeMenaCalc)
     assert type(calc).from_checkpoint_kwargs == {
         "checkpoint": "mena-lam6-v1.pt",
@@ -1390,8 +1448,32 @@ def test_mena_lam6_factory_honors_requested_device(device: str) -> None:
         "precision": "fp32_ieee",
         "weights": "ema",
         "add_dispersion": False,
-        "compile": False,
+        "compile": compiled,
+        "skin": skin,
     }
+    assert vars(calc)[calculators.ACCELERATION_ATTR] == (
+        ("mena_compiled",) if compiled else ()
+    )
+
+
+@pytest.mark.usefixtures("make_mena")
+@pytest.mark.parametrize("cause", ["csr_status", "compile_status", "kernels"])
+def test_mena_lam6_raises_on_fallback(cause: str) -> None:
+    """A slower path that lam4 only warns about fails the calculation on CUDA."""
+    atoms = Atoms("Si")
+    for device in ("cpu", "cuda"):
+        atoms.calc = CALCULATORS["mena_lam_6"].make_calc(device, checkpoint="ckpt.pt")
+        if cause == "kernels":
+            failed = sys.modules["lam4.kernels"].cuda_ext._EXT_FAILED  # noqa: SLF001
+            failed["lam4_cuda_csr"] = "libcudart.so.12 missing"
+        else:
+            setattr(atoms.calc, cause, "fallback: parity")
+        if device == "cpu":
+            assert atoms.get_potential_energy() == -1
+        else:
+            with pytest.raises(RuntimeError, match=r"fell back.*(parity|libcudart)"):
+                atoms.get_potential_energy()
+            assert atoms.calc.results == {}
 
 
 @pytest.mark.parametrize(

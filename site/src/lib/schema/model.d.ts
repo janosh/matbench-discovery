@@ -497,6 +497,7 @@ export interface Cost {
     | 'gxtnet_kernels'
     | 'tight_padding'
     | 'hyff_compiled'
+    | 'mena_compiled'
   )[]
   n_shards?: number
   n_processes?: number

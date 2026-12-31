@@ -54,6 +54,7 @@ license:
 environment:
   dependencies:
   - sevenn==0.13.0
+  - openequivariance==0.8.3
   - torch==2.15.0
   - torch-geometric==2.8.1
   - ase==3.23.0
@@ -182,7 +183,7 @@ metrics:
       url: https://figshare.com/files/73137301
       size: 1402
       md5: 2a5128f2edcab37a0d2fb7b119166f62
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 631048, load_time_sec: 11.56, max_rss_gb: 2.341, max_gpu_mem_gb: 5.949} # extrapolated from 1,000 sampled structures (±0.4%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 1, run_time_sec: 254162, load_time_sec: 9.69, max_rss_gb: 2.517, max_gpu_mem_gb: 1.225} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
       F1: 0.894 # fraction
       DAF: 5.375 # dimensionless
@@ -266,7 +267,7 @@ metrics:
       url: https://figshare.com/files/72638776
       size: 43233280
       md5: 0bcf52dee3c588c4697efff8832dba4f
-    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 10, run_time_sec: 48199.68, load_time_sec: 208.79, max_rss_gb: 4.237, max_gpu_mem_gb: 17.524}
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 8, run_time_sec: 14532.3, load_time_sec: 92.99, max_rss_gb: 1.9, max_gpu_mem_gb: 3.138}
     energy_rmse: 0.4894 # meV/atom
     force_rmse: 40.5425 # meV/Å
     rdf_error: 2.2669 # %

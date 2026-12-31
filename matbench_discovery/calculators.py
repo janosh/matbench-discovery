@@ -26,6 +26,7 @@ import subprocess
 import sys
 import time
 import tomllib
+import warnings
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
@@ -650,6 +651,27 @@ def _mattersim(checkpoint: str) -> Callable[[str], Calculator]:
     return make_calc
 
 
+def _sevennet_checkpoint(
+    device: str, checkpoint: str, modal: str | None = "mpa"
+) -> Calculator:
+    """SevenNet by package model name or path, with OpenEquivariance on NVIDIA GPUs and
+    (for multi-fidelity checkpoints) the MPtrj + sAlex ("mpa") head.
+    """
+    import torch
+    from sevenn.calculator import SevenNetCalculator
+
+    # raises without openequivariance, whose wheels are CUDA-only (ROCm torch also
+    # reports "cuda"); 2-3x faster in MD than e3nn and 1.5x than cuEquivariance
+    enable_oeq = device == "cuda" and torch.version.hip is None
+    calc = SevenNetCalculator(
+        model=checkpoint,
+        device=device,
+        enable_oeq=enable_oeq,
+        **({"modal": modal} if modal else {}),
+    )
+    return _with_acceleration(calc, *(("openequivariance",) if enable_oeq else ()))
+
+
 def _sevennet(
     package_model: str, modal: str | None = None
 ) -> Callable[..., Calculator]:
@@ -657,23 +679,11 @@ def _sevennet(
 
     def make_calc(device: str, checkpoint: str | None = None) -> Calculator:
         """Construct SevenNet by name, locking the package's own download."""
-        from sevenn.calculator import SevenNetCalculator
-
-        kwargs = {"modal": modal} if modal else {}
         os.makedirs(CHECKPOINT_DIR, exist_ok=True)
         with FileLock(f"{CHECKPOINT_DIR}/sevennet-{package_model}.lock"):
-            return SevenNetCalculator(
-                model=checkpoint or package_model, device=device, **kwargs
-            )
+            return _sevennet_checkpoint(device, checkpoint or package_model, modal)
 
     return make_calc
-
-
-def _sevennet_mpa(device: str, checkpoint: str) -> Calculator:
-    """Load a multi-fidelity SevenNet checkpoint for its MPtrj + sAlex ("mpa") head."""
-    from sevenn.calculator import SevenNetCalculator
-
-    return SevenNetCalculator(model=checkpoint, device=device, modal="mpa")
 
 
 def _fairchem(device: str, checkpoint: str) -> Calculator:
@@ -1051,7 +1061,11 @@ def _chgnet(device: str) -> Calculator:
     """Load the CHGNet calculator bundled with the chgnet package."""
     from chgnet.model.dynamics import CHGNetCalculator
 
-    return CHGNetCalculator(use_device=device)
+    with warnings.catch_warnings():
+        # chgnet only warns when its compiled graph builder can't be imported and then
+        # runs MD 1.5x slower with the Python one
+        warnings.filterwarnings("error", message="`fast` algorithm is not available")
+        return CHGNetCalculator(use_device=device)
 
 
 def _kill_worker(worker: subprocess.Popen[str]) -> int:
@@ -1180,17 +1194,27 @@ def _bam(device: str, checkpoint: str) -> Calculator:
     """Load BAM-torch's RACECalculator from a resolved .pkl checkpoint."""
     from bam_torch.tase.base_calculator import RACECalculator
 
-    return RACECalculator(model=checkpoint, device=device)
+    calc = RACECalculator(model=checkpoint, device=device)
+    # the checkpoint's config picks the backend, e3nn if its package is missing
+    backends = {
+        type(module).__module__.split(".")[0] for module in calc.model.modules()
+    }
+    return _with_acceleration(calc, *({"openequivariance"} & backends))
 
 
-def _mena_lam6(device: str, checkpoint: str) -> Calculator:
+def _mena_lam6(device: str, checkpoint: str, task: str | None = None) -> Calculator:
     """Load Mena-LAM-6 in strict FP32 with lot="mp", picking each structure's PBE or
     PBE+U source by MP2020's composition rule (O or F with V, Cr, Mn, Fe, Co, Ni, Mo or
     W) instead of MenaCalculator's coordination heuristic, so stretched oxides keep the
     +U source. Per-atom +U masks stay coordination-based, as in training. Any
     user-supplied atoms.info["u_flag"] is overridden.
+
+    On CUDA with a toolkit to build lam4's fused kernels, the model is also compiled and
+    MD reuses neighbor lists (labeled ``mena_compiled``). lam4 only warns when one of
+    these fails at run time and continues with a slower path, which raises here.
     """
     from lam4.calc import MenaCalculator
+    from lam4.kernels import cuda_ext
     from lam4.registry.hubbard import MP_HUBBARD_ANIONS, MP_HUBBARD_METALS
 
     def with_u_flag(atoms: Atoms) -> Atoms:
@@ -1199,6 +1223,8 @@ def _mena_lam6(device: str, checkpoint: str) -> Calculator:
         is_u = bool(numbers & MP_HUBBARD_ANIONS) and bool(numbers & MP_HUBBARD_METALS)
         atoms_copy.info["u_flag"] = int(is_u)
         return atoms_copy
+
+    compiled = device.startswith("cuda") and cuda_ext.cuda_ext_enabled(dev=device)
 
     class MenaMP2020Calculator(MenaCalculator):
         def check_state(self, atoms: Atoms, tol: float = 1e-15) -> list[str]:
@@ -1212,8 +1238,15 @@ def _mena_lam6(device: str, checkpoint: str) -> Calculator:
         ) -> None:
             atoms = None if atoms is None else with_u_flag(atoms)
             super().calculate(atoms, properties, system_changes)
+            failed = cuda_ext._EXT_FAILED  # noqa: SLF001
+            status = f"{self.csr_status}, {self.compile_status}"
+            if compiled and (failed or "fallback" in status):
+                self.results = {}
+                raise RuntimeError(
+                    f"lam4 fell back to slower kernels: {status} {failed}"
+                )
 
-    return MenaMP2020Calculator.from_checkpoint(
+    calc = MenaMP2020Calculator.from_checkpoint(
         checkpoint,
         device=device,
         lot="mp",
@@ -1221,8 +1254,10 @@ def _mena_lam6(device: str, checkpoint: str) -> Calculator:
         precision="fp32_ieee",
         weights="ema",
         add_dispersion=False,
-        compile=False,
+        compile=compiled,
+        skin=0.6 if compiled and task == "md" else 0,
     )
+    return _with_acceleration(calc, *(("mena_compiled",) if compiled else ()))
 
 
 ILMLIP_MIN_VOLUME = 2.0  # Å^3 per atom, below any solid at ambient pressure
@@ -1511,7 +1546,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "mattersim_v1_5m": _runtime_calc_spec(_mattersim("mattersim-v1.0.0-5m.pth")),
         "sevennet_0": _runtime_calc_spec(_sevennet("7net-0")),
         "sevennet_l3i5": _runtime_calc_spec(_sevennet("7net-l3i5")),
-        "sevennet_mf_ompa": _checkpoint_spec(_sevennet_mpa),
+        "sevennet_mf_ompa": _checkpoint_spec(_sevennet_checkpoint),
         "sevennet_omni_i12": _runtime_calc_spec(
             _sevennet("7net-omni-i12", modal="mpa")
         ),
