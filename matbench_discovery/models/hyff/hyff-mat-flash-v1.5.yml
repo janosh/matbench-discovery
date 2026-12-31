@@ -50,6 +50,10 @@ test_set_informed:
   location: submitted model card, notes.disclosure
   quote: WBM discovery and geometry results and PhononDB conductivity results informed the selection of the released checkpoint.
 model_params: 2972534
+replaced_costs:
+- task: discovery
+  reason: Evaluated the model again for every property ASE asked for. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 286374, load_time_sec: 3.88, max_rss_gb: 2.577, max_gpu_mem_gb: 0.071} # extrapolated from 1,000 sampled structures (±0.5%)
 hyperparams:
   evaluation:
     geo_opt:
@@ -127,7 +131,7 @@ metrics:
       url: https://figshare.com/files/73137100
       size: 1939
       md5: 693af94a312be19df2d9c9c6a48ca640
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 286374, load_time_sec: 3.88, max_rss_gb: 2.577, max_gpu_mem_gb: 0.071} # extrapolated from 1,000 sampled structures (±0.5%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 154456, load_time_sec: 3.46, max_rss_gb: 2.606, max_gpu_mem_gb: 0.071} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.824 # fraction
       DAF: 4.77 # dimensionless

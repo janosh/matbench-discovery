@@ -47,6 +47,7 @@ environment:
   dependencies:
   - tace @ git+https://github.com/xvzemin/tace@1688acfcf2b6196f0a05a477d5bb1c48490a82a6
   - openequivariance==0.8.3
+  - vesin==0.6.3
   - torch==2.15.0
   python_version: '3.13'
 architecture_types: [gnn]
@@ -60,6 +61,11 @@ training_cost:
   - hardware: NVIDIA H20
     count: 32
     hours_per_device: 240.0
+replaced_costs:
+- task: discovery
+  reason: With a slower neighbor list. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 115676, load_time_sec: 15.47, max_rss_gb: 2.94, max_gpu_mem_gb: 5.401} # extrapolated from 1,000 sampled structures (±0.4%)
+
 hyperparams:
   evaluation:
     geo_opt:
@@ -154,7 +160,7 @@ metrics:
       url: https://figshare.com/files/73137346
       size: 1508
       md5: e0ef82d655dc1cea37fd4416f0bd08ef
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 115676, load_time_sec: 15.47, max_rss_gb: 2.94, max_gpu_mem_gb: 5.401} # extrapolated from 1,000 sampled structures (±0.4%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 89714, load_time_sec: 12.12, max_rss_gb: 2.945, max_gpu_mem_gb: 5.401} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.919 # fraction
       DAF: 5.493 # dimensionless

@@ -47,6 +47,7 @@ environment:
   dependencies:
   - tace @ git+https://github.com/xvzemin/tace@1688acfcf2b6196f0a05a477d5bb1c48490a82a6
   - openequivariance==0.8.3
+  - vesin==0.6.3
   - torch==2.15.0
   python_version: '3.13'
 architecture_types: [gnn]
@@ -60,6 +61,13 @@ training_cost:
   - hardware: NVIDIA H20
     count: 8
     hours_per_device: 105.0
+replaced_costs:
+- task: discovery
+  reason: With a slower neighbor list. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 88594, load_time_sec: 13.74, max_rss_gb: 2.501, max_gpu_mem_gb: 1.187} # extrapolated from 1,000 sampled structures (±1.0%)
+- task: md
+  reason: With OpenEquivariance instead of TACE's own kernels.
+  cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 8, run_time_sec: 8302.24, load_time_sec: 121.22, max_rss_gb: 2.397, max_gpu_mem_gb: 4.31}
 hyperparams:
   evaluation:
     geo_opt:
@@ -147,7 +155,7 @@ metrics:
       url: https://figshare.com/files/73137340
       size: 1342
       md5: 37f2c490a06d448251ef4baaa3b42530
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 88594, load_time_sec: 13.74, max_rss_gb: 2.501, max_gpu_mem_gb: 1.187} # extrapolated from 1,000 sampled structures (±1.0%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 61150, load_time_sec: 16.0, max_rss_gb: 2.929, max_gpu_mem_gb: 1.187} # extrapolated from 1,000 sampled structures (±0.9%)
     full_test_set:
       F1: 0.896 # fraction
       DAF: 5.285 # dimensionless
@@ -231,7 +239,7 @@ metrics:
       url: https://figshare.com/files/72638779
       size: 40529920
       md5: 5c84a57ebf5e1f4cb63f09fe2cd63264
-    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 8, run_time_sec: 8302.24, load_time_sec: 121.22, max_rss_gb: 2.397, max_gpu_mem_gb: 4.31}
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [tace_kernels, torch_aot_inductor], n_processes: 8, run_time_sec: 5347.16, load_time_sec: 121.17, max_rss_gb: 1.794, max_gpu_mem_gb: 0.986}
     energy_rmse: 0.4372 # meV/atom
     force_rmse: 38.4098 # meV/Å
     rdf_error: 2.3877 # %

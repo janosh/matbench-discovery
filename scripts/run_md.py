@@ -16,6 +16,7 @@ Model dependency trees conflict, so the script relaunches itself in the model's 
         uv run scripts/run_md.py --model orb_v3
 
     # one slurm array task per system: --systems "${SYSTEMS[$SLURM_ARRAY_TASK_ID]}"
+    # (faster for MACE-MP: compiled, it pads every system to the largest one so far)
 
     # CPU-only, no calculator: rescore a finished run directory's per-system CSVs
     # from its stored rollouts after a scoring change (MD_SCORING_PROTOCOL bump)

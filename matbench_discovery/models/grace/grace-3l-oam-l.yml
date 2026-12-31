@@ -35,7 +35,8 @@ license:
   checkpoint_url: https://github.com/ICAMS/grace-tensorpotential/blob/3f614c8ae6/LICENSE.md
 
 environment:
-  dependencies: ['tensorpotential==0.6.2.2', 'tensorflow==2.21.0']
+  # numpy 2.6 breaks importing tensorflow
+  dependencies: ['tensorpotential==0.6.2.2', 'tensorflow==2.21.0', 'numpy==2.5.5']
   python_version: '3.13'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -170,7 +171,7 @@ metrics:
       url: https://figshare.com/files/73137088
       size: 1291
       md5: d0a7947be1a1c6b5ffd53f25430b7d83
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 78487, load_time_sec: 17.18, max_rss_gb: 3.335, max_gpu_mem_gb: 0.882} # extrapolated from 1,000 sampled structures (±0.3%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 48296, load_time_sec: 35.13, max_rss_gb: 3.382, max_gpu_mem_gb: 0.882} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
       F1: 0.906 # fraction
       DAF: 5.437 # dimensionless

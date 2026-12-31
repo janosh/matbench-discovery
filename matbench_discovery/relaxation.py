@@ -52,6 +52,23 @@ class ExpPreconLBFGS(PreconLBFGS):
             raise CalculatorError(f"{type(exc).__name__}: {exc}") from exc
 
 
+class CachedFrechetCellFilter(FrechetCellFilter):
+    """ASE's filter, computing its forces once per structure. Optimizers ask for them up
+    to five times per step, which took longer than evaluating a fast model. Don't change
+    its settings or the atoms' species, constraints or calculator after its first use.
+    """
+
+    _cached: tuple[tuple[object, ...], np.ndarray] | None = None
+
+    @override
+    def get_forces(self, **kwargs: object) -> np.ndarray:
+        arrays = self.atoms.positions, self.atoms.cell.array
+        key = (*(array.tobytes() for array in arrays), *kwargs.items())
+        if self._cached is None or self._cached[0] != key:
+            self._cached = key, super().get_forces(**kwargs)
+        return self._cached[1].copy()
+
+
 # supported structure optimizers and cell filters, keyed by their exact YAML names
 OPTIMIZERS: dict[str, type[Optimizer]] = {
     "FIRE": FIRE,
@@ -61,7 +78,7 @@ OPTIMIZERS: dict[str, type[Optimizer]] = {
     "GOQN": GoodOldQuasiNewton,
 }
 CELL_FILTERS: dict[str, type[Filter]] = {
-    "FrechetCellFilter": FrechetCellFilter,
+    "FrechetCellFilter": CachedFrechetCellFilter,
     "ExpCellFilter": ExpCellFilter,
 }
 # struct_optimizer of models that relax structures with their own procedure: their

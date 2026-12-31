@@ -47,7 +47,7 @@ license:
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
 environment:
-  dependencies: ['nequip==0.19.2', 'nequip-allegro==0.8.3', 'torch==2.15.0']
+  dependencies: ['nequip==0.19.3', 'nequip-allegro==0.8.3', 'torch==2.15.0']
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -61,6 +61,13 @@ training_cost:
   - hardware: NVIDIA H100
     count: 12
     hours_per_device: 100.0
+replaced_costs:
+- task: discovery
+  reason: Without the Triton kernel. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 1, run_time_sec: 58299, load_time_sec: 12.37, max_rss_gb: 1.949, max_gpu_mem_gb: 1.558} # extrapolated from 1,000 sampled structures (±0.5%)
+- task: md
+  reason: Without the Triton kernel.
+  cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 4, run_time_sec: 13529.23, load_time_sec: 64.9, max_rss_gb: 3.807, max_gpu_mem_gb: 4.509}
 hyperparams:
   evaluation:
     geo_opt:
@@ -153,7 +160,7 @@ metrics:
       url: https://figshare.com/files/73136935
       size: 1377
       md5: 3c1d897752a81d1621329ee9840468b2
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 1, run_time_sec: 58299, load_time_sec: 12.37, max_rss_gb: 1.949, max_gpu_mem_gb: 1.558} # extrapolated from 1,000 sampled structures (±0.5%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [allegro_triton, torch_aot_inductor], n_processes: 1, run_time_sec: 29584, load_time_sec: 11.81, max_rss_gb: 1.938, max_gpu_mem_gb: 1.043} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.874 # fraction
       DAF: 4.973 # dimensionless
@@ -237,7 +244,7 @@ metrics:
       url: https://figshare.com/files/72638521
       size: 42516480
       md5: b822ea3cf631356f9bc41dad9fbaed9d
-    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 4, run_time_sec: 13529.23, load_time_sec: 64.9, max_rss_gb: 3.807, max_gpu_mem_gb: 4.509}
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [allegro_triton, torch_aot_inductor], n_processes: 15, run_time_sec: 12126.52, load_time_sec: 167.21, max_rss_gb: 1.348, max_gpu_mem_gb: 2.936}
     energy_rmse: 0.5715 # meV/atom
     force_rmse: 47.7658 # meV/Å
     rdf_error: 2.4074 # %

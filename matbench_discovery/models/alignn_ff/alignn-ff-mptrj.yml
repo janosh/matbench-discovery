@@ -69,6 +69,11 @@ training_cost:
     hours_per_device: 187.9
   reason: Elapsed time of the training job on 8 single-GPU nodes (Slurm).
 
+replaced_costs:
+- task: discovery
+  reason: Evaluated the model again for every property ASE asked for. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 1323427, load_time_sec: 8.49, max_rss_gb: 2.198, max_gpu_mem_gb: 2.188} # extrapolated from 1,000 sampled structures (±3.7%)
+
 hyperparams:
   evaluation:
     geo_opt:
@@ -148,7 +153,7 @@ metrics:
       url: https://figshare.com/files/73136923
       size: 1928
       md5: 71a1091df55eccac0efba07b0b114870
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 1323427, load_time_sec: 8.49, max_rss_gb: 2.198, max_gpu_mem_gb: 2.188} # extrapolated from 1,000 sampled structures (±3.7%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 223232, load_time_sec: 8.73, max_rss_gb: 2.208, max_gpu_mem_gb: 2.187} # extrapolated from 1,000 sampled structures (±1.1%)
     full_test_set:
       F1: 0.691 # fraction
       DAF: 3.686 # dimensionless

@@ -36,7 +36,11 @@ from urllib.parse import urlsplit
 
 import numpy as np
 from ase import Atoms
-from ase.calculators.calculator import Calculator, all_changes
+from ase.calculators.calculator import (
+    Calculator,
+    PropertyNotImplementedError,
+    all_changes,
+)
 from filelock import FileLock
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
@@ -61,6 +65,49 @@ def _with_acceleration(calculator: Calculator, *flags: str) -> Calculator:
     """Record a factory's enabled acceleration paths for the cost labels."""
     vars(calculator)[ACCELERATION_ATTR] = tuple(flags)
     return calculator
+
+
+class SingleEvaluation(Calculator):
+    """Get energy, forces and stress from one model evaluation, for calculators that
+    otherwise repeat it for every property (2-10x per relaxation step, twice per MD
+    step that records stress).
+    """
+
+    def __init__(self, calculator: Calculator) -> None:
+        """Wrap a calculator."""
+        super().__init__()
+        self.calculator = calculator
+        self.implemented_properties = calculator.implemented_properties
+
+    @override
+    def calculate(
+        self,
+        atoms: Atoms | None = None,
+        properties: Sequence[str] = ("energy",),
+        system_changes: Sequence[str] = all_changes,
+    ) -> None:
+        """One evaluation of the wrapped calculator for energy, forces and stress
+        (dropped for good if it raises PropertyNotImplementedError).
+        """
+        super().calculate(atoms, properties, system_changes)
+        inner, wanted = self.calculator, {*properties, "energy", "forces", "stress"}
+        while True:
+            inner.results = {}  # no result of an earlier structure survives
+            try:
+                inner.calculate(
+                    self.atoms,
+                    sorted(wanted & {*self.implemented_properties}),
+                    system_changes,
+                )
+                break
+            except PropertyNotImplementedError:
+                if "stress" not in self.implemented_properties:
+                    raise
+                # declared stress it can't compute here: stop asking for it
+                self.implemented_properties = [
+                    prop for prop in self.implemented_properties if prop != "stress"
+                ]
+        self.results = dict(inner.results)
 
 
 def _is_non_empty_file(path: str) -> bool:
@@ -467,22 +514,34 @@ def resolve_device(model: CalcModel, device: str | None = None) -> str:
 
 
 def _mace(checkpoint: str) -> Callable[[str, str], Calculator]:
-    """MACE-MP foundation model by name, with cuEquivariance on NVIDIA GPUs."""
+    """MACE-MP foundation model by name, on NVIDIA GPUs with OpenEquivariance kernels,
+    in MD also compiled and with cuEquivariance ones.
+    """
 
-    def make_calc(device: str, dtype: str = "float64") -> Calculator:
+    def make_calc(
+        device: str, dtype: str = "float64", task: str | None = None
+    ) -> Calculator:
         """Load the MACE model on device in the requested dtype."""
         import torch
         from mace.calculators import mace_mp
 
-        # cuequivariance-ops kernels are CUDA-only; ROCm torch also reports "cuda"
-        enable_cueq = device.startswith("cuda") and torch.version.hip is None
+        # the kernels are built for CUDA only; ROCm torch also reports "cuda"
+        accelerate = device.startswith("cuda") and torch.version.hip is None
+        # compiled MACE pads every structure to the largest one so far, which slows down
+        # relaxations of many sizes (time MD systems in separate processes, too)
+        compiled = accelerate and task == "md"
         calc = mace_mp(
             model=checkpoint,
             device=device,
             default_dtype=dtype,
-            enable_cueq=enable_cueq,
+            enable_oeq=accelerate,
+            enable_cueq=compiled,
+            compile_mode="default" if compiled else None,
         )
-        return _with_acceleration(calc, *(("cuequivariance",) if enable_cueq else ()))
+        labels = ["openequivariance"] if accelerate else []
+        if compiled:
+            labels = ["cuequivariance", *labels, "torch_compile"]
+        return _with_acceleration(calc, *labels)
 
     return make_calc
 
@@ -490,9 +549,10 @@ def _mace(checkpoint: str) -> Callable[[str, str], Calculator]:
 def _atomicflow(device: str, checkpoint: str) -> Calculator:
     """Warm-start ASE FIRE with five force-free AtomicFlow updates."""
     import torch
-    from ase.filters import FrechetCellFilter
     from ase.optimize import FIRE
     from prophet_flow.calculator import AtomicFlowCalculator
+
+    from matbench_discovery.relaxation import CachedFrechetCellFilter
 
     class AtomicFlow(AtomicFlowCalculator):
         """Use the same checkpoint for flow and conservative refinement."""
@@ -500,7 +560,7 @@ def _atomicflow(device: str, checkpoint: str) -> Calculator:
         def relax(self, atoms: Atoms) -> tuple[int, bool]:
             """Count flow updates and FIRE steps, testing the filtered forces."""
             flow_steps = self._warm_start(atoms)
-            target = FrechetCellFilter(atoms)
+            target = CachedFrechetCellFilter(atoms)
             optimizer = FIRE(target, maxstep=0.20, logfile=None)
             max_steps = 100
             for step in range(max_steps + 1):
@@ -561,7 +621,7 @@ def _rune_mobius(device: str, checkpoint: str) -> Calculator:
     """Load RUNE's Möbius calculator from its public inference checkpoint."""
     from rune.mobius.plugin import build_calculator
 
-    return build_calculator(checkpoint, device=device)
+    return SingleEvaluation(build_calculator(checkpoint, device=device))
 
 
 def _mace_soyo(head: str) -> Callable[..., Calculator]:
@@ -773,7 +833,7 @@ def _alignn(device: str, checkpoint: str) -> Calculator:
     from alignn.ff.calculators import AlignnAtomwiseCalculator
 
     model_dir = _extract_single_model(checkpoint, _alignn_model_dirs)
-    return AlignnAtomwiseCalculator(path=model_dir, device=device)
+    return SingleEvaluation(AlignnAtomwiseCalculator(path=model_dir, device=device))
 
 
 def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calculator]:
@@ -830,16 +890,24 @@ _DPA4_GRAPH = _deepmd_graph("--pt", nlist_backend="native")
 _DPA4C_GRAPH = _deepmd_graph("--pt-expt", neighbor_graph_method="cell")
 
 
-def _tace(model: Model, *, accelerate: bool = True) -> Callable[..., Calculator]:
-    """TACE from a checkpoint, AOTI-exported per GPU arch unless accelerate=False."""
+def _tace(
+    model: Model, *, accelerate: bool = True, eqx_md: bool = False
+) -> Callable[..., Calculator]:
+    """TACE from a checkpoint, AOTI-exported per GPU arch unless accelerate=False. MD of
+    large cells can use TACE's own EQX kernels, which are slower on small ones.
+    """
 
-    def make_calc(device: str, checkpoint: str) -> Calculator:
+    def make_calc(device: str, checkpoint: str, task: str | None = None) -> Calculator:
         """Load TACE eagerly on CPU, else export (cached) and load its AOTI package."""
+        import torch
         from tace.interface.ase import TACEAseCalc
 
-        # OpenEquivariance kernels are CUDA-only, so CPU runs stay on the eager path
+        # the kernels need a GPU, so CPU runs stay on the eager path
         if not accelerate or not device.startswith("cuda"):
             return TACEAseCalc(checkpoint, device=device)
+        # EQX kernels are NVIDIA-only; ROCm torch also reports "cuda"
+        eqx = eqx_md and task == "md" and torch.version.hip is None
+        kernels = "eqx" if eqx else "oeq"
 
         # A user-supplied .pt2 is already deployable. Otherwise export from scratch.
         # Cache the package outside benchmark timing and rebuild it when the source
@@ -847,7 +915,7 @@ def _tace(model: Model, *, accelerate: bool = True) -> Callable[..., Calculator]
         compiled = checkpoint
         if not checkpoint.endswith(".pt2"):
             target = _native_target(device)
-            compiled = f"{CHECKPOINT_DIR}/{model.name}-{target}-oeq-aoti.pt2"
+            compiled = f"{CHECKPOINT_DIR}/{model.name}-{target}-{kernels}-aoti.pt2"
             _run_to_atomic_output(
                 [
                     sys.executable,
@@ -868,22 +936,24 @@ def _tace(model: Model, *, accelerate: bool = True) -> Callable[..., Calculator]
                 # the export script only reads acceleration flags from the env, while
                 # TACEAseCalc takes them as kwargs. Keep them out of our own process:
                 # TACE never unsets them, which would silently accelerate later calcs.
-                # TACE >= 0.2.5 defaults to its bundled EQX kernels, which outrank OEQ
-                # and NVRTC-compile against the host CUDA toolkit: pin OEQ explicitly.
+                # EQX (the default since TACE 0.2.5) outranks OEQ and NVRTC-compiles
+                # against the host CUDA toolkit: name both explicitly.
                 env_overrides={
-                    "TACE_USE_OEQ": "1",
+                    "TACE_USE_OEQ": f"{int(not eqx)}",
                     "TACE_USE_COMPILE": "1",
-                    "TACE_USE_EQX": "0",
+                    "TACE_USE_EQX": f"{int(eqx)}",
                 },
             )
         calc = TACEAseCalc(
             compiled,
             device=device,
-            enable_oeq=True,
+            enable_oeq=not eqx,
             enable_compile=True,
-            enable_eqx=False,
+            enable_eqx=eqx,
+            neighborlist_backend="vesin",
         )
-        return _with_acceleration(calc, "openequivariance", "torch_aot_inductor")
+        label = "tace_kernels" if eqx else "openequivariance"
+        return _with_acceleration(calc, label, "torch_aot_inductor")
 
     return make_calc
 
@@ -916,13 +986,17 @@ def _nequip(model: Model) -> Callable[[str], Calculator]:
 
         url = model.metadata["checkpoint_url"]
         registry = f"nequip.net:{url.split('nequip.net/models/')[-1]}"
-        # 2-5x faster than e3nn, but the wheels are CUDA-only (ROCm torch also reports
-        # "cuda"), NequIP-MP-L's package predates them and Allegro has no such layers
-        enable_oeq = (
-            model.name.startswith("nequip_oam")
-            and device.startswith("cuda")
-            and torch.version.hip is None
-        )
+        # OpenEquivariance is 2-5x faster than e3nn, Allegro's Triton kernel 1.1x faster
+        # than its default. Both need an NVIDIA GPU (ROCm torch also reports "cuda").
+        # NequIP-MP-L's package predates them.
+        modifier = label = None
+        if device.startswith("cuda") and torch.version.hip is None:
+            if model.name.startswith("nequip_oam"):
+                import openequivariance  # noqa: F401 - registers its custom ops
+
+                modifier, label = "enable_OpenEquivariance", "openequivariance"
+            elif model.name.startswith("allegro"):
+                modifier, label = "enable_TritonContracter", "allegro_triton"
         # nequip-compile fetches the registry model and compiles it (needs a GPU) to a
         # .nequip.pt2 that from_compiled_model loads. aotinductor because torch>=2.10
         # dropped TorchScript compilation and older torch's TorchScript breaks on
@@ -934,18 +1008,16 @@ def _nequip(model: Model) -> Callable[[str], Calculator]:
             [
                 *("nequip-compile", registry, "{output}", "--mode", "aotinductor"),
                 *("--device", device, "--target", "ase"),
-                *(("--modifiers", "enable_OpenEquivariance") if enable_oeq else ()),
+                *(("--modifiers", modifier) if modifier else ()),
             ],
             compiled,
-            tool_packages=("nequip", "torch", "openequivariance"),
+            tool_packages=("nequip", "nequip-allegro", "torch", "openequivariance"),
         )
-        if enable_oeq:
-            import openequivariance  # noqa: F401 - registers the package's custom ops
         calc = NequIPCalculator.from_compiled_model(
             compile_path=compiled, device=device
         )
-        kernels = ("openequivariance",) if enable_oeq else ()
-        return _with_acceleration(calc, *kernels, "torch_aot_inductor")
+        labels = filter(None, (label, "torch_aot_inductor"))
+        return _with_acceleration(calc, *labels)
 
     return make_calc
 
@@ -1491,9 +1563,10 @@ def _hyff(model_name: str) -> Callable[..., Calculator]:
             )
 
         if task != "md" or not device.startswith("cuda"):
-            return HyFFCalculator(
+            calc = HyFFCalculator(
                 model_name, weights=str(selected), engine="eager", device=device
             )
+            return SingleEvaluation(calc)
 
         calc = HyFFCalculator(
             model_name,
@@ -1591,7 +1664,9 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "tace_oam_rra_preview": _named_spec(
             functools.partial(_tace, accelerate=False), _checkpoint_spec
         ),
-        "tace_oam_l": _named_spec(_tace, _checkpoint_spec),
+        "tace_oam_l": _named_spec(
+            functools.partial(_tace, eqx_md=True), _checkpoint_spec
+        ),
         "tece_oam_rra_1_0": _named_spec(_tace, _checkpoint_spec),
         "bam_mp_core": _checkpoint_spec(_bam, ext=".pkl"),
         "bam_mp_dens": _checkpoint_spec(_bam, ext=".pkl"),

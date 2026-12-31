@@ -63,7 +63,7 @@ training_sets: [MPtrj]
 model_params: 412525
 replaced_costs:
 - task: discovery
-  reason: With CHGNet's Python graph builder instead of its compiled one.
+  reason: With CHGNet's Python graph builder instead of its compiled one. The cell filter's forces were also recomputed up to five times per step.
   cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 165692, load_time_sec: 3.94, max_rss_gb: 2.161, max_gpu_mem_gb: 0.934} # extrapolated from 1,000 sampled structures (±0.8%)
 - task: md
   reason: With CHGNet's Python graph builder instead of its compiled one.
@@ -153,7 +153,7 @@ metrics:
       url: https://figshare.com/files/73136980
       size: 1300
       md5: db3ab46d969949362778e4009f059599
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 144902, load_time_sec: 5.1, max_rss_gb: 2.154, max_gpu_mem_gb: 0.934} # extrapolated from 1,000 sampled structures (±0.8%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 125885, load_time_sec: 8.23, max_rss_gb: 2.148, max_gpu_mem_gb: 0.934} # extrapolated from 1,000 sampled structures (±1.5%)
     full_test_set:
       F1: 0.607 # fraction
       DAF: 3.05 # dimensionless

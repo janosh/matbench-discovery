@@ -64,7 +64,7 @@ training_cost:
     hours_per_device: 300.0
 replaced_costs:
 - task: discovery
-  reason: Evaluated eagerly, without AOT Inductor compilation and the OpenEquivariance kernels.
+  reason: Evaluated eagerly, without AOT Inductor compilation and the OpenEquivariance kernels. The cell filter's forces were also recomputed up to five times per step.
   cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [], n_processes: 1, run_time_sec: 395083, load_time_sec: 12.85, max_rss_gb: 2.3, max_gpu_mem_gb: 3.372} # extrapolated from 1,000 sampled structures (±0.4%)
 - task: md
   reason: Evaluated eagerly, without AOT Inductor compilation and the OpenEquivariance kernels.
@@ -161,7 +161,7 @@ metrics:
       url: https://figshare.com/files/73137232
       size: 1439
       md5: 52a9a23f341e2dfbabb2acfe0c2a593f
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 54675, load_time_sec: 9.07, max_rss_gb: 2.151, max_gpu_mem_gb: 0.692} # extrapolated from 1,000 sampled structures (±0.4%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 30806, load_time_sec: 9.79, max_rss_gb: 2.172, max_gpu_mem_gb: 0.692} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.891 # fraction
       DAF: 5.28 # dimensionless

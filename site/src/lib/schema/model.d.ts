@@ -510,6 +510,9 @@ export interface Cost {
     | 'tight_padding'
     | 'hyff_compiled'
     | 'mena_compiled'
+    | 'tace_kernels'
+    | 'allegro_triton'
+    | 'torch_compile'
   )[]
   n_shards?: number
   n_processes?: number

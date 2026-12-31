@@ -19,14 +19,15 @@ from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Any
+from typing import Any, override
 from unittest.mock import Mock
 from urllib.parse import urlsplit
 
 import numpy as np
 import pytest
 from ase import Atoms
-from ase.calculators.calculator import Calculator
+from ase.build import bulk
+from ase.calculators.calculator import Calculator, all_changes
 from ase.calculators.emt import EMT
 from packaging.requirements import Requirement
 from packaging.version import Version
@@ -677,23 +678,35 @@ def test_orb_loads_without_tf32(
 
 
 @pytest.mark.parametrize(
-    ("device", "hip_version", "cueq"),
-    [("cuda:1", None, True), ("cuda", "7.2.0", False), ("cpu", None, False)],
+    ("device", "hip_version", "task", "labels"),
+    [
+        ("cuda", None, "md", ("cuequivariance", "openequivariance", "torch_compile")),
+        ("cuda:1", None, "discovery", ("openequivariance",)),
+        ("cuda", "7.2.0", "md", ()),
+        ("cpu", None, "md", ()),
+    ],
 )
-def test_mace_enables_cueq_only_on_nvidia(
-    monkeypatch: pytest.MonkeyPatch, device: str, hip_version: str | None, cueq: bool
+def test_mace_accelerates_only_on_nvidia(
+    monkeypatch: pytest.MonkeyPatch,
+    device: str,
+    hip_version: str | None,
+    task: str,
+    labels: tuple[str, ...],
 ) -> None:
-    """MACE enables cuEquivariance on CUDA GPUs only: its kernels have no ROCm build."""
+    """MACE's kernels run on CUDA GPUs only (no ROCm build), and only MD is compiled."""
     mace_mp = Mock(return_value=EMT())
     stub_module(monkeypatch, "mace.calculators", mace_mp=mace_mp)
     stub_module(monkeypatch, "torch", version=SimpleNamespace(hip=hip_version))
-    calc = CALCULATORS["mace_mp_0"].make_calc(device)
+    calc = make_calculator(Model["mace_mp_0"], device=device, task=task)
     mace_mp.assert_called_once_with(
-        model="medium", device=device, default_dtype="float64", enable_cueq=cueq
+        model="medium",
+        device=device,
+        default_dtype="float64",
+        enable_oeq="openequivariance" in labels,
+        enable_cueq="cuequivariance" in labels,
+        compile_mode="default" if "torch_compile" in labels else None,
     )
-    assert calc.__dict__[calculators.ACCELERATION_ATTR] == (
-        ("cuequivariance",) if cueq else ()
-    )
+    assert calc.__dict__[calculators.ACCELERATION_ATTR] == labels
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda", "cuda:1", "rocm"])
@@ -914,10 +927,20 @@ def test_atomicflow_records_its_kernels(
     }
 
 
+@pytest.mark.parametrize(
+    ("task", "hip", "eqx"),
+    [("md", None, True), ("md", "7.2", False), ("discovery", None, False)],
+)
 def test_tace_factory_acceleration_paths(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    task: str,
+    hip: str | None,
+    eqx: bool,
 ) -> None:
-    """TACE exports a cached AOTI package on CUDA; v1 and CPU stay eager."""
+    """TACE exports a cached AOTI package on CUDA, with EQX kernels for TACE-OAM-L's MD
+    on NVIDIA GPUs and OEQ ones otherwise; v1 and CPU stay eager.
+    """
     calc_calls: list[tuple[str, dict[str, object]]] = []
     export_calls: list[tuple[list[str], str, dict[str, str]]] = []
 
@@ -927,10 +950,15 @@ def test_tace_factory_acceleration_paths(
 
     stub_module(monkeypatch, "tace.interface.ase", TACEAseCalc=tace_calc)
     cuda = SimpleNamespace(get_device_capability=lambda _device: (8, 9))
-    stub_module(monkeypatch, "torch", cuda=cuda)
+    version = SimpleNamespace(hip=hip)
+    stub_module(monkeypatch, "torch", cuda=cuda, version=version)
 
-    # EQX off: TACE >= 0.2.5 would otherwise pick its EQX kernels over OEQ
-    accel_flags = {"TACE_USE_OEQ": "1", "TACE_USE_COMPILE": "1", "TACE_USE_EQX": "0"}
+    # both set: TACE >= 0.2.5 would otherwise pick its EQX kernels over OEQ
+    accel_flags = {
+        "TACE_USE_OEQ": "0" if eqx else "1",
+        "TACE_USE_COMPILE": "1",
+        "TACE_USE_EQX": "1" if eqx else "0",
+    }
     for flag in accel_flags:
         monkeypatch.delenv(flag, raising=False)
     monkeypatch.setattr(calculators, "CHECKPOINT_DIR", str(tmp_path))
@@ -944,14 +972,19 @@ def test_tace_factory_acceleration_paths(
     checkpoint = str(tmp_path / "model.pt")
     Path(checkpoint).write_bytes(b"checkpoint")
 
-    calc = calculators._tace(Model["tace_oam_l"])("cuda", checkpoint=checkpoint)  # noqa: SLF001
-    # the enabled acceleration paths are recorded as cost labels
-    assert getattr(calc, calculators.ACCELERATION_ATTR) == (
-        "openequivariance",
-        "torch_aot_inductor",
-    )
+    def load(
+        key: str, checkpoint: str = checkpoint, device: str = "cuda"
+    ) -> tuple[str, ...]:
+        """Labels of the enabled acceleration paths."""
+        calc = make_calculator(
+            Model[key], device=device, checkpoint=checkpoint, task=task
+        )
+        return getattr(calc, calculators.ACCELERATION_ATTR, ())
 
-    compiled = f"{tmp_path}/tace_oam_l-{HOST}-cuda-sm89-oeq-aoti.pt2"
+    kernels = "tace_kernels" if eqx else "openequivariance"
+    assert load("tace_oam_l") == (kernels, "torch_aot_inductor")
+    suffix = "eqx" if eqx else "oeq"
+    compiled = f"{tmp_path}/tace_oam_l-{HOST}-cuda-sm89-{suffix}-aoti.pt2"
     command, dest, env_overrides = export_calls[0]
     assert command[:3] == [sys.executable, "-m", "tace.scripts.export_eval"]
     assert command[-4:] == ["--backend", "aoti", "--device", "cuda"]
@@ -960,27 +993,26 @@ def test_tace_factory_acceleration_paths(
     assert accel_flags.keys().isdisjoint(os.environ)
     accelerated = {
         "device": "cuda",
-        "enable_oeq": True,
+        "enable_oeq": not eqx,
         "enable_compile": True,
-        "enable_eqx": False,
+        "enable_eqx": eqx,
+        "neighborlist_backend": "vesin",
     }
     assert calc_calls == [(compiled, accelerated)]
 
     # a pre-compiled .pt2 and both eager paths (v1, CPU) skip the export
     packaged = str(tmp_path / "ready.pt2")
     Path(packaged).write_bytes(b"package")
-    calculators._tace(Model["tace_oam_l"])("cuda", checkpoint=packaged)  # noqa: SLF001
-    calculators._tace(Model["tace_v1_oam_m"], accelerate=False)(  # noqa: SLF001
-        "cuda", checkpoint=checkpoint
-    )
-    eager = calculators._tace(Model["tace_oam_l"])("cpu", checkpoint=checkpoint)  # noqa: SLF001
-    assert not hasattr(eager, calculators.ACCELERATION_ATTR)
+    assert load("tace_oam_l", packaged) == (kernels, "torch_aot_inductor")
+    assert load("tace_v1_oam_m") == load("tace_oam_l", device="cpu") == ()
     assert len(export_calls) == 1
     assert calc_calls[1:] == [
         (packaged, accelerated),
         (checkpoint, {"device": "cuda"}),
         (checkpoint, {"device": "cpu"}),
     ]
+    # TECE is slower with EQX kernels
+    assert load("tece_oam_rra_1_0") == ("openequivariance", "torch_aot_inductor")
 
 
 @pytest.mark.parametrize(
@@ -1055,22 +1087,24 @@ def test_deepmd_extracts_only_zip_downloads(
 
 
 @pytest.mark.parametrize(
-    ("model_name", "hip_version", "use_oeq"),
+    ("model_name", "hip_version", "modifier", "label"),
     [
-        ("nequip_oam_l_0_1", None, True),
-        ("nequip_oam_xl_0_1", None, True),
-        ("nequip_oam_xl_0_1", "7.2.0", False),
-        ("nequip_mp_l_0_1", None, False),
-        ("allegro_oam_l_0_1", None, False),
+        ("nequip_oam_l_0_1", None, "enable_OpenEquivariance", "openequivariance"),
+        ("nequip_oam_xl_0_1", None, "enable_OpenEquivariance", "openequivariance"),
+        ("nequip_oam_xl_0_1", "7.2.0", None, None),
+        ("nequip_mp_l_0_1", None, None, None),
+        ("allegro_oam_l_0_1", None, "enable_TritonContracter", "allegro_triton"),
+        ("allegro_mp_l_0_1", "7.2.0", None, None),
     ],
 )
 def test_nequip_compiles_with_its_fastest_kernels(
     model_name: str,
     hip_version: str | None,
-    use_oeq: bool,
+    modifier: str | None,
+    label: str | None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """NequIP/Allegro load AOTI .nequip.pt2s, NequIP-OAM on NVIDIA GPUs with OEQ."""
+    """NequIP/Allegro load AOTI .nequip.pt2s, on NVIDIA GPUs with faster kernels."""
     compile_stub, loader = Mock(), Mock(return_value=EMT())
     calc_cls = SimpleNamespace(from_compiled_model=loader)
     stub_module(monkeypatch, "nequip.integrations.ase", NequIPCalculator=calc_cls)
@@ -1079,7 +1113,7 @@ def test_nequip_compiles_with_its_fastest_kernels(
     stub_module(monkeypatch, "torch", cuda=cuda, version=torch_version)
     # fails to import unless stubbed, so other models must not need it
     monkeypatch.setitem(sys.modules, "openequivariance", None)
-    if use_oeq:
+    if label == "openequivariance":
         stub_module(monkeypatch, "openequivariance")
     monkeypatch.setattr(calculators, "_run_to_atomic_output", compile_stub)
 
@@ -1087,12 +1121,13 @@ def test_nequip_compiles_with_its_fastest_kernels(
     (command, output_path), compile_kwargs = compile_stub.call_args
     assert command[1].startswith("nequip.net:mir-group/")
     assert command[command.index("--mode") + 1] == "aotinductor"
-    assert ("enable_OpenEquivariance" in command) is use_oeq
+    modifiers = command[command.index("--target") + 2 :]
+    assert modifiers == (["--modifiers", modifier] if modifier else [])
     # AOTI kernels are arch- and torch-specific, so both key the cached package
     assert output_path.endswith(f"{model_name}-{HOST}-cuda-sm90.nequip.pt2")
-    assert compile_kwargs["tool_packages"] == ("nequip", "torch", "openequivariance")
+    assert {"nequip", "nequip-allegro", "torch"} < {*compile_kwargs["tool_packages"]}
     loader.assert_called_once_with(compile_path=output_path, device="cuda:1")
-    expected = (*(("openequivariance",) if use_oeq else ()), "torch_aot_inductor")
+    expected = (*((label,) if label else ()), "torch_aot_inductor")
     assert getattr(calc, calculators.ACCELERATION_ATTR) == expected
 
 
@@ -1837,6 +1872,58 @@ def test_ilmlip_guarded_calculate(ilmlip_stub: Mock) -> None:
     assert wrapped.results == {}
 
 
+class ForgetfulEMT(EMT):
+    """EMT that returns only the requested property and forgets the structure, so ASE
+    evaluates it again for every property.
+    """
+
+    n_evals = 0
+
+    @override
+    def calculate(
+        self,
+        atoms: Atoms | None = None,
+        properties: Sequence[str] = ("energy",),
+        system_changes: Sequence[str] = tuple(all_changes),
+    ) -> None:
+        super().calculate(atoms, properties, system_changes)
+        self.n_evals, self.atoms = self.n_evals + 1, None
+        self.results = {key: self.results[key] for key in properties}
+
+
+def assert_evaluates_once(calc: Calculator) -> ForgetfulEMT:
+    """Each structure must cost the wrapped calculator one evaluation and give EMT's
+    own values. Returns that calculator.
+    """
+    assert isinstance(calc, calculators.SingleEvaluation)
+    model = calc.calculator
+    assert isinstance(model, ForgetfulEMT)
+    atoms = bulk("Cu", cubic=True)
+    for n_evals in (1, 2):
+        atoms.rattle(0.1, seed=n_evals)
+        results = []
+        for atoms.calc in (EMT(), calc):
+            energy, stress = atoms.get_potential_energy(), atoms.get_stress()
+            results.append([energy, *stress, *atoms.get_forces().ravel()])
+        # EMT sums neighbors in another order after an update: 2e-14 at most
+        np.testing.assert_allclose(*results, rtol=0, atol=1e-12)
+        assert model.n_evals == n_evals
+    return model
+
+
+def test_forgetful_calculators_evaluate_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ALIGNN-FF and MOBIUS don't repeat the model for each property."""
+    module = "alignn.ff.calculators"
+    stub_module(
+        monkeypatch, module, AlignnAtomwiseCalculator=lambda **_: ForgetfulEMT()
+    )
+    module = "rune.mobius.plugin"
+    stub_module(monkeypatch, module, build_calculator=lambda *_, **__: ForgetfulEMT())
+    monkeypatch.setattr(calculators, "_extract_single_model", lambda path, _dirs: path)
+    for loader in (calculators._alignn, calculators._rune_mobius):  # noqa: SLF001
+        assert_evaluates_once(loader("cpu", "weights"))
+
+
 def test_hyff_task_routing_and_budget_errors_propagate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1847,7 +1934,7 @@ def test_hyff_task_routing_and_budget_errors_propagate(
     class BudgetError(RuntimeError):
         pass
 
-    class FakeHyFFCalculator(EMT):
+    class FakeHyFFCalculator(ForgetfulEMT):
         def __init__(self, _model_name: str, *, engine: str, **options: object) -> None:
             super().__init__()
             options.pop("weights"), options.pop("device")
@@ -1856,10 +1943,16 @@ def test_hyff_task_routing_and_budget_errors_propagate(
         def _ensure_eager(self) -> None:
             self.eager_loaded = True
 
-        def calculate(self, *args: object, **kwargs: object) -> None:
+        @override
+        def calculate(
+            self,
+            atoms: Atoms | None = None,
+            properties: Sequence[str] = ("energy",),
+            system_changes: Sequence[str] = tuple(all_changes),
+        ) -> None:
             if self.engine == "fast":
                 raise BudgetError("attempt_limit")
-            super().calculate(*args, **kwargs)
+            super().calculate(atoms, properties, system_changes)
 
     stub_module(
         monkeypatch,
@@ -1892,8 +1985,9 @@ def test_hyff_task_routing_and_budget_errors_propagate(
             calc = calculators.make_calculator(
                 model, device=device, checkpoint=str(ckpt), task=task
             )
-            assert isinstance(calc, FakeHyFFCalculator)
-            assert (calc.engine, calc.options) == ("eager", {})
+            model_calc = assert_evaluates_once(calc)
+            assert isinstance(model_calc, FakeHyFFCalculator)
+            assert (model_calc.engine, model_calc.options) == ("eager", {})
             assert getattr(calc, calculators.ACCELERATION_ATTR, ()) == ()
         md_calc = calculators.make_calculator(
             model, device="cuda", checkpoint=str(ckpt), task="md"

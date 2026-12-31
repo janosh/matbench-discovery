@@ -63,7 +63,7 @@ training_cost:
     hours_per_device: 100.0
 replaced_costs:
 - task: discovery
-  reason: Without the OpenEquivariance kernels.
+  reason: Without the OpenEquivariance kernels. The cell filter's forces were also recomputed up to five times per step.
   cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 1, run_time_sec: 62546, load_time_sec: 12.79, max_rss_gb: 1.952, max_gpu_mem_gb: 1.355} # extrapolated from 1,000 sampled structures (±0.3%)
 - task: md
   reason: Without the OpenEquivariance kernels.
@@ -166,7 +166,7 @@ metrics:
       url: https://figshare.com/files/73137226
       size: 1128
       md5: e39e490f70b9d2fcf7d58beed14d0dba
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 50887, load_time_sec: 8.41, max_rss_gb: 1.947, max_gpu_mem_gb: 0.268} # extrapolated from 1,000 sampled structures (±0.4%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 27671, load_time_sec: 9.56, max_rss_gb: 1.974, max_gpu_mem_gb: 0.268} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.878 # fraction
       DAF: 5.192 # dimensionless

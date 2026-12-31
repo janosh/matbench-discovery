@@ -19,6 +19,8 @@ import pytest
 import yaml
 from ase.build import bulk
 from ase.calculators.emt import EMT
+from ase.constraints import FixAtoms
+from ase.filters import FrechetCellFilter
 from ase.optimize.precon import Exp
 from ase.optimize.precon.precon import IdentityPrecon
 from ase.units import GPa
@@ -46,7 +48,12 @@ from matbench_discovery.discovery import (
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.formation_energy import calc_energy_from_e_refs
 from matbench_discovery.model_yaml import make_file_ref
-from matbench_discovery.relaxation import CalculatorError, ExpPreconLBFGS
+from matbench_discovery.relaxation import (
+    CELL_FILTERS,
+    CachedFrechetCellFilter,
+    CalculatorError,
+    ExpPreconLBFGS,
+)
 from matbench_discovery.relaxed_structures import (
     geo_index_path,
     read_geo_opt_record,
@@ -906,6 +913,44 @@ def test_max_force_ignores_the_cell_filter() -> None:
     atoms.rattle(0.12, seed=10)
     # the filter's forces fall below 0.02 eV/Å a step earlier
     assert relax_atoms(atoms, EMT(), PRECON_RELAXATION).n_steps == 11
+
+
+def test_cell_filter_computes_forces_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Remembering a structure's filtered forces changes no digit of a relaxation."""
+    atoms = bulk_atoms("wbm-cu", repeat=2)
+    atoms.set_cell(atoms.cell * 1.05, scale_atoms=True)
+    atoms.rattle(0.1, seed=32)
+    seen: list[bytes] = []
+    ase_get_forces = FrechetCellFilter.get_forces
+
+    def get_forces(cell_filter: FrechetCellFilter, **kwargs: object) -> np.ndarray:
+        """Record the structure ASE computes filtered forces for."""
+        cell, positions = cell_filter.atoms.cell.array, cell_filter.atoms.positions
+        seen.append(cell.tobytes() + positions.tobytes())
+        return ase_get_forces(cell_filter, **kwargs)
+
+    monkeypatch.setattr(FrechetCellFilter, "get_forces", get_forces)
+    record = relax_atoms(atoms, EMT(), PRECON_RELAXATION)
+    n_structures = len(seen)
+    assert n_structures == len(set(seen)) > record.n_steps > 5
+    monkeypatch.setitem(CELL_FILTERS, "FrechetCellFilter", FrechetCellFilter)
+    assert relax_atoms(atoms, EMT(), PRECON_RELAXATION) == record
+    assert len(seen) > 4 * n_structures
+
+    # moving only atoms or only the cell invalidates them, writing to them does not
+    atoms.calc = EMT()
+    atoms.set_constraint(FixAtoms([0]))
+    cached, reference = CachedFrechetCellFilter(atoms), FrechetCellFilter(atoms)
+    for step in (np.zeros(3), np.array([1e-9, 0, 0])):
+        for scale in (1, 1 + 1e-9):
+            atoms.positions[0] += step
+            atoms.cell *= scale
+            for constrain in (True, True, False):
+                forces = cached.get_forces(apply_constraint=constrain)
+                expected = reference.get_forces(apply_constraint=constrain)
+                np.testing.assert_array_equal(forces, expected)
+                np.testing.assert_array_equal(cached.stress, reference.stress)
+                forces[:] = 0
 
 
 @pytest.mark.parametrize("n_atoms", [1, 2])

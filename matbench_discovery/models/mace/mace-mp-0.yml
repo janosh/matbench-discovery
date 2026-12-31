@@ -51,6 +51,7 @@ environment:
   - cuequivariance==0.14.0
   - cuequivariance-torch==0.14.0
   - cuequivariance-ops-torch-cu13==0.14.0
+  - openequivariance==0.8.3
   - torch==2.15.0
   - ase==3.22.1
   - pymatgen==2023.7.14
@@ -62,6 +63,13 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj]
 model_params: 4688656
+replaced_costs:
+- task: discovery
+  reason: Without the OpenEquivariance kernels. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [cuequivariance], n_processes: 1, run_time_sec: 150293, load_time_sec: 13.10, max_rss_gb: 4.464, max_gpu_mem_gb: 0.262} # extrapolated from 1,000 sampled structures (±0.3%)
+- task: md
+  reason: Without torch.compile and the OpenEquivariance kernels.
+  cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [cuequivariance], n_processes: 8, run_time_sec: 6968.06, load_time_sec: 110.71, max_rss_gb: 4.462, max_gpu_mem_gb: 0.727}
 hyperparams:
   evaluation:
     geo_opt:
@@ -150,7 +158,7 @@ metrics:
       url: https://figshare.com/files/73137142
       size: 1347
       md5: f9939dae7ac2a69564e6a10117813177
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [cuequivariance], n_processes: 1, run_time_sec: 150293, load_time_sec: 13.10, max_rss_gb: 4.464, max_gpu_mem_gb: 0.262} # extrapolated from 1,000 sampled structures (±0.3%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [openequivariance], n_processes: 1, run_time_sec: 87368, load_time_sec: 15.44, max_rss_gb: 3.095, max_gpu_mem_gb: 0.439} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.663 # fraction
       DAF: 3.434 # dimensionless
@@ -234,7 +242,7 @@ metrics:
       url: https://figshare.com/files/72638641
       size: 45578240
       md5: 02b4b28b85ba549e2d98fa8e3477fc8b
-    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [cuequivariance], n_processes: 8, run_time_sec: 6968.06, load_time_sec: 110.71, max_rss_gb: 4.462, max_gpu_mem_gb: 0.727}
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [cuequivariance, openequivariance, torch_compile], n_processes: 8, run_time_sec: 4854.03, load_time_sec: 111.93, max_rss_gb: 3.474, max_gpu_mem_gb: 0.882}
     energy_rmse: 1.6705 # meV/atom
     force_rmse: 123.7816 # meV/Å
     rdf_error: 7.2687 # %

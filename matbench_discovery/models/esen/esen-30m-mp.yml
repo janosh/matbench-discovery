@@ -141,7 +141,7 @@ metrics:
       url: https://figshare.com/files/73137052
       size: 1802
       md5: 03e2780a0129f0a913b4d4fa2a1694e2
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 413872, load_time_sec: 24.44, max_rss_gb: 2.577, max_gpu_mem_gb: 8.375} # extrapolated from 1,000 sampled structures (±0.5%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 383811, load_time_sec: 19.74, max_rss_gb: 2.367, max_gpu_mem_gb: 8.375} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
       F1: 0.822 # fraction
       DAF: 4.743 # dimensionless

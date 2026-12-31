@@ -47,6 +47,11 @@ fine_tune: true
 size: 5M
 model_params: 5001403
 
+replaced_costs:
+- task: discovery
+  reason: Evaluated the model again for every property ASE asked for. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 1347517, load_time_sec: 7.16, max_rss_gb: 2.092, max_gpu_mem_gb: 0.323} # extrapolated from 1,000 sampled structures (±0.4%)
+
 hyperparams:
   evaluation:
     geo_opt:
@@ -122,7 +127,7 @@ metrics:
       url: https://figshare.com/files/73137190
       size: 1793
       md5: d6c58eadc781f2565a598800aa3f5f51
-    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 1347517, load_time_sec: 7.16, max_rss_gb: 2.092, max_gpu_mem_gb: 0.323} # extrapolated from 1,000 sampled structures (±0.4%)
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 150950, load_time_sec: 6.93, max_rss_gb: 2.114, max_gpu_mem_gb: 0.323} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.87 # fraction
       DAF: 5.051 # dimensionless
