@@ -27,6 +27,7 @@ docs: https://jhaens.github.io/ilmlip/
 pypi: https://pypi.org/project/ilmlip
 pr_url: https://github.com/janosh/matbench-discovery/pull/422
 checkpoint_url: https://github.com/jhaens/ilmlip-models/releases/download/v1.0/OAM-S-mpa.pt # https://github.com/jhaens/ilmlip-models/releases/tag/v1.0
+checkpoint_sha256: 9f5bd394a060b9790682ef7a590fb7e32b540c37be40f337927138ba11e46dee
 license:
   code: PolyForm-Noncommercial-1.0.0
   code_url: https://github.com/jhaens/ilmlip/blob/main/LICENSE.md
@@ -64,8 +65,9 @@ hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -77,7 +79,6 @@ hyperparams:
       max_steps: 300
       symprec: 1.0e-05
       conductivity_broken_symm: false
-      save_forces: true
   architecture:
     graph_construction_radius: 6.0
     max_neighbors:
@@ -105,10 +106,10 @@ notes:
     layers). This is size S, 300,612 parameters, with per-element cut-offs of 4 to 6 Å (a pair uses the larger of its two) and body order 4. The code and all released models
     are archived on Zenodo (https://doi.org/10.5281/zenodo.24515567).
   evaluation: >-
-    Discovery, kappa and diatomics ran with the shared runners in float32 on CPUs, through ILMlip's
-    compiled C++ engine (discovery: one runner process per core, kappa: one per two cores, diatomics:
-    one process). MD was rerun by the maintainers in December 2026 with the shared runner in float64
-    on one GPU, through ILMlip's JAX engine with fused cuEquivariance kernels.
+    Kappa and diatomics ran with the shared runners in float32 on CPUs, through ILMlip's compiled
+    C++ engine (kappa: one runner process per two cores, diatomics: one process). Discovery and MD were
+    rerun by the maintainers in December 2026 with the shared runners in float64 on GPUs, through
+    ILMlip's JAX engine (MD with fused cuEquivariance kernels).
     The calculator raises for a cell below 2 Å^3 per atom (a relaxation running
     away into a collapse, whose neighbor lists would grow without bound); the runner records such a
     structure as a failed relaxation.
@@ -119,88 +120,93 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-discovery.csv.gz
-      url: https://figshare.com/files/72015553
-      size: 1315237
-      md5: f0fa0121c1eb3598542dfdf97f301591
+      name: models/ilmlip/ilmlip-s-oam-mpa/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137109
+      size: 1644454
+      md5: a87a980e4f272ca6a59a1ee686b947a5
     run_info_file:
-      name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-discovery-run-info.json
-      url: https://figshare.com/files/72030253
-      size: 981
-      md5: f9f958a7b6558eba7a975a5d5e003df0
-    cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 64, n_processes: 64, run_time_sec: 34890.54, load_time_sec: 728.19, max_rss_gb: 1.079}
+      name: models/ilmlip/ilmlip-s-oam-mpa/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137112
+      size: 1347
+      md5: 9f9db98692f7afb0f42520e9b8ebb3e5
+    timing_file:
+      name: models/ilmlip/ilmlip-s-oam-mpa/2026-12-31-timings.json.gz
+      size: 20169
+      md5: 2aa728f1a24f15ac76e36707f09b3489
+      url: https://figshare.com/files/73182016
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_processes: 1, run_time_sec: 21585, load_time_sec: 11.04, max_rss_gb: 6.141} # extrapolated from 1,000 sampled structures, incl. compilation (±1.7%)
     full_test_set:
       F1: 0.777 # fraction
-      DAF: 4.752 # dimensionless
-      Precision: 0.789 # fraction
-      Recall: 0.766 # fraction
+      DAF: 4.757 # dimensionless
+      Precision: 0.79 # fraction
+      Recall: 0.765 # fraction
       Accuracy: 0.927 # fraction
-      TP: 32684 # count
-      FP: 8721 # count
-      TN: 205554 # count
-      FN: 10004 # count
+      TP: 32662 # count
+      FP: 8670 # count
+      TN: 205605 # count
+      FN: 10026 # count
       MAE: 0.032 # eV/atom
-      RMSE: 0.073 # eV/atom
-      R2: 0.835 # dimensionless
+      RMSE: 0.072 # eV/atom
+      R2: 0.839 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.793 # fraction
-      DAF: 5.324 # dimensionless
-      Precision: 0.811 # fraction
+      F1: 0.794 # fraction
+      DAF: 5.331 # dimensionless
+      Precision: 0.812 # fraction
       Recall: 0.776 # fraction
-      Accuracy: 0.938 # fraction
-      TP: 25473 # count
-      FP: 5953 # count
-      TN: 176730 # count
-      FN: 7332 # count
+      Accuracy: 0.939 # fraction
+      TP: 25471 # count
+      FP: 5914 # count
+      TN: 176769 # count
+      FN: 7334 # count
       MAE: 0.033 # eV/atom
-      RMSE: 0.074 # eV/atom
-      R2: 0.841 # dimensionless
+      RMSE: 0.073 # eV/atom
+      R2: 0.845 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/ilmlip/ilmlip-s-oam-mpa/indexed/c35d6d5b83e5fa94aad8c6125a7075dfea4dbef5b96cb018648c14961ace3884/2026-11-27-geo-opt.jsonl.gz
-      md5: b8c750a5a1be383a91f65a0096919264
-      size: 53629000
-      url: https://figshare.com/files/72655549
-    rmsd_auc: 0.6981 # fraction
+      name: models/ilmlip/ilmlip-s-oam-mpa/2026-12-28-geo-opt.jsonl.gz
+      md5: b000858a848cb67d50fbcc88dd661762
+      size: 84116696
+      url: https://figshare.com/files/73157866
+    index_file:
+      name: models/ilmlip/ilmlip-s-oam-mpa/2026-12-28-geo-opt-index.json.gz
+      md5: 8683387b57764d51aa940db2d9844cc5
+      size: 53731
+      url: https://figshare.com/files/73157857
+    format_version: 2
+    analysis_input_md5: b000858a848cb67d50fbcc88dd661762
+    rmsd_auc: 0.698 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7565 # dimensionless
-      symmetry_decrease: 0.0497 # fraction
-      symmetry_match: 0.8138 # fraction
-      symmetry_increase: 0.129 # fraction
-      symmetry_lateral: 0.0075 # fraction
+      n_sym_ops_mae: 1.7559 # dimensionless
+      symmetry_decrease: 0.0375 # fraction
+      symmetry_match: 0.8154 # fraction
+      symmetry_increase: 0.1393 # fraction
+      symmetry_lateral: 0.0078 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9535 # fraction
-      symmetry_recovery: 0.2465 # fraction
+      symmetry_preservation: 0.9501 # fraction
+      symmetry_recovery: 0.2682 # fraction
       analysis_file:
-        name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-geo-opt-moyo=0.22.0.parquet
-        md5: da344bcc5891e71f2c84a52a8e7e7392
-        size: 6468060
-        url: https://figshare.com/files/72696367
+        name: models/ilmlip/ilmlip-s-oam-mpa/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7203570
+        md5: a9fe62d5088afad9c347b005971cdc5b
+        url: https://figshare.com/files/73157860
     symprec=1e-5:
-      n_sym_ops_mae: 2.0326 # dimensionless
-      symmetry_decrease: 0.0489 # fraction
-      symmetry_match: 0.7051 # fraction
-      symmetry_increase: 0.2408 # fraction
+      n_sym_ops_mae: 1.9235 # dimensionless
+      symmetry_decrease: 0.0562 # fraction
+      symmetry_match: 0.7235 # fraction
+      symmetry_increase: 0.2149 # fraction
       symmetry_lateral: 0.0053 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.8803 # fraction
-      symmetry_recovery: 0.1603 # fraction
+      symmetry_preservation: 0.9087 # fraction
+      symmetry_recovery: 0.1475 # fraction
       analysis_file:
-        name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-geo-opt-moyo=0.22.0.parquet
-        md5: da344bcc5891e71f2c84a52a8e7e7392
-        size: 6468060
-        url: https://figshare.com/files/72696367
-    index_file:
-      name: models/ilmlip/ilmlip-s-oam-mpa/indexed/c35d6d5b83e5fa94aad8c6125a7075dfea4dbef5b96cb018648c14961ace3884/2026-11-27-geo-opt-index.json.gz
-      md5: 1323e791f98cc203feecc10b519060d7
-      size: 53622
-      url: https://figshare.com/files/72663832
-    format_version: 2
-    analysis_input_md5: b8c750a5a1be383a91f65a0096919264
+        name: models/ilmlip/ilmlip-s-oam-mpa/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7203570
+        md5: a9fe62d5088afad9c347b005971cdc5b
+        url: https://figshare.com/files/73157860
   phonons:
     kappa_103:
       κ_SRME: 0.6296
@@ -261,6 +267,11 @@ metrics:
       url: https://figshare.com/files/72514714
       size: 1166
       md5: 0afb236c7008014f33803d481ad593ee
+    rollout_file:
+      name: models/ilmlip/ilmlip-s-oam-mpa/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638629
+      size: 47411200
+      md5: 045f6a491b2a3ef99bd27045db58a0f7
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_processes: 2, run_time_sec: 821.24, load_time_sec: 23.52, max_rss_gb: 8.946}
     energy_rmse: 1.0063 # meV/atom
     force_rmse: 75.9393 # meV/Å

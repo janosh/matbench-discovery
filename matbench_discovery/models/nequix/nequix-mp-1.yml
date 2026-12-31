@@ -30,6 +30,7 @@ paper: https://arxiv.org/abs/2508.16067
 docs: https://github.com/atomicarchitects/nequix
 pr_url: https://github.com/janosh/matbench-discovery/pull/276
 checkpoint_url: https://figshare.com/files/57245573
+checkpoint_sha256: 1647af8e627e1afa11e2bfadeab0797326513a521afd7dd01606a96f56783eee
 license:
   code: MIT
   code_url: https://github.com/atomicarchitects/nequix/blob/main/LICENSE
@@ -43,6 +44,8 @@ environment:
   - e3nn-jax
   - jraph==0.0.6.dev0
   - equinox
+  - openequivariance==0.8.3
+  - openequivariance-extjax==0.8.0; platform_system == "Linux"
   - optax==0.2.9
   - ase==3.24.0
   - tqdm==4.67.1
@@ -64,12 +67,20 @@ training_cost:
   - hardware: NVIDIA A100
     count: 4
     hours_per_device: 125.0
+replaced_costs:
+- task: discovery
+  reason: Without the OpenEquivariance kernels. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [], n_processes: 1, run_time_sec: 62836, load_time_sec: 9.88, max_rss_gb: 4.973} # extrapolated from 1,000 sampled structures, incl. compilation (±0.8%)
+- task: md
+  reason: Without the OpenEquivariance kernels.
+  cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [], n_processes: 1, run_time_sec: 4318.11, load_time_sec: 10.23, max_rss_gb: 6.389}
 hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -146,89 +157,105 @@ metrics:
         force_energy_mismatch: 0.0115
   discovery:
     pred_file:
-      name: models/nequix/nequix-mp-1/2025-08-17-discovery.csv.gz
-      url: https://figshare.com/files/66646199
-      size: 1376646
-      md5: 75027984e17c77bfacc160e9e6078c90
+      name: models/nequix/nequix-mp-1/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137235
+      size: 1646037
+      md5: a98daf8c4b02f945b82005de501be920
+    run_info_file:
+      name: models/nequix/nequix-mp-1/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137238
+      size: 1394
+      md5: 9ea091ccad0990c35a21c516cd67921e
+    timing_file:
+      name: models/nequix/nequix-mp-1/2026-12-31-timings.json.gz
+      size: 41205
+      md5: b3bffa5c46a2d809d80dca3b5e5193cb
+      url: https://figshare.com/files/73182067
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [openequivariance], n_processes: 1, run_time_sec: 30498, load_time_sec: 10.78, max_rss_gb: 5.071} # extrapolated from 1,000 sampled structures, incl. compilation (±1.1%)
     full_test_set:
       F1: 0.744 # fraction
-      DAF: 4.044 # dimensionless
+      DAF: 4.043 # dimensionless
       Precision: 0.672 # fraction
-      Recall: 0.835 # fraction
+      Recall: 0.834 # fraction
       Accuracy: 0.905 # fraction
-      TP: 35628 # count
+      TP: 35606 # count
       FP: 17406 # count
       TN: 196869 # count
-      FN: 7060 # count
+      FN: 7082 # count
       MAE: 0.042 # eV/atom
       RMSE: 0.084 # eV/atom
-      R2: 0.784 # dimensionless
+      R2: 0.785 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.753 # fraction
       DAF: 4.471 # dimensionless
       Precision: 0.681 # fraction
-      Recall: 0.844 # fraction
+      Recall: 0.843 # fraction
       Accuracy: 0.916 # fraction
-      TP: 27674 # count
-      FP: 12981 # count
-      TN: 169702 # count
-      FN: 5131 # count
+      TP: 27667 # count
+      FP: 12980 # count
+      TN: 169703 # count
+      FN: 5138 # count
       MAE: 0.044 # eV/atom
       RMSE: 0.085 # eV/atom
-      R2: 0.785 # dimensionless
+      R2: 0.787 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/nequix/nequix-mp-1/indexed/a6bf17e8bcadf03e8ec16129197ddd316401aa168b1f1ee85cad97fcea132cd0/2025-08-17-geo-opt.jsonl.gz
-      md5: e9ab9ba9e62898835d796db344416625
-      size: 65251099
-      url: https://figshare.com/files/72833692
-    rmsd_auc: 0.6828 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 2.0464 # dimensionless
-      symmetry_decrease: 0.0607 # fraction
-      symmetry_match: 0.6999 # fraction
-      symmetry_increase: 0.2335 # fraction
-      symmetry_lateral: 0.0059 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.8732 # fraction
-      symmetry_recovery: 0.161 # fraction
-      analysis_file:
-        name: models/nequix/nequix-mp-1/2025-08-17-geo-opt-moyo=0.22.0.parquet
-        md5: e17a395e3ed5da60bdc05431b176f393
-        size: 6501743
-        url: https://figshare.com/files/72833707
+      name: models/nequix/nequix-mp-1/2026-12-28-geo-opt.jsonl.gz
+      md5: a79b62d8c1e1c64c865bfa9ea5f35428
+      size: 88616373
+      url: https://figshare.com/files/73158061
+    index_file:
+      name: models/nequix/nequix-mp-1/2026-12-28-geo-opt-index.json.gz
+      md5: 61d5cfd35249e5aee26a2cd33e555f58
+      size: 53710
+      url: https://figshare.com/files/73158052
+    format_version: 2
+    analysis_input_md5: a79b62d8c1e1c64c865bfa9ea5f35428
+    rmsd_auc: 0.6818 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7968 # dimensionless
-      symmetry_decrease: 0.0554 # fraction
-      symmetry_match: 0.8111 # fraction
-      symmetry_increase: 0.1261 # fraction
-      symmetry_lateral: 0.0074 # fraction
+      n_sym_ops_mae: 1.7971 # dimensionless
+      symmetry_decrease: 0.0425 # fraction
+      symmetry_match: 0.8123 # fraction
+      symmetry_increase: 0.1373 # fraction
+      symmetry_lateral: 0.0079 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9515 # fraction
-      symmetry_recovery: 0.2408 # fraction
+      symmetry_preservation: 0.9475 # fraction
+      symmetry_recovery: 0.2634 # fraction
       analysis_file:
-        name: models/nequix/nequix-mp-1/2025-08-17-geo-opt-moyo=0.22.0.parquet
-        md5: e17a395e3ed5da60bdc05431b176f393
-        size: 6501743
-        url: https://figshare.com/files/72833707
-    index_file:
-      name: models/nequix/nequix-mp-1/indexed/a6bf17e8bcadf03e8ec16129197ddd316401aa168b1f1ee85cad97fcea132cd0/2025-08-17-geo-opt-index.json.gz
-      md5: 9c36db7e8cac2e2ea66352bf299250d3
-      size: 53681
-      url: https://figshare.com/files/72833710
-    format_version: 2
-    analysis_input_md5: e9ab9ba9e62898835d796db344416625
+        name: models/nequix/nequix-mp-1/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7249291
+        md5: f5c3286c01f69b3ef7231e978ed7a6b2
+        url: https://figshare.com/files/73158058
+    symprec=1e-5:
+      n_sym_ops_mae: 2.2366 # dimensionless
+      symmetry_decrease: 0.1137 # fraction
+      symmetry_match: 0.6796 # fraction
+      symmetry_increase: 0.1987 # fraction
+      symmetry_lateral: 0.008 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8501 # fraction
+      symmetry_recovery: 0.1495 # fraction
+      analysis_file:
+        name: models/nequix/nequix-mp-1/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7249291
+        md5: f5c3286c01f69b3ef7231e978ed7a6b2
+        url: https://figshare.com/files/73158058
   md:
     pred_file:
       name: models/nequix/nequix-mp-1/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514759
       size: 1127
       md5: 7a302cc7f5eefe2ab200fb012ebdc05a
-    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [], n_processes: 1, run_time_sec: 4318.11, load_time_sec: 10.23, max_rss_gb: 6.389}
+    rollout_file:
+      name: models/nequix/nequix-mp-1/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638719
+      size: 39843840
+      md5: dee118d21f2c7bd2f2afe5a44fc0aa81
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: gpu, acceleration: [openequivariance], n_processes: 8, run_time_sec: 2410.66, load_time_sec: 89.91, max_rss_gb: 3.961}
     energy_rmse: 1.2144 # meV/atom
     force_rmse: 105.1312 # meV/Å
     rdf_error: 5.0063 # %
@@ -242,30 +269,29 @@ metrics:
   phonons:
     kappa_103:
       pred_file:
-        name: models/nequix/nequix-mp-1/2025-08-17-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221387
-        size: 8149360
-        md5: 3c10cda153800c845a69897907fca44c
-      κ_SRME: 0.4461
+        name: models/nequix/nequix-mp-1/2026-12-28-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73066915
+        size: 15381090
+        md5: 9c61791283e870a0e536c581363cee06
+      κ_SRME: 0.446
       κ_SRE: 0.2901
-      κ_SRD: -0.2477
+      κ_SRD: -0.2476
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
       spectrum_w1: 0.516
-      harmonic:
-        phonon_file:
-          name: models/nequix/nequix-mp-1/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72369031
-          size: 10790750
-          md5: ccbaebdfc658340ff71ad9f053249ad6
-        force_file:
-          name: models/nequix/nequix-mp-1/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263264
-          size: 2162559
-          md5: 1edf7628302e7aeb633d0bf7b53f283e
-        run_info_file:
-          name: models/nequix/nequix-mp-1/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334604
-          size: 8401
-          md5: df7443b7628e2ce47ea1f0307742eee3
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 3538.23, max_rss_gb: 6.913}
+      phonon_file:
+        name: models/nequix/nequix-mp-1/2026-12-28-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73066924
+        size: 10846904
+        md5: 928fdfb880dfe89d535825f272473ca5
+      force_file:
+        name: models/nequix/nequix-mp-1/2026-12-28-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73066936
+        size: 48114163
+        md5: ef5d774ed78b5764181846adc4fdc8da
+      run_info_file:
+        name: models/nequix/nequix-mp-1/2026-12-28-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73066951
+        size: 5399
+        md5: 331d7513b463859cc626fa68b369c4ec
+      cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: gpu, acceleration: [], n_shards: 8, n_processes: 13, run_time_sec: 19710.34, load_time_sec: 198.78, max_rss_gb: 17.829}  # other runs shared the GPU, so the wall time is an upper bound

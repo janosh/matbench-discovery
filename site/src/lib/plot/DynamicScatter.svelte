@@ -13,6 +13,7 @@
   import type { AxisConfig, DataSeries, InternalPoint, ScatterPlot } from 'matterviz/plot'
   import type { ComponentProps } from 'svelte'
   import { Icon, MultiSelect } from 'svelte-widgets'
+  import { in_view } from 'svelte-widgets/attachments'
   import { Close } from 'svelte-widgets/icons'
   import {
     ALL_METRICS,
@@ -341,6 +342,7 @@
     format: axes[dim]?.format,
     scale_type: label_data_path(axes[dim]).includes(`date`) ? `time` : scales[dim],
     ticks: 5,
+    nice: scales[dim] !== `log`, // whole decades would leave half the plot empty
     // Scores whose upper bound is ideal (CPS, combined score) show how far models are from it
     range:
       axes[dim]?.better === `higher` ? [null, axes[dim]?.range?.[1] ?? null] : undefined,
@@ -355,18 +357,10 @@
   let width = $state(0)
   let wrapper = $state<HTMLDivElement>()
   let pointer_on_plot = false // last click landed in this plot (Esc scoping)
-  const mount_when_near = (node: HTMLElement) => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return
-        plot_module = import(`./scatter-plot.ts`)
-        observer.disconnect()
-      },
-      { rootMargin: `50% 0px` },
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }
+  const mount_when_near = in_view(() => (plot_module = import(`./scatter-plot.ts`)), {
+    root_margin: `50% 0px`,
+    once: true,
+  })
 </script>
 
 <svelte:window

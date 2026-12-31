@@ -33,6 +33,7 @@ paper: https://arxiv.org/abs/2410.22570
 pypi: https://pypi.org/project/orb-models
 pr_url: https://github.com/janosh/matbench-discovery/pull/133
 checkpoint_url: https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orb-mptraj-only-v2-20241014.ckpt
+checkpoint_sha256: 9e6722a31b0c274f7fe3bc37e06f78991dcb29e07001e76184c61da0f32c43b9
 license:
   code: Apache-2.0
   code_url: https://github.com/orbital-materials/orb-models/blob/637a98d49/LICENSE
@@ -52,8 +53,9 @@ hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -126,89 +128,105 @@ metrics:
         energy_jump: 0.0027
   discovery:
     pred_file:
-      name: models/orb/orb-v2-mptrj/2024-10-14-discovery.csv.gz
-      url: https://figshare.com/files/66646292
-      size: 1325089
-      md5: 7ad5e62654b2b3511b912a939c085d36
+      name: models/orb/orb-v2-mptrj/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137253
+      size: 1653593
+      md5: a974dccb513dd28df7abe8d180a1b50b
+    run_info_file:
+      name: models/orb/orb-v2-mptrj/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137256
+      size: 1274
+      md5: c0602debf33c208779a12d59ba8b5b94
+    timing_file:
+      name: models/orb/orb-v2-mptrj/2026-12-31-timings.json.gz
+      size: 21268
+      md5: 39210bf3315550f7790025262de867eb
+      url: https://figshare.com/files/73182076
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 155845, load_time_sec: 10.31, max_rss_gb: 2.522, max_gpu_mem_gb: 0.127} # extrapolated from 1,000 sampled structures (±2.6%)
     full_test_set:
-      F1: 0.757 # fraction
-      DAF: 4.306 # dimensionless
-      Precision: 0.715 # fraction
-      Recall: 0.805 # fraction
-      Accuracy: 0.914 # fraction
-      TP: 34357 # count
-      FP: 13670 # count
-      TN: 200605 # count
-      FN: 8331 # count
+      F1: 0.756 # fraction
+      DAF: 4.238 # dimensionless
+      Precision: 0.704 # fraction
+      Recall: 0.815 # fraction
+      Accuracy: 0.912 # fraction
+      TP: 34800 # count
+      FP: 14627 # count
+      TN: 199648 # count
+      FN: 7888 # count
       MAE: 0.043 # eV/atom
-      RMSE: 0.089 # eV/atom
-      R2: 0.756 # dimensionless
+      RMSE: 0.088 # eV/atom
+      R2: 0.759 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.768 # fraction
-      DAF: 4.725 # dimensionless
-      Precision: 0.719 # fraction
-      Recall: 0.824 # fraction
-      Accuracy: 0.924 # fraction
-      TP: 27031 # count
-      FP: 10546 # count
-      TN: 172137 # count
-      FN: 5774 # count
+      F1: 0.766 # fraction
+      DAF: 4.659 # dimensionless
+      Precision: 0.709 # fraction
+      Recall: 0.833 # fraction
+      Accuracy: 0.923 # fraction
+      TP: 27319 # count
+      FP: 11198 # count
+      TN: 171485 # count
+      FN: 5486 # count
       MAE: 0.044 # eV/atom
       RMSE: 0.09 # eV/atom
-      R2: 0.76 # dimensionless
+      R2: 0.763 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/orb/orb-v2-mptrj/indexed/70420ba34c107e99eb95723a9ad5225918a8a34c4e6269d2f959e817e7c43e29/2024-10-14-geo-opt.jsonl.gz
-      md5: 8bf1ede137b88d3d0a64cb7f4f7ab960
-      size: 72444621
-      url: https://figshare.com/files/72663712
-    rmsd_auc: 0.6571 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 10.0888 # dimensionless
-      symmetry_decrease: 0.8655 # fraction
-      symmetry_match: 0.1335 # fraction
-      symmetry_increase: 0.0009 # fraction
-      symmetry_lateral: 0.0001 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.1165 # fraction
-      symmetry_recovery: 0.1863 # fraction
-      analysis_file:
-        name: models/orb/orb-v2-mptrj/2024-10-14-geo-opt-moyo=0.22.0.parquet
-        md5: 9aa366fc13e92c27a33b0cd74ef1754b
-        size: 5697020
-        url: https://figshare.com/files/72696421
+      name: models/orb/orb-v2-mptrj/2026-12-28-geo-opt.jsonl.gz
+      md5: 4cbe619dbf0fd909293646946846269f
+      size: 91508318
+      url: https://figshare.com/files/73158073
+    index_file:
+      name: models/orb/orb-v2-mptrj/2026-12-28-geo-opt-index.json.gz
+      md5: f16ff336442c4d90b3c344f9ab7291d8
+      size: 53667
+      url: https://figshare.com/files/73158064
+    format_version: 2
+    analysis_input_md5: 4cbe619dbf0fd909293646946846269f
+    rmsd_auc: 0.6618 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 5.634 # dimensionless
-      symmetry_decrease: 0.5212 # fraction
-      symmetry_match: 0.4333 # fraction
-      symmetry_increase: 0.0387 # fraction
-      symmetry_lateral: 0.0068 # fraction
+      n_sym_ops_mae: 5.4833 # dimensionless
+      symmetry_decrease: 0.4981 # fraction
+      symmetry_match: 0.4533 # fraction
+      symmetry_increase: 0.0419 # fraction
+      symmetry_lateral: 0.0067 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.5119 # fraction
-      symmetry_recovery: 0.1141 # fraction
+      symmetry_preservation: 0.5316 # fraction
+      symmetry_recovery: 0.1353 # fraction
       analysis_file:
-        name: models/orb/orb-v2-mptrj/2024-10-14-geo-opt-moyo=0.22.0.parquet
-        md5: 9aa366fc13e92c27a33b0cd74ef1754b
-        size: 5697020
-        url: https://figshare.com/files/72696421
-    index_file:
-      name: models/orb/orb-v2-mptrj/indexed/70420ba34c107e99eb95723a9ad5225918a8a34c4e6269d2f959e817e7c43e29/2024-10-14-geo-opt-index.json.gz
-      md5: f465320fc9b07fb0e192920a540fbff3
-      size: 53715
-      url: https://figshare.com/files/72663859
-    format_version: 2
-    analysis_input_md5: 8bf1ede137b88d3d0a64cb7f4f7ab960
+        name: models/orb/orb-v2-mptrj/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 6422056
+        md5: ed3de0e85549bd38617a4839dc0939ad
+        url: https://figshare.com/files/73158070
+    symprec=1e-5:
+      n_sym_ops_mae: 10.0012 # dimensionless
+      symmetry_decrease: 0.8573 # fraction
+      symmetry_match: 0.1395 # fraction
+      symmetry_increase: 0.0028 # fraction
+      symmetry_lateral: 0.0004 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.1249 # fraction
+      symmetry_recovery: 0.1848 # fraction
+      analysis_file:
+        name: models/orb/orb-v2-mptrj/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 6422056
+        md5: ed3de0e85549bd38617a4839dc0939ad
+        url: https://figshare.com/files/73158070
   md:
     pred_file:
       name: models/orb/orb-v2-mptrj/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514768
       size: 1185
       md5: 0f554a75ff5438a7e9d0fc3558bd7387
-    cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 2746.23, load_time_sec: 42.09, max_rss_gb: 6.625, max_gpu_mem_gb: 0.443}
+    rollout_file:
+      name: models/orb/orb-v2-mptrj/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638728
+      size: 76410880
+      md5: 70d34b8e618f971d123d54f3b9095fba
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 3968.0, load_time_sec: 77.7, max_rss_gb: 1.948, max_gpu_mem_gb: 0.23}
     energy_rmse: 1.7339 # meV/atom
     force_rmse: 86.3845 # meV/Å
     rdf_error: 4.3291 # %
@@ -221,31 +239,30 @@ metrics:
     n_systems: 8 # count
   phonons:
     kappa_103:
-      κ_SRME: 1.7255
+      κ_SRME: 1.7071
       pred_file:
-        name: models/orb/orb-v2-mptrj/2024-11-09-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221396
-        size: 7147121
-        md5: cb85a79075c511b1ecf3ad87f739ea07
-      κ_SRE: 1.4544
-      κ_SRD: 0.022
-      κ_failure_rate: 0.0291
-      imaginary_mode_rate: 0.0291
-      spectrum_w1: 1.6498
-      harmonic:
-        phonon_file:
-          name: models/orb/orb-v2-mptrj/harmonic/2026-12-06-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72369046
-          size: 11033351
-          md5: f5d3367f9d2faf8d21168b3c9ee5f69f
-        force_file:
-          name: models/orb/orb-v2-mptrj/harmonic/2026-12-06-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/72369049
-          size: 3049484
-          md5: 2a96d46bf69d44c196fee7ce8abc49d9
-        run_info_file:
-          name: models/orb/orb-v2-mptrj/harmonic/2026-12-06-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/72369052
-          size: 5205
-          md5: ec6d27058def3d0a6d3f9e4d763f7a2d
-        cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 849.5, load_time_sec: 22.58, max_rss_gb: 1.699, max_gpu_mem_gb: 0.177}
+        name: models/orb/orb-v2-mptrj/2026-12-27-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73054933
+        size: 15575312
+        md5: 4e809a222c98edaf6268d5c498d58a84
+      κ_SRE: 1.4527
+      κ_SRD: 0.4531
+      κ_failure_rate: 0.0
+      imaginary_mode_rate: 0.0
+      spectrum_w1: 1.6303
+      phonon_file:
+        name: models/orb/orb-v2-mptrj/2026-12-27-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73054936
+        size: 10970107
+        md5: fe52925a1d3caa900c8dc76111fd21a8
+      force_file:
+        name: models/orb/orb-v2-mptrj/2026-12-27-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73054939
+        size: 71803679
+        md5: f85e42bf843b87500d012fe8eac60918
+      run_info_file:
+        name: models/orb/orb-v2-mptrj/2026-12-27-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73054942
+        size: 5308
+        md5: 5f4c22ca0e8dbd0969d7a782f7b91488
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 6031.06, load_time_sec: 255.99, max_rss_gb: 2.854, max_gpu_mem_gb: 0.365}  # other runs shared the GPU, so the wall time is an upper bound

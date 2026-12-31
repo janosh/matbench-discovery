@@ -47,7 +47,7 @@ license:
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
 environment:
-  dependencies: ['nequip==0.19.2', 'torch==2.15.0']
+  dependencies: ['nequip==0.19.2', 'openequivariance==0.8.3', 'torch==2.15.0']
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -61,12 +61,20 @@ training_cost:
   - hardware: NVIDIA H100
     count: 4
     hours_per_device: 100.0
+replaced_costs:
+- task: discovery
+  reason: Without the OpenEquivariance kernels. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 1, run_time_sec: 62546, load_time_sec: 12.79, max_rss_gb: 1.952, max_gpu_mem_gb: 1.355} # extrapolated from 1,000 sampled structures (±0.3%)
+- task: md
+  reason: Without the OpenEquivariance kernels.
+  cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 1, run_time_sec: 6164.39, load_time_sec: 8.19, max_rss_gb: 3.591, max_gpu_mem_gb: 4.112}
 hyperparams:
   evaluation:
     geo_opt:
-      max_force: 0.05
+      max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: GOQN
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -149,89 +157,105 @@ metrics:
       repeat_rel_change: 0.0
   discovery:
     pred_file:
-      name: models/nequip/nequip-oam-l-0.1/2025-08-27-discovery.csv.gz
-      url: https://figshare.com/files/66646175
-      size: 1579363
-      md5: 5d13ab672ecb7539adb7c01672541134
+      name: models/nequip/nequip-oam-l-0.1/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137202
+      size: 1645704
+      md5: 7a60a8942c089f3932191ce955f24d8d
+    run_info_file:
+      name: models/nequip/nequip-oam-l-0.1/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137226
+      size: 1128
+      md5: e39e490f70b9d2fcf7d58beed14d0dba
+    timing_file:
+      name: models/nequip/nequip-oam-l-0.1/2026-12-31-timings.json.gz
+      size: 40477
+      md5: 1f089799b74b3b26c24c3dd46579a28d
+      url: https://figshare.com/files/73182061
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 27671, load_time_sec: 9.56, max_rss_gb: 1.974, max_gpu_mem_gb: 0.268} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
-      F1: 0.877 # fraction
-      DAF: 5.217 # dimensionless
-      Precision: 0.867 # fraction
-      Recall: 0.887 # fraction
+      F1: 0.878 # fraction
+      DAF: 5.192 # dimensionless
+      Precision: 0.862 # fraction
+      Recall: 0.894 # fraction
       Accuracy: 0.959 # fraction
-      TP: 37885 # count
-      FP: 5832 # count
-      TN: 208443 # count
-      FN: 4803 # count
-      MAE: 0.021 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.863 # dimensionless
+      TP: 38142 # count
+      FP: 6081 # count
+      TN: 208194 # count
+      FN: 4546 # count
+      MAE: 0.02 # eV/atom
+      RMSE: 0.066 # eV/atom
+      R2: 0.867 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.898 # fraction
-      DAF: 5.858 # dimensionless
-      Precision: 0.892 # fraction
-      Recall: 0.904 # fraction
+      DAF: 5.834 # dimensionless
+      Precision: 0.888 # fraction
+      Recall: 0.909 # fraction
       Accuracy: 0.969 # fraction
-      TP: 29656 # count
-      FP: 3597 # count
-      TN: 179086 # count
-      FN: 3149 # count
-      MAE: 0.021 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.87 # dimensionless
+      TP: 29824 # count
+      FP: 3759 # count
+      TN: 178924 # count
+      FN: 2981 # count
+      MAE: 0.02 # eV/atom
+      RMSE: 0.065 # eV/atom
+      R2: 0.875 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/nequip/nequip-oam-l-0.1/indexed/c4b85cacb3d858ebdcb709b6d4359a8cd410de7bf5028aaee0ba6e3ff3eb194b/2025-08-27-geo-opt.jsonl.gz
-      md5: 4e362e3f1935a364d9aa8c0c87709dd5
-      size: 52205739
-      url: https://figshare.com/files/72833659
-    rmsd_auc: 0.7819 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 1.9355 # dimensionless
-      symmetry_decrease: 0.0792 # fraction
-      symmetry_match: 0.7125 # fraction
-      symmetry_increase: 0.2018 # fraction
-      symmetry_lateral: 0.0064 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.893 # fraction
-      symmetry_recovery: 0.1513 # fraction
-      analysis_file:
-        name: models/nequip/nequip-oam-l-0.1/2025-08-27-geo-opt-moyo=0.22.0.parquet
-        md5: 0cbf03034906da8573733f9e5837905a
-        size: 6480425
-        url: https://figshare.com/files/72833662
+      name: models/nequip/nequip-oam-l-0.1/2026-12-28-geo-opt.jsonl.gz
+      md5: e05f4d2608bb5705d350c76f9867a834
+      size: 87802460
+      url: https://figshare.com/files/73158028
+    index_file:
+      name: models/nequip/nequip-oam-l-0.1/2026-12-28-geo-opt-index.json.gz
+      md5: 8058f32106d1ca71ca939bf95c911ae7
+      size: 53740
+      url: https://figshare.com/files/73158022
+    format_version: 2
+    analysis_input_md5: e05f4d2608bb5705d350c76f9867a834
+    rmsd_auc: 0.7876 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7485 # dimensionless
-      symmetry_decrease: 0.0543 # fraction
-      symmetry_match: 0.816 # fraction
-      symmetry_increase: 0.1226 # fraction
-      symmetry_lateral: 0.0071 # fraction
+      n_sym_ops_mae: 1.6965 # dimensionless
+      symmetry_decrease: 0.0348 # fraction
+      symmetry_match: 0.8202 # fraction
+      symmetry_increase: 0.1371 # fraction
+      symmetry_lateral: 0.0078 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9673 # fraction
-      symmetry_recovery: 0.2011 # fraction
+      symmetry_preservation: 0.9516 # fraction
+      symmetry_recovery: 0.2866 # fraction
       analysis_file:
-        name: models/nequip/nequip-oam-l-0.1/2025-08-27-geo-opt-moyo=0.22.0.parquet
-        md5: 0cbf03034906da8573733f9e5837905a
-        size: 6480425
-        url: https://figshare.com/files/72833662
-    index_file:
-      name: models/nequip/nequip-oam-l-0.1/indexed/c4b85cacb3d858ebdcb709b6d4359a8cd410de7bf5028aaee0ba6e3ff3eb194b/2025-08-27-geo-opt-index.json.gz
-      md5: 0ac63f01ef5571451c11a3dbf6b28871
-      size: 53567
-      url: https://figshare.com/files/72833665
-    format_version: 2
-    analysis_input_md5: 4e362e3f1935a364d9aa8c0c87709dd5
+        name: models/nequip/nequip-oam-l-0.1/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7265068
+        md5: 8852f379f0d81abe910a4f3a860a6426
+        url: https://figshare.com/files/73158019
+    symprec=1e-5:
+      n_sym_ops_mae: 2.0825 # dimensionless
+      symmetry_decrease: 0.0824 # fraction
+      symmetry_match: 0.6993 # fraction
+      symmetry_increase: 0.2117 # fraction
+      symmetry_lateral: 0.0067 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8746 # fraction
+      symmetry_recovery: 0.154 # fraction
+      analysis_file:
+        name: models/nequip/nequip-oam-l-0.1/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7265068
+        md5: 8852f379f0d81abe910a4f3a860a6426
+        url: https://figshare.com/files/73158019
   md:
     pred_file:
       name: models/nequip/nequip-oam-l-0.1/2026-12-12-md-metrics.csv.gz
       url: https://figshare.com/files/72514753
       size: 1195
       md5: 1553640574ad417985e489b776d6e4f8
-    cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [torch_aot_inductor], n_processes: 1, run_time_sec: 6164.39, load_time_sec: 8.19, max_rss_gb: 3.591, max_gpu_mem_gb: 4.112}
+    rollout_file:
+      name: models/nequip/nequip-oam-l-0.1/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638695
+      size: 37662720
+      md5: 9c02d94c8c2fa0c84e9e0e80368e9eba
+    cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 8, run_time_sec: 2464.34, load_time_sec: 71.38, max_rss_gb: 1.408, max_gpu_mem_gb: 11.03} # a step needs 0.8 GB, the rest is memory the compiled model leaks over 20,000 steps
     energy_rmse: 0.4932 # meV/atom
     force_rmse: 38.8778 # meV/Å
     rdf_error: 2.3709 # %
@@ -245,30 +269,29 @@ metrics:
   phonons:
     kappa_103:
       pred_file:
-        name: models/nequip/nequip-oam-l-0.1/2025-08-27-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/70334568
-        size: 10822229
-        md5: 0171f6895c19eee96d5f45fcd155d801
-      κ_SRME: 0.1657
-      κ_SRE: 0.0812
-      κ_SRD: -0.0587
+        name: models/nequip/nequip-oam-l-0.1/2026-12-27-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73054018
+        size: 15637397
+        md5: 689bb08aa9d6be91c3c22797b10b6992
+      κ_SRME: 0.1656
+      κ_SRE: 0.0811
+      κ_SRD: -0.0588
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
       spectrum_w1: 0.1257
-      harmonic:
-        phonon_file:
-          name: models/nequip/nequip-oam-l-0.1/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72369025
-          size: 10564892
-          md5: 1a6dbf24857fb05a7d73cba8393536a4
-        force_file:
-          name: models/nequip/nequip-oam-l-0.1/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263258
-          size: 2210686
-          md5: 55073d2a0d323597ed357d1559595a19
-        run_info_file:
-          name: models/nequip/nequip-oam-l-0.1/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334586
-          size: 8088
-          md5: b877552a9f56ccf735a5b3833bcfaba7
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 527.8, max_rss_gb: 2.547, max_gpu_mem_gb: 11.491}
+      phonon_file:
+        name: models/nequip/nequip-oam-l-0.1/2026-12-27-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73054021
+        size: 10559953
+        md5: 205eb64520204d24ae112c19fbb7040f
+      force_file:
+        name: models/nequip/nequip-oam-l-0.1/2026-12-27-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73054024
+        size: 49033815
+        md5: 56d6dee3a247ac4b2143e87568c5f4af
+      run_info_file:
+        name: models/nequip/nequip-oam-l-0.1/2026-12-27-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73054027
+        size: 5334
+        md5: d69d762c3cef6f57c82fb5f345b25096
+      cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, acceleration: [torch_aot_inductor], n_shards: 8, n_processes: 8, run_time_sec: 6139.52, load_time_sec: 470.78, max_rss_gb: 2.178, max_gpu_mem_gb: 14.876}  # other runs shared the GPU, so the wall time is an upper bound

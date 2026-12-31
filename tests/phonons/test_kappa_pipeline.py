@@ -45,8 +45,8 @@ from matbench_discovery.phonons.pipeline import (
     stream_phonon_artifact,
     write_kappa_artifacts,
 )
-from matbench_discovery.relaxation import OPTIMIZERS, resolve_optimizer
-from tests.utils import make_harmonic_record, patch_model_metadata
+from matbench_discovery.relaxation import OPTIMIZERS, ExpPreconLBFGS, resolve_optimizer
+from tests.utils import make_force_set, make_harmonic_record, patch_model_metadata
 
 if TYPE_CHECKING:
     from ase.calculators.calculator import Calculator
@@ -92,26 +92,6 @@ class ComputationStub:
             error=None,
             phonons=make_harmonic_record(len(atoms)),
         )
-
-
-def make_force_set(n_atoms: int) -> dict[str, Any]:
-    """Return a valid force set with constant FC2 (2) and FC3 (3) forces."""
-    return {
-        "unitcell": {
-            "cell": np.eye(3),
-            "scaled_positions": np.zeros((n_atoms, 3)),
-            "numbers": np.ones(n_atoms, dtype=int),
-            "masses": np.ones(n_atoms),
-        },
-        "supercell_matrix": np.eye(3),
-        "phonon_supercell_matrix": np.eye(3),
-        "primitive_matrix": np.eye(3),
-        "symprec": 1e-5,
-        "fc2_dataset": {"natom": n_atoms, "first_atoms": []},
-        "fc2_forces": np.full((1, n_atoms, 3), 2),
-        "fc3_dataset": {"natom": n_atoms, "first_atoms": []},
-        "fc3_forces": np.full((1, n_atoms, 3), 3),
-    }
 
 
 @pytest.fixture
@@ -228,12 +208,21 @@ def test_phonon_settings_validate_and_canonicalize(
         "56fd6a9572f34d73a02291773ad6cf0d8f2c59695002c4aed6c9c1807572991f"
     )
 
-    # literal map: iterating OPTIMIZERS alone would pass a mix-up like "LBFGS": BFGS
-    expected = {"FIRE": FIRE, "BFGS": BFGS, "LBFGS": LBFGS, "GOQN": GoodOldQuasiNewton}
+    # literal map: iterating OPTIMIZERS alone would pass a mix-up like "BFGS": FIRE
+    expected = {
+        "FIRE": FIRE,
+        "BFGS": BFGS,
+        "LBFGS": LBFGS,
+        "PreconLBFGS": ExpPreconLBFGS,
+        "GOQN": GoodOldQuasiNewton,
+    }
     assert expected == OPTIMIZERS
     for name, optimizer_cls in expected.items():
-        assert PhononSettings(struct_optimizer=name).struct_optimizer == name
         assert resolve_optimizer(name) is optimizer_cls
+        if name != "PreconLBFGS":
+            assert PhononSettings(struct_optimizer=name).struct_optimizer == name
+    with pytest.raises(ValueError, match="PreconLBFGS needs max_stress"):
+        PhononSettings(struct_optimizer="PreconLBFGS")
 
     with pytest.raises(ValueError, match="protocol must be"):
         load_settings({**raw_settings, "protocol": "phonondb-v0"})
@@ -427,13 +416,24 @@ def test_kappa_output_paths_reuse_exactly_one_prior_shard_tree(tmp_path: Path) -
     ids=["explicit_checkpoint", "harmonic_only", "harmonic_only_write_yaml"],
 )
 def test_kappa_cli_checkpoint_and_mode_args(
-    capsys: pytest.CaptureFixture[str], argv: list[str], expected_text: str
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    expected_text: str,
 ) -> None:
     """The kappa CLI forwards checkpoint overrides and harmonic-only YAML flags."""
     from scripts import run_phonons
 
+    monkeypatch.setattr(Model, "metrics", {})
     assert run_phonons.main(argv) == 0
     assert expected_text in capsys.readouterr().out
+    full_run = {"phonons": {"kappa_103": {"force_file": {"name": "forces.h5"}}}}
+    monkeypatch.setattr(Model, "metrics", full_run)
+    harmonic_args = ["--model", "mace_mp_0", "--harmonic-only", "--print-cmd"]
+    assert run_phonons.main(harmonic_args) == 0  # replaces nothing
+    with pytest.raises(SystemExit):
+        run_phonons.main([*harmonic_args, "--merge-shards", "--write-yaml"])
+    assert "mace_mp_0 has a full run's force sets" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("harmonic_only", [False, True])
@@ -746,7 +746,7 @@ def test_resumable_shards_strict_merge_and_artifacts(
         mixed_record_path,
         asdict(replace(original_record, run_metadata=mixed_metadata)),
     )
-    with pytest.raises(ValueError, match="mixed or missing package versions"):
+    with pytest.raises(ValueError, match="mixed or missing versions"):
         merge_kappa_shards(shard_dir, model="emt")
     atomic_write_json(mixed_record_path, asdict(original_record))
 
@@ -761,6 +761,11 @@ def test_resumable_shards_strict_merge_and_artifacts(
     artifacts = write_kappa_artifacts(merged_run, pred_file_path=pred_path)
     assert len(artifacts.predictions) == len(atoms_by_id)
     assert artifacts.force_file_path == f"{stem}-forces.h5"
+    with open(artifacts.run_info_path, encoding="utf-8") as file:
+        run_times = json.load(file)["run_times_sec"]
+    assert list(run_times) == list(atoms_by_id)
+    total = run_metadata["run_time_sec"]  # rounded to 10 ms
+    assert sum(run_times.values()) == pytest.approx(total, abs=0.005)
     with gzip.open(artifacts.pred_file_path, mode="rt", encoding="utf-8") as file:
         prediction_rows = json.load(file)
     assert all("fc2_forces" not in row for row in prediction_rows)

@@ -33,6 +33,7 @@ doi:
 paper:
 pr_url: https://github.com/janosh/matbench-discovery/pull/343
 checkpoint_url: https://figshare.com/ndownloader/files/65435007
+checkpoint_sha256: 068ce25767d5064fae41ffac352484ae59a8544ee671607a09dffdc6d62402a2
 license:
   code: CC-BY-NC-SA-4.0
   code_url: https://github.com/SamsungDS/GGNN/blob/a25dfa4735/LICENSE.md
@@ -165,33 +166,32 @@ metrics:
   phonons:
     kappa_103:
       pred_file:
-        name: models/equflash/equflashv2-45m-oam/2026-06-11-phonons-kappa-103.json.gz
-        url: https://figshare.com/files/68221324
-        size: 14203268
-        md5: 2a19871c036a5dc9b5d9347b6fe0157b
-      κ_SRME: 0.0941
-      κ_SRE: 0.0377
-      κ_SRD: 0.0005
+        name: models/equflash/equflashv2-45m-oam/2026-12-28-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73066987
+        size: 15396172
+        md5: 2627e19bc6b815b337be8768b9a2ec6c
+      κ_SRME: 0.0942
+      κ_SRE: 0.0378
+      κ_SRD: 0.0004
       κ_failure_rate: 0.0
       imaginary_mode_rate: 0.0
       spectrum_w1: 0.0554
-      harmonic:
-        phonon_file:
-          name: models/equflash/equflashv2-45m-oam/harmonic/2026-09-05-phonons-kappa-103-phonons.json.gz
-          url: https://figshare.com/files/72368881
-          size: 10581561
-          md5: e7efbb67af3135e1fe0542e3037e0779
-        force_file:
-          name: models/equflash/equflashv2-45m-oam/harmonic/2026-09-05-phonons-kappa-103-forces.h5
-          url: https://figshare.com/files/71263153
-          size: 2171673
-          md5: 0d9f6d9dbf9dbc2efe1ad55a99ec4e79
-        run_info_file:
-          name: models/equflash/equflashv2-45m-oam/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334394
-          size: 9471
-          md5: 2c1322b30051155f697d5b55a41d33e0
-        cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 1595.12, max_rss_gb: 3.863, max_gpu_mem_gb: 19.634}
+      phonon_file:
+        name: models/equflash/equflashv2-45m-oam/2026-12-28-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73066990
+        size: 10650193
+        md5: 7b476a3e9141013646e0aa5bfa14328f
+      force_file:
+        name: models/equflash/equflashv2-45m-oam/2026-12-28-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73066993
+        size: 48463182
+        md5: fa20ca0c5cc43ccd704c9e3fb5faf5ba
+      run_info_file:
+        name: models/equflash/equflashv2-45m-oam/2026-12-28-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73066996
+        size: 5281
+        md5: d0d77c26af54151a231a66ccc25abcb1
+      cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 11, run_time_sec: 32105.74, load_time_sec: 622.99, max_rss_gb: 5.768, max_gpu_mem_gb: 19.585}  # other runs shared the GPU, so the wall time is an upper bound
   diatomics:
     pred_file:
       name: models/equflash/equflashv2-45m-oam/2026-10-19-diatomics.json.gz
@@ -245,6 +245,11 @@ metrics:
       url: https://figshare.com/files/72514669
       size: 1238
       md5: 1056473fdb165221bf0478196e974cfe
+    rollout_file:
+      name: models/equflash/equflashv2-45m-oam/2026-12-12-md-rollouts.tar
+      url: https://figshare.com/files/72638572
+      size: 38789120
+      md5: 0c5780598aa96c8480a3ce97d683afde
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 9, run_time_sec: 31408.71, load_time_sec: 330.54, max_rss_gb: 6.791, max_gpu_mem_gb: 7.459}
     energy_rmse: 0.4088 # meV/atom
     force_rmse: 36.4925 # meV/Å

@@ -14,37 +14,13 @@ import pytest
 from ase import Atoms
 from ase.build import bulk
 from ase.calculators.emt import EMT
-from ase.calculators.singlepoint import SinglePointCalculator
 from scipy.fft import idct
 
 from matbench_discovery.md import NvtParams, Thermostat, run_nvt_md
 from scripts import md_pack_rollouts
+from tests.utils import noise_rollout
 
-
-def _noise_rollout(n_frames: int = 5, *, scale: float = 1) -> bytes:
-    """Text of a short extxyz rollout written like md._snapshot_frame frames."""
-    rng = np.random.default_rng(0)
-    buffer = io.StringIO()
-    for step in range(n_frames):
-        atoms = Atoms(
-            "CsSnI3",
-            positions=rng.uniform(0, 6 * scale, (5, 3)),
-            cell=[6.1, 6.2, 6.3],
-            pbc=True,
-        )
-        momenta = rng.normal(size=(5, 3))
-        momenta[0, 0] = -1e-10  # prints as -0.00000000
-        atoms.set_momenta(momenta)
-        forces = scale * rng.normal(size=(5, 3))
-        atoms.calc = SinglePointCalculator(
-            atoms, energy=-12.3 * step, forces=forces, stress=rng.normal(size=6)
-        )
-        atoms.info["md_step"] = step
-        ase.io.write(buffer, atoms, format="extxyz")
-    return buffer.getvalue().encode()
-
-
-NOISE = _noise_rollout()
+NOISE = noise_rollout()
 
 
 def _pack(raw: bytes, time_step_fs: float = 1) -> bytes:
@@ -99,9 +75,9 @@ def test_pack_derives_motion_from_forces(thermostat: Thermostat) -> None:
     [
         lambda: _md_rollout("nose_hoover", 1100, wrapped=True),
         lambda: _md_rollout("velocity_rescaling", 1025),  # one-frame last chunk
-        lambda: _noise_rollout(400),
-        lambda: _noise_rollout(2),
-        lambda: _noise_rollout(3, scale=3000),
+        lambda: noise_rollout(400),
+        lambda: noise_rollout(2),
+        lambda: noise_rollout(3, scale=3000),
     ],
     ids=["wrapped", "rescaling", "noise", "two-frames", "exploded"],
 )
@@ -336,7 +312,7 @@ def test_pack_unpack_cli(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> N
     files = {
         "Cu-nvt-toy_model.extxyz": NOISE,
         "Cu-nvt-toy_model-run-info.json": b'{"nvt_params": {"time_step_fs": 1.0}}',
-        "Pt-nvt-toy_model.extxyz": _noise_rollout(3),
+        "Pt-nvt-toy_model.extxyz": noise_rollout(3),
         "Pt-nvt-toy_model-run-info.json": b'{"nvt_params": {"time_step_fs": 2.5}}',
         "2026-12-11-toy_model-md-metrics.csv.gz": b"csv",
     }

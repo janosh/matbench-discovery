@@ -30,7 +30,6 @@ import {
   type Label,
   type ModelData,
   type Openness,
-  type TimedTask,
 } from '#lib/types.ts'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { escape_html, strip_html } from 'svelte-widgets/utils'
@@ -151,13 +150,18 @@ export function missing_metric_reason(model: ModelData, metric: Label): string {
     if (task_data?.status === `not_applicable`) {
       return [`${task_name}: unsupported.${detail}`]
     }
+    const is_relaxation_cost = label.path === `metrics.discovery.cost`
     const requires_forces =
+      is_relaxation_cost ||
       [`geo_opt`, `phonons`, `md`].includes(task_key ?? ``) ||
       (task_key === `diatomics` &&
         (label.key.includes(`force`) ||
           label.key === DIATOMICS_METRICS.diatomics_combined_score.key))
     if (model.targets === `E` && requires_forces) {
-      return [`${task_name} requires forces; this model predicts only energies.${detail}`]
+      const force_task = is_relaxation_cost ? MODELING_TASKS.geo_opt.label : task_name
+      return [
+        `${force_task} requires forces; this model predicts only energies.${detail}`,
+      ]
     }
 
     const property = label.property ?? label.key
@@ -220,13 +224,17 @@ const COST_SOURCES: Record<Cost[`source`], string> = {
   runner: `benchmark runner`,
   salvaged: `earlier cluster run`,
   author_reported: `author-reported`,
-  estimated: `estimated protocol time`,
+  retimed: `separate timing run`,
+  estimated: `extrapolated from a shorter run`,
 }
-const TIMED_TASKS = [`md`, `diatomics`] as const
+const TIMED_TASKS = [`md`, `diatomics`, `discovery`] as const
 const TIMED_SUFFIXES = [`run_time_sec`, `time_multiplier`, `max_gpu_mem_gb`, `max_rss_gb`]
 
 // `<GPU> (<timing source>)` of a task's metrics.<task>.cost, undefined when untimed
-export function cost_tag(model: object, task: TimedTask): string | undefined {
+export function cost_tag(
+  model: object,
+  task: (typeof TIMED_TASKS)[number],
+): string | undefined {
   const { source, hardware, run_time_sec }: Partial<Cost> =
     get_nested_value(model, `metrics.${task}.cost`) ?? {}
   if (!source || run_time_sec === undefined) return undefined

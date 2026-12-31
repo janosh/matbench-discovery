@@ -142,22 +142,24 @@ def test_model_md_path_returns_path_for_dict_md(
 
 
 @pytest.mark.parametrize("harmonic_rerun", [True, False])
-def test_kappa_103_phonon_path_layouts(
+def test_kappa_103_sidecar_path_layouts(
     artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, *, harmonic_rerun: bool
 ) -> None:
-    """The phonon sidecar resolves from kappa_103.harmonic or kappa_103."""
+    """Phonon and force sidecars resolve from kappa_103.harmonic or kappa_103."""
     model = Model["mace_mp_0"]
     sub_dir = "harmonic/" if harmonic_rerun else ""
-    file_name = "2026-09-05-phonons-kappa-103-phonons.json.gz"
-    rel_path = f"models/mace/mace-mp-0/{sub_dir}{file_name}"
-    refs = {"phonon_file": {"name": rel_path}}
+    stem = f"models/mace/mace-mp-0/{sub_dir}2026-09-05-phonons-kappa-103"
+    names = {"phonon": f"{stem}-phonons.json.gz", "force": f"{stem}-forces.h5"}
+    refs = {f"{kind}_file": {"name": name} for kind, name in names.items()}
     kappa_103 = {"harmonic": refs} if harmonic_rerun else refs
     metrics = {"phonons": {"kappa_103": kappa_103}}
     metadata = {"model_name": "MACE", "model_key": "mace-mp-0", "metrics": metrics}
     patch_model_metadata(monkeypatch, model, metadata)
-    Path(f"{artifact_cache}/{rel_path}").parent.mkdir(parents=True, exist_ok=True)
-    Path(f"{artifact_cache}/{rel_path}").write_bytes(b"sidecar")
-    assert model.kappa_103_phonon_path == f"{artifact_cache}/{rel_path}"
+    for kind, name in names.items():
+        Path(f"{artifact_cache}/{name}").parent.mkdir(parents=True, exist_ok=True)
+        Path(f"{artifact_cache}/{name}").write_bytes(b"sidecar")
+        path = getattr(model, f"kappa_103_{kind}_path")
+        assert path == f"{artifact_cache}/{name}"
 
 
 @pytest.fixture(scope="session")
@@ -331,7 +333,11 @@ def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
     """Active models' files are in project Figshare articles with matching size/md5."""
     # checked from public file listings, no downloads
     hosted: dict[str, dict[str, Any]] = {}
-    for article_id in filter(None, figshare.MODEL_PRED_ARTICLE_IDS.values()):
+    article_ids = (
+        *figshare.MODEL_PRED_ARTICLE_IDS.values(),
+        figshare.MD_ROLLOUTS_ARTICLE_ID,
+    )
+    for article_id in filter(None, article_ids):
         for page in range(1, 100):
             response = url_session.get(
                 f"https://api.figshare.com/v3/items/{article_id}/files",

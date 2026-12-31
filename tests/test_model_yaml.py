@@ -209,6 +209,7 @@ def test_symprec_key(symprec: float, expected: str) -> None:
         ("geo_opt", "geo-opt.jsonl.gz"),
         ("geo_opt_index", "geo-opt-index.json.gz"),
         ("md_metrics", "md-metrics.csv.gz"),
+        ("md_rollouts", "md-rollouts.tar"),
         ("diatomics", "diatomics.json.gz"),
     ],
 )

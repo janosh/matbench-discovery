@@ -1,15 +1,20 @@
-"""Run provenance: hardware and memory detection, resume checks and sharding."""
+"""Run provenance: hardware, memory and environment, resume checks and sharding."""
 
+import glob
 import hashlib
 import importlib.metadata
 import json
 import os
 import platform
+import re
+import shutil
+import subprocess
 import sys
 import types
 from collections.abc import Iterable, Mapping, Sequence, Sized
 from typing import TYPE_CHECKING, Any, Final
 
+from matbench_discovery import PKG_DIR, ROOT
 from matbench_discovery.enums import Key
 
 if TYPE_CHECKING:
@@ -20,6 +25,15 @@ if TYPE_CHECKING:
 # where the timed work ran: merged units must agree on each, and resumed work must
 # match the sessions before it (plus their package versions)
 RUN_LABEL_KEYS: Final = ("hardware", "device", "dtype", "acceleration", "backend")
+# environment variables that tune threads, kernels and allocators or that model loaders
+# read. No bare TF_ or NVIDIA_: Terraform's tokens and NVIDIA_API_KEY start with them
+TUNING_ENV_PREFIXES: Final = (
+    *("OMP_", "MKL_", "OPENBLAS_", "CUDA_", "HIP_", "ROCR_", "XLA_", "JAX_"),
+    *("TORCH_", "PYTORCH_", "TF_ENABLE_", "TF_FORCE_", "TF_GPU_", "TF_XLA_"),
+    "NVIDIA_TF32_OVERRIDE",
+    *("BAM_", "DP_", "EQX_", "HYFF_", "LAM4_", "MACE_", "RACE_V2_", "SEVENNET_"),
+    "TACE_",
+)
 
 
 def detect_hardware(device: str) -> str:
@@ -36,6 +50,64 @@ def detect_hardware(device: str) -> str:
     if not torch.cuda.is_available():
         raise ValueError(f"{device=} requested but torch.cuda.is_available() is False")
     return torch.cuda.get_device_name(torch.device(device))
+
+
+def source_digest() -> str:
+    """Hash of the package's own modules, which tells what commit a copy without git
+    history is, or that it was edited.
+    """
+    hasher = hashlib.sha256()
+    paths = glob.glob("**/*.py", root_dir=PKG_DIR, recursive=True)
+    for path in sorted(path.replace(os.sep, "/") for path in paths):
+        if not re.match(r"models/.*/", path):  # submitters' own scripts, never run
+            with open(f"{PKG_DIR}/{path}", mode="rb") as file:
+                hasher.update(f"{path}\n".encode() + file.read())
+    return hasher.hexdigest()
+
+
+def run_environment() -> dict[str, Any]:
+    """What sets a run's speed and memory besides its model, GPU and run labels: the
+    benchmark's code (``source_digest``, plus in a checkout its ``git_commit``, which
+    ends in -dirty if any tracked file was edited), all ``packages`` except those
+    installed from a folder or over SSH, which may be private, ``env_vars``
+    (TUNING_ENV_PREFIXES, without paths) and, on Linux, the ``cpu`` and ``gpu_driver``.
+    """
+    packages: dict[str, str] = {}
+    for dist in importlib.metadata.distributions():
+        origin = json.loads(dist.read_text("direct_url.json") or "{}").get("url", "")
+        # conda packages can name the folder they were built in
+        is_conda = (dist.read_text("INSTALLER") or "").strip() == "conda"
+        # broken installs have no name. Python imports the first of several versions
+        if dist.name and (is_conda or not origin.startswith(("file:", "ssh:"))):
+            packages.setdefault(dist.name, dist.version)
+    env_vars: dict[str, str] = {}
+    for key, value in os.environ.items():
+        if key.startswith(TUNING_ENV_PREFIXES):
+            parts = value.split() if key.endswith("_FLAGS") else [value]
+            if parts := [part for part in parts if not re.search(r"[/\\]", part)]:
+                env_vars[key] = " ".join(parts)
+    environment: dict[str, Any] = {
+        "source_digest": source_digest(),
+        "packages": packages,
+        "env_vars": env_vars,
+    }
+    # exists: .git is a file in worktrees. Without it git would report a parent repo
+    if os.path.exists(f"{ROOT}/.git") and shutil.which("git"):
+        command = ["git", "-C", ROOT, "describe", "--always", "--abbrev=40", "--dirty"]
+        command += ["--exclude=*"]  # the commit, not the closest tag
+        commit = subprocess.run(command, capture_output=True, text=True, check=False)
+        if commit.returncode == 0:
+            environment["git_commit"] = commit.stdout.strip()
+    for key, path, pattern in (
+        ("cpu", "/proc/cpuinfo", r"model name\s*: (.+)"),
+        ("gpu_driver", "/proc/driver/nvidia/version", r"Kernel Module.*?\s(\d[\d.]+)"),
+        ("gpu_driver", "/sys/module/amdgpu/version", r"(\S+)"),
+    ):
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as file:
+                if match := re.search(pattern, file.read()):
+                    environment[key] = match[1]
+    return environment
 
 
 def _torch_runtime(obj: object) -> dict[str, str] | None:
@@ -140,8 +212,10 @@ def memory_peaks(
     ``worker_versions``), the worker's peak (calculator.max_rss; a sum of two
     high-water marks, so an upper bound), omitted where neither reports RSS
     (Windows); and ``max_gpu_mem_gb``, the peak allocated VRAM: for torch CUDA runs on
-    ``torch_device`` since the last reset_gpu_peak_memory() (torch's counter reads 0
-    for JAX), for a model worker since it started (calculator.max_gpu_mem).
+    ``torch_device`` since the last reset_gpu_peak_memory(), for JAX and a model worker
+    (calculator.max_gpu_mem) since the process started. Torch CUDA runs add
+    ``gpu_mem_in_use_gb``, everything the GPU holds right after the work: also torch's
+    cache, the CUDA context and other libraries' memory, but any other process, too.
 
     Raises:
         ValueError: If ``succeeded`` (a failed unit may never touch the GPU) but a
@@ -171,12 +245,22 @@ def memory_peaks(
             import torch
 
             if torch.cuda.is_available():
-                peak = torch.cuda.max_memory_allocated(runtime.get("torch_device"))
+                torch_device = runtime.get("torch_device")
+                peak = torch.cuda.max_memory_allocated(torch_device)
                 mem["max_gpu_mem_gb"] = round(peak / 1e9, 3)
+                n_free, n_total = torch.cuda.mem_get_info(torch_device)
+                mem["gpu_mem_in_use_gb"] = round((n_total - n_free) / 1e9, 3)
         except Exception:
             if succeeded:  # a failed unit still needs its original error recorded
                 raise
     else:
+        if runtime.get("backend") == "jax" and runtime.get("device") == "gpu":
+            import jax
+
+            gpu = next(dev for dev in jax.devices() if dev.platform == "gpu")
+            # None if XLA_PYTHON_CLIENT_ALLOCATOR picks one that keeps no counts
+            if peak := (gpu.memory_stats() or {}).get("peak_bytes_in_use"):
+                mem["max_gpu_mem_gb"] = round(peak / 1e9, 3)
         return mem
     if succeeded and not mem.get("max_gpu_mem_gb", 0) > 0:
         raise ValueError(

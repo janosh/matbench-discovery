@@ -20,6 +20,7 @@ pr_url: https://github.com/janosh/matbench-discovery/pull/415
 # CONFIRMED_UPLOAD: public inference weight `model.pt` is on Figshare.
 # The public model.pt is state-identical to the historical epoch-0001.pt checkpoint.
 checkpoint_url: https://figshare.com/files/71448163
+checkpoint_sha256: 971e74ddfea4026d5507bd5158c825ec4ad07fb58d287670cd3d6ecd5bff3712
 
 # CONFIRMED: the RUNE source repository is released under LGPL-3.0; the public checkpoint is released under CC-BY-4.0.
 license:
@@ -46,12 +47,18 @@ fine_tune: true
 size: 5M
 model_params: 5001403
 
+replaced_costs:
+- task: discovery
+  reason: Evaluated the model again for every property ASE asked for. The cell filter's forces were also recomputed up to five times per step.
+  cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 1347517, load_time_sec: 7.16, max_rss_gb: 2.092, max_gpu_mem_gb: 0.323} # extrapolated from 1,000 sampled structures (±0.4%)
+
 hyperparams:
   evaluation:
     geo_opt:
       max_force: 0.02
+      max_stress: 0.1
       max_steps: 500
-      struct_optimizer: FIRE
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
@@ -61,7 +68,6 @@ hyperparams:
       cell_filter: FrechetCellFilter
       max_steps: 300
       max_force: 0.0001
-      save_forces: true
   architecture:
     graph_construction_radius: 6.0
     n_layers: 2
@@ -90,9 +96,8 @@ notes:
     intentionally kept as mobius-oam.
   training: Pre-training on OMat24 (the listed hyperparameters), then 1 epoch on sAlex + 8x MPtrj with a constant learning rate of 1e-4.
   evaluation: |
-    Discovery and geometry optimization artifacts remain from Matbench Discovery
-    commit 7a7a941, float32 inference, FIRE/FrechetCellFilter, max_force 0.02 eV/Å,
-    and max_steps 500. The κ full run uses current main commit
+    Discovery and geometry optimization were rerun by the maintainers in December
+    2026 with the shared runner. The κ full run uses current main commit
     6d587c184cdb4a4865dc0b15b04a5e6d77ed464f, 0.03 Å displacement, 300 K,
     max_force 1e-4, max_steps 300, save_forces=true, and the complete benchmark
     supercells and q meshes.
@@ -113,91 +118,93 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/mobius/mobius-oam/2026-10-29-discovery.csv.gz
-      url: https://figshare.com/files/72030337
-      size: 1316193
-      md5: d79359e080b1eec616b43a7b73f6c794
-    cost:
-      source: salvaged
-      hardware: NVIDIA A100-SXM4-80GB
-      device: cuda
-      dtype: float32
-      n_shards: 9
-      run_time_sec: 582945.88
-      max_rss_gb: 2.062
-      max_gpu_mem_gb: 0.324
+      name: models/mobius/mobius-oam/2026-12-28-discovery.csv.gz
+      url: https://figshare.com/files/73137187
+      size: 1646540
+      md5: 7c013f4f632b3cc663d8015840f6321f
+    run_info_file:
+      name: models/mobius/mobius-oam/2026-12-28-discovery-run-info.json
+      url: https://figshare.com/files/73137190
+      size: 1793
+      md5: d6c58eadc781f2565a598800aa3f5f51
+    timing_file:
+      name: models/mobius/mobius-oam/2026-12-31-timings.json.gz
+      size: 36965
+      md5: ecc0182e158283134a6a5a880facdbd2
+      url: https://figshare.com/files/73182055
+    cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [], n_processes: 1, run_time_sec: 150950, load_time_sec: 6.93, max_rss_gb: 2.114, max_gpu_mem_gb: 0.323} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.87 # fraction
-      DAF: 5.046 # dimensionless
-      Precision: 0.838 # fraction
+      DAF: 5.051 # dimensionless
+      Precision: 0.839 # fraction
       Recall: 0.904 # fraction
       Accuracy: 0.955 # fraction
-      TP: 38579 # count
-      FP: 7445 # count
-      TN: 206830 # count
-      FN: 4109 # count
+      TP: 38569 # count
+      FP: 7394 # count
+      TN: 206881 # count
+      FN: 4119 # count
       MAE: 0.021 # eV/atom
       RMSE: 0.067 # eV/atom
-      R2: 0.861 # dimensionless
+      R2: 0.863 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
-      F1: 0.89 # fraction
-      DAF: 5.701 # dimensionless
-      Precision: 0.868 # fraction
-      Recall: 0.913 # fraction
+      F1: 0.891 # fraction
+      DAF: 5.708 # dimensionless
+      Precision: 0.869 # fraction
+      Recall: 0.914 # fraction
       Accuracy: 0.966 # fraction
-      TP: 29967 # count
-      FP: 4564 # count
-      TN: 178119 # count
-      FN: 2838 # count
-      MAE: 0.022 # eV/atom
+      TP: 29984 # count
+      FP: 4523 # count
+      TN: 178160 # count
+      FN: 2821 # count
+      MAE: 0.021 # eV/atom
       RMSE: 0.067 # eV/atom
-      R2: 0.868 # dimensionless
+      R2: 0.869 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/mobius/mobius-oam/indexed/3ab17aac6dabc8d2191455ad744e6553964089d86d9b048a3fcecd985e1d4a56/2026-10-29-geo-opt.jsonl.gz
-      md5: d93e68d57f743f54ba33e1b349b9e8a0
-      size: 53490604
-      url: https://figshare.com/files/72656125
-    rmsd_auc: 0.7863 # fraction
-    symprec=1e-5:
-      n_sym_ops_mae: 2.0576 # dimensionless
-      symmetry_decrease: 0.0489 # fraction
-      symmetry_match: 0.7015 # fraction
-      symmetry_increase: 0.2441 # fraction
-      symmetry_lateral: 0.0054 # fraction
-      n_structures: 256963 # count
-      n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.8749 # fraction
-      symmetry_recovery: 0.162 # fraction
-      analysis_file:
-        name: models/mobius/mobius-oam/2026-10-29-geo-opt-moyo=0.22.0.parquet
-        md5: 7fb3ee5e7ae504223a2db889bb51e61a
-        size: 6508717
-        url: https://figshare.com/files/72696406
+      name: models/mobius/mobius-oam/2026-12-28-geo-opt.jsonl.gz
+      md5: 9e7a49a7f5765ab663640701496474a2
+      size: 88392830
+      url: https://figshare.com/files/73158010
+    index_file:
+      name: models/mobius/mobius-oam/2026-12-28-geo-opt-index.json.gz
+      md5: 82865cb96d2ca8af24eca92fb8315b73
+      size: 53655
+      url: https://figshare.com/files/73157995
+    format_version: 2
+    analysis_input_md5: 9e7a49a7f5765ab663640701496474a2
+    rmsd_auc: 0.7875 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.7064 # dimensionless
-      symmetry_decrease: 0.0472 # fraction
-      symmetry_match: 0.818 # fraction
-      symmetry_increase: 0.1275 # fraction
-      symmetry_lateral: 0.0073 # fraction
+      n_sym_ops_mae: 1.6926 # dimensionless
+      symmetry_decrease: 0.0349 # fraction
+      symmetry_match: 0.8203 # fraction
+      symmetry_increase: 0.1372 # fraction
+      symmetry_lateral: 0.0076 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9552 # fraction
-      symmetry_recovery: 0.2611 # fraction
+      symmetry_preservation: 0.9516 # fraction
+      symmetry_recovery: 0.2869 # fraction
       analysis_file:
-        name: models/mobius/mobius-oam/2026-10-29-geo-opt-moyo=0.22.0.parquet
-        md5: 7fb3ee5e7ae504223a2db889bb51e61a
-        size: 6508717
-        url: https://figshare.com/files/72696406
-    index_file:
-      name: models/mobius/mobius-oam/indexed/3ab17aac6dabc8d2191455ad744e6553964089d86d9b048a3fcecd985e1d4a56/2026-10-29-geo-opt-index.json.gz
-      md5: 6f723b32b7751800610d6443b8452458
-      size: 53560
-      url: https://figshare.com/files/72663814
-    format_version: 2
-    analysis_input_md5: d93e68d57f743f54ba33e1b349b9e8a0
+        name: models/mobius/mobius-oam/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7271791
+        md5: 387bf25e6acc9d2d09f4fe2fb23a2d4a
+        url: https://figshare.com/files/73158001
+    symprec=1e-5:
+      n_sym_ops_mae: 2.154 # dimensionless
+      symmetry_decrease: 0.0955 # fraction
+      symmetry_match: 0.6892 # fraction
+      symmetry_increase: 0.2079 # fraction
+      symmetry_lateral: 0.0074 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.8612 # fraction
+      symmetry_recovery: 0.1545 # fraction
+      analysis_file:
+        name: models/mobius/mobius-oam/2026-12-28-geo-opt-moyo=0.22.0.parquet
+        size: 7271791
+        md5: 387bf25e6acc9d2d09f4fe2fb23a2d4a
+        url: https://figshare.com/files/73158001
   phonons:
     kappa_103:
       κ_SRME: 0.2969

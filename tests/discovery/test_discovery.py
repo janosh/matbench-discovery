@@ -11,7 +11,7 @@ import shlex
 import shutil
 from functools import partial
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 import pandas as pd
@@ -19,9 +19,15 @@ import pytest
 import yaml
 from ase.build import bulk
 from ase.calculators.emt import EMT
+from ase.constraints import FixAtoms
+from ase.filters import FrechetCellFilter
+from ase.optimize.precon import Exp
+from ase.optimize.precon.precon import IdentityPrecon
+from ase.units import GPa
 from pymatgen.core import Lattice, Structure
 from pymatgen.entries.compatibility import MaterialsProject2020Compatibility
 from pymatgen.entries.computed_entries import ComputedStructureEntry
+from pymatgen.io.ase import AseAtomsAdaptor
 
 import matbench_discovery.discovery as discovery_core
 import scripts.run_discovery as discovery_runner
@@ -42,6 +48,12 @@ from matbench_discovery.discovery import (
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.formation_energy import calc_energy_from_e_refs
 from matbench_discovery.model_yaml import make_file_ref
+from matbench_discovery.relaxation import (
+    CELL_FILTERS,
+    CachedFrechetCellFilter,
+    CalculatorError,
+    ExpPreconLBFGS,
+)
 from matbench_discovery.relaxed_structures import (
     geo_index_path,
     read_geo_opt_record,
@@ -95,6 +107,9 @@ def run_single_point_shard(
 
 WBM_IDS = [f"wbm-{idx}" for idx in range(1, 6)]
 # EMT supports neither In nor Sn, MACE-MP-0 supports all five elements
+PRECON_RELAXATION = RelaxationSettings(
+    max_force=0.02, struct_optimizer="PreconLBFGS", max_stress=0.1
+)
 WBM_ELEMENTS = dict(zip(WBM_IDS, ["In", "Cu", "Sn", "Au", "Cu"], strict=True))
 
 
@@ -163,6 +178,7 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         energy=raw_energy,
         converged=True,
         n_steps=4,
+        run_time_sec=1.5,
     )
     merged_run = MergedDiscoveryRun(
         records=(
@@ -249,6 +265,7 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
         (geo,) = map(json.loads, stream)
     compact = geo.pop("structure")
     assert geo.pop("converged") is True
+    assert geo.pop("run_time_sec") == 1.5
     assert geo == dict(material_id=material_id, energy=raw_energy, n_steps=4)
     assert compact["@class"] == "Structure"
     matrix = structure.lattice.matrix.tolist()
@@ -762,7 +779,9 @@ def test_relaxation_settings_load_yaml_and_overrides(
     del geo_opt["cell_filter"]
     with pytest.raises(ValueError, match=r"lacks evaluation.geo_opt \['cell_filter'\]"):
         RelaxationSettings.from_model(model)
-    assert RelaxationSettings.from_model(model, cell_filter="none").cell_filter is None
+    geo_opt["max_stress"] = 0.1  # only applies to a relaxed cell
+    fixed_cell = RelaxationSettings.from_model(model, cell_filter="none")
+    assert (fixed_cell.cell_filter, fixed_cell.max_stress) == (None, None)
     geo_opt["struct_optimizer"] = "custom"
     with pytest.raises(ValueError, match=r"relaxation is custom, got .*max_steps"):
         RelaxationSettings.from_model(model, max_steps=5)
@@ -781,6 +800,9 @@ def test_relaxation_settings_load_yaml_and_overrides(
         ({"max_force": None}, "max_force"),
         ({"max_steps": None}, "max_steps"),
         ({"struct_optimizer": "custom"}, "custom relaxations take no ASE settings"),
+        ({"max_stress": 0}, "max_stress"),
+        ({"struct_optimizer": "PreconLBFGS"}, "needs max_stress"),
+        ({"max_stress": 0.1, "cell_filter": None}, "max_stress"),
     ],
 )
 def test_relaxation_settings_reject_invalid_values(
@@ -789,6 +811,177 @@ def test_relaxation_settings_reject_invalid_values(
     """Invalid optimizer, filter, force, and step settings fail early."""
     with pytest.raises(ValueError, match=match):
         RelaxationSettings(**kwargs)
+
+
+class UphillEMT(EMT):
+    """EMT whose forces point uphill close to the minimum."""
+
+    @override
+    def calculate(self, *args: object, **kwargs: object) -> None:
+        """Reverse forces below 0.5 eV/Å and stress below 5 GPa."""
+        super().calculate(*args, **kwargs)
+        forces, stress = self.results["forces"], self.results["stress"]
+        if np.abs(forces).max() < 0.5 and np.abs(stress).max() < 5 * GPa:
+            for key in ("forces", "stress"):
+                self.results[key] = -self.results[key]
+
+
+@pytest.mark.parametrize(
+    ("cell_filter", "max_stress"), [("FrechetCellFilter", 0.1), (None, None)]
+)
+def test_failed_line_search_keeps_last_step(
+    cell_filter: str | None, max_stress: float | None
+) -> None:
+    """Without a lower energy along the forces, a relaxation ends unconverged at the
+    last accepted structure instead of failing.
+    """
+    atoms = bulk_atoms("wbm-cu", repeat=2)
+    if cell_filter:
+        atoms.set_cell(atoms.cell * 1.05, scale_atoms=True)
+    atoms.rattle(0.3, seed=32)
+    start = relax_atoms(atoms, EMT(), RelaxationSettings(max_steps=0))
+    settings = dataclasses.replace(
+        PRECON_RELAXATION, cell_filter=cell_filter, max_stress=max_stress
+    )
+    record = relax_atoms(atoms, UphillEMT(), settings)
+    assert (record.error, record.converged) == (None, False)
+    assert record.n_steps in range(1, 500)
+    assert record.energy
+    assert start.energy
+    assert record.energy < start.energy
+    assert record.structure
+    relaxed = AseAtomsAdaptor.get_atoms(Structure.from_dict(record.structure))
+    relaxed.calc = EMT()
+    assert record.energy == pytest.approx(relaxed.get_potential_energy(), abs=1e-9)
+
+
+class EnergyOnlyEMT(EMT):
+    """EMT without free_energy, like ALIGNN's calculator."""
+
+    implemented_properties = ["energy", "forces", "stress"]  # noqa: RUF012
+
+    @override
+    def calculate(self, *args: object, **kwargs: object) -> None:
+        """Drop the free energy."""
+        super().calculate(*args, **kwargs)
+        self.results.pop("free_energy")
+
+
+class BrokenEMT(EMT):
+    """EMT that raises an error in one call or returns NaN energies from then on."""
+
+    def __init__(self, error: Exception | None, bad_call: int) -> None:
+        """Raise the error, or return NaN energies without one."""
+        super().__init__()
+        self.error, self.bad_call, self.n_calls = error, bad_call, 0
+
+    @override
+    def calculate(self, *args: object, **kwargs: object) -> None:
+        """Fail in the bad call, without an error also in later ones."""
+        self.n_calls += 1
+        if self.n_calls < self.bad_call or (
+            self.error and self.n_calls > self.bad_call
+        ):
+            return super().calculate(*args, **kwargs)
+        if self.error:
+            raise self.error
+        assert self.n_calls < 100, "endless line search"
+        self.results["energy"] = np.nan
+        return None
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (RuntimeError("CUDA out of memory"), CalculatorError("CUDA out of memory")),
+        (None, FloatingPointError("NaN energy or forces")),
+    ],
+)
+@pytest.mark.parametrize("bad_call", [3, 5])  # in the first and a later line search
+def test_line_search_reports_calculator_errors(
+    error: Exception | None, expected: Exception, bad_call: int
+) -> None:
+    """A calculator error isn't mistaken for a line search without a lower energy."""
+    atoms = bulk_atoms("wbm-cu")
+    atoms.set_cell(atoms.cell * 1.05, scale_atoms=True)
+    with pytest.raises(type(expected), match=str(expected)):
+        relax_atoms(atoms, BrokenEMT(error, bad_call), PRECON_RELAXATION)
+
+
+def test_max_force_ignores_the_cell_filter() -> None:
+    """max_force applies to the atoms' own forces, not to a cell filter's."""
+    atoms = bulk_atoms("wbm-cu", repeat=4)
+    atoms.set_cell(atoms.cell * 1.05, scale_atoms=True)
+    atoms.rattle(0.12, seed=10)
+    # the filter's forces fall below 0.02 eV/Å a step earlier
+    assert relax_atoms(atoms, EMT(), PRECON_RELAXATION).n_steps == 11
+
+
+def test_cell_filter_computes_forces_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Remembering a structure's filtered forces changes no digit of a relaxation."""
+    atoms = bulk_atoms("wbm-cu", repeat=2)
+    atoms.set_cell(atoms.cell * 1.05, scale_atoms=True)
+    atoms.rattle(0.1, seed=32)
+    seen: list[bytes] = []
+    ase_get_forces = FrechetCellFilter.get_forces
+
+    def get_forces(cell_filter: FrechetCellFilter, **kwargs: object) -> np.ndarray:
+        """Record the structure ASE computes filtered forces for."""
+        cell, positions = cell_filter.atoms.cell.array, cell_filter.atoms.positions
+        seen.append(cell.tobytes() + positions.tobytes())
+        return ase_get_forces(cell_filter, **kwargs)
+
+    monkeypatch.setattr(FrechetCellFilter, "get_forces", get_forces)
+    record = relax_atoms(atoms, EMT(), PRECON_RELAXATION)
+    n_structures = len(seen)
+    assert n_structures == len(set(seen)) > record.n_steps > 5
+    monkeypatch.setitem(CELL_FILTERS, "FrechetCellFilter", FrechetCellFilter)
+    assert relax_atoms(atoms, EMT(), PRECON_RELAXATION) == record
+    assert len(seen) > 4 * n_structures
+
+    # moving only atoms or only the cell invalidates them, as does another
+    # periodicity, writing to them does not
+    atoms.calc = EMT()
+    atoms.set_constraint(FixAtoms([0]))
+    cached, reference = CachedFrechetCellFilter(atoms), FrechetCellFilter(atoms)
+    for step in (np.zeros(3), np.array([1e-9, 0, 0])):
+        for scale in (1, 1 + 1e-9):
+            atoms.positions[0] += step
+            atoms.cell *= scale
+            for constrain in (True, True, False, True):
+                forces = cached.get_forces(apply_constraint=constrain)
+                expected = reference.get_forces(apply_constraint=constrain)
+                np.testing.assert_array_equal(forces, expected)
+                np.testing.assert_array_equal(cached.stress, reference.stress)
+                forces[:] = 0
+    atoms.pbc = False
+    expected = reference.get_forces(apply_constraint=True)
+    np.testing.assert_array_equal(cached.get_forces(apply_constraint=True), expected)
+
+
+@pytest.mark.parametrize("n_atoms", [1, 2])
+def test_precon_lbfgs_relaxes_cell(n_atoms: int) -> None:
+    """The preconditioned optimizer relaxes cells with and without neighbors to move."""
+    atoms = bulk_atoms("wbm-cu", repeat=n_atoms)
+    atoms.set_cell(atoms.cell * 1.05, scale_atoms=True)
+    # with this seed the stress converges first, then the largest force component,
+    # then the largest force
+    atoms.rattle(0.1, seed=32)
+    atoms.calc = EMT()
+    optimizer = ExpPreconLBFGS(atoms)
+    assert isinstance(optimizer.precon, Exp if n_atoms > 1 else IdentityPrecon)
+    assert optimizer.maxstep == 0.2
+    capped = dataclasses.replace(PRECON_RELAXATION, max_steps=2)
+    record = relax_atoms(atoms, EnergyOnlyEMT(), capped)
+    assert (record.converged, record.n_steps) == (False, 2)
+    record = relax_atoms(atoms, EnergyOnlyEMT(), PRECON_RELAXATION)
+    assert record.error is None
+    assert record.structure
+    relaxed = AseAtomsAdaptor.get_atoms(Structure.from_dict(record.structure))
+    relaxed.calc = EMT()
+    assert record.converged
+    assert np.abs(relaxed.get_stress()).max() / GPa < 0.1
+    assert np.linalg.norm(relaxed.get_forces(), axis=1).max() < 0.02
 
 
 def test_emt_relaxation_smoke(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -807,6 +1000,11 @@ def test_emt_relaxation_smoke(monkeypatch: pytest.MonkeyPatch) -> None:
     assert record.structure is not None
     assert np.isfinite(record.energy or np.nan)
     assert (record.converged, record.n_steps) == (False, 2)
+    # strained Cu has no atomic forces, so only max_stress can keep it relaxing
+    for max_stress, expected_steps in ((0.1, 1), (1000, 0)):
+        settings = dataclasses.replace(PRECON_RELAXATION, max_stress=max_stress)
+        record = relax_atoms(bulk_atoms("wbm-cu"), EMT(), settings)
+        assert (record.converged, record.n_steps) == (True, expected_steps)
     labeled = Structure(Lattice.cubic(3), ["Cu"], [[0, 0, 0]], labels=["custom Cu"])
     monkeypatch.setattr(
         discovery_core.AseAtomsAdaptor, "get_structure", lambda _atoms: labeled
@@ -901,6 +1099,7 @@ def test_custom_relaxation_shard(
         "max_steps": None,
         "struct_optimizer": "custom",
         "cell_filter": None,
+        "max_stress": None,
     }
 
 

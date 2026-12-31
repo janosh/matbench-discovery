@@ -94,7 +94,6 @@ hyperparams:
       enforce_relax_symm: true
       struct_optimizer: FIRE
       cell_filter: FrechetCellFilter
-      save_forces: true
     md:
       calc_mode: FP32, fused Triton and CUDA graphs, stress with forces
   architecture:
