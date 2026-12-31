@@ -107,5 +107,4 @@ hyperparameter selection.
 
 BAM-MP-core geometry optimizations used ASE `FIRE` with `FrechetCellFilter`, `max_force=0.05` eV/Å or 500 steps.
 
-BAM-MP-DeNS geometry optimizations used ASE `FIRE` with `FrechetCellFilter`, `max_force=0.05`
-eV/Å or 500 steps.
+BAM-MP-DeNS geometry optimizations were rerun by the maintainers in December 2026 with the shared runner.

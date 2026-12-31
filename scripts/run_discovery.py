@@ -95,6 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--max-force", type=float)
+    parser.add_argument("--max-stress", type=float)
     parser.add_argument("--max-steps", type=int)
     parser.add_argument("--struct-optimizer")
     parser.add_argument(
@@ -143,6 +144,7 @@ def _print_cmd_args(args: argparse.Namespace, model: CalcModel) -> list[str]:
             "out-dir": args.out_dir,
             "shard-dir": args.shard_dir,
             "max-force": args.max_force,
+            "max-stress": args.max_stress,
             "max-steps": args.max_steps,
             "struct-optimizer": args.struct_optimizer,
             "cell-filter": args.cell_filter,
@@ -223,6 +225,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         settings = RelaxationSettings.from_model(
             calc_model,
             max_force=args.max_force,
+            max_stress=args.max_stress,
             max_steps=args.max_steps,
             struct_optimizer=args.struct_optimizer,
             cell_filter=args.cell_filter,

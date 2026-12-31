@@ -14,7 +14,7 @@ import json
 import os
 import time
 import zipfile
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -29,7 +29,6 @@ from ase import Atoms, units
 from ase.calculators.calculator import (
     Calculator,
     PropertyNotImplementedError,
-    all_changes,
 )
 from ase.calculators.singlepoint import SinglePointCalculator
 from ase.constraints import FixCom
@@ -41,7 +40,11 @@ from packaging.version import Version
 from tqdm import tqdm
 
 from matbench_discovery import atomic_output_path, atomic_write_json, today
-from matbench_discovery.calculators import CalcModel, model_key_of
+from matbench_discovery.calculators import (
+    CalcModel,
+    SingleEvaluation,
+    model_key_of,
+)
 from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
 from matbench_discovery.enums import DataFiles
 from matbench_discovery.metrics import md as md_metrics
@@ -218,48 +221,6 @@ def run_nvt_md(
     return frames
 
 
-class _StressWithForces(Calculator):
-    """Evaluate energy, forces and stress together. Every step is recorded with its
-    stress, so a calculator that computes stress only on request would otherwise run
-    a second full evaluation per step: one for the integrator's forces, one for the
-    recorded stress.
-    """
-
-    def __init__(self, calculator: Calculator) -> None:
-        super().__init__()
-        self.calculator = calculator
-        self.implemented_properties = calculator.implemented_properties
-
-    def calculate(
-        self,
-        atoms: Atoms | None = None,
-        properties: Sequence[str] = ("energy",),
-        system_changes: Sequence[str] = all_changes,
-    ) -> None:
-        """One evaluation of the wrapped calculator for energy, forces and stress
-        (dropped for good if it raises PropertyNotImplementedError).
-        """
-        super().calculate(atoms, properties, system_changes)
-        inner, wanted = self.calculator, {*properties, "energy", "forces", "stress"}
-        while True:
-            inner.results = {}  # no result of an earlier structure survives
-            try:
-                inner.calculate(
-                    self.atoms,
-                    sorted(wanted & {*self.implemented_properties}),
-                    system_changes,
-                )
-                break
-            except PropertyNotImplementedError:
-                if "stress" not in self.implemented_properties:
-                    raise
-                # declared stress it can't compute here: stop asking for it
-                self.implemented_properties = [
-                    prop for prop in self.implemented_properties if prop != "stress"
-                ]
-        self.results = dict(inner.results)
-
-
 def _thermalized_nvt_dynamics(
     atoms: Atoms, calculator: Calculator, params: NvtParams
 ) -> tuple[Atoms, MolecularDynamics]:
@@ -279,7 +240,7 @@ def _thermalized_nvt_dynamics(
     atoms = atoms.copy()
     records_stress = params.record_interval == 1 and atoms.pbc.all()
     if records_stress and "stress" in calculator.implemented_properties:
-        calculator = _StressWithForces(calculator)
+        calculator = SingleEvaluation(calculator)
     atoms.calc = calculator
     velocitydistribution.thermalize_momenta(  # ase>=3.29, so after the check above
         atoms,

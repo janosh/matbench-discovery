@@ -30,6 +30,7 @@ paper: https://arxiv.org/abs/1812.05055
 pypi: https://pypi.org/project/megnet
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
 checkpoint_url: https://figshare.com/files/22291785
+checkpoint_sha256: c48701aef728bf3d230a31213e1ff3e2dd6f6d3895ca5d29f27ae16649634ff3
 license:
   code: BSD-3-Clause
   code_url: https://github.com/materialsvirtuallab/megnet/blob/f3705760/LICENSE.md

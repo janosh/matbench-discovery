@@ -28,6 +28,7 @@ doi: https://doi.org/10.1126/sciadv.abn4117
 paper: https://arxiv.org/abs/2106.11132
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
 checkpoint_url: https://figshare.com/files/73035775
+checkpoint_sha256: 7d15fba445fd09e6232b6265f19f5c593ceaae52f69f022c1e12585bb0d76a65
 license:
   code: MIT
   code_url: https://github.com/CompRhys/aviary/blob/3238fb415/LICENSE
