@@ -58,7 +58,7 @@ environment:
 architecture_types: [gnn]
 train_task: S2EF
 test_task: IS2RE-SR
-targets: EFS_G
+targets: EF_G
 training_sets: [JARVIS-DFT]
 model_params: 4026753
 hyperparams:

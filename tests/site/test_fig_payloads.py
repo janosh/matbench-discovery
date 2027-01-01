@@ -555,7 +555,11 @@ DISCOVERY_PAYLOADS = (
 GEO_OPT_PAYLOADS = ("struct-rmsd-cdf", "sym-ops-diff-bar")
 ELEMENT_PAYLOADS = {"element-prevalence-vs-error", "per-element-each-errors"}
 PREDICTION_ROLES = {"generator", "payload_numerics"}
-DISCOVERY_ROLES = PREDICTION_ROLES | {"prediction_errors", "stability_metrics"}
+DISCOVERY_ROLES = PREDICTION_ROLES | {
+    "prediction_errors",
+    "prediction_loader",
+    "stability_metrics",
+}
 RECIPE_ROLES = dict.fromkeys({*DISCOVERY_PAYLOADS, *ELEMENT_PAYLOADS}, DISCOVERY_ROLES)
 RECIPE_ROLES |= {
     "symmetry-sensitivity": {"generator", "wbm_symmetry"},

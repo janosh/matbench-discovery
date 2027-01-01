@@ -37,7 +37,7 @@ RECIPE: Final = recipe_digests(
     "site/scripts/asset_helpers.py",
     "matbench_discovery/datasets.py",
     "matbench_discovery/wbm.py",
-)
+) | {"MAX_E_FORM_ERROR": str(MAX_E_FORM_ERROR)}
 STRUCTURE_SHARD_SIZE: Final = 512
 STRUCTURE_BUNDLE_SIZE: Final = 50
 # round energies to shrink JSON payloads and speed up client-side parsing.

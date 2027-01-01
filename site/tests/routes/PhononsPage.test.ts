@@ -121,7 +121,8 @@ describe(`Phonons Task Page`, () => {
     analysis_mock.error = `Failed to load /assets/analysis.js: HTTP 503`
     mount(PhononsPage, { target: document.body })
     // the last alert: without assets, the κ parity plot above reports its own error
-    const alert = () => [...document.querySelectorAll(`[role="alert"]`)].at(-1)
+    const alert = () =>
+      [...document.querySelectorAll(`.plot-state:has([role="alert"])`)].at(-1)
     await vi.waitFor(() => expect(alert()?.textContent).toContain(analysis_mock.error))
     const reload = vi.spyOn(location, `reload`).mockImplementation(() => {})
     alert()?.querySelector(`button`)?.click()

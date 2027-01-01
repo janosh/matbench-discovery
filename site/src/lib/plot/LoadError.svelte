@@ -15,8 +15,8 @@
   } = $props()
 </script>
 
-<div class="plot-state" role="alert" style="min-height: 0">
-  <p>{@render children()}</p>
+<div class="plot-state" style="min-height: 0">
+  <p role="alert">{@render children()}</p>
   <button onclick={retry[1]}>{retry[0]}</button>
   <details>
     <summary>Asset details</summary>

@@ -398,10 +398,11 @@
     }
   },
   "recipe": {
+    "MAX_E_FORM_ERROR": "5.0",
     "matbench_discovery/datasets.py": "7322437ea96401a92b7a3a31b2df6d785f402536412d2c7f5f202450ad544539",
     "matbench_discovery/wbm.py": "10b95ac66b321a62d54d7ce90961a5c5538799201260af340c2625f27d88beff",
     "site/scripts/asset_helpers.py": "4ff1177dff0b3a05338dda4d13f4f79b5c27304d0cae6409ea6b718a0e69fbab",
-    "site/scripts/generate-energy-parity-assets.py": "7d1c467fd1a7d4ef56e8852631059346de2b3c9b8c4464c5551ff28aa30327ea"
+    "site/scripts/generate-energy-parity-assets.py": "8144ea6602ea26c5dad21cb34b6c3e3a665ceb116644e2ccaa98ca25731231ec"
   },
   "row_count": 256963,
   "structure_bundle_size": 50,

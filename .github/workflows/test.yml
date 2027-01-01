@@ -63,12 +63,14 @@ jobs:
           uv run --with-editable ".[test]" --with "matterviz @ git+https://github.com/janosh/matterviz#subdirectory=extensions/python"
           pytest --durations=20
 
-      # the lint hook's ty sees no dependencies, so only here are calls into them checked
+      # the lint hook's ty sees no dependencies, so only here are calls into them checked.
+      # ty doesn't find those of `uv run --with` either, only those of a venv
       - name: Check types
         if: matrix.os == 'ubuntu-latest'
-        run: >-
-          uv run --with-editable ".[test]" --with "matterviz @ git+https://github.com/janosh/matterviz#subdirectory=extensions/python"
-          --with ty==1.5.0 ty check
+        run: |
+          uv venv
+          uv pip install --python .venv --editable ".[test]" "matterviz @ git+https://github.com/janosh/matterviz#subdirectory=extensions/python" ty==1.5.0
+          .venv/bin/ty check
 
       # Only main saves: a PR's cache is invisible to other branches and its 0.6 GB per OS
       # would push main's out of the repo's 10 GB

@@ -37,6 +37,13 @@ describe(`Dataset Detail Page`, () => {
     },
   )
 
+  it(`ends page descriptions after the first sentence, even one that ends in a quote`, () => {
+    const { slug } = DATASETS[`MDR-MP PBE ω_q`]
+    const route = { id: `/data/(details)/[slug]` }
+    const data = load({ params: { slug }, route } as Parameters<typeof load>[0])
+    expect(data).toHaveProperty(`description`, expect.stringMatching(/Potentials"\.$/))
+  })
+
   // Cover optional metadata, versioned datasets, and minimal entries.
   it.each([
     `MP 2022`,

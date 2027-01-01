@@ -115,7 +115,7 @@ it(`loads spectral plots only after selecting a material and renders both DOS so
   ])
   expect(document.querySelector(`.detail-panel`)?.textContent).toContain(`mp-1`)
   await vi.waitFor(() =>
-    expect(doc_query(`.modes [role="alert"] details`).textContent).toContain(
+    expect(doc_query(`.modes [role="alert"] ~ details`).textContent).toContain(
       `HTTP 503: modes asset`,
     ),
   )
@@ -190,14 +190,14 @@ it.each([`analysis`, `spectral`])(
       props.on_point_click({ point: { series_idx: 0, point_idx: 0 } })
     }
     await vi.waitFor(() =>
-      expect(doc_query(`[role="alert"]`).textContent).toContain(
+      expect(doc_query(`.plot-state:has([role="alert"])`).textContent).toContain(
         module === `analysis` ? failure.message : `Could not load thermal plots`,
       ),
     )
     // Vitest wraps deliberate module-factory failures; either path must expose details.
-    expect(doc_query(`[role="alert"] details`).textContent).not.toBe(`Asset details`)
+    expect(doc_query(`[role="alert"] ~ details`).textContent).not.toBe(`Asset details`)
     const reload = vi.spyOn(location, `reload`).mockImplementation(() => {})
-    const button = doc_query<HTMLButtonElement>(`[role="alert"] button`)
+    const button = doc_query<HTMLButtonElement>(`[role="alert"] ~ button`)
     expect(button.textContent).toBe(`Reload page`)
     button.click()
     expect(reload).toHaveBeenCalledTimes(1)

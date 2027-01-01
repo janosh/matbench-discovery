@@ -27,7 +27,7 @@ each_true = df_preds[Key.each_true]
 # %%
 # site payload: per-model stability-classification counts on shared hull-dist bins
 # (binned over the displayed x-range only)
-n_bins = 84  # even, so an edge lies at 0 and no bin mixes stable and unstable
+n_bins = 84  # even, so an edge lies at 0 and bins don't mix stable and unstable
 hist_range = (-0.45, 0.45)
 clf_models: list[dict[str, object]] = []
 for model in models_to_plot:

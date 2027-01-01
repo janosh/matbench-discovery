@@ -120,8 +120,11 @@ def transitions(
         outcomes = []
         for hits in (recovered, retained, ~(recovered | retained)):
             counts = hits.sum(axis=0)
-            examples = np.where(counts, selected.take(hits.argmax(axis=0)), None)
-            outcomes.append(dict(counts=counts.tolist(), examples=examples.tolist()))
+            examples = [
+                selected[first_hit] if n_hits else None
+                for n_hits, first_hit in zip(counts, hits.argmax(axis=0), strict=True)
+            ]
+            outcomes.append(dict(counts=counts.tolist(), examples=examples))
         subsets.append(dict(key=key, total=len(selected), outcomes=outcomes))
     return subsets
 

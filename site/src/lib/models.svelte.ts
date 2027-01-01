@@ -79,7 +79,7 @@ export function calculate_training_sizes(model_train_sets: string[]): {
 
 type ModelEntry = [string, Omit<ModelMetadata, ServerOnlyModelKey>]
 const metadata_entries: ModelEntry[] = Object.entries(MODEL_METADATA_PATHS)
-// Line styles go by submission date, so a new model doesn't change those of the others.
+// Line styles go by submission date, so new models don't change those of older ones.
 const submission_key = ([key, { dates }]: ModelEntry) => `${dates.benchmark_added} ${key}`
 const style_order = metadata_entries.map(submission_key).toSorted()
 

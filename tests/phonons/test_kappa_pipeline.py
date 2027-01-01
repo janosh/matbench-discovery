@@ -474,8 +474,8 @@ def test_yaml_write_requires_verified_settings(
     mocks["write_kappa_artifacts"].assert_not_called()
 
     # artifacts carry the date of the only earlier shard run
-    out_dir = tmp_path / "harmonic" if harmonic_only else tmp_path
-    shard_dir = out_dir / "2020-01-02-phonondb-kappa-103-shards"
+    out_dir = f"{tmp_path}/harmonic" if harmonic_only else str(tmp_path)
+    shard_dir = Path(out_dir) / "2020-01-02-phonondb-kappa-103-shards"
     shard_dir.mkdir(parents=True)
     manifest.settings, run_metadata["n_failed"] = settings, 0
     with pytest.raises(SystemExit):

@@ -125,6 +125,7 @@ def test_discovery_provenance_recipe_sources() -> None:
     assert {os.path.basename(path) for path in sources} == {
         "payload_numerics.py",
         "element_errors.py",
+        "wbm.py",
         "discovery.py",
     }
 

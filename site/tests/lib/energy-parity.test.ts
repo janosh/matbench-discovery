@@ -89,7 +89,8 @@ it.each([
     doc_query<HTMLButtonElement>(`.plot-state button`).click()
     const badge = await vi.waitFor(() => doc_query(`.plot-annotation .metric-annotation`))
     expect(document.querySelector(`[role="alert"]`)).toBeNull()
-    expect(badge.textContent).toMatch(/MAE = 150\s+meV\/atom\s*R2 = −1\.5/)
+    // errors of 0.1, 0.2 and, for the missing prediction, 5 eV/atom
+    expect(badge.textContent).toMatch(/MAE = 1\.77e3\s+meV\/atom\s*R2 = −1\.5/)
     expect(badge.parentElement?.dataset.decorationLocation).toBeDefined()
     // Loaded arrays are immutable snapshots, not hundreds of thousands of reactive proxies.
     expect(build_series.mock.calls.at(-1)?.[0]).toBe(base)

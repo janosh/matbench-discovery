@@ -87,7 +87,7 @@ def eval_models(cli_args: Namespace) -> list[Model]:
     if cli_args.full_roster:
         cli_parser.error("--full-roster selects site payloads, not eval models")
     if cli_args.models is not models_arg.default:
-        return cli_args.models
+        return list(dict.fromkeys(cli_args.models))
     return [model for model in Model if model.metadata["lifecycle"] != "pending"]
 
 

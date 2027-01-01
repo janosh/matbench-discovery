@@ -160,6 +160,7 @@ def build_discovery_payload_provenance(
         source_files={
             "payload_numerics": payload_numerics.__file__,
             "prediction_errors": f"{PKG_DIR}/metrics/element_errors.py",
+            "prediction_loader": f"{PKG_DIR}/wbm.py",
             "stability_metrics": f"{PKG_DIR}/metrics/discovery.py",
         },
         parameters={

@@ -66,7 +66,7 @@
   },
   "covered": 256963,
   "recipe": {
-    "scripts/site_payloads/relaxations.py": "c2b2681cd305fe50f7e02ece23aa66b552c2124cfdf4503be0424d82c1d9bb90",
+    "scripts/site_payloads/relaxations.py": "8a34379d5fe6e828cf814358de4a60ca7a9a1cddd6df61e089e9598be6349c9f",
     "matbench_discovery/symmetry_files.py": "07a7ba352af38b7085b10992c2685b2b1432122794277c8695b2c8bc59a78f90",
     "matbench_discovery/wbm_symmetry.py": "5893ec414aa2a2b0e63ceb0759ba3fccaba5c4ca0a28b791e6ad8d1c77937c6d"
   },

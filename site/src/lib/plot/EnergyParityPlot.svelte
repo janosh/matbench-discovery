@@ -108,6 +108,12 @@
   let pairs = $derived(
     parity?.x.length ? { xs: [...parity.x], ys: [...parity.y] } : undefined,
   )
+  // as in the scores, a missing prediction counts as an error of 5 eV/atom
+  let mae = $derived.by(() => {
+    if (!base || !pairs) return Number.NaN
+    const [n_rows, n_shown] = [base.material_ids.length, pairs.xs.length]
+    return (PARITY_METRICS.MAE(pairs) * n_shown + 5 * (n_rows - n_shown)) / n_rows
+  })
   let series = $derived<DensePointSeries[]>(
     parity
       ? [
@@ -299,8 +305,7 @@ title, so label the section for screen readers instead -->
       {#snippet annotation()}
         {#if pairs}
           <div class="metric-annotation">
-            MAE = {format_num(PARITY_METRICS.MAE(pairs) * 1000, `.3~`)}
-            <small>meV/atom</small><br />
+            MAE = {format_num(mae * 1000, `.3~`)} <small>meV/atom</small><br />
             R<sup>2</sup> = {format_num(PARITY_METRICS.R2(pairs), `.3~`)}
           </div>
         {/if}

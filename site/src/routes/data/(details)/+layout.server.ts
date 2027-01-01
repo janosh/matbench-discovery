@@ -18,6 +18,6 @@ export const load: LayoutServerLoad = ({ params, route }) => {
     // first sentence, as search results show about 160 characters
     description: html_to_text(dataset.description_html ?? dataset.description)
       .trim()
-      .split(/(?<=[a-z\d)\]][.!?])\s+(?=[A-Z])/, 1)[0],
+      .split(/(?<=[a-z\d)\]"”][.!?])\s+(?=[A-Z])/, 1)[0],
   }
 }
