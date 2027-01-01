@@ -9,6 +9,7 @@ import {
   calculate_cds,
   calculate_cps,
   CDS_COMPONENTS,
+  cmds_tie_margin,
   CPS_CONFIG,
   DEFAULT_CDS_CONFIG,
   DEFAULT_CPS_CONFIG,
@@ -189,6 +190,25 @@ describe(`calculate_cmds`, () => {
     config.pressure_score.weight = 0
     // mean of (1 - 10/100) and (1 - 20/100) weighted 1/3 each = 0.85
     expect(calculate_cmds({ adf_error: 10, vdos_error: 20 }, config)).toBeCloseTo(0.85)
+  })
+})
+
+describe(`cmds_tie_margin`, () => {
+  it.each([
+    // 1.96 * sqrt(2) * sqrt((0.3 * 0.0069)^2 + (0.2 * 0.0014)^2 + (0.3 * 0.0108)^2)
+    [`default weights`, {}, 0.01069],
+    [
+      `pressure only`,
+      { vdos_error: 0, adf_error: 0, run_time_sec: 0, pressure_score: 1 },
+      0.02994,
+    ],
+    // speed comes from the registered run time
+    [`speed only`, { vdos_error: 0, adf_error: 0, pressure_score: 0 }, 0],
+  ])(`follows the weights: %s`, (_name, weights, expected) => {
+    const config = clone_config()
+    for (const [key, weight] of Object.entries(weights))
+      config[key as keyof CmdsConfig].weight = weight
+    expect(cmds_tie_margin(config)).toBeCloseTo(expected, 5)
   })
 })
 

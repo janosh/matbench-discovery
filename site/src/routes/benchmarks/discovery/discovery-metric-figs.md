@@ -7,30 +7,30 @@
   import { UrlModelSelection } from '#lib/model-selection.svelte.ts'
   import DATASETS from '$pkg/datasets.yml'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
-  import { dashed, labeled_vline, model_mae, order_models, static_legend } from '#lib/fig-helpers.ts'
+  import { dashed, labeled_vline } from '#lib/fig-helpers.ts'
   import { ScatterPlot } from 'matterviz/plot'
   import type { DataSeries, FillRegion, RefLine } from 'matterviz/plot'
+  import ElementErrorsPtableHeatmap from './ElementErrorsPtableHeatmap.svelte'
 
   // payload models arrive pre-styled (fixed MODELS colors and dashes + discovery-F1-desc leaderboard
   // order) from the json_payload plugin
-  const cum_options = cum_pr.models.map(({ model_key, label, color, dash }) => ({
+  const options = cum_pr.models.map(({ model_key, label, color, dash }) => ({
     value: model_key, label, color, dash
   }))
-  const cum_selection = new UrlModelSelection(() => ({
-    options: cum_options,
-    defaults: cum_options.slice(0, 10).map(({ value }) => value),
-    param: `cum_models`,
+  const selection = new UrlModelSelection(() => ({
+    options,
+    defaults: options.slice(0, 10).map(({ value }) => value),
   }))
-  const cum_models = $derived(
-    cum_pr.models.filter(({ model_key }) => cum_selection.values.includes(model_key)),
-  )
+  const is_selected = ({ model_key }: { model_key: string }) =>
+    selection.values.includes(model_key)
+  const cum_models = $derived(cum_pr.models.filter(is_selected))
   // the best models' recall curves overlap except near their ends, which an inset enlarges
   const inset_x: [number, number] = [0.955 * cum_pr.n_stable, 1.02 * cum_pr.n_stable]
   const inset_y: [number, number] = [0.89, 0.955]
   const show_inset = $derived(cum_models.some(({ end: [x, , recall] }) =>
     x < inset_x[1] && recall > inset_y[0]
   ))
-  bind_url_params(cum_selection.read, () => [cum_selection.url_entry])
+  bind_url_params(selection.read, () => [selection.url_entry])
 
   // each model's cumulative precision/recall line plus a dot marking the end of its
   // stable-prediction ranking (= its total count of predicted-stable materials)
@@ -51,15 +51,22 @@
       },
     ])
   const cum_x_axis = { label: `Number of materials screened` }
+  // models by precision of their first ~`n_screened` materials, best first
+  const precision_after = (n_screened: number) =>
+    cum_pr.models
+      .filter(({ x }) => x[x.length - 1] >= n_screened)
+      .map(({ label, x, precision }) => ({
+        label, precision: precision[x.findIndex((n_materials) => n_materials >= n_screened)]
+      }))
+      .toSorted((row_a, row_b) => row_b.precision - row_a.precision)
+  const after_20k = precision_after(20_000)
+  const [best, worst] = [after_20k[0], after_20k[after_20k.length - 1]].map(
+    ({ label, precision }) => `${format_num(precision, `.2f`)} for ${label}`,
+  )
   const stable_count_ref = labeled_vline(
     cum_pr.n_stable,
     `Stable Materials`,
     `${format_num(cum_pr.n_stable, `,`)} stable materials`,
-  )
-
-  // best MAE first, of which the 6 best are shown by default
-  const rolling_styled = order_models(rolling_mae.models, model_mae).map(
-    (mdl, idx) => ({ ...mdl, visible: idx < 6 }),
   )
 
   // densify the 3-vertex triangle outline (y = |x|) so spline interpolation of the
@@ -67,7 +74,7 @@
   const triangle_x = Array.from({ length: 201 }, (_, idx) => (idx - 100) / 100)
   const triangle = { x: triangle_x, y: triangle_x.map(Math.abs) }
 
-  const rolling_mae_series: DataSeries[] = [
+  const rolling_mae_series: DataSeries[] = $derived([
     // 'triangle of peril' outline; the fill region below shades its inside
     {
       ...triangle,
@@ -76,15 +83,14 @@
       markers: `line` as const,
       line_style: { color: `red`, width: 1.5 },
     },
-    ...rolling_styled.map(({ label, color, dash, y, visible }) => ({
+    ...rolling_mae.models.filter(is_selected).map(({ label, color, dash, y }) => ({
       x: rolling_mae.x,
       y,
       label,
       markers: `line` as const,
       line_style: { color, dash },
-      visible: visible ?? true,
     })),
-  ]
+  ])
 
   // rolling count of test-set structures per hull-dist bin, drawn as a filled area in a
   // marginal panel above the main plot (sharing its x-axis) rather than overlaid on it
@@ -114,14 +120,14 @@
   const peril_region: FillRegion[] = [{
     lower: { type: `series`, series_id: `triangle` },
     upper: { type: `constant`, value: 1 },
-    // alpha in the color itself; fill_opacity doesn't reliably apply to plain colors
-    fill: `rgba(255, 0, 0, 0.1)`,
+    fill: `red`,
+    fill_opacity: 0.1,
     curve: `linear`,
   }]
 
   // bar as wide as the window each rolling MAE point averages over, drawn top left
   // where the plot is empty (inside y < |x|, outside the triangle of peril)
-  const { rolling_window } = rolling_mae.identity.parameters
+  const { rolling_window, rolling_step } = rolling_mae.identity.parameters
   const window_bar: RefLine = {
     type: `segment`,
     p1: [-0.19, 0.095],
@@ -135,20 +141,37 @@
       color: `var(--text-color)`,
     },
   }
+  const peril_label: RefLine = {
+    type: `segment`,
+    p1: [-0.05, 0.084],
+    p2: [0.05, 0.084],
+    style: { width: 0 },
+    annotation: {
+      text: `MAE >\nhull distance`,
+      position: `center`,
+      side: `below`,
+      color: `red`,
+      // the plot's background with the region's tint, hides the zero line behind the text
+      background: `color-mix(in srgb, red 10%, var(--page-bg))`,
+    },
+  }
 </script>
 
-## Cumulative Precision and Recall
+<section>
 
-<LazyHydrate>
-<div>
-  <ModelSelect id="cumulative-models" options={cum_options} bind:value={cum_selection.selected} select_all_option keep_selected_in_dropdown="checkboxes">
+<div class="picker">
+  <ModelSelect id="fig-models" {options} bind:value={selection.selected} select_all_option keep_selected_in_dropdown="checkboxes">
     {#snippet children({ option: { label, color, dash } })}
-      <!-- the chips double as the legend of both plots -->
+      <!-- the chips double as the legend of the line plots -->
       <svg width="24" height="4" style="margin-right: 5px"><line x2="24" y1="2" y2="2" stroke={color} stroke-width="2" stroke-dasharray={dash} /></svg>
       {label}
     {/snippet}
   </ModelSelect>
 </div>
+
+## Cumulative Precision and Recall
+
+<LazyHydrate>
 <div class="two-col">
   <ScatterPlot
     series={cumulative_series(`precision`)}
@@ -202,7 +225,7 @@
 </div>
 </LazyHydrate>
 
-> @label:fig:cumulative-precision-recall Model precision and recall for thermodynamic stability classification as a function of the number of materials ranked from most to least stable by each model. The ten highest-F1 models are shown by default. The inset enlarges the gray box in the top right corner of the recall plot. The best current UIPs exceed 99% precision over their first 1k materials. This simulates discovery campaigns of different sizes, since a typical campaign ranks hypothetical materials by model-predicted hull distance from most to least stable and validates the most stable predictions first. A higher fraction of correct stable predictions means higher precision; fewer overlooked stable materials mean higher recall. Models perform better or worse depending on campaign length. UIPs offer significantly higher precision on shorter campaigns of ~20k or fewer validated materials (about 0.97 for the best after ~22k vs 0.33–0.41 for Voronoi RF and AlchemBERT) as they are less prone to false positive predictions among highly stable materials.
+> @label:fig:cumulative-precision-recall Model precision and recall for thermodynamic stability classification as a function of the number of materials ranked from most to least stable by each model. The ten highest-F1 models are shown by default. The inset enlarges the gray box in the top right corner of the recall plot. {precision_after(1000).filter(({ precision }) => precision > 0.99).length} of {cum_pr.models.length} models keep more than 99% precision over their first 1k materials. This simulates discovery campaigns of different sizes, since a typical campaign ranks hypothetical materials by model-predicted hull distance from most to least stable and validates the most stable predictions first. A higher fraction of correct stable predictions means higher precision; fewer overlooked stable materials mean higher recall. Models perform better or worse depending on campaign length. UIPs offer significantly higher precision on shorter campaigns of ~20k or fewer validated materials (after about 20k, precision ranges from {worst} to {best}) as they are less prone to false positive predictions among highly stable materials.
 
 ## Rolling MAE vs Hull Distance
 
@@ -229,8 +252,8 @@
   <ScatterPlot
     series={rolling_mae_series}
     fill_regions={peril_region}
-    ref_lines={[window_bar]}
-    legend={{ ...static_legend, style: `--plot-legend-max-height: 60%` }}
+    ref_lines={[window_bar, peril_label]}
+    legend={null}
     x_axis={{ label: `E<sub>above MP hull</sub> (eV/atom)`, range: [-0.2, 0.2] }}
     y_axis={{ label: `Rolling MAE (eV/atom)`, range: [0, 0.1] }}
     padding={mae_pad}
@@ -241,11 +264,34 @@
 </div>
 </LazyHydrate>
 
-> @label:fig:rolling-mae-vs-hull-dist-models Universal potentials are more reliable classifiers because they exit the red triangle earliest. Lines show the rolling MAE on the WBM test set as a function of the energy to the convex hull of the MP training set (lower is better). Inside the large red 'triangle of peril', models are most likely to misclassify structures: while a model's rolling MAE stays inside the triangle, its mean error exceeds the distance to the convex hull, so if its error for a given prediction points towards the stability threshold at $E$<sub>above MP hull</sub> = 0, the average error flips the stability classification from true positive/negative to false negative/positive. The gray bar at the top left shows the width of the rolling window (0.04 eV/atom) over which prediction errors are averaged, stepped every 0.005 eV/atom.
+> @label:fig:rolling-mae-vs-hull-dist-models Universal potentials are more reliable classifiers because they exit the red triangle earliest. Lines show the rolling MAE on the WBM test set as a function of the energy to the convex hull of the MP training set (lower is better). Inside the large red 'triangle of peril', models are most likely to misclassify structures: while a model's rolling MAE stays inside the triangle, its mean error exceeds the distance to the convex hull, so if its error for a given prediction points towards the stability threshold at $E$<sub>above MP hull</sub> = 0, the average error flips the stability classification from true positive/negative to false negative/positive. The gray bar at the top left shows the width of the rolling window ({rolling_window} eV/atom) over which prediction errors are averaged, stepped every {rolling_step} eV/atom.
+
+## Per-Element Model Error Heatmaps
+
+<LazyHydrate>
+{#if cum_models.length}<ElementErrorsPtableHeatmap models={cum_models.slice(0, 4)} />{/if}
+</LazyHydrate>
+
+</section>
 
 <style>
   h2 {
     text-align: center;
+  }
+  /* stays in reach while scrolling through the plots it controls */
+  .picker {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    padding: 4pt 0;
+    background: var(--page-bg);
+    /* room for the menu button */
+    @media (max-width: 900px) {
+      padding-left: 42px;
+    }
+  }
+  section :is(h2, strong) {
+    scroll-margin-top: 8em;
   }
   .two-col {
     display: grid;
@@ -258,7 +304,7 @@
     border: 1px solid var(--border);
   }
   /* grid, not a flex column: the plot frames' flex: 1 would override their fixed
-  heights and squeeze the legend out beside the plot */
+  heights */
   .rolling-mae {
     display: grid;
     gap: 4px;

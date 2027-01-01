@@ -644,6 +644,15 @@ const repro_col = (task: RerunTask): Label => ({
 })
 export const REPRO_COLS = { diatomics: repro_col(`diatomics`), md: repro_col(`md`) }
 
+// Depends on the models and score weights shown, so the table computes it
+export const MD_RANK: Label = {
+  key: `md_rank`,
+  label: `Rank`,
+  description: `Ranks by CMDS the model could hold among the models shown, at 95% confidence, had its simulations started from other random velocities. Hover a cell for the models it ties with. Leaves out the choice of the 8 systems and timing errors, so the true uncertainty is larger`,
+  better: `lower`,
+  color_scale: null,
+}
+
 export const discovery_set_toggle_options = Object.entries(DISCOVERY_SET_LABELS).map(
   ([value, { label, tooltip }]) => ({ value, label, tooltip }),
 )

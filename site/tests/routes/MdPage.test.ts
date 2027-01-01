@@ -1,8 +1,9 @@
 import { ACTIVE_MODELS } from '#lib/models.svelte.ts'
-import { DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.ts'
+import { CMDS_CONFIG, DEFAULT_CMDS_CONFIG } from '#lib/combined-scores.svelte.ts'
 import { is_finite_number } from 'matterviz/utils'
 import MdPage from '#routes/benchmarks/md/+page.svelte'
-import { describe, expect, it } from 'vite-plus/test'
+import { flushSync } from 'svelte'
+import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import {
   doc_query,
   expect_table_url_state,
@@ -83,6 +84,40 @@ describe(`MD Task Page`, () => {
     expect(doc_query(`.property-picker .selected-label small`).textContent).toMatch(
       new RegExp(`\\b${shown.length}\\s+models`),
     )
+  })
+
+  it(`ranks models within run-to-run noise as tied, whatever the score weights`, () => {
+    mount(MdPage, { target: document.body })
+    const table = doc_query(`section.full-bleed table`)
+    const headers = [...table.querySelectorAll(`th`)].map(header_name)
+    const col_idx = headers.indexOf(`Rank`)
+    expect(headers[col_idx + 1]).toBe(`CMDS`)
+    const ranks = () =>
+      [...table.querySelectorAll(`tbody tr`)].map((row) => {
+        const cell = doc_query(`td:nth-child(${col_idx + 1})`, row)
+        const [low, high = low] = cell.textContent.trim().split(`–`).map(Number)
+        return { low, high }
+      })
+    const default_ranks = ranks()
+    for (const [idx, { low, high }] of default_ranks.entries()) {
+      // rows are sorted by CMDS
+      expect(low).toBeLessThanOrEqual(idx + 1)
+      expect(high).toBeGreaterThanOrEqual(idx + 1)
+    }
+    expect(default_ranks.some(({ low, high }) => high > low)).toBe(true)
+
+    // only the run time counts, which is the same for all runs of a model
+    for (const key of [`vdos_error`, `adf_error`, `pressure_score`] as const) {
+      const { weight } = CMDS_CONFIG[key]
+      CMDS_CONFIG[key].weight = 0
+      onTestFinished(() => {
+        CMDS_CONFIG[key].weight = weight
+      })
+    }
+    flushSync()
+    const width = (rows: ReturnType<typeof ranks>) =>
+      rows.reduce((total, { low, high }) => total + high - low, 0)
+    expect(width(ranks())).toBeLessThan(width(default_ranks) / 10)
   })
 
   it(`shows a Reproducible status column last`, () => {

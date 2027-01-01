@@ -5,20 +5,26 @@ import DiscoveryMetricFigs from '#routes/benchmarks/discovery/discovery-metric-f
 import { tick } from 'svelte'
 import { format_num } from 'svelte-widgets/format'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { doc_query, mock_element_size, mount_with_url, query_param } from '../index.ts'
+import {
+  doc_query,
+  heading_texts,
+  mock_element_size,
+  mount_with_url,
+  query_param,
+} from '../index.ts'
 
-const cumulative_chips = () =>
+const picked_chips = () =>
   [
     ...document.querySelectorAll(
-      `.multiselect:has(#cumulative-models) ul.selected > li:has(> svg line)`,
+      `.multiselect:has(#fig-models) ul.selected > li:has(> svg line)`,
     ),
   ].map((chip) => chip.textContent?.trim())
 
 describe(`Discovery metric figures`, () => {
   it.each([
     [``, 10],
-    [`?cum_models=`, 0], // the select can be empty
-    [`?cum_models=bogus`, 0],
+    [`?models=`, 0], // the select can be empty
+    [`?models=bogus`, 0],
   ])(
     `selects the best models unless the URL names others: %s`,
     async (query, n_models) => {
@@ -26,18 +32,19 @@ describe(`Discovery metric figures`, () => {
         DiscoveryMetricFigs,
         `http://localhost/benchmarks/discovery${query}`,
       )
-      expect(cumulative_chips()).toEqual(
+      expect(picked_chips()).toEqual(
         cum_pr.models.slice(0, n_models).map(({ label }) => label),
       )
     },
   )
 
-  it(`draws the selected cumulative curves in the style of their chips`, async () => {
+  it(`draws the picked models in all plots, lines in the style of their chips`, async () => {
     mock_element_size(1200, 600)
-    const keys = cum_pr.models.slice(9, 12).map(({ model_key }) => model_key)
+    const models = cum_pr.models.slice(9, 14)
+    const keys = models.map(({ model_key }) => model_key)
     await mount_with_url(
       DiscoveryMetricFigs,
-      `http://localhost/benchmarks/discovery?cum_models=${keys.join(`,`)}`,
+      `http://localhost/benchmarks/discovery?models=${keys.join(`,`)}`,
     )
     const styles = (selector: string) =>
       [...document.querySelectorAll(selector)].map(
@@ -56,6 +63,11 @@ describe(`Discovery metric figures`, () => {
       ...expected,
       ...expected,
     ])
+    expect(styles(`.rolling-mae .scatter path[stroke^='#']`)).toEqual(expected)
+    // an element tile holds 4 models at most
+    expect(heading_texts(`.split-legend strong`)).toEqual(
+      models.slice(0, 4).map(({ label }) => label),
+    )
     expect(
       [...document.querySelectorAll(`.two-col .axis-label`)].map((node) =>
         node.textContent?.trim(),
@@ -79,6 +91,7 @@ describe(`Discovery metric figures`, () => {
     ])
     expect(ref_line_names(`.rolling-mae`)).toEqual([
       expect.stringMatching(/^Rolling window\s*0\.04 eV\/atom$/),
+      expect.stringMatching(/^MAE >\s*hull distance$/),
     ])
     // the panel above the rolling MAE says what it counts, here in the bin nearest 0.1 eV/atom
     const { x: bin_centers, y: counts } = rolling_mae.density
@@ -97,17 +110,43 @@ describe(`Discovery metric figures`, () => {
     )
   })
 
-  it(`selects and deselects all models of the cumulative plots`, async () => {
+  it(`states numbers from the data in the captions`, async () => {
     await mount_with_url(DiscoveryMetricFigs, `http://localhost/benchmarks/discovery`)
-    doc_query<HTMLInputElement>(`#cumulative-models`).click()
+    // at the first data point past n_screened, null if a model predicts fewer stable materials
+    const precisions_after = (n_screened: number) =>
+      cum_pr.models.map(({ x, precision }) =>
+        x.some((count) => count >= n_screened)
+          ? precision[x.filter((count) => count < n_screened).length]
+          : null,
+      )
+    const n_precise = precisions_after(1000).filter((val) => val && val > 0.99).length
+    const after_20k = precisions_after(20_000).filter((val) => val !== null)
+    const [worst, best] = [Math.min(...after_20k), Math.max(...after_20k)].map(
+      (val) =>
+        `${format_num(val, `.2f`)} for ${cum_pr.models[precisions_after(20_000).indexOf(val)].label}`,
+    )
+    const [cumulative, rolling] = heading_texts(`blockquote`)
+    expect(cumulative).toContain(
+      `${n_precise} of ${cum_pr.models.length} models keep more than 99% precision`,
+    )
+    expect(cumulative).toContain(`precision ranges from ${worst} to ${best})`)
+    expect(rolling).toContain(
+      `rolling window (0.04 eV/atom) over which prediction errors are averaged, stepped every 0.005 eV/atom`,
+    )
+  })
+
+  it(`selects and deselects all models`, async () => {
+    await mount_with_url(DiscoveryMetricFigs, `http://localhost/benchmarks/discovery`)
+    doc_query<HTMLInputElement>(`#fig-models`).click()
     await tick()
     for (const n_models of [cum_pr.models.length, 0]) {
-      doc_query(`.multiselect:has(#cumulative-models) li.select-all`).click()
+      doc_query(`.multiselect:has(#fig-models) li.select-all`).click()
       await tick()
-      expect(cumulative_chips()).toHaveLength(n_models)
+      expect(picked_chips()).toHaveLength(n_models)
       // the inset goes once no curve ends in its range
       expect(document.querySelectorAll(`.inset`)).toHaveLength(Number(n_models > 0))
+      expect(document.querySelector(`.periodic-table`) !== null).toBe(n_models > 0)
     }
-    expect(query_param(`cum_models`)).toBe(``)
+    expect(query_param(`models`)).toBe(``)
   })
 })

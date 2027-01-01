@@ -5,12 +5,13 @@ import { is_missing } from 'svelte-widgets/table'
 import { escape_html } from 'svelte-widgets/utils'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { format_date } from '#lib'
-import { CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
+import { CMDS_CONFIG, cmds_tie_margin, CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
 import {
   ALL_METRICS,
   DIATOMICS_METRICS,
   HYPERPARAMS,
   MD_METRICS,
+  MD_RANK,
   METADATA_COLS,
   REPRO_COLS,
   title_case,
@@ -182,6 +183,7 @@ export function assemble_row_data(
       // computed after the spreads so they override the (pathless) spread entries
       [MD_METRICS.md_time_multiplier.key]: md_time_multiplier(model),
       [DIATOMICS_METRICS.diatomics_time_multiplier.key]: diatomics_time_multiplier(model),
+      [MD_RANK.key]: rank_cell_html(model, filtered_models),
       'Training Set': format_train_set(model.training_sets, model),
       [REPRO_COLS.md.key]: repro_cell_html(model, `md`),
       [REPRO_COLS.diatomics.key]: repro_cell_html(model, `diatomics`),
@@ -226,6 +228,28 @@ export function assemble_row_data(
 
   // Sort by combined performance score (descending), unscored models last
   return all_metrics.toSorted((row1, row2) => (row2.CPS ?? -1) - (row1.CPS ?? -1))
+}
+
+// Ranks by CMDS the model could hold among `models`: it ties with those whose score differs
+// by no more than run-to-run noise
+function rank_cell_html(model: ModelData, models: ModelData[]): string {
+  const score = model.metrics?.md?.combined_score
+  if (!is_finite_number(score)) {
+    const reason = missing_metric_reason(model, MD_METRICS.md_combined_score)
+    return `<span data-title="${escape_html(reason)}">n/a</span>`
+  }
+  const margin = cmds_tie_margin(CMDS_CONFIG)
+  // NaN, neither ahead nor tied, for models without a score
+  const lead = (other: ModelData) =>
+    (other.metrics?.md?.combined_score ?? Number.NaN) - score
+  const low = 1 + models.filter((other) => lead(other) > margin).length
+  const ties = models.filter(
+    (other) => other !== model && Math.abs(lead(other)) <= margin,
+  )
+  const high = low + ties.length
+  const names = new Intl.ListFormat(`en`).format(ties.map(({ model_name }) => model_name))
+  const title = names ? `Ties with ${names}` : `No other model is within run-to-run noise`
+  return `<span data-title="${escape_html(title)}" data-sort-value="${low + high / 1e3}">${low === high ? low : `${low}–${high}`}</span>`
 }
 
 // === Reproducibility ===

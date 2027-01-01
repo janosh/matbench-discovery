@@ -117,6 +117,18 @@ export function calculate_cmds(
   return weighted_mean(terms)
 }
 
+// 95% of CMDS differences between two runs that differ only in their random initial
+// velocities stay below this. The numbers are the standard deviations of each subscore
+// between 3 runs of 11 models (see md-metrics-design.md).
+export const cmds_tie_margin = (config: CmdsConfig): number =>
+  1.96 *
+  Math.SQRT2 *
+  Math.hypot(
+    0.0069 * config.vdos_error.weight,
+    0.0014 * config.adf_error.weight,
+    0.0108 * config.pressure_score.weight,
+  )
+
 // Recompute a task's on-the-fly combined_score into every model's
 // metrics[task].combined_score, the shared path all consumers (tables, scatter plots,
 // URL params) read. Undefined when components are missing.

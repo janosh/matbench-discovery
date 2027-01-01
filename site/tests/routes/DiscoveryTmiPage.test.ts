@@ -1,3 +1,4 @@
+import box_data from '#figs/box-hull-dist-errors.jsonl'
 import cum_pr from '#figs/cumulative-precision-recall.jsonl'
 import elem_prev from '#figs/element-prevalence-vs-error.jsonl'
 import hist_clf from '#figs/hist-clf-pred-hull-dist.jsonl'
@@ -5,8 +6,15 @@ import { model_mae, order_models } from '#lib/fig-helpers.ts'
 import { find_model } from '#lib/models.svelte.ts'
 import DiscoveryTmiPage from '#routes/benchmarks/discovery/tmi/+page.svelte'
 import { tick } from 'svelte'
+import { format_num } from 'svelte-widgets/format'
 import { describe, expect, it } from 'vite-plus/test'
-import { doc_query, mock_element_size, mount_with_url, query_param } from '../index.ts'
+import {
+  doc_query,
+  heading_texts,
+  mock_element_size,
+  mount_with_url,
+  query_param,
+} from '../index.ts'
 
 const ranked_histograms = hist_clf.models.toSorted((left, right) => right.f1 - left.f1)
 const histogram_titles = () =>
@@ -113,6 +121,24 @@ describe(`Discovery TMI Page`, () => {
     await tick()
     expect(drawn()).toEqual(labels)
     expect(query_param(`box_models`)?.split(`,`)).toHaveLength(labels.length)
+  })
+
+  it(`states numbers from the data in the box plot's caption`, async () => {
+    await mount_with_url(DiscoveryTmiPage, `http://localhost/benchmarks/discovery/tmi`)
+    const medians = box_data.models.map(({ quantiles }) => quantiles[2])
+    const spreads = box_data.models.map(({ quantiles }) => quantiles[3] - quantiles[1])
+    const sizes = medians.map(Math.abs)
+    const label_of = (values: number[], value: number) =>
+      box_data.models[values.indexOf(value)].label
+    const largest = Math.max(...sizes)
+    const signed = medians[sizes.indexOf(largest)]
+    const caption = heading_texts(`blockquote`)[0]
+    for (const text of [
+      `${label_of(sizes, largest)} has the largest median error (${format_num(signed, `.3f`)} eV/atom), ${label_of(spreads, Math.max(...spreads))} the highest IQR`,
+      `${medians.filter((median) => median < 0).length} of ${medians.length} medians are negative`,
+      `instability, are those of ${label_of(medians, Math.max(...medians))} (${format_num(Math.max(...medians), `.3f`)})`,
+    ])
+      expect(caption).toContain(text)
   })
 
   it(`restores more than four histograms, ordered by F1`, async () => {

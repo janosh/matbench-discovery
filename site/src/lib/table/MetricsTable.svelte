@@ -71,6 +71,8 @@
     ALL_METRICS,
     DISCOVERY_SET_LABELS,
     HYPERPARAMS,
+    MD_METRICS,
+    MD_RANK,
     METADATA_COLS,
     REPRO_COLS,
     plain_label,
@@ -145,7 +147,8 @@
     // keys in priority order (Shift-click adds one); empty keeps the data's order
     sort?: TableSort[]
     column_preset?: string
-    // task page whose rerun checks get a Reproducible column
+    // task page whose rerun checks get a Reproducible column. That of MD also gets a Rank
+    // column, left of CMDS to keep the heatmap columns together
     repro_task?: RerunTask
     pagination?: Pagination
     // rows left after search/filters in the table's displayed order (all pages), bound
@@ -187,19 +190,24 @@
   const initial_column_order = untrack(() => [...column_order])
   // task pages get their Reproducible column last
   const column_defaults = $derived(
-    [...column_labels, ...(repro_task ? [REPRO_COLS[repro_task]] : [])].map(
-      (col): Column => ({
-        ...col,
-        id: col.group ? `${col.key} (${col.group})` : col.key,
-        cell: cells[col.key],
-        ...(column_labels === default_columns && {
-          color_scale: heatmap_disabled_cols.has(col.key) ? null : col.color_scale,
-          ...(col === model_name && { style: `padding-left: 0;${col.style ?? ``}` }),
-        }),
-        description: append_better_hint(col),
-        visible: col.visible !== false && col_filter(col),
+    [
+      ...column_labels.flatMap((col) =>
+        repro_task === `md` && col.key === MD_METRICS.md_combined_score.key
+          ? [MD_RANK, col]
+          : col,
+      ),
+      ...(repro_task ? [REPRO_COLS[repro_task]] : []),
+    ].map((col): Column => ({
+      ...col,
+      id: col.group ? `${col.key} (${col.group})` : col.key,
+      cell: cells[col.key],
+      ...(column_labels === default_columns && {
+        color_scale: heatmap_disabled_cols.has(col.key) ? null : col.color_scale,
+        ...(col === model_name && { style: `padding-left: 0;${col.style ?? ``}` }),
       }),
-    ),
+      description: append_better_hint(col),
+      visible: col.visible !== false && col_filter(col),
+    })),
   )
   const default_column_order = $derived([
     ...new Set([...initial_column_order, ...column_defaults.map((col) => col.id)]),

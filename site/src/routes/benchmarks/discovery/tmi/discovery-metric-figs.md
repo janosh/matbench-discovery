@@ -1,5 +1,5 @@
 <script lang="ts">
-import { format_num } from 'svelte-widgets/format'
+  import { format_num } from 'svelte-widgets/format'
   import box_data from '#figs/box-hull-dist-errors.jsonl'
   import hist_clf from '#figs/hist-clf-pred-hull-dist.jsonl'
   import roc from '#figs/roc-models.jsonl'
@@ -28,6 +28,17 @@ import { format_num } from 'svelte-widgets/format'
       .filter(({ model_key }) => box_selection.values.includes(model_key))
       .map(({ label, color, quantiles }) => ({ label, color, y: quantiles })),
   )
+  // for the caption
+  const box_stats = box_styled.map(({ label, quantiles: [, lower, median, upper] }) => ({
+    label, median, iqr: upper - lower
+  }))
+  const format_error = (error: number) => format_num(error, `.3f`)
+  const [most_biased] = box_stats.toSorted(
+    (row_a, row_b) => Math.abs(row_b.median) - Math.abs(row_a.median),
+  )
+  const [most_spread] = box_stats.toSorted((row_a, row_b) => row_b.iqr - row_a.iqr)
+  const most_unstable = box_stats.toSorted((row_a, row_b) => row_b.median - row_a.median)
+    .slice(0, 3).map(({ label, median }) => `${label} (${format_error(median)})`)
   const roc_styled = order_models(roc.models, (mdl) => -mdl.auc)
   const hist_clf_styled = order_models(hist_clf.models, (mdl) => -mdl.f1)
   const hist_options = hist_clf_styled.map(({ model_key, label, color }) => ({
@@ -97,7 +108,7 @@ style="height: 600px"
 />
 </LazyHydrate>
 
-> @label:fig:box-hull-dist-errors Box plot of interquartile ranges (IQR) of hull distance errors for each model. The 25 models with the lowest MAE are shown by default, in order of increasing MAE. Whiskers extend to the 5th and 95th percentiles; the horizontal line inside each box marks the median. Across all models, AlchemBERT has the largest median error (-0.053 eV/atom), Voronoi RF the highest IQR. Most medians are negative, i.e. biased towards predicting stability. The largest positive medians are those of MEGNet (0.017), ESNet (0.011) and CGCNN (0.007): their errors are biased towards predicting thermodynamic instability, so they predict fewer stable materials (see their [cumulative precision and recall](/benchmarks/discovery#cumulative-precision-and-recall)).
+> @label:fig:box-hull-dist-errors Box plot of interquartile ranges (IQR) of hull distance errors for each model. The 25 models with the lowest MAE are shown by default, in order of increasing MAE. Whiskers extend to the 5th and 95th percentiles; the horizontal line inside each box marks the median. Across all models, {most_biased.label} has the largest median error ({format_error(most_biased.median)} eV/atom), {most_spread.label} the highest IQR. {box_stats.filter(({ median }) => median < 0).length} of {box_stats.length} medians are negative, i.e. biased towards predicting stability. The largest positive medians, biased towards predicting instability, are those of {new Intl.ListFormat(`en`).format(most_unstable)}.
 
 ## Receiver Operating Characteristic (ROC) Curve
 

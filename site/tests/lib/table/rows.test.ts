@@ -4,6 +4,7 @@ import {
   DIATOMICS_METRICS,
   MD_METRICS,
   PHONON_METRICS,
+  MD_RANK,
   REPRO_COLS,
 } from '#lib/labels.ts'
 import { get_nested_value, label_data_path, type TaskKey } from '#lib/metrics.ts'
@@ -63,6 +64,29 @@ describe(`assemble_row_data`, () => {
     expect(JSON.stringify(mace_row?.Links)).not.toMatch(/icon|title|viewBox/)
   })
 
+  it(`names the models whose CMDS is within run-to-run noise`, () => {
+    const models = Object.entries({
+      best: 0.9,
+      'a<b': 0.895,
+      third: 0.885,
+      last: 0.8,
+    }).map(([model_key, combined_score]) => ({
+      ...tece_model,
+      model_key,
+      model_name: model_key,
+      metrics: { md: { combined_score } },
+    })) as unknown as ModelData[]
+    const rows = assemble_row_data(`unique_prototypes`, models)
+    const cells = Object.fromEntries(rows.map((row) => [row.model_key, row[MD_RANK.key]]))
+    expect(cells).toEqual({
+      best: `<span data-title="Ties with a&lt;b" data-sort-value="1.002">1–2</span>`,
+      // ties aren't transitive: the first and third model both tie with this one only
+      'a<b': `<span data-title="Ties with best and third" data-sort-value="1.003">1–3</span>`,
+      third: `<span data-title="Ties with a&lt;b" data-sort-value="2.003">2–3</span>`,
+      last: `<span data-title="No other model is within run-to-run noise" data-sort-value="4.004">4</span>`,
+    })
+  })
+
   it(`includes undated, task-only models without discovery metrics`, () => {
     const model_key = `task-only-regression`
     const task_only_model = {
@@ -77,6 +101,7 @@ describe(`assemble_row_data`, () => {
     expect(rows).toHaveLength(1)
     expect(rows[0].F1).toBeUndefined()
     expect(rows[0][DIATOMICS_METRICS.pbe_energy_mae.key]).toBe(1)
+    expect(rows[0][MD_RANK.key]).toMatch(/^<span data-title="[^"]+">n\/a<\/span>$/)
     // the standard explained n/a cell, not a sort value of NaN
     expect(rows[0].benchmark_added).toBe(
       `<span data-title="Added: not reported.">n/a</span>`,
