@@ -179,11 +179,11 @@ def changed_tasks(base: str) -> dict[Model, list[str]]:
             check=args[0] == "diff",
         )
 
-    paths = git("diff", "--name-only", base, "--", "*.yml").stdout.splitlines()
+    diff = git("diff", "--name-only", base, "--", "*.yml").stdout.splitlines()
+    paths = {os.path.normpath(f"{ROOT}/{path}"): path for path in diff}
     changed = {}
     for model in Model:
-        path = os.path.relpath(model.yaml_path, ROOT).replace(os.sep, "/")
-        if path not in paths:
+        if (path := paths.get(os.path.normpath(model.yaml_path))) is None:
             continue
         # empty for a new file
         old = round_trip_yaml.load(git("show", f"{base}:{path}").stdout) or {}
