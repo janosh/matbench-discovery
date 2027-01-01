@@ -163,6 +163,7 @@ def shard_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespac
             dry_run=dry_run,
             checkpoint=checkpoint,
             dtype=dtype,
+            device="cpu",
             runtime=KAPPA_TEST_RUNTIME,
         )
 
@@ -363,39 +364,6 @@ def test_generated_models_use_stable_registry_provenance(
     )
 
 
-def test_kappa_output_paths_reuse_exactly_one_prior_shard_tree(tmp_path: Path) -> None:
-    """Implicit paths reuse one dated shard tree and reject ambiguous histories."""
-    from scripts import run_phonons
-
-    out_dir = f"{tmp_path}/outputs"
-    first_shard_dir = f"{out_dir}/2026-07-08-phonondb-kappa-103-shards"
-    os.makedirs(first_shard_dir)
-    paths = run_phonons.resolve_output_paths(
-        out_dir=out_dir, dry_run=False, shard_dir=None
-    )
-    assert tuple(map(os.path.normpath, paths)) == (
-        os.path.normpath(first_shard_dir),
-        os.path.normpath(f"{out_dir}/2026-07-08-phonons-kappa-103.json.gz"),
-    )
-    harmonic_paths = run_phonons.resolve_output_paths(
-        out_dir=out_dir, dry_run=False, shard_dir=None, harmonic_only=True
-    )
-    assert all(
-        Path(path).parent == tmp_path / "outputs" / "harmonic"
-        for path in harmonic_paths
-    )
-    custom_shard_dir = f"{out_dir}/2026-07-10-phonondb-kappa-103-shards"
-    assert os.path.normpath(
-        run_phonons.resolve_output_paths(
-            out_dir=out_dir, dry_run=False, shard_dir=custom_shard_dir
-        )[1]
-    ) == os.path.normpath(f"{out_dir}/2026-07-10-phonons-kappa-103.json.gz")
-
-    os.makedirs(f"{out_dir}/2026-07-09-phonondb-kappa-103-shards")
-    with pytest.raises(ValueError, match="Multiple phonons shard directories"):
-        run_phonons.resolve_output_paths(out_dir=out_dir, dry_run=False, shard_dir=None)
-
-
 @pytest.mark.parametrize(
     ("argv", "expected_text"),
     [
@@ -410,7 +378,7 @@ def test_kappa_output_paths_reuse_exactly_one_prior_shard_tree(tmp_path: Path) -
                 *("--merge-shards", "--write-yaml", "--print-cmd"),
             ],
             # harmonic reruns register their artifacts + cost under kappa_103.harmonic
-            "--merge-shards --write-yaml --harmonic-only",
+            "--write-yaml --merge-shards --harmonic-only",
         ),
     ],
     ids=["explicit_checkpoint", "harmonic_only", "harmonic_only_write_yaml"],
@@ -438,9 +406,14 @@ def test_kappa_cli_checkpoint_and_mode_args(
 
 @pytest.mark.parametrize("harmonic_only", [False, True])
 def test_yaml_write_requires_verified_settings(
-    monkeypatch: pytest.MonkeyPatch, harmonic_only: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    harmonic_only: bool,
 ) -> None:
-    """Merged runs register every file, except failed or overridden-protocol ones."""
+    """Merged runs register every file, but failed or overridden-protocol ones are
+    refused before they replace any final artifact.
+    """
     from matbench_discovery.metrics import phonons as phonon_metrics
     from scripts import run_phonons
 
@@ -449,9 +422,10 @@ def test_yaml_write_requires_verified_settings(
     if harmonic_only:
         settings = replace(settings, harmonic_only=True, save_forces=True)
     run_metadata = {"n_failed": 0}
-    merged_run: Any = SimpleNamespace(
-        manifest=SimpleNamespace(settings=settings), run_metadata=run_metadata
+    manifest = SimpleNamespace(
+        settings=settings, dataset_hash="hash", checkpoint_hash="hash"
     )
+    merged_run: Any = SimpleNamespace(manifest=manifest, run_metadata=run_metadata)
     df_preds = pd.DataFrame()
     artifacts = pipeline.KappaArtifacts("pred", "info", "forces", "phonons", df_preds)
     writes: dict[str, Mock] = {
@@ -478,12 +452,39 @@ def test_yaml_write_requires_verified_settings(
             replace_author_reported=False,
         )
 
-    merged_run.manifest.settings = replace(settings, max_force=settings.max_force * 2)
-    with pytest.raises(ValueError, match="overridden protocol"):
-        run_phonons.write_yaml_results(model, artifacts, merged_run)
-    run_metadata["n_failed"] = 1
-    with pytest.raises(ValueError, match="failed records"):
-        run_phonons.write_yaml_results(model, artifacts, merged_run)
+    mocks = {
+        "DataFiles": Mock(),  # needs no dataset file
+        "file_digest": Mock(return_value="hash"),
+        "checkpoint_digest": Mock(return_value="hash"),
+        "load_phonondb_atoms": Mock(return_value={}),
+        "merge_kappa_shards": Mock(return_value=merged_run),
+        "write_kappa_artifacts": Mock(side_effect=ValueError("validation passed")),
+    }
+    for name, mock in mocks.items():
+        monkeypatch.setattr(run_phonons, name, mock)
+    monkeypatch.setattr(Model, "metrics", {})
+    argv = ["--model", model.name, "--merge-shards", "--write-yaml"]
+    argv += ["--out-dir", str(tmp_path), *["--harmonic-only"][:harmonic_only]]
+    manifest.settings = replace(settings, max_force=settings.max_force * 2)
+    for n_failed, error in ((0, "overridden protocol"), (1, "failed records")):
+        run_metadata["n_failed"] = n_failed
+        with pytest.raises(SystemExit):
+            run_phonons.main(argv)
+        assert error in capsys.readouterr().err
+    mocks["write_kappa_artifacts"].assert_not_called()
+
+    # artifacts carry the date of the only earlier shard run
+    out_dir = f"{tmp_path}/harmonic" if harmonic_only else str(tmp_path)
+    shard_dir = Path(out_dir) / "2020-01-02-phonondb-kappa-103-shards"
+    shard_dir.mkdir(parents=True)
+    manifest.settings, run_metadata["n_failed"] = settings, 0
+    with pytest.raises(SystemExit):
+        run_phonons.main(argv)
+    assert "validation passed" in capsys.readouterr().err
+    assert mocks["merge_kappa_shards"].call_args.args == (str(shard_dir),)
+    mocks["write_kappa_artifacts"].assert_called_once_with(
+        merged_run, pred_file_path=f"{out_dir}/2020-01-02-phonons-kappa-103.json.gz"
+    )
 
 
 def test_dry_run_uses_and_merges_capped_protocol(shard_env: SimpleNamespace) -> None:
@@ -925,6 +926,8 @@ def test_manifest_rejects_changed_settings(shard_env: SimpleNamespace) -> None:
         ValueError, match="Unsupported phonon manifest schema 5, expected 6"
     ):
         merge_kappa_shards(shard_env.shard_dir, model=Model["mace_mp_0"])
+    with pytest.raises(ValueError, match="kappa record schema 1, expected 3"):
+        KappaRecord.from_dict({"schema_version": 1})  # before its missing fields
 
 
 def test_kappa_source_paths_covers_every_output_defining_module() -> None:

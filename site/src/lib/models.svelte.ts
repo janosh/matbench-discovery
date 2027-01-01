@@ -36,7 +36,7 @@ const MODEL_COLORS = [
   `#34A853`, // Green
   `#8A2BE2`, // Blueviolet
   `#FF7F50`, // Coral
-  `#1E90FF`, // Dodgerblue
+  `#808000`, // Olive
   `#FF1493`, // Deeppink
   `#32CD32`, // Limegreen
   `#FF8C00`, // Darkorange
@@ -51,6 +51,8 @@ const MODEL_COLORS = [
   `#2E8B57`, // Seagreen
   `#BA55D3`, // Mediumorchid
 ]
+// SVG dash patterns, solid first. Their number must divide the number of colors.
+const LINE_DASHES = [undefined, `6 3`, `2 3`, `8 3 2 3`, `10 5`]
 
 // Calculate the total number of materials and structures in a model's training set
 export function calculate_training_sizes(model_train_sets: string[]): {
@@ -75,10 +77,15 @@ export function calculate_training_sizes(model_train_sets: string[]): {
   }
 }
 
-function to_model_data(
-  [key, metadata]: [string, Omit<ModelMetadata, ServerOnlyModelKey>],
-  index: number,
-): ModelData {
+type ModelEntry = [string, Omit<ModelMetadata, ServerOnlyModelKey>]
+const metadata_entries: ModelEntry[] = Object.entries(MODEL_METADATA_PATHS)
+// Line styles go by submission date, so new models don't change those of older ones.
+const submission_key = ([key, { dates }]: ModelEntry) => `${dates.benchmark_added} ${key}`
+const style_order = metadata_entries.map(submission_key).toSorted()
+
+function to_model_data(entry: ModelEntry): ModelData {
+  const [key, metadata] = entry
+  const style_idx = style_order.indexOf(submission_key(entry))
   const org_logos: OrgLogo[] = []
   for (const author of metadata.authors) {
     const org_logo = author.affiliation ? get_org_logo(author.affiliation) : undefined
@@ -105,7 +112,11 @@ function to_model_data(
       W: license.checkpoint !== `unreleased`,
     },
     dirname: key.split(`/`).at(-2) ?? ``,
-    color: MODEL_COLORS[index % MODEL_COLORS.length],
+    color: MODEL_COLORS[style_idx % MODEL_COLORS.length],
+    // shifted each time the colors repeat, so no two models share color and dash
+    dash: LINE_DASHES[
+      (style_idx + Math.floor(style_idx / MODEL_COLORS.length)) % LINE_DASHES.length
+    ],
     n_estimators: metadata.n_estimators ?? 1,
     n_training_materials: sizes.total_materials,
     n_training_structures: sizes.total_structures,
@@ -117,9 +128,8 @@ function to_model_data(
   }
 }
 
-const metadata_entries = Object.entries(MODEL_METADATA_PATHS)
 const active_entries = metadata_entries.filter(([, meta]) => meta.lifecycle === `active`)
-// Active first keeps color indices stable; inactive stay in MODELS for /models/[slug].
+// Active first for ACTIVE_MODELS; inactive stay in MODELS for /models/[slug].
 export const MODELS: ModelData[] = [
   ...active_entries,
   ...metadata_entries.filter(([, meta]) => meta.lifecycle !== `active`),
@@ -298,10 +308,8 @@ export function get_pred_file_urls(
     [`${MODELING_TASKS.md.label}: compact trajectories`, md?.rollout_file],
     [`${ph.label}: κ-103 thermal conductivities and frequencies`, kappa?.pred_file],
     [`${ph.label}: κ-103 FC2/FC3 HDF5 force sets`, kappa?.force_file],
-    [
-      `${ph.label}: harmonic band structures and DOS`,
-      kappa?.harmonic?.phonon_file ?? kappa?.phonon_file,
-    ],
+    [`${ph.label}: κ-103 band structures and DOS`, kappa?.phonon_file],
+    [`${ph.label}: harmonic band structures and DOS`, kappa?.harmonic?.phonon_file],
     [`${ph.label}: harmonic FC2 HDF5 force sets`, kappa?.harmonic?.force_file],
   ] as const
   return files.flatMap(([name, file]) =>

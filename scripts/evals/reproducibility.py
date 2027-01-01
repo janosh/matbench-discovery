@@ -22,7 +22,7 @@ import os
 import posixpath
 
 from matbench_discovery import artifact_path, file_digest
-from matbench_discovery.cli import eval_parser, parse_cli_args
+from matbench_discovery.cli import eval_models, eval_parser, parse_cli_args
 from matbench_discovery.metrics import reproducibility as repro
 from matbench_discovery.model_yaml import (
     make_file_ref,
@@ -62,15 +62,14 @@ def main() -> int:
         help="Print the verdict block without writing it to the model YAML",
     )
     args = parse_cli_args(parser=parser)
-    if args.full_roster:
-        parser.error("--full-roster selects site payloads, not eval models")
-    if len(args.models) != 1:
+    models = eval_models(args)
+    if len(models) != 1:
         parser.error("run names belong to one model: pass exactly one --models")
     if any(len(run_spec) not in {2, 3} for run_spec in args.run):
         parser.error(f"--run takes LABEL NAME [URL], got {args.run}")
     if len(args.repeat) == 1:
         parser.error("--repeat takes at least 2 names")
-    model, task = args.models[0], args.task
+    model, task = models[0], args.task
     if (registered_path := getattr(model, f"{task}_path")) is None:
         raise ValueError(f"{model.name} has no registered metrics.{task}.pred_file")
 

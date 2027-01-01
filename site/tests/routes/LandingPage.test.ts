@@ -197,7 +197,6 @@ describe(`Landing Page`, () => {
       `DAF`,
       `Prec`,
       `MAE`,
-      `R2`,
       `κSRME`,
       `RMSD AUC`,
       `CMDS`,

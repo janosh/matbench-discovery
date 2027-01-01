@@ -41,19 +41,6 @@ def load_df_wbm() -> pd.DataFrame:
     )
 
 
-# formation-energy predictions further than this from DFT (eV/atom) are treated as
-# unrealistic outliers and masked out of all downstream metrics
-MAX_E_FORM_ERROR = 5.0
-
-
-def mask_e_form_outliers(e_form_pred: pd.Series, e_form_dft: pd.Series) -> pd.Series:
-    """Mask (set NaN) formation-energy predictions more than MAX_E_FORM_ERROR
-    eV/atom from DFT. Pass unrounded energies: rounding first moves predictions
-    across the threshold. Inputs pair by index label.
-    """
-    return e_form_pred.mask(abs(e_form_pred - e_form_dft) > MAX_E_FORM_ERROR)
-
-
 def align_to_index(
     values: pd.Series,
     index: pd.Index,
@@ -91,19 +78,13 @@ def align_to_index(
 def load_wbm_preds(
     *,
     models: Sequence[str | Model],
-    pbar: bool = True,
     subset: TestSubset = TestSubset.full_test_set,
 ) -> pd.DataFrame:
-    """Load WBM summary dataframe with model predictions from disk.
-
-    Predictions further than MAX_E_FORM_ERROR from DFT are masked as unrealistic
-    (mask_e_form_outliers), as a practitioner could also do in a prospective discovery
-    effort. All downstream metrics ignore them.
+    """Load WBM summary dataframe with model predictions from disk, as submitted.
 
     Args:
         models (Sequence[str | Model]): Models to load, given as Model members, enum
             names, or canonical keys.
-        pbar (bool, optional): Whether to show progress bar. Defaults to True.
         subset (TestSubset, optional): Materials to keep. Defaults to all.
             TestSubset.uniq_protos drops WBM structures with matching prototype in MP
             training set and duplicate prototypes in WBM test set (keeping only the most
@@ -123,7 +104,7 @@ def load_wbm_preds(
     df_out = load_df_wbm().copy()
 
     try:
-        prog_bar = tqdm(models_to_load, disable=not pbar, desc="Loading preds")
+        prog_bar = tqdm(models_to_load, desc="Loading preds")
         for model in prog_bar:
             model_key, model_name = model.key, model.name
             prog_bar.set_postfix_str(model_name)
@@ -135,17 +116,12 @@ def load_wbm_preds(
                     f"{pred_path} has no {sorted(missing_cols)} column(s), "
                     f"found {list(df_preds)}"
                 )
-            preds = align_to_index(
+            df_out[model_key] = align_to_index(
                 df_preds.set_index(Key.mat_id)[Key.e_form_pred],
                 df_out.index,
                 label=pred_path,
                 allow_missing=True,
             )
-            n_preds = preds.notna().sum()
-            preds = mask_e_form_outliers(preds, df_out[Key.e_form_dft])
-            if n_bad := n_preds - preds.notna().sum():
-                print(f"{n_bad:,} of {n_preds:,} unrealistic preds for {model_name}")
-            df_out[model_key] = preds
     except Exception as exc:
         exc.add_note(f"Failed to load {model_name=}")
         raise
@@ -153,9 +129,7 @@ def load_wbm_preds(
     return df_out.query(Key.uniq_proto) if subset == TestSubset.uniq_protos else df_out
 
 
-def mp2020_corrected(
-    entries: Sequence[dict[str, Any]], *, verbose: bool = False
-) -> pd.DataFrame:
+def mp2020_corrected(entries: Sequence[dict[str, Any]]) -> pd.DataFrame:
     """Apply the current MP2020 corrections to ComputedStructureEntry dicts.
 
     Uses pymatgen's MaterialsProject2020Compatibility() defaults (strict_anions=
@@ -165,7 +139,6 @@ def mp2020_corrected(
     Args:
         entries (Sequence[dict[str, Any]]): ComputedStructureEntry dicts with
             entry_id, structure, parameters and uncorrected energy.
-        verbose (bool): Whether to show a progress bar. Defaults to False.
 
     Returns:
         pd.DataFrame: Indexed by entry_id with columns composition (element amounts),
@@ -183,7 +156,7 @@ def mp2020_corrected(
     entry_ids: list[str | None] = []
     rows: list[dict[str, Any]] = []
     incompatible: list[str | None] = []
-    for entry_dict in tqdm(entries, desc="MP2020 corrections", disable=not verbose):
+    for entry_dict in tqdm(entries, desc="MP2020 corrections"):
         cse = ComputedStructureEntry.from_dict(entry_dict)
         if (processed := compatibility.process_entry(cse, clean=True)) is None:
             incompatible.append(cse.entry_id)

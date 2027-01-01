@@ -49,7 +49,7 @@
         (_, idx) => (model.recovered[idx] + model.preserved[idx]) / model.n,
       ),
       label: `${model.label} · n=${format_num(model.n, `,`)}${model.overlapping ? ` · ${model.overlapping} overlapping` : ``}`,
-      line_style: { color: model.color, curve: `linear` as const },
+      line_style: { color: model.color, dash: model.dash, curve: `linear` as const },
       point_style: { fill: model.color },
       markers: `line+points` as const,
     })),
@@ -76,25 +76,27 @@
   </label>
 </div>
 <p>
-  DFT changed the starting space group for <strong>
+  DFT changed the starting space group for
+  <strong>
     {format_num(subsets[0].total, `,`)}
   </strong>
-  of {format_num(data.covered, `,`)} materials covered by all {keys.length} models at both tolerances.
-  Keeping every starting group would score
+  of {format_num(data.covered, `,`)} materials covered by all {keys.length} models at both
+  tolerances. Keeping every starting group would score
   <strong>{percent(1 - subsets[0].total / data.covered)}</strong> overall.
 </p>
 <p>
-  For the {format_num(subset.total, `,`)} selected changes, each model ends in the DFT group,
-  the initial group, or a third group. Select a percentage to inspect an example.
+  For the {format_num(subset.total, `,`)} selected changes, each model ends in the DFT
+  group, the initial group, or a third group. Select a percentage to inspect an example.
 </p>
 <div style="overflow-x: auto">
   <table aria-label="Space-group changes">
     <thead>
       <tr>
-        <th>Model</th><th aria-label="Outcome distribution"></th>
-        {#each outcomes as outcome, idx (outcome)}<th>
-            <i style:background={colors[idx]}></i>{outcome}
-          </th>{/each}
+        <th>Model</th>
+        <th aria-label="Outcome distribution"></th>
+        {#each outcomes as outcome, idx (outcome)}
+          <th><i style:background={colors[idx]}></i>{outcome}</th>
+        {/each}
       </tr>
     </thead>
     <tbody>
@@ -128,8 +130,9 @@
   </table>
 </div>
 <small>
-  The menu includes the {subsets.length - Object.keys(labels).length} most frequent transitions.
-  Stable means that each of the initial and DFT groups is unchanged across both tolerances.
+  The menu includes the {subsets.length - Object.keys(labels).length} most frequent
+  transitions. Stable means that each of the initial and DFT groups is unchanged across
+  both tolerances.
 </small>
 
 <h3 style="text-align: center; margin-top: 2em">
@@ -142,11 +145,11 @@
   legend={{ style: `max-height: 34%; overflow: auto; font-size: 0.8em` }}
   style="height: 400px" />
 <p>
-  The same {format_num(sensitivity.identity.parameters.sample_size, `,`)} randomly sampled WBM
-  IDs are used for each model, excluding missing predictions and cells with sites within 0.2
-  Å of one another. The latter can produce ambiguous site assignments at the largest tolerance.
-  MoyoPy analyzes each endpoint independently at every tolerance. Changing the tolerance can
-  change the DFT label too.
+  The same {format_num(sensitivity.identity.parameters.sample_size, `,`)} randomly sampled
+  WBM IDs are used for each model, excluding missing predictions and cells with sites
+  within 0.2 Å of one another. The latter can produce ambiguous site assignments at the
+  largest tolerance. MoyoPy analyzes each endpoint independently at every tolerance.
+  Changing the tolerance can change the DFT label too.
 </p>
 
 <style>
@@ -156,12 +159,15 @@
     justify-content: center;
     gap: 1em;
     label {
+      display: flex;
+      align-items: center;
+      gap: 0.5em;
       min-width: 0;
       font-size: 0.9em;
+      white-space: nowrap;
     }
     select {
-      max-width: 100%;
-      display: block;
+      min-width: 0;
     }
   }
   table {

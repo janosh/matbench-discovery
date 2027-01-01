@@ -25,7 +25,7 @@ doi: https://doi.org/10.1038/s41524-021-00650-1
 paper: https://arxiv.org/abs/2106.01829
 docs: https://jarvis.nist.gov/jalignn
 pypi: https://pypi.org/project/alignn
-pr_url: https://github.com/janosh/matbench-discovery/pull/85
+pr_url: https://github.com/janosh/matbench-discovery/pull/37
 checkpoint_url: https://figshare.com/files/41233560 # 2023-06-02-pbenner-best-alignn-model.pth.zip, https://figshare.com/articles/dataset/Matbench_Discovery_v1_0_0/22715158?file=41233560
 license:
   code: MIT
@@ -75,13 +75,12 @@ metrics:
       Recall: 0.656 # fraction
       Accuracy: 0.832 # fraction
       TP: 27991 # count
-      FP: 28412 # count
-      TN: 185863 # count
+      FP: 28413 # count
+      TN: 185862 # count
       FN: 14697 # count
       MAE: 0.092 # eV/atom
       RMSE: 0.154 # eV/atom
-      R2: 0.275 # dimensionless
-      missing_preds: 1 # count
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.566 # fraction
       DAF: 3.205 # dimensionless
@@ -94,5 +93,4 @@ metrics:
       FN: 10725 # count
       MAE: 0.093 # eV/atom
       RMSE: 0.154 # eV/atom
-      R2: 0.299 # dimensionless
       missing_preds: 0 # count

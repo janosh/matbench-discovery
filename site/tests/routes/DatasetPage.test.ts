@@ -1,5 +1,6 @@
 import DATASETS from '$pkg/datasets.yml'
 import type { Dataset } from '#lib/types.ts'
+import { load } from '#routes/data/(details)/+layout.server.ts'
 import Layout from '#routes/data/(details)/+layout.svelte'
 import MPtrjPage from '#routes/data/(details)/mptrj/+page.svelte'
 import WbmPage from '#routes/data/(details)/wbm/+page.svelte'
@@ -12,11 +13,37 @@ const mount_layout = (dataset: Dataset) => {
   const children = createRawSnippet(() => ({ render: () => `<b>figures</b>` }))
   mount(Layout, {
     target: document.body,
-    props: { data: { dataset }, params: {}, children },
+    props: { data: { dataset, title: ``, description: `` }, params: {}, children },
   })
 }
 
 describe(`Dataset Detail Page`, () => {
+  it.each([
+    [`MDR Phonon PBE`, `/data/(details)/[slug]`], // its description has a link
+    [`ELEMENTA`, `/data/(details)/[slug]`], // 1,400 characters
+    [`MPtrj`, `/data/(details)/mptrj`],
+  ] as const)(
+    `loads the name and a short plain-text description of %s`,
+    async (key, id) => {
+      const dataset = DATASETS[key]
+      const params = id.endsWith(`]`) ? { slug: dataset.slug } : {}
+      await expect(
+        (async () => load({ params, route: { id } } as Parameters<typeof load>[0]))(),
+      ).resolves.toEqual({
+        dataset,
+        title: dataset.name,
+        description: expect.stringMatching(/^[^<>[\]]{50,340}$/),
+      })
+    },
+  )
+
+  it(`ends page descriptions after the first sentence, even one that ends in a quote`, () => {
+    const { slug } = DATASETS[`MDR-MP PBE ω_q`]
+    const route = { id: `/data/(details)/[slug]` }
+    const data = load({ params: { slug }, route } as Parameters<typeof load>[0])
+    expect(data).toHaveProperty(`description`, expect.stringMatching(/Potentials"\.$/))
+  })
+
   // Cover optional metadata, versioned datasets, and minimal entries.
   it.each([
     `MP 2022`,

@@ -134,6 +134,7 @@ def test_memory_peaks_reads_jax_allocator() -> None:
 def test_run_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Runs record code, packages and tuning variables, but nothing private."""
     for key, value in {
+        "ILMLIP_JAX_SPIN": "1",
         "OMP_NUM_THREADS": "8",
         "TACE_USE_CUE": "1",
         "TF_FORCE_GPU_ALLOW_GROWTH": "true",
@@ -179,6 +180,7 @@ def test_run_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
     assert None not in environment["packages"]
     env_vars = environment["env_vars"]
     assert (env_vars["OMP_NUM_THREADS"], env_vars["TACE_USE_CUE"]) == ("8", "1")
+    assert env_vars["ILMLIP_JAX_SPIN"] == "1"
     assert env_vars["TF_FORCE_GPU_ALLOW_GROWTH"] == "true"
     assert env_vars["XLA_FLAGS"] == "--xla_gpu_autotune_level=0"
     assert "secret" not in env_vars.values()

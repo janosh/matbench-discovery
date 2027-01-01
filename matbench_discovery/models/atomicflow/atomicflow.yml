@@ -56,7 +56,6 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex, ELEMENTA]
 model_params: 62248732
-size: 62M
 fine_tune: true
 test_set_informed:
 - tasks: [discovery, geo_opt]
@@ -93,7 +92,6 @@ hyperparams:
     max_fire_steps: 100
     fire_maxstep: 0.2
     fire_fmax: 0.02
-    checkpoint_sha256: acc46b2b81800ad85eeda98c9a098673f84081d588c2d2208459809dc6a3aa9b
 
 notes:
   description: |
@@ -143,13 +141,12 @@ metrics:
       Recall: 0.923 # fraction
       Accuracy: 0.971 # fraction
       TP: 39397 # count
-      FP: 4266 # count
-      TN: 210009 # count
+      FP: 4267 # count
+      TN: 210008 # count
       FN: 3291 # count
       MAE: 0.018 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.861 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.069 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.931 # fraction
       DAF: 6.08 # dimensionless
@@ -162,7 +159,6 @@ metrics:
       FN: 2080 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.067 # eV/atom
-      R2: 0.866 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

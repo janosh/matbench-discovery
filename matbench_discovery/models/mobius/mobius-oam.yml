@@ -14,15 +14,10 @@ authors:
 repo: https://github.com/Jonsnow-willow/rune
 doi:
 paper: https://github.com/Jonsnow-willow/rune/blob/7f2a36c643bb79149b4714c04263002b7aea5f92/docs/paper.pdf
-docs: https://github.com/Jonsnow-willow/rune
-pypi:
 pr_url: https://github.com/janosh/matbench-discovery/pull/415
-# CONFIRMED_UPLOAD: public inference weight `model.pt` is on Figshare.
-# The public model.pt is state-identical to the historical epoch-0001.pt checkpoint.
 checkpoint_url: https://figshare.com/files/71448163
 checkpoint_sha256: 971e74ddfea4026d5507bd5158c825ec4ad07fb58d287670cd3d6ecd5bff3712
 
-# CONFIRMED: the RUNE source repository is released under LGPL-3.0; the public checkpoint is released under CC-BY-4.0.
 license:
   code: LGPL-3.0
   code_url: https://github.com/Jonsnow-willow/rune/blob/main/LICENSE
@@ -34,9 +29,6 @@ environment:
   - rune-mlff @ git+https://github.com/Jonsnow-willow/rune@7f2a36c643bb79149b4714c04263002b7aea5f92
   - torch==2.10.0
   python_version: '3.14'
-  find_links: []
-  extra_index_urls: []
-  project:
 
 architecture_types: [gnn]
 train_task: S2EFS
@@ -44,7 +36,6 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 fine_tune: true
-size: 5M
 model_params: 5001403
 
 replaced_costs:
@@ -90,7 +81,7 @@ hyperparams:
 notes:
   description: |
     Möbius OAM is an equivariant atomistic model pretrained on OMat24 and
-    fine-tuned on sAlex and MPTrj. This submission contains the public EQ
+    fine-tuned on sAlex and MPtrj. This submission contains the public EQ
     inference checkpoint and the discovery, geometry-optimization, and phonon
     thermal-conductivity artifacts generated from it. The public model key is
     intentionally kept as mobius-oam.
@@ -112,8 +103,6 @@ notes:
     **Figshare DOI:** https://doi.org/10.6084/m9.figshare.35010493
 
     **Checkpoint SHA-256:** 9d05e3cbad32ef410ab68d9853de5f0a50877ba807e778e0ab570e67e68d72cd
-
-    **Inference weight SHA-256:** 971e74ddfea4026d5507bd5158c825ec4ad07fb58d287670cd3d6ecd5bff3712
 
 metrics:
   discovery:
@@ -140,13 +129,12 @@ metrics:
       Recall: 0.904 # fraction
       Accuracy: 0.955 # fraction
       TP: 38569 # count
-      FP: 7394 # count
-      TN: 206881 # count
+      FP: 7395 # count
+      TN: 206880 # count
       FN: 4119 # count
       MAE: 0.021 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.863 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.068 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.891 # fraction
       DAF: 5.708 # dimensionless
@@ -159,7 +147,6 @@ metrics:
       FN: 2821 # count
       MAE: 0.021 # eV/atom
       RMSE: 0.067 # eV/atom
-      R2: 0.869 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

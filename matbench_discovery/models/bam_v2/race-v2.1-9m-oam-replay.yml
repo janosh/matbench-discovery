@@ -38,7 +38,6 @@ trained_by:
 repo: https://github.com/myung-group/BAM_V2
 doi:
 paper:
-docs: https://github.com/myung-group/BAM_V2/tree/main
 pr_url: https://github.com/janosh/matbench-discovery/pull/421
 # weights-only file: config + EMA parameters (arrays bit-identical) of the 859 MB training checkpoint
 # race-v2.1-9m-oam-replay.pkl that the runs loaded
@@ -56,7 +55,6 @@ environment:
   - bam-v2 @ git+https://github.com/myung-group/BAM_V2@c1873e0fe14cacb69775fdb54ccb281269fc82d8
   - jax[cuda13]==0.12.1
   - flax==0.12.12
-  - optax
   - jraph
   - e3nn-jax==0.21.0
   - vesin==0.6.3
@@ -149,13 +147,12 @@ metrics:
       Recall: 0.882 # fraction
       Accuracy: 0.962 # fraction
       TP: 37649 # count
-      FP: 4831 # count
-      TN: 209444 # count
+      FP: 4832 # count
+      TN: 209443 # count
       FN: 5039 # count
       MAE: 0.02 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.869 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.905 # fraction
       DAF: 5.995 # dimensionless
@@ -168,7 +165,6 @@ metrics:
       FN: 3376 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.876 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

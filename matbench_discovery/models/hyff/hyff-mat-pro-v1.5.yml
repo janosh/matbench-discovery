@@ -28,7 +28,6 @@ environment:
   - hyff[ase] @ git+https://github.com/Tencent-Hunyuan/Hyra-results.git@0cbd49d2a1969b242c3ad647ab42394f1849c0f4#subdirectory=AI4Science/hyff
   - torch==2.15.0
   - triton>=3.3
-  - safetensors>=0.4
   - warp-lang==1.10.1
   - nvalchemi-toolkit-ops==0.3.1
 architecture_types:
@@ -144,13 +143,12 @@ metrics:
       Recall: 0.931 # fraction
       Accuracy: 0.974 # fraction
       TP: 39744 # count
-      FP: 3773 # count
-      TN: 210502 # count
+      FP: 3774 # count
+      TN: 210501 # count
       FN: 2944 # count
       MAE: 0.016 # eV/atom
-      RMSE: 0.064 # eV/atom
-      R2: 0.875 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.065 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.941 # fraction
       DAF: 6.153 # dimensionless
@@ -163,7 +161,6 @@ metrics:
       FN: 1787 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.063 # eV/atom
-      R2: 0.882 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

@@ -36,13 +36,12 @@ trained_by:
 repo: https://github.com/atomicarchitects/equiformer_v3
 doi: https://doi.org/10.48550/arXiv.2604.09130
 paper: https://arxiv.org/abs/2604.09130
-docs: https://github.com/atomicarchitects/equiformer_v3
 pr_url: https://github.com/janosh/matbench-discovery/pull/320
 checkpoint_url: https://huggingface.co/mirror-physics/equiformer_v3/resolve/48620073bd84259c23d6803fcd37058fedf2f0fc/checkpoint/mptrj_gradient.pt
 checkpoint_sha256: 59c6c23573a3b05b347662f473209d1bb1ccb5b85f6624a8f87072e7c397addf
 license:
   code: MIT
-  code_url: https://github.com/atomicarchitects/equiformer_v3
+  code_url: https://github.com/atomicarchitects/equiformer_v3/blob/main/LICENSE
   checkpoint: MIT
   checkpoint_url: https://huggingface.co/mirror-physics/equiformer_v3
 
@@ -61,6 +60,7 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj]
 model_params: 30278113
+fine_tune: true
 training_cost:
   entries:
   - hardware: NVIDIA H100
@@ -126,13 +126,12 @@ metrics:
       Recall: 0.889 # fraction
       Accuracy: 0.948 # fraction
       TP: 37934 # count
-      FP: 8515 # count
-      TN: 205760 # count
+      FP: 8516 # count
+      TN: 205759 # count
       FN: 4754 # count
       MAE: 0.027 # eV/atom
-      RMSE: 0.071 # eV/atom
-      R2: 0.844 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.072 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.868 # fraction
       DAF: 5.512 # dimensionless
@@ -145,7 +144,6 @@ metrics:
       FN: 3307 # count
       MAE: 0.028 # eV/atom
       RMSE: 0.072 # eV/atom
-      R2: 0.849 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

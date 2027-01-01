@@ -48,8 +48,9 @@ def msgs(checks: ingest.Checklist, status: str) -> list[str]:
     return [msg for stat, msg in checks.results if stat == status]
 
 
-# the real one, before shared_runner_calls stubs it out for check_submission
+# the real ones, before fixtures stub them out for check_submission
 clear_dry_run_outputs = ingest.clear_dry_run_outputs
+check_raw_files = ingest.check_raw_files
 pytestmark = pytest.mark.usefixtures("shared_runner_calls")
 
 
@@ -77,7 +78,8 @@ def shared_runner_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 @pytest.fixture
 def no_artifact_reads(monkeypatch: pytest.MonkeyPatch) -> None:
     """Skip the checks that read (or download) a pending submission's files."""
-    for name in ("run_provenance", "harmonic_sidecar", "phonon_displacement"):
+    files = ("run_provenance", "harmonic_sidecar", "phonon_displacement", "raw_files")
+    for name in files:
         monkeypatch.setattr(ingest, f"check_{name}", lambda *_args: None)
 
 
@@ -896,64 +898,55 @@ def test_check_submission_requires_every_task(
     assert (task in ingest.missing_task_preds(model)) is expected[2]
 
 
+PUBLIC_RULE = "code and weights must be public"
+
+
 @pytest.mark.usefixtures("no_artifact_reads")
 @pytest.mark.parametrize(
-    ("changes", "lifecycle", "expected"),
+    ("lifecycle", "key", "value", "topic", "expected"),
     [
-        ({"repo": None}, "pending", "repo: code and weights must be public"),
-        ({"checkpoint_url": None}, "active", "checkpoint_url: code and weights"),
+        ("pending", "repo", None, f"repo: {PUBLIC_RULE}", ingest.FAIL),
+        ("active", "checkpoint_url", None, f"url: {PUBLIC_RULE}", ingest.FAIL),
         (
-            {"license": {"code": "MIT", "checkpoint": "unreleased"}},
             "pending",
-            "license.checkpoint: code and weights",
+            "license",
+            {"code": "MIT", "checkpoint": "unreleased"},
+            f"license.checkpoint: {PUBLIC_RULE}",
+            ingest.FAIL,
         ),
-        ({"checkpoint_url": None}, "deprecated", None),
-        ({}, "pending", None),
+        ("deprecated", "checkpoint_url", None, PUBLIC_RULE, None),
+        ("pending", "test_set_informed", None, PUBLIC_RULE, None),
+        # submissions must answer test_set_informed, if only as []
+        ("pending", "test_set_informed", None, "test_set_informed", ingest.FAIL),
+        ("pending", "test_set_informed", [], "test_set_informed", ingest.PASS),
+        ("pending", "test_set_informed", {}, "test_set_informed", ingest.FAIL),
+        (
+            "pending",
+            "test_set_informed",
+            [{"tasks": ["phonons"]}],
+            "test_set_informed",
+            ingest.PASS,
+        ),
+        # omission reads as "none" once reviewed
+        ("active", "test_set_informed", None, "test_set_informed", None),
     ],
 )
-def test_submissions_need_public_code_and_weights(
+def test_submissions_meet_metadata_rules(
     monkeypatch: pytest.MonkeyPatch,
-    changes: dict[str, Any],
+    *,
     lifecycle: str,
+    key: str,
+    value: object,
+    topic: str,
     expected: str | None,
 ) -> None:
-    """The checklist names what isn't public about a submission or active model."""
-    model = Model["mace_mpa_0"]
-    for key, value in (changes | {"lifecycle": lifecycle}).items():
-        monkeypatch.setitem(model.metadata, key, value)
-    checks = ingest.Checklist()
-    ingest.check_submission(model, checks)
-    failures = [msg for msg in msgs(checks, ingest.FAIL) if "must be public" in msg]
-    assert len(failures) == (expected is not None), failures
-    assert (expected or "") in "".join(failures)
-
-
-@pytest.mark.usefixtures("no_artifact_reads")
-@pytest.mark.parametrize(
-    ("lifecycle", "answer", "expected"),
-    [
-        ("pending", None, ingest.FAIL),  # None: key absent
-        ("pending", [], ingest.PASS),
-        ("pending", {}, ingest.FAIL),
-        ("pending", [{"tasks": ["phonons"]}], ingest.PASS),
-        ("active", None, None),  # omission reads as "none" once reviewed
-    ],
-)
-def test_pending_submissions_answer_test_set_informed(
-    monkeypatch: pytest.MonkeyPatch,
-    lifecycle: str,
-    answer: list[dict[str, list[str]]] | dict[str, object] | None,
-    expected: str | None,
-) -> None:
-    """Pending submissions must state test_set_informed, if only as []."""
+    """The checklist names what isn't public or answered about a submission."""
     model = Model["mace_mpa_0"]
     monkeypatch.setitem(model.metadata, "lifecycle", lifecycle)
-    monkeypatch.delitem(model.metadata, "test_set_informed", raising=False)
-    if answer is not None:
-        monkeypatch.setitem(model.metadata, "test_set_informed", answer)
+    monkeypatch.setitem(model.metadata, key, value)
     checks = ingest.Checklist()
     ingest.check_submission(model, checks)
-    statuses = [status for status, msg in checks.results if "test_set_informed" in msg]
+    statuses = [status for status, msg in checks.results if topic in msg]
     assert statuses == ([expected] if expected else [])
 
 
@@ -1235,6 +1228,7 @@ SIDECAR_NAME = (
 URL_REF = {"name": SIDECAR_NAME, "url": "https://example.com/x"}
 
 
+@pytest.mark.usefixtures("no_artifact_reads")
 def test_check_submission_survives_malformed_artifacts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1247,7 +1241,6 @@ def test_check_submission_survives_malformed_artifacts(
 
     monkeypatch.setattr(ingest, "cost_provenance_problems", corrupt)
     monkeypatch.setattr(ingest, "check_run_provenance", corrupt)
-    monkeypatch.setattr(ingest, "check_harmonic_sidecar", lambda *_args: None)
     checks = ingest.Checklist()
     ingest.check_submission(model, checks)
     failures = msgs(checks, ingest.FAIL)
@@ -1354,8 +1347,9 @@ def test_kappa_requires_v4_harmonic_sidecar(
         "kappa_103_phonon_path",
         property(lambda self: reads.append(resolve_sidecar(self)) or reads[-1]),
     )
-    # verifies run-info files, which a pending submission would download from Figshare
-    monkeypatch.setattr(ingest, "check_run_provenance", lambda *_args: None)
+    # these read run-info files, which a pending submission would download from Figshare
+    for name in ("run_provenance", "phonon_displacement"):
+        monkeypatch.setattr(ingest, f"check_{name}", lambda *_args: None)
     checks = ingest.Checklist()
     ingest.check_submission(model, checks)
     status = {"ok": ingest.PASS, "fail": ingest.FAIL, "skip": ingest.SKIP}
@@ -1408,6 +1402,7 @@ def test_submissions_need_raw_files(
     """Submissions come with the force sets of all materials that have phonons, the
     harmonic phonons and all MD trajectories.
     """
+    monkeypatch.setattr(ingest, "check_raw_files", check_raw_files)
     model = Model["mace_mpa_0"]
     metrics = model.metadata["metrics"]
     if lifecycle == "merged":  # the rule outlives the pending state

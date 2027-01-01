@@ -118,7 +118,9 @@
     '/benchmarks/geo-opt': `Metrics and analysis of predicting ground state geometries.`,
     '/benchmarks/md': `Metrics and analysis of molecular dynamics observables vs ab-initio reference trajectories.`,
   }
-  let description = $derived(descriptions[url] ?? base_description)
+  let description = $derived(
+    page.data.description ?? descriptions[url] ?? base_description,
+  )
 
   const page_labels = Object.fromEntries(
     [
@@ -137,11 +139,7 @@
   // readable label for routes without a hand-picked one, e.g. /models -> Models
   const route_label = (route: string): string =>
     page_labels[route] ?? route.split(`/`).filter(Boolean).map(slug_to_title).join(` · `)
-  let title = $derived(
-    url === `/`
-      ? ``
-      : `${page.data.title ?? page.data.dataset?.name ?? route_label(url)} • `,
-  )
+  let title = $derived(url === `/` ? `` : `${page.data.title ?? route_label(url)} • `)
 </script>
 
 <!-- PageSearch only handles ⌘K itself once loaded -->
@@ -174,6 +172,7 @@
   <meta property="og:title" content="{title}Matbench Discovery" />
   <meta property="og:description" content={description} />
   <meta property="og:url" content="{pkg.homepage}{url}" />
+  <link rel="canonical" href="{pkg.homepage}{url}" />
 </svelte:head>
 
 {#if ![`/`, `/models`, `/benchmarks/geo-opt`].includes(url)}

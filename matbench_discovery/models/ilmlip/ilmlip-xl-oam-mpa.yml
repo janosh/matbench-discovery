@@ -50,7 +50,6 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 fine_tune: true
-size: XL
 model_params: 6953980
 training_cost:
   reason: Includes pre-training and fine-tuning.
@@ -192,13 +191,12 @@ metrics:
       Recall: 0.875 # fraction
       Accuracy: 0.961 # fraction
       TP: 37334 # count
-      FP: 4600 # count
-      TN: 209675 # count
+      FP: 4601 # count
+      TN: 209674 # count
       FN: 5354 # count
       MAE: 0.02 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.872 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.066 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.901 # fraction
       DAF: 5.97 # dimensionless
@@ -211,7 +209,6 @@ metrics:
       FN: 3506 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.064 # eV/atom
-      R2: 0.878 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

@@ -133,13 +133,12 @@ metrics:
       Recall: 0.825 # fraction
       Accuracy: 0.918 # fraction
       TP: 35203 # count
-      FP: 13525 # count
-      TN: 200750 # count
+      FP: 13526 # count
+      TN: 200749 # count
       FN: 7485 # count
       MAE: 0.039 # eV/atom
-      RMSE: 0.08 # eV/atom
-      R2: 0.802 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.081 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.779 # fraction
       DAF: 4.809 # dimensionless
@@ -152,7 +151,6 @@ metrics:
       FN: 5496 # count
       MAE: 0.041 # eV/atom
       RMSE: 0.081 # eV/atom
-      R2: 0.805 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

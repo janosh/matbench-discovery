@@ -56,6 +56,7 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 model_params: 221853358
+fine_tune: true
 training_cost:
   entries:
   - hardware: NVIDIA H20
@@ -168,18 +169,17 @@ metrics:
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_processes: 1, run_time_sec: 89714, load_time_sec: 12.12, max_rss_gb: 2.945, max_gpu_mem_gb: 5.401} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.919 # fraction
-      DAF: 5.493 # dimensionless
+      DAF: 5.492 # dimensionless
       Precision: 0.912 # fraction
       Recall: 0.925 # fraction
       Accuracy: 0.973 # fraction
       TP: 39477 # count
-      FP: 3788 # count
-      TN: 210487 # count
+      FP: 3789 # count
+      TN: 210486 # count
       FN: 3211 # count
       MAE: 0.016 # eV/atom
-      RMSE: 0.064 # eV/atom
-      R2: 0.874 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.065 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.937 # fraction
       DAF: 6.13 # dimensionless
@@ -192,7 +192,6 @@ metrics:
       FN: 1953 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.064 # eV/atom
-      R2: 0.881 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

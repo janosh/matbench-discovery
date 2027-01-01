@@ -1,7 +1,7 @@
 // Auto-generates mlip-github-activity.json from matbench_discovery/models/*/*.yml (active models only).
 // Fails on any unreadable YAML, corrupt cache or GitHub API error instead of
 // silently publishing stale or partial data.
-// Usage: pnpm fetch:github-activity [--force-refresh]
+// Usage: vp run fetch:github-activity [--force-refresh]
 // Set GITHUB_TOKEN env var to avoid rate limits
 import { parse_yaml } from 'svelte-widgets/yaml'
 import { glob, mkdir, readFile, stat, writeFile } from 'node:fs/promises'

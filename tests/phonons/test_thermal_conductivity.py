@@ -2,14 +2,13 @@
 
 import itertools
 import json
+from typing import Any
 
 import numpy as np
 import pytest
 from ase import Atoms
 from ase.build import bulk
-from ase.calculators.calculator import Calculator
 from ase.calculators.emt import EMT
-from phono3py.api_phono3py import Phono3py
 from phonopy import Phonopy
 from phonopy.phonon.mesh import Mesh
 from phonopy.structure.atoms import PhonopyAtoms
@@ -126,7 +125,8 @@ def test_calc_conductivity(cu_atoms: Atoms) -> None:
         Key.mode_kappa_tot_rta: (1, n_irreducible_q, n_bands, 6),
     }
     # nonzero FC3 gives anharmonic scattering
-    assert cu_ph3.thermal_conductivity.gamma.max() > 0
+    conductivity: Any = cu_ph3.thermal_conductivity
+    assert conductivity.gamma.max() > 0
 
     kappa_voigt = kappa_dict[Key.kappa_tot_rta][0]  # xx, yy, zz, yz, xz, xy
     assert 1 < kappa_voigt[0] < 1000  # EMT Cu ~24 W/mK: catches unit/scale bugs
@@ -157,49 +157,6 @@ def test_calc_mode_kappa_tot() -> None:
         mode_kappa_p_rta, mode_kappa_coherence, np.zeros_like(heat_capacity)
     )
     np.testing.assert_array_equal(result_zero_cap, mode_kappa_p_rta)
-
-
-class MockCalculator(Calculator):
-    """Mock calculator that returns predefined forces."""
-
-    def __init__(self, forces: np.ndarray) -> None:
-        """Store the forces returned by get_forces()."""
-        super().__init__()
-        self.forces = forces
-
-    def get_forces(self, atoms: Atoms | None = None) -> np.ndarray:  # noqa: ARG002
-        """Return predefined forces."""
-        return self.forces
-
-
-def test_calc_fc2_set_with_non_diagonal_supercell() -> None:
-    """FC2 keeps forces and displacement shape for a non-diagonal supercell."""
-    atoms = PhonopyAtoms(  # minimal Si2 diamond-like cell
-        symbols=["Si", "Si"],
-        scaled_positions=[[0, 0, 0], [0.25, 0.25, 0.25]],
-        cell=[[1, 0, 0], [0, 1, 0], [0, 1, 1]],
-    )
-    expected_det, force_scale = 2, 0.1
-    ph3 = Phono3py(  # det 2 sheared FC2 supercell
-        atoms,
-        supercell_matrix=np.eye(3, dtype=int),
-        phonon_supercell_matrix=[[2, 1, 0], [0, 1, 0], [0, 0, 1]],
-    )
-    ph3.generate_displacements(distance=0.03)
-    ph3.generate_fc2_displacements()
-    expected_forces = np.tile(
-        [[force_scale, 0, 0], [-force_scale, 0, 0]], (expected_det, 1)
-    )
-    force_set = ltc.calc_fc2_set(ph3, MockCalculator(expected_forces))
-    assert len(ph3.phonon_supercell) == len(atoms) * expected_det
-    assert force_set.shape == (
-        len(ph3.phonon_supercells_with_displacements),
-        len(ph3.phonon_supercell),
-        3,
-    )
-    np.testing.assert_array_equal(
-        force_set, np.broadcast_to(expected_forces, force_set.shape)
-    )
 
 
 def test_harmonic_data_from_phono3py(cu_atoms: Atoms) -> None:

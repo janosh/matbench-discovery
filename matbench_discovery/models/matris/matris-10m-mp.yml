@@ -30,7 +30,6 @@ trained_by:
   orcid: https://orcid.org/0009-0004-6801-7033
 
 repo: https://github.com/HPC-AI-Team/MatRIS
-docs:
 paper: https://arxiv.org/abs/2603.02002
 doi: https://doi.org/10.48550/arXiv.2603.02002
 pr_url: https://github.com/janosh/matbench-discovery/pull/293
@@ -62,7 +61,6 @@ test_set_informed:
   url: https://arxiv.org/abs/2603.02002
   location: Section 4.5, Table 4
   quote: We train the MatRIS-S on MPTrj and evaluate it on 15,000 randomly sampled structures from the WBM dataset
-size: 10M
 model_params: 10443505
 training_cost:
   entries:
@@ -91,7 +89,7 @@ hyperparams:
     optimizer: AdamW(weight_decay=0.01)
     learning_rate: 0.0003
     learning_rate_schedule: CosineAnnealingLR(T_max=100, min_lr=3e-6)
-    batch_size: 512
+    batch_size: 320
     epochs: 100
     loss: MAE, L2MAE
     loss_weights:
@@ -167,13 +165,12 @@ metrics:
       Recall: 0.858 # fraction
       Accuracy: 0.944 # fraction
       TP: 36623 # count
-      FP: 8400 # count
-      TN: 205875 # count
+      FP: 8401 # count
+      TN: 205874 # count
       FN: 6065 # count
       MAE: 0.03 # eV/atom
-      RMSE: 0.075 # eV/atom
-      R2: 0.824 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.077 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.851 # fraction
       DAF: 5.472 # dimensionless
@@ -186,7 +183,6 @@ metrics:
       FN: 4293 # count
       MAE: 0.031 # eV/atom
       RMSE: 0.076 # eV/atom
-      R2: 0.829 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

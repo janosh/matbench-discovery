@@ -9,169 +9,124 @@ from glob import glob
 from typing import Any, Self, override
 
 import yaml
+from yaml.cyaml import CSafeLoader
 
 from matbench_discovery import DEFAULT_CACHE_DIR, PKG_DIR, artifact_path
 from matbench_discovery.remote.download import resolve_verified_file
 
-# axis-label unit suffix
-EV_PER_ATOM = "<span style='font-size: 0.8em; font-weight: lighter;'>(eV/atom)</span>"
-
-
-class LabelEnum(StrEnum):
-    """StrEnum whose members carry a pretty label."""
-
-    def __new__(cls, val: str, label: str = "") -> Self:
-        """Create a member with value ``val``."""
-        member = str.__new__(cls, val)
-        member._value_ = val
-        member.__dict__["label"] = label
-        return member
-
-    @property
-    def label(self) -> str:
-        """Pretty label, read-only."""
-        return self.__dict__["label"]
-
 
 @unique
-class Key(LabelEnum):
+class Key(StrEnum):
     """Keys used to access dataframes columns."""
 
-    dft_energy = "uncorrected_energy", "DFT Energy"
-    e_form_dft = (
-        "e_form_per_atom_mp2020_corrected",
-        f"DFT E<sub>form</sub> {EV_PER_ATOM}",
-    )
-    e_form_raw = (
-        "e_form_per_atom_uncorrected",
-        f"DFT raw E<sub>form</sub> {EV_PER_ATOM}",
-    )
-    e_form_wbm = "e_form_per_atom_wbm", f"WBM E<sub>form</sub> {EV_PER_ATOM}"
+    dft_energy = "uncorrected_energy"
+    e_form_dft = "e_form_per_atom_mp2020_corrected"
+    e_form_raw = "e_form_per_atom_uncorrected"
+    e_form_wbm = "e_form_per_atom_wbm"
     # prediction column of model discovery CSVs
-    e_form_pred = "e_form_per_atom", f"Predicted E<sub>form</sub> {EV_PER_ATOM}"
-    each_true = "e_above_hull_mp2020_corrected_ppd_mp", "E<sub>MP hull dist</sub>"
-    each_wbm = "e_above_hull_wbm", "E<sub>WBM hull dist</sub>"
+    e_form_pred = "e_form_per_atom"
+    each_true = "e_above_hull_mp2020_corrected_ppd_mp"
+    each_wbm = "e_above_hull_wbm"
 
-    init_protostructure_spglib = (
-        "protostructure_spglib_initial_structure",
-        "Protostructure Label for Initial Structure using spglib",
-    )
-    protostructure_spglib = (
-        "protostructure_spglib",
-        "Protostructure Label for Relaxed Structure using spglib",
-    )
-    international_spg_name = "international_spg_name", "International space group name"
-    spg_num_diff = "spg_num_diff", "Difference in space group number"
-    n_sym_ops_diff = "n_sym_ops_diff", "Difference in number of symmetry operations"
+    init_protostructure_spglib = "protostructure_spglib_initial_structure"
+    protostructure_spglib = auto()  # of the relaxed structure
+    international_spg_name = auto()
+    spg_num_diff = auto()
+    n_sym_ops_diff = auto()
     # space group changed but the number of symmetry operations did not
-    symmetry_lateral = "symmetry_lateral", "Lateral symmetry change"
-    structure_rmsd_vs_dft = "structure_rmsd_vs_dft", "RMSD of structure to DFT"
-    rmsd_auc = "rmsd_auc", "RMSD AUC"
+    symmetry_lateral = auto()
+    structure_rmsd_vs_dft = auto()
+    rmsd_auc = auto()
 
     # keep in sync with model-schema.yml
-    missing_preds = "missing_preds", "Missing predictions"
+    missing_preds = auto()
 
-    uniq_proto = "unique_prototype", "Unique prototype"
+    uniq_proto = "unique_prototype"
 
-    # Thermal conductivity related keys
-    kappa_tot_rta = (
-        "kappa_tot_rta",
-        "Total thermal conductivity (relaxation time approximation)",
-    )
-    kappa_tot_avg = "kappa_tot_avg", "Average total thermal conductivity"
-    kappa_p_rta = "kappa_p_rta", "Particle-like thermal conductivity (RTA)"
-    kappa_c = "kappa_c", "Thermal conductivity correction"
-    mode_kappa_tot_rta = (
-        "mode_kappa_tot_rta",
-        "Mode-resolved total thermal conductivity (RTA)",
-    )
-    mode_kappa_tot_avg = (
-        "mode_kappa_tot_avg",
-        "Mode-resolved average thermal conductivity",
-    )
-    true_kappa_tot_avg = "true_kappa_tot_avg", "True average total thermal conductivity"
+    # Thermal conductivity (rta: relaxation time approximation, p: particle-like)
+    kappa_tot_rta = auto()
+    kappa_tot_avg = auto()
+    kappa_p_rta = auto()
+    kappa_c = auto()
+    mode_kappa_tot_rta = auto()
+    mode_kappa_tot_avg = auto()
+    true_kappa_tot_avg = auto()
 
-    # Diatomic curve metrics
-    tortuosity = "tortuosity", "Tortuosity (unitless)"
-    force_flips = "force_flips", "Force Flips (count)"
-    energy_jump = "energy_jump", "Energy Jump (eV)"
-    energy_diff_flips = "energy_diff_flips", "Energy Diff Flips (count)"
-    force_total_variation = "force_total_variation", "Force Total Variation (eV/Å)"
-    force_jump = "force_jump", "Force Jump (eV/Å)"
-    force_energy_mismatch = "force_energy_mismatch", "Force-Energy Mismatch (eV/Å)"
-    pbe_wall_dist_mae = "pbe_wall_dist_mae", "PBE Wall Distance MAE (Å)"
-    pbe_energy_mae = "pbe_energy_mae", "PBE Energy MAE (eV)"
-    pbe_bond_length_error = "pbe_bond_length_error", "PBE Bond Length Error (Å)"
-    pbe_well_depth_error = "pbe_well_depth_error", "PBE Well Depth Error (eV)"
-    pbe_force_mae = "pbe_force_mae", "PBE Force MAE (eV/Å)"
-    pbe_vib_freq_error = "pbe_vib_freq_error", "PBE Vib. Freq. Error (cm⁻¹)"
+    # Diatomic curve metrics (eV, Å, cm⁻¹)
+    tortuosity = auto()
+    force_flips = auto()
+    energy_jump = auto()
+    energy_diff_flips = auto()
+    force_total_variation = auto()
+    force_jump = auto()
+    force_energy_mismatch = auto()
+    pbe_wall_dist_mae = auto()
+    pbe_energy_mae = auto()
+    pbe_bond_length_error = auto()
+    pbe_well_depth_error = auto()
+    pbe_force_mae = auto()
+    pbe_vib_freq_error = auto()
 
     # Identity, structure and composition columns
-    mat_id = "material_id", "Material ID"
-    task_id = "task_id", "Task ID"
-    formula = "formula", "Formula"
-    n_sites = "n_sites", "Number of Sites"
-    n_structures = "n_structures", "Number of Structures"
-    atom_nums = "atom_nums", "Atomic Numbers"
-    atomic_number = "atomic_number", "Atomic Number"
-    structure = "structure", "Structure"
-    init_struct = "init_struct", "Initial Structure"
-    final_struct = "final_struct", "Final Structure"
-    computed_structure_entry = "computed_structure_entry", "Computed Structure Entry"
-    protostructure = "protostructure", "Protostructure Label"
+    mat_id = "material_id"
+    task_id = auto()
+    formula = auto()
+    n_sites = auto()
+    n_structures = auto()
+    atom_nums = auto()
+    atomic_number = auto()
+    structure = auto()
+    init_struct = auto()
+    final_struct = auto()
+    computed_structure_entry = auto()
+    protostructure = auto()
 
-    # Energies, forces and other DFT outputs
-    form_energy = "form_energy", "Formation Energy (eV/atom)"
-    formation_energy_per_atom = (
-        "formation_energy_per_atom",
-        "MP Formation Energy (eV/atom)",
-    )
-    bandgap_pbe = "bandgap_pbe", "PBE Band Gap (eV)"
-    forces = "forces", "Forces (eV/Å)"
-    stress = "stress", "Stress (eV/Å³)"
-    stress_trace = "stress_trace", "Stress Trace (eV/Å³)"
-    magmoms = "magmoms", "Magnetic Moments (μ<sub>B</sub>)"
+    # Energies, forces and other DFT outputs (eV, Å, μB)
+    form_energy = auto()
+    formation_energy_per_atom = auto()
+    bandgap_pbe = auto()
+    forces = auto()
+    stress = auto()
+    stress_trace = auto()
+    magmoms = auto()
 
     # Symmetry analysis
-    spg_num = "spg_num", "Space Group Number"
-    init_spg_num = "init_spg_num", "Initial Space Group Number"
-    final_spg_num = "final_spg_num", "Final Space Group Number"
-    hall_num = "hall_num", "Hall number"
-    hall_symbol = "hall_symbol", "Hall symbol"
-    wyckoff_symbols = "wyckoff_symbols", "Wyckoff symbols"
-    n_sym_ops = "n_sym_ops", "Total number of symmetries"
-    n_sym_ops_mae = (
-        "n_sym_ops_mae",
-        "Mean Absolute Error in Number of Symmetry Operations",
-    )
-    symprec = "symprec", "Symmetry Precision"
-    angle_tolerance = "angle_tolerance", "Angle Tolerance"
-    symmetry_match = "symmetry_match", "Symmetry Match"
-    symmetry_preservation = "symmetry_preservation", "Symmetry Preservation"
-    symmetry_recovery = "symmetry_recovery", "Symmetry Recovery"
-    n_symmetry_changes = "n_symmetry_changes", "DFT Space Group Changes"
-    symmetry_decrease = "symmetry_decrease", "Symmetry Decrease"
-    symmetry_increase = "symmetry_increase", "Symmetry Increase"
-    max_pair_dist = "max_pair_dist", "Maximum Pair Distance (Å)"
+    spg_num = auto()
+    init_spg_num = auto()
+    final_spg_num = auto()
+    hall_num = auto()
+    hall_symbol = auto()
+    wyckoff_symbols = auto()
+    n_sym_ops = auto()
+    n_sym_ops_mae = auto()
+    symprec = auto()
+    angle_tolerance = auto()
+    symmetry_match = auto()
+    symmetry_preservation = auto()
+    symmetry_recovery = auto()
+    n_symmetry_changes = auto()
+    symmetry_decrease = auto()
+    symmetry_increase = auto()
+    max_pair_dist = auto()
 
-    # Phonons
-    ph_freqs = "ph_freqs", "Phonon Frequencies (THz)"
-    has_imag_ph_modes = "has_imag_ph_modes", "Has Imaginary Phonon Modes"
-    mode_weights = "mode_weights", "Mode Weights"
-    q_points = "q_points", "q-Points"
-    sre = "sre", "Symmetric Relative Error"
-    srd = "srd", "Symmetric Relative Difference"
-    srme = "srme", "Symmetric Relative Mean Error"
+    # Phonon frequencies, in THz, and related metrics
+    ph_freqs = auto()
+    has_imag_ph_modes = auto()
+    mode_weights = auto()
+    q_points = auto()
+    sre = auto()
+    srd = auto()
+    srme = auto()
 
 
 @unique
-class TestSubset(LabelEnum):
+class TestSubset(StrEnum):
     """Which subset of the test data to use for evaluation."""
 
     __test__ = False  # stop pytest from thinking this is a unit test
 
-    uniq_protos = "unique_prototypes", "Unique Structure Prototypes"
-    full_test_set = "full_test_set", "Full Test Set"
+    uniq_protos = "unique_prototypes"
+    full_test_set = auto()
 
 
 MODEL_KEY_PATTERN = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
@@ -190,7 +145,7 @@ def _model_members() -> dict[str, tuple[auto, str, dict[str, Any]]]:
     for yaml_path in sorted(glob(f"{MODELS_DIR}/[!_]*/[!_]*.yml")):
         with open(yaml_path, encoding="utf-8") as file:
             # libyaml parses all model YAMLs ~8x faster than PyYAML's pure-Python loader
-            metadata = yaml.load(file, Loader=yaml.CSafeLoader)
+            metadata = yaml.load(file, Loader=CSafeLoader)
         if not isinstance(metadata, dict):
             raise TypeError(f"{yaml_path} must contain a YAML mapping")
         model_key = metadata.get("model_key")
@@ -247,7 +202,7 @@ class Model(StrEnum):
         __dict__ to read a changed YAML file again.
         """
         with open(self.yaml_path, encoding="utf-8") as file:
-            return yaml.load(file, Loader=yaml.CSafeLoader)  # libyaml, ~8x faster
+            return yaml.load(file, Loader=CSafeLoader)  # libyaml, ~8x faster
 
     @property
     def label(self) -> str:
@@ -457,11 +412,6 @@ class DataFiles(StrEnum):
     def url(self) -> str:
         """URL associated with the file."""
         return self.yaml[self.name]["url"]
-
-    @property
-    def label(self) -> str:
-        """No pretty label for DataFiles, use name instead."""
-        return self.name
 
     @property
     def rel_path(self) -> str:

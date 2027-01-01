@@ -175,7 +175,7 @@ def main(
 
 
 def upload_md_reference_clips(
-    manifest_path: str, article_id: int, *, dry_run: bool = False
+    manifest_path: str, article_id: int, *, dry_run: bool
 ) -> None:
     """Upload the MD reference clips that scripts/site_payloads/data_page.py wrote to
     the Data Files article, publish it, and record each clip's URL in the manifest.

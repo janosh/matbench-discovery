@@ -106,7 +106,10 @@
       <p role="alert">Could not load model comparison.</p>
       <button onclick={() => location.reload()}>Reload comparison</button>
       <button onclick={() => (comparison.open = false)}>Dismiss</button>
-      <details><summary>Asset details</summary>{to_error(error).message}</details>
+      <details>
+        <summary>Asset details</summary>
+        {to_error(error).message}
+      </details>
     </div>
   {/if}
 {/await}

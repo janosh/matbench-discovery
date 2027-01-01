@@ -161,7 +161,8 @@ def calc_rdf_error(
     if denominator == 0:
         return 100.0
     numerator = np.trapezoid(np.abs(g_r_ref - g_r_pred), x=radii)
-    return float(min(1, numerator / denominator) * 100)
+    # np.minimum keeps NaN, which min(1, nan) would score as 100
+    return float(np.minimum(1, numerator / denominator) * 100)
 
 
 def calc_rdf_adf(

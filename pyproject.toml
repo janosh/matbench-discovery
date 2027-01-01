@@ -130,17 +130,14 @@ pydocstyle.convention = "google"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 strict = true
-# deprecated calls in this repo's own code fail, those inside dependencies don't
+# warnings from this repo's own code and unclosed files fail, those of dependencies don't
 filterwarnings = [
   "ignore",
-  "error::DeprecationWarning:(matbench_discovery|scripts|test)",
-  "error::FutureWarning:(matbench_discovery|scripts|test)",
+  "error:::(matbench_discovery|scripts|test)",
+  "error::ResourceWarning",
+  "error::pytest.PytestUnraisableExceptionWarning",
 ]
 markers = ["network: checks live remote URLs and release assets"]
-
-[tool.ty.src]
-# PEP 723 model scripts carry their own requires-python / deps; type-check the library instead.
-exclude-scripts = true
 
 [tool.ty.rules]
 all = "error"
@@ -148,6 +145,7 @@ all = "error"
 # hook can't resolve, or plain `if value` checks of optional values
 dynamic-function-decorator-return = "ignore"
 truthiness-test-of-none-union = "ignore"
+unsound-assignment = "ignore"
 unsound-return = "ignore"
 # The isolated hook has no project dependencies, so third-party imports are unresolved.
 import-not-found = "ignore"
@@ -166,11 +164,9 @@ extend-ignore-identifiers-re = [
 
 [tool.typos.default.extend-words]
 Skelton = "Skelton" # Names
-Ono = "Ono"
 Noe = "Noe"
 aimd = "aimd" # ab-initio molecular dynamics
 ba = "ba" # Chemical element: Barium
-Formate = "Formate" # Chemistry
 nd = "nd" # Chemical element: Neodymium
 matris = "matris" # Model name (lowercase entries also cover MatRIS, MATRIS_*)
 mena = "mena" # Model name
@@ -223,20 +219,12 @@ hooks = [
 repo = "local"
 
 [[tool.prek.repos.hooks]]
-id = "vp-check"
-name = "Format + lint (oxfmt + oxlint)"
+id = "site-check"
+name = "Format, lint and type check site"
 # oxlint resolves tsconfig's `$app/tsconfig`, which only exists after a sync
-entry = "bash -c 'cd site && node_modules/.bin/svelte-kit sync && node_modules/.bin/vp check --fix'"
+entry = "bash -c 'cd site && vp exec svelte-kit sync && TSRS_LINT_RUN_EXTERNAL_CODE=1 vp check --fix && vp exec svelte-check --fail-on-warnings'"
 types_or = ["ts", "javascript", "json", "css", "html", "svelte"]
 language = "system"
-pass_filenames = false
-
-[[tool.prek.repos.hooks]]
-id = "svelte-check"
-name = "Svelte type check"
-entry = "bash -c 'cd site && node_modules/.bin/svelte-kit sync && node_modules/.bin/svelte-check --fail-on-warnings'"
-language = "system"
-types_or = ["ts", "svelte"]
 pass_filenames = false
 
 [[tool.prek.repos]]

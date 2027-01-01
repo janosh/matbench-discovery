@@ -45,7 +45,6 @@ environment:
   dependencies:
   - deepmd-kit[torch]==3.1.3
   - torch==2.10.0
-  - torch-geometric==2.7.0
   - ase==3.23.0
   - pymatgen==2024.6.10
   - numpy==1.26.4
@@ -118,13 +117,12 @@ metrics:
       Recall: 0.823 # fraction
       Accuracy: 0.913 # fraction
       TP: 35130 # count
-      FP: 14745 # count
-      TN: 199530 # count
+      FP: 14748 # count
+      TN: 199527 # count
       FN: 7558 # count
       MAE: 0.04 # eV/atom
-      RMSE: 0.081 # eV/atom
-      R2: 0.797 # dimensionless
-      missing_preds: 14 # count
+      RMSE: 0.089 # eV/atom
+      missing_preds: 10 # count
     unique_prototypes:
       F1: 0.768 # fraction
       DAF: 4.669 # dimensionless
@@ -132,13 +130,12 @@ metrics:
       Recall: 0.835 # fraction
       Accuracy: 0.923 # fraction
       TP: 27379 # count
-      FP: 11141 # count
-      TN: 171542 # count
+      FP: 11143 # count
+      TN: 171540 # count
       FN: 5426 # count
-      MAE: 0.041 # eV/atom
-      RMSE: 0.082 # eV/atom
-      R2: 0.802 # dimensionless
-      missing_preds: 11 # count
+      MAE: 0.042 # eV/atom
+      RMSE: 0.089 # eV/atom
+      missing_preds: 9 # count
   geo_opt:
     pred_file:
       name: models/deepmd/dpa3-v1-mptrj/indexed/c933c7521ee342e2aabbfae91205f5adf23dc4fa1fb99c1c1b299418d178e375/2025-01-10-geo-opt.jsonl.gz

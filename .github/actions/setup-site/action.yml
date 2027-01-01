@@ -3,13 +3,11 @@ description: Install site dependencies with a shared pnpm store cache.
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v7
+    - uses: voidzero-dev/setup-vp@v1.23.3
       with:
         node-version: 24
-
-    - name: Enable pnpm
-      shell: bash
-      run: corepack enable
+        working-directory: site
+        run-install: false # below, after the pnpm store is restored
 
     - name: Restore pnpm store
       id: pnpm-store
@@ -29,14 +27,11 @@ runs:
       env:
         pnpm_config_dangerously_allow_all_builds: true
         pnpm_config_block_exotic_subdeps: false
-      run: |
-        pnpm install --lockfile=false --prefer-offline
-        # Use this install for subsequent scripts. A second implicit install would
-        # reject matterviz's svelte-widgets URL outside the install step's env.
-        echo "pnpm_config_verify_deps_before_run=false" >> "$GITHUB_ENV"
+      run: vp install --no-lockfile --prefer-offline
 
     # The resolved graph is only known after installing. Keying on it saves a new ~200 MB
-    # store when dependencies change, not on every commit.
+    # store when dependencies change, not on every commit. Only main saves: a PR restores
+    # its own store before main's, even once main's is newer.
     - name: Compute pnpm store cache key
       id: pnpm-key
       shell: bash
@@ -45,7 +40,7 @@ runs:
       run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
 
     - name: Save pnpm store
-      if: steps.pnpm-key.outputs.key != steps.pnpm-store.outputs.cache-matched-key
+      if: github.ref == 'refs/heads/main' && steps.pnpm-key.outputs.key != steps.pnpm-store.outputs.cache-matched-key
       uses: actions/cache/save@v6
       with:
         path: ~/.local/share/pnpm/store

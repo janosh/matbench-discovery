@@ -8,6 +8,7 @@
   import { string_from_param } from 'svelte-widgets/browser'
   import * as labels from '#lib/labels.ts'
   import { DISCOVERY_SETS, type DiscoverySet, type ModelData } from '#lib/types.ts'
+  import DiscoveryMetricFigs from './discovery-metric-figs.md'
   import HullConstructionNote from './hull-construction-note.md'
 
   const default_discovery_set: DiscoverySet = `unique_prototypes`
@@ -62,7 +63,8 @@
         ...Object.values(labels.DISCOVERY_METRICS),
         labels.METADATA_COLS.links,
         labels.METADATA_COLS.benchmark_added,
-      ].includes(col)}
+      ].includes(col)
+    }
     {discovery_set}
     model_filter={has_discovery_metrics}
     {filters}
@@ -92,11 +94,19 @@ already the y-axis here, so it wastes the color channel) -->
   {discovery_set}
   style="height: 800px" />
 
-<h2 id="diagnostics">Diagnostics</h2>
 <p>
-  Explore <a href="/benchmarks/discovery/tmi">
-    calibration, element-level errors, and error distributions
-  </a> to see where stability predictions succeed or fail.
+  The plots below show the models picked here and use the unique prototypes, whichever
+  test set is selected above.
+</p>
+
+<DiscoveryMetricFigs />
+
+<h2 id="diagnostics">More diagnostics</h2>
+<p>
+  The <a href="/benchmarks/discovery/tmi">diagnostics page</a> shows the spread of each
+  model's errors, ROC curves, how predicted hull distances split into true and false
+  positives and negatives, and whether errors depend on how common an element is in the
+  training data.
 </p>
 
 <TestSet task="discovery" />

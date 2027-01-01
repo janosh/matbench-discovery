@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import os
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
@@ -66,6 +67,18 @@ def test_lttb_keeps_endpoints_and_peak(n_values: int, n_out: int) -> None:
     assert downsampled_x[downsampled_y == 1].tolist() == [x_values[n_values // 2]]
 
 
+def test_lttb_picks_largest_triangles() -> None:
+    """Of buckets 1-3, 4-6 and 7-10, the points kept span the largest triangles with
+    the previous pick and the next bucket's mean.
+    """
+    y_values = np.array([0, 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 7])
+    picks = [0, 1, 6, 7, 11]
+    x_values = np.arange(12) ** 1.5
+    x_picked, y_picked = payload_numerics.lttb(x_values, y_values, 5)
+    assert x_picked.tolist() == x_values[picks].tolist()
+    assert y_picked.tolist() == [0, 3, 9, 2, 7]
+
+
 def test_histogram_bins_raw_values() -> None:
     """Histogram returns centers, integer counts and width while dropping NaNs."""
     assert payload_numerics.histogram(
@@ -100,22 +113,21 @@ def test_recipe_source_code_ignores_docs_and_formatting(tmp_path: Path) -> None:
     assert code["base"] == code["docs"] != code["code"]
 
 
-@pytest.mark.parametrize("hull_dist", [True, False])
-def test_discovery_provenance_recipe_sources(hull_dist: bool) -> None:
-    """Hull-dist payloads add payload_numerics + stability_metrics sources."""
+def test_discovery_provenance_recipe_sources() -> None:
+    """Discovery payloads hash the modules that load, score and round predictions."""
     with patch.object(
         site_payloads, "build_payload_provenance", return_value={}
     ) as builder:
         site_payloads.build_discovery_payload_provenance(
-            generator=__file__,
-            test_subset="test",
-            parameters={},
-            source_files={"extra": __file__},
-            hull_dist=hull_dist,
+            generator=__file__, test_subset="test", parameters={}
         )
-    sources = builder.call_args.kwargs["source_files"]
-    hull_roles = {"payload_numerics", "stability_metrics"} if hull_dist else set()
-    assert set(sources) == {"extra"} | hull_roles
+    sources = builder.call_args.kwargs["source_files"].values()
+    assert {os.path.basename(path) for path in sources} == {
+        "payload_numerics.py",
+        "element_errors.py",
+        "wbm.py",
+        "discovery.py",
+    }
 
 
 JSON_GZ_PAYLOAD = {"models": [{"label": "demo", "x": [1, 2], "y": [3.5, 4.5]}]}

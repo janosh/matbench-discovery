@@ -6,11 +6,11 @@
   import { by_benchmark_added_desc } from '#lib'
   import { ACTIVE_MODELS, task_page_filters } from '#lib/models.svelte.ts'
   import type { ModelData } from '#lib/types.ts'
-  import { to_error } from 'svelte-widgets/utils'
   import { load_kappa_analysis } from '#lib/parity/kappa-parity.ts'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import KappaParityPlot from '#lib/plot/KappaParityPlot.svelte'
   import LazyHydrate from '#lib/plot/LazyHydrate.svelte'
+  import LoadError from '#lib/plot/LoadError.svelte'
   import { string_from_param } from 'svelte-widgets/browser'
   import {
     HYPERPARAMS,
@@ -98,9 +98,9 @@
   conductivity at 300 K.
 </p>
 <p>
-  Reference data: <a href="#test-set">PhononDB PBE</a>. The headline κ<sub>SRME</sub> metric
-  compares mode contributions before summation, from 0 (perfect) to 2 (maximum error); lower
-  is better.
+  Reference data: <a href="#test-set">PhononDB PBE</a>. The headline κ<sub>SRME</sub>
+  metric compares mode contributions before summation, from 0 (perfect) to 2 (maximum
+  error); lower is better.
 </p>
 
 <TaskNavigation />
@@ -108,19 +108,18 @@
 <h2 id="leaderboard">Leaderboard</h2>
 <p>
   κ<sub>failed</sub> is the fraction of predictions whose κ<sub>SRME</sub> was censored to
-  2 because of imaginary modes, broken symmetry, or invalid conductivity data. A valid κ<sub>
-    SRME
-  </sub>
-  of 2 is not a failure. Im(ω) separately reports the fraction of materials with computed harmonic
-  phonons that have imaginary modes; materials that failed before the harmonic step are left
-  out of Im(ω) and counted in κ<sub>failed</sub>. W<sub>1</sub>(ω) takes their spectra
-  from a separate phonon run or, if that failed too, scores them as if every frequency
-  were zero.
+  2 because of imaginary modes, broken symmetry, or invalid conductivity data. A valid
+  κ<sub>SRME</sub>
+  of 2 is not a failure. Im(ω) separately reports the fraction of materials with computed
+  harmonic phonons that have imaginary modes; materials that failed before the harmonic
+  step are left out of Im(ω) and counted in κ<sub>failed</sub>. W<sub>1</sub>(ω) takes
+  their spectra from a separate phonon run or, if that failed too, scores them as if every
+  frequency were zero.
 </p>
 <p>
-  Δx<sub>κ</sub> is the atomic displacement each model used to compute force constants by finite
-  differences. Submissions must use 0.03 Å like the PhononDB-PBE reference, since third-order
-  force constants depend on the step size. All active models do.
+  Δx<sub>κ</sub> is the atomic displacement each model used to compute force constants by
+  finite differences. Submissions must use 0.03 Å like the PhononDB-PBE reference, since
+  third-order force constants depend on the step size. All active models do.
 </p>
 <section class="full-bleed">
   <MetricsTable
@@ -131,9 +130,8 @@
 </section>
 
 <h2 id="model-comparison" style="text-align: center">
-  Model Comparison: {@html scatter_axis_label(plot.y)} vs {@html scatter_axis_label(
-    plot.x,
-  )}
+  Model Comparison: {@html scatter_axis_label(plot.y)} vs
+  {@html scatter_axis_label(plot.x)}
 </h2>
 <p>
   This defaults to κ<sub>SRME</sub> versus κ<sub>SRE</sub>: stronger models sit toward the
@@ -190,8 +188,7 @@
       filled. Right: quantile-quantile parity of the ML vs DFT phonon frequency spectra,
       colored by W₁(ω); points below the diagonal are too soft and points above are too
       stiff. Click a κ<sub>SRME</sub> point to compare all models on that material, or
-      browse the
-      <a href="/materials/phonons">per-material results</a>.
+      browse the <a href="/materials/phonons">per-material results</a>.
     </p>
     {#await load_kappa_analysis(selected_key)}
       <div class="diagnostics-grid bleed-1400">
@@ -207,11 +204,7 @@
         <PhononFreqParity entry={analysis.model} base={analysis} style="height: 420px" />
       </div>
     {:catch error}
-      <div class="diagnostics-error" role="alert" style="overflow-wrap: anywhere">
-        <p>Could not load per-material phonon diagnostics.</p>
-        <button onclick={() => location.reload()}>Reload page</button>
-        <details><summary>Asset details</summary>{to_error(error).message}</details>
-      </div>
+      <LoadError {error}>Could not load per-material phonon diagnostics.</LoadError>
     {/await}
   </LazyHydrate>
 {/if}
@@ -220,17 +213,17 @@
 
 <h2 id="methodology">Methodology</h2>
 <p>
-  The <a href={phonon_url}>PhononDB PBE test set</a> contains 103 Materials Project crystals.
-  After one simultaneous cell-and-site relaxation, finite-displacement forces yield second-
-  and third-order force constants and each material's conductivity. The displacement listed
-  in the table belongs to the conductivity run. Separate harmonic calculations can use another
-  displacement. Their force files store the distance and displacement vectors used for each
-  material.
+  The <a href={phonon_url}>PhononDB PBE test set</a> contains 103 Materials Project
+  crystals. Most models relax cell and sites at once, a few in two stages. Then
+  finite-displacement forces yield second- and third-order force constants and each
+  material's conductivity. The displacement listed in the table belongs to the
+  conductivity run. Separate harmonic calculations can use another displacement. Their
+  force files store the distance and displacement vectors used for each material.
 </p>
 <p>
   κ<sub>SRME</sub> compares mode contributions before summation, while κ<sub>SRE</sub>
-  compares only the final scalar conductivity, where cancellation can hide errors. Both range
-  from 0 (perfect) to 2 (maximum error), with lower values better. κ<sub>SRD</sub>
+  compares only the final scalar conductivity, where cancellation can hide errors. Both
+  range from 0 (perfect) to 2 (maximum error), with lower values better. κ<sub>SRD</sub>
   retains the sign of the scalar error to show systematic under- or overprediction.
 </p>
 <p>

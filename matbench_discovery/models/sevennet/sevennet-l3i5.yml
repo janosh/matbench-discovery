@@ -73,7 +73,7 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.03 # run by test_sevennet_kappa_with_ray.py with k_srme's init_phono3py default
+      displacement_distance: 0.03
   architecture:
     graph_construction_radius: 5.0
     n_layers: 5
@@ -178,18 +178,17 @@ metrics:
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [openequivariance], n_processes: 1, run_time_sec: 102762, load_time_sec: 8.23, max_rss_gb: 2.193, max_gpu_mem_gb: 0.188} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.753 # fraction
-      DAF: 4.185 # dimensionless
+      DAF: 4.184 # dimensionless
       Precision: 0.695 # fraction
       Recall: 0.821 # fraction
       Accuracy: 0.91 # fraction
-      TP: 35064 # count
-      FP: 15376 # count
-      TN: 198899 # count
-      FN: 7624 # count
+      TP: 35065 # count
+      FP: 15381 # count
+      TN: 198894 # count
+      FN: 7623 # count
       MAE: 0.042 # eV/atom
-      RMSE: 0.085 # eV/atom
-      R2: 0.78 # dimensionless
-      missing_preds: 7 # count
+      RMSE: 0.088 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.762 # fraction
       DAF: 4.603 # dimensionless
@@ -197,13 +196,12 @@ metrics:
       Recall: 0.834 # fraction
       Accuracy: 0.921 # fraction
       TP: 27369 # count
-      FP: 11687 # count
-      TN: 170996 # count
+      FP: 11691 # count
+      TN: 170992 # count
       FN: 5436 # count
       MAE: 0.043 # eV/atom
-      RMSE: 0.086 # eV/atom
-      R2: 0.782 # dimensionless
-      missing_preds: 4 # count
+      RMSE: 0.089 # eV/atom
+      missing_preds: 0 # count
   geo_opt:
     pred_file:
       name: models/sevennet/sevennet-l3i5/2026-12-28-geo-opt.jsonl.gz

@@ -17,7 +17,7 @@ trained_by:
   email: mdsi.buet@gmail.com
   affiliation: Independent Researcher in Data-driven Materials Discovery
 
-repo: https://github.com/submerged-in-matrix/gnome-repro-structural
+repo: https://github.com/submerged-in-matrix/ema-gnn
 doi: https://doi.org/10.6084/m9.figshare.33111509
 paper:
 pr_url: https://github.com/janosh/matbench-discovery/pull/387
@@ -25,7 +25,7 @@ checkpoint_url: https://figshare.com/files/67085774 # https://doi.org/10.6084/m9
 checkpoint_sha256: d3f539968849b9644caa02cc6c45bc70e180e4f7d363a1e4f4a1ea0269a50414
 license:
   code: MIT
-  code_url: https://github.com/submerged-in-matrix/gnome-repro-structural/blob/main/README.md
+  code_url: https://github.com/submerged-in-matrix/ema-gnn/blob/main/README.md
   checkpoint: CC-BY-4.0
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
@@ -36,7 +36,7 @@ environment:
   - pymatgen==2026.3.23
   - numpy==2.4.4
   - pandas==3.0.2
-  python_version: '3.12'  # exact version ::: 3.12.3
+  python_version: '3.12'
 
 architecture_types: [gnn]
 train_task: RS2RE
@@ -165,13 +165,12 @@ metrics:
       Recall: 0.821 # fraction
       Accuracy: 0.786 # fraction
       TP: 35034 # count
-      FP: 47427 # count
-      TN: 166848 # count
+      FP: 47428 # count
+      TN: 166847 # count
       FN: 7654 # count
-      MAE: 0.084 # eV/atom
-      RMSE: 0.141 # eV/atom
-      R2: 0.388 # dimensionless
-      missing_preds: 26 # count
+      MAE: 0.085 # eV/atom
+      RMSE: 0.15 # eV/atom
+      missing_preds: 24 # count
     unique_prototypes:
       F1: 0.556 # fraction
       DAF: 2.75 # dimensionless
@@ -182,7 +181,6 @@ metrics:
       FP: 37683 # count
       TN: 145000 # count
       FN: 5666 # count
-      MAE: 0.086 # eV/atom
-      RMSE: 0.141 # eV/atom
-      R2: 0.413 # dimensionless
+      MAE: 0.087 # eV/atom
+      RMSE: 0.146 # eV/atom
       missing_preds: 12 # count

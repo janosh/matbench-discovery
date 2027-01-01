@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from matbench_discovery.calculators import CalcModel
 from matbench_discovery.phonons import thermal_conductivity as ltc
@@ -76,13 +76,14 @@ def atomicflow_fc3(
     """Batch displaced supercells while reusing the frozen trunk weights."""
     import torch
 
+    atomicflow: Any = calculator  # ASE's Calculator type has no batched method
     batch_size = settings.batch_size
     if settings.max_atoms_per_batch is not None:
         batch_size = max(settings.max_atoms_per_batch // len(phono3py.supercell), 1)
     with torch.inference_mode(mode=False), torch.nn.utils.parametrize.cached():
         return ltc.calc_fc3_set(
             phono3py,
-            calculator.predict_forces_batch,
+            atomicflow.predict_forces_batch,
             batch_size=batch_size,
             max_evaluations=max_evaluations,
         )
@@ -100,7 +101,8 @@ def equflash_fc3(
 
     n_atoms = len(phono3py.supercell)
     graph_converter = AtomsToGraphs(r_edges=False)
-    trainer = calculator.trainer
+    equflash: Any = calculator  # ASE's Calculator type has no trainer
+    trainer = equflash.trainer
 
     def evaluate_batch(batch_atoms: list[Atoms]) -> np.ndarray:
         """Evaluate one EquFlash displacement batch through its trainer."""

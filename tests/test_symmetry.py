@@ -83,6 +83,17 @@ def test_read_write_symmetry_files(tmp_path: Path) -> None:
         pd.testing.assert_frame_equal(analysis, frame, check_exact=True)
         assert np.signbit(frame["max_pair_dist"].iloc[0])
 
+    # files with exchanged precisions are never scored
+    table = pq.read_table(dest)
+    swapped = table.rename_columns({pairs[0]: pairs[1], pairs[1]: pairs[0]})
+    for broken, error in (
+        (swapped, "paired symmetry columns"),
+        (swapped.select(table.column_names), "symprec=1e-2 in every row"),
+    ):
+        pq.write_table(broken, dest)
+        with pytest.raises(ValueError, match=error):
+            symmetry_files.read_symmetry_file(dest, 1e-2)
+
 
 @pytest.mark.parametrize(
     ("field", "replacement", "error"),
@@ -144,6 +155,35 @@ def test_analyze_symmetry_multiple_structures(
     # Hall symbols are the setting-specific symbols, not the international short names
     assert df_sym[Key.hall_symbol].iloc[0] == "-I 4 2 3"
     assert df_sym[Key.hall_num].iloc[0] == 529
+    # spglib's origin choice, moyopy's default would give 526
+    diamond = Structure.from_spacegroup("Fd-3m", Lattice.cubic(5), ["C"], [[0] * 3])
+    df_sym = symmetry.analyze_symmetry({"diamond": diamond})
+    assert df_sym[Key.hall_num].tolist() == [525]
+    # an atom 0.003 A off the cell center is only noticed by the strict precision
+    coords = [[0] * 3, [0.501, 0.5, 0.5]]
+    off_center = {"off-center": Structure(Lattice.cubic(3), ["Na", "Cl"], coords)}
+    for symprec, spg_num in ((1e-2, 221), (1e-5, 99)):
+        df_sym = symmetry.analyze_symmetry(off_center, symprec=symprec)
+        assert df_sym[Key.spg_num].tolist() == [spg_num]
+
+
+def test_structure_distances() -> None:
+    """Displacements up to one atomic length scale are measured. A cell expanded by 30%
+    matches nothing, where rescaling it would give a perfect score.
+    """
+    species, center = ["Na", "Cl"], [[0] * 3, [0.5] * 3]
+    preds = {
+        "expanded": Structure(Lattice.cubic(3.9), species, center),
+        "moved": Structure(Lattice.cubic(3), species, [[0] * 3, [0.5, 0, 0]]),
+    }
+    refs = dict.fromkeys(preds, Structure(Lattice.cubic(3), species, center))
+    # half of the 1.5 * sqrt(2) A between the sites, over the cube root of 13.5 A^3
+    rmsd = 0.75 * 2**0.5 / 13.5 ** (1 / 3)
+    distances = symmetry.structure_distances(preds, refs)
+    assert distances.T.to_dict("list") == {
+        "expanded": pytest.approx([np.nan] * 2, nan_ok=True),
+        "moved": pytest.approx([rmsd] * 2),
+    }
 
 
 def test_pred_vs_ref_struct_symmetry(tetragonal_struct: Structure) -> None:

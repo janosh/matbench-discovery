@@ -195,13 +195,9 @@ export function missing_metric_reason(model: ModelData, metric: Label): string {
                   }))
                 : [],
             )
-      const missing = components.filter((component) => {
-        const value = metric_value(model, component)
-        return (
-          !is_finite_number(value) ||
-          ((component.property ?? component.key) === `run_time_sec` && value <= 0)
-        )
-      })
+      const missing = components.filter(
+        (component) => !is_finite_number(metric_value(model, component)),
+      )
       return missing.length
         ? missing.flatMap(reasons_for)
         : [`${label.label}: invalid components or weights.${detail}`]
@@ -218,7 +214,7 @@ export function missing_metric_reason(model: ModelData, metric: Label): string {
 }
 
 // === Inference cost provenance ===
-// Speeds are scored as reported on each model's own GPU (never hardware-normalized), so
+// Speeds are scored as reported on each model's own hardware (never hardware-normalized), so
 // every displayed time or speed-weighted score names its GPU and timing source on hover.
 const COST_SOURCES: Record<Cost[`source`], string> = {
   runner: `benchmark runner`,
@@ -273,9 +269,6 @@ export function cost_annotation(
 }
 
 export function training_set_link(key: string) {
-  if (!Object.hasOwn(DATASETS, key)) {
-    throw new Error(`Training set ${key} not found in DATASETS`)
-  }
   const { name, slug, n_structures, n_materials } = DATASETS[key]
   const structures =
     n_structures === null ? `unknown number of` : format_num(n_structures, `,`)
@@ -323,27 +316,23 @@ export function format_train_set(
     return `<span title="Training set size not fully reported${new_line}${tooltip.join(new_line)}">n/a <small>${dataset_links}</small></span>`
   }
 
-  const same_count = n_training_materials === n_training_structures
-  const title = same_count
-    ? `${format_num(n_training_materials, `,`)} materials in training set${new_line}${dataset_tooltip}`
-    : `${format_num(n_training_materials, `,`)} materials in training set ` +
-      `(${format_num(n_training_structures, `,`)} structures counting all DFT relaxation ` +
-      `frames per material)${dataset_tooltip}`
-  const sort_value = same_count
-    ? n_training_materials
-    : n_training_materials || n_training_structures
-  const structure_count = same_count
-    ? ``
-    : ` <small>(${format_num(n_training_structures)})</small>`
+  const [frames_note, structure_count] =
+    n_training_materials === n_training_structures
+      ? [``, ``]
+      : [
+          ` (${format_num(n_training_structures, `,`)} structures counting all DFT relaxation frames per material)`,
+          ` <small>(${format_num(n_training_structures)})</small>`,
+        ]
+  const title = `${format_num(n_training_materials, `,`)} materials in training set${frames_note}${dataset_tooltip}`
 
   return (
-    `<span title="${title}" data-sort-value="${sort_value}">` +
+    `<span title="${title}" data-sort-value="${n_training_materials}">` +
     `${format_num(n_training_materials)}${structure_count} ` +
     `<small>${dataset_links}</small></span>`
   )
 }
 
-// Sort models by a dotted metric path (`Model` sorts by name); missing values sink either way
+// Sort models by a dotted path; missing values sink either way
 export const sort_models = (
   models: ModelData[],
   sort_by: string,
@@ -352,9 +341,7 @@ export const sort_models = (
   sort_table_rows(
     models.map((model) => ({
       model,
-      value: (sort_by === `Model`
-        ? model.model_name
-        : get_nested_value(model, sort_by)) as CellVal,
+      value: get_nested_value(model, sort_by) as CellVal,
     })),
     [{ column: `value`, dir: order }],
   ).map(({ model }) => model)

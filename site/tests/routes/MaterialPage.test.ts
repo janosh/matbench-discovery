@@ -5,6 +5,7 @@ import type * as KappaModes from '#lib/parity/kappa-modes.ts'
 import MaterialPage from '#routes/materials/phonons/[material_id]/+page.svelte'
 import { spacegroup_symbol_html } from 'matterviz/symmetry'
 import { flushSync } from 'svelte'
+import { format_num } from 'svelte-widgets/format'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { doc_query, mount, selected_chips, settle_imports } from '../index.ts'
 
@@ -34,7 +35,7 @@ const mount_page = (material_id: string, issues?: string) => {
   // The last model has no DOS.
   const with_dos = material.rows.slice(0, -1).map(({ model_key }) => [model_key, dos])
   const doses = Object.fromEntries(with_dos)
-  const data = { material, title: ``, dft_dos: dos, doses, modes }
+  const data = { material, title: ``, description: ``, dft_dos: dos, doses, modes }
   mount(MaterialPage, { target: document.body, props: { data } })
   return material
 }
@@ -95,7 +96,7 @@ describe(`material page`, () => {
         document.querySelector(`.material-nav ~ section, .material-nav ~ h1`),
       ).toBeNull()
       expect(document.body.textContent).not.toContain(`Materials Project`)
-      const facts = document.querySelector(`.facts`)?.textContent ?? ``
+      const facts = doc_query(`.facts`).textContent.replaceAll(/\s+/g, ` `)
       expect(facts).toContain(`#${material.median_srme_rank}/${material.n_ranked}`)
       // the rank explains itself on an info icon, not on the rank text
       flushSync() // run the tooltip attachments
@@ -108,7 +109,16 @@ describe(`material page`, () => {
       expect(doc_query(`[role="tooltip"]#${tooltip_id}`).textContent).toContain(
         `Rank among all materials`,
       )
-      expect(facts).toMatch(/Within 2× · 30% · 10% of DFT κ\s*\d+ · \d+ · \d+/)
+      const { rows, kappa_dft, n_censored, n_models } = material
+      const n_within = (low: number, high: number) =>
+        rows.filter(({ kappa_ratio: ratio }) => ratio && ratio >= low && ratio <= high)
+          .length
+      for (const fact of [
+        `PBE κL (300 K) ${format_num(kappa_dft ?? Number.NaN, `.4~`)} W/mK`,
+        `Within 2× · 30% · 10% of DFT κ ${n_within(0.5, 2)} · ${n_within(0.7, 1.3)} · ${n_within(0.9, 1.1)} of ${n_models} models`,
+        `Failed predictions ${n_censored} of ${n_models} models`,
+      ])
+        expect(facts).toContain(fact)
     },
   )
 })

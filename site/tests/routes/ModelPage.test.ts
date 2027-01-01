@@ -62,6 +62,7 @@ const fixture_data = (
   patch_model(model_by_key(model.model_key), model)
   return {
     title: model.model_name,
+    description: ``,
     model_key: model.model_key,
     md_per_system,
     details: { ...model_details(model.model_key), ...details },
@@ -101,6 +102,7 @@ describe(`Model Detail Page`, () => {
     // only the detail-page fields stripped from client bundles ride along with the key
     expect(data).toEqual({
       title: score_model.model_name,
+      description: expect.stringContaining(score_model.training_sets.join(`, `)),
       model_key: score_model.model_key,
       md_per_system: null,
       details: model_details(score_model.model_key),
@@ -319,15 +321,21 @@ describe(`Model Detail Page`, () => {
         item.textContent?.trim(),
       ),
     ).toEqual([test_model.license.code, test_model.license.checkpoint])
+    expect(
+      [...document.querySelectorAll(`.licenses a`)].map((link) =>
+        link.getAttribute(`href`),
+      ),
+    ).toEqual([test_model.license.code_url, test_model.license.checkpoint_url])
 
     // one dataset link per training_sets entry
     expect(document.querySelectorAll(`.training-set a`)).toHaveLength(
       test_model.training_sets.length,
     )
-    for (const dataset_key of test_model.training_sets)
-      expect(doc_query(`.training-set`).textContent).toContain(
-        DATASETS[dataset_key].license,
-      )
+    for (const dataset_key of test_model.training_sets) {
+      const { license, n_materials } = DATASETS[dataset_key]
+      for (const text of [license, format_num(n_materials ?? Number.NaN)])
+        expect(doc_query(`.training-set`).textContent).toContain(text)
+    }
 
     const hyperparams_tree = doc_query(`.hyperparams .json-tree`)
     expect(
@@ -384,7 +392,7 @@ describe(`Model Detail Page`, () => {
     ],
     [`alignn-ff`, `This model is aborted and is not ranked on the leaderboards.`, []],
     [`gnome`, `This model is deprecated and is not ranked on the leaderboards.`, []],
-    [`mace-mp-0`, null, []],
+    [ACTIVE_MODELS[0].model_key, null, []],
   ])(`shows the lifecycle banner for %s`, (key, expected_text, linked_keys) => {
     const model = model_by_key(key)
     mount_page(model)
@@ -596,7 +604,7 @@ describe(`Model Detail Page`, () => {
   it(`keeps the score-card hint when the selected task has no results`, async () => {
     await mount_url(`?diagnostic=md`, {
       ...test_model,
-      metrics: { ...test_model.metrics, md: { status: `not_available` } },
+      metrics: { ...test_model.metrics, md: { status: `not_available`, reason: null } },
     })
     expect(doc_query(`.rank-card + .rank-hint`).textContent).toContain(
       `Click a task score`,

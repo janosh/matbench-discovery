@@ -19,7 +19,6 @@ repo: https://github.com/iatecoding/mena-lab
 doi: https://doi.org/10.5281/zenodo.24461178
 paper: https://github.com/iatecoding/mena-lab/blob/main/docs/Mena-LAM-Technical-Report.pdf
 docs: https://github.com/iatecoding/mena-lab#readme
-pypi:
 pr_url: https://github.com/janosh/matbench-discovery/pull/420
 checkpoint_url: https://huggingface.co/iatecoding/Mena-LAM-6/resolve/586b449f9520b65d41d2b69531c8dd667308f0ce/mena-lam6-v1.pt
 checkpoint_sha256: 3662302cab3a8689efeee36d75bb5dffbe92914342916fbb33e498fac2577a85
@@ -164,13 +163,12 @@ metrics:
       Recall: 0.896 # fraction
       Accuracy: 0.964 # fraction
       TP: 38246 # count
-      FP: 4805 # count
-      TN: 209470 # count
+      FP: 4806 # count
+      TN: 209469 # count
       FN: 4442 # count
       MAE: 0.019 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.871 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.066 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.91 # fraction
       DAF: 5.986 # dimensionless
@@ -183,7 +181,6 @@ metrics:
       FN: 2971 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.064 # eV/atom
-      R2: 0.878 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

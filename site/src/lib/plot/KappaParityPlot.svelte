@@ -24,7 +24,8 @@
   import type { PhononDos } from 'matterviz/spectral'
   import { to_error } from 'svelte-widgets/utils'
   import { ParityLoadController } from '#lib/parity/load-controller.svelte.ts'
-  import { parity_diagonal } from '#lib/fig-helpers.ts'
+  import LoadError from '#lib/plot/LoadError.svelte'
+  import { parity_diagonal, series_red } from '#lib/fig-helpers.ts'
   import { get_nested_number } from '#lib/metrics.ts'
   import type { ModelData } from '#lib/types.ts'
   import { compact_formula, FormulaText } from 'matterviz/composition'
@@ -93,7 +94,7 @@
             color_values,
             point_style: parity.points.map((point) => ({
               radius: 6,
-              stroke: get_failure(point) ? `#ef553b` : `white`,
+              stroke: get_failure(point) ? series_red : `white`,
               stroke_width: get_failure(point) ? 2.5 : 0.5,
             })),
           },
@@ -175,24 +176,20 @@
   </h2>
 
   {#if load_controller.status === `error`}
-    <div class="plot-state" style="min-height: 0">
-      <p role="alert">Could not load {model.model_name}'s thermal conductivity plot.</p>
-      <button onclick={() => load_data(model.model_key)}>
-        Retry thermal conductivity plot
-      </button>
-      <details><summary>Asset details</summary>{load_controller.error_message}</details>
-    </div>
+    <LoadError
+      error={load_controller.error_message}
+      retry={[`Retry thermal conductivity plot`, () => load_data(model.model_key)]}>
+      Could not load {model.model_name}'s thermal conductivity plot.
+    </LoadError>
   {:else if load_controller.status !== `ready` || !parity}
     <div class="plot-state" style="height: 480px">
       <Spinner text="Loading κ parity data..." />
     </div>
   {:else}
     {#if srme_error}
-      <div class="plot-state" role="alert" style="min-height: 0">
-        <p>Could not load per-material κ<sub>SRME</sub> colors.</p>
-        <button onclick={() => location.reload()}>Reload page</button>
-        <details><summary>Asset details</summary>{srme_error}</details>
-      </div>
+      <LoadError error={srme_error}>
+        Could not load per-material κ<sub>SRME</sub> colors.
+      </LoadError>
     {/if}
     <KappaScatter
       {series}
@@ -256,8 +253,10 @@
             κ<sub>SRE</sub> = {format_num(kappa_sre, `.3~`)}<br />
           {/if}
           {parity?.points.length} materials
-          {#if parity?.points.some(get_failure)}<br />
-            <span style="color: #ef553b">red outline</span>: scored as failed{/if}
+          {#if parity?.points.some(get_failure)}
+            <br />
+            <span style:color={series_red}>red outline</span>: scored as failed
+          {/if}
         </div>
       {/snippet}
     </KappaScatter>
@@ -274,11 +273,11 @@
                   {selected.material_id}
                 </a>
               </strong>
-              {#if selected.formula}(<FormulaText
-                  text={compact_formula(selected.formula)} />){/if}
-              &mdash; PBE κ {format_num(selected.kappa_dft, `.3~`)},
-              {model.model_name} κ {format_num(selected.kappa_ml, `.3~`)}
-              <small>W/mK</small>, κ<sub>SRE</sub>
+              {#if selected.formula}
+                (<FormulaText text={compact_formula(selected.formula)} />)
+              {/if}
+              &mdash; PBE κ {format_num(selected.kappa_dft, `.3~`)}, {model.model_name} κ
+              {format_num(selected.kappa_ml, `.3~`)} <small>W/mK</small>, κ<sub>SRE</sub>
               {format_num(point_sre(selected), `.3~`)}
               {#if get_failure(selected)}(scored as failed: {get_failure(selected)}){/if}
             </span>
@@ -334,9 +333,11 @@
                       }}
                       style="height: 340px"
                       padding={{ t: 10, b: 60, l: 70, r: 70 }}
-                      legend={plot_idx === dos_entries.length - 1
-                        ? { style: `top: 14px; left: 76px; font-size: 0.85em` }
-                        : null}>
+                      legend={
+                        plot_idx === dos_entries.length - 1
+                          ? { style: `top: 14px; left: 76px; font-size: 0.85em` }
+                          : null
+                      }>
                       {#snippet tooltip(thermal_point)}
                         <!-- series order F, U (kJ/mol) then S, Cv (J/(K·mol)) follows matterviz's
                       PhononThermalPlot; its labels carry <sub> markup -->
@@ -352,13 +353,7 @@
                 {/each}
               {/if}
             {:catch error}
-              <div class="plot-state" role="alert">
-                <p>Could not load thermal plots.</p>
-                <button onclick={() => location.reload()}>Reload page</button>
-                <details>
-                  <summary>Asset details</summary>{to_error(error).message}
-                </details>
-              </div>
+              <LoadError {error}>Could not load thermal plots.</LoadError>
             {/await}
           {:else}
             <p class="plot-state">No phonon DOS available for this material.</p>
@@ -386,20 +381,21 @@
                   <p class="plot-state">No phonon modes stored for this material.</p>
                 {/if}
               {:catch error}
-                <div class="plot-state" role="alert">
-                  <p>Could not load phonon modes.</p>
-                  <button
-                    onclick={() => {
-                      if (spectral_failed) location.reload()
-                      else if (parity_model)
-                        modes_promise = load_modes(parity_model.model_key)
-                    }}>
-                    {spectral_failed ? `Reload page` : `Retry phonon modes`}
-                  </button>
-                  <details>
-                    <summary>Asset details</summary>{to_error(error).message}
-                  </details>
-                </div>
+                <LoadError
+                  {error}
+                  retry={
+                    spectral_failed
+                      ? undefined
+                      : [
+                          `Retry phonon modes`,
+                          () => {
+                            if (parity_model)
+                              modes_promise = load_modes(parity_model.model_key)
+                          },
+                        ]
+                  }>
+                  Could not load phonon modes.
+                </LoadError>
               {/await}
             </div>
           {/if}

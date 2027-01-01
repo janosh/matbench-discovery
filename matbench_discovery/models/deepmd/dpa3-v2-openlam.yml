@@ -33,7 +33,6 @@ trained_by:
 repo: https://github.com/deepmodeling/deepmd-kit
 doi: https://doi.org/10.1038/s41524-026-02146-2
 paper: https://arxiv.org/abs/2506.01686
-docs: https://github.com/deepmodeling/deepmd-kit
 pr_url: https://github.com/janosh/matbench-discovery/pull/222
 checkpoint_url: https://figshare.com/files/52989059
 license:
@@ -46,7 +45,6 @@ environment:
   dependencies:
   - deepmd-kit[torch]==3.1.3
   - torch==2.10.0
-  - torch-geometric==2.7.0
   - ase==3.23.0
   - pymatgen==2024.6.10
   - numpy==1.26.4
@@ -124,13 +122,12 @@ metrics:
       Recall: 0.897 # fraction
       Accuracy: 0.957 # fraction
       TP: 38310 # count
-      FP: 6754 # count
-      TN: 207521 # count
+      FP: 6755 # count
+      TN: 207520 # count
       FN: 4378 # count
       MAE: 0.021 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.868 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.895 # fraction
       DAF: 5.78 # dimensionless
@@ -143,7 +140,6 @@ metrics:
       FN: 2916 # count
       MAE: 0.021 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.875 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

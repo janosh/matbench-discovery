@@ -25,7 +25,6 @@ df_comp = element_errors.atomic_fractions(df_predictions[Key.formula])
 df_elem_err = element_errors.element_benchmark_stats(
     df_comp, df_predictions[Key.each_true]
 )
-prediction_error_source = {"prediction_error_loader": element_errors.__file__}
 model_identities = {
     model.key: site_payloads.discovery_model_identity(model) for model in models_to_plot
 }
@@ -55,14 +54,11 @@ site_payloads.write_site_payload(
             generator=__file__,
             test_subset=cli_args.test_subset.value,
             benchmark_inputs={"mp_element_occurrences": element_errors.MP_COUNTS_PATH},
-            source_files=prediction_error_source
-            | {"payload_numerics": payload_numerics.__file__},
             parameters={
                 "analysis": "element_prevalence",
                 "coordinate_decimals": payload_numerics.COORD_DECIMALS,
             },
             packages=("pymatgen",),
-            hull_dist=False,
         ),
     },
     target_models=target_models,
@@ -78,10 +74,8 @@ site_payloads.write_site_payload(
             generator=__file__,
             test_subset=cli_args.test_subset.value,
             benchmark_inputs={"mp_element_occurrences": element_errors.MP_COUNTS_PATH},
-            source_files=prediction_error_source,
             parameters={"output_decimals": 4},
             packages=("pymatgen",),
-            hull_dist=False,
         ),
         "mp_occurrences": json.loads(
             df_elem_err[element_errors.TRAIN_COUNT_COL].to_json()
@@ -93,12 +87,14 @@ site_payloads.write_site_payload(
             model_identities[model.key]
             | {
                 "values": json.loads(
-                    element_errors.mean_abs_error_by_element(
-                        df_comp, df_each_err[model.key]
+                    str(
+                        element_errors.mean_abs_error_by_element(
+                            df_comp, df_each_err[model.key]
+                        )
+                        .reindex(df_elem_err.index)
+                        .round(4)
+                        .to_json()
                     )
-                    .reindex(df_elem_err.index)
-                    .round(4)
-                    .to_json()
                 )
             }
             for model in models_to_plot
