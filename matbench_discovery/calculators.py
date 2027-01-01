@@ -1137,6 +1137,16 @@ def _pet(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
     return MetatomicCalculator(model, device=device, non_conservative=False)
 
 
+def _fsmodel(device: str, checkpoint: str) -> Calculator:
+    """FieldSense in strict FP32 (TF32 off), with energy-gradient forces and stress,
+    averaged over 12 fixed rotations of the structure, evaluated 3 rotations per
+    forward pass to bound GPU memory on large phonon supercells (same average).
+    """
+    from fsmodel import FSCalculator
+
+    return FSCalculator(checkpoint, device=device, nrot=12, rotations_per_pass=3)
+
+
 def _chgnet(device: str) -> Calculator:
     """Load the CHGNet calculator bundled with the chgnet package."""
     from chgnet.model.dynamics import CHGNetCalculator
@@ -1658,6 +1668,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "nequix_mp_1": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
         "nequix_mp_1_pft": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
         "pet_oam_xl_1_0_0": _checkpoint_spec(_pet),
+        "fsmodel_130m": _checkpoint_spec(_fsmodel, ext=".pt"),
         "alphanet_v1_mptrj": _named_spec(
             functools.partial(_alphanet, config_url=_ALPHANET_MPTRJ_CONFIG),
             _checkpoint_spec,

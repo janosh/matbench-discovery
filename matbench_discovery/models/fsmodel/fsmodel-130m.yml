@@ -1,0 +1,275 @@
+model_name: FieldSense
+model_key: fsmodel-130m
+model_version: 0.5.1
+dates:
+  benchmark_added: '2026-12-29'
+  paper_published:
+lifecycle: pending
+authors:
+- name: Ziyan Chen
+  affiliation: FieldQuantum; Institute of Physics, Chinese Academy of Sciences
+  email: chenziyan@fieldquanta.com
+  corresponding: true
+- name: Ruicong Mao
+  affiliation: FieldQuantum; Tsinghua University
+  email: maoruicong@fieldquanta.com
+  corresponding: true
+- name: Shouxin Zhou
+  affiliation: FieldQuantum; Sichuan University
+- name: Leshi Zhao
+  affiliation: FieldQuantum; Peking University
+repo: https://github.com/FieldQuantum/FieldSense
+doi:
+paper:
+docs: https://github.com/FieldQuantum/FieldSense/blob/93e601849f3e22fff475fec58f72ec281b3171a8/STATEMENT.md
+pr_url: https://github.com/janosh/matbench-discovery/pull/444
+checkpoint_url: https://huggingface.co/FieldQuantum/FieldSense/resolve/57531c49aec3b9c7c5733557d1665ff2153c5883/fsmodel-130m-v0.5.pt
+checkpoint_sha256: 9beda9d77eae9cd7be1740005c30e42917c96f4d5c27ea07a5d3076ea6e59551
+license:
+  code: Apache-2.0
+  code_url: https://github.com/FieldQuantum/FieldSense/blob/93e601849f3e22fff475fec58f72ec281b3171a8/LICENSE
+  checkpoint: Apache-2.0
+  checkpoint_url: https://huggingface.co/FieldQuantum/FieldSense/blob/57531c49aec3b9c7c5733557d1665ff2153c5883/LICENSE
+environment:
+  python_version: '3.14'
+  dependencies:
+  - fsmodel @ git+https://github.com/FieldQuantum/FieldSense.git@93e601849f3e22fff475fec58f72ec281b3171a8
+  - torch==2.15.0
+architecture_types: [transformer]
+train_task: S2EFS
+test_task: IS2RE-SR
+targets: EFS_G
+training_sets: [MPtrj, OMat24, sAlex]
+fine_tune: true
+test_set_informed:
+- tasks: [discovery, geo_opt, phonons]
+  source: authors
+  reason: >-
+    Fine-tuning hyperparameters were chosen using results on a WBM subset and PhononDB κ-103.
+  url: https://github.com/FieldQuantum/FieldSense/blob/93e601849f3e22fff475fec58f72ec281b3171a8/STATEMENT.md
+  location: Benchmark use (Matbench Discovery)
+  quote: >-
+    Hyperparameter choices for fine-tuning referred to benchmark results on WBM and PhononDB.
+- tasks: [discovery, geo_opt]
+  source: authors
+  reason: >-
+    The number of rotations averaged at inference was checked on a WBM subset with an earlier model.
+  url: https://github.com/FieldQuantum/FieldSense/blob/93e601849f3e22fff475fec58f72ec281b3171a8/STATEMENT.md
+  location: Benchmark use (Matbench Discovery)
+  quote: >-
+    The number of rotations was checked on a WBM subset with an earlier fine-tuned model (1, 6, 12
+    and 24 rotations); 12 was kept.
+- tasks: [phonons]
+  source: authors
+  reason: >-
+    The handling of neighbor ties and the plus-minus displacements were chosen after comparing
+    results on the full PhononDB κ-103 set.
+  url: https://github.com/FieldQuantum/FieldSense/blob/93e601849f3e22fff475fec58f72ec281b3171a8/STATEMENT.md
+  location: Benchmark use (Matbench Discovery)
+  quote: >-
+    These results informed the choice of keeping the whole tied shell and of plus-minus displacements.
+model_params: 130243729
+hyperparams:
+  architecture:
+    graph_construction_radius: 6.0
+    max_neighbors: 120
+  evaluation:
+    geo_opt:
+      struct_optimizer: PreconLBFGS
+      cell_filter: FrechetCellFilter
+      max_force: 0.02
+      max_stress: 0.1
+      max_steps: 500
+    phonons:
+      protocol: phonondb-v1
+      displacement_distance: 0.03
+      is_plusminus: true
+      temperatures:
+      - 300
+      struct_optimizer: FIRE
+      cell_filter: FrechetCellFilter
+      max_force: 0.0001
+      max_steps: 300
+      enforce_relax_symm: true
+      relax_symprec: 0.01
+      symprec: 1.0e-05
+      conductivity_broken_symm: false
+    dtype: float32
+    tf32: false
+    test_time_augmentation_points: 12
+    tta_aggregation: mean
+  upstream_config:
+    neighbor_tie_tolerance: 1.0e-5
+    rotations_per_pass: 3
+notes:
+  description: >-
+    FieldSense (`fsmodel` in the code) is a 130M-parameter attention-based interatomic potential. The
+    total energy is the sum of atomic contributions. For a fixed neighbor graph, forces are the negative
+    position gradients of that energy, and stress is its symmetrized strain derivative divided by the
+    cell volume.
+  training: >-
+    Trained on OMat24, then fine-tuned on MPtrj and sAlex (train and validation splits).
+  evaluation: >-
+    All tasks use the same calculator: FP32 with TF32 off, energies, forces and stress averaged over
+    12 fixed rotations of each structure (3 rotations per forward pass, which only bounds GPU memory).
+    The neighbor graph keeps the 120 nearest neighbors within 6 Å; 120 is a nominal cut, and a shell
+    tied in distance with the 120th neighbor (within 1e-5 Å) is kept whole, so some atoms have more
+    than 120 neighbors. Diatomics: curves were produced for all 92 elements; the vibrational frequency
+    was valid for 69 of the 81 eligible elements.
+  limitations: >-
+    Under the benchmark's structure matching, 12,642 of 256,963 relaxed WBM structures (4.9%) could not be
+    matched to their DFT references. In molecular dynamics, the pressure error is concentrated in the
+    Ag, Au and Cu systems, where the mean pressure is shifted by 0.8 to 1.4 GPa.
+metrics:
+  md:
+    pred_file:
+      name: models/fsmodel/fsmodel-130m/2026-12-18-md-metrics.csv.gz
+      url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1/2026-12-18-md-metrics.csv.gz
+    rollout_file:
+      name: models/fsmodel/fsmodel-130m/2026-12-18-md-rollouts.tar
+      url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1-matbench-20270101/2026-12-18-md-rollouts.tar
+    cost: {source: runner, hardware: NVIDIA RTX PRO 5000 72GB Blackwell, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 164508.32, load_time_sec: 661.53, max_rss_gb: 2.106, max_gpu_mem_gb: 22.576}
+    rdf_error: 2.0457 # %
+    adf_error: 0.7649 # %
+    vdos_error: 3.7792 # %
+    pressure_mae: 0.4503 # GPa
+    pressure_wasserstein: 0.4731 # GPa
+    pressure_error: 49.0714 # %
+    pressure_score: 0.5661
+    n_systems: 8 # count
+  discovery:
+    pred_file:
+      name: models/fsmodel/fsmodel-130m/2027-01-01-discovery.csv.gz
+      url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1-matbench-20270101/2027-01-01-discovery.csv.gz
+    run_info_file:
+      name: models/fsmodel/fsmodel-130m/2027-01-01-discovery-run-info.json
+      url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1-matbench-20270101/2027-01-01-discovery-run-info.json
+    cost: {source: runner, hardware: NVIDIA RTX PRO 5000 72GB Blackwell, device: cuda, dtype: float32, acceleration: [], n_shards: 256, n_processes: 263, run_time_sec: 392945.35, load_time_sec: 776.94, max_rss_gb: 2.656, max_gpu_mem_gb: 7.559}
+    full_test_set:
+      F1: 0.915 # fraction
+      DAF: 5.499 # dimensionless
+      Precision: 0.913 # fraction
+      Recall: 0.916 # fraction
+      Accuracy: 0.972 # fraction
+      TP: 39085 # count
+      FP: 3701 # count
+      TN: 210574 # count
+      FN: 3603 # count
+      MAE: 0.017 # eV/atom
+      RMSE: 0.065 # eV/atom
+      R2: 0.869 # dimensionless
+      missing_preds: 2 # count
+    unique_prototypes:
+      F1: 0.932 # fraction
+      DAF: 6.128 # dimensionless
+      Precision: 0.933 # fraction
+      Recall: 0.931 # fraction
+      Accuracy: 0.979 # fraction
+      TP: 30556 # count
+      FP: 2198 # count
+      TN: 180485 # count
+      FN: 2249 # count
+      MAE: 0.017 # eV/atom
+      RMSE: 0.065 # eV/atom
+      R2: 0.876 # dimensionless
+      missing_preds: 0 # count
+  geo_opt:
+    pred_file:
+      name: models/fsmodel/fsmodel-130m/2027-01-01-geo-opt.jsonl.gz
+      url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1-matbench-20270101/2027-01-01-geo-opt.jsonl.gz
+      size: 91236947
+      md5: c857b9ec07e819fd4e5c65f670aff98d
+    format_version: 2
+    index_file:
+      name: models/fsmodel/fsmodel-130m/2027-01-01-geo-opt-index.json.gz
+      url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1-matbench-20270101/2027-01-01-geo-opt-index.json.gz
+      size: 53709
+      md5: b1427c0fdb86e3b9d14ea7bb44963de9
+    analysis_input_md5: c857b9ec07e819fd4e5c65f670aff98d
+    rmsd_auc: 0.826 # fraction
+    symprec=1e-2:
+      n_sym_ops_mae: 1.7353 # dimensionless
+      symmetry_decrease: 0.0473 # fraction
+      symmetry_match: 0.816 # fraction
+      symmetry_increase: 0.1289 # fraction
+      symmetry_lateral: 0.0078 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 50760 # count
+      symmetry_preservation: 0.9419 # fraction
+      symmetry_recovery: 0.3043 # fraction
+      analysis_file:
+        name: models/fsmodel/fsmodel-130m/2027-01-01-geo-opt-moyo=0.22.0.parquet
+        url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1-matbench-20270101/2027-01-01-geo-opt-moyo.0.22.0.parquet
+        size: 7048763
+        md5: aaa0860f556c7180a9875971d5a11fd0
+    symprec=1e-5:
+      n_sym_ops_mae: 8.8304 # dimensionless
+      symmetry_decrease: 0.8127 # fraction
+      symmetry_match: 0.1398 # fraction
+      symmetry_increase: 0.0197 # fraction
+      symmetry_lateral: 0.0278 # fraction
+      n_structures: 256963 # count
+      n_symmetry_changes: 62520 # count
+      symmetry_preservation: 0.1257 # fraction
+      symmetry_recovery: 0.1835 # fraction
+      analysis_file:
+        name: models/fsmodel/fsmodel-130m/2027-01-01-geo-opt-moyo=0.22.0.parquet
+        url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1-matbench-20270101/2027-01-01-geo-opt-moyo.0.22.0.parquet
+        size: 7048763
+        md5: aaa0860f556c7180a9875971d5a11fd0
+  phonons:
+    kappa_103:
+      κ_SRME: 0.1035
+      κ_SRE: 0.0506
+      κ_SRD: -0.0074
+      κ_failure_rate: 0.0
+      imaginary_mode_rate: 0.0
+      spectrum_w1: 0.0737
+      pred_file:
+        name: models/fsmodel/fsmodel-130m/2026-12-15-phonons-kappa-103.json.gz
+        url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1/2026-12-15-phonons-kappa-103.json.gz
+      force_file:
+        name: models/fsmodel/fsmodel-130m/2026-12-15-phonons-kappa-103-forces.h5
+        url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1/2026-12-15-phonons-kappa-103-forces.h5
+      phonon_file:
+        name: models/fsmodel/fsmodel-130m/2026-12-15-phonons-kappa-103-phonons.json.gz
+        url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1/2026-12-15-phonons-kappa-103-phonons.json.gz
+      run_info_file:
+        name: models/fsmodel/fsmodel-130m/2026-12-15-phonons-kappa-103-run-info.json
+        url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1/2026-12-15-phonons-kappa-103-run-info.json
+      cost: {source: runner, hardware: NVIDIA RTX PRO 5000 72GB Blackwell, device: cuda, dtype: float32, acceleration: [], n_shards: 32, n_processes: 32, run_time_sec: 33786.46, load_time_sec: 1383.2, max_rss_gb: 2.259, max_gpu_mem_gb: 62.863}
+  diatomics:
+    pred_file:
+      name: models/fsmodel/fsmodel-130m/2026-12-15-diatomics.json.gz
+      url: https://github.com/FieldQuantum/FieldSense/releases/download/v0.5.1/2026-12-15-diatomics.json.gz
+    cost: {source: runner, hardware: NVIDIA RTX PRO 5000 72GB Blackwell, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 1371.01, load_time_sec: 208.53, max_rss_gb: 2.035, max_gpu_mem_gb: 0.559}
+    pbe_wall_dist_mae: 0.1045
+    pbe_energy_mae: 0.6146
+    pbe_bond_length_error: 0.2728
+    pbe_well_depth_error: 0.8558
+    pbe_vib_freq_error: 38.4
+    tortuosity: 1.04
+    energy_diff_flips: 2.057
+    energy_jump: 0.4888
+    force_flips: 1.914
+    force_total_variation: 181.3
+    force_jump: 1.491
+    force_energy_mismatch: 0.09135
+    pbe_force_mae: 0.8756
+    pbe_vib_freq_coverage:
+      n_valid: 69
+      n_eligible: 81
+      failed_elements:
+      - Ba
+      - Co
+      - Cs
+      - Cu
+      - Fe
+      - K
+      - Ni
+      - Pd
+      - Rb
+      - Sr
+      - V
+      - Yb
+      missing_elements: []
