@@ -10,22 +10,21 @@ from matbench_discovery.cli import (
     selected_discovery_models,
 )
 from matbench_discovery.enums import Key
-from matbench_discovery.metrics.element_errors import load_hull_dist_preds
+from matbench_discovery.metrics.element_errors import load_prediction_errors
 
 cli_args = parse_cli_args()
 # check --models/--full-roster before loading, not at the write
 target_models = payload_target_models(cli_args)
 
 models = selected_discovery_models(cli_args)
-df_preds, df_each_pred = load_hull_dist_preds(models, cli_args.test_subset)
+df_preds, df_each_err = load_prediction_errors(models, cli_args.test_subset)
+each_true = df_preds[Key.each_true]
 
 window = 0.04
 rolling_x = np.arange(-0.2, 0.2, 0.005)
 rolling_models: list[dict[str, object]] = []
 for model in models:
-    each_pred = df_each_pred[model.key].dropna()
-    each_true = df_preds[Key.each_true].loc[each_pred.index]
-    abs_error = (each_pred - each_true).abs()
+    abs_error = df_each_err[model.key].abs()
     rolling_mae = [
         abs_error[
             (each_true <= bin_center + window / 2)
@@ -43,11 +42,11 @@ for model in models:
 # add negligible noise to prevent strange binning artifacts in the marginal plot
 small_noise = np.random.default_rng(seed=0).random(len(df_preds)) * 1e-12
 counts, bins = np.histogram(
-    df_preds[Key.each_true] + small_noise,
-    bins=200,  # finer than the clf histograms' 64 bins over +/-0.45 eV/atom
+    each_true + small_noise,
+    bins=200,  # finer than the clf histograms' bins
     range=(-0.7, 0.7),
 )
-# rolling count of test-set structures per hull-dist bin (drawn on y2)
+# number of test-set structures per hull-dist bin
 density = {
     "x": payload_numerics.round_list((bins[:-1] + bins[1:]) / 2),
     "y": counts.tolist(),

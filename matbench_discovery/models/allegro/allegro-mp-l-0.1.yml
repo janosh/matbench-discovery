@@ -42,7 +42,7 @@ pr_url: https://github.com/janosh/matbench-discovery/pull/282
 checkpoint_url: https://www.nequip.net/models/mir-group/Allegro-MP-L:0.1
 license:
   code: MIT
-  code_url: https://github.com/mir-group/nequip/blob/main/LICENSE
+  code_url: https://github.com/mir-group/allegro/blob/main/LICENSE
   checkpoint: CC-BY-4.0
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
@@ -54,7 +54,6 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj]
-size: L
 model_params: 18700000
 training_cost:
   entries:
@@ -171,13 +170,12 @@ metrics:
       Recall: 0.824 # fraction
       Accuracy: 0.905 # fraction
       TP: 35183 # count
-      FP: 16908 # count
-      TN: 197367 # count
+      FP: 16909 # count
+      TN: 197366 # count
       FN: 7505 # count
       MAE: 0.042 # eV/atom
-      RMSE: 0.084 # eV/atom
-      R2: 0.78 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.086 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.753 # fraction
       DAF: 4.502 # dimensionless
@@ -190,7 +188,6 @@ metrics:
       FN: 5418 # count
       MAE: 0.044 # eV/atom
       RMSE: 0.086 # eV/atom
-      R2: 0.783 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

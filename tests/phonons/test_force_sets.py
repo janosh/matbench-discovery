@@ -62,10 +62,10 @@ def test_force_set_roundtrip_refits_force_constants(
     # float32 keeps ~7 significant digits of each force; measured refit errors are
     # 5e-8 (FC2) and 1e-6 (FC3) of each tensor's largest element, so 1e-5 leaves 10x
     # margin while still catching a lost or misassigned displacement
-    for refit, expected in ((ph3.fc2, reference.fc2), (ph3.fc3, reference.fc3)):
-        np.testing.assert_allclose(
-            refit, expected, rtol=0, atol=1e-5 * np.abs(expected).max()
-        )
+    for order in ("fc2", "fc3"):
+        refit, expected = getattr(ph3, order), getattr(reference, order)
+        atol = 1e-5 * np.abs(expected).max()
+        np.testing.assert_allclose(refit, expected, rtol=0, atol=atol)
 
 
 def test_force_set_without_fc3_and_validation(
@@ -78,7 +78,7 @@ def test_force_set_without_fc3_and_validation(
     force_sets.write_force_set_file(path, fc2_only)
     merged_path = f"{tmp_path}/merged.h5"
     force_sets.merge_force_set_files(merged_path, [("mp-1", path)])
-    ph3 = force_sets.load_phono3py(merged_path, "mp-1")
+    ph3: Any = force_sets.load_phono3py(merged_path, "mp-1")
     assert ph3.forces is None
     assert ph3.phonon_forces.shape == force_set["fc2_forces"].shape
 

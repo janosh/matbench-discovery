@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import argparse
 import glob
 import os
 import shlex
 from typing import TYPE_CHECKING
 
+from matbench_discovery import today
+from matbench_discovery.model_yaml import artifact_date_from_prefix
+
 if TYPE_CHECKING:
-    import argparse
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from matbench_discovery.calculators import CalcModel
 
@@ -30,14 +33,20 @@ def run_isolated(command: Sequence[str], *, print_only: bool) -> int | None:
     return None
 
 
-def add_common_runner_args(
-    parser: argparse.ArgumentParser,
+def runner_parser(
+    description: str | None,
     *,
     dry_run_help: str,
+    write_yaml_help: str,
     out_dir_help: str = "Defaults to $MBD_CACHE_DIR/models/<family>/<model_key>",
     list_models_help: str = "Print registered models and exit",
 ) -> argparse.ArgumentParser:
-    """Add the model-selection and dependency-isolation flags every runner shares."""
+    """Parser with the model-selection and dependency-isolation flags every runner
+    shares. Its help shows the description (a runner's docstring) line by line.
+    """
+    parser = argparse.ArgumentParser(
+        description=description, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument(
         "--model", help="Model enum name or model_key (or emt for the debug calculator)"
     )
@@ -48,7 +57,11 @@ def add_common_runner_args(
         help="Print the dependency-isolated uv command and exit instead of running it",
     )
     parser.add_argument("--dry-run", action="store_true", help=dry_run_help)
+    parser.add_argument("--write-yaml", action="store_true", help=write_yaml_help)
     parser.add_argument("--out-dir", help=out_dir_help)
+    parser.add_argument(
+        "--device", choices=("cpu", "cuda"), help="Calculator device. default auto"
+    )
     parser.add_argument(
         "--dtype",
         choices=("float64", "float32"),
@@ -64,16 +77,10 @@ def add_common_runner_args(
     return parser
 
 
-def add_shard_args(
-    parser: argparse.ArgumentParser, *, merge_shards_help: str, write_yaml_help: str
-) -> None:
+def add_shard_args(parser: argparse.ArgumentParser, *, merge_shards_help: str) -> None:
     """Add the merge/shard flags that sharded runners layer on the common flags."""
     parser.add_argument("--merge-shards", action="store_true", help=merge_shards_help)
-    parser.add_argument("--write-yaml", action="store_true", help=write_yaml_help)
     parser.add_argument("--shard-dir", help="Override the resumable shard directory")
-    parser.add_argument(
-        "--device", choices=("cpu", "cuda"), help="Calculator device. default auto"
-    )
     parser.add_argument(
         "--n-shards",
         type=int,
@@ -87,44 +94,41 @@ def add_shard_args(
     )
 
 
-def resolve_sharded_prefix(
-    *,
-    default_prefix: str,
-    prior_shard_pattern: str,
-    task: str,
-    shard_dir: str | None,
+def resolve_shard_dir(
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+    out_dir: str,
+    run_name: str,
 ) -> tuple[str, str]:
-    """Select one resumable shard directory and its aligned artifact prefix."""
-    selected_shard_dir = shard_dir or f"{default_prefix}-shards"
-    if shard_dir is None and not os.path.isdir(selected_shard_dir):
-        candidates = sorted(
-            path for path in glob.glob(prior_shard_pattern) if os.path.isdir(path)
-        )
-        if len(candidates) > 1:
-            raise ValueError(
-                f"Multiple {task} shard directories found: {candidates}. "
+    """Return the resumable shard directory and the date its final artifacts carry.
+
+    Picks --shard-dir, else today's directory, else the only earlier one, so a run can
+    be resumed and merged on a later day. Dry runs have their own directories: a smoke
+    test can never clobber a real run.
+    """
+    suffix = f"{run_name}{'-dry-run' if args.dry_run else ''}-shards"
+    shard_dir = args.shard_dir or f"{out_dir}/{today}-{suffix}"
+    if not args.shard_dir and not os.path.isdir(shard_dir):
+        prior_dirs = sorted(filter(os.path.isdir, glob.glob(f"{out_dir}/*-{suffix}")))
+        if len(prior_dirs) > 1:
+            parser.error(
+                f"Multiple shard directories found: {prior_dirs}. "
                 "Select one with --shard-dir."
             )
-        if candidates:
-            selected_shard_dir = candidates[0]
-    selected_shard_dir = os.path.normpath(selected_shard_dir)
-    return selected_shard_dir, selected_shard_dir.removesuffix("-shards")
+        shard_dir = prior_dirs[0] if prior_dirs else shard_dir
+    shard_dir = os.path.normpath(shard_dir)
+    return shard_dir, artifact_date_from_prefix(shard_dir, fallback=today)
 
 
-def isolated_run_args(
-    args: argparse.Namespace,
-    model: CalcModel,
-    value_options: Mapping[str, object],
-    flags: Sequence[str],
-) -> list[str]:
-    """Forward set values and enabled flags to a dependency-isolated command."""
+def isolated_run_args(args: argparse.Namespace, model: CalcModel) -> list[str]:
+    """Forward every option that holds a value to a dependency-isolated command."""
     run_args = ["--model", str(model)]
-    for option, value in value_options.items():
-        if value is not None:
-            run_args.extend((f"--{option}", str(value)))
-    run_args.extend(
-        f"--{flag}" for flag in flags if getattr(args, flag.replace("-", "_"))
-    )
+    for name, value in vars(args).items():
+        if name in {"model", "print_cmd"} or value is None or value is False:
+            continue
+        run_args += [f"--{name.replace('_', '-')}"]
+        if value is not True:
+            run_args += map(str, value if isinstance(value, list) else [value])
     return run_args
 
 

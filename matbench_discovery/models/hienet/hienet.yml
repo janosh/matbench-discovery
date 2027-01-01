@@ -13,7 +13,7 @@ authors:
   affiliation: Texas A&M University
   orcid: https://orcid.org/0009-0007-7705-1219
   corresponding: true
-- name: Kryvenko Andrii
+- name: Andrii Kryvenko
   affiliation: Texas A&M University
   orcid: https://orcid.org/0009-0000-3395-0967
 - name: Ziyu Xiang
@@ -39,16 +39,13 @@ environment:
   - torch-geometric==2.8.1
   - torch-scatter==2.1.2
   - e3nn==0.6.0
-  - braceexpand==0.1.7
   - numpy<2
-  - plotly==7.2.0
   - ase==3.25.0
+  # unused by HIENet but required by its setup.py: newer versions add 20 notebook packages
   - pymatviz==0.16.0
   - pyyaml==6.0.1
   - scikit-learn==1.7.0
   - pymatgen==2025.6.14
-  - wandb==0.31.3
-  - torch-ema==0.3.0
   python_version: '3.14'
   find_links: ['https://data.pyg.org/whl/torch-2.12.0+cu130.html']
 architecture_types: [gnn]
@@ -174,13 +171,12 @@ metrics:
       Recall: 0.798 # fraction
       Accuracy: 0.919 # fraction
       TP: 34078 # count
-      FP: 12288 # count
-      TN: 201987 # count
+      FP: 12289 # count
+      TN: 201986 # count
       FN: 8610 # count
       MAE: 0.039 # eV/atom
-      RMSE: 0.081 # eV/atom
-      R2: 0.796 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.083 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.777 # fraction
       DAF: 4.901 # dimensionless
@@ -193,7 +189,6 @@ metrics:
       FN: 6198 # count
       MAE: 0.041 # eV/atom
       RMSE: 0.083 # eV/atom
-      R2: 0.799 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

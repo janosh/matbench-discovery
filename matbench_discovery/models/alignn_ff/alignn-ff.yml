@@ -27,7 +27,7 @@ authors:
     orcid: https://orcid.org/0000-0002-5602-180X
 trained_by:
   - name: Philipp Benner
-    affiliation: Bundesanstalt für Materialforschung und -prüfung BAM
+    affiliation: German Federal Institute of Materials Research and Testing (BAM)
     orcid: https://orcid.org/0000-0002-0912-8137
     github: https://github.com/pbenner
 
@@ -36,7 +36,7 @@ doi: https://doi.org/10.1039/D2DD00096B
 paper: https://arxiv.org/abs/2209.05554
 docs: https://jarvis.nist.gov/jalignn
 pypi: https://pypi.org/project/alignn
-pr_url: https://github.com/janosh/matbench-discovery/pull/37
+pr_url: https://github.com/janosh/matbench-discovery/pull/47
 checkpoint_url: https://raw.githubusercontent.com/usnistgov/alignn/461b35fe/alignn/ff/alignnff_wt10/best_model.pt
 license:
   code: MIT
@@ -56,11 +56,11 @@ environment:
   find_links:
   - https://download.pytorch.org/whl/cu111
 architecture_types: [gnn]
-train_task: S2EFS
-test_task: IS2RE
+train_task: S2EF
+test_task: IS2RE-SR
 targets: EFS_G
-training_sets: [MPtrj]
-model_params: 0
+training_sets: [JARVIS-DFT]
+model_params: 4026753
 hyperparams:
   architecture:
     graph_construction_radius: 8.0

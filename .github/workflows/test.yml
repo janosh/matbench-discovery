@@ -63,6 +63,13 @@ jobs:
           uv run --with-editable ".[test]" --with "matterviz @ git+https://github.com/janosh/matterviz#subdirectory=extensions/python"
           pytest --durations=20
 
+      # the lint hook's ty sees no dependencies, so only here are calls into them checked
+      - name: Check types
+        if: matrix.os == 'ubuntu-latest'
+        run: >-
+          uv run --with-editable ".[test]" --with "matterviz @ git+https://github.com/janosh/matterviz#subdirectory=extensions/python"
+          --with ty==1.5.0 ty check
+
       # Only main saves: a PR's cache is invisible to other branches and its 0.6 GB per OS
       # would push main's out of the repo's 10 GB
       - name: Save downloaded data files
@@ -99,12 +106,15 @@ jobs:
       - name: Run unit tests
         env:
           NODE_COMPILE_CACHE: .cache/node-compile
-        run: pnpm exec vp test run --maxWorkers=100% --fsModuleCache --fsModuleCachePath=.cache/vitest
+        run: vp test run --maxWorkers=100% --fsModuleCache --fsModuleCachePath=.cache/vitest
 
   scripts:
     runs-on: ubuntu-latest
     env:
       UV_NO_PROJECT: '1'
+      PREDS_CACHE_PATHS: |
+        ~/.cache/matbench-discovery/models
+        ~/.cache/matbench-discovery/wbm
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -118,12 +128,11 @@ jobs:
 
       # Phonon scoring is left out: its 0.7 GB of predictions per key would evict the
       # other caches.
-      - name: Cache model predictions and WBM summary
-        uses: actions/cache@v6
+      - name: Restore model predictions and WBM summary
+        id: model-preds
+        uses: actions/cache/restore@v6
         with:
-          path: |
-            ~/.cache/matbench-discovery/models
-            ~/.cache/matbench-discovery/wbm
+          path: ${{ env.PREDS_CACHE_PATHS }}
           key: model-preds-${{ hashFiles('matbench_discovery/models/**/*.yml') }}
           restore-keys: model-preds-
 
@@ -133,3 +142,11 @@ jobs:
 
       - name: Fail if recomputed metrics differ from the committed YAMLs
         run: git diff --exit-code -- matbench_discovery/models/
+
+      # Only main saves, as for the data files above
+      - name: Save model predictions and WBM summary
+        if: github.ref == 'refs/heads/main' && steps.model-preds.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.PREDS_CACHE_PATHS }}
+          key: ${{ steps.model-preds.outputs.cache-primary-key }}

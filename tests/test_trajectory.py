@@ -238,7 +238,7 @@ def test_from_extxyz_matches_ase_parser(tmp_path: Path, suffix: str) -> None:
     ase.io.write(path, to_ase(traj))
 
     fast = Trajectory.from_extxyz(path)
-    slow = Trajectory.from_ase(ase.io.read(path, index=":"))
+    slow = Trajectory.from_ase(list(ase.io.iread(path, index=":")))
     assert slow.energy is not None
     assert slow.n_frames == 5
     # extxyz is a text format, so positions/energy round-trip to its print precision
@@ -278,7 +278,7 @@ def test_from_extxyz_real_format_stress_energy(tmp_path: Path) -> None:
     path.write_text(content)
 
     fast = Trajectory.from_extxyz(str(path))
-    slow = Trajectory.from_ase(ase.io.read(path, index=":"))
+    slow = Trajectory.from_ase(list(ase.io.iread(path, index=":")))
     assert fast.stress is not None
     np.testing.assert_array_equal(fast.stress, slow.stress)
     np.testing.assert_array_equal(fast.stress[0], [1, 5, 9, 8, 7, 4])

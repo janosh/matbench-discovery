@@ -8,12 +8,12 @@ from typing import Any, overload
 import numpy as np
 import pandas as pd
 from ruamel.yaml.comments import CommentedMap
-from sklearn.metrics import auc, r2_score, roc_curve
+from sklearn.metrics import auc, roc_curve
 
 from matbench_discovery import STABILITY_THRESHOLD
 from matbench_discovery.enums import Key, Model, TestSubset
 from matbench_discovery.model_yaml import commented_map_with_units, update_yaml_file
-from matbench_discovery.wbm import align_to_index, mask_e_form_outliers
+from matbench_discovery.wbm import align_to_index
 
 type HullDists = Sequence[float | None] | pd.Series | np.ndarray
 
@@ -154,6 +154,20 @@ def _classify_aligned(
     return true_pos, false_neg, false_pos, true_neg
 
 
+MAX_E_FORM_ERROR = 5.0  # eV/atom
+
+
+def cap_errors[T: (pd.Series, pd.DataFrame)](errors: T) -> T:
+    """Energy errors (eV/atom) as scored: at most MAX_E_FORM_ERROR in size, which is
+    also the error of a missing (NaN) prediction, so skipping a hard material can't
+    improve MAE or RMSE.
+
+    Errors of formation energies and hull distances are the same, as every model uses
+    the DFT convex hull.
+    """
+    return errors.clip(-MAX_E_FORM_ERROR, MAX_E_FORM_ERROR).fillna(MAX_E_FORM_ERROR)
+
+
 def _safe_div(numerator: float, denominator: float) -> float:
     """Ratio of two counts, NaN when the denominator is zero (or NaN)."""
     return numerator / denominator if denominator > 0 else float("nan")
@@ -162,10 +176,13 @@ def _safe_div(numerator: float, denominator: float) -> float:
 def stability_roc(
     each_true: pd.Series, each_pred: pd.Series
 ) -> tuple[np.ndarray, np.ndarray, float]:
-    """ROC of stable materials, ranked by increasing predicted hull distance."""
+    """ROC of stable materials, ranked by increasing predicted hull distance. Materials
+    without a prediction rank last.
+    """
     truth, pred = _aligned_numeric(each_true, each_pred)
-    valid = truth.notna() & pred.notna()
-    fpr, tpr, _ = roc_curve(truth[valid] <= STABILITY_THRESHOLD, -pred[valid])
+    valid = truth.notna()
+    rank = pred[valid].rank(na_option="bottom")
+    fpr, tpr, _ = roc_curve(truth[valid] <= STABILITY_THRESHOLD, -rank)
     return fpr, tpr, float(auc(fpr, tpr))
 
 
@@ -176,7 +193,7 @@ def stable_metrics(
     stability_threshold: float = STABILITY_THRESHOLD,
 ) -> dict[str, float]:
     """Get a dictionary of stability prediction metrics. Mostly binary classification
-    metrics, but also MAE, RMSE and R2.
+    metrics, but also MAE and RMSE over all materials with a truth (see cap_errors).
 
     Args:
         each_true (Sequence[float | None] | pd.Series): true energy above convex hull
@@ -188,17 +205,12 @@ def stable_metrics(
     Two Series are paired by index label, anything else by position (see
     classify_stable).
 
-    Note: Should give equivalent classification metrics to
-        sklearn.metrics.classification_report(
-            each_true > stability_threshold,
-            each_pred > stability_threshold,
-            output_dict=True,
-        )
-        when using the same stability_threshold.
+    Without missing values, Precision, Recall and F1 equal those of class False in
+    sklearn's classification_report(each_true > threshold, each_pred > threshold).
 
     Returns:
         dict[str, float]: dictionary of classification metrics with keys DAF, Precision,
-            Recall, Accuracy, F1, TP, FP, TN, FN, MAE, RMSE, R2.
+            Recall, Accuracy, F1, TP, FP, TN, FN, MAE, RMSE.
     """
     # align once by label: classification and regression must pair the same rows
     each_true_arr, each_pred_arr = _aligned_numeric(each_true, each_pred)
@@ -216,11 +228,7 @@ def stable_metrics(
     precision = _safe_div(n_true_pos, n_true_pos + n_false_pos)
     recall = _safe_div(n_true_pos, n_total_pos)
 
-    # Drop NaNs to calculate regression metrics
-    is_nan = each_true_arr.isna() | each_pred_arr.isna()
-    each_true = each_true_arr[~is_nan].to_numpy()
-    each_pred = each_pred_arr[~is_nan].to_numpy()
-    errors, nan = each_true - each_pred, float("nan")
+    errors = cap_errors(each_pred_arr - each_true_arr)[each_true_arr.notna()]
 
     return dict(
         # A complete miss has F1=0. Keep NaN if either input is undefined.
@@ -235,31 +243,9 @@ def stable_metrics(
         FP=n_false_pos,
         TN=n_true_neg,
         FN=n_false_neg,
-        MAE=np.abs(errors).mean() if len(errors) else nan,
-        RMSE=(errors**2).mean() ** 0.5 if len(errors) else nan,
-        R2=r2_score(each_true, each_pred) if len(errors) > 1 else nan,
+        MAE=errors.abs().mean(),
+        RMSE=(errors**2).mean() ** 0.5,
     )
-
-
-def prepare_model_predictions(
-    df_reference: pd.DataFrame, model_preds: pd.Series
-) -> pd.Series:
-    """Clean and align discovery predictions using the leaderboard convention.
-
-    Returns the predictions aligned to df_reference's index, NaN for unrealistic ones
-    (mask_e_form_outliers) and reference rows without a prediction. Nothing is rounded:
-    truth labels use the stored hull distances, since rounding them to 3 decimals would
-    call 1,269 WBM materials with 0 < E_hull <= 0.5 meV/atom stable, and pred_hull_dist
-    quantizes predictions to the reference resolution.
-
-    Raises:
-        ValueError: If predictions aren't numeric or have duplicate IDs or IDs not in
-            df_reference.
-    """
-    aligned = align_to_index(
-        model_preds, df_reference.index, label="Predictions", allow_missing=True
-    )
-    return mask_e_form_outliers(pd.to_numeric(aligned), df_reference[Key.e_form_dft])
 
 
 def calc_discovery_metrics(
@@ -267,15 +253,26 @@ def calc_discovery_metrics(
 ) -> dict[TestSubset, dict[str, float]]:
     """Calculate discovery metrics for both canonical WBM test subsets.
 
-    ``model_preds`` contains unrounded formation energies in eV/atom, cleaned here
-    with prepare_model_predictions (idempotent, so prepared input is fine). Each
-    subset's missing_preds counts its NaN predictions after outlier masking.
-    Predicted hull distances use the fixed DFT convex hull (pred_hull_dist),
-    matching the leaderboard and eval script. Each subset's DAF divides its
-    precision by the stable fraction of that same subset, so numerator and
-    denominator share one truth-label convention.
+    ``model_preds`` contains formation energies in eV/atom by material ID. Materials
+    it lacks are counted in missing_preds. Predicted hull distances use the fixed DFT
+    convex hull (pred_hull_dist), matching the leaderboard and eval script. Each
+    subset's DAF divides its precision by the stable fraction of that same subset, so
+    numerator and denominator share one truth-label convention.
+
+    Nothing is rounded beforehand: truth labels use the stored hull distances, since
+    rounding them to 3 decimals would call 1,269 WBM materials with
+    0 < E_hull <= 0.5 meV/atom stable, and pred_hull_dist quantizes predictions to the
+    reference resolution.
+
+    Raises:
+        ValueError: If predictions aren't numeric or have duplicate IDs or IDs not in
+            df_wbm.
     """
-    model_preds = prepare_model_predictions(df_wbm, model_preds)
+    model_preds = pd.to_numeric(
+        align_to_index(
+            model_preds, df_wbm.index, label="Predictions", allow_missing=True
+        )
+    )
     each_true = df_wbm[Key.each_true]
     each_pred = pred_hull_dist(model_preds, each_true, df_wbm[Key.e_form_dft])
     if df_wbm[Key.uniq_proto].isna().any():  # astype(bool) would make NaN True
@@ -306,7 +303,6 @@ def write_metrics_to_yaml(
     units = {
         "MAE": "eV/atom",
         "RMSE": "eV/atom",
-        "R2": "dimensionless",
         "DAF": "dimensionless",
         **dict.fromkeys(("Precision", "Recall", "Accuracy", "F1"), "fraction"),
         **dict.fromkeys(("TP", "FP", "TN", "FN", str(Key.missing_preds)), "count"),

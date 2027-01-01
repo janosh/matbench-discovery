@@ -111,8 +111,8 @@ def structure_distances(
     iterator = tqdm(
         shared_ids, **{"leave": False, "desc": "Calculating RMSD"} | pbar_kwargs
     )
-    # normalized RMS and max displacement, NaN for unmatched pairs and for IDs
-    # without a reference structure (float columns, never None/object dtype)
+    # normalized RMS and max displacement, NaN for unmatched pairs (float columns,
+    # never None/object dtype)
     return pd.DataFrame(
         [
             structure_matcher.get_rms_dist(pred_structs[mat_id], ref_structs[mat_id])

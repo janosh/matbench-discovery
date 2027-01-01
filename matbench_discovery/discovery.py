@@ -188,22 +188,15 @@ class ShardSegment:
     def cost_unit(
         self, records_by_id: Mapping[str, RelaxationRecord]
     ) -> dict[str, Any]:
-        """Merge unit: runtime, summed record run time, final memory peaks."""
+        """Merge unit: runtime, summed record run time and memory peaks, which a failed
+        record may lack (runs.memory_peaks).
+        """
         records = [records_by_id[material_id] for material_id in self.material_ids]
-        return {
-            **self.runtime,
-            "run_time_sec": sum(rec.run_time_sec for rec in records),
-            "max_rss_gb": records[-1].max_rss_gb,
-            "max_gpu_mem_gb": records[-1].max_gpu_mem_gb,
-            "gpu_mem_in_use_gb": max(
-                (
-                    rec.gpu_mem_in_use_gb
-                    for rec in records
-                    if rec.gpu_mem_in_use_gb is not None
-                ),
-                default=None,
-            ),
-        }
+        unit = self.runtime | {"run_time_sec": sum(rec.run_time_sec for rec in records)}
+        for key in ("max_rss_gb", "max_gpu_mem_gb", "gpu_mem_in_use_gb"):
+            peaks = [getattr(rec, key) for rec in records]
+            unit[key] = max((peak for peak in peaks if peak is not None), default=None)
+        return unit
 
 
 @dataclass(frozen=True)
@@ -559,31 +552,22 @@ def merge_discovery_shards(
 
 
 def _load_wbm_entries(material_ids: Sequence[str]) -> dict[str, ComputedStructureEntry]:
-    """Load WBM entries by material ID, subsetting before expensive CSE hydration."""
-    path = DataFiles.wbm_computed_structure_entries.path
-    # Dry runs and small samples need only a few rows of the 256k-entry archive.
-    if len(material_ids) <= 1000:
-        remaining = set(material_ids)
-        sample = {}
-        with gzip.open(path, "rb") as stream:
-            for line in stream:
-                row = json.loads(line)
-                if (mat_id := row[Key.mat_id]) in remaining:
-                    sample[mat_id] = ComputedStructureEntry.from_dict(
-                        row[Key.computed_structure_entry]
-                    )
-                    remaining.remove(mat_id)
-                if not remaining:
-                    break
-        if remaining:
-            raise KeyError(f"Missing WBM entries: {sorted(remaining)}")
-        return sample
-    df_wbm_cse = pd.read_json(path, lines=True).set_index(Key.mat_id)
-    entries = df_wbm_cse.loc[list(material_ids), Key.computed_structure_entry]
-    return {
-        material_id: ComputedStructureEntry.from_dict(entry)
-        for material_id, entry in tqdm(entries.items(), desc="Hydrating WBM entries")
-    }
+    """Load WBM entries by material ID, reading the archive no further than needed."""
+    remaining = set(material_ids)
+    entries = {}
+    with gzip.open(DataFiles.wbm_computed_structure_entries.path, "rb") as stream:
+        for line in tqdm(stream, desc="Loading WBM entries", mininterval=5):
+            if not remaining:
+                break
+            row = json.loads(line)
+            if (mat_id := row[Key.mat_id]) in remaining:
+                entries[mat_id] = ComputedStructureEntry.from_dict(
+                    row[Key.computed_structure_entry]
+                )
+                remaining.remove(mat_id)
+    if remaining:
+        raise KeyError(f"Missing WBM entries: {sorted(remaining)}")
+    return entries
 
 
 def write_discovery_artifacts(

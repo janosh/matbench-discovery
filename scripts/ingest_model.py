@@ -38,10 +38,11 @@ Regenerate and commit payloads in any PR that changes their format or the roster
   aborting, deprecating or superseding one.
 - Payloads hash the Python sources that computed them (ignoring comments, docstrings
   and formatting), so editing such a source also needs `--payloads-only --full-roster`.
-- Parity assets live on the GitHub release: run
+- Parity assets live on the GitHub release and hash their sources too: run
   site/scripts/generate-{energy,kappa}-parity-assets.py and
   scripts/site_payloads/relaxations.py, then `--publish-parity`, and commit the
-  manifests.
+  manifests. Publish right before opening the PR: each deploy of main deletes assets
+  that neither main nor an open PR names.
 - Data-page payloads come from scripts/site_payloads/data_page.py instead.
 """
 
@@ -792,7 +793,7 @@ def score_discovery(model: Model) -> dict[str, float]:
     """
     metrics = eval_discovery.score(model)
     uniq_protos = metrics[TestSubset.uniq_protos]
-    return {key: uniq_protos[key] for key in ("F1", "DAF", "MAE", "R2")} | {
+    return {key: uniq_protos[key] for key in ("F1", "DAF", "MAE", "RMSE")} | {
         "missing": metrics[TestSubset.full_test_set][Key.missing_preds]
     }
 

@@ -100,7 +100,7 @@ definitions:
         uniqueItems: true
         items:
           type: string
-          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, gxtnet_kernels, tight_padding, hyff_compiled, mena_compiled, tace_kernels, allegro_triton, torch_compile]
+          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding, hyff_compiled, mena_compiled, tace_kernels, allegro_triton, torch_compile]
       n_shards: &positive_int
         type: integer
         minimum: 1
@@ -342,9 +342,6 @@ definitions:
       FN: *count
       MAE: *non_negative
       RMSE: *non_negative
-      R2:
-        type: number
-        maximum: 1
       missing_preds: *count
     required:
       - F1
@@ -358,7 +355,6 @@ definitions:
       - FN
       - MAE
       - RMSE
-      - R2
       - missing_preds
 
   DiscoveryMetrics:
@@ -1004,9 +1000,6 @@ properties:
     items:
       type: string
     description: Dataset keys validated against matbench_discovery/datasets.yml in registry tests.
-  size:
-    type: string
-    description: Optional model-size label (e.g. 10M, L, XL).
   fine_tune:
     type: boolean
     description: Whether this checkpoint is a fine-tune of another training run.

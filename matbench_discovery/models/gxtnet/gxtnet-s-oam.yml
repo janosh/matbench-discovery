@@ -57,7 +57,6 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 fine_tune: true
-size: 7M
 model_params: 7217665 # trainable parameters of the built conservative model
 training_cost: # TensorBoard wall-clock spans of the training runs behind this checkpoint
   entries:
@@ -131,13 +130,12 @@ metrics:
       Recall: 0.911 # fraction
       Accuracy: 0.963 # fraction
       TP: 38910 # count
-      FP: 5646 # count
-      TN: 208629 # count
+      FP: 5647 # count
+      TN: 208628 # count
       FN: 3778 # count
       MAE: 0.025 # eV/atom
-      RMSE: 0.081 # eV/atom
-      R2: 0.797 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.082 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.909 # fraction
       DAF: 5.872 # dimensionless
@@ -150,7 +148,6 @@ metrics:
       FN: 2455 # count
       MAE: 0.026 # eV/atom
       RMSE: 0.083 # eV/atom
-      R2: 0.795 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

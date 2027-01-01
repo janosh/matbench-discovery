@@ -5,10 +5,9 @@ from collections.abc import Sequence
 import pandas as pd
 
 from matbench_discovery import wbm
-from matbench_discovery.cli import eval_models, parse_cli_args
+from matbench_discovery.cli import eval_models, evaluate_models, parse_cli_args
 from matbench_discovery.enums import Model, TestSubset
 from matbench_discovery.metrics import discovery
-from scripts.evals import evaluate_models
 
 
 def score(

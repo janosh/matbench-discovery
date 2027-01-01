@@ -41,19 +41,6 @@ print(water.get_potential_energy())
 print(water.get_forces())
 ```
 
-### Results
-
-Discovery metrics are recorded in each model YAML. Relaxed structures are available
-from Figshare:
-
-```sh
-# DPA-3.1-3M-FT
-wget https://figshare.com/files/55141109
-
-# DPA-3.1-MPtrj
-wget https://figshare.com/files/55141127
-```
-
 ## DeePMD-DPA4
 
 DPA4 is an SE(3)-equivariant interatomic-potential architecture that learns atomic energies from chemical identities and three-dimensional atomic environments. Its SO(2) convolutions couple edge and atom features across angular degrees, combining a multi-focus representation with attention-weighted neighbor aggregation. Wigner bilinear nonlinearities capture directional correlations while preserving rotational symmetry. Forces and stresses are derived from the predicted energy, giving a conservative potential for structure relaxation and molecular dynamics. See the [DPA4 paper](https://arxiv.org/abs/2606.02419).
@@ -75,7 +62,7 @@ The Max and Air models use DPA4; C-Air uses DPA4C. All four models are trained o
 | [DPA-4.1C-Air-OAM](dpa-4.1c-air-oam.yml) | 433,673 | [Figshare](https://figshare.com/articles/dataset/DPA-4_1C-Air-OAM_model_checkpoint_and_Matbench_Discovery_predictions/34755132) |
 | [DPA-4.1-Max-OAM-PFT](dpa-4.1-max-oam-pft.yml) | 99,005,146 | [Figshare](https://figshare.com/articles/dataset/DPA-4_1-Max-OAM-PFT_model_checkpoint_and_Matbench_Discovery_predictions/34846080) |
 
-Training costs in the model cards include all training stages, including base-model training for PFT. The cards also report evaluation settings and limitations. All submitted evaluations used NVIDIA RTX PRO 6000 Blackwell Server Edition GPUs; MD was rerun by the maintainers in December 2026 with the shared runner on NVIDIA A100 GPUs.
+Training costs in the model cards include all training stages, including base-model training for PFT. The cards also report evaluation settings and limitations. All submitted evaluations used NVIDIA RTX PRO 6000 Blackwell Server Edition GPUs; discovery and MD were rerun by the maintainers in December 2026 with the shared runners.
 
 #### Inference
 

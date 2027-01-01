@@ -252,26 +252,18 @@ def test_make_file_ref() -> None:
 
 
 @pytest.mark.parametrize(
-    ("same_name", "url", "replace", "expected_url", "keep_checksum"),
+    ("same_name", "url", "expected_url", "keep_checksum"),
     [
-        (True, None, False, FILE_REF_URL, True),
-        (True, FILE_REF_URL, False, FILE_REF_URL, True),
-        (
-            True,
-            "https://figshare.com/files/2",
-            False,
-            "https://figshare.com/files/2",
-            False,
-        ),
-        (False, None, False, None, False),
-        (True, None, True, None, False),
+        (True, None, FILE_REF_URL, True),
+        (True, FILE_REF_URL, FILE_REF_URL, True),
+        (True, "https://figshare.com/files/2", "https://figshare.com/files/2", False),
+        (False, None, None, False),
     ],
-    ids=("unchanged", "same-url", "new-url", "new-name", "replace"),
+    ids=("unchanged", "same-url", "new-url", "new-name"),
 )
 def test_merge_file_ref(
     same_name: bool,
     url: str | None,
-    replace: bool,
     expected_url: str | None,
     keep_checksum: bool,
 ) -> None:
@@ -289,7 +281,7 @@ def test_merge_file_ref(
         size=10 if keep_checksum else None,
         md5="a" * 32 if keep_checksum else None,
     )
-    assert merge_file_ref(existing, name, url=url, replace=replace) == expected
+    assert merge_file_ref(existing, name, url=url) == expected
 
 
 def test_file_ref_accessors() -> None:

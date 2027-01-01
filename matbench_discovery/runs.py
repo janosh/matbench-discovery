@@ -31,8 +31,8 @@ TUNING_ENV_PREFIXES: Final = (
     *("OMP_", "MKL_", "OPENBLAS_", "CUDA_", "HIP_", "ROCR_", "XLA_", "JAX_"),
     *("TORCH_", "PYTORCH_", "TF_ENABLE_", "TF_FORCE_", "TF_GPU_", "TF_XLA_"),
     "NVIDIA_TF32_OVERRIDE",
-    *("BAM_", "DP_", "EQX_", "HYFF_", "LAM4_", "MACE_", "RACE_V2_", "SEVENNET_"),
-    "TACE_",
+    *("BAM_", "DP_", "EQX_", "HYFF_", "ILMLIP_", "LAM4_", "MACE_", "RACE_V2_"),
+    *("SEVENNET_", "TACE_"),
 )
 
 
@@ -77,9 +77,10 @@ def run_environment() -> dict[str, Any]:
         origin = json.loads(dist.read_text("direct_url.json") or "{}").get("url", "")
         # conda packages can name the folder they were built in
         is_conda = (dist.read_text("INSTALLER") or "").strip() == "conda"
-        # broken installs have no name. Python imports the first of several versions
-        if dist.name and (is_conda or not origin.startswith(("file:", "ssh:"))):
-            packages.setdefault(dist.name, dist.version)
+        name = dist.metadata.get("Name")  # None for broken installs
+        # Python imports the first of several versions
+        if name and (is_conda or not origin.startswith(("file:", "ssh:"))):
+            packages.setdefault(name, dist.version)
     env_vars: dict[str, str] = {}
     for key, value in os.environ.items():
         if key.startswith(TUNING_ENV_PREFIXES):
@@ -337,20 +338,13 @@ def shard_selection(n_shards: int | None, shard_index: int | None) -> tuple[int,
     return n_shards, shard_index
 
 
-# Element sets of calculator models (keyed by Model enum name or "emt") restricted to
-# part of the periodic table (the model registry declares no supported elements);
-# other models count as universal.
-RESTRICTED_MODEL_ELEMENTS: Final[dict[str, frozenset[str]]] = {
-    "emt": frozenset({"H", "Al", "Ni", "Cu", "Pd", "Ag", "Pt", "Au"}),
-}
-
-
 def model_supports_elements(model: CalcModel, symbols: Iterable[str]) -> bool:
     """Whether model can evaluate a structure with these element symbols, used
-    by the runners' dry runs to pick structures a restricted debug model handles.
+    by the runners' dry runs to pick structures the EMT debug model handles. The model
+    registry declares no supported elements, so all other models count as universal.
     """
-    elements = RESTRICTED_MODEL_ELEMENTS.get(model)
-    return elements is None or set(symbols) <= elements
+    emt_elements = {"H", "Al", "Ni", "Cu", "Pd", "Ag", "Pt", "Au"}
+    return model != "emt" or emt_elements.issuperset(symbols)
 
 
 def partition_material_ids(

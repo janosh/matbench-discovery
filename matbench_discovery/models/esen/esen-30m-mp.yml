@@ -27,17 +27,17 @@ authors:
   email: zitnick@meta.com
   corresponding: true
 
-repo: https://github.com/FAIR-Chem/fairchem
+repo: https://github.com/facebookresearch/fairchem
 doi: https://doi.org/10.48550/arXiv.2502.12147
 paper: https://arxiv.org/abs/2502.12147
 docs: https://huggingface.co/facebook/OMAT24#model-checkpoints
 pypi: https://pypi.org/project/fairchem-core
 pr_url: https://github.com/janosh/matbench-discovery/pull/226
-checkpoint_url: https://huggingface.co/fairchem/OMAT24/resolve/8a5a78c7ba7b250a17e85fe85943c4608499d895/esen_30m_mptrj.pt
+checkpoint_url: https://huggingface.co/facebook/OMAT24/resolve/8a5a78c7ba7b250a17e85fe85943c4608499d895/esen_30m_mptrj.pt
 checkpoint_sha256: f44aecdfbdb74575f8861c08ee6aa86939cce4571e73ac508666190cb67f064b
 license:
   code: MIT
-  code_url: https://github.com/FAIR-Chem/fairchem/blob/aa160789e1/LICENSE.md
+  code_url: https://github.com/facebookresearch/fairchem/blob/aa160789e1/LICENSE.md
   checkpoint: Meta Research
   checkpoint_url: https://huggingface.co/facebook/OMAT24/blob/main/LICENSE
 
@@ -53,8 +53,8 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj]
-size: 30M
 model_params: 30085121
+fine_tune: true
 hyperparams:
   evaluation:
     geo_opt:
@@ -154,13 +154,12 @@ metrics:
       Recall: 0.859 # fraction
       Accuracy: 0.938 # fraction
       TP: 36655 # count
-      FP: 9861 # count
-      TN: 204414 # count
+      FP: 9862 # count
+      TN: 204413 # count
       FN: 6033 # count
       MAE: 0.031 # eV/atom
-      RMSE: 0.076 # eV/atom
-      R2: 0.824 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.077 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.836 # fraction
       DAF: 5.289 # dimensionless
@@ -173,7 +172,6 @@ metrics:
       FN: 4288 # count
       MAE: 0.032 # eV/atom
       RMSE: 0.076 # eV/atom
-      R2: 0.828 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

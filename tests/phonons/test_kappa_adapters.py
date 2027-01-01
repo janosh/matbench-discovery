@@ -26,10 +26,18 @@ if TYPE_CHECKING:
     from matbench_discovery.phonons.pipeline import RelaxationMode
 
 
-def displaced_h2(position_value: float) -> PhonopyAtoms:
-    """Two-atom displaced supercell with every position coordinate = position_value."""
-    return PhonopyAtoms(
-        symbols=["H", "H"], cell=np.eye(3), positions=np.full((2, 3), position_value)
+def h2_phono3py() -> SimpleNamespace:
+    """Phono3py stand-in with five H2 FC3 displacements, the second of them null. Every
+    position coordinate of displacement n is n, so forces can echo which one they are.
+    """
+    displaced = [
+        PhonopyAtoms(["H", "H"], cell=np.eye(3), positions=np.full((2, 3), value))
+        if value != 2
+        else None
+        for value in range(1, 6)
+    ]
+    return SimpleNamespace(
+        supercell=Atoms("HH"), supercells_with_displacements=displaced
     )
 
 
@@ -235,16 +243,7 @@ def test_equflash_fc3_batches_graphs(
 
     predict = Mock(side_effect=lambda graph_batch, **_kwargs: {"forces": graph_batch})
     trainer = SimpleNamespace(device="test-device", predict=predict)
-    phono3py: Any = SimpleNamespace(
-        supercell=Atoms("HH"),
-        supercells_with_displacements=[
-            displaced_h2(1),
-            None,
-            displaced_h2(3),
-            displaced_h2(4),
-            displaced_h2(5),
-        ],
-    )
+    phono3py: Any = h2_phono3py()
     calculator: Any = SimpleNamespace(trainer=trainer)
     adapter = get_phonon_adapter(Model["equflash_29m_oam"])
     force_set = adapter.calc_fc3(phono3py, calculator, settings, 3)
@@ -259,16 +258,7 @@ def test_equflash_fc3_batches_graphs(
 def test_atomicflow_fc3_batches() -> None:
     """Respect the atom budget, empty displacements and the evaluation limit."""
     pytest.importorskip("torch")
-    ph3: Any = SimpleNamespace(
-        supercell=Atoms("HH"),
-        supercells_with_displacements=[
-            displaced_h2(1),
-            None,
-            displaced_h2(3),
-            displaced_h2(4),
-            displaced_h2(5),
-        ],
-    )
+    ph3: Any = h2_phono3py()
     predict = Mock(side_effect=lambda batch: np.stack([a.positions for a in batch]))
     calc: Any = SimpleNamespace(predict_forces_batch=predict)
     adapter = get_phonon_adapter(Model["atomicflow"])

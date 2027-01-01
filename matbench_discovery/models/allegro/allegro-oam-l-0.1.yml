@@ -42,7 +42,7 @@ pr_url: https://github.com/janosh/matbench-discovery/pull/282
 checkpoint_url: https://www.nequip.net/models/mir-group/Allegro-OAM-L:0.1
 license:
   code: MIT
-  code_url: https://github.com/mir-group/nequip/blob/main/LICENSE
+  code_url: https://github.com/mir-group/allegro/blob/main/LICENSE
   checkpoint: CC-BY-4.0
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
@@ -54,8 +54,8 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
-size: L
 model_params: 9700000
+fine_tune: true
 training_cost:
   entries:
   - hardware: NVIDIA H100
@@ -173,13 +173,12 @@ metrics:
       Recall: 0.928 # fraction
       Accuracy: 0.956 # fraction
       TP: 39622 # count
-      FP: 8338 # count
-      TN: 205937 # count
+      FP: 8339 # count
+      TN: 205936 # count
       FN: 3066 # count
       MAE: 0.02 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.87 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.899 # fraction
       DAF: 5.676 # dimensionless
@@ -192,7 +191,6 @@ metrics:
       FN: 2102 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.877 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

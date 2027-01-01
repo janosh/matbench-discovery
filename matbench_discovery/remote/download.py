@@ -6,6 +6,7 @@ import time
 from urllib.parse import urlsplit
 
 import requests
+from urllib3.exceptions import ReadTimeoutError
 
 from matbench_discovery import file_digest, mkstemp_for
 
@@ -33,11 +34,12 @@ def is_transient(exc: requests.RequestException) -> bool:
             content_type = exc.response.headers.get("Content-Type", "")
             return is_figshare(exc.response.url) and "json" not in content_type
         return status >= 500 or status == 429
-    # ConnectionError includes ConnectTimeout. ReadTimeout is deliberately not retried:
-    # a 600 s read timeout x 4 retries would stall a stuck download for 40 min.
+    # ConnectionError includes ConnectTimeout. Read timeouts are deliberately not
+    # retried: 5 x 600 s would stall a stuck download for 50 min. Once the body has
+    # started, requests raises them as a ConnectionError around urllib3's own error.
     return isinstance(
         exc, requests.ConnectionError | requests.exceptions.ChunkedEncodingError
-    )
+    ) and not any(isinstance(arg, ReadTimeoutError) for arg in exc.args)
 
 
 def direct_download_url(url: str) -> str:

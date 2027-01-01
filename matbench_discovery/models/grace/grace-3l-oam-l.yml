@@ -179,18 +179,17 @@ metrics:
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 48296, load_time_sec: 35.13, max_rss_gb: 3.382, max_gpu_mem_gb: 0.882} # extrapolated from 1,000 sampled structures, incl. compilation (±0.4%)
     full_test_set:
       F1: 0.906 # fraction
-      DAF: 5.437 # dimensionless
+      DAF: 5.436 # dimensionless
       Precision: 0.903 # fraction
       Recall: 0.91 # fraction
       Accuracy: 0.969 # fraction
       TP: 38839 # count
-      FP: 4165 # count
-      TN: 210110 # count
+      FP: 4166 # count
+      TN: 210109 # count
       FN: 3849 # count
       MAE: 0.017 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.872 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.066 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.925 # fraction
       DAF: 6.087 # dimensionless
@@ -203,7 +202,6 @@ metrics:
       FN: 2503 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.064 # eV/atom
-      R2: 0.879 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

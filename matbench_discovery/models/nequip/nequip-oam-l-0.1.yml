@@ -54,8 +54,8 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
-size: L
 model_params: 9600000
+fine_tune: true
 training_cost:
   entries:
   - hardware: NVIDIA H100
@@ -179,13 +179,12 @@ metrics:
       Recall: 0.894 # fraction
       Accuracy: 0.959 # fraction
       TP: 38142 # count
-      FP: 6081 # count
-      TN: 208194 # count
+      FP: 6082 # count
+      TN: 208193 # count
       FN: 4546 # count
       MAE: 0.02 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.867 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.898 # fraction
       DAF: 5.834 # dimensionless
@@ -198,7 +197,6 @@ metrics:
       FN: 2981 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.875 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

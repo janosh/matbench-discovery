@@ -99,7 +99,6 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MatterSim]
-size: 5M
 model_params: 4549142
 hyperparams:
   evaluation:
@@ -111,7 +110,7 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
+      displacement_distance: 0.03
   architecture:
     graph_construction_radius: 5.0
     n_layers: 4
@@ -211,13 +210,12 @@ metrics:
       Recall: 0.817 # fraction
       Accuracy: 0.951 # fraction
       TP: 34863 # count
-      FP: 4799 # count
-      TN: 209476 # count
+      FP: 4800 # count
+      TN: 209475 # count
       FN: 7825 # count
       MAE: 0.023 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.862 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.068 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.867 # fraction
       DAF: 5.892 # dimensionless
@@ -230,7 +228,6 @@ metrics:
       FN: 5257 # count
       MAE: 0.023 # eV/atom
       RMSE: 0.066 # eV/atom
-      R2: 0.87 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -299,7 +296,7 @@ metrics:
     pressure_score: 0.5292
     n_systems: 8 # count
   phonons:
-    kappa_103: # https://github.com/MPA2suite/k_SRME/pull/13
+    kappa_103:
       κ_SRME: 0.5745
       pred_file:
         name: models/mattersim/mattersim-v1-5m/2026-12-28-phonons-kappa-103.json.gz

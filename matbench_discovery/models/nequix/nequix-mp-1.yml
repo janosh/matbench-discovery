@@ -27,7 +27,6 @@ trained_by:
 repo: https://github.com/atomicarchitects/nequix
 doi: https://doi.org/10.48550/arXiv.2508.16067
 paper: https://arxiv.org/abs/2508.16067
-docs: https://github.com/atomicarchitects/nequix
 pr_url: https://github.com/janosh/matbench-discovery/pull/276
 checkpoint_url: https://figshare.com/files/57245573
 checkpoint_sha256: 1647af8e627e1afa11e2bfadeab0797326513a521afd7dd01606a96f56783eee
@@ -46,15 +45,11 @@ environment:
   - equinox
   - openequivariance==0.8.3
   - openequivariance-extjax==0.8.0; platform_system == "Linux"
-  - optax==0.2.9
   - ase==3.24.0
   - tqdm==4.67.1
-  - wandb==0.31.3
   - pyyaml==6.0.2
   - matscipy
   - h5py==3.14.0
-  - wandb-osh==1.2.2
-  - cloudpickle==3.1.3
   python_version: '3.14'
 architecture_types: [gnn]
 train_task: S2EFS
@@ -183,9 +178,8 @@ metrics:
       TN: 196869 # count
       FN: 7082 # count
       MAE: 0.042 # eV/atom
-      RMSE: 0.084 # eV/atom
-      R2: 0.785 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.085 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.753 # fraction
       DAF: 4.471 # dimensionless
@@ -198,7 +192,6 @@ metrics:
       FN: 5138 # count
       MAE: 0.044 # eV/atom
       RMSE: 0.085 # eV/atom
-      R2: 0.787 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

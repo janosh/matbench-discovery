@@ -128,7 +128,8 @@ def model_payload(
         dft_freqs = phonon_metrics.phonon_spectrum_data(row_dft)
         # diffuson floor from the model's own spectrum: a model that softens its
         # phonons also lowers its floor, so the flag isolates kappa errors beyond that
-        atom_density = len(structures[mat_id]) / structures[mat_id].get_volume()
+        atoms = structures[str(mat_id)]
+        atom_density = len(atoms) / atoms.get_volume()
         kappa_min = (
             None
             if ml_freqs is None
@@ -161,8 +162,8 @@ def model_payload(
             (dft_freqs[0], dft_weights, qq_dft),
             (ml_freqs[0], ml_weights, qq_ml),
         ):
-            quants = phonon_metrics.weighted_quantiles(
-                freqs.ravel(), weights, QQ_LEVELS
+            quants = np.quantile(
+                freqs.ravel(), QQ_LEVELS, weights=weights, method="inverted_cdf"
             )
             qq_target.extend(round(float(val), FREQ_DECIMALS) for val in quants)
 
