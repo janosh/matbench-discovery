@@ -7,7 +7,6 @@
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { ScatterPlot } from 'matterviz/plot'
   import DiscoveryMetricFigs from './discovery-metric-figs.md'
-  import ElementErrorsPtableHeatmap from './ElementErrorsPtableHeatmap.svelte'
 
   const elem_prev_options = elem_prev.models.map(({ model_key, label, color }) => ({
     label,
@@ -45,14 +44,6 @@
 
 Discovery diagnostics that didn't make the cut into the
 <a href="/benchmarks/discovery">task page</a>.
-
-<h2 id="per-element-model-error-heatmaps" style="text-align: center">
-  Per-Element Model Error Heatmaps
-</h2>
-
-<ElementErrorsPtableHeatmap />
-
-<br />
 
 <DiscoveryMetricFigs />
 

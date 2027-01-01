@@ -8,6 +8,9 @@
   import { string_from_param } from 'svelte-widgets/browser'
   import * as labels from '#lib/labels.ts'
   import { DISCOVERY_SETS, type DiscoverySet, type ModelData } from '#lib/types.ts'
+  import LazyHydrate from '#lib/plot/LazyHydrate.svelte'
+  import DiscoveryMetricFigs from './discovery-metric-figs.md'
+  import ElementErrorsPtableHeatmap from './ElementErrorsPtableHeatmap.svelte'
   import HullConstructionNote from './hull-construction-note.md'
 
   const default_discovery_set: DiscoverySet = `unique_prototypes`
@@ -93,13 +96,23 @@ already the y-axis here, so it wastes the color channel) -->
   {discovery_set}
   style="height: 800px" />
 
-<h2 id="diagnostics">Diagnostics</h2>
+<p>All plots below use the unique prototypes, whichever test set is selected above.</p>
+
+<DiscoveryMetricFigs />
+
+<h2 id="per-element-model-error-heatmaps" style="text-align: center">
+  Per-Element Model Error Heatmaps
+</h2>
+<LazyHydrate>
+  <ElementErrorsPtableHeatmap />
+</LazyHydrate>
+
+<h2 id="diagnostics">More diagnostics</h2>
 <p>
-  Explore
-  <a href="/benchmarks/discovery/tmi">
-    calibration, element-level errors, and error distributions
-  </a>
-  to see where stability predictions succeed or fail.
+  The <a href="/benchmarks/discovery/tmi">diagnostics page</a> shows the spread of each
+  model's errors, ROC curves, how predicted hull distances split into true and false
+  positives and negatives, and whether errors depend on how common an element is in the
+  training data.
 </p>
 
 <TestSet task="discovery" />

@@ -3,7 +3,7 @@ import { ACTIVE_MODELS, find_model } from '#lib/models.svelte.ts'
 import { ALL_METRICS } from '#lib/labels.ts'
 import { label_data_path, sort_models } from '#lib/metrics.ts'
 import DiscoveryDiagnostics from '#lib/model/DiscoveryDiagnostics.svelte'
-import ElementErrorsPtableHeatmap from '#routes/benchmarks/discovery/tmi/ElementErrorsPtableHeatmap.svelte'
+import ElementErrorsPtableHeatmap from '#routes/benchmarks/discovery/ElementErrorsPtableHeatmap.svelte'
 import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.ts'
 import { describe, expect, it } from 'vite-plus/test'
 import { tick } from 'svelte'
@@ -38,7 +38,7 @@ describe(`ElementErrorsPtableHeatmap`, () => {
     async (keys, normalized) => {
       await mount_with_url(
         ElementErrorsPtableHeatmap,
-        `http://localhost/benchmarks/discovery/tmi?element_models=${keys}&element_normalized=${Number(normalized)}`,
+        `http://localhost/benchmarks/discovery?element_models=${keys}&element_normalized=${Number(normalized)}`,
       )
       const helium = doc_query(`[data-element-symbol="He"]`)
       helium.dispatchEvent(new MouseEvent(`mouseenter`))
@@ -73,7 +73,7 @@ describe(`ElementErrorsPtableHeatmap`, () => {
       const keys = models_with_errors.slice(-n_models).map(({ model_key }) => model_key)
       await mount_with_url(
         ElementErrorsPtableHeatmap,
-        `http://localhost/benchmarks/discovery/tmi?element_models=${keys.join(`,`)}`,
+        `http://localhost/benchmarks/discovery?element_models=${keys.join(`,`)}`,
       )
       const [hydrogen, francium] = [`H`, `Fr`].map((symbol) =>
         doc_query(`[data-element-symbol="${symbol}"]`),
@@ -114,7 +114,7 @@ describe(`ElementErrorsPtableHeatmap`, () => {
     async (query) => {
       await mount_with_url(
         ElementErrorsPtableHeatmap,
-        `http://localhost/benchmarks/discovery/tmi${query}`,
+        `http://localhost/benchmarks/discovery${query}`,
       )
 
       const [top_model] = models_with_errors
@@ -135,7 +135,7 @@ describe(`ElementErrorsPtableHeatmap`, () => {
     const keys = models.map(({ model_key }) => model_key)
     await mount_with_url(
       ElementErrorsPtableHeatmap,
-      `http://localhost/benchmarks/discovery/tmi?element_models=${keys[0]},unknown,${keys.join(`,`)}&element_normalized=0&element_manual_max=1&element_max=0.4`,
+      `http://localhost/benchmarks/discovery?element_models=${keys[0]},unknown,${keys.join(`,`)}&element_normalized=0&element_manual_max=1&element_max=0.4`,
     )
     const chips = [...document.querySelectorAll(`ul[aria-label="selected options"] li`)]
     expect(selected_chips()).toEqual(

@@ -1,0 +1,113 @@
+import cum_pr from '#figs/cumulative-precision-recall.jsonl'
+import rolling_mae from '#figs/rolling-mae-vs-hull-dist.jsonl'
+import { find_model } from '#lib/models.svelte.ts'
+import DiscoveryMetricFigs from '#routes/benchmarks/discovery/discovery-metric-figs.md'
+import { tick } from 'svelte'
+import { format_num } from 'svelte-widgets/format'
+import { describe, expect, it, vi } from 'vite-plus/test'
+import { doc_query, mock_element_size, mount_with_url, query_param } from '../index.ts'
+
+const cumulative_chips = () =>
+  [
+    ...document.querySelectorAll(
+      `.multiselect:has(#cumulative-models) ul.selected > li:has(> svg line)`,
+    ),
+  ].map((chip) => chip.textContent?.trim())
+
+describe(`Discovery metric figures`, () => {
+  it.each([
+    [``, 10],
+    [`?cum_models=`, 0], // the select can be empty
+    [`?cum_models=bogus`, 0],
+  ])(
+    `selects the best models unless the URL names others: %s`,
+    async (query, n_models) => {
+      await mount_with_url(
+        DiscoveryMetricFigs,
+        `http://localhost/benchmarks/discovery${query}`,
+      )
+      expect(cumulative_chips()).toEqual(
+        cum_pr.models.slice(0, n_models).map(({ label }) => label),
+      )
+    },
+  )
+
+  it(`draws the selected cumulative curves in the style of their chips`, async () => {
+    mock_element_size(1200, 600)
+    const keys = cum_pr.models.slice(9, 12).map(({ model_key }) => model_key)
+    await mount_with_url(
+      DiscoveryMetricFigs,
+      `http://localhost/benchmarks/discovery?cum_models=${keys.join(`,`)}`,
+    )
+    const styles = (selector: string) =>
+      [...document.querySelectorAll(selector)].map(
+        (line) =>
+          `${line.getAttribute(`stroke`)} ${line.getAttribute(`stroke-dasharray`)}`,
+      )
+    const expected = keys.map((key) => {
+      const { color, dash } = find_model(key)
+      return `${color} ${dash ?? null}`
+    })
+    expect(styles(`.multiselect ul.selected svg line`)).toEqual(expected)
+    // one line per model in the precision plot, the recall plot and its inset (#000
+    // outlines the end points)
+    expect(styles(`.two-col .scatter path[stroke^='#']:not([stroke='#000'])`)).toEqual([
+      ...expected,
+      ...expected,
+      ...expected,
+    ])
+    expect(
+      [...document.querySelectorAll(`.two-col .axis-label`)].map((node) =>
+        node.textContent?.trim(),
+      ),
+    ).toEqual([
+      `Number of materials screened`,
+      `Precision`,
+      `Number of materials screened`,
+      `Recall`,
+    ])
+    const ref_line_names = (selector: string) =>
+      [...document.querySelectorAll(`${selector} .reference-line`)].map((line) =>
+        line.getAttribute(`aria-label`),
+      )
+    const stable = `${format_num(cum_pr.n_stable, `,`)} stable materials`
+    expect(ref_line_names(`.two-col`)).toEqual([
+      `Stable Materials: ${stable}`,
+      `Reference line 1`, // a perfect model's recall
+      `Stable Materials: ${stable}`,
+      `Reference line 1: ${stable}`, // in the inset
+    ])
+    expect(ref_line_names(`.rolling-mae`)).toEqual([
+      expect.stringMatching(/^Rolling window\s*0\.04 eV\/atom$/),
+    ])
+    // the panel above the rolling MAE says what it counts, here in the bin nearest 0.1 eV/atom
+    const { x: bin_centers, y: counts } = rolling_mae.density
+    const n_structures = format_num(counts[bin_centers.indexOf(0.1015)], `,`)
+    doc_query(`.rolling-mae svg[role=application]`).dispatchEvent(
+      new MouseEvent(`mousemove`, { bubbles: true, clientX: 907, clientY: 267 }),
+    )
+    await vi.waitFor(() =>
+      expect(
+        doc_query(`.rolling-mae .plot-tooltip`)
+          .textContent.replaceAll(/\s+/g, ` `)
+          .trim(),
+      ).toBe(
+        `Hull distance: 0.1015 eV/atom Structures: ${n_structures} per 0.007 eV/atom 85% of the WBM test set is unstable (above 0)`,
+      ),
+    )
+  })
+
+  it(`selects and deselects all models of the cumulative plots`, async () => {
+    await mount_with_url(DiscoveryMetricFigs, `http://localhost/benchmarks/discovery`)
+    doc_query<HTMLInputElement>(`#cumulative-models`).click()
+    await tick()
+    for (const n_models of [cum_pr.models.length, 0]) {
+      doc_query(`.multiselect:has(#cumulative-models) li.select-all`).click()
+      await tick()
+      expect(cumulative_chips()).toHaveLength(n_models)
+      // the inset goes once no curve ends in its range
+      expect(document.querySelectorAll(`.inset`)).toHaveLength(Number(n_models > 0))
+    }
+    expect(query_param(`cum_models`)).toBe(``)
+  })
+})
