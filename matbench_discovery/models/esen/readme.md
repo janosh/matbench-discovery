@@ -7,7 +7,7 @@ Two equivariant Smooth Energy Network (eSEN) models are submitted:
 1. **eSEN-30M-MP** - A compliant model trained on MPtrj only
 2. **eSEN-30M-OAM** - A non-compliant model pretrained with the OMat24 dataset and finetuned with MPtrj + sAlex
 
-The code is in the official [FAIRChem repo](https://github.com/FAIR-Chem/fairchem), the checkpoints are on [HuggingFace](https://huggingface.co/fairchem/OMAT24).
+The code is in the official [FAIRChem repo](https://github.com/facebookresearch/fairchem), the checkpoints are on [HuggingFace](https://huggingface.co/facebook/OMAT24).
 
 Additional information about eSEN can be found in our paper:
 

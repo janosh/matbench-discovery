@@ -33,7 +33,6 @@ trained_by:
 repo: https://github.com/deepmodeling/deepmd-kit
 doi: https://doi.org/10.1038/s41524-026-02146-2
 paper: https://arxiv.org/abs/2506.01686
-docs: https://github.com/deepmodeling/deepmd-kit
 pr_url: https://github.com/janosh/matbench-discovery/pull/264
 checkpoint_url: https://figshare.com/files/55141895
 license:
@@ -48,7 +47,6 @@ environment:
   # reject it; fixed on master after 3.2.0 (deepmodeling/deepmd-kit#6052)
   - deepmd-kit[torch] @ git+https://github.com/deepmodeling/deepmd-kit@617fcefa96eff491211fd8b52cbd1d10ced29f83
   - torch==2.15.0
-  - torch-geometric==2.8.1
   - ase==3.23.0
   - pymatgen==2024.6.10
   - numpy==1.26.4
@@ -58,7 +56,6 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, sAlex, OpenLAM] # pretrained on OpenLAM, fine-tuned on MPtrj + sAlex
-size: 3M
 fine_tune: true
 model_params: 3268838
 hyperparams:
@@ -176,13 +173,12 @@ metrics:
       Recall: 0.9 # fraction
       Accuracy: 0.954 # fraction
       TP: 38407 # count
-      FP: 7426 # count
-      TN: 206849 # count
+      FP: 7427 # count
+      TN: 206848 # count
       FN: 4281 # count
       MAE: 0.022 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.867 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.89 # fraction
       DAF: 5.702 # dimensionless
@@ -195,7 +191,6 @@ metrics:
       FN: 2866 # count
       MAE: 0.022 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.874 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

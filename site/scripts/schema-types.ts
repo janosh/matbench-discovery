@@ -29,17 +29,12 @@ export async function sync_schema_types(names: SchemaName[], dry_run = false) {
   // Starting vp takes most of the time, so pass it all files at once. It resolves its
   // workspace from cwd, so pin it to site/ for callers anywhere
   const vp = (...args: string[]) =>
-    execFileSync(
-      path.resolve(site_dir, `node_modules/.bin/vp`),
-      [...args, ...temp_files],
-      { cwd: site_dir },
-    )
+    execFileSync(`vp`, [...args, ...temp_files], { cwd: site_dir })
   try {
     for (const [idx, name] of names.entries()) {
       const yml_path = schema_yml_path(name)
       const schema = parse_yaml(fs.readFileSync(yml_path, `utf-8`)) as JSONSchema4
       const compiled = await json_to_ts(schema, schema_types[name].type_name, {
-        format: false, // vp fmt does it below
         bannerComment: `// This file is auto-generated from ${name}.yml. Do not edit directly.`,
         cwd: path.dirname(yml_path), // for $ref resolution between *-schema.yml files
         unreachableDefinitions: true,
@@ -61,7 +56,7 @@ export async function sync_schema_types(names: SchemaName[], dry_run = false) {
   }
 }
 
-// CLI: `node scripts/schema-types.ts [--check]` rewrites stale src/lib/schema/*.d.ts,
+// CLI: `vpx scripts/schema-types.ts [--check]` rewrites stale src/lib/schema/*.d.ts,
 // or with --check lists them and exits 1. Runs in plain Node: under a DOM test
 // environment the $ref parser resolves cross-file refs as URLs and fails.
 if (import.meta.main) {
@@ -69,7 +64,7 @@ if (import.meta.main) {
   const stale = await sync_schema_types(Object.keys(schema_types) as SchemaName[], check)
   if (check && stale.length) {
     console.error(
-      `Stale schema types for ${stale.map((name) => `${name}.yml`).join(`, `)} (run node scripts/schema-types.ts)`,
+      `Stale schema types for ${stale.map((name) => `${name}.yml`).join(`, `)} (run vpx scripts/schema-types.ts)`,
     )
     process.exit(1)
   }

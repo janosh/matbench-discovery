@@ -27,11 +27,19 @@ import {
   settle_imports,
 } from '../index.ts'
 
-it(`titles a page from its load data and previews it with an absolute image URL`, async () => {
-  page.data = { title: `mp-1000 BaTe • Phonon materials` }
+it(`titles and describes a page from its load data and previews it with an absolute image URL`, async () => {
+  page.data = { title: `mp-1000 BaTe • Phonon materials`, description: `About BaTe` }
   onTestFinished(() => void (page.data = {}))
-  await mount_with_url(Layout, `http://localhost/materials/phonons/mp-1000`)
+  await mount_with_url(Layout, `http://localhost/materials/phonons/mp-1000?model=chgnet`)
   expect(document.title).toBe(`mp-1000 BaTe • Phonon materials • Matbench Discovery`)
+  for (const meta of [`name="description"`, `property="og:description"`])
+    expect(doc_query(`meta[${meta}]`, document.head).getAttribute(`content`)).toBe(
+      `About BaTe`,
+    )
+  // search engines fold all filter and selection URLs of a page into one
+  expect(doc_query(`link[rel="canonical"]`, document.head).getAttribute(`href`)).toBe(
+    `${pkg.homepage}/materials/phonons/mp-1000`,
+  )
   // crawlers don't resolve relative image URLs and most don't render SVGs
   const image_url = /property="og:image"\s+content="(?<url>[^"]+)"/.exec(app_html)?.groups
     ?.url
@@ -264,8 +272,8 @@ it.each([
   `labels the active navigation and opens %s from the command menu`,
   async (route, active_hrefs, label, query) => {
     // model and dataset pages are named by their load data
-    if (route.startsWith(`/models/`)) page.data = { title: label }
-    if (route === `/data/${DATASETS.WBM.slug}`) page.data = { dataset: DATASETS.WBM }
+    if (route.startsWith(`/models/`) || label === DATASETS.WBM.name)
+      page.data = { title: label }
     onTestFinished(() => void (page.data = {}))
     await mount_with_url(Layout, `http://localhost${route}`)
     // titles use the readable page label, not the raw URL path

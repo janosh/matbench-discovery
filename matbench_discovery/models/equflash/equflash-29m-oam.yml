@@ -53,8 +53,8 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
-size: 29M
 model_params: 28741188
+fine_tune: true
 hyperparams:
   evaluation:
     geo_opt:
@@ -95,13 +95,12 @@ metrics:
       Recall: 0.92 # fraction
       Accuracy: 0.969 # fraction
       TP: 39275 # count
-      FP: 4556 # count
-      TN: 209719 # count
+      FP: 4557 # count
+      TN: 209718 # count
       FN: 3413 # count
       MAE: 0.018 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.869 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.925 # fraction
       DAF: 6.032 # dimensionless
@@ -114,7 +113,6 @@ metrics:
       FN: 2217 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.876 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

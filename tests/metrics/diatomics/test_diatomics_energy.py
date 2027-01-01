@@ -58,10 +58,10 @@ def test_pbe_reference_energy_metrics() -> None:
 
     assert calc_pbe_wall_dist_mae(
         seps_ref, energies_ref, seps_pred, energies_pred, 1, thresholds_ev=(0.2,)
-    ) == pytest.approx(0.139, abs=1e-3)
+    ) == pytest.approx(0.1392157, abs=1e-7)
     assert calc_pbe_energy_mae(
         seps_ref, energies_ref, seps_pred, energies_pred
-    ) == pytest.approx(0.118, abs=0.01)
+    ) == pytest.approx(0.1180301, abs=1e-7)
     assert calc_pbe_bond_length_error(
         seps_ref, energies_ref, seps_pred, energies_pred
     ) == pytest.approx(r_pred_eq - r_ref_eq)
@@ -72,10 +72,10 @@ def test_pbe_reference_energy_metrics() -> None:
     )
     assert calc_pbe_well_depth_error(
         seps_ref, energies_ref, seps_pred, energies_pred
-    ) == pytest.approx(expected_well_depth_err, abs=0.01)
+    ) == pytest.approx(expected_well_depth_err)
     assert calc_pbe_vib_freq_error(
         "H", seps_ref, energies_ref, seps_pred, energies_pred
-    ) == pytest.approx(99.1, abs=1)
+    ) == pytest.approx(99.148, abs=1e-3)
     # H2 force constant 575.5 N/m (1 eV/A^2 = 16.02176634 N/m) has the experimental
     # harmonic wavenumber 4401.2 cm^-1. A 4x stiffer prediction doubles it, so the
     # error equals it, pinning the SI unit conversions
@@ -136,6 +136,11 @@ def test_pbe_reference_metrics_skip_unbound_refs() -> None:
     assert np.isnan(
         calc_pbe_vib_freq_error("He", seps, flat_energies, seps, pred_energies)
     )
+    # Bond lengths stay within the curve: a repulsive one has its minimum at 5 A
+    repulsive, short_bond = 1 / seps, (seps - 1.1) ** 2
+    for pred, expected in ((repulsive, 3), (short_bond, 0.9)):
+        error = calc_pbe_bond_length_error(seps, pred_energies, seps, pred)
+        assert error == pytest.approx(expected)
     # A prediction without a well fails where PBE has one.
     assert np.isinf(
         calc_pbe_vib_freq_error("He", seps, pred_energies, seps, flat_energies)

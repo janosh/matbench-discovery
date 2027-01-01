@@ -7,7 +7,7 @@
 // shape) so concurrent model submissions git-merge cleanly. Both are loaded at build by
 // the json_payload plugin (vite.config.ts) and import as a parsed default export. The
 // plugin pipes each .jsonl payload through attach_style, so models arrive in leaderboard
-// (discovery-F1-desc) order with the `color` it injects, typed on KeyedModel.
+// (discovery-F1-desc) order with the `color` and `dash` it injects, typed on KeyedModel.
 //
 // This file must stay import/export-free at the top level so the helper interfaces below
 // are global and the module declarations stay ambient.
@@ -67,6 +67,7 @@ interface KeyedModel {
   model_key: string
   label: string
   color: string | undefined
+  dash: string | undefined
 }
 
 // === tasks/discovery/tmi metrics ===

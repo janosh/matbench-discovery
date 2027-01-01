@@ -50,6 +50,7 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 model_params: 12597516
+fine_tune: true
 hyperparams:
   evaluation:
     geo_opt:
@@ -60,7 +61,7 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
+      displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
     n_layers: 2
@@ -130,13 +131,12 @@ metrics:
       Recall: 0.879 # fraction
       Accuracy: 0.956 # fraction
       TP: 37521 # count
-      FP: 6176 # count
-      TN: 208099 # count
+      FP: 6177 # count
+      TN: 208098 # count
       FN: 5167 # count
       MAE: 0.022 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.866 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.887 # fraction
       DAF: 5.771 # dimensionless
@@ -149,7 +149,6 @@ metrics:
       FN: 3451 # count
       MAE: 0.022 # eV/atom
       RMSE: 0.066 # eV/atom
-      R2: 0.872 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

@@ -26,19 +26,14 @@ SERIES_COLORS = ("#636EFA", "#EF553B", "#00CC96")
 def build_wbm_hull_dist_hist(each_true: pd.Series) -> dict[str, Any]:
     """Build the stable/unstable WBM hull-distance histogram payload."""
     mean, std = each_true.mean(), each_true.std()
-    value_range = (mean - 2 * std, mean + 2 * std)
-    counts, bins = np.histogram(each_true, bins=150, range=value_range)
-    bins = bins[1:]  # remove left-most bin edge
+    hist = payload_numerics.histogram(
+        each_true, bins=150, value_range=(mean - 2 * std, mean + 2 * std)
+    )
+    n_stable = sum(center < 0 for center in hist["x"])
     return {
-        "bar_width": round(float(bins[1] - bins[0]), 6),
-        "stable": {
-            "x": payload_numerics.round_list(bins[bins < 0]),
-            "y": counts[bins < 0].tolist(),
-        },
-        "unstable": {
-            "x": payload_numerics.round_list(bins[bins >= 0]),
-            "y": counts[bins >= 0].tolist(),
-        },
+        "bar_width": hist["bar_width"],
+        "stable": {"x": hist["x"][:n_stable], "y": hist["y"][:n_stable]},
+        "unstable": {"x": hist["x"][n_stable:], "y": hist["y"][n_stable:]},
         "mean": round(float(mean), 5),
         "std": round(float(std), 6),
     }
@@ -46,12 +41,7 @@ def build_wbm_hull_dist_hist(each_true: pd.Series) -> dict[str, Any]:
 
 def build_wbm_e_form_hist(e_form_wbm: pd.Series) -> dict[str, Any]:
     """Build the WBM uncorrected formation-energy histogram payload."""
-    counts, bins = np.histogram(e_form_wbm, bins=300, range=(-5.5, 5.5))
-    return {
-        "x": payload_numerics.round_list(bins[:-1]),
-        "y": counts.tolist(),
-        "bar_width": round(float(bins[1] - bins[0]), 6),
-    }
+    return payload_numerics.histogram(e_form_wbm, bins=300, value_range=(-5.5, 5.5))
 
 
 def build_mp_elemental_ref_energies(
@@ -123,8 +113,9 @@ def build_arity_hist(
 def build_mp_trj_hist(df_mp_trj: pd.DataFrame) -> dict[str, Any]:
     """Build the combined MPtrj energy, force, stress, magmom, and size histograms."""
     n_sites = df_mp_trj[Key.atom_nums].map(len)
+    # one bin per size: the last edge lies past the largest since NumPy closes that bin
     n_sites_hist, n_sites_bins = np.histogram(
-        n_sites, bins=range(1, int(n_sites.max()) + 1)
+        n_sites, bins=range(1, int(n_sites.max()) + 2)
     )
     cumulative = n_sites_hist.cumsum() / n_sites_hist.sum()
     return {

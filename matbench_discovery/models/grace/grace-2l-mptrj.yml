@@ -37,7 +37,6 @@ environment:
   dependencies:
   # GRACE-2L-MP-r6 left tensorpotential's model registry in 0.5.8
   - tensorpotential==0.5.7.2
-  - plotly
   - tensorflow==2.19.1
   - ase==3.30.0
   - pymatgen==2026.10.24
@@ -60,7 +59,7 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
+      displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
     n_layers: 2
@@ -117,32 +116,30 @@ metrics:
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 35905, load_time_sec: 14.67, max_rss_gb: 2.203, max_gpu_mem_gb: 0.427} # extrapolated from 1,000 sampled structures, incl. compilation (±0.2%)
     full_test_set:
       F1: 0.682 # fraction
-      DAF: 3.738 # dimensionless
-      Precision: 0.621 # fraction
+      DAF: 3.73 # dimensionless
+      Precision: 0.62 # fraction
       Recall: 0.757 # fraction
-      Accuracy: 0.883 # fraction
-      TP: 32297 # count
-      FP: 19708 # count
-      TN: 194567 # count
-      FN: 10391 # count
-      MAE: 0.051 # eV/atom
-      RMSE: 0.091 # eV/atom
-      R2: 0.746 # dimensionless
-      missing_preds: 167 # count
+      Accuracy: 0.882 # fraction
+      TP: 32321 # count
+      FP: 19841 # count
+      TN: 194434 # count
+      FN: 10367 # count
+      MAE: 0.054 # eV/atom
+      RMSE: 0.156 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.687 # fraction
-      DAF: 4.107 # dimensionless
-      Precision: 0.625 # fraction
-      Recall: 0.763 # fraction
+      DAF: 4.096 # dimensionless
+      Precision: 0.624 # fraction
+      Recall: 0.764 # fraction
       Accuracy: 0.894 # fraction
-      TP: 25034 # count
-      FP: 15010 # count
-      TN: 167673 # count
-      FN: 7771 # count
-      MAE: 0.053 # eV/atom
-      RMSE: 0.092 # eV/atom
-      R2: 0.748 # dimensionless
-      missing_preds: 144 # count
+      TP: 25054 # count
+      FP: 15125 # count
+      TN: 167558 # count
+      FN: 7751 # count
+      MAE: 0.056 # eV/atom
+      RMSE: 0.159 # eV/atom
+      missing_preds: 0 # count
   geo_opt:
     pred_file:
       name: models/grace/grace-2l-mptrj/2026-12-28-geo-opt.jsonl.gz

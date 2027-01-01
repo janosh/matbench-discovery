@@ -43,14 +43,14 @@
   {...rest}>
   {#snippet inset()}
     <TableInset>
-      <label>
-        Log color scale<input type="checkbox" bind:checked={log} />
-      </label>
+      <label>Log color scale<input type="checkbox" bind:checked={log} /></label>
       <strong style="height: 1.5em; text-align: center">
         {#if active_element}
           {const value = $derived(heatmap_values[active_element.symbol] ?? 0)}
-          {active_element.name}: {format_num(value)}
-          ({format_num(value / (sum(Object.values(heatmap_values)) || 1), `.3~p`)})
+          {active_element.name}: {format_num(value)} ({format_num(
+            value / (sum(Object.values(heatmap_values)) || 1),
+            `.3~p`,
+          )})
         {/if}
       </strong>
       <ColorBar

@@ -34,7 +34,7 @@ environment:
   python_version: '3.12'
 architecture_types: [transformer]
 train_task: RS2RE
-test_task: IS2RE
+test_task: IS2E
 targets: E
 training_sets: [MP 2022]
 model_params: 108311041
@@ -55,13 +55,12 @@ metrics:
       Recall: 0.659 # fraction
       Accuracy: 0.711 # fraction
       TP: 28150 # count
-      FP: 59828 # count
-      TN: 154447 # count
+      FP: 59829 # count
+      TN: 154446 # count
       FN: 14538 # count
       MAE: 0.111 # eV/atom
       RMSE: 0.171 # eV/atom
-      R2: 0.104 # dimensionless
-      missing_preds: 2 # count
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.418 # fraction
       DAF: 1.993 # dimensionless
@@ -74,5 +73,4 @@ metrics:
       FN: 10707 # count
       MAE: 0.117 # eV/atom
       RMSE: 0.175 # eV/atom
-      R2: 0.097 # dimensionless
       missing_preds: 0 # count

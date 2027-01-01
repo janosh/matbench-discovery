@@ -95,7 +95,7 @@ def test_force_energy_mismatch() -> None:
     assert mismatch(energies, tilted) == pytest.approx(0.5, abs=1e-6)
     # a 2 eV jump spread over the 4 Å range
     jump = energies + 2 * (seps > 4.95)
-    assert mismatch(jump, force) == pytest.approx(0.5, abs=1e-2)
+    assert mismatch(jump, force) == pytest.approx(0.5, abs=1e-6)
 
 
 @pytest.mark.parametrize(

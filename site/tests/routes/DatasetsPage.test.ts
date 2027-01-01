@@ -436,12 +436,17 @@ describe(`Datasets Page`, () => {
       button.dispatchEvent(new MouseEvent(`mouseleave`))
       await vi.waitFor(() => expect(button.getAttribute(`aria-expanded`)).toBe(`false`))
     }
-    const button = doc_query<HTMLButtonElement>(`button[aria-labelledby="about-mptrj"]`)
-    button.focus()
-    await vi.waitFor(() => expect(button.getAttribute(`aria-expanded`)).toBe(`true`))
-    expect(
-      doc_query(`[id="${button.getAttribute(`aria-controls`)}"]`).textContent,
-    ).toContain(`Leakage`)
+    for (const [slug, text] of [
+      [`mptrj`, `Leakage`],
+      [`openlam`, `Derived from: ${DATASETS.OpenLAM.contains?.join(`, `)}`],
+    ]) {
+      const button = doc_query(`button[aria-labelledby="about-${slug}"]`)
+      button.focus()
+      await vi.waitFor(() => expect(button.getAttribute(`aria-expanded`)).toBe(`true`))
+      expect(
+        doc_query(`[id="${button.getAttribute(`aria-controls`)}"]`).textContent,
+      ).toContain(text)
+    }
   })
 
   it(`keeps resource and API links accessible and dataset-specific`, () => {

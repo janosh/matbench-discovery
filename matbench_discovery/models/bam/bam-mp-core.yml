@@ -46,7 +46,6 @@ trained_by:
 repo: https://github.com/myung-group/BAM-torch
 doi: https://doi.org/10.48550/arXiv.2510.03046
 paper: https://arxiv.org/abs/2510.03046
-docs: https://github.com/myung-group/BAM-torch
 pr_url: https://github.com/janosh/matbench-discovery/pull/381
 checkpoint_url: https://figshare.com/files/65859867
 license:
@@ -119,13 +118,12 @@ metrics:
       Recall: 0.697 # fraction
       Accuracy: 0.857 # fraction
       TP: 29761 # count
-      FP: 23926 # count
-      TN: 190349 # count
+      FP: 23927 # count
+      TN: 190348 # count
       FN: 12927 # count
       MAE: 0.058 # eV/atom
-      RMSE: 0.096 # eV/atom
-      R2: 0.715 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.097 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.625 # fraction
       DAF: 3.687 # dimensionless
@@ -138,7 +136,6 @@ metrics:
       FN: 9715 # count
       MAE: 0.06 # eV/atom
       RMSE: 0.098 # eV/atom
-      R2: 0.717 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

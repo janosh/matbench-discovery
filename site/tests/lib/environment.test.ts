@@ -146,7 +146,7 @@ it.each([
   expect(fresh_config.version).toStrictEqual(expected)
 })
 
-it(`manuscript preprocessing numbers figure labels and resolves forward references`, async () => {
+it(`manuscript preprocessing numbers figure labels`, async () => {
   // find by name: Kit 3's sveltekit() appends its own warning preprocessor to the array
   const figure_markup = svelte_config.preprocess.find(
     (preprocessor) => preprocessor.name === `figure-refs`,
@@ -155,7 +155,7 @@ it(`manuscript preprocessing numbers figure labels and resolves forward referenc
   const content = fs.readFileSync(`../${filename}`, `utf8`)
   const result = await figure_markup?.({ content, filename })
   const labels = [...content.matchAll(/@label:(?<id>fig:[^\s]+)/g)]
-  expect(labels).toHaveLength(5)
+  expect(labels).toHaveLength(3)
   for (const [idx, [, label]] of labels.entries()) {
     // self-contained anchor icon whose fragment keeps ':' literal so SvelteKit's
     // prerender crawler matches the id
@@ -166,8 +166,7 @@ it(`manuscript preprocessing numbers figure labels and resolves forward referenc
     )
   }
   expect(result?.code).not.toContain(`<use`)
-  expect(result?.code).toContain(`<a href="#fig:cumulative-precision-recall">fig. 2</a>`)
-  expect(result?.code).not.toMatch(/@(?:label|fig):/)
+  expect(result?.code).not.toContain(`@label:`)
   const unrelated = await figure_markup?.({ content, filename: `unrelated.md` })
   expect(unrelated).toEqual({ code: content })
 })

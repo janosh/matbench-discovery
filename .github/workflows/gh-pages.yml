@@ -38,10 +38,10 @@ jobs:
           key: parity-assets-${{ hashFiles('site/src/lib/parity/*-parity-manifest.json') }}
 
       - name: Download and verify parity assets
-        run: pnpm fetch:parity
+        run: vp run fetch:parity
 
       - name: Build site
-        run: pnpm exec vp build
+        run: vp build
 
       - name: Upload build artifact
         if: github.ref == 'refs/heads/main' # only deploy reads it

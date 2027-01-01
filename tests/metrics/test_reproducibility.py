@@ -132,6 +132,9 @@ def test_score_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         repro.score_files("diatomics", model, paths[1:])
     both, partial = repro.score_files("diatomics", model, paths)
     assert (both["n_curves"], partial["n_curves"]) == (2, 1)
+    # capped like the published mean, a worse Li curve would count as reproduced
+    cap = repro.diatomics.SCORE_SCALES["pbe_force_mae"]["baseline"]
+    assert both["pbe_force_mae"] > cap
     # A model covering elements outside the reference roster gets no extra weight.
     li_ref = reference.homo_nuclear.pop("Li")
     assert repro.score_files("diatomics", model, paths) == [partial, partial]

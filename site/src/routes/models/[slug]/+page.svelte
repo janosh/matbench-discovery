@@ -55,6 +55,7 @@
   import { tooltip } from 'svelte-widgets/attachments'
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { string_from_param } from 'svelte-widgets/browser'
+  import { is_modified_click } from 'svelte-widgets/shortcuts'
   import { parse_dependency_spec } from '#lib/environment.ts'
   import type { PageData } from './$types'
 
@@ -77,7 +78,7 @@
   ].map(({ key, property, label, unit, better, format }) => ({
     id: property ?? key, // per-system CSV columns use the YAML property names
     label: `${label} (${unit})`,
-    better: better ?? undefined,
+    better,
     format,
   }))
   const md_col_defs = [
@@ -209,9 +210,9 @@
         <a
           {href}
           aria-label={label}
-          style={label === `Email`
-            ? `font-size: 1.1em; padding-right: 0.2em`
-            : undefined}>
+          style={
+            label === `Email` ? `font-size: 1.1em; padding-right: 0.2em` : undefined
+          }>
           <Icon {icon} />
         </a>
       {/if}
@@ -243,7 +244,9 @@
         </a>{#if latest}
           {` (latest: `}<a href="/models/{latest.model_key}">
             {latest.model_name}
-          </a>){/if}{/if}
+          </a>)
+        {/if}
+      {/if}
       and is not ranked on the leaderboards.
     </p>
   {/if}
@@ -335,8 +338,8 @@
     <p>{model_role.label}: {targets_tooltips[model.targets]}.</p>
     {#if is_finite_number(model.CPS)}
       <p>
-        <a href="/">CPS {format_num(model.CPS, `.3`)}</a> combines discovery, geometry optimization,
-        and phonons. Inspect individual task results below.
+        <a href="/">CPS {format_num(model.CPS, `.3`)}</a> combines discovery, geometry
+        optimization, and phonons. Inspect individual task results below.
       </p>
     {/if}
     <dl class="licenses">
@@ -377,14 +380,7 @@
             href={available ? `?diagnostic=${task}#diagnostics` : metric.rank_href}
             aria-current={available && diagnostic_task === task ? `true` : undefined}
             onclick={(event) => {
-              if (
-                !available ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey ||
-                event.altKey
-              )
-                return
+              if (!available || is_modified_click(event)) return
               event.preventDefault()
               diagnostic_task = task
               document.getElementById(`diagnostics`)?.scrollIntoView()
@@ -456,21 +452,25 @@
       <p>
         <a href="/data/{slug}">{name}</a>:
         <span
-          title={n_structures === null
-            ? `Structure count not reported`
-            : format_num(n_structures, `,`)}
+          title={
+            n_structures === null
+              ? `Structure count not reported`
+              : format_num(n_structures, `,`)
+          }
           {@attach tooltip()}>
           <strong>
             {n_structures === null ? `Unknown number of` : format_num(n_structures)}
           </strong>
         </span>
         structures
-        {#if typeof n_materials == `number`}
-          from <span title={format_num(n_materials, `,`)} {@attach tooltip()}>
+        {#if typeof n_materials === `number`}
+          from
+          <span title={format_num(n_materials, `,`)} {@attach tooltip()}>
             <strong>{format_num(n_materials)}</strong>
-          </span> materials
+          </span>
+          materials
         {/if}
-        <small> · {license}</small>
+        <small>· {license}</small>
       </p>
     {/each}
   </section>
@@ -522,9 +522,9 @@
             </h2>
             <p>
               Errors of this model's NVT rollouts against each DynaMat v1.0 ab-initio
-              reference trajectory (see the <a href="/benchmarks/md">MD task page</a> for metric
-              definitions). Reveals which chemistries a model struggles with, which the leaderboard's
-              cross-system means hide.
+              reference trajectory (see the <a href="/benchmarks/md">MD task page</a> for
+              metric definitions). Reveals which chemistries a model struggles with, which
+              the leaderboard's cross-system means hide.
             </p>
             {#await import(`./heatmap-table.ts`) then { default: HeatmapTable }}
               <HeatmapTable
@@ -578,8 +578,12 @@
             {reason}
             {#if quote}<blockquote>{quote}</blockquote>{/if}
             <small>
-              Source: {source === `authors` ? `self-reported by the authors` : source}
-              (<a href={url} target="_blank" rel="noopener">{location ?? url}</a>)
+              Source: {source === `authors` ? `self-reported by the authors` : source} (<a
+                href={url}
+                target="_blank"
+                rel="noopener">
+                {location ?? url}
+              </a>)
             </small>
           </li>
         {/each}
@@ -645,12 +649,11 @@
       </p>
       {#if runner_command}
         <p>
-          From a repository checkout, run <code>
-            uv run scripts/run_phonons.py --list-models
-          </code>
+          From a repository checkout, run
+          <code>uv run scripts/run_phonons.py --list-models</code>
           to check checkpoint requirements. If this model requires one, add
-          <code>--checkpoint /path/to/checkpoint</code> below. Then execute the printed command
-          for a phonon smoke test in the model's isolated environment.
+          <code>--checkpoint /path/to/checkpoint</code> below. Then execute the printed
+          command for a phonon smoke test in the model's isolated environment.
         </p>
         <div class="runner-command">
           <code>{runner_command}</code><CopyButton content={runner_command} />

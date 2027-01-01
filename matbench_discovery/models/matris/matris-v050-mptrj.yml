@@ -37,8 +37,7 @@ trained_by:
 repo: https://github.com/HPC-AI-Team/MatRIS
 doi: https://doi.org/10.48550/arXiv.2603.02002
 paper: https://arxiv.org/abs/2603.02002
-docs: https://github.com/HPC-AI-Team/MatRIS
-pr_url: https://github.com/janosh/matbench-discovery/pull/293
+pr_url: https://github.com/janosh/matbench-discovery/pull/220
 checkpoint_url: # weights unreleased
 license:
   code: BSD-3-Clause
@@ -108,13 +107,12 @@ metrics:
       Recall: 0.838 # fraction
       Accuracy: 0.929 # fraction
       TP: 35766 # count
-      FP: 11323 # count
-      TN: 202952 # count
+      FP: 11324 # count
+      TN: 202951 # count
       FN: 6922 # count
-      MAE: 0.035 # eV/atom
-      RMSE: 0.08 # eV/atom
-      R2: 0.801 # dimensionless
-      missing_preds: 6 # count
+      MAE: 0.036 # eV/atom
+      RMSE: 0.084 # eV/atom
+      missing_preds: 4 # count
     unique_prototypes:
       F1: 0.808 # fraction
       DAF: 5.058 # dimensionless
@@ -126,8 +124,7 @@ metrics:
       TN: 174350 # count
       FN: 4897 # count
       MAE: 0.037 # eV/atom
-      RMSE: 0.082 # eV/atom
-      R2: 0.804 # dimensionless
+      RMSE: 0.084 # eV/atom
       missing_preds: 4 # count
   geo_opt:
     pred_file:

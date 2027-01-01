@@ -2,6 +2,7 @@ import {
   as_phonon_dos,
   build_kappa_parity_series,
   get_kappa_parity_point,
+  has_imaginary_modes,
   kappa_parity_manifest,
   kappa_model_asset,
   kappa_parity_asset_url,
@@ -114,7 +115,7 @@ it(`loads spectral plots only after selecting a material and renders both DOS so
   ])
   expect(document.querySelector(`.detail-panel`)?.textContent).toContain(`mp-1`)
   await vi.waitFor(() =>
-    expect(doc_query(`.modes [role="alert"] details`).textContent).toContain(
+    expect(doc_query(`.modes [role="alert"] ~ details`).textContent).toContain(
       `HTTP 503: modes asset`,
     ),
   )
@@ -189,14 +190,14 @@ it.each([`analysis`, `spectral`])(
       props.on_point_click({ point: { series_idx: 0, point_idx: 0 } })
     }
     await vi.waitFor(() =>
-      expect(doc_query(`[role="alert"]`).textContent).toContain(
+      expect(doc_query(`.plot-state:has([role="alert"])`).textContent).toContain(
         module === `analysis` ? failure.message : `Could not load thermal plots`,
       ),
     )
     // Vitest wraps deliberate module-factory failures; either path must expose details.
-    expect(doc_query(`[role="alert"] details`).textContent).not.toBe(`Asset details`)
+    expect(doc_query(`[role="alert"] ~ details`).textContent).not.toBe(`Asset details`)
     const reload = vi.spyOn(location, `reload`).mockImplementation(() => {})
-    const button = doc_query<HTMLButtonElement>(`[role="alert"] button`)
+    const button = doc_query<HTMLButtonElement>(`[role="alert"] ~ button`)
     expect(button.textContent).toBe(`Reload page`)
     button.click()
     expect(reload).toHaveBeenCalledTimes(1)
@@ -252,6 +253,14 @@ describe(`kappa parity data helpers`, () => {
     )
     if (expected_sre === null) expect(point).toBeNull()
     else expect(point?.sre).toBeCloseTo(expected_sre, 3)
+  })
+
+  it.each([
+    [[0, 1], false], // empty bin below 0 THz
+    [[0.1, 1], true],
+  ])(`DOS %j at -1 and 1 THz has imaginary modes: %s`, (densities, expected) => {
+    const dos = { type: `phonon` as const, frequencies: [-1, 1], densities }
+    expect(has_imaginary_modes(dos)).toBe(expected)
   })
 
   it(`maps phonon DOS to matterviz shape, or null when absent`, () => {

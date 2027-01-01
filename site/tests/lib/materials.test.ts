@@ -113,7 +113,9 @@ describe(`kappa_material_summaries`, () => {
     expect(summaries.map((summary) => summary.material_id)).toEqual(
       kappa_analysis.material_ids,
     )
-    for (const { best, worst, median_srme } of summaries) {
+    for (const [idx, { best, worst, median_srme, n_censored }] of summaries.entries()) {
+      const censored = kappa_analysis.models.filter((model) => model.srme_censored[idx])
+      expect(n_censored).toBe(censored.length)
       if (!best || !worst || median_srme === null) continue
       expect(best.srme).toBeLessThanOrEqual(median_srme)
       expect(median_srme).toBeLessThanOrEqual(worst.srme)

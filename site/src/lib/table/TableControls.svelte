@@ -138,8 +138,8 @@
   <div class="filter-content train-grid">
     <span class="hint">
       <em>require</em> = model's training set must include this dataset,
-      <em>exclude</em> = hide models trained on it. Counts show models trained on each dataset
-      after all other filters in this view.
+      <em>exclude</em> = hide models trained on it. Counts show models trained on each
+      dataset after all other filters in this view.
     </span>
     <button
       style="grid-column: 1 / -1; justify-self: start"
@@ -153,7 +153,8 @@
               .map((key) => [key, `exclude`]),
           ),
           openness: { D: `require` },
-        })}>
+        })
+      }>
       Compliant models
     </button>
     {@render filter_mode_headers()}
@@ -174,7 +175,11 @@
   <div class="filter-content train-grid">
     <span class="hint">Counts apply all other filters in this view.</span>
     {@render filter_mode_headers(Object.values(openness_mode_labels))}
-    {#each openness_keys.filter( (part) => models.some(({ openness }) => !openness[part]) ) as key (key)}
+    {#each
+      openness_keys.filter((part) =>
+        models.some(({ openness }) => !openness[part]),
+      ) as key (key)
+    }
       {const { open, closed } = $derived(counts.openness[key])}
       <span>
         <strong>{OPENNESS_PARTS[key]}</strong> ({key}) ({open} open, {closed} closed)
@@ -194,9 +199,9 @@
   <div class="filter-content train-grid">
     <span class="hint">
       Every model predicts energy (E). <em>require</em>/<em>exclude</em> filter by the
-      other predicted outputs{#if filters.default_targets.F === `require`}; forces are
-        required by default (hides energy-only models){/if}. Counts apply all other
-      filters in this view.
+      other predicted outputs{#if filters.default_targets.F === `require`}
+        ; forces are required by default (hides energy-only models)
+      {/if}. Counts apply all other filters in this view.
     </span>
     {@render filter_mode_headers()}
     {#each target_outputs as [key, label] (key)}
@@ -328,9 +333,11 @@
   <button
     class="compare"
     onclick={open_comparison}
-    title={selected_count
-      ? `Open the side-by-side comparison of the ${plural(selected_count, `selected model`)}`
-      : `Compare the top ${N_SEED_MODELS} models side by side. Pick others by double-clicking a row or from its right-click menu`}
+    title={
+      selected_count
+        ? `Open the side-by-side comparison of the ${plural(selected_count, `selected model`)}`
+        : `Compare the top ${N_SEED_MODELS} models side by side. Pick others by double-clicking a row or from its right-click menu`
+    }
     {@attach tooltip()}>
     <Icon icon={Scale} /> Compare{selected_count ? ` (${selected_count})` : ``}
   </button>
@@ -394,7 +401,8 @@
     search_text={(col) =>
       [col.id, strip_html(col.label), strip_html(col.description ?? ``), col.group]
         .filter(Boolean)
-        .join(` `)}>
+        .join(` `)
+    }>
     <!-- labels are site-authored HTML (sub/sup), as in the metrics table headers -->
     {#snippet toggle_label({ column })}{@html column.label}{/snippet}
     {#snippet description({ column })}{@html column.description}{/snippet}
@@ -438,7 +446,7 @@
   .active-filters {
     flex-basis: 100%;
     display: flex;
-    flex-wrap: balance;
+    flex-wrap: var(--wrap-balance);
     justify-content: center;
     align-items: center;
     gap: 0.4em;

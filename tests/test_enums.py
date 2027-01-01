@@ -16,24 +16,10 @@ import requests
 
 from matbench_discovery import ROOT, file_digest
 from matbench_discovery import enums as enums_mod
-from matbench_discovery.enums import (
-    DataFiles,
-    Key,
-    LabelEnum,
-    Model,
-    TestSubset,
-)
+from matbench_discovery.enums import DataFiles, Model
 from matbench_discovery.model_yaml import iter_file_refs
 from matbench_discovery.remote import download, figshare
 from tests.utils import make_mock_response, patch_model_metadata
-
-
-@pytest.mark.parametrize("enum_cls", [Key, TestSubset])
-def test_label_enum_labels(enum_cls: type[LabelEnum]) -> None:
-    """Every labeled-enum member has a unique, non-empty label."""
-    labels = [member.label for member in enum_cls]
-    assert all(labels)
-    assert len(labels) == len(set(labels))
 
 
 @pytest.mark.parametrize("enum_cls", [Model, DataFiles])

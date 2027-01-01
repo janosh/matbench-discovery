@@ -8,6 +8,7 @@ from matbench_discovery import today
 from matbench_discovery.cli import (
     eval_models,
     eval_parser,
+    evaluate_models,
     models_arg,
     parse_cli_args,
 )
@@ -15,7 +16,6 @@ from matbench_discovery.enums import Model
 from matbench_discovery.md import REFERENCE_THERMOSTATS, find_md_metric_csvs
 from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.model_yaml import artifact_filename
-from scripts.evals import evaluate_models
 
 parser = eval_parser()
 md_group = parser.add_argument_group("md")

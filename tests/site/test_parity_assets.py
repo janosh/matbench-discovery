@@ -23,7 +23,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 from zipfile import ZipFile
@@ -38,6 +38,7 @@ from matbench_discovery import ROOT, file_digest, json_ready
 from matbench_discovery.enums import Key, Model
 from matbench_discovery.model_yaml import kappa_sidecar_section
 from matbench_discovery.phonons.pipeline import write_json_records
+from scripts.site_payloads import relaxations
 from tests.utils import import_repo_script, make_harmonic_record
 
 asset_helpers = import_repo_script("asset_helpers", "site/scripts/asset_helpers.py")
@@ -100,13 +101,29 @@ def published_release_assets(
     return {asset["name"]: asset for asset in response.json()["assets"]}
 
 
+@pytest.mark.parametrize(
+    ("kind", "generator"),
+    [
+        ("energy", energy_assets),
+        ("kappa", kappa_assets),
+        ("symmetry", relaxations),
+    ],
+)
+def test_parity_assets_come_from_current_code(kind: str, generator: ModuleType) -> None:
+    """Editing code behind the published assets fails until they are regenerated."""
+    assert parity_manifest(kind)["recipe"] == generator.RECIPE, (
+        f"{kind} parity assets are outdated. To fix, a maintainer runs "
+        f"`uv run --with-editable . {next(iter(generator.RECIPE))}`, then "
+        "`scripts/ingest_model.py --publish-parity`"
+    )
+
+
 @pytest.mark.parametrize("kind", ["energy", "kappa"])
 def test_parity_manifest_matches_active_models(kind: str) -> None:
     """The manifest roster exactly matches active models with predictions."""
     # missing entry: ingest skipped; stale entry: generators not rerun to prune it
     expected = {mdl.key for mdl in Model.active() if model_has_parity_preds(mdl, kind)}
     manifest = parity_manifest(kind)
-    assert manifest["schema_version"] == asset_helpers.PARITY_MANIFEST_SCHEMA_VERSION
     in_manifest = set(manifest["model_assets"])
     assert in_manifest == expected, (
         f"missing models: {sorted(expected - in_manifest)}; "
@@ -252,12 +269,12 @@ def test_deploy_fetches_and_prunes_exact_parity_assets() -> None:
     build_commands = [
         step.get("run") for step in yaml.safe_load(deploy)["jobs"]["build"]["steps"]
     ]
-    assert build_commands.index("pnpm fetch:parity") < build_commands.index(
-        "pnpm exec vp build"
+    assert build_commands.index("vp run fetch:parity") < build_commands.index(
+        "vp build"
     )
     with open(f"{ROOT}/site/package.json", encoding="utf-8") as file:
         assert json.load(file)["scripts"]["fetch:parity"] == (
-            "node scripts/fetch-parity-assets.ts"
+            "vpx scripts/fetch-parity-assets.ts"
         )
     assert "-*.json.gz" not in deploy
     assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in deploy
@@ -344,15 +361,16 @@ fi
 @pytest.mark.parametrize("targeted", [False, True])
 def test_retained_parity_assets(targeted: bool) -> None:
     """Targeted refreshes keep the base and active peers with all their asset kinds,
-    and reject a manifest of another schema, asset prefix or base.
+    and reject a manifest of other code, asset prefix or base.
     """
     model, peer = Model["mace_mp_0"], Model["chgnet_0_3_0"]
     base = {"material_ids": ["material-1", "material-2"]}
     base_asset = {"asset": asset_helpers.content_addressed_name("parity-v1-base", base)}
     peers = {peer.key: {"parity": {"asset": "peer"}, "modes": {"asset": "peer-modes"}}}
     others = {model.key: {"parity": {"asset": "model"}}}
+    recipe = {"generator.py": "a" * 64}
     manifest = {
-        "schema_version": asset_helpers.PARITY_MANIFEST_SCHEMA_VERSION,
+        "recipe": recipe,
         "base": base_asset,
         "model_assets": peers | others | {"retired": {"parity": {"asset": "retired"}}},
     }
@@ -365,12 +383,13 @@ def test_retained_parity_assets(targeted: bool) -> None:
     ) -> tuple[dict[str, str], dict[str, Any]]:
         """Assets kept from the manifest with some of its entries replaced."""
         return asset_helpers.retained_parity_assets(
-            manifest | overrides, targets, base, prefix
+            manifest | overrides, targets, base, prefix, recipe
         )
 
     assert retained({}) == (base_asset, peers if targeted else peers | others)
-    with pytest.raises(ValueError, match="schema 3, got 2; run a full refresh"):
-        retained({"schema_version": 2})
+    for outdated in (None, {"generator.py": "b" * 64}):
+        with pytest.raises(ValueError, match="code changed; run a full refresh"):
+            retained({"recipe": outdated})
     for args in ((base | {"values": [1]},), (base, "parity-v2")):
         with pytest.raises(ValueError, match="base content changed; run a full"):
             retained({}, *args)
@@ -589,16 +608,40 @@ def test_load_phonon_modes(tmp_path: Path) -> None:
         load([failed])
 
 
-def test_targeted_energy_requires_matching_structure_bundles(
-    monkeypatch: pytest.MonkeyPatch,
+def test_targeted_energy_keeps_structure_bundles(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """A targeted energy refresh cannot recreate shared structure assets."""
-    df_preds = pd.DataFrame({energy_assets.Key.mat_id: ["material-1"]})
-    monkeypatch.setattr(energy_assets, "load_wbm_preds", lambda **_kwargs: df_preds)
-    monkeypatch.setattr(energy_assets, "read_manifest", lambda _path: {})
+    """Refreshing one model keeps the peers' assets and the shared structures, and
+    draws exploded predictions 5 eV/atom from DFT.
+    """
+    model, peer = Model["mace_mp_0"], Model["chgnet_0_3_0"]
+    columns = (Key.mat_id, Key.formula, Key.n_sites, Key.e_form_dft, Key.each_true)
+    row = dict(zip(columns, ("material-1", "H", 1, 0.1, 0.2), strict=True))
+    df_preds = pd.DataFrame([row | {model.key: 0.3}])
+    manifest_path = tmp_path / "manifest.json"
+    for name, stub in {
+        "ASSET_DIR": str(tmp_path),
+        "MANIFEST_PATH": str(manifest_path),
+        "load_wbm_preds": lambda **_kwargs: df_preds,
+        "write_structure_shards": Mock(return_value=[{"asset": "structures"}]),
+        "parse_models": lambda *_args: ((model, peer), False),
+    }.items():
+        monkeypatch.setattr(energy_assets, name, stub)
+    df_preds[peer.key] = 0.4
+    energy_assets.main()
+    before = json.loads(manifest_path.read_text())
 
-    with pytest.raises(ValueError, match="structures changed; run a full refresh"):
-        energy_assets.main(["--models", Model["mace_mp_0"].name])
+    monkeypatch.setattr(energy_assets, "parse_models", lambda *_args: ((model,), True))
+    for prediction, drawn in ((1e9, 5.1), (-1e9, -4.9)):
+        df_preds[model.key] = prediction
+        energy_assets.main()
+        after = json.loads(manifest_path.read_text())
+        asset = after["model_assets"][model.key]["parity"]["asset"]
+        with gzip.open(tmp_path / asset, "rt") as file:
+            assert json.load(file)["model"]["e_form_pred"] == [drawn]
+    energy_assets.write_structure_shards.assert_called_once_with(["material-1"])
+    assert after["model_assets"].pop(model.key) != before["model_assets"].pop(model.key)
+    assert after == before
 
 
 @pytest.mark.parametrize("missing", ["structure", "metadata"])
@@ -618,6 +661,27 @@ def test_kappa_requires_complete_reference_data(
     )
     with pytest.raises(KeyError, match="material-1"):
         kappa_assets.main([])
+
+
+def test_phonon_dos_counts_repeated_q_points_once() -> None:
+    """Zone-boundary points that older files repeat add no weight to the DOS."""
+    from phono3py.phonon.grid import BZGrid
+
+    fcc = [[0, 0.5, 0.5], [0.5, 0, 0.5], [0.5, 0.5, 0]]
+    n_images = np.diff(BZGrid([4, 4, 4], lattice=fcc).gp_map)
+    frequencies = np.arange(64.0)[:, None] % 7  # one band on the 4x4x4 mesh
+    repeated = np.repeat(frequencies, n_images, axis=0)
+    assert len(repeated) > len(frequencies)
+    df_dft = pd.DataFrame(
+        {"q_mesh": [[4, 4, 4]], Key.init_spg_num: 225}, index=["mp-1"]
+    )
+    dos, expected = (
+        kappa_assets.phonon_dos_by_material(
+            pd.DataFrame({Key.ph_freqs: [freqs]}, index=["mp-1"]), df_dft
+        )
+        for freqs in (repeated, frequencies)
+    )
+    assert dos == expected
 
 
 def test_targeted_kappa_keeps_modes_asset_without_band_paths(

@@ -26,16 +26,19 @@
 {#if dataset === `mp-trj`}
   <p>
     Element counts for
-    <a href={data_files.mp_trj_original.figshare}>MPtrj training set</a> consisting of 1,580,395
-    structures which are frames of the DFT relaxations performed on 145,923 MP materials.
+    <a href={data_files.mp_trj_original.figshare}>MPtrj training set</a> consisting of
+    1,580,395 structures which are frames of the DFT relaxations performed on 145,923 MP
+    materials.
   </p>
 {/if}
 
 <LazyHydrate>
   <PtableHeatmap
-    heatmap_values={elem_counts[
-      `/src/figs/element-counts/${dataset}-element-counts-by-${count_mode}.json`
-    ]}
+    heatmap_values={
+      elem_counts[
+        `/src/figs/element-counts/${dataset}-element-counts-by-${count_mode}.json`
+      ]
+    }
     bind:log
     {color_scale}
     colorbar={{

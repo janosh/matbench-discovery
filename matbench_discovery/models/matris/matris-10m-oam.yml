@@ -30,7 +30,6 @@ trained_by:
   orcid: https://orcid.org/0009-0004-6801-7033
 
 repo: https://github.com/HPC-AI-Team/MatRIS
-docs:
 paper: https://arxiv.org/abs/2603.02002
 doi: https://doi.org/10.48550/arXiv.2603.02002
 pr_url: https://github.com/janosh/matbench-discovery/pull/293
@@ -62,8 +61,8 @@ test_set_informed:
   url: https://arxiv.org/abs/2603.02002
   location: Section 4.5, Table 4
   quote: We train the MatRIS-S on MPTrj and evaluate it on 15,000 randomly sampled structures from the WBM dataset
-size: 10M
 model_params: 10443505
+fine_tune: true
 training_cost:
   entries:
   - hardware: NVIDIA H100
@@ -165,13 +164,12 @@ metrics:
       Recall: 0.909 # fraction
       Accuracy: 0.969 # fraction
       TP: 38808 # count
-      FP: 3993 # count
-      TN: 210282 # count
+      FP: 3994 # count
+      TN: 210281 # count
       FN: 3880 # count
       MAE: 0.018 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.87 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.066 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.926 # fraction
       DAF: 6.096 # dimensionless
@@ -184,7 +182,6 @@ metrics:
       FN: 2498 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.064 # eV/atom
-      R2: 0.878 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

@@ -99,8 +99,13 @@ def make_request(
         except requests.RequestException as exc:
             if isinstance(exc, requests.HTTPError) and exc.response is not None:
                 exc.add_note(f"body={exc.response.content.decode(errors='replace')}")
+            # unlike a file part, a stalled API call is short and safe to repeat
+            transient = download.is_transient(exc) or (
+                isinstance(exc, requests.ConnectionError | requests.Timeout)
+                and not isinstance(data, bytes)
+            )
             delay = next(delays, None)
-            if delay is None or not retry or not download.is_transient(exc):
+            if delay is None or not retry or not transient:
                 exc.add_note(f"{method} {url}")
                 raise
             time.sleep(delay)
@@ -182,15 +187,14 @@ def upload_file(
     return file_info["id"]
 
 
-def verify_upload(
-    article_id: int, file_id: int, expected_md5: str, *, attempts: int = 45
-) -> None:
+def verify_upload(article_id: int, file_id: int, expected_md5: str) -> None:
     """Wait for a matching checksum and final storage (up to ~21 min).
 
     Figshare can report the correct MD5 while still serving the file from temporary
     storage that blocks cross-origin reads in the browser.
     """
     endpoint = f"{BASE_URL}/account/items/{article_id}/files/{file_id}"
+    attempts = 45
     for attempt in range(attempts):
         info = make_request("GET", endpoint)
         if remote_md5 := info.get("computed_md5"):
@@ -223,7 +227,7 @@ def get_article(article_id: int) -> dict[str, Any] | None:
         raise
 
 
-def require_article(article_id: int, *, dry_run: bool = False) -> dict[str, Any]:
+def require_article(article_id: int, *, dry_run: bool) -> dict[str, Any]:
     """Metadata of a configured article that can still publish.
 
     Raises:
@@ -316,9 +320,7 @@ def publish_if_changed(article_id: int, draft_file_ids: set[int]) -> None:
         publish_article(article_id)
 
 
-def list_article_files(
-    article_id: int, *, published: bool = False
-) -> list[dict[str, Any]]:
+def list_article_files(article_id: int, *, published: bool) -> list[dict[str, Any]]:
     """Get a list of files in a Figshare article.
 
     Args:

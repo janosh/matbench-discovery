@@ -27,7 +27,12 @@ import pandas as pd
 from pymatgen.core import Structure
 
 from matbench_discovery import artifact_path, file_digest, symmetry, wbm_symmetry
-from matbench_discovery.cli import eval_models, eval_parser, parse_cli_args
+from matbench_discovery.cli import (
+    eval_models,
+    eval_parser,
+    evaluate_models,
+    parse_cli_args,
+)
 from matbench_discovery.enums import DataFiles, Key, Model
 from matbench_discovery.metrics import geo_opt
 from matbench_discovery.model_yaml import (
@@ -129,14 +134,15 @@ def analyze_model(
     overwrite: bool = False,
     write_debug: bool = True,
 ) -> dict[float, dict[str, float]] | None:
-    """Load structures and compute distances once, then score both precisions."""
+    """Load structures and compute distances once, then score both precisions. Returns
+    None if the model has no relaxed structures file.
+    """
     with file_lock(f"{model.yaml_path}.geo-opt"):
         if not debug_mode:
             model.__dict__.pop("metadata", None)
         metrics = model.metrics.get("geo_opt") or {}
         pred = metrics.get("pred_file") or {}
         if not (name := file_ref_name(pred)):
-            print(f"⚠️ {model.label} has no relaxed structures file")
             return None
         validate_artifact_path(name, model.artifact_dir)
         if not name.endswith("-geo-opt.jsonl.gz"):
@@ -260,10 +266,9 @@ def main(raw_args: list[str] | None = None) -> int:
     models = eval_models(args)
     dft_analysis_dict = wbm_symmetry.load_reference()
     n_workers = min(len(models), args.workers)
-    print(f"Analyzing {len(models)} models using {n_workers} processes...")
     with ProcessPoolExecutor(max_workers=n_workers) as executor:
-        futures = [
-            executor.submit(
+        futures = {
+            model: executor.submit(
                 analyze_model,
                 model=model,
                 dft_analyses=dft_analysis_dict,
@@ -272,12 +277,12 @@ def main(raw_args: list[str] | None = None) -> int:
                 overwrite=args.overwrite,
             )
             for idx, model in enumerate(models)
-        ]
-        for future in futures:
-            future.result()
+        }
 
-    print(f"All {len(models)} models processed!")
-    return 0
+        def evaluate_one(model: Model) -> str | None:
+            return None if futures[model].result() else "no relaxed structures file"
+
+        return evaluate_models("geo-opt", models, evaluate_one)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,6 @@ import {
   DiatomicCurveCache,
   ELEMENT_GROUPS,
   ElementGroupParam,
-  MODEL_COLORS,
   tint_element_groups,
 } from '#routes/benchmarks/diatomics/diatomics.svelte.ts'
 import { element_data } from 'matterviz/element'
@@ -18,6 +17,7 @@ import {
   expect_table_url_state,
   expect_task_page_layout,
   header_name,
+  mock_element_size,
   mount_with_url,
   open_filter_menu,
   patch_model,
@@ -35,11 +35,11 @@ const model_keys = fixture_models.map(({ model_key }) => model_key)
 const [key_a, key_b] = model_keys
 
 const curve = {
-  distances: [1],
+  distances: [1, 2],
   'homo-nuclear': {
-    'H-H': { energies: [0] },
-    'He-He': { energies: [0] },
-    'F-F': { energies: [0] },
+    'H-H': { energies: [0, 0] },
+    'He-He': { energies: [0, 0] },
+    'F-F': { energies: [0, 0] },
   },
 }
 const page_data = {
@@ -159,17 +159,33 @@ describe(`Diatomics Page URL state`, () => {
   })
 
   it(`restores selected curve models from the models query param and syncs edits`, async () => {
+    mock_element_size(600, 300)
     await mount_page(`?models=unknown,${key_b},${key_b}`)
 
     expect(selected_labels()).toEqual([`Model B`])
     expect(query_param(`models`)).toBe(key_b)
     const selected_item = doc_query<HTMLLIElement>(`li`, selected_options())
-    // palette slots follow CDS rank: Model B (0.8) is second after Model D (0.9)
-    expect(selected_item.style.background).toBe(MODEL_COLORS[1])
+    expect(selected_item.style.background).toBe(fixture_models[1].color)
     expect(selected_item.style.color).not.toBe(``)
 
     await select_model_option(`Model A`)
     expect(query_param(`models`)).toBe(`${key_a},${key_b}`)
+
+    const styles = (selector: string) =>
+      [...document.querySelectorAll(selector)].map((line) => [
+        line.getAttribute(`stroke`),
+        line.getAttribute(`stroke-dasharray`) ?? `none`,
+      ])
+    const expected = [fixture_models[1], fixture_models[0]].map(({ color, dash }) => [
+      color,
+      dash ?? `none`,
+    ])
+    expect(styles(`.legend line`)).toEqual(expected)
+    await vi.waitFor(() =>
+      expect(styles(`.diatomic-plot path[stroke^='#']`)).toEqual(
+        expect.arrayContaining(expected),
+      ),
+    )
   })
 
   it(`restores selected element subset from the elements query param`, async () => {

@@ -43,10 +43,12 @@ for model in models:
     if n_pred_stable < 2:
         raise ValueError(f"{model.label} predicts {n_pred_stable} stable materials")
     # log2-spaced sampling for higher density at the start of the discovery campaign
-    # where metrics fluctuate most. Rounded to ints since x counts screened materials
-    # (also compresses better).
-    log_xs = np.logspace(0, np.log2(n_pred_stable - 1), 100, base=2)
-    xs = np.unique([*log_xs.round().astype(int), n_pred_stable])
+    # where metrics fluctuate most, plus evenly spaced samples of the last 15%, where
+    # the curves of good models part. Rounded to ints since x counts screened
+    # materials (also compresses better).
+    log_xs = np.logspace(0, np.log2(n_pred_stable), 100, base=2)
+    end_xs = np.linspace(0.85 * n_pred_stable, n_pred_stable, 30)
+    xs = np.unique(np.concatenate([log_xs, end_xs]).round().astype(int))
     # xs are 1-based material counts, so the curves are sampled exactly by indexing
     precision, recall = (
         payload_numerics.round_list(curve.to_numpy()[xs - 1])
@@ -69,10 +71,11 @@ provenance = site_payloads.build_discovery_payload_provenance(
     parameters={
         "coordinate_decimals": payload_numerics.COORD_DECIMALS,
         "curve_end_decimals": 5,
+        "end_sample_count": 30,
+        "end_sample_fraction": 0.15,
         "log_sample_count": 100,
         "stability_threshold": STABILITY_THRESHOLD,
     },
-    packages=("scikit-learn",),
 )
 site_payloads.write_site_payload(
     "cumulative-precision-recall",

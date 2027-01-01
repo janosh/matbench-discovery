@@ -22,7 +22,7 @@ from matbench_discovery.metrics import discovery
 model = Model.mace_mp_0
 df_wbm = load_wbm_preds(models=[model])  # cached in ~/.cache/matbench-discovery
 metrics = discovery.calc_discovery_metrics(df_wbm, df_wbm[model.key])
-print(metrics[TestSubset.full_test_set])  # {'F1': 0.665, 'DAF': 3.469, ...}
+print(metrics[TestSubset.full_test_set])  # {'F1': 0.663, 'DAF': 3.434, ...}
 ```
 
 - `enums` holds the `Model` and `DataFiles` registries and column names; `wbm` loads the WBM summary and model predictions into dataframes, `model_yaml` reads and updates model YAMLs, and `datasets` reads the training-set files.
@@ -71,12 +71,12 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
    - `lifecycle: pending`: CI then validates the model without requiring site payloads. Ingestion adds them and sets it `active`.
    - `model_key`: lowercase kebab-case, also the URL slug; the parent folder `<family>/` is lowercase snake_case.
-   - `license`: code and weights must be public under licenses that allow research use. Submissions without them aren't accepted. Earlier models without them are `deprecated`: they keep their page and scores but leave the leaderboard until their weights are public.
+   - `license`: code and weights must be public under licenses that allow research use. Submissions without them aren't accepted. Earlier models without them are `deprecated`, as are outdated ones without a successor: they keep their page and scores but leave the leaderboard.
    - `checkpoint_url`: a direct download link, while `license.checkpoint_url` points to the checkpoint's license. Add the file's `checkpoint_sha256` so that the shared runners reject any other weights.
    - `environment.dependencies`: your model-specific packages (see item 2).
    - `training_sets`: keys from [`datasets.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/datasets.yml) in registry order. The site derives openness from these and `license`: source code and weights count as open unless `license.code`/`license.checkpoint` is `unreleased` (gated downloads anyone can request count as open), training data only when every training set has `access: public`.
    - `mp2020_corrected_targets: true`: only if your training energies already include MP2020 anion and +U corrections (as CHGNet's do). The discovery runner then scores your predicted energies as-is instead of correcting them again. Training on MPtrj alone doesn't decide this: most MPtrj models learn uncorrected energies. Corrections always use the structure your model relaxed, never the DFT one: its O–O distances decide whether a compound gets the oxide, peroxide or superoxide correction. `run_discovery.py` does this for you, so it only matters if you make the prediction file yourself.
-   - `hyperparams.evaluation.geo_opt`: how your model relaxed the WBM structures, required for `test_task: IS2RE-SR`. Give the `struct_optimizer`, `max_force`, `max_steps` and `cell_filter` of your ASE relaxation, or only `struct_optimizer: custom` if the model has its own procedure, and describe it in `notes.evaluation`. Please use the settings all models on the leaderboard were rerun with: `PreconLBFGS` with `FrechetCellFilter`, `max_force: 0.02` eV/Å on atoms, `max_stress: 0.1` GPa and `max_steps: 500`. `scripts/run_discovery.py` applies them, including a preconditioner that ASE's own `PreconLBFGS` turns off below 100 atoms.
+   - `hyperparams.evaluation.geo_opt`: how your model relaxed the WBM structures, required for `test_task: IS2RE-SR`. Give the `struct_optimizer`, `max_force`, `max_steps` and `cell_filter` of your ASE relaxation, or only `struct_optimizer: custom` if the model has its own procedure, and describe it in `notes.evaluation`. `scripts/run_discovery.py` reads these settings from the YAML. Please use those all models on the leaderboard were rerun with: `PreconLBFGS` with `FrechetCellFilter`, `max_force: 0.02` eV/Å on atoms, `max_stress: 0.1` GPa and `max_steps: 500`. The runner's `PreconLBFGS` keeps the preconditioner that ASE's own turns off below 100 atoms.
    - `hyperparams.evaluation.phonons`: the phonon protocol your κ run used.
    - `hyperparams.architecture` and `hyperparams.training`: settings shared by many models, under the keys listed in the schema. Values are compact: `radial_basis: 16 Bessel`, `channels: 128x0e+64x1o`, `optimizer: AdamW(weight_decay=0.001)`, `learning_rate_schedule: CosineWarmupLR(warmup_epochs=0.1, min_lr=1e-6)`, `loss: MAE energy, L2MAE force, MAE stress`, `gradient_clip: 10 norm`. `batch_size` is the global batch size, summed over devices. If your optimizer, schedule, loss, basis or envelope isn't in the schema's pattern yet, add its name there. Put settings without a shared key in `upstream_config` under the names your code uses.
    - Metrics (scores, `cost`) are written by the shared runners' `--write-yaml`, not by hand. Put free-form context under `notes`, which takes only the keys `description`, `training`, `evaluation`, `reproducibility` and `limitations`; the schema rejects unknown keys.
@@ -195,7 +195,7 @@ So that times can be reproduced and recomputed for another protocol, the shared 
 
 The `Model` enum is built at import from every model YAML's `model_key`, so a new YAML is all a submission needs. Models with `lifecycle: aborted` are omitted; `Model.active()` selects those with `lifecycle: active`.
 
-> **Warning:** don't include a `filter_bad_preds.py` script or equivalent. That filtering stage was a historical flaw in the evaluation; OOM outlier predictions are now handled internally and consistently.
+> **Warning:** don't include a `filter_bad_preds.py` script or equivalent. That filtering stage was a historical flaw in the evaluation; scoring now handles outliers the same way for all models: each energy error counts at most 5 eV/atom and a missing prediction exactly 5.
 
 ### Step 3: Upload results files to Figshare (or similar)
 
@@ -215,7 +215,7 @@ It will:
 1. **Check PR requirements**: model metadata, predictions for every task (see item 1 above), complete raw files to rescore them from, prediction URLs, a `test_set_informed` answer, shared-runner registration and dry runs, and run provenance: the package versions your run-info files recorded must satisfy your YAML `environment.dependencies` pins (except packages `matbench-discovery` itself installs), agree across tasks and include no dirty builds (versions ending in `.dYYYYMMDD`, `+dYYYYMMDD` or `.dirty`, built from uncommitted changes). If anything fails, it stops here and lists every failed item.
 2. **Score your predictions in memory**: discovery, phonons, MD and diatomics metrics as the leaderboard computes them, and the geo-opt symmetry analysis on up to 1,000 relaxed structures from the verified file. The file integrity check covers every row.
 
-`--check` writes nothing to the repo: metrics, parity assets, site payloads and the `lifecycle` change come from the maintainer's ingestion run below.
+`--check` writes nothing to the repo: metrics, parity assets, site payloads and the `lifecycle` change come from the maintainer's ingestion run below. If your YAML already declares scores, CI recomputes them from your files (relaxed structures on a random sample) and fails if one is wrong.
 
 ### Step 5: Open a PR to the [Matbench Discovery repo][repo]
 

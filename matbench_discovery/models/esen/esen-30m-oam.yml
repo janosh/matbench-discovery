@@ -1,6 +1,6 @@
 model_name: eSEN-30M-OAM
 model_key: esen-30m-oam
-model_version: fairchem_core-1.10.0
+model_version: v2025.03.17
 dates:
   benchmark_added: '2025-03-17'
   paper_published: '2025-02-17'
@@ -27,17 +27,17 @@ authors:
   email: zitnick@meta.com
   corresponding: true
 
-repo: https://github.com/FAIR-Chem/fairchem
+repo: https://github.com/facebookresearch/fairchem
 doi: https://doi.org/10.48550/arXiv.2502.12147
 paper: https://arxiv.org/abs/2502.12147
 docs: https://huggingface.co/facebook/OMAT24#model-checkpoints
 pypi: https://pypi.org/project/fairchem-core
 pr_url: https://github.com/janosh/matbench-discovery/pull/226
-checkpoint_url: https://huggingface.co/fairchem/OMAT24/resolve/8a5a78c7ba7b250a17e85fe85943c4608499d895/esen_30m_oam.pt
+checkpoint_url: https://huggingface.co/facebook/OMAT24/resolve/8a5a78c7ba7b250a17e85fe85943c4608499d895/esen_30m_oam.pt
 checkpoint_sha256: adf7d38e5bccb8e0334434c0bd65ac75661fb646891df17ecc89c19d111efde1
 license:
   code: MIT
-  code_url: https://github.com/FAIR-Chem/fairchem/blob/aa160789e1/LICENSE.md
+  code_url: https://github.com/facebookresearch/fairchem/blob/aa160789e1/LICENSE.md
   checkpoint: Meta Research
   checkpoint_url: https://huggingface.co/facebook/OMAT24/blob/main/LICENSE
 
@@ -53,8 +53,8 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
-size: 30M
 model_params: 30161153
+fine_tune: true
 hyperparams:
   evaluation:
     geo_opt:
@@ -158,13 +158,12 @@ metrics:
       Recall: 0.912 # fraction
       Accuracy: 0.97 # fraction
       TP: 38937 # count
-      FP: 3958 # count
-      TN: 210317 # count
+      FP: 3959 # count
+      TN: 210316 # count
       FN: 3751 # count
       MAE: 0.017 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.868 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.931 # fraction
       DAF: 6.112 # dimensionless
@@ -177,7 +176,6 @@ metrics:
       FN: 2225 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.875 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

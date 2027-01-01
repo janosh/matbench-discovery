@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from ase.constraints import FixSymmetry
@@ -55,7 +55,8 @@ def run_optimizer(
     """Run the configured ASE optimizer on atoms (in the configured cell filter, tilts
     masked if no_tilt) and return its step count.
     """
-    filter_class = resolve_cell_filter(settings.cell_filter)
+    # Any: ASE's filters and optimizers accept more types than they are annotated with
+    filter_class: Any = resolve_cell_filter(settings.cell_filter)
     target = (
         atoms
         if filter_class is None

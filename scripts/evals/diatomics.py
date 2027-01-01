@@ -6,10 +6,9 @@ import numbers
 from collections.abc import Sequence
 from typing import Any
 
-from matbench_discovery.cli import eval_models, parse_cli_args
+from matbench_discovery.cli import eval_models, evaluate_models, parse_cli_args
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import diatomics
-from scripts.evals import evaluate_models
 
 
 def score(model: Model) -> dict[str, Any]:

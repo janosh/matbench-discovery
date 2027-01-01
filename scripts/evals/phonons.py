@@ -4,11 +4,10 @@ non-analytical correction term (NAC).
 
 from collections.abc import Sequence
 
-from matbench_discovery.cli import eval_models, parse_cli_args
+from matbench_discovery.cli import eval_models, evaluate_models, parse_cli_args
 from matbench_discovery.enums import Model
 from matbench_discovery.metrics import phonons
 from matbench_discovery.phonons import read_kappa_json
-from scripts.evals import evaluate_models
 
 
 def score(model: Model) -> dict[str, float]:

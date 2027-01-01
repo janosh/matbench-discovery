@@ -32,7 +32,6 @@ trained_by:
 repo: https://github.com/kairosmaterial/prophet
 doi:
 paper: https://www.kairosmaterials.com/papers/Prophet.pdf
-docs: https://github.com/kairosmaterial/prophet
 pr_url: https://github.com/janosh/matbench-discovery/pull/397
 checkpoint_url: https://huggingface.co/kairosmaterial/prophet/resolve/f9a54df874ba52b8b35e7d3f7f348b46e0135563/prophet-oame-mbd.pt
 checkpoint_sha256: 28b21122f4c6c1a7c5fe9bac8a0182edf9d24a7a65a72a9ca80b8d12d4620514
@@ -56,6 +55,7 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex, ELEMENTA]
 model_params: 62296064
+fine_tune: true
 training_cost:
   entries:
   - {hardware: NVIDIA A800 SXM4 80GB, count: 120, hours_per_device: 36}
@@ -124,7 +124,7 @@ hyperparams:
       ema_decay: 0.999
       replay_ratio_per_100_steps: MPtrj 35 / sAlex 35 / ELEMENTA 30
 notes:
-  description: Prophet is a family of atomistic foundation models for materials simulation and discovery, trained on large-scale first-principles data to model energies, forces and stresses across diverse chemical systems, with extensions that explicitly incorporate spin as a fundamental physical degree of freedom. Prophet-OAME-MBD is a 62.3M-parameter model pretrained on Omat24 and ELEMENTA, including the ELEMENTA Vib expansion, and aligned on MPtrj and sAlex to the Materials Project energy reference used by Matbench Discovery. Structures and trajectories in ELEMENTA overlapping with the WBM test set were removed during post-processing.
+  description: Prophet is a family of atomistic foundation models for materials simulation and discovery, trained on large-scale first-principles data to model energies, forces and stresses across diverse chemical systems, with extensions that explicitly incorporate spin as a fundamental physical degree of freedom. Prophet-OAME-MBD is a 62.3M-parameter model pretrained on OMat24 and ELEMENTA, aligned on MPtrj and sAlex to the Materials Project energy reference used by Matbench Discovery, and finally refined on ELEMENTA Vib. Structures and trajectories in ELEMENTA overlapping with the WBM test set were removed during post-processing.
 
 metrics:
   discovery:
@@ -151,13 +151,12 @@ metrics:
       Recall: 0.924 # fraction
       Accuracy: 0.972 # fraction
       TP: 39455 # count
-      FP: 4036 # count
-      TN: 210239 # count
+      FP: 4037 # count
+      TN: 210238 # count
       FN: 3233 # count
       MAE: 0.017 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.87 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.934 # fraction
       DAF: 6.117 # dimensionless
@@ -170,7 +169,6 @@ metrics:
       FN: 2050 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.065 # eV/atom
-      R2: 0.877 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

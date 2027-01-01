@@ -11,6 +11,7 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import SimpleNamespace
+from typing import override
 from unittest.mock import Mock
 
 import ase.io
@@ -307,6 +308,7 @@ class OnDemandStressEMT(EMT):
         super().__init__()
         self.stress_error, self.n_calls = stress_error, 0
 
+    @override
     def calculate(
         self,
         atoms: Atoms | None = None,
@@ -404,7 +406,7 @@ def test_evaluate_md_system(tmp_path: Path, cu_emt_frames: list[Atoms]) -> None:
     # apart), round-tripped through extxyz so energies/forces/stress survive file IO
     pred_path = tmp_path / "pred.extxyz"
     ase.io.write(pred_path, cu_emt_frames[:41:2])
-    strided_pred = Trajectory.from_ase(ase.io.read(pred_path, index=":"))
+    strided_pred = Trajectory.from_ase(list(ase.io.iread(pred_path, index=":")))
     ref_dt = 0.25  # 1 saved frame per 0.25 fs MD step
     full = Trajectory.from_ase(cu_emt_frames)
     assert full.stress is not None
@@ -529,6 +531,8 @@ def test_validate_pred_trajectory(tmp_path: Path, cu_emt_frames: list[Atoms]) ->
     missing = tmp_path / "missing.extxyz"
     write_sidecar(missing, dataclasses.asdict(params))
     assert validate(missing) is None  # unreadable
+    missing.touch()
+    assert validate(missing) is None  # empty
 
     truncated = tmp_path / "trunc.extxyz"
     ase.io.write(truncated, frames[:3])
@@ -641,7 +645,7 @@ def test_run_nvt_md_resume_reproduces(
 
 
 def test_run_nvt_md_resumable_skips_truncated_tail(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A tail cut off mid-frame after the checkpoint still resumes the prefix, while a
     trajectory missing checkpointed frames raises.
@@ -780,7 +784,7 @@ def test_run_nvt_md_resumable_ignores_corrupt_checkpoint(
 def test_load_checkpoint_rejects_changed_run_parameters(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture,
+    capsys: pytest.CaptureFixture[str],
     changed: dict[str, float | str] | None,
 ) -> None:
     """Checkpoints resume only with same seed, T, dt, thermostat, schema, hardware and
@@ -1216,15 +1220,9 @@ def test_run_md_benchmark_resume_matches_single_run(
     numeric_columns = single.select_dtypes("number").columns.drop(
         [*process_cost_cols, "max_rss_gb", "max_gpu_mem_gb"], errors="ignore"
     )
-    for column in numeric_columns:
-        np.testing.assert_allclose(
-            resumed[column].to_numpy(),
-            single[column].to_numpy(),
-            rtol=0,
-            atol=1e-9,
-            equal_nan=True,
-            err_msg=f"metric {column} differs after resume",
-        )
+    pd.testing.assert_frame_equal(
+        resumed[numeric_columns], single[numeric_columns], rtol=0, atol=1e-9
+    )
     # completed rollout promoted
     rollout = out_dir / "bulkCu_300K_test-nvt-emt.extxyz"
     assert len(ase.io.read(rollout, index=":")) == 21

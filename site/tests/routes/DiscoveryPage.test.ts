@@ -73,7 +73,10 @@ describe(`Discovery Task Page`, () => {
     expect_task_page_layout([
       `Leaderboard`,
       `F1 vs twall`,
-      `Diagnostics`,
+      `Cumulative Precision and Recall`,
+      `Rolling MAE vs Hull Distance`,
+      `Per-Element Model Error Heatmaps`,
+      `More diagnostics`,
       `Test set: WBM`,
       `Methodology`,
     ])

@@ -5,7 +5,7 @@ and Zhongguancun Institute of Artificial Intelligence. The Matbench Discovery
 entry uses the public `eq_0.1` inference checkpoint and keeps the benchmark key
 `mobius-oam`.
 
-The model is pretrained on OMat24 and fine-tuned on sAlex and MPTrj. It predicts
+The model is pretrained on OMat24 and fine-tuned on sAlex and MPtrj. It predicts
 energies, conservative forces, and virials for its supported element set. The
 public checkpoint and benchmark artifacts are available from the
 [Figshare record](https://doi.org/10.6084/m9.figshare.35010493).

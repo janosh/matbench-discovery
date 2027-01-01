@@ -22,6 +22,7 @@ from typing import Any, Final, Literal
 
 import ase
 import ase.io
+import ase.io.formats
 import h5py
 import numpy as np
 import pandas as pd
@@ -377,7 +378,8 @@ def run_info_row(run_info: Mapping[str, object]) -> dict[str, float | int | str]
 def _atomic_savez(path: str, **arrays: NpzValue) -> None:
     """Write an NPZ file through a temp path, then atomically promote it."""
     with atomic_output_path(path) as tmp_path, open(tmp_path, "wb") as file:
-        np.savez(file, **arrays)
+        # Any: ty also checks the arrays against savez's allow_pickle: bool
+        np.savez(file, **dict[str, Any](arrays))
 
 
 def _dynamics_state(dynamics: MolecularDynamics) -> dict[str, np.ndarray]:
@@ -560,7 +562,7 @@ def run_nvt_md_resumable(
 
     final_unit = session_unit()  # reading the trajectory back is no rollout cost
 
-    frames = ase.io.read(part_path, index=":")
+    frames = list(ase.io.iread(part_path, index=":"))
     md_steps = [frame.info["md_step"] for frame in frames]
     if md_steps != list(range(0, n_steps + 1, params.record_interval)):
         raise RuntimeError(
@@ -627,8 +629,14 @@ def validate_pred_trajectory(
         return None
     record_interval = params.record_interval
     try:
-        frames = ase.io.read(path, index=":")
-    except (OSError, ValueError, IndexError, StopIteration) as exc:
+        frames = list(ase.io.iread(path, index=":"))
+    except (
+        OSError,
+        ValueError,
+        IndexError,
+        StopIteration,
+        ase.io.formats.UnknownFileTypeError,  # an empty file
+    ) as exc:
         print(f"  rejecting {path}: unreadable ({exc})")
         return None
 

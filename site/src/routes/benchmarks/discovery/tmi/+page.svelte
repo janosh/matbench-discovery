@@ -7,25 +7,18 @@
   import { bind_url_params } from '#lib/url-state.svelte.ts'
   import { ScatterPlot } from 'matterviz/plot'
   import DiscoveryMetricFigs from './discovery-metric-figs.md'
-  import ElementErrorsPtableHeatmap from './ElementErrorsPtableHeatmap.svelte'
 
-  const elem_prev_options = elem_prev.models.map(({ model_key, label }) => ({
+  const elem_prev_options = elem_prev.models.map(({ model_key, label, color }) => ({
     label,
     value: model_key,
+    style: { selected: `--model-color: ${color}` },
   }))
   const elem_prev_selection = new UrlModelSelection(() => ({
     options: elem_prev_options,
     defaults: elem_prev_options.slice(0, 3).map(({ value }) => value),
+    required: true,
   }))
-  bind_url_params(
-    (params) => {
-      elem_prev_selection.read(params)
-      if (!elem_prev_selection.selected.length) {
-        elem_prev_selection.selected = elem_prev_options.slice(0, 3)
-      }
-    },
-    () => [elem_prev_selection.url_entry],
-  )
+  bind_url_params(elem_prev_selection.read, () => [elem_prev_selection.url_entry])
 
   const elem_prev_series = $derived(
     elem_prev.models
@@ -52,14 +45,6 @@
 Discovery diagnostics that didn't make the cut into the
 <a href="/benchmarks/discovery">task page</a>.
 
-<h2 id="per-element-model-error-heatmaps" style="text-align: center">
-  Per-Element Model Error Heatmaps
-</h2>
-
-<ElementErrorsPtableHeatmap />
-
-<br />
-
 <DiscoveryMetricFigs />
 
 <h2
@@ -73,18 +58,16 @@ element models have seen in the training set, the smaller their average error on
 structures containing that element. That's not what we see in this plot. E<sub>
   above hull
 </sub>
-is all over the place as a function of elemental training set prevalence. Could be because the
-error is dominated by the least abundant element in composition or the model errors are more
-dependent on geometry than chemistry.
+is all over the place as a function of elemental training set prevalence. Could be because
+the error is dominated by the least abundant element in composition or the model errors
+are more dependent on geometry than chemistry.
 
 <LazyHydrate>
-  <label>
-    Models
-    <ModelSelect
-      options={elem_prev_options}
-      bind:value={elem_prev_selection.selected}
-      min_select={1} />
-  </label>
+  <ModelSelect
+    id="prevalence-models"
+    options={elem_prev_options}
+    bind:value={elem_prev_selection.selected}
+    min_select={1} />
   <ScatterPlot
     series={elem_prev_series}
     x_axis={{ label: `MP Occurrences`, range: [0, null], format: `~s` }}
@@ -97,3 +80,13 @@ dependent on geometry than chemistry.
     {/snippet}
   </ScatterPlot>
 </LazyHydrate>
+
+<style>
+  /* text in the model's color, darkened or lightened where it would be hard to read */
+  :global([style*='--model-color']) {
+    color: light-dark(
+      oklch(from var(--model-color) min(l, 0.56) c h),
+      oklch(from var(--model-color) max(l, 0.66) c h)
+    );
+  }
+</style>

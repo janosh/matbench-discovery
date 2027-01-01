@@ -17,7 +17,6 @@
   import { Close } from 'svelte-widgets/icons'
   import {
     ALL_METRICS,
-    DISCOVERY_SET_LABELS,
     format_property_path,
     format_relative_time,
     HYPERPARAMS,
@@ -36,16 +35,9 @@
   import { to_error } from 'svelte-widgets/utils'
   import { untrack } from 'svelte'
 
-  // Keep size-select labels short by dropping discovery-set segments and abbreviating
-  // "Geometry Optimization" to "Geo Opt".
-  const discovery_set_keys = Object.keys(DISCOVERY_SET_LABELS)
+  // Keep size-select labels short by abbreviating "Geometry Optimization" to "Geo Opt".
   const format_size_option_path = (path: string): string =>
-    format_property_path(
-      path
-        .split(`.`)
-        .filter((part) => !discovery_set_keys.includes(part))
-        .join(`.`),
-    ).replace(`Geometry Optimization`, `Geo Opt`)
+    format_property_path(path).replace(`Geometry Optimization`, `Geo Opt`)
 
   type ScatterOption = Label & { categories?: Record<string, string> }
 
@@ -365,7 +357,8 @@
 
 <svelte:window
   onpointerdowncapture={({ target }) =>
-    (pointer_on_plot = target instanceof Node && Boolean(wrapper?.contains(target)))}
+    (pointer_on_plot = target instanceof Node && Boolean(wrapper?.contains(target)))
+  }
   onkeydown={(event) => {
     // only Esc aimed at this plot (or at nothing right after clicking it) clears the
     // selection: Esc also closes nav menus and table cell selections, which must keep it
@@ -530,6 +523,7 @@
         radius_range: width && width < 600 ? [3, 10] : [4, 13],
         type: scales.size,
       }}
+      size_legend={{ format: axes.size_value?.format }}
       color_bar={{
         title: format_label_title(axes.color_value),
         tick_format: colorbar_tick_format(axes.color_value),
@@ -573,9 +567,10 @@
           <strong>{metadata.model_name}</strong><br />
           {@html axes.x?.label}: {x_formatted}
           {#if axes.x?.key === `benchmark_added` && metadata.days_ago}
-            <small>({metadata.days_ago})</small>{/if}<br />
+            <small>({metadata.days_ago})</small>
+          {/if}<br />
           {@html axes.y?.label}: {y_formatted}<br />
-          {#if ![`model_params`, `benchmark_added`].includes(axes.color_value.key)}
+          {#if ![x_key, y_key, size_key].includes(color_key)}
             {@html axes.color_value.label}:
             {#if !is_finite_number(metadata.color_value)}
               n/a
@@ -585,7 +580,9 @@
                 : format_value_or_num(metadata.color_value, axes.color_value.format)}
             {/if}<br />
           {/if}
-          {#if is_finite_number(metadata.size_value)}
+          {#if
+            ![x_key, y_key].includes(size_key) && is_finite_number(metadata.size_value)
+          }
             {@html axes.size_value.label}:
             {format_value_or_num(metadata.size_value, axes.size_value.format)}<br />
           {/if}
@@ -596,9 +593,7 @@
               .find(Boolean),
           )}
           {#if cost}<small>{cost}</small><br />{/if}
-          {#if model_selection}<small>
-              Click to select or deselect this model.
-            </small>{/if}
+          {#if model_selection}<small>Click to select or deselect this model.</small>{/if}
         {/if}
       {/snippet}
     </Plot>

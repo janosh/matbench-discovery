@@ -9,10 +9,6 @@ geo_opt:
 phonons:
   label: Phonons
   description: Modeling harmonic and anharmonic lattice vibrations
-  subtasks:
-    kappa_103:
-      label: κ<sub>SRME</sub>
-      description: Lattice thermal conductivity symmetric relative mean error for 103 PhononDB structures
 
 diatomics:
   label: Diatomics

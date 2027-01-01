@@ -11,7 +11,6 @@ from sklearn.metrics import (
     classification_report,
     mean_absolute_error,
     mean_squared_error,
-    r2_score,
 )
 
 from matbench_discovery.cli import parse_cli_args, selected_discovery_models
@@ -21,7 +20,6 @@ from matbench_discovery.metrics.discovery import (
     calc_discovery_metrics,
     classify_stable,
     pred_hull_dist,
-    prepare_model_predictions,
     stability_roc,
     stable_metrics,
     write_metrics_to_yaml,
@@ -49,8 +47,10 @@ def df_float() -> pd.DataFrame:
     return pd.DataFrame(rng.normal(size=(10, 5)), columns=list("ABCDE"))
 
 
-def test_prepare_model_predictions_masks_and_aligns() -> None:
-    """Discovery preparation masks outliers and aligns, but never rounds."""
+def test_discovery_metrics_cap_errors_and_align() -> None:
+    """Predictions pair by material ID. An exploded one counts as 5 eV/atom off, and
+    exactly like a missing one, but only the latter is reported as missing.
+    """
     material_ids = pd.Index(["wbm-1", "wbm-2"])
     df_reference = pd.DataFrame(
         {
@@ -61,30 +61,41 @@ def test_prepare_model_predictions_masks_and_aligns() -> None:
         index=material_ids,
     )
     model_preds = pd.Series([6.0, 0.1236], index=material_ids[::-1])
+    for preds, n_missing in (
+        (model_preds, 0),
+        (model_preds.replace(6, 1e30), 0),
+        (model_preds.replace(6, np.inf), 0),
+        (model_preds.replace(6, np.nan), 1),
+        (model_preds.iloc[1:], 1),
+    ):
+        metrics = calc_discovery_metrics(df_reference, preds)
+        full, uniq = metrics[TestSubset.full_test_set], metrics[TestSubset.uniq_protos]
+        assert (full[Key.missing_preds], uniq[Key.missing_preds]) == (n_missing, 0)
+        assert uniq["MAE"] == pytest.approx(0.1232, rel=1e-12)
+        assert full["MAE"] == pytest.approx((0.1232 + 5) / 2, rel=1e-12)
+        assert full["RMSE"] == pytest.approx(((0.1232**2 + 25) / 2) ** 0.5, rel=1e-12)
+        assert full["TN"] == 2
+    # exploding downwards has the same capped error, but predicts a stable material
+    metrics = calc_discovery_metrics(df_reference, model_preds.replace(6, -1e30))
+    full = metrics[TestSubset.full_test_set]
+    assert full["MAE"] == pytest.approx((0.1232 + 5) / 2, rel=1e-12)
+    assert (full["FP"], full["TN"]) == (1, 1)
 
-    cleaned_preds = prepare_model_predictions(df_reference, model_preds)
-    assert cleaned_preds.index.equals(material_ids)
-    assert cleaned_preds.loc["wbm-1"] == 0.1236
-    assert pd.isna(cleaned_preds.loc["wbm-2"])
-
-    # a reference row without a prediction is a missing prediction, not an error
-    partial_preds = prepare_model_predictions(df_reference, model_preds.iloc[1:])
-    assert partial_preds.isna().tolist() == [False, True]
-
-    # IDs outside the reference raise at every public entry point (see
-    # test_align_to_index): prepare used to reindex them away, turning foreign
-    # predictions into all-missing ones. A duplicated reference row (even with
-    # matching predictions) would count twice
+    # IDs outside the reference raise (see test_align_to_index) instead of leaving
+    # all-missing predictions. A duplicated reference row (even with matching
+    # predictions) would count twice
     df_dup_ref = df_reference.iloc[[0, 0, 1]]
-    for score in (prepare_model_predictions, calc_discovery_metrics):
-        with pytest.raises(ValueError, match=r"Predictions has 1 labels not in the"):
-            score(df_reference, pd.Series([0.1], index=["wbm-3"]))
-        with pytest.raises(ValueError, match=r"reference has 1 duplicate labels"):
-            score(df_dup_ref, pd.Series([0.1, 0.1, 0.2], index=df_dup_ref.index))
+    with pytest.raises(ValueError, match=r"Predictions has 1 labels not in the"):
+        calc_discovery_metrics(df_reference, pd.Series([0.1], index=["wbm-3"]))
+    with pytest.raises(ValueError, match=r"reference has 1 duplicate labels"):
+        calc_discovery_metrics(
+            df_dup_ref, pd.Series([0.1, 0.1, 0.2], index=df_dup_ref.index)
+        )
     # text that isn't a number used to count as a missing prediction
-    for score in (prepare_model_predictions, calc_discovery_metrics):
-        with pytest.raises(ValueError, match="Unable to parse string '-1,0'"):
-            score(df_reference, pd.Series(["-1,0", None], index=material_ids))
+    with pytest.raises(ValueError, match="Unable to parse string '-1,0'"):
+        calc_discovery_metrics(
+            df_reference, pd.Series(["-1,0", None], index=material_ids)
+        )
     # NaN would turn True under astype(bool) and enter the unique-prototype subset
     with pytest.raises(ValueError, match="unique_prototype column has missing values"):
         calc_discovery_metrics(
@@ -110,9 +121,7 @@ def test_threshold_ties_and_labels_are_exact(dtype: str) -> None:
     each_pred = pred_hull_dist(preds, each_true, e_form_dft)
     assert each_pred.tolist() == [0.0, -0.0996, -0.1, -0.1]
 
-    metrics_by_subset = calc_discovery_metrics(
-        df_wbm, prepare_model_predictions(df_wbm, preds)
-    )
+    metrics_by_subset = calc_discovery_metrics(df_wbm, preds)
     # row 0 sits exactly on the hull: a TP. Row 1 is 0.4 meV/atom above it: an FP (a
     # 3-decimal truth label would make it a TP). Both subsets share that label in DAF
     # numerator and denominator: uniq-proto precision 2/3 over prevalence 2/3
@@ -175,13 +184,23 @@ def test_classify_stable(
             assert mask.tolist() == classification.tolist()
 
 
-def test_stability_roc() -> None:
-    """ROC counts stable materials as positives, including threshold ties."""
-    truth = pd.Series([-0.10, 0.0, 0.02, 0.1, 0.2, 0.3])
-    pred = pd.Series([-0.12, 0.015, -0.01, 0.02, 0.06, np.nan])
+@pytest.mark.parametrize(
+    ("skipped_hull_dist", "max_tpr", "expected_auc"),
+    [(0.3, 1 / 2, 7 / 8), (-0.3, 1 / 3, 5 / 9)],
+)
+def test_stability_roc(
+    skipped_hull_dist: float, max_tpr: float, expected_auc: float
+) -> None:
+    """ROC counts stable materials as positives, including threshold ties, and ranks
+    materials without a prediction last, behind infinite ones.
+    """
+    truth = pd.Series([-0.10, 0.0, 0.02, 0.1, 0.2, skipped_hull_dist])
+    pred = pd.Series([-0.12, 0.015, -0.01, 0.02, np.inf, np.nan])
     fpr, tpr, area = stability_roc(truth, pred[::-1])
-    assert tpr[fpr == 0].max() == 0.5  # reversed classes would give 2/3
-    assert area == pytest.approx(5 / 6, rel=0, abs=np.finfo(float).eps)
+    assert tpr[fpr == 0].max() == pytest.approx(max_tpr)
+    assert area == pytest.approx(expected_auc, rel=0, abs=2 * np.finfo(float).eps)
+    # equal predictions count half, whatever their order
+    assert stability_roc(truth[[0, 4]], pd.Series(0.1, index=[0, 4]))[2] == 0.5
 
 
 def test_classify_stable_rejects_nan_threshold() -> None:
@@ -255,29 +274,27 @@ def test_stable_metrics_rejects_unalignable_series() -> None:
 
 
 def test_stable_metrics_nan_handling() -> None:
-    """Missing predictions count as unstable; regression metrics skip them, and are
-    NaN without a valid pair (R2 without two), silently.
+    """Missing predictions count as unstable and 5 eV/atom off; missing truths leave
+    the regression metrics, which are NaN without any truth, silently.
     """
     true_values = np.array([-1, 1, 0.1, -0.5, 0.5])
     pred_values = np.array([-1, 1, -0.1, np.nan, np.nan])
     metrics = stable_metrics(true_values, pred_values)
     confusion = ("TP", "FP", "TN", "FN")
     assert tuple(metrics[key] for key in confusion) == (1, 1, 2, 1)
-    assert metrics["MAE"] == pytest.approx(0.2 / 3, rel=1e-12)
-
-    nullable_metrics = stable_metrics(
-        [0.0, None, -0.1], [0.0, 0.1, None], stability_threshold=0.0
-    )
-    assert nullable_metrics["FN"] == 1
-    assert nullable_metrics["MAE"] == 0
+    assert metrics["MAE"] == pytest.approx((0.2 + 2 * 5) / 5, rel=1e-12)
+    assert metrics["RMSE"] == pytest.approx(((0.04 + 2 * 25) / 5) ** 0.5, rel=1e-12)
 
     with warnings.catch_warnings(action="error"):
-        for each_pred, expected in (([0.2], (0.1, 0.1)), ([np.nan], (np.nan, np.nan))):
-            metrics = stable_metrics([0.1], each_pred)
+        for each_true, each_pred, expected in (
+            (0.1, 0.2, 0.1),
+            (0.1, np.nan, 5),
+            (np.nan, 0.2, np.nan),
+        ):
+            metrics = stable_metrics([each_true], [each_pred])
             assert (metrics["MAE"], metrics["RMSE"]) == pytest.approx(
-                expected, rel=1e-12, nan_ok=True
+                (expected, expected), rel=1e-12, nan_ok=True
             )
-            assert np.isnan(metrics["R2"])
 
 
 def test_stable_metrics_nullable_series() -> None:
@@ -295,7 +312,7 @@ def test_stable_metrics_nullable_series() -> None:
         counts = tuple(metrics[key] for key in ("TP", "FP", "TN", "FN"))
         assert counts == (1, 1, 1, 1)
         assert all(type(count) is int for count in counts)
-        assert metrics["MAE"] == pytest.approx(0.2)
+        assert metrics["MAE"] == pytest.approx((5 + 5 + 0.1 + 0.3) / 4)
 
 
 def test_stable_metrics_matches_sklearn() -> None:
@@ -313,7 +330,6 @@ def test_stable_metrics_matches_sklearn() -> None:
         "Accuracy": sklearn_report["accuracy"],
         "MAE": mean_absolute_error(true_values, pred_values),
         "RMSE": mean_squared_error(true_values, pred_values) ** 0.5,
-        "R2": r2_score(true_values, pred_values),
     }
     assert {key: metrics[key] for key in expected} == pytest.approx(expected)
 
@@ -373,7 +389,8 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
     # a recompute replaces subset blocks wholesale, dropping keys no longer emitted
     test_yaml = tmp_path / "test_model.yml"
     test_yaml.write_text(
-        "metrics:\n  discovery:\n    unique_prototypes: {TPR: 0.2, F1: 0.1}\n",
+        "metrics:\n  discovery:\n    pred_file: {name: kept}\n"
+        "    unique_prototypes: {TPR: 0.2, F1: 0.1}\n",
         encoding="utf-8",
     )
     model = Model["mace_mp_0"]
@@ -387,7 +404,8 @@ def test_discovery_metrics_match_manual_calculation_and_round_trip(
     assert "Recall:" in yaml_text
     assert "full_test_set:" in yaml_text
     # counts are written as integers, never floats like "TP: 12.0"
-    assert all(type(written[subset]["TP"]) is int for subset in written)
+    assert all(type(written[subset]["TP"]) is int for subset in TestSubset)
+    assert written["pred_file"] == {"name": "kept"}
     assert ".0 # count" not in yaml_text
 
 
@@ -395,7 +413,6 @@ def test_df_discovery_metrics() -> None:
     """Discovery metrics stored in model YAML files are complete and valid."""
     assert {model.key for model in Model.active()} == full_discovery_model_keys
     assert df_full_discovery_metrics.MAE.between(0, 0.2).all()
-    assert df_full_discovery_metrics.R2.between(-1.5, 1).all()
     assert df_full_discovery_metrics.RMSE.between(0, 0.3).all()
     assert df_full_discovery_metrics.isna().sum().sum() == 0, "NaNs in metrics"
 
@@ -474,7 +491,7 @@ def test_discovery_prediction_frames(
         # one f64 subtraction near unity: fewer than five eps
         np.testing.assert_allclose(
             df_each_err[model_key],
-            [np.nan if missing else -0.125, 0.25, np.nan, 0.074],
+            [5 if missing else -0.125, 0.25, 5, 0.074],
             rtol=0,
             atol=1e-15,
         )
@@ -508,9 +525,7 @@ def test_discovery_eval_and_check_share_scorer(
 
     model = Model["alignn"]
     assert model.metadata["lifecycle"] == "superseded"
-    # 4.0105 - -0.9895 is exactly 5 eV/atom (kept), but 5.001 > 5 after rounding both,
-    # so the outlier mask must see unrounded energies, as in scripts/run_discovery.py.
-    # wbm-1-5 is 6.5 eV/atom off (masked), wbm-1-4 and wbm-1-6 have no prediction.
+    # wbm-1-5 is 6.5 eV/atom off (capped), wbm-1-4 and wbm-1-6 have no prediction
     raw = pd.DataFrame(
         {
             Key.e_form_dft: [-0.9895, -0.5004, -1.0, -1.0, -0.5, -0.3],
@@ -541,16 +556,15 @@ def test_discovery_eval_and_check_share_scorer(
 
     eval_scores, check_scores = scores  # both paths ran the one shared scorer
     assert eval_scores == check_scores
-    # unrounded masking keeps wbm-1-1 (rounded, it would count as a 4th missing)
     missing = {subset: eval_scores[subset][Key.missing_preds] for subset in TestSubset}
-    assert missing == {TestSubset.full_test_set: 3, TestSubset.uniq_protos: 2}
+    assert missing == {TestSubset.full_test_set: 2, TestSubset.uniq_protos: 1}
     uniq_protos = written[TestSubset.uniq_protos]
-    assert all(np.isfinite(check[key]) for key in ("F1", "DAF", "MAE", "R2"))
-    for key in ("F1", "DAF", "MAE", "R2"):  # written values are rounded to 3 dp
+    assert all(np.isfinite(check[key]) for key in ("F1", "DAF", "MAE", "RMSE"))
+    for key in ("F1", "DAF", "MAE", "RMSE"):  # written values are rounded to 3 dp
         assert round(check[key], 3) == uniq_protos[key]
     # --check counts the full test set's missing predictions
-    assert check["missing"] == written[TestSubset.full_test_set][Key.missing_preds] == 3
-    assert uniq_protos[Key.missing_preds] == 2
+    assert check["missing"] == written[TestSubset.full_test_set][Key.missing_preds] == 2
+    assert uniq_protos[Key.missing_preds] == 1
     raw[model.key] = np.nan
     with pytest.raises(ValueError, match="no usable discovery predictions"):
         ingest.score_discovery(model)

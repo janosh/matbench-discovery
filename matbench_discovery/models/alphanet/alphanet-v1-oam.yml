@@ -21,7 +21,7 @@ authors:
   email: yd392@cornell.edu
   corresponding: true
 - name: Chenru Duan
-  affiliation: Deep Principle, Inc
+  affiliation: Deep Principle
   email: duanchenru@deepprinciple.com
   corresponding: true
 - name: Carla P. Gomes
@@ -29,7 +29,7 @@ authors:
   email: gomes@cs.cornell.edu
 - name: Graeme Henkelman
   corresponding: true
-  affiliation: The University of Texas at Austin
+  affiliation: University of Texas at Austin
   email: henkelman@utexas.edu
 - name: Hai Xiao
   affiliation: Tsinghua University
@@ -43,7 +43,6 @@ trained_by:
 repo: https://github.com/zmyybc/AlphaNet
 doi: https://doi.org/10.48550/arXiv.2501.07155
 paper: https://arxiv.org/abs/2501.07155
-docs: https://github.com/zmyybc/AlphaNet
 pr_url: https://github.com/janosh/matbench-discovery/pull/255
 checkpoint_url: https://figshare.com/files/53851139
 checkpoint_sha256: 879a477c09e2dd2614e029aeb352892ad21d0bdf80eaccbee40f47cf888e48c5
@@ -70,6 +69,7 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: ['MPtrj', 'OMat24', 'sAlex']
 model_params: 4653577
+fine_tune: true
 hyperparams:
   evaluation:
     geo_opt:
@@ -166,13 +166,12 @@ metrics:
       Recall: 0.923 # fraction
       Accuracy: 0.961 # fraction
       TP: 39397 # count
-      FP: 6616 # count
-      TN: 207659 # count
+      FP: 6617 # count
+      TN: 207658 # count
       FN: 3291 # count
       MAE: 0.022 # eV/atom
-      RMSE: 0.071 # eV/atom
-      R2: 0.845 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.072 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.907 # fraction
       DAF: 5.794 # dimensionless
@@ -185,7 +184,6 @@ metrics:
       FN: 2177 # count
       MAE: 0.022 # eV/atom
       RMSE: 0.071 # eV/atom
-      R2: 0.85 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

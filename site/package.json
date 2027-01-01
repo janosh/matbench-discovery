@@ -15,9 +15,10 @@
     "#site/*": "./*"
   },
   "scripts": {
-    "dev": "node scripts/fetch-parity-assets.ts && vp dev",
-    "fetch:parity": "node scripts/fetch-parity-assets.ts",
-    "fetch:github-activity": "node scripts/fetch-mlip-repos-github-activity.ts"
+    "check": "TSRS_LINT_RUN_EXTERNAL_CODE=1 vp check && svelte-check --fail-on-warnings",
+    "dev": "vp run fetch:parity && vp dev",
+    "fetch:parity": "vpx scripts/fetch-parity-assets.ts",
+    "fetch:github-activity": "vpx scripts/fetch-mlip-repos-github-activity.ts"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.2",
@@ -29,16 +30,15 @@
     "@wooorm/starry-night": "^3.12.0",
     "d3-array": "^3.2.5",
     "happy-dom": "^21.0.4",
-    "json-schema-to-typescript": "^17.0.2",
+    "json-schema-to-typescript": "^18.3.0",
     "matterviz": "github:janosh/matterviz#main",
     "pagefind": "^1.6.0",
-    "svelte": "^5.63.0",
+    "svelte": "^5.64.0",
     "svelte-check": "^4.8.2",
     "svelte-widgets": "https://github.com/janosh/svelte-widgets/releases/download/main-build/svelte-widgets.tgz",
     "temml": "^0.14.1",
-    "typescript": "npm:tsrs@7.1.0-rc.5",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
-    "vite-plus": "1.11.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0"
   },
   "packageManager": "pnpm@12.31.0",
   "author-url": "https://janosh.dev",

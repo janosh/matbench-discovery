@@ -33,7 +33,7 @@ describe(`ModelCard`, () => {
 
   describe(`Basic Rendering`, () => {
     it(`renders model header and basic info`, () => {
-      mount_card()
+      mount_card({ model: { ...model, n_estimators: 3 } })
 
       const header = document.querySelector(`h2`)
       expect(header?.textContent).toContain(`MACE`)
@@ -53,11 +53,15 @@ describe(`ModelCard`, () => {
       expect(document.body.textContent).toContain(
         `${format_num(model.model_params, `.3~s`)} params`,
       )
+      expect(document.body.textContent).toContain(`Ensemble of 3`)
     })
 
-    it(`handles missing optional fields gracefully`, () => {
+    it(`handles missing optional fields and names the successor`, () => {
+      const successor = ACTIVE_MODELS[0]
       const stripped = {
         ...model,
+        lifecycle: `superseded` as const,
+        superseded_by: successor.model_key,
         dates: { ...model.dates, paper_published: null },
         paper: null,
         docs: null,
@@ -66,6 +70,7 @@ describe(`ModelCard`, () => {
 
       expect(document.querySelectorAll(`nav a`)).toHaveLength(nav_link_count(stripped))
       expect(document.body.textContent).not.toContain(`Published`)
+      expect(doc_query(`h2 small`).title).toBe(`Replaced by ${successor.model_name}`)
     })
   })
 
@@ -107,11 +112,11 @@ describe(`ModelCard`, () => {
         ),
       )
 
-      // values use each metric's own format (and unit)
+      // values use each metric's own format
       for (const [idx, metric] of RANKED_METRICS.entries()) {
         const value = get_nested_number(model, label_data_path(metric))
         expect(metrics_lis[idx].querySelector(`strong`)?.textContent?.trim()).toBe(
-          `${format_num(value ?? Number.NaN, metric.format)} ${metric.unit ?? ``}`.trim(),
+          format_num(value ?? Number.NaN, metric.format),
         )
       }
       const f1_metric = [...metrics_lis].find((item) => item.textContent?.includes(`F1`))

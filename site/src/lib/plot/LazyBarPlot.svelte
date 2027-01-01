@@ -10,4 +10,8 @@
   }: ComponentProps<typeof BarPlot> & { label: string; height: string } = $props()
 </script>
 
-<LazyMount {label} {height} load={() => import(`#lib/plot/bar-plot.ts`)} {props} />
+<LazyMount
+  {label}
+  {height}
+  load={() => import(`#lib/plot/bar-plot.ts`)}
+  props={{ show_controls: false, ...props }} />

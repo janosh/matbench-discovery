@@ -67,6 +67,7 @@ test_set_informed:
   location: Appendix I, Figure 10
   quote: suffered from undesirable out-of-distribution behavior when trained on the full OMat24 dataset and evaluated on homo-nuclear diatomics
 model_params: 25510582
+fine_tune: true
 training_cost:
   entries:
   - hardware: NVIDIA H100
@@ -142,13 +143,12 @@ metrics:
       Recall: 0.902 # fraction
       Accuracy: 0.965 # fraction
       TP: 38495 # count
-      FP: 4907 # count
-      TN: 209368 # count
+      FP: 4908 # count
+      TN: 209367 # count
       FN: 4193 # count
       MAE: 0.021 # eV/atom
-      RMSE: 0.071 # eV/atom
-      R2: 0.843 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.073 # eV/atom
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.913 # fraction
       DAF: 5.974 # dimensionless
@@ -161,7 +161,6 @@ metrics:
       FN: 2723 # count
       MAE: 0.021 # eV/atom
       RMSE: 0.072 # eV/atom
-      R2: 0.846 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

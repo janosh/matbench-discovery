@@ -1,63 +1,15 @@
 // This file is auto-generated from model-schema.yml. Do not edit directly.
 
-export type HttpUrl = string
-export type NullableHttpUrl = HttpUrl | null
-/**
- * License type:
- * - MIT: Massachusetts Institute of Technology
- * - Apache-2.0: Apache License 2.0
- * - CC-BY-4.0: Creative Commons Attribution 4.0 International
- * - CC0-1.0: Creative Commons Zero public domain dedication
- * - CC-BY-NC-4.0: Creative Commons Attribution-NonCommercial 4.0 International
- * - CC-BY-NC-SA-4.0: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- * - CC-BY-SA-4.0: Creative Commons Attribution-ShareAlike 4.0 International
- * - GPL-3.0: GNU General Public v3.0
- * - BSD-3-Clause: Berkeley Software Distribution 3-Clause
- * - LGPL-3.0: GNU Lesser General Public License v3.0
- * - Meta Research: custom license of a Meta FAIR model
- * - ASL: Academic Software License
- * - PolyForm-Noncommercial-1.0.0: PolyForm Noncommercial License 1.0.0
- * - unreleased: No license since not released
- *
- */
-export type LicenseEnum =
-  | 'MIT'
-  | 'Apache-2.0'
-  | 'CC-BY-4.0'
-  | 'CC0-1.0'
-  | 'CC-BY-SA-4.0'
-  | 'CC-BY-NC-4.0'
-  | 'CC-BY-NC-SA-4.0'
-  | 'GPL-3.0'
-  | 'BSD-3-Clause'
-  | 'LGPL-3.0'
-  | 'Meta Research'
-  | 'ASL'
-  | 'PolyForm-Noncommercial-1.0.0'
-  | 'unreleased'
-/**
- * Channels per spherical-harmonic degree, e.g. 128x0e+64x1o+32x2e.
- */
-export type Irreps = string
-export type ArchitectureType =
-  | 'gnn'
-  | 'transformer'
-  | 'random_forest'
-  | 'fingerprint'
-  | 'bayesian_optimization'
-  | 'unknown'
-export type TargetType =
-  | 'E'
-  | 'EF_G'
-  | 'EF_D'
-  | 'EFS_G'
-  | 'EFSH_G'
-  | 'EFS_D'
-  | 'EFS_GM'
-  | 'EFS_DM'
-export type NullableFileRef = FileRef | null
-
-export interface ModelMetadata {
+export type ModelMetadata = (
+  | { lifecycle: 'pending' | 'active' | 'deprecated' | 'aborted'; superseded_by?: never }
+  | {
+      lifecycle: 'superseded'
+      /**
+       * model_key of the newer model replacing this one
+       */
+      superseded_by: string
+    }
+) & {
   model_name: string
   model_key: string
   /**
@@ -107,14 +59,8 @@ export interface ModelMetadata {
   environment: Environment
   /**
    * Dataset keys validated against matbench_discovery/datasets.yml in registry tests.
-   *
-   * @minItems 1
    */
   training_sets: [string, ...string[]]
-  /**
-   * Optional model-size label (e.g. 10M, L, XL).
-   */
-  size?: string
   /**
    * Whether this checkpoint is a fine-tune of another training run.
    */
@@ -134,9 +80,6 @@ export interface ModelMetadata {
   training_cost?: TrainingCost
   train_task: 'RP2RE' | 'RS2RE' | 'S2E' | 'S2RE' | 'S2EF' | 'S2EFS' | 'S2EFSM'
   test_task: 'IP2E' | 'IS2E' | 'IS2RE' | 'IS2RE-SR'
-  /**
-   * @minItems 1
-   */
   architecture_types: [ArchitectureType, ...ArchitectureType[]]
   targets: TargetType
   /**
@@ -163,56 +106,53 @@ export interface ModelMetadata {
     cost: Cost
   }[]
 }
-export interface Dates {
-  benchmark_added: string | null
-  paper_published: string | null
-}
-export interface Person {
-  name: string
-  affiliation?: string
-  email?: string
-  url?: HttpUrl
-  orcid?: string
-  github?: string
-  corresponding?: boolean
-}
+export type HttpUrl = string
+export type NullableHttpUrl = HttpUrl | null
 /**
- * Isolated runner / provenance environment. CALCULATORS registers its spec under the Model enum name (model_key with dashes and dots as underscores).
+ * License type:
+ * - MIT: Massachusetts Institute of Technology
+ * - Apache-2.0: Apache License 2.0
+ * - CC-BY-4.0: Creative Commons Attribution 4.0 International
+ * - CC0-1.0: Creative Commons Zero public domain dedication
+ * - CC-BY-NC-4.0: Creative Commons Attribution-NonCommercial 4.0 International
+ * - CC-BY-NC-SA-4.0: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+ * - CC-BY-SA-4.0: Creative Commons Attribution-ShareAlike 4.0 International
+ * - GPL-3.0: GNU General Public v3.0
+ * - BSD-3-Clause: Berkeley Software Distribution 3-Clause
+ * - LGPL-3.0: GNU Lesser General Public License v3.0
+ * - Meta Research: custom license of a Meta FAIR model
+ * - ASL: Academic Software License
+ * - PolyForm-Noncommercial-1.0.0: PolyForm Noncommercial License 1.0.0
+ * - unreleased: No license since not released
  *
  */
-export interface Environment {
-  /**
-   * Provenance dependency specs shown on the site. Without ``project``, these are also installed via ``uv run --with``, except packages that matbench-discovery itself depends on (which TensorFlow workers do install). With ``project``, the project's pyproject.toml owns install resolution and these pins are display-only (keep them aligned with that project).
-   *
-   * @minItems 1
-   */
-  dependencies: [string, ...string[]]
-  /**
-   * Python version of the submission (e.g. '3.12'), kept as provenance: the shared runners use Python 3.14. Only TensorFlow models run on this version, in a separate worker interpreter.
-   *
-   */
-  python_version: string
-  /**
-   * Extra ``uv --find-links`` URLs for the non-project runner path. Ignored when ``project`` is set (put find-links in that project's pyproject).
-   *
-   */
-  find_links?: HttpUrl[]
-  /**
-   * Extra ``uv --extra-index-url`` entries for the non-project runner path. Ignored when ``project`` is set.
-   *
-   */
-  extra_index_urls?: HttpUrl[]
-  /**
-   * Optional path to a uv project whose pyproject.toml owns dependency resolution (``uv run --project … --isolated``). Use when ``--with`` cannot express needed overrides (e.g. EquFlash).
-   *
-   */
-  project?: string | null
-}
-export interface TestSetEvidence {
+export type LicenseEnum =
+  | 'MIT'
+  | 'Apache-2.0'
+  | 'CC-BY-4.0'
+  | 'CC0-1.0'
+  | 'CC-BY-SA-4.0'
+  | 'CC-BY-NC-4.0'
+  | 'CC-BY-NC-SA-4.0'
+  | 'GPL-3.0'
+  | 'BSD-3-Clause'
+  | 'LGPL-3.0'
+  | 'Meta Research'
+  | 'ASL'
+  | 'PolyForm-Noncommercial-1.0.0'
+  | 'unreleased'
+export type TestSetEvidence = (
+  | { source: 'authors' | 'code' }
+  | {
+      source: 'paper'
+      /**
+       * Section, page, table, figure or equation in the paper (required for papers), or the file and lines in the code.
+       */
+      location: string
+    }
+) & {
   /**
    * Benchmark tasks whose test set this evidence shows informed the model.
-   *
-   * @minItems 1
    */
   tasks: [
     'discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md',
@@ -239,12 +179,309 @@ export interface TestSetEvidence {
    */
   quote?: string
 }
+/**
+ * Channels per spherical-harmonic degree, e.g. 128x0e+64x1o+32x2e.
+ */
+export type Irreps = string
+export type ArchitectureType =
+  | 'gnn'
+  | 'transformer'
+  | 'random_forest'
+  | 'fingerprint'
+  | 'bayesian_optimization'
+  | 'unknown'
+export type TargetType =
+  | 'E'
+  | 'EF_G'
+  | 'EF_D'
+  | 'EFS_G'
+  | 'EFSH_G'
+  | 'EFS_D'
+  | 'EFS_GM'
+  | 'EFS_DM'
+export type PhononMetrics = (
+  | {
+      status: 'partial' | 'not_available' | 'not_applicable' | 'pending'
+      reason: string | null
+    }
+  | { status?: never }
+) & {
+  /**
+   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
+   */
+  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
+  reason?: string | null
+  kappa_103?: KappaMetrics
+}
+export type KappaMetrics = (
+  | { force_file?: never; phonon_file?: never; harmonic: HarmonicRun }
+  | { harmonic?: never }
+) & {
+  pred_file?: NullableFileRef
+  force_file?: NullableFileRef
+  phonon_file?: NullableFileRef
+  run_info_file?: NullableFileRef
+  harmonic?: HarmonicRun
+  cost?: Cost
+  κ_SRME: number
+  κ_SRE: number
+  κ_SRD: number
+  κ_failure_rate: number
+  imaginary_mode_rate: number
+  spectrum_w1: number
+}
+export type FileRef = ({ size?: never } | { md5: string }) &
+  ({ md5?: never } | { size: number }) & {
+    name: string
+    url?: HttpUrl
+    size?: number
+    md5?: string
+  }
+export type Cost = (
+  | { source: 'runner' | 'salvaged' | 'author_reported' | 'estimated' }
+  | { source: 'retimed'; run_time_sec: number }
+) & {
+  source: 'runner' | 'salvaged' | 'author_reported' | 'retimed' | 'estimated'
+  hardware: string
+  device?: 'cuda' | 'cpu' | 'gpu' | 'mps'
+  dtype?: 'float64' | 'float32' | 'bfloat16' | 'float16'
+  acceleration?: (
+    | 'cuequivariance'
+    | 'openequivariance'
+    | 'torch_aot_inductor'
+    | 'prophet_kernels'
+    | 'tight_padding'
+    | 'hyff_compiled'
+    | 'mena_compiled'
+    | 'tace_kernels'
+    | 'allegro_triton'
+    | 'torch_compile'
+  )[]
+  n_shards?: number
+  n_processes?: number
+  run_time_sec?: number
+  load_time_sec?: number
+  max_rss_gb?: number
+  max_gpu_mem_gb?: number
+}
+export type NullableFileRef = FileRef | null
+export type GeoOptMetrics = (
+  | {
+      status: 'partial' | 'not_available' | 'not_applicable' | 'pending'
+      reason: string | null
+    }
+  | { status?: never }
+) &
+  ({ format_version?: never } | { index_file: FileRef; pred_file: NullableFileRef }) & {
+    /**
+     * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
+     */
+    status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
+    reason?: string | null
+    pred_file?: NullableFileRef
+    /**
+     * MD5 of the relaxed structures used for both symmetry analyses.
+     */
+    analysis_input_md5?: string
+    format_version?: 2
+    index_file?: FileRef
+    rmsd_auc?: number
+    'symprec=1e-5'?: {
+      n_sym_ops_mae: number
+      symmetry_decrease: number
+      symmetry_match: number
+      symmetry_preservation: number | null
+      symmetry_recovery: number | null
+      n_symmetry_changes: number
+      symmetry_increase: number
+      symmetry_lateral: number
+      n_structures: number
+      analysis_file?: NullableFileRef
+    }
+    'symprec=1e-2'?: {
+      n_sym_ops_mae: number
+      symmetry_decrease: number
+      symmetry_match: number
+      symmetry_preservation: number | null
+      symmetry_recovery: number | null
+      n_symmetry_changes: number
+      symmetry_increase: number
+      symmetry_lateral: number
+      n_structures: number
+      analysis_file?: NullableFileRef
+    }
+  }
+export type DiscoveryMetrics = (
+  | {
+      status: 'partial' | 'not_available' | 'not_applicable' | 'pending'
+      reason: string | null
+    }
+  | { status?: never }
+) & {
+  /**
+   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
+   */
+  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
+  reason?: string | null
+  pred_file?: NullableFileRef
+  run_info_file?: NullableFileRef
+  /**
+   * Records the separate timing runs behind this model's retimed and estimated costs in every task, including replaced_costs (see contributing.md).
+   */
+  timing_file?: FileRef
+  cost?: Cost
+  full_test_set?: DiscoveryMetricsSet
+  unique_prototypes?: DiscoveryMetricsSet
+}
+export type DiatomicsMetrics = (
+  | {
+      status: 'partial' | 'not_available' | 'not_applicable' | 'pending'
+      reason: string | null
+    }
+  | { status?: never }
+) & {
+  /**
+   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
+   */
+  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
+  reason?: string | null
+  pred_file?: NullableFileRef
+  cost?: Cost
+  excluded_formula_reasons?: Record<string, string>
+  tortuosity?: number
+  energy_diff_flips?: number
+  energy_jump?: number
+  pbe_wall_dist_mae?: number
+  pbe_energy_mae?: number
+  pbe_bond_length_error?: number
+  pbe_well_depth_error?: number
+  pbe_force_mae?: number
+  pbe_vib_freq_error?: number
+  pbe_vib_freq_coverage?: {
+    n_valid: number
+    n_eligible: number
+    failed_elements: string[]
+    missing_elements: string[]
+  }
+  force_flips?: number
+  force_total_variation?: number
+  force_jump?: number
+  force_energy_mismatch?: number
+  reproducibility?: Reproducibility
+}
+export type Reproducibility = (
+  | { status: 'reproduced'; cause?: never }
+  | {
+      status: 'drifted'
+      cause: 'protocol_change' | 'environment_change' | 'nondeterministic' | 'unknown'
+      note: string
+    }
+  | { status: 'inconclusive'; cause?: never; note: string }
+) & {
+  checked: string
+  status: 'reproduced' | 'drifted' | 'inconclusive'
+  cause?: 'protocol_change' | 'environment_change' | 'nondeterministic' | 'unknown'
+  note?: string
+  tolerance: 0.001
+  runs: [{ label: string; file: FileRef }, ...{ label: string; file: FileRef }[]]
+  rel_changes: Record<string, number>
+  repeat_rel_change?: number
+}
+export type MdMetrics = (
+  | {
+      status: 'partial' | 'not_available' | 'not_applicable' | 'pending'
+      reason: string | null
+    }
+  | { status?: never }
+) &
+  ({ pressure_wasserstein?: never } | { pressure_score: number }) & {
+    /**
+     * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
+     */
+    status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
+    reason?: string | null
+    pred_file?: NullableFileRef
+    rollout_file?: NullableFileRef
+    cost?: Cost
+    energy_rmse?: number
+    force_rmse?: number
+    rdf_error?: number
+    adf_error?: number
+    vdos_error?: number
+    pressure_mae?: number
+    pressure_wasserstein?: number
+    pressure_error?: number
+    pressure_score?: number
+    n_systems?: number
+    reproducibility?: Reproducibility
+  }
+
+export interface Dates {
+  benchmark_added: string | null
+  paper_published: string | null
+}
+export interface Person {
+  name: string
+  affiliation?: string
+  email?: string
+  url?: HttpUrl
+  orcid?: string
+  github?: string
+  corresponding?: boolean
+}
+/**
+ * Isolated runner / provenance environment. CALCULATORS registers its spec under the Model enum name (model_key with dashes and dots as underscores).
+ *
+ */
+export interface Environment {
+  /**
+   * Provenance dependency specs shown on the site. Without ``project``, these are also installed via ``uv run --with``, except packages that matbench-discovery itself depends on (which TensorFlow workers do install). With ``project``, the project's pyproject.toml owns install resolution and these pins are display-only (keep them aligned with that project).
+   */
+  dependencies: [string, ...string[]]
+  /**
+   * Python version of the submission (e.g. '3.12'), kept as provenance: the shared runners use Python 3.14. Only TensorFlow models run on this version, in a separate worker interpreter.
+   *
+   */
+  python_version: string
+  /**
+   * Extra ``uv --find-links`` URLs for the non-project runner path. Ignored when ``project`` is set (put find-links in that project's pyproject).
+   *
+   */
+  find_links?: HttpUrl[]
+  /**
+   * Extra ``uv --extra-index-url`` entries for the non-project runner path. Ignored when ``project`` is set.
+   *
+   */
+  extra_index_urls?: HttpUrl[]
+  /**
+   * Optional path to a uv project whose pyproject.toml owns dependency resolution (``uv run --project … --isolated``). Use when ``--with`` cannot express needed overrides (e.g. EquFlash).
+   *
+   */
+  project?: string | null
+}
 export interface Hyperparams {
   evaluation?: {
     /**
      * How the WBM structures scored by the geo_opt and discovery tasks were relaxed.
      */
-    geo_opt?: {
+    geo_opt?: (
+      | {
+          struct_optimizer: 'FIRE' | 'BFGS' | 'LBFGS' | 'PreconLBFGS' | 'GOQN'
+          cell_filter: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
+          /**
+           * Geometry-optimization force convergence threshold in eV/Å.
+           */
+          max_force: number
+          max_steps: number
+        }
+      | {
+          struct_optimizer: 'custom'
+          cell_filter?: never
+          max_force?: never
+          max_steps?: never
+          max_stress?: never
+        }
+    ) & {
       /**
        * Geometry-optimization force convergence threshold in eV/Å.
        */
@@ -387,10 +624,6 @@ export interface Hyperparams {
 export interface PhononSettings {
   protocol: 'phonondb-v1'
   displacement_distance?: number
-  /**
-   * @minItems 1
-   * @maxItems 1
-   */
   temperatures?: [300]
   struct_optimizer?: 'FIRE' | 'BFGS' | 'LBFGS' | 'GOQN'
   cell_filter?: 'FrechetCellFilter' | 'ExpCellFilter' | 'none' | null
@@ -436,9 +669,6 @@ export interface Notes {
  *
  */
 export interface TrainingCost {
-  /**
-   * @minItems 1
-   */
   entries: [TrainingCostEntry, ...TrainingCostEntry[]]
   /**
    * Optional note about how cost was estimated or aggregated.
@@ -459,34 +689,6 @@ export interface TrainingCostEntry {
    */
   hours_per_device: number
 }
-export interface PhononMetrics {
-  /**
-   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
-   */
-  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
-  reason?: string | null
-  kappa_103?: KappaMetrics
-}
-export interface KappaMetrics {
-  pred_file?: NullableFileRef
-  force_file?: NullableFileRef
-  phonon_file?: NullableFileRef
-  run_info_file?: NullableFileRef
-  harmonic?: HarmonicRun
-  cost?: Cost
-  κ_SRME: number
-  κ_SRE: number
-  κ_SRD: number
-  κ_failure_rate: number
-  imaginary_mode_rate: number
-  spectrum_w1: number
-}
-export interface FileRef {
-  name: string
-  url?: HttpUrl
-  size?: number
-  md5?: string
-}
 /**
  * Harmonic-only rerun supplementing the kappa_103 conductivity run.
  */
@@ -495,86 +697,6 @@ export interface HarmonicRun {
   force_file?: FileRef
   run_info_file: FileRef
   cost?: Cost
-}
-export interface Cost {
-  source: 'runner' | 'salvaged' | 'author_reported' | 'retimed' | 'estimated'
-  hardware: string
-  device?: 'cuda' | 'cpu' | 'gpu' | 'mps'
-  dtype?: 'float64' | 'float32' | 'bfloat16' | 'float16'
-  acceleration?: (
-    | 'cuequivariance'
-    | 'openequivariance'
-    | 'torch_aot_inductor'
-    | 'prophet_kernels'
-    | 'gxtnet_kernels'
-    | 'tight_padding'
-    | 'hyff_compiled'
-    | 'mena_compiled'
-    | 'tace_kernels'
-    | 'allegro_triton'
-    | 'torch_compile'
-  )[]
-  n_shards?: number
-  n_processes?: number
-  run_time_sec?: number
-  load_time_sec?: number
-  max_rss_gb?: number
-  max_gpu_mem_gb?: number
-}
-export interface GeoOptMetrics {
-  /**
-   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
-   */
-  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
-  reason?: string | null
-  pred_file?: NullableFileRef
-  /**
-   * MD5 of the relaxed structures used for both symmetry analyses.
-   */
-  analysis_input_md5?: string
-  format_version?: 2
-  index_file?: FileRef
-  rmsd_auc?: number
-  'symprec=1e-5'?: {
-    n_sym_ops_mae: number
-    symmetry_decrease: number
-    symmetry_match: number
-    symmetry_preservation: number | null
-    symmetry_recovery: number | null
-    n_symmetry_changes: number
-    symmetry_increase: number
-    symmetry_lateral: number
-    n_structures: number
-    analysis_file?: NullableFileRef
-  }
-  'symprec=1e-2'?: {
-    n_sym_ops_mae: number
-    symmetry_decrease: number
-    symmetry_match: number
-    symmetry_preservation: number | null
-    symmetry_recovery: number | null
-    n_symmetry_changes: number
-    symmetry_increase: number
-    symmetry_lateral: number
-    n_structures: number
-    analysis_file?: NullableFileRef
-  }
-}
-export interface DiscoveryMetrics {
-  /**
-   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
-   */
-  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
-  reason?: string | null
-  pred_file?: NullableFileRef
-  run_info_file?: NullableFileRef
-  /**
-   * Records the separate timing runs behind this model's retimed and estimated costs in every task, including replaced_costs (see contributing.md).
-   */
-  timing_file?: FileRef
-  cost?: Cost
-  full_test_set?: DiscoveryMetricsSet
-  unique_prototypes?: DiscoveryMetricsSet
 }
 export interface DiscoveryMetricsSet {
   F1: number
@@ -588,70 +710,5 @@ export interface DiscoveryMetricsSet {
   FN: number
   MAE: number
   RMSE: number
-  R2: number
   missing_preds: number
-}
-export interface DiatomicsMetrics {
-  /**
-   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
-   */
-  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
-  reason?: string | null
-  pred_file?: NullableFileRef
-  cost?: Cost
-  excluded_formula_reasons?: Record<string, string>
-  tortuosity?: number
-  energy_diff_flips?: number
-  energy_jump?: number
-  pbe_wall_dist_mae?: number
-  pbe_energy_mae?: number
-  pbe_bond_length_error?: number
-  pbe_well_depth_error?: number
-  pbe_force_mae?: number
-  pbe_vib_freq_error?: number
-  pbe_vib_freq_coverage?: {
-    n_valid: number
-    n_eligible: number
-    failed_elements: string[]
-    missing_elements: string[]
-  }
-  force_flips?: number
-  force_total_variation?: number
-  force_jump?: number
-  force_energy_mismatch?: number
-  reproducibility?: Reproducibility
-}
-export interface Reproducibility {
-  checked: string
-  status: 'reproduced' | 'drifted' | 'inconclusive'
-  cause?: 'protocol_change' | 'environment_change' | 'nondeterministic' | 'unknown'
-  note?: string
-  tolerance: 0.001
-  /**
-   * @minItems 1
-   */
-  runs: [{ label: string; file: FileRef }, ...{ label: string; file: FileRef }[]]
-  rel_changes: Record<string, number>
-  repeat_rel_change?: number
-}
-export interface MdMetrics {
-  /**
-   * Exception note for a task without full results, explained in `reason`. Omit for complete tasks, whose coverage is derived from their results.
-   */
-  status?: 'partial' | 'not_available' | 'not_applicable' | 'pending'
-  reason?: string | null
-  pred_file?: NullableFileRef
-  rollout_file?: NullableFileRef
-  cost?: Cost
-  energy_rmse?: number
-  force_rmse?: number
-  rdf_error?: number
-  adf_error?: number
-  vdos_error?: number
-  pressure_mae?: number
-  pressure_wasserstein?: number
-  pressure_error?: number
-  pressure_score?: number
-  n_systems?: number
-  reproducibility?: Reproducibility
 }
