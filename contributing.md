@@ -215,7 +215,7 @@ It will:
 1. **Check PR requirements**: model metadata, predictions for every task (see item 1 above), complete raw files to rescore them from, prediction URLs, a `test_set_informed` answer, shared-runner registration and dry runs, and run provenance: the package versions your run-info files recorded must satisfy your YAML `environment.dependencies` pins (except packages `matbench-discovery` itself installs), agree across tasks and include no dirty builds (versions ending in `.dYYYYMMDD`, `+dYYYYMMDD` or `.dirty`, built from uncommitted changes). If anything fails, it stops here and lists every failed item.
 2. **Score your predictions in memory**: discovery, phonons, MD and diatomics metrics as the leaderboard computes them, and the geo-opt symmetry analysis on up to 1,000 relaxed structures from the verified file. The file integrity check covers every row.
 
-`--check` writes nothing to the repo: metrics, parity assets, site payloads and the `lifecycle` change come from the maintainer's ingestion run below.
+`--check` writes nothing to the repo: metrics, parity assets, site payloads and the `lifecycle` change come from the maintainer's ingestion run below. If your YAML already declares scores, CI recomputes them from your files (relaxed structures on a random sample) and fails if one is wrong.
 
 ### Step 5: Open a PR to the [Matbench Discovery repo][repo]
 
