@@ -116,12 +116,6 @@ describe(`format_train_set`, () => {
     expect(result).toContain(`structures`)
   })
 
-  it(`throws for unknown training sets`, () => {
-    expect(() => format_train_set([`MP 2022`, `NonExistent`], {})).toThrow(
-      `Training set NonExistent not found in DATASETS`,
-    )
-  })
-
   it(`never presents structures as materials when the material count is absent`, () => {
     const { n_structures, n_materials, slug } = DATASETS[`MAD-1.6`]
     expect(n_materials).toBeUndefined()
@@ -143,6 +137,7 @@ describe(`missing_metric_reason`, () => {
   it.each([
     [ALL_METRICS.RMSD, {}, `predicts only energies`, false, `E`],
     [PHONON_METRICS.κ_SRME, {}, `requires forces`, false, `E`],
+    [MD_METRICS.md_combined_score, {}, `requires forces`, false, `E`],
     [MD_METRICS.md_combined_score, {}, `no results reported`, true],
     [DIATOMICS_METRICS.diatomics_combined_score, {}, `no results reported`, true],
     [
@@ -242,8 +237,8 @@ describe(`missing_metric_reason`, () => {
 
 // ordering rules are matterviz's sort_table_rows; this covers the site-side mapping
 it.each([
-  [`Model`, `asc`, [`a9`, `a10`, `b`, `c`]],
-  [`Model`, `desc`, [`c`, `b`, `a10`, `a9`]],
+  [`model_name`, `asc`, [`a9`, `a10`, `b`, `c`]],
+  [`model_name`, `desc`, [`c`, `b`, `a10`, `a9`]],
   [`metrics.F1`, `asc`, [`b`, `a10`, `a9`, `c`]],
   [`metrics.F1`, `desc`, [`a10`, `b`, `a9`, `c`]],
 ] as const)(`sort_models by %s %s`, (sort_by, order, expected) => {

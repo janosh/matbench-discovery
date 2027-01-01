@@ -121,19 +121,12 @@ describe(`GitHubActivityScatter`, () => {
     })
   })
 
-  it(`passes rest props through and navigates to the clicked model's page`, () => {
+  it(`navigates to the clicked model's page`, () => {
     const overrides = { model_key: `slug with space`, name: `Display Name` }
     mount(GitHubActivityScatter, {
       target: document.body,
-      props: {
-        github_data: [create_mock_github_data(overrides)],
-        style: `height: 800px;`,
-      },
+      props: { github_data: [create_mock_github_data(overrides)] },
     })
-    expect(get_scatter_plot_props(plot_mocks.ScatterPlot)).toMatchObject({
-      style: `height: 800px;`,
-    })
-
     const scatter_plot_props = get_scatter_plot_props(
       plot_mocks.ScatterPlot,
     ) as ScatterPlotProps

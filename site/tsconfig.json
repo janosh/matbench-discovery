@@ -1,17 +1,10 @@
 {
-  "extends": "$app/tsconfig",
-  // lets tsrs read .svelte files
-  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
+  "extends": ["$app/tsconfig", "svelte-widgets/tsconfig.json"],
   "compilerOptions": {
-    // svelte-check is the only Svelte-aware linter for script-only names; oxlint skips .svelte
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noImplicitReturns": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true,
-    "allowUnreachableCode": false,
+    "noUncheckedIndexedAccess": false,
+    "erasableSyntaxOnly": false, // classes use parameter properties
     // repeated as resolve.alias in vite.config.ts
     "paths": { "$root/*": ["../*"], "$pkg/*": ["../matbench_discovery/*"] }
   },
-  "include": ["src/**/*", "tests/**/*", "scripts/**/*.ts", "vite.config.ts"]
+  "include": ["src", "tests", "scripts", "vite.config.ts"]
 }

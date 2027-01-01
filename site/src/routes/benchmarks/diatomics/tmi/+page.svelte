@@ -94,7 +94,8 @@
       onclick={() =>
         visible
           ? visible_functionals.delete(functional)
-          : visible_functionals.add(functional)}>
+          : visible_functionals.add(functional)
+      }>
       <span class="swatch" style="background: {color}"></span>{functional}
     </button>
   {/each}
@@ -144,7 +145,8 @@
             Distance = {x_formatted} Å<br />
             Magmom = {y_formatted} μB<br />
             {#if metadata?.spin_candidate != null}
-              Spin candidate = {metadata.spin_candidate === `afm`
+              Spin candidate =
+              {metadata.spin_candidate === `afm`
                 ? `AFM`
                 : `NUPDOWN=${metadata.spin_candidate}`}
             {/if}

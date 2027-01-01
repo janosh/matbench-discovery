@@ -27,12 +27,13 @@ export const DEFAULT_CDS_WEIGHTS = {
   physicality: 2 / 9,
 } as const
 export const N_SCORED_DIATOMIC_ELEMENTS = 87
+const capped_error = `Each error counts at most 5 eV/atom, a missing prediction exactly 5`
 const pct = (weight: number): string => format_num(weight, `.0%`)
 const { vdos_error, adf_error, run_time_sec, pressure_score } = DEFAULT_CMDS_WEIGHTS
 const { accuracy, geometry, speed, physicality } = DEFAULT_CDS_WEIGHTS
 
 // Plain-text label for exports, keeping sub/superscripts readable: E<sub>MAE</sub> -> E_MAE,
-// R<sup>2</sup> -> R^2 (bare tag stripping would run them together as EMAE, R2)
+// 10<sup>-2</sup> -> 10^-2 (bare tag stripping would run them together as EMAE, 10-2)
 export const plain_label = (label: string): string =>
   strip_html(
     label
@@ -95,18 +96,13 @@ export const DISCOVERY_METRICS = metric_group(
     },
     MAE: {
       label: `MAE`,
-      description: `Mean Absolute Error of predicted vs. DFT convex hull distance`,
+      description: `Mean Absolute Error of predicted vs. DFT convex hull distance. ${capped_error}`,
       unit: `eV/atom`,
       better: `lower`,
     },
-    R2: {
-      label: `R<sup>2</sup>`,
-      description: `Coefficient of determination`,
-      better: `higher`,
-    },
     RMSE: {
       label: `RMSE`,
-      description: `Root Mean Squared Error`,
+      description: `Root Mean Squared Error of predicted vs. DFT convex hull distance. ${capped_error}`,
       unit: `eV/atom`,
       better: `lower`,
     },
@@ -134,13 +130,7 @@ export const DISCOVERY_METRICS = metric_group(
 )
 
 export const METADATA_COLS = label_group({
-  model_name: {
-    key: `Model`,
-    label: `Model`,
-    pin: `left`,
-    sortable: true,
-    better: undefined,
-  },
+  model_name: { key: `Model`, property: `model_name`, label: `Model`, pin: `left` },
   training_sets: {
     key: `Training Set`,
     label: `Training Set`,
@@ -148,6 +138,7 @@ export const METADATA_COLS = label_group({
   },
   targets: {
     key: `Targets`,
+    property: `targets`,
     label: `Targets`,
     description: `Target property used to train the model`,
   },
@@ -195,22 +186,12 @@ export const METADATA_COLS = label_group({
     description: `Model code license`,
     visible: false,
   },
-  'Run Time (h)': {
-    key: `Run Time`,
-    label: `Run Time`,
-    description: `Runtime in hours`,
-    unit: `h`,
-    visible: false,
-    better: `lower`,
-  },
   org: {
     key: `Org`,
     label: `Org`,
     sortable: false,
     description: `Model author affiliations`,
     cell_style: `text-align: center; width: 2.5em; max-width: 2.5em;`,
-    visible: true,
-    better: undefined,
   },
 })
 
@@ -229,7 +210,8 @@ export const HYPERPARAMS = label_group({
     key: `graph_construction_radius`,
     label: `r<sub>cut</sub>`,
     path: `hyperparams.architecture`,
-    description: `Graph construction radius in Ångströms (cutoff distance for creating edges in the graph)`,
+    description: `Graph construction radius (cutoff distance for creating edges in the graph)`,
+    unit: `Å`,
   },
   max_force: {
     key: `max_force`,
@@ -278,19 +260,6 @@ export const HYPERPARAMS = label_group({
     path: `hyperparams.architecture`,
     description: `Number of (usually message passing) layers`,
   },
-  learning_rate: {
-    key: `LR`,
-    label: `LR`,
-    path: `hyperparams.training`,
-    description: `Learning rate`,
-  },
-  max_neighbors: {
-    key: `Max neighbors`,
-    label: `Max neighbors`,
-    path: `hyperparams.architecture`,
-    description: `Maximum number of neighbors during graph construction`,
-  },
-  n_estimators: { key: `n_estimators`, label: `Estimators` },
 })
 
 // Symbol, better direction and description of each symmetry metric.
@@ -317,7 +286,7 @@ const symmetry_metrics = {
   ],
   symmetry_increase: [
     `Σ<sub>↑</sub>`,
-    null,
+    undefined,
     `Fraction with a different space group and more symmetry operations in the relaxed cell than DFT`,
   ],
 } as const
@@ -366,7 +335,6 @@ export const MD_METRICS = metric_group(
       label: `ΔRDF`,
       description: `Mean radial distribution function error between MLIP and ab-initio MD trajectories. 0% = perfect match, 100% = as different from the reference as an ideal gas. Hidden from the leaderboard and excluded from CMDS: it correlates 0.9+ with ΔvDOS and ΔADF across models, so it adds columns but little signal`,
       unit: `%`,
-      range: [0, 100],
       visible: false,
     },
     md_adf_error: {
@@ -374,14 +342,12 @@ export const MD_METRICS = metric_group(
       label: `ΔADF`,
       description: `Bond-angle distribution error between MLIP and ab-initio MD trajectories. Wasserstein-1 distance over first-coordination-shell bond angles (neighbor pairs within species-aware covalent-radius cutoffs), normalized by the reference's distance to a structureless background. 0% = perfect match, 100% = as different from the reference as a featureless angular distribution`,
       unit: `%`,
-      range: [0, 100],
     },
     md_vdos_error: {
       key: `vdos_error`,
       label: `ΔvDOS`,
       description: `Vibrational density of states error between MLIP and ab-initio MD trajectories (from the velocity autocorrelation spectrum): Wasserstein-1 distance between the spectra normalized by the reference's spectral spread, so it grows with systematic frequency softening/hardening rather than saturating. 0% = perfect match, 100% = displaced by at least the reference's own spectral width`,
       unit: `%`,
-      range: [0, 100],
     },
     md_pressure_mae: {
       key: `pressure_mae`,
@@ -410,7 +376,6 @@ export const MD_METRICS = metric_group(
       label: `ΔP`,
       description: `Pressure-distribution error: the non-overlap of the area-normalized MLIP and ab-initio pressure histograms over shared bin edges. 0% = identical distributions, 100% = disjoint. A single extreme value can widen every bin, so CMDS uses the Wasserstein distance instead.`,
       unit: `%`,
-      range: [0, 100],
       visible: false,
     },
     md_combined_score: {
@@ -535,7 +500,7 @@ export const DIATOMICS_METRICS = metric_group(
     diatomics_combined_score: {
       property: `combined_score`,
       label: `CDS`,
-      description: `Combined Diatomics Score in [0,1] (higher is better): weighted mean of 4 pillar subscores - Accuracy (PBE energy/force MAE, ${pct(accuracy)}), Geometry (repulsive wall, bond length, well depth vs PBE, ${pct(geometry)}), Physicality (reference-free smoothness: energy jumps, force flips, tortuosity, ${pct(physicality)}) and Speed (sweep wall time, log-scaled, ${pct(speed)}; measured on each model's own GPU, shown on hover, and not normalized across hardware) - multiplied by the fraction of ${N_SCORED_DIATOMIC_ELEMENTS} benchmark elements completed and reweightable on the diatomics page. Components use fixed normalization baselines so scores remain stable as models are added. Computed on the fly like CPS/CMDS, never stored with submissions`,
+      description: `Combined Diatomics Score in [0,1] (higher is better): weighted mean of 4 pillar subscores - Accuracy (PBE energy/force MAE, ${pct(accuracy)}), Geometry (repulsive wall, bond length, well depth vs PBE, ${pct(geometry)}), Physicality (reference-free smoothness: energy jumps, force flips, tortuosity, ${pct(physicality)}) and Speed (sweep wall time, log-scaled, ${pct(speed)}; measured on each model's own hardware, shown on hover, and not normalized across hardware) - multiplied by the fraction of ${N_SCORED_DIATOMIC_ELEMENTS} benchmark elements completed and reweightable on the diatomics page. Components use fixed normalization baselines so scores remain stable as models are added. Computed on the fly like CPS/CMDS, never stored with submissions`,
       range: [0, 1],
       better: `higher`,
       format: `.3f`,
@@ -544,14 +509,14 @@ export const DIATOMICS_METRICS = metric_group(
       path: `metrics.diatomics.cost`,
       property: `run_time_sec`,
       label: `t<sub>wall</sub>`,
-      description: `Wall time in seconds for the full homonuclear diatomic curve sweep (H-U, 119 separations each): steady-state compute excluding model load/compile, summed over shards for parallel runs. Measured on each model's own GPU, shown on hover, and not normalized across hardware; blank for submissions without recorded timings`,
+      description: `Wall time in seconds for the full homonuclear diatomic curve sweep (H-U, 119 separations each): steady-state compute excluding model load/compile, summed over shards for parallel runs. Measured on each model's own hardware, shown on hover, and not normalized across hardware; blank for submissions without recorded timings`,
       unit: `s`,
       format: `.3~s`,
     },
     diatomics_time_multiplier: {
       path: undefined,
       label: `t/t<sub>min</sub>`,
-      description: `Slowdown relative to the fastest model in this table: this model's diatomics wall time divided by the fastest diatomics wall time among the models shown under the current filters. Each time is measured on that model's own GPU (shown on hover), so ratios mix hardware`,
+      description: `Slowdown relative to the fastest model in this table: this model's diatomics wall time divided by the fastest diatomics wall time among the models shown under the current filters. Each time is measured on that model's own hardware (shown on hover), so ratios mix hardware`,
       unit: `×`,
       format: `.2~f`,
     },
@@ -583,30 +548,25 @@ export const PHONON_METRICS = metric_group(
     κ_SRME: {
       label: `κ<sub>SRME</sub>`,
       description: `Symmetric relative mean error in predicted phonon-mode contributions to thermal conductivity κ, averaged over the 103 PhononDB-PBE materials (range [0, 2])`,
-      range: [0, 2],
     },
     κ_SRE: {
       label: `κ<sub>SRE</sub>`,
       description: `Symmetric relative error of total lattice thermal conductivity κ, averaged over the 103 PhononDB-PBE materials (range [0, 2]). Materials with imaginary modes, broken symmetry or invalid κ count as 2`,
-      range: [0, 2],
     },
     κ_SRD: {
       better: undefined,
       label: `κ<sub>SRD</sub>`,
       description: `Mean signed symmetric relative difference in total lattice thermal conductivity κ over the 103 PhononDB-PBE materials (range [-2, 2]); negative values indicate underprediction and positive values overprediction. Materials with imaginary modes, broken symmetry or invalid κ count as zero conductivity (SRD = -2)`,
-      range: [-2, 2],
       color_scale: { scheme: `interpolateRdBu`, value_range: [-2, 2] }, // white at 0
     },
     κ_failure_rate: {
       label: `κ<sub>failed</sub>`,
-      description: `Fraction of the 103 PhononDB-PBE materials where κ prediction failed outright and κ<sub>SRME</sub> was censored to its maximum of 2`,
-      range: [0, 1],
+      description: `Fraction of the 103 PhononDB-PBE materials whose κ<sub>SRME</sub> is set to its maximum of 2 because of imaginary modes, broken symmetry or a failed κ calculation`,
       format: `.1~%`,
     },
     imaginary_mode_rate: {
       label: `Im(ω)`,
       description: `Fraction of PhononDB-PBE materials with computed harmonic phonons that have imaginary modes after ML relaxation; materials that failed before the harmonic step are excluded here and counted in κ<sub>failed</sub>`,
-      range: [0, 1],
       format: `.1~%`,
     },
     spectrum_w1: {
@@ -662,21 +622,18 @@ export const task_page_col_filter = (...shown_metrics: Label[]) => {
 
 export const DISCOVERY_SET_LABELS: Record<
   DiscoverySet,
-  { label: string; description: string; link?: string }
+  { label: string; tooltip: string; link?: string }
 > = {
   full_test_set: {
     label: `Full Test Set`,
-    description: `<strong>257k total structures</strong><br/>
-      Metrics computed on all WBM structures including duplicate structure prototypes`,
+    tooltip: `257k total structures\nMetrics computed on all WBM structures including duplicate structure prototypes`,
   },
   unique_prototypes: {
     label: `Unique Prototypes`,
-    description: `<strong>~215k unique prototypes</strong><br/>
-      Deduplicated by matching Aflow-style prototypes.<br/>
-      Use this to avoid counting similar structures that should relax to same ground state multiple times.`,
+    tooltip: `~215k unique prototypes\nDeduplicated by matching Aflow-style prototypes.\nUse this to avoid counting similar structures that should relax to same ground state multiple times.`,
     link: `https://github.com/janosh/matbench-discovery/blob/37baf7986f848/data/wbm/compile_wbm_test_set.py#L640-L654`,
   },
-} as const
+}
 
 // Reproducible column, added only on its task's page (MetricsTable repro_task)
 const repro_col = (task: RerunTask): Label => ({
@@ -688,11 +645,7 @@ const repro_col = (task: RerunTask): Label => ({
 export const REPRO_COLS = { diatomics: repro_col(`diatomics`), md: repro_col(`md`) }
 
 export const discovery_set_toggle_options = Object.entries(DISCOVERY_SET_LABELS).map(
-  ([value, { label, description: tooltip }]) => ({
-    value,
-    label,
-    tooltip: strip_html(tooltip.replaceAll(/<br\s*\/?\s*>/giu, `\n`)).trim(),
-  }),
+  ([value, { label, tooltip }]) => ({ value, label, tooltip }),
 )
 
 // t/t_min (slowdown) columns are roster-dependent (computed per filtered table view, not
@@ -725,34 +678,34 @@ export const scatter_options_by_key = Object.fromEntries(
 export const scatter_axis_label = (key: string): string =>
   scatter_options_by_key[key]?.label ?? key
 
-const PROPERTY_LABELS = Object.fromEntries(
-  Object.values({ ...ALL_METRICS, ...METADATA_COLS, ...HYPERPARAMS }).map((prop) => [
-    prop.key,
-    prop.label,
-  ]),
-)
+const PATH_LABELS: Record<string, string | undefined> = Object.fromEntries([
+  [`hyperparams`, `Hyperparams`],
+  ...Object.entries(MODELING_TASKS).map(([key, { label }]) => [key, label]),
+  ...scatter_options.map(({ key, label }) => [key, label]),
+])
 
-// Format a property path for display in UI components
+// Parts that don't help to tell one plot option from another
+const hidden_path_parts = new Set([
+  ``,
+  `metrics`,
+  `kappa_103`,
+  ...Object.keys(DISCOVERY_SET_LABELS),
+])
+
+// Format a property path for display in UI components. Tasks share field names like
+// combined_score, so a label whose key starts with the path's task takes precedence.
 export function format_property_path(path: string): string {
-  const parts = path
-    .split(`.`)
-    .filter((part) => ![`metrics`, `kappa_103`].includes(part) && part)
+  const parts = path.split(`.`).filter((part) => !hidden_path_parts.has(part))
 
   return parts
-    .map((part) => {
-      const pretty_label = CATEGORY_LABELS[part] ?? PROPERTY_LABELS[part]
-      if (pretty_label) return pretty_label
-      return format_power_ten(part).replaceAll(`_`, ` `)
-    })
+    .map(
+      (part) =>
+        PATH_LABELS[`${parts[0]}_${part}`] ??
+        PATH_LABELS[part] ??
+        format_power_ten(part).replaceAll(`_`, ` `),
+    )
     .join(` > `)
 }
-
-const CATEGORY_LABELS = Object.fromEntries(
-  Object.entries({ ...MODELING_TASKS, ...DISCOVERY_SET_LABELS, ...HYPERPARAMS }).map(
-    ([key, task]) => [key, task.label],
-  ),
-)
-CATEGORY_LABELS.hyperparams = `Hyperparams`
 
 export const title_case = (str: string) =>
   str.replaceAll(`_`, ` `).split(` `).map(capitalize).join(` `)
@@ -813,7 +766,6 @@ const org_logos = {
   'Zhongguancun Academy': `/logos/zhongguancun-academy.svg`,
   'Zhongguancun Institute of Artificial Intelligence': `/logos/zhongguancun-institute-of-artificial-intelligence.svg`,
   'German Federal Institute of Materials Research and Testing': `/logos/bundesanstalt-fuer-materialforschung-und-pruefung.svg`,
-  'Bundesanstalt für Materialforschung und -prüfung': `/logos/bundesanstalt-fuer-materialforschung-und-pruefung.svg`,
   'Lawrence Berkeley National Laboratory': `/logos/lawrence-berkeley-national-laboratory.svg`,
   'University of Oxford': `/logos/university-of-oxford.svg`,
 } as const

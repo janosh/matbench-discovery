@@ -63,7 +63,7 @@ export function calculate_cps(
 }
 
 // Fix the log speed scale near the fastest and 90th percentile runtimes of Dec 2026.
-export const CMDS_SPEED = { baseline: 55_000, floor: 800, log: true } as const
+const CMDS_SPEED = { baseline: 55_000, floor: 800, log: true } as const
 
 // RDF would double-count structural accuracy (r > 0.9 with vDOS and ADF).
 // See routes/benchmarks/md/md-metrics-design.md for the scales and weights.
@@ -147,8 +147,8 @@ export const update_models_cmds = (models: ModelData[], config: CmdsConfig) =>
 //
 // Each component subscore = clamp(1 - (value - floor) / (baseline - floor), 0, 1),
 // with value/floor/baseline in log10 space for log: true components (run time spans
-// two orders of magnitude, 57s-4500s across models, so a linear clamp would compress
-// most of the field into the top decile; log treats 2x slower the same at any scale).
+// orders of magnitude across models, so a linear clamp would compress most of the field
+// into the top decile; log treats 2x slower the same at any scale).
 // Baselines are frozen reference scales so scores stay stable as models are added.
 // Baselines of the PBE errors are the mean errors of a guess that ignores the elements, over
 // the 87 scored pairs: no interaction at all for energy (0.82 eV) and force (2.07 eV/Å), the
@@ -160,7 +160,7 @@ export const update_models_cmds = (models: ModelData[], config: CmdsConfig) =>
 // zero-crossing at the equilibrium bond length).
 //
 // Deliberately excluded: pbe_vib_freq_error (curvature at the minimum, already
-// captured by force MAE + well depth, heavy-tailed 43-450 cm⁻¹ across models),
+// captured by force MAE + well depth, heavy-tailed across models),
 // energy_diff_flips (near-duplicate of force_flips), force_total_variation and
 // force_jump (double-count smoothness already scored by energy_jump/force_flips and
 // can penalize physically sharp repulsive walls).
@@ -218,7 +218,7 @@ export const DEFAULT_CDS_CONFIG: CdsConfig = {
   speed: {
     key: `cds_speed`,
     label: `Speed`,
-    description: `Wall time of the full diatomic sweep (steady-state compute, excluding model load/compile), scored on a log scale from 50 s (subscore 1) to 5,000 s (subscore 0). Speeds are compared as reported on each model's own GPU, shown on hover, and are not normalized across hardware. Models without recorded timings get no CDS unless this weight is zeroed`,
+    description: `Wall time of the full diatomic sweep (steady-state compute, excluding model load/compile), scored on a log scale from 50 s (subscore 1) to 5,000 s (subscore 0). Speeds are compared as reported on each model's own hardware, shown on hover, and are not normalized across hardware. Models without recorded timings get no CDS unless this weight is zeroed`,
     weight: DEFAULT_CDS_WEIGHTS.speed,
   },
   physicality: {

@@ -31,10 +31,10 @@ import type { DiscoverySet, Label, ModelData, RerunTask } from '#lib/types.ts'
 
 // Row assembly and cell HTML for the leaderboard MetricsTable
 
-// Wrap a numeric value (and optional unit) in a sortable span, or `n/a` when undefined
-const sortable_span = (value: number | undefined, unit = ``): string =>
+// Wrap a numeric value (and optional unit) in a sortable span
+const sortable_span = (value: number | undefined, unit = ``): string | undefined =>
   value === undefined
-    ? `n/a`
+    ? undefined
     : `<span data-sort-value="${value}">${value}${unit && ` ${unit}`}</span>`
 
 // Append "(higher|lower)=better" hint to a column tooltip where applicable
@@ -134,15 +134,11 @@ export function assemble_row_data(
     const code_license = license_str(license.code, license.code_url)
     const checkpoint_license = license_str(license.checkpoint, license.checkpoint_url)
 
-    const r_cut = model.hyperparams?.architecture?.graph_construction_radius
-
     const { struct_optimizer, max_steps, max_force, cell_filter } =
       model.hyperparams?.evaluation?.geo_opt ?? {}
-    const { n_layers } = model.hyperparams?.architecture ?? {}
+    const { n_layers, graph_construction_radius } = model.hyperparams?.architecture ?? {}
     const kappa_dx = model.hyperparams?.evaluation?.phonons?.displacement_distance
-    const cell_filter_display = cell_filter?.replace(/CellFilter$/, ``)
-    const diatomics_metrics = metrics?.diatomics ?? null
-    const excluded_formula_reasons = diatomics_metrics?.excluded_formula_reasons ?? {}
+    const excluded_formula_reasons = metrics?.diatomics?.excluded_formula_reasons ?? {}
     // group excluded formulas by reason for a compact tooltip like
     // "Diatomics metrics exclude A-A, B-B due to <reason>; C-C due to <other>"
     let name_markers = ``
@@ -191,12 +187,12 @@ export function assemble_row_data(
       [REPRO_COLS.diatomics.key]: repro_cell_html(model, `diatomics`),
       [HYPERPARAMS.model_params.key]:
         `<span title="${format_num(model.model_params, `,`)} trainable model parameters" data-sort-value="${model.model_params}">${format_num(model.model_params)}</span>`,
-      [HYPERPARAMS.struct_optimizer.key]: struct_optimizer ?? `n/a`,
+      [HYPERPARAMS.struct_optimizer.key]: struct_optimizer,
       [HYPERPARAMS.max_steps.key]: sortable_span(max_steps),
       [HYPERPARAMS.max_force.key]: sortable_span(max_force),
-      [HYPERPARAMS.cell_filter.key]: cell_filter_display
-        ? `<span data-sort-value="${cell_filter}">${cell_filter_display}</span>`
-        : `n/a`,
+      [HYPERPARAMS.cell_filter.key]:
+        cell_filter &&
+        `<span data-sort-value="${cell_filter}">${cell_filter.replace(/CellFilter$/, ``)}</span>`,
       [HYPERPARAMS.n_layers.key]: sortable_span(n_layers),
       Targets: targets_str,
       [METADATA_COLS.benchmark_added.key]:
@@ -211,7 +207,10 @@ export function assemble_row_data(
       },
       [METADATA_COLS.checkpoint_license.label]: checkpoint_license,
       [METADATA_COLS.code_license.label]: code_license,
-      [HYPERPARAMS.graph_construction_radius.key]: sortable_span(r_cut, `Å`),
+      [HYPERPARAMS.graph_construction_radius.key]: sortable_span(
+        graph_construction_radius,
+        `Å`,
+      ),
       [HYPERPARAMS.displacement_distance.key]: sortable_span(kappa_dx, `Å`),
       org_logos: model.org_logos,
       authors: model.authors,

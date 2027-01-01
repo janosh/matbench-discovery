@@ -20,6 +20,8 @@
   import DiatomicCurve from '#lib/plot/DiatomicCurve.svelte'
   import DynamicScatter from '#lib/plot/DynamicScatter.svelte'
   import LazyHydrate from '#lib/plot/LazyHydrate.svelte'
+  import { static_legend } from '#lib/fig-helpers.ts'
+  import { PlotLegend } from 'matterviz/plot'
   import ScoreWeights from '#lib/ScoreWeights.svelte'
   import { UrlModelSelection } from '#lib/model-selection.svelte.ts'
   import DiatomicsNote from './diatomics-note.md'
@@ -32,7 +34,6 @@
     ELEMENT_GROUPS,
     ElementGroupParam,
     make_plot_observer,
-    MODEL_COLORS,
     tint_element_groups,
   } from './diatomics.svelte.ts'
 
@@ -42,8 +43,10 @@
   let { reference_names } = $derived(data)
   // per-model curves load on demand: only the selected models' files are fetched
   const curve_cache = new DiatomicCurveCache()
-  const label_for = (key: string): string =>
-    diatomic_models.find(({ model_key }) => model_key === key)?.model_name ?? key
+  // keys are models or DFT references
+  const model_for = (key: string) =>
+    diatomic_models.find(({ model_key }) => model_key === key)
+  const label_for = (key: string): string => model_for(key)?.model_name ?? key
 
   const col_filter = task_page_col_filter(...Object.values(DIATOMICS_METRICS))
   // cost-vs-fidelity Pareto: sweep wall time (x) vs CDS (y), size = model params,
@@ -53,8 +56,7 @@
     y: DIATOMICS_METRICS.diatomics_combined_score.key,
   })
 
-  // best (highest) combined diatomics score (CDS) first: picks the default models and
-  // their palette slots, so the default selection never repeats a color
+  // best (highest) combined diatomics score (CDS) first: picks the default models
   let models_by_cds = $derived(
     diatomic_models.toSorted(
       (left, right) =>
@@ -62,16 +64,13 @@
         (left.metrics?.diatomics?.combined_score ?? -Infinity),
     ),
   )
-  let color_by_key = $derived(
-    Object.fromEntries(
-      models_by_cds.map(({ model_key }, idx) => [
-        model_key,
-        MODEL_COLORS[idx % MODEL_COLORS.length],
-      ]),
-    ),
-  )
   const color_for = (key: string): string =>
-    DFT_REF_COLORS[key] ?? color_by_key[key] ?? `#808080`
+    DFT_REF_COLORS[key] ?? model_for(key)?.color ?? `#808080`
+  const line_style_for = (key: string) => ({
+    color: color_for(key),
+    dash: model_for(key)?.dash,
+    line_width: reference_names.includes(key) ? 2.5 : undefined,
+  })
 
   const element_group = new ElementGroupParam()
 
@@ -138,8 +137,7 @@
           ...curve,
           // DFT references carry per-formula distances; models share one grid
           distances: curve.distances ?? model_curves.distances,
-          color: color_for(model_key),
-          line_width: reference_names.includes(model_key) ? 2.5 : undefined,
+          ...line_style_for(model_key),
         },
       ]
     })
@@ -162,9 +160,10 @@
 <h2 id="leaderboard">Leaderboard</h2>
 <p>
   <strong>Interpret with caution:</strong> PBE can be unreliable for stretched diatomics,
-  and speed is measured on each model's own GPU (shown on hover), not normalized across
-  hardware. Models marked * lack curves and are scored on their remaining elements. See
-  <a href="#methodology">methodology</a> for reference quality checks and scoring exclusions.
+  and speed is measured on each model's own hardware (shown on hover), not normalized
+  across hardware. Models marked * lack curves and are scored on their remaining elements.
+  See <a href="#methodology">methodology</a> for reference quality checks and scoring
+  exclusions.
 </p>
 
 <section class="full-bleed">
@@ -212,7 +211,8 @@
         element_group.key = `all`
       }}>
       Explore DFT reference curves
-    </a> using the curve viewer below. Select models there to compare predictions.
+    </a>
+    using the curve viewer below. Select models there to compare predictions.
   </p>
 </TestSet>
 
@@ -240,6 +240,15 @@
       <Spinner text="Loading curves for {pending_keys.map(label_for).join(`, `)}..." />
     </div>
   {/if}
+
+  <PlotLegend
+    series_data={selected_model_keys.map((key, series_idx) => {
+      const { color, dash } = line_style_for(key)
+      const display_style = { line_color: color, line_dash: dash }
+      return { label: label_for(key), visible: true, series_idx, display_style }
+    })}
+    {...static_legend}
+    style="display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin: 0 auto 1em" />
 
   <div
     class="diatomics-grid bleed-1400"

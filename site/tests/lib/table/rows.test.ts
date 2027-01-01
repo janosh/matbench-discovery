@@ -4,6 +4,7 @@ import {
   DIATOMICS_METRICS,
   MD_METRICS,
   PHONON_METRICS,
+  REPRO_COLS,
 } from '#lib/labels.ts'
 import { get_nested_value, label_data_path, type TaskKey } from '#lib/metrics.ts'
 import { MODELS } from '#lib/models.svelte.ts'
@@ -48,6 +49,13 @@ describe(`assemble_row_data`, () => {
       expect(typeof expected, metric.key).toBe(`number`)
       expect(mace_row?.[metric.key]).toBe(expected)
     }
+    const { max_force, max_steps } = mace.hyperparams?.evaluation?.geo_opt ?? {}
+    expect(mace_row).toMatchObject({
+      max_force: expect.stringContaining(`>${max_force}<`),
+      max_steps: expect.stringContaining(`>${max_steps}<`),
+      [REPRO_COLS.md.key]: repro_cell_html(mace, `md`),
+      [REPRO_COLS.diatomics.key]: repro_cell_html(mace, `diatomics`),
+    })
     const cps_vals = rows.map((row) => row.CPS) as number[]
     expect(cps_vals).toStrictEqual(
       cps_vals.toSorted((score_1, score_2) => score_2 - score_1),
@@ -233,7 +241,7 @@ it(`test_set_informed_note skips CPS tasks weighted zero`, () => {
 it.each([
   [REPRO_CASES.reproduced, `Reproduced`, `0`, `Rerun reproduced within 0.1%`],
   [REPRO_CASES.drifted, `Drifted`, `2`, `Rerun drifted (environment change): torch 2.9`],
-  [REPRO_CASES.inconclusive, `Inconclusive`, `1`, `Rerun inconclusive`],
+  [REPRO_CASES.inconclusive, `Inconclusive`, `1`, `Rerun inconclusive: noisy rerun`],
   [undefined, `not checked`, `3`, `No rerun check yet`],
 ])(`repro_cell_html(%o)`, (reproducibility, text, rank, title) => {
   const model = { ...MODELS[0], metrics: { md: { reproducibility } } }

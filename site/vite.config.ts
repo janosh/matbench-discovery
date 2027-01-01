@@ -20,10 +20,6 @@ import {
   type SchemaName,
 } from './scripts/schema-types.ts'
 
-// vp check runs tsconfig.json's contentMappers only with this set, else it rejects the key.
-// Remove once https://github.com/oxc-project/oxc/pull/31011 ships in vite-plus.
-process.env.TSRS_LINT_RUN_EXTERNAL_CODE = `1`
-
 // adapter-static, then a Pagefind full-text index of every prerendered page (code blocks
 // included, e.g. install commands) in build/pagefind for PageSearch in ModelTools.svelte
 const static_adapter_with_search = (): Adapter => {
@@ -227,7 +223,9 @@ export default {
       ...config.lint.rules,
       // beyond the shared rules
       'eslint/no-loop-func': `error`,
+      'eslint/no-param-reassign': `error`,
       'typescript/require-await': `error`,
+      'typescript/restrict-template-expressions': `error`,
       'typescript/strict-void-return': `error`,
       'promise/catch-or-return': `error`,
       'unicorn/new-for-builtins': `error`,
@@ -243,19 +241,6 @@ export default {
       'vitest/prefer-expect-resolves': `error`,
       'vitest/prefer-mock-promise-shorthand': `error`,
       'vitest/prefer-mock-return-shorthand': `error`,
-      // Local imports name their file. ignorePackages would skip `#lib/*` too, so ignore what
-      // isn't local instead, plus the bare `#lib` barrel and SvelteKit's generated `./$types`.
-      // Resolving each import, the rule also flags `#lib/x.svelte` loading x.svelte.ts.
-      // tests/import-specifiers.test.ts covers what oxlint can't see: import(), vi.mock(), .md
-      'eslint-plugin-import/extensions': [
-        `error`,
-        `always`,
-        {
-          pathGroupOverrides: [`[!#.]*`, `[!#.]*/**`, `#lib`, `**/$types`].map(
-            (pattern) => ({ pattern, action: `ignore` }),
-          ),
-        },
-      ],
     },
   },
   plugins: [
@@ -285,6 +270,8 @@ export default {
     css: true,
     pool: `threads`,
     testTimeout: 15_000,
+    // a test whose loop or branch skips every assertion fails instead of passing
+    expect: { requireAssertions: true },
     // undo vi.stubGlobal/vi.stubEnv after every test, so files need no manual cleanup
     unstubGlobals: true,
     unstubEnvs: true,

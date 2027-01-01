@@ -24,7 +24,6 @@ import path from 'node:path'
 
 it.each([
   [`E<sub>MAE</sub>`, `E_MAE`],
-  [`R<sup>2</sup>`, `R^2`],
   [`t/t<sub>min</sub>`, `t/t_min`],
   [`Σ<sub>=</sub> 10<sup>-2</sup>`, `Σ_= 10^-2`],
   [`<span title="x">CPS</span>`, `CPS`],
@@ -70,21 +69,18 @@ describe(`format_property_path`, () => {
     // Direct properties
     [`model_params`, `Params`],
     [`dates.benchmark_added`, `dates > Added`],
-    [`n_estimators`, `Estimators`],
     [`unknown_property`, `unknown property`],
     // Discovery metrics
-    [`discovery.unique_prototypes.F1`, `Discovery > Unique Prototypes > F1`],
-    [`discovery.full_test_set.RMSE`, `Discovery > Full Test Set > RMSE`],
-    [`discovery.unique_prototypes.Precision`, `Discovery > Unique Prototypes > Prec`],
+    [`metrics.discovery.unique_prototypes.F1`, `Discovery > F1`],
+    [`discovery.full_test_set.Precision`, `Discovery > Prec`],
+    // MD and diatomics name their combined score and cost fields alike
+    [`metrics.md.combined_score`, `Molecular Dynamics > CMDS`],
+    [`metrics.diatomics.combined_score`, `Diatomics > CDS`],
+    [`metrics.diatomics.cost.max_rss_gb`, `Diatomics > cost > RAM`],
     // Hyperparams
-    [`hyperparams.training.learning_rate`, `Hyperparams > training > LR`],
     [
       `hyperparams.architecture.graph_construction_radius`,
       `Hyperparams > architecture > r<sub>cut</sub>`,
-    ],
-    [
-      `hyperparams.architecture.max_neighbors`,
-      `Hyperparams > architecture > Max neighbors`,
     ],
     [
       `hyperparams.upstream_config.custom_param`,

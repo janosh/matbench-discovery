@@ -50,18 +50,16 @@ spinner while its plot's data is still loading -->
           undefined,
       }))} />
   {/if}
-  {#if missing_preds != undefined && DATASETS.WBM.n_structures !== null}
+  {#if missing_preds !== undefined && DATASETS.WBM.n_structures !== null}
     <span
       class="missing-preds"
       {@attach tooltip({
-        content: `Out of ${format_num(DATASETS.WBM.n_structures, `,`)} WBM structures, ${format_num(missing_preds, `,`)} have missing or filtered-out discovery predictions.`,
+        content: `Out of ${format_num(DATASETS.WBM.n_structures, `,`)} WBM structures, ${format_num(missing_preds, `,`)} have no discovery prediction. Each counts as unstable and 5 eV/atom off.`,
       })}>
       <Icon icon={MissingMetadata} />
       Missing preds: {format_num(missing_preds, `,.0f`)}
-      {#if missing_preds != 0}
-        <small>
-          ({format_num(missing_preds / DATASETS.WBM.n_structures, `.3~%`)})
-        </small>
+      {#if missing_preds !== 0}
+        <small>({format_num(missing_preds / DATASETS.WBM.n_structures, `.3~%`)})</small>
       {/if}
     </span>
   {/if}
@@ -103,9 +101,9 @@ spinner while its plot's data is still loading -->
       <TableInset style="align-content: center">
         <strong style="height: 2em; text-align: center">
           {#if active_element}
-            {active_element.name}: {format_num(
-              heatmap_values[active_element.symbol] ?? 0,
-            )}
+            {const elem_error = $derived(heatmap_values[active_element.symbol])}
+            {active_element.name}:
+            {elem_error === undefined ? `n/a` : format_num(elem_error)}
             <small style="font-weight: lighter">eV/atom</small>
           {/if}
         </strong>
@@ -133,6 +131,7 @@ spinner while its plot's data is still loading -->
     color: var(--text-secondary);
     font-size: 0.8em;
     font-weight: lighter;
+    cursor: pointer;
   }
   /* segmented energy-parity tabs: fused borders, pill ends, active on top */
   :global(.energy-parity-tabs.button-group) {

@@ -1,5 +1,6 @@
 import DATASETS from '$pkg/datasets.yml'
 import { error } from '@sveltejs/kit'
+import { html_to_text } from 'svelte-widgets/utils'
 import type { LayoutServerLoad } from './$types'
 
 export const load: LayoutServerLoad = ({ params, route }) => {
@@ -11,5 +12,12 @@ export const load: LayoutServerLoad = ({ params, route }) => {
     error(404, `Dataset "${slug}" not found`)
   }
 
-  return { dataset }
+  return {
+    dataset,
+    title: dataset.name,
+    // first sentence, as search results show about 160 characters
+    description: html_to_text(dataset.description_html ?? dataset.description)
+      .trim()
+      .split(/(?<=[a-z\d)\]][.!?])\s+(?=[A-Z])/, 1)[0],
+  }
 }

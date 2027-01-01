@@ -171,6 +171,7 @@ describe(`TableControls`, () => {
     expect(exclude_box.checked).toBe(true)
 
     // clear-filters button resets everything
+    filters.set_openness(`D`, `require`)
     doc_query<HTMLButtonElement>(`button.clear-filters`).click()
     await tick()
     expect(filters.n_active).toBe(0)

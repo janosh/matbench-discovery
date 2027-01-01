@@ -1,20 +1,25 @@
 // Shared ref-line idioms for the inline matterviz figures in site/src/routes.
 import { MODELS } from '#lib/models.svelte.ts'
+import type { ModelData } from '#lib/types.ts'
 import type { LegendConfig, RefLine } from 'matterviz/plot'
 
 // === multi-model payload styling ===
-// .jsonl payloads hold position-independent data only (no color/order) so models merge
+// .jsonl payloads hold position-independent data only (no style/order) so models merge
 // cleanly. The json_payload plugin (vite.config.ts) runs each through attach_style on
-// import, so pages get models pre-colored in discovery-F1-desc leaderboard order;
+// import, so pages get models pre-styled in discovery-F1-desc leaderboard order;
 // order_models re-sorts the few figures wanting a different order (MAE, AUC, sigma).
 
-// stable color + discovery metrics (unique-prototypes test set), keyed only by the
+// fixed line style + discovery metrics (unique-prototypes test set), keyed only by the
 // immutable model_key. Display labels are presentation and never identify records.
-const model_meta: Record<string, { color?: string; f1: number; mae: number }> = {}
+const model_meta: Record<
+  string,
+  Pick<ModelData, `color` | `dash`> & { f1: number; mae: number }
+> = {}
 for (const model of MODELS) {
   const metrics = model.metrics?.discovery?.unique_prototypes
   model_meta[model.model_key] = {
     color: model.color,
+    dash: model.dash,
     f1: metrics?.F1 ?? -Infinity,
     mae: metrics?.MAE ?? Infinity,
   }
@@ -25,11 +30,11 @@ export const model_mae = (model: { model_key: string }): number =>
   meta(model)?.mae ?? Infinity
 
 // non-mutating re-sort by a numeric key (ascending = first), e.g. model_mae or
-// (m) => -m.auc. color is attached by attach_style, so this only reorders.
+// (m) => -m.auc. attach_style adds color and dash, so this only reorders.
 export const order_models = <T>(models: T[], order: (model: T) => number): T[] =>
   models.toSorted((row_a, row_b) => order(row_a) - order(row_b))
 
-// import-time pass (run by the json_payload plugin): attach each model's stable color
+// import-time pass (run by the json_payload plugin): attach each model's fixed line style
 // and sort into discovery-F1-desc leaderboard order. Deriving it on import keeps the
 // committed .jsonl position-independent and merge-friendly.
 export const attach_style = <
@@ -38,10 +43,14 @@ export const attach_style = <
 >(
   payload: P,
   // explicit: spreading the generic P would intersect models with the unstyled T[]
-): Omit<P, 'models'> & { models: (T & { color: string | undefined })[] } => ({
+): Omit<P, 'models'> & { models: (T & Pick<ModelData, `color` | `dash`>)[] } => ({
   ...payload,
   models: order_models(
-    payload.models.map((model) => ({ ...model, color: meta(model)?.color })),
+    payload.models.map((model) => ({
+      ...model,
+      color: meta(model)?.color,
+      dash: meta(model)?.dash,
+    })),
     (model) => -(meta(model)?.f1 ?? -Infinity),
   ),
 })
@@ -67,11 +76,13 @@ export const parity_diagonal: RefLine = {
   style: { dash: `4 4`, color: `gray` },
 }
 
-// dashed vertical line whose label sits in the top margin, above the plot area
-export const labeled_vline = (x: number, text: string): RefLine => ({
+// dashed vertical line whose label sits in the top margin, above the plot area. The
+// tooltip shows over line and label, for values the label leaves out.
+export const labeled_vline = (x: number, text: string, tooltip?: string): RefLine => ({
   type: `vertical`,
   x,
   style: dashed,
+  tooltip,
   annotation: { text, gap: 0, edge_padding: 0, offset: { y: -5 } },
 })
 

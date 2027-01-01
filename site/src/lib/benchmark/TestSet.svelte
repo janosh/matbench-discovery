@@ -107,7 +107,6 @@
         ]}
         x_axis={{ label: `DFT energy above MP convex hull (eV/atom)` }}
         y_axis={{ label: `Structures`, format: `~s` }}
-        show_controls={false}
         style="height: 300px" />
       <figcaption>
         DFT reference energies within two standard deviations of the mean. Negative values
@@ -116,7 +115,9 @@
     </figure>
   {:else if task === `geo-opt`}
     <div class="distributions">
-      {#each structure_distributions as { title, axis_label, scale_type, ...series } (title)}
+      {#each
+        structure_distributions as { title, axis_label, scale_type, ...series } (title)
+      }
         <figure aria-label={title}>
           <LazyBarPlot
             label={title}
@@ -124,7 +125,6 @@
             series={[series]}
             x_axis={{ label: axis_label }}
             y_axis={{ label: `Structures`, format: `~s`, scale_type }}
-            show_controls={false}
             style="height: 300px" />
         </figure>
       {/each}
@@ -161,9 +161,10 @@
       <table>
         <thead>
           <tr>
-            <th>Composition</th><th>Atoms</th><th>Temperature (K)</th><th>
-              Reference duration (ps)
-            </th>
+            <th>Composition</th>
+            <th>Atoms</th>
+            <th>Temperature (K)</th>
+            <th>Reference duration (ps)</th>
           </tr>
         </thead>
         <tbody>
@@ -179,9 +180,12 @@
                   toggle_system(system.name)
                 }
               }}>
-              <td title={system.name}>{@html format_formula_html(system.formula)}</td><td>
+              <td title={system.name}>{@html format_formula_html(system.formula)}</td>
+              <td>
                 {system.n_atoms}
-              </td><td>{format_num(system.temperature)}</td><td>
+              </td>
+              <td>{format_num(system.temperature)}</td>
+              <td>
                 {format_num(system.duration_ps, `.2f`)}
               </td>
             </tr>
@@ -207,14 +211,14 @@
             {#if time_fs > clip.scoring_end_fs}
               <mark>Beyond scoring window</mark>
             {/if}
-            · Scored from {clip.start_fs / 1000} to {clip.scoring_end_fs / 1000} ps. The clip
-            shows {clip.n_frames} frames every {clip.frame_interval_fs} fs.
+            · Scored from {clip.start_fs / 1000} to {clip.scoring_end_fs / 1000} ps. The
+            clip shows {clip.n_frames} frames every {clip.frame_interval_fs} fs.
             <a href={clip.url} download>Download extXYZ</a>
             ({format_num(clip.size / 1e6, `.1f`)} MB)
           </figcaption>
         </figure>
       {:catch error}
-        <p class="error">{error.message}</p>
+        <p role="alert">{error.message}</p>
       {/await}
     {/if}
   {/if}

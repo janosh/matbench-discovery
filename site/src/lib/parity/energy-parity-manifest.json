@@ -5,452 +5,450 @@
     "sha256": "60956ae00854eb274c8041477b46eb68565d28f84e9679c8c9d5bd6e87ff863f"
   },
   "local_asset_base_url": "/energy-parity/assets",
-  "material_ids_sha256": "ab4c269920f7e42a7743719183b041380c5bdd7b929cacb36eca718c5ba3bd64",
   "model_assets": {
     "alchembert": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-alchembert-59a21461f187c403.json.gz",
-        "sha256": "796773a8dfe39f140540eb3637e514cd65f39ebc58d5d824685fcce7342bd21d"
+        "asset": "energy-parity-wbm-v1-model-alchembert-9a483dd8ca9dc8fc.json.gz",
+        "sha256": "679c3dca7a8e642d69080dc555eaef16f719351f37532268032ff08aef95a123"
       }
     },
     "alignn-ff-mptrj": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-alignn-ff-mptrj-2dc7c954d918e4ba.json.gz",
-        "sha256": "d008988a208c52a8197283cdacb85b8fd3fb1528fefd6aa1906bf02c1c01cbee"
+        "asset": "energy-parity-wbm-v1-model-alignn-ff-mptrj-a008b16afdd3478f.json.gz",
+        "sha256": "eb3656f48bab026a043e1fae3d4222587876b51b745bd827d3b66f673785385f"
       }
     },
     "allegro-mp-l-0.1": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-allegro-mp-l-0.1-252ed33c9208695c.json.gz",
-        "sha256": "ef4169523796f6828b54eb70aaeaccbb3d6fb07c4287d736377a07c7b9b8809e"
+        "asset": "energy-parity-wbm-v1-model-allegro-mp-l-0.1-29fb178b0e13c8ef.json.gz",
+        "sha256": "08870f99ad63df6d79b90d8f79194b5fe74aed4b29fd043868c2d504f16f8a5d"
       }
     },
     "allegro-oam-l-0.1": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-allegro-oam-l-0.1-f7883637605c87ea.json.gz",
-        "sha256": "3ac3c9a07684ebd32e4edbecdfd10f5afcd8c09a625e9a6a19e1dcd1246a9ca8"
+        "asset": "energy-parity-wbm-v1-model-allegro-oam-l-0.1-9b42fbdbd4fa7a4a.json.gz",
+        "sha256": "19a23b707c6b018e632847a6d0732fe59d83c012a14a95084800cf56dd913543"
       }
     },
     "alphanet-v1-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-alphanet-v1-oam-d8625fa7013e8d73.json.gz",
-        "sha256": "a979d3a2df4ab027726694f7dbab0208acecaf4b108b75bb2bafc8cf629a3293"
+        "asset": "energy-parity-wbm-v1-model-alphanet-v1-oam-8f9f5d15549d226b.json.gz",
+        "sha256": "35c65fb6a21c6916f601967d5287d136583da29e939772045621b4184cc6eaf3"
       }
     },
     "atomicflow": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-atomicflow-61626a5039d34671.json.gz",
-        "sha256": "9725a45471af490f2b9b32e6f0e4b512068be115520bb5ac0310a29fa6362947"
+        "asset": "energy-parity-wbm-v1-model-atomicflow-110f03f721fffdef.json.gz",
+        "sha256": "366ae9124602c9a8eb00b8b659c0206be8df5b3c64600fc1476c3304650e9ff7"
       }
     },
     "bam-mp-dens": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-bam-mp-dens-02c0fda52473a07f.json.gz",
-        "sha256": "f998f314b1dc4b4db3c14d7d5a3556e7dd7d727717f4f8cfd3a3d1222d0154b5"
-      }
-    },
-    "bowsr": {
-      "parity": {
-        "asset": "energy-parity-wbm-v1-model-bowsr-63a10222db57e606.json.gz",
-        "sha256": "04d426f6fec42370dc64bd59f222ce60386695833d574530f8f7c47afeb4a796"
+        "asset": "energy-parity-wbm-v1-model-bam-mp-dens-02f49f385d706a76.json.gz",
+        "sha256": "8b01ea3021b4f9a5037ac60ffc516fd3f27a2e6bbeb37865d75ea53000b334ef"
       }
     },
     "cgcnn": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-cgcnn-2d443eeabe816f6e.json.gz",
-        "sha256": "21488c5aa4621ae12c1f592db2d39f1320312e28aa20e833f02efcfec35e3079"
+        "asset": "energy-parity-wbm-v1-model-cgcnn-3301498c42ea1b24.json.gz",
+        "sha256": "11945a30b2e22b6590aed730c9677a8f11cdc03076274be7561c7ae6af09f955"
       }
     },
     "cgcnn-p": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-cgcnn-p-4dee2c429c3a4d16.json.gz",
-        "sha256": "32fc4de772f54a39f067116c540ba842bc80da50ba8743b941e7d9e52d84f39c"
+        "asset": "energy-parity-wbm-v1-model-cgcnn-p-dab5489a9aea73af.json.gz",
+        "sha256": "6ddf936dca3c69b7c12e750636c65f2a26b4328686785ce0b6d062f3942612f1"
       }
     },
     "chgnet-0.3.0": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-chgnet-0.3.0-442b4e34707b93a7.json.gz",
-        "sha256": "6cde396da1ce7f96aacde8ddec350563415d0b354ac519dc369b632022fc3a51"
+        "asset": "energy-parity-wbm-v1-model-chgnet-0.3.0-19d63596b3b7e7ff.json.gz",
+        "sha256": "2617ea50326775ba7e62493cad13b4b3bed48cdf89fad9a5c414ac1319e09871"
       }
     },
     "dpa-4.0.1-pro-mptrj": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-dpa-4.0.1-pro-mptrj-6a5fa4eb29e83a0b.json.gz",
-        "sha256": "489f552d57d88a9ba2f7436b602db59ca69107cf8eeb36dd8e19c8b11ff41608"
+        "asset": "energy-parity-wbm-v1-model-dpa-4.0.1-pro-mptrj-9a6b184d4b7387ee.json.gz",
+        "sha256": "77a4bdf7f682d77d1f33c91e10e90891e52d3991eb0034666db59c04398c0013"
       }
     },
     "dpa-4.1-air-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-dpa-4.1-air-oam-71e3935ad2a337e4.json.gz",
-        "sha256": "5b1ee7a5ef46486dae491cd03ea02d3ee7c30c81dc0a17b3c84574e35655567e"
+        "asset": "energy-parity-wbm-v1-model-dpa-4.1-air-oam-44d2c0abe963b7f0.json.gz",
+        "sha256": "2a32126015c68253f878cad35bdef2edaf9e0a7146d8988785844a3e3a48f22b"
       }
     },
     "dpa-4.1-max-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-dpa-4.1-max-oam-108cc98ef4dbde4a.json.gz",
-        "sha256": "596a17d676ed632183b581db6fbc2fda0b6bfb2135df23d96a679235dbd9e9be"
+        "asset": "energy-parity-wbm-v1-model-dpa-4.1-max-oam-594ebc8c13ab58cf.json.gz",
+        "sha256": "84d12c80bef65780e56c933c5e67a214300ff28d133aaf35a84b6d3c75d532c6"
       }
     },
     "dpa-4.1-max-oam-pft": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-dpa-4.1-max-oam-pft-a5af5569aebe8b4b.json.gz",
-        "sha256": "d10a8646b55497c7b54c95dfb1b3adf2d5129c88ea90af61fe8ac336069a29d5"
+        "asset": "energy-parity-wbm-v1-model-dpa-4.1-max-oam-pft-6656907ae9a6a2b6.json.gz",
+        "sha256": "fbd25b521d5829d8b7dd8acceb5c91b93e65df6f5cc0fd1dac81ba03aa0bc2c3"
       }
     },
     "dpa-4.1c-air-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-dpa-4.1c-air-oam-9b29ceb968037f1c.json.gz",
-        "sha256": "6c6e8c1bfd0db39b235ac461a64b6ad8a94ab91040723bd01baa3b2c1c617b0d"
+        "asset": "energy-parity-wbm-v1-model-dpa-4.1c-air-oam-7b7fdffd8c1a1295.json.gz",
+        "sha256": "171022ba1f1511b4b4339523fa2d4d0f7a8f237f172f7d07b213ca04dbe4e2c3"
       }
     },
     "ema-gnn": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-ema-gnn-81863b685a0ebb3d.json.gz",
-        "sha256": "69b2311b1846f3a46df420cb07e4c771c6707edcedbd838f1f27550b615eb41d"
+        "asset": "energy-parity-wbm-v1-model-ema-gnn-553e8e6be96e7d7f.json.gz",
+        "sha256": "a2bb0dbd8dc11c038534bd085d53afa85ad1f59fbcec4149dcf8de337e7b5791"
       }
     },
     "eqnorm-mptrj": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-eqnorm-mptrj-c3b6551afa6aff05.json.gz",
-        "sha256": "451517a33c66748c2557b0ccf46d1884e75249140b14bdc1b5726b3e087e70aa"
+        "asset": "energy-parity-wbm-v1-model-eqnorm-mptrj-53a4650f444cc195.json.gz",
+        "sha256": "8ec42b8f131852b2b2faa2d7d685c5b6f9308020d99c0ed892d69f84ab7b6a1c"
       }
     },
     "equflash-29m-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-equflash-29m-oam-df61b4ae078def98.json.gz",
-        "sha256": "b742d05222f83dff311219b1f105649c4276b44bef9fab4652e022348b9d2e7a"
+        "asset": "energy-parity-wbm-v1-model-equflash-29m-oam-1460de5cf68ecaa9.json.gz",
+        "sha256": "1e48c2f0f3d6862253432920a41970a034dae77a1b45ac1dce455ac33c2ea0b7"
       }
     },
     "equflashv2-45m-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-equflashv2-45m-oam-c8c0f5d7db148fa3.json.gz",
-        "sha256": "004a14f50a2dca0c88976fe003e0b931b68bcb98a1d976e22800beb861c27288"
+        "asset": "energy-parity-wbm-v1-model-equflashv2-45m-oam-7f217610514cb483.json.gz",
+        "sha256": "f54a72f5baafe9857e416d1d3e55192592ca5681930cfa24179545736a4121ee"
       }
     },
     "equiformer-v3-mp": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-equiformer-v3-mp-aad466237d323515.json.gz",
-        "sha256": "dd1238646f0f6a52cf9cb12734c76c6be22b062fad8a389aeb1cef473f266ef4"
+        "asset": "energy-parity-wbm-v1-model-equiformer-v3-mp-14f051983dc2214c.json.gz",
+        "sha256": "0b7fa0879f7488c17617a839c8b6f4f5d890a8fa542f82ec19ac91f770c7b8f6"
       }
     },
     "equiformer-v3-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-equiformer-v3-oam-9a57a45025d57562.json.gz",
-        "sha256": "63551467584bf57a207bbc01d9d91814bb2621fd8af8e731e86dcca72c240300"
+        "asset": "energy-parity-wbm-v1-model-equiformer-v3-oam-2d830802ac94ce61.json.gz",
+        "sha256": "ada14e4a2f471ec6c5a6b46293bb02a537f7eca5d18363d78e511c8eef6ecba2"
       }
     },
     "eqv2-m-omat-salex-mp": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-eqv2-m-omat-salex-mp-e15d9f5c8761361d.json.gz",
-        "sha256": "b9d803f1761dc919fc63bb9839ddf6c598ecdedff16c402f7af7072bff0099d8"
+        "asset": "energy-parity-wbm-v1-model-eqv2-m-omat-salex-mp-f9ba500d60dcc032.json.gz",
+        "sha256": "99223d539292da3146abf24adefac6b2d78e7a30389a5ec0123265639e5366fd"
       }
     },
     "eqv2-s-dens-mp": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-eqv2-s-dens-mp-045df7a234125bd4.json.gz",
-        "sha256": "e39acc4f4ed9fb423d0f4a2737166c29642c93d613cd15891a94cd885afca351"
+        "asset": "energy-parity-wbm-v1-model-eqv2-s-dens-mp-5ba370736e09a6b2.json.gz",
+        "sha256": "857428e1d4323e93c36e46b3dad4e1cf91d13f436aa7e0fdfa0a44eca217dcc4"
       }
     },
     "esen-30m-mp": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-esen-30m-mp-bba1a908fdb1c8f2.json.gz",
-        "sha256": "6ddf5d55c56cdff8d6e97d6c5d628395a0a4883a65c10b04b7d54087d42359b2"
+        "asset": "energy-parity-wbm-v1-model-esen-30m-mp-08fa94b9063707e6.json.gz",
+        "sha256": "05f1bac0b57d8972d57c9b70b08e1f2b8491cd6b4b31a3a911d984ad530d76a0"
       }
     },
     "esen-30m-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-esen-30m-oam-92568a004d58a8b4.json.gz",
-        "sha256": "3cbde39fdb6adc3e8a2f47ec160149868f69bd9bb3663c7656695914f66607a3"
+        "asset": "energy-parity-wbm-v1-model-esen-30m-oam-6546b86dc6df954f.json.gz",
+        "sha256": "a1c219481dfe811a703824854491f69a5e84de9e2b2fb8b4862eb888d8ece91b"
       }
     },
     "esnet": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-esnet-1dd2f8ec3d8f1bb8.json.gz",
-        "sha256": "755fa03adb8e913199ff607fd6b74162c17bb8ca4fad002dbca3d400653a5e9f"
+        "asset": "energy-parity-wbm-v1-model-esnet-ad76eae3e2c0dea0.json.gz",
+        "sha256": "8bdbd2fe84b86a10752fde8cf74f4bb20b73b84220e18bd1e27db854484e7fd2"
       }
     },
     "grace-1l-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-grace-1l-oam-6beec4a8f2cd3bac.json.gz",
-        "sha256": "7de9c946f2cd787bce11e8aed1252db73f91a4a130f63e1ef9b3fd37b3e973b6"
+        "asset": "energy-parity-wbm-v1-model-grace-1l-oam-f2ba4cce023080a8.json.gz",
+        "sha256": "8a1e962671dfb5997f093e1cf20d461e60a248849d293906de61e3d3c2386ae8"
       }
     },
     "grace-2l-mptrj": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-grace-2l-mptrj-f950b902dc1be03a.json.gz",
-        "sha256": "c694e11c7924eb52b7b9a777d71eef1eacbd99287110a4338ac80ea02ddee933"
+        "asset": "energy-parity-wbm-v1-model-grace-2l-mptrj-4d6171af78be2c03.json.gz",
+        "sha256": "397d3436b2d22679a3334d007a96063f4ec832816cb3776e66f3aaf74ad41dd9"
       }
     },
     "grace-2l-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-grace-2l-oam-28ce0ff3723d6afc.json.gz",
-        "sha256": "a74560abc3e5a6e3fec80b366de91e8f58185c3a36c0fd46d70de82627d571b0"
+        "asset": "energy-parity-wbm-v1-model-grace-2l-oam-292f0f97a18e2988.json.gz",
+        "sha256": "0abf685ffc8ed92cfd66a08ed8ea8d0234a123c2dc81007ccc41dbd8d3e0a647"
       }
     },
     "grace-2l-oam-l": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-grace-2l-oam-l-a5131b32314074f1.json.gz",
-        "sha256": "dd051b4573ed2d0cbd24611472bda8ecf402eb640e4e19f733cb032e8d99e78e"
+        "asset": "energy-parity-wbm-v1-model-grace-2l-oam-l-522d3cd4d8df8144.json.gz",
+        "sha256": "0125ea079121520637a044cd461570960aec1867479c8496c965a751c0fe4b94"
       }
     },
     "grace-3l-oam-l": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-grace-3l-oam-l-b0d7e333fa48ed79.json.gz",
-        "sha256": "4a6070a081867155f1e359a2ab08ba208f98071c350c2cf0ec2753e78464a306"
+        "asset": "energy-parity-wbm-v1-model-grace-3l-oam-l-6b5ad3ac12e3b5a8.json.gz",
+        "sha256": "2ed03c5aef56848de0adaf8690b9af1bdb0ec0bf05536672d71c1b4368cc7c40"
       }
     },
     "hienet": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-hienet-7335d243af2751ca.json.gz",
-        "sha256": "75f63e40f5c12d93cda54aad6d0d5f781c66c236294a08b3b826b00988828dd1"
+        "asset": "energy-parity-wbm-v1-model-hienet-3505383e6fe98846.json.gz",
+        "sha256": "28bdfd4e2c59eaf8ff4ab8ef74e20be2b9d31e427ce44b7957c0904e502cd244"
       }
     },
     "hyff-mat-flash-v1.5": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-hyff-mat-flash-v1.5-a9afa53c9dcfb61e.json.gz",
-        "sha256": "0d26ea7424a836b56c9c5c197a6d665ca84ff9e19ccd5249b448e69551bf6c38"
+        "asset": "energy-parity-wbm-v1-model-hyff-mat-flash-v1.5-40f8ac52b2365b6b.json.gz",
+        "sha256": "5e4f573cd90eb815f69e45034ca0bd35017fb9b90bbfc365a8003b0b9d047f9c"
       }
     },
     "hyff-mat-pro-v1.5": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-hyff-mat-pro-v1.5-3328c01e02bb7943.json.gz",
-        "sha256": "c793b0505841f4a0539704ab3de19b245887227002f8156b0b1080c87e149cd3"
+        "asset": "energy-parity-wbm-v1-model-hyff-mat-pro-v1.5-4606bd912b7ff4bc.json.gz",
+        "sha256": "3c0a8c481c388d99ba9f72e72c5593d9da8231860a83e801b2b117b653686470"
       }
     },
     "ilmlip-s-oam-mpa": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-ilmlip-s-oam-mpa-791df3e3d8fd9ae7.json.gz",
-        "sha256": "15bb8df0100053d4ffc5497bce09f952d2b7cb2b67308df286772af3d6a4534c"
+        "asset": "energy-parity-wbm-v1-model-ilmlip-s-oam-mpa-f1cee2c736fe2656.json.gz",
+        "sha256": "dd65d85477e64870b627eb3164226aca919f4178fbefae67157d2a1f40eebd7a"
       }
     },
     "ilmlip-xl-oam-mpa": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-ilmlip-xl-oam-mpa-8e8acc80702053e9.json.gz",
-        "sha256": "eb0d47c0aba166e0d6eac4a1aaaf4b6438474f1cf3f258d63597ad6dc06a62eb"
+        "asset": "energy-parity-wbm-v1-model-ilmlip-xl-oam-mpa-182a3b11957a753a.json.gz",
+        "sha256": "5c620355621eae339822ee3ce1d1a68d3f7b7807cb04f9a3447cc07e4a0d90dc"
       }
     },
     "ilmlip-xxl-oam-mpa": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-ilmlip-xxl-oam-mpa-d8d5e5e02c0665e9.json.gz",
-        "sha256": "37984905c9fe6595cb5898038550e48b43f4ee749e360ca5cc6e398aae8d7f94"
+        "asset": "energy-parity-wbm-v1-model-ilmlip-xxl-oam-mpa-9f5fe52102c50455.json.gz",
+        "sha256": "484978c064e7ce2a05e13dffddbfaa9245a5d63f769c63f187802dcd6e5eb998"
       }
     },
     "m3gnet": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-m3gnet-762a54cc0be1aa9c.json.gz",
-        "sha256": "9b90321c2619bd72a76983fef300194ddd5ee1d95c6cd68a9edc6a00dfb8f953"
+        "asset": "energy-parity-wbm-v1-model-m3gnet-f33f80873bd35320.json.gz",
+        "sha256": "951c1c5a38d57c0322d3c3812edf054fc57dfb77cb644e185f53dd3366ce1273"
       }
     },
     "mace-mp-0": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-mace-mp-0-15aa1e6f81adce5e.json.gz",
-        "sha256": "5e407a2115ef69fa67a69a4aca3b0b05947b36de326e701e88dc98b787de0bec"
+        "asset": "energy-parity-wbm-v1-model-mace-mp-0-4013585dd4f7bf81.json.gz",
+        "sha256": "2dec52b538b62e832b9d855ae4a62830b7072cd821cc0d6f9dc7ed52c0eb8fe8"
       }
     },
     "mace-mpa-0": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-mace-mpa-0-d666510abaeea5e4.json.gz",
-        "sha256": "8d98ee9ec53938fca8c7255803f2da0af45cf2f01fc9124fc48119162a23b308"
+        "asset": "energy-parity-wbm-v1-model-mace-mpa-0-1bee5c074722108c.json.gz",
+        "sha256": "e1b930b1e9ba0a1f91bc859d3632325da4852a239ee3f90a5c2b425ba1089dff"
       }
     },
     "mace-soyo-mptrj": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-mace-soyo-mptrj-0b27edae66d72a4f.json.gz",
-        "sha256": "d6790afa79e2c258f1528a597a3c9596125ea5cd76912217c49185b79c14d553"
+        "asset": "energy-parity-wbm-v1-model-mace-soyo-mptrj-f11e94ae905c2b2e.json.gz",
+        "sha256": "4390c0665ae086ecffa944846497473e132b4c8eac082034218770911bbe7c0c"
       }
     },
     "mace-soyo-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-mace-soyo-oam-2ce74c3aac634fcc.json.gz",
-        "sha256": "6f990bbafdaafc07ce1f8a6bb4c5c18d05dba2003ffd31dfcd14ea2366522e04"
+        "asset": "energy-parity-wbm-v1-model-mace-soyo-oam-f2642a60a6f1554c.json.gz",
+        "sha256": "d6564bf73b1d32c8684667503cb78b509c2e8adf92fcdf62f7de7529a8e31f4b"
       }
     },
     "matris-10m-mp": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-matris-10m-mp-a3c37caf73af7964.json.gz",
-        "sha256": "75b0637c44b33143f598f83de13787304bbd532a8a8f9b730a41f3f8a01e3044"
+        "asset": "energy-parity-wbm-v1-model-matris-10m-mp-f1812f65141d0ac4.json.gz",
+        "sha256": "6cfe0936b4c8b051ccba6d29205e56b649d0ef6e6a97c8c687bc6b6473cefdae"
       }
     },
     "matris-10m-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-matris-10m-oam-06107c2916deca3d.json.gz",
-        "sha256": "f2dccd33229373879b1d50d364091e4ae54ab31f2579f9cdd80fe1bdf5525126"
+        "asset": "energy-parity-wbm-v1-model-matris-10m-oam-787cedfa0884f75d.json.gz",
+        "sha256": "dac4f4a8948e55437e9631c72eff589ce1c4232e8d346695f2e0530e97a4f3cd"
       }
     },
     "mattersim-v1-5m": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-mattersim-v1-5m-b474cdd57f2ee462.json.gz",
-        "sha256": "049e46542997b4ed2958f1fc789dc142b63621ceca63649d63c81c1aad0d5e84"
+        "asset": "energy-parity-wbm-v1-model-mattersim-v1-5m-14e841e9cf016f6c.json.gz",
+        "sha256": "5d8428660fd22b7302e6e9c3a7cec217635757cf333d8626e15c299edf617d1f"
       }
     },
     "megnet": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-megnet-4924dc54ee92b6b1.json.gz",
-        "sha256": "743f67279e18297f69681171407ce8b46c4af2402a8f18733b666e45462a9ccd"
+        "asset": "energy-parity-wbm-v1-model-megnet-38f712863a8fc442.json.gz",
+        "sha256": "0104a6a01643d4ac0706ea682df6908e6c40f132d307241e7672bd83608988df"
       }
     },
     "mena-lam-6": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-mena-lam-6-5f4b864434720627.json.gz",
-        "sha256": "3d1df97805dc4dc091fd99bfbc05f03b03556c92a1550ccf91fe40613d680040"
+        "asset": "energy-parity-wbm-v1-model-mena-lam-6-c9b8273daf3ce80b.json.gz",
+        "sha256": "34029b9e1802c84b1208502148da8cde59b121d36a088fd017370267b65b9705"
       }
     },
     "mobius-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-mobius-oam-0a6427c052ff9be7.json.gz",
-        "sha256": "207f336e0cd30c989d2cbbab320281e10f8c99bb824fe246914d2e213ea23051"
+        "asset": "energy-parity-wbm-v1-model-mobius-oam-32f43285dc424adc.json.gz",
+        "sha256": "027b2473be676256bc82479066350d227c3de04f1ef6eca118de849f6a99721e"
       }
     },
     "nequip-mp-l-0.1": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-nequip-mp-l-0.1-4e4173a35c1e3dbf.json.gz",
-        "sha256": "cf898d1919ffb5a197d7369164648aff65ecc67d7f63f76784b0fd43321f3b18"
+        "asset": "energy-parity-wbm-v1-model-nequip-mp-l-0.1-2dc9908a4cf161da.json.gz",
+        "sha256": "24dba392d9d9b7557899ef6677be04f5a4a50d401982ad2116a8e1b82aa3ded9"
       }
     },
     "nequip-oam-l-0.1": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-nequip-oam-l-0.1-794a0a2965ac726a.json.gz",
-        "sha256": "c2c2b3e4f7698d8cd314ca108d5042e0cf99dbc4f544cb01e08815a3da876aaf"
+        "asset": "energy-parity-wbm-v1-model-nequip-oam-l-0.1-0e62c459323f1fc1.json.gz",
+        "sha256": "75eb4ad0e557ea3ce8bce61d82ab584fce1072820fa4018f06cb736d2c42de5d"
       }
     },
     "nequip-oam-xl-0.1": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-nequip-oam-xl-0.1-be34c3bdbb26dffc.json.gz",
-        "sha256": "3cecde8d50bfe983876856d86e937c65948b5b5013a57730aa20d2cd026b3a7b"
+        "asset": "energy-parity-wbm-v1-model-nequip-oam-xl-0.1-6905fc11d805dfe0.json.gz",
+        "sha256": "3643ae8251ec41db42a2ef387c78aa23fcc59be2c73af939812e700f31ee134b"
       }
     },
     "nequix-mp-1": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-nequix-mp-1-234ad1022409e928.json.gz",
-        "sha256": "749b56e08b858cd42e9a110a25efc750a57cd726d2c3715aeb93095b23471416"
+        "asset": "energy-parity-wbm-v1-model-nequix-mp-1-a5f6484abc847ef6.json.gz",
+        "sha256": "bcc1022f95f2f53a808b828388f1e545379b47fd24a40518d365d51f67f0d2d9"
       }
     },
     "nequix-mp-1-pft": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-nequix-mp-1-pft-140c9852d1d4e0f2.json.gz",
-        "sha256": "c603b6f9cf8de04efbcd4f83c3ca635c56431cc2bb624c705efd65a5ea9190ea"
+        "asset": "energy-parity-wbm-v1-model-nequix-mp-1-pft-5c1bd93a41af5b8b.json.gz",
+        "sha256": "604c2bfe0025dd7981ab95787b302721cd9e20eddc405f7fdef95a8e8b260da6"
       }
     },
     "orb-v2": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-orb-v2-740007e64f1f2067.json.gz",
-        "sha256": "26f8ad653078278b79ed91401682278b62294bf3d95993fbbede0958cbc25ad3"
+        "asset": "energy-parity-wbm-v1-model-orb-v2-7d35bf2ac91d4566.json.gz",
+        "sha256": "befc342b7a43e5ee1fd0781d0c9e7a4d426ec0351f9f82ca4496096dca9455e7"
       }
     },
     "orb-v2-mptrj": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-orb-v2-mptrj-b64d0e2f25f203d3.json.gz",
-        "sha256": "dbf5902587e00e0cb48496707e8c3ef07329b58634e0ee561cb8eeea69eb8f1d"
+        "asset": "energy-parity-wbm-v1-model-orb-v2-mptrj-60eb00b6ddb310f3.json.gz",
+        "sha256": "4d54252525952200611608d7e6b06f493692fa90f90ef373302b3eebee2f906d"
       }
     },
     "orb-v3": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-orb-v3-c784df6e2bbb2065.json.gz",
-        "sha256": "ab92339ffa577f99920ccaa05d64ee9a12da30c9d29c1be36846278e071dc5d3"
+        "asset": "energy-parity-wbm-v1-model-orb-v3-94db4b5c417f885a.json.gz",
+        "sha256": "1cdfd8414099fab70149f190e06e53ab02f5483e3dfeca5d8184db4b20916504"
       }
     },
     "pet-oam-xl-1.0.0": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-pet-oam-xl-1.0.0-f754ff09472594d2.json.gz",
-        "sha256": "db2cca2365c5fb3216eff382d92283492c7a1fce80dd1959b5c6187858521059"
+        "asset": "energy-parity-wbm-v1-model-pet-oam-xl-1.0.0-c5bd5d052e7cf0b9.json.gz",
+        "sha256": "576edd32f8f181941833e765fc59eaf7ed2ecbed96dd3900c1c2fd0d30109b6a"
       }
     },
     "prophet-oame-mbd": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-prophet-oame-mbd-dbe03d41a73cde34.json.gz",
-        "sha256": "504321cba9229769b65c348bfb0f293a7d275467c35ff1135109605c8e63f028"
+        "asset": "energy-parity-wbm-v1-model-prophet-oame-mbd-218c32f72ff0bfc5.json.gz",
+        "sha256": "7ff330c0a21314573198cd080d8743881289ef15f4ae08d4917649dbb3013d67"
       }
     },
     "race-v2.2-12m-oam": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-race-v2.2-12m-oam-b55578b91ac70d0d.json.gz",
-        "sha256": "062782b4641c815df76b0fc6bc4a018d3b9119012d14f9e0532f2b1a312d9563"
+        "asset": "energy-parity-wbm-v1-model-race-v2.2-12m-oam-6c24eb21ec502e9f.json.gz",
+        "sha256": "9c3a96ed450cb588f049f7308fd358e388cabc542bb165503c51e9ffe74a6997"
       }
     },
     "sevennet-l3i5": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-sevennet-l3i5-fa0ec5047feb1d8b.json.gz",
-        "sha256": "46fa7d723f92767b9e16d7d1344fd555f75886d87bb9baac7c25bb22f6a2fa6d"
+        "asset": "energy-parity-wbm-v1-model-sevennet-l3i5-2ba40f1151551485.json.gz",
+        "sha256": "d3f806e14b3c52dfc2c29f24fc6024c7473644ea744f32b0bbbd0eddcf5ebe29"
       }
     },
     "sevennet-omni-i12": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-sevennet-omni-i12-23a24e8233c26522.json.gz",
-        "sha256": "a66a87242751edb114e141ebff81497447eaf9fb35caf08de865f2dc834c04d7"
+        "asset": "energy-parity-wbm-v1-model-sevennet-omni-i12-e7d420989796ec9d.json.gz",
+        "sha256": "2bef0ee90e157259c2e902e9458669ac5ca4dc2f54a1bf50759313015a86fc7b"
       }
     },
     "tace-oam-l": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-tace-oam-l-dc68a7668da48220.json.gz",
-        "sha256": "45ef944a153ad91688b5a04bdd216a6501f5488fa6c27f6bf6df7c7c2d58b67b"
+        "asset": "energy-parity-wbm-v1-model-tace-oam-l-105867bcbf85c4c8.json.gz",
+        "sha256": "21c11479b866eccf87d0bb6615089630d21f780b5e7e703a92b518c5facde056"
       }
     },
     "tece-oam-rra-1.0": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-tece-oam-rra-1.0-d90264983fc4434d.json.gz",
-        "sha256": "6c1b200f4e740927381dc9a1dcae371bc648d845b17f9b287fc2c93d1d8fc6ef"
+        "asset": "energy-parity-wbm-v1-model-tece-oam-rra-1.0-6e679650bd7f36c3.json.gz",
+        "sha256": "f7ef3880a2393b86d7e483759325343ecf0c89a0d22a8240ac5fe732bacc6386"
       }
     },
     "voronoi-rf": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-voronoi-rf-33b4583596b85811.json.gz",
-        "sha256": "1bb38c95e6588399a0aeeac5b2c34ec258fe1ceb9af719a7b8b7edd3af2f81ec"
+        "asset": "energy-parity-wbm-v1-model-voronoi-rf-5c39b630b8586db8.json.gz",
+        "sha256": "d301317f88ff27acefebdcbde6afcbf77d3d15e1c383fd9ee6fdf8269d66acdd"
       }
     },
     "wrenformer": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-wrenformer-ecc1bcefff7face7.json.gz",
-        "sha256": "d66462a9e376f857868b4f645ca099ac990196554726e256ba0a8eeb956fc008"
+        "asset": "energy-parity-wbm-v1-model-wrenformer-c6d43034a45c2a72.json.gz",
+        "sha256": "96c7d3546a761127cd98521f91310acec6a69cd98ec423f1f3c3aa22a92bdef8"
       }
     }
   },
+  "recipe": {
+    "matbench_discovery/datasets.py": "7322437ea96401a92b7a3a31b2df6d785f402536412d2c7f5f202450ad544539",
+    "matbench_discovery/wbm.py": "10b95ac66b321a62d54d7ce90961a5c5538799201260af340c2625f27d88beff",
+    "site/scripts/asset_helpers.py": "4ff1177dff0b3a05338dda4d13f4f79b5c27304d0cae6409ea6b718a0e69fbab",
+    "site/scripts/generate-energy-parity-assets.py": "7d1c467fd1a7d4ef56e8852631059346de2b3c9b8c4464c5551ff28aa30327ea"
+  },
   "row_count": 256963,
-  "schema_version": 3,
   "structure_bundle_size": 50,
   "structure_bundles": [
     {
-      "asset": "energy-parity-wbm-v1-structures-000-346b0bbe42f20b42.json.gz",
-      "sha256": "6983f9778caa7252800327738738b11ac2fec44a3b0f3280a43b0f1e4deb594b"
+      "asset": "energy-parity-wbm-v1-structures-000-7cdefca402d5cda9.json.gz",
+      "sha256": "14e54b7136a7c5abca6ef68804667cc77dda78c00ee1b42c1ae6fdd5ac9a5d03"
     },
     {
-      "asset": "energy-parity-wbm-v1-structures-001-0b9952de3988f18b.json.gz",
-      "sha256": "044982f6e8c953bebe0c57ce7a43031c56d900359c0c02fc243cd1a00bb6afc0"
+      "asset": "energy-parity-wbm-v1-structures-001-dab36ff484cc10bc.json.gz",
+      "sha256": "f8b39d5b239a81c211d65b4e5b2e155d35e284da11c00eac8ef0dc37eeaefd2e"
     },
     {
-      "asset": "energy-parity-wbm-v1-structures-002-c24c9359ae2fbdd3.json.gz",
-      "sha256": "b685602f7398bdc46418b679a9dcee0e0e162d21fb4c23a31af4443bb451eac1"
+      "asset": "energy-parity-wbm-v1-structures-002-0a39412e1552f8f7.json.gz",
+      "sha256": "c43e3eacda59b8d8f5f5aa9db96d45e00228a40a8111558aadf3957f011c79f8"
     },
     {
-      "asset": "energy-parity-wbm-v1-structures-003-464449fa3063093a.json.gz",
-      "sha256": "0c2e45877a8e0c5bfc2a83b872fdaa69dc93cbafa0340123d94fce89113c2645"
+      "asset": "energy-parity-wbm-v1-structures-003-c135179ff97ce832.json.gz",
+      "sha256": "7359b6d8b28a395d7d3bf7caa24d1d6a10cebe6482cff85f7cbb5096db8c0200"
     },
     {
-      "asset": "energy-parity-wbm-v1-structures-004-d94cc26b47adae14.json.gz",
-      "sha256": "e430773c7c01c0a4daf391d6adc2556e6769d37d5460b6a6e1e8ff3e558cbbf5"
+      "asset": "energy-parity-wbm-v1-structures-004-bc1fd7cced8879e7.json.gz",
+      "sha256": "e9c2d281e7c0b0433ebd7a0c898bd0959d720eeaaf06f2c159624eb918e6f5b4"
     },
     {
-      "asset": "energy-parity-wbm-v1-structures-005-654cd61b1f14e69a.json.gz",
-      "sha256": "dff2f7e938bb21427ad9dbd22e6ca180ba4d9c68ffe365e5f68c489f5173ecf3"
+      "asset": "energy-parity-wbm-v1-structures-005-c28b6719070ddb70.json.gz",
+      "sha256": "80d296b73af117062a2b1b46aeeee1ff51e8d7c4c6d95b787283c2dbf3db9ceb"
     },
     {
-      "asset": "energy-parity-wbm-v1-structures-006-087958e4d774d7ab.json.gz",
-      "sha256": "f3c1ca06e7e51089fd9184a281c01c4e2736de5ebaa84abbbafa2094a340760c"
+      "asset": "energy-parity-wbm-v1-structures-006-1fce9a7a937ab48e.json.gz",
+      "sha256": "85a6fe41e5188f20aa4879e31ceb5fa7826e6c631cd6067c36924a37e1edfd5b"
     },
     {
-      "asset": "energy-parity-wbm-v1-structures-007-c493bc6a796b7e67.json.gz",
-      "sha256": "4bc75e380566f687302ce3867c2dad7c1a6bc3b0192cf59a0b6cc544785b7948"
+      "asset": "energy-parity-wbm-v1-structures-007-04bf11812386d34a.json.gz",
+      "sha256": "ac2629ab60aa04e4bc6f36f52d7b323f3af303593d640b1c6f6b126281e28072"
     },
     {
-      "asset": "energy-parity-wbm-v1-structures-008-2aad45e4e0c16d7a.json.gz",
-      "sha256": "d58ace4c59352ad350b047b3a100189481136a3d7a1be03d12b732e7f5fecf54"
+      "asset": "energy-parity-wbm-v1-structures-008-22bebc0fc66d6dd8.json.gz",
+      "sha256": "17561c67a09856b05f0508e71ca2e2ff2e0334eca6848700145adecd2fcdb63e"
     },
     {
-      "asset": "energy-parity-wbm-v1-structures-009-c588b6c2e0d4283d.json.gz",
-      "sha256": "a1373e88838f08e1fa7c2524ca896a62791d658dc697f9a47cb50dcfa2a974e7"
+      "asset": "energy-parity-wbm-v1-structures-009-2816952e4127deb4.json.gz",
+      "sha256": "3b4031d1f7ccb47e115b80b83743821a8c81c94761e35f8e0f1d879c69c6f9cc"
     },
     {
-      "asset": "energy-parity-wbm-v1-structures-010-c91747baf35363f7.json.gz",
-      "sha256": "14b2a114cc7304cff454d9fbff2a501944d85e47f70a6f191bb6952cde018b42"
+      "asset": "energy-parity-wbm-v1-structures-010-423008e28edf6042.json.gz",
+      "sha256": "ac9a0c65417bc58122d97ef1f8f35e8b80981558fa3ca0989e7b23309b0f9f7e"
     }
   ],
   "structure_shard_size": 512

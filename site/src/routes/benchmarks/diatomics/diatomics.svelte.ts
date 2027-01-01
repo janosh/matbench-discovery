@@ -6,24 +6,11 @@ import { in_view } from 'svelte-widgets/attachments'
 import { string_from_param, type UrlParamEntry } from 'svelte-widgets/browser'
 import type { PageDiatomicsCurves } from '#lib/types.ts'
 
-// Light, saturated-but-not-neon hues that read on both themes and carry black tooltip
-// text. DFT references take cyan/periwinkle, which the model palette leaves out.
+// gray and brown, which the model palette (models.svelte.ts) leaves out
 export const DFT_REF_COLORS: Readonly<Record<string, string>> = {
-  PBE: `#22d3ee`,
-  r2SCAN: `#818cf8`,
+  PBE: `#8b96a5`,
+  r2SCAN: `#b08968`,
 }
-
-export const MODEL_COLORS = [
-  `#fbbf24`, // amber
-  `#34d399`, // emerald
-  `#60a5fa`, // blue
-  `#fb923c`, // orange
-  `#a3e635`, // lime
-  `#f87171`, // red
-  `#2dd4bf`, // teal
-  `#f9a8d4`, // pink
-  `#d6d3d1`, // stone
-] as const
 
 // Element-group filter buttons. Elements belong by periodic-table `categories`, else by
 // main-table `column` (halogens have no category of their own); `all` has neither. `tint` is the

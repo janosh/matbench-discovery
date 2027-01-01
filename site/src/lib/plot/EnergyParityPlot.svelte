@@ -2,7 +2,6 @@
   import { format_num } from 'svelte-widgets/format'
   import {
     build_energy_parity_series,
-    energy_parity_stats,
     get_energy_parity_point,
     load_energy_parity_base,
     load_energy_parity_model,
@@ -19,12 +18,13 @@
   import { ParityLoadController } from '#lib/parity/load-controller.svelte.ts'
   import type { LoadStatus } from '#lib/asset-loader.ts'
   import { to_error } from 'svelte-widgets/utils'
+  import LoadError from '#lib/plot/LoadError.svelte'
   import { is_finite_number } from 'matterviz/utils'
   import type { ModelData } from '#lib/types.ts'
   import { compact_formula, FormulaText } from 'matterviz/composition'
   import { Spinner } from 'svelte-widgets'
   import type { AnyStructure } from 'matterviz/structure'
-  import { BinnedScatterPlot } from 'matterviz/plot'
+  import { BinnedScatterPlot, PARITY_METRICS } from 'matterviz/plot'
   import type {
     BinnedOverlaysConfig,
     BinnedPointPayload,
@@ -105,7 +105,9 @@
       ? build_energy_parity_series(base, parity_model, energy_kind)
       : null,
   )
-  let stats = $derived(parity ? energy_parity_stats(parity) : null)
+  let pairs = $derived(
+    parity?.x.length ? { xs: [...parity.x], ys: [...parity.y] } : undefined,
+  )
   let series = $derived<DensePointSeries[]>(
     parity
       ? [
@@ -240,11 +242,11 @@ title, so label the section for screen readers instead -->
     return () => observer.disconnect()
   }}>
   {#if load_controller.status === `error`}
-    <div class="plot-state" style="min-height: 0">
-      <p role="alert">Could not load {model.model_name}'s energy plot.</p>
-      <button onclick={() => load_plot_data(model.model_key)}>Retry energy plot</button>
-      <details><summary>Asset details</summary>{load_controller.error_message}</details>
-    </div>
+    <LoadError
+      error={load_controller.error_message}
+      retry={[`Retry energy plot`, () => load_plot_data(model.model_key)]}>
+      Could not load {model.model_name}'s energy plot.
+    </LoadError>
   {:else if !parity || parity_model?.model_key !== model.model_key}
     <div class="plot-state">
       <Spinner
@@ -288,16 +290,18 @@ title, so label the section for screen readers instead -->
         {@html x_label}: {x_formatted} <small>eV/atom</small><br />
         {@html y_label}: {y_formatted} <small>eV/atom</small><br />
         MLFF - DFT error: {format_num(y - x, `+.3~`)} <small>eV/atom</small>
+        {#if Math.abs(y - x) > 4.9999}<small>(or more, capped for scoring)</small>{/if}
         {#if point_data}
           <br />Points sized by N<sub>atoms</sub>: {format_num(point_data.n_sites, `.0f`)}
         {/if}
       {/snippet}
 
       {#snippet annotation()}
-        {#if stats && Number.isFinite(stats.mae)}
+        {#if pairs}
           <div class="metric-annotation">
-            MAE = {format_num(stats.mae * 1000, `.3~`)} <small>meV/atom</small><br />
-            R<sup>2</sup> = {format_num(stats.r2, `.3~`)}
+            MAE = {format_num(PARITY_METRICS.MAE(pairs) * 1000, `.3~`)}
+            <small>meV/atom</small><br />
+            R<sup>2</sup> = {format_num(PARITY_METRICS.R2(pairs), `.3~`)}
           </div>
         {/if}
       {/snippet}
@@ -328,9 +332,9 @@ title, so label the section for screen readers instead -->
               PBE {@html axis_label}: {format_num(point.x, `.3~`)}
               <small>eV/atom</small><br />
               {model.model_name}
-              {@html axis_label}:
-              {format_num(point.y, `.3~`)} <small>eV/atom</small><br />
-              MLFF - DFT error: {format_num(point.y - point.x, `+.3~`)}
+              {@html axis_label}: {format_num(point.y, `.3~`)}
+              <small>eV/atom</small><br />
+              MLFF - DFT error: {format_num(point.error, `+.3~`)}
               <small>eV/atom</small>
             {/snippet}
             {const has_geometry = $derived(model.metrics?.geo_opt?.index_file?.url)}
@@ -341,7 +345,8 @@ title, so label the section for screen readers instead -->
               style="display: block; padding: 0.4em; text-align: center">
               {has_geometry
                 ? `Compare relaxed structures`
-                : `Compare other models’ relaxations`} →
+                : `Compare other models’ relaxations`}
+              →
             </a>
           </StructurePopup>
         {:else}
@@ -361,7 +366,10 @@ title, so label the section for screen readers instead -->
                 }}>
                 {structure_module_failed ? `Reload page` : `Retry structure`}
               </button>
-              <details><summary>Asset details</summary>{structure_error}</details>
+              <details>
+                <summary>Asset details</summary>
+                {structure_error}
+              </details>
             {/if}
           </div>
         {/if}

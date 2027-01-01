@@ -94,9 +94,8 @@
     }}
     legend={{ layout: `horizontal`, layout_tracks: 2 }}
     {...rest}>
-    {#snippet tooltip({ x_formatted, y_formatted, metadata })}
-      {#if metadata}
-        {const point = $derived(metadata as FreqParityPoint)}
+    {#snippet tooltip({ x_formatted, y_formatted, metadata: point })}
+      {#if point}
         <strong>{point.material_id}</strong>
         <FormulaText text={compact_formula(point.formula)} /> ({point.crystal_system}, SG
         {point.spg_num})<br />

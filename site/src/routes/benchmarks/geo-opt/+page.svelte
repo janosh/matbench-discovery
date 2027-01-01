@@ -130,8 +130,8 @@
     </h3>
     <p>
       The default view compares RMSD AUC (higher is better) with the fraction of DFT
-      space-group changes recovered at <code>symprec=1e-2</code> (higher is better). Marker
-      size defaults to model parameters and color to training-set size.
+      space-group changes recovered at <code>symprec=1e-2</code> (higher is better).
+      Marker size defaults to model parameters and color to training-set size.
     </p>
     <DynamicScatter
       models={ACTIVE_MODELS}
@@ -157,12 +157,15 @@
             .map(({ label }) => label)
             .join(`, `)}">
           <ScatterPlot
-            series={filtered_struct_rmsd_sorted.map(({ label, auc, x, y }) => ({
-              x,
-              y,
-              label: `${label} · AUC=${auc}`,
-              markers: `line` as const,
-            }))}
+            series={filtered_struct_rmsd_sorted.map(
+              ({ label, auc, x, y, color, dash }) => ({
+                x,
+                y,
+                label: `${label} · AUC=${auc}`,
+                markers: `line` as const,
+                line_style: { color, dash },
+              }),
+            )}
             x_axis={{ label: `RMSD (unitless)`, range: [0, 0.05] }}
             y_axis={{
               label: `Fraction of all WBM structures`,

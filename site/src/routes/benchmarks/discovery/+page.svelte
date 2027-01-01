@@ -62,7 +62,8 @@
         ...Object.values(labels.DISCOVERY_METRICS),
         labels.METADATA_COLS.links,
         labels.METADATA_COLS.benchmark_added,
-      ].includes(col)}
+      ].includes(col)
+    }
     {discovery_set}
     model_filter={has_discovery_metrics}
     {filters}
@@ -94,9 +95,11 @@ already the y-axis here, so it wastes the color channel) -->
 
 <h2 id="diagnostics">Diagnostics</h2>
 <p>
-  Explore <a href="/benchmarks/discovery/tmi">
+  Explore
+  <a href="/benchmarks/discovery/tmi">
     calibration, element-level errors, and error distributions
-  </a> to see where stability predictions succeed or fail.
+  </a>
+  to see where stability predictions succeed or fail.
 </p>
 
 <TestSet task="discovery" />

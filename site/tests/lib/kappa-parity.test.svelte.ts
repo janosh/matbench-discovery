@@ -2,6 +2,7 @@ import {
   as_phonon_dos,
   build_kappa_parity_series,
   get_kappa_parity_point,
+  has_imaginary_modes,
   kappa_parity_manifest,
   kappa_model_asset,
   kappa_parity_asset_url,
@@ -252,6 +253,14 @@ describe(`kappa parity data helpers`, () => {
     )
     if (expected_sre === null) expect(point).toBeNull()
     else expect(point?.sre).toBeCloseTo(expected_sre, 3)
+  })
+
+  it.each([
+    [[0, 1], false], // empty bin below 0 THz
+    [[0.1, 1], true],
+  ])(`DOS %j at -1 and 1 THz has imaginary modes: %s`, (densities, expected) => {
+    const dos = { type: `phonon` as const, frequencies: [-1, 1], densities }
+    expect(has_imaginary_modes(dos)).toBe(expected)
   })
 
   it(`maps phonon DOS to matterviz shape, or null when absent`, () => {

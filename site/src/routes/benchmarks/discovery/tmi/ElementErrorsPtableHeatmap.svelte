@@ -127,8 +127,8 @@
   </label>
   <label>
     <input type="checkbox" bind:checked={normalized} />
-    Divide each element value by its std. dev. of target energies over all test structures containing
-    a given element
+    Divide each element value by its std. dev. of target energies over all test structures
+    containing a given element
   </label>
   <small>
     This is meant to correct for the fact that some elements are inherently more difficult
@@ -139,14 +139,15 @@
 <PeriodicTable
   {heatmap_values}
   {color_scale}
-  tile_props={{ float_fmt: `.2` }}
+  tile_props={{ float_fmt: `.2`, split_lines: true }}
   show_photo={false}
   missing={{ color: `var(--ptable-missing-bg)` }}>
   {#snippet inset({ active_element })}
     {#if active_element}
       <TableInset style="align-content: center">
         <strong class="model-errors">
-          {active_element.name}: {#each selected_models as model, idx (model.value)}
+          {active_element.name}:
+          {#each selected_models as model, idx (model.value)}
             {#if idx > 0}&ensp;{/if}
             {const elem_error = $derived(
               heatmap_values[active_element.symbol]?.[idx] ?? `n/a`,

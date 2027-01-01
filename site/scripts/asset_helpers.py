@@ -24,8 +24,6 @@ from matbench_discovery.site_payloads import write_json_gz
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-# v3: per-model assets nest by kind (parity/modes)
-PARITY_MANIFEST_SCHEMA_VERSION = 3
 # one manifest entry: {"asset": <content-addressed name>, "sha256": <digest>}
 AssetMeta = dict[str, str]
 # per-model assets keyed by model, then by kind: every model has a "parity" asset, only
@@ -67,16 +65,14 @@ def retained_parity_assets(
     targets: Sequence[Model],
     base: Mapping[str, object],
     asset_prefix: str,
+    recipe: Mapping[str, str],
 ) -> tuple[AssetMeta, ModelAssets]:
-    """Retain the immutable base and peer models from a compatible manifest.
+    """Retain the immutable base and peer models from a manifest the same code wrote.
 
     Targeted and inactive models are dropped so the caller regenerates or prunes them.
     """
-    if manifest["schema_version"] != PARITY_MANIFEST_SCHEMA_VERSION:
-        raise ValueError(
-            f"Expected parity manifest schema {PARITY_MANIFEST_SCHEMA_VERSION}, got "
-            f"{manifest['schema_version']}; run a full refresh"
-        )
+    if manifest.get("recipe") != recipe:
+        raise ValueError("Parity asset code changed; run a full refresh")
     if manifest["base"]["asset"] != content_addressed_name(
         f"{asset_prefix}-base", base
     ):
