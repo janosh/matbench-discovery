@@ -68,10 +68,11 @@ test_set_informed:
 hyperparams:
   evaluation:
     geo_opt:
-      struct_optimizer: FIRE
-      max_force: 0.02
-      max_steps: 500
+      struct_optimizer: PreconLBFGS
       cell_filter: FrechetCellFilter
+      max_force: 0.02
+      max_stress: 0.1
+      max_steps: 500
     phonons:
       protocol: phonondb-v1
       displacement_distance: 0.03
@@ -130,88 +131,88 @@ notes:
 metrics:
   discovery:
     pred_file:
-      name: models/deepmd/dpa-4.5-pro-physmuon-oam/2026-12-29-discovery.csv.gz
-      size: 1647650
-      md5: b69ee28be823cb5dd54915a94eb59729
-      url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/4fdcd80bf4353e827b20a1052a538304d3063f4f/dpa-4.5-pro-oam-physmuon/2026-12-29-discovery.csv.gz
+      name: models/deepmd/dpa-4.5-pro-physmuon-oam/2027-01-01-discovery.csv.gz
+      size: 1645416
+      md5: 6f5ef4b5bf8ff46adbd7cd0c6f377ed9
+      url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/5c3ab4ee144e15797d8ec9afd148b1c6f6b3b62e/dpa-4.5-pro-oam-physmuon/2027-01-01-discovery.csv.gz
     run_info_file:
-      name: models/deepmd/dpa-4.5-pro-physmuon-oam/2026-12-29-discovery-run-info.json
-      size: 1188
-      md5: 3024dd7b63bd22f4f0449318f545e812
-      url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/4fdcd80bf4353e827b20a1052a538304d3063f4f/dpa-4.5-pro-oam-physmuon/2026-12-29-discovery-run-info.json
-    cost: {source: runner, hardware: NVIDIA H100 80GB HBM3, device: cuda, dtype: float32, acceleration: [], n_shards: 16, n_processes: 16, run_time_sec: 186207.43, load_time_sec: 517.3, max_rss_gb: 2.722, max_gpu_mem_gb: 2.113}
+      name: models/deepmd/dpa-4.5-pro-physmuon-oam/2027-01-01-discovery-run-info.json
+      size: 6758
+      md5: 60b2f733077962dab01613efa106fa16
+      url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/5c3ab4ee144e15797d8ec9afd148b1c6f6b3b62e/dpa-4.5-pro-oam-physmuon/2027-01-01-discovery-run-info.json
+    cost: {source: runner, hardware: NVIDIA H100 80GB HBM3, device: cuda, dtype: float32, acceleration: [torch_aot_inductor], n_shards: 4, n_processes: 4, run_time_sec: 45509.28, load_time_sec: 123.91, max_rss_gb: 2.93, max_gpu_mem_gb: 2.129}
     full_test_set:
-      F1: 0.923 # fraction
-      DAF: 5.582 # dimensionless
-      Precision: 0.927 # fraction
-      Recall: 0.919 # fraction
+      F1: 0.924 # fraction
+      DAF: 5.584 # dimensionless
+      Precision: 0.928 # fraction
+      Recall: 0.92 # fraction
       Accuracy: 0.975 # fraction
-      TP: 39246 # count
-      FP: 3076 # count
-      TN: 211199 # count
-      FN: 3442 # count
+      TP: 39265 # count
+      FP: 3063 # count
+      TN: 211212 # count
+      FN: 3423 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.064 # eV/atom
-      R2: 0.872 # dimensionless
+      R2: 0.875 # dimensionless
       missing_preds: 2 # count
     unique_prototypes:
       F1: 0.939 # fraction
-      DAF: 6.182 # dimensionless
-      Precision: 0.941 # fraction
-      Recall: 0.936 # fraction
-      Accuracy: 0.981 # fraction
-      TP: 30706 # count
-      FP: 1920 # count
-      TN: 180763 # count
-      FN: 2099 # count
+      DAF: 6.186 # dimensionless
+      Precision: 0.942 # fraction
+      Recall: 0.937 # fraction
+      Accuracy: 0.982 # fraction
+      TP: 30743 # count
+      FP: 1901 # count
+      TN: 180782 # count
+      FN: 2062 # count
       MAE: 0.016 # eV/atom
-      RMSE: 0.064 # eV/atom
-      R2: 0.879 # dimensionless
+      RMSE: 0.063 # eV/atom
+      R2: 0.882 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
-      name: models/deepmd/dpa-4.5-pro-physmuon-oam/2026-12-29-geo-opt.jsonl.gz
-      size: 87833702
-      md5: b2d8d4737ef4bc82558aa66f7bcf8039
-      url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/4fdcd80bf4353e827b20a1052a538304d3063f4f/dpa-4.5-pro-oam-physmuon/2026-12-29-geo-opt.jsonl.gz
+      name: models/deepmd/dpa-4.5-pro-physmuon-oam/2027-01-01-geo-opt.jsonl.gz
+      size: 89139123
+      md5: 814fd537fdbd624d828af4ff150a8fae
+      url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/5c3ab4ee144e15797d8ec9afd148b1c6f6b3b62e/dpa-4.5-pro-oam-physmuon/2027-01-01-geo-opt.jsonl.gz
     format_version: 2
     index_file:
-      name: models/deepmd/dpa-4.5-pro-physmuon-oam/2026-12-29-geo-opt-index.json.gz
-      size: 53674
-      md5: 6ecda466a03b50544cbae31e69e8d0f2
-      url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/4fdcd80bf4353e827b20a1052a538304d3063f4f/dpa-4.5-pro-oam-physmuon/2026-12-29-geo-opt-index.json.gz
-    analysis_input_md5: b2d8d4737ef4bc82558aa66f7bcf8039
-    rmsd_auc: 0.8335 # fraction
+      name: models/deepmd/dpa-4.5-pro-physmuon-oam/2027-01-01-geo-opt-index.json.gz
+      size: 53760
+      md5: 533e6501e5ce4de8883f8b380d562efe
+      url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/5c3ab4ee144e15797d8ec9afd148b1c6f6b3b62e/dpa-4.5-pro-oam-physmuon/2027-01-01-geo-opt-index.json.gz
+    analysis_input_md5: 814fd537fdbd624d828af4ff150a8fae
+    rmsd_auc: 0.8372 # fraction
     symprec=1e-2:
-      n_sym_ops_mae: 1.6986 # dimensionless
-      symmetry_decrease: 0.0484 # fraction
-      symmetry_match: 0.8205 # fraction
-      symmetry_increase: 0.124 # fraction
-      symmetry_lateral: 0.0071 # fraction
+      n_sym_ops_mae: 1.6459 # dimensionless
+      symmetry_decrease: 0.0357 # fraction
+      symmetry_match: 0.8238 # fraction
+      symmetry_increase: 0.1332 # fraction
+      symmetry_lateral: 0.0073 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 50760 # count
-      symmetry_preservation: 0.9558 # fraction
-      symmetry_recovery: 0.2708 # fraction
+      symmetry_preservation: 0.9538 # fraction
+      symmetry_recovery: 0.2953 # fraction
       analysis_file:
-        name: models/deepmd/dpa-4.5-pro-physmuon-oam/2026-12-29-geo-opt-moyo=0.22.0.parquet
-        size: 7285831
-        md5: 743258160562dbd0dd77b0473afb730a
-        url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/4fdcd80bf4353e827b20a1052a538304d3063f4f/dpa-4.5-pro-oam-physmuon/2026-12-29-geo-opt-moyo=0.22.0.parquet
+        name: models/deepmd/dpa-4.5-pro-physmuon-oam/2027-01-01-geo-opt-moyo=0.22.0.parquet
+        size: 7290959
+        md5: 8e943febdad1400984e00f83b288bdb7
+        url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/5c3ab4ee144e15797d8ec9afd148b1c6f6b3b62e/dpa-4.5-pro-oam-physmuon/2027-01-01-geo-opt-moyo=0.22.0.parquet
     symprec=1e-5:
-      n_sym_ops_mae: 2.0659 # dimensionless
-      symmetry_decrease: 0.0472 # fraction
-      symmetry_match: 0.7037 # fraction
-      symmetry_increase: 0.2438 # fraction
-      symmetry_lateral: 0.0053 # fraction
+      n_sym_ops_mae: 2.1193 # dimensionless
+      symmetry_decrease: 0.0841 # fraction
+      symmetry_match: 0.6991 # fraction
+      symmetry_increase: 0.2102 # fraction
+      symmetry_lateral: 0.0066 # fraction
       n_structures: 256963 # count
       n_symmetry_changes: 62520 # count
-      symmetry_preservation: 0.8769 # fraction
-      symmetry_recovery: 0.1648 # fraction
+      symmetry_preservation: 0.8731 # fraction
+      symmetry_recovery: 0.1576 # fraction
       analysis_file:
-        name: models/deepmd/dpa-4.5-pro-physmuon-oam/2026-12-29-geo-opt-moyo=0.22.0.parquet
-        size: 7285831
-        md5: 743258160562dbd0dd77b0473afb730a
-        url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/4fdcd80bf4353e827b20a1052a538304d3063f4f/dpa-4.5-pro-oam-physmuon/2026-12-29-geo-opt-moyo=0.22.0.parquet
+        name: models/deepmd/dpa-4.5-pro-physmuon-oam/2027-01-01-geo-opt-moyo=0.22.0.parquet
+        size: 7290959
+        md5: 8e943febdad1400984e00f83b288bdb7
+        url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/5c3ab4ee144e15797d8ec9afd148b1c6f6b3b62e/dpa-4.5-pro-oam-physmuon/2027-01-01-geo-opt-moyo=0.22.0.parquet
   phonons:
     kappa_103:
       κ_SRME: 0.089
@@ -273,6 +274,11 @@ metrics:
       size: 1059
       md5: ca3f0b2f37dd7571df36aed575523b6d
       url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/4fdcd80bf4353e827b20a1052a538304d3063f4f/dpa-4.5-pro-oam-physmuon/2026-12-29-md-metrics.csv.gz
+    rollout_file:
+      name: models/deepmd/dpa-4.5-pro-physmuon-oam/2026-12-29-md-rollouts.tar
+      size: 29808640
+      md5: f6d44fe04d154839081e621770e85eac
+      url: https://huggingface.co/orange4664/DPA-4.5-PhysMuon/resolve/5c3ab4ee144e15797d8ec9afd148b1c6f6b3b62e/dpa-4.5-pro-oam-physmuon/2026-12-29-md-rollouts.tar
     cost: {source: runner, hardware: NVIDIA H100 80GB HBM3, device: cuda, dtype: float32, acceleration: [], n_processes: 8, run_time_sec: 5731.28, load_time_sec: 261.32, max_rss_gb: 2.407, max_gpu_mem_gb: 5.751}
     rdf_error: 2.104 # %
     adf_error: 0.8287 # %

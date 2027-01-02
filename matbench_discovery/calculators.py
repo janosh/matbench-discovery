@@ -1000,7 +1000,7 @@ def _deepmd_strict_fp32_graph(
             torch.backends.cudnn.fp32_precision = "ieee"
         else:
             torch.backends.cuda.matmul.allow_tf32 = False
-        return calc
+        return _with_acceleration(calc, "torch_aot_inductor")
 
     return make_calc
 

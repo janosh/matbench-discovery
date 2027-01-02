@@ -243,8 +243,14 @@ def test_deepmd_strict_fp32_export_and_guards(
     assert dp.writes == []
     assert os.environ.keys().isdisjoint(expected_env)
 
-    dp.calc_cls.return_value.dp.deep_eval._device = FakeDevice("cuda:0")
-    factory("cuda", dp.checkpoint)
+    first_calc = Mock()
+    first_calc.dp.deep_eval._device = FakeDevice("cuda:0")
+    second_calc = Mock()
+    second_calc.dp.deep_eval._device = FakeDevice("cuda:0")
+    dp.calc_cls.side_effect = [first_calc, second_calc]
+    calc = factory("cuda", dp.checkpoint)
+    assert calc is first_calc
+    assert vars(calc)[calculators.ACCELERATION_ATTR] == ("torch_aot_inductor",)
     assert os.environ.keys().isdisjoint(expected_env)
     dp.cuda.get_device_name.assert_called_once_with(0)
     dp.cuda.device.assert_called_once_with(0)
@@ -263,7 +269,9 @@ def test_deepmd_strict_fp32_export_and_guards(
     dp.calc_cls.assert_called_once_with(frozen, **dp_kwargs)
 
     dp.exporter.reset_mock()
-    assert factory("cuda", "validated.pt2") is dp.calc_cls.return_value
+    calc = factory("cuda", "validated.pt2")
+    assert calc is second_calc
+    assert vars(calc)[calculators.ACCELERATION_ATTR] == ("torch_aot_inductor",)
     assert os.environ.keys().isdisjoint(expected_env)
     dp.exporter.assert_not_called()
     dp.calc_cls.assert_called_with("validated.pt2", **dp_kwargs)
