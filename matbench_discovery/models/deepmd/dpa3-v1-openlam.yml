@@ -135,6 +135,7 @@ metrics:
       FN: 5155 # count
       MAE: 0.022 # eV/atom
       RMSE: 0.067 # eV/atom
+      R2: 0.863 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.888 # fraction
@@ -148,6 +149,7 @@ metrics:
       FN: 3462 # count
       MAE: 0.022 # eV/atom
       RMSE: 0.065 # eV/atom
+      R2: 0.875 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -219,7 +221,7 @@ metrics:
           md5: fc78a6aa63af69b02ecdbe004f4ae8e6
         run_info_file:
           name: models/deepmd/dpa3-v1-openlam/harmonic/2026-12-06-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/72368839
-          size: 5233
-          md5: c9105c46c662d2d9eda74a9639b527a3
+          url: https://figshare.com/files/73218193
+          size: 5135
+          md5: 91be16ffc2bc6b567b0b83c7cf5d4f34
         cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 2, run_time_sec: 1319.91, load_time_sec: 38.48, max_rss_gb: 2.145, max_gpu_mem_gb: 10.139}

@@ -124,6 +124,7 @@ metrics:
       FN: 7010 # count
       MAE: 0.037 # eV/atom
       RMSE: 0.081 # eV/atom
+      R2: 0.8 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.789 # fraction
@@ -137,6 +138,7 @@ metrics:
       FN: 4989 # count
       MAE: 0.039 # eV/atom
       RMSE: 0.081 # eV/atom
+      R2: 0.808 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -208,7 +210,7 @@ metrics:
           md5: 5e3debae4f1d330b1f0f49fcf646e02c
         run_info_file:
           name: models/deepmd/dpa3-v2-mptrj/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334217
-          size: 8186
-          md5: 60b22fe836c1e6d53f22d0eb6370d10b
+          url: https://figshare.com/files/73218196
+          size: 8096
+          md5: b15e04aa62eabd0b30ea57ab1c31f6b2
         cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 1388.24, max_rss_gb: 5.571, max_gpu_mem_gb: 22.664}

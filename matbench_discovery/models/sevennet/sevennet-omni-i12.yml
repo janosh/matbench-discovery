@@ -208,6 +208,7 @@ metrics:
       FN: 4467 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.067 # eV/atom
+      R2: 0.864 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.912 # fraction
@@ -221,6 +222,7 @@ metrics:
       FN: 2933 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.065 # eV/atom
+      R2: 0.876 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -313,7 +315,7 @@ metrics:
         md5: 990117557a6331c4c81f7a51800a8d89
       run_info_file:
         name: models/sevennet/sevennet-omni-i12/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73054108
-        size: 5349
-        md5: f2b87292ec8f40d957a02b9d7f2698f4
+        url: https://figshare.com/files/73218355
+        size: 5253
+        md5: a13ff12a6b3c4046df237097abe6223e
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 14401.94, load_time_sec: 207.98, max_rss_gb: 2.515, max_gpu_mem_gb: 59.958}  # other runs shared the GPU, so the wall time is an upper bound

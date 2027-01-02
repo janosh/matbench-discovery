@@ -1,5 +1,6 @@
 """File downloads, and cached files verified against their declared MD5."""
 
+import contextlib
 import hashlib
 import os
 import time
@@ -169,7 +170,9 @@ def resolve_verified_file(
     abs_path: str, *, url: str | None, label: str, md5: str | None
 ) -> str:
     """Return abs_path once it holds a file whose declared MD5 (if any) verifies,
-    downloading a missing or checksum-stale file from url (if any).
+    downloading a missing or checksum-stale file from url (if any). A stale file is
+    kept under another name: checkouts share the cache, so it may be a result of another
+    one that isn't uploaded yet.
 
     Raises:
         FileNotFoundError: If the file is missing and there is no URL to fetch it.
@@ -184,7 +187,10 @@ def resolve_verified_file(
                 f"Stale cached file for {label!r} at {abs_path}: "
                 f"expected MD5 {md5}, got {actual_md5}"
             )
-        print(f"Cached file {abs_path!r} fails its MD5 check, expected {md5}")
+        kept = f"{abs_path}.{actual_md5[:8]}"
+        with contextlib.suppress(FileExistsError):
+            os.link(abs_path, kept)  # unlike a copy, never overwrites
+        print(f"Cached file fails its MD5 check, expected {md5}: kept as {kept!r}")
     elif url is None:
         raise FileNotFoundError(f"No {label!r} at {abs_path} and no URL to fetch it")
 

@@ -134,6 +134,7 @@ metrics:
       FN: 4119 # count
       MAE: 0.021 # eV/atom
       RMSE: 0.068 # eV/atom
+      R2: 0.858 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.891 # fraction
@@ -147,6 +148,7 @@ metrics:
       FN: 2821 # count
       MAE: 0.021 # eV/atom
       RMSE: 0.067 # eV/atom
+      R2: 0.869 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -207,9 +209,9 @@ metrics:
         md5: 832bf4903cbef68260a0b47f0ec1b00a
       run_info_file:
         name: models/mobius/mobius-oam/2026-11-17-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72134299
-        size: 5322
-        md5: 624752f28c80f7be584a85c6a19c934b
+        url: https://figshare.com/files/73218304
+        size: 5168
+        md5: cd00413e6f8906dcb56821bbf56df685
       phonon_file:
         name: models/mobius/mobius-oam/2026-11-17-phonons-kappa-103-phonons.json.gz
         url: https://figshare.com/files/72369016

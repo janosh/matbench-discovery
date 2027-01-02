@@ -215,6 +215,7 @@ metrics:
       FN: 7825 # count
       MAE: 0.023 # eV/atom
       RMSE: 0.068 # eV/atom
+      R2: 0.856 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.867 # fraction
@@ -228,6 +229,7 @@ metrics:
       FN: 5257 # count
       MAE: 0.023 # eV/atom
       RMSE: 0.066 # eV/atom
+      R2: 0.87 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -320,7 +322,7 @@ metrics:
         md5: d60e056e28691985d1d177302395f1db
       run_info_file:
         name: models/mattersim/mattersim-v1-5m/2026-12-28-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73066909
-        size: 5228
-        md5: 0229d06b7680e35d09537e79d843bae8
+        url: https://figshare.com/files/73218301
+        size: 5134
+        md5: ed8834f443caf2808040bf83c99b9fcc
       cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 9, run_time_sec: 19123.83, load_time_sec: 200.02, max_rss_gb: 1.822, max_gpu_mem_gb: 8.734}  # other runs shared the GPU, so the wall time is an upper bound

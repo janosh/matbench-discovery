@@ -291,7 +291,6 @@ def test_uv_command_layers_model_packages_on_runner_env(
         "python_version": "3.11",  # provenance only
         "dependencies": ["ase==3.22.1", "Pymatgen>=2024", "torch==2.0.1", "fake-mlip"],
         "find_links": ["https://data.pyg.org/whl/torch-2.0.1.html"],
-        "extra_index_urls": ["https://example.org/simple"],
     }
     patch_model_metadata(monkeypatch, Model["mace_mp_0"], {"environment": environment})
     model = Model["mace_mp_0"]
@@ -301,7 +300,6 @@ def test_uv_command_layers_model_packages_on_runner_env(
         *("uv", "run", "--no-project"),
         *("--with", "torch==2.0.1", "--with", "fake-mlip"),
         *("--find-links", "https://data.pyg.org/whl/torch-2.0.1.html"),
-        *("--extra-index-url", "https://example.org/simple"),
         *("scripts/run_md.py", "--model", "mace_mp_0"),
     ]
     # a uv.toml next to a family's YAMLs (Orb: dm-tree's CMake policy) is passed along
@@ -337,15 +335,14 @@ def test_cpu_requirement(dep: str, cpu_dep: str | None) -> None:
 
 
 def test_cpu_dry_run_wheel_urls(monkeypatch: pytest.MonkeyPatch) -> None:
-    """CPU dry runs point CUDA wheel pages and indexes at their CPU variants."""
+    """CPU dry runs point CUDA wheel pages at their CPU variants."""
     monkeypatch.setattr(calculators.shutil, "which", lambda _name: None)
     pyg = "https://data.pyg.org/whl/torch-2.10.0+{}.html"
-    dgl, torch = "https://data.dgl.ai/{}/repo.html", "https://download.pytorch.org/{}"
-    links, index = (pyg.format("cu126"), dgl.format("cu121")), (torch.format("cu132"),)
-    spec = calculators.CalcSpec(EMT, find_links=links, extra_index_url=index)
-    assert spec.uv_run_cmd("x.py", "--dry-run")[3:9] == [
+    dgl = "https://data.dgl.ai/{}/repo.html"
+    links = (pyg.format("cu126"), dgl.format("cu121"))
+    spec = calculators.CalcSpec(EMT, find_links=links)
+    assert spec.uv_run_cmd("x.py", "--dry-run")[3:7] == [
         *("--find-links", pyg.format("cpu"), "--find-links", dgl.format("cpu")),
-        *("--extra-index-url", torch.format("cpu")),
     ]
     assert spec.uv_run_cmd("x.py")[4] == links[0]  # full runs keep the YAML URLs
 
@@ -876,6 +873,39 @@ def test_alphanet_config_and_dtype(
             "config": f"https://raw.githubusercontent.com/zmyybc/AlphaNet/{config_path}",
         }
     download.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("options", "hip", "fused", "graph"),
+    [
+        ({"device": "cuda", "task": "md"}, None, True, True),
+        ({"device": "cuda", "task": "diatomics"}, None, True, False),
+        ({"device": "cuda", "dtype": "float64"}, None, False, False),
+        ({"device": "cuda"}, "7.2", False, False),  # ROCm
+        ({"device": "cpu"}, None, False, False),
+    ],
+)
+def test_alphanet_v1_5_kernels(
+    options: dict[str, str],
+    hip: str | None,
+    fused: bool,
+    graph: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AlphaNet v1.5's Triton kernels and CUDA graphs need float32 and an NVIDIA GPU."""
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(torch.version, "hip", hip)
+    stub_module(
+        monkeypatch,
+        "alphanet.infer.calc",
+        AlphaNetCalculator=lambda **kwargs: SimpleNamespace(model=Mock(), **kwargs),
+    )
+    make_calc = CALCULATORS["alphanet_oam_v1_5"].make_calc
+    calc = vars(make_calc(checkpoint="model.safetensors", **options))
+    assert (calc["use_fused_ops"], calc["use_cuda_graph"]) == (fused, graph)
+    assert calc["reuse_neighbors"] is (options.get("task") != "diatomics")
+    labels = ("alphanet_triton",) if fused else ()
+    assert calc[calculators.ACCELERATION_ATTR] == labels
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda", "cuda:1"])

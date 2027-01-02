@@ -139,6 +139,7 @@ metrics:
       FN: 3111 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.067 # eV/atom
+      R2: 0.864 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.938 # fraction
@@ -152,6 +153,7 @@ metrics:
       FN: 1863 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.065 # eV/atom
+      R2: 0.876 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -222,9 +224,9 @@ metrics:
         md5: ff51f2130835517b6f3438e35c994ad0
       run_info_file:
         name: models/equiformer_v3/equiformer-v3-oam/2026-12-30-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73136794
-        size: 5282
-        md5: a2d6224332cb4a5e6f70c3d46e893e5e
+        url: https://figshare.com/files/73218229
+        size: 5186
+        md5: cb8c0c5b6d8f2b9d1069d957872daab1
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 18340.07, load_time_sec: 268.38, max_rss_gb: 36.38, max_gpu_mem_gb: 95.553}
   diatomics:
     pred_file:

@@ -35,6 +35,10 @@ describe(`Discovery metric figures`, () => {
       expect(picked_chips()).toEqual(
         cum_pr.models.slice(0, n_models).map(({ label }) => label),
       )
+      // their shading alone marks picked models in the dropdown
+      const options = `.multiselect:has(#fig-models) ul.options > li`
+      expect(document.querySelectorAll(`${options}.selected`)).toHaveLength(n_models)
+      expect(document.querySelector(`${options} input`)).toBeNull()
     },
   )
 

@@ -162,6 +162,7 @@ metrics:
       FN: 6801 # count
       MAE: 0.027 # eV/atom
       RMSE: 0.077 # eV/atom
+      R2: 0.818 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.89 # fraction
@@ -175,6 +176,7 @@ metrics:
       FN: 4565 # count
       MAE: 0.026 # eV/atom
       RMSE: 0.075 # eV/atom
+      R2: 0.833 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -267,7 +269,7 @@ metrics:
         md5: 1a3a784bbb0c392f076b69b37ef78ada
       run_info_file:
         name: models/orb/orb-v2/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73054930
-        size: 5320
-        md5: b94fd2344687412361820138523e0a75
+        url: https://figshare.com/files/73218325
+        size: 5224
+        md5: e5fe6fdf1c0c6808b561d471e92ef62e
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 6391.06, load_time_sec: 279.19, max_rss_gb: 2.842, max_gpu_mem_gb: 0.365}  # other runs shared the GPU, so the wall time is an upper bound

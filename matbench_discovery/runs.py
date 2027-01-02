@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import traceback
 import types
 from collections.abc import Iterable, Mapping, Sequence, Sized
 from typing import TYPE_CHECKING, Any, Final
@@ -33,6 +34,12 @@ TUNING_ENV_PREFIXES: Final = (
     "NVIDIA_TF32_OVERRIDE",
     *("BAM_", "DP_", "EQX_", "HYFF_", "ILMLIP_", "LAM4_", "MACE_", "RACE_V2_"),
     *("SEVENNET_", "TACE_"),
+)
+# absolute POSIX and Windows paths in JSON text, folders with spaces included, but not
+# URLs or units such as eV/A
+LOCAL_PATH: Final = re.compile(
+    r"(?:(?<![\w.:/])|(?<=\\[nrt])|(?<=file://))/(?:[\w.@+-][\w.@+ ()=-]*/)+[\w.@+-]+"
+    r"|\b[A-Za-z]:(?:\\\\|/(?!/))(?:[^\"\\/]*(?:\\\\|/))*[^\"\\/\s]*"
 )
 
 
@@ -300,6 +307,20 @@ def check_resume_labels(
             f"{context}: cannot resume under different run labels (before, now): "
             f"{diff}; use the original model and environment or a new output directory"
         )
+
+
+def error_info(exc: BaseException) -> dict[str, str]:
+    """Message and traceback of an error for published files: local paths are cut to
+    file names.
+    """
+    info = {
+        "message": f"{type(exc).__name__}: {exc}",
+        "traceback": "".join(traceback.format_exception(exc)),
+    }
+    text = json.dumps(info, ensure_ascii=False)
+    return json.loads(
+        LOCAL_PATH.sub(lambda path: re.split(r"[/\\]", path[0])[-1], text)
+    )
 
 
 def package_versions(package_names: Iterable[str]) -> dict[str, str]:

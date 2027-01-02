@@ -8,7 +8,6 @@ import pandas as pd
 import pyarrow.parquet as pq
 import pytest
 from pymatgen.core import Lattice, Structure
-from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
 from matbench_discovery import symmetry, symmetry_files
 from matbench_discovery.enums import Key
@@ -232,8 +231,9 @@ def test_pred_vs_ref_struct_symmetry(tetragonal_struct: Structure) -> None:
         df_partial.loc[key, rms_cols].tolist()
         == df_compared.loc[key, rms_cols].tolist()
     )
-    with pytest.raises(ValueError, match=r"IDs like \['pred-only'\]"):
-        symmetry.structure_distances({"pred-only": pred_struct}, {key: pred_struct})
+    unpaired = symmetry.structure_distances({"pred-only": pred_struct}, {})
+    assert unpaired.empty
+    assert (unpaired.dtypes == "float64").all()
     # all input columns survive in order, followed by the compared ones
     diff_cols = [Key.spg_num_diff, Key.n_sym_ops_diff]
     assert list(df_compared) == [*cols_in, *diff_cols, *rms_cols]
@@ -291,7 +291,7 @@ def test_analyze_symmetry_is_cell_choice_invariant(
     other_struct = (
         cubic_struct * (2, 2, 2)
         if cell == "supercell"
-        else SpacegroupAnalyzer(cubic_struct).get_primitive_standard_structure()
+        else cubic_struct.get_primitive_structure()
     )
     df_conventional = symmetry.analyze_symmetry({"conventional": cubic_struct})
     df_other = symmetry.analyze_symmetry({cell: other_struct})

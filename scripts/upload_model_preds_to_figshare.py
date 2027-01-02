@@ -473,6 +473,9 @@ def update_one_modeling_task_article(
         for key_parts, prior_ref, changes in ref_updates[yaml_path]:
             ref = reduce(operator.getitem, key_parts, section)
             if dict(ref) == prior_ref:
+                # re-added in order, as the evals write a new url before the size
+                for key in changes:
+                    ref.pop(key, None)
                 ref.update(changes)
             else:  # re-registered meanwhile: the uploaded file isn't this ref's
                 changed_refs.append(

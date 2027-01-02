@@ -121,6 +121,10 @@ ignore = [
 ]
 pydocstyle.convention = "google"
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"spglib".msg = "Analyze symmetry with moyopy"
+"pymatgen.symmetry.analyzer".msg = "Wraps spglib, analyze symmetry with moyopy"
+
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["FBT001", "S101"]
 "tests/conftest.py" = ["pytest-fixture-autouse"] # its two autouse fixtures must cover every test

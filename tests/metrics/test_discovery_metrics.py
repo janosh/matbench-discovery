@@ -11,6 +11,7 @@ from sklearn.metrics import (
     classification_report,
     mean_absolute_error,
     mean_squared_error,
+    r2_score,
 )
 
 from matbench_discovery.cli import parse_cli_args, selected_discovery_models
@@ -284,6 +285,7 @@ def test_stable_metrics_nan_handling() -> None:
     assert tuple(metrics[key] for key in confusion) == (1, 1, 2, 1)
     assert metrics["MAE"] == pytest.approx((0.2 + 2 * 5) / 5, rel=1e-12)
     assert metrics["RMSE"] == pytest.approx(((0.04 + 2 * 25) / 5) ** 0.5, rel=1e-12)
+    assert metrics["R2"] == pytest.approx(1 - 10.008 / true_values.var(), rel=1e-12)
 
     with warnings.catch_warnings(action="error"):
         for each_true, each_pred, expected in (
@@ -295,6 +297,7 @@ def test_stable_metrics_nan_handling() -> None:
             assert (metrics["MAE"], metrics["RMSE"]) == pytest.approx(
                 (expected, expected), rel=1e-12, nan_ok=True
             )
+            assert np.isnan(metrics["R2"])  # one truth has no variance
 
 
 def test_stable_metrics_nullable_series() -> None:
@@ -330,6 +333,7 @@ def test_stable_metrics_matches_sklearn() -> None:
         "Accuracy": sklearn_report["accuracy"],
         "MAE": mean_absolute_error(true_values, pred_values),
         "RMSE": mean_squared_error(true_values, pred_values) ** 0.5,
+        "R2": r2_score(true_values, pred_values),
     }
     assert {key: metrics[key] for key in expected} == pytest.approx(expected)
 

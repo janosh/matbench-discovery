@@ -39,15 +39,15 @@
         "sha256": "6420bd71a43b293022a5f2d2f7693446288f844d5e3e584082ae618c14384c9b"
       }
     },
-    "alphanet-v1-oam": {
+    "alphanet-oam-v1.5": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-alphanet-v1-oam-6a4d60e6fa0a3567.json.gz",
-        "sha256": "314266418a1d2d11c0fb9a51d00cffd923935bb5045895276f109e57d8a94d03",
-        "source_md5": "d0facfb94d92cd944ac4b26773dbfa4e"
+        "asset": "kappa-parity-phonondb-v1-modes-alphanet-oam-v1.5-50ddad2350da2bf7.json.gz",
+        "sha256": "73461fe9e0199d6174ba261b973e1c3f5b2904f0f13fa425c1d4bdd2ca9a82c3",
+        "source_md5": "26507d5bf6741c42b59b6a251d8a5968"
       },
       "parity": {
-        "asset": "kappa-parity-phonondb-v1-model-alphanet-v1-oam-df6994b3114ace87.json.gz",
-        "sha256": "2bad5ebf2b713088322cc3d4a6e63014385ea085824a77c33f0ec07863cc2e50"
+        "asset": "kappa-parity-phonondb-v1-model-alphanet-oam-v1.5-189499a90bb06a16.json.gz",
+        "sha256": "5265471823abadfe4dccb4c0b80bd90a3c7dbab09aed08b1edbc232dd01dc2f7"
       }
     },
     "atomicflow": {

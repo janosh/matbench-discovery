@@ -96,7 +96,7 @@
 ## Box Plot of Hull Distance Errors
 
 <LazyHydrate>
-<ModelSelect id="box-models" options={box_options} bind:value={box_selection.selected} select_all_option keep_selected_in_dropdown="checkboxes" />
+<ModelSelect id="box-models" options={box_options} bind:value={box_selection.selected} select_all_option keep_selected_in_dropdown="plain" />
 <BoxPlot
 series={box_series}
 whisker_mode="minmax"

@@ -184,6 +184,7 @@ metrics:
       FN: 4546 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.067 # eV/atom
+      R2: 0.862 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.898 # fraction
@@ -197,6 +198,7 @@ metrics:
       FN: 2981 # count
       MAE: 0.02 # eV/atom
       RMSE: 0.065 # eV/atom
+      R2: 0.875 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -289,7 +291,7 @@ metrics:
         md5: 56d6dee3a247ac4b2143e87568c5f4af
       run_info_file:
         name: models/nequip/nequip-oam-l-0.1/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73054027
-        size: 5334
-        md5: d69d762c3cef6f57c82fb5f345b25096
+        url: https://figshare.com/files/73218310
+        size: 5238
+        md5: 6ca018e25580a2fe3820f1b98f4ba6b5
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, acceleration: [torch_aot_inductor], n_shards: 8, n_processes: 8, run_time_sec: 6139.52, load_time_sec: 470.78, max_rss_gb: 2.178, max_gpu_mem_gb: 14.876}  # other runs shared the GPU, so the wall time is an upper bound

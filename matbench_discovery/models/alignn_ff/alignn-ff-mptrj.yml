@@ -139,9 +139,9 @@ metrics:
         md5: 485746f3840ecc2ca77383c76352d039
       run_info_file:
         name: models/alignn_ff/alignn-ff-mptrj/2026-12-22-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72928081
-        size: 5145
-        md5: c132e61189b8cac768ec1567451c3246
+        url: https://figshare.com/files/73218169
+        size: 5047
+        md5: d20bf2e2f8bab586493db24ef85b9d73
   discovery:
     pred_file:
       name: models/alignn_ff/alignn-ff-mptrj/2026-12-28-discovery.csv.gz
@@ -171,6 +171,7 @@ metrics:
       FN: 8895 # count
       MAE: 0.051 # eV/atom
       RMSE: 0.094 # eV/atom
+      R2: 0.729 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.695 # fraction
@@ -184,6 +185,7 @@ metrics:
       FN: 6509 # count
       MAE: 0.053 # eV/atom
       RMSE: 0.095 # eV/atom
+      R2: 0.735 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

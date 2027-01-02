@@ -1,8 +1,9 @@
 name: Model PR guard
 
 # Model registry, schema, URL and parity checks. New submissions use
-# `lifecycle: pending`, so they pass before ingestion adds their payloads and parity
-# assets and sets them active. Stale payloads fail the main suite's provenance tests.
+# `lifecycle: pending`, so they need no payloads and parity assets before ingestion adds
+# them. Only models-ingested fails until then. Stale payloads fail the main suite's
+# provenance tests.
 # Runs on all PRs, main pushes, and weekly drift checks. Main pushes and PRs into main
 # run only the live `network` checks: test.yml already runs the offline ones there.
 
@@ -54,3 +55,24 @@ jobs:
         run: >-
           uv run --with-editable . --with pytest --with jsonschema pytest
           tests/models/ tests/site/test_parity_assets.py tests/test_enums.py -q --durations=10
+          --deselect tests/test_enums.py::test_models_ingested
+
+  # Its own job, as it fails on every new model's PR until a maintainer ingests the model
+  models-ingested:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UV_NO_PROJECT: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.14"
+
+      - name: All models' files are on the project's Figshare and none is pending
+        run: >-
+          uv run --with-editable . --with pytest pytest
+          tests/test_enums.py::test_models_ingested -q

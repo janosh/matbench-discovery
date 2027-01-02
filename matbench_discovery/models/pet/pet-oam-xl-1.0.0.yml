@@ -174,6 +174,7 @@ metrics:
       FN: 3738 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.072 # eV/atom
+      R2: 0.843 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.929 # fraction
@@ -187,6 +188,7 @@ metrics:
       FN: 2245 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.071 # eV/atom
+      R2: 0.851 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -279,7 +281,7 @@ metrics:
         md5: d6d9f9d07fad8802554e85a40be2241a
       run_info_file:
         name: models/pet/pet-oam-xl-1.0.0/2026-12-29-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73136881
-        size: 5536
-        md5: 676f6feffb00b7bda23b416a3a305bbe
+        url: https://figshare.com/files/73218334
+        size: 5440
+        md5: 9baba87518fbdb47e08543d2bb50624a
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float64, acceleration: [], n_shards: 32, n_processes: 32, run_time_sec: 268189.23, load_time_sec: 725.01, max_rss_gb: 4.895, max_gpu_mem_gb: 40.898}

@@ -149,6 +149,7 @@ metrics:
       FN: 6045 # count
       MAE: 0.027 # eV/atom
       RMSE: 0.069 # eV/atom
+      R2: 0.853 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.842 # fraction
@@ -162,6 +163,7 @@ metrics:
       FN: 4276 # count
       MAE: 0.028 # eV/atom
       RMSE: 0.068 # eV/atom
+      R2: 0.864 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -232,9 +234,9 @@ metrics:
         md5: 918b2081c35d0726a865557cea1b8b46
       run_info_file:
         name: models/hyff/hyff-mat-flash-v1.5/2026-12-28-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73067026
-        size: 5341
-        md5: 8ee0a4ddfe3b8ef3ee3a7a25a78bf5d9
+        url: https://figshare.com/files/73218265
+        size: 5247
+        md5: b66d177e1592e3551084f4492c395fcb
       cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 17149.32, load_time_sec: 66.63, max_rss_gb: 2.007, max_gpu_mem_gb: 0.617}  # other runs shared the GPU, so the wall time is an upper bound
   md:
     pred_file:

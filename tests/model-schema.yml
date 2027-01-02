@@ -100,7 +100,7 @@ definitions:
         uniqueItems: true
         items:
           type: string
-          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding, hyff_compiled, mena_compiled, tace_kernels, allegro_triton, torch_compile]
+          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding, hyff_compiled, mena_compiled, tace_kernels, allegro_triton, alphanet_triton, torch_compile]
       n_shards: &positive_int
         type: integer
         minimum: 1
@@ -342,6 +342,9 @@ definitions:
       FN: *count
       MAE: *non_negative
       RMSE: *non_negative
+      R2:
+        type: number
+        maximum: 1
       missing_preds: *count
     required:
       - F1
@@ -355,6 +358,7 @@ definitions:
       - FN
       - MAE
       - RMSE
+      - R2
       - missing_preds
 
   DiscoveryMetrics:
@@ -656,13 +660,6 @@ definitions:
         description: >
           Extra ``uv --find-links`` URLs for the non-project runner path. Ignored
           when ``project`` is set (put find-links in that project's pyproject).
-      extra_index_urls:
-        type: array
-        items:
-          $ref: '#/definitions/http_url'
-        description: >
-          Extra ``uv --extra-index-url`` entries for the non-project runner path.
-          Ignored when ``project`` is set.
       project:
         type: [string, 'null']
         description: >

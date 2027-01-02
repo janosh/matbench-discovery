@@ -547,7 +547,7 @@ def test_calc_kappa_for_structure_gates_conductivity(
     if harmonic_failure:
 
         def fail(_ph3: object) -> None:
-            raise RuntimeError("harmonic export failed")
+            raise RuntimeError("no '/Users/Jane Doe/runs/harmonic.json'")
 
         monkeypatch.setattr(harmonic, "harmonic_data_from_phono3py", fail)
     computation = calc_kappa_for_structure(
@@ -571,9 +571,10 @@ def test_calc_kappa_for_structure_gates_conductivity(
     )
     if harmonic_failure:
         assert computation.phonons is None
-        assert result["phonon_errors"]["harmonic"]["message"] == (
-            "RuntimeError: harmonic export failed"
-        )
+        # published, so without the folders of local paths
+        error = result["phonon_errors"]["harmonic"]
+        assert error["message"] == "RuntimeError: no 'harmonic.json'"
+        assert f'File "{os.path.basename(__file__)}", line' in error["traceback"]
     else:
         assert computation.phonons is not None
         assert computation.phonons["errors"] == result["phonon_errors"] == {}
@@ -612,7 +613,9 @@ def test_calc_kappa_for_structure_records_failed_stage(
     )
     assert computation.error == f"{error_stage}Error: RuntimeError: failed"
     assert computation.result["errors"] == [computation.error]
-    assert "in fail" in computation.result["error_traceback"][0]
+    error_traceback = computation.result["error_traceback"][0]
+    assert f'File "{os.path.basename(__file__)}", line' in error_traceback
+    assert "in fail" in error_traceback
     assert np.isnan(computation.result[Key.kappa_tot_rta])
     forces = computation.forces or {}
     assert {key for key in ("fc2_forces", "fc3_forces") if key in forces} >= kept
@@ -757,6 +760,7 @@ def test_resumable_shards_strict_merge_and_artifacts(
     assert (run_metadata["cost_source"], run_metadata["hardware"]) == (
         *("runner", "test hardware"),
     )
+    assert run_metadata["dataset_path"] == "phonondb.extxyz"  # no local folders
     stem = f"{tmp_path}/2026-07-01-phonons-kappa-103"
     pred_path = f"{stem}.json.gz"
     artifacts = write_kappa_artifacts(merged_run, pred_file_path=pred_path)

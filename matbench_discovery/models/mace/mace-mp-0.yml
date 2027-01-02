@@ -181,6 +181,7 @@ metrics:
       FN: 8884 # count
       MAE: 0.056 # eV/atom
       RMSE: 0.12 # eV/atom
+      R2: 0.562 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.666 # fraction
@@ -194,6 +195,7 @@ metrics:
       FN: 6474 # count
       MAE: 0.058 # eV/atom
       RMSE: 0.123 # eV/atom
+      R2: 0.553 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -286,7 +288,7 @@ metrics:
         md5: 09b7efed10143645eff6a025ef58de0f
       run_info_file:
         name: models/mace/mace-mp-0/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73053991
-        size: 5358
-        md5: 97e7e86249f15065405fbd976dc38867
+        url: https://figshare.com/files/73218283
+        size: 5262
+        md5: fe8fc20eb25179f6508b2fd314a7158e
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float64, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 6117.37, load_time_sec: 209.13, max_rss_gb: 2.786, max_gpu_mem_gb: 11.471}  # other runs shared the GPU, so the wall time is an upper bound

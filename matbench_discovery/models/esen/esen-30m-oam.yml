@@ -163,6 +163,7 @@ metrics:
       FN: 3751 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.067 # eV/atom
+      R2: 0.863 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.931 # fraction
@@ -176,6 +177,7 @@ metrics:
       FN: 2225 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.065 # eV/atom
+      R2: 0.875 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -268,7 +270,7 @@ metrics:
         md5: 433a407287bae60ca9628262f8ceb7d7
       run_info_file:
         name: models/esen/esen-30m-oam/2026-12-29-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73136821
-        size: 5341
-        md5: 43b07bf3de6509e654d7bbf029eb9e37
+        url: https://figshare.com/files/73218241
+        size: 5245
+        md5: 7df7b200fa1f0d3b535732a8d51825e5
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 18783.06, load_time_sec: 253.98, max_rss_gb: 2.899, max_gpu_mem_gb: 90.84}

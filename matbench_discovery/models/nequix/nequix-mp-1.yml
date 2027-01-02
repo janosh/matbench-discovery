@@ -179,6 +179,7 @@ metrics:
       FN: 7082 # count
       MAE: 0.042 # eV/atom
       RMSE: 0.085 # eV/atom
+      R2: 0.78 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.753 # fraction
@@ -192,6 +193,7 @@ metrics:
       FN: 5138 # count
       MAE: 0.044 # eV/atom
       RMSE: 0.085 # eV/atom
+      R2: 0.787 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -284,7 +286,7 @@ metrics:
         md5: ef5d774ed78b5764181846adc4fdc8da
       run_info_file:
         name: models/nequix/nequix-mp-1/2026-12-28-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73066951
-        size: 5399
-        md5: 331d7513b463859cc626fa68b369c4ec
+        url: https://figshare.com/files/73218319
+        size: 5305
+        md5: 11b8de519ea55a6eba41c7a27cf1ab25
       cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: gpu, acceleration: [], n_shards: 8, n_processes: 13, run_time_sec: 19710.34, load_time_sec: 198.78, max_rss_gb: 17.829}  # other runs shared the GPU, so the wall time is an upper bound

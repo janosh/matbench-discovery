@@ -30,10 +30,10 @@
         "sha256": "19a23b707c6b018e632847a6d0732fe59d83c012a14a95084800cf56dd913543"
       }
     },
-    "alphanet-v1-oam": {
+    "alphanet-oam-v1.5": {
       "parity": {
-        "asset": "energy-parity-wbm-v1-model-alphanet-v1-oam-8f9f5d15549d226b.json.gz",
-        "sha256": "35c65fb6a21c6916f601967d5287d136583da29e939772045621b4184cc6eaf3"
+        "asset": "energy-parity-wbm-v1-model-alphanet-oam-v1.5-72d07f4a547c6199.json.gz",
+        "sha256": "b5095817ee277bf3995517fff387cd9764e736edb1f9eea04820dce0db7b58e1"
       }
     },
     "atomicflow": {

@@ -169,6 +169,7 @@ metrics:
       FN: 3880 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.066 # eV/atom
+      R2: 0.865 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.926 # fraction
@@ -182,6 +183,7 @@ metrics:
       FN: 2498 # count
       MAE: 0.018 # eV/atom
       RMSE: 0.064 # eV/atom
+      R2: 0.878 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -274,7 +276,7 @@ metrics:
         md5: 7101855bc4ba6762ece1ea4701cddec0
       run_info_file:
         name: models/matris/matris-10m-oam/2026-12-30-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73136896
-        size: 5250
-        md5: 5b91a172fba86759bb90bb65c37a5976
+        url: https://figshare.com/files/73218298
+        size: 5154
+        md5: 9d25244c86b4729ed65379a14b971058
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 16436.2, load_time_sec: 57.38, max_rss_gb: 3.932, max_gpu_mem_gb: 59.776}

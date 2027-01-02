@@ -71,7 +71,10 @@
   elemental substitution the structure was generated in).
 </p>
 
-<ColorScaleSelect bind:value={color_scale} aria-label="Color scale" />
+<ColorScaleSelect
+  bind:value={color_scale}
+  aria-label="Color scale"
+  li_option_props={{ style: `padding: 1pt 1ex` }} />
 
 <form>
   {#each filter_groups as { label, filters } (label)}

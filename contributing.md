@@ -67,9 +67,11 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
    Custom `test_<model_key>_<task>.py` scripts must declare their dependencies as [PEP 723 inline metadata](https://docs.astral.sh/uv/guides/scripts/#declaring-script-dependencies) so `uv run test_<model_key>_<task>.py` reproduces them, and should download and cache their checkpoint on first run (e.g. under `~/.cache/<model_key>/`).
 
+   Analyze symmetry with [`moyopy`](https://github.com/spglib/moyo), e.g. through `matbench_discovery.symmetry`, not with `spglib` or pymatgen's `SpacegroupAnalyzer`, which wraps it. Lint rejects both. `spglib` still gets installed, because pymatgen and phonopy depend on it.
+
 3. `matbench_discovery/models/<family>/<model_key>.yml`: records the model's identity, release, provenance, environment, training data and artifacts, validated by [`tests/model-schema.yml`](https://github.com/janosh/matbench-discovery/blob/main/tests/model-schema.yml). Copy a recent model YAML (e.g. [`orb-v3.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/models/orb/orb-v3.yml)) and adapt it. Fields that often go wrong:
 
-   - `lifecycle: pending`: CI then validates the model without requiring site payloads. Ingestion adds them and sets it `active`.
+   - `lifecycle: pending`: CI then validates the model without requiring site payloads. Ingestion adds them and sets it `active`. Until then the `models-ingested` check fails, which is expected. All others must pass.
    - `model_key`: lowercase kebab-case, also the URL slug; the parent folder `<family>/` is lowercase snake_case.
    - `license`: code and weights must be public under licenses that allow research use. Submissions without them aren't accepted. Earlier models without them are `deprecated`, as are outdated ones without a successor: they keep their page and scores but leave the leaderboard.
    - `checkpoint_url`: a direct download link, while `license.checkpoint_url` points to the checkpoint's license. Add the file's `checkpoint_sha256` so that the shared runners reject any other weights.
@@ -212,7 +214,7 @@ uv run --with-editable . scripts/ingest_model.py <model_key> --check
 
 It will:
 
-1. **Check PR requirements**: model metadata, predictions for every task (see item 1 above), complete raw files to rescore them from, prediction URLs, a `test_set_informed` answer, shared-runner registration and dry runs, and run provenance: the package versions your run-info files recorded must satisfy your YAML `environment.dependencies` pins (except packages `matbench-discovery` itself installs), agree across tasks and include no dirty builds (versions ending in `.dYYYYMMDD`, `+dYYYYMMDD` or `.dirty`, built from uncommitted changes). If anything fails, it stops here and lists every failed item.
+1. **Check PR requirements**: model metadata, predictions for every task (see item 1 above), complete raw files to rescore them from, prediction URLs, a `test_set_informed` answer, shared-runner registration and dry runs, and run provenance: the package versions your run-info files recorded must satisfy your YAML `environment.dependencies` pins (except packages `matbench-discovery` itself installs), agree across tasks and include no dirty builds (versions ending in `.dYYYYMMDD`, `+dYYYYMMDD` or `.dirty`, built from uncommitted changes). Run-info files must not contain local paths, as they get published. If anything fails, it stops here and lists every failed item.
 2. **Score your predictions in memory**: discovery, phonons, MD and diatomics metrics as the leaderboard computes them, and the geo-opt symmetry analysis on up to 1,000 relaxed structures from the verified file. The file integrity check covers every row.
 
 `--check` writes nothing to the repo: metrics, parity assets, site payloads and the `lifecycle` change come from the maintainer's ingestion run below. If your YAML already declares scores, CI recomputes them from your files (relaxed structures on a random sample) and fails if one is wrong.
@@ -241,7 +243,7 @@ gh pr create --repo janosh/matbench-discovery --base main \
   --body-file .github/PULL_REQUEST_TEMPLATE/new_model.md
 ```
 
-Done! Once CI passes, a maintainer reviews and ingests your model (see below), and after merge it appears on the leaderboard and in all site figures! 🎉
+Done! Once CI passes (except `models-ingested`, see `lifecycle` above), a maintainer reviews and ingests your model (see below), and after merge it appears on the leaderboard and in all site figures! 🎉
 
 ## 🤖 &thinsp; Ingestion (what happens after your PR is opened)
 

@@ -160,10 +160,10 @@
 <section>
 
 <div class="picker">
-  <ModelSelect id="fig-models" {options} bind:value={selection.selected} select_all_option keep_selected_in_dropdown="checkboxes">
+  <ModelSelect id="fig-models" {options} bind:value={selection.selected} select_all_option keep_selected_in_dropdown="plain">
     {#snippet children({ option: { label, color, dash } })}
       <!-- the chips double as the legend of the line plots -->
-      <svg width="24" height="4" style="margin-right: 5px"><line x2="24" y1="2" y2="2" stroke={color} stroke-width="2" stroke-dasharray={dash} /></svg>
+      <svg width="24" height="4" style="margin-right: 5px; vertical-align: calc(0.5cap - 2px)"><line x2="24" y1="2" y2="2" stroke={color} stroke-width="2" stroke-dasharray={dash} /></svg>
       {label}
     {/snippet}
   </ModelSelect>

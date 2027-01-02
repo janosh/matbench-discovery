@@ -104,7 +104,10 @@
         </Popover>
       {/snippet}
     </MultiSelect>
-    <ColorScaleSelect bind:value={color_scale} aria-label="Color scale" />
+    <ColorScaleSelect
+      bind:value={color_scale}
+      aria-label="Color scale"
+      li_option_props={{ style: `padding: 1pt 1ex` }} />
     <ElemCountsPtable dataset="wbm" {count_mode} {color_scale} bind:log={log_scale} />
   {/snippet}
 

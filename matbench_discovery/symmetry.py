@@ -104,9 +104,6 @@ def structure_distances(
     # positions from DFT-relaxed positions. details in https://github.com/janosh/matbench-discovery/issues/230
     structure_matcher = StructureMatcher(stol=1.0, scale=False)
     shared_ids = sorted(ref_structs.keys() & pred_structs.keys())
-    if not shared_ids:
-        raise ValueError(f"No reference structure for IDs like {[*pred_structs][:3]}")
-
     pbar_kwargs = pbar if isinstance(pbar, dict) else {"disable": not pbar}
     iterator = tqdm(
         shared_ids, **{"leave": False, "desc": "Calculating RMSD"} | pbar_kwargs

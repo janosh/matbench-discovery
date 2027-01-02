@@ -378,14 +378,6 @@ export const MD_METRICS = metric_group(
       unit: `%`,
       visible: false,
     },
-    md_combined_score: {
-      key: `combined_score`,
-      label: `CMDS`,
-      description: `Combined MD score in [0,1] (higher is better). Weighted mean of ΔvDOS (${pct(vdos_error)}), ΔADF (${pct(adf_error)}), pressure score (${pct(pressure_score)}) and Speed (summed rollout wall time, log-scaled, ${pct(run_time_sec)}). ΔvDOS and ΔADF score 1 − error/100. Speed uses measured or estimated times without hardware normalization. Set its weight to zero to include untimed models.`,
-      range: [0, 1],
-      better: `higher`,
-      format: `.3f`,
-    },
     md_run_time_sec: {
       path: `metrics.md.cost`,
       property: `run_time_sec`,
@@ -420,6 +412,15 @@ export const MD_METRICS = metric_group(
       unit: `GB`,
       format: `.3~g`,
       visible: false,
+    },
+    // last, so the score the table is sorted by ends the heatmap columns
+    md_combined_score: {
+      key: `combined_score`,
+      label: `CMDS`,
+      description: `Combined MD score in [0,1] (higher is better). Weighted mean of ΔvDOS (${pct(vdos_error)}), ΔADF (${pct(adf_error)}), pressure score (${pct(pressure_score)}) and Speed (summed rollout wall time, log-scaled, ${pct(run_time_sec)}). ΔvDOS and ΔADF score 1 − error/100. Speed uses measured or estimated times without hardware normalization. Set its weight to zero to include untimed models.`,
+      range: [0, 1],
+      better: `higher`,
+      format: `.3f`,
     },
   },
 )

@@ -81,7 +81,7 @@ describe(`Discovery Task Page`, () => {
       `Methodology`,
     ])
     // every timed model is plotted, with the frontier from the fastest to the best on top
-    const { series = [], x_axis } = comparison_scatter_props()
+    const { series = [], x_axis, color_bar } = comparison_scatter_props()
     const timed = ACTIVE_MODELS.filter(
       ({ metrics }) => metrics?.discovery?.cost?.run_time_sec,
     )
@@ -94,6 +94,7 @@ describe(`Discovery Task Page`, () => {
     expect(frontier?.x[0]).toBe(Math.min(...times))
     expect([...(frontier?.y ?? [])].at(-1)).toBe(Math.max(...scores))
     expect(x_axis?.scale_type).toBe(`log`)
+    expect(color_bar?.title).toContain(`VRAM`)
     expect(doc_query(`#methodology + h3`).closest(`details`)).toBeNull()
     expect(document.body.textContent).toContain(`Convex Hull Construction`)
   })

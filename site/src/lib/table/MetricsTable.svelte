@@ -148,7 +148,7 @@
     sort?: TableSort[]
     column_preset?: string
     // task page whose rerun checks get a Reproducible column. That of MD also gets a Rank
-    // column, left of CMDS to keep the heatmap columns together
+    // column, right of CMDS to keep the heatmap columns together
     repro_task?: RerunTask
     pagination?: Pagination
     // rows left after search/filters in the table's displayed order (all pages), bound
@@ -193,7 +193,7 @@
     [
       ...column_labels.flatMap((col) =>
         repro_task === `md` && col.key === MD_METRICS.md_combined_score.key
-          ? [MD_RANK, col]
+          ? [col, MD_RANK]
           : col,
       ),
       ...(repro_task ? [REPRO_COLS[repro_task]] : []),

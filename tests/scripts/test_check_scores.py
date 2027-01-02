@@ -23,10 +23,29 @@ IDS = [f"wbm-1-{idx}" for idx in range(1, 6)]
     ("declared", "atol", "expected"),
     [
         ({"F1": 0.913, "TP": 30082, "nested": {"err": 18.02}}, 5.1e-4, []),
-        ({"F1": 0.913, "unknown": 7}, 5.1e-4, []),  # undeclared and extra keys
+        # undeclared scores, metadata and nulls
+        ({"cost": {"n_shards": 2}, "pred_file": {"size": 7}, "MAE": None}, 1e-9, []),
+        ({"harmonic": {}, "reproducibility": {}, "status": "partial"}, 1e-9, []),
+        ({"analysis_input_md5": "a", "format_version": 2, "reason": "no Xe"}, 1e-9, []),
+        ({"excluded_formula_reasons": {"Xe": "no PBE curve"}}, 1e-9, []),
+        ({"elements": ["Ba", "Co"]}, 5.1e-4, []),
+        ({"elements": ["Ba"]}, 5.1e-4, ["elements is ['Ba', 'Co'], not ['Ba']"]),
+        ({"elements": 2}, 5.1e-4, ["elements is ['Ba', 'Co'], not 2"]),
+        ({"nested": 0.9}, 5.1e-4, ["nested is {'err': 18.0189}, not 0.9"]),
+        ({"F1": [0.913]}, 5.1e-4, ["F1 is 0.91343, not [0.913]"]),
+        (
+            {"pressure_score": 0.9, "nested": {"extra": 1}, "subset": {"F1": 1}},
+            5.1e-4,
+            [
+                f"{key} can't be recomputed from the submitted files"
+                for key in ("pressure_score", "nested.extra", "subset")
+            ],
+        ),
         ({"F1": 0.913}, 5.1e-5, ["F1 is 0.91343, not 0.913"]),
         ({"F1": None}, 5.1e-4, ["F1 is 0.91343, not None"]),
-        ({"TP": 30083}, 5.1e-4, ["TP is 30082, not 30083"]),
+        # equal at 4 significant digits, but counts are exact
+        ({"TP": 30080}, 5.1e-4, ["TP is 30082, not 30080"]),
+        ({"TP": 30080.0}, 5.1e-4, ["TP is 30082, not 30080.0"]),
         ({"nested": {"err": 18.0}}, 5.1e-4, ["nested.err is 18.019, not 18.0"]),
         ({"recovery": None}, 5.1e-4, []),  # both undefined
     ],
@@ -36,7 +55,8 @@ def test_find_mismatches(
 ) -> None:
     """Rounding passes, anything else declared but different is reported."""
     scores = {
-        "F1": 0.91343, "TP": 30082, "nested": {"err": 18.0189}, "recovery": float("nan")
+        "F1": 0.91343, "TP": 30082, "nested": {"err": 18.0189},
+        "recovery": float("nan"), "elements": ["Ba", "Co"],
     }  # fmt: skip
     assert check_scores.find_mismatches(declared, scores, atol) == expected
 
@@ -101,6 +121,17 @@ def test_score_geo_opt(
     assert scores[symprec_key(1e-5)][Key.symmetry_decrease] == 1
 
 
+def test_score_diatomics_checks_coverage(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The declared count of vibrational frequency fits is recomputed, too."""
+    scores = {"metrics": {}, "vib_freq_coverage": {"n_valid": 3}}
+    monkeypatch.setattr(check_scores.diatomics, "score", lambda _model: scores)
+    recomputed = check_scores.score_diatomics(Model["alignn"])
+    declared = {"pbe_vib_freq_coverage": {"n_valid": 4}}
+    assert check_scores.find_mismatches(declared, recomputed, 1e-9) == [
+        "pbe_vib_freq_coverage.n_valid is 3, not 4"
+    ]
+
+
 def test_main_scores_changed_tasks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -119,6 +150,8 @@ def test_main_scores_changed_tasks(
         "discovery": pred | {"F1": 0.5},
         "phonons": {"kappa_103": pred | {"κ_SRME": 0.5}},
         "md": {"status": "not_available"},
+        "geo_opt": {"rmsd_auc": 0.5},  # its files are missing, which must not hide it
+        "diatomics": pred | {"status": "partial", "reason": "no Xe", "tortuosity": 1},
     }
 
     def write(metrics: dict[str, dict[str, object]]) -> None:
@@ -129,7 +162,12 @@ def test_main_scores_changed_tasks(
         patch_model_metadata(monkeypatch, model, yaml_path=str(yaml_path))
 
     monkeypatch.setattr(check_scores, "ROOT", str(tmp_path))
-    scores = {"discovery": {"F1": 0.5}, "phonons": {"kappa_103": {"κ_SRME": 0.5}}}
+    scores = {
+        "discovery": {"F1": 0.5},
+        "geo_opt": {"rmsd_auc": 0.5},
+        "phonons": {"kappa_103": {"κ_SRME": 0.5}},
+        "diatomics": {"tortuosity": 1.0},
+    }
     for task in check_scores.SCORERS:
         monkeypatch.setitem(
             check_scores.SCORERS, task, lambda _model, task=task: scores[task]
@@ -138,7 +176,7 @@ def test_main_scores_changed_tasks(
     git("commit", "--allow-empty", "--no-verify", "-m", "empty")
     write(metrics)
     git("add", "model.yml")
-    assert check_scores.changed_tasks("HEAD") == {model: ["discovery", "phonons"]}
+    assert check_scores.changed_tasks("HEAD") == {model: list(scores)}
     assert check_scores.main(["HEAD"]) == 0
     git("commit", "--no-verify", "-m", "model")
     assert check_scores.changed_tasks("HEAD") == {}

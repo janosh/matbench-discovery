@@ -179,6 +179,7 @@ metrics:
       FN: 3211 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.065 # eV/atom
+      R2: 0.869 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.937 # fraction
@@ -192,6 +193,7 @@ metrics:
       FN: 1953 # count
       MAE: 0.016 # eV/atom
       RMSE: 0.064 # eV/atom
+      R2: 0.881 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -284,7 +286,7 @@ metrics:
         md5: c285a0d46afa6d4cd2a386340dd44582
       run_info_file:
         name: models/tace/tece-oam-rra-1.0/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73054138
-        size: 5379
-        md5: 159c39dd9e962108d5daf7b7365138ce
+        url: https://figshare.com/files/73218367
+        size: 5283
+        md5: 21ebed0185d07d879d49371b8b13cb5f
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_shards: 8, n_processes: 8, run_time_sec: 8359.67, load_time_sec: 924.07, max_rss_gb: 3.302, max_gpu_mem_gb: 56.04}  # other runs shared the GPU, so the wall time is an upper bound

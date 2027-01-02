@@ -123,6 +123,7 @@ metrics:
       FN: 12927 # count
       MAE: 0.058 # eV/atom
       RMSE: 0.097 # eV/atom
+      R2: 0.711 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.625 # fraction
@@ -136,6 +137,7 @@ metrics:
       FN: 9715 # count
       MAE: 0.06 # eV/atom
       RMSE: 0.098 # eV/atom
+      R2: 0.717 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -208,9 +210,9 @@ metrics:
           md5: 5c23db217c0633bd108cd9519cc64aef
         run_info_file:
           name: models/bam/bam-mp-core/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334157
-          size: 8200
-          md5: 2d795670c29de575f3b84f05e129b0d6
+          url: https://figshare.com/files/73218181
+          size: 8110
+          md5: 4c2540e3436fb7907d8b70a875a96ddb
         cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 576.55, max_rss_gb: 3.027, max_gpu_mem_gb: 45.719}
   diatomics:
     pred_file:

@@ -300,7 +300,6 @@ class CalcSpec:
     make_calc: Callable[..., Calculator]
     deps: tuple[str, ...] = ()  # YAML environment.dependencies (submission provenance)
     find_links: tuple[str, ...] = ()  # uv --find-links (e.g. PyG/dgl wheel pages)
-    extra_index_url: tuple[str, ...] = ()  # uv --extra-index-url entries
     project: str | None = None
     uv_config: str | None = None  # uv.toml next to the model YAML (uv --config-file)
     auto_checkpoint: bool = False
@@ -330,9 +329,9 @@ class CalcSpec:
 
         With project, that pyproject owns resolution (incl. Python and
         override-dependencies); YAML dependencies stay for display only. Otherwise
-        the script's PEP 723 header picks Python and core packages, and runner_deps,
-        find_links and extra indexes add the model's calculator stack: CPU builds for a
-        --dry-run without an NVIDIA driver (CUDA kernel wheels fail to load there).
+        the script's PEP 723 header picks Python and core packages, and runner_deps and
+        find_links add the model's calculator stack: CPU builds for a --dry-run without
+        an NVIDIA driver (CUDA kernel wheels fail to load there).
         """
         if self.project:
             mode = ["--project", self.project, "--isolated", "python"]
@@ -342,7 +341,6 @@ class CalcSpec:
             pairs = (
                 *(("--with", dep) for dep in self.runner_deps(cpu=cpu)),
                 *(("--find-links", url(link)) for link in self.find_links),
-                *(("--extra-index-url", url(index)) for index in self.extra_index_url),
                 *((("--config-file", self.uv_config),) if self.uv_config else ()),
             )
             mode = ["--no-project", *(tok for pair in pairs for tok in pair)]
@@ -369,7 +367,6 @@ def _runtime_calc_spec(
             make_calc,
             deps=tuple(environment["dependencies"]),
             find_links=tuple(environment.get("find_links", ())),
-            extra_index_url=tuple(environment.get("extra_index_urls", ())),
             project=environment.get("project"),
             uv_config=uv_config if os.path.isfile(uv_config) else None,
             auto_checkpoint=auto_checkpoint,
@@ -1081,6 +1078,30 @@ def _alphanet(model: Model, *, config_url: str) -> Callable[..., Calculator]:
     return make_calc
 
 
+def _alphanet_v1_5(
+    device: str, checkpoint: str, dtype: str = "float32", task: str | None = None
+) -> Calculator:
+    """Load AlphaNet with the configuration in its weights file. Float32 on NVIDIA GPUs
+    uses fused Triton kernels and CUDA graphs, which dimer scans gain nothing from.
+    """
+    import torch
+    from alphanet.infer.calc import AlphaNetCalculator
+
+    torch.set_float32_matmul_precision("highest")  # no TF32
+    is_nvidia = device.startswith("cuda") and torch.version.hip is None
+    fused, dimers = is_nvidia and dtype == "float32", task == "diatomics"
+    calc = AlphaNetCalculator(
+        ckpt_path=checkpoint,
+        device=device,
+        precision={"float32": "32", "float64": "64"}[dtype],
+        use_fused_ops=fused,
+        use_cuda_graph=fused and not dimers,
+        reuse_neighbors=not dimers,
+    )
+    calc.model.requires_grad_(requires_grad=False)
+    return _with_acceleration(calc, *(("alphanet_triton",) if fused else ()))
+
+
 def _pet(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
     """Export PET's metatrain checkpoint and load it as a metatomic calculator."""
     import torch
@@ -1629,6 +1650,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "nequix_mp_1": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
         "nequix_mp_1_pft": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
         "pet_oam_xl_1_0_0": _checkpoint_spec(_pet),
+        "alphanet_oam_v1_5": _checkpoint_spec(_alphanet_v1_5, ext=".safetensors"),
         "alphanet_v1_mptrj": _named_spec(
             functools.partial(_alphanet, config_url=_ALPHANET_MPTRJ_CONFIG),
             _checkpoint_spec,

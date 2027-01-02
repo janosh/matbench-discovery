@@ -189,6 +189,7 @@ metrics:
       FN: 3849 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.066 # eV/atom
+      R2: 0.866 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.925 # fraction
@@ -202,6 +203,7 @@ metrics:
       FN: 2503 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.064 # eV/atom
+      R2: 0.879 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -294,7 +296,7 @@ metrics:
         md5: 2acc57094a895c49ed83acac7ce53fbf
       run_info_file:
         name: models/grace/grace-3l-oam-l/2026-12-28-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73066876
-        size: 5274
-        md5: 94b0d386112c92cf879ac71893b2c6b1
+        url: https://figshare.com/files/73218256
+        size: 5180
+        md5: 13730c2819c7caf7e9d21e034dedd395
       cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 21088.04, load_time_sec: 263.7, max_rss_gb: 3.02, max_gpu_mem_gb: 4.393}  # other runs shared the GPU, so the wall time is an upper bound

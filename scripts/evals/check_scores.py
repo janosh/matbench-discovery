@@ -2,9 +2,10 @@
 if a declared number is wrong. CI runs this on every PR against its base commit.
 
 Discovery, phonons, MD and diatomics are rescored in full. Matching every relaxed
-structure to DFT takes ~10 min, so geo-opt scores are recomputed from the model's
-analysis Parquet, and N_SAMPLED random rows of that from the structures. Undeclared
-scores are fine: ingestion computes them.
+structure to DFT takes ~20 CPU minutes, so geo-opt scores are recomputed from the
+model's analysis Parquet, and N_SAMPLED random rows of that from the structures.
+Undeclared scores are fine: ingestion computes them. Declared ones that the files don't
+yield fail.
 
 Example usage:
     uv run --with-editable . scripts/evals/check_scores.py origin/main
@@ -18,6 +19,7 @@ import random
 import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
+from numbers import Integral, Real
 from typing import Any
 
 import numpy as np
@@ -43,6 +45,17 @@ N_SAMPLED = 2_000  # relaxed structures compared to their rows in the analysis f
 # a few structures sit on a symmetry tolerance, where platforms may disagree
 MAX_SAMPLE_MISMATCH = 0.002
 MAX_MODELS = 8  # per task, keeps CI fast if a PR rescores the whole roster
+# keys of a metrics section, besides file references, that aren't scores
+METADATA = {
+    "analysis_input_md5",
+    "cost",
+    "excluded_formula_reasons",
+    "format_version",
+    "harmonic",
+    "reason",
+    "reproducibility",
+    "status",
+}
 MATERIAL_ID = re.compile(rb'"material_id": ?"([^"]+)"')
 
 
@@ -64,7 +77,6 @@ def score_geo_opt(model: Model) -> dict[str, Any]:
     for symprec in SYMPRECS:
         ref = (section.get(symprec_key(symprec)) or {}).get("analysis_file") or {}
         if (name := file_ref_name(ref)) is None:
-            print(f"\tNot checked: no analysis_file for {symprec_key(symprec)}")
             return {}
         path = resolve_verified_file(
             artifact_path(name), url=file_ref_url(ref), label=name, md5=ref.get("md5")
@@ -128,46 +140,60 @@ def score_geo_opt(model: Model) -> dict[str, Any]:
     }
 
 
+def score_diatomics(model: Model) -> dict[str, object]:
+    """Mean diatomic metrics and the coverage of the vibrational frequency fits."""
+    scores = diatomics.score(model)
+    return {
+        **diatomic_metric_means(scores["metrics"]),
+        "pbe_vib_freq_coverage": scores["vib_freq_coverage"],
+    }
+
+
 SCORERS: dict[str, Callable[[Model], Mapping[Any, Any]]] = {
     "discovery": discovery.score,
     "geo_opt": score_geo_opt,
     "phonons": score_phonons,
     "md": md.score,
-    "diatomics": lambda model: diatomic_metric_means(diatomics.score(model)["metrics"]),
+    "diatomics": score_diatomics,
 }
 
 
 def find_mismatches(
     declared: Mapping[str, Any], scores: Mapping[Any, Any], atol: float
 ) -> list[str]:
-    """Declared numbers that are neither within atol of the recomputed score nor equal
-    to it at 4 significant digits. Counts must be equal.
+    """Declared scores that the files don't yield, or that are neither within atol of
+    the recomputed score nor equal to it at 4 significant digits. Counts must be equal.
     """
+    scores = {str(key): score for key, score in scores.items()}
     found = []
-    for key, score in scores.items():
-        if str(key) not in declared:
+    for key, value in declared.items():
+        score = scores.get(key)
+        # equality covers counts, lists and nulls without a score
+        if key in METADATA or key.endswith("_file") or value == score:
             continue
-        value = declared[str(key)]
-        if isinstance(score, Mapping):
-            found += [
-                f"{key}.{mismatch}"
-                for mismatch in find_mismatches(value or {}, score, atol)
-            ]
-            continue
-        number = np.nan if value is None else value
-        if isinstance(value, int) and float(score).is_integer():
-            same = value == score
-        else:
-            same = float(f"{score:.4g}") == value or np.isclose(
-                number, score, rtol=0, atol=atol, equal_nan=True
+        if key not in scores:
+            found.append(f"{key} can't be recomputed from the submitted files")
+        elif isinstance(value, Mapping) and isinstance(score, Mapping):
+            nested = find_mismatches(value, score, atol)
+            found += [f"{key}.{mismatch}" for mismatch in nested]
+        elif not (isinstance(value, Real | None) and isinstance(score, Real)):
+            found.append(f"{key} is {score}, not {value}")
+        elif isinstance(score, Integral) or not (
+            float(f"{score:.4g}") == value
+            or np.isclose(
+                np.nan if value is None else value,
+                score,
+                rtol=0,
+                atol=atol,
+                equal_nan=True,
             )
-        if not same:
+        ):
             found.append(f"{key} is {score:.5g}, not {value}")
     return found
 
 
 def changed_tasks(base: str) -> dict[Model, list[str]]:
-    """Tasks with predictions whose metrics section differs from the base commit's."""
+    """Submitted tasks whose metrics section differs from the base commit's."""
 
     def git(*args: str) -> subprocess.CompletedProcess[str]:
         cmd = ("git", *args)
@@ -191,7 +217,7 @@ def changed_tasks(base: str) -> dict[Model, list[str]]:
             task
             for task in SCORERS
             if (section := model.metrics.get(task))
-            and "pred_file" in (section.get("kappa_103") or section)
+            and section.keys() - {"reason", "status"}  # partial sections have scores
             and section != (old.get("metrics") or {}).get(task)
         ]
         if tasks:
@@ -212,10 +238,12 @@ def main(raw_args: Sequence[str] | None = None) -> int:
 
         def check_one(
             model: Model, task: str = task, scorer: Callable[..., Any] = scorer
-        ) -> None:
+        ) -> str | None:
             atol = 5.1e-4 if task == "discovery" else 5.1e-5  # as the evals round
-            if found := find_mismatches(model.metrics[task], scorer(model), atol):
+            scores = scorer(model)
+            if found := find_mismatches(model.metrics[task], scores, atol):
                 raise ValueError(f"wrong metrics.{task}: {'; '.join(found)}")
+            return None if scores else "no scores and no analysis_file yet"
 
         models = [model for model, tasks in changed.items() if task in tasks]
         if len(models) > MAX_MODELS:

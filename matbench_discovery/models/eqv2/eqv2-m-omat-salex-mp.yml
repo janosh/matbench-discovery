@@ -169,6 +169,7 @@ metrics:
       FN: 3455 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.072 # eV/atom
+      R2: 0.843 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.926 # fraction
@@ -182,6 +183,7 @@ metrics:
       FN: 2220 # count
       MAE: 0.019 # eV/atom
       RMSE: 0.07 # eV/atom
+      R2: 0.854 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -275,7 +277,7 @@ metrics:
           md5: 9ab0f4877ae6bb2445840f82fdbcfa61
         run_info_file:
           name: models/eqv2/eqv2-m-omat-salex-mp/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334403
-          size: 8234
-          md5: d7b469c4289b3ba742951717213ae429
+          url: https://figshare.com/files/73218232
+          size: 8144
+          md5: 7a0e4e215e8b11a86f9ca4c940414d5e
         cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 950.21, max_rss_gb: 2.61, max_gpu_mem_gb: 52.258}

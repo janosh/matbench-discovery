@@ -156,6 +156,7 @@ metrics:
       FN: 3233 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.067 # eV/atom
+      R2: 0.865 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.934 # fraction
@@ -169,6 +170,7 @@ metrics:
       FN: 2050 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.065 # eV/atom
+      R2: 0.877 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -239,9 +241,9 @@ metrics:
         md5: 4606527c65c88412f1ae404aed68ca64
       run_info_file:
         name: models/prophet/prophet-oame-mbd/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73054084
-        size: 5394
-        md5: 07f5efc5c319abc1a84343285e3e8303
+        url: https://figshare.com/files/73218337
+        size: 5298
+        md5: 55c2a7f114828ff1807b35167fe0b624
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [prophet_kernels], n_shards: 8, n_processes: 9, run_time_sec: 22039.76, load_time_sec: 167.12, max_rss_gb: 3.131, max_gpu_mem_gb: 27.601}  # other runs shared the GPU, so the wall time is an upper bound
   diatomics:
     pred_file:

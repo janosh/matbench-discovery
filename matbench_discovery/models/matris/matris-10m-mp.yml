@@ -170,6 +170,7 @@ metrics:
       FN: 6065 # count
       MAE: 0.03 # eV/atom
       RMSE: 0.077 # eV/atom
+      R2: 0.82 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.851 # fraction
@@ -183,6 +184,7 @@ metrics:
       FN: 4293 # count
       MAE: 0.031 # eV/atom
       RMSE: 0.076 # eV/atom
+      R2: 0.829 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:
@@ -275,7 +277,7 @@ metrics:
         md5: 3078a38e34c03fa9e7093e0804c98132
       run_info_file:
         name: models/matris/matris-10m-mp/2026-12-30-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73158316
-        size: 5274
-        md5: 76c16755931f65cec86a319f67f04277
+        url: https://figshare.com/files/73218295
+        size: 5178
+        md5: b83e2925d07ce5e817b24a3583b57f34
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 9, run_time_sec: 17205.22, load_time_sec: 195.05, max_rss_gb: 3.839, max_gpu_mem_gb: 55.263}  # other runs shared the GPU, so the wall time is an upper bound

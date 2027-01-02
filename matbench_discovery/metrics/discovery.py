@@ -193,7 +193,7 @@ def stable_metrics(
     stability_threshold: float = STABILITY_THRESHOLD,
 ) -> dict[str, float]:
     """Get a dictionary of stability prediction metrics. Mostly binary classification
-    metrics, but also MAE and RMSE over all materials with a truth (see cap_errors).
+    metrics, but also MAE, RMSE and R2 over all materials with a truth (see cap_errors).
 
     Args:
         each_true (Sequence[float | None] | pd.Series): true energy above convex hull
@@ -210,7 +210,7 @@ def stable_metrics(
 
     Returns:
         dict[str, float]: dictionary of classification metrics with keys DAF, Precision,
-            Recall, Accuracy, F1, TP, FP, TN, FN, MAE, RMSE.
+            Recall, Accuracy, F1, TP, FP, TN, FN, MAE, RMSE, R2.
     """
     # align once by label: classification and regression must pair the same rows
     each_true_arr, each_pred_arr = _aligned_numeric(each_true, each_pred)
@@ -229,6 +229,7 @@ def stable_metrics(
     recall = _safe_div(n_true_pos, n_total_pos)
 
     errors = cap_errors(each_pred_arr - each_true_arr)[each_true_arr.notna()]
+    mean_sq_error = (errors**2).mean()
 
     return dict(
         # A complete miss has F1=0. Keep NaN if either input is undefined.
@@ -244,7 +245,8 @@ def stable_metrics(
         TN=n_true_neg,
         FN=n_false_neg,
         MAE=errors.abs().mean(),
-        RMSE=(errors**2).mean() ** 0.5,
+        RMSE=mean_sq_error**0.5,
+        R2=1 - _safe_div(mean_sq_error, each_true_arr.var(ddof=0)),
     )
 
 
@@ -303,6 +305,7 @@ def write_metrics_to_yaml(
     units = {
         "MAE": "eV/atom",
         "RMSE": "eV/atom",
+        "R2": "dimensionless",
         "DAF": "dimensionless",
         **dict.fromkeys(("Precision", "Recall", "Accuracy", "F1"), "fraction"),
         **dict.fromkeys(("TP", "FP", "TN", "FN", str(Key.missing_preds)), "count"),
