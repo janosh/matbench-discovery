@@ -431,7 +431,7 @@
     {/each}
     <div class="models-picker">
       <label for="{picker_id}-shown">Show</label>
-      <!-- checkbox list instead of a legend: 50+ legend items buried the plot -->
+      <!-- instead of a legend: 50+ legend items buried the plot -->
       <MultiSelect
         id="{picker_id}-shown"
         options={model_options}
@@ -449,14 +449,14 @@
           }
         }
         key={(opt: { key: string }) => opt.key}
-        keep_selected_in_dropdown="checkboxes"
+        keep_selected_in_dropdown="plain"
         select_all_option
         selected_display="summary"
         labels={{
           selected_summary: (count, total) => `${count} of ${total} ${item_name}`,
         }}
         placeholder="No {item_name}"
-        style="flex: none; width: 200px; margin: 0; font-size: 14px; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent" />
+        style="flex: none; width: 200px; margin: 0; font-size: 14px" />
     </div>
     {#if model_selection && comparison.keys.size}
       <button
@@ -480,11 +480,16 @@
   </div>
 
   {#if !plot_data.length}
-    <p style="text-align: center">No {item_name} have values for all selected columns.</p>
+    <p>No {item_name} have values for all selected columns.</p>
   {:else if model_options.every(({ key }) => hidden_keys.has(key))}
-    <p style="text-align: center">
+    <p>
       No {item_name} shown.
-      <button type="button" onclick={() => (hidden_keys = new Set())}>Show all</button>
+      <button
+        type="button"
+        style="font-size: inherit"
+        onclick={() => (hidden_keys = new Set())}>
+        Show all
+      </button>
     </p>
   {/if}
 
@@ -628,6 +633,11 @@
     position: relative;
     z-index: 1;
   }
+  /* as small as the controls above it */
+  div.dynamic-scatter > p {
+    text-align: center;
+    font-size: 14px;
+  }
   div.log-controls,
   div.log-controls label,
   .property-picker,
@@ -667,22 +677,11 @@
       }
     }
     /* zebra stripes like table rows (app.css) to tell adjacent options apart */
-    ul.options > li:nth-child(odd):not(.active) {
+    ul.options > li:nth-child(odd):not(.active, .selected) {
       background: var(--table-odd);
     }
   }
   .models-picker :global {
-    /* checkboxes a bit smaller than MultiSelect's 16px, centered on their label */
-    ul.options > li:has(> input.option-checkbox) {
-      display: flex;
-      align-items: center;
-    }
-    input.option-checkbox {
-      width: 13px;
-      height: 13px;
-      margin: 0 8px 0 0;
-      flex-shrink: 0;
-    }
     /* keep the "remove all" × inside the field: the count list must shrink instead */
     ul.selected {
       min-width: 0;

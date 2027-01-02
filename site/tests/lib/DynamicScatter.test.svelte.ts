@@ -253,7 +253,7 @@ it.each([
   },
 )
 
-it(`keeps duplicate labels distinct and shows or hides models from a checkbox picker`, async () => {
+it(`keeps duplicate labels distinct and shows or hides models from a picker`, async () => {
   const models = make_models(10, 20, 30).map((model) => ({
     ...model,
     model_name: `Duplicate label`,
@@ -268,14 +268,19 @@ it(`keeps duplicate labels distinct and shows or hides models from a checkbox pi
       ...picker.querySelectorAll<HTMLLIElement>(`li[role="option"]:not(.select-all)`),
     ].find((li) => li.textContent?.trim() === label)
   const labels = models.map(({ model_name, model_key }) => `${model_name} (${model_key})`)
-  // no legend: a checkbox list of every model, all shown to start, summarized as a count
+  // no legend: a list of every model, all shown to start, summarized as a count
   expect(document.querySelector(`.legend`)).toBeNull()
   expect(labels.every(option)).toBe(true)
   expect(doc_query(`li.summary`, picker).textContent).toBe(`3 of 3 models`)
   expect(plotted()).toBe(3)
+  const shaded = () =>
+    labels.map((label) => option(label)?.classList.contains(`selected`))
+  expect(shaded()).toEqual([true, true, true])
 
   option(labels[0])?.click()
   await tick()
+  expect(shaded()).toEqual([false, true, true]) // the only mark, no checkboxes
+  expect(picker.querySelector(`input[type="checkbox"]`)).toBeNull()
   expect([plotted(), doc_query(`li.summary`, picker).textContent]).toEqual([
     2,
     `2 of 3 models`,

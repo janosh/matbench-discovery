@@ -314,6 +314,10 @@ input:not([type='range']):focus {
 /* a MultiSelect's input blends into its box, also when focused */
 div.multiselect ul.selected input {
   background: inherit;
+  /* iOS zooms in on fields with text below 16px */
+  @media (pointer: fine) {
+    font-size: inherit;
+  }
 }
 /* own caret: the native one sits at a fixed inset from the border, which padding can't widen */
 select {
