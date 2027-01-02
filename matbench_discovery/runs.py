@@ -35,10 +35,11 @@ TUNING_ENV_PREFIXES: Final = (
     *("BAM_", "DP_", "EQX_", "HYFF_", "ILMLIP_", "LAM4_", "MACE_", "RACE_V2_"),
     *("SEVENNET_", "TACE_"),
 )
-# absolute POSIX and Windows paths in JSON text, not URLs or units such as eV/A
+# absolute POSIX and Windows paths in JSON text, folders with spaces included, but not
+# URLs or units such as eV/A
 LOCAL_PATH: Final = re.compile(
-    r"(?:(?<![\w.:/])|(?<=\\[nrt])|(?<=file://))/(?:[\w.@+-]+/)+[\w.@+-]+"
-    r"|\b[A-Za-z]:(?:\\\\|/(?!/))(?:[^\"\\\s]|\\\\)*"
+    r"(?:(?<![\w.:/])|(?<=\\[nrt])|(?<=file://))/(?:[\w.@+-][\w.@+ ()=-]*/)+[\w.@+-]+"
+    r"|\b[A-Za-z]:(?:\\\\|/(?!/))(?:[^\"\\/]*(?:\\\\|/))*[^\"\\/\s]*"
 )
 
 

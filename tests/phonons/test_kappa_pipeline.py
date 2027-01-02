@@ -547,7 +547,7 @@ def test_calc_kappa_for_structure_gates_conductivity(
     if harmonic_failure:
 
         def fail(_ph3: object) -> None:
-            raise RuntimeError("no /home/me/harmonic.json")
+            raise RuntimeError("no '/Users/Jane Doe/runs/harmonic.json'")
 
         monkeypatch.setattr(harmonic, "harmonic_data_from_phono3py", fail)
     computation = calc_kappa_for_structure(
@@ -573,7 +573,7 @@ def test_calc_kappa_for_structure_gates_conductivity(
         assert computation.phonons is None
         # published, so without the folders of local paths
         error = result["phonon_errors"]["harmonic"]
-        assert error["message"] == "RuntimeError: no harmonic.json"
+        assert error["message"] == "RuntimeError: no 'harmonic.json'"
         assert f'File "{os.path.basename(__file__)}", line' in error["traceback"]
     else:
         assert computation.phonons is not None

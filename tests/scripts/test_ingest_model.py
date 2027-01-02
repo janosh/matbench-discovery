@@ -1090,9 +1090,10 @@ def run_info(versions: object, worker_versions: object = None) -> str:
                 ("/home/me/data/wbm.zip", ["/home/me/data/wbm.zip"]),
                 ("warning:\n/home/me/wbm.zip:3", ["/home/me/wbm.zip"]),
                 ("mace @ file:///home/me/mace", ["/home/me/mace"]),
-                (r"C:\Users\me\wbm.zip", [r"C:\\Users\\me\\wbm.zip"]),
+                ("no /Users/Jo Doe/Box (Lab)/a.py", ["/Users/Jo Doe/Box (Lab)/a.py"]),
+                (r"C:\Jane Doe\wbm.zip 1", [r"C:\\Jane Doe\\wbm.zip"]),
                 ("C:/Users/me/wbm.zip", ["C:/Users/me/wbm.zip"]),
-                ("wbm.zip https://figshare.com/files/1 s3://data/a/b eV/A", []),
+                ("wbm.zip https://figshare.com/files/1 s3://data/a/b 1 / eV/A", []),
             )
         ),
         ("mace_mpa_0", None, None, []),  # no run-info files: skipped
