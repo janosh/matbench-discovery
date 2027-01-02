@@ -806,9 +806,16 @@ def _alignn(device: str, checkpoint: str) -> Calculator:
     return SingleEvaluation(AlignnAtomwiseCalculator(path=model_dir, device=device))
 
 
-def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calculator]:
-    """Export a DPA4/DPA4C checkpoint once per GPU model and kernel policy.
+def _deepmd_graph(
+    backend: str,
+    *freeze_args: str,
+    triton: str = "2",
+    cuda: str = "1",
+    **neighbor_options: str,
+) -> Callable[..., Calculator]:
+    """Export a DPA4 checkpoint once per GPU model and kernel policy.
 
+    triton and cuda are the default DP_TRITON_INFER and DP_CUDA_INFER levels.
     neighbor_options pick the DP neighbor builder matching the exported interface.
     """
 
@@ -833,7 +840,7 @@ def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calcul
         on_gpu = target.type == "cuda"
         kernel_env = {
             key: os.environ.get(key, default) if on_gpu else "0"
-            for key, default in (("DP_TRITON_INFER", "2"), ("DP_CUDA_INFER", "1"))
+            for key, default in (("DP_TRITON_INFER", triton), ("DP_CUDA_INFER", cuda))
         } | {"DP_AMP_INFER": os.environ.get("DP_AMP_INFER", "0")}
         gpu = torch.cuda.get_device_name(target) if on_gpu else "cpu"
         gpu = re.sub(r"[^\w.-]+", "-", gpu).strip("-")
@@ -844,7 +851,7 @@ def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calcul
             f"{'-'.join(kernel_env.values())}.pt2"
         )
         _run_to_atomic_output(
-            ["dp", backend, "freeze", "-c", checkpoint, "-o", "{output}"],
+            ["dp", backend, "freeze", *freeze_args, "-c", checkpoint, "-o", "{output}"],
             frozen,
             source_paths=(checkpoint,),
             tool_packages=("deepmd-kit", "torch", "triton"),
@@ -859,6 +866,10 @@ def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calcul
 # pt exports edge_vec/nlist artifacts, pt-expt graph ones; DeepPot rejects crossings
 _DPA4_GRAPH = _deepmd_graph("--pt", nlist_backend="native")
 _DPA4C_GRAPH = _deepmd_graph("--pt-expt", neighbor_graph_method="cell")
+_DPA40_GRAPH = _deepmd_graph("--pt", triton="1", nlist_backend="native")
+_DPA45_GRAPH = _deepmd_graph(
+    "--pt-expt", "--single-rank", cuda="2", neighbor_graph_method="auto"
+)
 
 
 def _tace(
@@ -1696,10 +1707,13 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         # _deepmd_freeze) shape-guards nall != nloc, failing on ghost-free isolated
         # dimers (NB its 2026-09-05 kappa harmonic run used the frozen .pt2)
         "dpa_4_0_1_pro_mptrj": _checkpoint_spec(_deepmd, ext=".pt"),
+        "dpa_4_0_1_pro_physmuon_mptrj": _checkpoint_spec(_DPA40_GRAPH, ext=".pt"),
         "dpa_4_1_air_oam": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
         "dpa_4_1_max_oam": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
         "dpa_4_1_max_oam_pft": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
         "dpa_4_1c_air_oam": _checkpoint_spec(_DPA4C_GRAPH, ext=".pt"),
+        "dpa_4_5_plus_physmuon_mptrj": _checkpoint_spec(_DPA45_GRAPH, ext=".pt"),
+        "dpa_4_5_pro_physmuon_oam": _checkpoint_spec(_DPA45_GRAPH, ext=".pt"),
         "equflash_29m_oam": _checkpoint_spec(_equflash, ext=".pt"),
         "equflashv2_45m_oam": _checkpoint_spec(_equflash, ext=".pt"),
         "mena_lam_6": _checkpoint_spec(_mena_lam6, ext=".pt"),

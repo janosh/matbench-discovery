@@ -46,16 +46,29 @@ def fake_deepmd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamesp
 
 
 @pytest.mark.parametrize(
-    ("factory", "backend", "options"),
+    ("factory", "freeze", "levels", "options"),
     [
-        (calculators._DPA4_GRAPH, "--pt", {"nlist_backend": "native"}),
-        (calculators._DPA4C_GRAPH, "--pt-expt", {"neighbor_graph_method": "cell"}),
+        (calculators._DPA4_GRAPH, ["--pt"], "21", {"nlist_backend": "native"}),
+        (calculators._DPA40_GRAPH, ["--pt"], "11", {"nlist_backend": "native"}),
+        (
+            calculators._DPA4C_GRAPH,
+            ["--pt-expt"],
+            "21",
+            {"neighbor_graph_method": "cell"},
+        ),
+        (
+            calculators._DPA45_GRAPH,
+            ["--pt-expt", "--single-rank"],
+            "22",
+            {"neighbor_graph_method": "auto"},
+        ),
     ],
 )
 def test_deepmd_graph_export_and_load(
     fake_deepmd: SimpleNamespace,
     factory: Callable[..., object],
-    backend: str,
+    freeze: list[str],
+    levels: str,
     options: dict[str, str],
 ) -> None:
     """Each architecture exports with its CLI and loads with its neighbor builder."""
@@ -63,12 +76,16 @@ def test_deepmd_graph_export_and_load(
     assert vars(calc)[calculators.ACCELERATION_ATTR] == ("torch_aot_inductor",)
     (command, frozen), kwargs = fake_deepmd.exporter.call_args
     checkpoint = fake_deepmd.checkpoint
-    assert command == ["dp", backend, "freeze", "-c", checkpoint, "-o", "{output}"]
+    backend, *args = freeze
+    output = ["-c", checkpoint, "-o", "{output}"]
+    assert command == ["dp", backend, "freeze", *args, *output]
     host = f"{sys.platform}-{platform.machine()}"
-    assert frozen.endswith(f"-{backend[2:]}-{host}-NVIDIA-A800-SXM4-2-1-0.pt2")
+    assert frozen.endswith(
+        f"-{backend[2:]}-{host}-NVIDIA-A800-SXM4-{'-'.join(levels)}-0.pt2"
+    )
     assert kwargs["env_overrides"] == {
-        "DP_TRITON_INFER": "2",
-        "DP_CUDA_INFER": "1",
+        "DP_TRITON_INFER": levels[0],
+        "DP_CUDA_INFER": levels[1],
         "DP_AMP_INFER": "0",
     }
     assert kwargs["timeout_sec"] == 3 * 60 * 60
