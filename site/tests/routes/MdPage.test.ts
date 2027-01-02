@@ -91,7 +91,14 @@ describe(`MD Task Page`, () => {
     const table = doc_query(`section.full-bleed table`)
     const headers = [...table.querySelectorAll(`th`)].map(header_name)
     const col_idx = headers.indexOf(`Rank`)
-    expect(headers[col_idx + 1]).toBe(`CMDS`)
+    // the heatmap columns end with the score, followed by its rank
+    expect(headers.slice(col_idx - 3, col_idx + 2)).toEqual([
+      `twall`,
+      `t/tmin`,
+      `CMDS`,
+      `Rank`,
+      `Params`,
+    ])
     const ranks = () =>
       [...table.querySelectorAll(`tbody tr`)].map((row) => {
         const cell = doc_query(`td:nth-child(${col_idx + 1})`, row)
