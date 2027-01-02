@@ -806,9 +806,16 @@ def _alignn(device: str, checkpoint: str) -> Calculator:
     return SingleEvaluation(AlignnAtomwiseCalculator(path=model_dir, device=device))
 
 
-def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calculator]:
-    """Export a DPA4/DPA4C checkpoint once per GPU model and kernel policy.
+def _deepmd_graph(
+    backend: str,
+    *freeze_args: str,
+    triton: str = "2",
+    cuda: str = "1",
+    **neighbor_options: str,
+) -> Callable[..., Calculator]:
+    """Export a DPA4 checkpoint once per GPU model and kernel policy.
 
+    triton and cuda are the default DP_TRITON_INFER and DP_CUDA_INFER levels.
     neighbor_options pick the DP neighbor builder matching the exported interface.
     """
 
@@ -833,7 +840,7 @@ def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calcul
         on_gpu = target.type == "cuda"
         kernel_env = {
             key: os.environ.get(key, default) if on_gpu else "0"
-            for key, default in (("DP_TRITON_INFER", "2"), ("DP_CUDA_INFER", "1"))
+            for key, default in (("DP_TRITON_INFER", triton), ("DP_CUDA_INFER", cuda))
         } | {"DP_AMP_INFER": os.environ.get("DP_AMP_INFER", "0")}
         gpu = torch.cuda.get_device_name(target) if on_gpu else "cpu"
         gpu = re.sub(r"[^\w.-]+", "-", gpu).strip("-")
@@ -844,7 +851,7 @@ def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calcul
             f"{'-'.join(kernel_env.values())}.pt2"
         )
         _run_to_atomic_output(
-            ["dp", backend, "freeze", "-c", checkpoint, "-o", "{output}"],
+            ["dp", backend, "freeze", *freeze_args, "-c", checkpoint, "-o", "{output}"],
             frozen,
             source_paths=(checkpoint,),
             tool_packages=("deepmd-kit", "torch", "triton"),
@@ -859,132 +866,9 @@ def _deepmd_graph(backend: str, **neighbor_options: str) -> Callable[..., Calcul
 # pt exports edge_vec/nlist artifacts, pt-expt graph ones; DeepPot rejects crossings
 _DPA4_GRAPH = _deepmd_graph("--pt", nlist_backend="native")
 _DPA4C_GRAPH = _deepmd_graph("--pt-expt", neighbor_graph_method="cell")
-
-
-def _deepmd_strict_fp32_graph(
-    backend: str,
-    *,
-    extra_freeze_args: tuple[str, ...] = (),
-    default_triton_lvl: str = "2",
-    default_cuda_lvl: str = "2",
-    cache_prefix: str = "dpa45",
-    **dp_kwargs: object,
-) -> Callable[..., Calculator]:
-    """Export registered models' pinned `.pt` weights locally in strict FP32.
-
-    Callers supplying a precompiled `.pt2` must ensure it was exported in strict FP32.
-    """
-
-    def make_calc(device: str, checkpoint: str) -> Calculator:
-        """Disable TF32/AMP, freeze `.pt` -> `.pt2` once per policy, and load DP."""
-        if os.environ.get("DP_AMP_INFER", "0") != "0":
-            raise ValueError(f"{cache_prefix} requires DP_AMP_INFER=0")
-        if os.environ.get("DP_TF32_INFER", "0") != "0":
-            raise ValueError(f"{cache_prefix} requires DP_TF32_INFER=0")
-
-        import torch
-        from deepmd.calculator import DP
-        from deepmd.pt_expt.utils.env import DEVICE
-
-        target = torch.device(device)
-        target_index = target.index or 0
-        on_gpu = target.type == "cuda"
-        if (target.type, target_index) != (DEVICE.type, DEVICE.index or 0):
-            raise ValueError(
-                f"DeePMD initialized on {DEVICE}, but {device} was requested. Request "
-                "cpu with DEVICE=cpu, or pick one GPU with CUDA_VISIBLE_DEVICES and "
-                "request cuda."
-            )
-        if not checkpoint.endswith(".pt2"):
-            triton_lvl = (
-                os.environ.get("DP_TRITON_INFER", default_triton_lvl) if on_gpu else "0"
-            )
-            cuda_lvl = (
-                os.environ.get("DP_CUDA_INFER", default_cuda_lvl) if on_gpu else "0"
-            )
-            if on_gpu and int(triton_lvl) > 2:
-                raise ValueError("Use DP_TRITON_INFER <= 2 to avoid fp16x3 split GEMMs")
-
-            # The freeze subprocess bakes the kernel choices into the graph.
-            kernel_env = {
-                "NVIDIA_TF32_OVERRIDE": "0",
-                "TORCH_ALLOW_TF32_CUBLAS_OVERRIDE": "0",
-                "DP_TF32_INFER": "0",
-                "DP_AMP_INFER": "0",
-                "DP_CUTILE_INFER": "0",
-                "DP_CUTE_INFER": "0",
-                "DP_TRITON_INFER": triton_lvl,
-                "DP_CUDA_INFER": cuda_lvl,
-            }
-            if not on_gpu:
-                kernel_env["DEVICE"] = "cpu"
-
-            gpu = torch.cuda.get_device_name(target_index) if on_gpu else "cpu"
-            gpu = re.sub(r"[^\w.-]+", "-", gpu).strip("-")
-            digest = file_digest(checkpoint)
-            frozen = (
-                f"{CHECKPOINT_DIR}/{cache_prefix}-{digest[:16]}-{backend[2:]}-"
-                f"{sys.platform}-{platform.machine()}-{gpu}-"
-                f"t{triton_lvl}-c{cuda_lvl}-a0-tf32off.pt2"
-            )
-            _run_to_atomic_output(
-                [
-                    *("dp", backend, "freeze", *extra_freeze_args),
-                    *("-c", checkpoint, "-o", "{output}"),
-                ],
-                frozen,
-                source_paths=(checkpoint,),
-                tool_packages=("deepmd-kit", "torch", "triton"),
-                env_overrides=kernel_env,
-                timeout_sec=3 * 60 * 60,
-            )
-            checkpoint = frozen
-
-        # AOTI loads on the current GPU unless the archive itself selects CPU.
-        with torch.cuda.device(target_index) if on_gpu else contextlib.nullcontext():
-            calc = DP(checkpoint, **dp_kwargs)
-            actual = calc.dp.deep_eval._device  # noqa: SLF001
-            if (actual.type, actual.index or 0) != (target.type, target_index):
-                mismatch = ValueError(
-                    f"DeePMD .pt2 loaded on {actual}, but {device} was requested"
-                )
-                close = getattr(calc.dp, "close", None)
-                if callable(close):
-                    try:
-                        close()
-                    except Exception as exc:
-                        raise mismatch from exc
-                raise mismatch
-
-        # Synchronize legacy TF32 flags before setting per-backend IEEE precision.
-        torch.set_float32_matmul_precision("highest")
-        torch.backends.cudnn.allow_tf32 = False
-        if hasattr(torch.backends.cuda.matmul, "fp32_precision") and hasattr(
-            torch.backends.cudnn, "fp32_precision"
-        ):
-            torch.backends.cuda.matmul.fp32_precision = "ieee"
-            torch.backends.cudnn.fp32_precision = "ieee"
-        else:
-            torch.backends.cuda.matmul.allow_tf32 = False
-        return _with_acceleration(calc, "torch_aot_inductor")
-
-    return make_calc
-
-
-_DPA45_GRAPH = _deepmd_strict_fp32_graph(
-    "--pt-expt",
-    extra_freeze_args=("--single-rank",),
-    default_triton_lvl="2",
-    default_cuda_lvl="2",
-    cache_prefix="dpa45",
-    neighbor_graph_method="auto",
-)
-_DPA40_STRICT_GRAPH = _deepmd_strict_fp32_graph(
-    "--pt",
-    default_triton_lvl="1",
-    default_cuda_lvl="1",
-    cache_prefix="dpa40",
-    nlist_backend="native",
+_DPA40_GRAPH = _deepmd_graph("--pt", triton="1", nlist_backend="native")
+_DPA45_GRAPH = _deepmd_graph(
+    "--pt-expt", "--single-rank", cuda="2", neighbor_graph_method="auto"
 )
 
 
@@ -1823,9 +1707,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         # _deepmd_freeze) shape-guards nall != nloc, failing on ghost-free isolated
         # dimers (NB its 2026-09-05 kappa harmonic run used the frozen .pt2)
         "dpa_4_0_1_pro_mptrj": _checkpoint_spec(_deepmd, ext=".pt"),
-        "dpa_4_0_1_pro_physmuon_mptrj": _checkpoint_spec(
-            _DPA40_STRICT_GRAPH, ext=".pt"
-        ),
+        "dpa_4_0_1_pro_physmuon_mptrj": _checkpoint_spec(_DPA40_GRAPH, ext=".pt"),
         "dpa_4_1_air_oam": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
         "dpa_4_1_max_oam": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
         "dpa_4_1_max_oam_pft": _checkpoint_spec(_DPA4_GRAPH, ext=".pt"),
