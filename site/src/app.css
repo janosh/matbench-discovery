@@ -305,8 +305,8 @@ input:focus {
 input:not([type='range']):focus {
   background: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.13));
 }
-/* don't change background color for svelte-widgets MultiSelect */
-ul.selected input {
+/* a MultiSelect's input blends into its box, also when focused */
+div.multiselect ul.selected input {
   background: inherit;
 }
 /* own caret: the native one sits at a fixed inset from the border, which padding can't widen */
