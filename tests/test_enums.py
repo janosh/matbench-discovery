@@ -311,8 +311,8 @@ def first_byte(session: requests.Session, url: str) -> requests.Response:
 
 @pytest.mark.network
 def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
-    """Active and pending models' files are in project Figshare articles with matching
-    size/md5, so a new model's PR fails until ingestion archives its files.
+    """All models' files are in project Figshare articles with matching size/md5, so
+    a new model's PR fails until ingestion archives its files.
     """
     # checked from public file listings, no downloads
     hosted: dict[str, dict[str, Any]] = {}
@@ -334,8 +334,6 @@ def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
                 break
     problems, outside, n_checked = [], [], 0
     for model in Model:
-        if model.metadata["lifecycle"] not in {"active", "pending"}:
-            continue
         for key_path, name in iter_file_refs(model.metrics):
             ref = reduce(getitem, key_path, model.metrics)
             url = ref.get("url") or ""
