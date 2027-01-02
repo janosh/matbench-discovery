@@ -175,6 +175,7 @@ metrics:
       FN: 8172
       MAE: 0.027
       RMSE: 0.07
+      R2: 0.851
       missing_preds: 0
     unique_prototypes:
       F1: 0.835
@@ -188,6 +189,7 @@ metrics:
       FN: 5852
       MAE: 0.028
       RMSE: 0.068
+      R2: 0.863
       missing_preds: 0
   geo_opt:
     pred_file:

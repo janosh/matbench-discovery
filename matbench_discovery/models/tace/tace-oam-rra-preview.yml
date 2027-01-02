@@ -149,6 +149,7 @@ metrics:
       FN: 3299 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.068 # eV/atom
+      R2: 0.86 # dimensionless
       missing_preds: 0 # count
     unique_prototypes:
       F1: 0.934 # fraction
@@ -162,6 +163,7 @@ metrics:
       FN: 2043 # count
       MAE: 0.017 # eV/atom
       RMSE: 0.066 # eV/atom
+      R2: 0.871 # dimensionless
       missing_preds: 0 # count
   geo_opt:
     pred_file:

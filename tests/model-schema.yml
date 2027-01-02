@@ -342,6 +342,9 @@ definitions:
       FN: *count
       MAE: *non_negative
       RMSE: *non_negative
+      R2:
+        type: number
+        maximum: 1
       missing_preds: *count
     required:
       - F1
@@ -355,6 +358,7 @@ definitions:
       - FN
       - MAE
       - RMSE
+      - R2
       - missing_preds
 
   DiscoveryMetrics:

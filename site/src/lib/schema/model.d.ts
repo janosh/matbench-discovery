@@ -711,5 +711,6 @@ export interface DiscoveryMetricsSet {
   FN: number
   MAE: number
   RMSE: number
+  R2: number
   missing_preds: number
 }
