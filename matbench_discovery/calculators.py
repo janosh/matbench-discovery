@@ -1081,29 +1081,28 @@ def _alphanet(model: Model, *, config_url: str) -> Callable[..., Calculator]:
     return make_calc
 
 
-def _alphanet_e7(
+def _alphanet_v1_5(
     device: str, checkpoint: str, dtype: str = "float32", task: str | None = None
 ) -> Calculator:
-    """Load the embedded AlphaNet configuration and enable the FP32 CUDA path."""
+    """Load AlphaNet with the configuration in its weights file. Float32 on NVIDIA GPUs
+    uses fused Triton kernels and CUDA graphs, which dimer scans gain nothing from.
+    """
     import torch
     from alphanet.infer.calc import AlphaNetCalculator
 
-    torch.set_float32_matmul_precision("highest")
-    torch.backends.cuda.matmul.allow_tf32 = False
-    torch.backends.cudnn.allow_tf32 = False
-    fast = device.startswith("cuda") and dtype == "float32"
-    graph = fast and task != "diatomics"
+    torch.set_float32_matmul_precision("highest")  # no TF32
+    is_nvidia = device.startswith("cuda") and torch.version.hip is None
+    fused, dimers = is_nvidia and dtype == "float32", task == "diatomics"
     calc = AlphaNetCalculator(
         ckpt_path=checkpoint,
         device=device,
         precision={"float32": "32", "float64": "64"}[dtype],
-        use_fused_ops=fast,
-        use_cuda_graph=graph,
-        reuse_neighbors=task != "diatomics",
-        sticky_stress=True,
+        use_fused_ops=fused,
+        use_cuda_graph=fused and not dimers,
+        reuse_neighbors=not dimers,
     )
     calc.model.requires_grad_(requires_grad=False)
-    return calc
+    return _with_acceleration(calc, *(("alphanet_triton",) if fused else ()))
 
 
 def _pet(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
@@ -1654,7 +1653,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "nequix_mp_1": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
         "nequix_mp_1_pft": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
         "pet_oam_xl_1_0_0": _checkpoint_spec(_pet),
-        "alphanet_oam_v1_5": _checkpoint_spec(_alphanet_e7, ext=".safetensors"),
+        "alphanet_oam_v1_5": _checkpoint_spec(_alphanet_v1_5, ext=".safetensors"),
         "alphanet_v1_mptrj": _named_spec(
             functools.partial(_alphanet, config_url=_ALPHANET_MPTRJ_CONFIG),
             _checkpoint_spec,

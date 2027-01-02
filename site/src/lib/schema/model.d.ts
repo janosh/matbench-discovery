@@ -255,6 +255,7 @@ export type Cost = (
     | 'mena_compiled'
     | 'tace_kernels'
     | 'allegro_triton'
+    | 'alphanet_triton'
     | 'torch_compile'
   )[]
   n_shards?: number

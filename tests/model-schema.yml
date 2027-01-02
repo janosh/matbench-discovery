@@ -100,7 +100,7 @@ definitions:
         uniqueItems: true
         items:
           type: string
-          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding, hyff_compiled, mena_compiled, tace_kernels, allegro_triton, torch_compile]
+          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding, hyff_compiled, mena_compiled, tace_kernels, allegro_triton, alphanet_triton, torch_compile]
       n_shards: &positive_int
         type: integer
         minimum: 1

@@ -129,7 +129,7 @@ notes:
     and peak memory.
   training: We found that training on MPtrj for too long degrades the model's generalization to other tasks.
     The model was therefore trained for two epochs on OMat24, then fine-tuned for two epochs on MPtrj, sAlex
-    and OMat24 force and stress labels combined in equal proportion by data volume into a single epoch. The
+    and OMat24 force and stress labels combined in equal proportion by data volume in each epoch. The
     resulting checkpoint is the one we consider better in practical use, although it scores lower on WBM than
     the previous version.
   evaluation: WBM used PreconLBFGS with FrechetCellFilter, a force threshold of 0.02 eV/Å, a stress threshold
@@ -170,13 +170,12 @@ metrics:
       Recall: 0.809
       Accuracy: 0.941
       TP: 34516
-      FP: 7089
-      TN: 207186
+      FP: 7090
+      TN: 207185
       FN: 8172
       MAE: 0.027
-      RMSE: 0.068
-      R2: 0.856
-      missing_preds: 2
+      RMSE: 0.07
+      missing_preds: 0
     unique_prototypes:
       F1: 0.835
       DAF: 5.582
@@ -189,7 +188,6 @@ metrics:
       FN: 5852
       MAE: 0.028
       RMSE: 0.068
-      R2: 0.863
       missing_preds: 0
   geo_opt:
     pred_file:

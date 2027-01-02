@@ -878,6 +878,39 @@ def test_alphanet_config_and_dtype(
     download.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    ("options", "hip", "fused", "graph"),
+    [
+        ({"device": "cuda", "task": "md"}, None, True, True),
+        ({"device": "cuda", "task": "diatomics"}, None, True, False),
+        ({"device": "cuda", "dtype": "float64"}, None, False, False),
+        ({"device": "cuda"}, "7.2", False, False),  # ROCm
+        ({"device": "cpu"}, None, False, False),
+    ],
+)
+def test_alphanet_v1_5_kernels(
+    options: dict[str, str],
+    hip: str | None,
+    fused: bool,
+    graph: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AlphaNet v1.5's Triton kernels and CUDA graphs need float32 and an NVIDIA GPU."""
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(torch.version, "hip", hip)
+    stub_module(
+        monkeypatch,
+        "alphanet.infer.calc",
+        AlphaNetCalculator=lambda **kwargs: SimpleNamespace(model=Mock(), **kwargs),
+    )
+    make_calc = CALCULATORS["alphanet_oam_v1_5"].make_calc
+    calc = vars(make_calc(checkpoint="model.safetensors", **options))
+    assert (calc["use_fused_ops"], calc["use_cuda_graph"]) == (fused, graph)
+    assert calc["reuse_neighbors"] is (options.get("task") != "diatomics")
+    labels = ("alphanet_triton",) if fused else ()
+    assert calc[calculators.ACCELERATION_ATTR] == labels
+
+
 @pytest.mark.parametrize("device", ["cpu", "cuda", "cuda:1"])
 def test_prophet_factory_honors_requested_device(
     device: str, monkeypatch: pytest.MonkeyPatch

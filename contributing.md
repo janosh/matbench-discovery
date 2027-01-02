@@ -67,7 +67,7 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
    Custom `test_<model_key>_<task>.py` scripts must declare their dependencies as [PEP 723 inline metadata](https://docs.astral.sh/uv/guides/scripts/#declaring-script-dependencies) so `uv run test_<model_key>_<task>.py` reproduces them, and should download and cache their checkpoint on first run (e.g. under `~/.cache/<model_key>/`).
 
-   Analyze symmetry with [`moyopy`](https://github.com/spglib/moyo), e.g. through `matbench_discovery.symmetry`, not with `spglib` or pymatgen's `SpacegroupAnalyzer`, which wraps it. Lint rejects both. Only the phonon runner still installs `spglib`, because phonopy, phono3py and seekpath need it.
+   Analyze symmetry with [`moyopy`](https://github.com/spglib/moyo), e.g. through `matbench_discovery.symmetry`, not with `spglib` or pymatgen's `SpacegroupAnalyzer`, which wraps it. Lint rejects both. `spglib` still gets installed, because pymatgen and phonopy depend on it.
 
 3. `matbench_discovery/models/<family>/<model_key>.yml`: records the model's identity, release, provenance, environment, training data and artifacts, validated by [`tests/model-schema.yml`](https://github.com/janosh/matbench-discovery/blob/main/tests/model-schema.yml). Copy a recent model YAML (e.g. [`orb-v3.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/models/orb/orb-v3.yml)) and adapt it. Fields that often go wrong:
 
