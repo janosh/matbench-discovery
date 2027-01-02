@@ -71,7 +71,7 @@ To add a model to the leaderboard, open a model-submission pull request to the [
 
 3. `matbench_discovery/models/<family>/<model_key>.yml`: records the model's identity, release, provenance, environment, training data and artifacts, validated by [`tests/model-schema.yml`](https://github.com/janosh/matbench-discovery/blob/main/tests/model-schema.yml). Copy a recent model YAML (e.g. [`orb-v3.yml`](https://github.com/janosh/matbench-discovery/blob/main/matbench_discovery/models/orb/orb-v3.yml)) and adapt it. Fields that often go wrong:
 
-   - `lifecycle: pending`: CI then validates the model without requiring site payloads. Ingestion adds them and sets it `active`.
+   - `lifecycle: pending`: CI then validates the model without requiring site payloads. Ingestion adds them and sets it `active`. Until it has archived your files on the project's Figshare, the `model-pr-guard` check fails in `test_model_file_refs_match_figshare`. That's expected.
    - `model_key`: lowercase kebab-case, also the URL slug; the parent folder `<family>/` is lowercase snake_case.
    - `license`: code and weights must be public under licenses that allow research use. Submissions without them aren't accepted. Earlier models without them are `deprecated`, as are outdated ones without a successor: they keep their page and scores but leave the leaderboard.
    - `checkpoint_url`: a direct download link, while `license.checkpoint_url` points to the checkpoint's license. Add the file's `checkpoint_sha256` so that the shared runners reject any other weights.
@@ -243,7 +243,7 @@ gh pr create --repo janosh/matbench-discovery --base main \
   --body-file .github/PULL_REQUEST_TEMPLATE/new_model.md
 ```
 
-Done! Once CI passes, a maintainer reviews and ingests your model (see below), and after merge it appears on the leaderboard and in all site figures! 🎉
+Done! Once CI passes (except `model-pr-guard`, see `lifecycle` above), a maintainer reviews and ingests your model (see below), and after merge it appears on the leaderboard and in all site figures! 🎉
 
 ## 🤖 &thinsp; Ingestion (what happens after your PR is opened)
 

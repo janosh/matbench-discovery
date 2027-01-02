@@ -309,14 +309,11 @@ def first_byte(session: requests.Session, url: str) -> requests.Response:
         return response
 
 
-def checked_models() -> list[Model]:
-    """Active models and pending submissions, whose hosted files CI checks."""
-    return [m for m in Model if m.metadata["lifecycle"] in {"active", "pending"}]
-
-
 @pytest.mark.network
 def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
-    """Active models' files are in project Figshare articles with matching size/md5."""
+    """Active and pending models' files are in project Figshare articles with matching
+    size/md5, so a new model's PR fails until ingestion archives its files.
+    """
     # checked from public file listings, no downloads
     hosted: dict[str, dict[str, Any]] = {}
     article_ids = (
@@ -336,14 +333,15 @@ def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
             if len(files) < 1000:
                 break
     problems, outside, n_checked = [], [], 0
-    for model in checked_models():
+    for model in Model:
+        if model.metadata["lifecycle"] not in {"active", "pending"}:
+            continue
         for key_path, name in iter_file_refs(model.metrics):
             ref = reduce(getitem, key_path, model.metrics)
             url = ref.get("url") or ""
             file_id = url.removeprefix(f"{figshare.DOWNLOAD_URL_PREFIX}/")
             if (file := hosted.get(file_id)) is None:
-                if model.is_active:  # a ref without a URL is shared nowhere
-                    outside.append(f"{model.key}: {name} -> {url or None}")
+                outside.append(f"{model.key}: {name} -> {url or None}")
                 continue
             n_checked += 1
             declared = (name, ref.get("size"), ref.get("md5"))
@@ -356,8 +354,9 @@ def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
                 )
     assert n_checked > 0, "no FileRef URL found in the model-prediction articles"
     assert not outside, (
-        f"{len(outside)} files not in the project Figshare articles; archive them "
-        "with `scripts/ingest_model.py <model> --archive-only`:\n" + "\n".join(outside)
+        f"{len(outside)} files not in the project Figshare articles; a maintainer "
+        "archives them with `scripts/ingest_model.py <model> --archive-only`:\n"
+        + "\n".join(outside)
     )
     assert not problems, f"{len(problems)}/{n_checked} FileRefs differ:\n" + "\n".join(
         problems

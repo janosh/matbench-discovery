@@ -1,8 +1,9 @@
 name: Model PR guard
 
 # Model registry, schema, URL and parity checks. New submissions use
-# `lifecycle: pending`, so they pass before ingestion adds their payloads and parity
-# assets and sets them active. Stale payloads fail the main suite's provenance tests.
+# `lifecycle: pending`, so they need no payloads and parity assets before ingestion adds
+# them, but fail here until it archives their files on the project's Figshare. Stale
+# payloads fail the main suite's provenance tests.
 # Runs on all PRs, main pushes, and weekly drift checks. Main pushes and PRs into main
 # run only the live `network` checks: test.yml already runs the offline ones there.
 
