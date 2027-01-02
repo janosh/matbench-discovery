@@ -351,6 +351,8 @@ def test_resolve_verified_file_rechecks_stale_cache(
             assert resolve() == abs_path
         digest.assert_called_once()
         assert Path(abs_path).read_bytes() == b"fresh"
+        # the stale file is kept, as it may be another checkout's only copy
+        assert Path(f"{abs_path}.{actual_md5[:8]}").read_bytes() == b"stale"
         # ... but a changed file (size/mtime) is verified again, so gets repaired
         Path(abs_path).write_bytes(b"stale!")
         assert resolve() == abs_path
