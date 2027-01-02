@@ -100,6 +100,57 @@ label tight_padding).
 - The fine-tuning keeps the OMat24 replay design of RACE-V2.1-Replay, which we had preferred to RACE-V2.1 because of its scores on the full benchmark (#421).
 - The core exclusion dates from the diatomic curves of our earlier RACE v2.0, which diverged at short range (#421).
 
+## BAM-V2-Zeus-OAM
+
+BAM-V2-Zeus-OAM (`race-v2.2-19m-oam`, internal name RACE-V2.2-19M-OAM) is the large model of the same architecture and code (commit `c1873e0`), trained on the same datasets: 5 layers, spherical harmonics up to l = 8 on the edges, node features up to l = 6 with 128 channels, cutoff 6.0 Å, 19.4M parameters (one model, no ensemble). It does not replace an entry.
+
+### Training
+
+Four stages with the SOAP optimizer. Schedules are counted in optimizer steps; the passes over the data (real
+epochs) are given for each stage: (1) OMat24 pretraining from scratch, 350,000 steps (about 5 epochs of OMat24), Huber
+loss; (2) fine-tuning on MPtrj ×8 + sAlex ×1 + a replay of 5.6M OMat24 structures (forces and stress only), 80,000
+steps in two runs of 40,000 steps, the second started from the EMA weights of the first (together about 4 epochs of
+this mix, i.e. 33 epochs of MPtrj and 4 of sAlex and of the replay), MAE loss (energy per atom, norm of the force
+error per atom, stress per component; weights 20, 20, 5); (3) 30,000 steps of the same mix and loss (about 1.5
+epochs of the mix, i.e. 12 epochs of MPtrj) plus 15,000 steps with an MAE loss (weight 150) on supercell force
+constants of the MDR phonon database (Alexandria PBE recalculation), one such step after every second normal step;
+(4) a continuation of stage 3 with the energy weight raised from 20 to 40: 20,000 steps of the mix (about 1 epoch
+of the mix, i.e. 8 epochs of MPtrj) plus 10,000 force-constant steps. hyperparams.training describes stage 4; its
+epochs entry counts units of 5,000 normal steps, about two epochs of MPtrj each. Each stage starts from the EMA
+weights of the previous one; the final weights of each stage are used.
+
+Phonon data and test sets: of the 9,958 structures of the MDR database, the 78 κ-103 materials (same mp-ids) were
+removed and 1,000 were held out (not trained on). Of the other 8,880, the 88 structures with the reduced formula of
+a κ-103 material were also removed, and the 25 supercells with more than 16,384 edges were left out to fit GPU
+memory; 8,767 structures were trained on, all of them Materials Project structures. Only force constants were
+trained on in this stage, not energies.
+
+### Inference and benchmark runs
+
+- float64 and core exclusion on in every task, as described above.
+
+All five tasks were run with the public BAM_V2 release named in environment (commit c1873e0, fused cuEquivariance
+kernel) in float64 on NVIDIA GH200 120GB. The core exclusion was on in every task. Diatomics ran as one process; the other
+tasks used one process per GPU on 4 GPUs.
+
+Discovery and geometry optimization (2026-12-29): the package's batched FIRE + FrechetCellFilter
+(race_v2.inference.relax_wbm), fmax 0.02 eV/Å, at most 500 steps; artifacts written with
+matbench_discovery.discovery.write_discovery_artifacts (cost author_reported).
+
+Thermal conductivity (2026-12-28): scripts/run_phonons.py with the registered calculator, 4 shards, merged with
+--merge-shards --write-yaml.
+
+Diatomics (2026-12-28) and molecular dynamics (2026-12-28): scripts/run_diatomics.py (one process) and
+scripts/run_md.py (4 processes) with the registered calculator and RACE_V2_PAD=tight (edge arrays padded to the structure size + 6 %, cost
+label tight_padding).
+
+### Test-set disclosure
+
+- We chose the submitted checkpoint, its training recipe and the relaxation settings among several variants after scoring them on the benchmark.
+- κ-103 results also informed the architecture and the settings of the phonon fine-tuning stage.
+- The fine-tuning keeps the OMat24 replay design of RACE-V2.1-Replay, which we had preferred to RACE-V2.1 because of its scores on the full benchmark (#421).
+- The core exclusion dates from the diatomic curves of our earlier RACE v2.0, which diverged at short range (#421).
+
 ---
 
 ## Superseded entry `race-v2.1-9m-oam-replay` (text of the readme before this submission)
