@@ -69,15 +69,9 @@ declare module '*data-files.yml' {
 }
 
 declare module '*modeling-tasks.yml' {
-  export interface SubTask {
-    label: string
-    description: string
-  }
-
   export interface ModelingTask {
     label: string
     description: string
-    subtasks?: Record<string, SubTask>
   }
 
   interface ModelingTasks {

@@ -133,8 +133,6 @@ export interface Dataset {
   sampling?: string
   /**
    * Documented prediction targets, which may vary across subsets
-   *
-   * @minItems 1
    */
   targets?: [string, ...string[]]
   /**
@@ -187,8 +185,6 @@ export interface Dataset {
   compliant?: boolean
   /**
    * Benchmark tasks whose test materials this dataset contains beyond what the benchmark already handles (e.g. MPtrj's WBM prototypes are excluded by the unique-prototypes subset). Models trained on it must flag these tasks in test_set_informed.
-   *
-   * @minItems 1
    */
   test_overlap?: [
     'discovery' | 'geo_opt' | 'phonons' | 'diatomics' | 'md',
@@ -199,13 +195,13 @@ export interface Dataset {
    */
   license: LicenseEnum
   /**
-   * URL to the OPTIMADE API endpoint or null if none
+   * URL to the OPTIMADE API endpoint
    */
-  optimade_api?: null | HttpUrl
+  optimade_api?: HttpUrl
   /**
-   * URL to the native API endpoint/documentation or null if none
+   * URL to the native API endpoint/documentation
    */
-  native_api?: null | HttpUrl
+  native_api?: HttpUrl
   /**
    * People or organizations who created the dataset
    */

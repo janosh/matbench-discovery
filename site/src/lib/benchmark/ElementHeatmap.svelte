@@ -32,9 +32,9 @@
   <PeriodicTable
     class="element-counts"
     heatmap_values={dataset.element_counts}
-    color_scale={log_scale
-      ? { type: `log`, value_range: [lower, upper] }
-      : { type: `linear` }}
+    color_scale={
+      log_scale ? { type: `log`, value_range: [lower, upper] } : { type: `linear` }
+    }
     lanth_act_tiles={[]}
     tile_props={{
       show_name: false,

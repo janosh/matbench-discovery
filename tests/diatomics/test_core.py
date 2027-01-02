@@ -1,5 +1,7 @@
 """Tests for diatomic molecule generation and energy/force calculations."""
 
+from typing import override
+
 import numpy as np
 import pytest
 from ase import Atoms
@@ -31,6 +33,7 @@ class CuRangeLimitedEMT(EMT):
         super().__init__()
         self.cu_max_dist = cu_max_dist
 
+    @override
     def calculate(
         self,
         atoms: Atoms | None = None,

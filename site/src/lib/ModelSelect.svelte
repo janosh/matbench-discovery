@@ -21,4 +21,10 @@
   }: Extract<MultiSelectProps<T>, { mode?: `multiple` }> = $props()
 </script>
 
-<MultiSelect {options} bind:value {placeholder} {style} {...rest} />
+<MultiSelect
+  {options}
+  bind:value
+  {placeholder}
+  {style}
+  input_props={{ 'aria-label': `Models` }}
+  {...rest} />

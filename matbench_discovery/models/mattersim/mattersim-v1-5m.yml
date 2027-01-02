@@ -99,7 +99,6 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MatterSim]
-size: 5M
 model_params: 4549142
 hyperparams:
   evaluation:
@@ -111,7 +110,7 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
+      displacement_distance: 0.03
   architecture:
     graph_construction_radius: 5.0
     n_layers: 4
@@ -211,13 +210,13 @@ metrics:
       Recall: 0.817 # fraction
       Accuracy: 0.951 # fraction
       TP: 34863 # count
-      FP: 4799 # count
-      TN: 209476 # count
+      FP: 4800 # count
+      TN: 209475 # count
       FN: 7825 # count
       MAE: 0.023 # eV/atom
-      RMSE: 0.067 # eV/atom
-      R2: 0.862 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.068 # eV/atom
+      R2: 0.856 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.867 # fraction
       DAF: 5.892 # dimensionless
@@ -299,7 +298,7 @@ metrics:
     pressure_score: 0.5292
     n_systems: 8 # count
   phonons:
-    kappa_103: # https://github.com/MPA2suite/k_SRME/pull/13
+    kappa_103:
       κ_SRME: 0.5745
       pred_file:
         name: models/mattersim/mattersim-v1-5m/2026-12-28-phonons-kappa-103.json.gz
@@ -323,7 +322,7 @@ metrics:
         md5: d60e056e28691985d1d177302395f1db
       run_info_file:
         name: models/mattersim/mattersim-v1-5m/2026-12-28-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73066909
-        size: 5228
-        md5: 0229d06b7680e35d09537e79d843bae8
+        url: https://figshare.com/files/73218301
+        size: 5134
+        md5: ed8834f443caf2808040bf83c99b9fcc
       cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 9, run_time_sec: 19123.83, load_time_sec: 200.02, max_rss_gb: 1.822, max_gpu_mem_gb: 8.734}  # other runs shared the GPU, so the wall time is an upper bound

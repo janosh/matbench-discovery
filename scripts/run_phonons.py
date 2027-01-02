@@ -21,11 +21,10 @@ Examples:
 
 from __future__ import annotations
 
-import argparse
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from matbench_discovery import artifact_path, file_digest, today
+from matbench_discovery import artifact_path, file_digest
 from matbench_discovery.calculators import (
     CALCULATORS,
     load_calculator,
@@ -34,7 +33,7 @@ from matbench_discovery.calculators import (
     resolve_device,
 )
 from matbench_discovery.enums import DataFiles, Model
-from matbench_discovery.model_yaml import artifact_date_from_prefix, artifact_filename
+from matbench_discovery.model_yaml import artifact_filename
 from matbench_discovery.phonons.pipeline import (
     KappaArtifacts,
     MergedKappaRun,
@@ -46,24 +45,27 @@ from matbench_discovery.phonons.pipeline import (
     write_kappa_artifacts,
 )
 from matbench_discovery.runners import (
-    add_common_runner_args,
     add_shard_args,
     isolated_run_args,
-    resolve_sharded_prefix,
+    resolve_shard_dir,
     run_isolated,
+    runner_parser,
     validate_sharded_write_args,
 )
 from matbench_discovery.runs import shard_selection
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Sequence
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the unified phonons command-line parser."""
-    parser = add_common_runner_args(
-        argparse.ArgumentParser(description=__doc__),
+    parser = runner_parser(
+        __doc__,
         dry_run_help="Run a bounded one-structure end-to-end smoke test",
+        write_yaml_help="On a complete 103-structure merge, update metrics and "
+        "provenance",
         list_models_help=(
             "Print calculators with verified hyperparams.evaluation.phonons settings"
         ),
@@ -71,9 +73,6 @@ def build_parser() -> argparse.ArgumentParser:
     add_shard_args(
         parser,
         merge_shards_help="Strictly merge complete records and write final artifacts",
-        write_yaml_help=(
-            "On a complete 103-structure merge, update metrics and provenance"
-        ),
     )
     parser.add_argument(
         "--harmonic-only",
@@ -106,57 +105,12 @@ def kappa_models() -> tuple[Model, ...]:
     return tuple(models)
 
 
-def resolve_output_paths(
-    *,
-    out_dir: str,
-    dry_run: bool,
-    shard_dir: str | None,
-    harmonic_only: bool = False,
-) -> tuple[str, str]:
-    """Reuse one prior shard directory and emit a canonical prediction artifact."""
-    dry_suffix = "-dry-run" if dry_run else ""
-    if harmonic_only:
-        out_dir = f"{out_dir}/harmonic"
-    default_stem = f"{out_dir}/{today}-phonondb-kappa-103{dry_suffix}"
-    selected_shard_dir, artifact_stem = resolve_sharded_prefix(
-        default_prefix=default_stem,
-        prior_shard_pattern=f"{out_dir}/*-phonondb-kappa-103{dry_suffix}-shards",
-        task="phonons",
-        shard_dir=shard_dir,
-    )
-    artifact_date = artifact_date_from_prefix(artifact_stem, fallback=today)
-    artifact_dir = f"{out_dir}/dry-run" if dry_run else out_dir
-    artifact_name = artifact_filename(artifact_date, "phonons_kappa_103")
-    return selected_shard_dir, f"{artifact_dir}/{artifact_name}"
-
-
 def resolved_artifact_identifier(model: Model, checkpoint: str | None) -> str | None:
     """Return an actual checkpoint path when managed, else a stable model ID."""
     checkpoint_path = resolve_checkpoint(model, checkpoint)
     if checkpoint_path:
         return checkpoint_path
     return model.metadata["checkpoint_url"]
-
-
-def print_cmd_args(args: argparse.Namespace, model: Model) -> list[str]:
-    """Forward meaningful options into a dependency-isolated uv command."""
-    return isolated_run_args(
-        args,
-        model,
-        {
-            "dtype": args.dtype,
-            "device": args.device,
-            "out-dir": args.out_dir,
-            "shard-dir": args.shard_dir,
-            "checkpoint": args.checkpoint,
-            "n-shards": args.n_shards,
-            "shard-index": args.shard_index,
-        },
-        (
-            *("dry-run", "merge-shards", "write-yaml", "retry-failures"),
-            *("harmonic-only", "replace-author-reported"),
-        ),
-    )
 
 
 def write_yaml_results(
@@ -169,7 +123,6 @@ def write_yaml_results(
     """Score predictions into the model YAML (harmonic-only: kappa_103.harmonic)."""
     from matbench_discovery.metrics import phonons as phonon_metrics
 
-    validate_yaml_write_provenance(model, merged_run)
     sidecar_paths = {
         "phonon_file": artifacts.phonon_file_path,
         "force_file": artifacts.force_file_path,
@@ -248,21 +201,21 @@ def main(raw_args: Sequence[str] | None = None) -> int:
         parser.error(f"{model} has a full run's force sets, which this would replace")
 
     command = CALCULATORS[model].uv_run_cmd(
-        "scripts/run_phonons.py", *print_cmd_args(args, model)
+        "scripts/run_phonons.py", *isolated_run_args(args, model)
     )
     if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
         return code
 
     out_dir = args.out_dir or artifact_path(model.artifact_dir)
-    try:
-        shard_dir, pred_file_path = resolve_output_paths(
-            out_dir=out_dir,
-            dry_run=args.dry_run,
-            shard_dir=args.shard_dir,
-            harmonic_only=args.harmonic_only,
-        )
-    except ValueError as exc:
-        parser.error(str(exc))
+    if args.harmonic_only:
+        out_dir = f"{out_dir}/harmonic"
+    shard_dir, artifact_date = resolve_shard_dir(
+        parser, args, out_dir, "phonondb-kappa-103"
+    )
+    artifact_dir = f"{out_dir}/dry-run" if args.dry_run else out_dir
+    pred_file_path = (
+        f"{artifact_dir}/{artifact_filename(artifact_date, 'phonons_kappa_103')}"
+    )
     dataset_path = DataFiles.phonondb_pbe_103_structures.path
 
     if args.merge_shards:
@@ -290,7 +243,8 @@ def main(raw_args: Sequence[str] | None = None) -> int:
                 raise ValueError(
                     "Current PhononDB dataset does not match the run manifest"
                 )
-            if args.write_yaml:
+            if args.write_yaml:  # before any final artifact is replaced
+                validate_yaml_write_provenance(model, merged_run)
                 checkpoint = resolved_artifact_identifier(model, args.checkpoint)
                 if merged_run.manifest.checkpoint_hash != checkpoint_digest(checkpoint):
                     raise ValueError(

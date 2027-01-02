@@ -178,7 +178,7 @@ def calc_kappa_metrics_per_material(
           the materials whose SRME is censored
         - SRE: Absolute value of SRD
         - SRME, srme_censored, broken_symmetry: See calc_kappa_srme_per_material
-        - DFT_kappa_tot_avg: Reference DFT conductivity values
+        - true_kappa_tot_avg: Reference DFT conductivity values
     """
     df_pred = df_pred.copy()
     df_pred[Key.kappa_tot_avg] = df_pred[Key.kappa_tot_rta].map(calc_kappa_avg)
@@ -264,44 +264,6 @@ def calc_kappa_metrics(
         "imaginary_mode_rate": float(imag_mode_flags.eq(other=True).mean()),
         "spectrum_w1": float(np.mean(spectrum_w1_values)),
     }
-
-
-def weighted_quantiles(
-    values: np.ndarray, weights: np.ndarray | None, quantile_levels: np.ndarray
-) -> np.ndarray:
-    """Weighted quantiles of a 1D sample via the empirical inverse CDF.
-
-    Uses numpy's ``method="inverted_cdf"`` definition: Q(u) is the smallest x with
-    F(x) >= u. Integer weights are exactly equivalent to repeated samples, so spectra
-    on weighted irreducible q-meshes (DFT) and expanded full meshes (ML) compare
-    identically.
-
-    Args:
-        values: 1D sample values; NaNs are dropped with their weights.
-        weights: Non-negative 1D weights matching values, or None for uniform weights.
-        quantile_levels: Levels in [0, 1] at which to evaluate the inverse CDF.
-
-    Returns:
-        Quantile values, same length as quantile_levels.
-
-    Raises:
-        ValueError: If values is empty (or all-NaN), lengths mismatch, weights are
-            non-finite/negative/zero-sum, or quantile levels are outside [0, 1].
-    """
-    values = np.ravel(np.asarray(values, dtype=float))
-    if weights is not None:
-        weights = np.ravel(np.asarray(weights, dtype=float))
-        if len(values) != len(weights):
-            raise ValueError(f"{len(values)=} != {len(weights)=}")
-    finite_mask = np.isfinite(values)  # drops +-inf too, unlike np.nanquantile
-    if not finite_mask.any():
-        raise ValueError("no finite values to compute quantiles from")
-    return np.quantile(
-        values[finite_mask],
-        np.ravel(np.asarray(quantile_levels, dtype=float)),
-        weights=None if weights is None else weights[finite_mask],
-        method="inverted_cdf",
-    )
 
 
 def drop_repeated_q_points(row: pd.Series, reference: pd.Series) -> object:
@@ -564,7 +526,7 @@ def calc_kappa_srme(
     Args:
         kappas_pred: ML predictions including:
             - kappa_tot_avg: Average total conductivity
-            - mode_kappa_tot: Mode-resolved conductivities
+            - mode_kappa_tot_avg or mode_kappa_tot_rta: Mode-resolved conductivities
             - mode_weights: Mode weights for averaging
         kappas_true: DFT references with the same structure
 

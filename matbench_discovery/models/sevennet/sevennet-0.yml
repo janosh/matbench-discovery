@@ -103,13 +103,13 @@ metrics:
       Recall: 0.811 # fraction
       Accuracy: 0.896 # fraction
       TP: 34632 # count
-      FP: 18789 # count
-      TN: 195486 # count
+      FP: 18790 # count
+      TN: 195485 # count
       FN: 8056 # count
       MAE: 0.046 # eV/atom
-      RMSE: 0.09 # eV/atom
-      R2: 0.753 # dimensionless
-      missing_preds: 3 # count
+      RMSE: 0.091 # eV/atom
+      R2: 0.746 # dimensionless
+      missing_preds: 1 # count
     unique_prototypes:
       F1: 0.727 # fraction
       DAF: 4.27 # dimensionless
@@ -194,7 +194,7 @@ metrics:
           md5: 91f5ccfa2e94d2992fcc470be542a755
         run_info_file:
           name: models/sevennet/sevennet-0/harmonic/2026-12-06-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/72369079
-          size: 5172
-          md5: 1b676b6d1026ab14699df7cf9bbbd80e
+          url: https://figshare.com/files/73218346
+          size: 5074
+          md5: 9803a1aadef4d54f9d7056ed750e494a
         cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1154.41, load_time_sec: 27.18, max_rss_gb: 5.805}

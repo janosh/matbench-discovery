@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
 from contextlib import closing
 from typing import TYPE_CHECKING, Final
 
 from asset_helpers import (
-    PARITY_MANIFEST_SCHEMA_VERSION,
     AssetMeta,
     ModelAssets,
     clean_floats,
@@ -23,6 +21,8 @@ from asset_helpers import (
 from matbench_discovery import ROOT
 from matbench_discovery.datasets import iter_wbm_extxyz
 from matbench_discovery.enums import DataFiles, Key
+from matbench_discovery.metrics.discovery import MAX_E_FORM_ERROR
+from matbench_discovery.site_payloads import recipe_digests
 from matbench_discovery.wbm import load_wbm_preds
 
 if TYPE_CHECKING:
@@ -31,6 +31,13 @@ if TYPE_CHECKING:
 ASSET_DIR: Final = f"{ROOT}/site/static/energy-parity/assets"
 MANIFEST_PATH: Final = f"{ROOT}/site/src/lib/parity/energy-parity-manifest.json"
 ASSET_PREFIX: Final = "energy-parity-wbm-v1"
+# code behind the assets: CI fails if it changed since the manifest was written
+RECIPE: Final = recipe_digests(
+    "site/scripts/generate-energy-parity-assets.py",
+    "site/scripts/asset_helpers.py",
+    "matbench_discovery/datasets.py",
+    "matbench_discovery/wbm.py",
+) | {"MAX_E_FORM_ERROR": str(MAX_E_FORM_ERROR)}
 STRUCTURE_SHARD_SIZE: Final = 512
 STRUCTURE_BUNDLE_SIZE: Final = 50
 # round energies to shrink JSON payloads and speed up client-side parsing.
@@ -79,24 +86,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     models, targeted = parse_models(__doc__, argv)
     df_preds = load_wbm_preds(models=models)
     material_ids = df_preds[Key.mat_id].tolist()
-    previous_manifest = read_manifest(MANIFEST_PATH)
-    structure_identity = {
-        "schema_version": PARITY_MANIFEST_SCHEMA_VERSION,
-        "asset_prefix": ASSET_PREFIX,
-        "row_count": len(material_ids),
-        # hash material IDs in row order to detect stale asset manifests
-        "material_ids_sha256": hashlib.sha256(
-            "\n".join(material_ids).encode()
-        ).hexdigest(),
-        "structure_shard_size": STRUCTURE_SHARD_SIZE,
-        "structure_bundle_size": STRUCTURE_BUNDLE_SIZE,
-    }
-    if structure_identity.items() <= previous_manifest.items():
-        structure_bundles = previous_manifest["structure_bundles"]
-    elif targeted:
-        raise ValueError("Parity structures changed; run a full refresh")
-    else:
-        structure_bundles = write_structure_shards(material_ids)
     base = {
         "material_ids": material_ids,
         "formulas": df_preds[Key.formula].tolist(),
@@ -107,16 +96,23 @@ def main(argv: Sequence[str] | None = None) -> None:
     }
     model_assets: ModelAssets = {}
     if targeted:
+        previous = read_manifest(MANIFEST_PATH)
         base_meta, model_assets = retained_parity_assets(
-            previous_manifest, models, base, ASSET_PREFIX
+            previous, models, base, ASSET_PREFIX, RECIPE
         )
+        structure_bundles = previous["structure_bundles"]
     else:
         base_meta = write_asset(ASSET_DIR, f"{ASSET_PREFIX}-base", base)
+        structure_bundles = write_structure_shards(material_ids)
 
+    # draw exploded predictions where scoring caps their error
+    e_form_dft = df_preds[Key.e_form_dft]
+    e_form_bounds = (e_form_dft - MAX_E_FORM_ERROR, e_form_dft + MAX_E_FORM_ERROR)
     for model in models:
+        e_form_pred = df_preds[model.key].clip(*e_form_bounds)
         model_payload = {
             "model_key": model.key,
-            "e_form_pred": clean_floats(df_preds[model.key], ENERGY_DECIMALS),
+            "e_form_pred": clean_floats(e_form_pred, ENERGY_DECIMALS),
         }
         stem = f"{ASSET_PREFIX}-model-{model.key}"
         # energy models have no harmonic sidecar, so only the "parity" kind
@@ -125,7 +121,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         }
 
     manifest = {
-        **structure_identity,
+        "asset_prefix": ASSET_PREFIX,
+        "recipe": RECIPE,
+        "row_count": len(material_ids),
+        "structure_shard_size": STRUCTURE_SHARD_SIZE,
+        "structure_bundle_size": STRUCTURE_BUNDLE_SIZE,
         "local_asset_base_url": "/energy-parity/assets",
         "base": base_meta,
         "model_assets": model_assets,

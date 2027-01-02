@@ -33,7 +33,6 @@ trained_by:
 repo: https://github.com/deepmodeling/deepmd-kit
 doi: https://doi.org/10.1038/s41524-026-02146-2
 paper: https://arxiv.org/abs/2506.01686
-docs: https://github.com/deepmodeling/deepmd-kit
 pr_url: https://github.com/janosh/matbench-discovery/pull/264
 checkpoint_url: https://figshare.com/files/55141124
 license:
@@ -48,7 +47,6 @@ environment:
   # reject it; fixed on master after 3.2.0 (deepmodeling/deepmd-kit#6052)
   - deepmd-kit[torch] @ git+https://github.com/deepmodeling/deepmd-kit@617fcefa96eff491211fd8b52cbd1d10ced29f83
   - torch==2.15.0
-  - torch-geometric==2.8.1
   - ase==3.23.0
   - pymatgen==2024.6.10
   - numpy==1.26.4
@@ -59,6 +57,13 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj]
 model_params: 4810679
+test_set_informed:
+- tasks: [discovery]
+  source: paper
+  reason: Training on MPtrj was stopped early based on the energy error on the WBM test set.
+  url: https://arxiv.org/abs/2506.01686v3
+  location: Table S-9, footnote c
+  quote: We use early stopping for MPtrj training based on the validation energy MAE on the WBM test set.
 hyperparams:
   evaluation:
     geo_opt:
@@ -121,13 +126,13 @@ metrics:
       Recall: 0.833 # fraction
       Accuracy: 0.927 # fraction
       TP: 35563 # count
-      FP: 11684 # count
-      TN: 202591 # count
+      FP: 11685 # count
+      TN: 202590 # count
       FN: 7125 # count
       MAE: 0.035 # eV/atom
-      RMSE: 0.078 # eV/atom
-      R2: 0.813 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.079 # eV/atom
+      R2: 0.809 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.806 # fraction
       DAF: 5.046 # dimensionless
@@ -212,7 +217,7 @@ metrics:
           md5: 4be7e583cae0a2427a0922d9dfd8957e
         run_info_file:
           name: models/deepmd/dpa-3.1-mptrj/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334253
-          size: 8231
-          md5: 5b4508f78bb0c7ad529368fc98ba6e08
+          url: https://figshare.com/files/73218205
+          size: 8141
+          md5: 32d8cf38c6b6a4d49e161cb10057bc25
         cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 1172.82, max_rss_gb: 4.861, max_gpu_mem_gb: 113.745}

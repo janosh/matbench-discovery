@@ -48,9 +48,6 @@
 <p>
   <strong>Preliminary:</strong> the reference set and metrics are evolving, so rankings
   may change. Private-label energy and force errors are diagnostics, excluded from CMDS.
-  {#if !ACTIVE_MODELS.some(has_md_metrics)}
-    No models have reported MD metrics yet.
-  {/if}
 </p>
 
 <section class="full-bleed">

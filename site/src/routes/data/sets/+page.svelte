@@ -316,12 +316,18 @@
     {/snippet}
     <strong>{dataset.name}</strong>
     {@html dataset.description_html ?? ``}
-    {#if dataset.sampling}<p><strong>Sampling</strong> {dataset.sampling}</p>{/if}
-    {#if dataset.targets}<p><strong>Targets</strong> {dataset.targets.join(`, `)}</p>{/if}
+    {#if dataset.sampling}
+      <p><strong>Sampling</strong> {dataset.sampling}</p>
+    {/if}
+    {#if dataset.targets}
+      <p><strong>Targets</strong> {dataset.targets.join(`, `)}</p>
+    {/if}
     {#if dataset.contains?.length}
       <p>
-        Derived from: {#each dataset.contains as source, idx (source)}{#if idx > 0},
-          {/if}<a href="/data/{DATASETS[source].slug}">{source}</a>{/each}
+        Derived from:
+        {#each dataset.contains as source, idx (source)}
+          {idx ? `, ` : ``}<a href="/data/{DATASETS[source].slug}">{source}</a>
+        {/each}
       </p>
     {/if}
     {#each Object.entries(dataset.notes_html ?? {}) as [title, note] (title)}
@@ -368,11 +374,13 @@
 
 {#snippet size_cell({ val, row, col }: CellSnippetArgs<DatasetRow>)}
   <span
-    title={val == null
-      ? col.id === `Structures`
-        ? `Structure count not reported; see ${row.key} details for coverage.`
-        : `Unique material count not reported; structures may include multiple frames of the same material.`
-      : format_num(Number(val), `,`)}>
+    title={
+      val == null
+        ? col.id === `Structures`
+          ? `Structure count not reported; see ${row.key} details for coverage.`
+          : `Unique material count not reported; structures may include multiple frames of the same material.`
+        : format_num(Number(val), `,`)
+    }>
     {val == null ? `n/a` : format_num(Number(val), `.3~s`)}
   </span>
 {/snippet}
@@ -410,7 +418,9 @@
 
 {#snippet links_cell({ row, col }: CellSnippetArgs<DatasetRow>)}
   <span style="display: inline-flex; gap: 0.25em">
-    {#each col.id === `API` ? api_links : resource_links as [link_key, title, icon] (link_key)}
+    {#each
+      col.id === `API` ? api_links : resource_links as [link_key, title, icon] (link_key)
+    }
       {const href = $derived(row[link_key])}
       {#if href}
         <a
@@ -477,11 +487,12 @@
     row_key="key"
     row_animation_ms={300}
     sort_hint="" />
-  {#if filtered.length === 0}<p class="empty">
-      No datasets match these filters. <button type="button" onclick={reset_filters}>
-        Show all datasets
-      </button>
-    </p>{/if}
+  {#if filtered.length === 0}
+    <p class="empty">
+      No datasets match these filters.
+      <button type="button" onclick={reset_filters}>Show all datasets</button>
+    </p>
+  {/if}
 </section>
 
 <details id="dataset-adoption" bind:open={show_adoption} style="margin-block: 1.5em">

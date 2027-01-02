@@ -72,7 +72,6 @@
         { type: `vertical`, x: -5, style: dashed },
         { type: `vertical`, x: 5, style: dashed },
       ]}
-      show_controls={false}
       style="height: 320px" />
   {/snippet}
 
@@ -100,12 +99,15 @@
           {/snippet}
           The difference between count modes is best explained by example.
           <code>occurrence</code> mode maps Fe<sub>2</sub>O<sub>3</sub> to
-          <code>{'{Fe: 1, O: 1}'}</code>,
-          <code>composition</code> mode maps it to <code>{'{Fe: 2, O: 3}'}</code>.
+          <code>{'{Fe: 1, O: 1}'}</code>, <code>composition</code> mode maps it to
+          <code>{'{Fe: 2, O: 3}'}</code>.
         </Popover>
       {/snippet}
     </MultiSelect>
-    <ColorScaleSelect bind:value={color_scale} aria-label="Color scale" />
+    <ColorScaleSelect
+      bind:value={color_scale}
+      aria-label="Color scale"
+      li_option_props={{ style: `padding: 1pt 1ex` }} />
     <ElemCountsPtable dataset="wbm" {count_mode} {color_scale} bind:log={log_scale} />
   {/snippet}
 
@@ -130,7 +132,6 @@
       y_axis={{ label: `Number of Structures`, format: `~s` }}
       ref_lines={hull_dist_refs}
       legend={null}
-      show_controls={false}
       style="height: 320px" />
   {/snippet}
 
@@ -168,7 +169,6 @@
   x_axis={{ label: `Number of Elements in Formula`, ticks: arity_hist.datasets[0].x }}
   y_axis={{ label: `Fraction of Structures in Dataset` }}
   show_legend
-  show_controls={false}
   style="height: 320px; margin: auto; max-width: 60cqw; padding-right: 2em" />
 <p>
   Distribution of unique elements per structure in MP, MPtrj and WBM. The bar heights are

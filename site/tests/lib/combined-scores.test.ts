@@ -9,7 +9,7 @@ import {
   calculate_cds,
   calculate_cps,
   CDS_COMPONENTS,
-  CMDS_SPEED,
+  cmds_tie_margin,
   CPS_CONFIG,
   DEFAULT_CDS_CONFIG,
   DEFAULT_CPS_CONFIG,
@@ -21,8 +21,8 @@ import {
 import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 
 const clone_config = (): CmdsConfig => structuredClone(DEFAULT_CMDS_CONFIG)
-// geometric midpoint of the speed scale (log-scored), subscore exactly 0.5
-const mid_speed = Math.sqrt(CMDS_SPEED.floor * CMDS_SPEED.baseline)
+// geometric midpoint of the published 800 to 55,000 s log speed scale, subscore exactly 0.5
+const mid_speed = Math.sqrt(800 * 55_000)
 const observables = { adf_error: 10, vdos_error: 20, pressure_score: 0.5 }
 const mixed_md_values = { ...observables, run_time_sec: mid_speed }
 // default weights: 30% vdos, 20% adf, 20% speed, 30% pressure
@@ -123,24 +123,18 @@ describe(`calculate_cps`, () => {
   )
 
   it.each([
-    { name: `F1`, value: 0.5, weights: [1, 0, 0], expected: 0.5 },
-    { name: `F1 perfect`, value: 1.0, weights: [1, 0, 0], expected: 1.0 },
-    // RMSD AUC is already a [0, 1] score and enters CPS unchanged
-    { name: `RMSD AUC perfect`, value: 1, weights: [0, 1, 0], expected: 1.0 },
-    { name: `RMSD AUC worst`, value: 0, weights: [0, 1, 0], expected: 0.0 },
-    { name: `RMSD AUC passthrough`, value: 0.83, weights: [0, 1, 0], expected: 0.83 },
-    { name: `κ_SRME perfect`, value: 0, weights: [0, 0, 1], expected: 1.0 },
-    { name: `κ_SRME worst`, value: 2, weights: [0, 0, 1], expected: 0.0 },
-    { name: `κ_SRME linear`, value: 0.4, weights: [0, 0, 1], expected: 0.8 },
-    { name: `κ_SRME midpoint`, value: 1, weights: [0, 0, 1], expected: 0.5 },
-  ])(`$name normalizes correctly`, ({ value, weights, expected }) => {
+    // F1 and RMSD AUC are [0, 1] scores and enter CPS unchanged
+    { name: `F1`, vals: [0.3, undefined, undefined], weights: [1, 0, 0], expected: 0.3 },
+    { name: `RMSD`, vals: [undefined, 0.83], weights: [0, 1, 0], expected: 0.83 },
+    {
+      name: `κ_SRME`,
+      vals: [undefined, undefined, 0.4],
+      weights: [0, 0, 1],
+      expected: 0.8,
+    },
+  ])(`normalizes $name on its own`, ({ vals, weights, expected }) => {
     const config = make_cps_config(weights[0], weights[1], weights[2])
-    const args: [number | undefined, number | undefined, number | undefined] = [
-      weights[0] > 0 ? value : undefined,
-      weights[1] > 0 ? value : undefined,
-      weights[2] > 0 ? value : undefined,
-    ]
-    expect(calculate_cps(...args, config)).toBeCloseTo(expected, 5)
+    expect(calculate_cps(vals[0], vals[1], vals[2], config)).toBeCloseTo(expected, 5)
   })
 
   it(`calculates correct CPS with default weights`, () => {
@@ -162,14 +156,9 @@ it(`edits to the live CPS_CONFIG weights leave the defaults alone`, () => {
 describe(`calculate_cmds`, () => {
   const perfect = { adf_error: 0, vdos_error: 0, pressure_score: 1 }
   it.each([
-    [{ ...perfect, run_time_sec: CMDS_SPEED.floor }, 1],
+    [{ ...perfect, run_time_sec: 800 }, 1],
     [
-      {
-        adf_error: 100,
-        vdos_error: 100,
-        pressure_score: 0.25,
-        run_time_sec: CMDS_SPEED.baseline,
-      },
+      { adf_error: 100, vdos_error: 100, pressure_score: 0.25, run_time_sec: 55_000 },
       0.3 / 4,
     ],
     [mixed_md_values, mixed_md_cmds],
@@ -204,6 +193,25 @@ describe(`calculate_cmds`, () => {
   })
 })
 
+describe(`cmds_tie_margin`, () => {
+  it.each([
+    // 1.96 * sqrt(2) * sqrt((0.3 * 0.0069)^2 + (0.2 * 0.0014)^2 + (0.3 * 0.0108)^2)
+    [`default weights`, {}, 0.01069],
+    [
+      `pressure only`,
+      { vdos_error: 0, adf_error: 0, run_time_sec: 0, pressure_score: 1 },
+      0.02994,
+    ],
+    // speed comes from the registered run time
+    [`speed only`, { vdos_error: 0, adf_error: 0, pressure_score: 0 }, 0],
+  ])(`follows the weights: %s`, (_name, weights, expected) => {
+    const config = clone_config()
+    for (const [key, weight] of Object.entries(weights))
+      config[key as keyof CmdsConfig].weight = weight
+    expect(cmds_tie_margin(config)).toBeCloseTo(expected, 5)
+  })
+})
+
 describe(`calculate_cds`, () => {
   it.each([
     [`perfect`, perfect_cds_values, 1],
@@ -221,6 +229,11 @@ describe(`calculate_cds`, () => {
       `force MAE at 1 eV/Å`,
       { ...baseline_cds_values, pbe_energy_mae: 0, pbe_force_mae: 1 },
       28 / 81,
+    ],
+    [
+      `500 s, halfway from 50 to 5,000 s in log time`,
+      { ...baseline_cds_values, run_time_sec: 500 },
+      DEFAULT_CDS_CONFIG.speed.weight / 2,
     ],
   ])(`default-weight score: %s = %f`, (_desc, values, expected) => {
     expect(calculate_cds(values, clone_cds_config())).toBeCloseTo(expected, 10)

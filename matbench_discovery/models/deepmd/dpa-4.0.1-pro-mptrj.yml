@@ -35,7 +35,6 @@ trained_by:
 repo: https://github.com/deepmodeling/deepmd-kit
 doi: https://doi.org/10.48550/arXiv.2606.02419
 paper: https://arxiv.org/abs/2606.02419
-docs: https://github.com/deepmodeling/deepmd-kit
 pr_url: https://github.com/janosh/matbench-discovery/pull/341
 checkpoint_url: https://figshare.com/files/65469204
 checkpoint_sha256: 446a6e893101fc52190cfccabb9d2328863d651aca36981fd8d3401c71a61221
@@ -158,27 +157,27 @@ metrics:
       Recall: 0.852 # fraction
       Accuracy: 0.947 # fraction
       TP: 36352 # count
-      FP: 7168 # count
-      TN: 207107 # count
+      FP: 7172 # count
+      TN: 207103 # count
       FN: 6336 # count
       MAE: 0.027 # eV/atom
-      RMSE: 0.074 # eV/atom
-      R2: 0.833 # dimensionless
-      missing_preds: 5 # count
+      RMSE: 0.077 # eV/atom
+      R2: 0.819 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.862 # fraction
-      DAF: 5.646 # dimensionless
+      DAF: 5.645 # dimensionless
       Precision: 0.859 # fraction
       Recall: 0.865 # fraction
       Accuracy: 0.958 # fraction
       TP: 28388 # count
-      FP: 4641 # count
-      TN: 178042 # count
+      FP: 4644 # count
+      TN: 178039 # count
       FN: 4417 # count
       MAE: 0.028 # eV/atom
-      RMSE: 0.075 # eV/atom
-      R2: 0.836 # dimensionless
-      missing_preds: 3 # count
+      RMSE: 0.077 # eV/atom
+      R2: 0.826 # dimensionless
+      missing_preds: 0 # count
   geo_opt:
     pred_file:
       name: models/deepmd/dpa-4.0.1-pro-mptrj/2026-12-28-geo-opt.jsonl.gz
@@ -270,9 +269,9 @@ metrics:
         md5: 12c680a4ccc159286a10969790a494e8
       run_info_file:
         name: models/deepmd/dpa-4.0.1-pro-mptrj/2026-12-29-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73136737
-        size: 5375
-        md5: 9a99b392e9f48c7e8b3afda281409a2d
+        url: https://figshare.com/files/73218208
+        size: 5281
+        md5: a28a4fc1674ba055a6634fa604366811
       cost: {source: runner, hardware: NVIDIA A100-SXM4-80GB, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 12, run_time_sec: 21073.9, load_time_sec: 104.67, max_rss_gb: 44.903, max_gpu_mem_gb: 72.225}
   diatomics:
     pred_file:

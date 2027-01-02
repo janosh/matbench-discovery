@@ -2,8 +2,12 @@ import transitions from '#figs/relaxation-transitions.json.gz'
 import sensitivity from '#figs/symmetry-sensitivity.jsonl'
 import struct_rmsd_cdf from '#figs/struct-rmsd-cdf.jsonl'
 import sym_ops_diff from '#figs/sym-ops-diff-bar.jsonl'
-import { by_benchmark_added_desc } from '#lib'
-import { ACTIVE_MODELS, make_table_filters, MODELS } from '#lib/models.svelte.ts'
+import {
+  ACTIVE_MODELS,
+  find_model,
+  make_table_filters,
+  MODELS,
+} from '#lib/models.svelte.ts'
 import { GEO_OPT_SYMMETRY_METRICS, HYPERPARAMS, spacegroup_text } from '#lib/labels.ts'
 import type * as Relaxations from '#lib/relaxations.ts'
 import type * as AssetLoader from '#lib/asset-loader.ts'
@@ -133,22 +137,27 @@ describe(`Geo Opt Task Page`, () => {
     expect(doc_query(`#methodology + p`).textContent).toContain(`RMSD`)
     expect(document.body.textContent).toContain(`RMSD is symprec-invariant`)
     doc_query(`.dynamic-scatter .scatter`)
-    expect(cdf_labels().length).toBeGreaterThan(0)
+    // best RMSD AUC first
+    const aucs = cdf_labels().map(
+      (label) => struct_rmsd_cdf.models.find((model) => model.label === label)?.auc ?? 0,
+    )
+    expect(aucs.length).toBeGreaterThan(1)
+    expect(aucs).toStrictEqual(aucs.toSorted((auc_1, auc_2) => auc_2 - auc_1))
 
-    const payload_keys = new Set(
-      [...struct_rmsd_cdf.models, ...sym_ops_diff.models, ...sensitivity.models].map(
-        (model) => model.model_key,
-      ),
-    )
     // compare dates, not names: models added on the same day tie and may swap order
-    const expected_dates = MODELS.filter((model) => payload_keys.has(model.model_key))
-      .toSorted(by_benchmark_added_desc)
-      .slice(0, 5)
-      .map((model) => model.dates.benchmark_added)
-    const selected_dates = selected_chips(`.plot-controls`).map(
-      (chip) => MODELS.find((model) => model.model_name === chip)?.dates.benchmark_added,
+    const date_by_label = new Map(
+      [...struct_rmsd_cdf.models, ...sym_ops_diff.models].map(({ label, model_key }) => [
+        label,
+        find_model(model_key).dates.benchmark_added ?? ``,
+      ]),
     )
-    expect(selected_dates).toStrictEqual(expected_dates)
+    const newest_dates = [...date_by_label.values()]
+      .toSorted((date_1, date_2) => date_2.localeCompare(date_1))
+      .slice(0, 5)
+    const selected_dates = selected_chips(`.plot-controls`).map((chip) =>
+      date_by_label.get(chip),
+    )
+    expect(selected_dates).toStrictEqual(newest_dates)
     expect(new Set(selected_dates).size).toBeGreaterThan(1)
   })
 
@@ -240,7 +249,7 @@ describe(`Geo Opt Task Page`, () => {
 
   it(`ranks models by recovered groups and plots agreement at each tolerance`, async () => {
     const scatter = vi.spyOn(matterviz_plot, `ScatterPlot`)
-    const picks = sensitivity.models.slice(0, 4)
+    const picks = sensitivity.models
     const recovered = (model_key: string) =>
       transitions.transitions[0][0].outcomes[0].counts[model_keys.indexOf(model_key)]
     const ranked = picks.toSorted(
@@ -257,17 +266,35 @@ describe(`Geo Opt Task Page`, () => {
 
     type Plot = {
       x_axis?: { label?: string }
-      series: { x: number[]; y: number[]; label: string }[]
+      series: {
+        x: number[]
+        y: number[]
+        label: string
+        line_style: { color: string; dash?: string }
+      }[]
     }
-    const plot = (scatter.mock.calls as unknown as [unknown, Plot][])
-      .map(([, props]) => props)
-      .find(({ x_axis }) => x_axis?.label?.startsWith(`Requested MoyoPy tolerance`))
-    if (!plot) throw new Error(`No tolerance plot`)
+    const plot_of = (x_label: string) => {
+      const plot = (scatter.mock.calls as unknown as [unknown, Plot][])
+        .map(([, props]) => props)
+        .find(({ x_axis }) => x_axis?.label?.startsWith(x_label))
+      if (!plot) throw new Error(`No ${x_label} plot`)
+      // each model keeps its own line style, in the color of its chip above
+      for (const { label, line_style } of plot.series) {
+        const model = picks.find((pick) => label.startsWith(`${pick.label} · `))
+        expect([line_style.color, line_style.dash], label).toEqual([
+          model?.color,
+          model?.dash,
+        ])
+      }
+      return plot
+    }
+    expect(plot_of(`RMSD (unitless)`).series).toHaveLength(picks.length)
+    const plot = plot_of(`Requested MoyoPy tolerance`)
     expect(plot.series.map((series) => [series.x, series.y, series.label])).toEqual(
       ranked.map((model) => [
         sensitivity.tolerances,
         model.recovered.map((num, idx) => (num + model.preserved[idx]) / model.n),
-        `${model.label} · n=${count(model.n)}`,
+        `${model.label} · n=${count(model.n)}${model.overlapping ? ` · ${model.overlapping} overlapping` : ``}`,
       ]),
     )
     // The tolerance and transition menus are the only ones left.
@@ -729,6 +756,8 @@ describe(`Relaxation explorer`, () => {
     viewer.table.mockRejectedValueOnce(new Error(`HTTP 503`))
     await mount_with_url(ExplorerPage, `http://localhost/materials/geo-opt`)
     await vi.waitFor(() => expect(alerts()).toEqual([`No votes: HTTP 503 Retry`]))
+    // the missing table's height is held, so the footer doesn't jump once it loads
+    expect(doc_query(`[role="alert"]`).parentElement?.style.minHeight).toContain(`65vh`)
     await click(`Retry`)
     await table()
     expect(alerts()).toEqual([])
@@ -865,7 +894,7 @@ describe(`Relaxation explorer`, () => {
       `camera_position`,
     )
     // Its tied vote defaults to the first model of the smaller group number.
-    expect(doc_query<HTMLSelectElement>(`.controls select`).value).toBe(model_keys[29])
+    expect(doc_query<HTMLSelectElement>(`.controls select`).value).toBe(model_keys[half])
   })
 
   it(`defaults to the looser tolerance's top vote and swaps only the prediction on a model change`, async () => {

@@ -26,7 +26,6 @@ the script relaunches itself in the model's own ``uv run --with`` environment
 # matbench-discovery = { path = "../", editable = true }
 # ///
 
-import argparse
 import gzip
 import json
 import os
@@ -54,13 +53,13 @@ from matbench_discovery.diatomics import (
 )
 from matbench_discovery.metrics import diatomics
 from matbench_discovery.metrics.diatomics import get_excluded_formula_reasons
-from matbench_discovery.model_yaml import artifact_date_from_prefix, artifact_filename
+from matbench_discovery.model_yaml import artifact_filename
 from matbench_discovery.runners import (
-    add_common_runner_args,
     add_shard_args,
     isolated_run_args,
-    resolve_sharded_prefix,
+    resolve_shard_dir,
     run_isolated,
+    runner_parser,
     validate_sharded_write_args,
 )
 from matbench_discovery.runs import memory_peaks, shard_selection
@@ -132,15 +131,15 @@ def write_results(
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse args and run (or dry-run) the diatomic curve sweep for one model."""
-    parser = add_common_runner_args(
-        argparse.ArgumentParser(description=__doc__),
+    parser = runner_parser(
+        __doc__,
         dry_run_help="Smoke test: a few elements at a few distances",
+        write_yaml_help="Compute + write metrics to model YAML (unsharded runs or "
+        "--merge-shards)",
     )
     add_shard_args(
         parser,
         merge_shards_help="Merge per-element shard files into the final artifact",
-        write_yaml_help="Compute + write metrics to model YAML (unsharded runs or "
-        "--merge-shards)",
     )
     parser.add_argument(
         "--max-z",
@@ -186,25 +185,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     # an unsharded run writes the final artifact, so it may --write-yaml unmerged
     validate_sharded_write_args(parser, args, write_requires_merge=False)
 
-    run_args = isolated_run_args(
-        args,
-        calc_model,
-        {
-            "dtype": args.dtype,
-            "device": args.device,
-            "min-dist": args.min_dist,
-            "max-dist": args.max_dist,
-            "n-points": args.n_points,
-            "max-z": args.max_z,
-            "out-dir": args.out_dir,
-            "shard-dir": args.shard_dir,
-            "n-shards": args.n_shards,
-            "shard-index": args.shard_index,
-            "checkpoint": args.checkpoint,
-        },
-        ("dry-run", "merge-shards", "write-yaml", "replace-author-reported"),
+    command = CALCULATORS[calc_model].uv_run_cmd(
+        "scripts/run_diatomics.py", *isolated_run_args(args, calc_model)
     )
-    command = CALCULATORS[calc_model].uv_run_cmd("scripts/run_diatomics.py", *run_args)
     if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
         return code
 
@@ -235,22 +218,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     # geometric spacing densifies the short-range repulsive wall, where unphysical
     # wiggles and discontinuities are most diagnostic (matches the MACE-MP convention)
     distances = np.geomspace(args.min_dist, args.max_dist, n_points)
-    artifact_date = today
+    shard_dir, artifact_date = "", today
     if args.merge_shards or n_shards > 1:
-        # reuse one prior shard dir (or --shard-dir) so shards from an earlier date can
-        # be resumed/merged; the merged artifact inherits that date. Dry runs get their
-        # own shard and artifact dirs so a smoke test can never clobber a real run.
-        dry_suffix = "-dry-run" if args.dry_run else ""
-        try:
-            shard_dir, artifact_prefix = resolve_sharded_prefix(
-                default_prefix=f"{out_dir}/{today}-diatomics{dry_suffix}",
-                prior_shard_pattern=f"{out_dir}/*-diatomics{dry_suffix}-shards",
-                task="diatomics",
-                shard_dir=args.shard_dir,
-            )
-        except ValueError as exc:
-            parser.error(str(exc))
-        artifact_date = artifact_date_from_prefix(artifact_prefix, fallback=today)
+        shard_dir, artifact_date = resolve_shard_dir(parser, args, out_dir, "diatomics")
     artifact_dir = f"{out_dir}/dry-run" if args.dry_run else out_dir
     json_path = f"{artifact_dir}/{artifact_filename(artifact_date, 'diatomics')}"
     model_to_register = model if args.write_yaml else None
@@ -259,8 +229,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise FileExistsError(f"Refusing to overwrite {json_path}")
 
     shard_metadata: list[dict[str, object]] = []
+    curves: DiatomicResults = {}
+    exclusion_reasons: dict[str, str] = {}
     if args.merge_shards:
-        curves: DiatomicResults = {}
         # Normalize both sides because glob returns OS-native separators on Windows.
         expected_paths = [
             os.path.normpath(f"{shard_dir}/Z{z_value:03d}-diatomics.json.gz")
@@ -298,7 +269,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         z_values = all_z_values[shard_index::n_shards]
         calculator, runtime = load_calculator(
-            calc_model, device=args.device, dtype=args.dtype, checkpoint=args.checkpoint
+            calc_model,
+            device=args.device,
+            dtype=args.dtype,
+            checkpoint=args.checkpoint,
+            task="diatomics",
         )
         hardware = runtime["hardware"]
         print(

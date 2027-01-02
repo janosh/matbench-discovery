@@ -30,7 +30,6 @@ trained_by:
   orcid: https://orcid.org/0009-0004-6801-7033
 
 repo: https://github.com/HPC-AI-Team/MatRIS
-docs:
 paper: https://arxiv.org/abs/2603.02002
 doi: https://doi.org/10.48550/arXiv.2603.02002
 pr_url: https://github.com/janosh/matbench-discovery/pull/293
@@ -62,8 +61,8 @@ test_set_informed:
   url: https://arxiv.org/abs/2603.02002
   location: Section 4.5, Table 4
   quote: We train the MatRIS-S on MPTrj and evaluate it on 15,000 randomly sampled structures from the WBM dataset
-size: 10M
 model_params: 10443505
+fine_tune: true
 training_cost:
   entries:
   - hardware: NVIDIA H100
@@ -165,13 +164,13 @@ metrics:
       Recall: 0.909 # fraction
       Accuracy: 0.969 # fraction
       TP: 38808 # count
-      FP: 3993 # count
-      TN: 210282 # count
+      FP: 3994 # count
+      TN: 210281 # count
       FN: 3880 # count
       MAE: 0.018 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.87 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.066 # eV/atom
+      R2: 0.865 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.926 # fraction
       DAF: 6.096 # dimensionless
@@ -277,7 +276,7 @@ metrics:
         md5: 7101855bc4ba6762ece1ea4701cddec0
       run_info_file:
         name: models/matris/matris-10m-oam/2026-12-30-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73136896
-        size: 5250
-        md5: 5b91a172fba86759bb90bb65c37a5976
+        url: https://figshare.com/files/73218298
+        size: 5154
+        md5: 9d25244c86b4729ed65379a14b971058
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 16436.2, load_time_sec: 57.38, max_rss_gb: 3.932, max_gpu_mem_gb: 59.776}

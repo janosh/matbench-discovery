@@ -14,7 +14,11 @@ import pandas as pd
 from matbench_discovery import ROOT, SITE_FIG_DATA, atomic_output_path, file_digest
 from matbench_discovery.cli import parse_cli_args, payload_target_models
 from matbench_discovery.enums import DataFiles, Key, Model
-from matbench_discovery.site_payloads import canonical_sha256, write_json_gz
+from matbench_discovery.site_payloads import (
+    canonical_sha256,
+    recipe_digests,
+    write_json_gz,
+)
 from matbench_discovery.symmetry_files import SYMPRECS, read_symmetry_file
 from matbench_discovery.wbm_symmetry import load_reference
 
@@ -29,6 +33,12 @@ WBM_FILES = (
 ASSET_PREFIX = "symmetry-parity-wbm-v1"
 ASSET_DIR = f"{ROOT}/site/static/symmetry-parity/assets"
 MANIFEST_PATH = f"{ROOT}/site/src/lib/parity/symmetry-parity-manifest.json"
+# code behind the assets: CI fails if it changed since the manifest was written
+RECIPE = recipe_digests(
+    "scripts/site_payloads/relaxations.py",
+    "matbench_discovery/symmetry_files.py",
+    "matbench_discovery/wbm_symmetry.py",
+)
 
 
 def zip_blocks(path: str) -> list[tuple[str, int, int, str]]:
@@ -110,8 +120,11 @@ def transitions(
         outcomes = []
         for hits in (recovered, retained, ~(recovered | retained)):
             counts = hits.sum(axis=0)
-            examples = np.where(counts, selected.take(hits.argmax(axis=0)), None)
-            outcomes.append(dict(counts=counts.tolist(), examples=examples.tolist()))
+            examples = [
+                selected[first_hit] if n_hits else None
+                for n_hits, first_hit in zip(counts, hits.argmax(axis=0), strict=True)
+            ]
+            outcomes.append(dict(counts=counts.tolist(), examples=examples))
         subsets.append(dict(key=key, total=len(selected), outcomes=outcomes))
     return subsets
 
@@ -178,6 +191,7 @@ def build_explorer() -> None:
         ),
         models=versions,
         covered=covered,
+        recipe=RECIPE,
         sources={source.name: source.yaml[source.name]["md5"] for source in WBM_FILES},
     )
     write_json_gz(

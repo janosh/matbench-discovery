@@ -50,7 +50,6 @@ environment:
   - ase==3.24.0
   - e3nn==0.6.0
   - pymatgen==2025.3.10
-  - wget==3.2
   python_version: '3.14'
   find_links: ['https://data.pyg.org/whl/torch-2.12.0+cu130.html']
 architecture_types: [gnn]
@@ -176,13 +175,13 @@ metrics:
       Recall: 0.835 # fraction
       Accuracy: 0.922 # fraction
       TP: 35639 # count
-      FP: 13008 # count
-      TN: 201267 # count
+      FP: 13009 # count
+      TN: 201266 # count
       FN: 7049 # count
       MAE: 0.037 # eV/atom
-      RMSE: 0.08 # eV/atom
-      R2: 0.805 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.081 # eV/atom
+      R2: 0.8 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.79 # fraction
       DAF: 4.866 # dimensionless
@@ -288,7 +287,7 @@ metrics:
         md5: 426242e33e4d09ed37ce81411fe84f41
       run_info_file:
         name: models/eqnorm/eqnorm-mptrj/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73053979
-        size: 5413
-        md5: 264a671bec35f4c842fd046045a4c08b
+        url: https://figshare.com/files/73218214
+        size: 5317
+        md5: 25cd400cdfb547c3bcbf5c726e444137
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 7920.74, load_time_sec: 206.39, max_rss_gb: 2.597, max_gpu_mem_gb: 11.009}  # other runs shared the GPU, so the wall time is an upper bound

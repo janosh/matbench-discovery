@@ -36,13 +36,12 @@ trained_by:
 repo: https://github.com/atomicarchitects/equiformer_v3
 doi: https://doi.org/10.48550/arXiv.2604.09130
 paper: https://arxiv.org/abs/2604.09130
-docs: https://github.com/atomicarchitects/equiformer_v3
 pr_url: https://github.com/janosh/matbench-discovery/pull/320
 checkpoint_url: https://huggingface.co/mirror-physics/equiformer_v3/resolve/48620073bd84259c23d6803fcd37058fedf2f0fc/checkpoint/omat24-mptrj-salex_gradient.pt
 checkpoint_sha256: 429ccded98163122e7ba588d78e2441653f37f3e091e106c432807fe373c8f98
 license:
   code: MIT
-  code_url: https://github.com/atomicarchitects/equiformer_v3
+  code_url: https://github.com/atomicarchitects/equiformer_v3/blob/main/LICENSE
   checkpoint: MIT
   checkpoint_url: https://huggingface.co/mirror-physics/equiformer_v3
 
@@ -68,6 +67,7 @@ test_set_informed:
   location: Section 5.3
   quote: We also evaluate EquiformerV3 with L_max=6 pre-trained on OMat24 but find almost no improvement, and thus we omit those results.
 model_params: 30333409
+fine_tune: true
 training_cost:
   entries:
   - hardware: NVIDIA H100
@@ -134,13 +134,13 @@ metrics:
       Recall: 0.927 # fraction
       Accuracy: 0.973 # fraction
       TP: 39577 # count
-      FP: 3891 # count
-      TN: 210384 # count
+      FP: 3892 # count
+      TN: 210383 # count
       FN: 3111 # count
       MAE: 0.016 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.87 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      R2: 0.864 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.938 # fraction
       DAF: 6.122 # dimensionless
@@ -224,9 +224,9 @@ metrics:
         md5: ff51f2130835517b6f3438e35c994ad0
       run_info_file:
         name: models/equiformer_v3/equiformer-v3-oam/2026-12-30-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73136794
-        size: 5282
-        md5: a2d6224332cb4a5e6f70c3d46e893e5e
+        url: https://figshare.com/files/73218229
+        size: 5186
+        md5: cb8c0c5b6d8f2b9d1069d957872daab1
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 18340.07, load_time_sec: 268.38, max_rss_gb: 36.38, max_gpu_mem_gb: 95.553}
   diatomics:
     pred_file:

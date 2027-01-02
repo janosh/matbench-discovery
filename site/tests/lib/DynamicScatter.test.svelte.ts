@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import {
   choose_scatter_property,
   doc_query,
+  heading_texts,
   hold_intersections,
   mock_element_size,
   mount,
@@ -191,9 +192,9 @@ it.each([
 ] as const)(
   `selects the %s property and updates its data binding and rendered plot`,
   async (dim, label) => {
-    const models = [1, 4, 10].map((value, idx) => ({
+    const models = [1, 4, 10, 20].map((value, idx) => ({
       ...make_models(value)[0],
-      n_training_materials: idx + 1,
+      n_training_materials: [1, 2, 3, Number.NaN][idx],
     }))
     const selection = $state({ key: `model_params` })
     const prop_key = `${dim}_key` as const
@@ -237,6 +238,7 @@ it.each([
       const path_line = doc_query(`.selected-label small`)
       expect(path_line.textContent).not.toContain(`<`)
       expect(path_line.querySelector(`sub`)?.textContent).toBe(`materials`)
+      expect(path_line.textContent).toMatch(/· 3\s+models/)
     }
     expect(rendered_values()).not.toEqual(previous_values)
     expect(query_param(dim)).toBe(`n_training_materials`)
@@ -251,7 +253,7 @@ it.each([
   },
 )
 
-it(`keeps duplicate labels distinct and shows or hides models from a checkbox picker`, async () => {
+it(`keeps duplicate labels distinct and shows or hides models from a picker`, async () => {
   const models = make_models(10, 20, 30).map((model) => ({
     ...model,
     model_name: `Duplicate label`,
@@ -266,14 +268,19 @@ it(`keeps duplicate labels distinct and shows or hides models from a checkbox pi
       ...picker.querySelectorAll<HTMLLIElement>(`li[role="option"]:not(.select-all)`),
     ].find((li) => li.textContent?.trim() === label)
   const labels = models.map(({ model_name, model_key }) => `${model_name} (${model_key})`)
-  // no legend: a checkbox list of every model, all shown to start, summarized as a count
+  // no legend: a list of every model, all shown to start, summarized as a count
   expect(document.querySelector(`.legend`)).toBeNull()
   expect(labels.every(option)).toBe(true)
   expect(doc_query(`li.summary`, picker).textContent).toBe(`3 of 3 models`)
   expect(plotted()).toBe(3)
+  const shaded = () =>
+    labels.map((label) => option(label)?.classList.contains(`selected`))
+  expect(shaded()).toEqual([true, true, true])
 
   option(labels[0])?.click()
   await tick()
+  expect(shaded()).toEqual([false, true, true]) // the only mark, no checkboxes
+  expect(picker.querySelector(`input[type="checkbox"]`)).toBeNull()
   expect([plotted(), doc_query(`li.summary`, picker).textContent]).toEqual([
     2,
     `2 of 3 models`,
@@ -554,6 +561,38 @@ it(`point tooltips on a wall-time axis name the GPU`, async () => {
   )
 })
 
+it.each([
+  [`Added: Mar 25 Params: 100`, METADATA_COLS.benchmark_added, HYPERPARAMS.model_params],
+  [`Params: 100 Added: Mar 25`, HYPERPARAMS.model_params, METADATA_COLS.benchmark_added],
+  [`Params: 100`, HYPERPARAMS.model_params, HYPERPARAMS.model_params],
+  [``, METADATA_COLS.n_training_materials, METADATA_COLS.n_training_structures], // the axes
+])(
+  `tooltip lists color and size once after the axes: "%s"`,
+  async (listed, color, size) => {
+    const models = make_models(1, 100).map((model, idx) => ({
+      ...model,
+      dates: { benchmark_added: `202${4 + idx}-03-15` },
+    }))
+    await mount_scatter({
+      models,
+      x_key: METADATA_COLS.n_training_structures.key,
+      color_key: color.key,
+      size_key: size.key,
+      hovered: true,
+    })
+    doc_query(`path.marker`).dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
+    await tick()
+    expect(heading_texts(`.plot-tooltip`)).toEqual([
+      `Model 100 Nstructures: 100 Nmaterials: 100 ${listed && `${listed} `}Click to select or deselect this model.`,
+    ])
+    // dates keep their format in the size legend, where 1.71T ms would say nothing
+    if (size === METADATA_COLS.benchmark_added)
+      expect(doc_query(`.size-legend`).textContent).toMatch(
+        /^\s*Jul 24\s*Oct 24\s*Feb 25\s*$/u,
+      )
+  },
+)
+
 it(`highlights CPS records over time unless models are selected`, async () => {
   const models = (
     [
@@ -631,6 +670,14 @@ it(`highlights CPS records over time unless models are selected`, async () => {
   expect(end_y).toBe(Math.min(...y_pxs)) // ends on the best CPS (SVG y points down)
   const step_x = coords.find(([, y_px]) => y_px === end_y)?.[0]
   expect(end_x).toBeGreaterThan(step_x ?? Infinity)
+  // hiding the first record makes the dip the first one
+  await navigate(`http://localhost/?hidden=${models[0].model_key}`)
+  await tick()
+  expect(
+    highlighted().map(
+      (marker) => marker.closest<SVGGElement>(`g[data-series-id]`)?.dataset.seriesId,
+    ),
+  ).toEqual([models[1].model_key, models[3].model_key])
 })
 
 it(`dims dominated models including staircase corners and keeps tied frontier labels`, async () => {

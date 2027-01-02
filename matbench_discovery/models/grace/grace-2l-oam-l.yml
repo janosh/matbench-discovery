@@ -50,6 +50,7 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 model_params: 26394284
+fine_tune: true
 hyperparams:
   evaluation:
     geo_opt:
@@ -129,18 +130,18 @@ metrics:
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 34895, load_time_sec: 21.35, max_rss_gb: 2.969, max_gpu_mem_gb: 0.455} # extrapolated from 1,000 sampled structures, incl. compilation (±0.3%)
     full_test_set:
       F1: 0.87 # fraction
-      DAF: 5.226 # dimensionless
+      DAF: 5.225 # dimensionless
       Precision: 0.868 # fraction
       Recall: 0.873 # fraction
       Accuracy: 0.957 # fraction
       TP: 37257 # count
-      FP: 5661 # count
-      TN: 208614 # count
+      FP: 5662 # count
+      TN: 208613 # count
       FN: 5431 # count
       MAE: 0.021 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.864 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.068 # eV/atom
+      R2: 0.859 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.89 # fraction
       DAF: 5.854 # dimensionless
@@ -246,7 +247,7 @@ metrics:
         md5: 2e119bda44251c3d01786ea2ff89733c
       run_info_file:
         name: models/grace/grace-2l-oam-l/2026-12-28-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73066864
-        size: 5328
-        md5: 53a221497572f984b1cff227f11c69e9
+        url: https://figshare.com/files/73218253
+        size: 5234
+        md5: 25cee01f785bb4317d3c84954aea5036
       cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 17874.9, load_time_sec: 316.97, max_rss_gb: 2.532, max_gpu_mem_gb: 1.548}  # other runs shared the GPU, so the wall time is an upper bound

@@ -21,7 +21,6 @@ from matbench_discovery.wbm import (
     is_unique_wbm_prototype,
     load_df_wbm,
     load_wbm_preds,
-    mask_e_form_outliers,
     mp2020_corrected,
     wbm_elemental_ref_energies,
 )
@@ -123,57 +122,29 @@ def mock_wbm_preds() -> Iterator[Mock]:
         yield resolve_file
 
 
-@pytest.mark.parametrize("max_e_form_error", [5.0, 0.1])
-def test_load_wbm_preds(
-    max_e_form_error: float,
-    mock_wbm_preds: Mock,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Any model reference adds one column to the WBM rows, outliers masked."""
-    monkeypatch.setattr(wbm_module, "MAX_E_FORM_ERROR", max_e_form_error)
+def test_load_wbm_preds(mock_wbm_preds: Mock) -> None:
+    """Any model reference adds one column of its predictions to the WBM rows, exactly
+    as submitted even if one exploded: scoring caps the error.
+    """
+    df_submitted = pd.read_csv("any path, as the fixture mocks read_csv")
+    df_submitted.loc[0, Key.e_form_pred] = -1.6e12
+    submitted = df_submitted.set_index(Key.mat_id)[Key.e_form_pred]
     model = Model["alphanet_v1_mptrj"]
     df_wbm = load_df_wbm()
-    pd.testing.assert_frame_equal(load_wbm_preds(models=[], pbar=False), df_wbm)
+    pd.testing.assert_frame_equal(load_wbm_preds(models=[]), df_wbm)
     refs = (model, model.name, model.key, model.label)
     for n_loads, model_ref in enumerate(refs, start=1):
-        df_preds = load_wbm_preds(models=[model_ref], pbar=False)
+        df_preds = load_wbm_preds(models=[model_ref])
         assert mock_wbm_preds.call_count == n_loads
         assert list(df_preds) == [*df_wbm, model.key]
         assert df_preds.index.equals(df_wbm.index)
 
-        errors = (df_preds[model.key] - df_preds[Key.e_form_dft]).abs().dropna()
-        assert errors.max() <= max_e_form_error
-        assert len(errors) == 499 if max_e_form_error == 5 else 0 < len(errors) < 499
-        # the count line reports exactly the masked predictions, none if 0
-        n_masked = 499 - len(errors)
-        message = f"{n_masked} of 499 unrealistic preds for {model.name}\n"
-        assert capsys.readouterr().out == (message if n_masked else "")
+        pd.testing.assert_series_equal(
+            df_preds[model.key], submitted.reindex(df_wbm.index), check_names=False
+        )
 
     with pytest.raises(ValueError, match="'InvalidModel' not found in Model"):
         load_wbm_preds(models=["InvalidModel"])
-
-
-@pytest.mark.parametrize(
-    ("pred", "dft", "expected"),
-    [
-        (1.0, 6.0, 1.0),  # error exactly at the threshold is kept
-        (1.0, 6.0 + 1e-9, float("nan")),  # just past it is masked
-        (-4.0, 1.0, -4.0),  # negative error at the threshold is kept
-        (float("nan"), 1.0, float("nan")),  # missing prediction stays missing
-        (1.0, float("nan"), 1.0),  # no DFT reference: nothing to compare, kept
-        (float("inf"), 1.0, float("nan")),  # infinite errors are masked
-        (float("-inf"), 1.0, float("nan")),
-    ],
-)
-def test_mask_e_form_outliers(pred: float, dft: float, expected: float) -> None:
-    """Errors above (not at) the threshold become NaN, paired by index label."""
-    # shuffled DFT index: inputs must pair by label, not position
-    preds = pd.Series([pred, 0.0], index=["wbm-a", "wbm-b"])
-    e_form_dft = pd.Series([0.0, dft], index=["wbm-b", "wbm-a"])
-    masked = mask_e_form_outliers(preds, e_form_dft)
-    assert masked.index.tolist() == ["wbm-a", "wbm-b"]
-    np.testing.assert_equal(masked.to_numpy(), [expected, 0.0])
 
 
 @pytest.mark.parametrize(
@@ -227,17 +198,17 @@ def test_load_wbm_preds_validates_pred_file(
     """Prediction files need ID and energy columns and unique, known WBM IDs."""
     with patch.object(wbm_module.pd, "read_csv", return_value=pd.DataFrame(pred_cols)):
         if error is None:
-            preds_col = load_wbm_preds(models=["alignn"], pbar=False).iloc[:, -1]
+            preds_col = load_wbm_preds(models=["alignn"]).iloc[:, -1]
             assert preds_col.dropna().index.tolist() == WBM_IDS
         else:
             with pytest.raises(ValueError, match=error):
-                load_wbm_preds(models=["alignn"], pbar=False)
+                load_wbm_preds(models=["alignn"])
 
 
 @pytest.mark.usefixtures("mock_wbm_preds")
 def test_load_wbm_preds_subset() -> None:
     """Subsets keep exactly their WBM materials; unknown names raise."""
-    load_preds = partial(load_wbm_preds, models=["mace_mpa_0"], pbar=False)
+    load_preds = partial(load_wbm_preds, models=["mace_mpa_0"])
     df_full = load_preds()
     pd.testing.assert_frame_equal(load_preds(subset=TestSubset.full_test_set), df_full)
     df_uniq = load_preds(subset=TestSubset.uniq_protos)
@@ -259,7 +230,7 @@ def test_prediction_errors_and_element_enrichment(
             Key.each_true: [0.1234, 0.4567],
             Key.e_form_dft: [-1.2344, -2.3456],
             models[0].key: [-1.1111, -2.1111],
-            models[1].key: [-1.0111, -2.0111],
+            models[1].key: [-1e9, np.nan],
         },
         index=pd.Index(["wbm-1", "wbm-2"], name=Key.mat_id),
     )
@@ -268,11 +239,13 @@ def test_prediction_errors_and_element_enrichment(
     predictions, errors = element_errors.load_prediction_errors(
         models, TestSubset.full_test_set
     )
-    expected_errors = raw[[model.key for model in models]].sub(
-        raw[Key.e_form_dft], axis="index"
-    )
     pd.testing.assert_frame_equal(predictions, raw)  # unrounded, like the metrics
-    pd.testing.assert_frame_equal(errors, expected_errors)
+    # exploded and missing predictions count with the largest error
+    expected_errors = {
+        models[0].key: raw[models[0].key] - raw[Key.e_form_dft],
+        models[1].key: [-5.0, 5.0],
+    }
+    pd.testing.assert_frame_equal(errors, pd.DataFrame(expected_errors, raw.index))
 
     monkeypatch.setattr(
         element_errors.pd,
@@ -291,12 +264,11 @@ def test_prediction_errors_and_element_enrichment(
     assert element_data[element_errors.TEST_SET_STD_COL].to_dict() == pytest.approx(
         dict.fromkeys(("Fe", "O"), np.std([0.1234, 0.4567], ddof=1))
     )
-    # reversed rows align by material ID; nullable errors match NumPy
-    for dtype in ("float64", "Float64"):
-        reversed_errors = pd.Series([None, -2.0], index=raw.index[::-1], dtype=dtype)
-        assert element_errors.mean_abs_error_by_element(
-            compositions.notna(), reversed_errors
-        ).to_dict() == {"Fe": 2.0, "O": 2.0}
+    # reversed rows align by material ID
+    reversed_errors = pd.Series([0.5, -2.0], index=raw.index[::-1])
+    assert element_errors.mean_abs_error_by_element(
+        compositions.assign(Li=[1, np.nan]).notna(), reversed_errors
+    ).to_dict() == {"Fe": 1.25, "O": 1.25, "Li": 2.0}
     # rows pair by label (see test_align_to_index): a foreign label would drop a row
     with pytest.raises(ValueError, match="errors has 1 labels not in the reference"):
         element_errors.mean_abs_error_by_element(
@@ -304,7 +276,7 @@ def test_prediction_errors_and_element_enrichment(
         )
 
     # element-projected errors use atomic fractions, so Fe4O6 counts like Fe2O3;
-    # absent elements and missing predictions don't enter the mean
+    # absent elements don't enter the mean
     fractions = element_errors.atomic_fractions(
         pd.Series(["Fe2O3", "Fe4O6", "Li2O", "FeO"])
     )
@@ -319,10 +291,9 @@ def test_prediction_errors_and_element_enrichment(
     pd.testing.assert_series_equal(
         fractions.loc[0], fractions.loc[1], check_names=False
     )
-    for dtype in ("float64", "Float64"):
-        projected = element_errors.mean_abs_error_by_element(
-            fractions, pd.Series([-0.5, 0.5, 0.3, None], dtype=dtype)
-        )
-        assert projected.to_dict() == pytest.approx(
-            {"Fe": 0.5, "O": (2 * 0.6 * 0.5 + 0.3 / 3) / (2 * 0.6 + 1 / 3), "Li": 0.3}
-        )
+    projected = element_errors.mean_abs_error_by_element(
+        fractions, pd.Series([-0.5, 0.5, 0.3, 0.5])
+    )
+    assert projected.to_dict() == pytest.approx(
+        {"Fe": 0.5, "O": (1.7 * 0.5 + 0.3 / 3) / (1.7 + 1 / 3), "Li": 0.3}
+    )

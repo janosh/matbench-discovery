@@ -24,7 +24,7 @@ import os
 
 import matterviz as mv
 import pandas as pd
-from pymatgen.analysis.prototypes import get_protostructure_label_from_moyopy
+from pymatgen.analysis.prototypes import get_protostructure_label_from_spglib
 from pymatgen.core import Element, Structure
 from tqdm import tqdm
 
@@ -79,16 +79,16 @@ df_mp_cse[Key.structure] = [
     for cse in tqdm(df_mp_cse.entry, desc="Hydrating structures")
 ]
 # raises if symmetry detection fails for any structure
-df_mp_cse[f"{Key.protostructure}_moyo"] = [
-    get_protostructure_label_from_moyopy(struct, raise_errors=True)
+df_mp_cse[Key.protostructure_spglib] = [
+    get_protostructure_label_from_spglib(struct, raise_errors=True)
     for struct in tqdm(df_mp_cse.structure, desc="Calculating proto-structure labels")
 ]
-df_mp[f"{Key.protostructure}_moyo"] = df_mp_cse[f"{Key.protostructure}_moyo"]
+df_mp[Key.protostructure_spglib] = df_mp_cse[Key.protostructure_spglib]
 
-spg_nums = df_mp[f"{Key.protostructure}_moyo"].str.split("_").str[2].astype(int)
+spg_nums = df_mp[Key.protostructure_spglib].str.split("_").str[2].astype(int)
 # make sure all our spacegroup numbers match MP's (both indexed by material ID)
 if n_mismatch := (spg_nums != df_spg["number"]).sum():
-    raise ValueError(f"{n_mismatch:,} moyo space groups differ from MP's")
+    raise ValueError(f"{n_mismatch:,} spglib space groups differ from MP's")
 
 out_path = f"{MP_DIR}/{today}-mp-energies.csv.gz"
 df_mp.to_csv(out_path)

@@ -34,6 +34,7 @@ export type ModelData = ClientModelMetadata & {
   openness: Openness
   n_estimators: number
   color?: string
+  dash?: string // of the model's line in plots
   n_training_materials?: number | null
   n_training_structures?: number | null
   // training_cost summed over devices (count × hours per device), undefined if unreported
@@ -45,41 +46,30 @@ export type ModelData = ClientModelMetadata & {
 export type Author = Person
 
 // A metric or metadata column. Omit the description when it would only restate the label.
-export type Label = Pick<Column, `color_scale`> & {
-  // Unique identifier for the metric
+export type Label = Pick<
+  Column,
+  | `label`
+  | `group`
+  | `description`
+  | `visible`
+  | `format`
+  | `pin`
+  | `sortable`
+  | `better`
+  | `color_scale`
+  | `style`
+  | `cell_style`
+> & {
   key: string
   // Model-data field name when it differs from key (e.g. columns whose row key must be
   // unique while reading a shared YAML field name like run_time_sec)
   property?: string
-  // Full label for the metric
-  label: string
-  // Group header label
-  group?: string
-  // Description of the metric
-  description?: string
-  // Path to the metric in the model metadata
+  // Dotted path to the object holding the field in the model metadata
   path?: string
-  // Unit of the metric
   unit?: string
-  // Range of possible values for the metric
+  // Possible values of a higher=better metric. Plots end its axis at the upper, ideal one.
   range?: [number, number]
-  // Whether the metric is visible
-  visible?: boolean
-  // d3-format string
-  format?: string
-  // Table edge the column stays pinned to while scrolling sideways
-  pin?: `left` | `right`
-  // Whether the metric is sortable
-  sortable?: boolean
-  // Sort direction: higher is better, lower is better, or null for no sorting
-  better?: `higher` | `lower` | null
-  // CSS string for cell style
-  cell_style?: string
-  // CSS string for cell style
-  style?: string
-  // Symprec value for the metric
   symprec?: string
-  // Scale type for the metric
   scale_type?: `log` | `linear`
 }
 

@@ -11,6 +11,7 @@ import matterviz as mv
 import numpy as np
 import pandas as pd
 import pytest
+from matterviz.typing import ElemCountMode
 from pymatgen.core import Composition
 
 from matbench_discovery import SITE_FIG_DATA
@@ -130,14 +131,14 @@ def test_export_benchmark_element_counts(
 
 
 def test_build_wbm_hull_dist_hist() -> None:
-    """Hull distances count as stable or unstable by their bin's right edge."""
+    """Hull distances count as stable or unstable by their bin's center."""
     payload = build_wbm_hull_dist_hist(pd.Series([-1.0, -0.2, 0.1, 0.8]))
     assert (payload["mean"], payload["std"]) == (-0.075, 0.745542)
     assert payload["bar_width"] == 0.019881  # 150 bins over mean +/- 2 std
     for key, hull_dists in {"stable": [-1.0, -0.2], "unstable": [0.1, 0.8]}.items():
         x_vals, counts = payload[key]["x"], payload[key]["y"]
         filled = [x_val for x_val, count in zip(x_vals, counts, strict=True) if count]
-        assert filled == pytest.approx(hull_dists, abs=payload["bar_width"])
+        assert filled == pytest.approx(hull_dists, abs=payload["bar_width"] / 2)
         assert sum(counts) == 2
         assert all((x_val < 0) == (key == "stable") for x_val in x_vals)
     assert len(payload["stable"]["x"]) + len(payload["unstable"]["x"]) == 150
@@ -147,6 +148,7 @@ def test_build_wbm_e_form_hist() -> None:
     """Formation-energy payload uses fixed bins and excludes out-of-range values."""
     payload = build_wbm_e_form_hist(pd.Series([-6.0, -1.0, 0.0, 1.0, 6.0]))
     assert len(payload["x"]) == len(payload["y"]) == 300
+    assert (payload["x"][0], payload["x"][-1]) == (-5.48167, 5.48167)  # bin centers
     assert sum(payload["y"]) == 3
     assert payload["bar_width"] == 0.036667
 
@@ -203,10 +205,10 @@ def test_build_mp_trj_hist() -> None:
     }
     assert payload["forces"]["x"][0] > 0  # absolute values
     assert payload["n-sites"] == {
-        "x": [1, 2],
-        "y": [0, 2],
+        "x": [1, 2, 3],
+        "y": [0, 1, 1],
         "bar_width": 1,
-        "cumulative": [0, 1],
+        "cumulative": [0, 0.5, 1],
     }
 
 
@@ -229,7 +231,7 @@ def test_build_dataset_element_counts(wbm_formulas: list[str]) -> None:
     df_mp_trj = pd.DataFrame({Key.formula: ["Fe0.1Ni0.9O", "Fe0.1Ni0.9O", "LiF"]})
     counts = build_dataset_element_counts(df_mp, df_wbm, df_mp_trj)
 
-    def count_elements(formulas: Iterable[str], count_mode: str) -> pd.Series:
+    def count_elements(formulas: Iterable[str], count_mode: ElemCountMode) -> pd.Series:
         """Reference counts, without Fe0: matterviz rejects formulas of no elements."""
         formulas = [formula for formula in formulas if formula != "Fe0"]
         return mv.count_elements(formulas, count_mode).reindex(mv.formula.ELEMENTS)

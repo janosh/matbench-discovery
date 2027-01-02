@@ -126,7 +126,7 @@ def test_eval_models(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
     superseded, pending = Model["alignn"], Model["m3gnet"]
     assert superseded.metadata["lifecycle"] == "superseded"
     patch_model_metadata(monkeypatch, pending, {"lifecycle": "pending"})
-    models = cli.eval_models(cli.parse_cli_args(argv))
+    models = cli.eval_models(cli.parse_cli_args([*argv, *argv[-1:]]))  # no repeats
     if argv:
         assert models == [Model[name] for name in argv[1:]]
     else:

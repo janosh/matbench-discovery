@@ -30,7 +30,6 @@ trained_by:
   orcid: https://orcid.org/0009-0004-6801-7033
 
 repo: https://github.com/HPC-AI-Team/MatRIS
-docs:
 paper: https://arxiv.org/abs/2603.02002
 doi: https://doi.org/10.48550/arXiv.2603.02002
 pr_url: https://github.com/janosh/matbench-discovery/pull/293
@@ -62,7 +61,6 @@ test_set_informed:
   url: https://arxiv.org/abs/2603.02002
   location: Section 4.5, Table 4
   quote: We train the MatRIS-S on MPTrj and evaluate it on 15,000 randomly sampled structures from the WBM dataset
-size: 10M
 model_params: 10443505
 training_cost:
   entries:
@@ -91,7 +89,7 @@ hyperparams:
     optimizer: AdamW(weight_decay=0.01)
     learning_rate: 0.0003
     learning_rate_schedule: CosineAnnealingLR(T_max=100, min_lr=3e-6)
-    batch_size: 512
+    batch_size: 320
     epochs: 100
     loss: MAE, L2MAE
     loss_weights:
@@ -167,13 +165,13 @@ metrics:
       Recall: 0.858 # fraction
       Accuracy: 0.944 # fraction
       TP: 36623 # count
-      FP: 8400 # count
-      TN: 205875 # count
+      FP: 8401 # count
+      TN: 205874 # count
       FN: 6065 # count
       MAE: 0.03 # eV/atom
-      RMSE: 0.075 # eV/atom
-      R2: 0.824 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.077 # eV/atom
+      R2: 0.82 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.851 # fraction
       DAF: 5.472 # dimensionless
@@ -279,7 +277,7 @@ metrics:
         md5: 3078a38e34c03fa9e7093e0804c98132
       run_info_file:
         name: models/matris/matris-10m-mp/2026-12-30-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73158316
-        size: 5274
-        md5: 76c16755931f65cec86a319f67f04277
+        url: https://figshare.com/files/73218295
+        size: 5178
+        md5: b83e2925d07ce5e817b24a3583b57f34
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 9, run_time_sec: 17205.22, load_time_sec: 195.05, max_rss_gb: 3.839, max_gpu_mem_gb: 55.263}  # other runs shared the GPU, so the wall time is an upper bound

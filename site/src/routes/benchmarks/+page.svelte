@@ -26,9 +26,9 @@
       <h2>
         <a href="/benchmarks/{task}">
           <span style="white-space: nowrap">
-            <Icon
-              {icon}
-              style="vertical-align: -0.125em; margin-right: 0.4em" />{first_word}
+            <Icon {icon} style="vertical-align: -0.125em; margin-right: 0.4em" />{
+              first_word
+            }
           </span>{remaining_words.length ? ` ${remaining_words.join(` `)}` : ``}
         </a>
       </h2>
@@ -47,9 +47,9 @@
   {/each}
 </div>
 <p>
-  Browse the <a href="/data/sets">dataset catalog</a> for training datasets and repositories,
-  access terms, licenses, and model usage. Keep benchmark test data separate from model training
-  and tuning.
+  Browse the <a href="/data/sets">dataset catalog</a> for training datasets and
+  repositories, access terms, licenses, and model usage. Keep benchmark test data separate
+  from model training and tuning.
 </p>
 <DataFilesDirectDownload />
 

@@ -211,9 +211,8 @@
 </h1>
 
 <p class="intro">
-  Compare machine-learning models across <a href="/benchmarks">
-    atomistic modeling tasks
-  </a>.
+  Compare machine-learning models across
+  <a href="/benchmarks">atomistic modeling tasks</a>.
 </p>
 
 <figure id="metrics-table">
@@ -253,7 +252,8 @@
       col_filter={(col) =>
         metadata_keys.has(col.key)
           ? col.visible !== false
-          : preset_metric_keys.has(col.key) && !supplementary_hidden.has(col.key)}
+          : preset_metric_keys.has(col.key) && !supplementary_hidden.has(col.key)
+      }
       {discovery_set}
       column_preset={col_preset}
       default_sort={[default_sort_for(col_preset)]}
@@ -295,12 +295,11 @@
 </section>
 
 <section class="plot-section" aria-labelledby="cps-pareto-front">
-  <h2 id="cps-pareto-front">CPS Pareto Front (Overall Score vs Model Cost)</h2>
+  <h2 id="cps-pareto-front">CPS Pareto Frontier (Overall Score vs Model Cost)</h2>
   <p>
-    Estimated wall time on one A100 to relax the <a href="/benchmarks/discovery">
-      discovery
-    </a> test set. Models on the dashed line have the best score for their speed. Untimed models
-    are not shown.
+    Estimated wall time on one A100 to relax the
+    <a href="/benchmarks/discovery">discovery</a> test set. Models on the dashed line have
+    the best score for their speed. Untimed models are not shown.
   </p>
   <DynamicScatter
     models={ACTIVE_MODELS}
@@ -351,6 +350,10 @@
     align-items: center;
     justify-content: center;
     gap: 7pt;
+    /* clear the fixed menu button */
+    @media (max-width: 600px) {
+      margin-top: 0;
+    }
   }
   h1 img {
     filter: brightness(0.8);
@@ -363,8 +366,8 @@
   }
   .toggle-row {
     display: flex;
-    flex-wrap: balance;
-    --btn-group-flex-wrap: balance;
+    flex-wrap: var(--wrap-balance);
+    --btn-group-flex-wrap: var(--wrap-balance);
     align-items: center;
     justify-content: center;
     gap: 8pt;

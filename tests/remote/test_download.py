@@ -2,13 +2,15 @@
 
 import hashlib
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
+from urllib3 import HTTPSConnectionPool
+from urllib3.exceptions import ReadTimeoutError
 
 from matbench_discovery.remote import download
 from matbench_discovery.remote.download import download_file, resolve_verified_file
@@ -189,7 +191,7 @@ def test_download_file_keeps_completed_part_file_on_replace_error(
 
 
 def broken_stream(
-    *chunks: bytes, error: type[BaseException] = requests.ConnectionError
+    *chunks: bytes, error: Callable[[str], BaseException] = requests.ConnectionError
 ) -> requests.Response:
     """Mock response whose stream yields chunks, then drops the connection."""
     response = make_mock_response(b"")
@@ -202,42 +204,39 @@ def broken_stream(
     return response
 
 
+def read_timeout(message: str) -> requests.ConnectionError:
+    """What requests raises if the server goes silent in the middle of a file."""
+    pool = HTTPSConnectionPool("example.com")
+    return requests.ConnectionError(ReadTimeoutError(pool, "/test.txt", message))
+
+
 @pytest.mark.parametrize(
-    ("response", "md5", "remove_error", "error_cls", "error_match"),
+    ("response", "md5", "n_calls", "error_cls", "error_match"),
     [
-        (make_mock_response(b"Not found", 404), None, None, requests.HTTPError, "404"),
-        (make_mock_response(b"new"), "", None, ValueError, "MD5 mismatch.*expected ,"),
+        (make_mock_response(b"Not found", 404), None, 1, requests.HTTPError, "404"),
+        (make_mock_response(b"new"), "", 1, ValueError, "MD5 mismatch.*expected ,"),
+        (make_mock_response(b"new"), "0" * 32, 1, ValueError, "MD5.*expected 0{32}"),
+        (broken_stream(), None, 5, requests.ConnectionError, "stream failed"),
+        (broken_stream(error=KeyboardInterrupt), None, 1, KeyboardInterrupt, "stream"),
+        (broken_stream(b"partial"), None, 5, requests.ConnectionError, "stream"),
+        # each attempt would block for 600 s
         (
-            make_mock_response(b"new content"),
-            "0" * 32,
+            broken_stream(b"partial", error=read_timeout),
             None,
-            ValueError,
-            "MD5 mismatch.*expected 0{32}",
-        ),
-        (broken_stream(), None, None, requests.ConnectionError, "stream failed"),
-        (
-            broken_stream(error=KeyboardInterrupt),
-            None,
-            None,
-            KeyboardInterrupt,
-            "stream",
-        ),
-        (broken_stream(b"partial"), None, None, requests.ConnectionError, "stream"),
-        (
-            broken_stream(b"partial"),
-            None,
-            PermissionError("cannot remove part file"),
+            1,
             requests.ConnectionError,
             "stream failed",
         ),
     ],
-    ids=["404", "blank-md5", "wrong-md5", "empty", "ctrl-c", "partial", "rm-fails"],
+    ids=["404", "blank-md5", "wrong-md5", "empty", "ctrl-c", "partial", "stalled"],
 )
+@pytest.mark.parametrize("remove_error", [None, PermissionError("cannot remove file")])
 def test_failed_download_keeps_cache_without_part(
     tmp_path: Path,
     *,
     response: MagicMock,
     md5: str | None,
+    n_calls: int,
     remove_error: OSError | None,
     error_cls: type[BaseException],
     error_match: str,
@@ -250,18 +249,19 @@ def test_failed_download_keeps_cache_without_part(
         patch("os.remove", side_effect=remove_error) if remove_error else nullcontext()
     )
     with (
-        patch("requests.get", return_value=response),
+        patch("requests.get", return_value=response) as mock_get,
         remove_ctx,
         pytest.raises(error_cls, match=error_match) as error,
     ):
         download_file(str(dest_path), url, md5=md5)
+    assert mock_get.call_count == n_calls
     notes = " ".join(error.value.__notes__)
     assert url in notes
     assert dest_path.read_bytes() == b"old content"
     n_part_files = len(list(tmp_path.glob(".*.part")))
     if remove_error:  # cleanup failures are reported, never masked
         assert "Failed to remove partial download" in notes
-        assert "cannot remove part file" in notes
+        assert "cannot remove file" in notes
         assert n_part_files == 1
     else:
         assert n_part_files == 0
@@ -303,7 +303,7 @@ def test_resolve_verified_file_validates_existing_file(
     md5: str | None,
     expected_content: bytes | None,
     should_download: bool,
-    capsys: pytest.CaptureFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Missing files download; existing ones are reused only on a checksum match."""
     url = "https://example.com/file.txt"
@@ -351,6 +351,8 @@ def test_resolve_verified_file_rechecks_stale_cache(
             assert resolve() == abs_path
         digest.assert_called_once()
         assert Path(abs_path).read_bytes() == b"fresh"
+        # the stale file is kept, as it may be another checkout's only copy
+        assert Path(f"{abs_path}.{actual_md5[:8]}").read_bytes() == b"stale"
         # ... but a changed file (size/mtime) is verified again, so gets repaired
         Path(abs_path).write_bytes(b"stale!")
         assert resolve() == abs_path

@@ -415,19 +415,22 @@ export function patch_model<Model extends object>(
 }
 
 // Synthetic metrics.<task>.reproducibility blocks, one per status
-const repro = (patch: Partial<Reproducibility>): Reproducibility => ({
+const rerun = {
   checked: `2026-10-20`,
-  status: `reproduced`,
   tolerance: 0.001,
   runs: [{ label: `H200 rerun`, file: { name: `rerun-preds.csv.gz` } }],
   rel_changes: { force_rmse: 0.0002 },
-  ...patch,
-})
+} satisfies Partial<Reproducibility>
 export const REPRO_CASES = {
-  reproduced: repro({}),
-  drifted: repro({ status: `drifted`, cause: `environment_change`, note: `torch 2.9` }),
-  inconclusive: repro({ status: `inconclusive` }),
-}
+  reproduced: { ...rerun, status: `reproduced` },
+  drifted: {
+    ...rerun,
+    status: `drifted`,
+    cause: `environment_change`,
+    note: `torch 2.9`,
+  },
+  inconclusive: { ...rerun, status: `inconclusive`, note: `noisy rerun` },
+} satisfies Record<string, Reproducibility>
 
 // Add a synthetic model to a shared roster (e.g. ACTIVE_MODELS) for the current test only
 export function push_model(roster: ModelData[], model: ModelData): ModelData {

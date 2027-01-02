@@ -42,7 +42,7 @@ pr_url: https://github.com/janosh/matbench-discovery/pull/282
 checkpoint_url: https://www.nequip.net/models/mir-group/Allegro-OAM-L:0.1
 license:
   code: MIT
-  code_url: https://github.com/mir-group/nequip/blob/main/LICENSE
+  code_url: https://github.com/mir-group/allegro/blob/main/LICENSE
   checkpoint: CC-BY-4.0
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
@@ -54,8 +54,8 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
-size: L
 model_params: 9700000
+fine_tune: true
 training_cost:
   entries:
   - hardware: NVIDIA H100
@@ -173,13 +173,13 @@ metrics:
       Recall: 0.928 # fraction
       Accuracy: 0.956 # fraction
       TP: 39622 # count
-      FP: 8338 # count
-      TN: 205937 # count
+      FP: 8339 # count
+      TN: 205936 # count
       FN: 3066 # count
       MAE: 0.02 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.87 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      R2: 0.864 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.899 # fraction
       DAF: 5.676 # dimensionless
@@ -285,6 +285,6 @@ metrics:
         md5: b4c335052cc559baa3ea4508a502a808
       run_info_file:
         name: models/allegro/allegro-oam-l-0.1/2026-12-22-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72909925
-        size: 5096
-        md5: 264476930c3ad2a5f5e2aa0c670b8d68
+        url: https://figshare.com/files/73218175
+        size: 4998
+        md5: 5147250f80f99b3ef101a6e32cb15f33

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from ase import Atoms
@@ -166,7 +166,7 @@ def calc_conductivity(
         transport_type="MS-SMM19",
         boundary_mfp=1e6,  # μm
     )
-    kappa = ph3.thermal_conductivity
+    kappa: Any = ph3.thermal_conductivity  # typed as optional, set by the run
     extra = kappa.get_extra_kappa_output()
     mode_kappa_total = calc_mode_kappa_tot(
         extra["mode_kappa_P_RTA"][0],

@@ -43,7 +43,6 @@ trained_by:
 repo: https://github.com/myung-group/BAM_V2
 doi:
 paper:
-docs: https://github.com/myung-group/BAM_V2/tree/main
 pr_url: https://github.com/janosh/matbench-discovery/pull/441
 # weights-only file: config and EMA parameters of the training checkpoint (arrays bit-identical)
 checkpoint_url: https://github.com/myung-group/BAM_V2/releases/download/race-v2.2/race-v2.2-12m-oam-weights.pkl
@@ -60,7 +59,6 @@ environment:
   - bam-v2 @ git+https://github.com/myung-group/BAM_V2@c1873e0fe14cacb69775fdb54ccb281269fc82d8
   - jax[cuda13]==0.12.1
   - flax==0.12.12
-  - optax
   - jraph
   - e3nn-jax==0.21.0
   - vesin==0.6.3
@@ -200,9 +198,9 @@ metrics:
         md5: 3ec7e0d1d36afef960cb31edb4712642
       run_info_file:
         name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73037080
-        size: 5435
-        md5: 3855a4daaea306f29574f062e0ec3f2c
+        url: https://figshare.com/files/73218343
+        size: 5317
+        md5: b4ee8e51ec5b9b6f43f9991ec6e08383
       cost: {source: runner, hardware: NVIDIA GH200 120GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_shards: 4, n_processes: 4, run_time_sec: 5376.2, load_time_sec: 68.19, max_rss_gb: 12.352}
   diatomics:
     pred_file:
@@ -254,13 +252,13 @@ metrics:
       Recall: 0.921 # fraction
       Accuracy: 0.969 # fraction
       TP: 39332 # count
-      FP: 4652 # count
-      TN: 209623 # count
+      FP: 4653 # count
+      TN: 209622 # count
       FN: 3356 # count
       MAE: 0.017 # eV/atom
-      RMSE: 0.064 # eV/atom
-      R2: 0.873 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.066 # eV/atom
+      R2: 0.868 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.928 # fraction
       DAF: 6.045 # dimensionless

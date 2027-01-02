@@ -1,18 +1,17 @@
 {
   "asset_prefix": "symmetry-parity-wbm-v1",
   "base": {
-    "asset": "symmetry-parity-wbm-v1-base-0a78afa6094e5b63.json.gz",
-    "sha256": "0a9c2e8d6324644f0c93d029440ae4a23a1fe89282a73a16621bb3a22c295682"
+    "asset": "symmetry-parity-wbm-v1-base-e6edc3f900354621.json.gz",
+    "sha256": "283c53683cfc618fda0234b018021d62aac01504af1f1d1f344fb533b03b6a85"
   },
   "model_assets": {},
   "models": {
     "alignn-ff-mptrj": "34197cb0069970dcfcf1895b5c87975a",
     "allegro-mp-l-0.1": "5843a5bde958e652c76b66e59ee82afe",
     "allegro-oam-l-0.1": "ff051dc9c30b8f7586ec42a312aab16a",
-    "alphanet-v1-oam": "a275a174ad358a4745eb352643e434a9",
+    "alphanet-oam-v1.5": "74b4e32b651b13b4aa1e477952f33de1",
     "atomicflow": "792bd5e9f9532b605cde06c3a11da421",
     "bam-mp-dens": "d926d9aaeac6e418fa10c7b031576e68",
-    "bowsr": "8d7c81f1aa8594f39e39beb6d642b5c2",
     "chgnet-0.3.0": "8b9eb84196a54e3cf6ce85e97e219018",
     "dpa-4.0.1-pro-mptrj": "c848b6768409b0cdb31bdf03f337d77e",
     "dpa-4.1-air-oam": "f7fc0f8aa8850a043d0ec2a972f3e1e5",
@@ -65,7 +64,12 @@
     "tace-oam-l": "33045f9807e296d04952f1e73da17b67",
     "tece-oam-rra-1.0": "affb205b413b44a711e1daa9330554b6"
   },
-  "covered": 250779,
+  "covered": 256963,
+  "recipe": {
+    "scripts/site_payloads/relaxations.py": "8a34379d5fe6e828cf814358de4a60ca7a9a1cddd6df61e089e9598be6349c9f",
+    "matbench_discovery/symmetry_files.py": "07a7ba352af38b7085b10992c2685b2b1432122794277c8695b2c8bc59a78f90",
+    "matbench_discovery/wbm_symmetry.py": "5893ec414aa2a2b0e63ceb0759ba3fccaba5c4ca0a28b791e6ad8d1c77937c6d"
+  },
   "sources": {
     "wbm_initial_atoms": "e9834fcd0bc8136cdf575c38d2e202f2",
     "wbm_relaxed_atoms": "249efde596f6f1d9f3295c4a106d68ea",

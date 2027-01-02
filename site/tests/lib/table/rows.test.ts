@@ -4,6 +4,8 @@ import {
   DIATOMICS_METRICS,
   MD_METRICS,
   PHONON_METRICS,
+  MD_RANK,
+  REPRO_COLS,
 } from '#lib/labels.ts'
 import { get_nested_value, label_data_path, type TaskKey } from '#lib/metrics.ts'
 import { MODELS } from '#lib/models.svelte.ts'
@@ -48,11 +50,41 @@ describe(`assemble_row_data`, () => {
       expect(typeof expected, metric.key).toBe(`number`)
       expect(mace_row?.[metric.key]).toBe(expected)
     }
+    const { max_force, max_steps } = mace.hyperparams?.evaluation?.geo_opt ?? {}
+    expect(mace_row).toMatchObject({
+      max_force: expect.stringContaining(`>${max_force}<`),
+      max_steps: expect.stringContaining(`>${max_steps}<`),
+      [REPRO_COLS.md.key]: repro_cell_html(mace, `md`),
+      [REPRO_COLS.diatomics.key]: repro_cell_html(mace, `diatomics`),
+    })
     const cps_vals = rows.map((row) => row.CPS) as number[]
     expect(cps_vals).toStrictEqual(
       cps_vals.toSorted((score_1, score_2) => score_2 - score_1),
     )
     expect(JSON.stringify(mace_row?.Links)).not.toMatch(/icon|title|viewBox/)
+  })
+
+  it(`names the models whose CMDS is within run-to-run noise`, () => {
+    const models = Object.entries({
+      best: 0.9,
+      'a<b': 0.895,
+      third: 0.885,
+      last: 0.8,
+    }).map(([model_key, combined_score]) => ({
+      ...tece_model,
+      model_key,
+      model_name: model_key,
+      metrics: { md: { combined_score } },
+    })) as unknown as ModelData[]
+    const rows = assemble_row_data(`unique_prototypes`, models)
+    const cells = Object.fromEntries(rows.map((row) => [row.model_key, row[MD_RANK.key]]))
+    expect(cells).toEqual({
+      best: `<span data-title="Ties with a&lt;b" data-sort-value="1.002">1–2</span>`,
+      // ties aren't transitive: the first and third model both tie with this one only
+      'a<b': `<span data-title="Ties with best and third" data-sort-value="1.003">1–3</span>`,
+      third: `<span data-title="Ties with a&lt;b" data-sort-value="2.003">2–3</span>`,
+      last: `<span data-title="No other model is within run-to-run noise" data-sort-value="4.004">4</span>`,
+    })
   })
 
   it(`includes undated, task-only models without discovery metrics`, () => {
@@ -69,6 +101,7 @@ describe(`assemble_row_data`, () => {
     expect(rows).toHaveLength(1)
     expect(rows[0].F1).toBeUndefined()
     expect(rows[0][DIATOMICS_METRICS.pbe_energy_mae.key]).toBe(1)
+    expect(rows[0][MD_RANK.key]).toMatch(/^<span data-title="[^"]+">n\/a<\/span>$/)
     // the standard explained n/a cell, not a sort value of NaN
     expect(rows[0].benchmark_added).toBe(
       `<span data-title="Added: not reported.">n/a</span>`,
@@ -233,7 +266,7 @@ it(`test_set_informed_note skips CPS tasks weighted zero`, () => {
 it.each([
   [REPRO_CASES.reproduced, `Reproduced`, `0`, `Rerun reproduced within 0.1%`],
   [REPRO_CASES.drifted, `Drifted`, `2`, `Rerun drifted (environment change): torch 2.9`],
-  [REPRO_CASES.inconclusive, `Inconclusive`, `1`, `Rerun inconclusive`],
+  [REPRO_CASES.inconclusive, `Inconclusive`, `1`, `Rerun inconclusive: noisy rerun`],
   [undefined, `not checked`, `3`, `No rerun check yet`],
 ])(`repro_cell_html(%o)`, (reproducibility, text, rank, title) => {
   const model = { ...MODELS[0], metrics: { md: { reproducibility } } }

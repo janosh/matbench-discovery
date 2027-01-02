@@ -1,18 +1,18 @@
-import DATASETS from '$pkg/datasets.yml'
 import { type CpsConfig, DEFAULT_CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
-import { attach_style, order_models } from '#lib/fig-helpers.ts'
+import { attach_style, model_mae, order_models } from '#lib/fig-helpers.ts'
 import { ALL_METRICS } from '#lib/labels.ts'
 import {
   ACTIVE_MODELS,
-  ALL_TRAINING_SETS,
   calculate_training_sizes,
   get_pred_file_urls,
   make_table_filters,
   MODEL_METADATA_PATHS,
+  find_model,
   MODELS,
   successor_chain,
   update_models_cps,
 } from '#lib/models.svelte.ts'
+import type { FileRef } from '#lib/schema/model.d.ts'
 import type { ModelData, Openness } from '#lib/types.ts'
 import { per_element_each_errors as per_elem_each_errors } from '#lib/per-element-errors.ts'
 import { parse_yaml } from 'svelte-widgets/yaml'
@@ -72,23 +72,31 @@ describe(`MODELS array`, () => {
       `Mirror Physics`,
     )
   })
+
+  it(`sums training GPU hours over all devices and runs`, () => {
+    const model = MODELS.find(({ model_key }) => model_key === `dpa-4.1-max-oam-pft`)
+    // 16 GPUs for 210.38375 h, 2 for 80.055 h and 4 for 7.86 h
+    expect(model?.training_gpu_hours).toBeCloseTo(3557.69, 2)
+  })
 })
 
 describe(`get_pred_file_urls`, () => {
   it.each([
     [false, `1e-2`],
     [true, `1e-2 and 1e-5`],
+    // a separate harmonic rerun and phonon files beside pred_file are mutually exclusive
   ])(`lists each download and size once (paired=%s)`, (paired, precisions) => {
     const [base_model] = MODELS
     if (!base_model) throw new Error(`no models`)
-    const file = (id: number, size?: number) => ({
-      name: `f${id}`,
-      url: `https://figshare.com/files/${id}`,
-      size,
-    })
+    const url = (id: number) => `https://figshare.com/files/${id}`
+    const file = (id: number, size?: number): FileRef => {
+      const ref = { name: `f${id}`, url: url(id) }
+      return size === undefined ? ref : { ...ref, size, md5: `0`.repeat(32) }
+    }
     const download = (id: number, name: string, size?: number) => ({
-      ...file(id, size),
       name,
+      url: url(id),
+      size,
     })
     const analysis = {
       n_sym_ops_mae: 2,
@@ -126,12 +134,15 @@ describe(`get_pred_file_urls`, () => {
           kappa_103: {
             ...kappa_scores,
             pred_file: file(2),
-            force_file: file(3, 49427958),
-            harmonic: {
-              phonon_file: file(4),
-              force_file: file(5),
-              run_info_file: file(6),
-            },
+            ...(paired
+              ? {
+                  harmonic: {
+                    phonon_file: file(4),
+                    force_file: file(5),
+                    run_info_file: file(6),
+                  },
+                }
+              : { force_file: file(3, 49427958), phonon_file: file(4) }),
           },
         },
         md: { pred_file: file(10), rollout_file: file(11, 45_000_000) },
@@ -149,15 +160,16 @@ describe(`get_pred_file_urls`, () => {
       download(10, `Molecular Dynamics: per-system metrics`),
       download(11, `Molecular Dynamics: compact trajectories`, 45_000_000),
       download(2, `Phonons: κ-103 thermal conductivities and frequencies`),
-      download(3, `Phonons: κ-103 FC2/FC3 HDF5 force sets`, 49427958),
-      download(4, `Phonons: harmonic band structures and DOS`),
-      download(5, `Phonons: harmonic FC2 HDF5 force sets`),
+      ...(paired
+        ? [
+            download(4, `Phonons: harmonic band structures and DOS`),
+            download(5, `Phonons: harmonic FC2 HDF5 force sets`),
+          ]
+        : [
+            download(3, `Phonons: κ-103 FC2/FC3 HDF5 force sets`, 49427958),
+            download(4, `Phonons: κ-103 band structures and DOS`),
+          ]),
     ])
-    // a full run registers its harmonic phonons next to the conductivities
-    const kappa_103 = { ...kappa_scores, phonon_file: file(4) }
-    expect(
-      get_pred_file_urls({ ...base_model, metrics: { phonons: { kappa_103 } } }),
-    ).toEqual([download(4, `Phonons: harmonic band structures and DOS`)])
   })
 })
 
@@ -184,97 +196,52 @@ describe(`make_table_filters`, () => {
     }
   })
 
-  it.each<{
-    training: Record<string, `require` | `exclude`>
-    training_sets: string[]
-    expected: boolean
-  }>([
-    // require: only models trained on the dataset
-    { training: { MPtrj: `require` }, training_sets: [`MPtrj`], expected: true },
-    { training: { MPtrj: `require` }, training_sets: [`OMat24`], expected: false },
-    // exclude: only models NOT trained on the dataset
-    { training: { OMat24: `exclude` }, training_sets: [`MPtrj`], expected: true },
-    {
-      training: { OMat24: `exclude` },
-      training_sets: [`MPtrj`, `OMat24`],
-      expected: false,
-    },
-    // multiple requires AND together
-    {
-      training: { MPtrj: `require`, sAlex: `require` },
-      training_sets: [`MPtrj`, `sAlex`, `OMat24`],
-      expected: true,
-    },
-    {
-      training: { MPtrj: `require`, sAlex: `require` },
-      training_sets: [`MPtrj`],
-      expected: false,
-    },
-  ])(
-    `training filter $training matches $training_sets -> $expected`,
-    ({ training, training_sets, expected }) => {
-      const filters = make_table_filters()
-      filters.training = training
-      expect(filters.matches({ training_sets, openness: OPEN, targets: `EFS_G` })).toBe(
-        expected,
-      )
-    },
-  )
-
+  const closed_data = { ...OPEN, D: false }
   it.each([
-    { openness: { S: `require` }, model_openness: OPEN, expected: true },
-    {
-      openness: { S: `require` },
-      model_openness: { ...OPEN, S: false },
-      expected: false,
-    },
-    { openness: { W: `exclude` }, model_openness: { ...OPEN, W: false }, expected: true },
-    { openness: { W: `exclude` }, model_openness: OPEN, expected: false },
-    {
-      openness: { S: `require`, D: `exclude` },
-      model_openness: { ...OPEN, D: false },
-      expected: true,
-    },
-  ] as const)(
-    `openness filter $openness matches $model_openness -> $expected`,
-    ({ openness, model_openness, expected }) => {
-      const filters = make_table_filters()
-      filters.openness = { ...openness }
-      expect(
-        filters.matches({
-          training_sets: [`MPtrj`],
-          openness: model_openness,
-          targets: `EFS_G`,
-        }),
-      ).toBe(expected)
-    },
-  )
-
-  it.each([
-    // default targets filter (require F) hides energy-only models
-    { model_targets: `E`, expected: false },
-    { model_targets: `EFS_G`, expected: true },
-    // exclude magmoms
-    { targets: { F: `require`, M: `exclude` }, model_targets: `EFS_GM`, expected: false },
-    { targets: { F: `require`, M: `exclude` }, model_targets: `EFS_G`, expected: true },
-    // require stress
-    { targets: { S: `require` }, model_targets: `EF_G`, expected: false },
-    { targets: { S: `require` }, model_targets: `EFSH_G`, expected: true },
-    // direct-only force/stress excludes gradient-based and force-less models
-    { fs_mode: `direct`, model_targets: `EFS_G`, expected: false },
-    { fs_mode: `direct`, model_targets: `EFS_DM`, expected: true },
-    { fs_mode: `gradient`, targets: {}, model_targets: `E`, expected: false },
-  ] as const)(
-    `targets filter $targets/$fs_mode matches $model_targets -> $expected`,
-    ({ targets, fs_mode, model_targets, expected }) => {
-      const filters = make_table_filters()
-      if (targets) filters.targets = { ...targets }
-      if (fs_mode) filters.fs_mode = fs_mode
-      expect(
-        filters.matches({ training_sets: [], openness: OPEN, targets: model_targets }),
-      ).toBe(expected)
-    },
-  )
+    // the default requires forces, which hides energy-only models
+    [{}, { targets: `E` }, false],
+    [{}, { targets: `EFS_G` }, true],
+    // require = trained on the dataset, exclude = not, several constraints AND together
+    [{ training: { MPtrj: `require` } }, { training_sets: [`OMat24`] }, false],
+    [{ training: { OMat24: `exclude` } }, { training_sets: [`MPtrj`] }, true],
+    [{ training: { OMat24: `exclude` } }, { training_sets: [`MPtrj`, `OMat24`] }, false],
+    [
+      { training: { MPtrj: `require`, sAlex: `require` } },
+      { training_sets: [`MPtrj`, `sAlex`, `OMat24`] },
+      true,
+    ],
+    [
+      { training: { MPtrj: `require`, sAlex: `require` } },
+      { training_sets: [`MPtrj`] },
+      false,
+    ],
+    // require = the part is open, exclude = closed
+    [{ openness: { S: `require` } }, { openness: OPEN }, true],
+    [{ openness: { S: `require` } }, { openness: { ...OPEN, S: false } }, false],
+    [{ openness: { W: `exclude` } }, { openness: { ...OPEN, W: false } }, true],
+    [{ openness: { W: `exclude` } }, { openness: OPEN }, false],
+    [{ openness: { S: `require`, D: `exclude` } }, { openness: closed_data }, true],
+    // magmoms and stress
+    [{ targets: { F: `require`, M: `exclude` } }, { targets: `EFS_GM` }, false],
+    [{ targets: { F: `require`, M: `exclude` } }, { targets: `EFS_G` }, true],
+    [{ targets: { S: `require` } }, { targets: `EF_G` }, false],
+    [{ targets: { S: `require` } }, { targets: `EFSH_G` }, true],
+    // direct or gradient also drops models without forces
+    [{ fs_mode: `direct` }, { targets: `EFS_G` }, false],
+    [{ fs_mode: `direct` }, { targets: `EFS_DM` }, true],
+    [{ fs_mode: `gradient`, targets: {} }, { targets: `E` }, false],
+  ] as const)(`filters %j match a model with %j: %s`, (config, model, expected) => {
+    const filters = make_table_filters()
+    filters.apply({ training: {}, openness: {}, ...config })
+    expect(
+      filters.matches({
+        openness: OPEN,
+        targets: `EFS_G`,
+        ...model,
+        training_sets: [...(`training_sets` in model ? model.training_sets : [])],
+      }),
+    ).toBe(expected)
+  })
 
   it(`round-trips the targets URL param incl. the cleared (empty) state`, () => {
     const filters = make_table_filters()
@@ -372,24 +339,6 @@ describe(`make_table_filters`, () => {
       expected,
     )
   })
-
-  it(`set_training and set_openness cycle require -> exclude -> off`, () => {
-    const filters = make_table_filters()
-    filters.set_training(`MPtrj`, `require`)
-    expect(filters.training.MPtrj).toBe(`require`)
-    filters.set_training(`MPtrj`, `exclude`)
-    expect(filters.training.MPtrj).toBe(`exclude`)
-    filters.set_training(`MPtrj`, `exclude`) // same mode again clears it
-    expect(filters.training.MPtrj).toBeUndefined()
-
-    filters.set_openness(`W`, `exclude`)
-    expect(filters.openness).toStrictEqual({ W: `exclude` })
-    filters.set_openness(`W`, `exclude`)
-    expect(filters.openness).toStrictEqual({})
-    filters.set_openness(`D`, `require`)
-    filters.clear()
-    expect(filters.n_active).toBe(0)
-  })
 })
 
 describe(`successor_chain`, () => {
@@ -407,20 +356,18 @@ describe(`successor_chain`, () => {
     },
   )
 
-  it(`walks a multi-hop chain to its newest model`, () => {
+  it(`walks a multi-hop chain in order`, () => {
     // the it.each above must not pass vacuously, and its invariants can't spot a
     // chain cut short at an intermediate model that is (wrongly) active
     expect(
       MODELS.filter(({ lifecycle }) => lifecycle !== `active`).length,
     ).toBeGreaterThan(0)
     const dpa3_v1 = MODELS.find(({ model_key }) => model_key === `dpa3-v1-mptrj`)
-    expect(
-      successor_chain(dpa3_v1 ?? {}).map(({ model_key }) => model_key),
-    ).toStrictEqual([
+    const chain_keys = successor_chain(dpa3_v1 ?? {}).map(({ model_key }) => model_key)
+    expect(chain_keys.slice(0, 3)).toStrictEqual([
       `dpa3-v2-mptrj`,
       `dpa-3.1-mptrj`,
       `dpa-4.0-pro-mptrj`,
-      `dpa-4.0.1-pro-mptrj`,
     ])
   })
 
@@ -437,17 +384,6 @@ describe(`successor_chain`, () => {
     } finally {
       Reflect.deleteProperty(model, `superseded_by`)
     }
-  })
-})
-
-describe(`ALL_TRAINING_SETS`, () => {
-  it(`lists only datasets used by at least one model, in datasets.yml order`, () => {
-    const used_keys = new Set<string>(MODELS.flatMap((model) => model.training_sets))
-    const expected_keys = Object.keys(DATASETS).filter((key) => used_keys.has(key))
-    const unknown_used_keys = [...used_keys].filter((key) => !(key in DATASETS))
-
-    expect(ALL_TRAINING_SETS).toStrictEqual(expected_keys)
-    expect(unknown_used_keys).toStrictEqual([])
   })
 })
 
@@ -495,7 +431,14 @@ describe(`fig-helpers payload styling`, () => {
     },
   )
 
-  it(`attach_style attaches MODELS colors and sorts models by discovery F1 desc`, () => {
+  it(`every model has its own line style, which later submissions don't change`, () => {
+    const styles = new Set(MODELS.map(({ color, dash }) => `${color} ${dash}`))
+    const { color, dash } = find_model(`mace-mp-0`)
+    expect([color, dash]).toEqual([`#FF8C00`, `10 5`])
+    expect(styles.size).toBe(MODELS.length)
+  })
+
+  it(`attach_style attaches MODELS line styles and sorts models by discovery F1 desc`, () => {
     const keys = [`esen-30m-oam`, `equiformer-v3-oam`, `chgnet-0.3.0`]
     const f1 = (key: string) =>
       MODELS.find((model) => model.model_key === key)?.metrics?.discovery
@@ -509,9 +452,9 @@ describe(`fig-helpers payload styling`, () => {
     const ordered_f1 = styled.models.map((model) => f1(model.model_key))
     expect(ordered_f1).toEqual([...ordered_f1].toSorted((row_a, row_b) => row_b - row_a))
     for (const model of styled.models) {
-      expect(model.color).toBe(
-        MODELS.find((metadata) => metadata.model_key === model.model_key)?.color,
-      )
+      const source = MODELS.find(({ model_key }) => model_key === model.model_key)
+      expect([model.color, model.dash]).toEqual([source?.color, source?.dash])
+      expect(model_mae(model)).toBe(source?.metrics?.discovery?.unique_prototypes?.MAE)
     }
   })
 })

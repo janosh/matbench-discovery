@@ -33,7 +33,6 @@ trained_by:
 repo: https://github.com/deepmodeling/deepmd-kit
 doi: https://doi.org/10.1038/s41524-026-02146-2
 paper: https://arxiv.org/abs/2506.01686
-docs: https://github.com/deepmodeling/deepmd-kit
 pr_url: https://github.com/janosh/matbench-discovery/pull/264
 checkpoint_url: https://figshare.com/files/55141895
 license:
@@ -48,7 +47,6 @@ environment:
   # reject it; fixed on master after 3.2.0 (deepmodeling/deepmd-kit#6052)
   - deepmd-kit[torch] @ git+https://github.com/deepmodeling/deepmd-kit@617fcefa96eff491211fd8b52cbd1d10ced29f83
   - torch==2.15.0
-  - torch-geometric==2.8.1
   - ase==3.23.0
   - pymatgen==2024.6.10
   - numpy==1.26.4
@@ -58,7 +56,6 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, sAlex, OpenLAM] # pretrained on OpenLAM, fine-tuned on MPtrj + sAlex
-size: 3M
 fine_tune: true
 model_params: 3268838
 hyperparams:
@@ -176,13 +173,13 @@ metrics:
       Recall: 0.9 # fraction
       Accuracy: 0.954 # fraction
       TP: 38407 # count
-      FP: 7426 # count
-      TN: 206849 # count
+      FP: 7427 # count
+      TN: 206848 # count
       FN: 4281 # count
       MAE: 0.022 # eV/atom
-      RMSE: 0.066 # eV/atom
-      R2: 0.867 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      R2: 0.862 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.89 # fraction
       DAF: 5.702 # dimensionless
@@ -289,7 +286,7 @@ metrics:
           md5: 4a6837b81b3e0087b4e4f3868e89f871
         run_info_file:
           name: models/deepmd/dpa-3.1-3m-ft/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334244
-          size: 8186
-          md5: 4853a06f001415edc887697004ed5cad
+          url: https://figshare.com/files/73218202
+          size: 8096
+          md5: 61d89a27f72a57ed87b2514043e63c56
         cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 1020.31, max_rss_gb: 4.671, max_gpu_mem_gb: 39.263}

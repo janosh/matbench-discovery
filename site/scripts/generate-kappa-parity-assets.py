@@ -25,7 +25,6 @@ import numpy as np
 import pandas as pd
 from ase import Atoms
 from asset_helpers import (
-    PARITY_MANIFEST_SCHEMA_VERSION,
     ModelAssets,
     clean_float,
     compact_extxyz,
@@ -43,11 +42,13 @@ from matbench_discovery import ROOT, file_digest
 from matbench_discovery.enums import DataFiles, Key
 from matbench_discovery.metrics.phonons import (
     calc_kappa_avg,
+    drop_repeated_q_points,
     mode_weights_for_freqs,
     phonon_spectrum_data,
 )
 from matbench_discovery.phonons import read_kappa_json
 from matbench_discovery.phonons.harmonic import validate_band_path
+from matbench_discovery.site_payloads import recipe_digests
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -57,6 +58,13 @@ if TYPE_CHECKING:
 ASSET_DIR: Final = f"{ROOT}/site/static/kappa-parity/assets"
 MANIFEST_PATH: Final = f"{ROOT}/site/src/lib/parity/kappa-parity-manifest.json"
 ASSET_PREFIX: Final = "kappa-parity-phonondb-v1"
+# code behind the assets: CI fails if it changed since the manifest was written
+RECIPE: Final = recipe_digests(
+    "site/scripts/generate-kappa-parity-assets.py",
+    "site/scripts/asset_helpers.py",
+    "matbench_discovery/metrics/phonons.py",
+    "matbench_discovery/phonons/__init__.py",
+)
 KAPPA_DECIMALS: Final = 4  # W/mK
 # phonon DOS ships as a histogram of the mesh frequencies (THz) instead of the full
 # per-q-point mesh; matterviz's Dos applies Gaussian smearing, so coarse bins suffice
@@ -77,22 +85,26 @@ def scalar_kappa(row: pd.Series) -> float | None:
     return clean_float(np.ravel(np.asarray(kappa, dtype=float))[0], KAPPA_DECIMALS)
 
 
-def phonon_dos_by_material(df_kappa: pd.DataFrame) -> dict[str, dict[str, list[float]]]:
+def phonon_dos_by_material(
+    df_kappa: pd.DataFrame, df_dft: pd.DataFrame
+) -> dict[str, dict[str, list[float]]]:
     """Histogram each kappa row's mesh phonon frequencies (THz) into a small DOS,
     leaving out materials without a usable spectrum.
 
     Frequencies carry their q-point weights on an irreducible mesh (see
-    ``phonon_spectrum_data``). Densities are normalized to a peak of 1 so DFT and ML
-    curves overlay sensibly.
+    ``phonon_spectrum_data``). Mesh points that older files repeat count once, as in the
+    metrics. Densities are normalized to a peak of 1 so DFT and ML curves overlay
+    sensibly.
     """
     dos_by_material = {}
     for mat_id, row in df_kappa.iterrows():
         if (spectrum := phonon_spectrum_data(row)) is None:
             continue
+        ph_freqs = np.asarray(drop_repeated_q_points(row, df_dft.loc[mat_id]))
         hist, edges = np.histogram(
-            spectrum[0].ravel(),
+            ph_freqs.ravel(),
             bins=DOS_BINS,
-            weights=mode_weights_for_freqs(*spectrum),
+            weights=mode_weights_for_freqs(ph_freqs, spectrum[1]),
         )
         centers = ((edges[:-1] + edges[1:]) / 2).tolist()
         densities = (hist / hist.max()).tolist()
@@ -232,7 +244,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "spacegroups": [meta[mid]["spacegroup"] for mid in material_ids],
         "kappa_dft": [scalar_kappa(row) for _, row in df_dft.iterrows()],
         "structures": {mid: structures[mid] for mid in material_ids},
-        "dft_dos": phonon_dos_by_material(df_dft),
+        "dft_dos": phonon_dos_by_material(df_dft, df_dft),
     }
 
     # a full run (no --models) regenerates everything; a partial run keeps existing
@@ -240,7 +252,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     model_assets: ModelAssets = {}
     if targeted:
         base_meta, model_assets = retained_parity_assets(
-            read_manifest(MANIFEST_PATH), models, base, ASSET_PREFIX
+            read_manifest(MANIFEST_PATH), models, base, ASSET_PREFIX, RECIPE
         )
     else:
         base_meta = write_asset(ASSET_DIR, f"{ASSET_PREFIX}-base", base)
@@ -254,7 +266,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         model_payload = {
             "model_key": model.key,
             "kappa_ml": [scalar_kappa(row) for _, row in df_ml.iterrows()],
-            "ml_dos": phonon_dos_by_material(df_ml),
+            "ml_dos": phonon_dos_by_material(df_ml, df_dft),
         }
         stem = f"{ASSET_PREFIX}-model-{model.key}"
         model_assets[model.key] = {
@@ -278,7 +290,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         ) | {"source_md5": file_digest(phonon_path, "md5")}
 
     manifest = {
-        "schema_version": PARITY_MANIFEST_SCHEMA_VERSION,
+        "recipe": RECIPE,
         "asset_prefix": ASSET_PREFIX,
         "local_asset_base_url": "/kappa-parity/assets",
         "row_count": len(material_ids),

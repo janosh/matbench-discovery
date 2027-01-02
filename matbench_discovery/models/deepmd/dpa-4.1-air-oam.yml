@@ -35,7 +35,6 @@ trained_by:
 repo: https://github.com/deepmodeling/deepmd-kit
 doi: https://doi.org/10.48550/arXiv.2606.02419
 paper: https://arxiv.org/abs/2606.02419
-docs: https://github.com/deepmodeling/deepmd-kit
 pr_url: https://github.com/janosh/matbench-discovery/pull/404
 checkpoint_url: https://ndownloader.figshare.com/files/70537293
 checkpoint_sha256: ab429ffd751220406d4fa0baada3526f4cc9c81f8d159bafe45ec17a8855a5af
@@ -136,18 +135,18 @@ metrics:
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, acceleration: [], n_processes: 1, run_time_sec: 40302, load_time_sec: 21.69, max_rss_gb: 2.133, max_gpu_mem_gb: 0.401} # extrapolated from 1,000 sampled structures (±0.4%)
     full_test_set:
       F1: 0.909 # fraction
-      DAF: 5.4 # dimensionless
+      DAF: 5.399 # dimensionless
       Precision: 0.897 # fraction
       Recall: 0.921 # fraction
       Accuracy: 0.969 # fraction
       TP: 39314 # count
-      FP: 4514 # count
-      TN: 209761 # count
+      FP: 4515 # count
+      TN: 209760 # count
       FN: 3374 # count
       MAE: 0.018 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.869 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      R2: 0.864 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.927 # fraction
       DAF: 6.044 # dimensionless

@@ -1,3 +1,3 @@
 # PET
 
-PET (Potential Energy Transformer) metatrain models.
+PET (Point Edge Transformer) metatrain models.

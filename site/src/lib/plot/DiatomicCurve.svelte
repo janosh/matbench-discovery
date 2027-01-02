@@ -29,7 +29,8 @@
       magmoms?: ([number, number] | null)[]
       spin_candidates?: (string | null)[]
       bond_forces?: number[]
-      color: string
+      color?: string
+      dash?: string
       line_width?: number
     }[]
   } = $props()
@@ -78,10 +79,10 @@
         x,
         y: energies.map((energy) => energy - ref_energy),
         metadata,
-        markers: `line+points` as const,
-        point_style: { fill: curve.color, radius: 2.5, stroke_width: 0 },
+        markers: `line` as const, // points would fill the gaps of dashed lines
         line_style: {
           color: curve.color,
+          dash: curve.dash,
           // DFT references (line_width set) get a thicker line to stand out
           ...(curve.line_width ? { width: curve.line_width } : {}),
         },
@@ -132,14 +133,14 @@
             : ` (attractive)`}
       {/if}
       {#if spin_candidate != null}
-        <br />Spin state = {spin_candidate === `afm`
+        <br />Spin state =
+        {spin_candidate === `afm`
           ? `AFM broken symmetry`
           : `${spin_candidate} μB total (NUPDOWN)`}
       {/if}
       {#if magmoms}
-        <br />Site moments = {magmoms
-          .map((moment) => trim_num(moment, 2, `+`))
-          .join(`, `)} μB
+        <br />Site moments =
+        {magmoms.map((moment) => trim_num(moment, 2, `+`)).join(`, `)} μB
       {/if}
     {/snippet}
   </ScatterPlot>

@@ -1,13 +1,13 @@
 import { assert_ok, create_markdown } from 'svelte-widgets/markdown'
+import { is_plain_object } from 'svelte-widgets/utils'
 
 const engine = create_markdown({ raw_html: `omit`, frontmatter: false })
 // model YAMLs, skipping _-prefixed (template/shared) dirs and files
 const MODEL_YAML = /\/models\/[^_][^/]*\/[^_][^/]*\.yml$/u
 
 const record = (value: unknown, context: string): Record<string, unknown> => {
-  if (!value || typeof value !== `object` || Array.isArray(value))
-    throw new TypeError(`${context}: expected a mapping`)
-  return value as Record<string, unknown>
+  if (!is_plain_object(value)) throw new TypeError(`${context}: expected a mapping`)
+  return value
 }
 
 async function render_text(value: unknown, context: string, suffix = ``) {

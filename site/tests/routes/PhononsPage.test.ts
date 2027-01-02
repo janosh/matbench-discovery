@@ -1,10 +1,12 @@
 import kappa_103_analysis from '#figs/kappa-103-analysis.jsonl'
 import { ACTIVE_MODELS, make_table_filters } from '#lib/models.svelte.ts'
 import type * as KappaParity from '#lib/parity/kappa-parity.ts'
+import type { ModelData } from '#lib/types.ts'
 import PhononsPage from '#routes/benchmarks/phonons/+page.svelte'
 import { GET, entries } from '#routes/benchmarks/phonons/analysis/[key].json/+server.ts'
 import PhononFreqParity from '#routes/benchmarks/phonons/PhononFreqParity.svelte'
 import { tick } from 'svelte'
+import { format_num } from 'svelte-widgets/format'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   doc_query,
@@ -45,9 +47,12 @@ afterEach(() => {
 
 const default_filters = make_table_filters()
 // Mirrors the page's model_filter plus MetricsTable's default filters.
+const kappa_srme = ({ metrics }: ModelData) =>
+  metrics?.phonons?.kappa_103?.κ_SRME ?? Infinity
 const phonon_leaderboard_models = ACTIVE_MODELS.filter(
   (model) => model.metrics?.phonons?.kappa_103 != null && default_filters.matches(model),
-)
+).toSorted((model_1, model_2) => kappa_srme(model_1) - kappa_srme(model_2))
+const [worst_model] = phonon_leaderboard_models.slice(-1)
 const phonon_leaderboard_count = phonon_leaderboard_models.length
 
 const kappa_sort_select = (): HTMLSelectElement =>
@@ -115,13 +120,12 @@ describe(`Phonons Task Page`, () => {
   it(`offers a page reload if the per-material diagnostics fail to load`, async () => {
     analysis_mock.error = `Failed to load /assets/analysis.js: HTTP 503`
     mount(PhononsPage, { target: document.body })
-    await vi.waitFor(() =>
-      expect(doc_query(`.diagnostics-error details`).textContent).toContain(
-        analysis_mock.error,
-      ),
-    )
+    // the last alert: without assets, the κ parity plot above reports its own error
+    const alert = () =>
+      [...document.querySelectorAll(`.plot-state:has([role="alert"])`)].at(-1)
+    await vi.waitFor(() => expect(alert()?.textContent).toContain(analysis_mock.error))
     const reload = vi.spyOn(location, `reload`).mockImplementation(() => {})
-    doc_query<HTMLButtonElement>(`.diagnostics-error button`).click()
+    alert()?.querySelector(`button`)?.click()
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
@@ -194,44 +198,28 @@ describe(`Phonons Task Page`, () => {
       `date`,
     ])
 
-    // default order is κSRME ascending (best phonon models first); option labels are
-    // `<model_name> (<κSRME>)`, so strip the suffix to look up each model's metric
-    const current_selection = kappa_selected_model() ?? ``
+    // best phonon models first by default, labeled with the κSRME they are sorted by
+    const [best_label, ...other_labels] = phonon_leaderboard_models.map(
+      (model) => `${model.model_name} (${format_num(kappa_srme(model), `.3~f`)})`,
+    )
+    expect(kappa_selected_model()?.trim()).toBe(best_label)
     const options = await kappa_model_options()
-    const srme_values = options.map((option) => {
-      const label = option.textContent?.trim() ?? ``
-      const model_name = label.replace(/ \([^()]*\)$/, ``)
-      const model = ACTIVE_MODELS.find((candidate) => candidate.model_name === model_name)
-      return model?.metrics?.phonons?.kappa_103?.κ_SRME ?? Infinity
-    })
-    expect(srme_values.filter(Number.isFinite).length).toBeGreaterThan(1)
-    expect(srme_values).toEqual(
-      [...srme_values].toSorted((value_1, value_2) => value_1 - value_2),
-    )
+    expect(options.map((option) => option.textContent?.trim())).toEqual(other_labels)
 
-    const target_model = [`chgnet-0.3.0`, `mace-mp-0`]
-      .map((model_key) => ACTIVE_MODELS.find((model) => model.model_key === model_key))
-      .find((model) => model && !current_selection.includes(model.model_name))
-    if (!target_model) throw new Error(`No alternate kappa model found`)
-    const target_option = options.find((option) =>
-      option.textContent?.includes(target_model.model_name),
-    )
-    if (!target_option)
-      throw new Error(`No kappa option found for ${target_model.model_name}`)
     const grid_text = () => doc_query(`.diagnostics-grid`).textContent
     await vi.waitFor(() => expect(grid_text()).toContain(`phonon freq. (THz)`))
     const { promise, resolve } = Promise.withResolvers<number>()
     analysis_mock.gate = promise
-    target_option.click()
+    options.at(-1)?.click()
     await tick()
 
-    expect(kappa_selected_model()).toContain(target_model.model_name)
-    expect(query_param(`model`)).toBe(target_model.model_key)
+    expect(kappa_selected_model()).toContain(worst_model.model_name)
+    expect(query_param(`model`)).toBe(worst_model.model_key)
     // the previous model's plots are gone while the new ones load
     expect(grid_text()).not.toContain(`phonon freq. (THz)`)
     resolve(0)
     await vi.waitFor(() =>
-      expect(grid_text()).toContain(`${target_model.model_name} phonon freq. (THz)`),
+      expect(grid_text()).toContain(`${worst_model.model_name} phonon freq. (THz)`),
     )
   })
 
@@ -249,15 +237,11 @@ describe(`Phonons Task Page`, () => {
   it.each([`name`, `constructor`])(
     `restores URL state with model_sort=%s`,
     async (mode) => {
-      const url = `http://localhost/benchmarks/phonons?model=mace-mp-0&model_sort=${mode}&x=F1&y=κ_SRE&sort=κ_SRE&openness=W&heatmap=0`
+      const url = `http://localhost/benchmarks/phonons?model=${worst_model.model_key}&model_sort=${mode}&x=F1&y=κ_SRE&sort=κ_SRE&openness=W&heatmap=0`
       await mount_with_url(PhononsPage, url)
 
       expect(kappa_sort_select().value).toBe(mode === `name` ? `name` : `kappa`)
-      const mace_name = ACTIVE_MODELS.find(
-        (model) => model.model_key === `mace-mp-0`,
-      )?.model_name
-      if (!mace_name) throw new Error(`mace-mp-0 not found in ACTIVE_MODELS`)
-      expect(kappa_selected_model()).toContain(mace_name)
+      expect(kappa_selected_model()).toContain(worst_model.model_name)
       expect(heading_texts()).toContain(`Model Comparison: κSRE vs F1`)
 
       await expect_table_url_state(`κSRE`, `ascending`)
