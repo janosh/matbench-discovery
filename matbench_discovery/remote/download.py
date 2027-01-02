@@ -1,11 +1,13 @@
 """File downloads, and cached files verified against their declared MD5."""
 
+import contextlib
 import hashlib
 import os
 import time
 from urllib.parse import urlsplit
 
 import requests
+from urllib3.exceptions import ReadTimeoutError
 
 from matbench_discovery import file_digest, mkstemp_for
 
@@ -33,11 +35,12 @@ def is_transient(exc: requests.RequestException) -> bool:
             content_type = exc.response.headers.get("Content-Type", "")
             return is_figshare(exc.response.url) and "json" not in content_type
         return status >= 500 or status == 429
-    # ConnectionError includes ConnectTimeout. ReadTimeout is deliberately not retried:
-    # a 600 s read timeout x 4 retries would stall a stuck download for 40 min.
+    # ConnectionError includes ConnectTimeout. Read timeouts are deliberately not
+    # retried: 5 x 600 s would stall a stuck download for 50 min. Once the body has
+    # started, requests raises them as a ConnectionError around urllib3's own error.
     return isinstance(
         exc, requests.ConnectionError | requests.exceptions.ChunkedEncodingError
-    )
+    ) and not any(isinstance(arg, ReadTimeoutError) for arg in exc.args)
 
 
 def direct_download_url(url: str) -> str:
@@ -167,7 +170,9 @@ def resolve_verified_file(
     abs_path: str, *, url: str | None, label: str, md5: str | None
 ) -> str:
     """Return abs_path once it holds a file whose declared MD5 (if any) verifies,
-    downloading a missing or checksum-stale file from url (if any).
+    downloading a missing or checksum-stale file from url (if any). A stale file is
+    kept under another name: checkouts share the cache, so it may be a result of another
+    one that isn't uploaded yet.
 
     Raises:
         FileNotFoundError: If the file is missing and there is no URL to fetch it.
@@ -182,7 +187,10 @@ def resolve_verified_file(
                 f"Stale cached file for {label!r} at {abs_path}: "
                 f"expected MD5 {md5}, got {actual_md5}"
             )
-        print(f"Cached file {abs_path!r} fails its MD5 check, expected {md5}")
+        kept = f"{abs_path}.{actual_md5[:8]}"
+        with contextlib.suppress(FileExistsError):
+            os.link(abs_path, kept)  # unlike a copy, never overwrites
+        print(f"Cached file fails its MD5 check, expected {md5}: kept as {kept!r}")
     elif url is None:
         raise FileNotFoundError(f"No {label!r} at {abs_path} and no URL to fetch it")
 

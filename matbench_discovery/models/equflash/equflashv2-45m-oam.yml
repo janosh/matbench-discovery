@@ -55,7 +55,6 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
-size: 45M
 model_params: 44890492
 training_cost:
   entries:
@@ -98,13 +97,13 @@ metrics:
       Recall: 0.925 # fraction
       Accuracy: 0.972 # fraction
       TP: 39493 # count
-      FP: 3933 # count
-      TN: 210342 # count
+      FP: 3934 # count
+      TN: 210341 # count
       FN: 3195 # count
       MAE: 0.017 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.871 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.066 # eV/atom
+      R2: 0.866 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.935 # fraction
       DAF: 6.113 # dimensionless
@@ -188,9 +187,9 @@ metrics:
         md5: fa20ca0c5cc43ccd704c9e3fb5faf5ba
       run_info_file:
         name: models/equflash/equflashv2-45m-oam/2026-12-28-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73066996
-        size: 5281
-        md5: d0d77c26af54151a231a66ccc25abcb1
+        url: https://figshare.com/files/73218223
+        size: 5187
+        md5: be9ab50d9246b571c203e24711da3620
       cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 11, run_time_sec: 32105.74, load_time_sec: 622.99, max_rss_gb: 5.768, max_gpu_mem_gb: 19.585}  # other runs shared the GPU, so the wall time is an upper bound
   diatomics:
     pred_file:

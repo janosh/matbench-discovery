@@ -170,7 +170,7 @@ def write_diatomics_shard(
     ("model_name", "second_shard_metadata", "should_raise", "shard_date", "dry_run"),
     [
         (CURATED_MODEL.name, LEAKED_REASONS, False, None, False),
-        # shards written on an earlier date are picked up via resolve_sharded_prefix
+        # shards written on an earlier date are picked up via resolve_shard_dir
         # and the merged artifact inherits their date
         (CURATED_MODEL.name, LEAKED_REASONS, False, "2020-01-02", False),
         # dry runs merge only *-dry-run-shards and write into dry-run/, so a smoke test

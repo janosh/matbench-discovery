@@ -31,7 +31,6 @@ Model dependency trees conflict, so the script relaunches itself in the model's 
 # matbench-discovery = { path = "../", editable = true }
 # ///
 
-import argparse
 import os
 
 from matbench_discovery import artifact_path, today
@@ -47,18 +46,15 @@ from matbench_discovery.md import (
 )
 from matbench_discovery.metrics import md as md_metrics
 from matbench_discovery.model_yaml import artifact_filename
-from matbench_discovery.runners import (
-    add_common_runner_args,
-    isolated_run_args,
-    run_isolated,
-)
+from matbench_discovery.runners import isolated_run_args, run_isolated, runner_parser
 
 
 def main() -> int:
     """Parse args and run (or dry-run) the MD benchmark for one model."""
-    parser = add_common_runner_args(
-        argparse.ArgumentParser(description=__doc__),
+    parser = runner_parser(
+        __doc__,
         dry_run_help="Smoke test: 1 system, a few MD steps, capped reference slice",
+        write_yaml_help="Write metrics to the model YAML",
         out_dir_help="Defaults to $MBD_CACHE_DIR/models/<family>/<today>-md-nvt/"
         "<model>",
     )
@@ -77,12 +73,6 @@ def main() -> int:
     parser.add_argument("--systems", nargs="+", help="Subset of system names")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
-        "--device", choices=("cpu", "cuda"), help="Calculator device. default auto"
-    )
-    parser.add_argument(
-        "--write-yaml", action="store_true", help="Write metrics to the model YAML"
-    )
-    parser.add_argument(
         "--rescore",
         action="store_true",
         help="Recompute the metrics of --out-dir's per-system CSVs from its stored "
@@ -92,9 +82,8 @@ def main() -> int:
     parser.add_argument(
         "--workers",
         type=int,
-        default=1,
         help="With --rescore: systems scored at once, one process each (up to a few "
-        "GB of memory per process for the largest rollouts)",
+        "GB of memory per process for the largest rollouts). default 1",
     )
     args = parser.parse_args()
 
@@ -117,10 +106,10 @@ def main() -> int:
             "model metrics. Aggregate with scripts/evals/md.py --md-run-dir <dir>."
         )
 
-    if args.workers < 1:
-        parser.error(f"--workers must be >= 1, got {args.workers}")
-    if args.workers != 1 and not args.rescore:
+    if args.workers is not None and not args.rescore:
         parser.error("--workers only applies to --rescore")
+    if args.workers is not None and args.workers < 1:
+        parser.error(f"--workers must be >= 1, got {args.workers}")
     if args.rescore:
         if (
             not args.out_dir
@@ -139,26 +128,13 @@ def main() -> int:
             out_dir=args.out_dir,
             ref_file=args.ref_file,
             seed=args.seed,
-            workers=args.workers,
+            workers=args.workers or 1,
         )
         return 0
 
-    run_args = isolated_run_args(
-        args,
-        calc_model,
-        {
-            "out-dir": args.out_dir,
-            "ref-file": args.ref_file,
-            "private-ref-file": args.private_ref_file,
-            "seed": args.seed,
-            "dtype": args.dtype,
-            "device": args.device,
-        },
-        ("write-yaml", "dry-run", "replace-author-reported"),
+    command = CALCULATORS[calc_model].uv_run_cmd(
+        "scripts/run_md.py", *isolated_run_args(args, calc_model)
     )
-    if args.systems is not None:
-        run_args.extend(("--systems", *args.systems))
-    command = CALCULATORS[calc_model].uv_run_cmd("scripts/run_md.py", *run_args)
     if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
         return code
 

@@ -20,10 +20,6 @@ import {
   type SchemaName,
 } from './scripts/schema-types.ts'
 
-// vp check runs tsconfig.json's contentMappers only with this set, else it rejects the key.
-// Remove once https://github.com/oxc-project/oxc/pull/31011 ships in vite-plus.
-process.env.TSRS_LINT_RUN_EXTERNAL_CODE = `1`
-
 // adapter-static, then a Pagefind full-text index of every prerendered page (code blocks
 // included, e.g. install commands) in build/pagefind for PageSearch in ModelTools.svelte
 const static_adapter_with_search = (): Adapter => {
@@ -72,37 +68,19 @@ export const svelte_config = {
         const filename = file.filename?.replaceAll(`\\`, `/`) ?? ``
         const route = filename.split(`site/src/routes/`)[1] ?? ``
 
-        // Only manuscript figure markdown uses @label/@fig citation-style rewrites.
+        // Only manuscript figure markdown labels its figures.
         if (!route.includes(`discovery-metric-figs`)) return { code: file.content }
 
         const fig_index: string[] = []
 
         // Replace figure labels with 'Fig. {n}' and add to fig_index
-        let code = file.content.replaceAll(
+        const code = file.content.replaceAll(
           /@label:(?<id>(?:fig|tab):[^\s]+)/g,
           (_match, id: string) => {
             if (!fig_index.includes(id)) fig_index.push(id)
             return `<strong id='${id}'>${heading_anchor_html(id)}Fig. ${fig_index.length}</strong>`
           },
         )
-
-        // Resolve references after collecting all labels, including forward references.
-        code = code.replaceAll(
-          /@(?<id>(?<fig>fig):(?:[a-z0-9]+-?)+)/gi, // Match case-insensitive but replace case-sensitive
-          // @(f|F)ig becomes '(f|F)ig. {n}'
-          (_full_str, id: string, fig_or_Fig: string) => {
-            const id_lower = id.toLowerCase()
-            let idx: number | string = fig_index.indexOf(id_lower) + 1
-            if (idx === 0) {
-              console.warn(
-                `Figure id='${id}' not found, expected one of ${fig_index.join(`, `)}`,
-              )
-              idx = `not found`
-            }
-            return `<a href="#${id_lower}">${fig_or_Fig}. ${idx}</a>`
-          },
-        )
-
         return { code }
       },
     },
@@ -227,7 +205,9 @@ export default {
       ...config.lint.rules,
       // beyond the shared rules
       'eslint/no-loop-func': `error`,
+      'eslint/no-param-reassign': `error`,
       'typescript/require-await': `error`,
+      'typescript/restrict-template-expressions': `error`,
       'typescript/strict-void-return': `error`,
       'promise/catch-or-return': `error`,
       'unicorn/new-for-builtins': `error`,
@@ -243,19 +223,6 @@ export default {
       'vitest/prefer-expect-resolves': `error`,
       'vitest/prefer-mock-promise-shorthand': `error`,
       'vitest/prefer-mock-return-shorthand': `error`,
-      // Local imports name their file. ignorePackages would skip `#lib/*` too, so ignore what
-      // isn't local instead, plus the bare `#lib` barrel and SvelteKit's generated `./$types`.
-      // Resolving each import, the rule also flags `#lib/x.svelte` loading x.svelte.ts.
-      // tests/import-specifiers.test.ts covers what oxlint can't see: import(), vi.mock(), .md
-      'eslint-plugin-import/extensions': [
-        `error`,
-        `always`,
-        {
-          pathGroupOverrides: [`[!#.]*`, `[!#.]*/**`, `#lib`, `**/$types`].map(
-            (pattern) => ({ pattern, action: `ignore` }),
-          ),
-        },
-      ],
     },
   },
   plugins: [
@@ -285,6 +252,8 @@ export default {
     css: true,
     pool: `threads`,
     testTimeout: 15_000,
+    // a test whose loop or branch skips every assertion fails instead of passing
+    expect: { requireAssertions: true },
     // undo vi.stubGlobal/vi.stubEnv after every test, so files need no manual cleanup
     unstubGlobals: true,
     unstubEnvs: true,

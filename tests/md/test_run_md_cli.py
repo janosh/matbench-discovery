@@ -17,11 +17,10 @@ RUN_MD = import_repo_script("run_md", "scripts/run_md.py")
 # no --dtype: the printed command must not forward one either (calculator default)
 DEFAULT_MD_OPTIONS = ["--seed", "0"]
 CUSTOM_MD_OPTIONS = shlex.split(
-    "--out-dir /tmp/md-out --ref-file /tmp/ref.h5 "
-    "--private-ref-file /tmp/private-ref.h5 --seed 7 --dtype float32 --dry-run "
-    "--systems bulkAu bulkCu"
+    "--dry-run --out-dir /tmp/md-out --dtype float32 --ref-file /tmp/ref.h5 "
+    "--private-ref-file /tmp/private-ref.h5 --systems bulkAu bulkCu --seed 7"
 )
-WRITE_MD_OPTIONS = [*DEFAULT_MD_OPTIONS, "--write-yaml"]
+WRITE_MD_OPTIONS = ["--write-yaml", *DEFAULT_MD_OPTIONS]
 REF_SYSTEMS = ("bulkAu", "bulkCu", "bulkSi")
 
 

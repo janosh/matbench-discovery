@@ -41,17 +41,3 @@ Public model weights:
 
 Public model weights:
 <https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orbff-mptraj-only-v1-20240827.ckpt>
-
-## ORB-relaxed structures
-
-ORB-relaxed structures can be downloaded from:
-
-```bash
-gsutil ls gs://orbitalmaterials-public-models/matbench-evals/
-```
-
-E.g. to download structures for a specific model, run:
-
-```bash
-gsutil cp gs://orbitalmaterials-public-models/matbench-evals/orb-mptraj-only-v2-20241014.json.gz ~/.cache/matbench-discovery/models/orb/
-```

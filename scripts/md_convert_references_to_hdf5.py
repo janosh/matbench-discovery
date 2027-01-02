@@ -92,7 +92,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         ValueError: if a system has no settings row or its equipartition temperature is
             off its target by >3x (wrong settings-CSV dt_fs). --out is left untouched.
     """
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--ref-dir", required=True, help="Raw per-system extxyz dir")
     parser.add_argument(
         "--settings-csv", required=True, help="Per-system dt + temperature CSV"

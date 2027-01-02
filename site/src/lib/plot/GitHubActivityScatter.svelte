@@ -3,14 +3,9 @@
   import { goto } from '$app/navigation'
   import { ScatterPlot } from 'matterviz/plot'
   import { is_finite_number } from 'matterviz/utils'
-  import type { ComponentProps } from 'svelte'
   import type { GitHubActivityData } from '#lib/types.ts'
 
-  let {
-    github_data,
-    color_scale = { type: `log` },
-    ...rest
-  }: { github_data: GitHubActivityData[] } & ComponentProps<typeof ScatterPlot> = $props()
+  let { github_data }: { github_data: GitHubActivityData[] } = $props()
 
   const labels = {
     forks: `GitHub Forks`,
@@ -54,15 +49,14 @@
     x_axis={{ label: labels.forks, format, range: [0, null] }}
     y_axis={{ label: labels.stars, format, range: [0, null] }}
     color_bar={{ title: labels.commits_last_year, tick_format: `~s` }}
-    {color_scale}
+    color_scale={{ type: `log` }}
     label_placement_config={{ max_neighbors: { count: 3, radius: 40 } }}
     point_events={{
       onclick: ({ point }) => {
         const slug = point.metadata?.model_key
         if (typeof slug === `string`) void goto(`/models/${encodeURIComponent(slug)}`)
       },
-    }}
-    {...rest}>
+    }}>
     {#snippet tooltip({ x_formatted, y_formatted, metadata })}
       {#if metadata}
         {const { name, commits_last_year, contributors } = $derived(metadata)}

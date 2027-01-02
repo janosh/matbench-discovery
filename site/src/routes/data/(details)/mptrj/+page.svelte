@@ -31,7 +31,6 @@
           // log-like for long tails, but keeps a valid 0 baseline for bars
           scale_type: key === `e-form` ? `linear` : `arcsinh`,
         }}
-        show_controls={false}
         style="height: 300px; width: 100%; max-width: 700px" />
     </li>
   {/each}
@@ -51,12 +50,11 @@
   }
   ul {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
     gap: 1em;
     list-style: none;
   }
   ul h3 {
-    text-transform: capitalize;
     text-align: center;
     margin: 1em auto 0;
   }

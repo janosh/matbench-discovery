@@ -7,7 +7,7 @@ from pymatgen.core import Composition
 
 from matbench_discovery import SITE_FIG_DATA
 from matbench_discovery.enums import Key, Model, TestSubset
-from matbench_discovery.metrics.discovery import pred_hull_dist
+from matbench_discovery.metrics.discovery import cap_errors, pred_hull_dist
 from matbench_discovery.wbm import align_to_index, load_wbm_preds
 
 TEST_SET_STD_COL = "Test set standard deviation"
@@ -18,16 +18,13 @@ MP_COUNTS_PATH = f"{SITE_FIG_DATA}/element-counts/mp-element-counts-by-occurrenc
 def load_prediction_errors(
     models: Sequence[Model], subset: TestSubset
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Load WBM predictions and per-model formation-energy errors, unrounded like
-    the leaderboard metrics (see discovery.prepare_model_predictions).
-
-    Formation-energy and energy-above-hull errors are identical because every model
-    uses the same fixed DFT convex hull.
+    """Load WBM predictions and per-model energy errors, unrounded and capped like in
+    the leaderboard metrics (see discovery.cap_errors).
     """
     predictions = load_wbm_preds(models=models, subset=subset)
     model_keys = [model.key for model in models]
     errors = predictions[model_keys].sub(predictions[Key.e_form_dft], axis="index")
-    return predictions, errors
+    return predictions, cap_errors(errors)
 
 
 def load_hull_dist_preds(
@@ -70,8 +67,8 @@ def element_benchmark_stats(
 
 
 def mean_abs_error_by_element(weights: pd.DataFrame, errors: pd.Series) -> pd.Series:
-    """Per-element mean absolute error over structures with a prediction, each
-    weighted by the element's weight in it: sum(weight * |error|) / sum(weight).
+    """Per-element mean absolute error over structures, each weighted by the element's
+    weight in it: sum(weight * |error|) / sum(weight).
     Pass compositions.notna() for a plain MAE over structures containing the element,
     or atomic fractions to weight by how much of each structure the element makes up.
     Absent elements must weigh 0 or NaN.
@@ -83,7 +80,4 @@ def mean_abs_error_by_element(weights: pd.DataFrame, errors: pd.Series) -> pd.Se
             would align them to the union and silently drop unmatched rows).
     """
     abs_errors = align_to_index(errors, weights.index, label="errors").abs()
-    return (
-        weights.mul(abs_errors, axis="index").sum()
-        / weights.mul(abs_errors.notna(), axis="index").sum()
-    )
+    return weights.mul(abs_errors, axis="index").sum() / weights.sum()

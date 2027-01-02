@@ -29,7 +29,7 @@ authors:
   affiliation: Cornell University
   email: gomes@cs.cornell.edu
 - name: Graeme Henkelman
-  affiliation: The University of Texas at Austin
+  affiliation: University of Texas at Austin
   email: henkelman@utexas.edu
 - name: Hai Xiao
   affiliation: Tsinghua University
@@ -43,7 +43,6 @@ trained_by:
 repo: https://github.com/zmyybc/AlphaNet
 doi: https://doi.org/10.48550/arXiv.2501.07155
 paper: https://arxiv.org/abs/2501.07155
-docs: https://github.com/zmyybc/AlphaNet
 pr_url: https://github.com/janosh/matbench-discovery/pull/216
 checkpoint_url: https://figshare.com/files/52870784
 license:
@@ -147,13 +146,13 @@ metrics:
       Recall: 0.862 # fraction
       Accuracy: 0.926 # fraction
       TP: 36817 # count
-      FP: 13242 # count
-      TN: 201033 # count
+      FP: 13243 # count
+      TN: 201032 # count
       FN: 5871 # count
       MAE: 0.039 # eV/atom
-      RMSE: 0.09 # eV/atom
-      R2: 0.751 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.091 # eV/atom
+      R2: 0.747 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.803 # fraction
       DAF: 4.884 # dimensionless

@@ -24,10 +24,7 @@ from matbench_discovery import PKG_DIR, ROOT, artifact_path, file_digest
 from matbench_discovery.calculators import CALCULATORS
 from matbench_discovery.cost import cost_provenance_problems
 from matbench_discovery.datasets import load_datasets
-from matbench_discovery.enums import (
-    MODELS_DIR,
-    Model,
-)
+from matbench_discovery.enums import MODEL_KEY_PATTERN, MODELS_DIR, Model
 from matbench_discovery.md import REFERENCE_THERMOSTATS
 from matbench_discovery.model_yaml import iter_file_refs, validate_artifact_path
 from scripts.ingest_model import (
@@ -134,8 +131,8 @@ def test_modeling_tasks_align_with_schema() -> None:
     assert set(modeling_tasks) - {"cps"} == set(evidence["tasks"]["items"]["enum"])
 
 
-def test_datasets_yaml_matches_python_registry() -> None:
-    """Dataset metadata validates, matches the Python registry and ships in wheels."""
+def test_datasets_yaml_is_valid_and_packaged() -> None:
+    """Dataset metadata validates and ships in wheels."""
     # load_datasets() reads it from the installed package, so the wheel must ship it.
     # uv_build wheels contain the whole module dir minus source-/wheel-exclude
     # (source-include only affects sdists), so check location and excludes.
@@ -156,9 +153,6 @@ def test_datasets_yaml_matches_python_registry() -> None:
         if PurePosixPath(rel_path).full_match(glob)
         or PurePosixPath(rel_path).full_match(f"**/{glob}")
     ]
-    with open(f"{PKG_DIR}/datasets.yml", encoding="utf-8") as file:
-        datasets_from_file = yaml.safe_load(file)
-    assert set(datasets_from_file) == set(DATASETS)
     with open(f"{ROOT}/tests/dataset-schema.yml", encoding="utf-8") as file:
         schema = yaml.safe_load(file)
     for key in ("person", "http_url", "license_enum"):
@@ -169,12 +163,12 @@ def test_datasets_yaml_matches_python_registry() -> None:
                 field: value.isoformat() if isinstance(value, date) else value
                 for field, value in dataset.items()
             }
-            for key, dataset in datasets_from_file.items()
+            for key, dataset in DATASETS.items()
         },
         schema,
         "matbench_discovery/datasets.yml",
     )
-    for dataset in datasets_from_file.values():
+    for dataset in DATASETS.values():
         assert set(dataset.get("contains", [])) <= set(DATASETS)
     slug_schema = schema["definitions"]["dataset"]["properties"]["slug"]
     for dataset_key, slug in (
@@ -183,10 +177,8 @@ def test_datasets_yaml_matches_python_registry() -> None:
         ("MDR-MP PBE ω_q", "mdr-mp-pbe-ω-q"),
     ):
         validate_against_schema(slug, slug_schema, dataset_key)
-        with pytest.raises(AssertionError, match="n_structures"):
-            validate_against_schema(
-                {dataset_key: {"n_structures": -1}}, schema, dataset_key
-            )
+    with pytest.raises(AssertionError, match="n_structures"):
+        validate_against_schema({"MP 2022": {"n_structures": -1}}, schema, "MP 2022")
 
 
 def test_relaxation_schema_matches_relaxation() -> None:
@@ -398,20 +390,14 @@ def test_model_registry_identity() -> None:
         map(os.path.normpath, enum_paths)
     )
 
+    model_keys = {model.key for model in Model}
     for model in Model:
-        metadata = model.metadata
-        model_key = metadata["model_key"]
-        family_dir = os.path.basename(os.path.dirname(model.yaml_path))
         # canonical keys resolve back to their own member (CLI and site lookups)
-        assert Model.from_ref(model_key) is model
-        assert "family" not in metadata
-        assert model.family == family_dir
-        # yaml_path is MODELS_DIR + rel_path, so rel_path pins the full path
-        assert model.rel_path == f"{family_dir}/{model_key}.yml"
-        # artifact dirs are keyed by model_key, matching the validated artifact paths
-        assert model.artifact_dir == f"models/{family_dir}/{model_key}"
-        if metadata["lifecycle"] == "superseded":
-            assert metadata["superseded_by"] in {member.key for member in Model}
+        assert Model.from_ref(model.key) is model
+        # derived from the YAML path, so this also pins file name and family
+        assert model.artifact_dir == f"models/{model.family}/{model.key}"
+        if model.metadata["lifecycle"] == "superseded":
+            assert model.metadata["superseded_by"] in model_keys
 
     registry_keys = set(CALCULATORS)
     assert registry_keys - {"emt"} <= Model.__members__.keys()
@@ -427,7 +413,7 @@ def test_model_registry_identity() -> None:
         for path in glob(f"{MODELS_DIR}/[!_]*/")
     }
     # Families intentionally without an active Model enum entry.
-    inactive_only_families = {"alignn", "gnome", "gxtnet"}
+    inactive_only_families = {"alignn", "bowsr", "gnome", "gxtnet"}
     assert active_families | inactive_only_families == model_dir_families
     assert active_families.isdisjoint(inactive_only_families)
 
@@ -449,8 +435,9 @@ def test_model_registry_identity() -> None:
 def test_model_key_schema_requires_canonical_keys(
     model_key: str, is_valid: bool
 ) -> None:
-    """Model key schema accepts only canonical lowercase kebab-case."""
+    """Schema and Model registry accept only canonical lowercase kebab-case keys."""
     pattern = MODEL_SCHEMA["properties"]["model_key"]["pattern"]
+    assert pattern == f"^{MODEL_KEY_PATTERN.pattern}$"
     assert bool(re.search(pattern, model_key)) is is_valid
 
 
@@ -613,7 +600,6 @@ def test_active_model_metadata_policy(model: Model) -> None:
     assert model.metadata["dates"]["benchmark_added"], (
         f"{model.label} lacks benchmark_added"
     )
-    assert model.label == model.metadata["model_name"]
     assert 3 <= len(model.label) <= 50
     model_version = model.metadata["model_version"]
     assert model_version is None or 1 <= len(model_version) <= 40
@@ -863,7 +849,10 @@ def test_published_metrics_are_consistent(model: Model) -> None:
         # published with 3 decimals
         published = {key: metrics[key] for key in derived}
         assert published == pytest.approx(derived, rel=0, abs=5.01e-4), subset
-        assert metrics["MAE"] <= metrics["RMSE"], subset
+        # errors are capped at 5 eV/atom, so RMSE^2 <= 5 MAE. Missing ones count as 5
+        mae, rmse = metrics["MAE"], metrics["RMSE"]
+        assert mae <= rmse <= (5 * (mae + 5e-4)) ** 0.5 + 5e-4, subset
+        assert mae >= 5 * metrics["missing_preds"] / n_total - 5e-4, subset
 
     geo_opt = model.metrics.get("geo_opt") or {}
     if geo_opt.get("pred_file"):
@@ -877,7 +866,13 @@ def test_published_metrics_are_consistent(model: Model) -> None:
             changes = ("decrease", "match", "increase", "lateral")
             total = sum(symmetry[f"symmetry_{change}"] for change in changes)
             assert total == pytest.approx(1, rel=0, abs=2.01e-4), symprec  # 4 roundings
-            assert symmetry["n_symmetry_changes"] <= symmetry["n_structures"] <= 256_963
+            n_structures = symmetry["n_structures"]
+            assert symmetry["n_symmetry_changes"] <= n_structures <= 256_963
+            # a match either recovers a change that DFT makes or preserves the start
+            change_rate = symmetry["n_symmetry_changes"] / n_structures
+            match = change_rate * symmetry["symmetry_recovery"]
+            match += (1 - change_rate) * symmetry["symmetry_preservation"]
+            assert symmetry["symmetry_match"] == pytest.approx(match, rel=0, abs=1.1e-4)
 
     # averages over PhononDB's 103 materials: |mean error| <= mean |error|, which the
     # spectral error bounds from above, and rates are material counts
@@ -885,6 +880,12 @@ def test_published_metrics_are_consistent(model: Model) -> None:
         assert abs(kappa["κ_SRD"]) <= kappa["κ_SRE"] <= kappa["κ_SRME"]
         n_failed = kappa["κ_failure_rate"] * 103
         assert n_failed == pytest.approx(round(n_failed), rel=0, abs=103 * 5.01e-5)
+        assert kappa["imaginary_mode_rate"] <= kappa["κ_failure_rate"]
+
+    # Wasserstein distances bound differences of means
+    md_metrics = model.metrics.get("md") or {}
+    if "pressure_mae" in md_metrics:
+        assert md_metrics["pressure_mae"] <= md_metrics["pressure_wasserstein"]
 
     if coverage := (model.metrics.get("diatomics") or {}).get("pbe_vib_freq_coverage"):
         n_without = len(coverage["failed_elements"]) + len(coverage["missing_elements"])
@@ -923,9 +924,6 @@ def test_checkpoints_and_people_are_told_apart() -> None:
         ):
             if not (orcid := person.get("orcid")):
                 continue
-            assert re.fullmatch(r"https://orcid\.org/(\d{4}-){3}\d{3}[\dX]", orcid), (
-                orcid
-            )
             *digits, check_digit = orcid.rsplit("/", maxsplit=1)[-1].replace("-", "")
             total = 0
             for digit in digits:

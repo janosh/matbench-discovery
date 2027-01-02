@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from pandas.core.util.hashing import hash_pandas_object
 from pymatgen.analysis.phase_diagram import PatchedPhaseDiagram, PDEntry, PhaseDiagram
-from pymatgen.core import Composition, Element, Structure
+from pymatgen.core import Composition, Element, Species, Structure
 from pymatgen.entries.computed_entries import ComputedStructureEntry
 from tqdm import tqdm
 
@@ -390,20 +390,19 @@ assert (df_summary[Key.formula] != alph_formulas).all()
 df_summary[Key.formula] = alph_formulas
 
 
-# %% write initial structures and computed structure entries to compressed json
-for fname, cols in (
-    ("computed-structure-entries", [Key.computed_structure_entry]),
-    ("init-structs", [Key.init_struct]),
-    (
-        "computed-structure-entries+init-structs",
-        [Key.init_struct, Key.computed_structure_entry],
-    ),
+# %% write the JSON Lines files registered as DataFiles.wbm_computed_structure_entries
+# and DataFiles.wbm_initial_structures
+df_wbm["initial_structure"] = df_wbm.pop(Key.init_struct)
+for fname, col in (
+    ("computed-structure-entries", Key.computed_structure_entry),
+    ("init-structs", "initial_structure"),
 ):
-    all_cols = ["formula_from_cse", *cols]
-    df_wbm[all_cols].reset_index().to_json(f"{WBM_DIR}/{today}-wbm-{fname}.json.bz2")
+    df_wbm[["formula_from_cse", col]].reset_index().to_json(
+        f"{WBM_DIR}/{today}-wbm-{fname}.jsonl.gz", orient="records", lines=True
+    )
 
 
-del df_wbm[Key.init_struct]
+del df_wbm["initial_structure"]
 
 
 # %% df_summary and df_wbm formulas differ because summary formulas are reduced while
@@ -477,7 +476,7 @@ assert all(df_summary.n_sites == [len(cse["structure"]["sites"]) for cse in wbm_
 # column e_correction_per_atom_mp_legacy is carried over from the published summary
 # below, so older models trained on the legacy scheme (e.g. MEGNet) can still swap
 # corrections.
-df_wbm_corr = mp2020_corrected(wbm_cses, verbose=True)
+df_wbm_corr = mp2020_corrected(wbm_cses)
 pd.testing.assert_index_equal(df_wbm_corr.index, df_summary.index, check_names=False)
 
 n_corrected = (df_wbm_corr.correction_per_atom != 0).sum()
@@ -510,7 +509,7 @@ def corrected_pd_entries(df_corr: pd.DataFrame) -> list[PDEntry]:
 # MP entries are recorrected with the same scheme as the WBM entries: their stored
 # corrections came from the MP database build and differ for 329 of 154,718 entries
 df_mp_entries = pd.read_json(DataFiles.mp_computed_structure_entries.path)
-df_mp_corr = mp2020_corrected(list(df_mp_entries.entry), verbose=True)
+df_mp_corr = mp2020_corrected(list(df_mp_entries.entry))
 mp_pd_entries = corrected_pd_entries(df_mp_corr)
 ppd_mp = PatchedPhaseDiagram(mp_pd_entries, verbose=True)
 del df_mp_entries, df_mp_corr
@@ -519,11 +518,12 @@ del df_mp_entries, df_mp_corr
 # without any MP ternary), where pymatgen falls back to an approximate SLSQP
 # decomposition (up to 6e-5 eV/atom off). Those get an exact PhaseDiagram over all MP
 # entries in their chemical system instead (44,593 small diagrams, ~1 min).
-mp_entries_by_chemsys: dict[frozenset[Element], list[PDEntry]] = defaultdict(list)
+type ChemSys = frozenset[Element | Species]
+mp_entries_by_chemsys: dict[ChemSys, list[PDEntry]] = defaultdict(list)
 for pd_entry in mp_pd_entries:
     mp_entries_by_chemsys[frozenset(pd_entry.elements)].append(pd_entry)
 # one diagram per chemical system, so subspaces are scanned once
-hull_pds: dict[frozenset[Element], PhaseDiagram] = {}
+hull_pds: dict[ChemSys, PhaseDiagram] = {}
 
 
 def mp_hull_pd(entry: PDEntry) -> PhaseDiagram:

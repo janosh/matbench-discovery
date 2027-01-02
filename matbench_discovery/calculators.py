@@ -28,7 +28,8 @@ import time
 import tomllib
 import warnings
 import zipfile
-from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
+from collections import UserDict
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any, Literal, override
@@ -127,10 +128,9 @@ def _file_state(path: str) -> tuple[int, int, int]:
 
 def download_checkpoint(model: Model, ext: str | None = None) -> str:
     """Download a model's weights from its YAML checkpoint_url to a local cache
-    and return the path. Normalizes HuggingFace /blob/ to /resolve/ and
-    sciebo share links to direct downloads; figshare URLs are handled by
-    download_file. Cached after the first call. Raises if the file, new or cached,
-    doesn't match the YAML's checkpoint_sha256.
+    and return the path. Normalizes HuggingFace and GitHub /blob/ links to direct
+    downloads; figshare URLs are handled by download_file. Cached after the first call.
+    Raises if the file, new or cached, doesn't match the YAML's checkpoint_sha256.
 
     Args:
         model: Model whose YAML carries checkpoint_url. Its enum name prefixes the
@@ -145,8 +145,6 @@ def download_checkpoint(model: Model, ext: str | None = None) -> str:
     hostname = parsed.hostname or ""
     if hostname == "huggingface.co":
         parsed = parsed._replace(path=parsed.path.replace("/blob/", "/resolve/"))
-    if hostname.endswith(".sciebo.de") and not parsed.path.endswith("/download"):
-        parsed = parsed._replace(path=f"{parsed.path}/download")
     if hostname == "github.com":  # serve the raw file, not the HTML page
         parsed = parsed._replace(path=parsed.path.replace("/blob/", "/raw/"))
     url = parsed.geturl()
@@ -302,7 +300,6 @@ class CalcSpec:
     make_calc: Callable[..., Calculator]
     deps: tuple[str, ...] = ()  # YAML environment.dependencies (submission provenance)
     find_links: tuple[str, ...] = ()  # uv --find-links (e.g. PyG/dgl wheel pages)
-    extra_index_url: tuple[str, ...] = ()  # uv --extra-index-url entries
     project: str | None = None
     uv_config: str | None = None  # uv.toml next to the model YAML (uv --config-file)
     auto_checkpoint: bool = False
@@ -332,9 +329,9 @@ class CalcSpec:
 
         With project, that pyproject owns resolution (incl. Python and
         override-dependencies); YAML dependencies stay for display only. Otherwise
-        the script's PEP 723 header picks Python and core packages, and runner_deps,
-        find_links and extra indexes add the model's calculator stack: CPU builds for a
-        --dry-run without an NVIDIA driver (CUDA kernel wheels fail to load there).
+        the script's PEP 723 header picks Python and core packages, and runner_deps and
+        find_links add the model's calculator stack: CPU builds for a --dry-run without
+        an NVIDIA driver (CUDA kernel wheels fail to load there).
         """
         if self.project:
             mode = ["--project", self.project, "--isolated", "python"]
@@ -344,7 +341,6 @@ class CalcSpec:
             pairs = (
                 *(("--with", dep) for dep in self.runner_deps(cpu=cpu)),
                 *(("--find-links", url(link)) for link in self.find_links),
-                *(("--extra-index-url", url(index)) for index in self.extra_index_url),
                 *((("--config-file", self.uv_config),) if self.uv_config else ()),
             )
             mode = ["--no-project", *(tok for pair in pairs for tok in pair)]
@@ -371,7 +367,6 @@ def _runtime_calc_spec(
             make_calc,
             deps=tuple(environment["dependencies"]),
             find_links=tuple(environment.get("find_links", ())),
-            extra_index_url=tuple(environment.get("extra_index_urls", ())),
             project=environment.get("project"),
             uv_config=uv_config if os.path.isfile(uv_config) else None,
             auto_checkpoint=auto_checkpoint,
@@ -445,47 +440,18 @@ def _named_spec(
     return build
 
 
-class _CalcRegistry(MutableMapping[str, CalcSpec]):
-    """Resolve lazy CalcSpec builders on first [] / .get / .items()."""
-
-    def __init__(
-        self, mapping: dict[str, CalcSpec | Callable[[Model], CalcSpec]]
-    ) -> None:
-        """Store resolved specs or lazy builders keyed by Model enum name."""
-        self._data = mapping
+class _CalcRegistry(UserDict[str, Any]):
+    """CalcSpecs or their lazy builders by Model enum name. Builders are resolved on
+    first [] / .get / .items().
+    """
 
     @override
     def __getitem__(self, key: str) -> CalcSpec:
         """Return the CalcSpec for key, building and caching a lazy entry once."""
-        value = self._data[key]
+        value = self.data[key]
         if not isinstance(value, CalcSpec):
-            self._data[key] = value = value(Model[key])
+            self.data[key] = value = value(Model[key])
         return value
-
-    @override
-    def __setitem__(self, key: str, value: CalcSpec) -> None:
-        """Register a resolved spec under key."""
-        self._data[key] = value
-
-    @override
-    def __delitem__(self, key: str) -> None:
-        """Remove a registered calculator."""
-        del self._data[key]
-
-    @override
-    def __contains__(self, key: object) -> bool:
-        """Return whether key is registered, without building its spec."""
-        return key in self._data
-
-    @override
-    def __iter__(self) -> Iterator[str]:
-        """Iterate over registered keys without building their specs."""
-        return iter(self._data)
-
-    @override
-    def __len__(self) -> int:
-        """Return the number of registered calculators."""
-        return len(self._data)
 
 
 def resolve_checkpoint(model: CalcModel, checkpoint: str | None = None) -> str | None:
@@ -1239,6 +1205,30 @@ def _alphanet(model: Model, *, config_url: str) -> Callable[..., Calculator]:
     return make_calc
 
 
+def _alphanet_v1_5(
+    device: str, checkpoint: str, dtype: str = "float32", task: str | None = None
+) -> Calculator:
+    """Load AlphaNet with the configuration in its weights file. Float32 on NVIDIA GPUs
+    uses fused Triton kernels and CUDA graphs, which dimer scans gain nothing from.
+    """
+    import torch
+    from alphanet.infer.calc import AlphaNetCalculator
+
+    torch.set_float32_matmul_precision("highest")  # no TF32
+    is_nvidia = device.startswith("cuda") and torch.version.hip is None
+    fused, dimers = is_nvidia and dtype == "float32", task == "diatomics"
+    calc = AlphaNetCalculator(
+        ckpt_path=checkpoint,
+        device=device,
+        precision={"float32": "32", "float64": "64"}[dtype],
+        use_fused_ops=fused,
+        use_cuda_graph=fused and not dimers,
+        reuse_neighbors=not dimers,
+    )
+    calc.model.requires_grad_(requires_grad=False)
+    return _with_acceleration(calc, *(("alphanet_triton",) if fused else ()))
+
+
 def _pet(device: str, checkpoint: str, dtype: str = "float64") -> Calculator:
     """Export PET's metatrain checkpoint and load it as a metatomic calculator."""
     import torch
@@ -1281,10 +1271,10 @@ def _kill_worker(worker: subprocess.Popen[str]) -> int:
     """
     # a reaped worker's pid may name another group by now; an unreaped one's group
     # may be gone (macOS raises EPERM when only its zombie leader is left)
-    if worker.returncode is None and sys.platform == "win32":  # no process groups
-        worker.kill()
-    elif worker.returncode is None:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
+    with contextlib.suppress(OSError), worker:  # leaving it closes the pipes
+        if worker.returncode is None and sys.platform == "win32":  # no process groups
+            worker.kill()
+        elif worker.returncode is None:
             os.killpg(worker.pid, signal.SIGKILL)
     return worker.wait()
 
@@ -1346,6 +1336,7 @@ class WorkerCalculator(Calculator):
         self.worker_gpu = ready.get("gpu")
         return worker, versions
 
+    @override
     def calculate(
         self,
         atoms: Atoms | None = None,
@@ -1622,6 +1613,7 @@ def _race_v2(device: str, checkpoint: str, dtype: str = "float64") -> Calculator
                 self.tight_shapes[n_atoms] = shape
             return shape
 
+        @override
         def calculate(
             self,
             atoms: Atoms | None = None,
@@ -1785,6 +1777,7 @@ CALCULATORS: _CalcRegistry = _CalcRegistry(
         "nequix_mp_1": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
         "nequix_mp_1_pft": _named_spec(_nequix, _checkpoint_spec, ext=".nqx"),
         "pet_oam_xl_1_0_0": _checkpoint_spec(_pet),
+        "alphanet_oam_v1_5": _checkpoint_spec(_alphanet_v1_5, ext=".safetensors"),
         "alphanet_v1_mptrj": _named_spec(
             functools.partial(_alphanet, config_url=_ALPHANET_MPTRJ_CONFIG),
             _checkpoint_spec,
@@ -1890,9 +1883,9 @@ def resolve_cli_calculator(
     parser: argparse.ArgumentParser,
     model_ref: str | None,
     *,
-    list_models: bool = False,
+    list_models: bool,
     task: str,
-    write_yaml: bool = False,
+    write_yaml: bool,
     archived_reasons: Mapping[str, str] | None = None,
 ) -> CalcModel | None:
     """Shared-runner CLI preamble: print the registry or resolve --model.
@@ -1988,8 +1981,8 @@ def load_calculator(
 
     Raises:
         ValueError: If a torch model's weights are not on the requested device type
-            or not in the requested dtype (for factories that take a dtype), or a model
-            enabled TF32 matmuls.
+            or not in the requested dtype (for factories that take a dtype), a JAX model
+            asked for a GPU runs on the CPU, or a model enabled TF32 matmuls.
     """
     device = resolve_device(model, device)
     calc_spec = CALCULATORS[model]
@@ -2019,10 +2012,13 @@ def load_calculator(
         if _file_state(checkpoint) != state:
             raise RuntimeError(f"Checkpoint changed during load: {checkpoint}")
         runtime["checkpoint_sha256"] = digest
-    if runtime["backend"] == "torch" and runtime["device"] != device.split(":", 1)[0]:
+    # JAX takes the first GPU ("gpu") whatever the device, but must not fall back to CPU
+    if runtime["backend"] in {"torch", "jax"} and (
+        runtime["device"] not in {device.split(":", 1)[0], "gpu"}
+    ):
         raise ValueError(
-            f"{model} weights are on {runtime['device']!r} but {device=} was "
-            "requested: the calculator factory ignores the device"
+            f"{model} runs on {runtime['device']!r} but {device=} was requested: the "
+            "calculator factory ignores the device or JAX found no GPU"
         )
     if dtype_param is not None:
         if runtime.get("dtype", dtype) != dtype:

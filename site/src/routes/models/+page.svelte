@@ -84,7 +84,7 @@
   let card_color = $derived(
     make_cell_color_scale(
       { min: min_val, max: max_val, min_positive: null },
-      sort_by.better ?? undefined,
+      sort_by.better,
       sort_by.better ? `interpolateRdBu` : null,
     ),
   )
@@ -112,13 +112,14 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
           {value}
         </label>
       {/each}
-    </span> by:
+    </span>
+    by:
   </span>
 
   <ul>
     {#each sort_options as prop (prop.key)}
       {const { key, label, description } = $derived(prop)}
-      <li class={{ active: prop.key == sort_by.key }}>
+      <li class={{ active: prop.key === sort_by.key }}>
         {#snippet sort_button(trigger_props: Record<string, unknown> = {})}
           <button
             {...trigger_props}
@@ -227,7 +228,7 @@ track, which would miscenter it and overflow at wider browser zoom levels. -->
   }
   ul {
     display: flex;
-    flex-wrap: balance;
+    flex-wrap: var(--wrap-balance);
     gap: 9pt;
     margin: 2.5ex auto 3ex;
     place-content: center;

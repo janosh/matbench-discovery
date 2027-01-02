@@ -4,6 +4,7 @@ import dataclasses
 import itertools
 import re
 from pathlib import Path
+from typing import override
 
 import numpy as np
 import pandas as pd
@@ -25,21 +26,23 @@ PRESSURE_COLS = ("pressure_mae", "pressure_wasserstein", "pressure_error")
 PRESSURE_KEYS = (*PRESSURE_COLS, "pressure_score")
 
 
-class ConstantCalculator(Calculator):
-    """Predicts 2 eV and zero forces regardless of geometry."""
+class LinearCalculator(Calculator):
+    """Energy rises with the sum of all coordinates, forces are constant."""
 
     implemented_properties = ["energy", "forces"]  # noqa: RUF012
 
+    @override
     def calculate(
         self,
         atoms: Atoms | None = None,
         properties: list[str] | None = None,
         system_changes: list[str] = all_changes,
     ) -> None:
-        """Return the constant energy and zero force on every atom."""
+        """Return the summed coordinates and -1 eV/Å along each axis."""
         super().calculate(atoms, properties, system_changes)
         assert atoms is not None
-        self.results = {"energy": 2.0, "forces": np.zeros((len(atoms), 3))}
+        energy = atoms.positions.sum()
+        self.results = {"energy": energy, "forces": -np.ones((len(atoms), 3))}
 
 
 # === RDF and ADF ===
@@ -126,6 +129,7 @@ def test_rdf_matches_direct_ase_histogram() -> None:
         # trapezoid(|3-5|)=2 vs trapezoid(|[0,3,0]-1|)=3 -> 2/3
         ([0, 3, 0], [0, 5, 0], 200 / 3),
         ([0, 1.5, 1], [50, 50, 50], 100),  # capped at 100%
+        ([0, 2, 1], [0, np.nan, 1], np.nan),  # calc_md_metrics raises on NaN
     ],
 )
 def test_calc_rdf_error(
@@ -134,7 +138,7 @@ def test_calc_rdf_error(
     """RDF error should match hand-computed values on small grids."""
     radii = np.array([1.0, 2.0, 3.0])
     err = md_metrics.calc_rdf_error(radii, np.array(g_r_ref), np.array(g_r_pred))
-    assert err == pytest.approx(expected)
+    assert err == pytest.approx(expected, nan_ok=True)
 
 
 RIGHT_ANGLE = [(0, 0, 0), (0.6, 0, 0), (0, 0.6, 0)]
@@ -448,7 +452,7 @@ def test_calc_vdos_spectrum() -> None:
         assert peak == pytest.approx(center, abs=freqs[1])  # one frequency bin
     # a raw (unnormalized) power sum would give a weight ratio of ~100
     weights = [vdos[band].sum() for band in bands]
-    assert weights == pytest.approx([1, 1], abs=0.05)
+    assert weights == pytest.approx([1, 1], abs=1e-6)
 
 
 def gaussian(freqs: np.ndarray, center: float, sigma: float = 1) -> np.ndarray:
@@ -512,7 +516,7 @@ def test_calc_vdos_error_grid_sampling_invariant() -> None:
         return md_metrics.calc_vdos_error(freqs_ref, ref, freqs_pred, pred)
 
     # identical physical spectrum sampled on the two grids -> near-zero error
-    assert error(coarse, fine, 0) == pytest.approx(0, abs=0.1)
+    assert error(coarse, fine, 0) == pytest.approx(0, abs=1e-3)
     # a 1 THz peak shift gives the same error regardless of each side's grid
     converged = error(fine, fine, 1)
     assert error(coarse, fine, 1) == pytest.approx(converged, abs=0.1)
@@ -575,23 +579,24 @@ def test_calc_energy_force_rmse_uses_private_labels(
     """
     traj = Trajectory(
         atomic_numbers=np.array([1, 1]),
-        positions=np.random.default_rng(0).random((2, 2, 3)),
-        cell=np.tile(5 * np.eye(3), (2, 1, 1)),
+        positions=np.random.default_rng(0).random((3, 2, 3)),
+        cell=np.tile(5 * np.eye(3), (3, 1, 1)),
         pbc=np.zeros(3, bool),
-        energy=np.array([1.0, 3.0]),
-        forces=np.stack([np.zeros((2, 3)), np.ones((2, 3))]),
+        energy=np.array([1.0, 3.0, 8.0]),
+        forces=np.stack([np.full((2, 3), force) for force in (0, 1, 2)]),
     )
-    metrics = md_metrics.calc_energy_force_rmse(traj, ConstantCalculator())
-    # predicted energy fluctuations are zero; reference fluctuations are ±0.5 eV/atom
-    assert metrics["energy_rmse"] == pytest.approx(0.5)
-    assert metrics["force_rmse"] == pytest.approx(np.sqrt(0.5))
+    metrics = md_metrics.calc_energy_force_rmse(traj, LinearCalculator())
+    # a constant offset doesn't count: the standard deviation of the energy error
+    energy_errors = traj.positions.sum(axis=(1, 2)) - traj.energy
+    assert metrics["energy_rmse"] == pytest.approx(np.std(energy_errors) / 2)
+    assert metrics["force_rmse"] == pytest.approx(np.sqrt((1 + 4 + 9) / 3))
     for label in ("energy", "forces"):
         with pytest.raises(ValueError, match="energy/forces"):
             md_metrics.calc_energy_force_rmse(
-                dataclasses.replace(traj, **{label: None}), ConstantCalculator()
+                dataclasses.replace(traj, **{label: None}), LinearCalculator()
             )
     # forces of the wrong shape must not broadcast into a valid RMSE
-    calculator = ConstantCalculator()
+    calculator = LinearCalculator()
     monkeypatch.setattr(calculator, "get_forces", lambda *_: np.zeros((1, 3)))
     with pytest.raises(ValueError, match=r"forces of shape \(2, 3\), got \(1, 3\)"):
         md_metrics.calc_energy_force_rmse(traj, calculator)
@@ -661,23 +666,23 @@ def test_calc_md_metrics() -> None:
     """Aggregation averages metrics, sums times, maxes memory peaks."""
     df_md = pd.DataFrame(
         {
-            "energy_rmse": [0.001, 0.003],
-            "force_rmse": [0.1, 0.3],
-            "rdf_error": [10.0, 20.0],
-            "adf_error": [50.0, 10.0],
-            "vdos_error": [30.0, 10.0],
-            "pressure_mae": [1.0, 2.0],
-            "pressure_wasserstein": [0, 3 * md_metrics.PRESSURE_SCALE],
-            "pressure_error": [40.0, 60.0],
-            "run_time_sec": [100.5, 200.25],
-            "load_time_sec": [3.0, 0.0],  # one process ran both systems
-            "n_processes": [1, 0],
-            "max_rss_gb": [4.2, 6.1],
-            "max_gpu_mem_gb": [11.5, 9.0],
-            "hardware": ["NVIDIA H200", "NVIDIA H200"],
-            "cost_source": ["runner"] * 2,
+            "energy_rmse": [0.001, 0.003, 0.008],
+            "force_rmse": [0.1, 0.3, 0.8],
+            "rdf_error": [10.0, 20.0, 60.0],
+            "adf_error": [50.0, 10.0, 0.0],
+            "vdos_error": [30.0, 10.0, 5.0],
+            "pressure_mae": [1.0, 2.0, 6.0],
+            "pressure_wasserstein": [0, 3 * md_metrics.PRESSURE_SCALE, 0],
+            "pressure_error": [40.0, 60.0, 5.0],
+            "run_time_sec": [100.5, 200.25, 0.25],
+            "load_time_sec": [3.0, 0.0, 0.0],  # one process ran all systems
+            "n_processes": [1, 0, 0],
+            "max_rss_gb": [4.2, 6.1, 5.0],
+            "max_gpu_mem_gb": [11.5, 9.0, 9.0],
+            "hardware": ["NVIDIA H200"] * 3,
+            "cost_source": ["runner"] * 3,
             # md.run_info_row CSV encoding of the acceleration list
-            "acceleration": ["cuequivariance"] * 2,
+            "acceleration": ["cuequivariance"] * 3,
         }
     )
     metrics = md_metrics.calc_md_metrics(df_md)
@@ -688,22 +693,22 @@ def test_calc_md_metrics() -> None:
     # exact-key equality also proves combined_score is absent (CMDS is site-computed)
     assert metrics == pytest.approx(
         {
-            "run_time_sec": 300.75,  # summed, not averaged
+            "run_time_sec": 301,  # summed, not averaged
             "load_time_sec": 3.0,
             "n_processes": 1,
             "max_rss_gb": 6.1,  # max over systems, not averaged
             "max_gpu_mem_gb": 11.5,
-            "energy_rmse": 2,
-            "force_rmse": 200,
-            "rdf_error": 15,
-            "adf_error": 30,
-            "vdos_error": 20,
-            "pressure_mae": 1.5,
-            "pressure_wasserstein": 1.5 * md_metrics.PRESSURE_SCALE,
-            "pressure_error": 50,
-            # systems score 1 and 1/4, the mean W1 alone would score 0.4
-            "pressure_score": 0.625,
-            "n_systems": 2,
+            "energy_rmse": 4,
+            "force_rmse": 400,
+            "rdf_error": 30,
+            "adf_error": 20,
+            "vdos_error": 15,
+            "pressure_mae": 3,
+            "pressure_wasserstein": md_metrics.PRESSURE_SCALE,
+            "pressure_error": 35,
+            # systems score 1, 1/4 and 1, the mean W1 alone would score 0.5
+            "pressure_score": 0.75,
+            "n_systems": 3,
         }
     )
 
@@ -729,20 +734,24 @@ def test_calc_md_metrics() -> None:
         )
     for col in ("rdf_error", "adf_error", "vdos_error"):  # no mean over a subset
         with pytest.raises(ValueError, match=rf"NaN \['{col}'\] for some systems"):
-            md_metrics.calc_md_metrics(df_md.assign(**{col: [10.0, np.nan]}))
-    for col in ("rdf_error", "adf_error", "vdos_error", "pressure_error"):
+            md_metrics.calc_md_metrics(df_md.assign(**{col: [10.0, np.nan, 20.0]}))
+    for col in ("rdf_error", "adf_error", "vdos_error", "pressure_error", "force_rmse"):
         for invalid in (-1, 101, np.inf):
+            if col == "force_rmse" and invalid == 101:  # only percentages end at 100
+                continue
             with pytest.raises(ValueError, match=f"invalid {col}"):
-                md_metrics.calc_md_metrics(df_md.assign(**{col: [10.0, invalid]}))
+                md_metrics.calc_md_metrics(df_md.assign(**{col: [0, 10, invalid]}))
     # "none" decodes to no acceleration
     no_accel = df_md.assign(acceleration="none")
     assert md_metrics.calc_md_metrics(no_accel)["acceleration"] == []
     # a partial label (e.g. an untagged cached pre-provenance rollout) drops the
     # whole cost block, never the metrics
     with pytest.warns(UserWarning, match="mixed or partial cost_source"):
-        mixed = md_metrics.calc_md_metrics(df_md.assign(cost_source=["runner", None]))
+        mixed = md_metrics.calc_md_metrics(
+            df_md.assign(cost_source=["runner", None, "runner"])
+        )
     assert set(mixed).isdisjoint(md_metrics.MD_COST_COLS)
-    assert mixed["rdf_error"] == pytest.approx(15)
+    assert mixed["rdf_error"] == pytest.approx(30)
 
 
 @pytest.mark.parametrize(

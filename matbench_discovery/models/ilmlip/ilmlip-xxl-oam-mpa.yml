@@ -50,7 +50,6 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 fine_tune: true
-size: XXL
 model_params: 27822308
 training_cost:
   reason: Includes pre-training and fine-tuning.
@@ -137,18 +136,18 @@ metrics:
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_processes: 1, run_time_sec: 27203, load_time_sec: 11.45, max_rss_gb: 21.257} # extrapolated from 1,000 sampled structures, incl. compilation (±3.6%)
     full_test_set:
       F1: 0.899 # fraction
-      DAF: 5.394 # dimensionless
+      DAF: 5.393 # dimensionless
       Precision: 0.896 # fraction
       Recall: 0.903 # fraction
       Accuracy: 0.966 # fraction
       TP: 38532 # count
-      FP: 4472 # count
-      TN: 209803 # count
+      FP: 4473 # count
+      TN: 209802 # count
       FN: 4156 # count
       MAE: 0.019 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.872 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.066 # eV/atom
+      R2: 0.867 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.916 # fraction
       DAF: 6.011 # dimensionless
@@ -283,7 +282,7 @@ metrics:
         md5: fca364f1fa0609dce33b03d95c44cc89
       run_info_file:
         name: models/ilmlip/ilmlip-xxl-oam-mpa/2026-11-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72134281
-        size: 5316
-        md5: b244afe4a0d3bb29320e53885dc5bc57
+        url: https://figshare.com/files/73218277
+        size: 5162
+        md5: 28aeb38e833244632c7a49f9a30b349e
       cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 32, n_processes: 34, run_time_sec: 85633.14, load_time_sec: 313.1, max_rss_gb: 1.635}

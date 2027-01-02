@@ -35,7 +35,6 @@ trained_by:
 repo: https://github.com/deepmodeling/deepmd-kit
 doi: https://doi.org/10.48550/arXiv.2606.02419
 paper: https://arxiv.org/abs/2606.02419
-docs: https://github.com/deepmodeling/deepmd-kit
 pr_url: https://github.com/janosh/matbench-discovery/pull/324
 checkpoint_url: https://figshare.com/files/64733586
 license:
@@ -138,13 +137,13 @@ metrics:
       Recall: 0.83 # fraction
       Accuracy: 0.947 # fraction
       TP: 35429 # count
-      FP: 6415 # count
-      TN: 207860 # count
+      FP: 6416 # count
+      TN: 207859 # count
       FN: 7259 # count
       MAE: 0.028 # eV/atom
-      RMSE: 0.075 # eV/atom
-      R2: 0.824 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.077 # eV/atom
+      R2: 0.82 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.856 # fraction
       DAF: 5.666 # dimensionless
@@ -229,7 +228,7 @@ metrics:
           md5: 8c9d27b8e813e1267c2614ec17c7aa33
         run_info_file:
           name: models/deepmd/dpa-4.0-pro-mptrj/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334274
-          size: 8309
-          md5: 3f4b5b0e54a30c3cf1c3594e5e9bd3ca
+          url: https://figshare.com/files/73218211
+          size: 8219
+          md5: 21d6d78956046334e57824e100946935
         cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 599.2, max_rss_gb: 2.355, max_gpu_mem_gb: 82.172}

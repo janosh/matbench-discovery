@@ -135,9 +135,9 @@ metrics:
         md5: 113d8424fefce3b9bb766ebb144635d2
       run_info_file:
         name: models/mace_soyo/mace-soyo-oam/phonon-oam/2026-10-22-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72134287
-        size: 5520
-        md5: 459446a497f8cc0e022a0d970e5ce81b
+        url: https://figshare.com/files/73218292
+        size: 5424
+        md5: 68114bcc6db99f9542c2bb2088f217eb
       cost: {source: runner, hardware: NVIDIA GeForce RTX 4090, n_shards: 1, run_time_sec: 2166.57, max_rss_gb: 4.607, max_gpu_mem_gb: 2.236}
   md:
     pred_file:
@@ -210,13 +210,13 @@ metrics:
       Recall: 0.894 # fraction
       Accuracy: 0.964 # fraction
       TP: 38174 # count
-      FP: 4831 # count
-      TN: 209444 # count
+      FP: 4832 # count
+      TN: 209443 # count
       FN: 4514 # count
       MAE: 0.019 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.868 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.067 # eV/atom
+      R2: 0.863 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.909 # fraction
       DAF: 5.962 # dimensionless

@@ -159,7 +159,9 @@ describe(`MetricsTable`, () => {
     expect(context_group.getAttribute(`aria-label`)).toBe(`Ranking context`)
     expect(ranking_context()).toContain(`Sorted by CPS (descending)`)
     const notes = await table_notes()
-    expect(notes).toContain(`MD and diatomics are excluded`)
+    expect(notes).toContain(
+      `discovery F1 (50%), geometry RMSD AUC (10%), and phonons κSRME (40%). MD and diatomics are excluded`,
+    )
     expect(notes).toContain(`CPS uses unique-prototype discovery scores`)
     for (const subset of [`full_test_set`, `unique_prototypes`] as const) {
       discovery_set = subset
@@ -217,15 +219,25 @@ describe(`MetricsTable`, () => {
       await tick()
       expect(links_button.getAttribute(`aria-expanded`)).toBe(String(open))
       const dropdown = document.querySelector(`.links-dropdown`)
-      expect(dropdown?.textContent?.includes(`Prediction files`) ?? false).toBe(open)
+      expect(
+        /Prediction files .* \([\d.]+[kMG]B\)/.test(dropdown?.textContent ?? ``),
+      ).toBe(open)
     }
   })
 
   it(`marks test-set-informed models once by name and their scores in tooltips, all upright`, async () => {
-    const informed_key = `dpa-4.1-max-oam-pft` // evidence entries for phonons and discovery
+    const [informed, plain] = ACTIVE_MODELS.filter(({ CPS }) => Number.isFinite(CPS))
+    const { model_key: informed_key } = informed
+    const evidence = { source: `authors`, reason: ``, url: `` } as const
+    patch_model(informed, {
+      test_set_informed: [
+        { ...evidence, tasks: [`phonons`] },
+        { ...evidence, tasks: [`discovery`] },
+      ],
+    })
+    patch_model(plain, { test_set_informed: undefined })
     mount_table({
-      model_filter: ({ model_key }: ModelData) =>
-        [informed_key, `equflash-29m-oam`].includes(model_key),
+      model_filter: (model: ModelData) => [informed, plain].includes(model),
       col_filter: col_keys_filter(`Model`, `CPS`, `F1`, `RMSD`, `κ_SRME`),
     })
     const model_row = (model_key: string) => {
@@ -243,10 +255,10 @@ describe(`MetricsTable`, () => {
     expect(new Set(informed_cols(informed_key))).toEqual(
       new Set([`CPS`, `F1`, `κ<sub>SRME</sub>`]),
     )
-    expect(informed_cols(`equflash-29m-oam`)).toEqual([])
+    expect(informed_cols(plain.model_key)).toEqual([])
     // score cells carry no styling class, so every number renders upright
     expect(model_row(informed_key).querySelector(`td span.informed`)).toBeNull()
-    expect(model_row(`equflash-29m-oam`).querySelector(`a.informed`)).toBeNull()
+    expect(model_row(plain.model_key).querySelector(`a.informed`)).toBeNull()
     // one † per row, in the model cell, linking to the evidence
     const daggers = model_row(informed_key).querySelectorAll(`a.informed`)
     expect(daggers).toHaveLength(1)
@@ -270,12 +282,12 @@ describe(`MetricsTable`, () => {
   })
 
   it(`omits the notes button when no listed model has a †, ? or * and CPS is hidden`, () => {
-    const plain_model = ACTIVE_MODELS.find(({ model_key }) => model_key === `mace-mp-0`)
-    if (!plain_model) throw new Error(`missing mace-mp-0`)
-    plain_model.test_set_informed = [] // answered "none"
-    onTestFinished(() => {
-      delete plain_model.test_set_informed
-    })
+    const plain_model = ACTIVE_MODELS.find(
+      ({ targets, metrics }) =>
+        targets !== `E` && !metrics?.diatomics?.excluded_formula_reasons,
+    )
+    if (!plain_model) throw new Error(`missing model without exclusions`)
+    patch_model(plain_model, { test_set_informed: [] }) // answered "none"
     mount_table({
       model_filter: ({ model_key }: ModelData) => model_key === plain_model.model_key,
       col_filter: col_keys_filter(`Model`, `F1`),
@@ -285,16 +297,14 @@ describe(`MetricsTable`, () => {
   })
 
   it(`explains every n/a cell and displays the reason on hover`, async () => {
-    const key = `equflash-29m-oam`
-    const metrics = ACTIVE_MODELS.find(({ model_key }) => model_key === key)?.metrics
-    if (!metrics) throw new Error(`Missing ${key} test metrics`)
-    const previous_md = metrics.md
-    metrics.md = undefined
-    onTestFinished(() => {
-      metrics.md = previous_md
-    })
+    const energy_model = ACTIVE_MODELS.find(({ targets }) => targets === `E`)
+    const force_model = ACTIVE_MODELS.find(
+      ({ targets, openness }) => targets !== `E` && openness.W,
+    )
+    if (!energy_model || !force_model) throw new Error(`Missing test models`)
+    patch_model(force_model, { metrics: { ...force_model.metrics, md: undefined } })
     mount_table({
-      model_filter: (model: ModelData) => [`cgcnn`, key].includes(model.model_key),
+      model_filter: (model: ModelData) => [energy_model, force_model].includes(model),
       filters: all_targets_filters(),
       col_filter: () => true,
     })
@@ -308,8 +318,10 @@ describe(`MetricsTable`, () => {
       expect(trigger.getAttribute(`data-title`)).not.toBe(`Not available`)
       expect(trigger.getAttribute(`data-title`)?.length).toBeGreaterThan(15)
     }
-    const unsupported = doc_query(`a[href="/models/cgcnn"]`).closest(`tr`)
-    const pending = doc_query(`a[href="/models/${key}"]`).closest(`tr`)
+    const unsupported = doc_query(`a[href="/models/${energy_model.model_key}"]`).closest(
+      `tr`,
+    )
+    const pending = doc_query(`a[href="/models/${force_model.model_key}"]`).closest(`tr`)
     if (!unsupported || !pending) throw new Error(`Missing model rows`)
     expect(
       doc_query(`td[data-col="RMSD AUC"] [data-title]`, unsupported).dataset.title,
@@ -741,7 +753,6 @@ describe(`MetricsTable`, () => {
       `Prec`,
       `Recall`,
       `MAE`,
-      `R2`,
       `RMSE`,
       `twall`,
       `κSRME`,
@@ -1019,6 +1030,9 @@ describe(`MetricsTable`, () => {
       (model) =>
         filters.matches(model) && model.metrics?.discovery?.[discovery_set]?.F1 != null,
     ).slice(0, 3)
+    patch_model(models[0], { hyperparams: undefined })
+    const radius = ({ hyperparams }: ModelData) =>
+      hyperparams?.architecture?.graph_construction_radius ?? null
     const keys = new Set(models.map(({ model_key }) => model_key))
     let exported_blob: Blob | undefined
     vi.spyOn(URL, `createObjectURL`).mockImplementation((blob) => {
@@ -1127,13 +1141,20 @@ describe(`MetricsTable`, () => {
     await toast_text(`Copied!`)
 
     // Changing this view uses shallow URL writes: page.url intentionally stays stale.
-    for (const name of [`Params`, `Training Set`, `Org`]) {
+    for (const name of [`Params`, `Training Set`, `Org`, `rcut`]) {
       await toggle_column(name)
       await tick()
     }
     await choose_export(`CSV`)
-    const [csv_header, first_row] = (await exported_blob?.text())?.split(`\n`) ?? []
+    const [csv_header, first_row, ...other_rows] =
+      (await exported_blob?.text())?.split(`\n`) ?? []
     expect(csv_header).toContain(`Params`)
+    // numbers without units, and blank cells rather than `n/a` where a value is missing
+    const radius_idx = csv_header.split(`,`).indexOf(`r_cut`)
+    expect(sorted.map(radius)).toContain(null)
+    expect([first_row, ...other_rows].map((line) => line.split(`,`)[radius_idx])).toEqual(
+      sorted.map((model) => `${radius(model) ?? ``}`),
+    )
     // raw parameter count and organization names, not display markup
     const { model_params, org_logos } = sorted[0]
     expect(first_row).toContain(`,${model_params},`)
@@ -1184,7 +1205,11 @@ describe(`MetricsTable`, () => {
         { column: `F1`, dir: `desc` },
         { column: `model_params`, dir: `desc` },
       ],
-      columns: visible_ids.map((id): unknown => expect.objectContaining({ id })),
+      columns: visible_ids.map((id): unknown =>
+        expect.objectContaining(
+          id === `graph_construction_radius` ? { id, unit: `Å` } : { id },
+        ),
+      ),
       models: exported_models.map((model) => ({
         model_key: model.model_key,
         model_version: model.model_version,
@@ -1195,6 +1220,7 @@ describe(`MetricsTable`, () => {
         DAF: model.metrics?.discovery?.[discovery_set]?.DAF,
         F1: model.metrics?.discovery?.[discovery_set]?.F1,
         model_params: model.model_params,
+        graph_construction_radius: radius(model),
         'Training Set': {
           datasets: model.training_sets,
           materials: model.n_training_materials,

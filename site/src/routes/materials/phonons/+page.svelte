@@ -67,9 +67,9 @@
 <h1>Phonon materials</h1>
 <p style="text-align: center; max-width: 50em; margin-inline: auto">
   Per-material results for the {data.materials.length} PhononDB PBE crystals in the
-  <a href="/benchmarks/phonons">κ-103 phonon task</a>, across {data.n_models} models. Sort by
-  median κ<sub>SRME</sub> to find the materials models struggle with most, then open one to
-  compare every model's conductivity and phonon spectrum against DFT.
+  <a href="/benchmarks/phonons">κ-103 phonon task</a>, across {data.n_models} models. Sort
+  by median κ<sub>SRME</sub> to find the materials models struggle with most, then open
+  one to compare every model's conductivity and phonon spectrum against DFT.
 </p>
 
 <HeatmapTable

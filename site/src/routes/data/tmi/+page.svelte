@@ -67,11 +67,14 @@
 
 <p>
   Filter WBM element counts (number of atoms) by composition <strong>arity</strong> (how
-  many elements in the formula) or <strong>batch index</strong> (which iteration of elemental
-  substitution the structure was generated in).
+  many elements in the formula) or <strong>batch index</strong> (which iteration of
+  elemental substitution the structure was generated in).
 </p>
 
-<ColorScaleSelect bind:value={color_scale} aria-label="Color scale" />
+<ColorScaleSelect
+  bind:value={color_scale}
+  aria-label="Color scale"
+  li_option_props={{ style: `padding: 1pt 1ex` }} />
 
 <form>
   {#each filter_groups as { label, filters } (label)}

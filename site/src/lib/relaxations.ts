@@ -6,7 +6,7 @@ import data_files from '$pkg/data-files.yml'
 import type { AnyStructure } from 'matterviz/structure'
 import { parse_xyz, structure_from_json_value } from 'matterviz/structure/parse'
 import { compute_structure_diff } from 'matterviz/structure-diff'
-import { to_error } from 'svelte-widgets/utils'
+import { evict_oldest, to_error } from 'svelte-widgets/utils'
 
 interface GeometryIndex {
   version: number
@@ -83,7 +83,7 @@ function block(
 ) {
   const cached = blocks.get(digest)
   if (cached) blocks.delete(digest)
-  else if (blocks.size >= 8) blocks.delete([...blocks.keys()][0])
+  else evict_oldest(blocks, 8)
   const request: Promise<string> =
     cached ??
     read_range(url, start, stop)

@@ -30,13 +30,13 @@ The run-info sidecar supplies the source, checkpoint, and package provenance.
 from __future__ import annotations
 
 import math
-import traceback
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from matbench_discovery.phonons import IMAGINARY_FREQ_THRESHOLD
+from matbench_discovery.runs import error_info
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -299,7 +299,7 @@ def harmonic_band_data(phonon: Phonopy) -> dict[str, Any]:
     # eigenvectors on the whole path, not just endpoints: phonopy's frequencies differ
     # by up to 5e-7 THz at Gamma between runs with and without them
     phonon.run_qpoints(path["explicit_kpoints_rel"], with_eigenvectors=True)
-    q_dict = phonon.get_qpoints_dict()
+    q_dict: Any = phonon.get_qpoints_dict()  # Any: typed as optional arrays
 
     # phonopy stores eigenvectors as (n_q, 3N, n_bands) with the column index = band and
     # the row index = 3 * atom + direction; reorder to (n_q, n_bands, N, 3) and split
@@ -356,7 +356,7 @@ def harmonic_thermal_data(phonon: Phonopy) -> dict[str, Any]:
             FC2 breaks the acoustic sum rule enough that the cutoff can't remove it),
             or a real non-acoustic mode lies in (0, cutoff] and would be dropped too.
     """
-    mesh = phonon.get_mesh_dict()
+    mesh: Any = phonon.get_mesh_dict()
     q_points, weights, mesh_frequencies = (
         mesh[key] for key in ("qpoints", "weights", "frequencies")
     )
@@ -400,7 +400,7 @@ def harmonic_thermal_data(phonon: Phonopy) -> dict[str, Any]:
         cutoff_frequency=THERMAL_CUTOFF_FREQUENCY,
     )
     thermal = phonon.get_thermal_properties_dict()
-    thermal_props = phonon.thermal_properties
+    thermal_props: Any = phonon.thermal_properties
     # dropping imaginary modes leaves the curves of a dynamically unstable structure
     # covering only some of its modes (measured Cv(1000 K) = 17.7 vs the 49.9 J/K/mol
     # classical limit on a 2-atom cell with imaginary branches). phonopy's counts are
@@ -502,10 +502,7 @@ def harmonic_phonon_data(phonon: Phonopy, *, mesh: Sequence[int]) -> dict[str, A
         try:
             data[name] = calculate()
         except Exception as exc:  # noqa: BLE001 - preserve other analyses and FC2
-            data["errors"][name] = {
-                "message": f"{type(exc).__name__}: {exc}",
-                "traceback": traceback.format_exc(),
-            }
+            data["errors"][name] = error_info(exc)
 
     collect("band_path", lambda: harmonic_band_data(phonon))
 
@@ -513,7 +510,7 @@ def harmonic_phonon_data(phonon: Phonopy, *, mesh: Sequence[int]) -> dict[str, A
         """Store q-points and their multiplicities together with mesh frequencies."""
         # Gamma-centered like phono3py's kappa grid (phonopy shifts even meshes)
         phonon.run_mesh(list(mesh), is_gamma_center=True)
-        mesh_dict = phonon.get_mesh_dict()
+        mesh_dict: Any = phonon.get_mesh_dict()
         return {
             "numbers": list(mesh),
             "q_points": mesh_dict["qpoints"],

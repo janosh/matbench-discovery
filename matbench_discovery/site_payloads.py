@@ -25,7 +25,8 @@ import zlib
 from itertools import starmap
 from typing import TYPE_CHECKING, Any, Final
 
-from matbench_discovery.enums import Model
+from matbench_discovery import PKG_DIR, ROOT, payload_numerics, repo_relative_path
+from matbench_discovery.enums import MODEL_KEY_PATTERN, DataFiles, Model
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -85,10 +86,16 @@ def recipe_source_code(path: str) -> bytes:
     return ast.unparse(tree).encode()
 
 
+def recipe_digests(*paths: str) -> dict[str, str]:
+    """SHA-256 of the code in each Python file, keyed by its path in the repo."""
+    return {
+        path: hashlib.sha256(recipe_source_code(f"{ROOT}/{path}")).hexdigest()
+        for path in paths
+    }
+
+
 def _source_manifest(role: str, path: str) -> dict[str, str | int]:
     """Build a content manifest for one repo-owned Python recipe source file."""
-    from matbench_discovery import ROOT, repo_relative_path
-
     relative_path = repo_relative_path(path)
     code = recipe_source_code(f"{ROOT}/{relative_path}")
     sha256 = hashlib.sha256(code).hexdigest()
@@ -139,27 +146,23 @@ def build_discovery_payload_provenance(
     test_subset: str,
     parameters: Mapping[str, Any],
     benchmark_inputs: Mapping[str, str] | None = None,
-    source_files: Mapping[str, str] | None = None,
     packages: Sequence[str] = (),
-    hull_dist: bool = True,
 ) -> dict[str, Any]:
-    """Build discovery identity from benchmark, generator, and caller recipe sources.
-    hull_dist payloads also hash payload_numerics and metrics.discovery.pred_hull_dist.
+    """Build discovery identity from the benchmark, the generator and the modules that
+    load, score and round predictions.
     """
-    from matbench_discovery import PKG_DIR, payload_numerics
-    from matbench_discovery.enums import DataFiles
-    from matbench_discovery.metrics.discovery import ENERGY_DECIMALS
-    from matbench_discovery.wbm import MAX_E_FORM_ERROR
+    from matbench_discovery.metrics.discovery import ENERGY_DECIMALS, MAX_E_FORM_ERROR
 
-    sources: dict[str, str] = {}
-    if hull_dist:
-        sources["payload_numerics"] = payload_numerics.__file__
-        sources["stability_metrics"] = f"{PKG_DIR}/metrics/discovery.py"
     return build_payload_provenance(
         generator=generator,
         benchmark_inputs={"wbm_summary": DataFiles.wbm_summary.path}
         | dict(benchmark_inputs or {}),
-        source_files=sources | dict(source_files or {}),
+        source_files={
+            "payload_numerics": payload_numerics.__file__,
+            "prediction_errors": f"{PKG_DIR}/metrics/element_errors.py",
+            "prediction_loader": f"{PKG_DIR}/wbm.py",
+            "stability_metrics": f"{PKG_DIR}/metrics/discovery.py",
+        },
         parameters={
             "max_formation_energy_error": MAX_E_FORM_ERROR,
             "energy_decimals": ENERGY_DECIMALS,
@@ -266,7 +269,7 @@ def _validate_payload(base: dict[str, Any], models: list[dict[str, Any]]) -> Non
         model_key = model.get("model_key")
         if not isinstance(model_key, str):
             raise TypeError(f"Invalid canonical model_key: {model_key!r}")
-        if re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)*", model_key) is None:
+        if not MODEL_KEY_PATTERN.fullmatch(model_key):
             raise ValueError(f"Invalid canonical model_key: {model_key!r}")
         label = model.get("label")
         if not isinstance(label, str) or not label:

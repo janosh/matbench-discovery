@@ -78,7 +78,9 @@
       {#if scored_groups?.[idx]}
         {@html spacegroup_symbol_html(scored_groups[idx])} #{scored_groups[idx]}
       {:else if scored_groups}
-        {#await analyze_structure_symmetry( structure, { symprec, algo: `Spglib` } ) then group}
+        {#await
+          analyze_structure_symmetry(structure, { symprec, algo: `Spglib` }) then group
+        }
           {@html spacegroup_symbol_html(group.number)} #{group.number}
         {:catch error}
           <small title={to_error(error).message}>Symmetry unavailable</small>
@@ -185,11 +187,11 @@
       Spglib from the displayed coordinates.
     {/if}
   {/if}
-  The displacement RMSD measures the selected pair’s displacement arrows in Å, with mean drift
-  removed by default. The
+  The displacement RMSD measures the selected pair’s displacement arrows in Å, with mean
+  drift removed by default. The
   <a href="/benchmarks/geo-opt#cumulative-distribution-of-rmsd">leaderboard RMSD</a>
-  instead uses pymatgen’s structure match, normalized by the cube root of volume per atom, and
-  gives no credit without a match.
+  instead uses pymatgen’s structure match, normalized by the cube root of volume per atom,
+  and gives no credit without a match.
 </p>
 
 <style>
@@ -203,6 +205,7 @@
   }
   .structures {
     display: grid;
+    grid-auto-rows: minmax(342px, auto); /* a panel's height, held while it loads */
     gap: 1em;
     grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
     @media (max-width: 960px) {

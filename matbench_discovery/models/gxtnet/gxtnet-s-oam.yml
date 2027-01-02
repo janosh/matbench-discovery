@@ -57,7 +57,6 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 fine_tune: true
-size: 7M
 model_params: 7217665 # trainable parameters of the built conservative model
 training_cost: # TensorBoard wall-clock spans of the training runs behind this checkpoint
   entries:
@@ -131,13 +130,13 @@ metrics:
       Recall: 0.911 # fraction
       Accuracy: 0.963 # fraction
       TP: 38910 # count
-      FP: 5646 # count
-      TN: 208629 # count
+      FP: 5647 # count
+      TN: 208628 # count
       FN: 3778 # count
       MAE: 0.025 # eV/atom
-      RMSE: 0.081 # eV/atom
-      R2: 0.797 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.082 # eV/atom
+      R2: 0.792 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.909 # fraction
       DAF: 5.872 # dimensionless
@@ -221,9 +220,9 @@ metrics:
         md5: 56eb7d0b7fe834afd88fbceac572c2ad
       run_info_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72134263
-        size: 5303
-        md5: 7a271c9644b024b78a565d15bfe7dfac
+        url: https://figshare.com/files/73218259
+        size: 5195
+        md5: 64c2d58ea9f1af0f4cc335d226563d26
       cost: {source: runner, hardware: NVIDIA L40S, device: cuda, dtype: float64, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 37053.86, load_time_sec: 41.13, max_rss_gb: 2.408, max_gpu_mem_gb: 10.719}
   diatomics:
     pred_file:
@@ -253,12 +252,12 @@ metrics:
   md:
     pred_file:
       name: models/gxtnet/gxtnet-s-oam/2026-12-29-md-metrics.csv.gz
-      url: https://figshare.com/files/73133836
+      url: https://figshare.com/files/73217677
       size: 1071
       md5: ca43f4469cedd0a58903deb014ad2ab6
     rollout_file:
       name: models/gxtnet/gxtnet-s-oam/2026-12-29-md-rollouts.tar
-      url: https://figshare.com/files/73133803
+      url: https://figshare.com/files/73217680
       size: 32501760
       md5: 6fc0e970544c9a62d49e5f70974093d0
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [torch_aot_inductor], n_processes: 8, run_time_sec: 1907.82, load_time_sec: 376.55, max_rss_gb: 1.39, max_gpu_mem_gb: 0.539}

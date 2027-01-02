@@ -6,7 +6,6 @@ import pytest
 
 from matbench_discovery import cli
 from matbench_discovery.enums import Model
-from scripts.evals import evaluate_models
 
 MODEL_A, MODEL_B = Model["mace_mp_0"], Model["chgnet_0_3_0"]
 Outcome = str | Exception | None  # skip reason, raised error, or success
@@ -51,7 +50,7 @@ def test_evaluate_models_exit_code(
             raise outcome
         return outcome
 
-    assert evaluate_models("test", list(outcomes), evaluate_one) == expected_code
+    assert cli.evaluate_models("test", list(outcomes), evaluate_one) == expected_code
     assert expected_tally in capsys.readouterr().out
 
 

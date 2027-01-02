@@ -176,6 +176,8 @@ describe(`diatomics server data loader`, () => {
       `magmoms`,
       `spin_candidates`,
     ])
+    // the force on atom 2, which the shortest bond pushes away from atom 1
+    expect(pbe[`homo-nuclear`][`H-H`]?.bond_forces?.[0]).toBeGreaterThan(0)
   })
 
   it(`a failed curve download fails its endpoint (and so the build)`, async () => {

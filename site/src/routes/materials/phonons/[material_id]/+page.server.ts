@@ -40,6 +40,14 @@ export const load: PageServerLoad = ({ params: { material_id } }) => {
       modes = modes_asset.model.materials[material_id]
     }
   }
-  // +layout.svelte sets the title
-  return { material, title, dft_dos: as_phonon_dos(dft_dos[material_id]), doses, modes }
+  const description = `Thermal conductivity, phonon density of states and band structure of ${material.formula} (${material_id}) from PBE and ${material.rows.length} machine learning models.`
+  // +layout.svelte sets the title and description
+  return {
+    material,
+    title,
+    description,
+    dft_dos: as_phonon_dos(dft_dos[material_id]),
+    doses,
+    modes,
+  }
 }

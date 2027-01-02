@@ -20,7 +20,7 @@ Each estimator takes the minimum prediction across 20 isotropic volume augmentat
 
 - [Model metadata, metrics, and predictions](ema-gnn.yml)
 - [Checkpoints](https://doi.org/10.6084/m9.figshare.33111509)
-- [Training and evaluation code](https://github.com/submerged-in-matrix/gnome-repro-structural)
+- [Training and evaluation code](https://github.com/submerged-in-matrix/ema-gnn)
 
 Checkpoint loading requires `strict=False`: `avg_adjacency` is registered as a buffer but supplied through the constructor from the checkpoint's `stats` dictionary, so it is absent from `model_state`.
 

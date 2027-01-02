@@ -11,8 +11,6 @@ WBM:
   access: public
   role: test
   static: true
-  optimade_api: null
-  native_api: null
   date_created: 2021-01-01
   license: CC-BY-4.0
   description: |
@@ -48,8 +46,6 @@ MP 2022:
   role: training
   static: true
   compliant: true
-  optimade_api: null
-  native_api: null
   date_created: 2022-10-28
   license: CC-BY-4.0
   doi: https://doi.org/10.1063/1.4812323
@@ -78,8 +74,6 @@ MPtrj:
   role: training
   static: true
   compliant: true
-  optimade_api: null
-  native_api: null
   date_created: 2023-07-19
   license: MIT
   description: Materials Project DFT relaxation trajectories cleaned of unrealistic energies and forces, and filtered for less redundancy using pymatgen's StructureMatcher to contain only about every 10th ionic step (1.5M structures). Originally created for training CHGNet.
@@ -112,8 +106,6 @@ MPF:
   role: training
   static: true
   compliant: true
-  optimade_api: null
-  native_api: null
   date_created: 2022-03-05
   license: CC-BY-4.0
   description: Materials Project Force dataset used to train the M3GNet model reported in https://arxiv.org/abs/2202.02450.
@@ -143,8 +135,6 @@ MP Graphs:
   role: training
   static: true
   compliant: true
-  optimade_api: null
-  native_api: null
   date_created: 2019-06-06
   license: MIT
   description: Contains 133,420 graph-target pairs for Materials Project structures which were used to train the MEGNet formation energy model.
@@ -177,7 +167,6 @@ GNoME:
   role: training
   static: true
   optimade_api: https://optimade-gnome.odbx.science
-  native_api: null
   date_created: 2023-11-29 # https://github.com/google-deepmind/materials_discovery/commit/a701b9529
   license: CC-BY-NC-4.0
   description: Google DeepMind's Graph Networks for Materials Exploration dataset containing millions of crystal structures generated with symmetry aware partial substitutions (SAPS) and their DFT-calculated energies, forces and stresses. Aimed at large-scale materials discovery.
@@ -218,8 +207,6 @@ MatterSim:
   access: unreleased
   role: training
   static: true
-  optimade_api: null
-  native_api: null
   date_created: 2024-05-08
   license: unreleased
   description: Large-scale materials simulation dataset from Microsoft Research containing DFT-calculated properties across a wide range of temperatures and pressures. Aimed at training robust universal interatomic potentials that remain accurate even far from equilibrium.
@@ -265,7 +252,6 @@ Alex:
   test_overlap: [discovery, geo_opt]
   static: true
   optimade_api: https://optimade.org/providers-dashboard/providers/alexandria
-  native_api: null
   date_created: 2023-04-22
   license: CC-BY-4.0
   description: Large collection of DFT structure relaxation trajectories with energies, forces, stresses for ~3M materials. Aimed at training ML potentials for materials discovery.
@@ -300,7 +286,7 @@ Alex:
 
 OMat24:
   name: OMat24
-  url: https://huggingface.co/datasets/fairchem/OMAT24#omat24-dataset
+  url: https://huggingface.co/datasets/facebook/OMAT24#omat24-dataset
   doi: https://doi.org/10.48550/arXiv.2410.12771
   # this is the number of Alexandria materials that was sampled from, but according to Luis unclear
   # if all were indeed picked so this is an upper bound on the number of materials
@@ -311,13 +297,11 @@ OMat24:
   access: public
   role: training
   static: true
-  optimade_api: null
-  native_api: null
   date_created: 2024-10-16
   license: CC-BY-4.0
   description: Open Materials 2024 dataset from Meta's FAIRchem containing over 100M structures derived from applying perturbations to Alexandria structures. Aimed at training foundation models for materials science.
   notes:
-    WBM overlap: Per the [dataset card](https://huggingface.co/datasets/fairchem/OMAT24#omat24-dataset), the train and validation splits contain no structure whose protostructure label matches an initial or relaxed WBM structure, and none generated from an Alexandria structure with such a label, so training on them is compliant with the discovery and geometry optimization tasks.
+    WBM overlap: Per the [dataset card](https://huggingface.co/datasets/facebook/OMAT24#omat24-dataset), the train and validation splits contain no structure whose protostructure label matches an initial or relaxed WBM structure, and none generated from an Alexandria structure with such a label, so training on them is compliant with the discovery and geometry optimization tasks.
   method: DFT
   params:
     code: VASP
@@ -353,7 +337,7 @@ OMat24:
 sAlex:
   name: Subsampled Alexandria
   contains: [Alex]
-  url: https://huggingface.co/datasets/fairchem/OMAT24#salex-dataset
+  url: https://huggingface.co/datasets/facebook/OMAT24#salex-dataset
   download_url: https://dl.fbaipublicfiles.com/opencatalystproject/data/omat/241018/sAlex/train.tar.gz
   doi: https://doi.org/10.48550/arXiv.2410.12771
   n_materials: 3227606
@@ -364,7 +348,6 @@ sAlex:
   role: training
   static: true
   optimade_api: https://optimade.org/providers-dashboard/providers/alexandria
-  native_api: null
   date_created: 2024-10-16
   license: CC-BY-4.0
   description: Subsampled version of the Alexandria dataset, containing approximately 10 million structures filtered to remove structure prototype overlap with Matbench Discovery's WBM test set. See [`matbench_discovery.structure.prototype.get_protostructure_label`](https://github.com/janosh/matbench-discovery/blob/5f02f790e1/matbench_discovery/structure/prototype.py#L104-L193).
@@ -383,7 +366,7 @@ sAlex:
 sAlex Validation:
   name: Subsampled Alexandria Validation Set
   contains: [Alex]
-  url: https://huggingface.co/datasets/fairchem/OMAT24#salex-dataset
+  url: https://huggingface.co/datasets/facebook/OMAT24#salex-dataset
   download_url: https://dl.fbaipublicfiles.com/opencatalystproject/data/omat/241018/sAlex/val.tar.gz
   doi: https://doi.org/10.48550/arXiv.2410.12771
   n_materials: 170550 # unique Alexandria IDs (sid prefix) over the 553,218 frames
@@ -394,7 +377,6 @@ sAlex Validation:
   role: validation
   static: true
   optimade_api: https://optimade.org/providers-dashboard/providers/alexandria
-  native_api: null
   date_created: 2024-10-16
   license: CC-BY-4.0
   description: Validation subset of the subsampled Alexandria dataset, containing ~500k structures for evaluating model performance during training. Filtered to remove structure prototype overlap with WBM.
@@ -423,8 +405,6 @@ OpenLAM:
   access: public
   role: training
   static: true
-  optimade_api: null
-  native_api: null
   date_created: 2025-02-17
   license: CC-BY-4.0
   method: DFT
@@ -463,8 +443,6 @@ COSMOSDataset:
   access: public
   role: training
   static: true
-  optimade_api: null
-  native_api: null
   date_created: 2025-10-21
   license: CC-BY-4.0
   method: DFT
@@ -499,8 +477,6 @@ OC20:
   access: public
   role: training
   static: true
-  optimade_api: null
-  native_api: null
   date_created: 2020-10-01
   license: CC-BY-4.0
   method: DFT
@@ -686,8 +662,6 @@ MatPES PBE:
   access: public
   role: training
   static: true
-  optimade_api: null
-  native_api: null
   date_created: 2025-03-06
   doi: https://doi.org/10.48550/arXiv.2503.04070
   license: MIT
@@ -724,8 +698,6 @@ MatPES r2SCAN:
   access: public
   role: training
   static: true
-  optimade_api: null
-  native_api: null
   date_created: 2025-03-06
   doi: https://doi.org/10.48550/arXiv.2503.04070
   license: MIT
@@ -764,8 +736,6 @@ MDR Phonon PBE:
   role: test
   test_overlap: [phonons]
   static: true
-  optimade_api: null
-  native_api: null
   date_created: 2024-12-21
   license: CC-BY-4.0
   method: DFT
@@ -840,8 +810,6 @@ ELEMENTA:
   access: partial
   role: training
   static: true
-  optimade_api: null
-  native_api: null
   date_created: 2026-07-27
   license: CC-BY-NC-4.0
   description: |

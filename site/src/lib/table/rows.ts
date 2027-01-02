@@ -5,12 +5,13 @@ import { is_missing } from 'svelte-widgets/table'
 import { escape_html } from 'svelte-widgets/utils'
 import MODELING_TASKS from '$pkg/modeling-tasks.yml'
 import { format_date } from '#lib'
-import { CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
+import { CMDS_CONFIG, cmds_tie_margin, CPS_CONFIG } from '#lib/combined-scores.svelte.ts'
 import {
   ALL_METRICS,
   DIATOMICS_METRICS,
   HYPERPARAMS,
   MD_METRICS,
+  MD_RANK,
   METADATA_COLS,
   REPRO_COLS,
   title_case,
@@ -31,10 +32,10 @@ import type { DiscoverySet, Label, ModelData, RerunTask } from '#lib/types.ts'
 
 // Row assembly and cell HTML for the leaderboard MetricsTable
 
-// Wrap a numeric value (and optional unit) in a sortable span, or `n/a` when undefined
-const sortable_span = (value: number | undefined, unit = ``): string =>
+// Wrap a numeric value (and optional unit) in a sortable span
+const sortable_span = (value: number | undefined, unit = ``): string | undefined =>
   value === undefined
-    ? `n/a`
+    ? undefined
     : `<span data-sort-value="${value}">${value}${unit && ` ${unit}`}</span>`
 
 // Append "(higher|lower)=better" hint to a column tooltip where applicable
@@ -134,15 +135,11 @@ export function assemble_row_data(
     const code_license = license_str(license.code, license.code_url)
     const checkpoint_license = license_str(license.checkpoint, license.checkpoint_url)
 
-    const r_cut = model.hyperparams?.architecture?.graph_construction_radius
-
     const { struct_optimizer, max_steps, max_force, cell_filter } =
       model.hyperparams?.evaluation?.geo_opt ?? {}
-    const { n_layers } = model.hyperparams?.architecture ?? {}
+    const { n_layers, graph_construction_radius } = model.hyperparams?.architecture ?? {}
     const kappa_dx = model.hyperparams?.evaluation?.phonons?.displacement_distance
-    const cell_filter_display = cell_filter?.replace(/CellFilter$/, ``)
-    const diatomics_metrics = metrics?.diatomics ?? null
-    const excluded_formula_reasons = diatomics_metrics?.excluded_formula_reasons ?? {}
+    const excluded_formula_reasons = metrics?.diatomics?.excluded_formula_reasons ?? {}
     // group excluded formulas by reason for a compact tooltip like
     // "Diatomics metrics exclude A-A, B-B due to <reason>; C-C due to <other>"
     let name_markers = ``
@@ -186,17 +183,18 @@ export function assemble_row_data(
       // computed after the spreads so they override the (pathless) spread entries
       [MD_METRICS.md_time_multiplier.key]: md_time_multiplier(model),
       [DIATOMICS_METRICS.diatomics_time_multiplier.key]: diatomics_time_multiplier(model),
+      [MD_RANK.key]: rank_cell_html(model, filtered_models),
       'Training Set': format_train_set(model.training_sets, model),
       [REPRO_COLS.md.key]: repro_cell_html(model, `md`),
       [REPRO_COLS.diatomics.key]: repro_cell_html(model, `diatomics`),
       [HYPERPARAMS.model_params.key]:
         `<span title="${format_num(model.model_params, `,`)} trainable model parameters" data-sort-value="${model.model_params}">${format_num(model.model_params)}</span>`,
-      [HYPERPARAMS.struct_optimizer.key]: struct_optimizer ?? `n/a`,
+      [HYPERPARAMS.struct_optimizer.key]: struct_optimizer,
       [HYPERPARAMS.max_steps.key]: sortable_span(max_steps),
       [HYPERPARAMS.max_force.key]: sortable_span(max_force),
-      [HYPERPARAMS.cell_filter.key]: cell_filter_display
-        ? `<span data-sort-value="${cell_filter}">${cell_filter_display}</span>`
-        : `n/a`,
+      [HYPERPARAMS.cell_filter.key]:
+        cell_filter &&
+        `<span data-sort-value="${cell_filter}">${cell_filter.replace(/CellFilter$/, ``)}</span>`,
       [HYPERPARAMS.n_layers.key]: sortable_span(n_layers),
       Targets: targets_str,
       [METADATA_COLS.benchmark_added.key]:
@@ -211,7 +209,10 @@ export function assemble_row_data(
       },
       [METADATA_COLS.checkpoint_license.label]: checkpoint_license,
       [METADATA_COLS.code_license.label]: code_license,
-      [HYPERPARAMS.graph_construction_radius.key]: sortable_span(r_cut, `Å`),
+      [HYPERPARAMS.graph_construction_radius.key]: sortable_span(
+        graph_construction_radius,
+        `Å`,
+      ),
       [HYPERPARAMS.displacement_distance.key]: sortable_span(kappa_dx, `Å`),
       org_logos: model.org_logos,
       authors: model.authors,
@@ -227,6 +228,28 @@ export function assemble_row_data(
 
   // Sort by combined performance score (descending), unscored models last
   return all_metrics.toSorted((row1, row2) => (row2.CPS ?? -1) - (row1.CPS ?? -1))
+}
+
+// Ranks by CMDS the model could hold among `models`: it ties with those whose score differs
+// by no more than run-to-run noise
+function rank_cell_html(model: ModelData, models: ModelData[]): string {
+  const score = model.metrics?.md?.combined_score
+  if (!is_finite_number(score)) {
+    const reason = missing_metric_reason(model, MD_METRICS.md_combined_score)
+    return `<span data-title="${escape_html(reason)}">n/a</span>`
+  }
+  const margin = cmds_tie_margin(CMDS_CONFIG)
+  // NaN, neither ahead nor tied, for models without a score
+  const lead = (other: ModelData) =>
+    (other.metrics?.md?.combined_score ?? Number.NaN) - score
+  const low = 1 + models.filter((other) => lead(other) > margin).length
+  const ties = models.filter(
+    (other) => other !== model && Math.abs(lead(other)) <= margin,
+  )
+  const high = low + ties.length
+  const names = new Intl.ListFormat(`en`).format(ties.map(({ model_name }) => model_name))
+  const title = names ? `Ties with ${names}` : `No other model is within run-to-run noise`
+  return `<span data-title="${escape_html(title)}" data-sort-value="${low + high / 1e3}">${low === high ? low : `${low}–${high}`}</span>`
 }
 
 // === Reproducibility ===

@@ -12,7 +12,6 @@ import math
 import os
 import sys
 import time
-import traceback
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
@@ -31,7 +30,7 @@ from matbench_discovery import (
 )
 from matbench_discovery.calculators import CalcModel, model_key_of
 from matbench_discovery.cost import LOAD_ALREADY_CHARGED, merge_audit_metadata
-from matbench_discovery.enums import DataFiles, Key, Model
+from matbench_discovery.enums import Key, Model
 from matbench_discovery.phonons import (
     check_imaginary_freqs,
     force_sets,
@@ -44,6 +43,7 @@ from matbench_discovery.phonons.schema import normalize_kappa_result
 from matbench_discovery.relaxation import resolve_cell_filter, resolve_optimizer
 from matbench_discovery.runs import (
     check_resume_labels,
+    error_info,
     material_id_from_atoms,
     material_id_hash,
     memory_peaks,
@@ -209,31 +209,19 @@ class PhononRunManifest:
         # check the schema before PhononSettings(**settings) so older manifests (e.g. v5
         # force_max/ase_filter/ase_optimizer settings) fail on their version, not a
         # field TypeError
-        schema_version = int(data.get("schema_version", -1))
+        schema_version = data.get("schema_version")
         if schema_version != PHONON_MANIFEST_SCHEMA_VERSION:
             raise ValueError(
                 f"Unsupported phonon manifest schema {schema_version}, "
                 f"expected {PHONON_MANIFEST_SCHEMA_VERSION}"
             )
-        manifest = cls(
-            model_key=str(data["model_key"]),
-            dataset_path=str(data["dataset_path"]),
-            dataset_hash=str(data["dataset_hash"]),
-            material_ids=tuple(map(str, data["material_ids"])),
-            material_id_hash=str(data["material_id_hash"]),
-            n_shards=int(data["n_shards"]),
-            assignments=tuple(
-                tuple(map(str, assignment)) for assignment in data["assignments"]
-            ),
-            settings=PhononSettings(**data["settings"]),
-            settings_hash=str(data["settings_hash"]),
-            adapter_name=str(data["adapter_name"]),
-            source_hash=str(data["source_hash"]),
-            checkpoint_hash=_optional_str(data.get("checkpoint_hash")),
-            dtype=_optional_str(data.get("dtype")),
-            device=str(data["device"]),
-            dry_run=bool(data.get("dry_run", False)),
-        )
+        fields: dict[str, Any] = {
+            **data,
+            "material_ids": tuple(data["material_ids"]),
+            "assignments": tuple(map(tuple, data["assignments"])),
+            "settings": PhononSettings(**data["settings"]),
+        }
+        manifest = cls(**fields)
         manifest.validate()
         return manifest
 
@@ -274,11 +262,6 @@ class KappaComputation:
     phonons: dict[str, Any] | None = None
 
 
-def _optional_str(value: object) -> str | None:
-    """Coerce a JSON value to str, keeping None."""
-    return None if value is None else str(value)
-
-
 @dataclass(frozen=True)
 class KappaRecord:
     """One durable per-material result and its execution provenance."""
@@ -294,20 +277,17 @@ class KappaRecord:
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> KappaRecord:
         """Hydrate and validate one gzip record."""
-        record = cls(
-            material_id=str(data["material_id"]),
-            result=normalize_kappa_result(data["result"]),
-            error=_optional_str(data.get("error")),
-            run_metadata=dict(data["run_metadata"]),
-            force_file=_optional_str(data.get("force_file")),
-            phonon_file=_optional_str(data.get("phonon_file")),
-            schema_version=int(data["schema_version"]),
-        )
-        if record.schema_version != KAPPA_RECORD_SCHEMA_VERSION:
+        schema_version = data.get("schema_version")
+        if schema_version != KAPPA_RECORD_SCHEMA_VERSION:
             raise ValueError(
-                f"Unsupported kappa record schema {record.schema_version}, "
+                f"Unsupported kappa record schema {schema_version}, "
                 f"expected {KAPPA_RECORD_SCHEMA_VERSION}"
             )
+        fields: dict[str, Any] = {
+            **data,
+            "result": normalize_kappa_result(data["result"]),
+        }
+        record = cls(**fields)
         result_id = record.result.get(str(Key.mat_id))
         if result_id != record.material_id:
             raise ValueError(
@@ -396,20 +376,15 @@ def kappa_source_digest(model: CalcModel) -> str:
 
 
 def load_phonondb_atoms(
-    dataset_path: str | None = None,
-    *,
-    model: CalcModel,
-    dry_run: bool = False,
+    dataset_path: str, *, model: CalcModel, dry_run: bool
 ) -> dict[str, Atoms]:
     """Load the canonical 103 structures, or for a dry run only the smallest one whose
     elements model supports.
     """
     from ase.io import read
 
-    path = dataset_path or DataFiles.phonondb_pbe_103_structures.path
-    atoms_list = read(path, format="extxyz", index=":")
     atoms_by_id: dict[str, Atoms] = {}
-    for atoms in atoms_list:
+    for atoms in read(dataset_path, format="extxyz", index=":"):
         material_id = material_id_from_atoms(atoms)
         if material_id in atoms_by_id:
             raise ValueError(f"Duplicate PhononDB material ID {material_id!r}")
@@ -440,8 +415,8 @@ def build_phonon_manifest(
     n_shards: int,
     dtype: str | None,
     device: str,
-    checkpoint: str | None = None,
-    dry_run: bool = False,
+    checkpoint: str | None,
+    dry_run: bool,
 ) -> PhononRunManifest:
     """Build the deterministic immutable manifest expected by every shard."""
     material_ids = tuple(atoms_by_id)
@@ -453,7 +428,8 @@ def build_phonon_manifest(
         )
     manifest = PhononRunManifest(
         model_key=model_key_of(model),
-        dataset_path=os.path.abspath(dataset_path),
+        # published in the run info, so leave out the submitter's folders
+        dataset_path=os.path.basename(dataset_path),
         dataset_hash=file_digest(dataset_path),
         material_ids=material_ids,
         material_id_hash=material_id_hash(material_ids),
@@ -554,6 +530,7 @@ def calc_kappa_for_structure(
         error_stage = "ForceConstant"
         phono3py = ltc.init_phono3py(relaxation.atoms, settings)
         fc2_set, frequencies = ltc.calc_fc2_and_freqs(phono3py, calculator)
+        grid: Any = phono3py.grid  # typed as optional, set with the mesh
         has_imaginary_modes = check_imaginary_freqs(frequencies)
         result |= {
             str(Key.has_imag_ph_modes): has_imaginary_modes,
@@ -562,7 +539,7 @@ def calc_kappa_for_structure(
             # NaN there); grg2bzg selects each regular-grid point once (Gamma stays
             # first), the uniform-weight equivalent of the weighted irreducible grid
             # that conductivity rows overwrite this with
-            str(Key.ph_freqs): frequencies[phono3py.grid.grg2bzg],
+            str(Key.ph_freqs): frequencies[grid.grg2bzg],
         }
         if settings.save_forces:
             forces = force_sets.force_set_from_phono3py(phono3py, fc2_set)
@@ -572,12 +549,7 @@ def calc_kappa_for_structure(
             phonons = harmonic.harmonic_data_from_phono3py(phono3py)
             result["phonon_errors"] = phonons["errors"]
         except Exception as exc:  # noqa: BLE001 - sidecar is optional, kappa is not
-            result["phonon_errors"] = {
-                "harmonic": {
-                    "message": f"{type(exc).__name__}: {exc}",
-                    "traceback": traceback.format_exc(),
-                }
-            }
+            result["phonon_errors"] = {"harmonic": error_info(exc)}
         # imaginary modes mean the harmonic reference is unstable, so BTE conductivity
         # is not physically well-defined and the material scores the maximum SRME
         if (
@@ -596,9 +568,10 @@ def calc_kappa_for_structure(
             error_stage = "Conductivity"
             result |= ltc.calc_conductivity(phono3py, settings.temperatures)
     except Exception as exc:  # noqa: BLE001 - every material failure is persisted
-        error = f"{error_stage}Error: {type(exc).__name__}: {exc}"
+        info = error_info(exc)
+        error = f"{error_stage}Error: {info['message']}"
         result["errors"].append(error)
-        result["error_traceback"].append(traceback.format_exc())
+        result["error_traceback"].append(info["traceback"])
     return KappaComputation(
         normalize_kappa_result(result), forces, error, phonons=phonons
     )
@@ -614,11 +587,11 @@ def run_kappa_shard(
     shard_index: int,
     n_shards: int,
     settings: PhononSettings,
-    checkpoint: str | None = None,
-    dtype: str | None = "float64",
-    device: str = "cpu",
-    retry_failures: bool = False,
-    dry_run: bool = False,
+    checkpoint: str | None,
+    dtype: str | None,
+    device: str,
+    retry_failures: bool,
+    dry_run: bool,
     runtime: Mapping[str, Any],
 ) -> tuple[KappaRecord, ...]:
     """Run or resume one atom-balanced shard with atomic records per material.

@@ -1,20 +1,4 @@
 # Bibliography of the Matbench Discovery paper in Hayagriva YAML (https://github.com/typst/hayagriva/blob/main/docs/file-format.md).
-allen_crystallographic_1999:
-  type: anthos
-  title: Crystallographic {Databases} and {Knowledge Bases} in {Materials Design}
-  author: ['Allen, Frank H.', 'Shields, Gregory P.']
-  date: 1999
-  editor: ['Howard, Judith A. K.', 'Allen, Frank H.', 'Shields, Gregory P.']
-  page-range: 291-302
-  url: {value: https://doi.org/10.1007/978-94-011-4653-1_21, date: 2020-08-31}
-  serial-number: {doi: 10.1007/978-94-011-4653-1_21}
-  parent: {type: anthology, title: 'Implications of {Molecular} and {Materials Structure} for {New Technologies}', publisher: {name: Springer Netherlands, location: Dordrecht}, parent: {type: anthology, title: '{NATO Science Series}'}}
-allen_learning_2023:
-  type: web
-  title: 'Learning {Together}: {Towards} Foundational Models for Machine Learning Interatomic Potentials with Meta-Learning'
-  author: ['Allen, Alice E. A.', 'Lubbers, Nicholas', 'Matin, Sakib', 'Smith, Justin', 'Messerly, Richard', 'Tretiak, Sergei', 'Barros, Kipton']
-  date: 2023-07-08
-  url: {value: http://arxiv.org/abs/2307.04012, date: 2023-07-30}
 austin_nerscworkload_2018:
   type: misc
   title: '{NERSC} 2018 Workload Analytis'
@@ -121,13 +105,6 @@ bitzek_structural_2006:
   url: {value: https://link.aps.org/doi/10.1103/PhysRevLett.97.170201, date: 2025-05-12}
   serial-number: {doi: 10.1103/PhysRevLett.97.170201}
   parent: {type: periodical, title: Physical Review Letters, publisher: American Physical Society, issue: 17, volume: 97}
-borg_quantifying_2022:
-  type: web
-  title: Quantifying the Performance of Machine Learning Models in Materials Discovery
-  author: ['Borg, Christopher K. H.', 'Muckley, Eric S.', 'Nyby, Clara', 'Saal, James E.', 'Ward, Logan', 'Mehta, Apurva', 'Meredig, Bryce']
-  date: 2022-10-24
-  url: {value: http://arxiv.org/abs/2210.13587, date: 2022-10-29}
-  serial-number: {doi: 10.48550/arXiv.2210.13587}
 borg_quantifying_2023:
   type: article
   title: Quantifying the Performance of Machine Learning Models in Materials Discovery
@@ -232,14 +209,6 @@ davies_computational_2016:
   page-range: 617-627
   serial-number: {doi: 10.1016/j.chempr.2016.09.010}
   parent: {type: periodical, title: Chem, issue: 4, volume: 1}
-demeester_evaluation_1975:
-  type: article
-  title: Evaluation of the {Nissen} Antireflux Procedure by Esophageal Manometry and Twenty-Four Hour {pH} Monitoring
-  author: ['DeMeester, T. R.', 'Johnson, L. F.']
-  date: 1975-01
-  page-range: 94-100
-  serial-number: {doi: 10.1016/0002-9610(75)90174-9}
-  parent: {type: periodical, title: American Journal of Surgery, issue: 1, volume: 129}
 deng_chgnet_2023:
   type: article
   title: '{CHGNet} as a Pretrained Universal Neural Network Potential for Charge-Informed Atomistic Modeling'
@@ -249,35 +218,12 @@ deng_chgnet_2023:
   url: {value: https://www.nature.com/articles/s42256-023-00716-3, date: 2023-11-24}
   serial-number: {doi: 10.1038/s42256-023-00716-3}
   parent: {type: periodical, title: Nature Machine Intelligence, publisher: Nature Publishing Group, issue: 9, volume: 5}
-deng_imagenet_2009:
-  type: article
-  title: '{ImageNet}: {A} Large-Scale Hierarchical Image Database'
-  author: ['Deng, Jia', 'Dong, Wei', 'Socher, Richard', 'Li, Li-Jia', 'Li, Kai', 'Fei-Fei, Li']
-  date: 2009-06
-  page-range: 248-255
-  serial-number: {doi: 10.1109/CVPR.2009.5206848}
-  parent: [{type: proceedings, title: '2009 {IEEE Conference} on {Computer Vision} and {Pattern Recognition}'}, {type: conference, title: '2009 {IEEE Conference} on {Computer Vision} and {Pattern Recognition}'}]
 deng_overcoming_2024:
   type: web
   title: Overcoming Systematic Softening in Universal Machine Learning Interatomic Potentials by Fine-Tuning
   author: ['Deng, Bowen', 'Choi, Yunyeong', 'Zhong, Peichen', 'Riebesell, Janosh', 'Anand, Shashwat', 'Li, Zhuohan', 'Jun, KyuJung', 'Persson, Kristin A.', 'Ceder, Gerbrand']
   date: 2024-05-11
   url: {value: https://arxiv.org/abs/2405.07105, date: 2024-05-14}
-deng_systematic_2025:
-  type: article
-  title: Systematic Softening in Universal Machine Learning Interatomic Potentials
-  author: ['Deng, Bowen', 'Choi, Yunyeong', 'Zhong, Peichen', 'Riebesell, Janosh', 'Anand, Shashwat', 'Li, Zhuohan', 'Jun, KyuJung', 'Persson, Kristin A.', 'Ceder, Gerbrand']
-  date: 2025-01-10
-  page-range: 1-9
-  url: {value: https://www.nature.com/articles/s41524-024-01500-6, date: 2025-01-10}
-  serial-number: {doi: 10.1038/s41524-024-01500-6}
-  parent: {type: periodical, title: npj Computational Materials, publisher: Nature Publishing Group, issue: 1, volume: 11}
-depeweg_decomposition_2017:
-  type: manuscript
-  title: Decomposition of {Uncertainty} in {Bayesian Deep Learning} for {Efficient} and {Risk-sensitive Learning}
-  author: ['Depeweg, Stefan', 'Hernández-Lobato, José Miguel', 'Doshi-Velez, Finale', 'Udluft, Steffen']
-  date: 2017-10-19
-  url: {value: http://arxiv.org/abs/1710.07283, date: 2019-03-03}
 depeweg_decomposition_2018:
   type: article
   title: Decomposition of {Uncertainty} in {Bayesian Deep Learning} for {Efficient} and {Risk-sensitive Learning}
@@ -329,13 +275,6 @@ fu_forces_2023:
   date: 2023-08-26
   url: {value: http://arxiv.org/abs/2210.07237, date: 2025-05-12}
   serial-number: {doi: 10.48550/arXiv.2210.07237}
-fu_learning_2025:
-  type: web
-  title: Learning {Smooth} and {Expressive Interatomic Potentials} for {Physical Property Prediction}
-  author: ['Fu, Xiang', 'Wood, Brandon M.', 'Barroso-Luque, Luis', 'Levine, Daniel S.', 'Gao, Meng', 'Dzamba, Misko', 'Zitnick, C. Lawrence']
-  date: 2025-02-17
-  url: {value: http://arxiv.org/abs/2502.12147, date: 2025-02-18}
-  serial-number: {doi: 10.48550/arXiv.2502.12147}
 gibson_dataaugmentation_2022:
   type: article
   title: Data-Augmentation for Graph Neural Network Learning of the Relaxed Energies of Unrelaxed Structures
@@ -392,12 +331,6 @@ griffin_computational_2022:
   date: 2022-05-22
   url: {value: http://arxiv.org/abs/2205.10699, date: 2025-05-12}
   serial-number: {doi: 10.48550/arXiv.2205.10699}
-gruver_finetuned_2024:
-  type: web
-  title: Fine-{Tuned Language Models Generate Stable Inorganic Materials} as {Text}
-  author: ['Gruver, Nate', 'Sriram, Anuroop', 'Madotto, Andrea', 'Wilson, Andrew Gordon', 'Zitnick, C. Lawrence', 'Ulissi, Zachary']
-  date: 2024-02-06
-  url: {value: http://arxiv.org/abs/2402.04379, date: 2024-02-09}
 hautier_accuracy_2012:
   type: article
   title: Accuracy of Density Functional Theory in Predicting Formation Energies of Ternary Oxides from Binary Oxides and Its Implication on Phase Stability
@@ -416,23 +349,6 @@ hicks_aflow_2021:
   url: {value: https://www.sciencedirect.com/science/article/pii/S0927025621001750, date: 2024-01-24}
   serial-number: {doi: 10.1016/j.commatsci.2021.110450}
   parent: {type: periodical, title: Computational Materials Science, volume: 199}
-horton_promises_2021:
-  type: article
-  title: Promises and Perils of Computational Materials Databases
-  author: ['Horton, M. K.', 'Dwaraknath, S.', 'Persson, K. A.']
-  date: 2021-01
-  page-range: 3-5
-  url: {value: https://www.nature.com/articles/s43588-020-00016-5, date: 2023-04-07}
-  serial-number: {doi: 10.1038/s43588-020-00016-5}
-  parent: {type: periodical, title: Nature Computational Science, publisher: Nature Publishing Group, issue: 1, volume: 1}
-ivanov_studies_1976:
-  type: article
-  title: Studies on the Mechanism of the Changes in Serum and Liver Gamma-Glutamyl Transpeptidase Activity. {II}. {Experimental} Hexachlorobenzene Porphyria in Rabbits
-  author: ['Ivanov, E.', 'Krustev, L.', 'Adjarov, D.', 'Chernev, K.', 'Apostolov, I.', 'Dimitrov, P.', 'Drenska, E.', 'Stefanova, M.', 'Pramatarova, V.']
-  date: 1976
-  page-range: 8-20
-  serial-number: {doi: 10.1159/000458837}
-  parent: {type: periodical, title: Enzyme, issue: 1, volume: 21}
 jain_commentary_2013:
   type: article
   title: 'Commentary: {The Materials Project}: {A} Materials Genome Approach to Accelerating Materials Innovation'
@@ -442,21 +358,6 @@ jain_commentary_2013:
   url: {value: https://doi.org/10.1063/1.4812323, date: 2022-02-21}
   serial-number: {doi: 10.1063/1.4812323}
   parent: {type: periodical, title: APL Materials, publisher: American Institute of Physics, issue: 1, volume: 1}
-kovacs_evaluation_2023:
-  type: web
-  title: 'Evaluation of the {MACE Force Field Architecture}: From {Medicinal Chemistry} to {Materials Science}'
-  author: ['Kovacs, David Peter', 'Batatia, Ilyes', 'Arany, Eszter Sara', 'Csanyi, Gabor']
-  date: 2023-05-23
-  url: {value: http://arxiv.org/abs/2305.14247, date: 2023-05-27}
-kovacs_quantitative_2021:
-  type: article
-  title: Quantitative Interpretation Explains Machine Learning Models for Chemical Reaction Prediction and Uncovers Bias
-  author: ['Kovács, Dávid Péter', 'McCorkindale, William', 'Lee, Alpha A.']
-  date: 2021-03-16
-  page-range: '1695'
-  url: {value: https://www.nature.com/articles/s41467-021-21895-w, date: 2023-07-04}
-  serial-number: {doi: 10.1038/s41467-021-21895-w}
-  parent: {type: periodical, title: Nature Communications, publisher: Nature Publishing Group, issue: 1, volume: 12}
 kpanou_robustness_2021:
   type: article
   title: On the Robustness of Generalization of Drug–Drug Interaction Models
@@ -475,12 +376,6 @@ lan_adsorbml_2023:
   url: {value: https://www.nature.com/articles/s41524-023-01121-5, date: 2025-06-05}
   serial-number: {doi: 10.1038/s41524-023-01121-5}
   parent: {type: periodical, title: npj Computational Materials, publisher: Nature Publishing Group, issue: 1, volume: 9}
-lan_adsorbml_2023_arxiv:
-  type: web
-  title: '{AdsorbML}: {Accelerating Adsorption Energy Calculations} with {Machine Learning}'
-  author: ['Lan, Janice', 'Palizhati, Aini', 'Shuaibi, Muhammed', 'Wood, Brandon M.', 'Wander, Brook', 'Das, Abhishek', 'Uyttendaele, Matt', 'Zitnick, C. Lawrence', 'Ulissi, Zachary W.']
-  date: 2023-01-04
-  url: {value: http://arxiv.org/abs/2211.16486, date: 2023-08-07}
 lee_foundation_2023:
   type: article
   title: 'Towards {Foundation Models} for {Materials Science}: {The Open MatSci ML Toolkit}'
@@ -529,14 +424,6 @@ liao_generalizing_2024:
   date: 2024-12-19
   url: {value: http://arxiv.org/abs/2403.09549, date: 2025-05-12}
   serial-number: {doi: 10.48550/arXiv.2403.09549}
-makar_formate_1975:
-  type: article
-  title: 'Formate Assay in Body Fluids: Application in Methanol Poisoning'
-  author: ['Makar, A. B.', 'McMartin, K. E.', 'Palese, M.', 'Tephly, T. R.']
-  date: 1975-06
-  page-range: 117-126
-  serial-number: {doi: 10.1016/0006-2944(75)90147-7}
-  parent: {type: periodical, title: Biochemical Medicine, issue: 2, volume: 13}
 mcdermott_graphbased_2021:
   type: article
   title: A Graph-Based Network for Predicting Chemical Reaction Pathways in Solid-State Materials Synthesis
@@ -564,28 +451,6 @@ meredig_can_2018:
   url: {value: https://pubs.rsc.org/en/content/articlelanding/2018/me/c8me00012c, date: 2025-05-12}
   serial-number: {doi: 10.1039/C8ME00012C}
   parent: {type: periodical, title: Molecular Systems Design & Engineering, publisher: The Royal Society of Chemistry, issue: 5, volume: 3}
-mier_lysosomal_1975:
-  type: article
-  title: Lysosomal Hydrolases of the Epidermis. 2. {Ester} Hydrolases
-  author: ['Mier, P. D.', {name: Hurk, given-name: J. J., prefix: van den}]
-  date: 1975-10
-  page-range: 391-398
-  serial-number: {doi: 10.1111/j.1365-2133.1975.tb06512.x}
-  parent: {type: periodical, title: The British Journal of Dermatology, issue: 4, volume: 93}
-miret_open_2022:
-  type: web
-  title: 'The {Open MatSci ML Toolkit}: {A Flexible Framework} for {Machine Learning} in {Materials Science}'
-  author: ['Miret, Santiago', 'Lee, Kin Long Kelvin', 'Gonzales, Carmelo', 'Nassar, Marcel', 'Spellings, Matthew']
-  date: 2022-10-31
-  url: {value: http://arxiv.org/abs/2210.17484, date: 2025-05-12}
-  serial-number: {doi: 10.48550/arXiv.2210.17484}
-mok_directionbased_2022:
-  type: report
-  title: Direction-Based {Graph Representation} to {Accelerate Stable Catalysts Discovery}
-  author: ['Mok, Dong Hyeon', 'Kim, Jongseung', 'Back, Seoin']
-  date: 2022-09-30
-  url: {value: https://doi.org/10.26434/chemrxiv-2022-dp58c, date: 2022-10-04}
-  serial-number: {doi: 10.26434/chemrxiv-2022-dp58c}
 montanari_goldilocks_2024:
   type: web
   title: Goldilocks Convergence Tools and Best Practices for Numerical Approximations in {Density Functional Theory} Calculations
@@ -599,14 +464,6 @@ neumann_orb_2024:
   date: 2024-10-29
   url: {value: http://arxiv.org/abs/2410.22570, date: 2024-10-31}
   serial-number: {doi: 10.48550/arXiv.2410.22570}
-orskov_effects_1975:
-  type: article
-  title: The Effects of Processing of Barley-Based Supplements on Rumen {pH}, Rate of Digestion of Voluntary Intake of Dried Grass in Sheep
-  author: ['Orskov, E. R.', 'Fraser, C.']
-  date: 1975-11
-  page-range: 493-500
-  serial-number: {doi: 10.1017/s0007114575000530}
-  parent: {type: periodical, title: The British Journal of Nutrition, issue: 3, volume: 34}
 parackal_identifying_2024:
   type: article
   title: Identifying Crystal Structures beyond Known Prototypes from X-Ray Powder Diffraction Spectra
@@ -616,15 +473,6 @@ parackal_identifying_2024:
   url: {value: https://link.aps.org/doi/10.1103/PhysRevMaterials.8.103801, date: 2025-05-12}
   serial-number: {doi: 10.1103/PhysRevMaterials.8.103801}
   parent: {type: periodical, title: Physical Review Materials, publisher: American Physical Society, issue: 10, volume: 8}
-park_developing_2020:
-  type: article
-  title: Developing an Improved Crystal Graph Convolutional Neural Network Framework for Accelerated Materials Discovery
-  author: ['Park, Cheol Woo', 'Wolverton, Chris']
-  date: 2020-06-01
-  page-range: '63801'
-  url: {value: https://link.aps.org/doi/10.1103/PhysRevMaterials.4.063801, date: 2023-04-05}
-  serial-number: {doi: 10.1103/PhysRevMaterials.4.063801}
-  parent: {type: periodical, title: Physical Review Materials, publisher: American Physical Society, issue: 6, volume: 4}
 park_scalable_2024:
   type: article
   title: Scalable {Parallel Algorithm} for {Graph Neural Network Interatomic Potentials} in {Molecular Dynamics Simulations}
@@ -641,42 +489,12 @@ passaro_reducing_2023:
   date: 2023-06-14
   url: {value: http://arxiv.org/abs/2302.03655, date: 2024-03-27}
   serial-number: {doi: 10.48550/arXiv.2302.03655}
-poliak_changes_1975:
-  type: article
-  title: '[Changes in the indicators of immunologic reactivity in patients with juvenile uterine hemorrhages in different methods of therapy]'
-  author: Poliak, S. Sh
-  date: 1975-10
-  page-range: 29-31
-  parent: {type: periodical, title: Akusherstvo I Ginekologiia, issue: 10}
 pota_thermal_2024:
   type: web
   title: Thermal {Conductivity Predictions} with {Foundation Atomistic Models}
   author: ['Póta, Balázs', 'Ahlawat, Paramvir', 'Csányi, Gábor', 'Simoncelli, Michele']
   date: 2024-09-12
   url: {value: http://arxiv.org/abs/2408.00755, date: 2024-10-05}
-qi_robust_2023:
-  type: web
-  title: Robust {Training} of {Machine Learning Interatomic Potentials} with {Dimensionality Reduction} and {Stratified Sampling}
-  author: ['Qi, Ji', 'Ko, Tsz Wai', 'Wood, Brandon C.', 'Pham, Tuan Anh', 'Ong, Shyue Ping']
-  date: 2023-07-24
-  url: {value: http://arxiv.org/abs/2307.13710, date: 2023-07-27}
-  serial-number: {doi: 10.48550/arXiv.2307.13710}
-raccuglia_machinelearningassisted_2016:
-  type: article
-  title: Machine-Learning-Assisted Materials Discovery Using Failed Experiments
-  author: ['Raccuglia, Paul', 'Elbert, Katherine C.', 'Adler, Philip D. F.', 'Falk, Casey', 'Wenny, Malia B.', 'Mollo, Aurelio', 'Zeller, Matthias', 'Friedler, Sorelle A.', 'Schrier, Joshua', 'Norquist, Alexander J.']
-  date: 2016-05
-  page-range: 73-76
-  url: {value: https://www.nature.com/articles/nature17439, date: 2023-04-07}
-  serial-number: {doi: 10.1038/nature17439}
-  parent: {type: periodical, title: Nature, publisher: Nature Publishing Group, issue: 7601, volume: 533}
-rhodes_orbv3_2025:
-  type: web
-  title: 'Orb-v3: Atomistic Simulation at Scale'
-  author: ['Rhodes, Benjamin', 'Vandenhaute, Sander', 'Šimkus, Vaidotas', 'Gin, James', 'Godwin, Jonathan', 'Duignan, Tim', 'Neumann, Mark']
-  date: 2025-04-08
-  url: {value: http://arxiv.org/abs/2504.06231, date: 2025-04-09}
-  serial-number: {doi: 10.48550/arXiv.2504.06231}
 riebesell_machine_2024:
   type: article
   title: Towards {Machine Learning Foundation Models} for {Materials Chemistry}
@@ -731,24 +549,6 @@ saal_materials_2013:
   url: {value: https://doi.org/10.1007/s11837-013-0755-4, date: 2023-02-08}
   serial-number: {doi: 10.1007/s11837-013-0755-4}
   parent: {type: periodical, title: JOM, issue: 11, volume: 65}
-schmidt_crystal_2021:
-  type: article
-  title: Crystal Graph Attention Networks for the Prediction of Stable Materials
-  author: ['Schmidt, Jonathan', 'Pettersson, Love', 'Verdozzi, Claudio', 'Botti, Silvana', 'Marques, Miguel A. L.']
-  date: 2021-12-03
-  page-range: eabi7948
-  url: {value: https://www.science.org/doi/10.1126/sciadv.abi7948, date: 2024-03-18}
-  serial-number: {doi: 10.1126/sciadv.abi7948}
-  parent: {type: periodical, title: Science Advances, publisher: American Association for the Advancement of Science, issue: 49, volume: 7}
-schmidt_dataset_2022:
-  type: article
-  title: A Dataset of 175k Stable and Metastable Materials Calculated with the {PBEsol} and {SCAN} Functionals
-  author: ['Schmidt, Jonathan', 'Wang, Hai-Chen', 'Cerqueira, Tiago F. T.', 'Botti, Silvana', 'Marques, Miguel A. L.']
-  date: 2022-03-02
-  page-range: '64'
-  url: {value: https://www.nature.com/articles/s41597-022-01177-w, date: 2023-09-16}
-  serial-number: {doi: 10.1038/s41597-022-01177-w}
-  parent: {type: periodical, title: Scientific Data, publisher: Nature Publishing Group, issue: 1, volume: 9}
 schmidt_improving_2024:
   type: article
   title: Improving Machine-Learning Models in Materials Science through Large Datasets
@@ -758,12 +558,6 @@ schmidt_improving_2024:
   url: {value: https://www.sciencedirect.com/science/article/pii/S2542529324002360, date: 2025-03-15}
   serial-number: {doi: 10.1016/j.mtphys.2024.101560}
   parent: {type: periodical, title: Materials Today Physics, volume: 48}
-schmidt_largescale_2022:
-  type: web
-  title: Large-Scale Machine-Learning-Assisted Exploration of the Whole Materials Space
-  author: ['Schmidt, Jonathan', 'Hoffmann, Noah', 'Wang, Hai-Chen', 'Borlido, Pedro', 'Carriço, Pedro J. M. A.', 'Cerqueira, Tiago F. T.', 'Botti, Silvana', 'Marques, Miguel A. L.']
-  date: 2022-10-02
-  url: {value: http://arxiv.org/abs/2210.00579, date: 2024-03-15}
 schutt_how_2014:
   type: article
   title: 'How to Represent Crystal Structures for Machine Learning: {Towards} Fast Prediction of Electronic Properties'
@@ -780,13 +574,6 @@ shoghi_molecules_2023:
   date: 2023-10-25
   url: {value: http://arxiv.org/abs/2310.16802, date: 2024-05-12}
   serial-number: {doi: 10.48550/arXiv.2310.16802}
-shuang_universal_2025:
-  type: web
-  title: Universal Machine Learning Interatomic Potentials Poised to Supplant {DFT} in Modeling General Defects in Metals and Random Alloys
-  author: ['Shuang, Fei', 'Wei, Zixiong', 'Liu, Kai', 'Gao, Wei', 'Dey, Poulumi']
-  date: 2025-02-05
-  url: {value: http://arxiv.org/abs/2502.03578, date: 2025-03-15}
-  serial-number: {doi: 10.48550/arXiv.2502.03578}
 sriram_open_2023:
   type: web
   title: The {Open DAC} 2023 {Dataset} and {Challenges} for {Sorbent Discovery} in {Direct Air Capture}
@@ -803,24 +590,6 @@ sun_thermodynamic_2016:
   url: https://www.science.org/doi/abs/10.1126/sciadv.1600225
   serial-number: {doi: 10.1126/sciadv.1600225}
   parent: {type: periodical, title: Science Advances, issue: 11, volume: 2}
-takamoto_teanet_2022:
-  type: article
-  title: '{TeaNet}: {Universal} Neural Network Interatomic Potential Inspired by Iterative Electronic Relaxations'
-  author: ['Takamoto, So', 'Izumi, Satoshi', 'Li, Ju']
-  date: 2022-05-01
-  page-range: '111280'
-  url: {value: https://www.sciencedirect.com/science/article/pii/S0927025622000799, date: 2023-05-24}
-  serial-number: {doi: 10.1016/j.commatsci.2022.111280}
-  parent: {type: periodical, title: Computational Materials Science, volume: 207}
-takamoto_universal_2022:
-  type: article
-  title: Towards Universal Neural Network Potential for Material Discovery Applicable to Arbitrary Combination of 45 Elements
-  author: ['Takamoto, So', 'Shinagawa, Chikashi', 'Motoki, Daisuke', 'Nakago, Kosuke', 'Li, Wenwen', 'Kurata, Iori', 'Watanabe, Taku', 'Yayama, Yoshihiro', 'Iriguchi, Hiroki', 'Asano, Yusuke', 'Onodera, Tasuku', 'Ishii, Takafumi', 'Kudo, Takao', 'Ono, Hideki', 'Sawada, Ryohto', 'Ishitani, Ryuichiro', 'Ong, Marc', 'Yamaguchi, Taiki', 'Kataoka, Toshiki', 'Hayashi, Akihide', 'Charoenphakdee, Nontawat', 'Ibuka, Takeshi']
-  date: 2022-05-30
-  page-range: '2991'
-  url: {value: https://www.nature.com/articles/s41467-022-30687-9, date: 2023-05-24}
-  serial-number: {doi: 10.1038/s41467-022-30687-9}
-  parent: {type: periodical, title: Nature Communications, publisher: Nature Publishing Group, issue: 1, volume: 13}
 thomas_tensor_2018:
   type: web
   title: 'Tensor Field Networks: {Rotation-} and Translation-Equivariant Neural Networks for {3D} Point Clouds'
@@ -828,13 +597,6 @@ thomas_tensor_2018:
   date: 2018-05-18
   url: {value: http://arxiv.org/abs/1802.08219, date: 2023-07-23}
   serial-number: {doi: 10.48550/arXiv.1802.08219}
-tran_open_2022:
-  type: web
-  title: The {Open Catalyst} 2022 ({OC22}) {Dataset} and {Challenges} for {Oxide Electrocatalysts}
-  author: ['Tran, Richard', 'Lan, Janice', 'Shuaibi, Muhammed', 'Wood, Brandon M.', 'Goyal, Siddharth', 'Das, Abhishek', 'Heras-Domingo, Javier', 'Kolluru, Adeesh', 'Rizvi, Ammar', 'Shoghi, Nima', 'Sriram, Anuroop', 'Therrien, Felix', 'Abed, Jehad', 'Voznyy, Oleksandr', 'Sargent, Edward H.', 'Ulissi, Zachary', 'Zitnick, C. Lawrence']
-  date: 2022-11-04
-  url: {value: http://arxiv.org/abs/2206.08917, date: 2023-02-08}
-  serial-number: {doi: 10.48550/arXiv.2206.08917}
 tran_open_2023:
   type: article
   title: The {Open Catalyst} 2022 ({OC22}) {Dataset} and {Challenges} for {Oxide Electrocatalysts}
@@ -851,12 +613,6 @@ vaswani_attention_2017:
   date: 2017
   url: {value: https://proceedings.neurips.cc/paper_files/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html, date: 2025-06-05}
   parent: {type: proceedings, title: 'Advances in {Neural Information Processing Systems}', publisher: 'Curran Associates, Inc.', volume: 30}
-vaswani_attention_2017_arxiv:
-  type: manuscript
-  title: Attention {Is All You Need}
-  author: ['Vaswani, Ashish', 'Shazeer, Noam', 'Parmar, Niki', 'Uszkoreit, Jakob', 'Jones, Llion', 'Gomez, Aidan N.', 'Kaiser, Lukasz', 'Polosukhin, Illia']
-  date: 2017-12-05
-  url: {value: http://arxiv.org/abs/1706.03762, date: 2020-08-05}
 vonlilienfeld_retrospective_2020:
   type: article
   title: Retrospective on a Decade of Machine Learning for Chemical Discovery
@@ -902,20 +658,6 @@ ward_including_2017:
   url: {value: https://link.aps.org/doi/10.1103/PhysRevB.96.024104, date: 2023-01-12}
   serial-number: {doi: 10.1103/PhysRevB.96.024104}
   parent: {type: periodical, title: Physical Review B, publisher: American Physical Society, issue: 2, volume: 96}
-ward_machine_2017:
-  type: web
-  title: Machine {Learning} for {Materials Discovery} and {Design}
-  author: Ward, Logan Timothy
-  date: 2017-01-01
-ward_matminer_2018:
-  type: article
-  title: 'Matminer: {An} Open Source Toolkit for Materials Data Mining'
-  author: ['Ward, Logan', 'Dunn, Alexander', 'Faghaninia, Alireza', 'Zimmermann, Nils E. R.', 'Bajaj, Saurabh', 'Wang, Qi', 'Montoya, Joseph', 'Chen, Jiming', 'Bystrom, Kyle', 'Dylla, Maxwell', 'Chard, Kyle', 'Asta, Mark', 'Persson, Kristin A.', 'Snyder, G. Jeffrey', 'Foster, Ian', 'Jain, Anubhav']
-  date: 2018-09-01
-  page-range: 60-69
-  url: {value: https://www.sciencedirect.com/science/article/pii/S0927025618303252, date: 2023-12-06}
-  serial-number: {doi: 10.1016/j.commatsci.2018.05.018}
-  parent: {type: periodical, title: Computational Materials Science, volume: 152}
 wen_chemical_2023:
   type: article
   title: Chemical Reaction Networks and Opportunities for Machine Learning

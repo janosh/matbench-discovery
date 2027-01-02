@@ -137,9 +137,13 @@
         <tbody>
           <tr class="group">
             <th colspan={n_models + 1}>
-              {#if group.href}<a href={group.href}>
+              {#if group.href}
+                <a href={group.href}>
                   {group.title}
-                </a>{:else}{group.title}{/if}
+                </a>
+              {:else}
+                {group.title}
+              {/if}
             </th>
           </tr>
           {#each group.rows as { row, cells } (row.key)}
@@ -150,26 +154,31 @@
                   trap_focus={false}
                   aria-label="Metric description"
                   style="white-space: normal; overflow-wrap: anywhere">
-                  {#snippet trigger(trigger_props)}<span
-                      role="button"
-                      tabindex="0"
-                      {...trigger_props}>
+                  {#snippet trigger(trigger_props)}
+                    <span role="button" tabindex="0" {...trigger_props}>
                       {@html row.label}
-                    </span>{/snippet}
+                    </span>
+                  {/snippet}
                   {@html row.description ?? ``}
                 </Popover>
               </th>
               {#each cells as cell, idx (models[idx].model_key)}
                 <td class={{ best: cell.best, text: !row.better }}>
-                  {#each cell.parts ?? [{ text: cell.text, title: cell.title }] as part, part_idx (part_idx)}
+                  {#each
+                    cell.parts ?? [
+                      { text: cell.text, title: cell.title },
+                    ] as part, part_idx (part_idx)
+                  }
                     <!-- only our own numeric-cell/row titles carry HTML (<br>, <sub>) -->
                     {#if part.href}
                       <a
                         href={part.href}
                         title={part.title}
-                        {...part.href.startsWith(`http`)
-                          ? { target: `_blank`, rel: `noopener` }
-                          : {}}
+                        {...
+                          part.href.startsWith(`http`)
+                            ? { target: `_blank`, rel: `noopener` }
+                            : {}
+                        }
                         {@attach tooltip()}>
                         {part.text}
                       </a>
@@ -179,17 +188,21 @@
                         trap_focus={false}
                         aria-label="Metric details"
                         style="white-space: normal; overflow-wrap: anywhere">
-                        {#snippet trigger(trigger_props)}<span
+                        {#snippet trigger(trigger_props)}
+                          <span
                             role="button"
                             tabindex="0"
                             class={{ muted: part.muted }}
                             aria-label={part.muted === undefined ? undefined : part.title}
                             {...trigger_props}>
                             {part.text}
-                          </span>{/snippet}
+                          </span>
+                        {/snippet}
                         {#if cell.parts}{part.title}{:else}{@html part.title}{/if}
                       </Popover>
-                    {:else}{part.text}{/if}
+                    {:else}
+                      {part.text}
+                    {/if}
                   {/each}
                   {#if cell.rank && cell.n}
                     <small

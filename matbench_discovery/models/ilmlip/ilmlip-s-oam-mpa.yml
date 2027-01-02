@@ -50,7 +50,6 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 fine_tune: true
-size: S
 model_params: 300612
 training_cost:
   reason: Includes pre-training and fine-tuning.
@@ -142,13 +141,13 @@ metrics:
       Recall: 0.765 # fraction
       Accuracy: 0.927 # fraction
       TP: 32662 # count
-      FP: 8670 # count
-      TN: 205605 # count
+      FP: 8671 # count
+      TN: 205604 # count
       FN: 10026 # count
       MAE: 0.032 # eV/atom
-      RMSE: 0.072 # eV/atom
-      R2: 0.839 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.074 # eV/atom
+      R2: 0.834 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.794 # fraction
       DAF: 5.331 # dimensionless
@@ -232,9 +231,9 @@ metrics:
         md5: 811cf5a670dd40cc9f0563964d02c331
       run_info_file:
         name: models/ilmlip/ilmlip-s-oam-mpa/2026-11-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72030268
-        size: 5311
-        md5: 2ad63650fa02d19eb97a677b430df890
+        url: https://figshare.com/files/73218271
+        size: 5157
+        md5: 93f65ce846291250859eb008208948b7
       cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 32, n_processes: 32, run_time_sec: 29695.4, load_time_sec: 291.9, max_rss_gb: 0.877}
   diatomics:
     pred_file:

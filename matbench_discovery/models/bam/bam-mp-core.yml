@@ -46,7 +46,6 @@ trained_by:
 repo: https://github.com/myung-group/BAM-torch
 doi: https://doi.org/10.48550/arXiv.2510.03046
 paper: https://arxiv.org/abs/2510.03046
-docs: https://github.com/myung-group/BAM-torch
 pr_url: https://github.com/janosh/matbench-discovery/pull/381
 checkpoint_url: https://figshare.com/files/65859867
 license:
@@ -119,13 +118,13 @@ metrics:
       Recall: 0.697 # fraction
       Accuracy: 0.857 # fraction
       TP: 29761 # count
-      FP: 23926 # count
-      TN: 190349 # count
+      FP: 23927 # count
+      TN: 190348 # count
       FN: 12927 # count
       MAE: 0.058 # eV/atom
-      RMSE: 0.096 # eV/atom
-      R2: 0.715 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.097 # eV/atom
+      R2: 0.711 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.625 # fraction
       DAF: 3.687 # dimensionless
@@ -211,9 +210,9 @@ metrics:
           md5: 5c23db217c0633bd108cd9519cc64aef
         run_info_file:
           name: models/bam/bam-mp-core/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334157
-          size: 8200
-          md5: 2d795670c29de575f3b84f05e129b0d6
+          url: https://figshare.com/files/73218181
+          size: 8110
+          md5: 4c2540e3436fb7907d8b70a875a96ddb
         cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 576.55, max_rss_gb: 3.027, max_gpu_mem_gb: 45.719}
   diatomics:
     pred_file:

@@ -7,7 +7,7 @@
     has_kappa_modes,
     load_kappa_modes,
   } from '#lib/parity/kappa-modes.ts'
-  import { labeled_vline } from '#lib/fig-helpers.ts'
+  import { labeled_vline, series_blue, series_red } from '#lib/fig-helpers.ts'
   import InfoIcon from '#lib/InfoIcon.svelte'
   import ModelSelect from '#lib/ModelSelect.svelte'
   import { compact_formula, FormulaText } from 'matterviz/composition'
@@ -56,8 +56,8 @@
       markers: `points`,
       // censored SRMEs (failed predictions) render hollow, like on the phonons page
       point_style: scored_rows.map((row) => ({
-        fill: row.srme_censored ? `transparent` : `#636efa`,
-        stroke: row.srme_censored ? `#ef553b` : `white`,
+        fill: row.srme_censored ? `transparent` : series_blue,
+        stroke: row.srme_censored ? series_red : `white`,
         stroke_width: row.srme_censored ? 1.5 : 0.5,
         radius: 6,
       })),
@@ -176,19 +176,24 @@
   <h2>Predicted κ vs per-material error</h2>
   <p class="caption">
     Each point is one model. The dashed line marks the PBE reference.
-    {#if scored_rows.some(({ srme_censored }) => srme_censored)}Hollow red markers are
-      failed predictions censored to κ<sub>SRME</sub> = 2.{/if}
-    κ<sub>SRME</sub> sums errors over individual phonon modes, so it can only exceed the error
-    of the total κ: a point near the dashed line but high up gets the total right through error
-    cancellation, with some modes conducting too much heat and others too little. Click a point
-    to open the model.
+    {#if scored_rows.some(({ srme_censored }) => srme_censored)}
+      Hollow red markers are failed predictions censored to κ<sub>SRME</sub> = 2.
+    {/if}
+    κ<sub>SRME</sub> sums errors over individual phonon modes, so it can only exceed the
+    error of the total κ: a point near the dashed line but high up gets the total right
+    through error cancellation, with some modes conducting too much heat and others too
+    little. Click a point to open the model.
   </p>
   <LazyMount label="κ vs error plot" height="420px">
     {#await import(`#lib/plot/scatter-plot.ts`) then { default: ScatterPlot }}
       <ScatterPlot
         {series}
         style="height: 420px"
-        ref_lines={kappa_dft ? [labeled_vline(kappa_dft, `PBE κ`)] : []}
+        ref_lines={
+          kappa_dft
+            ? [labeled_vline(kappa_dft, `PBE κ`, `${format_num(kappa_dft, `.4~`)} W/mK`)]
+            : []
+        }
         x_axis={{
           label: `Predicted κ<sub>L</sub> (W/mK)`,
           scale_type: `log`,
@@ -205,7 +210,9 @@
             {const row = $derived(metadata as (typeof scored_rows)[number])}
             <strong>{row.label}</strong><br />
             κ: {format_num(row.kappa_ml, `.3~`)} <small>W/mK</small>
-            {#if row.kappa_ratio !== null}(×{format_num(row.kappa_ratio, `.2~`)} DFT){/if}<br />
+            {#if row.kappa_ratio !== null}
+              (×{format_num(row.kappa_ratio, `.2~`)} DFT)
+            {/if}<br />
             κ<sub>SRME</sub>: {format_num(row.srme, `.3~`)}
             {#if row.issues}<br /><em>{row.issues}</em>{/if}
           {/if}
@@ -285,13 +292,17 @@
 {/if}
 
 <nav class="material-nav" aria-label="Material navigation">
-  {#if material.prev_id}<a href="/materials/phonons/{material.prev_id}">
-      &larr; {material.prev_id}
-    </a>{:else}<span></span>{/if}
+  {#if material.prev_id}
+    <a href="/materials/phonons/{material.prev_id}">&larr; {material.prev_id}</a>
+  {:else}
+    <span></span>
+  {/if}
   <a href="/materials/phonons">All materials</a>
-  {#if material.next_id}<a href="/materials/phonons/{material.next_id}">
-      {material.next_id} &rarr;
-    </a>{:else}<span></span>{/if}
+  {#if material.next_id}
+    <a href="/materials/phonons/{material.next_id}">{material.next_id} &rarr;</a>
+  {:else}
+    <span></span>
+  {/if}
 </nav>
 
 <style>

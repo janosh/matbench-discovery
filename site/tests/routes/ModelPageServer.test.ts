@@ -6,9 +6,12 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 
-const model: Pick<ModelData, `model_key` | `model_name` | `metrics`> = vi.hoisted(() => ({
+const model = vi.hoisted((): Partial<ModelData> => ({
   model_key: `model-key`,
   model_name: `Model name`,
+  targets: `EFS_G`,
+  model_params: 412_525,
+  training_sets: [`MPtrj`, `OMat24`],
 }))
 // detail-page fields stripped from client bundles reach the page via load data
 const details: ModelDetails = vi.hoisted(() => ({
@@ -22,6 +25,12 @@ vi.mock(`#lib/models.svelte.ts`, () => ({ MODELS: [model] }))
 
 const load_model = () =>
   load({ params: { slug: model.model_key } } as Parameters<typeof load>[0])
+const page_data = {
+  title: `Model name`,
+  description: `Interatomic potential with 413k parameters trained on MPtrj, OMat24. Benchmark results, licenses and training details.`,
+  model_key: `model-key`,
+  details,
+}
 
 // CSVs written by scripts/evals/md.py use eV and empty cells for unavailable values.
 const csv_fixture = [
@@ -36,12 +45,7 @@ describe(`model-key routes`, () => {
     async (name) => {
       model.metrics = { md: { pred_file: name ? { name } : undefined } }
       expect(entries()).toEqual([{ slug: `model-key` }])
-      await expect(load_model()).resolves.toEqual({
-        title: model.model_name,
-        model_key: model.model_key,
-        md_per_system: null,
-        details,
-      })
+      await expect(load_model()).resolves.toEqual({ ...page_data, md_per_system: null })
     },
   )
 
@@ -65,9 +69,7 @@ describe(`model-key routes`, () => {
       }
 
       await expect(load_model()).resolves.toEqual({
-        title: model.model_name,
-        model_key: model.model_key,
-        details,
+        ...page_data,
         md_per_system: [
           {
             system: `CsSnI3_500K_Ivor_VASP`,

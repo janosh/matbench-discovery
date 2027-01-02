@@ -35,7 +35,6 @@ trained_by:
 repo: https://github.com/deepmodeling/deepmd-kit
 doi: https://doi.org/10.48550/arXiv.2606.02419
 paper: https://arxiv.org/abs/2606.02419
-docs: https://github.com/deepmodeling/deepmd-kit
 pr_url: https://github.com/janosh/matbench-discovery/pull/404
 checkpoint_url: https://ndownloader.figshare.com/files/70537500
 checkpoint_sha256: fb19a96ef950e7853aca2cabaee1aa3b72e54f6d5e307732523f5be8aa3bdf78
@@ -139,13 +138,13 @@ metrics:
       Recall: 0.916 # fraction
       Accuracy: 0.975 # fraction
       TP: 39109 # count
-      FP: 2859 # count
-      TN: 211416 # count
+      FP: 2860 # count
+      TN: 211415 # count
       FN: 3579 # count
       MAE: 0.016 # eV/atom
-      RMSE: 0.064 # eV/atom
-      R2: 0.873 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.066 # eV/atom
+      R2: 0.868 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.941 # fraction
       DAF: 6.21 # dimensionless

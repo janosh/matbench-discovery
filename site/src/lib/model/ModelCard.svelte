@@ -3,7 +3,6 @@
   import type { Label, ModelData } from '#lib/types.ts'
   import {
     cost_annotation,
-    format_metric,
     get_nested_number,
     label_data_path,
     missing_metric_reason,
@@ -71,7 +70,9 @@
   {/if}
 </h2>
 <nav>
-  {#each links.filter( ([href]) => href?.startsWith(`http`) ) as [href, title, link_icon] (title)}
+  {#each
+    links.filter(([href]) => href?.startsWith(`http`)) as [href, title, link_icon] (title)
+  }
     <a {href} target="_blank" rel="noopener">
       <Icon icon={link_icon} />
       {title}
@@ -122,7 +123,7 @@
   <h3 style="margin: 0; font-weight: normal">Metrics</h3>
   <ul>
     {#each metrics as metric (metric.key)}
-      {const { key, label, unit, description } = $derived(metric)}
+      {const { key, label, description } = $derived(metric)}
       <!-- resolve by the label's own data path so any metric works (symmetry metrics
       live under metrics.geo_opt.symprec=..., which a hardcoded section merge would miss) -->
       {const value = $derived(get_nested_number(model, label_data_path(metric)))}
@@ -157,8 +158,7 @@
           {#if !is_finite_number(value)}
             n/a
           {:else}
-            {format_metric(value, metric)}
-            {#if unit !== `s`}<small>{unit ?? ``}</small>{/if}
+            {format_num(value, metric.format)}
           {/if}
         </strong>
         {#if has_value && rank_entry}
@@ -200,7 +200,7 @@
     font-weight: 250;
     display: flex;
     gap: 5pt 1em;
-    flex-wrap: balance;
+    flex-wrap: var(--wrap-balance);
     place-content: center;
   }
   nav > a {

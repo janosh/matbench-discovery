@@ -100,7 +100,7 @@ definitions:
         uniqueItems: true
         items:
           type: string
-          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, gxtnet_kernels, tight_padding, hyff_compiled, mena_compiled, tace_kernels, allegro_triton, torch_compile]
+          enum: [cuequivariance, openequivariance, torch_aot_inductor, prophet_kernels, tight_padding, hyff_compiled, mena_compiled, tace_kernels, allegro_triton, alphanet_triton, torch_compile]
       n_shards: &positive_int
         type: integer
         minimum: 1
@@ -660,13 +660,6 @@ definitions:
         description: >
           Extra ``uv --find-links`` URLs for the non-project runner path. Ignored
           when ``project`` is set (put find-links in that project's pyproject).
-      extra_index_urls:
-        type: array
-        items:
-          $ref: '#/definitions/http_url'
-        description: >
-          Extra ``uv --extra-index-url`` entries for the non-project runner path.
-          Ignored when ``project`` is set.
       project:
         type: [string, 'null']
         description: >
@@ -1004,9 +997,6 @@ properties:
     items:
       type: string
     description: Dataset keys validated against matbench_discovery/datasets.yml in registry tests.
-  size:
-    type: string
-    description: Optional model-size label (e.g. 10M, L, XL).
   fine_tune:
     type: boolean
     description: Whether this checkpoint is a fine-tune of another training run.

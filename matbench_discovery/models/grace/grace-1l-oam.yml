@@ -50,6 +50,7 @@ test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
 model_params: 3447148
+fine_tune: true
 hyperparams:
   evaluation:
     geo_opt:
@@ -60,7 +61,7 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
+      displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
     n_layers: 1
@@ -130,13 +131,13 @@ metrics:
       Recall: 0.847 # fraction
       Accuracy: 0.936 # fraction
       TP: 36165 # count
-      FP: 9947 # count
-      TN: 204328 # count
+      FP: 9948 # count
+      TN: 204327 # count
       FN: 6523 # count
       MAE: 0.029 # eV/atom
-      RMSE: 0.071 # eV/atom
-      R2: 0.843 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.073 # eV/atom
+      R2: 0.838 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.829 # fraction
       DAF: 5.242 # dimensionless
@@ -242,7 +243,7 @@ metrics:
         md5: e43e47cd5088411da25efa8499cea85b
       run_info_file:
         name: models/grace/grace-1l-oam/2026-12-28-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73066618
-        size: 5333
-        md5: e408b448961b299cd88c673a9e8ed95c
+        url: https://figshare.com/files/73218244
+        size: 5239
+        md5: 8f8a01b055736ade800aaea05ac1d229
       cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 15319.55, load_time_sec: 168.62, max_rss_gb: 1.765, max_gpu_mem_gb: 0.585}  # other runs shared the GPU, so the wall time is an upper bound

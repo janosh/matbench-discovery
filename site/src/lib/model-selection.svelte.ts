@@ -3,10 +3,12 @@ import { untrack } from 'svelte'
 
 type ModelSelectionConfig<T extends ObjectOption> = {
   options: T[] // canonical order, option.value = page's model identifier
-  defaults: string[] // values selected when the URL has no `models` param
+  defaults: string[] // values selected when the URL lacks `param`
+  param?: string // URL query param, `models` by default
+  required?: boolean // fall back to the defaults when `param` names no known option
 }
 
-// Multi-select model choice encoded in a `models` URL query param as a comma list of
+// Multi-select model choice encoded in a URL query param as a comma list of
 // tokens: parses the list (dropping unknown tokens), serializes selections in canonical
 // option order, and reports the default serialization so bind_url_params omits the
 // param when the selection matches the defaults. Config is a thunk so pages can pass
@@ -23,15 +25,14 @@ export class UrlModelSelection<T extends ObjectOption = ObjectOption> {
   }
 
   read = (params: URLSearchParams): void => {
-    const model_param = params.get(`models`)
-    this.selected = this.options_for(
-      model_param === null ? this.config().defaults : model_param.split(`,`),
-    )
+    const { defaults, param = `models`, required } = this.config()
+    this.selected = this.options_for(params.get(param)?.split(`,`) ?? defaults)
+    if (required && !this.selected.length) this.selected = this.options_for(defaults)
   }
 
   get url_entry(): [key: string, value: string, default_value: string] {
-    const { defaults } = this.config()
-    return [`models`, this.param_value(this.values), this.param_value(defaults)]
+    const { defaults, param = `models` } = this.config()
+    return [param, this.param_value(this.values), this.param_value(defaults)]
   }
 
   private options_for(values: string[]): T[] {
