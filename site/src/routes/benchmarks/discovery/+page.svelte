@@ -77,19 +77,20 @@
 
 <p>
   This defaults to a cost-vs-accuracy Pareto: the estimated wall time each model needs to
-  relax the whole test set against its F1, colored by energy MAE. Models on the dashed
-  line are the most accurate for their speed. Untimed models, including all energy-only
-  ones, appear when you switch the x-axis to another property such as model size.
+  relax the whole test set against its F1, colored by peak GPU memory (gray if not
+  recorded). Models on the dashed line are the most accurate for their speed. Untimed
+  models, including all energy-only ones, appear when you switch the x-axis to another
+  property such as model size.
 </p>
 
-<!-- color by energy MAE: an orthogonal 3rd axis (the default color is F1, which is
-already the y-axis here, so it wastes the color channel) -->
+<!-- color by GPU memory: a 3rd axis besides speed and accuracy (the default color is F1,
+which is already the y-axis here) -->
 <DynamicScatter
   models={ACTIVE_MODELS}
   model_filter={in_view}
   bind:x_key={plot.x}
   bind:y_key={plot.y}
-  color_key={labels.ALL_METRICS.MAE.key}
+  color_key={labels.ALL_METRICS.discovery_max_gpu_mem_gb.key}
   show_pareto_frontier
   {discovery_set}
   style="height: 800px" />
