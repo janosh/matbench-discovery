@@ -60,7 +60,9 @@
 
   --sms-margin: 1em auto;
   /* native selects share this height; a multi-select still grows when its chips wrap */
-  --sms-min-height: 29px;
+  --sms-min-height: 24px;
+  --sms-remove-btn-size: 22px; /* height of a chip row, which fits inside the border */
+  --sms-options-li-padding: 1pt 1ex;
   /* same colors as the native select below */
   --sms-bg: var(--page-bg);
   --sms-border: 1px solid var(--border);
@@ -156,6 +158,10 @@ div.multiselect ul {
 div.multiselect.single {
   --sms-selected-bg: transparent;
   --sms-selected-li-padding: 0;
+}
+/* same row height whatever font size a select has */
+ul.options {
+  line-height: 20px;
 }
 div.multiselect ul sub {
   /* fixes κ<sub>SRME</sub> looking more like super than subscript in multiselect */

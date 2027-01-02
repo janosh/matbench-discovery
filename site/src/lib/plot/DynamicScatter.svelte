@@ -391,13 +391,9 @@
         on_change={(event) => {
           if (event.type === `add` && event.option) size_key = event.option.key
         }}
-        style="flex: none; width: 200px; min-width: 0; margin: 0"
-        ul_selected_props={{
-          style: `flex-wrap: nowrap; overflow: hidden; min-width: 0;`,
-        }}
-        li_selected_props={{
-          style: `font-size: 14px; min-width: 0; max-width: 100%; overflow: hidden;`,
-        }}>
+        style="flex: none; width: 200px; min-width: 0; margin: 0; font-size: 14px"
+        ul_selected_props={{ style: `flex-wrap: nowrap; min-width: 0` }}
+        li_selected_props={{ style: `min-width: 0; max-width: 100%` }}>
         {#snippet children({ option: prop, type })}
           <span class={{ 'selected-label': type === `selected` }}>
             {@html prop.label}
@@ -703,12 +699,9 @@
     border-radius: 1em;
     font-size: 14px;
   }
-  /* vertical padding keeps subscripts (N_structures) inside the clipped box,
-     symmetric so the label stays centered */
   span.selected-label {
     display: block;
-    padding-block: 0.25em;
-    overflow: hidden;
+    overflow: clip visible; /* subscripts (N_structures) reach below the label */
     text-overflow: ellipsis;
     white-space: nowrap;
     small {
