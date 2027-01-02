@@ -260,17 +260,19 @@
         {model}
         {material_id}
         symprec={Number(symprec)}
-        scored_groups={table
-          ? [
-              table.initial(row, precision),
-              table.dft(row, precision),
-              active.includes(model)
-                ? table.model_group(row, precision, active.indexOf(model))
-                : 0,
-            ]
-          : table_error
-            ? []
-            : undefined} />
+        scored_groups={
+          table
+            ? [
+                table.initial(row, precision),
+                table.dft(row, precision),
+                active.includes(model)
+                  ? table.model_group(row, precision, active.indexOf(model))
+                  : 0,
+              ]
+            : table_error
+              ? []
+              : undefined
+        } />
     {:catch error}
       <p role="alert">{String(error)}</p>
     {/await}
@@ -279,8 +281,9 @@
   <a href="/benchmarks/geo-opt">← Geometry optimization</a>
   <h1>Model disagreements</h1>
   <p>
-    Compare the relaxed structures of {active.length} active models with DFT, for any of the
-    {format_num(covered, `,`)} WBM materials with results from every model at both tolerances.
+    Compare the relaxed structures of {active.length} active models with DFT, for any of
+    the {format_num(covered, `,`)} WBM materials with results from every model at both
+    tolerances.
   </p>
   <div class="controls">
     {#each Object.entries(views) as [key, [label]] (key)}
@@ -298,7 +301,9 @@
       <label>
         Model
         <select bind:value={() => outlier.model_key, (key) => (model_key = key)}>
-          {#each models.filter( (model) => active.includes(model) ) as entry (entry.model_key)}
+          {#each
+            models.filter((model) => active.includes(model)) as entry (entry.model_key)
+          }
             <option value={entry.model_key}>{entry.model_name}</option>
           {/each}
         </select>
@@ -308,7 +313,8 @@
   </div>
   <p>{views[view][1]}</p>
   {#if !table}
-    {@render votes_pending()}
+    <!-- as tall as the loaded search, pages and table, so the footer stays put -->
+    <div style="min-height: calc(65vh + 5.5em)">{@render votes_pending()}</div>
   {:else}
     {const { ids, formulas, dft, model_group } = $derived(table)}
     {const { top, votes, tied, n_groups } = $derived(table.counts[precision])}
@@ -369,7 +375,8 @@
               <th aria-sort={sorted ? order : undefined}>
                 <button
                   onclick={() =>
-                    (sort = `${key}-${sorted && !sort_descends ? `desc` : `asc`}`)}>
+                    (sort = `${key}-${sorted && !sort_descends ? `desc` : `asc`}`)
+                  }>
                   {labels[idx]}
                 </button>
               </th>
@@ -377,7 +384,12 @@
           </tr>
         </thead>
         <tbody>
-          {#each matches.subarray((shown_page - 1) * page_size, shown_page * page_size) as row (row)}
+          {#each
+            matches.subarray(
+              (shown_page - 1) * page_size,
+              shown_page * page_size,
+            ) as row (row)
+          }
             <tr>
               <td>
                 <a
@@ -397,8 +409,10 @@
                 {/if}
               </td>
               <td>
-                <meter value={votes[row]} max={active.length} aria-label="Model agreement"
-                ></meter>
+                <meter
+                  value={votes[row]}
+                  max={active.length}
+                  aria-label="Model agreement"></meter>
                 {votes[row]}/{active.length}
               </td>
               <td>{n_groups[row]}</td>

@@ -502,8 +502,9 @@ def test_diatomic_metric_means() -> None:
     # Most elements failing leaves no finite median. Errors can't be negative.
     failed = {"H": {"force_jump": np.inf}, "He": {"force_jump": 1.0}}
     assert diatomics.diatomic_metric_means(failed) == {}
+    failed["H"]["force_jump"] = -np.inf
     with pytest.raises(ValueError, match="Negative force_jump: -inf"):
-        diatomics.diatomic_metric_means({"H": {"force_jump": -np.inf}})
+        diatomics.diatomic_metric_means(failed)
 
 
 @pytest.mark.parametrize("model", [m for m in Model if m.metrics.get("diatomics")])
@@ -530,7 +531,7 @@ def test_exclusions_cannot_hide_scorable_curves() -> None:
 def test_pbe_metrics_window() -> None:
     """PBE errors start 5 eV up the PBE wall and reach 6 A. Only walls go deeper."""
     distances = np.linspace(0.3, 6, 58)
-    energies = base_curve(distances)
+    energies = base_curve(distances) - 3  # references may use any energy zero too
     above_far = energies - energies[-1]
     start_idx = int(np.flatnonzero(above_far <= 5)[0])
     ref_curves = h_curves(distances, energies)
@@ -561,7 +562,7 @@ def test_pbe_metrics_window() -> None:
 
     # a prediction ending early is compared up to its end, where both are aligned
     short = distances <= 5.5
-    assert score(energies[short], distances[short]) == pytest.approx(exact, abs=1e-3)
+    assert score(energies[short], distances[short]) == pytest.approx(exact, abs=1e-12)
 
     # Deep minima just outside either endpoint must not set the well. Sampling
     # the two linear segments at the cutoffs explicitly gives the same scores.
@@ -578,18 +579,22 @@ def test_pbe_metrics_window() -> None:
     # without points on both sides of the window start, or failing at 5 A, there are no
     # PBE errors but the vibrational frequency
     failed = np.where(distances == distances[47], np.nan, energies)
+    failed_forces = np.broadcast_to(failed[:, None, None], (len(failed), 2, 3))
     late, early = distances > start, distances <= start
-    for pred_energies, pred_distances in (
-        (failed, distances),
-        (energies[late], distances[late]),
-        (energies[early], distances[early]),
+    for pred_curves in (
+        h_curves(distances, failed),
+        h_curves(distances, energies, failed_forces),
+        h_curves(distances[late], energies[late]),
+        h_curves(distances[early], energies[early]),
     ):
-        assert set(score(pred_energies, pred_distances)) == {Key.pbe_vib_freq_error}
+        metrics = diatomics.calc_diatomic_metrics(ref_curves, pred_curves)["H"]
+        pbe_keys = {key for key in metrics if key.startswith("pbe_")}
+        assert pbe_keys == {Key.pbe_vib_freq_error}
         with pytest.raises(ValueError, match="no scorable diatomic curves"):
             diatomics.score_diatomic_curves(
                 Model["mace_mp_0"],
                 ref_curves,
-                h_curves(pred_distances, pred_energies),
+                pred_curves,
                 excluded_formula_reasons={},
             )
 

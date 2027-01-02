@@ -32,8 +32,8 @@ SYM_METRIC_KEYS = (
     [
         ([0, 0, 0], [0, 0, 0], (0, 1, 0, 0, 0)),  # all matches
         ([-1, -2, -1], [-2, -4, -2], (1, 0, 0, 0, 8 / 3)),  # all decreases
-        ([1, 2, 1], [2, 4, 2], (0, 0, 1, 0, 8 / 3)),  # all increases
-        ([0, -1, 1], [0, -2, 2], (1 / 3, 1 / 3, 1 / 3, 0, 4 / 3)),  # mixed
+        ([1, 2, 1], [1, 4, 2], (0, 0, 1, 0, 7 / 3)),  # all increases, e.g. P1->P-1
+        ([0, 0, -1, 1, 0, 1], [0, 0, -2, 2, 0, 2], (1 / 6, 1 / 2, 1 / 3, 0, 1)),
         # space group changed with the same number of symmetry ops (e.g. Pbca->Pnma)
         ([1, -1, 0], [0, 0, 0], (0, 1 / 3, 0, 2 / 3, 0)),
         ([0, np.nan, 1], [0, np.nan, 2], (0, 0.5, 0.5, 0, 1)),  # some NaN values
@@ -86,15 +86,16 @@ def test_calc_geo_opt_metrics(
     )
     ref_ids = pd.Index([*ids, "missing-prediction"])
 
-    # DFT changed the starting space group of the first material only
+    # DFT changed the starting space group of every other material
     reference = pd.DataFrame({Key.spg_num: 10, Key.init_spg_num: 10}, index=ref_ids)
-    reference.loc[ids[0], Key.init_spg_num] = 9
+    reference.loc[ids[::2], Key.init_spg_num] = 9
     results = geo_opt.calc_geo_opt_metrics(df_geo_opt, reference)
     valid = pd.notna(spg_diffs) & pd.notna(n_sym_ops_diffs)
     matches = pd.Series(spg_diffs)[valid] == 0
-    assert results["n_symmetry_changes"] == valid[0]
-    for key, rows in (("recovery", matches.loc[:0]), ("preservation", matches.loc[1:])):
-        assert results[f"symmetry_{key}"] == pytest.approx(rows.mean(), nan_ok=True)
+    assert results["n_symmetry_changes"] == valid[::2].sum()
+    for key, remainder in (("recovery", 0), ("preservation", 1)):
+        rate = matches[matches.index % 2 == remainder].mean()
+        assert results[f"symmetry_{key}"] == pytest.approx(rate, nan_ok=True)
 
     for key, expected_val in zip(SYM_METRIC_KEYS, expected, strict=True):
         assert results[str(key)] == pytest.approx(expected_val, nan_ok=True), key
@@ -159,7 +160,7 @@ def test_rmsd_auc_equals_cdf_integral() -> None:
         (pd.Series([0.0], index=["wbm-1"]), ["wbm-1", "wbm-1"], "duplicate ref_ids"),
         (pd.Series([0.0, 0.1], index=["wbm-1"] * 2), ["wbm-1"], "duplicate rmsds"),
         (pd.Series([True], index=["wbm-1"]), ["wbm-1"], "must be floats"),
-        (pd.Series([-0.05], index=["wbm-1"]), ["wbm-1"], "negative RMSDs"),
+        (pd.Series([0.1, -0.05]), [0, 1], "negative RMSDs"),
     ],
 )
 def test_rmsd_auc_rejects_bad_input(
@@ -214,7 +215,10 @@ def test_write_geo_opt_metrics_to_yaml(
     yaml_path = artifact_cache / "model.yml"
     prior_block = {"analysis_file": existing_ref} if existing_ref else {}
     prior = {
-        "pred_file": {"name": "models/alignn/alignn/2026-07-01-geo-opt.jsonl.gz"},
+        "pred_file": {
+            "name": "models/alignn/alignn/2026-07-01-geo-opt.jsonl.gz",
+            "md5": "d" * 32,
+        },
         "symprec=1e-2": prior_block,
         "symprec=1e-5": {**prior_block, "extra": 7},
     }
@@ -223,7 +227,12 @@ def test_write_geo_opt_metrics_to_yaml(
     patch_model_metadata(monkeypatch, model, yaml_path=str(yaml_path))
     assert model.metrics["geo_opt"] == prior
 
-    row: dict[str, float] = {Key.rmsd_auc: auc, **_BLOCK}
+    # scores are written with 4 decimals
+    row: dict[str, float] = {
+        **_BLOCK,
+        Key.rmsd_auc: auc + 4e-5,
+        Key.symmetry_match: 0.40004,
+    }
     # a rate without rows is null: DFT changed every scored group, or none of them
     no_preserved = {Key.n_symmetry_changes: 10, Key.symmetry_preservation: np.nan}
     no_changed = {Key.n_symmetry_changes: 0, Key.symmetry_recovery: np.nan}
@@ -278,7 +287,9 @@ def test_write_geo_opt_metrics_to_yaml(
             assert list(stored[key]["analysis_file"]) == list(existing_ref)
     assert real_yaml_path.read_bytes() == original
 
-    # A discovery rerun can replace a prediction without registering an MD5.
+    # Other predictions were registered before or while scoring these
+    with pytest.raises(RuntimeError, match="Geometry changed"):
+        write(artifact_path(analysis_file_path), analysis_input_md5="e" * 32)
     replaced = yaml_path.read_text().replace(
         "2026-07-01-geo-opt.jsonl.gz", "2026-07-02-geo-opt.jsonl.gz"
     )
@@ -286,6 +297,10 @@ def test_write_geo_opt_metrics_to_yaml(
     with pytest.raises(RuntimeError, match="Geometry changed"):
         write(artifact_path(analysis_file_path))
     assert yaml_path.read_text() == replaced
+    # both precisions score the same structures
+    scores[1e-5][Key.rmsd_auc] = auc + 0.1
+    with pytest.raises(ValueError, match="RMSD score varies"):
+        write(artifact_path(analysis_file_path))
 
 
 @pytest.mark.parametrize("missing", [float("nan"), pd.NA])

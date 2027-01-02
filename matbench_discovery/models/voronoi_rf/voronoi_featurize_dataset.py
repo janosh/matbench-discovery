@@ -56,7 +56,7 @@ df_in = df_in.iloc[task_rows[slurm_array_task_id - 1]]
 if data_name == "mp":  # extract structure dicts from ComputedStructureEntry
     struct_dicts = [cse["structure"] for cse in df_in.entry]
 else:
-    struct_dicts = df_in[input_col]
+    struct_dicts = df_in["initial_structure"]
 
 df_in[input_col] = [
     Structure.from_dict(dct) for dct in tqdm(struct_dicts, disable=None)

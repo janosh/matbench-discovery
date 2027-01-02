@@ -140,17 +140,15 @@ def merge_file_ref(
     name: str,
     *,
     url: str | None = None,
-    replace: bool = False,
 ) -> FileRef:
     """Build an updated file ref, retaining metadata when its path is unchanged.
 
     The existing URL and checksum pair survive only when ``name`` still identifies
     the same artifact. A new explicit URL replaces the existing URL and drops the
-    old checksums (they describe the old upload). ``replace=True`` deliberately
-    drops all old metadata.
+    old checksums (they describe the old upload).
     """
     size = md5 = None
-    if not replace and file_ref_name(existing) == name:
+    if file_ref_name(existing) == name:
         existing_url = file_ref_url(existing)
         same_upload = url is None or url == existing_url
         url = url or existing_url

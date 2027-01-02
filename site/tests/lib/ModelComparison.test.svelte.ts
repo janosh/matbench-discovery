@@ -67,7 +67,7 @@ type StandIn = { val: unknown }
 const as_models = (vals: unknown[]) =>
   vals.map((val) => ({ val }) as unknown as ModelData)
 const val_of = (model: ModelData): unknown => (model as unknown as StandIn).val
-const row = (better: `lower` | `higher` | null): CompareRow => ({
+const row = (better: `lower` | `higher` | undefined): CompareRow => ({
   key: `val`,
   label: `Val`,
   description: ``,
@@ -164,14 +164,14 @@ describe(`compare_cells`, () => {
       ],
     ],
     // rows without a direction get neither rank nor best
-    [null, [3, 1], [{ text: `3` }, { text: `1` }]],
+    [undefined, [3, 1], [{ text: `3` }, { text: `1` }]],
   ] as const)(`better=%s -> %j`, (better, values, expected) => {
     expect(compare_cells(row(better), pick(values), field)).toEqual(expected)
   })
 
   it(`renders text rows as parts and attaches titles to numeric cells`, () => {
     const parts_row: CompareRow = {
-      ...row(null),
+      ...row(undefined),
       parts: (model) => {
         const val = val_of(model)
         return typeof val === `string` && val
@@ -512,6 +512,7 @@ describe(`ModelComparison dialog`, () => {
       props: {
         data: {
           title: MODELS[0].model_name,
+          description: ``,
           model_key: key_a,
           md_per_system: null,
           details: {

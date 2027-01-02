@@ -2,6 +2,7 @@
   import type {
     CellSnippet,
     CellSnippetArgs,
+    CellVal,
     Pagination,
     RowData,
     TableSort,
@@ -52,7 +53,7 @@
   import type { Column } from 'matterviz/table'
   import { HeatmapTable } from 'matterviz/table'
   import { is_finite_number } from 'matterviz/utils'
-  import { escape_html, strip_html } from 'svelte-widgets/utils'
+  import { escape_html } from 'svelte-widgets/utils'
   import { copy_text, download } from 'svelte-widgets/browser'
   import { ActionMenu, type CmdAction, Icon, Popover } from 'svelte-widgets'
   import {
@@ -70,6 +71,8 @@
     ALL_METRICS,
     DISCOVERY_SET_LABELS,
     HYPERPARAMS,
+    MD_METRICS,
+    MD_RANK,
     METADATA_COLS,
     REPRO_COLS,
     plain_label,
@@ -144,7 +147,8 @@
     // keys in priority order (Shift-click adds one); empty keeps the data's order
     sort?: TableSort[]
     column_preset?: string
-    // task page whose rerun checks get a Reproducible column
+    // task page whose rerun checks get a Reproducible column. That of MD also gets a Rank
+    // column, right of CMDS to keep the heatmap columns together
     repro_task?: RerunTask
     pagination?: Pagination
     // rows left after search/filters in the table's displayed order (all pages), bound
@@ -186,20 +190,24 @@
   const initial_column_order = untrack(() => [...column_order])
   // task pages get their Reproducible column last
   const column_defaults = $derived(
-    [...column_labels, ...(repro_task ? [REPRO_COLS[repro_task]] : [])].map(
-      (col): Column => ({
-        ...col,
-        id: col.group ? `${col.key} (${col.group})` : col.key,
-        cell: cells[col.key],
-        ...(column_labels === default_columns && {
-          color_scale: heatmap_disabled_cols.has(col.key) ? null : col.color_scale,
-          ...(col === model_name && { style: `padding-left: 0;${col.style ?? ``}` }),
-        }),
-        better: col.better ?? undefined, // null (no direction) isn't a Column value
-        description: append_better_hint(col),
-        visible: col.visible !== false && col_filter(col),
+    [
+      ...column_labels.flatMap((col) =>
+        repro_task === `md` && col.key === MD_METRICS.md_combined_score.key
+          ? [col, MD_RANK]
+          : col,
+      ),
+      ...(repro_task ? [REPRO_COLS[repro_task]] : []),
+    ].map((col): Column => ({
+      ...col,
+      id: col.group ? `${col.key} (${col.group})` : col.key,
+      cell: cells[col.key],
+      ...(column_labels === default_columns && {
+        color_scale: heatmap_disabled_cols.has(col.key) ? null : col.color_scale,
+        ...(col === model_name && { style: `padding-left: 0;${col.style ?? ``}` }),
       }),
-    ),
+      description: append_better_hint(col),
+      visible: col.visible !== false && col_filter(col),
+    })),
   )
   const default_column_order = $derived([
     ...new Set([...initial_column_order, ...column_defaults.map((col) => col.id)]),
@@ -285,41 +293,43 @@
   )
   // explain the name markers (†, ?, *) and CPS in the notes popover only when they apply
   const show_informed_context = $derived(
-    metrics_data.some((row) => (row as MetricsRow).model.test_set_informed?.length !== 0),
+    metrics_data.some((row) => row.model.test_set_informed?.length !== 0),
   )
   const show_excluded_context = $derived(
     metrics_data.some(
       (row) =>
-        Object.keys(
-          (row as MetricsRow).model.metrics?.diatomics?.excluded_formula_reasons ?? {},
-        ).length > 0,
+        Object.keys(row.model.metrics?.diatomics?.excluded_formula_reasons ?? {}).length >
+        0,
     ),
   )
-  const cps_share = (key: keyof typeof CPS_CONFIG): string => {
-    const total = Object.values(CPS_CONFIG).reduce((sum, { weight }) => sum + weight, 0)
-    return format_num(CPS_CONFIG[key].weight / total, `.0%`)
-  }
+  const cps_share = (key: keyof typeof CPS_CONFIG): string =>
+    format_num(CPS_CONFIG[key].weight, `.0%`)
   // the Export menu's entries, also offered in the ⌘K menu
-  const export_formats = [
-    [`csv`, `CSV`],
-    [`json`, `JSON with provenance`],
-    [`copy`, `Copy table`],
-    [`copy_html`, `Copy table as HTML`],
-  ] as const
-  const export_actions: CmdAction[] = export_formats.map(([id, label]) => ({
-    id,
-    label,
-    action: () => export_table(id),
-  }))
+  const export_actions = (
+    [
+      [`csv`, `CSV`],
+      [`json`, `JSON with provenance`],
+      [`copy`, `Copy table`],
+      [`copy_html`, `Copy table as HTML`],
+    ] as const
+  ).map(([id, label]) => ({ id, label, action: () => export_table(id) }))
   register_commands(() =>
-    export_formats.map(([id, label]) => ({
+    export_actions.map(({ id, label, action }) => ({
       id: `export-${id}`,
       label: id.startsWith(`copy`) ? label : `Export table as ${label}`,
       group: `Table`,
       keywords: [`download`, `save`, `export`],
-      action: () => export_table(id),
+      action,
     })),
   )
+  // Raw value of a cell, without units and name markers. Missing ones are null.
+  const export_value = (row: MetricsRow, key: string) => {
+    const label = column_labels.find((col) => col.key === key)
+    const value = ((label && metric_value(row.model, label, discovery_set)) ??
+      row[key]) as CellVal
+    if (is_missing(value)) return null
+    return typeof value === `string` ? cell_text(value) : value
+  }
   async function export_table(
     export_format: `csv` | `json` | `copy` | `copy_html`,
   ): Promise<void> {
@@ -340,14 +350,11 @@
             : labels[idx],
         ),
         rows: rows.map((row) =>
-          text_columns.map(({ id, key = id }) => {
-            // plain model names, without the *, ? and † markers (as in JSON exports)
-            if (key === `Model`) return row.model.model_name
-            if (key === `Org`)
-              return (row.org_logos ?? []).map(({ name }) => name).join(`; `)
-            if (key === `model_params`) return `${row.model.model_params}`
-            return cell_text(row[key])
-          }),
+          text_columns.map(({ id, key = id }) =>
+            key === `Org`
+              ? (row.org_logos ?? []).map(({ name }) => name).join(`; `)
+              : cell_text(export_value(row, key)),
+          ),
         ),
         numeric: [],
       }
@@ -372,28 +379,19 @@
       return
     }
     const exported_rows = rows.map((row) => {
-      const values: Record<string, unknown> = {
-        ...row,
-        ...Object.fromEntries(
-          column_labels.flatMap((label) => {
-            const value = metric_value(row.model, label, discovery_set)
-            return value === undefined ? [] : [[label.key, value]]
-          }),
-        ),
-        Model: row.model.model_name,
+      const nested: Record<string, unknown> = {
         'Training Set': {
           datasets: row.model.training_sets,
           materials: row.model.n_training_materials,
           structures: row.model.n_training_structures,
         },
-        Targets: row.model.targets,
         Org: { logos: row.org_logos, authors: row.authors },
       }
       return Object.fromEntries(
-        ordered_columns.map(({ id, key = id }) => {
-          const value = values[key]
-          return [id, typeof value === `string` ? strip_html(value) : value]
-        }),
+        ordered_columns.map(({ id, key = id }) => [
+          id,
+          nested[key] ?? export_value(row, key),
+        ]),
       )
     })
     const references = Object.fromEntries(
@@ -424,10 +422,11 @@
           cps_discovery_set: `unique_prototypes`,
           filters: { ...filters.config, selected_only: filters.show_selected_only },
           sort,
-          columns: ordered_columns.map(({ id, key, label, format }) => ({
+          columns: ordered_columns.map(({ id, key = id, label, format }) => ({
             id,
             key,
             label,
+            unit: column_labels.find((col) => col.key === key)?.unit,
             format,
           })),
           weights: score_weight_records(),
@@ -526,9 +525,10 @@
   {:else if is_finite_number(val)}
     <!-- times, slowdowns and speed-weighted scores name their GPU in the tooltip -->
     <span
-      data-title={[cost_annotation(row_model, col as Label), informed]
-        .filter(Boolean)
-        .join(`\n`) || undefined}>
+      data-title={
+        [cost_annotation(row_model, col as Label), informed].filter(Boolean).join(`\n`) ||
+        undefined
+      }>
       {format_metric(val, { unit: (col as Label).unit, format: col.format ?? `.3f` })}
     </span>
   {:else}
@@ -577,18 +577,27 @@
 
 <div class="ranking-context" role="group" aria-label="Ranking context">
   <strong>{metrics_data.length} of {cohort_models.length} eligible models</strong>
-  {#if hidden.energy_only}· {hidden.energy_only} energy-only hidden by "require forces"{/if}
-  {#if hidden.other}· {hidden.other} hidden by {hidden.energy_only
-      ? `other `
-      : ``}filters{/if}
+  {#if hidden.energy_only}
+    · {hidden.energy_only} energy-only hidden by "require forces"
+  {/if}
+  {#if hidden.other}
+    · {hidden.other} hidden by {hidden.energy_only ? `other ` : ``}filters
+  {/if}
   {#if n_unselected}· {n_unselected} not selected{/if}
-  · {#if sort.length}Sorted by {#each sort as criterion, idx}{const label = $derived(
-        columns.find((col) => col.id === criterion.column)?.label,
-      )}{#if idx}{`, then `}{/if}{#if label}{@html label}{:else}{criterion.column}{/if}
-      ({criterion.dir === `asc` ? `ascending` : `descending`}){/each}{:else}Sort order:
-    see column headers{/if}
-  {#if show_discovery_context}· Discovery: {DISCOVERY_SET_LABELS[discovery_set]
-      .label}{/if}
+  ·
+  {#if sort.length}
+    Sorted by
+    {#each sort as criterion, idx}
+      {const label = $derived(columns.find((col) => col.id === criterion.column)?.label)}
+      {#if idx}{`, then `}{/if}{#if label}{@html label}{:else}{criterion.column}{/if}
+      ({criterion.dir === `asc` ? `ascending` : `descending`})
+    {/each}
+  {:else}
+    Sort order: see column headers
+  {/if}
+  {#if show_discovery_context}
+    · Discovery: {DISCOVERY_SET_LABELS[discovery_set].label}
+  {/if}
   · Row numbers follow this filtered order.
   {#if show_informed_context || show_excluded_context || show_cps_context || n_inactive}
     <Popover class="table-notes" aria-label="Table notes">
@@ -600,8 +609,8 @@
       {#if n_inactive}
         <p>
           <strong>Eligible models</strong> are active models with results in this view.
-          {n_inactive} inactive (e.g. superseded) models are left out; their scores remain on
-          their model pages.
+          {n_inactive} inactive (e.g. superseded) models are left out; their scores remain
+          on their model pages.
         </p>
       {/if}
       {#if show_informed_context}
@@ -615,8 +624,8 @@
       {/if}
       {#if show_excluded_context}
         <p>
-          <strong>*</strong> The model's diatomics metrics exclude some element pairs. Hover
-          the * to see which ones and why.
+          <strong>*</strong> The model's diatomics metrics exclude some element pairs.
+          Hover the * to see which ones and why.
         </p>
       {/if}
       {#if show_cps_context}

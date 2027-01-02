@@ -87,8 +87,12 @@
 <section class="description">
   <h2 id="description">Description</h2>
   {@html dataset.description_html}
-  {#if dataset.sampling}<p><strong>Sampling</strong> {dataset.sampling}</p>{/if}
-  {#if dataset.targets}<p><strong>Targets</strong> {dataset.targets.join(`, `)}</p>{/if}
+  {#if dataset.sampling}
+    <p><strong>Sampling</strong> {dataset.sampling}</p>
+  {/if}
+  {#if dataset.targets}
+    <p><strong>Targets</strong> {dataset.targets.join(`, `)}</p>
+  {/if}
 </section>
 
 {#each Object.entries(dataset.notes_html ?? {}) as [title, note] (title)}
@@ -103,14 +107,10 @@
     <h2 id="conditions">Conditions</h2>
     <ul>
       {#if dataset.temperature_range}
-        <li>
-          Temperature Range: <strong>{dataset.temperature_range}</strong>
-        </li>
+        <li>Temperature Range: <strong>{dataset.temperature_range}</strong></li>
       {/if}
       {#if dataset.pressure_range}
-        <li>
-          Pressure Range: <strong>{dataset.pressure_range}</strong>
-        </li>
+        <li>Pressure Range: <strong>{dataset.pressure_range}</strong></li>
       {/if}
     </ul>
   </section>
@@ -134,9 +134,7 @@
   <section class="method-info">
     <h2 id="methodology">Methodology</h2>
     <ul>
-      <li>
-        Method: <strong>{arr_to_str(dataset.method)}</strong>
-      </li>
+      <li>Method: <strong>{arr_to_str(dataset.method)}</strong></li>
       {#each Object.entries(dataset.params ?? {}) as [key, value] (key)}
         <li>{title_case(key)}: <strong>{arr_to_str(value)}</strong></li>
       {/each}
@@ -157,7 +155,13 @@
           {#if person.email}
             <a href="mailto:{person.email}" aria-label="Email"><Icon icon={Email} /></a>
           {/if}
-          {#each [[person.github, `GitHub`, GitHub], [person.orcid, `ORCID`, ORCID], [person.url, `Website`, Globe]] as const as [href, label, icon] (label)}
+          {#each
+            [
+              [person.github, `GitHub`, GitHub],
+              [person.orcid, `ORCID`, ORCID],
+              [person.url, `Website`, Globe],
+            ] as const as [href, label, icon] (label)
+          }
             {#if href}
               <a {href} {...link_props} aria-label={label}><Icon {icon} /></a>
             {/if}
@@ -212,17 +216,11 @@
     border-radius: 3pt;
     text-align: center;
     font-weight: lighter;
-    max-width: 12em;
   }
   .links a {
     padding: 0 5pt;
     background-color: var(--nav-bg);
     border-radius: 5px;
     color: var(--text-color);
-  }
-  ul li {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 </style>

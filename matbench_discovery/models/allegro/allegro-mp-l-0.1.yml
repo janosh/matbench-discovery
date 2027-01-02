@@ -42,7 +42,7 @@ pr_url: https://github.com/janosh/matbench-discovery/pull/282
 checkpoint_url: https://www.nequip.net/models/mir-group/Allegro-MP-L:0.1
 license:
   code: MIT
-  code_url: https://github.com/mir-group/nequip/blob/main/LICENSE
+  code_url: https://github.com/mir-group/allegro/blob/main/LICENSE
   checkpoint: CC-BY-4.0
   checkpoint_url: https://creativecommons.org/licenses/by/4.0/legalcode
 
@@ -54,7 +54,6 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj]
-size: L
 model_params: 18700000
 training_cost:
   entries:
@@ -171,13 +170,13 @@ metrics:
       Recall: 0.824 # fraction
       Accuracy: 0.905 # fraction
       TP: 35183 # count
-      FP: 16908 # count
-      TN: 197367 # count
+      FP: 16909 # count
+      TN: 197366 # count
       FN: 7505 # count
       MAE: 0.042 # eV/atom
-      RMSE: 0.084 # eV/atom
-      R2: 0.78 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.086 # eV/atom
+      R2: 0.776 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.753 # fraction
       DAF: 4.502 # dimensionless
@@ -283,7 +282,7 @@ metrics:
         md5: 87e01905330ead351d78cb5495c3b84b
       run_info_file:
         name: models/allegro/allegro-mp-l-0.1/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73053940
-        size: 5373
-        md5: a3c79d84b82db2ce6ea7c27f531f2e1e
+        url: https://figshare.com/files/73218172
+        size: 5277
+        md5: b145d42e82a6bea1d6ec32eb377d4ff3
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, acceleration: [torch_aot_inductor], n_shards: 8, n_processes: 8, run_time_sec: 5806.16, load_time_sec: 264.97, max_rss_gb: 2.169, max_gpu_mem_gb: 17.931}  # other runs shared the GPU, so the wall time is an upper bound

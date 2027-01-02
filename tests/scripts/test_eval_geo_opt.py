@@ -152,6 +152,9 @@ def test_analyze_model_metrics_and_debug_paths(
             )
     lifecycle = "pending" if cache == "pending" else "active"
     model = register_geometry(model_dir, monkeypatch, section, lifecycle=lifecycle)
+    # threads see the patched functions below
+    monkeypatch.setattr(eval_geo_opt, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(eval_geo_opt, "CHUNK_SIZE", 1)
     before = Path(model.yaml_path).read_bytes()
     structures = eval_geo_opt.load_model_structs(str(source))
     # IDs in gaps of the WBM test set are not scored, also not as failures
@@ -197,8 +200,10 @@ def test_analyze_model_metrics_and_debug_paths(
             side_effect=AssertionError("stale cache"),
         ),
     ):
-        scores = eval_geo_opt.analyze_model(model, references, debug_mode=debug_mode)
-    distances.assert_called_once()
+        scores = eval_geo_opt.analyze_model(
+            model, references, debug_mode=debug_mode, workers=2
+        )
+    assert distances.call_count == len(selected)  # one structure per chunk
     load_dft.assert_called_once_with(set(selected))
     assert old.read_bytes() == old_bytes
     assert scores is not None
@@ -348,20 +353,53 @@ def test_tolerance_scan(tmp_path: Path) -> None:
     """Exclude overlapping sites and count nonmonotone first matches only once."""
     struct = Structure(Lattice.cubic(3), ["Na", "Cl"], [[0] * 3, [0.01] * 3])
     path = write_geo_opt_file(tmp_path, ["overlap"], struct)
+    shifts = {"ok": [0.49] * 3, "shifted": [0.001, 0, 0], "not selected": [0] * 3}
     with gzip.open(path, "at", encoding="utf-8") as stream:
-        struct.translate_sites([1], [0.49] * 3)
-        record = dict(material_id="ok", structure=struct.as_dict())
-        stream.write(f"{json.dumps(record)}\n")
-    groups, excluded = wbm_symmetry.scan_model(str(path), pd.Index(["overlap", "ok"]))
+        for mat_id, shift in shifts.items():
+            struct.translate_sites([1], shift)
+            record = dict(material_id=mat_id, structure=struct.as_dict())
+            stream.write(f"{json.dumps(record)}\n")
+    ids = ["ok", "shifted"]
+    groups, excluded = wbm_symmetry.scan_model(str(path), pd.Index(["overlap", *ids]))
     assert excluded == 1
-    assert groups.index.tolist() == ["ok"]
+    # 0.003 A off the center is cubic again at 0.01 A
+    assert groups.T.to_dict("list") == {
+        "ok": [221] * 5,
+        "shifted": [99, 99, 99, 221, 221],
+    }
     references = {
-        prec: pd.DataFrame({"init_spg_num": [221], "spg_num": [group]}, index=["ok"])
+        prec: pd.DataFrame({"init_spg_num": [221, 1], "spg_num": [group, 99]}, ids)
         for prec, group in zip(
             wbm_symmetry.TOLERANCES, [1, 221, 1, 221, 221], strict=True
         )
     }
-    result = wbm_symmetry.tolerance_metrics(groups, references)
-    assert result["first_match"] == [0, 1, 0, 0, 0]
-    assert result["preserved"] == [0, 1, 0, 1, 1]
-    assert result["n_stable"] == 0
+    assert wbm_symmetry.tolerance_metrics(groups, references) == dict(
+        n=2,
+        changed=[2, 1, 2, 1, 1],
+        recovered=[1, 1, 1, 0, 0],
+        preserved=[0, 1, 0, 1, 1],
+        n_stable=1,
+        stable_matches=[1, 1, 1, 0, 0],
+        first_match=[1, 1, 0, 0, 0],
+    )
+
+
+def test_main_reports_every_model(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A failing model hides neither later failures nor models without geometry."""
+    outcomes = {
+        "mace_mp_0": ValueError("boom 1"),
+        "chgnet_0_3_0": RuntimeError("boom 2"),
+        "m3gnet": None,
+    }
+
+    def fake_analyze(model: Model, *_args: object, **kwargs: object) -> None:
+        assert kwargs["workers"] == 3
+        if error := outcomes[model.name]:
+            raise error
+
+    monkeypatch.setattr(eval_geo_opt, "analyze_model", fake_analyze)
+    monkeypatch.setattr(wbm_symmetry, "load_reference", dict)
+    assert eval_geo_opt.main(["--workers", "3", "--models", *outcomes]) == 1
+    assert "1 skipped, 2 failed" in capsys.readouterr().out

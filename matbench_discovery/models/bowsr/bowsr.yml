@@ -4,7 +4,7 @@ model_version: 2022.9.20
 dates:
   benchmark_added: '2022-11-17'
   paper_published: '2021-04-20'
-lifecycle: active
+lifecycle: deprecated # outdated, no predictions for 6,184 materials
 authors:
 - name: Yunxing Zuo
   affiliation: UC San Diego
@@ -18,18 +18,18 @@ authors:
   orcid: https://orcid.org/0000-0001-5726-2587
   email: ongsp@ucsd.edu
 
-repo: https://github.com/materialsvirtuallab/maml
+repo: https://github.com/materialyzeai/maml
 doi: https://doi.org/10.1016/j.mattod.2021.08.012
 paper: https://arxiv.org/abs/2104.10242
 pypi: https://pypi.org/project/maml
 pr_url: https://github.com/janosh/matbench-discovery/pull/85
-checkpoint_url: https://github.com/materialsvirtuallab/maml/raw/43619d4fb/maml/apps/bowsr/model/model_files/megnet/formation_energy.hdf5
+checkpoint_url: https://github.com/materialyzeai/maml/raw/43619d4fb/maml/apps/bowsr/model/model_files/megnet/formation_energy.hdf5
 checkpoint_sha256: 51de7e372f9fdbd10a519c3fd3cbf6fcd1039cc58e092c85b0f4fef49964f57b
 license:
   code: BSD-3-Clause
-  code_url: https://github.com/materialsvirtuallab/maml/blob/50c61ea45f/LICENSE
+  code_url: https://github.com/materialyzeai/maml/blob/50c61ea45f/LICENSE
   checkpoint: BSD-3-Clause
-  checkpoint_url: https://github.com/materialsvirtuallab/maml/raw/50c61ea45f/LICENSE
+  checkpoint_url: https://github.com/materialyzeai/maml/raw/50c61ea45f/LICENSE
 
 environment:
   dependencies:
@@ -82,13 +82,13 @@ metrics:
       Recall: 0.715 # fraction
       Accuracy: 0.685 # fraction
       TP: 30540 # count
-      FP: 68690 # count
-      TN: 145585 # count
+      FP: 68691 # count
+      TN: 145584 # count
       FN: 12148 # count
-      MAE: 0.114 # eV/atom
-      RMSE: 0.164 # eV/atom
-      R2: 0.143 # dimensionless
-      missing_preds: 6185 # count
+      MAE: 0.232 # eV/atom
+      RMSE: 0.792 # eV/atom
+      R2: -18.229 # dimensionless
+      missing_preds: 6184 # count
     unique_prototypes:
       F1: 0.421 # fraction
       DAF: 1.954 # dimensionless
@@ -99,9 +99,9 @@ metrics:
       FP: 55947 # count
       TN: 126736 # count
       FN: 9117 # count
-      MAE: 0.118 # eV/atom
-      RMSE: 0.167 # eV/atom
-      R2: 0.151 # dimensionless
+      MAE: 0.22 # eV/atom
+      RMSE: 0.74 # eV/atom
+      R2: -15.123 # dimensionless
       missing_preds: 4484 # count
   geo_opt:
     pred_file:

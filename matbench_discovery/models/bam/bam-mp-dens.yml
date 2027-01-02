@@ -198,13 +198,13 @@ metrics:
       Recall: 0.823 # fraction
       Accuracy: 0.906 # fraction
       TP: 35116 # count
-      FP: 16461 # count
-      TN: 197814 # count
+      FP: 16462 # count
+      TN: 197813 # count
       FN: 7572 # count
       MAE: 0.042 # eV/atom
-      RMSE: 0.083 # eV/atom
-      R2: 0.79 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.084 # eV/atom
+      R2: 0.785 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.756 # fraction
       DAF: 4.544 # dimensionless
@@ -290,7 +290,7 @@ metrics:
           md5: 6450d0466ec6cc318d77006569ef7414
         run_info_file:
           name: models/bam/bam-mp-dens/harmonic/2026-10-19-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334166
-          size: 5177
-          md5: d54b79f747d71b24eccccb3a985464e2
+          url: https://figshare.com/files/73218184
+          size: 5049
+          md5: 6cd4c1e0dca925c966d57d6d6393c585
         cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, n_shards: 1, run_time_sec: 867.03, max_rss_gb: 2.702, max_gpu_mem_gb: 32.202}

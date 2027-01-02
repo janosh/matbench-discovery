@@ -189,15 +189,11 @@ definitions:
 
       # APIs
       optimade_api:
-        oneOf:
-          - type: 'null' # Allow null instead of false
-          - $ref: '#/definitions/http_url'
-        description: URL to the OPTIMADE API endpoint or null if none
+        $ref: '#/definitions/http_url'
+        description: URL to the OPTIMADE API endpoint
       native_api:
-        oneOf:
-          - type: 'null' # Allow null instead of false
-          - $ref: '#/definitions/http_url'
-        description: URL to the native API endpoint/documentation or null if none
+        $ref: '#/definitions/http_url'
+        description: URL to the native API endpoint/documentation
 
       # Provenance and metadata
       created_by:

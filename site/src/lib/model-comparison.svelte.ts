@@ -307,7 +307,7 @@ export const COMPARE_GROUPS: CompareGroup[] = [
     title: `Discovery`,
     href: `/benchmarks/discovery`,
     rows: [
-      ...metrics(`F1`, `DAF`, `Precision`, `Accuracy`, `MAE`, `RMSE`, `R2`),
+      ...metrics(`F1`, `DAF`, `Precision`, `Accuracy`, `MAE`, `RMSE`),
       text_row(
         `test_task`,
         `Test task`,

@@ -31,7 +31,7 @@ repo: https://github.com/orbital-materials/orb-models
 doi: https://doi.org/10.48550/arXiv.2410.22570
 paper: https://arxiv.org/abs/2410.22570
 pypi: https://pypi.org/project/orb-models
-pr_url: https://github.com/janosh/matbench-discovery/pull/133
+pr_url: https://github.com/janosh/matbench-discovery/pull/147
 checkpoint_url: https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orb-mptraj-only-v2-20241014.ckpt
 checkpoint_sha256: 9e6722a31b0c274f7fe3bc37e06f78991dcb29e07001e76184c61da0f32c43b9
 license:
@@ -49,6 +49,7 @@ test_task: IS2RE-SR
 targets: EFS_D
 training_sets: [MPtrj]
 model_params: 25213601
+fine_tune: true
 hyperparams:
   evaluation:
     geo_opt:
@@ -59,10 +60,10 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
+      displacement_distance: 0.03
       is_plusminus: true
   architecture:
-    graph_construction_radius: 10.0
+    graph_construction_radius: 6.0 # orb-models <= 0.4.2 listed neighbors out to 10 Å but masked messages beyond 6 Å
     max_neighbors: 20
     n_layers: 15
     channels: 256
@@ -154,9 +155,9 @@ metrics:
       TN: 199648 # count
       FN: 7888 # count
       MAE: 0.043 # eV/atom
-      RMSE: 0.088 # eV/atom
-      R2: 0.759 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.089 # eV/atom
+      R2: 0.755 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.766 # fraction
       DAF: 4.659 # dimensionless
@@ -262,7 +263,7 @@ metrics:
         md5: f85e42bf843b87500d012fe8eac60918
       run_info_file:
         name: models/orb/orb-v2-mptrj/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73054942
-        size: 5308
-        md5: 5f4c22ca0e8dbd0969d7a782f7b91488
+        url: https://figshare.com/files/73218328
+        size: 5212
+        md5: 20116508fbf78f229eb8400db0875817
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 6031.06, load_time_sec: 255.99, max_rss_gb: 2.854, max_gpu_mem_gb: 0.365}  # other runs shared the GPU, so the wall time is an upper bound

@@ -72,7 +72,10 @@ def test_upload_preserves_unicode_yaml(
 
 @pytest.mark.parametrize("dry_run", [True, False])
 def test_task_without_article(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture, *, dry_run: bool
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    dry_run: bool,
 ) -> None:
     """A task without an article gets an unpublished one, dry runs request nothing."""
     monkeypatch.setitem(figshare.MODEL_PRED_ARTICLE_IDS, "phonons", None)
@@ -167,23 +170,31 @@ def test_make_request_errors(error_content: bytes, status_code: int) -> None:
         # a creating POST may have succeeded server-side: never repeat it unasked
         ("POST", {}, (502, 200), 1, "502 Server Error"),
         ("POST", {"retry": True}, (502, 200), 2, None),  # e.g. completing an upload
+        ("GET", {}, (requests.ReadTimeout("stalled"), 200), 2, None),
+        # a file part stays locked after a timeout
+        ("PUT", {"data": b""}, (requests.ReadTimeout("stalled"), 200), 1, "stalled"),
     ],
 )
 def test_make_request_retries_transient_errors(
     method: str,
     kwargs: dict[str, Any],
-    statuses: tuple[int, ...],
+    statuses: tuple[int | Exception, ...],
     n_calls: int,
     error_match: str | None,
 ) -> None:
-    """Transient 5xx responses of idempotent or opted-in requests are retried."""
-    responses = [make_mock_response(b'{"id": 1}', status) for status in statuses]
-    for response in responses:
-        response.url = "https://api.figshare.com/v3/account"
-        response.headers["Content-Type"] = "application/json"
+    """Transient errors of idempotent or opted-in requests are retried."""
+    responses: list[requests.Response | Exception] = []
+    for status in statuses:
+        if isinstance(status, int):
+            response = make_mock_response(b'{"id": 1}', status)
+            response.url = "https://api.figshare.com/v3/account"
+            response.headers["Content-Type"] = "application/json"
+            responses.append(response)
+        else:
+            responses.append(status)
     with (
         patch("requests.request", side_effect=responses) as mock_request,
-        pytest.raises(requests.HTTPError, match=error_match)
+        pytest.raises(requests.RequestException, match=error_match)
         if error_match
         else nullcontext(),
     ):
@@ -294,9 +305,9 @@ STORED = {"computed_md5": "abc123", "status": "available"}
         ([STORED], None),
         # hashing finishes first, then the move out of temporary storage
         ([{}, STORED | {"status": "moving_to_final"}, STORED], None),
-        ([STORED | {"status": "ic_success"}], "processing"),
+        ([STORED | {"status": "ic_success"}] * 45, "processing"),
         ([{"computed_md5": "corrupt"}], "Figshare stored"),
-        ([{}] * 7, "processing"),
+        ([{}] * 45, "processing"),
     ],
 )
 def test_verify_upload(
@@ -309,12 +320,11 @@ def test_verify_upload(
             side_effect=remote_responses,
         ),
         patch.object(figshare, "time") as time,
+        pytest.raises(ValueError, match=expected_error)
+        if expected_error
+        else nullcontext(),
     ):
-        if expected_error:
-            with pytest.raises(ValueError, match=expected_error):
-                figshare.verify_upload(1, 2, "abc123", attempts=len(remote_responses))
-        else:
-            figshare.verify_upload(1, 2, "abc123", attempts=len(remote_responses))
+        figshare.verify_upload(1, 2, "abc123")
     # capped exponential backoff between polls, never after the final one
     assert [call.args[0] for call in time.sleep.call_args_list] == [
         min(2**attempt, 30) for attempt in range(len(remote_responses) - 1)

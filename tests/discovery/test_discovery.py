@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import copy
 import dataclasses
 import gzip
@@ -12,6 +13,7 @@ import shutil
 from functools import partial
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, override
+from unittest.mock import Mock
 
 import numpy as np
 import pandas as pd
@@ -31,7 +33,7 @@ from pymatgen.io.ase import AseAtomsAdaptor
 
 import matbench_discovery.discovery as discovery_core
 import scripts.run_discovery as discovery_runner
-from matbench_discovery import artifact_path
+from matbench_discovery import artifact_path, today
 from matbench_discovery.calculators import CALCULATORS, CalcModel, load_calculator
 from matbench_discovery.cost import cost_block
 from matbench_discovery.discovery import (
@@ -59,7 +61,7 @@ from matbench_discovery.relaxed_structures import (
     read_geo_opt_record,
     write_geo_opt_file,
 )
-from matbench_discovery.runners import ISOLATED_ENV_VAR
+from matbench_discovery.runners import ISOLATED_ENV_VAR, resolve_shard_dir
 from matbench_discovery.runs import (
     material_id_hash,
     partition_material_ids,
@@ -187,7 +189,7 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
                 material_id=rejected_id,
                 structure=structure.as_dict(),
                 energy=-13.0,
-                converged=True,
+                converged=None,  # fixed-step predictions have no force convergence
                 n_steps=3,
             ),
             RelaxationRecord(material_id=failed_id, error="RuntimeError: failed"),
@@ -310,6 +312,8 @@ def test_artifacts_match_legacy_mp2020_join_semantics(
             calc_energy_from_e_refs("Cu4", ref_energies, total_energy=energy)
         )
     assert raw_artifacts.n_success == 2
+    raw_geo = read_geo_opt_record(f"{tmp_path}/raw/geo.jsonl.gz", rejected_id)
+    assert (raw_geo["converged"], raw_geo["n_steps"]) == (None, 3)
     # A perfect prediction of the DFT total for wbm-1-1133 must land on its
     # published formation energy. Unrounded MP references shift it by 21 μeV/atom.
     df_summary.loc[material_id, Key.formula] = "Al9 Dy3"
@@ -348,38 +352,6 @@ def test_sample_wbm_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     sample = discovery_core._load_wbm_entries(["sample"])  # noqa: SLF001
     assert list(sample) == ["sample"]
     assert sample["sample"].energy == entry.energy
-
-
-def test_direct_prediction_has_no_force_convergence(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Fixed-step predictions retain an unknown force status through serialization."""
-    structure = Structure(Lattice.cubic(3.6), ["Cu"], [[0, 0, 0]])
-    record = RelaxationRecord(
-        material_id="wbm-1-1",
-        energy=-3.5,
-        structure=structure.as_dict(),
-        converged=None,
-        n_steps=5,
-    )
-    summary = pd.DataFrame({Key.formula: ["Cu"]}, index=[record.material_id])
-    monkeypatch.setattr(discovery_core, "load_df_wbm", lambda: summary)
-    monkeypatch.setattr(
-        discovery_core, "wbm_elemental_ref_energies", lambda: {"Cu": -3.0}
-    )
-    run = MergedDiscoveryRun(records=(record,), run_metadata={})
-    geo_path = tmp_path / "geo.jsonl.gz"
-    write_discovery_artifacts(
-        run,
-        pred_file_path=str(tmp_path / "discovery.csv.gz"),
-        geo_opt_file_path=str(geo_path),
-        apply_mp2020=False,
-    )
-    with gzip.open(geo_path, "rt") as file:
-        row = json.load(file)
-    assert read_geo_opt_record(str(geo_path), record.material_id) == row
-    assert row["converged"] is None
-    assert row["n_steps"] == 5
 
 
 def test_mp2020_correction_uses_model_relaxed_structure(
@@ -428,11 +400,11 @@ def test_mp2020_correction_uses_model_relaxed_structure(
     )
 
 
-def test_write_yaml_results_masks_outliers_and_updates_yaml(
+def test_write_yaml_results(
     artifact_cache: Path, monkeypatch: pytest.MonkeyPatch, dummy_struct: Structure
 ) -> None:
-    """--write-yaml masks unrealistic outliers and writes subset metrics + artifact
-    names, refusing outputs outside the cache's models/ dir.
+    """--write-yaml writes subset metrics and artifact names, refusing outputs outside
+    the cache's models/ dir.
     """
     material_ids = ["wbm-1", "wbm-2", "wbm-3", "wbm-4"]
     df_fake_wbm = pd.DataFrame(
@@ -454,7 +426,7 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
         pred_file_path=artifact_path(pred_name),
         geo_opt_file_path=artifact_path(geo_name),
         run_info_path=artifact_path(run_info_name),
-        # wbm-3 is a 7.8 eV/atom outlier, wbm-4 failed to relax
+        # wbm-3 is 7.8 eV/atom off, wbm-4 failed to relax: both errors count as 5
         predictions=pd.DataFrame(
             {pred_col: [-1.05, -0.45, 7.0, None]}, index=material_ids
         ),
@@ -520,7 +492,8 @@ def test_write_yaml_results_masks_outliers_and_updates_yaml(
     assert "cost" not in written["metrics"]["geo_opt"]
     assert set(discovery_yaml) >= {str(subset) for subset in TestSubset}
     full_metrics = discovery_yaml[str(TestSubset.full_test_set)]
-    assert full_metrics[str(Key.missing_preds)] == 2
+    assert full_metrics[str(Key.missing_preds)] == 1
+    assert full_metrics["MAE"] == pytest.approx((0.05 + 0.05 + 5 + 5) / 4)
     assert full_metrics["TP"] == 1
     assert type(full_metrics["TP"]) is int, "counts are written as integers"
     # DAF denominator is the uniq-proto stable prevalence 2/3, Precision is 1
@@ -578,7 +551,11 @@ def test_merge_write_yaml_requires_verified_settings(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """--merge-shards --write-yaml checks settings and successes, picks MP2020."""
+    """--merge-shards --write-yaml checks settings and successes, picks MP2020 and
+    names the artifacts by the date of the optimizer's only earlier shard run.
+    """
+    for run_name in ("2020-01-01-wbm-IS2RE-FIRE", "2020-01-02-wbm-IS2RE-PreconLBFGS"):
+        (tmp_path / f"{run_name}-shards").mkdir()
     model = Model[model_name]
     merged_run = MergedDiscoveryRun(
         records=records,
@@ -592,21 +569,19 @@ def test_merge_write_yaml_requires_verified_settings(
         discovery_runner, "merge_discovery_shards", lambda *_args, **_kwargs: merged_run
     )
 
-    def stop_before_writing(
-        *_args: object, apply_mp2020: bool, **_kwargs: object
-    ) -> None:
-        """Mark that validation passed without writing artifacts."""
-        raise RuntimeError(f"reached artifact writing ({apply_mp2020=})")
-
-    monkeypatch.setattr(
-        discovery_runner, "write_discovery_artifacts", stop_before_writing
-    )
+    write_artifacts = Mock(side_effect=RuntimeError("validation passed"))
+    monkeypatch.setattr(discovery_runner, "write_discovery_artifacts", write_artifacts)
     cli_args = ["--model", model_name, "--merge-shards", "--write-yaml"]
     cli_args += ["--out-dir", str(tmp_path)]
     if error_match is None:
-        apply_mp2020 = model_name != "chgnet_0_3_0"
-        with pytest.raises(RuntimeError, match=rf"\({apply_mp2020=}\)"):
+        with pytest.raises(RuntimeError, match="validation passed"):
             discovery_runner.main(cli_args)
+        write_artifacts.assert_called_once_with(
+            merged_run,
+            pred_file_path=f"{tmp_path}/2020-01-02-discovery.csv.gz",
+            geo_opt_file_path=f"{tmp_path}/2020-01-02-geo-opt.jsonl.gz",
+            apply_mp2020=model_name != "chgnet_0_3_0",
+        )
         return
     with pytest.raises(SystemExit, match="2"):
         discovery_runner.main(cli_args)
@@ -694,30 +669,27 @@ def test_dependency_isolated_command(
     assert "--print-cmd" not in command
 
 
-def test_merge_paths_reuse_shard_run_date(tmp_path: Path) -> None:
-    """A next-day run or merge resumes one prior directory and its artifact prefix."""
+def test_shard_dir_reuses_one_earlier_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A next-day run or merge resumes one prior directory and keeps its date."""
+    args = argparse.Namespace(dry_run=False, shard_dir=None)
+    resolve = partial(
+        resolve_shard_dir, argparse.ArgumentParser(), args, str(tmp_path), "wbm"
+    )
     # clearly-past dates so today's default shard dir can never shadow the glob
-    old_shard_dir = tmp_path / "2020-01-02-wbm-IS2RE-FIRE-shards"
+    (tmp_path / "2020-01-01-wbm-dry-run-shards").mkdir()  # never a real run's
+    assert resolve() == (str(tmp_path / f"{today}-wbm-shards"), today)
+    old_shard_dir = tmp_path / "2020-01-02-wbm-shards"
     old_shard_dir.mkdir()
-    resolve_paths = partial(
-        discovery_runner._resolve_output_paths,  # noqa: SLF001
-        out_dir=str(tmp_path),
-        settings=RelaxationSettings(),
-        dry_run=False,
-        shard_dir=None,
-    )
-    shard_dir, pred_file, geo_opt_file = resolve_paths()
-    assert os.path.normpath(shard_dir) == os.path.normpath(old_shard_dir)
-    assert os.path.normpath(pred_file) == os.path.normpath(
-        tmp_path / "2020-01-02-discovery.csv.gz"
-    )
-    assert os.path.normpath(geo_opt_file) == os.path.normpath(
-        tmp_path / "2020-01-02-geo-opt.jsonl.gz"
-    )
-
-    (tmp_path / "2020-01-01-wbm-IS2RE-FIRE-shards").mkdir()
-    with pytest.raises(ValueError, match="Multiple discovery shard directories"):
-        resolve_paths()
+    assert resolve() == (str(old_shard_dir), "2020-01-02")
+    args.shard_dir = f"{tmp_path}/2020-01-03-other/"
+    assert resolve() == (str(tmp_path / "2020-01-03-other"), "2020-01-03")
+    args.shard_dir = None
+    (tmp_path / "2020-01-04-wbm-shards").mkdir()
+    with pytest.raises(SystemExit):
+        resolve()
+    assert "Multiple shard directories found" in capsys.readouterr().err
 
 
 def test_cli_returns_failure_when_any_relaxation_fails(
@@ -906,6 +878,10 @@ def test_line_search_reports_calculator_errors(
     atoms.set_cell(atoms.cell * 1.05, scale_atoms=True)
     with pytest.raises(type(expected), match=str(expected)):
         relax_atoms(atoms, BrokenEMT(error, bad_call), PRECON_RELAXATION)
+    if error:  # FIRE has no line search, so the calculator's own error is raised
+        settings = dataclasses.replace(PRECON_RELAXATION, struct_optimizer="FIRE")
+        with pytest.raises(type(error), match=str(error)):
+            relax_atoms(atoms, BrokenEMT(error, bad_call), settings)
 
 
 def test_max_force_ignores_the_cell_filter() -> None:
@@ -913,8 +889,11 @@ def test_max_force_ignores_the_cell_filter() -> None:
     atoms = bulk_atoms("wbm-cu", repeat=4)
     atoms.set_cell(atoms.cell * 1.05, scale_atoms=True)
     atoms.rattle(0.12, seed=10)
-    # the filter's forces fall below 0.02 eV/Å a step earlier
-    assert relax_atoms(atoms, EMT(), PRECON_RELAXATION).n_steps == 11
+    # the filter's forces fall below 0.02 eV/Å a step earlier, the norm of all atoms'
+    # forces below 0.03 eV/Å a step later
+    for max_force, n_steps in ((0.02, 11), (0.03, 9)):
+        settings = dataclasses.replace(PRECON_RELAXATION, max_force=max_force)
+        assert relax_atoms(atoms, EMT(), settings).n_steps == n_steps
 
 
 def test_cell_filter_computes_forces_once(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1186,6 +1165,13 @@ def test_shard_resume_preserves_success_and_failure_records(tmp_path: Path) -> N
     assert [record.material_id for record in first_run.records] == list(atoms_by_id)
     assert first_run.records[0].energy is not None
     assert first_run.records[1].error is not None
+    # a failed last record without a GPU peak (CUDA broke) keeps the segment's peaks
+    records_by_id = {
+        "wbm-cu": RelaxationRecord("wbm-cu", max_rss_gb=2, max_gpu_mem_gb=7),
+        "wbm-si": RelaxationRecord("wbm-si", max_rss_gb=3, error="CUDA error"),
+    }
+    cost_unit = first_run.segments[0].cost_unit(records_by_id)
+    assert (cost_unit["max_rss_gb"], cost_unit["max_gpu_mem_gb"]) == (3, 7)
 
     size_before_resume = os.path.getsize(shard_path)
     resumed = run_single_point_shard(atoms_by_id, str(shard_path))

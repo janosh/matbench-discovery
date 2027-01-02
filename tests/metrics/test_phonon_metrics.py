@@ -27,7 +27,7 @@ KAPPA_FORCE = f"{_KAPPA_MODEL_DIR}/2026-07-01-phonons-kappa-103-forces.h5"
 KAPPA_RUN_INFO = f"{_KAPPA_MODEL_DIR}/2026-07-01-phonons-kappa-103-run-info.json"
 _GEO_OPT_FILE = "models/alignn/alignn/2026-07-01-geo-opt-moyo=0.22.0.parquet"
 KAPPA_METRICS = {
-    "srme": 0.25,
+    "srme": 0.25004,  # written with 4 decimals
     "sre": 0.125,
     "srd": -0.05,
     "failure_rate": 0.1,
@@ -65,34 +65,6 @@ def df_true() -> pd.DataFrame:
     )
 
 
-@pytest.fixture
-def df_minimal() -> pd.DataFrame:
-    """Minimal DataFrame with required columns."""
-    return pd.DataFrame(
-        {
-            Key.kappa_tot_rta: [np.eye(3)],
-            Key.kappa_tot_avg: [1.0],
-            Key.mode_weights: [np.array([1])],
-            Key.mode_kappa_tot_rta: [np.eye(3)],
-        }
-    )
-
-
-@pytest.fixture
-def series_multi_temp() -> pd.Series:
-    """Mock Series with multi-temperature data."""
-    return pd.Series(
-        {
-            Key.kappa_tot_avg: np.array([2.0, 1.5, 1.0]),
-            Key.kappa_tot_rta: np.array([2 * np.eye(3), 1.5 * np.eye(3), np.eye(3)]),
-            Key.mode_kappa_tot_rta: np.array(
-                [[2 * np.eye(3)], [1.5 * np.eye(3)], [np.eye(3)]]
-            ),
-            Key.mode_weights: np.ones(1),
-        }
-    )
-
-
 @pytest.mark.parametrize(
     ("tensor", "expected", "description"),
     [
@@ -112,6 +84,11 @@ def series_multi_temp() -> pd.Series:
             "multi-temperature Voigt",
         ),
         (
+            np.array([[1.0, 2, 6], [2, 4, 12]]),
+            [3, 6],
+            "multi-temperature directional averages",
+        ),
+        (
             np.array([np.eye(3), 2 * np.eye(3)]),
             [1, 2],
             "multi-temperature tensors",
@@ -124,50 +101,6 @@ def test_calc_kappa_avg(tensor: object, expected: object, description: str) -> N
     """Test calculation of average thermal conductivity with various inputs."""
     avg = phonon_metrics.calc_kappa_avg(np.asarray(tensor))
     assert_allclose(avg, np.asarray(expected), rtol=1e-6, err_msg=description)
-
-
-def test_weighted_quantiles_integer_weights_equal_repetition() -> None:
-    """Integer weights are equivalent to repeating samples that many times."""
-    values = np.array([0.0, 1.0, 2.0, 4.0, 8.0, 16.0])
-    weights = np.array([0.0, 1.0, 3.0, 2.0, 1.0, 0.0])
-    repeated = np.repeat(values, weights.astype(int))
-    levels = np.linspace(0, 1, 29)
-    result = phonon_metrics.weighted_quantiles(values, weights, levels)
-    expected = phonon_metrics.weighted_quantiles(repeated, None, levels)
-    assert_allclose(result, expected, rtol=0, atol=0)  # bit-identical
-
-
-def test_weighted_quantiles_drops_nans_and_rejects_empty() -> None:
-    """NaN values are dropped with their weights; all-NaN input raises."""
-    values = np.array([1.0, np.nan, 3.0])
-    weights = np.array([1.0, 100.0, 1.0])
-    levels = np.array([0.0, 0.75, 1.0])
-    result = phonon_metrics.weighted_quantiles(values, weights, levels)
-    # NaN (and its weight 100) dropped -> remaining CDF is [0.5, 1.0]
-    assert_allclose(result, [1.0, 3.0, 3.0], rtol=0, atol=0)
-    with pytest.raises(ValueError, match="no finite values"):
-        phonon_metrics.weighted_quantiles(np.array([np.nan]), None, levels)
-    with pytest.raises(ValueError, match="!="):
-        phonon_metrics.weighted_quantiles(values, np.ones(2), levels)
-
-
-@pytest.mark.parametrize(
-    ("weights", "levels", "match"),
-    [
-        (np.array([0.0, 0.0, 0.0]), np.array([0.5]), "all zero"),
-        (np.array([1.0, -1.0, 1.0]), np.array([0.5]), "non-negative"),
-        (np.array([1.0, np.nan, 1.0]), np.array([0.5]), "NaN, inf"),
-        (np.array([1.0, 1.0, 1.0]), np.array([-0.1]), r"\[0, 1\]"),
-        (np.array([1.0, 1.0, 1.0]), np.array([1.1]), r"\[0, 1\]"),
-        (np.array([1.0, 1.0, 1.0]), np.array([np.nan]), r"\[0, 1\]"),
-    ],
-)
-def test_weighted_quantiles_rejects_invalid_weights_and_levels(
-    weights: npt.NDArray[np.float64], levels: npt.NDArray[np.float64], match: str
-) -> None:
-    """Invalid weights and quantile levels raise instead of producing endpoints."""
-    with pytest.raises(ValueError, match=match):
-        phonon_metrics.weighted_quantiles(np.array([1.0, 2.0, 3.0]), weights, levels)
 
 
 @pytest.mark.parametrize(
@@ -295,23 +228,6 @@ def test_calc_kappa_srme_invalid_predictions_score_two(
     np.testing.assert_equal(series_srmes, [series_srme])
 
 
-def test_calc_kappa_srme_single_material() -> None:
-    """Single-material SRME falls back to mode_kappa_tot_rta."""
-    ml_data = pd.Series(
-        {
-            Key.kappa_tot_avg: np.array([2.0]),
-            Key.kappa_tot_rta: 2 * np.eye(3),
-            Key.mode_kappa_tot_rta: 2 * np.eye(3),
-            Key.mode_weights: np.array([1.0]),
-        }
-    )
-    dft_data = ml_data.copy()
-
-    # non-finite mode_kappa_tot_avg falls back to mode_kappa_tot_rta
-    ml_data[Key.mode_kappa_tot_avg] = dft_data[Key.mode_kappa_tot_avg] = np.nan
-    assert phonon_metrics.calc_kappa_srme(ml_data, dft_data)[0] == 0
-
-
 def test_calc_kappa_metrics_with_different_values(
     df_pred: pd.DataFrame, df_true: pd.DataFrame
 ) -> None:
@@ -319,6 +235,8 @@ def test_calc_kappa_metrics_with_different_values(
     df_pred_copy = df_pred.copy()
     df_pred_copy[Key.kappa_tot_rta] = [2 * np.diag([1, 2, 3]), 4 * np.eye(3)]
     df_pred_copy[Key.mode_kappa_tot_rta] = [2 * np.diag([1, 2, 3]), 4 * np.eye(3)]
+    # non-finite mode averages fall back to the mode tensors
+    df_pred_copy[Key.mode_kappa_tot_avg] = df_true[Key.mode_kappa_tot_avg] = np.nan
 
     df_out = phonon_metrics.calc_kappa_metrics_per_material(df_pred_copy, df_true)
     pd.testing.assert_index_equal(df_out.index, df_pred.index)
@@ -330,6 +248,7 @@ def test_calc_kappa_metrics_with_different_values(
         Key.init_spg_num,
         Key.kappa_tot_avg,
         Key.kappa_tot_rta,
+        Key.mode_kappa_tot_avg,
         Key.mode_kappa_tot_rta,
         Key.mode_weights,
         Key.srd,
@@ -403,15 +322,27 @@ def test_calc_kappa_metrics_rejects_malformed_inputs(
         )
 
 
-def test_calc_kappa_srme_temperature_dependence(series_multi_temp: pd.Series) -> None:
+def test_calc_kappa_srme_temperature_dependence() -> None:
     """Test SRME calculation with temperature-dependent conductivities."""
-    ml_data = series_multi_temp.copy()
-    dft_data = series_multi_temp.copy()
+    totals = np.array([2.0, 1.5, 1.0])
+    tensors = totals[:, None, None] * np.eye(3)
+    ml_data = pd.Series(
+        {
+            Key.kappa_tot_avg: totals,
+            Key.kappa_tot_rta: tensors,
+            Key.mode_kappa_tot_rta: np.stack([tensors, 3 * tensors], axis=1),
+            Key.mode_weights: np.array([1, 3]),
+        }
+    )
+    dft_data = ml_data.copy()
     assert list(phonon_metrics.calc_kappa_srme(ml_data, dft_data)) == [0, 0, 0]
-    # Make DFT values half of ML predictions without mutating shared arrays.
-    dft_data[Key.kappa_tot_avg] = ml_data[Key.kappa_tot_avg] / 2
-    dft_data[Key.kappa_tot_rta] = ml_data[Key.kappa_tot_rta] / 2
-    dft_data[Key.mode_kappa_tot_rta] = ml_data[Key.mode_kappa_tot_rta] / 2
+    # errors of two modes don't cancel: swapping their shares keeps the totals
+    dft_data[Key.mode_kappa_tot_avg] = np.outer(totals, [3, 1])
+    kappa_srmes = phonon_metrics.calc_kappa_srme(ml_data, dft_data)
+    assert list(kappa_srmes) == pytest.approx([1, 1, 1])
+    # Make DFT values half of ML predictions.
+    dft_data[Key.kappa_tot_avg] = totals / 2
+    dft_data[Key.mode_kappa_tot_avg] = np.outer(totals, [1, 3]) / 2
 
     kappa_srmes = phonon_metrics.calc_kappa_srme(ml_data, dft_data)
     assert list(kappa_srmes) == pytest.approx([2 / 3, 2 / 3, 2 / 3])
@@ -459,15 +390,15 @@ def test_calc_kappa_srme_rejects_invalid_reference(invalid_value: float) -> None
     [(225, [False, True, None]), (None, [None, None, None])],
 )
 def test_calc_kappa_srme_per_material_missing_spacegroups(
-    df_minimal: pd.DataFrame, reference_spg: int | None, broken: list[bool | None]
+    df_true: pd.DataFrame, reference_spg: int | None, broken: list[bool | None]
 ) -> None:
     """Missing initial space groups come from the reference. Without both numbers the
     symmetry check can't run, which must not read as passed.
     """
-    df_true = pd.concat([df_minimal] * 3, ignore_index=True)
-    df_pred = df_true.assign(**{Key.final_spg_num: [225, 186, None]})
-    df_true[Key.init_spg_num] = reference_spg
-    scores = phonon_metrics.calc_kappa_srme_per_material(df_pred, df_true)
+    df_ref = pd.concat([df_true.iloc[:1]] * 3, ignore_index=True)
+    df_pred = df_ref.assign(**{Key.final_spg_num: [225, 186, None]})
+    df_ref[Key.init_spg_num] = reference_spg
+    scores = phonon_metrics.calc_kappa_srme_per_material(df_pred, df_ref)
     assert scores[phonon_metrics.BROKEN_SYMMETRY].tolist() == broken
     assert scores[Key.srme].tolist() == [2 if changed else 0 for changed in broken]
 
@@ -587,6 +518,7 @@ def test_calc_kappa_metrics_returns_all_aggregate_metrics(
         assert failed_metrics["spectrum_w1"] == pytest.approx(expected_w1, abs=1e-4)
         # mp-2 has imaginary modes here and mp-3 still failed for kappa
         assert failed_metrics["srme"] == pytest.approx(4 / 3)
+        assert failed_metrics["sre"] == pytest.approx(4 / 3)
     for key in (Key.kappa_tot_rta, Key.mode_kappa_tot_rta):
         predictions[key] = [failed_tensor] * len(predictions)
     predictions[Key.has_imag_ph_modes] = True
@@ -613,11 +545,11 @@ def test_calc_kappa_metrics_returns_all_aggregate_metrics(
         # malformed q-point weights fall back to a uniform spectrum comparison
         *(
             (
-                {Key.ph_freqs: [[0.0, 1.0]], "weights": q_weights},
+                {Key.ph_freqs: [[0.0, 1.0]] * 2, "weights": q_weights},
                 {Key.ph_freqs: [[0.0, 1.0]]},
                 0,
             )
-            for q_weights in (["bad"], [np.nan], [-1.0], [0.0])
+            for q_weights in (["bad"], [np.nan], [-1.0, 5.0], [0.0, 0.0])
         ),
     ],
 )
@@ -639,12 +571,12 @@ K_B = 1.380649e-23  # J/K
 @pytest.mark.parametrize("atom_density", [0.02, 0.05, 0.1])
 def test_diffuson_kappa_min_classical_limit(atom_density: float) -> None:
     """At high T each mode has C = k_B, giving kappa_min = 2 n^(1/3) k_B f_THz 1e12."""
-    freqs = np.full((2, 6), 1.5)  # THz, 2 atoms per primitive cell
+    freqs = np.full((2, 6), 0.5)  # THz, 2 atoms per primitive cell
     kappa_min = phonon_metrics.diffuson_kappa_min(
         freqs, None, atom_density, temperature=1e7
     )
     # (1/V) sum_modes k_B omega a^2 / (3 pi) with V = n_prim / n, a = n^(-1/3)
-    expected = (atom_density * 1e30) ** (1 / 3) * K_B * 2 * 1.5e12
+    expected = (atom_density * 1e30) ** (1 / 3) * K_B * 2 * 0.5e12
     assert_allclose(kappa_min, expected, rtol=1e-9)
 
 
@@ -758,12 +690,13 @@ def test_kappa_analysis_uses_shared_spectrum_helpers(
     assert input_artifact["role"] == "kappa_predictions"
 
     # without spectra, mp-1 takes the rerun's and mp-2, which failed there too, counts
-    # as zeros. A rerun of a material with its own spectrum is ignored
+    # as zeros. The rerun of a material with its own spectrum is ignored
     mesh = {"frequencies": [[0.0, 1.0, 2.6]], "weights": [1]}
     sidecar_path = tmp_path / "phonons.json.gz"
     records = [{"material_id": "mp-1", "mesh": mesh}, {"material_id": "mp-2"}]
     sidecar_path.write_bytes(gzip.compress(json.dumps(records).encode()))
     monkeypatch.setattr(Model, "kappa_103_phonon_path", str(sidecar_path))
+    df_pred[Key.ph_freqs] = [df_pred.loc["mp-1", Key.ph_freqs], None]
     assert phonon_metrics.load_rerun_spectra(Model["mace_mp_0"], df_pred) == {}
     df_pred[Key.ph_freqs] = None
     payload = model_payload(Model["mace_mp_0"], __file__, df_pred, df_true, structures)

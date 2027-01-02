@@ -13,6 +13,11 @@
   /* viewport width without a classic scrollbar, which `100vw` includes (measured in +layout.svelte) */
   --scrollbar-width: 0px;
   --page-width: calc(100vw - var(--scrollbar-width));
+  /* Safari drops `flex-wrap: balance`, which would keep the row on one line */
+  --wrap-balance: wrap;
+  @supports (flex-wrap: balance) {
+    --wrap-balance: balance;
+  }
   /* Site theme */
   --page-bg: light-dark(#fefefe, #061e25);
   --surface-bg: light-dark(#eee, #222);
@@ -28,7 +33,6 @@
   --btn-text: light-dark(#27323f, rgb(208, 208, 208));
   --btn-bg-hover: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.2));
   --border: light-dark(rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.125));
-  --highlight: light-dark(seagreen, mediumseagreen);
   --warning: light-dark(#b45309, orange);
   --table-odd: light-dark(rgba(0, 0, 0, 0.03), rgba(0, 0, 0, 0.2));
   --nav-bg: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.08));
@@ -56,7 +60,9 @@
 
   --sms-margin: 1em auto;
   /* native selects share this height; a multi-select still grows when its chips wrap */
-  --sms-min-height: 29px;
+  --sms-min-height: 24px;
+  --sms-remove-btn-size: 22px; /* height of a chip row, which fits inside the border */
+  --sms-options-li-padding: 1pt 1ex;
   /* same colors as the native select below */
   --sms-bg: var(--page-bg);
   --sms-border: 1px solid var(--border);
@@ -65,17 +71,19 @@
   --sms-options-shadow: none;
   --sms-text-color: var(--text-color);
   --sms-max-width: 23em;
+  --sms-selected-max-rows: 3;
   --sms-focus-border: 1px solid var(--link-color);
   /* hovered/keyboard-active options: a tint, so checked checkboxes stay visible on them */
   --sms-li-active-bg: color-mix(in srgb, cornflowerblue 25%, transparent);
   --sms-selected-bg: light-dark(
     rgba(0, 0, 0, 0.06),
-    color-mix(in srgb, currentcolor 12%, transparent)
+    color-mix(in srgb, var(--text-color) 12%, transparent)
   );
 
   /* ButtonGroup site theme */
   --btn-group-display: flex;
   --btn-group-gap: 8pt;
+  --btn-group-justify-content: center;
   --btn-group-btn-border: 0.5px solid var(--border);
   --btn-group-btn-color: var(--btn-text);
   --btn-group-btn-padding: 4px 8px;
@@ -143,12 +151,6 @@ button:hover {
 .button-group {
   justify-content: center;
 }
-/* matterviz sizes the DraggablePane control-tab buttons in em but they inherit the UA button
-   font-size (~13px), so the close/reset icons render smaller than the 16px drag handle. Inherit
-   the surrounding font size so the icons match the handle. */
-.control-tab button {
-  font-size: inherit;
-}
 div.multiselect ul {
   padding: 0;
 }
@@ -156,6 +158,10 @@ div.multiselect ul {
 div.multiselect.single {
   --sms-selected-bg: transparent;
   --sms-selected-li-padding: 0;
+}
+/* same row height whatever font size a select has */
+ul.options {
+  line-height: 20px;
 }
 div.multiselect ul sub {
   /* fixes κ<sub>SRME</sub> looking more like super than subscript in multiselect */
@@ -192,7 +198,9 @@ ul {
   margin-block: 1ex;
 }
 label,
-summary {
+summary,
+[role='button'][aria-haspopup='dialog'], /* popover triggers that aren't buttons */
+.diatomic-plot-title {
   cursor: pointer;
 }
 img {
@@ -234,6 +242,24 @@ blockquote > :is(:first-child, :last-child) {
 :where(h1, h2, h3, h4, h5, h6) {
   text-wrap-style: balance;
   --heading-anchor-gap: calc(0.3em + 6pt);
+  /* the hover-only link (16px icon) takes no room, else it shifts centered headings left.
+     It would overhang the page on phones, which can't hover. */
+  a[data-heading-anchor] {
+    margin-inline-end: calc(-16px - var(--heading-anchor-gap));
+    @media (max-width: 600px) {
+      display: none;
+    }
+  }
+}
+/* always visible link before the number of a figure caption */
+strong > a[data-heading-anchor] {
+  --heading-anchor-gap: 0px;
+  margin-inline-end: 0.5em;
+  svg {
+    width: 0.8em;
+    height: 0.8em;
+    vertical-align: -0.05em;
+  }
 }
 :where(p, li, figcaption) {
   text-wrap-style: pretty;
@@ -285,9 +311,13 @@ input:focus {
 input:not([type='range']):focus {
   background: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.13));
 }
-/* don't change background color for svelte-widgets MultiSelect */
-ul.selected input {
+/* a MultiSelect's input blends into its box, also when focused */
+div.multiselect ul.selected input {
   background: inherit;
+  /* iOS zooms in on fields with text below 16px */
+  @media (pointer: fine) {
+    font-size: inherit;
+  }
 }
 /* own caret: the native one sits at a fixed inset from the border, which padding can't widen */
 select {
@@ -371,15 +401,11 @@ kbd {
   margin: 0 0 -5pt;
   padding: 0 4pt;
   line-height: calc(1.5em - 2px);
+  white-space: nowrap; /* else breaks at the hyphen of H-H */
   border-radius: 3pt;
   text-align: center;
   font-size: 0.9em;
   background: var(--tint);
-  /* hover-only heading link sits outside the pill instead of widening it */
-  a[data-heading-anchor] {
-    position: absolute;
-    left: 100%;
-  }
 }
 /* faint matterviz periodic-table category tints from --category-color (dark theme needs
    more since several category colors are dark). Without it, --tint is invalid, so titles

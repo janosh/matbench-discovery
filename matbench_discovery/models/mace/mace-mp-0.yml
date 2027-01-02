@@ -19,7 +19,7 @@ authors:
 - name: Christoph Ortner
   affiliation: University of Cambridge
   orcid: https://orcid.org/0000-0003-1498-8120
-- name: Gabor Csanyi
+- name: Gábor Csányi
   affiliation: University of Cambridge
   orcid: https://orcid.org/0000-0002-8180-2034
 trained_by:
@@ -80,7 +80,7 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.03 # k_SRME run (init_phono3py default); a 0.03 Å rerun reproduces its Γ frequencies, 0.01 Å does not
+      displacement_distance: 0.03
   architecture:
     graph_construction_radius: 6.0
     n_layers: 2
@@ -90,8 +90,13 @@ hyperparams:
     radial_basis: 10 Bessel
   training:
     optimizer: Adam(amsgrad=true, weight_decay=1e-8)
+    learning_rate: 0.005
     epochs: 200
     loss: Huber(delta=0.01) energy, Huber(delta=0.01/0.007/0.004/0.001) force, Huber(delta=0.01) stress
+    loss_weights:
+      energy: 1
+      force: 1
+      stress: 100
     gradient_clip: 100 norm
     ema_decay: 0.995
 
@@ -166,32 +171,32 @@ metrics:
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [openequivariance], n_processes: 1, run_time_sec: 87368, load_time_sec: 15.44, max_rss_gb: 3.095, max_gpu_mem_gb: 0.439} # extrapolated from 1,000 sampled structures (±0.3%)
     full_test_set:
       F1: 0.663 # fraction
-      DAF: 3.434 # dimensionless
+      DAF: 3.431 # dimensionless
       Precision: 0.57 # fraction
       Recall: 0.792 # fraction
       Accuracy: 0.866 # fraction
-      TP: 33801 # count
-      FP: 25456 # count
-      TN: 188819 # count
-      FN: 8887 # count
-      MAE: 0.055 # eV/atom
-      RMSE: 0.098 # eV/atom
-      R2: 0.703 # dimensionless
-      missing_preds: 48 # count
+      TP: 33804 # count
+      FP: 25499 # count
+      TN: 188776 # count
+      FN: 8884 # count
+      MAE: 0.056 # eV/atom
+      RMSE: 0.12 # eV/atom
+      R2: 0.562 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.666 # fraction
-      DAF: 3.739 # dimensionless
+      DAF: 3.736 # dimensionless
       Precision: 0.569 # fraction
       Recall: 0.803 # fraction
       Accuracy: 0.877 # fraction
-      TP: 26328 # count
-      FP: 19926 # count
-      TN: 162757 # count
-      FN: 6477 # count
-      MAE: 0.057 # eV/atom
-      RMSE: 0.1 # eV/atom
-      R2: 0.703 # dimensionless
-      missing_preds: 44 # count
+      TP: 26331 # count
+      FP: 19967 # count
+      TN: 162716 # count
+      FN: 6474 # count
+      MAE: 0.058 # eV/atom
+      RMSE: 0.123 # eV/atom
+      R2: 0.553 # dimensionless
+      missing_preds: 0 # count
   geo_opt:
     pred_file:
       name: models/mace/mace-mp-0/2026-12-28-geo-opt.jsonl.gz
@@ -283,7 +288,7 @@ metrics:
         md5: 09b7efed10143645eff6a025ef58de0f
       run_info_file:
         name: models/mace/mace-mp-0/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73053991
-        size: 5358
-        md5: 97e7e86249f15065405fbd976dc38867
+        url: https://figshare.com/files/73218283
+        size: 5262
+        md5: fe8fc20eb25179f6508b2fd314a7158e
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float64, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 6117.37, load_time_sec: 209.13, max_rss_gb: 2.786, max_gpu_mem_gb: 11.471}  # other runs shared the GPU, so the wall time is an upper bound

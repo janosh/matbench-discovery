@@ -25,17 +25,15 @@ Examples:
 
 from __future__ import annotations
 
-import argparse
 import glob
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Mapping, Sequence
 
-    from matbench_discovery.calculators import CalcModel
-
-from matbench_discovery import artifact_name, artifact_path, today
+from matbench_discovery import artifact_name, artifact_path
 from matbench_discovery.calculators import (
     CALCULATORS,
     load_calculator,
@@ -57,7 +55,6 @@ from matbench_discovery.metrics.discovery import (
     write_metrics_to_yaml,
 )
 from matbench_discovery.model_yaml import (
-    artifact_date_from_prefix,
     artifact_filename,
     make_file_ref,
     register_geometry,
@@ -69,11 +66,11 @@ from matbench_discovery.relaxed_structures import (
     read_geo_opt_index,
 )
 from matbench_discovery.runners import (
-    add_common_runner_args,
     add_shard_args,
     isolated_run_args,
-    resolve_sharded_prefix,
+    resolve_shard_dir,
     run_isolated,
+    runner_parser,
     validate_sharded_write_args,
 )
 from matbench_discovery.runs import partition_material_ids, shard_selection
@@ -82,17 +79,16 @@ from matbench_discovery.wbm import load_df_wbm
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the discovery runner command-line parser."""
-    parser = add_common_runner_args(
-        argparse.ArgumentParser(description=__doc__),
+    parser = runner_parser(
+        __doc__,
         dry_run_help="Relax four WBM structures for at most two optimizer steps "
         "(custom relaxations run in full)",
+        write_yaml_help="On a complete merge, update artifact paths and discovery "
+        "metrics",
     )
     add_shard_args(
         parser,
         merge_shards_help="Strictly merge complete shards and write final artifacts",
-        write_yaml_help=(
-            "On a complete merge, update artifact paths and discovery metrics"
-        ),
     )
     parser.add_argument("--max-force", type=float)
     parser.add_argument("--max-stress", type=float)
@@ -103,56 +99,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="ASE filter class name, or 'none' for fixed-cell relaxation",
     )
     return parser
-
-
-def _resolve_output_paths(
-    *,
-    out_dir: str,
-    settings: RelaxationSettings,
-    dry_run: bool,
-    shard_dir: str | None,
-) -> tuple[str, str, str]:
-    """Reuse one prior shard directory and emit canonical final artifact names."""
-    dry_suffix = "-dry-run" if dry_run else ""
-    run_name = f"{today}-wbm-IS2RE-{settings.struct_optimizer}{dry_suffix}"
-    default_prefix = f"{out_dir}/{run_name}"
-    selected_shard_dir, artifact_prefix = resolve_sharded_prefix(
-        default_prefix=default_prefix,
-        prior_shard_pattern=(
-            f"{out_dir}/*-wbm-IS2RE-{settings.struct_optimizer}{dry_suffix}-shards"
-        ),
-        task="discovery",
-        shard_dir=shard_dir,
-    )
-    artifact_date = artifact_date_from_prefix(artifact_prefix, fallback=today)
-    artifact_dir = f"{out_dir}/dry-run" if dry_run else out_dir
-    return (
-        selected_shard_dir,
-        f"{artifact_dir}/{artifact_filename(artifact_date, 'discovery')}",
-        f"{artifact_dir}/{artifact_filename(artifact_date, 'geo_opt')}",
-    )
-
-
-def _print_cmd_args(args: argparse.Namespace, model: CalcModel) -> list[str]:
-    """Forward meaningful CLI options into a dependency-isolated uv command."""
-    return isolated_run_args(
-        args,
-        model,
-        {
-            "dtype": args.dtype,
-            "device": args.device,
-            "out-dir": args.out_dir,
-            "shard-dir": args.shard_dir,
-            "max-force": args.max_force,
-            "max-stress": args.max_stress,
-            "max-steps": args.max_steps,
-            "struct-optimizer": args.struct_optimizer,
-            "cell-filter": args.cell_filter,
-            "n-shards": args.n_shards,
-            "shard-index": args.shard_index,
-        },
-        ("dry-run", "merge-shards", "write-yaml", "replace-author-reported"),
-    )
 
 
 def _write_yaml_results(
@@ -216,7 +162,7 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     validate_sharded_write_args(parser, args)
 
     command = CALCULATORS[calc_model].uv_run_cmd(
-        "scripts/run_discovery.py", *_print_cmd_args(args, calc_model)
+        "scripts/run_discovery.py", *isolated_run_args(args, calc_model)
     )
     if (code := run_isolated(command, print_only=args.print_cmd)) is not None:
         return code
@@ -239,15 +185,10 @@ def main(raw_args: Sequence[str] | None = None) -> int:
     model = None if calc_model == "emt" else calc_model
     model_dir = model.artifact_dir if model else f"models/{calc_model}"
     out_dir = args.out_dir or artifact_path(model_dir)
-    try:
-        shard_dir, pred_file_path, geo_opt_file_path = _resolve_output_paths(
-            out_dir=out_dir,
-            settings=settings,
-            dry_run=args.dry_run,
-            shard_dir=args.shard_dir,
-        )
-    except ValueError as exc:
-        parser.error(str(exc))
+    shard_dir, artifact_date = resolve_shard_dir(
+        parser, args, out_dir, f"wbm-IS2RE-{settings.struct_optimizer}"
+    )
+    artifact_dir = f"{out_dir}/dry-run" if args.dry_run else out_dir
 
     if args.merge_shards:
         shard_suffix = f"{args.n_shards:03d}" if args.n_shards is not None else "*"
@@ -282,8 +223,12 @@ def main(raw_args: Sequence[str] | None = None) -> int:
                 )
         artifacts = write_discovery_artifacts(
             merged_run,
-            pred_file_path=pred_file_path,
-            geo_opt_file_path=geo_opt_file_path,
+            pred_file_path=(
+                f"{artifact_dir}/{artifact_filename(artifact_date, 'discovery')}"
+            ),
+            geo_opt_file_path=(
+                f"{artifact_dir}/{artifact_filename(artifact_date, 'geo_opt')}"
+            ),
             # models trained on MP2020-corrected energies must not be corrected twice
             apply_mp2020=not (model and model.metadata.get("mp2020_corrected_targets")),
         )

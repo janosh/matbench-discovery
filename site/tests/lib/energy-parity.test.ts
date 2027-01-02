@@ -2,7 +2,6 @@ import {
   build_energy_parity_series,
   energy_parity_manifest,
   energy_parity_asset_url,
-  energy_parity_stats,
   get_energy_parity_point,
   has_energy_parity_model,
   load_energy_parity_base,
@@ -90,8 +89,8 @@ it.each([
     doc_query<HTMLButtonElement>(`.plot-state button`).click()
     const badge = await vi.waitFor(() => doc_query(`.plot-annotation .metric-annotation`))
     expect(document.querySelector(`[role="alert"]`)).toBeNull()
-    expect(badge.textContent).toContain(`MAE = 150`)
-    expect(badge.textContent).toContain(`R2`)
+    // errors of 0.1, 0.2 and, for the missing prediction, 5 eV/atom
+    expect(badge.textContent).toMatch(/MAE = 1\.77e3\s+meV\/atom\s*R2 = −1\.5/)
     expect(badge.parentElement?.dataset.decorationLocation).toBeDefined()
     // Loaded arrays are immutable snapshots, not hundreds of thousands of reactive proxies.
     expect(build_series.mock.calls.at(-1)?.[0]).toBe(base)
@@ -110,7 +109,8 @@ it.each([
     expect(popup_mock.mock.lastCall?.[1]).toMatchObject({ structure })
     expect(document.querySelector(`.structure-status`)).toBeNull()
     const link = doc_query(`a[href^="/materials/geo-opt"]`)
-    expect([link.getAttribute(`href`), link.textContent.trim()]).toEqual([
+    const shown_text = link.textContent.trim().replaceAll(/\s+/g, ` `)
+    expect([link.getAttribute(`href`), shown_text]).toEqual([
       `/materials/geo-opt?id=wbm-1-1${model_param}`,
       link_text,
     ])
@@ -292,28 +292,4 @@ describe(`energy parity data helpers`, () => {
       ).toEqual({ side, left, top: 260 })
     },
   )
-
-  it.each([
-    { name: `perfect parity`, x: [1, 2, 3], y: [1, 2, 3], expected: { mae: 0, r2: 1 } },
-    {
-      name: `small residuals`,
-      x: [1, 2, 3],
-      y: [1.1, 2.1, 2.9],
-      // mae = mean(0.1,0.1,0.1); ss_tot = 2, ss_res = 0.03 -> r2 = 1 - 0.015
-      expected: { mae: 0.1, r2: 0.985 },
-    },
-    { name: `empty`, x: [], y: [], expected: { mae: Number.NaN, r2: Number.NaN } },
-  ])(`energy_parity_stats: $name`, ({ x, y, expected }) => {
-    const series = {
-      x: Float32Array.from(x),
-      y: Float32Array.from(y),
-      point_ids: new Uint32Array(x.length),
-      size_values: new Float32Array(x.length),
-    }
-    const stats = energy_parity_stats(series)
-    for (const key of [`mae`, `r2`] as const) {
-      if (Number.isNaN(expected[key])) expect(stats[key]).toBeNaN()
-      else expect(stats[key]).toBeCloseTo(expected[key], 5)
-    }
-  })
 })

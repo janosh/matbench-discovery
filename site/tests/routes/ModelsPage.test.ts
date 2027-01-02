@@ -1,6 +1,6 @@
 import { MODELS } from '#lib/models.svelte.ts'
 import { ALL_METRICS } from '#lib/labels.ts'
-import { sort_models } from '#lib/metrics.ts'
+import { label_data_path, sort_models } from '#lib/metrics.ts'
 import { is_finite_number } from 'matterviz/utils'
 import ModelsPage from '#routes/models/+page.svelte'
 import { get_d3_interpolator } from 'matterviz/colors'
@@ -104,22 +104,21 @@ describe(`Models Page`, () => {
     }
   })
 
-  it.each([
-    [ALL_METRICS.F1.key, `desc`],
-    [ALL_METRICS.RMSD.key, `desc`],
-  ])(`colors the best %s card blue and the worst red`, async (sort, dir) => {
-    await mount_with_url(
-      ModelsPage,
-      `http://localhost/models?sort=${dir === `desc` ? `-` : ``}${sort}`,
-    )
-    expect(doc_query(`ul li.active button`).id).toBe(sort)
-    const rd_bu = get_d3_interpolator(`interpolateRdBu`)
-    const backgrounds = [...model_cards()].map(
-      (card) => doc_query(`h2`, card).style.backgroundColor,
-    )
-    expect(backgrounds[0]).toBe(rd_bu(1)) // sorted best first
-    expect(backgrounds).toContain(rd_bu(0))
-  })
+  it.each([ALL_METRICS.F1, ALL_METRICS.RMSD])(
+    `colors the best $key card blue and the worst red`,
+    async (metric) => {
+      await mount_with_url(ModelsPage, `http://localhost/models?sort=-${metric.key}`)
+      expect(doc_query(`ul li.active button`).id).toBe(metric.key)
+      const rd_bu = get_d3_interpolator(`interpolateRdBu`)
+      const backgrounds = [...model_cards()].map(
+        (card) => doc_query(`h2`, card).style.backgroundColor,
+      )
+      const sort_args = [MODELS, label_data_path(metric), `desc`] as const
+      const best_idx = sorted_cards(...sort_args).indexOf(sort_models(...sort_args)[0])
+      expect(backgrounds[best_idx]).toBe(rd_bu(1))
+      expect(backgrounds).toContain(rd_bu(0))
+    },
+  )
 
   it.each([
     [`F1`, `metrics.discovery.unique_prototypes.F1`, `desc`],

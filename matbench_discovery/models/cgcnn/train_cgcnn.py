@@ -60,7 +60,6 @@ n_perturb = 0
 model_name = f"cgcnn-robust-{n_perturb}"
 job_name = f"{today}-train-{model_name}"
 print(f"{job_name=}")
-ensemble_size = 10
 out_dir = os.getenv("SBATCH_OUTPUT", artifact_path(f"models/cgcnn/{job_name}"))
 
 # trained with: sbatch --account matgen --time 11:55:0 --array 1-10 --nodes 1

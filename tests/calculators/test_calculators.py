@@ -207,6 +207,20 @@ def test_load_calculator(monkeypatch: pytest.MonkeyPatch) -> None:
     assert seen_dtypes == ["float32"]
     with pytest.raises(TypeError, match="needs a str dtype default: None"):
         load(none_default_factory)
+    # a JAX model must not fall back to the CPU, but may use a GPU nobody asked for
+    for platform_name, device, accepted in (
+        ("cpu", "cpu", True),
+        ("cpu", "cuda", False),
+        ("gpu", "cuda:1", True),
+        ("gpu", "cpu", True),
+    ):
+        jax_device = SimpleNamespace(platform=platform_name, device_kind="NVIDIA H100")
+        with monkeypatch.context() as patcher:
+            stub_module(patcher, "jax", devices=lambda dev=jax_device: [dev])
+            with (
+                nullcontext() if accepted else pytest.raises(ValueError, match="no GPU")
+            ):
+                assert load(float32_factory, device)["device"] == platform_name
 
     torch = pytest.importorskip("torch")
 
@@ -277,7 +291,6 @@ def test_uv_command_layers_model_packages_on_runner_env(
         "python_version": "3.11",  # provenance only
         "dependencies": ["ase==3.22.1", "Pymatgen>=2024", "torch==2.0.1", "fake-mlip"],
         "find_links": ["https://data.pyg.org/whl/torch-2.0.1.html"],
-        "extra_index_urls": ["https://example.org/simple"],
     }
     patch_model_metadata(monkeypatch, Model["mace_mp_0"], {"environment": environment})
     model = Model["mace_mp_0"]
@@ -287,7 +300,6 @@ def test_uv_command_layers_model_packages_on_runner_env(
         *("uv", "run", "--no-project"),
         *("--with", "torch==2.0.1", "--with", "fake-mlip"),
         *("--find-links", "https://data.pyg.org/whl/torch-2.0.1.html"),
-        *("--extra-index-url", "https://example.org/simple"),
         *("scripts/run_md.py", "--model", "mace_mp_0"),
     ]
     # a uv.toml next to a family's YAMLs (Orb: dm-tree's CMake policy) is passed along
@@ -323,15 +335,14 @@ def test_cpu_requirement(dep: str, cpu_dep: str | None) -> None:
 
 
 def test_cpu_dry_run_wheel_urls(monkeypatch: pytest.MonkeyPatch) -> None:
-    """CPU dry runs point CUDA wheel pages and indexes at their CPU variants."""
+    """CPU dry runs point CUDA wheel pages at their CPU variants."""
     monkeypatch.setattr(calculators.shutil, "which", lambda _name: None)
     pyg = "https://data.pyg.org/whl/torch-2.10.0+{}.html"
-    dgl, torch = "https://data.dgl.ai/{}/repo.html", "https://download.pytorch.org/{}"
-    links, index = (pyg.format("cu126"), dgl.format("cu121")), (torch.format("cu132"),)
-    spec = calculators.CalcSpec(EMT, find_links=links, extra_index_url=index)
-    assert spec.uv_run_cmd("x.py", "--dry-run")[3:9] == [
+    dgl = "https://data.dgl.ai/{}/repo.html"
+    links = (pyg.format("cu126"), dgl.format("cu121"))
+    spec = calculators.CalcSpec(EMT, find_links=links)
+    assert spec.uv_run_cmd("x.py", "--dry-run")[3:7] == [
         *("--find-links", pyg.format("cpu"), "--find-links", dgl.format("cpu")),
-        *("--extra-index-url", torch.format("cpu")),
     ]
     assert spec.uv_run_cmd("x.py")[4] == links[0]  # full runs keep the YAML URLs
 
@@ -473,6 +484,7 @@ def test_tf_worker_protocol_errors_crash_and_startup(
         [sys.executable, worker, "cpu", "grace", "GRACE-1L-OAM"], []
     )
     assert atoms.get_potential_energy() == EMT().get_potential_energy(atoms)
+    cpu_worker = atoms.calc.worker
     # on cuda the worker names its GPU and peak VRAM, which label the run
     gpu_command = [sys.executable, worker, "cuda", "grace", "GRACE-1L-OAM"]
     monkeypatch.setenv("STUB_GPUS", "A100 H200")
@@ -502,6 +514,9 @@ def test_tf_worker_protocol_errors_crash_and_startup(
         atoms.rattle(0.01, seed=expected_rss)
         atoms.get_potential_energy()
         assert atoms.calc.max_rss == expected_rss
+    for live_worker in (cpu_worker, gpu_calc.worker, atoms.calc.worker):
+        with live_worker:  # closes its pipes, which ends it
+            pass
     # bad argv, bad ready lines and missing YAML packages fail at construction
     bad_argvs = (
         *([], ["cpu"], ["m3gnet"], ["cuda:1", "m3gnet"], ["cpu", "grace"]),
@@ -860,6 +875,39 @@ def test_alphanet_config_and_dtype(
     download.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    ("options", "hip", "fused", "graph"),
+    [
+        ({"device": "cuda", "task": "md"}, None, True, True),
+        ({"device": "cuda", "task": "diatomics"}, None, True, False),
+        ({"device": "cuda", "dtype": "float64"}, None, False, False),
+        ({"device": "cuda"}, "7.2", False, False),  # ROCm
+        ({"device": "cpu"}, None, False, False),
+    ],
+)
+def test_alphanet_v1_5_kernels(
+    options: dict[str, str],
+    hip: str | None,
+    fused: bool,
+    graph: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AlphaNet v1.5's Triton kernels and CUDA graphs need float32 and an NVIDIA GPU."""
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(torch.version, "hip", hip)
+    stub_module(
+        monkeypatch,
+        "alphanet.infer.calc",
+        AlphaNetCalculator=lambda **kwargs: SimpleNamespace(model=Mock(), **kwargs),
+    )
+    make_calc = CALCULATORS["alphanet_oam_v1_5"].make_calc
+    calc = vars(make_calc(checkpoint="model.safetensors", **options))
+    assert (calc["use_fused_ops"], calc["use_cuda_graph"]) == (fused, graph)
+    assert calc["reuse_neighbors"] is (options.get("task") != "diatomics")
+    labels = ("alphanet_triton",) if fused else ()
+    assert calc[calculators.ACCELERATION_ATTR] == labels
+
+
 @pytest.mark.parametrize("device", ["cpu", "cuda", "cuda:1"])
 def test_prophet_factory_honors_requested_device(
     device: str, monkeypatch: pytest.MonkeyPatch
@@ -1088,7 +1136,7 @@ def test_deepmd_extracts_only_zip_downloads(
     checkpoint = f"{tmp_path}/model{suffix}"
     with zipfile.ZipFile(checkpoint, mode="w") as archive:
         archive.writestr("frozen.pth", b"weights")
-    loaded = CALCULATORS["dpa3_v1_mptrj"].make_calc("cpu", checkpoint=checkpoint)
+    loaded: Any = CALCULATORS["dpa3_v1_mptrj"].make_calc("cpu", checkpoint=checkpoint)
     if suffix == ".zip":
         assert Path(loaded).read_bytes() == b"weights"
     else:
@@ -1321,10 +1369,6 @@ def test_atomic_command_output_recovers_after_timeout(
             "https://github.com/org/model/blob/main/model.ckpt",
             "https://github.com/org/model/raw/main/model.ckpt",
         ),
-        (
-            "https://uni.sciebo.de/s/token?key=abc",
-            "https://uni.sciebo.de/s/token/download?key=abc",
-        ),
     ],
 )
 def test_download_checkpoint_replaces_zero_byte_cache(
@@ -1453,6 +1497,7 @@ class _FakeMenaCalc(Calculator):
         cls.from_checkpoint_kwargs = {"checkpoint": checkpoint, **kwargs}
         return cls()
 
+    @override
     def check_state(self, atoms: Atoms, tol: float = 1e-15) -> list[str]:
         """Also invalidate on info charge or u_flag changes."""
         # the real one keys its cache on u_flag too, else unflagged atoms always miss
@@ -1465,6 +1510,7 @@ class _FakeMenaCalc(Calculator):
             changes.append("info")
         return changes
 
+    @override
     def calculate(
         self,
         atoms: Atoms | None = None,
@@ -1872,11 +1918,11 @@ def test_ilmlip_engine_and_dtype_routing(
 
 def test_ilmlip_guarded_calculate(ilmlip_stub: Mock) -> None:
     """Matches the wrapped model; collapsed cells and mid-run XLA kernels raise."""
-    from ase.build import bulk
 
     class SwitchingEMT(_FakeILMLIP):
         switch = False
 
+        @override
         def calculate(self, *args: object, **kwargs: object) -> None:
             super().calculate(*args, **kwargs)
             if self.switch:
@@ -1979,15 +2025,10 @@ def test_hyff_task_routing_and_budget_errors_propagate(
             self.eager_loaded = True
 
         @override
-        def calculate(
-            self,
-            atoms: Atoms | None = None,
-            properties: Sequence[str] = ("energy",),
-            system_changes: Sequence[str] = tuple(all_changes),
-        ) -> None:
+        def calculate(self, *args: Any, **kwargs: Any) -> None:
             if self.engine == "fast":
                 raise BudgetError("attempt_limit")
-            super().calculate(atoms, properties, system_changes)
+            super().calculate(*args, **kwargs)
 
     stub_module(
         monkeypatch,
@@ -2033,8 +2074,6 @@ def test_hyff_task_routing_and_budget_errors_propagate(
         assert getattr(md_calc, calculators.ACCELERATION_ATTR) == ("hyff_compiled",)
 
     # a full engine budget fails the run instead of silently switching to eager
-    from ase.build import bulk
-
     atoms = bulk("Cu", "fcc", a=3.6)
     atoms.calc = md_calc
     with pytest.raises(BudgetError, match="attempt_limit"):

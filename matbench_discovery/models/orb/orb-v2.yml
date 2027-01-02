@@ -31,7 +31,7 @@ repo: https://github.com/orbital-materials/orb-models
 doi: https://doi.org/10.48550/arXiv.2410.22570
 paper: https://arxiv.org/abs/2410.22570
 pypi: https://pypi.org/project/orb-models
-pr_url: https://github.com/janosh/matbench-discovery/pull/133
+pr_url: https://github.com/janosh/matbench-discovery/pull/147
 checkpoint_url: https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orb-v2-20241011.ckpt
 checkpoint_sha256: 517e1e189b6c9d863215c3dda822187595f9557cc89ca6b829ef58f7130cb992
 license:
@@ -56,6 +56,7 @@ test_set_informed:
   location: Section 3.1, Table 1
   quote: we removed all datapoints from Alexandria that had overlapping protostructures with the WBM test set
 model_params: 25213601
+fine_tune: true
 hyperparams:
   evaluation:
     geo_opt:
@@ -66,10 +67,10 @@ hyperparams:
       cell_filter: FrechetCellFilter
     phonons:
       protocol: phonondb-v1
-      displacement_distance: 0.03 # k_SRME run: its init_phono3py default, not overridden by the script
+      displacement_distance: 0.03
       is_plusminus: true
   architecture:
-    graph_construction_radius: 10.0
+    graph_construction_radius: 6.0 # orb-models <= 0.4.2 listed neighbors out to 10 Å but masked messages beyond 6 Å
     max_neighbors: 20
     n_layers: 15
     channels: 256
@@ -156,13 +157,13 @@ metrics:
       Recall: 0.841 # fraction
       Accuracy: 0.958 # fraction
       TP: 35887 # count
-      FP: 4007 # count
-      TN: 210268 # count
+      FP: 4008 # count
+      TN: 210267 # count
       FN: 6801 # count
       MAE: 0.027 # eV/atom
-      RMSE: 0.076 # eV/atom
-      R2: 0.823 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.077 # eV/atom
+      R2: 0.818 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.89 # fraction
       DAF: 6.052 # dimensionless
@@ -268,7 +269,7 @@ metrics:
         md5: 1a3a784bbb0c392f076b69b37ef78ada
       run_info_file:
         name: models/orb/orb-v2/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73054930
-        size: 5320
-        md5: b94fd2344687412361820138523e0a75
+        url: https://figshare.com/files/73218325
+        size: 5224
+        md5: e5fe6fdf1c0c6808b561d471e92ef62e
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 6391.06, load_time_sec: 279.19, max_rss_gb: 2.842, max_gpu_mem_gb: 0.365}  # other runs shared the GPU, so the wall time is an upper bound

@@ -1,6 +1,6 @@
 model_name: MEGNet
 model_key: megnet
-model_version: v2022.9.20
+model_version: v1.3.2
 dates:
   benchmark_added: '2022-11-14'
   paper_published: '2018-12-12'
@@ -24,7 +24,7 @@ authors:
   orcid: https://orcid.org/0000-0001-5726-2587
   email: ongsp@ucsd.edu
 
-repo: https://github.com/materialsvirtuallab/megnet
+repo: https://github.com/materialyzeai/megnet
 doi: https://doi.org/10.1021/acs.chemmater.9b01294
 paper: https://arxiv.org/abs/1812.05055
 pypi: https://pypi.org/project/megnet
@@ -33,9 +33,9 @@ checkpoint_url: https://figshare.com/files/22291785
 checkpoint_sha256: c48701aef728bf3d230a31213e1ff3e2dd6f6d3895ca5d29f27ae16649634ff3
 license:
   code: BSD-3-Clause
-  code_url: https://github.com/materialsvirtuallab/megnet/blob/f3705760/LICENSE.md
+  code_url: https://github.com/materialyzeai/megnet/blob/f3705760/LICENSE.md
   checkpoint: BSD-3-Clause
-  checkpoint_url: https://github.com/materialsvirtuallab/megnet/blob/f3705760/LICENSE.md
+  checkpoint_url: https://github.com/materialyzeai/megnet/blob/f3705760/LICENSE.md
 
 environment:
   dependencies:
@@ -75,13 +75,13 @@ metrics:
       Recall: 0.579 # fraction
       Accuracy: 0.815 # fraction
       TP: 24718 # count
-      FP: 29484 # count
-      TN: 184791 # count
+      FP: 29485 # count
+      TN: 184790 # count
       FN: 17970 # count
       MAE: 0.128 # eV/atom
       RMSE: 0.204 # eV/atom
-      R2: -0.275 # dimensionless
-      missing_preds: 1 # count
+      R2: -0.274 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.509 # fraction
       DAF: 2.951 # dimensionless

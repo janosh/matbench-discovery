@@ -27,6 +27,7 @@ import pytest
 
 from matbench_discovery import ROOT, SITE_FIG_DATA, file_digest, site_payloads
 from matbench_discovery.enums import DataFiles, Model, TestSubset
+from matbench_discovery.metrics.discovery import MAX_E_FORM_ERROR
 from scripts.site_payloads import relaxations
 from scripts.site_payloads.kappa_103_analysis import row_flag
 
@@ -127,7 +128,11 @@ def check_cumulative_precision_recall() -> None:
         assert_num_list(model["x"])
         assert_num_list(model["precision"], length=len(model["x"]))
         assert_num_list(model["recall"], length=len(model["x"]))
-        assert_num_list(model["end"], length=3)
+        discovery = Model.from_ref(model["model_key"]).metrics["discovery"]
+        published = discovery["unique_prototypes"]
+        n_pred_stable = published["TP"] + published["FP"]
+        end = [n_pred_stable, published["Precision"], published["Recall"]]
+        assert model["end"] == pytest.approx(end, rel=0, abs=6e-4), model["model_key"]
 
 
 def check_roc_models() -> None:
@@ -144,6 +149,7 @@ def check_rolling_mae() -> None:
     assert_num_list(payload["x"])
     for model in assert_models(payload):
         assert_num_list(model["y"], length=len(payload["x"]))
+        assert 0 < min(model["y"]) <= max(model["y"]) <= MAX_E_FORM_ERROR
     assert_xy(payload["density"])
 
 
@@ -257,6 +263,7 @@ def check_kappa_103_analysis() -> None:
     assert len(payload["spg_nums"]) == n_materials
     assert all(1 <= spg <= 230 for spg in payload["spg_nums"])
     assert_num_list(payload["kappa_dft"], length=n_materials)
+    kappa_dft = np.array(payload["kappa_dft"])
     for model in assert_models(payload, "freq_w1_mean", "freq_pairs"):
         for field in ("kappa_ml", "kappa_min", "srme", "freq_w1"):
             assert_num_list(model[field], length=n_materials)
@@ -281,6 +288,20 @@ def check_kappa_103_analysis() -> None:
         mean_without_failures = sum(filter(None, model["freq_w1"])) / n_materials
         excess = model["freq_w1_mean"] - mean_without_failures
         assert excess > 0.01 if None in model["freq_w1"] else abs(excess) < 1e-4
+        # the leaderboard's scores are means of these columns, failures count in full
+        failed, kappa_ml = model["srme_censored"], np.array(model["kappa_ml"], float)
+        rel_diffs = 2 * (kappa_ml - kappa_dft) / (kappa_ml + kappa_dft)
+        rel_diffs[failed] = -2
+        means = {
+            "κ_SRME": np.mean([2 if val is None else val for val in model["srme"]]),
+            "κ_SRE": np.mean(abs(rel_diffs)),
+            "κ_SRD": np.mean(rel_diffs),
+            "κ_failure_rate": np.mean(failed),
+            "spectrum_w1": model["freq_w1_mean"],
+        }
+        metrics = Model.from_ref(model["model_key"]).metrics["phonons"]["kappa_103"]
+        published = {key: metrics[key] for key in means}
+        assert published == pytest.approx(means, rel=0, abs=6e-5), model["model_key"]
 
 
 @pytest.mark.parametrize(
@@ -411,6 +432,7 @@ def test_build_explorer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
         model_assets={},
         models=versions,
         covered=4,
+        recipe=relaxations.RECIPE,
         sources={ref.name: ref.yaml[ref.name]["md5"] for ref in relaxations.WBM_FILES},
     )
     blocks = load_payload("relaxation-blocks", str(tmp_path))
@@ -533,15 +555,16 @@ DISCOVERY_PAYLOADS = (
 GEO_OPT_PAYLOADS = ("struct-rmsd-cdf", "sym-ops-diff-bar")
 ELEMENT_PAYLOADS = {"element-prevalence-vs-error", "per-element-each-errors"}
 PREDICTION_ROLES = {"generator", "payload_numerics"}
-ERROR_ROLES = PREDICTION_ROLES | {"prediction_error_loader"}
-# predicted hull distances come from metrics.discovery.pred_hull_dist
-HULL_DIST_ROLES = PREDICTION_ROLES | {"stability_metrics"}
-RECIPE_ROLES = dict.fromkeys(DISCOVERY_PAYLOADS, HULL_DIST_ROLES) | {
+DISCOVERY_ROLES = PREDICTION_ROLES | {
+    "prediction_errors",
+    "prediction_loader",
+    "stability_metrics",
+}
+RECIPE_ROLES = dict.fromkeys({*DISCOVERY_PAYLOADS, *ELEMENT_PAYLOADS}, DISCOVERY_ROLES)
+RECIPE_ROLES |= {
     "symmetry-sensitivity": {"generator", "wbm_symmetry"},
     "struct-rmsd-cdf": PREDICTION_ROLES | {"geo_opt_metrics", "symmetry_reader"},
     "sym-ops-diff-bar": {"generator", "symmetry_reader"},
-    "element-prevalence-vs-error": ERROR_ROLES,
-    "per-element-each-errors": {"generator", "prediction_error_loader"},
     "kappa-103-analysis": {
         "generator",
         "kappa_metrics",

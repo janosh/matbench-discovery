@@ -17,7 +17,6 @@
   import { Close } from 'svelte-widgets/icons'
   import {
     ALL_METRICS,
-    DISCOVERY_SET_LABELS,
     format_property_path,
     format_relative_time,
     HYPERPARAMS,
@@ -36,16 +35,9 @@
   import { to_error } from 'svelte-widgets/utils'
   import { untrack } from 'svelte'
 
-  // Keep size-select labels short by dropping discovery-set segments and abbreviating
-  // "Geometry Optimization" to "Geo Opt".
-  const discovery_set_keys = Object.keys(DISCOVERY_SET_LABELS)
+  // Keep size-select labels short by abbreviating "Geometry Optimization" to "Geo Opt".
   const format_size_option_path = (path: string): string =>
-    format_property_path(
-      path
-        .split(`.`)
-        .filter((part) => !discovery_set_keys.includes(part))
-        .join(`.`),
-    ).replace(`Geometry Optimization`, `Geo Opt`)
+    format_property_path(path).replace(`Geometry Optimization`, `Geo Opt`)
 
   type ScatterOption = Label & { categories?: Record<string, string> }
 
@@ -365,7 +357,8 @@
 
 <svelte:window
   onpointerdowncapture={({ target }) =>
-    (pointer_on_plot = target instanceof Node && Boolean(wrapper?.contains(target)))}
+    (pointer_on_plot = target instanceof Node && Boolean(wrapper?.contains(target)))
+  }
   onkeydown={(event) => {
     // only Esc aimed at this plot (or at nothing right after clicking it) clears the
     // selection: Esc also closes nav menus and table cell selections, which must keep it
@@ -398,13 +391,9 @@
         on_change={(event) => {
           if (event.type === `add` && event.option) size_key = event.option.key
         }}
-        style="flex: none; width: 200px; min-width: 0; margin: 0"
-        ul_selected_props={{
-          style: `flex-wrap: nowrap; overflow: hidden; min-width: 0;`,
-        }}
-        li_selected_props={{
-          style: `font-size: 14px; min-width: 0; max-width: 100%; overflow: hidden;`,
-        }}>
+        style="flex: none; width: 200px; min-width: 0; margin: 0; font-size: 14px"
+        ul_selected_props={{ style: `flex-wrap: nowrap; min-width: 0` }}
+        li_selected_props={{ style: `min-width: 0; max-width: 100%` }}>
         {#snippet children({ option: prop, type })}
           <span class={{ 'selected-label': type === `selected` }}>
             {@html prop.label}
@@ -442,7 +431,7 @@
     {/each}
     <div class="models-picker">
       <label for="{picker_id}-shown">Show</label>
-      <!-- checkbox list instead of a legend: 50+ legend items buried the plot -->
+      <!-- instead of a legend: 50+ legend items buried the plot -->
       <MultiSelect
         id="{picker_id}-shown"
         options={model_options}
@@ -460,14 +449,14 @@
           }
         }
         key={(opt: { key: string }) => opt.key}
-        keep_selected_in_dropdown="checkboxes"
+        keep_selected_in_dropdown="plain"
         select_all_option
         selected_display="summary"
         labels={{
           selected_summary: (count, total) => `${count} of ${total} ${item_name}`,
         }}
         placeholder="No {item_name}"
-        style="flex: none; width: 200px; margin: 0; font-size: 14px; --sms-li-selected-plain-bg: transparent; --sms-li-selected-plain-border: 1px solid transparent" />
+        style="flex: none; width: 200px; margin: 0; font-size: 14px" />
     </div>
     {#if model_selection && comparison.keys.size}
       <button
@@ -491,11 +480,16 @@
   </div>
 
   {#if !plot_data.length}
-    <p style="text-align: center">No {item_name} have values for all selected columns.</p>
+    <p>No {item_name} have values for all selected columns.</p>
   {:else if model_options.every(({ key }) => hidden_keys.has(key))}
-    <p style="text-align: center">
+    <p>
       No {item_name} shown.
-      <button type="button" onclick={() => (hidden_keys = new Set())}>Show all</button>
+      <button
+        type="button"
+        style="font-size: inherit"
+        onclick={() => (hidden_keys = new Set())}>
+        Show all
+      </button>
     </p>
   {/if}
 
@@ -530,6 +524,7 @@
         radius_range: width && width < 600 ? [3, 10] : [4, 13],
         type: scales.size,
       }}
+      size_legend={{ format: axes.size_value?.format }}
       color_bar={{
         title: format_label_title(axes.color_value),
         tick_format: colorbar_tick_format(axes.color_value),
@@ -573,9 +568,10 @@
           <strong>{metadata.model_name}</strong><br />
           {@html axes.x?.label}: {x_formatted}
           {#if axes.x?.key === `benchmark_added` && metadata.days_ago}
-            <small>({metadata.days_ago})</small>{/if}<br />
+            <small>({metadata.days_ago})</small>
+          {/if}<br />
           {@html axes.y?.label}: {y_formatted}<br />
-          {#if ![`model_params`, `benchmark_added`].includes(axes.color_value.key)}
+          {#if ![x_key, y_key, size_key].includes(color_key)}
             {@html axes.color_value.label}:
             {#if !is_finite_number(metadata.color_value)}
               n/a
@@ -585,7 +581,9 @@
                 : format_value_or_num(metadata.color_value, axes.color_value.format)}
             {/if}<br />
           {/if}
-          {#if is_finite_number(metadata.size_value)}
+          {#if
+            ![x_key, y_key].includes(size_key) && is_finite_number(metadata.size_value)
+          }
             {@html axes.size_value.label}:
             {format_value_or_num(metadata.size_value, axes.size_value.format)}<br />
           {/if}
@@ -596,9 +594,7 @@
               .find(Boolean),
           )}
           {#if cost}<small>{cost}</small><br />{/if}
-          {#if model_selection}<small>
-              Click to select or deselect this model.
-            </small>{/if}
+          {#if model_selection}<small>Click to select or deselect this model.</small>{/if}
         {/if}
       {/snippet}
     </Plot>
@@ -636,6 +632,11 @@
     /* paint above the (later-DOM) plot so the open dropdown stays interactive */
     position: relative;
     z-index: 1;
+  }
+  /* as small as the controls above it */
+  div.dynamic-scatter > p {
+    text-align: center;
+    font-size: 14px;
   }
   div.log-controls,
   div.log-controls label,
@@ -676,22 +677,11 @@
       }
     }
     /* zebra stripes like table rows (app.css) to tell adjacent options apart */
-    ul.options > li:nth-child(odd):not(.active) {
+    ul.options > li:nth-child(odd):not(.active, .selected) {
       background: var(--table-odd);
     }
   }
   .models-picker :global {
-    /* checkboxes a bit smaller than MultiSelect's 16px, centered on their label */
-    ul.options > li:has(> input.option-checkbox) {
-      display: flex;
-      align-items: center;
-    }
-    input.option-checkbox {
-      width: 13px;
-      height: 13px;
-      margin: 0 8px 0 0;
-      flex-shrink: 0;
-    }
     /* keep the "remove all" × inside the field: the count list must shrink instead */
     ul.selected {
       min-width: 0;
@@ -708,12 +698,9 @@
     border-radius: 1em;
     font-size: 14px;
   }
-  /* vertical padding keeps subscripts (N_structures) inside the clipped box,
-     symmetric so the label stays centered */
   span.selected-label {
     display: block;
-    padding-block: 0.25em;
-    overflow: hidden;
+    overflow: clip visible; /* subscripts (N_structures) reach below the label */
     text-overflow: ellipsis;
     white-space: nowrap;
     small {

@@ -39,15 +39,15 @@
         "sha256": "6420bd71a43b293022a5f2d2f7693446288f844d5e3e584082ae618c14384c9b"
       }
     },
-    "alphanet-v1-oam": {
+    "alphanet-oam-v1.5": {
       "modes": {
-        "asset": "kappa-parity-phonondb-v1-modes-alphanet-v1-oam-6a4d60e6fa0a3567.json.gz",
-        "sha256": "314266418a1d2d11c0fb9a51d00cffd923935bb5045895276f109e57d8a94d03",
-        "source_md5": "d0facfb94d92cd944ac4b26773dbfa4e"
+        "asset": "kappa-parity-phonondb-v1-modes-alphanet-oam-v1.5-50ddad2350da2bf7.json.gz",
+        "sha256": "73461fe9e0199d6174ba261b973e1c3f5b2904f0f13fa425c1d4bdd2ca9a82c3",
+        "source_md5": "26507d5bf6741c42b59b6a251d8a5968"
       },
       "parity": {
-        "asset": "kappa-parity-phonondb-v1-model-alphanet-v1-oam-df6994b3114ace87.json.gz",
-        "sha256": "2bad5ebf2b713088322cc3d4a6e63014385ea085824a77c33f0ec07863cc2e50"
+        "asset": "kappa-parity-phonondb-v1-model-alphanet-oam-v1.5-189499a90bb06a16.json.gz",
+        "sha256": "5265471823abadfe4dccb4c0b80bd90a3c7dbab09aed08b1edbc232dd01dc2f7"
       }
     },
     "atomicflow": {
@@ -68,8 +68,8 @@
         "source_md5": "200d2c600b1e3dd59561f10128fbaef8"
       },
       "parity": {
-        "asset": "kappa-parity-phonondb-v1-model-bam-mp-dens-6c6e0cb76621bc77.json.gz",
-        "sha256": "c57452ee2d1abb62c07c6d8f9ea04d8a3e4f72c0fb12a80094be8a28eda57c87"
+        "asset": "kappa-parity-phonondb-v1-model-bam-mp-dens-5e325f3a20cdb5cf.json.gz",
+        "sha256": "079d3d8a19184eb16e93dbcee22d69ddc4cdf9b1bf01554f3b97b26acffd6ea5"
       }
     },
     "chgnet-0.3.0": {
@@ -134,8 +134,8 @@
         "source_md5": "dae79bf598327c65daaecb77b70767ae"
       },
       "parity": {
-        "asset": "kappa-parity-phonondb-v1-model-dpa-4.1c-air-oam-b020a3981526c88b.json.gz",
-        "sha256": "f8eb40f3e93df0f2406bc673f56265d28fd42e55df73df71bb0ff4d4fceaa1aa"
+        "asset": "kappa-parity-phonondb-v1-model-dpa-4.1c-air-oam-01e981c1214cbcdb.json.gz",
+        "sha256": "20229a70f879490db805a6424d6e2a130d73ff9d3b12d90152021780bc3ec992"
       }
     },
     "eqnorm-mptrj": {
@@ -200,8 +200,8 @@
         "source_md5": "539ea338407dda73fcbabf99c5e69a7a"
       },
       "parity": {
-        "asset": "kappa-parity-phonondb-v1-model-eqv2-m-omat-salex-mp-5e893a816441edfc.json.gz",
-        "sha256": "5f5f33196a12565e99432b2b8af08cda0b5b1291aef088b32074756cca8c8860"
+        "asset": "kappa-parity-phonondb-v1-model-eqv2-m-omat-salex-mp-cd839e703b91f6ed.json.gz",
+        "sha256": "4ce1f458434d788e508bb93320367083aafad6f76c3d0fdc0a39c0cb14f7ff7f"
       }
     },
     "eqv2-s-dens-mp": {
@@ -409,8 +409,8 @@
         "source_md5": "113d8424fefce3b9bb766ebb144635d2"
       },
       "parity": {
-        "asset": "kappa-parity-phonondb-v1-model-mace-soyo-oam-41b4eac8bc86dbc7.json.gz",
-        "sha256": "6c4c5c00dad90722ae19ac7f8391f64848e8cd2aa205477be86d8c52a58a8673"
+        "asset": "kappa-parity-phonondb-v1-model-mace-soyo-oam-2293487fdef94403.json.gz",
+        "sha256": "961c048d7b5a427db0a4c964f099ea41a7327dc772adc9a3560c885cba5f3a2c"
       }
     },
     "matris-10m-mp": {
@@ -634,6 +634,11 @@
       }
     }
   },
-  "row_count": 103,
-  "schema_version": 3
+  "recipe": {
+    "matbench_discovery/metrics/phonons.py": "f501c98f555f5abd09d0f423ba4c824bd566d80f41ca76ccc98544612b1c1e41",
+    "matbench_discovery/phonons/__init__.py": "10de76fe994b881b2dea88d3e03ac111927f542bb2c47dcfd43221ce7a3e9e03",
+    "site/scripts/asset_helpers.py": "4ff1177dff0b3a05338dda4d13f4f79b5c27304d0cae6409ea6b718a0e69fbab",
+    "site/scripts/generate-kappa-parity-assets.py": "5c9f91a0f6edaa33f2515e44c95150e24bec06037c2248720c1a4bbb0270efe2"
+  },
+  "row_count": 103
 }

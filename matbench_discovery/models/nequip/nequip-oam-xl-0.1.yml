@@ -35,7 +35,7 @@ trained_by:
   corresponding: true
 
 repo: https://github.com/mir-group/nequip
-doi: https://doi.org/10.5281/zenodo.16980200
+doi: https://doi.org/10.5281/zenodo.18775904
 paper: https://arxiv.org/abs/2504.16068
 docs: https://nequip.readthedocs.io/en/latest/
 pr_url: https://github.com/janosh/matbench-discovery/pull/298
@@ -54,8 +54,8 @@ train_task: S2EFS
 test_task: IS2RE-SR
 targets: EFS_G
 training_sets: [MPtrj, OMat24, sAlex]
-size: XL
 model_params: 32100000
+fine_tune: true
 training_cost:
   # ~9.8h per epoch, 30 epochs plus fine-tune
   entries:
@@ -174,13 +174,13 @@ metrics:
       Recall: 0.904 # fraction
       Accuracy: 0.963 # fraction
       TP: 38610 # count
-      FP: 5406 # count
-      TN: 208869 # count
+      FP: 5407 # count
+      TN: 208868 # count
       FN: 4078 # count
       MAE: 0.019 # eV/atom
-      RMSE: 0.065 # eV/atom
-      R2: 0.871 # dimensionless
-      missing_preds: 2 # count
+      RMSE: 0.066 # eV/atom
+      R2: 0.866 # dimensionless
+      missing_preds: 0 # count
     unique_prototypes:
       F1: 0.912 # fraction
       DAF: 5.931 # dimensionless
@@ -286,7 +286,7 @@ metrics:
         md5: 337226f45d08c28ca8880297df050a39
       run_info_file:
         name: models/nequip/nequip-oam-xl-0.1/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73054060
-        size: 5333
-        md5: 5d49783095d72440a7b9506d5baae18d
+        url: https://figshare.com/files/73218316
+        size: 5237
+        md5: 42f1d89646dda6559061c3e802274b91
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float64, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 10566.31, load_time_sec: 187.65, max_rss_gb: 2.586, max_gpu_mem_gb: 34.759}  # other runs shared the GPU, so the wall time is an upper bound
