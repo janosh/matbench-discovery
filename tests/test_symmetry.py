@@ -8,7 +8,6 @@ import pandas as pd
 import pyarrow.parquet as pq
 import pytest
 from pymatgen.core import Lattice, Structure
-from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
 from matbench_discovery import symmetry, symmetry_files
 from matbench_discovery.enums import Key
@@ -291,7 +290,7 @@ def test_analyze_symmetry_is_cell_choice_invariant(
     other_struct = (
         cubic_struct * (2, 2, 2)
         if cell == "supercell"
-        else SpacegroupAnalyzer(cubic_struct).get_primitive_standard_structure()
+        else cubic_struct.get_primitive_structure()
     )
     df_conventional = symmetry.analyze_symmetry({"conventional": cubic_struct})
     df_other = symmetry.analyze_symmetry({cell: other_struct})
