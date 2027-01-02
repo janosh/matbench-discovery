@@ -12,7 +12,6 @@ import math
 import os
 import sys
 import time
-import traceback
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
@@ -44,6 +43,7 @@ from matbench_discovery.phonons.schema import normalize_kappa_result
 from matbench_discovery.relaxation import resolve_cell_filter, resolve_optimizer
 from matbench_discovery.runs import (
     check_resume_labels,
+    error_info,
     material_id_from_atoms,
     material_id_hash,
     memory_peaks,
@@ -549,12 +549,7 @@ def calc_kappa_for_structure(
             phonons = harmonic.harmonic_data_from_phono3py(phono3py)
             result["phonon_errors"] = phonons["errors"]
         except Exception as exc:  # noqa: BLE001 - sidecar is optional, kappa is not
-            result["phonon_errors"] = {
-                "harmonic": {
-                    "message": f"{type(exc).__name__}: {exc}",
-                    "traceback": traceback.format_exc(),
-                }
-            }
+            result["phonon_errors"] = {"harmonic": error_info(exc)}
         # imaginary modes mean the harmonic reference is unstable, so BTE conductivity
         # is not physically well-defined and the material scores the maximum SRME
         if (
@@ -573,9 +568,10 @@ def calc_kappa_for_structure(
             error_stage = "Conductivity"
             result |= ltc.calc_conductivity(phono3py, settings.temperatures)
     except Exception as exc:  # noqa: BLE001 - every material failure is persisted
-        error = f"{error_stage}Error: {type(exc).__name__}: {exc}"
+        info = error_info(exc)
+        error = f"{error_stage}Error: {info['message']}"
         result["errors"].append(error)
-        result["error_traceback"].append(traceback.format_exc())
+        result["error_traceback"].append(info["traceback"])
     return KappaComputation(
         normalize_kappa_result(result), forces, error, phonons=phonons
     )

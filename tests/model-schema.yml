@@ -660,13 +660,6 @@ definitions:
         description: >
           Extra ``uv --find-links`` URLs for the non-project runner path. Ignored
           when ``project`` is set (put find-links in that project's pyproject).
-      extra_index_urls:
-        type: array
-        items:
-          $ref: '#/definitions/http_url'
-        description: >
-          Extra ``uv --extra-index-url`` entries for the non-project runner path.
-          Ignored when ``project`` is set.
       project:
         type: [string, 'null']
         description: >

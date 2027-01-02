@@ -300,7 +300,6 @@ class CalcSpec:
     make_calc: Callable[..., Calculator]
     deps: tuple[str, ...] = ()  # YAML environment.dependencies (submission provenance)
     find_links: tuple[str, ...] = ()  # uv --find-links (e.g. PyG/dgl wheel pages)
-    extra_index_url: tuple[str, ...] = ()  # uv --extra-index-url entries
     project: str | None = None
     uv_config: str | None = None  # uv.toml next to the model YAML (uv --config-file)
     auto_checkpoint: bool = False
@@ -330,9 +329,9 @@ class CalcSpec:
 
         With project, that pyproject owns resolution (incl. Python and
         override-dependencies); YAML dependencies stay for display only. Otherwise
-        the script's PEP 723 header picks Python and core packages, and runner_deps,
-        find_links and extra indexes add the model's calculator stack: CPU builds for a
-        --dry-run without an NVIDIA driver (CUDA kernel wheels fail to load there).
+        the script's PEP 723 header picks Python and core packages, and runner_deps and
+        find_links add the model's calculator stack: CPU builds for a --dry-run without
+        an NVIDIA driver (CUDA kernel wheels fail to load there).
         """
         if self.project:
             mode = ["--project", self.project, "--isolated", "python"]
@@ -342,7 +341,6 @@ class CalcSpec:
             pairs = (
                 *(("--with", dep) for dep in self.runner_deps(cpu=cpu)),
                 *(("--find-links", url(link)) for link in self.find_links),
-                *(("--extra-index-url", url(index)) for index in self.extra_index_url),
                 *((("--config-file", self.uv_config),) if self.uv_config else ()),
             )
             mode = ["--no-project", *(tok for pair in pairs for tok in pair)]
@@ -369,7 +367,6 @@ def _runtime_calc_spec(
             make_calc,
             deps=tuple(environment["dependencies"]),
             find_links=tuple(environment.get("find_links", ())),
-            extra_index_url=tuple(environment.get("extra_index_urls", ())),
             project=environment.get("project"),
             uv_config=uv_config if os.path.isfile(uv_config) else None,
             auto_checkpoint=auto_checkpoint,

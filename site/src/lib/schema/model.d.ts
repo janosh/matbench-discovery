@@ -450,11 +450,6 @@ export interface Environment {
    */
   find_links?: HttpUrl[]
   /**
-   * Extra ``uv --extra-index-url`` entries for the non-project runner path. Ignored when ``project`` is set.
-   *
-   */
-  extra_index_urls?: HttpUrl[]
-  /**
    * Optional path to a uv project whose pyproject.toml owns dependency resolution (``uv run --project … --isolated``). Use when ``--with`` cannot express needed overrides (e.g. EquFlash).
    *
    */

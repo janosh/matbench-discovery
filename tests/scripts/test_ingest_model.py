@@ -1075,6 +1075,26 @@ def run_info(versions: object, worker_versions: object = None) -> str:
             run_info(RUN_VERSIONS, WORKER_VERSIONS | {"python": "3.12.1"}),
             [],
         ),
+        *(  # paths are private, URLs and units aren't paths
+            (
+                "mace_mpa_0",
+                json.dumps(
+                    {"run_metadata": {"versions": RUN_VERSIONS, "dataset_path": path}}
+                ),
+                RUN_VERSIONS,
+                [f"diatomics.pred_file has local paths, keep only file names: {found}"]
+                if found
+                else [],
+            )
+            for path, found in (
+                ("/home/me/data/wbm.zip", ["/home/me/data/wbm.zip"]),
+                ("warning:\n/home/me/wbm.zip:3", ["/home/me/wbm.zip"]),
+                ("mace @ file:///home/me/mace", ["/home/me/mace"]),
+                (r"C:\Users\me\wbm.zip", [r"C:\\Users\\me\\wbm.zip"]),
+                ("C:/Users/me/wbm.zip", ["C:/Users/me/wbm.zip"]),
+                ("wbm.zip https://figshare.com/files/1 s3://data/a/b eV/A", []),
+            )
+        ),
         ("mace_mpa_0", None, None, []),  # no run-info files: skipped
     ],
 )

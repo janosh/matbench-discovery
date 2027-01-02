@@ -30,13 +30,13 @@ The run-info sidecar supplies the source, checkpoint, and package provenance.
 from __future__ import annotations
 
 import math
-import traceback
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from matbench_discovery.phonons import IMAGINARY_FREQ_THRESHOLD
+from matbench_discovery.runs import error_info
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -502,10 +502,7 @@ def harmonic_phonon_data(phonon: Phonopy, *, mesh: Sequence[int]) -> dict[str, A
         try:
             data[name] = calculate()
         except Exception as exc:  # noqa: BLE001 - preserve other analyses and FC2
-            data["errors"][name] = {
-                "message": f"{type(exc).__name__}: {exc}",
-                "traceback": traceback.format_exc(),
-            }
+            data["errors"][name] = error_info(exc)
 
     collect("band_path", lambda: harmonic_band_data(phonon))
 

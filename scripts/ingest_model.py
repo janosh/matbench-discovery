@@ -120,6 +120,7 @@ from matbench_discovery.relaxed_structures import (
 )
 from matbench_discovery.remote import figshare
 from matbench_discovery.remote.download import resolve_verified_file
+from matbench_discovery.runs import LOCAL_PATH
 from scripts.evals import diatomics as eval_diatomics
 from scripts.evals import discovery as eval_discovery
 from scripts.evals import md as eval_md
@@ -381,13 +382,13 @@ def check_raw_files(model: Model, checks: Checklist) -> None:
 def check_run_provenance(model: Model, checks: Checklist) -> None:
     """Check the package versions a pending submission's runs recorded (run_metadata
     of each task's run-info, read or downloaded): no dirty builds, every YAML
-    environment pin recorded (CUDA-only wheels aside) and satisfied, and one version
-    of each model package across tasks. A worker model (CalcSpec.worker_python) is
-    held to all its pins by the worker's own environment (worker_versions). Other
-    models are held to the pins of packages the shared runners don't provide
-    themselves (runner_provided_packages) by versions. The Python version is
-    provenance only: a submission's tasks may run on the contributor's Python and on
-    the shared runners' Python.
+    environment pin recorded (CUDA-only wheels aside) and satisfied, one version of
+    each model package across tasks, and no local paths, as the files get published.
+    A worker model (CalcSpec.worker_python) is held to all its pins by the worker's own
+    environment (worker_versions). Other models are held to the pins of packages the
+    shared runners don't provide themselves (runner_provided_packages) by versions. The
+    Python version is provenance only: a submission's tasks may run on the contributor's
+    Python and on the shared runners' Python.
     """
     label = "Run provenance"
     # local labels (+cu126) name builds of one release, not other code, so pins and
@@ -445,7 +446,8 @@ def check_run_provenance(model: Model, checks: Checklist) -> None:
             with (gzip.open if path.endswith(".gz") else open)(
                 path, mode="rt", encoding="utf-8"
             ) as file:
-                run_metadata = json.load(file).get("run_metadata") or {}
+                text = file.read()
+                run_metadata = json.loads(text).get("run_metadata") or {}
                 recorded = {
                     key: run_metadata.get(key, {})
                     for key in ("versions", "worker_versions")
@@ -453,6 +455,8 @@ def check_run_provenance(model: Model, checks: Checklist) -> None:
         except (OSError, EOFError, ValueError, AttributeError) as exc:
             problems.append(f"{source} unreadable: {type(exc).__name__}: {exc}")
             continue
+        if paths := sorted(set(LOCAL_PATH.findall(text))):
+            problems.append(f"{source} has local paths, keep only file names: {paths}")
         if not isinstance(recorded["versions"], dict) or not recorded["versions"]:
             problems.append(f"{source} records no package versions")
             continue
@@ -716,7 +720,6 @@ def check_submission(model: Model, checks: Checklist) -> bool:
             *("uv", "pip", "compile", "-q", "-o", os.devnull, "-", "--python-version"),
             *(python, "--python-platform", "x86_64-manylinux_2_28"),
             *(f"--find-links={url}" for url in calc_spec.find_links),
-            *(f"--extra-index-url={url}" for url in calc_spec.extra_index_url),
         ]
         try:
             subprocess.run(

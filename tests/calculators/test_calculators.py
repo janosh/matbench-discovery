@@ -291,7 +291,6 @@ def test_uv_command_layers_model_packages_on_runner_env(
         "python_version": "3.11",  # provenance only
         "dependencies": ["ase==3.22.1", "Pymatgen>=2024", "torch==2.0.1", "fake-mlip"],
         "find_links": ["https://data.pyg.org/whl/torch-2.0.1.html"],
-        "extra_index_urls": ["https://example.org/simple"],
     }
     patch_model_metadata(monkeypatch, Model["mace_mp_0"], {"environment": environment})
     model = Model["mace_mp_0"]
@@ -301,7 +300,6 @@ def test_uv_command_layers_model_packages_on_runner_env(
         *("uv", "run", "--no-project"),
         *("--with", "torch==2.0.1", "--with", "fake-mlip"),
         *("--find-links", "https://data.pyg.org/whl/torch-2.0.1.html"),
-        *("--extra-index-url", "https://example.org/simple"),
         *("scripts/run_md.py", "--model", "mace_mp_0"),
     ]
     # a uv.toml next to a family's YAMLs (Orb: dm-tree's CMake policy) is passed along
@@ -337,15 +335,14 @@ def test_cpu_requirement(dep: str, cpu_dep: str | None) -> None:
 
 
 def test_cpu_dry_run_wheel_urls(monkeypatch: pytest.MonkeyPatch) -> None:
-    """CPU dry runs point CUDA wheel pages and indexes at their CPU variants."""
+    """CPU dry runs point CUDA wheel pages at their CPU variants."""
     monkeypatch.setattr(calculators.shutil, "which", lambda _name: None)
     pyg = "https://data.pyg.org/whl/torch-2.10.0+{}.html"
-    dgl, torch = "https://data.dgl.ai/{}/repo.html", "https://download.pytorch.org/{}"
-    links, index = (pyg.format("cu126"), dgl.format("cu121")), (torch.format("cu132"),)
-    spec = calculators.CalcSpec(EMT, find_links=links, extra_index_url=index)
-    assert spec.uv_run_cmd("x.py", "--dry-run")[3:9] == [
+    dgl = "https://data.dgl.ai/{}/repo.html"
+    links = (pyg.format("cu126"), dgl.format("cu121"))
+    spec = calculators.CalcSpec(EMT, find_links=links)
+    assert spec.uv_run_cmd("x.py", "--dry-run")[3:7] == [
         *("--find-links", pyg.format("cpu"), "--find-links", dgl.format("cpu")),
-        *("--extra-index-url", torch.format("cpu")),
     ]
     assert spec.uv_run_cmd("x.py")[4] == links[0]  # full runs keep the YAML URLs
 

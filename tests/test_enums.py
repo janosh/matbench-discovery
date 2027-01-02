@@ -19,6 +19,7 @@ from matbench_discovery import enums as enums_mod
 from matbench_discovery.enums import DataFiles, Model
 from matbench_discovery.model_yaml import iter_file_refs
 from matbench_discovery.remote import download, figshare
+from matbench_discovery.runs import LOCAL_PATH
 from tests.utils import make_mock_response, patch_model_metadata
 
 
@@ -310,10 +311,15 @@ def first_byte(session: requests.Session, url: str) -> requests.Response:
 
 
 @pytest.mark.network
-def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
-    """All models' files are in project Figshare articles with matching size/md5, so
-    a new model's PR fails until ingestion archives its files.
+def test_models_ingested(url_session: requests.Session) -> None:
+    """No model is pending, and all models' files are in project Figshare articles with
+    matching size/md5, so a new model's PR fails until a maintainer ingests it.
     """
+    pending = [model.key for model in Model if model.metadata["lifecycle"] == "pending"]
+    assert not pending, (
+        f"a maintainer ingests {pending} with `scripts/ingest_model.py <model> "
+        "--archive`, which sets them active"
+    )
     # checked from public file listings, no downloads
     hosted: dict[str, dict[str, Any]] = {}
     article_ids = (
@@ -363,9 +369,9 @@ def test_model_file_refs_match_figshare(url_session: requests.Session) -> None:
 
 @pytest.mark.network
 def test_pending_files_are_public(url_session: requests.Session) -> None:
-    """Pending submissions' files download without authentication. Those of active
-    models are compared with the project articles' listings above instead: one request
-    per file makes Figshare block the runner.
+    """Pending submissions' files download without authentication, run infos without
+    local paths. Those of active models are compared with the project articles' listings
+    above instead: one request per file makes Figshare block the runner.
     """
     problems = []
     for model in Model:
@@ -387,6 +393,13 @@ def test_pending_files_are_public(url_session: requests.Session) -> None:
                 problem = "a web page"
             elif size.isdigit() and file_ref.get("size") not in {None, int(size)}:
                 problem = f"{size} instead of {file_ref['size']} bytes"
+            elif name.endswith("run-info.json"):
+                download_url = download.direct_download_url(url)
+                run_info = url_session.get(download_url, timeout=TIMEOUT)
+                run_info.raise_for_status()
+                if not (path := LOCAL_PATH.search(run_info.text)):
+                    continue
+                problem = f"local path {path[0]}"
             else:
                 continue
             problems.append(f"{model.name}: {problem} for {name} at {url}")
