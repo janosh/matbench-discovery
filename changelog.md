@@ -62,7 +62,7 @@ Discovery scores were recomputed for 82 models, diatomic scores for 59 and phono
 
 ### Other
 
-- `scripts/evals/geo_opt.py` loads only the DFT structures an analysis needs, inside its workers: a 1,000-structure check drops from 77 s to 20 s, and a fully cached run from 50 s and 9.1 GB to 1.7 s and 0.4 GB.
+- `scripts/evals/geo_opt.py` loads only the DFT structures an analysis needs (a 1,000-structure check drops from 77 s to 20 s) and spreads each model's structures over all cores: one model takes 3 instead of ~20 min on 12 cores.
 - New submissions must register complete raw files for every task they run, not only scores: relaxed structures with their index, force sets and harmonic phonons, packed MD trajectories (`rollout_file`) and diatomic curves. `scripts/ingest_model.py --check` fails without them.
 - New cost sources for models whose scored run shared its GPU or used another one: `retimed` is a separate full run on a dedicated GPU, `estimated` is extrapolated from part of such a run, as a YAML comment explains. Recomputing or rescoring the same run keeps both.
 - Every model with `retimed` or `estimated` costs links a `metrics.discovery.timing_file`: the time, step and atom count of each structure or MD system behind them, and the code, settings and package versions they ran with. The shared runners now record the same in each run's metadata, plus the CPU, GPU driver and all GPU memory in use (torch) or JAX's peak GPU memory.

@@ -152,6 +152,9 @@ def test_analyze_model_metrics_and_debug_paths(
             )
     lifecycle = "pending" if cache == "pending" else "active"
     model = register_geometry(model_dir, monkeypatch, section, lifecycle=lifecycle)
+    # threads see the patched functions below
+    monkeypatch.setattr(eval_geo_opt, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(eval_geo_opt, "CHUNK_SIZE", 1)
     before = Path(model.yaml_path).read_bytes()
     structures = eval_geo_opt.load_model_structs(str(source))
     # IDs in gaps of the WBM test set are not scored, also not as failures
@@ -197,8 +200,10 @@ def test_analyze_model_metrics_and_debug_paths(
             side_effect=AssertionError("stale cache"),
         ),
     ):
-        scores = eval_geo_opt.analyze_model(model, references, debug_mode=debug_mode)
-    distances.assert_called_once()
+        scores = eval_geo_opt.analyze_model(
+            model, references, debug_mode=debug_mode, workers=2
+        )
+    assert distances.call_count == len(selected)  # one structure per chunk
     load_dft.assert_called_once_with(set(selected))
     assert old.read_bytes() == old_bytes
     assert scores is not None
@@ -389,12 +394,12 @@ def test_main_reports_every_model(
         "m3gnet": None,
     }
 
-    def fake_analyze(model: Model, **_kwargs: object) -> None:
+    def fake_analyze(model: Model, *_args: object, **kwargs: object) -> None:
+        assert kwargs["workers"] == 3
         if error := outcomes[model.name]:
             raise error
 
     monkeypatch.setattr(eval_geo_opt, "analyze_model", fake_analyze)
-    monkeypatch.setattr(eval_geo_opt, "ProcessPoolExecutor", ThreadPoolExecutor)
     monkeypatch.setattr(wbm_symmetry, "load_reference", dict)
-    assert eval_geo_opt.main(["--models", *outcomes]) == 1
+    assert eval_geo_opt.main(["--workers", "3", "--models", *outcomes]) == 1
     assert "1 skipped, 2 failed" in capsys.readouterr().out

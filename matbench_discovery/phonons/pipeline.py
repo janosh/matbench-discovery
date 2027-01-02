@@ -428,7 +428,8 @@ def build_phonon_manifest(
         )
     manifest = PhononRunManifest(
         model_key=model_key_of(model),
-        dataset_path=os.path.abspath(dataset_path),
+        # published in the run info, so leave out the submitter's folders
+        dataset_path=os.path.basename(dataset_path),
         dataset_hash=file_digest(dataset_path),
         material_ids=material_ids,
         material_id_hash=material_id_hash(material_ids),

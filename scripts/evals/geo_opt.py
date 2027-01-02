@@ -16,8 +16,8 @@ Example usage:
 
 # %%
 import gzip
+import itertools
 import json
-import multiprocessing as mp
 import os
 from collections.abc import Collection
 from concurrent.futures import ProcessPoolExecutor
@@ -25,6 +25,7 @@ from typing import Any
 
 import pandas as pd
 from pymatgen.core import Structure
+from tqdm import tqdm
 
 from matbench_discovery import artifact_path, file_digest, symmetry, wbm_symmetry
 from matbench_discovery.cli import (
@@ -54,6 +55,8 @@ from matbench_discovery.symmetry_files import (
     read_symmetry_file,
     write_symmetry_file,
 )
+
+CHUNK_SIZE = 500  # structures per task of a worker process
 
 
 def load_model_structs(geo_opt_path: str, limit: int = 0) -> dict[str, Structure]:
@@ -125,17 +128,28 @@ def _reuse_analysis(metrics: dict[str, Any], name: str, geo_md5: str | None) -> 
     return True
 
 
+def analyze_structures(
+    structs: dict[str, Structure], dft_structs: dict[str, Structure]
+) -> list[pd.DataFrame]:
+    """Distances to DFT, then the symmetries at each of SYMPRECS."""
+    return [
+        symmetry.structure_distances(structs, dft_structs, pbar=False),
+        *(symmetry.analyze_symmetry(structs, symprec=p, pbar=False) for p in SYMPRECS),
+    ]
+
+
 def analyze_model(
     model: Model,
     dft_analyses: dict[float, pd.DataFrame],
     *,
     debug_mode: int = 0,
-    pbar_pos: int = 0,
+    workers: int = 1,
     overwrite: bool = False,
     write_debug: bool = True,
 ) -> dict[float, dict[str, float]] | None:
-    """Load structures and compute distances once, then score both precisions. Returns
-    None if the model has no relaxed structures file.
+    """Compute distances and symmetries once, in chunks spread over worker processes
+    (the matcher is Python code, threads gain nothing), then score both precisions.
+    Returns None if the model has no relaxed structures file.
     """
     with file_lock(f"{model.yaml_path}.geo-opt"):
         if not debug_mode:
@@ -202,24 +216,30 @@ def analyze_model(
                 or ids_sha256 != read_geo_opt_index(local)["ids_sha256"]
             ):
                 raise ValueError(f"{local}: rows disagree with its geometry index")
-            progress = dict(position=pbar_pos, leave=True)
-            distances = symmetry.structure_distances(
-                structs,
-                load_dft_structs(set(structs)),
-                pbar=dict(desc=f"Matching {model.label} to DFT", **progress),
-            )
-            analyses = {}
-            for prec, reference in dft_analyses.items():
-                predicted = symmetry.analyze_symmetry(
-                    structs,
-                    pbar=dict(
-                        desc=f"Analyzing {model.label} {symprec_key(prec)}", **progress
-                    ),
-                    symprec=prec,
+            dft_structs = load_dft_structs(set(structs))
+            if not dft_structs:
+                raise ValueError(
+                    f"No reference structure for IDs like {[*structs][:3]}"
                 )
-                analyses[prec] = symmetry.pred_vs_ref_struct_symmetry(
-                    predicted, reference, distances
+            rows = itertools.batched(structs.items(), CHUNK_SIZE, strict=False)
+            chunks = [dict(chunk) for chunk in rows]
+            references = [
+                {key: dft_structs[key] for key in chunk.keys() & dft_structs.keys()}
+                for chunk in chunks
+            ]
+            with ProcessPoolExecutor(workers) as pool:
+                run = map if workers == 1 else pool.map
+                results = run(analyze_structures, chunks, references)
+                desc = f"Matching {model.label} to DFT"
+                parts = list(tqdm(results, desc=desc, total=len(chunks)))
+            columns = zip(*parts, strict=True)
+            distances, *symmetries = [pd.concat(column) for column in columns]
+            analyses = {
+                prec: symmetry.pred_vs_ref_struct_symmetry(
+                    predicted, dft_analyses[prec], distances
                 )
+                for prec, predicted in zip(SYMPRECS, symmetries, strict=True)
+            }
 
         scores = {}
         for prec, frame in analyses.items():
@@ -257,7 +277,7 @@ def main(raw_args: list[str] | None = None) -> int:
         "--debug", type=int, default=0, help="If > 0, analyze only this many."
     )
     geo_opt_group.add_argument(
-        "--workers", type=int, default=max(1, mp.cpu_count() - 1)
+        "--workers", type=int, default=max(1, (os.process_cpu_count() or 1) - 1)
     )
     geo_opt_group.add_argument(
         "--overwrite", action="store_true", help="Recompute cached symmetry analyses."
@@ -265,24 +285,18 @@ def main(raw_args: list[str] | None = None) -> int:
     args = parse_cli_args(raw_args, parser=parser)
     models = eval_models(args)
     dft_analysis_dict = wbm_symmetry.load_reference()
-    n_workers = min(len(models), args.workers)
-    with ProcessPoolExecutor(max_workers=n_workers) as executor:
-        futures = {
-            model: executor.submit(
-                analyze_model,
-                model=model,
-                dft_analyses=dft_analysis_dict,
-                debug_mode=args.debug,
-                pbar_pos=idx,
-                overwrite=args.overwrite,
-            )
-            for idx, model in enumerate(models)
-        }
 
-        def evaluate_one(model: Model) -> str | None:
-            return None if futures[model].result() else "no relaxed structures file"
+    def evaluate_one(model: Model) -> str | None:
+        scores = analyze_model(
+            model,
+            dft_analysis_dict,
+            debug_mode=args.debug,
+            workers=args.workers,
+            overwrite=args.overwrite,
+        )
+        return None if scores else "no relaxed structures file"
 
-        return evaluate_models("geo-opt", models, evaluate_one)
+    return evaluate_models("geo-opt", models, evaluate_one)
 
 
 if __name__ == "__main__":

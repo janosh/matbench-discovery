@@ -231,8 +231,9 @@ def test_pred_vs_ref_struct_symmetry(tetragonal_struct: Structure) -> None:
         df_partial.loc[key, rms_cols].tolist()
         == df_compared.loc[key, rms_cols].tolist()
     )
-    with pytest.raises(ValueError, match=r"IDs like \['pred-only'\]"):
-        symmetry.structure_distances({"pred-only": pred_struct}, {key: pred_struct})
+    unpaired = symmetry.structure_distances({"pred-only": pred_struct}, {})
+    assert unpaired.empty
+    assert (unpaired.dtypes == "float64").all()
     # all input columns survive in order, followed by the compared ones
     diff_cols = [Key.spg_num_diff, Key.n_sym_ops_diff]
     assert list(df_compared) == [*cols_in, *diff_cols, *rms_cols]

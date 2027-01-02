@@ -757,6 +757,7 @@ def test_resumable_shards_strict_merge_and_artifacts(
     assert (run_metadata["cost_source"], run_metadata["hardware"]) == (
         *("runner", "test hardware"),
     )
+    assert run_metadata["dataset_path"] == "phonondb.extxyz"  # no local folders
     stem = f"{tmp_path}/2026-07-01-phonons-kappa-103"
     pred_path = f"{stem}.json.gz"
     artifacts = write_kappa_artifacts(merged_run, pred_file_path=pred_path)

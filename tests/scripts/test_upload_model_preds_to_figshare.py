@@ -823,7 +823,7 @@ def test_scored_symmetry_binding(
     for frame in references.values():
         frame["init_spg_num"] = frame.spg_num
     monkeypatch.setattr(scoring, "load_dft_structs", lambda _ids: structures)
-    scores = scoring.analyze_model(MODEL, references)
+    scores = scoring.analyze_model(MODEL, references, workers=2)
     stored = read_geo()
     paired = stored["symprec=1e-2"]["analysis_file"]
     path = artifact_cache / paired["name"]
