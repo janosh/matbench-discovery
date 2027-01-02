@@ -131,19 +131,19 @@ metrics:
   discovery:
     pred_file:
       name: models/alphanet/alphanet-oam-v1.5/2027-01-01-discovery.csv.gz
+      url: https://figshare.com/files/73217602
       size: 1645190
       md5: fb29d69f703a195655ab6d5b550e1282
-      url: https://figshare.com/files/73217602
     run_info_file:
       name: models/alphanet/alphanet-oam-v1.5/2027-01-01-discovery-run-info.json
+      url: https://figshare.com/files/73217605
       size: 8066
       md5: 277d4976a85b002c148f40d55f582c51
-      url: https://figshare.com/files/73217605
     timing_file:
       name: models/alphanet/alphanet-oam-v1.5/2027-01-01-timings.json.gz
+      url: https://figshare.com/files/73217608
       size: 30894
       md5: 463bcfaee8043986043f458f096bf30c
-      url: https://figshare.com/files/73217608
     cost: {source: estimated, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [alphanet_triton], n_processes: 1, run_time_sec: 147340, load_time_sec: 11.82, max_rss_gb: 2.377, max_gpu_mem_gb: 0.376} # extrapolated from 1,000 sampled structures (±1.3%)
     full_test_set:
       F1: 0.819 # fraction
@@ -176,14 +176,14 @@ metrics:
   geo_opt:
     pred_file:
       name: models/alphanet/alphanet-oam-v1.5/2027-01-01-geo-opt.jsonl.gz
+      url: https://figshare.com/files/73217611
       size: 90090825
       md5: 0483d6a72f7c8f5c77dcd1cfc9635279
-      url: https://figshare.com/files/73217611
     index_file:
       name: models/alphanet/alphanet-oam-v1.5/2027-01-01-geo-opt-index.json.gz
+      url: https://figshare.com/files/73217614
       size: 53661
       md5: 62032d47d1fbd1afaadb7a7a87952d8a
-      url: https://figshare.com/files/73217614
     format_version: 2
     analysis_input_md5: 0483d6a72f7c8f5c77dcd1cfc9635279
     rmsd_auc: 0.7347 # fraction
@@ -199,9 +199,9 @@ metrics:
       symmetry_recovery: 0.2745 # fraction
       analysis_file:
         name: models/alphanet/alphanet-oam-v1.5/2027-01-01-geo-opt-moyo=0.22.0.parquet
+        url: https://figshare.com/files/73217617
         size: 7126955
         md5: 74b4e32b651b13b4aa1e477952f33de1
-        url: https://figshare.com/files/73217617
     symprec=1e-5:
       n_sym_ops_mae: 3.7566 # dimensionless
       symmetry_decrease: 0.3041 # fraction
@@ -214,31 +214,31 @@ metrics:
       symmetry_recovery: 0.1779 # fraction
       analysis_file:
         name: models/alphanet/alphanet-oam-v1.5/2027-01-01-geo-opt-moyo=0.22.0.parquet
+        url: https://figshare.com/files/73217617
         size: 7126955
         md5: 74b4e32b651b13b4aa1e477952f33de1
-        url: https://figshare.com/files/73217617
   phonons:
     kappa_103:
       pred_file:
         name: models/alphanet/alphanet-oam-v1.5/2027-01-01-phonons-kappa-103.json.gz
+        url: https://figshare.com/files/73217620
         size: 15618345
         md5: 088353873439f9fdcc79e5fb646c5082
-        url: https://figshare.com/files/73217620
       phonon_file:
         name: models/alphanet/alphanet-oam-v1.5/2027-01-01-phonons-kappa-103-phonons.json.gz
+        url: https://figshare.com/files/73217623
         size: 10706488
         md5: 26507d5bf6741c42b59b6a251d8a5968
-        url: https://figshare.com/files/73217623
       force_file:
         name: models/alphanet/alphanet-oam-v1.5/2027-01-01-phonons-kappa-103-forces.h5
+        url: https://figshare.com/files/73217626
         size: 47963913
         md5: 6c327f9a67f65ed141c484e85a1534fb
-        url: https://figshare.com/files/73217626
       run_info_file:
         name: models/alphanet/alphanet-oam-v1.5/2027-01-01-phonons-kappa-103-run-info.json
+        url: https://figshare.com/files/73217629
         size: 11899
         md5: 1170686e48d7fcb11095f77a8f963c3c
-        url: https://figshare.com/files/73217629
       cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float64, acceleration: [], n_shards: 24, n_processes: 24, run_time_sec: 9752.63, load_time_sec: 128.99, max_rss_gb: 1.878, max_gpu_mem_gb: 15.9}
       κ_SRME: 0.4598
       κ_SRE: 0.2884
@@ -249,9 +249,9 @@ metrics:
   diatomics:
     pred_file:
       name: models/alphanet/alphanet-oam-v1.5/2027-01-01-diatomics.json.gz
+      url: https://figshare.com/files/73217632
       size: 241686
       md5: 5f69bf48fdaa5f1fe4aa5e63457af7bf
-      url: https://figshare.com/files/73217632
     cost: {source: runner, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [alphanet_triton], n_shards: 1, n_processes: 1, run_time_sec: 653.51, load_time_sec: 5.04, max_rss_gb: 1.625, max_gpu_mem_gb: 0.029}
     pbe_wall_dist_mae: 0.06002
     pbe_energy_mae: 0.4106
@@ -274,14 +274,14 @@ metrics:
   md:
     pred_file:
       name: models/alphanet/alphanet-oam-v1.5/2026-12-30-md-metrics.csv.gz
+      url: https://figshare.com/files/73217635
       size: 1048
       md5: e8fe6f543d4cdad002b8264b0127e2c8
-      url: https://figshare.com/files/73217635
     rollout_file:
       name: models/alphanet/alphanet-oam-v1.5/2026-12-30-md-rollouts.tar
+      url: https://figshare.com/files/73217638
       size: 38748160
       md5: 3277fa5b724e17af386aae69db64b7f1
-      url: https://figshare.com/files/73217638
     cost: {source: retimed, hardware: NVIDIA A100-SXM4-40GB, device: cuda, dtype: float32, acceleration: [alphanet_triton], n_processes: 8, run_time_sec: 4024.65, load_time_sec: 58.59, max_rss_gb: 1.798, max_gpu_mem_gb: 1.316}
     rdf_error: 2.9539 # %
     adf_error: 1.9721 # %

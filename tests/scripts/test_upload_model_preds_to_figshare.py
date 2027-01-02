@@ -417,6 +417,7 @@ def test_archived_rollouts_stay_in_their_article(
     with open(archive.yaml_path, encoding="utf-8") as file:
         written = round_trip_yaml.load(file)["metrics"]["md"]["rollout_file"]
     assert (written["url"] == url, written["md5"]) == (not is_new, ARTIFACT_MD5)
+    assert list(written) == ["name", "url", "size", "md5"]  # the evals' order
 
 
 @pytest.mark.parametrize(
