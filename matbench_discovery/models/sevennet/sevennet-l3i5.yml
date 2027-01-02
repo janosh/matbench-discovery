@@ -295,7 +295,7 @@ metrics:
         md5: d1b2c0b3529c2fae37bfd8f843d3c2c6
       run_info_file:
         name: models/sevennet/sevennet-l3i5/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73054096
-        size: 5327
-        md5: c800f6bf86a34446127c6e328c423ad6
+        url: https://figshare.com/files/73218349
+        size: 5231
+        md5: 1d9c58e4f3805d1e909d7b015a425b85
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 7852.16, load_time_sec: 232.68, max_rss_gb: 2.467, max_gpu_mem_gb: 11.67}  # other runs shared the GPU, so the wall time is an upper bound

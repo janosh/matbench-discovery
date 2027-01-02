@@ -279,7 +279,7 @@ metrics:
         md5: b693aeabbc2b74d46fc1f15e935ea2cc
       run_info_file:
         name: models/alphanet/alphanet-v1-oam/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73053955
-        size: 5370
-        md5: d931f5535bde9e0755b0541df8956f46
+        url: https://figshare.com/files/73218178
+        size: 5274
+        md5: 3933221f7f509018e6f4fe1eac14a533
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float64, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 728.87, load_time_sec: 222.98, max_rss_gb: 3.029, max_gpu_mem_gb: 12.971}  # other runs shared the GPU, so the wall time is an upper bound

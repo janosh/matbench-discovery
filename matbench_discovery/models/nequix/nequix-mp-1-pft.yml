@@ -313,7 +313,7 @@ metrics:
         md5: b157f5e3f83443f52477febce0cd3bd7
       run_info_file:
         name: models/nequix/nequix-mp-1-pft/2026-12-28-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73066972
-        size: 5406
-        md5: 0459411ac2f31e25d5e0fb5e0493a9a1
+        url: https://figshare.com/files/73218322
+        size: 5312
+        md5: 2df5d1354f2a5c59c00995f4c4545b6e
       cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: gpu, acceleration: [], n_shards: 8, n_processes: 9, run_time_sec: 20147.69, load_time_sec: 137.29, max_rss_gb: 17.642}  # other runs shared the GPU, so the wall time is an upper bound

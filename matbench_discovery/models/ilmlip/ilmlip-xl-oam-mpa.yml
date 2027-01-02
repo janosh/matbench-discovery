@@ -281,7 +281,7 @@ metrics:
         md5: 05bb00086f29ee39c8706b9d52879a93
       run_info_file:
         name: models/ilmlip/ilmlip-xl-oam-mpa/2026-11-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72030286
-        size: 5315
-        md5: 7f6bbc53665e01f6a32320b9901e6b79
+        url: https://figshare.com/files/73218274
+        size: 5161
+        md5: 43db949f877d146cc49cc55e60cac909
       cost: {source: runner, hardware: CPU (x86_64), device: cpu, dtype: float32, acceleration: [], n_shards: 32, n_processes: 32, run_time_sec: 83470.84, load_time_sec: 238.24, max_rss_gb: 0.991}

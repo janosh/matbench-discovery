@@ -194,9 +194,9 @@ metrics:
         md5: 3ec7e0d1d36afef960cb31edb4712642
       run_info_file:
         name: models/bam_v2/race-v2.2-12m-oam/2026-12-24-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73037080
-        size: 5435
-        md5: 3855a4daaea306f29574f062e0ec3f2c
+        url: https://figshare.com/files/73218343
+        size: 5317
+        md5: b4ee8e51ec5b9b6f43f9991ec6e08383
       cost: {source: runner, hardware: NVIDIA GH200 120GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_shards: 4, n_processes: 4, run_time_sec: 5376.2, load_time_sec: 68.19, max_rss_gb: 12.352}
   diatomics:
     pred_file:

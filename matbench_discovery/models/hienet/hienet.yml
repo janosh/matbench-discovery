@@ -283,7 +283,7 @@ metrics:
         md5: a952a496d3040600f1e8e54b758981e7
       run_info_file:
         name: models/hienet/hienet/2026-12-22-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72909907
-        size: 5484
-        md5: 807a2c165c05a1092638a5461930682b
+        url: https://figshare.com/files/73218262
+        size: 5386
+        md5: 3b4161f6beb783462057d6a001f967e3
       cost: {source: estimated, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 6, n_processes: 10, load_time_sec: 132.13, max_rss_gb: 1.634, max_gpu_mem_gb: 13.769} # measured 15982 s on a shared GPU

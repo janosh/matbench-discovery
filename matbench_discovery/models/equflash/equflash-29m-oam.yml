@@ -185,9 +185,9 @@ metrics:
         md5: e5b5caaabbee475df707891a680fd374
       run_info_file:
         name: models/equflash/equflash-29m-oam/2026-12-28-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73066984
-        size: 5288
-        md5: c991a81fde0b00dafc1da921fd0ad52f
+        url: https://figshare.com/files/73218217
+        size: 5194
+        md5: d2d87782bdd8ec0e25e84dc19dae8e68
       cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 11, run_time_sec: 20109.76, load_time_sec: 549.79, max_rss_gb: 4.534, max_gpu_mem_gb: 19.185}  # other runs shared the GPU, so the wall time is an upper bound
   diatomics:
     pred_file:

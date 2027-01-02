@@ -247,7 +247,7 @@ metrics:
         md5: 2e119bda44251c3d01786ea2ff89733c
       run_info_file:
         name: models/grace/grace-2l-oam-l/2026-12-28-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73066864
-        size: 5328
-        md5: 53a221497572f984b1cff227f11c69e9
+        url: https://figshare.com/files/73218253
+        size: 5234
+        md5: 25cee01f785bb4317d3c84954aea5036
       cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 17874.9, load_time_sec: 316.97, max_rss_gb: 2.532, max_gpu_mem_gb: 1.548}  # other runs shared the GPU, so the wall time is an upper bound

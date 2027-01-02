@@ -223,9 +223,9 @@ metrics:
         md5: 2cc737834c345a48f43c8cf1bbba812e
       run_info_file:
         name: models/mace_soyo/mace-soyo-mptrj/phonon/2026-10-19-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72134284
-        size: 5524
-        md5: 583d1a6470427d9b0dd746ad9400d6ee
+        url: https://figshare.com/files/73218289
+        size: 5428
+        md5: bdc821f64cd2229aa7c39e6bc7da5c9a
       cost: {source: runner, hardware: NVIDIA GeForce RTX 4090, n_shards: 1, run_time_sec: 2158.97, max_rss_gb: 4.593, max_gpu_mem_gb: 2.235}
   md:
     pred_file:

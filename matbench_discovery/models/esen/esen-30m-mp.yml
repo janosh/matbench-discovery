@@ -266,7 +266,7 @@ metrics:
         md5: 11ef743e11a9bddc1ea1c81e9a5655c1
       run_info_file:
         name: models/esen/esen-30m-mp/2026-12-29-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73136809
-        size: 5351
-        md5: 6b55bd3f2bd0667287f774a3d508bc32
+        url: https://figshare.com/files/73218238
+        size: 5255
+        md5: 7865cf22efe6388b904965828de52db0
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 18625.65, load_time_sec: 261.96, max_rss_gb: 2.94, max_gpu_mem_gb: 90.791}

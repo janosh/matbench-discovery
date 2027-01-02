@@ -199,9 +199,9 @@ metrics:
         md5: 7899f75287575967a6f71b08a9a342fb
       run_info_file:
         name: models/m3gnet/m3gnet/2026-11-29-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72029425
-        size: 5109
-        md5: 95f9d1255d71e399ad95240bfa71bcaa
+        url: https://figshare.com/files/73218280
+        size: 5015
+        md5: 72e756ebabc4a74e0bdb319af9df521f
       cost: {source: runner, hardware: CPU (x86_64), device: cpu, acceleration: [], n_shards: 16, n_processes: 16, run_time_sec: 95889.52, load_time_sec: 0.2, max_rss_gb: 0.465}
   diatomics:
     pred_file:

@@ -208,7 +208,7 @@ metrics:
           md5: 45bbc67ab3cdc0326234ecb9f830892d
         run_info_file:
           name: models/deepmd/dpa3-v1-mptrj/harmonic/2026-12-06-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/72368830
-          size: 5217
-          md5: f109ca13c97bdef476c94e548fc1e67e
+          url: https://figshare.com/files/73218190
+          size: 5119
+          md5: 6ee22f06e8c8ca09f8d773efb819a815
         cost: {source: runner, hardware: NVIDIA A100-PCIE-40GB, device: cuda, dtype: float32, acceleration: [], n_shards: 1, n_processes: 1, run_time_sec: 1389.14, load_time_sec: 25.1, max_rss_gb: 2.815, max_gpu_mem_gb: 16.972}

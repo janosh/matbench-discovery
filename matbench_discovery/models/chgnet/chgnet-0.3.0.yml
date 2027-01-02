@@ -278,7 +278,7 @@ metrics:
         md5: 3bbe0dde3a421b2d474e3ed1d1a32b28
       run_info_file:
         name: models/chgnet/chgnet-0.3.0/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73053967
-        size: 5343
-        md5: fbd734cdf63de6d46742a61eeaa690e6
+        url: https://figshare.com/files/73218187
+        size: 5247
+        md5: 5ef531add23a774bd02f60a9b060e337
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 6354.82, load_time_sec: 90.66, max_rss_gb: 2.444, max_gpu_mem_gb: 17.338}  # other runs shared the GPU, so the wall time is an upper bound

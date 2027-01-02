@@ -286,7 +286,7 @@ metrics:
         md5: 390b4fd9eec4609770bf091af63e1bdf
       run_info_file:
         name: models/bam_v2/race-v2.1-9m-oam-replay/2026-11-26-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72134323
-        size: 5801
-        md5: 4489ea0f8a5ce43447b7225dedff1979
+        url: https://figshare.com/files/73218340
+        size: 5667
+        md5: 861aa0a37724fee94e153f13b1d8abbb
       cost: {source: runner, hardware: NVIDIA A100-SXM4-80GB, device: gpu, dtype: float64, acceleration: [cuequivariance], n_shards: 8, n_processes: 34, run_time_sec: 43068.25, load_time_sec: 1167.3, max_rss_gb: 11.645}

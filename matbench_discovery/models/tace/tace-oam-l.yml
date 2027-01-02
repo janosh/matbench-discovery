@@ -281,7 +281,7 @@ metrics:
         md5: cc8aa71eac3957c9af7832e8192e35de
       run_info_file:
         name: models/tace/tace-oam-l/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73054120
-        size: 5356
-        md5: d536ad4decba2071468d6b87ecea97b1
+        url: https://figshare.com/files/73218358
+        size: 5260
+        md5: 88337da4a09b60371ff2db3295004d29
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, acceleration: [openequivariance, torch_aot_inductor], n_shards: 8, n_processes: 8, run_time_sec: 5896.63, load_time_sec: 491.38, max_rss_gb: 2.678, max_gpu_mem_gb: 11.384}  # other runs shared the GPU, so the wall time is an upper bound

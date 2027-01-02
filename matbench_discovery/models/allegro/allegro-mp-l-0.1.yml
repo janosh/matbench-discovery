@@ -282,7 +282,7 @@ metrics:
         md5: 87e01905330ead351d78cb5495c3b84b
       run_info_file:
         name: models/allegro/allegro-mp-l-0.1/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73053940
-        size: 5373
-        md5: a3c79d84b82db2ce6ea7c27f531f2e1e
+        url: https://figshare.com/files/73218172
+        size: 5277
+        md5: b145d42e82a6bea1d6ec32eb377d4ff3
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, acceleration: [torch_aot_inductor], n_shards: 8, n_processes: 8, run_time_sec: 5806.16, load_time_sec: 264.97, max_rss_gb: 2.169, max_gpu_mem_gb: 17.931}  # other runs shared the GPU, so the wall time is an upper bound

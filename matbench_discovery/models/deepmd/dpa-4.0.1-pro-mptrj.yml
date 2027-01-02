@@ -269,9 +269,9 @@ metrics:
         md5: 12c680a4ccc159286a10969790a494e8
       run_info_file:
         name: models/deepmd/dpa-4.0.1-pro-mptrj/2026-12-29-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73136737
-        size: 5375
-        md5: 9a99b392e9f48c7e8b3afda281409a2d
+        url: https://figshare.com/files/73218208
+        size: 5281
+        md5: a28a4fc1674ba055a6634fa604366811
       cost: {source: runner, hardware: NVIDIA A100-SXM4-80GB, device: cuda, dtype: float32, acceleration: [], n_shards: 8, n_processes: 12, run_time_sec: 21073.9, load_time_sec: 104.67, max_rss_gb: 44.903, max_gpu_mem_gb: 72.225}
   diatomics:
     pred_file:

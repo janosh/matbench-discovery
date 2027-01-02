@@ -280,7 +280,7 @@ metrics:
         md5: 217e054b04b372e14d9f566209465cf6
       run_info_file:
         name: models/nequip/nequip-mp-l-0.1/2026-12-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/73054015
-        size: 5332
-        md5: 868ac14b24aef7476212725db7ab9503
+        url: https://figshare.com/files/73218307
+        size: 5236
+        md5: a53cf93638ae336348e6c8a71ff98767
       cost: {source: runner, hardware: AMD Instinct MI300A Accelerator, device: cuda, acceleration: [torch_aot_inductor], n_shards: 8, n_processes: 8, run_time_sec: 5756.06, load_time_sec: 568.18, max_rss_gb: 2.171, max_gpu_mem_gb: 14.969}  # other runs shared the GPU, so the wall time is an upper bound

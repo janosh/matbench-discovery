@@ -257,7 +257,7 @@ metrics:
           md5: 1e48682b452c51a30fa48a122467ee39
         run_info_file:
           name: models/tace/tace-oam-rra-preview/harmonic/2026-09-05-phonons-kappa-103-run-info.json
-          url: https://figshare.com/files/70334709
-          size: 8566
-          md5: 14829d041c05861d466f873a804869d8
+          url: https://figshare.com/files/73218361
+          size: 8476
+          md5: cc5ce9792f09930fdf97b972c02e91be
         cost: {source: runner, hardware: NVIDIA H200, n_shards: 8, run_time_sec: 1095.12, max_rss_gb: 2.69, max_gpu_mem_gb: 53.361}

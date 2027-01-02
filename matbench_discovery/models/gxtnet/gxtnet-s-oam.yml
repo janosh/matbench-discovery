@@ -220,9 +220,9 @@ metrics:
         md5: 56eb7d0b7fe834afd88fbceac572c2ad
       run_info_file:
         name: models/gxtnet/gxtnet-s-oam/2026-11-27-phonons-kappa-103-run-info.json
-        url: https://figshare.com/files/72134263
-        size: 5303
-        md5: 7a271c9644b024b78a565d15bfe7dfac
+        url: https://figshare.com/files/73218259
+        size: 5195
+        md5: 64c2d58ea9f1af0f4cc335d226563d26
       cost: {source: runner, hardware: NVIDIA L40S, device: cuda, dtype: float64, acceleration: [], n_shards: 8, n_processes: 8, run_time_sec: 37053.86, load_time_sec: 41.13, max_rss_gb: 2.408, max_gpu_mem_gb: 10.719}
   diatomics:
     pred_file:
